@@ -48,17 +48,17 @@ function harness({ relations = [], topicRelations, cards = ['root', 'a', 'b'], l
   const view = new VisualAgentMapView({ app: { vault: { getAbstractFileByPath: () => null } } }, { settings: { ...support.DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
   view.map = doc; view.path = 'm/Map.md';
   view.notes = new Map(nodes.map(n => [n.id, { title: `Title ${n.id}`, summary: '' }]));
-  view.viewportEl = element('div'); view.viewportEl.computed = style({ '--background-primary': '#ffffff', '--text-normal': '#222222' });
-  view.contentEl = element('div'); view.stageEl = element('div');
-  view.cardEls = new Map();
+  view.mapCanvas.viewportEl = element('div'); view.mapCanvas.viewportEl.computed = style({ '--background-primary': '#ffffff', '--text-normal': '#222222' });
+  view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
+  view.mapCanvas.cardEls = new Map();
   for (const n of nodes.filter(item => cards.includes(item.id))) {
     const card = element('div', 'vam-node');
     Object.assign(card, { offsetLeft: n.x, offsetTop: n.y, offsetWidth: 280, offsetHeight: 100 });
     card.computed = style({ backgroundColor: 'rgb(255, 255, 255)', borderTopColor: 'rgb(204, 204, 204)' });
     const title = card.createDiv('vam-card-title'); title.text = n.id; title.computed = style({ color: 'rgb(34, 34, 34)' });
-    view.cardEls.set(n.id, card);
+    view.mapCanvas.cardEls.set(n.id, card);
   }
-  view.edgesEl = createSvg('svg');
+  view.mapCanvas.edgesEl = createSvg('svg');
   view.draw = () => { view.drawRelations(); view.syncRelationClasses(); };
   const lines = () => [...view.relationEls.keys()];
   const pathOf = key => view.relationEls.get(key);
@@ -95,10 +95,10 @@ test('relation drawing measures each shared card once before SVG writes and reme
   });
   const counts = new Map();
   let wrote = false;
-  const append = h.view.edgesEl.appendChild.bind(h.view.edgesEl);
-  h.view.edgesEl.appendChild = child => { wrote = true; return append(child); };
+  const append = h.view.mapCanvas.edgesEl.appendChild.bind(h.view.mapCanvas.edgesEl);
+  h.view.mapCanvas.edgesEl.appendChild = child => { wrote = true; return append(child); };
   let width = 280;
-  for (const [id, card] of h.view.cardEls) {
+  for (const [id, card] of h.view.mapCanvas.cardEls) {
     Object.defineProperty(card, 'offsetWidth', { configurable: true, get() {
       assert.equal(wrote, false, 'endpoint measured before SVG writes');
       counts.set(id, (counts.get(id) ?? 0) + 1);
@@ -148,7 +148,7 @@ test('a map without anchor relations draws exactly the topic relation lines (sam
   h.view.draw();
   assert.deepEqual(h.lines(), [`a${SEP}b${SEP}supports`]);
   assert.equal(h.view.anchorLinks.size, 0);
-  assert.ok(!findAll(h.view.edgesEl, i => i.attrs['data-anchor-relation'] !== undefined).length);
+  assert.ok(!findAll(h.view.mapCanvas.edgesEl, i => i.attrs['data-anchor-relation'] !== undefined).length);
   assert.equal(h.view.relationLabelEls.get(`a${SEP}b${SEP}supports`).text, 'Supports');
 });
 
@@ -167,7 +167,7 @@ test('counter-example: an AIM map draws no anchor line', () => {
 
 test('counter-example: an image whose file is missing still has its lines (they follow the data)', () => {
   const h = harness({ relations: [rel('supports', 'p1', 'a')] });
-  h.view.canvasImageEls = new Map();
+  h.view.mapCanvas.canvasImageEls = new Map();
   h.view.draw();
   assert.deepEqual(h.lines(), [KEY('img1', 'p1', 'a')]);
 });
@@ -197,13 +197,13 @@ test('label: kind name; hovered or selected shows "Name: anchor -> topic" and th
 test('labels hide below zoom 0.6 and show from 0.6 (the same stage attribute as topic relations)', () => {
   const h = harness({ relations: [rel('supports', 'p1', 'a')] });
   h.view.draw();
-  h.view.stageEl = createSvg('div');
+  h.view.mapCanvas.stageEl = createSvg('div');
   h.view.map.viewport = { x: 0, y: 0, zoom: 0.59 };
   h.view.transform();
-  assert.equal(h.view.stageEl.attrs['data-relation-labels'], 'hidden');
+  assert.equal(h.view.mapCanvas.stageEl.attrs['data-relation-labels'], 'hidden');
   h.view.map.viewport = { x: 0, y: 0, zoom: 0.6 };
   h.view.transform();
-  assert.equal(h.view.stageEl.attrs['data-relation-labels'], undefined);
+  assert.equal(h.view.mapCanvas.stageEl.attrs['data-relation-labels'], undefined);
 });
 
 test('selecting a topic highlights its anchor lines and dims the others; focusing an anchor highlights its lines', () => {
@@ -226,7 +226,7 @@ const ringHarness = (relations, move = {}) => {
   const h = harness({ relations });
   for (const n of h.doc.nodes) n.parentId = null;
   Object.assign(h.doc.nodes.find(n => n.id === 'a'), move);
-  if ('x' in move) Object.assign(h.view.cardEls.get('a'), { offsetLeft: move.x, offsetTop: move.y });
+  if ('x' in move) Object.assign(h.view.mapCanvas.cardEls.get('a'), { offsetLeft: move.x, offsetTop: move.y });
   h.view.draw();
   return h;
 };
@@ -264,15 +264,15 @@ test('counter-example P4: a line that is not a ring line keeps the curve (same p
   assert.equal(d, geometry.pointToBoxPathData({ x: 200, y: 650 }, { x: 60, y: 580, width: 280, height: 100 }, true));
   // Dragging the card into the picture and back swaps between the two.
   const out = ringHarness([rel('supports', 'p1', 'a', { ring: true })]);
-  out.view.dragEdges('a', out.view.cardEls.get('a')).update(60, 580);
+  out.view.dragEdges('a', out.view.mapCanvas.cardEls.get('a')).update(60, 580);
   assert.match(out.pathOf(KEY('img1', 'p1', 'a')).attrs.d, / C /);
-  out.view.dragEdges('a', out.view.cardEls.get('a')).update(400, 0);
+  out.view.dragEdges('a', out.view.mapCanvas.cardEls.get('a')).update(400, 0);
   assert.match(out.pathOf(KEY('img1', 'p1', 'a')).attrs.d, / L /);
 });
 
 test('P4 ring line: moving the picture moves the straight line with it (the preview uses the moved picture, not the stored one)', () => {
   const h = ringHarness([rel('supports', 'p1', 'a', { ring: true })]);
-  const group = h.view.groupDragEdges(new Map([['a', h.view.cardEls.get('a')]]), new Set(['img1']));
+  const group = h.view.groupDragEdges(new Map([['a', h.view.mapCanvas.cardEls.get('a')]]), new Set(['img1']));
   group.update(0, 0);
   assert.equal(h.pathOf(KEY('img1', 'p1', 'a')).attrs.d, geometry.pointToBoxStraightPathData({ x: 200, y: 650 }, { x: 400, y: 0, width: 280, height: 100 }, 'top', true));
   // The picture and the card move 1000 down together: still "top", still straight.
@@ -315,7 +315,7 @@ test('counter-example A11: selection and hover at once emphasise both; a hovered
   h.view.selection.setSelected(null); h.view.hoverTopic = 'a'; h.view.syncRelationClasses();
   assert.equal(state(h, T), topicBefore, 'a hover alone does not touch topic lines');
   // The hovered card is deleted: no mouseleave ever comes.
-  h.view.cardEls.delete('a'); h.doc.nodes = h.doc.nodes.filter(n => n.id !== 'a'); h.doc.canvasItems[0].relations = [rel('related', 'p2', 'b')];
+  h.view.mapCanvas.cardEls.delete('a'); h.doc.nodes = h.doc.nodes.filter(n => n.id !== 'a'); h.doc.canvasItems[0].relations = [rel('related', 'p2', 'b')];
   h.view.draw();
   assert.equal(h.view.hoverTopic, null, 'the stale hover is cleared');
   assert.equal(state(h, B), '--', 'nothing is faded or emphasised any more');
@@ -351,12 +351,13 @@ test('image root: selecting (or hovering) the root keeps the lines from its own 
 
 test('A11 wiring: the real card events (mouseenter/leave, focusin) emphasise the lines like a selection does; a multi-select mode hover does too', () => {
   const h = ringHarness([rel('supports', 'p1', 'a', { ring: true }), rel('related', 'p2', 'b')]);
-  Object.assign(h.view, { cardEls: new Map(), stageEl: element('div'), contentEl: element('div'), labelCard() {}, alignCardTools() {} });
+  Object.assign(h.view, { contentEl: element('div'), labelCard() {}, alignCardTools() {} });
+  Object.assign(h.view.mapCanvas ??= {}, { cardEls: new Map(), stageEl: element('div') });
   h.view.renderNode(h.doc.nodes.find(n => n.id === 'a'));
-  const card = h.view.cardEls.get('a');
+  const card = h.view.mapCanvas.cardEls.get('a');
   card.matches = () => false;
   const fire = (name, event = {}) => card.listeners[name].forEach(fn => fn(event));
-  h.view.cardEls.set('b', h.view.cardEls.get('b') ?? element('div'));
+  h.view.mapCanvas.cardEls.set('b', h.view.mapCanvas.cardEls.get('b') ?? element('div'));
   h.view.draw();
   const A = KEY('img1', 'p1', 'a'), B = KEY('img1', 'p2', 'b');
   const states = () => [state(h, A), state(h, B)];
@@ -399,7 +400,7 @@ test('hovering or pressing a line selects it; the selected line ends mark the to
   hit.fire('pointerdown');
   assert.equal(h.view.selection.state.selectedRelation, key);
   assert.ok(h.pathOf(key).hasClass('is-selected'));
-  assert.ok(h.view.cardEls.get('a').hasClass('is-relation-end'));
+  assert.ok(h.view.mapCanvas.cardEls.get('a').hasClass('is-relation-end'));
   hit.fire('click');
   assert.equal(opened, 0, 'the topic relation editor must not open for an anchor line');
   assert.deepEqual(JSON.parse(JSON.stringify(anchorOpened)), [{ imageId: 'img1', anchorId: 'p1', topicId: 'a' }]);
@@ -414,18 +415,18 @@ test('dragging a topic card moves its anchor lines with it; other lines keep the
   const h = harness({ relations: [rel('supports', 'p1', 'a'), rel('related', 'p2', 'b')] });
   h.view.draw();
   const before = h.pathOf(KEY('img1', 'p2', 'b')).attrs.d;
-  const group = h.view.groupDragEdges(new Map([['a', h.view.cardEls.get('a')]]));
+  const group = h.view.groupDragEdges(new Map([['a', h.view.mapCanvas.cardEls.get('a')]]));
   group.update(0, 500);
   assert.equal(h.pathOf(KEY('img1', 'p1', 'a')).attrs.d, geometry.pointToBoxPathData({ x: 200, y: 650 }, { x: 400, y: 500, width: 280, height: 100 }, true));
   assert.equal(h.pathOf(KEY('img1', 'p2', 'b')).attrs.d, before);
-  h.view.edgeEls = new Map();
-  h.view.dragEdges('b', h.view.cardEls.get('b')).update(400, 900);
+  h.view.mapCanvas.edgeEls = new Map();
+  h.view.dragEdges('b', h.view.mapCanvas.cardEls.get('b')).update(400, 900);
   assert.equal(h.pathOf(KEY('img1', 'p2', 'b')).attrs.d, geometry.pointToBoxPathData({ x: 150, y: 675 }, { x: 400, y: 900, width: 280, height: 100 }, true), 'a single-card drag moves its anchor line too');
 });
 
 test('card mark: "N image relations" with a map-pin icon and plain text; nothing at 0', () => {
   const h = harness({ relations: [rel('supports', 'p1', 'a'), rel('related', 'p2', 'a'), rel('related', 'f1', 'b')] });
-  const card = h.view.cardEls.get('a');
+  const card = h.view.mapCanvas.cardEls.get('a');
   h.view.paintCardImageRelations(card, 'a');
   const mark = find(card, i => i.hasClass('vam-image-relations-mark'));
   assert.ok(mark);
@@ -449,7 +450,7 @@ test('export: PNG/SVG scene has no anchor line, label or hit path; the topic rel
   h.view.draw();
   assert.ok(h.lines().length === 3);
   // Give every drawn path a colour like the stylesheet would, so only the exclusion decides what the scene gets.
-  for (const el of h.view.edgesEl.children) if (el.tagName === 'path') el.computed = style({ stroke: 'rgb(34, 34, 34)', display: 'inline' });
+  for (const el of h.view.mapCanvas.edgesEl.children) if (el.tagName === 'path') el.computed = style({ stroke: 'rgb(34, 34, 34)', display: 'inline' });
   const got = await h.view.collectExportScene(() => true);
   assert.equal(got.refuse, undefined);
   const ds = got.scene.edges.map(e => e.d);
@@ -469,7 +470,7 @@ test('annotated image element is a group with its label; a plain image stays an 
   const h = harness();
   h.doc.canvasItems = [{ ...IMG, anchors: anchors() }, { id: 'plain1', kind: 'image', path: 'b.png', x: 0, y: 0, w: 10, h: 10 }];
   const layer = element('div');
-  h.view.stageEl = layer;
+  h.view.mapCanvas.stageEl = layer;
   h.view.app.vault.getResourcePath = () => 'app://x';
   h.view.app.vault.getAbstractFileByPath = () => null;
   h.view.render = () => {};
@@ -523,16 +524,16 @@ async function real(items) {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
-  view.render = () => { view.stageEl.children = []; view.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
+  view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
   const settle = async () => { await pending; await dom.tick(); await pending; await dom.tick(); };
   const onDisk = async () => { const got = (await repo.readMap(MAP)).canvasItems; return got === undefined ? undefined : plain(got); };
   const panel = (node = view.map.nodes[0]) => { const host = element('div'); view.renderHypothesisSection(host, node, () => { host.closed = true; }); return host; };
   const rows = host => findAll(host, i => i.hasClass('vam-relation-row'));
-  const imageEls = () => findAll(view.stageEl, i => i.hasClass('vam-canvas-image'));
+  const imageEls = () => findAll(view.mapCanvas.stageEl, i => i.hasClass('vam-canvas-image'));
   return { repo, view, settle, onDisk, modals, notices, panel, rows, imageEls, root: view.map.nodes[0].id, child: view.map.nodes[1].id, fileText: () => contents.get(MAP) };
 }
 const rowTexts = host => findAll(host, i => i.hasClass('vam-relation-row')).map(r => r.attrs['aria-label']);
@@ -631,9 +632,9 @@ test('editor: an unreachable pair (already related) cannot be duplicated; the li
     const next = canvas.addAnchorRelation(items, 'img1', { kind: 'supports', from, to });
     assert.equal(next[0].relations.length, 1);
   }
-  h.view.cardEls = new Map(h.view.map.nodes.map(n => { const c = element('div', 'vam-node'); Object.assign(c, { offsetLeft: n.x, offsetTop: n.y, offsetWidth: 280, offsetHeight: 100 }); return [n.id, c]; }));
-  h.view.edgesEl = createSvg('svg');
-  h.view.viewportEl = element('div'); h.view.viewportEl.computed = style({});
+  h.view.mapCanvas.cardEls = new Map(h.view.map.nodes.map(n => { const c = element('div', 'vam-node'); Object.assign(c, { offsetLeft: n.x, offsetTop: n.y, offsetWidth: 280, offsetHeight: 100 }); return [n.id, c]; }));
+  h.view.mapCanvas.edgesEl = createSvg('svg');
+  h.view.mapCanvas.viewportEl = element('div'); h.view.mapCanvas.viewportEl.computed = style({});
   h.view.drawRelations();
   const key = `anchor:img1:p1:${h.root}`;
   const hit = h.view.relationHitEls.get(key);
@@ -714,7 +715,7 @@ test('pick mode: clicking an annotated image starts placing; Enter writes the an
   const n = h.view.history.past.length;
   h.view.contentEl.fire('click', { target: el, clientX: 0, clientY: 0 });
   assert.ok(h.view.placing, 'now in the place mode of P3b');
-  h.view.stageEl.fire('keydown', { key: 'Enter', target: el, preventDefault() {} });
+  h.view.mapCanvas.stageEl.fire('keydown', { key: 'Enter', target: el, preventDefault() {} });
   await h.settle();
   const [img] = await h.onDisk();
   assert.equal(img.anchors.length, 1);

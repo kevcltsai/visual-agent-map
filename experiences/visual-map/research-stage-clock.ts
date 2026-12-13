@@ -1,0 +1,160 @@
+import { t } from "../../i18n";
+import type VisualAgentMapPlugin from "../../main";
+import type { ResearchProgress } from "./research-progress";
+import { MapCanvas } from "./map-canvas";
+import { MapSession } from "./session/map-session";
+
+/** What the research stage texts and their clock need from the map view. */
+export interface ResearchStageClockHost {
+  session(): MapSession;
+  plugin(): VisualAgentMapPlugin;
+  mapCanvas(): MapCanvas;
+  closed(): boolean;
+  fillCardPreview(summary: HTMLElement, text: string): void;
+}
+
+/** What a running research shows: its stage text and spoken announcement, the elapsed seconds, and the task bar's preview. */
+export class ResearchStageClock {
+  /** What each card last showed of its research progress; a different signature means the card must be redrawn. */
+  readonly researchSigs = new Map<string, string>();
+  private researchElapsed = new Map<HTMLElement, number>();
+  private researchTick: number | null = null;
+  readonly announcedStages = new Map<string, string>();
+  /** The unsaved-summary line of each synthesis/merge status bar (a plain element outside every live region). */
+  private taskPreviewEls = new Map<string, HTMLElement>();
+  constructor(private readonly host: ResearchStageClockHost) {}
+  private get session(): MapSession {
+    return this.host.session();
+  }
+  private get plugin(): VisualAgentMapPlugin {
+    return this.host.plugin();
+  }
+  private get mapCanvas(): MapCanvas {
+    return this.host.mapCanvas();
+  }
+  private get closed(): boolean {
+    return this.host.closed();
+  }
+  /** The view is closing: the one-second tick stops and what was last shown is dropped. */
+  stop(): void {
+    if (this.researchTick !== null) window.clearInterval(this.researchTick);
+    this.researchTick = null;
+    this.researchElapsed.clear();
+    this.researchSigs.clear();
+    this.taskPreviewEls.clear();
+  }
+  /** Speaks a stage (or the slow notice) once, when it changes. The streaming preview never goes through here. */
+  announceResearchStage(path: string): void {
+    const node = this.session.map?.nodes.find(item => item.path === path);
+    this.announceStage(path, (node && this.session.notes.get(node.id)?.title) ?? path);
+  }
+  announceStage(key: string, title: string): void {
+    const progress = this.plugin.researchProgress?.get(key);
+    if (!progress) {
+      this.announcedStages.delete(key);
+      return;
+    }
+    const signature = `${progress.stage}|${progress.slow ? 1 : 0}`;
+    if (this.announcedStages.get(key) === signature) return;
+    this.announcedStages.set(key, signature);
+    this.mapCanvas.announcer?.setText(
+      t(
+        "ui.research_announcement_0_1",
+        title,
+        progress.slow ? t("ui.research_slow_waiting") : this.researchStageText(progress)
+      )
+    );
+  }
+  researchSig(progress: ResearchProgress | undefined): string {
+    return progress
+      ? [progress.stage, progress.query ?? "", progress.slow ? 1 : 0, progress.resend ? 1 : 0].join("|")
+      : "";
+  }
+  researchStageText(progress: ResearchProgress, withQuery = true): string {
+    const stage = this.researchStageName(progress, withQuery);
+    const withModel = progress.model
+      ? t("ui.progress_stage_with_model_0_1", stage, this.plugin.modelLabel(progress.model))
+      : stage;
+    return progress.style ? `${withModel} · ${progress.style}` : withModel;
+  }
+  private researchStageName(progress: ResearchProgress, withQuery = true): string {
+    switch (progress.stage) {
+      case "searching":
+        return progress.query && withQuery
+          ? t("ui.research_stage_searching_0", progress.query)
+          : t("ui.research_stage_searching");
+      case "reading":
+        return t("ui.research_stage_reading");
+      case "writing":
+        return t("ui.research_stage_writing");
+      case "charts":
+        return t("ui.research_stage_charts");
+      case "proof":
+        return t("ui.research_stage_proof");
+      case "image":
+        return t("ui.research_stage_image");
+      default:
+        return t("ui.research_stage_waiting");
+    }
+  }
+  researchElapsedText(startedAt: number): string {
+    const seconds = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+    const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    // The stage is a separate element (the screen-reader announcement), so only the separator and the clock are here.
+    return t("ui.aim_stage_with_elapsed_0_1", "", clock);
+  }
+  trackResearchElapsed(element: HTMLElement, startedAt: number): void {
+    this.researchElapsed.set(element, startedAt);
+    if (this.researchTick === null) this.researchTick = window.setInterval(() => this.tickResearch(), 1000);
+  }
+  /** One-second tick: rewrite only the elapsed texts, never the cards; stops when none is left on screen. */
+  private tickResearch(): void {
+    for (const [element, startedAt] of [...this.researchElapsed]) {
+      if (this.closed || !element.isConnected) this.researchElapsed.delete(element);
+      else element.setText(this.researchElapsedText(startedAt));
+    }
+    if (!this.researchElapsed.size && this.researchTick !== null) {
+      window.clearInterval(this.researchTick);
+      this.researchTick = null;
+    }
+  }
+  /** Stage text, seconds and the preview line under a synthesis or merge status bar. */
+  renderTaskProgress(bar: HTMLElement, parent: HTMLElement, key: string): void {
+    const progress = this.plugin.researchProgress?.get(key);
+    if (!progress) {
+      this.researchSigs.delete(key);
+      this.taskPreviewEls.delete(key);
+      return;
+    }
+    this.researchSigs.set(key, this.researchSig(progress));
+    // Both are hidden from screen readers: the stage is spoken by the view's announcer, and the seconds tick every second.
+    const stageEl = bar.createSpan({ cls: "vam-research-stage", text: this.researchStageText(progress) });
+    stageEl.setAttr("aria-hidden", "true");
+    const elapsedEl = bar.createSpan({
+      cls: "vam-research-elapsed",
+      text: this.researchElapsedText(progress.startedAt)
+    });
+    elapsedEl.setAttr("aria-hidden", "true");
+    this.trackResearchElapsed(elapsedEl, progress.startedAt);
+    // A sibling of the bar, not inside it: the live region never reads the streaming text.
+    const preview = parent.createDiv({ cls: "vam-task-preview" });
+    this.taskPreviewEls.set(key, preview);
+    this.paintTaskPreview(key);
+  }
+  /** Plain text only (never Markdown) and no render: the summary being written, which nothing has saved yet. */
+  paintTaskPreview(key: string): void {
+    const element = this.taskPreviewEls.get(key);
+    if (!element) return;
+    const text = this.plugin.researchProgress?.get(key)?.preview?.summary;
+    element.hidden = !text;
+    if (!text) {
+      if (element.hasClass("is-preview")) {
+        element.removeClass("is-preview");
+        element.empty();
+      }
+      return;
+    }
+    if (!element.hasClass("is-preview")) this.host.fillCardPreview(element, text);
+    else element.querySelector<HTMLElement>(".vam-card-preview-text")?.setText(text);
+  }
+}

@@ -1903,7 +1903,8 @@ export const en = {
   "ui.book_open_ai_fix_refused_length": "The fix would have made the chapter too short, so it was not applied",
   "ui.book_open_ai_fix_quote_missing":
     "The sentence the AI quoted was not found once in the text, so nothing was applied",
-  "ui.book_open_ai_fix_forbidden_syntax": "The fix held syntax that cannot go into the text, so it was not applied",
+  "ui.book_open_ai_fix_forbidden_syntax":
+    "The fix held syntax or a source name that cannot go into the text, so it was not applied",
   "ui.book_open_ai_hand_edited": "This is text you edited or annotated, so it was left alone",
   "ui.book_open_ai_not_fixed": "The AI did not fix this one",
   "ui.book_open_ai_not_fixed_in_time": "It was first found in the last check, so there was no round left to fix it",
@@ -4137,7 +4138,8 @@ export const en = {
   "ui.book_ai_reason_fix_refused_picture": "it touches a picture caption, which the AI leaves alone",
   "ui.book_ai_reason_fix_refused_length": "the part to change is too large for the AI to touch",
   "ui.book_ai_reason_fix_quote_missing": "the sentence could not be found in the text, so it could not be changed",
-  "ui.book_ai_reason_fix_forbidden_syntax": "the change would break formatting the AI must not touch",
+  "ui.book_ai_reason_fix_forbidden_syntax":
+    "the change would break formatting the AI must not touch, or write a source's name into the text",
   "ui.book_ai_reason_hand_edited": "you edited this chapter by hand, so the AI did not overwrite it",
   "ui.book_ai_reason_fix_failed": "the AI's fix did not work",
   "ui.book_ai_reason_proof_incomplete": "the proofread did not finish",

@@ -318,16 +318,16 @@ async function heHarness() {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...heObsidian, Notice: heDom.makeNotice(notices) } }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = path; view.map = mapDoc; view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {};
-  const relate = async list => { mapDoc.topicRelations = list; await repo.saveMap(path, mapDoc); view.map = await repo.readMap(path); await repo.rebuildDerivedData(); await view.hydrate(); };
+  const relate = async list => { mapDoc.topicRelations = list; await repo.saveMap(path, mapDoc); view.map = await repo.readMap(path); await repo.rebuildDerivedData(); await view.mapWrite.hydrate(); };
   const saved = async () => repo.readMap(path);
   const relations = async () => plain((await saved()).topicRelations ?? null);
   const mergeKeys = async keys => {
     view.selection.replaceMulti(keys.map(k => ids[k]));
-    const check = view.mergeCheck(); assert.equal(check.ok, true, JSON.stringify(check));
-    await view.mergeSelected('Merged', { path, mapId: mapDoc.id, targetId: check.targetId, sources: check.sources.map(n => ({ id: n.id, path: n.path })) });
+    const check = view.mergeFlow.mergeCheck(); assert.equal(check.ok, true, JSON.stringify(check));
+    await view.mergeFlow.mergeSelected('Merged', { path, mapId: mapDoc.id, targetId: check.targetId, sources: check.sources.map(n => ({ id: n.id, path: n.path })) });
     return check;
   };
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   return { repo, app, contents, path, mapDoc, ids, notes, view, notices, relate, saved, relations, mergeKeys, mergedId: async () => (await saved()).nodes.find(n => n.id !== undefined && !Object.values(ids).includes(n.id))?.id };
 }
 integrationTest('hypothesis-evidence: merging two facts that are evidence for the same hypothesis leaves one link; undo brings both back', async () => {
@@ -382,7 +382,7 @@ integrationTest('annotated image: merging two topics that one anchor points at k
   const h = await heHarness();
   const image = relations => ({ id: 'g1', kind: 'annotated-image', path: 'a/b.png', x: 1, y: 2, w: 30, h: 40, anchors: [{ id: 'p1', at: { kind: 'image-2d', x: 0.5, y: 0.5 } }], relations });
   h.mapDoc.canvasItems = [image([heRel('supports', 'p1', h.ids.f1), heRel('related', 'p1', h.ids.f2)])];
-  await h.repo.saveMap(h.path, h.mapDoc); h.view.map = await h.repo.readMap(h.path); await h.view.hydrate();
+  await h.repo.saveMap(h.path, h.mapDoc); h.view.map = await h.repo.readMap(h.path); await h.view.mapWrite.hydrate();
   const original = plain((await h.saved()).canvasItems);
   await h.mergeKeys(['f1', 'f2']);
   const merged = await h.mergedId();
@@ -396,7 +396,7 @@ integrationTest('hypothesis-evidence: a prerequisite that becomes a self link af
   await h.relate([heRel('prerequisite', h.ids.f1, h.ids.f2)]);
   await h.mergeKeys(['f1', 'f2']);
   assert.equal((await h.saved()).topicRelations, undefined);
-  assert.equal(h.view.droppedCyclesOfLastMerge(), 0, 'a self link is not a dropped cycle');
+  assert.equal(h.view.mergeFlow.droppedCyclesOfLastMerge(), 0, 'a self link is not a dropped cycle');
   await h.view.travel(false);
   assert.deepEqual(await h.relations(), [heRel('prerequisite', h.ids.f1, h.ids.f2)]);
 });
@@ -407,7 +407,7 @@ integrationTest('hypothesis-evidence: a merge that would close a prerequisite cy
   await h.mergeKeys(['f1', 'f2']);
   const merged = await h.mergedId();
   assert.deepEqual(await h.relations(), [heRel('prerequisite', merged, h.ids.x), heRel('prerequisite', h.ids.x, h.ids.hyp)], 'hyp -> merged would close a loop; a loop through two topics would be one pair twice, so the cycle needs three');
-  assert.equal(h.view.droppedCyclesOfLastMerge(), 1);
+  assert.equal(h.view.mergeFlow.droppedCyclesOfLastMerge(), 1);
   await h.view.travel(false);
   assert.deepEqual(await h.relations(), original);
 });
@@ -441,9 +441,9 @@ integrationTest('hypothesis-evidence: mergeSelected with two hypotheses merges t
   const h = await heHarness();
   await h.relate([heRel('supports', h.ids.f1, h.ids.hyp), heRel('verifies', h.ids.f2, h.ids.hyp2)]);
   await h.repo.writeHypothesisStrength(h.notes.hyp.path, 'strong');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const original = await h.relations();
-  assert.equal(h.view.mergeCheck([h.ids.hyp, h.ids.hyp2]).ok, true);
+  assert.equal(h.view.mergeFlow.mergeCheck([h.ids.hyp, h.ids.hyp2]).ok, true);
   await h.mergeKeys(['hyp', 'hyp2']);
   const merged = await h.mergedId(), note = await h.repo.readNote((await h.saved()).nodes.find(n => n.id === merged).path, await h.saved());
   assert.equal(h.notices.length, 1, 'only the done notice of the merge by hand');
@@ -502,7 +502,7 @@ async function heKindOf(h, keys) {
 }
 integrationTest('hypothesis-evidence: sibling merge with a strong hypothesis first gives a strong hypothesis; the frontmatter has both keys', async () => {
   const h = await heHarness();
-  h.notes.hyp.y = 1; await h.relate([]); await h.repo.writeHypothesisStrength(h.notes.hyp.path, 'strong'); await h.view.hydrate();
+  h.notes.hyp.y = 1; await h.relate([]); await h.repo.writeHypothesisStrength(h.notes.hyp.path, 'strong'); await h.view.mapWrite.hydrate();
   const note = await heKindOf(h, ['hyp', 'f1']);
   assert.equal(note.topicKind, 'hypothesis'); assert.equal(note.hypothesisStrength, 'strong');
   const raw = h.contents.get(note.path);
@@ -510,7 +510,7 @@ integrationTest('hypothesis-evidence: sibling merge with a strong hypothesis fir
 });
 integrationTest('hypothesis-leaning: a sibling merge with a hypothesis that has no stored strength first gives an undecided hypothesis with strength none, both keys written', async () => {
   const h = await heHarness();
-  h.notes.hyp.y = 1; await h.relate([]); await h.view.hydrate();
+  h.notes.hyp.y = 1; await h.relate([]); await h.view.mapWrite.hydrate();
   const note = await heKindOf(h, ['hyp', 'f1']);
   assert.equal(note.topicKind, 'hypothesis'); assert.equal(note.hypothesisStrength, 'none'); assert.equal(note.hypothesisLeaning, 'undecided');
   const raw = h.contents.get(note.path);
@@ -526,7 +526,7 @@ integrationTest('hypothesis-evidence: sibling merge follows reading order, not s
 integrationTest('hypothesis-evidence: sibling merge with an evidence topic first (or any of the other four kinds) gives that kind', async () => {
   for (const kind of ['evidence', 'action', 'atomic', 'conclusion']) {
     const h = await heHarness();
-    await h.repo.writeTopicKind(h.notes.f1.path, kind); await h.view.hydrate();
+    await h.repo.writeTopicKind(h.notes.f1.path, kind); await h.view.mapWrite.hydrate();
     h.notes.f1.y = 1; h.notes.f2.y = 500; await h.relate([]);
     const note = await heKindOf(h, ['f2', 'f1']);
     assert.equal(note.topicKind, kind, kind);
@@ -537,7 +537,7 @@ integrationTest('hypothesis-evidence: sibling merge with an evidence topic first
 integrationTest('hypothesis-evidence: parent mode keeps the target\'s own type and strength whatever the children are', async () => {
   const h = await heHarness();
   for (const key of ['f1', 'hyp']) h.mapDoc.nodes.find(n => n.id === h.ids[key]).parentId = h.ids.x;
-  await h.relate([]); await h.repo.writeTopicKind(h.notes.x.path, 'conclusion'); await h.view.hydrate();
+  await h.relate([]); await h.repo.writeTopicKind(h.notes.x.path, 'conclusion'); await h.view.mapWrite.hydrate();
   const check = await h.mergeKeys(['x', 'f1', 'hyp']);
   assert.equal(check.targetId, h.ids.x);
   const note = await h.repo.readNote(h.notes.x.path, await h.saved());
@@ -545,14 +545,14 @@ integrationTest('hypothesis-evidence: parent mode keeps the target\'s own type a
 });
 integrationTest('hypothesis-evidence: a derives-from merge that closes a cycle drops the link, the Notice names derives-from or prerequisite, and undo restores everything including the type', async () => {
   const h = await heHarness();
-  await h.repo.writeTopicKind(h.notes.f1.path, 'atomic'); await h.view.hydrate();
+  await h.repo.writeTopicKind(h.notes.f1.path, 'atomic'); await h.view.mapWrite.hydrate();
   h.notes.f1.y = 1;
   await h.relate([heRel('derives_from', h.ids.f1, h.ids.x), heRel('derives_from', h.ids.x, h.ids.hyp), heRel('derives_from', h.ids.hyp, h.ids.f2), heRel('prerequisite', h.ids.f1, h.ids.hyp2), heRel('prerequisite', h.ids.hyp2, h.ids.root), heRel('prerequisite', h.ids.root, h.ids.f2)]);
   const original = await h.relations();
   await h.mergeKeys(['f1', 'f2']);
   const merged = await h.mergedId();
   assert.deepEqual(await h.relations(), [heRel('derives_from', merged, h.ids.x), heRel('derives_from', h.ids.x, h.ids.hyp), heRel('prerequisite', merged, h.ids.hyp2), heRel('prerequisite', h.ids.hyp2, h.ids.root)]);
-  assert.equal(h.view.droppedCyclesOfLastMerge(), 2);
+  assert.equal(h.view.mergeFlow.droppedCyclesOfLastMerge(), 2);
   assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 2 derives-from or prerequisite link(s) that would form a cycle']);
   await h.view.travel(false);
   assert.deepEqual(await h.relations(), original);
@@ -597,7 +597,7 @@ integrationTest('hypothesis-evidence: the full selected-line label comes from i1
 
 integrationTest('hypothesis-leaning: a sibling merge with a supported hypothesis first gives a supported hypothesis with its strength, both keys in the one created file', async () => {
   const h = await heHarness();
-  h.notes.hyp.y = 1; await h.relate([]); await h.repo.writeHypothesisLeaning(h.notes.hyp.path, 'refuted'); await h.repo.writeHypothesisStrength(h.notes.hyp.path, 'strong'); await h.view.hydrate();
+  h.notes.hyp.y = 1; await h.relate([]); await h.repo.writeHypothesisLeaning(h.notes.hyp.path, 'refuted'); await h.repo.writeHypothesisStrength(h.notes.hyp.path, 'strong'); await h.view.mapWrite.hydrate();
   const note = await heKindOf(h, ['hyp', 'f1']);
   assert.equal(note.topicKind, 'hypothesis'); assert.equal(note.hypothesisLeaning, 'refuted'); assert.equal(note.hypothesisStrength, 'strong');
   const raw = h.contents.get(note.path);
@@ -605,7 +605,7 @@ integrationTest('hypothesis-leaning: a sibling merge with a supported hypothesis
 });
 integrationTest('hypothesis-leaning: a sibling merge follows the first in reading order: a hypothesis second does not lend its leaning to an ordinary first topic', async () => {
   const h = await heHarness();
-  h.notes.f1.y = 1; h.notes.hyp.y = 500; await h.relate([]); await h.repo.writeHypothesisLeaning(h.notes.hyp.path, 'supported'); await h.view.hydrate();
+  h.notes.f1.y = 1; h.notes.hyp.y = 500; await h.relate([]); await h.repo.writeHypothesisLeaning(h.notes.hyp.path, 'supported'); await h.view.mapWrite.hydrate();
   const note = await heKindOf(h, ['hyp', 'f1']);
   assert.equal(note.topicKind, undefined); assert.equal(note.hypothesisLeaning, undefined);
   assert.doesNotMatch(h.contents.get(note.path), /hypothesis-leaning|hypothesis-strength/);
@@ -613,7 +613,7 @@ integrationTest('hypothesis-leaning: a sibling merge follows the first in readin
 integrationTest('hypothesis-leaning: a leaning left on a non-hypothesis first source is not carried into the merged topic', async () => {
   const h = await heHarness();
   h.notes.f1.y = 1; h.notes.f2.y = 500; await h.relate([]);
-  h.contents.set(h.notes.f1.path, h.contents.get(h.notes.f1.path).replace('---\n', '---\nhypothesis-leaning: supported\nhypothesis-strength: strong\n')); await h.view.hydrate();
+  h.contents.set(h.notes.f1.path, h.contents.get(h.notes.f1.path).replace('---\n', '---\nhypothesis-leaning: supported\nhypothesis-strength: strong\n')); await h.view.mapWrite.hydrate();
   const note = await heKindOf(h, ['f1', 'f2']);
   assert.equal(note.topicKind, undefined); assert.equal(note.hypothesisLeaning, undefined);
   assert.doesNotMatch(h.contents.get(note.path), /hypothesis-leaning|hypothesis-strength/);

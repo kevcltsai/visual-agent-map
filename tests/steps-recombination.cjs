@@ -51,15 +51,16 @@ async function harness({ reply } = {}) {
   });
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } }, Modal: class { open() {} close() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin));
-  view.armHighlightFade = () => {};
+  view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path, view.map)]))); };
-  Object.assign(view, { path: HOST, map: await repo.readMap(HOST), contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', queueCharts() {}, focusNode() {} });
+  Object.assign(view, { path: HOST, map: await repo.readMap(HOST), contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '', focusNode() {} }); Object.assign(view.mapWrite ??= {}, { hydrate });
+  view.noteRecord.queueCharts = () => {};
   await hydrate();
   const sources = () => view.map.nodes.filter(n => nodes.some(item => item.id === n.id));
   const snapshot = () => new Map([...contents.entries()].filter(([path]) => path.endsWith('.md') && path !== HOST));
   return { repo, app, contents, view, plugin, nodes, original, asks, notices, sources, snapshot, hold: () => { gate = []; return gate; } };
 }
-const run = (h, failures = []) => h.view.startSelectionSynthesis(h.sources(), { ...options }, 'Combine across domains', message => failures.push(message), () => {});
+const run = (h, failures = []) => h.view.selectionSynthesis.startSelectionSynthesis(h.sources(), { ...options }, 'Combine across domains', message => failures.push(message), () => {});
 const underived = text => text.replace(/^agent-map-references:\n(?:  - .*\n)*/m, '').replace(/<!-- visual-agent-map:references:start -->[\s\S]*<!-- visual-agent-map:references:end -->/, '');
 const refDocument = context => context.referenceGroups.flatMap(group => group.documents).find(doc => /Original card/.test(doc.path));
 
@@ -161,7 +162,7 @@ test('P4.6 a read-only map or a merging card refuses before any AI call', async 
   assert.equal(l.view.map.nodes.length, 2);
 
   const m = await harness();
-  m.view.mergeDrafts = { isMerging: id => id === m.nodes[0].id };
+  m.view.mergeFlow.mergeDrafts = { isMerging: id => id === m.nodes[0].id };
   const merging = [];
   await run(m, merging);
   assert.equal(m.asks.length, 0, 'no AI call while a source is being merged');
@@ -222,7 +223,7 @@ test('P4.6 (F06-x) two recombinations in a row: the new cards never overlap any 
   const far = await h.repo.createNote('Far', 'gpt-6-luna', h.view.map, HOST, 'workspace');
   Object.assign(far, { parentId: null, x: 3000, y: 3000 }); h.view.map.nodes.push(far);
   await h.repo.saveMap(HOST, h.view.map);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const failures = [];
   await run(h, failures);
   await until(() => h.view.map.nodes.length === 4);
@@ -230,7 +231,7 @@ test('P4.6 (F06-x) two recombinations in a row: the new cards never overlap any 
   await until(() => h.view.map.nodes.length === 5);
   assert.deepEqual(failures, []);
   const nodes = h.view.map.nodes;
-  const rect = n => ({ l: n.x, r: n.x + (n.width ?? 300), t: n.y, b: n.y + (h.view.cardHeightOf(n.id) ?? 180) });
+  const rect = n => ({ l: n.x, r: n.x + (n.width ?? 300), t: n.y, b: n.y + (h.view.mapLayout.cardHeightOf(n.id) ?? 180) });
   for (const a of nodes) for (const b of nodes) {
     if (a.id >= b.id) continue;
     const p = rect(a), q = rect(b);

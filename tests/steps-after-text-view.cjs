@@ -53,10 +53,10 @@ async function harness(build, opts = {}) {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.mergeUnlocked = () => true;
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
+  view.focusNode = () => {}; view.openDetails = () => {}; view.runAvailability.mergeUnlocked = () => true;
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   // Cards are 300 x 180. A text block's size is computed from its body text and inline width AT READ TIME (also for the hidden
   // measuring blocks the view builds and removes), the way the browser would; nothing here stubs cardHeightOf or textWidthOf.
   const bodyOf = el => find(el, i => dom.hasCls(i, 'vam-text-node-body'));
@@ -67,10 +67,10 @@ async function harness(build, opts = {}) {
     Object.defineProperty(el, 'offsetHeight', { configurable: true, get() { return this.pinnedH ?? dimsOf(this).h; }, set(v) { this.pinnedH = v; } });
   };
   view.render = () => {
-    view.stageEl.children = []; view.cardEls.clear(); view.textEls.clear();
-    for (const n of view.map.nodes) { const c = view.stageEl.child('div', 'vam-node'); c.offsetHeight = 180; c.offsetWidth = 300; view.cardEls.set(n.id, c); }
+    view.mapCanvas.stageEl.children = []; view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();
+    for (const n of view.map.nodes) { const c = view.mapCanvas.stageEl.child('div', 'vam-node'); c.offsetHeight = 180; c.offsetWidth = 300; view.mapCanvas.cardEls.set(n.id, c); }
     view.renderCanvasItems();
-    const layer = find(view.stageEl, i => dom.hasCls(i, 'vam-text-nodes'));
+    const layer = find(view.mapCanvas.stageEl, i => dom.hasCls(i, 'vam-text-nodes'));
     if (!layer) return;
     for (const el of layer.children) withDims(el);
     const child = layer.child;
@@ -81,10 +81,10 @@ async function harness(build, opts = {}) {
   const disk = async () => plain(await repo.readMap(MAP));
   const raw = () => core.parseMap(contents.get(MAP));
   const noteFiles = () => [...contents.keys()].filter(k => k.endsWith('.md') && !k.endsWith('Map.md'));
-  const textEl = id => find(view.stageEl, i => i.dataset.itemId === id);
-  view.announcer = element('div');
+  const textEl = id => find(view.mapCanvas.stageEl, i => i.dataset.itemId === id);
+  view.mapCanvas.announcer = element('div');
   const node = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
-  const addFollower = async title => { await view.addNode(view.map.nodes[0], title, true, false, 'topic', false, {}, 't1'); await view.hydrate(); };
+  const addFollower = async title => { await view.addNode(view.map.nodes[0], title, true, false, 'topic', false, {}, 't1'); await view.mapWrite.hydrate(); };
   const state = () => JSON.stringify([view.map.nodes.map(n => [n.id, n.parentId, n.afterTextId, n.x, n.y]), view.map.canvasItems]);
   return { repo, view, contents, root, child, settle, disk, raw, noteFiles, textEl, notices, menus, node, addFollower, state };
 }
@@ -121,7 +121,7 @@ test('add: a topic added after a text block follows it, sits clear and to the ri
   const saved = await h.disk();
   assert.equal(saved.nodes.find(n => n.id === c1.id).afterTextId, 't1', 'the field survives reopening');
   assertSaved(h.raw(), 'add');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   await h.view.addNode(h.view.map.nodes[0], 'C2', true, false, 'topic', false, {}, 't1');
   const c2 = h.node('C2');
   assert.equal(c2.afterTextId, 't1', 'several topics can follow one text');
@@ -229,7 +229,7 @@ test('promote: the followers become children of the new card, one undo step rest
   const past = h.view.history.past.length;
   await h.view.promoteTextNode('t1');
   await h.settle();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const promoted = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Hello');
   assert.ok(promoted, 'a card for the text exists');
   for (const title of ['C1', 'C2']) {
@@ -265,7 +265,7 @@ test('move: dragging a follower elsewhere, Move to..., or onto its own topic cle
   await h.view.travel(false);
   assert.equal(h.node('C2').afterTextId, 't1', 'undo brings the link back');
   // The drag target test: a follower can be dropped on its own topic, a direct child cannot.
-  h.view.cardEls = new Map([[h.root.id, { offsetLeft: 0, offsetTop: 0, offsetWidth: 100, offsetHeight: 100 }]]);
+  h.view.mapCanvas.cardEls = new Map([[h.root.id, { offsetLeft: 0, offsetTop: 0, offsetWidth: 100, offsetHeight: 100 }]]);
   assert.ok(h.view.reparentTargetAt(10, 10, [h.node('C2')], h.node('C2').id), 'follower on its own topic');
   assert.equal(h.view.reparentTargetAt(10, 10, [h.child], 'x'), null, 'a direct child is already there');
 });
@@ -282,9 +282,9 @@ const arrangedHarness = async (direction, build = () => []) => {
   // X is created first, under Child: its array place is before A and B, which the new siblings' arrangement must not follow.
   await h.view.addNode(h.view.map.nodes.find(n => n.id === h.child.id), 'X', true, false, 'topic', false, {});
   for (const title of ['A', 'B']) await h.view.addNode(h.view.map.nodes[0], title, true, false, 'topic', false, {});
-  await h.view.hydrate();
-  await h.view.mapChange(m => h.view.arrangeAll(m), false);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
+  await h.view.mapWrite.mapChange(m => h.view.mapLayout.arrangeAll(m), false);
+  await h.view.mapWrite.hydrate();
   return h;
 };
 for (const direction of ['right', 'balanced', 'radial', 'timeline', 'fishbone']) {
@@ -295,7 +295,7 @@ for (const direction of ['right', 'balanced', 'radial', 'timeline', 'fishbone'])
     const before = bookOrder(h);
     await h.view.moveTopic(x, root);
     await h.settle();
-    await h.view.hydrate();
+    await h.view.mapWrite.hydrate();
     const kids = () => h.view.map.nodes.filter(n => n.parentId === root.id && !n.afterTextId).map(n => n.id);
     assert.equal(kids().at(-1), x.id, 'last among the new siblings in the map order (array)');
     const moved = bookOrder(h);
@@ -307,8 +307,8 @@ for (const direction of ['right', 'balanced', 'radial', 'timeline', 'fishbone'])
     assert.equal(h.node('X').parentId, root.id, 'redo');
     assert.equal(kids().at(-1), x.id, 'redo: still last');
     assert.deepEqual(bookOrder(h), moved, 'redo restores the moved book order');
-    await h.view.mapChange(m => h.view.arrangeAll(m), false);
-    await h.view.hydrate();
+    await h.view.mapWrite.mapChange(m => h.view.mapLayout.arrangeAll(m), false);
+    await h.view.mapWrite.hydrate();
     assert.deepEqual(bookOrder(h), moved, `the book order equals the map order after Auto layout (${direction})`);
   });
 }
@@ -316,13 +316,13 @@ for (const direction of ['right', 'balanced', 'radial', 'timeline', 'fishbone'])
 test('Bug5: text followers keep their group and places when a topic moves in; an explicit insert position (chatMoveBefore) is not turned into an append', async () => {
   const h = await arrangedHarness('right', ({ root }) => [txt({ parentId: root.id, x: 420, y: 300 })]);
   await h.view.addNode(h.view.map.nodes[0], 'F1', true, false, 'topic', false, {}, 't1');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const root = h.view.map.nodes[0];
   const order = () => h.view.map.nodes.filter(n => n.parentId === root.id).map(n => `${h.view.notes.get(n.id)?.title}${n.afterTextId ? '@' + n.afterTextId : ''}`);
   const x = h.node('X');
   await h.view.moveTopic(x, root);
   await h.settle();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const direct = order().filter(t => !t.includes('@'));
   assert.equal(direct.at(-1), 'X', 'last among the direct children');
   assert.deepEqual(plain(order().filter(t => t.includes('@'))), ['F1@t1'], 'the follower group is untouched');
@@ -330,10 +330,10 @@ test('Bug5: text followers keep their group and places when a topic moves in; an
   // explicit insert: X goes in front of A, not to the end
   await h.view.moveTopic(h.node('B'), h.view.map.nodes.find(n => n.id === h.child.id));
   await h.settle();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const ok = await h.view.chatMoveBefore(h.node('X'), root, h.node('A'));
   await h.settle();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   assert.equal(ok, true);
   const kids = order().filter(t => !t.includes('@'));
   assert.ok(kids.indexOf('X') < kids.indexOf('A'), `X sits before A (${kids.join(',')})`);
@@ -345,11 +345,11 @@ test('Bug5: dragging or "Move to..." (moveBranches) places the topic last among 
   const root = h.view.map.nodes[0];
   await h.view.moveBranches([h.node('X')], root);
   await h.settle();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const kids = h.view.map.nodes.filter(n => n.parentId === root.id && !n.afterTextId).map(n => h.view.notes.get(n.id)?.title);
   assert.equal(kids.at(-1), 'X');
   const moved = bookReadingOrder(h.view.map);
-  await h.view.mapChange(m => h.view.arrangeAll(m), false);
+  await h.view.mapWrite.mapChange(m => h.view.mapLayout.arrangeAll(m), false);
   assert.deepEqual(plain(bookReadingOrder(h.view.map)), plain(moved), 'Auto layout keeps the book order');
 });
 
@@ -369,7 +369,7 @@ test('resize and edit: a text block with followers lays them out again in the sa
   const h = await harness(({ root }) => [txt({ parentId: root.id, x: 420, y: 300, text: 'short' })]);
   await h.addFollower('C1');
   const t = () => h.view.map.canvasItems[0];
-  const gap = () => h.node('C1').x - (t().x + (h.view.textWidthOf('t1') ?? 60));
+  const gap = () => h.node('C1').x - (t().x + (h.view.mapLayout.textWidthOf('t1') ?? 60));
   assert.ok(gap() >= 0, 'clear before');
   const past = h.view.history.past.length;
   await h.view.resizeText('t1', 560, 60);
@@ -391,31 +391,31 @@ test('edges: a follower line starts at the text block (key T,C); without the blo
   await h.addFollower('C1');
   const c1 = h.node('C1');
   const place = (el, x) => Object.assign(el, { offsetLeft: x, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 });
-  place(h.view.cardEls.get(h.root.id), 0); place(h.view.cardEls.get(c1.id), 400); place(h.textEl('t1'), 200);
-  h.view.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
+  place(h.view.mapCanvas.cardEls.get(h.root.id), 0); place(h.view.mapCanvas.cardEls.get(c1.id), 400); place(h.textEl('t1'), 200);
+  h.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   h.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   h.view.drawEdges();
-  assert.ok(h.view.edgeEls.has(`t1\u0000${c1.id}`), 'line from the text');
-  assert.equal(h.view.edgeEls.has(`${h.root.id}\u0000${c1.id}`), false);
-  h.view.textEls.delete('t1');
+  assert.ok(h.view.mapCanvas.edgeEls.has(`t1\u0000${c1.id}`), 'line from the text');
+  assert.equal(h.view.mapCanvas.edgeEls.has(`${h.root.id}\u0000${c1.id}`), false);
+  h.view.mapCanvas.textEls.delete('t1');
   h.view.drawEdges();
-  assert.ok(h.view.edgeEls.has(`${h.root.id}\u0000${c1.id}`), 'block not drawn: from the topic');
+  assert.ok(h.view.mapCanvas.edgeEls.has(`${h.root.id}\u0000${c1.id}`), 'block not drawn: from the topic');
 });
 
 test('AI context: a follower reads the block first; the block lists what follows it; a map without followers is unchanged', async () => {
   const h = await harness(({ root }) => [txt({ parentId: root.id, text: 'lead in' }), txt({ id: 't2', parentId: root.id, text: 'second', x: 1, y: 2 })]);
   const beforeContext = h.view.userTextContext(h.root.id);
-  const beforeChat = JSON.stringify(h.view.chatUserTexts());
+  const beforeChat = JSON.stringify(h.view.chatRequest.chatUserTexts());
   assert.equal(beforeContext, '- lead in\n- second');
   assert.equal(beforeChat.includes('followedBy'), false);
   await h.view.addNode(h.view.map.nodes[0], 'C1', true, false, 'topic', false, {}, 't2');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const c1 = h.node('C1');
   assert.equal(h.view.userTextContext(c1.id), '- second', 'the block it follows, read-only text');
   const child = h.view.userTextContext(h.child.id);
   assert.equal(child, '', 'other topics are unchanged');
   assert.equal(h.view.userTextContext(h.root.id), beforeContext, 'the topic itself reads its blocks as before');
-  const texts = h.view.chatUserTexts();
+  const texts = h.view.chatRequest.chatUserTexts();
   assert.deepEqual(plain(texts.find(t => t.id === 't2').followedBy), [c1.id]);
   assert.equal('followedBy' in texts.find(t => t.id === 't1'), false);
 });
@@ -492,18 +492,18 @@ async function fishboneHarness() {
   const c1 = h.node('C1');
   h.view.map.layout = { direction: 'fishbone' };
   const boxes = { [h.root.id]: [0, 0], [h.child.id]: [400, 200], [c1.id]: [700, 0], t1: [400, 100] };
-  for (const [id, [x, y]] of Object.entries(boxes)) Object.assign(h.view.cardEls.get(id) ?? h.textEl(id), { offsetLeft: x, offsetTop: y, offsetWidth: 100, offsetHeight: 50 });
-  h.view.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
+  for (const [id, [x, y]] of Object.entries(boxes)) Object.assign(h.view.mapCanvas.cardEls.get(id) ?? h.textEl(id), { offsetLeft: x, offsetTop: y, offsetWidth: 100, offsetHeight: 50 });
+  h.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   h.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   h.view.drawEdges();
-  const box = id => { const e = h.view.cardEls.get(id) ?? h.textEl(id); return { x: e.offsetLeft, y: e.offsetTop, width: e.offsetWidth, height: e.offsetHeight }; };
+  const box = id => { const e = h.view.mapCanvas.cardEls.get(id) ?? h.textEl(id); return { x: e.offsetLeft, y: e.offsetTop, width: e.offsetWidth, height: e.offsetHeight }; };
   return { h, c1, box };
 }
 
 test('fishbone: the follower line is the straight line from the block to the follower, and the spine joins only first-level topics', async () => {
   const geometry = load('experiences/visual-map/relation-geometry.ts');
   const { h, c1, box } = await fishboneHarness();
-  const drawn = h.view.edgeEls.get(`t1\u0000${c1.id}`).attrs.d;
+  const drawn = h.view.mapCanvas.edgeEls.get(`t1\u0000${c1.id}`).attrs.d;
   assert.equal(drawn, geometry.relationPathData(box('t1'), box(c1.id)), 'a straight line T -> C, as radial draws it');
   assert.ok(onBox(drawn, box('t1')), `the line starts on the block's box: ${drawn}`);
   assert.notEqual(drawn, geometry.treeEdgePathData(box('t1'), box(c1.id), 'fishbone', 2), 'not the rib that never touches the block');
@@ -517,17 +517,17 @@ test('fishbone: while dragging the follower, its block or the group, the line ke
   const key = `t1\u0000${c1.id}`;
   const size = { offsetWidth: 100, offsetHeight: 50 };
   h.view.dragEdges(c1.id, size).update(900, 300);
-  assert.ok(onBox(h.view.edgeEls.get(key).attrs.d, box('t1')), `drag C: ${h.view.edgeEls.get(key).attrs.d}`);
-  assert.ok(onBox(h.view.edgeEls.get(key).attrs.d, { x: 900, y: 300, width: 100, height: 50 }, true), 'and ends on the dragged C');
+  assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, box('t1')), `drag C: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
+  assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, { x: 900, y: 300, width: 100, height: 50 }, true), 'and ends on the dragged C');
   h.view.drawEdges();
   h.view.dragEdges('t1', size).update(300, 20);
-  assert.ok(onBox(h.view.edgeEls.get(key).attrs.d, { x: 300, y: 20, width: 100, height: 50 }), `drag T: ${h.view.edgeEls.get(key).attrs.d}`);
+  assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, { x: 300, y: 20, width: 100, height: 50 }), `drag T: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
   h.view.drawEdges();
-  h.view.groupDragEdges(new Map([[c1.id, h.view.cardEls.get(c1.id)]])).update(50, 80);
-  assert.ok(onBox(h.view.edgeEls.get(key).attrs.d, box('t1')), `group drag C: ${h.view.edgeEls.get(key).attrs.d}`);
+  h.view.groupDragEdges(new Map([[c1.id, h.view.mapCanvas.cardEls.get(c1.id)]])).update(50, 80);
+  assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, box('t1')), `group drag C: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
   h.view.drawEdges();
-  h.view.groupDragEdges(new Map([['t1', h.textEl('t1')], [c1.id, h.view.cardEls.get(c1.id)]])).update(50, 80);
-  assert.ok(onBox(h.view.edgeEls.get(key).attrs.d, { ...box('t1'), x: 450, y: 180 }), `group drag T and C: ${h.view.edgeEls.get(key).attrs.d}`);
+  h.view.groupDragEdges(new Map([['t1', h.textEl('t1')], [c1.id, h.view.mapCanvas.cardEls.get(c1.id)]])).update(50, 80);
+  assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, { ...box('t1'), x: 450, y: 180 }), `group drag T and C: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
 });
 
 test('chat context: a text block lists the topics that follow it; the field and its note appear only then', () => {
@@ -583,7 +583,7 @@ test('chat: reorder_topics with a follower and a direct child, or a move_topic b
   await h.addFollower('C1');
   await h.addFollower('C2');
   const [c1, c2] = [h.node('C1'), h.node('C2')];
-  const apply = action => h.view.applyChatWrite(action, { mdHashes: {}, topicHashes: {} }, () => true);
+  const apply = action => h.view.chatGate.apply(action, { mdHashes: {}, topicHashes: {} }, () => true);
   const before = h.state();
   const mixed = await apply({ kind: 'reorder_topics', parentId: h.root.id, nodeIds: [c1.id, h.child.id] });
   assert.equal(mixed.status, 'skipped', 'a follower and a direct child are not siblings');
@@ -601,7 +601,7 @@ test('move to top level: the block hanging on the moved topic and its followers 
   const h = await harness(({ child }) => [txt({ parentId: child.id, x: 760, y: 80, text: 'hello' })]);
   await h.view.addNode(h.child, 'C1', true, false, 'topic', false, {}, 't1');
   await h.view.addNode(h.child, 'C2', true, false, 'topic', false, {}, 't1');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   // Park the branch far away first, so a left-behind block would be obvious.
   await h.view.moveBranches([h.view.map.nodes.find(n => n.id === h.child.id)], null);
   await h.settle();
@@ -610,7 +610,7 @@ test('move to top level: the block hanging on the moved topic and its followers 
   const followers = h.view.map.nodes.filter(n => n.afterTextId === 't1');
   assert.equal(followers.length, 2);
   // Exact (replaces a loose distance threshold): the offsets are those of the branch laid out alone by Auto layout, within 1px.
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const now = snap(h), alone = reference(h, ['Child', 'C1', 'C2', 't1']);
   near(rel(now, 't1', 'Child'), rel(alone, 't1', 'Child'), 'block against its topic');
   for (const k of ['C1', 'C2']) near(rel(now, k, 't1'), rel(alone, k, 't1'), `${k} against the block`);
@@ -651,7 +651,7 @@ for (const direction of ['right', 'left', 'balanced', 'down', 'up']) {
     await h.settle();
     const at = () => { const t = h.view.map.canvasItems.find(i => i.id === 't1'); return [t.x, t.y]; };
     const before = at();
-    const from = h.view.textWidthOf('t1') ?? 60;
+    const from = h.view.mapLayout.textWidthOf('t1') ?? 60;
     // Widening itself may anchor the block's far edge (textAnchoredX, existing behaviour); the layout adds no move of its own.
     const anchored = [h.view.textAnchoredX('t1', from, 560), before[1]];
     await h.view.resizeText('t1', 560, from);
@@ -723,9 +723,9 @@ function againstBlock(h, only) {
   return snapOf(h, out.nodes, out.items);
 }
 async function auto(h) {
-  await h.view.mapChange(m => h.view.arrangeAll(m));
+  await h.view.mapWrite.mapChange(m => h.view.mapLayout.arrangeAll(m));
   await h.settle();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.view.render();
 }
 async function begin(direction, { text = 'hello', width, followers = ['C1'], on = 'root', other = false, wide = false } = {}) {
@@ -735,11 +735,11 @@ async function begin(direction, { text = 'hello', width, followers = ['C1'], on 
   ], { direction, other });
   h.view.render();
   const owner = () => h.view.map.nodes.find(n => n.id === (on === 'child' ? h.child.id : h.root.id));
-  for (const title of followers) { await h.view.addNode(owner(), title, true, false, 'topic', false, {}, 't1'); await h.view.hydrate(); }
+  for (const title of followers) { await h.view.addNode(owner(), title, true, false, 'topic', false, {}, 't1'); await h.view.mapWrite.hydrate(); }
   await auto(h);
   return Object.assign(h, { owner });
 }
-const done = async h => { await h.settle(); await h.view.hydrate(); h.view.render(); };
+const done = async h => { await h.settle(); await h.view.mapWrite.hydrate(); h.view.render(); };
 // Only the pairs the feature promises: any pair with a follower, and the block against its own topic.
 const relevant = (a, b) => isFollower(a) || isFollower(b) || [a, b].sort().join() === ['Root', 't1'].join();
 const assertNoOverlap = (h, label) => assert.deepEqual(overlaps(h, relevant), [], `${label}: overlaps ${JSON.stringify(boxesOf(h))}`);
@@ -787,7 +787,7 @@ async function editCase(D, how) {
   if (how === 'keyboard') await h.view.resizeText('t1', 80, 500);
   if (how === 'drag') {
     // A pointer drag has already put the new width on the element when it commits; `from` is what was read before.
-    const el = h.view.textEls.get('t1');
+    const el = h.view.mapCanvas.textEls.get('t1');
     el.style.width = '80px'; el.addClass('has-width');
     await h.view.resizeText('t1', 80, 500);
   }
@@ -856,7 +856,7 @@ for (const width of [61, 120, 280, 400])
 for (const text of ['hi', 'hello~~'])
   test(`placement: balanced: left half, block "${text}": followers added with + share the column, and widening keeps them there`, async () => {
     const h = await begin('right', { text, followers: ['C1'] });
-    await h.view.mapChange(m => { m.layout = { direction: 'balanced' }; h.view.arrangeAll(m, { reset: true }); }, false);
+    await h.view.mapWrite.mapChange(m => { m.layout = { direction: 'balanced' }; h.view.mapLayout.arrangeAll(m, { reset: true }); }, false);
     await done(h);
     const start = snap(h), w = boxOf(h).w;
     assert.ok(start.C1.x < start.Root.x, 'the deal puts this block and its follower on the left half');
@@ -875,7 +875,7 @@ for (const text of ['hi', 'hello~~'])
 for (const text of ['hi', 'hello~~'])
   test(`placement: balanced: left half, block "${text}" with no followers: longer text keeps its right edge, and + stays on the left`, async () => {
     const h = await begin('right', { text, followers: [] });
-    await h.view.mapChange(m => { m.layout = { direction: 'balanced' }; h.view.arrangeAll(m, { reset: true }); }, false);
+    await h.view.mapWrite.mapChange(m => { m.layout = { direction: 'balanced' }; h.view.mapLayout.arrangeAll(m, { reset: true }); }, false);
     await done(h);
     const box = boxOf(h), start = snap(h);
     assert.ok(start.t1.x + box.w <= start.Root.x, 'the deal puts this block on the left half');
@@ -948,7 +948,7 @@ for (const D of DIRS) {
     const before = snap(h);
     h.view.toggleCollapsed(h.view.map.nodes[0]);
     await done(h);
-    assert.equal(h.view.textEls.has('t1'), false, 'the block is not drawn while folded');
+    assert.equal(h.view.mapCanvas.textEls.has('t1'), false, 'the block is not drawn while folded');
     const folded = snap(h);
     for (const k of ['t1', 'C1', 'Child']) assert.deepEqual(folded[k], before[k], `${k} (hidden) keeps its place`);
     h.view.toggleCollapsed(h.view.map.nodes[0]);
@@ -1019,9 +1019,9 @@ for (const how of ['keyboard', 'drag'])
     const t0 = snap(h).t1, bottom = t0.y + auto0.h;
     const bottomNow = () => { const t = h.view.map.canvasItems.find(i => i.id === 't1'); return t.y + textBox(t.text, t.width).h; };
     for (let cycle = 0; cycle < 3; cycle++) {
-      const from = h.view.textBoxOf('t1').width;
+      const from = h.view.mapLayout.textBoxOf('t1').width;
       assert.equal(from, auto0.w, `cycle ${cycle}: starts from automatic`);
-      if (how === 'drag') { const el = h.view.textEls.get('t1'); el.style.width = '120px'; el.addClass('has-width'); }
+      if (how === 'drag') { const el = h.view.mapCanvas.textEls.get('t1'); el.style.width = '120px'; el.addClass('has-width'); }
       await h.view.resizeText('t1', 120, from);
       await done(h);
       assert.equal(bottomNow(), bottom, `cycle ${cycle}: bottom edge after widening`);
@@ -1037,19 +1037,19 @@ for (const how of ['keyboard', 'drag'])
 // The one measurer: from the DOM when drawn, from a hidden block (built and removed in one go) for `as` or an undrawn block.
 test('measure: textBoxOf reads the drawn block, a hypothetical text or width, and a block that is not drawn, and leaves nothing behind', async () => {
   const h = await begin('right', { text: 'hello', followers: [] });
-  const layer = find(h.view.stageEl, i => dom.hasCls(i, 'vam-text-nodes'));
+  const layer = find(h.view.mapCanvas.stageEl, i => dom.hasCls(i, 'vam-text-nodes'));
   const count = layer.children.length;
-  assert.deepEqual(plain(h.view.textBoxOf('t1')), { width: 49, height: 27 }, 'drawn');
-  assert.deepEqual(plain(h.view.textBoxOf('t1', { text: LONG })), { width: 300, height: textBox(LONG).h }, 'as: new text');
-  assert.deepEqual(plain(h.view.textBoxOf('t1', { width: 80 })), { width: 80, height: textBox('hello', 80).h }, 'as: new width');
-  assert.deepEqual(plain(h.view.textBoxOf('t1', { text: LONG, width: 80 })), { width: 80, height: textBox(LONG, 80).h }, 'as: both');
-  h.view.textEls.get('t1').style.width = '300px'; // a drag in progress: as.width still wins, and so does as: width null (automatic)
-  assert.equal(h.view.textBoxOf('t1', { width: 80 }).width, 80);
-  assert.equal(h.view.textBoxOf('t1', { width: null }).width, 49, 'as: automatic');
-  h.view.textEls.delete('t1');
-  assert.deepEqual(plain(h.view.textBoxOf('t1')), { width: 49, height: 27 }, 'not drawn: measured hidden');
-  assert.equal(h.view.cardHeightOf('t1'), 27);
-  assert.equal(h.view.textWidthOf('t1'), 49);
+  assert.deepEqual(plain(h.view.mapLayout.textBoxOf('t1')), { width: 49, height: 27 }, 'drawn');
+  assert.deepEqual(plain(h.view.mapLayout.textBoxOf('t1', { text: LONG })), { width: 300, height: textBox(LONG).h }, 'as: new text');
+  assert.deepEqual(plain(h.view.mapLayout.textBoxOf('t1', { width: 80 })), { width: 80, height: textBox('hello', 80).h }, 'as: new width');
+  assert.deepEqual(plain(h.view.mapLayout.textBoxOf('t1', { text: LONG, width: 80 })), { width: 80, height: textBox(LONG, 80).h }, 'as: both');
+  h.view.mapCanvas.textEls.get('t1').style.width = '300px'; // a drag in progress: as.width still wins, and so does as: width null (automatic)
+  assert.equal(h.view.mapLayout.textBoxOf('t1', { width: 80 }).width, 80);
+  assert.equal(h.view.mapLayout.textBoxOf('t1', { width: null }).width, 49, 'as: automatic');
+  h.view.mapCanvas.textEls.delete('t1');
+  assert.deepEqual(plain(h.view.mapLayout.textBoxOf('t1')), { width: 49, height: 27 }, 'not drawn: measured hidden');
+  assert.equal(h.view.mapLayout.cardHeightOf('t1'), 27);
+  assert.equal(h.view.mapLayout.textWidthOf('t1'), 49);
   assert.equal(layer.children.length, count, 'no measuring block is left in the layer');
 });
 

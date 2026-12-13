@@ -170,7 +170,7 @@ test('P3 manual merge JSON: a syntax slip gets a Chinese JSON message; the parse
 test('P3 manual merge: a merge by hand says it is done and can be undone, like the AI merge', async () => {
   takeNotices();
   const h = await manualMergeHarness(['Budget', 'Pricing']);
-  await h.view.mergeSelected('Budget', snapshot(h, h.nodes));
+  await h.view.mergeFlow.mergeSelected('Budget', snapshot(h, h.nodes));
   const notices = takeNotices();
   assert.ok(notices.some(text => text.includes('Merged into “Budget”') && text.includes('undo')), `notices: ${JSON.stringify(notices)}`);
 });
@@ -181,8 +181,8 @@ test('P3 manual merge into a parent: the same done notice with the undo, as the 
   const [parent, child] = h.nodes;
   child.parentId = parent.id;
   await h.repo.saveMap(MAP, h.view.map);
-  await h.view.hydrate();
-  await h.view.mergeSelected('Budget', snapshot(h, h.nodes, parent.id));
+  await h.view.mapWrite.hydrate();
+  await h.view.mergeFlow.mergeSelected('Budget', snapshot(h, h.nodes, parent.id));
   const notices = takeNotices();
   assert.ok(notices.some(text => text.includes('Merged into “Budget”') && text.includes('undo')), `notices: ${JSON.stringify(notices)}`);
 });
@@ -221,7 +221,8 @@ async function manualMergeHarness(titles) {
   const { VisualAgentMapView } = loadIn('main.ts', 'en', { obsidian: { ...obsidian, Notice: NoticeStub, Modal: class { constructor(app) { this.app = app; } open() {} close() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', queueCharts() {}, focusNode() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '', focusNode() {} }); Object.assign(view.mapWrite ??= {}, { hydrate });
+  view.noteRecord.queueCharts = () => {};
   await hydrate();
   return { repo, app, view, nodes };
 }

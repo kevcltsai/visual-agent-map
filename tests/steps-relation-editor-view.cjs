@@ -72,11 +72,11 @@ async function real({ relations = () => [], items = () => [], titles = {} } = {}
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
-  view.render = () => { view.stageEl.children = []; view.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
+  view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
   // The enqueue chain, then the setTimeout(0) of a close-time onClosed.
   const settle = async () => { for (let i = 0; i < 3; i++) { await pending; await new Promise(r => setTimeout(r, 2)); await dom.tick(); } };
   const onDisk = async () => plain(await repo.readMap(MAP));
@@ -269,9 +269,9 @@ test('8. anchor row: a click on the row opens the anchor editor; note saved on c
 
 test('9. a click on a topic relation line on the canvas opens the real topic editor and selects that line', async () => {
   const h = await real({ relations: SUPPORTS });
-  h.view.cardEls = new Map(h.view.map.nodes.map(n => { const c = element('div', 'vam-node'); Object.assign(c, { offsetLeft: n.x, offsetTop: n.y, offsetWidth: 280, offsetHeight: 100 }); return [n.id, c]; }));
-  h.view.edgesEl = createSvg('svg');
-  h.view.viewportEl = element('div'); h.view.viewportEl.computed = { getPropertyValue: () => '' };
+  h.view.mapCanvas.cardEls = new Map(h.view.map.nodes.map(n => { const c = element('div', 'vam-node'); Object.assign(c, { offsetLeft: n.x, offsetTop: n.y, offsetWidth: 280, offsetHeight: 100 }); return [n.id, c]; }));
+  h.view.mapCanvas.edgesEl = createSvg('svg');
+  h.view.mapCanvas.viewportEl = element('div'); h.view.mapCanvas.viewportEl.computed = { getPropertyValue: () => '' };
   h.view.drawRelations();
   const key = identity({ kind: 'supports', from: h.ids.root, to: h.ids.child });
   const hit = h.view.relationHitEls.get(key);
@@ -325,7 +325,7 @@ test('11. "Point on an image…": entries read "image · anchor", a linked one i
   assert.ok(find(modal.modalEl, i => i.text === 'Already linked to this topic'));
   assert.equal(entry('cow scan · hind').disabled, false);
   // The pair becomes related behind the dialog's back: the entry is stale and the write is refused.
-  await h.view.changeCanvasItems('img1', items => canvas.addAnchorRelation(items, 'img1', { kind: 'supports', from: 'p2', to: h.ids.root }));
+  await h.view.canvasItemEdits.changeCanvasItems('img1', items => canvas.addAnchorRelation(items, 'img1', { kind: 'supports', from: 'p2', to: h.ids.root }));
   await h.settle();
   const before = (await h.onDisk()).canvasItems;
   const n = h.view.history.past.length;

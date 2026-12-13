@@ -301,8 +301,8 @@ for (const linked of [false, true])
 test('undo takes back one note at a time, the parent too', async () => {
   const h = await fast();
   const steps = [];
-  const record = h.view.recordNoteWrite.bind(h.view);
-  h.view.recordNoteWrite = (path, ...rest) => { steps.push(path); return record(path, ...rest); };
+  const record = h.view.noteRecord.recordNoteWrite.bind(h.view.noteRecord);
+  h.view.noteRecord.recordNoteWrite = (path, ...rest) => { steps.push(path); return record(path, ...rest); };
   await h.start(); await h.finished();
   assert.deepEqual(steps, [h.kids[0].path, h.kids[1].path, h.root.path]);
 });
@@ -350,7 +350,7 @@ test('the figures call is given what the notes outside the batch already say: on
 
 test('the look-up also reads the text under the card, the points on its pictures and its older findings, in that order and labelled', async () => {
   const h = await fast();
-  h.view.userTextContext = id => (id === h.kids[0].id ? '- USER-TEXT' : '');
+  h.view.cardContext.userTextContext = id => (id === h.kids[0].id ? '- USER-TEXT' : '');
   h.view.anchorContextText = id => (id === h.kids[0].id ? '- ANCHOR' : '');
   await h.repo.updateNote(h.kids[0].path, { newFindings: 'OLD-FINDING' });
   await h.start(); await h.finished();
@@ -442,7 +442,7 @@ test('an integration that waits for a card below and is stopped ends at once, wi
   for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map));
   const below = h.host.topicRuns.begin(h.kids[0].path, 'research');
   const failed = [];
-  const run = h.view.integrateChildren(h.root, {}, '', undefined, message => failed.push(message));
+  const run = h.view.topicIntegration.integrateChildren(h.root, {}, '', undefined, message => failed.push(message));
   await until(() => h.host.running.has(h.root.path)); await settled();
   h.host.topicRuns.stop(h.root.path);
   await run;
@@ -572,7 +572,7 @@ test('P3-3: of two question trees only the one that uses the knowledge tree wait
   assert.equal(h.host.running.size, 0);
 });
 
-const reread = h => { h.view.hydrate = async () => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, { ...await h.note(node), title: h.view.notes.get(node.id).title }); }; return h.view.hydrate(); };
+const reread = h => { h.view.mapWrite.hydrate = async () => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, { ...await h.note(node), title: h.view.notes.get(node.id).title }); }; return h.view.mapWrite.hydrate(); };
 
 test('research all: a parent that cites the root of a tree with one card to write is written after that root, and reads it as it is then', async () => {
   const h = await fast({ make: raHarness, extraTree: true });
@@ -613,7 +613,7 @@ test('P3-4: stop ends both batches and the waiting question tree never starts', 
 test('P3-5: one card fails, the others are written; pressing again writes only that one', async () => {
   let broken = true;
   const h = await knowledge({ children: 3, holds: [], ask: entry => { if (entry.title === 'Kid2' && broken) throw new Error('boom'); return answer(entry); } });
-  h.view.hydrate = async () => { for (const entry of h.asks) for (const [, note] of h.view.notes) if (note.title === entry.title && !(entry.title === 'Kid2' && broken)) note.status = 'completed'; };
+  h.view.mapWrite.hydrate = async () => { for (const entry of h.asks) for (const [, note] of h.view.notes) if (note.title === entry.title && !(entry.title === 'Kid2' && broken)) note.status = 'completed'; };
   await h.view.startResearchAll(); await settled();
   assert.equal(h.host.expansionBatches.get(KEY_K(h)).failures.length, 1);
   assert.match(await h.raw(h.kids[0]), /NEW-Kid1/);
@@ -636,13 +636,13 @@ test('P3-7: a waiting question tree reads the notes again first: a final questio
   // The question has no card below it: it rests on the knowledge root alone.
   h.view.map.nodes = h.view.map.nodes.filter(item => item.id !== h.otherKid.id);
   h.view.map.topicRelations = [{ kind: 'derives_from', from: h.other.id, to: h.root.id }];
-  h.view.isFinalQuestionId = id => id === h.other.id;
+  h.view.cardContext.isFinalQuestionId = id => id === h.other.id;
   h.view.notes.get(h.root.id).status = 'running';
   let failed = false;
   const run = h.view.startMultiResearch.bind(h.view);
   h.view.startMultiResearch = (...args) => { failed = true; return run(...args); };
-  h.view.subtreePlanNodes = () => h.view.map.nodes.map(node => ({ id: node.id, parentId: node.parentId ?? null, title: h.view.notes.get(node.id).title, summary: '', researched: ['completed', 'running'].includes(h.view.notes.get(node.id).status) && !(node.id === h.root.id && !failed) }));
-  h.view.hydrate = async () => { if (failed) h.view.notes.get(h.root.id).status = 'failed'; };
+  h.view.cardContext.subtreePlanNodes = () => h.view.map.nodes.map(node => ({ id: node.id, parentId: node.parentId ?? null, title: h.view.notes.get(node.id).title, summary: '', researched: ['completed', 'running'].includes(h.view.notes.get(node.id).status) && !(node.id === h.root.id && !failed) }));
+  h.view.mapWrite.hydrate = async () => { if (failed) h.view.notes.get(h.root.id).status = 'failed'; };
   h.view.notes.get(h.kids[0].id).status = h.view.notes.get(h.kids[1].id).status = 'completed';
   await h.view.startResearchAll(); await settled();
   assert.ok(failed, 'the knowledge tree ran');
@@ -652,7 +652,7 @@ test('P3-7: a waiting question tree reads the notes again first: a final questio
 test('P3-8: a knowledge batch that never started says why: locked cards are skipped, a stop is a stop', async () => {
   const all = await knowledge({ children: 2, holds: [] });
   notices.length = 0;
-  all.view.aiLockReason = () => 'locked';
+  all.view.runAvailability.aiLockReason = () => 'locked';
   await all.view.startResearchAll(); await settled();
   assert.equal(all.asks.length, 0);
   assert.ok(notices.some(text => /0.*3.*0/.test(String(text))), `three skipped: ${notices.join(' | ')}`);
@@ -734,7 +734,7 @@ test('R2 M7: undo of an integration brings back the card\'s old aligned-to with 
   const h = await fast({ make: raHarness, holds: [] });
   for (const node of [h.root, ...h.kids]) await h.repo.updateNote(node.path, { status: 'completed', summary: `old ${node.id}`, detail: `old text ${node.id}`, researchOverview: true });
   for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map));
-  await h.view.markAligned([h.root.id]);
+  await h.view.treeAlignment.markAligned([h.root.id]);
   for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map));
   const before = (await h.repo.readNote(h.root.path, h.view.map)).alignedTo.join();
   await h.view.startResearchAll(); await raFinished(h); await settled();

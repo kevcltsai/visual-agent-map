@@ -1,0 +1,102 @@
+/**
+ * Undo and redo of one AI write to one note. The caller gives the note before and after; this module finds what the write
+ * changed and puts exactly that back, so no caller lists fields.
+ */
+import { t } from "../../i18n";
+import type { Note, NotePatch, Repository } from "../../repository";
+import type { Action } from "./session/map-session";
+
+/**
+ * Every field an AI write can change. The rest of a Note is derived when it is read (preview, model, livingNode) or belongs
+ * to the user (title, tags, look, lock), and an undo never touches it. A new AI-written field is added here, once.
+ */
+const TRACKED: readonly (keyof Note)[] = [
+  "summary",
+  "detail",
+  "visualReferences",
+  "newFindings",
+  "previewSection",
+  "previewInitialized",
+  "previewAutoHash",
+  "detailAiHash",
+  "summaryAiHash",
+  "status",
+  "lastError",
+  "detailFormatIssues",
+  "researchMode",
+  "researchOverview",
+  "titleSuggestion",
+  "alignedTo"
+];
+/**
+ * Fields whose write changes others, so they go back together: a new summary makes the preview follow it, visual references
+ * are merged into the Detail, and `status: completed` removes the last error.
+ */
+const TOGETHER: readonly (readonly [keyof Note, readonly (keyof Note)[]])[] = [
+  ["summary", ["previewSection", "previewInitialized", "previewAutoHash"]],
+  ["visualReferences", ["detail"]],
+  ["status", ["lastError"]]
+];
+
+/**
+ * The card's text must be as the write left it even when the write did not change it: what the write made (a mark, a
+ * diagram) belongs to that text, so it is not taken back over words the user has typed since.
+ */
+const TEXT: readonly (keyof Note)[] = ["summary", "detail"];
+
+// The overview mark is a flag the note reads as absent: a restore of "absent" has to write false (undefined changes nothing).
+const valueOf = (note: Note, field: keyof Note): unknown =>
+  field === "researchOverview" ? note[field] === true : note[field];
+const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
+
+/** True when an undo sees no difference between the two: a write may then join the step that ended with `a`. */
+export const sameForUndo = (a: Note, b: Note): boolean =>
+  TRACKED.every(field => !differs(valueOf(a, field), valueOf(b, field)));
+
+/**
+ * The undo and redo of one note write, not pushed: a run may collect them into one step. Each direction refuses, and writes
+ * nothing, when the card's text or a field it would put back has changed since.
+ *
+ * `followsAligned`: a mark is made after this step (the card saw its basis). `aligned-to` then is not part of the write; what
+ * the card last saw goes back and forth with the text instead.
+ */
+export function noteUndoStep(input: {
+  repo: Repository;
+  path: string;
+  before: Note;
+  after: Note;
+  label: string;
+  followsAligned?: boolean;
+}): Action & { label: string } {
+  const { path, before, after, label, followsAligned } = input;
+  const changed = new Set(TRACKED.filter(field => differs(valueOf(before, field), valueOf(after, field))));
+  for (const [field, others] of TOGETHER) if (changed.has(field)) for (const other of others) changed.add(other);
+  if (followsAligned) changed.delete("alignedTo");
+  const fields = [...changed];
+  const guarded = [...new Set([...TEXT, ...fields])];
+  const valuesOf = (note: Note, list: readonly (keyof Note)[]): Record<string, unknown> =>
+    Object.fromEntries(list.map(field => [field, valueOf(note, field)]));
+  const refused = (): Error => new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
+  let aligned = before.alignedTo;
+  const restore = async (from: Note, to: Note, scope?: Repository): Promise<void> => {
+    const repo = scope ?? input.repo;
+    const latest = await repo.readNote(path);
+    if (guarded.some(field => differs(valueOf(latest, field), valueOf(from, field)))) throw refused();
+    // `aligned-to` goes back through the same key-only write that made it (a card that had none loses the key: an empty list), so the bytes are the ones it had.
+    const { alignedTo, ...rest } = valuesOf(to, fields) as NotePatch;
+    if (Object.keys(rest).length) await repo.updateNote(path, rest);
+    // The user's undo: a lock is against the AI, so it does not hold the mark back.
+    if (changed.has("alignedTo")) {
+      if ((await repo.writeAlignedTo(path, alignedTo ?? [], { byUser: true })) === "skipped") throw refused();
+    } else if (followsAligned) {
+      const now = latest.alignedTo;
+      await repo.writeAlignedTo(path, aligned ?? [], { byUser: true });
+      aligned = now;
+    }
+  };
+  return {
+    label,
+    undo: scope => restore(after, before, scope),
+    redo: scope => restore(before, after, scope)
+  };
+}

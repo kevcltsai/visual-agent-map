@@ -21,7 +21,7 @@ function fakeView(over = {}) {
   const view = {
     closed: false, path: 'M.vam', app: {},
     map: { id: 'm1', nodes: [], viewport: { x: 0, y: 0, zoom: 1 } },
-    chatHero: () => true,
+    chatWindow: { chatHero: () => true },
     chat: { clearDraft() { calls.cleared++; } },
     plugin: {
       settings: { cliModel: 'a', experimentalArgumentMap: true },
@@ -54,7 +54,7 @@ test('counterexample: a blank claim starts nothing and keeps the draft', async (
 });
 
 const STALE = {
-  'not on the opening screen': v => { v.chatHero = () => false; },
+  'not on the opening screen': v => { v.chatWindow.chatHero = () => false; },
   'the map got a node': v => { v.map.nodes.push({ id: 'n' }); },
   'the map already has an argument key': v => { v.map.argumentMap = {}; },
   'the map is gone': v => { v.map = null; },
@@ -120,12 +120,7 @@ test('the proposition card takes the keyboard focus once, not just the camera, w
   const cardFocus = card.focus.bind(card);
   card.focus = options => { card.focusOptions = options; cardFocus(); };
   const panned = [];
-  const view = {
-    argumentFocusMapId: 'm1',
-    map: { id: 'm1', nodes: [{ id: 'p' }, { id: 's' }, { id: 'c' }, { id: 'v' }, { id: 'e' }], argumentMap: machine.newArgumentMap(roles, 'run') },
-    cardEls: new Map([['p', card]]),
-    focusNode: node => panned.push(node.id)
-  };
+  const view = { argumentFocusMapId: 'm1', map: { id: 'm1', nodes: [{ id: 'p' }, { id: 's' }, { id: 'c' }, { id: 'v' }, { id: 'e' }], argumentMap: machine.newArgumentMap(roles, 'run') }, focusNode: node => panned.push(node.id), mapCanvas: { cardEls: new Map([['p', card]]) } };
   VisualAgentMapView.prototype.focusArgumentRootOnce.call(view);
   assert.deepEqual(panned, ['p']);
   assert.equal(doc.activeElement, card, 'the card, not the composer, holds the focus');
@@ -149,7 +144,7 @@ test('switch off: the opening screen offers no research tab (host has no startAr
     const { view, calls } = fakeView();
     view.plugin.settings.experimentalArgumentMap = on;
     view.startArgumentFromTab = claim => VisualAgentMapView.prototype.startArgumentFromTab.call(view, claim);
-    view.chatSelectionIds = () => [];
+    view.chatControl = { chatSelectionIds: () => [] };
     const host = VisualAgentMapView.prototype.chatHost.call(view);
     assert.equal(typeof host.startArgumentResearch, on ? 'function' : 'undefined', `host, switch ${on}`);
     press(view, 'claim');

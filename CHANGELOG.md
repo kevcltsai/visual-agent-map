@@ -13,6 +13,7 @@
 
 ### Fixes
 
+- The book's AI proofreading no longer writes the name of a source (a website or an article) into the text when it corrects a sentence; sources stay as footnote numbers.
 - The hover preview now holds a more detailed conclusion written together with the research, synthesis or merge; existing cards change at their next run, and previews you edited are kept.
 - The hover preview comes back after you click a card, and still shows when the map is narrow beside an open note.
 - Researching 2 to 12 related cards together is much faster: they are looked up and written at the same time, share one set of figures, and are checked against each other at the end.
@@ -29,6 +30,7 @@
 - Research all updates cards that do not depend on each other at the same time, also when every lower card is already written.
 - Only the issue trees that use a knowledge tree wait for it in Research all.
 - The changed and affected tags can be read when the map is zoomed far out, and the AI usage notice opens once when two runs start together.
+- Undoing a research now also takes back its "count not met" notes on the card, not only the text.
 
 ## [0.37.2] - 2026-12-05
 

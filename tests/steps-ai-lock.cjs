@@ -94,9 +94,10 @@ async function harness(titles = ['A', 'B'], plugin = {}, modalBase = null) {
   const modals = [];
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } }, Modal: modalBase ? class extends modalBase { open() { modals.push(this); super.open(); } } : class { constructor(app) { this.app = app; } open() { modals.push(this); } close() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
-  view.armHighlightFade = () => {}; // the 5 s fade is not under test here
+  view.chatHighlight.armHighlightFade = () => {}; // the 5 s fade is not under test here
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', queueCharts() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate });
+  view.noteRecord.queueCharts = () => {};
   await hydrate();
   const raw = node => contents.get(node.path);
   return { repo, app, contents, view, host, nodes, calls, notices, raw, modals, reply, hold: () => { gate = []; return gate; } };
@@ -190,7 +191,7 @@ test('the view entries refuse a locked topic before the AI: the topic chat and m
   h.view.openTopicChat(a);
   await pending;
   assert.match(h.notices.at(-1) ?? '', LOCKED_NOTICE, 'the topic chat is not opened');
-  assert.equal(h.view.topicChatOpen ?? null, null, 'no topic chat window is open on a locked topic');
+  assert.equal(h.view.topicChatRequest.topicChatOpen ?? null, null, 'no topic chat window is open on a locked topic');
   h.view.selection.replaceMulti([a.id, b.id]);
   await h.view.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
@@ -202,7 +203,7 @@ test('a user edit of a locked topic is still written', async () => {
   const h = await harness(['A']);
   const [a] = h.nodes;
   await h.view.setAiLock([a], true);
-  await h.view.noteChange(a, { summary: 'Typed by hand' });
+  await h.view.mapWrite.noteChange(a, { summary: 'Typed by hand' });
   const note = await h.repo.readNote(a.path);
   assert.equal(note.summary, 'Typed by hand');
   assert.equal(note.aiLocked, true);
@@ -299,7 +300,7 @@ test('03 bulk: the selection bar locks every selected topic in one undo step, th
   for (const node of h.nodes) assert.equal((await h.repo.readNote(node.path)).aiLocked, undefined, 'one undo unlocks all three');
   assert.equal(h.view.history.canUndo, false);
   await h.view.history.redo().redo();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const again = selectionButton(h);
   assert.equal(again.attrs['aria-pressed'], 'true', 'all locked: pressed');
   assert.match(again.text, /解除|Unlock/);
@@ -332,7 +333,7 @@ test('03 bulk: nothing selected has no menu row; a selection with no lockable ca
   const h = await harness(['A']);
   assert.equal(selectionButton(h), undefined, 'no card picked: the More menu has no rows');
   h.view.selection.replaceMulti([h.nodes[0].id]);
-  h.view.isArgumentCard = () => true;
+  h.view.cardContext.isArgumentCard = () => true;
   const reasons = [];
   h.view.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(t) { it.text = t; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick() { return chain; } }; chain.dom = { setAttr() {}, createDiv(v) { reasons.push(v.text); return {}; } }; build(chain); if (it.disabled) it.reason = reasons.at(-1); (m.entries ??= []).push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
   const menu = h.view.newMenu(); h.view.newMenu = () => menu;
@@ -350,7 +351,7 @@ async function parentHarness() {
   c1.parentId = p.id; c2.parentId = p.id;
   await h.repo.saveMap(MAP, h.view.map);
   for (const child of [c1, c2]) await h.repo.updateNote(child.path, { summary: `${child.path} summary`, detail: 'Child detail', status: 'completed' });
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   return { ...h, p, c1, c2 };
 }
 const synthesis = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
@@ -359,12 +360,12 @@ test('04 integrate: integrating into a locked parent is refused before the AI an
   const h = await parentHarness();
   await h.view.setAiLock([h.p], true);
   const before = h.raw(h.p), failures = [];
-  await h.view.integrateChildren(h.p, synthesis, '', undefined, message => failures.push(message));
+  await h.view.topicIntegration.integrateChildren(h.p, synthesis, '', undefined, message => failures.push(message));
   assert.equal(h.calls.length, 0, 'provider calls: 0');
   assert.equal(h.raw(h.p), before);
   assert.match(failures.join('\n'), LOCKED_NOTICE);
   failures.length = 0;
-  await h.view.proposeIntegrationDirections(h.p, synthesis, () => assert.fail('no directions'), message => failures.push(message));
+  await h.view.topicIntegration.proposeIntegrationDirections(h.p, synthesis, () => assert.fail('no directions'), message => failures.push(message));
   assert.equal(h.calls.length, 0, 'the synthesis directions are refused too');
   assert.match(failures.join('\n'), LOCKED_NOTICE);
 });
@@ -373,7 +374,7 @@ test('04 integrate: locked children are read as sources; the unlocked parent is 
   const h = await parentHarness();
   await h.view.setAiLock([h.c1], true);
   const child = h.raw(h.c1);
-  await h.view.integrateChildren(h.p, synthesis, '', undefined, message => assert.fail(message));
+  await h.view.topicIntegration.integrateChildren(h.p, synthesis, '', undefined, message => assert.fail(message));
   assert.equal(h.calls.length, 1);
   assert.equal((await h.repo.readNote(h.p.path)).summary, 'AI summary');
   assert.equal(h.raw(h.c1), child, 'the locked child is not touched');
@@ -382,7 +383,7 @@ test('04 integrate: locked children are read as sources; the unlocked parent is 
 test('04 integrate: late fence: a parent locked while the AI runs gets no write and does not stay running', async () => {
   const h = await parentHarness();
   const gate = h.hold(), failures = [];
-  const run = h.view.integrateChildren(h.p, synthesis, '', undefined, message => failures.push(message));
+  const run = h.view.topicIntegration.integrateChildren(h.p, synthesis, '', undefined, message => failures.push(message));
   await until(() => gate.length === 1);
   await h.repo.writeAiLocked(h.p.path, true);
   gate[0]();
@@ -399,9 +400,9 @@ test('04 charts: a chart result for a topic locked meanwhile is not written; loc
   const jobs = [], aborted = [];
   h.host.addChartsAfterWrite = job => jobs.push(job);
   h.host.abortChartJobs = path => aborted.push(path);
-  delete h.view.queueCharts; // the harness stubs it out; this test drives the real one
+  delete h.view.noteRecord.queueCharts; // the harness stubs it out; this test drives the real one
   const saved = await h.repo.readNote(a.path);
-  h.view.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  h.view.noteRecord.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
   assert.equal(jobs.length, 1);
   await h.view.setAiLock([a], true);
   assert.ok(aborted.includes(a.path), 'locking stops the chart job of the topic');
@@ -409,7 +410,7 @@ test('04 charts: a chart result for a topic locked meanwhile is not written; loc
   assert.equal(await jobs[0].apply('Detail with a chart'), false);
   assert.equal(h.raw(a), before, 'no chart is written to a locked topic');
   jobs.length = 0;
-  h.view.queueCharts({ path: a.path, saved: await h.repo.readNote(a.path), context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  h.view.noteRecord.queueCharts({ path: a.path, saved: await h.repo.readNote(a.path), context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
   assert.equal(jobs.length, 0, 'a locked topic gets no chart job at all');
 });
 
@@ -444,11 +445,11 @@ for (const [name, becomeAi] of [
   };
   const applied = [];
   h.host.addChartsAfterWrite = job => h.host.topicRuns.addChartsAfterWrite({ ...job, apply: async charted => { const ok = await job.apply(charted); applied.push(ok); return ok; } });
-  delete h.view.queueCharts; // the harness stubs it out; this test drives the real one
+  delete h.view.noteRecord.queueCharts; // the harness stubs it out; this test drives the real one
   await h.repo.updateNote(a.path, { detail: 'Written detail' });
   const saved = await h.repo.readNote(a.path);
   assert.ok(!saved.aiCard, 'the card is ordinary when the chart is queued');
-  h.view.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  h.view.noteRecord.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
   await until(() => release.length === 1);
   await becomeAi(h, a);
   const before = h.raw(a);
@@ -470,7 +471,7 @@ test('04 integrate selection: a locked source refuses the synthesis before any A
   const sources = [h.raw(a), h.raw(b)];
   const failures = [];
   const callsBefore = h.calls.length;
-  await h.view.startSelectionSynthesis([a, b], { ...synthesis, synthesisTitle: 'Synth' }, 'Compare them', message => failures.push(message), () => {});
+  await h.view.selectionSynthesis.startSelectionSynthesis([a, b], { ...synthesis, synthesisTitle: 'Synth' }, 'Compare them', message => failures.push(message), () => {});
   assert.match(failures.join('\n'), LOCKED_NOTICE, 'the refusal says why');
   assert.equal(h.calls.length, callsBefore, 'no AI call');
   assert.equal(h.view.map.nodes.length, 2, 'no new topic');
@@ -481,8 +482,8 @@ test('04 integrate selection: a locked source refuses the synthesis before any A
 async function mergeHarness(titles = ['A', 'B', 'C']) {
   const h = await harness(titles);
   for (const node of h.nodes) await h.repo.updateNote(node.path, { summary: `${node.path} summary`, detail: 'Source detail', status: 'completed' });
-  await h.view.hydrate();
-  h.view.mergeOpen = false;
+  await h.view.mapWrite.hydrate();
+  h.view.mergeFlow.mergeOpen = false;
   return h;
 }
 const snapshotOf = (h, nodes, targetId = null) => ({ path: MAP, mapId: h.view.map.id, parentId: null, targetId, sources: nodes.map(n => ({ id: n.id, path: n.path })) });
@@ -493,7 +494,7 @@ test('05 merge: an AI merge with one locked source is refused before the AI and 
   const [a, b] = h.nodes;
   await h.view.setAiLock([a], true);
   const before = [h.raw(a), h.raw(b)], mapBefore = h.contents.get(MAP);
-  const began = await h.view.startMergeDraft('M', snapshotOf(h, [a, b]), () => assert.fail('not started'), signal());
+  const began = await h.view.mergeFlow.startMergeDraft('M', snapshotOf(h, [a, b]), () => assert.fail('not started'), signal());
   assert.equal(began, false);
   assert.equal(h.calls.length, 0, 'provider calls: 0');
   assert.match(h.notices.join('\n'), LOCKED_NOTICE);
@@ -506,14 +507,14 @@ test('05 merge: opening Merge on a selection with a locked topic shows the notic
   const [a, b] = h.nodes;
   await h.view.setAiLock([b], true);
   h.view.selection.replaceMulti([a.id, b.id]);
-  h.view.openMerge();
+  h.view.mergeFlow.openMerge();
   assert.match(h.notices.join('\n'), LOCKED_NOTICE);
   const modal = h.modals.at(-1);
   assert.ok(modal, 'the dialog still opens for a merge by hand');
   assert.equal(modal.ai, undefined, 'no AI merge is offered');
-  h.view.mergeOpen = false;
+  h.view.mergeFlow.mergeOpen = false;
   h.view.selection.replaceMulti([a.id, h.nodes[2].id]);
-  h.view.openMerge();
+  h.view.mergeFlow.openMerge();
   assert.ok(h.modals.at(-1).ai, 'nothing locked: the AI merge is offered as before');
 });
 
@@ -524,8 +525,8 @@ test('05 merge: an AI merge of a topic related to a locked topic, or under a loc
   x.parentId = p.id; y.parentId = p.id;
   await h.repo.saveMap(MAP, h.view.map);
   await h.view.setAiLock([c, p], true);
-  assert.equal(await h.view.startMergeDraft('M', snapshotOf(h, [a, b]), () => assert.fail('related'), signal()), false);
-  assert.equal(await h.view.startMergeDraft('M', { ...snapshotOf(h, [x, y]), parentId: p.id }, () => assert.fail('locked parent'), signal()), false);
+  assert.equal(await h.view.mergeFlow.startMergeDraft('M', snapshotOf(h, [a, b]), () => assert.fail('related'), signal()), false);
+  assert.equal(await h.view.mergeFlow.startMergeDraft('M', { ...snapshotOf(h, [x, y]), parentId: p.id }, () => assert.fail('locked parent'), signal()), false);
   assert.equal(h.calls.length, 0);
 });
 
@@ -535,7 +536,7 @@ test('05 merge: merging into a locked parent topic is refused', async () => {
   c1.parentId = p.id; c2.parentId = p.id;
   await h.repo.saveMap(MAP, h.view.map);
   await h.view.setAiLock([p], true);
-  assert.equal(await h.view.startMergeDraft('M', snapshotOf(h, [p, c1, c2], p.id), () => assert.fail('started'), signal()), false);
+  assert.equal(await h.view.mergeFlow.startMergeDraft('M', snapshotOf(h, [p, c1, c2], p.id), () => assert.fail('started'), signal()), false);
   assert.equal(h.calls.length, 0);
 });
 
@@ -544,11 +545,11 @@ test('05 merge: late fence: a source locked while the AI merges gets no merge wr
   const [a, b] = h.nodes;
   const gate = h.hold();
   const before = h.raw(b), nodes = h.view.map.nodes.length;
-  assert.equal(await h.view.startMergeDraft('M', snapshotOf(h, [a, b]), () => {}, signal()), true);
+  assert.equal(await h.view.mergeFlow.startMergeDraft('M', snapshotOf(h, [a, b]), () => {}, signal()), true);
   await until(() => gate.length === 1);
   await h.repo.writeAiLocked(a.path, true);
   gate[0]();
-  await h.view.mergeDrafts.tasks.get(MAP)?.run;
+  await h.view.mergeFlow.mergeDrafts.tasks.get(MAP)?.run;
   assert.equal(h.view.map.nodes.length, nodes, 'no merged topic');
   assert.equal(h.raw(b), before, 'the other source is untouched');
   assert.match((await h.repo.readNote(a.path)).aiLocked ? 'locked' : '', /locked/);
@@ -560,7 +561,7 @@ test('05 merge: a merge by hand (no AI) of locked topics still works', async () 
   const h = await mergeHarness();
   const [a, b] = h.nodes;
   await h.view.setAiLock([a], true);
-  await h.view.mergeSelected('Merged by hand', snapshotOf(h, [a, b]));
+  await h.view.mergeFlow.mergeSelected('Merged by hand', snapshotOf(h, [a, b]));
   assert.equal(h.view.map.nodes.some(node => node.id === a.id), false, 'the user merge went through');
 });
 
@@ -568,7 +569,7 @@ test('05 merge: a merge by hand keeps the AI lock when any source is locked, and
   const h = await mergeHarness();
   const [a, b] = h.nodes;
   await h.view.setAiLock([b], true);
-  await h.view.mergeSelected('Merged locked', snapshotOf(h, [a, b]));
+  await h.view.mergeFlow.mergeSelected('Merged locked', snapshotOf(h, [a, b]));
   const mergedLocked = h.view.map.nodes.find(node => ![a.id, b.id].includes(node.id) && node.parentId === (a.parentId ?? null) && node.path.includes('Merged locked'));
   assert.ok(mergedLocked, 'the merged topic exists');
   assert.equal((await h.repo.readNote(mergedLocked.path)).aiLocked, true, 'one locked source: the merged topic is locked');
@@ -577,7 +578,7 @@ test('05 merge: a merge by hand keeps the AI lock when any source is locked, and
 test('05 merge: a merge by hand of unlocked topics produces an unlocked topic', async () => {
   const h = await mergeHarness();
   const [a, b] = h.nodes;
-  await h.view.mergeSelected('Merged plain', snapshotOf(h, [a, b]));
+  await h.view.mergeFlow.mergeSelected('Merged plain', snapshotOf(h, [a, b]));
   const merged = h.view.map.nodes.find(node => ![a.id, b.id].includes(node.id) && node.path.includes('Merged plain'));
   assert.ok(merged);
   assert.equal((await h.repo.readNote(merged.path)).aiLocked, undefined);
@@ -589,7 +590,7 @@ test('05 merge: the map chat merge of a locked topic is skipped and writes nothi
   await h.view.setAiLock([a], true);
   h.view.canSelectTopics = () => true;
   const before = h.contents.get(MAP);
-  const outcome = await h.view.runChatSelection({ kind: 'run_map_action', action: 'merge', title: 'Merged', nodeIds: [a.id, b.id] });
+  const outcome = await h.view.chatActions.runChatSelection({ kind: 'run_map_action', action: 'merge', title: 'Merged', nodeIds: [a.id, b.id] });
   assert.equal(outcome.status, 'skipped');
   assert.match(outcome.reason, LOCKED_NOTICE);
   assert.equal(h.contents.get(MAP), before);
@@ -623,8 +624,8 @@ test('06 expand: quick explore and the chat expand refuse a locked topic before 
   await h.view.setAiLock([p], true);
   let outlineCalls = 0;
   h.host.outlineGeneration = { generate: async () => { outlineCalls++; return { nodes: [], markdown: '' }; } };
-  await assert.rejects(h.view.quickOutline(p).generate({ presetId: 'default', requirements: '', language: 'en', byContent: true }, signal()), LOCKED_NOTICE);
-  await h.view.chatExpand(p, '');
+  await assert.rejects(h.view.outlineAi.quickOutline(p).generate({ presetId: 'default', requirements: '', language: 'en', byContent: true }, signal()), LOCKED_NOTICE);
+  await h.view.chatExpander.chatExpand(p, '');
   assert.equal(outlineCalls, 0, 'provider calls: 0');
   assert.match(h.notices.join('\n'), LOCKED_NOTICE);
   assert.equal(h.host.running.has(p.path), false, 'the chat expand does not stay running');
@@ -651,12 +652,12 @@ test('06 structure: suggestions touching a locked topic are dropped and counted;
     { kind: 'strengthen', targetId: a.id, basis }, { kind: 'move', targetId: b.id, newParentId: a.id, basis },
     { kind: 'reduce', targetId: c.id, basis }, { kind: 'merge', targetId: b.id, mergeIntoId: c.id, basis }
   ], rejected: [] };
-  const { kept, skipped } = h.view.dropAiLockedSuggestions(result);
+  const { kept, skipped } = h.view.reviewControl.dropAiLockedSuggestions(result);
   assert.equal(skipped, 2);
   assert.deepEqual(kept.suggestions.map(s => s.kind), ['reduce', 'merge']);
   await h.repo.writeAiLocked(c.path, true); // locked after the review
   const count = h.view.map.nodes.length;
-  await assert.rejects(h.view.applyStructureSuggestion({ kind: 'strengthen', targetId: c.id, basis }, 'New', () => null), LOCKED_NOTICE);
+  await assert.rejects(h.view.reviewControl.applyStructureSuggestion({ kind: 'strengthen', targetId: c.id, basis }, 'New', () => null), LOCKED_NOTICE);
   assert.equal(h.view.map.nodes.length, count);
 });
 
@@ -675,19 +676,19 @@ test('V3.3 #02 structure: a card changed on disk after the review abandons the s
   // The real mutate() shows a failed write's message as a notice (errorNotice); the stub does not, so mirror it here.
   h.view.plugin.mutate = work => work().catch(error => { h.notices.push(error.message); throw error; });
   for (const suggestion of [{ kind: 'strengthen', targetId: a.id, basis }, { kind: 'move', targetId: b.id, newParentId: a.id, basis }]) {
-    await assert.rejects(h.view.applyStructureSuggestion(suggestion, 'New', () => null, id => seen.get(id)), error => error.message === stale, suggestion.kind);
+    await assert.rejects(h.view.reviewControl.applyStructureSuggestion(suggestion, 'New', () => null, id => seen.get(id)), error => error.message === stale, suggestion.kind);
     assert.equal(h.view.map.nodes.length, count, suggestion.kind);
     assert.equal(JSON.stringify([...h.contents]), files, `${suggestion.kind}: every file byte for byte as before`);
   }
   assert.equal(h.notices.filter(message => message === stale).length, 2, 'one notice per stale apply, not two');
   // Unchanged since the review: applied as before.
-  await h.view.applyStructureSuggestion({ kind: 'strengthen', targetId: b.id, basis }, 'New', () => null, id => seen.get(id));
+  await h.view.reviewControl.applyStructureSuggestion({ kind: 'strengthen', targetId: b.id, basis }, 'New', () => null, id => seen.get(id));
   assert.equal(h.view.map.nodes.length, count + 1);
 });
 
 // ---- ticket 07: map chat ---------------------------------------------------------------------------------------------
 const chatBaseline = h => ({ mdHashes: {}, topicHashes: Object.fromEntries(h.view.map.nodes.map(n => [n.id, { title: h.view.notes.get(n.id).title, parentId: n.parentId }])) });
-const applyChat = (h, action, baseline = chatBaseline(h)) => h.view.applyChatWrite(action, baseline, () => true);
+const applyChat = (h, action, baseline = chatBaseline(h)) => h.view.chatGate.apply(action, baseline, () => true);
 
 test('07 chat: a rename of a locked card is a tool error saying it is locked, and nothing is written', async () => {
   const h = await harness(['A', 'B']);
@@ -801,7 +802,7 @@ test('07 chat: a picture is not inserted into a locked card; run_map_action on l
   assert.equal(h.raw(a), before);
   h.view.canSelectTopics = () => true;
   for (const action of ['expand', 'research_standard', 'find_images']) {
-    const outcome = await h.view.runChatSelection({ kind: 'run_map_action', action, nodeIds: [a.id], direction: '' });
+    const outcome = await h.view.chatActions.runChatSelection({ kind: 'run_map_action', action, nodeIds: [a.id], direction: '' });
     assert.equal(outcome.status, 'skipped', action);
     assert.match(outcome.reason, LOCKED_NOTICE, action);
   }
@@ -1023,7 +1024,7 @@ test('busy: a synthesis waiting on a chat-expanded child wakes when the expand e
   const [p] = h.nodes;
   let release; const gate = new Promise(resolve => { release = resolve; });
   h.host.outlineGeneration = { generate: async () => { await gate; return { nodes: [], markdown: '' }; } };
-  const expanding = h.view.chatExpand(p, '');
+  const expanding = h.view.chatExpander.chatExpand(p, '');
   await dom.tick();
   assert.equal(h.host.running.has(p.path), true, 'the expand shows running');
   const idle = h.host.topicRuns.whenIdle([p.path]);
@@ -1038,7 +1039,7 @@ test('busy: Stop on a chat expand reaches it through the topic runs and clears e
   const [p] = h.nodes;
   let seen;
   h.host.outlineGeneration = { generate: (_request, sig) => { seen = sig; return new Promise((_, reject) => sig.addEventListener('abort', () => reject(new Error('aborted')))); } };
-  const expanding = h.view.chatExpand(p, '');
+  const expanding = h.view.chatExpander.chatExpand(p, '');
   await dom.tick();
   assert.equal(h.host.topicRuns.hasTask(p.path), true);
   h.host.topicRuns.stopTask(p.path);
@@ -1057,7 +1058,7 @@ test('busy: a chat expand while the same parent is still reading its sources for
   const batch = h.view.startShallowResearch(p, [k], { ...synthesis, shallowResearch: true });
   await dom.tick();
   assert.equal(h.host.quickExpandPending.has(p.path), true, 'the batch has marked the parent');
-  const expand = h.view.chatExpand(p, '');
+  const expand = h.view.chatExpander.chatExpand(p, '');
   await Promise.race([expand, new Promise(resolve => setTimeout(resolve, 300))]);
   releaseSources([]);
   await Promise.race([expand, new Promise(resolve => setTimeout(resolve, 500))]);
@@ -1088,7 +1089,7 @@ const SUGGESTED = { title: 'Better A', reason: 'The run found the claim does not
 async function suggestedHarness(titles = ['A', 'B'], modalBase = null) {
   const h = await harness(titles, {}, modalBase);
   for (const n of h.nodes) await h.repo.updateNote(n.path, { titleSuggestion: { ...SUGGESTED, for: h.view.notes.get(n.id)?.title ?? n.title } });
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.rowOf = (node, extra = {}) => { const note = h.view.notes.get(node.id); return { kind: 'rename', targetId: node.id, reason: SUGGESTED.reason, title: SUGGESTED.title, basis: { targetTitle: note.title, targetParentId: node.parentId ?? null }, ...extra }; };
   // The real mutate() shows a failed write's message as a notice; mirror it here.
   h.view.plugin.mutate = work => work().catch(error => { h.notices.push(error.message); throw error; });
@@ -1099,8 +1100,8 @@ test('1-ii rename: applying a suggestion renames in one undo step; the file path
   const h = await suggestedHarness(['A']);
   const [a] = h.nodes;
   const row = h.rowOf(a), pathBefore = a.path;
-  assert.equal(h.view.titleSuggestionStale(row), null);
-  await h.view.resolveTitleSuggestion(row, SUGGESTED.title);
+  assert.equal(h.view.titleSuggest.titleSuggestionStale(row), null);
+  await h.view.titleSuggest.resolveTitleSuggestion(row, SUGGESTED.title);
   let note = await h.repo.readNote(a.path);
   assert.equal(note.title, 'Better A'); assert.equal(note.titleSuggestion, undefined);
   assert.doesNotMatch(h.raw(a), /title-suggestion/); assert.equal(a.path, pathBefore); assert.ok(h.contents.has(pathBefore), 'the note file is not renamed');
@@ -1116,16 +1117,16 @@ test('1-ii rename: applying a suggestion renames in one undo step; the file path
 test('1-ii rename: the edited title of the window row is what is applied; a title the note cannot hold is refused', async () => {
   const h = await suggestedHarness(['A']);
   const [a] = h.nodes;
-  await assert.rejects(h.view.resolveTitleSuggestion(h.rowOf(a), '[[Link]]'), error => error.message === t('ui.title_problem_brackets'));
+  await assert.rejects(h.view.titleSuggest.resolveTitleSuggestion(h.rowOf(a), '[[Link]]'), error => error.message === t('ui.title_problem_brackets'));
   assert.equal((await h.repo.readNote(a.path)).title, 'A', 'nothing written');
-  await h.view.resolveTitleSuggestion(h.rowOf(a), 'My own wording');
+  await h.view.titleSuggest.resolveTitleSuggestion(h.rowOf(a), 'My own wording');
   assert.equal((await h.repo.readNote(a.path)).title, 'My own wording');
 });
 
 test('1-ii keep: removes only the suggestion, as one undo step; the title is untouched', async () => {
   const h = await suggestedHarness(['A']);
   const [a] = h.nodes;
-  await h.view.resolveTitleSuggestion(h.rowOf(a), null);
+  await h.view.titleSuggest.resolveTitleSuggestion(h.rowOf(a), null);
   let note = await h.repo.readNote(a.path);
   assert.equal(note.title, 'A'); assert.equal(note.titleSuggestion, undefined);
   await h.view.history.undo().undo();
@@ -1140,13 +1141,13 @@ test('1-ii refuse: a card locked after the window opened (the view has not seen 
   const [a, b] = h.nodes;
   await h.repo.writeAiLocked(a.path, true); // locked on disk only
   const before = JSON.stringify([...h.contents]);
-  await assert.rejects(h.view.resolveTitleSuggestion(h.rowOf(a), SUGGESTED.title), LOCKED_NOTICE);
-  await assert.rejects(h.view.resolveTitleSuggestion(h.rowOf(a), null), LOCKED_NOTICE);
+  await assert.rejects(h.view.titleSuggest.resolveTitleSuggestion(h.rowOf(a), SUGGESTED.title), LOCKED_NOTICE);
+  await assert.rejects(h.view.titleSuggest.resolveTitleSuggestion(h.rowOf(a), null), LOCKED_NOTICE);
   assert.equal(JSON.stringify([...h.contents]), before);
   await h.view.setAiLock([b], true); // locked in the view
-  assert.match(h.view.titleSuggestionStale(h.rowOf(b)), LOCKED_NOTICE);
-  await h.view.hydrate();
-  assert.equal(h.view.titleSuggestionCards().length, 0, 'locked cards list no suggestion');
+  assert.match(h.view.titleSuggest.titleSuggestionStale(h.rowOf(b)), LOCKED_NOTICE);
+  await h.view.mapWrite.hydrate();
+  assert.equal(h.view.titleSuggest.titleSuggestionCards().length, 0, 'locked cards list no suggestion');
 });
 
 test('1-ii stale rows: title edited, suggestion replaced or removed since the window opened, a run on the card: refused with the existing messages', async () => {
@@ -1155,36 +1156,36 @@ test('1-ii stale rows: title edited, suggestion replaced or removed since the wi
   const rows = [a, b, c].map(n => h.rowOf(n));
   await h.repo.updateNote(a.path, { title: 'Edited by hand' });
   await h.repo.updateNote(b.path, { titleSuggestion: { ...SUGGESTED, title: 'Another suggestion', for: 'B' } });
-  await h.view.hydrate();
-  assert.equal(h.view.titleSuggestionStale(rows[0]), t('ui.structure_review_stale_changed'));
-  assert.equal(h.view.titleSuggestionStale(rows[1]), t('ui.structure_review_stale_changed'));
+  await h.view.mapWrite.hydrate();
+  assert.equal(h.view.titleSuggest.titleSuggestionStale(rows[0]), t('ui.structure_review_stale_changed'));
+  assert.equal(h.view.titleSuggest.titleSuggestionStale(rows[1]), t('ui.structure_review_stale_changed'));
   await h.repo.updateNote(c.path, { titleSuggestion: undefined });
-  await h.view.hydrate();
-  assert.equal(h.view.titleSuggestionStale(rows[2]), t('ui.structure_review_stale_changed'));
+  await h.view.mapWrite.hydrate();
+  assert.equal(h.view.titleSuggest.titleSuggestionStale(rows[2]), t('ui.structure_review_stale_changed'));
   const before = JSON.stringify([...h.contents]);
-  for (const row of rows) await assert.rejects(h.view.resolveTitleSuggestion(row, SUGGESTED.title), error => error.message === t('ui.structure_review_stale_changed'));
+  for (const row of rows) await assert.rejects(h.view.titleSuggest.resolveTitleSuggestion(row, SUGGESTED.title), error => error.message === t('ui.structure_review_stale_changed'));
   assert.equal(JSON.stringify([...h.contents]), before);
   // A run on the card holds it.
   const run = await suggestedHarness(['A']);
   run.host.running.add(run.nodes[0].path);
-  assert.equal(run.view.titleSuggestionStale(run.rowOf(run.nodes[0])), t('ui.ai_running_ai'));
-  await assert.rejects(run.view.resolveTitleSuggestion(run.rowOf(run.nodes[0]), SUGGESTED.title), error => error.message === t('ui.ai_running_ai'));
+  assert.equal(run.view.titleSuggest.titleSuggestionStale(run.rowOf(run.nodes[0])), t('ui.ai_running_ai'));
+  await assert.rejects(run.view.titleSuggest.resolveTitleSuggestion(run.rowOf(run.nodes[0]), SUGGESTED.title), error => error.message === t('ui.ai_running_ai'));
 });
 
 test('1-ii undo order: research writes the suggestion; apply, undo, redo and a manual edit each undo in turn, and undoing the research last restores the note', async () => {
   const h = await suggestedHarness(['A']);
   const [a] = h.nodes;
   await h.repo.updateNote(a.path, { titleSuggestion: undefined });
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const original = h.raw(a), before = await h.repo.readNote(a.path);
   h.view.mapStyle = async () => ({ style: undefined }); h.view.noteStyles = { folder: () => 'Styles' };
   h.reply.titleSuggestion = { title: SUGGESTED.title, reason: SUGGESTED.reason };
   const handle = await h.view.runAgent(a, undefined, undefined, { task: 'go', ...research });
   await handle.finished;
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   assert.equal(h.view.notes.get(a.id).titleSuggestion?.for, 'A', 'research stored the suggestion for the title it ran on');
   assert.equal(h.view.history.canUndo, true);
-  await h.view.resolveTitleSuggestion(h.rowOf(a), SUGGESTED.title); // apply
+  await h.view.titleSuggest.resolveTitleSuggestion(h.rowOf(a), SUGGESTED.title); // apply
   assert.equal((await h.repo.readNote(a.path)).title, 'Better A');
   await h.view.history.undo().undo(); // undo the apply
   assert.equal((await h.repo.readNote(a.path)).title, 'A');
@@ -1193,12 +1194,12 @@ test('1-ii undo order: research writes the suggestion; apply, undo, redo and a m
   assert.equal((await h.repo.readNote(a.path)).title, 'Better A');
   await h.view.history.undo().undo(); // undo again
   // A manual title edit hides the suggestion (for != title); undoing the edit shows it again.
-  await h.view.noteChange(h.nodes[0], { title: 'Typed by hand' });
-  await h.view.hydrate();
-  assert.equal(h.view.titleSuggestionCards().length, 0, 'the edited title hides it');
+  await h.view.mapWrite.noteChange(h.nodes[0], { title: 'Typed by hand' });
+  await h.view.mapWrite.hydrate();
+  assert.equal(h.view.titleSuggest.titleSuggestionCards().length, 0, 'the edited title hides it');
   await h.view.history.undo().undo();
-  await h.view.hydrate();
-  assert.equal(h.view.titleSuggestionCards().length, 1, 'undoing the edit shows it again');
+  await h.view.mapWrite.hydrate();
+  assert.equal(h.view.titleSuggest.titleSuggestionCards().length, 1, 'undoing the edit shows it again');
   await h.view.history.undo().undo(); // the research itself
   const note = await h.repo.readNote(a.path);
   assert.equal(note.titleSuggestion, undefined); assert.equal(note.title, 'A'); assert.equal(note.summary, before.summary, 'summary is back to its value before the run'); assert.equal(note.detail, before.detail, 'detail is back to its value before the run');
@@ -1210,7 +1211,7 @@ test('1-ii undo order: research writes the suggestion; apply, undo, redo and a m
 test('1-ii real wiring: the view opens the rename window; Apply renames one card, Keep drops the suggestion of another, each written to its note', async () => {
   const h = await suggestedHarness(['A', 'B', 'C'], dom.makeModal());
   const [a, b, c] = h.nodes;
-  h.view.openTitleSuggestions();
+  h.view.titleSuggest.openTitleSuggestions();
   assert.equal(h.modals.length, 1, 'the view opened the window');
   const modal = h.modals[0];
   assert.equal(modal.titleEl.text, t('ui.title_suggestions'));
@@ -1226,13 +1227,13 @@ test('1-ii real wiring: the view opens the rename window; Apply renames one card
   assert.equal(buttonOf(rows[0], 'vam-structure-apply').disabled, true); assert.equal(buttonOf(rows[1], 'vam-structure-keep').disabled, true);
   assert.equal(buttonOf(rows[2], 'vam-structure-apply').disabled, false);
   modal.close();
-  assert.equal(h.view.structureReviewWindow, null, 'closing the window releases it');
+  assert.equal(h.view.reviewControl.structureReviewWindow, null, 'closing the window releases it');
 });
 
 test('1-ii real wiring: the card Apply and Keep buttons write the note through the view (no stub between the click and the write)', async () => {
   const h = await suggestedHarness(['A', 'B']);
   const [a, b] = h.nodes;
-  const paint = node => { const card = dom.element('card'); h.view.paintTitleSuggestion(card, node, h.view.notes.get(node.id), h.view.notes.get(node.id).titleSuggestion); return card; };
+  const paint = node => { const card = dom.element('card'); h.view.titleSuggest.paintTitleSuggestion(card, node, h.view.notes.get(node.id), h.view.notes.get(node.id).titleSuggestion); return card; };
   const settle = async check => { for (let i = 0; i < 200; i++) { if (await check()) return; await dom.tick(); } assert.fail('the write did not land'); };
   const clickIn = (card, label) => dom.find(card, i => i.tag === 'button' && i.text === label).click();
   clickIn(paint(a), t('ui.structure_review_apply')); await settle(async () => { const n = await h.repo.readNote(a.path); return n.title === 'Better A' && !n.titleSuggestion; });
@@ -1246,10 +1247,10 @@ test('1-ii refuse: a card that became an AI card on disk after the view cached i
   const h = await suggestedHarness(['A']);
   const [a] = h.nodes;
   await h.repo.writeAiCard(a.path, true); // an AI card on disk only: the view's cached note still says ordinary
-  assert.equal(h.view.titleSuggestionStale(h.rowOf(a)), null, 'the cached note does not show it');
+  assert.equal(h.view.titleSuggest.titleSuggestionStale(h.rowOf(a)), null, 'the cached note does not show it');
   const before = JSON.stringify([...h.contents]);
-  await assert.rejects(h.view.resolveTitleSuggestion(h.rowOf(a), SUGGESTED.title));
-  await assert.rejects(h.view.resolveTitleSuggestion(h.rowOf(a), null));
+  await assert.rejects(h.view.titleSuggest.resolveTitleSuggestion(h.rowOf(a), SUGGESTED.title));
+  await assert.rejects(h.view.titleSuggest.resolveTitleSuggestion(h.rowOf(a), null));
   assert.equal(JSON.stringify([...h.contents]), before, 'the AI card bytes are unchanged');
   assert.equal(h.view.history.canUndo, false);
 });

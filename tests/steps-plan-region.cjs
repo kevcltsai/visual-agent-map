@@ -193,7 +193,7 @@ const region = S.load('core/research-plan-region.ts');
 const living = S.load('experiences/visual-map/living-node-markdown.ts', { obsidian: S.obsidian });
 const livingRegion = S.load('core/living-node-region.ts');
 const detailHash = S.load('core/detail-ai-hash.ts');
-const book = S.load('experiences/visual-map/book-pipeline-run.ts');
+const book = S.load('core/book-pipeline/body-safety.ts');
 const SOURCE_NAMES = Object.keys(INPUTS);
 const eolOf = input => (input.includes('\r\n') ? '\r\n' : '\n');
 const blockIn = input => BLOCK.replace(/\n/g, eolOf(input));

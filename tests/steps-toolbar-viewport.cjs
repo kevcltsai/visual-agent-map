@@ -76,17 +76,10 @@ function makeView(timers = { setTimeout, clearTimeout }) {
     { id: 'a', path: 'a.md', parentId: null, x: 0, y: 0 },
     { id: 'b', path: 'b.md', parentId: 'a', x: 400, y: 2000 }
   ];
-  Object.assign(view, {
-    map: { nodes, viewport: { x: 40, y: 40, zoom: 1 } },
-    cardEls: new Map(), summaryEls: new Map(),
-    plugin: { repo: { updateMap: async (...args) => { writes.push(args); }, updateViewport(path, viewport) { return this.updateMap(path, map => { map.viewport = viewport; }); } }, mutate: async fn => { await fn(); } },
-    viewportEl: { clientWidth: 1000, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 600 }) },
-    stageEl: { style: {}, querySelector: () => null },
-    contentEl: { querySelector: selector => (selector === '.vam-map-tools' ? { getBoundingClientRect: () => ({ top: 12, bottom: 50 }) } : null) },
-    path: 'Map.md', viewportTimer: null, viewportQueued: false, history: {}
-  });
+  Object.assign(view, { map: { nodes, viewport: { x: 40, y: 40, zoom: 1 } }, plugin: { repo: { updateMap: async (...args) => { writes.push(args); }, updateViewport(path, viewport) { return this.updateMap(path, map => { map.viewport = viewport; }); } }, mutate: async fn => { await fn(); } }, contentEl: { querySelector: selector => (selector === '.vam-map-tools' ? { getBoundingClientRect: () => ({ top: 12, bottom: 50 }) } : null) }, path: 'Map.md', viewportTimer: null, viewportQueued: false, history: {} });
+  Object.assign(view.mapCanvas ??= {}, { cardEls: new Map(), summaryEls: new Map(), viewportEl: { clientWidth: 1000, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 600 }) }, stageEl: { style: {}, querySelector: () => null } });
   view.selection.setSelected('a');
-  view.cardEls.set('b', { getBoundingClientRect: () => ({ left: 400, right: 680, top: 2000, bottom: 2180 }), focus() {} });
+  view.mapCanvas.cardEls.set('b', { getBoundingClientRect: () => ({ left: 400, right: 680, top: 2000, bottom: 2180 }), focus() {} });
   view.canvasNodes = () => nodes;
   view.transform = () => {};
   view.selectMapNode = node => { view.selection.setSelected(node.id); };
@@ -270,7 +263,7 @@ test('Bug bash E #23: Show all and the branch frame use the width a card was res
   // branch frame
   const branch = makeView();
   branch.nodes[1].x = 400; branch.nodes[1].y = 300; branch.nodes[1].width = 560;
-  branch.view.cardHeightOf = () => 180;
+  branch.view.mapLayout.cardHeightOf = () => 180;
   branch.view.frameBranch(['a', 'b']);
   const framed = branch.view.map.viewport;
   assert.ok((400 + 560) * framed.zoom + framed.x <= 1000 + 1e-6, 'branch frame holds the wide card');
@@ -289,7 +282,7 @@ test('Bug bash E #24: Show all says so when the 25% floor keeps cards off screen
   const big = makeView();
   notices.length = 0;
   const said = [];
-  big.view.announcer = { setText: text => said.push(text) };
+  big.view.mapCanvas.announcer = { setText: text => said.push(text) };
   big.nodes[1].x = 6000; big.nodes[1].y = 3000;
   big.view.fit();
   assert.equal(big.view.map.viewport.zoom, 0.25, 'the floor is kept');
@@ -297,7 +290,7 @@ test('Bug bash E #24: Show all says so when the 25% floor keeps cards off screen
   assert.deepEqual(said, [translate('en', 'ui.fit_clamped')], 'announced in the live region too');
   const small = makeView();
   notices.length = 0;
-  small.view.announcer = { setText: text => said.push(text) };
+  small.view.mapCanvas.announcer = { setText: text => said.push(text) };
   said.length = 0;
   small.nodes[1].x = 400; small.nodes[1].y = 300;
   small.view.fit();
@@ -500,7 +493,7 @@ test('Bug bash E #35 (follow-up): through the real paint() and a leaf that behav
   // what Obsidian does for leaf.setViewState: hand the state to the view with a result object, then redraw the title when the view asked for a layout refresh
   const leaf = { setViewState: async viewState => { const result = { history: true }; await view.setState(viewState.state, result); if (result.layout) workspace.updateTitle(); } };
   const maps = { 'A.md': { title: 'Map A', nodes: [] }, 'B.md': { title: 'Map B', nodes: [] } };
-  Object.assign(view, { leaf, path: 'A.md', map: maps['A.md'], headerTitle: 'Map A', closed: false, paintCount: 0, plugin: { syncOutline() {} }, notes: new Map(), aiStatusMemo: new Map() });
+  Object.assign(view, { leaf, path: 'A.md', map: maps['A.md'], headerTitle: 'Map A', closed: false, paintCount: 0, plugin: { syncOutline() {} }, notes: new Map(), livingRunState: { aiStatusMemo: new Map() } });
   // the switcher / openMap path: the other map is read, then painted
   view.openMap = async file => { view.path = file; view.map = maps[file]; try { view.paint(); } catch (error) { if (error !== stop) throw error; } };
   // B16 (V3.3 P1.7): setState opens a new tab when this tab's map has running work; these fixtures have none, so the swap stays in this tab.
@@ -533,7 +526,7 @@ test('the selection bar joins names with the localized list separator and reads 
   const titles = new Map([['a', { title: 'Alpha' }], ['b', { title: 'שלום' }], ['c', { title: 'C' }]]);
   const view = bareView({ expansionBatches: new Map(), settings: { ...DEFAULT_SETTINGS, language: 'en' } }, { notes: titles, map: { nodes: [] }, path: 'Map.md' });
   view.selection.replaceMulti(['a', 'b', 'c']);
-  view.mergeCheck = () => ({ ok: true }); view.multiResearchKey = () => 'k';
+  view.mergeFlow.mergeCheck = () => ({ ok: true }); view.runAvailability.multiResearchKey = () => 'k';
   const bar = view.renderSelectionBar(fakeEl());
   const names = bar.children[0];
   // B09: the bar reads "3 selected"; the names moved to the aria-label.
@@ -597,7 +590,7 @@ test('the selection bar is a narrow strip along the canvas bottom, count ellipsi
 
 test('bar children keep the same order and fixed labels at counts 1-3 (count span first); no card picked draws nothing', () => {
   const view = bareView({ expansionBatches: new Map(), settings: { ...DEFAULT_SETTINGS, language: 'en' } }, { notes: new Map([['a', { title: 'A very long title '.repeat(8) }], ['b', { title: 'B' }], ['c', { title: 'C' }]]), map: { nodes: [] }, path: 'Map.md' });
-  view.mergeCheck = () => ({ ok: true }); view.multiResearchKey = () => 'k';
+  view.mergeFlow.mergeCheck = () => ({ ok: true }); view.runAvailability.multiResearchKey = () => 'k';
   const shapes = [];
   setSelection(view, false, []);
   assert.equal(view.renderSelectionBar(fakeEl()).children.length, 0);
@@ -638,7 +631,7 @@ test('moveKeyboardFocus brings a card hidden under the toolbar into view, and le
   for (const [top, follows] of [[20, true], [200, false]]) {
     const { view, nodes } = makeView();
     view.contentEl = { querySelector: selector => (selector === '.vam-map-tools' ? { getBoundingClientRect: () => ({ left: 12, top: 12, right: 400, bottom: 50 }) } : null) };
-    view.cardEls.set('b', { getBoundingClientRect: () => ({ left: 100, right: 380, top, bottom: top + 180 }), focus() {} });
+    view.mapCanvas.cardEls.set('b', { getBoundingClientRect: () => ({ left: 100, right: 380, top, bottom: top + 180 }), focus() {} });
     const before = view.map.viewport.y;
     view.moveKeyboardFocus(nodes[1]);
     assert.equal(view.map.viewport.y !== before, follows, `top ${top}`);
@@ -652,7 +645,7 @@ test('applyInitialViewport moves a saved viewport that draws a card under the to
     view.canvasNodes = () => view.map.nodes;
     view.map.nodes[0].x = 684; view.map.nodes[0].y = 0;
     view.map.nodes[1].x = 5000; view.map.nodes[1].y = 5000;
-    view.viewportEl.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 700 });
+    view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 700 });
     view.contentEl = { querySelector: selector => (selector === '.vam-map-tools' ? { getBoundingClientRect: () => ({ left: 12, top: 12, right: 720, bottom: 50 }) } : null) };
     view.applyInitialViewport();
     assert.equal(view.map.viewport.y, moves ? 58 : 300, `saved y ${saved.y}`);
@@ -668,7 +661,7 @@ test('applyInitialViewport lifts a saved viewport only on the first paint of a m
   view.canvasNodes = () => view.map.nodes;
   view.map.nodes[0].x = 684; view.map.nodes[0].y = 0;
   view.map.nodes[1].x = 5000; view.map.nodes[1].y = 5000;
-  view.viewportEl.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 700 });
+  view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 700 });
   view.contentEl = { querySelector: selector => (selector === '.vam-map-tools' ? { getBoundingClientRect: () => ({ left: 12, top: 12, right: 720, bottom: 50 }) } : null) };
   view.applyInitialViewport();
   assert.equal(view.map.viewport.y, 58, 'first paint lifts the card clear');
@@ -684,10 +677,10 @@ test('render order: toolbar overlay before the viewport, zoom controls in a seco
   const source = read('experiences/visual-map/view.ts');
   const render = source.slice(source.indexOf('  private render(): void {'));
   const at = text => render.indexOf(text);
-  assert.ok(at('const overlay = canvas.createDiv("vam-canvas-overlay");') > at('this.viewportEl = canvas.createDiv("vam-viewport");'));
-  assert.ok(at('canvas.insertBefore(overlay, this.viewportEl);') > at('const overlay = canvas.createDiv("vam-canvas-overlay");'));
+  assert.ok(at('const overlay = canvas.createDiv("vam-canvas-overlay");') > at('this.mapCanvas.viewportEl = canvas.createDiv("vam-viewport");'));
+  assert.ok(at('canvas.insertBefore(overlay, this.mapCanvas.viewportEl);') > at('const overlay = canvas.createDiv("vam-canvas-overlay");'));
   const controls = at('const controls = canvas.createDiv("vam-canvas-overlay vam-canvas-controls");');
-  assert.ok(controls > at('canvas.insertBefore(overlay, this.viewportEl);'), 'the controls overlay is appended after the viewport');
+  assert.ok(controls > at('canvas.insertBefore(overlay, this.mapCanvas.viewportEl);'), 'the controls overlay is appended after the viewport');
   assert.ok(at('const zoom = controls.createDiv("vam-zoom-controls");') > controls);
   assert.equal(render.includes('overlay.createDiv("vam-zoom-controls")'), false);
 });
@@ -720,9 +713,9 @@ test('Show all measures the zoom bar and the overlay chat panel; a docked panel 
   const fixture = parts => {
     const { view, nodes } = makeView();
     nodes[0].x = 0; nodes[0].y = 0; nodes[1].x = 600; nodes[1].y = 1020;
-    view.cardEls.set('a', { getBoundingClientRect: () => ({}) });
+    view.mapCanvas.cardEls.set('a', { getBoundingClientRect: () => ({}) });
     view.contentEl = { querySelector: selector => ({ '.vam-map-tools': parts.tools, '.vam-zoom-controls': parts.zoom, '.vam-map-chat.is-overlay': parts.chat })[selector] ? { getBoundingClientRect: () => ({ '.vam-map-tools': parts.tools, '.vam-zoom-controls': parts.zoom, '.vam-map-chat.is-overlay': parts.chat })[selector] } : null };
-    view.stageEl = { style: {}, querySelector: () => null };
+    view.mapCanvas.stageEl = { style: {}, querySelector: () => null };
     return { view, nodes };
   };
   const bare = fixture({ tools: rects.tools });
@@ -749,7 +742,7 @@ function zoomFixture({ selected = 'a', viewport = { x: 100, y: 200, zoom: 0.4 },
   view.selection.setSelected(selected);
   // Cards are drawn where the current viewport puts them (280 x 180 card units).
   const rectOf = node => { const v = view.map.viewport; const left = 0 + node.x * v.zoom + v.x, top = node.y * v.zoom + v.y; return { left, top, right: left + 280 * v.zoom, bottom: top + 180 * v.zoom }; };
-  for (const node of nodes) view.cardEls.set(node.id, { getBoundingClientRect: () => rectOf(node), focus() {} });
+  for (const node of nodes) view.mapCanvas.cardEls.set(node.id, { getBoundingClientRect: () => rectOf(node), focus() {} });
   view.contentEl = { querySelector: selector => (selector === '.vam-map-tools' ? { getBoundingClientRect: () => tools } : null) };
   return { view, nodes, rectOf };
 }
@@ -940,7 +933,7 @@ test('chooseCardToolsSpot: a card above the bottom-right zoom controls pans up, 
 test('a repaint gives the new stage its viewport before any card is drawn or focused', () => {
   const view = read('experiences/visual-map/view.ts');
   const paint = view.slice(view.indexOf('private paint(): void {'), view.indexOf('private renderMapTools('));
-  const stage = paint.indexOf('this.stageEl = this.viewportEl.createDiv("vam-stage")');
+  const stage = paint.indexOf('this.mapCanvas.stageEl = this.mapCanvas.viewportEl.createDiv("vam-stage")');
   const applied = paint.indexOf('this.applyStageTransform()');
   const firstFocus = paint.indexOf('.focus({ preventScroll: true })', stage);
   const firstCard = paint.indexOf('this.renderNode(', stage);
@@ -982,7 +975,7 @@ test('card tools: labelled buttons from the card action list (AI explore, Style,
 });
 test('selection bar: nothing before the first card is picked; then a narrow bottom bar whose main button follows the count', () => {
   const view = bareView({ expansionBatches: new Map(), settings: { ...DEFAULT_SETTINGS, language: 'en' } }, { notes: new Map([['a', { title: 'A' }], ['b', { title: 'B' }]]), map: { nodes: [] }, path: 'Map.md' });
-  view.mergeCheck = () => ({ ok: true }); view.multiResearchKey = () => 'k';
+  view.mergeFlow.mergeCheck = () => ({ ok: true }); view.runAvailability.multiResearchKey = () => 'k';
   const host = () => { const el = fakeEl(); el.toggleClass = (name, on) => (on ? el.classes.add(name) : el.classes.delete(name)); return el; };
   setSelection(view, true, []);
   const none = host(); const empty = view.renderSelectionBar(none);
@@ -1011,11 +1004,11 @@ test('selection bar: nothing before the first card is picked; then a narrow bott
 test('selection bar (B09): an action that cannot run keeps its button (aria-disabled, never natively disabled) and the reason is one line under the row; "Selected N" reads in every language', () => {
   const notices = [], RealNotice = obsidian.Notice; obsidian.Notice = class { constructor(m) { notices.push(m); } };
   const view = bareView({ expansionBatches: new Map(), settings: { ...DEFAULT_SETTINGS, language: 'en' } }, { notes: new Map([['a', { title: 'A' }], ['b', { title: 'B' }]]), map: { nodes: [] }, path: 'Map.md' });
-  obsidian.Notice = RealNotice; let merges = 0; view.openMerge = () => { merges++; };
-  view.multiResearchKey = () => 'k';
+  obsidian.Notice = RealNotice; let merges = 0; view.mergeFlow.openMerge = () => { merges++; };
+  view.runAvailability.multiResearchKey = () => 'k';
   const host = () => { const el = fakeEl(); el.toggleClass = (name, on) => (on ? el.classes.add(name) : el.classes.delete(name)); return el; };
   const { translate } = load('i18n.ts');
-  view.mergeCheck = () => ({ ok: false, reason: 'ui.merge_needs_two' });
+  view.mergeFlow.mergeCheck = () => ({ ok: false, reason: 'ui.merge_needs_two' });
   setSelection(view, true, ['a']);
   const workspace = host(); const off = view.renderSelectionBar(workspace);
   const merge = off.children.find(c => c.text === 'Merge');
@@ -1024,7 +1017,7 @@ test('selection bar (B09): an action that cannot run keeps its button (aria-disa
   assert.equal(why.length, 1); assert.equal(why[0].text, translate('en', 'ui.merge_needs_two'));
   merge.handlers.get('click')({ stopPropagation() {} }); assert.equal(merges, 0, 'a click on the aria-disabled Merge never opens the merge'); assert.deepEqual(notices, [translate('en', 'ui.merge_needs_two')], 'and says why');
   assert.equal(off.children.at(-1), why[0], 'the reason line is below the row'); assert.ok(off.classes.has('has-why')); assert.ok(workspace.classes.has('has-selection-why'));
-  view.mergeCheck = () => ({ ok: true });
+  view.mergeFlow.mergeCheck = () => ({ ok: true });
   setSelection(view, true, ['a', 'b']);
   const okWorkspace = host(); const on = view.renderSelectionBar(okWorkspace);
   assert.equal(on.children.filter(c => c.tag === 'span' && c.attrs['aria-hidden'] !== 'true').length, 1, 'only the count span (and the group dividers): no reason line'); assert.equal(okWorkspace.classes.has('has-selection-why'), false);
@@ -1042,16 +1035,16 @@ function fitWithToolsFixture() {
   view.map = { nodes, viewport: { x: 0, y: 0, zoom: 1 } };
   view.canvasNodes = () => nodes;
   delete view.transform; // the real transform: it re-aligns the open tool row, which can pan
-  view.textEls = new Map(); view.summaryEls = new Map();
-  view.viewportEl = { toggleClass() {}, clientWidth: 640, clientHeight: 674, getBoundingClientRect: () => canvas };
-  view.stageEl = { style: { setProperty() {} }, querySelector: () => null, setAttribute() {}, removeAttribute() {} };
+  view.mapCanvas.textEls = new Map(); view.mapCanvas.summaryEls = new Map();
+  view.mapCanvas.viewportEl = { toggleClass() {}, clientWidth: 640, clientHeight: 674, getBoundingClientRect: () => canvas };
+  view.mapCanvas.stageEl = { style: { setProperty() {} }, querySelector: () => null, setAttribute() {}, removeAttribute() {} };
   view.contentEl = { querySelector: () => null };
   view.canvasInsets = () => ({ top: 0, right: 0, bottom: 0, left: 0 });
-  view.announcer = null;
+  view.mapCanvas.announcer = null;
   const style = { removeProperty() {}, setProperty() {} };
   const tools = { style, toggleClass() {}, getBoundingClientRect: () => ({ width: 173, height: 32 }) };
   const rectOf = node => { const v = view.map.viewport; const left = canvas.left + node.x * v.zoom + v.x, top = canvas.top + node.y * v.zoom + v.y; return { left, top, right: left + 280 * v.zoom, bottom: top + 180 * v.zoom, width: 280 * v.zoom, height: 180 * v.zoom }; };
-  for (const node of nodes) view.cardEls.set(node.id, { isConnected: true, getBoundingClientRect: () => rectOf(node), querySelector: () => tools });
+  for (const node of nodes) view.mapCanvas.cardEls.set(node.id, { isConnected: true, getBoundingClientRect: () => rectOf(node), querySelector: () => tools });
   view.selection.setSelected('c2');
   view.setupFloating = null;
   return { view, canvas, nodes, rectOf };
@@ -1070,7 +1063,7 @@ test('F13b: a user selection (not a framing action) still pans a card clear of t
   const { view } = fitWithToolsFixture();
   view.map.viewport = { ...inset.fitViewport({ minX: -360, minY: 0, maxX: 280, maxY: 540 }, { width: 640, height: 674 }, { top: 0, right: 0, bottom: 0, left: 0 }) };
   const before = view.map.viewport.x;
-  view.alignCardTools(view.cardEls.get('c2'));
+  view.alignCardTools(view.mapCanvas.cardEls.get('c2'));
   assert.notEqual(view.map.viewport.x, before, 'the canvas still pans outside a framing action');
 });
 
@@ -1101,8 +1094,8 @@ test('F5: with the + circle gone, no CSS rule is left for it and the row keeps i
 test('card tool rows: stay clickable below 60% zoom, and with several cards selected only focus shows one', () => {
   const view = bareView({});
   const toggles = [];
-  view.viewportEl = { toggleClass: (name, on) => { if (name !== 'is-zoom-overview' && name !== 'is-zoom-detail') toggles.push([name, on]); } }; // the B12 tier classes have their own test
-  view.stageEl = { style: { setProperty() {} } };
+  view.mapCanvas.viewportEl = { toggleClass: (name, on) => { if (name !== 'is-zoom-overview' && name !== 'is-zoom-detail') toggles.push([name, on]); } }; // the B12 tier classes have their own test
+  view.mapCanvas.stageEl = { style: { setProperty() {} } };
   view.map = { viewport: { x: 0, y: 0, zoom: 0.59 } };
   view.applyStageTransform();
   view.map.viewport.zoom = 0.6;
@@ -1121,7 +1114,7 @@ test('card tool rows: stay clickable below 60% zoom, and with several cards sele
 
 test('card tool rows: a full repaint keeps the several-selected class on the new viewport', () => {
   const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  const made = src.indexOf('this.viewportEl = canvas.createDiv("vam-viewport");');
+  const made = src.indexOf('this.mapCanvas.viewportEl = canvas.createDiv("vam-viewport");');
   assert.ok(made > 0, 'render makes the viewport');
   const next = src.slice(made, src.indexOf('const overlay = canvas.createDiv', made));
   assert.match(next, /this\.syncToolsVisibility\(\);/, 'the new viewport gets is-multi-selected before cards show');
@@ -1161,7 +1154,7 @@ test('B28 fix: the view hands the selected card\'s own edge entries to the tool-
   const nodes = [{ id: 'c1', x: 0, y: 0 }, { id: 'c2', x: 0, y: 180 }, { id: 'c3', x: 0, y: 360 }, { id: 'c0', x: -360, y: 180 }]
     .map(n => ({ ...n, path: n.id + '.md', parentId: null }));
   view.map = { nodes, viewport: { x: 500, y: 300, zoom } };
-  view.viewportEl = { toggleClass() {}, clientWidth: 1400, clientHeight: 900, getBoundingClientRect: () => canvas };
+  view.mapCanvas.viewportEl = { toggleClass() {}, clientWidth: 1400, clientHeight: 900, getBoundingClientRect: () => canvas };
   view.contentEl = { querySelector: () => null };
   view.canvasInsets = () => ({ top: 0, right: 0, bottom: 0, left: 0 });
   const rectOf = node => { const v = view.map.viewport; const left = canvas.left + node.x * v.zoom + v.x, top = canvas.top + node.y * v.zoom + v.y; return { left, top, right: left + 280 * v.zoom, bottom: top + 180 * v.zoom, width: 280 * v.zoom, height: 180 * v.zoom }; };
@@ -1169,8 +1162,8 @@ test('B28 fix: the view hands the selected card\'s own edge entries to the tool-
   const tools = { style: { removeProperty() {}, setProperty() {} }, toggleClass: (name, on) => (on ? classes.add(name) : classes.delete(name)), getBoundingClientRect: () => ({ width: 173, height: 32 }) };
   const c2 = nodes[1];
   const edge = { getBoundingClientRect: () => edgePillRect(rectOf(c2), 'right', view.map.viewport.zoom) };
-  for (const node of nodes) view.cardEls.set(node.id, { isConnected: true, getBoundingClientRect: () => rectOf(node), querySelector: selector => (selector === ':scope > .vam-node-tools' ? tools : node === c2 && selector === ':scope > .vam-card-edge' ? edge : null) });
-  view.alignCardTools(view.cardEls.get('c2'));
+  for (const node of nodes) view.mapCanvas.cardEls.set(node.id, { isConnected: true, getBoundingClientRect: () => rectOf(node), querySelector: selector => (selector === ':scope > .vam-node-tools' ? tools : node === c2 && selector === ':scope > .vam-card-edge' ? edge : null) });
+  view.alignCardTools(view.mapCanvas.cardEls.get('c2'));
   assert.equal(classes.has('is-side-right'), false, 'the row is not put beside the card over the "+ Topic card" entries');
 });
 

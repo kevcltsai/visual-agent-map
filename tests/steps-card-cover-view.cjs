@@ -44,6 +44,8 @@ const make = (cache, extra = {}) => {
     selection: new (S.load('experiences/visual-map/topic-selection.ts').TopicSelection)(),
     coverObserver: null, coverGeneration: 0, coverPending: new WeakSet(), ...extra
   });
+  // A view that has drawn no cards (the constructor did not run).
+  view.mapCanvas.cardEls = undefined;
   return view;
 };
 const card = () => { const c = dom.element('div'); c.createEl('h3', { cls: 'vam-card-title' }); c.createEl('p', { cls: 'vam-card-summary' }); return c; };
@@ -191,7 +193,7 @@ test('counterexample 3: releasing covers (redraw or close) disconnects the obser
   view.paintCover(card(), 'Topics/n.md');
   assert.equal(observers.length, 2, 'a new observer after a release');
   const source = read('experiences/visual-map/view.ts');
-  const render = source.match(/this\.cardEls\.clear\(\);[\s\S]{0,80}/)[0];
+  const render = source.match(/this\.mapCanvas\.cardEls\.clear\(\);[\s\S]{0,80}/)[0];
   assert.ok(source.includes('this.releaseCovers();'), 'render and close call releaseCovers');
   assert.ok((source.match(/this\.releaseCovers\(\)/g) ?? []).length >= 2, render);
   const close = source.match(/async onClose\(\)[\s\S]*?\n  }\n/)[0];
@@ -245,7 +247,8 @@ test('a loaded picture sizes its frame once and relays the card out once; a redr
   before();
   const view = make({ embeds: [{ link: 'img/b.jpg' }] });
   const calls = [];
-  Object.assign(view, { map: { nodes: [] }, topicKindOf: () => 'topic', fitKindShape: (c, k) => calls.push(['fit', k]), drawEdges: () => calls.push(['edges']) });
+  Object.assign(view, { map: { nodes: [] }, fitKindShape: (c, k) => calls.push(['fit', k]), drawEdges: () => calls.push(['edges']) });
+  view.cardContext.topicKindOf = () => 'topic';
   const c = card();
   c.dataset.nodeId = 'n1';
   view.paintCover(c, 'Topics/n.md');
@@ -266,7 +269,8 @@ test('counterexample: a picture that cannot be measured keeps the placeholder an
   before();
   const view = make({ embeds: [{ link: 'img/a.png' }] });
   const calls = [];
-  Object.assign(view, { map: { nodes: [] }, topicKindOf: () => 'topic', fitKindShape: () => calls.push('fit'), drawEdges: () => calls.push('edges') });
+  Object.assign(view, { map: { nodes: [] }, fitKindShape: () => calls.push('fit'), drawEdges: () => calls.push('edges') });
+  view.cardContext.topicKindOf = () => 'topic';
   const c = card();
   c.dataset.nodeId = 'n1';
   view.paintCover(c, 'Topics/n.md');
@@ -292,7 +296,11 @@ test('coverFrameRatio with a frame: D wide and as tall as the region, capped lik
 // Picture shapes are remembered by path for the whole run, so each measured test uses its own picture.
 const framed = (frontmatter, link = 'img/a.png') => make({ frontmatter, embeds: [{ link }] });
 const windows = c => dom.findAll(c, i => dom.hasCls(i, 'vam-card-cover-window'));
-const relay = view => Object.assign(view, { map: { nodes: [] }, topicKindOf: () => 'topic', fitKindShape() {}, drawEdges() {} });
+const relay = view => {
+  Object.assign(view, { map: { nodes: [] }, fitKindShape() {}, drawEdges() {} });
+  view.cardContext.topicKindOf = () => 'topic';
+  return view;
+};
 
 test('a valid frame: the box is D wide and as tall as the region; the window sits at x·D and shows only the region', () => {
   before();
@@ -416,9 +424,9 @@ async function coverHarness(text, { cache } = {}) {
   app.metadataCache = { getFileCache: () => ({ frontmatter: read() }), getFirstLinkpathDest: () => null };
   Object.assign(view, {
     plugin: { repo }, map: { nodes: [], viewport: { x: 0, y: 0, zoom: 1 } }, path: 'Topics/Map.md', history: { push() {} },
-    beginMapTransaction: () => begin({ repo, rebuildDerivedData: async () => {}, onApplied: () => {}, checkConflict: async () => {} }),
-    refreshAfterSavedChange: async () => {}
-  });
+    
+    
+  }); Object.assign(view.mapWrite ??= {}, { beginMapTransaction: () => begin({ repo, rebuildDerivedData: async () => {}, onApplied: () => {}, checkConflict: async () => {} }), refreshAfterSavedChange: async () => {} });
   return { view, contents };
 }
 const TEXT = '---\ntype: topic\ntitle: M\ntopic-color: red\n---\n\nBody line\n';
@@ -568,11 +576,8 @@ const shareView = () => {
   const cover = dom.findAll(cardA, i => dom.hasCls(i, 'vam-card-cover'))[0];
   const img = Object.assign(imgs(cardA)[0], { setAttribute(name, value) { this.attrs[name] = value; } });
   const writes = [];
-  Object.assign(view, {
-    map: { version: 1, id: 'm', title: 'M', nodes, canvasItems: items, viewport: { x: 0, y: 0, zoom: 1 } }, path: 'M/Map.md', notes: new Map(),
-    cardEls: new Map([['a', cardA], ['b', cardB]]), closed: false,
-    plugin: { mutate: async work => { writes.push('queue'); await work(); } }
-  });
+  Object.assign(view, { map: { version: 1, id: 'm', title: 'M', nodes, canvasItems: items, viewport: { x: 0, y: 0, zoom: 1 } }, path: 'M/Map.md', notes: new Map(), closed: false, plugin: { mutate: async work => { writes.push('queue'); await work(); } } });
+  Object.assign(view.mapCanvas ??= {}, { cardEls: new Map([['a', cardA], ['b', cardB]]) });
   return { view, cardA, cover, img, writes };
 };
 
@@ -613,7 +618,8 @@ test('book flicker: a redraw moves the already loaded picture into the new card 
   before();
   files.add('img/flicker.png'); // a picture no other test has measured
   const view = make({ embeds: [{ link: 'img/flicker.png' }] });
-  Object.assign(view, { map: { nodes: [] }, topicKindOf: () => 'topic', fitKindShape() {}, drawEdges() {} });
+  Object.assign(view, { map: { nodes: [] }, fitKindShape() {}, drawEdges() {} });
+  view.cardContext.topicKindOf = () => 'topic';
   const first = card();
   view.paintCover(first, 'Topics/n.md');
   const img = imgs(first)[0];
@@ -639,7 +645,8 @@ test('book flicker: two cards showing the same picture each get one of the loade
   before();
   files.add('img/shared.png');
   const view = make({ embeds: [{ link: 'img/shared.png' }] });
-  Object.assign(view, { map: { nodes: [] }, topicKindOf: () => 'topic', fitKindShape() {}, drawEdges() {} });
+  Object.assign(view, { map: { nodes: [] }, fitKindShape() {}, drawEdges() {} });
+  view.cardContext.topicKindOf = () => 'topic';
   const loadedIn = () => { const c = card(); view.paintCover(c, 'Topics/n.md'); const img = imgs(c)[0]; observers.at(-1).callback([{ target: img, isIntersecting: true }]); Object.assign(img, { naturalWidth: 10, naturalHeight: 10, complete: true, isConnected: true }); img.fire('load'); return img; };
   const one = loadedIn(), two = loadedIn();
   one.isConnected = false; two.isConnected = false; // the redraw took both old cards off the page

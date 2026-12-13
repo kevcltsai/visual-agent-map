@@ -80,8 +80,8 @@ async function harness() {
   contentEl.focus = () => { doc.activeElement = contentEl; };
   view.contentEl = contentEl; view.path = MAP; view.map = await repo.readMap(MAP);
   view.leaf = { setViewState() {} };
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   contentEl.addEventListener('focusin', event => view.trackMapFocus?.(event.target));
   const mapWin = { name: 'map' };
   doc.defaultView = mapWin;
@@ -90,9 +90,9 @@ async function harness() {
   // Heavy middle parts, replaced (the real paint decides when they run).
   Object.assign(view, {
     renderNode(node) {
-      const card = view.stageEl.add('div', { cls: 'vam-node', tabindex: 0 }); card.dataset.nodeId = node.id;
+      const card = view.mapCanvas.stageEl.add('div', { cls: 'vam-node', tabindex: 0 }); card.dataset.nodeId = node.id;
       card.add('button', { cls: 'vam-card-resize' }); card.add('button', { cls: 'vam-card-resize-y' });
-      view.cardEls.set(node.id, card);
+      view.mapCanvas.cardEls.set(node.id, card);
     },
     renderCanvasItems() {}, setupPan() { log.push('setupPan'); }, setupCanvasImageInput() {}, applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {},
     syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, releaseCovers() {}, fillEmptyMap() {}, mountMapChat() {}, lockWhileLoading() {}, settleCardHeights() {}, drawEdges() { log.push('drawEdges'); }
@@ -101,12 +101,18 @@ async function harness() {
   const proto = VisualAgentMapView.prototype;
   // Spies call the real method and log it; a restorer it returns logs under its own name when it runs.
   const spy = (name, label) => { view[name] = function (...args) { log.push(name); const r = proto[name].apply(view, args); return typeof r === 'function' ? () => { log.push(label); return r(); } : r; }; };
-  for (const [name, label] of [['holdMapFocus', 'keepMapFocus'], ['keepArgumentBarFocus', 'restoreArgument'], ['detachMapChat', 'restoreChat'], ['holdMapSearch', 'restoreSearch']]) spy(name, label);
-  for (const name of ['detachTopicChat', 'remountTopicChat', 'focusInlineName', 'focusInlineSummary', 'applyPresentationMarks', 'applySearchMarks']) spy(name, name);
+  for (const [name, label] of [['keepArgumentBarFocus', 'restoreArgument'], ['holdMapSearch', 'restoreSearch']]) spy(name, label);
+  const canvas = view.mapCanvas, hold = canvas.holdMapFocus.bind(canvas);
+  canvas.holdMapFocus = () => { log.push('holdMapFocus'); const restore = hold(); return () => { log.push('keepMapFocus'); return restore(); }; };
+  const chatWindow = view.chatWindow, detach = chatWindow.detachMapChat.bind(chatWindow);
+  chatWindow.detachMapChat = () => { log.push('detachMapChat'); const restore = detach(); return () => { log.push('restoreChat'); return restore(); }; };
+  for (const name of ['detachTopicChat', 'remountTopicChat', 'focusInlineName', 'focusInlineSummary', 'applyPresentationMarks']) spy(name, name);
+  const search = view.mapFind, marks = search.applySearchMarks.bind(search);
+  search.applySearchMarks = () => { log.push('applySearchMarks'); return marks(); };
   view.anchorDragCancel = arg => { log.push('anchorDragCancel(' + arg + ')'); };
   const emptyOnce = contentEl.empty.bind(contentEl); contentEl.empty = () => { log.push('contentEl.empty'); emptyOnce(); };
   const focused = [];
-  contentEl.addEventListener('focusin', event => { focused.push({ el: event.target, restoring: view.restoringFocus }); if (view.restoringFocus) log.push('cardFocus'); });
+  contentEl.addEventListener('focusin', event => { focused.push({ el: event.target, restoring: view.mapCanvas.restoringFocus }); if (view.mapCanvas.restoringFocus) log.push('cardFocus'); });
   return { focused, view, repo, doc, contentEl, ids, mapWin, log, plugin, active: () => doc.activeElement, VisualAgentMapView };
 }
 
@@ -115,7 +121,7 @@ async function harness() {
 const other = () => ({ win: { name: 'other' }, doc: new Doc() });
 const ident = el => `${el.tagName}.${[...el.classes].join('.')}|${el.dataset.nodeId ?? ''}|${el.attrs['aria-label'] ?? ''}`;
 const inMap = h => h.contentEl.contains(h.active());
-const leafCard = h => h.view.cardEls.get(h.ids.leaf);
+const leafCard = h => h.view.mapCanvas.cardEls.get(h.ids.leaf);
 // activeWindow/activeDocument say another Obsidian window is active; the map's own document keeps whatever element it had.
 const goOther = h => { const o = other(); globalWin.activeWindow = o.win; globalWin.activeDocument = o.doc; return o; };
 const goMap = h => { globalWin.activeWindow = h.mapWin; globalWin.activeDocument = h.doc; };
@@ -143,9 +149,9 @@ test('P1 C2: a focused leaf card is focused again as the NEW element (same data-
   assert.ok(now !== old);
   assert.ok(h.active() === now);
   assert.equal(now.dataset.nodeId, h.ids.leaf);
-  assert.equal(h.view.focusNodeId, null);
+  assert.equal(h.view.mapCanvas.focusNodeId, null);
   assert.deepEqual(h.focused.filter(f => f.el === now).map(f => f.restoring), [true]);
-  assert.equal(h.view.restoringFocus, false);
+  assert.equal(h.view.mapCanvas.restoringFocus, false);
 });
 
 test('P1 C3: a focused resize handle returns to the same-axis handle of the new card; focusResizeNodeId is cleared', async () => {
@@ -158,15 +164,15 @@ test('P1 C3: a focused resize handle returns to the same-axis handle of the new 
     const now = leafCard(h).querySelector('.' + cls);
     assert.ok(now !== handle, axis);
     assert.ok(h.active() === now, `${axis} handle`);
-    assert.equal(h.view.focusResizeNodeId, null);
-    assert.equal(h.view.focusNodeId, null, 'the card itself is not what gets focus');
+    assert.equal(h.view.mapCanvas.focusResizeNodeId, null);
+    assert.equal(h.view.mapCanvas.focusNodeId, null, 'the card itself is not what gets focus');
     assert.deepEqual(h.focused.map(f => f.restoring), [true]);
   }
 });
 
 test('P1 C4: renderCanvasItems clearing focusNodeId (text editor owns focus, 7d1382eb) means paint hands no card focus back', async () => {
   const h = await harness();
-  h.view.renderCanvasItems = () => { h.view.focusNodeId = null; };
+  h.view.renderCanvasItems = () => { h.view.mapCanvas.focusNodeId = null; };
   h.view.render();
   leafCard(h).focus(); h.focused.length = 0;
   h.view.render();
@@ -199,11 +205,11 @@ test('P1 C7: the map\'s own redraw (renderPreservingFocus) restores even when ac
   h.view.render();
   const old = h.contentEl.querySelector('.vam-map-title-button'); old.focus();
   goOther(h);
-  h.view.renderPreservingFocus();
+  h.view.mapCanvas.renderPreservingFocus();
   const now = h.contentEl.querySelector('.vam-map-title-button');
   assert.ok(now !== old);
   assert.ok(h.active() === now);
-  assert.equal(h.view.focusRestorePending, false, '07c0070c: only refreshFromPlugin is gated');
+  assert.equal(h.view.mapCanvas.focusRestorePending, false, '07c0070c: only refreshFromPlugin is gated');
 });
 
 // Each start returns the element to focus; `setup` runs once before the first render.
@@ -212,8 +218,8 @@ function starts(h) {
     'title button': { pick: () => h.contentEl.querySelector('.vam-map-title-button') },
     'card': { pick: () => leafCard(h) },
     'search input': {
-      setup: () => { h.view.mapSearch = { query: 'le', currentId: null, announceTimer: null }; },
-      pick: () => { const i = h.view.mapSearchBar.input; i.setSelectionRange(2, 4); return i; }
+      setup: () => { h.view.mapFind.mapSearch = { query: 'le', currentId: null, announceTimer: null }; },
+      pick: () => { const i = h.view.mapFind.mapSearchBar.input; i.setSelectionRange(2, 4); return i; }
     }
   };
 }
@@ -231,12 +237,12 @@ test('P1 C8: refreshFromPlugin while another window is active moves no map focus
     h.focused.length = 0;
     await h.view.refreshFromPlugin();
     assert.equal(inMap(h) && h.active() !== h.contentEl, false, `${name}: no map element focused`);
-    assert.equal(h.view.focusRestorePending, true, name);
+    assert.equal(h.view.mapCanvas.focusRestorePending, true, name);
     assert.equal(h.view.externalRefresh, false, name);
     assert.equal(h.focused.length, 0, `${name}: no focus event at all`);
     goMap(h);
     h.view.onMapWindowFocus();
-    assert.equal(h.view.focusRestorePending, false, name);
+    assert.equal(h.view.mapCanvas.focusRestorePending, false, name);
     assert.equal(ident(h.active()), id, `${name}: same identity, new element`);
     assert.ok(h.active() !== el, name);
     const after = h.active(); const count = h.focused.length;
@@ -257,18 +263,18 @@ test('P1 C9: refreshFromPlugin with the map window active returns focus to the s
     await h.view.refreshFromPlugin();
     assert.ok(h.active() !== el, `${name}: a new element`);
     assert.equal(ident(h.active()), id, name);
-    assert.equal(h.view.focusRestorePending, false, name);
+    assert.equal(h.view.mapCanvas.focusRestorePending, false, name);
   }
 });
 
 test('P1 C10: an open search box keeps focus and its 2-4 selection; the marks are applied after the presentation marks', async () => {
   const h = await harness();
-  h.view.mapSearch = { query: 'le', currentId: null, announceTimer: null };
+  h.view.mapFind.mapSearch = { query: 'le', currentId: null, announceTimer: null };
   h.view.render();
-  const input = h.view.mapSearchBar.input; input.focus(); input.setSelectionRange(2, 4);
+  const input = h.view.mapFind.mapSearchBar.input; input.focus(); input.setSelectionRange(2, 4);
   h.log.length = 0;
   h.view.render();
-  const now = h.view.mapSearchBar.input;
+  const now = h.view.mapFind.mapSearchBar.input;
   assert.ok(now !== input);
   assert.ok(h.active() === now);
   assert.deepEqual(now.selection, [2, 4]);
@@ -284,7 +290,7 @@ test('P1 C11: in presentation mode the leaf card is marked, the new leaf card is
   leafCard(h).focus();
   let seen = 0;
   const real = h.view.applyPresentationMarks;
-  h.view.applyPresentationMarks = function (...a) { seen = h.view.cardEls.size; return real.apply(this, a); };
+  h.view.applyPresentationMarks = function (...a) { seen = h.view.mapCanvas.cardEls.size; return real.apply(this, a); };
   h.view.render();
   assert.equal(seen, 2);
   assert.ok(leafCard(h).classes.has('is-presenting'));
@@ -318,7 +324,7 @@ test('P1 C12a: a held chat button gets focus back after render; under an externa
   await h2.view.refreshFromPlugin();
   assert.ok(!h2.log.includes('chat.restore'));
   assert.equal(h2.active(), h2.doc.body);
-  assert.equal(h2.view.focusRestorePending, true);
+  assert.equal(h2.view.mapCanvas.focusRestorePending, true);
 });
 
 test('P1 C12b: a focused card removed from map.nodes leaves focus on the body; restoreMapFocus(null) then lands on contentEl', async () => {
@@ -328,7 +334,7 @@ test('P1 C12b: a focused card removed from map.nodes leaves focus on the body; r
   h.view.map.nodes = h.view.map.nodes.filter(n => n.id !== h.ids.leaf);
   h.view.render();
   assert.ok(h.active() === h.doc.body);
-  h.view.restoreMapFocus(null);
+  h.view.mapCanvas.restoreMapFocus(null);
   assert.ok(h.active() === h.contentEl);
 });
 

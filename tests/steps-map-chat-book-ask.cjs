@@ -29,9 +29,9 @@ function panel({ chapters = false, host = {} } = {}) {
     inputEl: { value: '' }, savedTurnCount: 0, chainRound: 1, chainMax: 8,
     host: { startBook() {}, hasChapters: () => chapters, send: () => sent.push(p.inputEl.value), stateChanged() {}, ...host }
   });
-  for (const name of ['renderLog', 'renderBusy', 'renderHint', 'cancelFrame', 'clearStage', 'startStageTimer', 'speakStage', 'dismissImprove', 'announce', 'markUnread', 'retireChoices', 'renderPlaceholder', 'closeResume', 'closeImpact', 'stopWaitTimer', 'switchAutoApplyOff', 'renderChips', 'applyOpen'])
+  for (const name of ['renderLog', 'renderBusy', 'renderHint', 'cancelFrame', 'clearStage', 'startStageTimer', 'speakStage', 'dismissImprove', 'announce', 'markUnread', 'retireChoices', 'renderPlaceholder', 'closeResume', 'closeImpact', 'stopWaitTimer', 'renderChips', 'applyOpen'])
     p[name] = () => {};
-  Object.assign(p, { replyModelLabel: () => '', clockNow: () => 0, currentModelLabel: () => '', spokenTurn: () => '', liveEl: { setText() {} } });
+  Object.assign(p, { replyModelLabel: () => '', clockNow: () => 0, currentModelLabel: () => '', spokenTurn: () => '', liveEl: { setText() {} }, runSettings: { switchOff() {} } });
   p.sent = sent;
   p.paintScope = { reset() {} };
   return p;
@@ -284,7 +284,7 @@ test('item 2: 30 minutes gives clearly fewer cards than 3 hours, by the start ca
 });
 
 test('item 2: the view sends the size only with the outline and an answer', () => {
-  const view = read('experiences/visual-map/view.ts');
+  const view = read('experiences/visual-map/chat-request.ts');
   assert.match(view, /chat\.bookLengthAnswer\s*\?\s*\{\s*bookLength: outlineSize\(/);
 });
 

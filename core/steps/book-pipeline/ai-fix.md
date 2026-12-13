@@ -5,7 +5,8 @@ Rules:
 - Keep the meaning, voice and length of the sentence. Do not delete a claim to make a problem go away; correct it or make it specific. Do not make a sentence shorter unless the correction needs it.
 - Plain text only: no Markdown, no link, no address, no image, no heading, no callout, no `==` or `%%`.
 - Do not search the web or use tools. Use only the problem description and suggestion below and what the chapter already says.
-- A source problem (a claim credited to unnamed others, such as "some say", "studies show", "later research", with no named source): if the problem, the suggestion or the chapter already names a real source, name it in the sentence. Otherwise remove the credit to unnamed others and state the idea as the book's own point or as an open question, keeping the idea itself. Never invent a name, a study or a date.
+- Never write the name of a source (a website, article, publication, publisher or its author) into a sentence to support or correct a claim, even when the problem or the suggestion names one or says to follow it: the book cites only with the footnote numbers it already has, such as [1]. State the corrected claim directly, in the book's own words.
+- A source problem (a claim credited to unnamed others, such as "some say", "studies show", "later research"): remove the credit and state the idea as the book's own point or as an open question, keeping the idea itself. Never invent a name, a study or a date.
 - If you cannot fix a problem with a better sentence, leave it out; do not invent a fact.
 
 Return only JSON: {"edits":[{"id":"P1","chapter":1,"quote":"","replacement":""}]}. id is the problem's id; chapter is the chapter's number as given. Do not add other fields.

@@ -28,10 +28,10 @@ async function harness() {
     repo: spy, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
-  view.hydrate = async () => { view.notes = new Map((await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path).catch(() => null)]))).filter(e => e[1])); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map((await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path).catch(() => null)]))).filter(e => e[1])); };
+  await view.mapWrite.hydrate();
   const notesIn = folder => [...contents.keys()].filter(p => p.startsWith(`Agent Workspace/Topics/map-u/${folder}/`) && p.endsWith('.md'));
   const snapshot = () => new Map([...contents].map(([p, text]) => [p, p.endsWith('Map.md') ? text : stable(text)]));
   const rejected = async promise => { try { await promise; } catch (error) { return error; } return assert.fail('expected a rejection'); };
@@ -56,7 +56,7 @@ test('C1: addNode undo, redo, undo parks in the same Unassigned path both times 
 
 test('C2: undo of a collapse after an unrecorded structural write refuses and keeps that write', async () => {
   const h = await harness();
-  await h.view.mapChange(map => { map.nodes[0].collapsed = true; });
+  await h.view.mapWrite.mapChange(map => { map.nodes[0].collapsed = true; });
   const outside = await h.repo.readMap(MAP);
   outside.title = 'Written by AIM';
   await h.repo.saveMap(MAP, outside);
@@ -113,7 +113,7 @@ test('C4: batch undo after one new note was moved away outside is refused as a w
 test('C6: one conflict-free mapChange makes this many saveMap calls (recorded, no threshold)', async () => {
   const h = await harness();
   h.saves.length = 0;
-  await h.view.mapChange(map => { map.nodes[0].collapsed = true; });
+  await h.view.mapWrite.mapChange(map => { map.nodes[0].collapsed = true; });
   console.log(`C6 saveMap calls for one mapChange: ${h.saves.length}`);
   assert.ok(h.saves.length >= 1);
   assert.equal(h.view.map.nodes[0].collapsed, true);
@@ -124,7 +124,7 @@ test('R1-F4: a viewport panned while the commit is running is kept', async () =>
   const pan = { x: 77, y: 88, zoom: 1.5 };
   const save = h.view.plugin.repo.saveMap;
   h.view.plugin.repo.saveMap = async (...args) => { h.view.map.viewport = pan; return save(...args); };
-  await h.view.mapChange(map => { map.nodes[0].collapsed = true; });
+  await h.view.mapWrite.mapChange(map => { map.nodes[0].collapsed = true; });
   assert.equal(JSON.stringify(h.view.map.viewport), JSON.stringify(pan));
 });
 
@@ -137,12 +137,12 @@ test('R2-N3: after the conflict window keeps the file version, the viewport on s
   await h.repo.saveMap(MAP, outside);
   h.view.map.viewport = screen;
   // The same outcome as choosing "use file contents": this.map becomes a clone of the map on disk.
-  h.view.resolveMapConflict = async function () {
-    this.map = await h.repo.readMap(MAP);
+  h.view.mapWrite.resolveMapConflict = async function () {
+    this.session.map = await h.repo.readMap(MAP);
     this.history.clear();
     return true;
   };
-  await h.view.mapChange(map => { map.nodes[0].collapsed = true; });
+  await h.view.mapWrite.mapChange(map => { map.nodes[0].collapsed = true; });
   assert.equal(h.view.map.title, 'Written by AIM', 'the file version was kept');
   assert.equal(JSON.stringify(h.view.map.viewport), JSON.stringify(screen), 'the viewport on screen survives');
 });
@@ -158,7 +158,7 @@ test('R2-N4: a synthesis topic whose rebuild fails keeps the synthesis label on 
     options: { synthesisContent: 'strong' }, directions: [], sourceContent: ''
   };
   view.plugin.topicRuns.syntheses(view).selection = task;
-  task.sourceContent = documentsSnapshot((await view.recombinationGroup(sources, [], 'strong')).documents);
+  task.sourceContent = documentsSnapshot((await view.selectionSynthesis.recombinationGroup(sources, [], 'strong')).documents);
   const result = { summary: 's', detail: 'd', visualReferences: [], formatIssues: [] };
   // The note is saved and on disk, so a failing rebuild is reported but does not fail the save.
   await view.saveIntegratedNode('Synth', sources, 'goal', '', 'gpt-6-luna', result, 'en', task, {});
@@ -172,7 +172,7 @@ test('persona-03: a synthesis topic is a conclusion and derives from every sourc
   const h = await harness();
   const view = h.view;
   await view.addNode(h.root, 'Second');
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   const sources = view.map.nodes.slice();
   assert.equal(sources.length, 2);
   const task = {
@@ -180,7 +180,7 @@ test('persona-03: a synthesis topic is a conclusion and derives from every sourc
     options: { synthesisContent: 'strong' }, directions: [], sourceContent: ''
   };
   view.plugin.topicRuns.syntheses(view).selection = task;
-  task.sourceContent = documentsSnapshot((await view.recombinationGroup(sources, [], 'strong')).documents);
+  task.sourceContent = documentsSnapshot((await view.selectionSynthesis.recombinationGroup(sources, [], 'strong')).documents);
   const result = { summary: 's', detail: 'd', visualReferences: [], formatIssues: [] };
   await view.saveIntegratedNode('Synth', sources, 'goal', '', 'gpt-6-luna', result, 'en', task, {});
   const made = view.map.nodes.find(n => !sources.some(s => s.id === n.id));
@@ -264,7 +264,7 @@ const listMade = h => (map, _resolve, _attachment, made) => { map.nodes.push({ .
 
 test('tx.createNote: one commit makes the note with its summary, lists it, and keeps the id given; Undo parks it in Unassigned, Redo puts it back', async () => {
   const h = await harness();
-  const tx = h.view.beginMapTransaction().createNote('k', newCard(h)).editMap(MAP, listMade(h));
+  const tx = h.view.mapWrite.beginMapTransaction().createNote('k', newCard(h)).editMap(MAP, listMade(h));
   const entry = await tx.commit();
   const listed = (await h.repo.readMap(MAP)).nodes.find(n => n.id === 'made-1');
   assert.ok(listed, 'Map.md lists the card under the id it was given');
@@ -281,7 +281,7 @@ test('tx.createNote: one commit makes the note with its summary, lists it, and k
 test('tx.createNote: a failed step takes back the note it made', async () => {
   const h = await harness();
   const before = h.notesIn('Notes');
-  const error = await h.rejected(h.view.beginMapTransaction().createNote('k', newCard(h)).editMap(MAP, (map, _r, _a, made) => { made('k'); throw new Error('refused'); }).commit());
+  const error = await h.rejected(h.view.mapWrite.beginMapTransaction().createNote('k', newCard(h)).editMap(MAP, (map, _r, _a, made) => { made('k'); throw new Error('refused'); }).commit());
   assert.match(error.message, /refused/);
   assert.equal(h.trashed.filter(p => /Made/.test(p)).length, 1, 'the note was trashed');
   assert.deepEqual(before, h.notesIn('Notes').filter(p => !h.trashed.includes(p)));
@@ -297,7 +297,7 @@ test('tx.createNote: a rollback that fails to rebuild the derived data throws ro
   let calls = 0;
   spy.saveMap = async (...args) => { calls += 1; const out = await save.apply(spy, args); if (calls === 1) throw new Error('injected saveMap 1'); return out; };
   plugin.rebuildDerivedData = async () => { throw new Error('injected rebuild'); };
-  const error = await h.rejected(h.view.beginMapTransaction().createNote('k', newCard(h)).editMap(MAP, listMade(h)).commit());
+  const error = await h.rejected(h.view.mapWrite.beginMapTransaction().createNote('k', newCard(h)).editMap(MAP, listMade(h)).commit());
   plugin.rebuildDerivedData = rebuild;
   spy.saveMap = save;
   assert.equal(error.kind, 'rollback-failed');

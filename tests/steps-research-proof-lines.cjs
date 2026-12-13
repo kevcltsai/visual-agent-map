@@ -115,9 +115,10 @@ async function harness({ script = {}, depth = 'normal' } = {}) {
   repo.settings = host.settings;
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { log.notices.push(message); } } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
-  view.armHighlightFade = () => {};
+  view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', queueCharts() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate });
+  view.noteRecord.queueCharts = () => {};
   await hydrate();
   const request = { researchMode: 'local', researchDepth: depth, visualMode: 'off', referenceGroups: [] };
   const start = () => startResearch(host, node, { map: mapDoc, request: { task: 'go', ...request }, done: r => log.done.push(r), notify() {} });
@@ -162,7 +163,7 @@ test('Quick (簡要) shows no 校對中 and its result has no proof, so no line'
 
 test('the card and progress views name the stage 校對中 (all three languages)', () => {
   for (const [lang, text] of [['en', 'Proofreading'], ['zh-TW', '校對中'], ['zh-CN', '校对中']]) assert.ok(read(`i18n/${lang === 'en' ? 'en' : lang}.ts`).includes(`"ui.research_stage_proof": "${text}`), lang);
-  assert.match(read('experiences/visual-map/view.ts'), /case "proof":\s*return t\("ui\.research_stage_proof"\)/);
+  assert.match(read('experiences/visual-map/research-stage-clock.ts'), /case "proof":\s*return t\("ui\.research_stage_proof"\)/);
   assert.match(read('experiences/visual-map/research-progress.ts'), /"charts" \| "proof"/);
 });
 
@@ -179,7 +180,7 @@ test('multi-select and 全部研究 research: the notice carries the proof line,
 });
 
 test('the consumers print the line: tally, map chat, notices and topic chat', () => {
-  const view = read('experiences/visual-map/view.ts');
+  const view = `${read('experiences/visual-map/view.ts')}\n${read('experiences/visual-map/chat-research-run.ts')}\n${read('experiences/visual-map/topic-chat-request.ts')}\n${read('experiences/visual-map/topic-chat-work.ts')}\n${read('experiences/visual-map/topic-chat-turn.ts')}`;
   assert.match(view, /proof\?: ResearchProofOutcome\[\]/);
   assert.match(view, /if \(result\.proof\) \(web\.proof \?\?= \[\]\)\.push\(result\.proof\)/);
   const lines = view.slice(view.indexOf('function researchWebLines'), view.indexOf('function researchWebLines') + 700);

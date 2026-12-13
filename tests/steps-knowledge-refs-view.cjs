@@ -39,19 +39,19 @@ async function harness({ aim = false } = {}) {
   let pending = Promise.resolve();
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = HOST; view.map = await repo.readMap(HOST); view.stageEl = element('div'); view.contentEl = element('div');
+  view.path = HOST; view.map = await repo.readMap(HOST); view.mapCanvas.stageEl = element('div'); view.contentEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   view.render = () => { view.paintKnowledgeRefs(); };
-  await view.hydrate(); view.render();
-  const viewOf = async (path, nodeKey) => { const v = new VisualAgentMapView({ app }, plugin); v.path = path; v.map = await repo.readMap(path); v.stageEl = element('div'); v.contentEl = element('div'); return v; };
+  await view.mapWrite.hydrate(); view.render();
+  const viewOf = async (path, nodeKey) => { const v = new VisualAgentMapView({ app }, plugin); v.path = path; v.map = await repo.readMap(path); v.mapCanvas.stageEl = element('div'); v.contentEl = element('div'); return v; };
   const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setTimeout(r, 0)); };
   return { viewOf, repo, app, contents, files, view, plugin, notices, menus, ids: { root: root.id, kid: kid.id, original: original.id }, settle, saved: () => repo.readMap(HOST), otherCard: original };
 }
-const refEls = h => h.view.stageEl.querySelectorAll('.vam-knowledge-ref');
+const refEls = h => h.view.mapCanvas.stageEl.querySelectorAll('.vam-knowledge-ref');
 const cardMenu = (h, nodeId) => { const node = h.view.map.nodes.find(n => n.id === nodeId); h.view.addCardMenuActions(new (h.view.newMenu().constructor)(), node); return h.menus.at(-1).items.map(i => i.title); };
 
 test('the reference card is drawn as a read-only card with the source map title, from the vault now', async () => {
@@ -92,9 +92,9 @@ test('menu items: Copy/Paste as reference appear on an editable map only; none o
 test('menu items are absent while a card is merging and while topics are being picked', async () => {
   const h = await harness();
   h.view.copyAsKnowledgeRef(h.view.map.nodes[0]);
-  h.view.isMerging = id => id === h.ids.kid;
+  h.view.runAvailability.isMerging = id => id === h.ids.kid;
   assert.deepEqual(cardMenu(h, h.ids.kid).filter(x => /reference/i.test(x)), []);
-  h.view.isMerging = () => false;
+  h.view.runAvailability.isMerging = () => false;
   h.view.selection.toggleMultiSelect();
   assert.deepEqual(cardMenu(h, h.ids.kid).filter(x => /reference/i.test(x)), []);
 });
@@ -104,13 +104,13 @@ test('copying a branch tells about skipped reference cards only when some were s
   const event = () => ({ target: { inside: true, closest: () => null }, preventDefault() {}, clipboardData: { getData: () => '', setData() {} } });
   h.view.contentEl.contains = n => !!n?.inside;
   h.view.selection.setSelected(h.ids.root);
-  h.view.onClipboardEvent('copy', event());
+  h.view.mapClipboard.onClipboardEvent('copy', event());
   assert.ok(h.notices.some(n => /1 reference cards were skipped/.test(n)), 'the branch holds a reference');
   const clean = await harness();
   clean.view.map.knowledgeRefs = undefined; delete clean.view.map.knowledgeRefs;
   clean.view.contentEl.contains = n => !!n?.inside;
   clean.view.selection.setSelected(clean.ids.root);
-  clean.view.onClipboardEvent('copy', event());
+  clean.view.mapClipboard.onClipboardEvent('copy', event());
   assert.equal(clean.notices.filter(n => /reference/i.test(n)).length, 0, 'no reference, no extra Notice');
 });
 
@@ -175,7 +175,7 @@ function pointerRig(h) {
   viewport.setPointerCapture = () => { captor = viewport; };
   viewport.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
   viewport.stageAncestor = true;
-  h.view.viewportEl = viewport;
+  h.view.mapCanvas.viewportEl = viewport;
   h.view.transform = () => {}; h.view.saveViewport = () => {}; h.view.markCanvasHintSeen = () => {};
   h.view.setupPan();
   const el = refEls(h)[0];
@@ -257,7 +257,7 @@ test('F01 review: a pasted reference avoids every visible card, also a later sib
   Object.assign(b, { parentId: null, x: 80, y: 300 }); h.view.map.nodes.push(b);
   const b1 = await h.repo.createNote('B one', 'gpt-6-luna', h.view.map, HOST, 'inherited');
   Object.assign(b1, { parentId: b.id, x: 400, y: 300 }); h.view.map.nodes.push(b1);
-  await h.repo.saveMap(HOST, h.view.map); h.view.map = await h.repo.readMap(HOST); await h.view.hydrate();
+  await h.repo.saveMap(HOST, h.view.map); h.view.map = await h.repo.readMap(HOST); await h.view.mapWrite.hydrate();
   (await h.viewOf(OTHER)).copyAsKnowledgeRef({ id: h.ids.original });
   h.view.pasteKnowledgeRef(h.ids.root); await h.settle(); await h.settle();
   const saved = await h.saved();
@@ -280,9 +280,9 @@ const connectorHarness = async ({ parent = true } = {}) => {
   const h = await harness();
   await h.settle();
   const host = { children: [], replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); } };
-  h.view.edgesEl = host; h.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
+  h.view.mapCanvas.edgesEl = host; h.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   const box = (el, left, top, w, hh) => Object.assign(el, { offsetLeft: left, offsetTop: top, offsetWidth: w, offsetHeight: hh });
-  for (const n of h.view.map.nodes) h.view.cardEls.set(n.id, box({}, n.x, n.y, 200, 60));
+  for (const n of h.view.map.nodes) h.view.mapCanvas.cardEls.set(n.id, box({}, n.x, n.y, 200, 60));
   if (!parent) h.view.map.knowledgeRefs[0].parentId = 'gone';
   h.view.paintKnowledgeRefs();
   const ref = h.view.refCardEls.get('ref-a');
@@ -357,10 +357,10 @@ test('F07b-z. chat add_relation / remove_relation action rows name the reference
   for (const ok of [true, false]) {
     h.view.refResolved = new Map([['ref-a', ok ? { ok: true, mapPath: OTHER, mapTitle: 'Other map', notePath: 'x.md', title: 'Ref card' } : { ok: false, reason: 'missing' }]]);
     const rows = [
-      h.view.chatActionLabel({ kind: 'add_relation', fromId: h.ids.root, toId: 'ref-a', relationKind: 'supports' }),
-      h.view.chatActionLabel({ kind: 'add_relation', fromId: 'ref-a', toId: h.ids.root, relationKind: 'related' }),
-      h.view.chatActionLabel({ kind: 'remove_relation', fromId: h.ids.root, toId: 'ref-a' }),
-      h.view.chatActionLabel({ kind: 'remove_relation', fromId: 'ref-a', toId: h.ids.root })
+      h.view.chatReplyLater.chatActionLabel({ kind: 'add_relation', fromId: h.ids.root, toId: 'ref-a', relationKind: 'supports' }),
+      h.view.chatReplyLater.chatActionLabel({ kind: 'add_relation', fromId: 'ref-a', toId: h.ids.root, relationKind: 'related' }),
+      h.view.chatReplyLater.chatActionLabel({ kind: 'remove_relation', fromId: h.ids.root, toId: 'ref-a' }),
+      h.view.chatReplyLater.chatActionLabel({ kind: 'remove_relation', fromId: 'ref-a', toId: h.ids.root })
     ];
     for (const text of rows) {
       assert.ok(!text.includes('ref-'), `${ok}: ${text}`);

@@ -17,8 +17,8 @@ function mapView() {
   view.map = doc; view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
   view.enqueue = work => { void work(); };
   const calls = { moveBranches: [], shift: [], mapChange: 0 };
-  view.render = () => {}; view.arrangeBranch = () => {}; view.arrangeTree = () => {};
-  view.mapChange = async change => { calls.mapChange++; change(view.map); };
+  view.render = () => {}; view.mapLayout.arrangeBranch = () => {}; view.arrangeTree = () => {};
+  view.mapWrite.mapChange = async change => { calls.mapChange++; change(view.map); };
   return { view, doc, calls, spy() {
     view.moveBranches = async (...args) => { calls.moveBranches.push(args); };
     view.shiftSiblingByKey = async (...args) => { calls.shift.push(args); };
@@ -71,7 +71,7 @@ test('B18: self, descendant, read-only and merging drops give the reason and wri
   f.view.map.aim = {};
   assert.equal(await f.view.outlineMove('b', { target: 'a', place: 'into' }), readOnly, 'an AIM map');
   delete f.view.map.aim;
-  f.view.mergeDrafts = { isMerging: id => id === 'a', has: () => false };
+  f.view.mergeFlow.mergeDrafts = { isMerging: id => id === 'a', has: () => false };
   assert.equal(await f.view.outlineMove('b', { target: 'a', place: 'into' }), t('ui.merge_locked'));
   assert.equal(await f.view.outlineMove('a', { shift: 1 }), t('ui.merge_locked'));
   assert.equal(f.calls.moveBranches.length + f.calls.shift.length + f.calls.mapChange, 0);
@@ -89,10 +89,10 @@ test('B18: one drop is one map change; the real moveBranches puts the topic befo
 
 test('B18 batch UI: Alt+Arrow from the outline does not hand the focus to the canvas card (the outline keeps it)', async () => {
   const f = mapView();
-  f.view.onScreenSiblingOrder = doc => doc.nodes;
-  f.view.mergeUnlocked = () => true;
+  f.view.mapLayout.onScreenSiblingOrder = doc => doc.nodes;
+  f.view.runAvailability.mergeUnlocked = () => true;
   let focusDuringWrite = 'unset';
-  f.view.mapChange = async change => { focusDuringWrite = f.view.focusNodeId; change(f.view.map); };
+  f.view.mapWrite.mapChange = async change => { focusDuringWrite = f.view.mapCanvas.focusNodeId; change(f.view.map); };
   assert.equal(await f.view.outlineMove('d', { shift: -1 }), null);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(focusDuringWrite, null, 'no canvas card is asked to take the focus');

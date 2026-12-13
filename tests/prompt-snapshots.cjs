@@ -194,7 +194,7 @@ test('collect snapshots: Visual Map expansion and synthesis tasks', async () => 
     const contexts = [];
     const plugin = support.withExpansionCoordinator({ repo, settings: { ...support.DEFAULT_SETTINGS, language }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (_label, error) => error.message,
       askModel: async context => { contexts.push({ kind: contexts.kind === 'merge-draft' && context.detail ? 'merge-repair' : contexts.kind, context }); return { summary: 'S', detail: 'D', visualReferences: [], suggestions: contexts.suggestions ?? [] }; } });
-    const view = new VisualAgentMapView({ app }, plugin); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {}; view.ancestorContext = async () => 'Ancestor chain A';
+    const view = new VisualAgentMapView({ app }, plugin); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {}; view.cardContext.ancestorContext = async () => 'Ancestor chain A';
     const options = { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: false, outputLanguage: language };
     contexts.kind = 'guided';
     await view.proposeChildren(parent, options, 'Focus on risks', () => {}, () => {}).catch(() => {});
@@ -203,18 +203,18 @@ test('collect snapshots: Visual Map expansion and synthesis tasks', async () => 
     contexts.kind = 'synthesis-directions';
     contexts.suggestions = [{ title: 'Direction one', task: 't', contribution: 'c' }];
     const synthesisOptions = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', requirements: 'Only compare cost', referenceGroups: [], outputLanguage: language };
-    await view.proposeIntegrationDirections(parent, synthesisOptions, () => {}, message => { throw new Error(message); });
+    await view.topicIntegration.proposeIntegrationDirections(parent, synthesisOptions, () => {}, message => { throw new Error(message); });
     contexts.kind = 'synthesis-draft-default-goal';
     // The draft step (no chosen direction) is written directly; the prompt it sends is what is snapshotted.
-    await view.integrateChildren(parent, { ...synthesisOptions, subtreeIntegration: true }, '', () => {}, message => { throw new Error(message); });
+    await view.topicIntegration.integrateChildren(parent, { ...synthesisOptions, subtreeIntegration: true }, '', () => {}, message => { throw new Error(message); });
     // AI merge of two sibling topics (prompt.merge_goal): the sources go in as one reference group, without Thinking Origin.
     const second = await repo.createNote('Second child', 'model-a', mapDoc, mapPath, 'workspace'); second.parentId = parent.id; mapDoc.nodes.push(second);
     await repo.updateNote(second.path, { summary: 'Second summary', detail: 'Second detail', thinkingOrigin: 'Origin never sent' });
     view.notes = new Map(await Promise.all(mapDoc.nodes.map(async item => [item.id, await repo.readNote(item.path, mapDoc)])));
     plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
     contexts.kind = 'merge-draft';
-    await view.startMergeDraft('Merged child', { path: mapPath, mapId: 'map-a', parentId: parent.id, sources: [child, second].map(item => ({ id: item.id, path: item.path })) }, () => {}, new AbortController().signal);
-    await view.mergeDrafts.tasks.get(mapPath).run;
+    await view.mergeFlow.startMergeDraft('Merged child', { path: mapPath, mapId: 'map-a', parentId: parent.id, sources: [child, second].map(item => ({ id: item.id, path: item.path })) }, () => {}, new AbortController().signal);
+    await view.mergeFlow.mergeDrafts.tasks.get(mapPath).run;
     assert.doesNotMatch(JSON.stringify(contexts.at(-1).context), /Origin never sent/);
     const seen = new Set();
     for (const { kind, context } of contexts) {

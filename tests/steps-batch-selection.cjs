@@ -32,11 +32,11 @@ async function harness(spec, language = 'en') {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
-  view.cardHeightOf = () => 80;
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
+  view.mapLayout.cardHeightOf = () => 80;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const select = titles => { if (!view.selection.state.multiSelectMode) view.selection.toggleMultiSelect(); view.selection.replaceMulti(titles.map(title => named(title).id)); };
   const bar = () => view.renderSelectionBar(dom.element('div'));
@@ -51,7 +51,7 @@ const SPEC = [['Root', null, 1000, 80], ['A', 'Root', 1360, 0], ['A1', 'A', 1720
 test('B19a: a selection with an AI-locked card refuses Move to and Merge as a whole: aria-disabled, the reason names the card, a click writes nothing', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('B').path, true);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.select(['A', 'B', 'C']);
   const before = h.files(), history = h.view.history.past.length;
   const bar = h.bar();
@@ -64,7 +64,7 @@ test('B19a: a selection with an AI-locked card refuses Move to and Merge as a wh
   assert.equal(buttonOf(bar, 'Research').attrs['aria-disabled'], undefined, 'Research is not a batch change');
   const why = bar.children.filter(child => child.cls.includes('vam-selection-why'));
   assert.equal(why.length, 1); assert.equal(why[0].text, reason, 'one reason line, said once for both buttons');
-  let opened = 0; h.view.openMerge = () => { opened++; }; h.view.chooseSelectedParent = () => { opened++; };
+  let opened = 0; h.view.mergeFlow.openMerge = () => { opened++; }; h.view.chooseSelectedParent = () => { opened++; };
   buttonOf(bar, 'Move to…').fire('click'); buttonOf(bar, 'Merge').fire('click');
   await h.settled();
   assert.equal(opened, 0, 'neither the move dialog nor the merge opens');
@@ -83,9 +83,9 @@ test('B19a: a selection with an AI-locked card refuses Move to and Merge as a wh
 test('B19a: a merging card in the selection refuses the same way and the reason lists every refused card', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('C').path, true);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const merging = h.named('A').id;
-  h.view.isMerging = id => id === merging;
+  h.view.runAvailability.isMerging = id => id === merging;
   h.select(['A', 'B', 'C']);
   const bar = h.bar();
   const reason = translate('en', 'ui.selection_locked_0_1', 2, 'A, C');
@@ -120,7 +120,7 @@ test('B19b: mixed colours show "Mixed" beside the title and press no swatch; one
   const h = await harness(SPEC);
   await h.repo.writeTopicColor(h.named('A').path, 'blue');
   await h.repo.writeTopicColor(h.named('C').path, 'blue');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.select(['A', 'B', 'C']);
   const { button, pop } = openColor(h);
   assert.ok(pop, 'the popover opens inside the selection bar'); assert.equal(button.attrs['aria-haspopup'], 'dialog');
@@ -138,7 +138,7 @@ test('B19b: mixed colours show "Mixed" beside the title and press no swatch; one
 test('B19b: one swatch colours the whole selection in one write: only topic-color changes; one undo restores all, redo colours again', async () => {
   const h = await harness(SPEC);
   await h.repo.writeTopicColor(h.named('A').path, 'blue');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.select(['A', 'B', 'C']);
   const before = h.files(), history = h.view.history.past.length;
   const { bar, pop } = openColor(h);
@@ -162,7 +162,7 @@ test('B19b: one swatch colours the whole selection in one write: only topic-colo
 test('B19b: an AI-locked or merging card in the selection turns Color off with the group reason; neither the click nor the write entry writes', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('B').path, true);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.select(['A', 'B', 'C']);
   const ids = ['A', 'B', 'C'].map(title => h.named(title).id);
   const before = h.files(), history = h.view.history.past.length;
@@ -176,7 +176,7 @@ test('B19b: an AI-locked or merging card in the selection turns Color off with t
   assert.equal(h.view.history.past.length, history);
   assert.deepEqual(h.notices, [reason, reason], 'the click and the refused write each say why');
   // A merging card as well: the reason lists both.
-  h.view.isMerging = id => id === h.named('C').id;
+  h.view.runAvailability.isMerging = id => id === h.named('C').id;
   const merging = openColor(h);
   assert.equal(merging.button.attrs.title, translate('en', 'ui.selection_locked_0_1', 2, 'B, C')); assert.equal(merging.pop, null);
   const held = h.files();
@@ -201,7 +201,7 @@ test('B19b (parent ruling: the picture-book structure lock covers parent and ord
   const h = await harness(SPEC);
   h.select(['A', 'C']);
   const before = h.files();
-  h.view.bookLock = () => ({ ai: true, structure: true });
+  h.view.runAvailability.bookLock = () => ({ ai: true, structure: true });
   const { bar, button, pop } = openColor(h);
   assert.equal(button.attrs['aria-disabled'], undefined, 'neither hidden nor off'); assert.ok(pop);
   assert.equal(buttonOf(bar, 'Move to…'), undefined, 'control: Move to still leaves the bar under the structure lock');
@@ -292,7 +292,7 @@ test('B19c: Reset on height alone puts the heights back to Auto and keeps the wi
 test('B19c: an AI-locked or merging card in the selection turns Size off with the group reason; neither the click nor the write entry writes', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('B').path, true);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.select(['A', 'B', 'C']);
   const ids = ['A', 'B', 'C'].map(title => h.named(title).id);
   const before = h.files(), history = h.view.history.past.length;
@@ -303,7 +303,7 @@ test('B19c: an AI-locked or merging card in the selection turns Size off with th
   await h.view.changeSelectionSize(ids, { width: 400 });
   assert.deepEqual(h.files(), before, 'Map.md and every note are byte-identical'); assert.equal(h.view.history.past.length, history);
   assert.deepEqual(h.notices, [reason, reason], 'the click and the refused write each say why');
-  h.view.isMerging = id => id === h.named('C').id;
+  h.view.runAvailability.isMerging = id => id === h.named('C').id;
   assert.equal(openSize(h).button.attrs.title, translate('en', 'ui.selection_locked_0_1', 2, 'B, C'));
   await h.view.changeSelectionSize(ids, { width: 400 });
   assert.deepEqual(h.files(), before, 'zero writes while merging');
@@ -321,7 +321,7 @@ test('B19c: an old AIM map has no Size button and its write entry writes nothing
   assert.deepEqual(h.files(), before);
   delete h.view.map.aim;
   // A size changes neither parent, order nor another card's place: the structure lock (decision #62) leaves it on.
-  h.view.bookLock = () => ({ ai: true, structure: true });
+  h.view.runAvailability.bookLock = () => ({ ai: true, structure: true });
   const { button, pop } = openSize(h);
   assert.equal(button.attrs['aria-disabled'], undefined); assert.ok(pop);
   type(inputs(pop)[0], '320');
@@ -335,13 +335,13 @@ test('B19c: an old AIM map has no Size button and its write entry writes nothing
 test('B19c: one locked card reads "1 of them is locked", two read "2 of them are locked", in all three languages', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('B').path, true);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.select(['A', 'B', 'C']);
   const why = bar => bar.children.find(child => child.cls.includes('vam-selection-why'))?.text;
   const one = why(h.bar());
   assert.match(one, /^△ 1 of them is locked or being merged \(B\), so this group/); assert.match(one, /Take it out of the selection, or unlock it first\.$/);
   await h.repo.writeAiLocked(h.named('C').path, true);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const two = why(h.bar());
   assert.match(two, /^△ 2 of them are locked or being merged \(B, C\), so this group/); assert.match(two, /Take them out of the selection, or unlock them first\.$/);
   for (const language of ['en', 'zh-TW', 'zh-CN']) {
@@ -368,9 +368,9 @@ test('B19c: no disabled reason on the selection bar, under it, or under a greyed
   h.select(['A', 'A1', 'B']);
   collect(); // the ancestor merge reason
   await h.repo.writeAiLocked(h.named('B').path, true);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   collect();
-  h.view.isMerging = id => id === h.named('C').id;
+  h.view.runAvailability.isMerging = id => id === h.named('C').id;
   h.select(['A', 'B', 'C']);
   collect();
   h.view.notesLoading = () => true;
@@ -396,7 +396,7 @@ const notesOf = files => [...files].filter(([path]) => path !== MAP);
 
 test('B19c structure lock: the selection ⋯ keeps Add frame and Add summary on; a frame writes only Map.md canvasItems', async () => {
   const h = await harness(SPEC);
-  h.view.bookLock = () => ({ ai: true, structure: true });
+  h.view.runAvailability.bookLock = () => ({ ai: true, structure: true });
   h.select(['A', 'B']);
   const entries = [];
   h.view.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(v) { it.text = v; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick() { return chain; } }; build(chain); entries.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
@@ -416,7 +416,7 @@ test('B19c structure lock: the selection ⋯ keeps Add frame and Add summary on;
 
 test('B19c structure lock: a summary bracket is a canvas item, not a card: it writes only canvasItems', async () => {
   const h = await harness(SPEC);
-  h.view.bookLock = () => ({ ai: true, structure: true });
+  h.view.runAvailability.bookLock = () => ({ ai: true, structure: true });
   h.select(['A', 'B']);
   const before = h.files(), nodes = await mapNodes(h);
   h.view.addSummaryOver([h.named('A').id, h.named('B').id]);
@@ -431,7 +431,7 @@ test('B19c structure lock: a summary bracket is a canvas item, not a card: it wr
 
 test('B19c structure lock: Tidy this branch moves cards only: parents, paths and order stay, notes are not written', async () => {
   const h = await harness(SPEC);
-  h.view.bookLock = () => ({ ai: true, structure: true });
+  h.view.runAvailability.bookLock = () => ({ ai: true, structure: true });
   const before = h.files(), nodes = await mapNodes(h);
   const history = h.view.history.past.length;
   h.view.runTidy(h.named('Root').id);
@@ -458,17 +458,17 @@ function drawnCards(h, natural = {}, { realHeights = false } = {}) {
     if (node.height) style.height = `${node.height}px`;
     return { style, dataset: { nodeId: id }, get offsetHeight() { return parseFloat(style.height) || natural[id] || 80; }, get offsetWidth() { return parseFloat(style.width) || 280; } };
   };
-  view.render = () => { view.cardEls = new Map(view.map.nodes.map(n => [n.id, cardOf(n.id)])); view.settleCardHeights(); };
-  if (!realHeights) view.cardHeightOf = id => view.cardEls.get(id)?.offsetHeight || 80;
+  view.render = () => { view.mapCanvas.cardEls = new Map(view.map.nodes.map(n => [n.id, cardOf(n.id)])); view.settleCardHeights(); };
+  if (!realHeights) view.mapLayout.cardHeightOf = id => view.mapCanvas.cardEls.get(id)?.offsetHeight || 80;
   view.render();
   const writes = { n: 0 };
-  const begin = view.beginMapTransaction.bind(view);
-  view.beginMapTransaction = (...args) => { const tx = begin(...args); const commit = tx.commit.bind(tx); tx.commit = (...c) => { writes.n++; return commit(...c); }; return tx; };
+  const begin = view.mapWrite.beginMapTransaction.bind(view.mapWrite);
+  view.mapWrite.beginMapTransaction = (...args) => { const tx = begin(...args); const commit = tx.commit.bind(tx); tx.commit = (...c) => { writes.n++; return commit(...c); }; return tx; };
   return writes;
 }
 const places = async h => Object.fromEntries((await h.repo.readMap(MAP)).nodes.map(n => [h.view.notes.get(n.id)?.title, [n.x, n.y, n.width, n.height]]));
 const quiet = async h => { for (let i = 0; i < 6; i++) { await h.settled(); await new Promise(r => setTimeout(r, 0)); } };
-const overlapFree = h => assert.equal(layoutApi.cardsOverlapAny(h.view.map.nodes, new Set(h.view.map.nodes.map(n => n.id)), h.view.cardHeightOf), false, 'no two cards overlap');
+const overlapFree = h => assert.equal(layoutApi.cardsOverlapAny(h.view.map.nodes, new Set(h.view.map.nodes.map(n => n.id)), h.view.mapLayout.cardHeightOf), false, 'no two cards overlap');
 async function tallerCovers(h, resize) {
   const writes = drawnCards(h);
   const before = h.files(), placed = await places(h), steps = h.view.history.past.length;
@@ -529,15 +529,17 @@ test('settle: a card folded away keeps its last drawn height for the next layout
   drawnCards(h, { [a1]: 260 });
   // A view with the real height lookup (the harness stubs it) and the heights this one has seen.
   const probe = new h.view.constructor({ app: h.view.app }, h.view.plugin);
-  Object.assign(probe, { map: h.view.map, heightsSeenMap: h.view.heightsSeenMap, heightsKnown: h.view.heightsKnown, cardEls: new Map(h.view.cardEls) });
-  probe.cardEls.delete(a1);
-  assert.equal(probe.cardHeightOf(a1), 260);
+  probe.map = h.view.map; Object.assign(probe.mapLayout, { heightsSeenMap: h.view.mapLayout.heightsSeenMap, heightsKnown: h.view.mapLayout.heightsKnown });
+  Object.assign(probe.mapCanvas ??= {}, { cardEls: new Map(h.view.mapCanvas.cardEls) });
+  probe.mapCanvas.cardEls.delete(a1);
+  assert.equal(probe.mapLayout.cardHeightOf(a1), 260);
 });
 test('tidy after fold: the toggled card is laid out at its height in its new state, so a re-unfold is one layout write', async () => {
   const h = await harness(SPEC);
   // The real height lookup (the harness stubs it): a fresh view's, re-bound to this one's state through the same fields.
   const probe = new h.view.constructor({ app: h.view.app }, h.view.plugin);
-  h.view.cardHeightOf = id => { Object.assign(probe, { map: h.view.map, cardEls: h.view.cardEls, heightsSeenMap: h.view.heightsSeenMap, heightsKnown: h.view.heightsKnown, heightPin: h.view.heightPin, zoomTier: h.view.zoomTier }); return probe.cardHeightOf(id); };
+  h.view.mapLayout.cardHeightOf = id => { probe.map = h.view.map; Object.assign(probe.mapLayout, { heightsSeenMap: h.view.mapLayout.heightsSeenMap, heightsKnown: h.view.mapLayout.heightsKnown, heightPin: h.view.mapLayout.heightPin });
+  Object.assign(probe.mapCanvas ??= {}, { cardEls: h.view.mapCanvas.cardEls, zoomTier: h.view.mapCanvas.zoomTier }); return probe.mapLayout.cardHeightOf(id); };
   h.view.plugin.settings.autoTidyOnFold = true;
   const a = h.named('A').id;
   // A folded card shows a badge: taller folded than open.
@@ -547,8 +549,8 @@ test('tidy after fold: the toggled card is laid out at its height in its new sta
   const toggle = async () => { h.view.toggleCollapsed(h.view.map.nodes.find(n => n.id === a)); await quiet(h); };
   await toggle(); await toggle(); await toggle();
   let writes = 0;
-  const original = h.view.mapChange.bind(h.view);
-  h.view.mapChange = (...args) => { writes++; return original(...args); };
+  const original = h.view.mapWrite.mapChange.bind(h.view.mapWrite);
+  h.view.mapWrite.mapChange = (...args) => { writes++; return original(...args); };
   await toggle();
   assert.equal(h.view.map.nodes.find(n => n.id === a).collapsed, false);
   assert.equal(writes, 1, 'both heights are known: the first layout is final');
@@ -556,5 +558,5 @@ test('tidy after fold: the toggled card is laid out at its height in its new sta
 });
 test('B19c-x: a height handle drag (the card is drawn at its new height before the write) is one Map.md write and one undo step too', async () => {
   const h = await harness(SPEC);
-  await tallerCovers(h, () => { h.view.cardEls.get(h.named('A').id).style.height = '400px'; return h.view.resizeCard(h.named('A').id, { height: 400 }); });
+  await tallerCovers(h, () => { h.view.mapCanvas.cardEls.get(h.named('A').id).style.height = '400px'; return h.view.resizeCard(h.named('A').id, { height: 400 }); });
 });

@@ -59,14 +59,14 @@ async function harness(spec, extra = {}) {
     mutate: work => Promise.resolve().then(work)
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const host = { children: [], replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); } };
-  view.edgesEl = host; view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-  const place = (title, x, y) => view.cardEls.set(named(title).id, { offsetLeft: x, offsetTop: y, offsetWidth: 300, offsetHeight: 180 });
+  view.mapCanvas.edgesEl = host; view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
+  const place = (title, x, y) => view.mapCanvas.cardEls.set(named(title).id, { offsetLeft: x, offsetTop: y, offsetWidth: 300, offsetHeight: 180 });
   const spines = () => host.children.filter(c => c.tag === 'path' && c.attrs['data-spine'] !== undefined);
   const paths = () => host.children.filter(c => c.tag === 'path');
   return { view, named, place, host, spines, paths };
@@ -135,7 +135,7 @@ test('S-9: dragging the head or a first-level topic reads no card layout and cal
   h.view.drawEdges();
   const spine = () => h.view.spineEls.get(h.named('Root').id);
   let reads = 0;
-  for (const card of h.view.cardEls.values()) {
+  for (const card of h.view.mapCanvas.cardEls.values()) {
     for (const key of ['offsetLeft', 'offsetTop', 'offsetWidth', 'offsetHeight']) {
       const value = card[key];
       Object.defineProperty(card, key, { get() { reads++; return value; } });
@@ -174,7 +174,7 @@ test('S-10: dragging a card of a map laid out to the right builds no spine cache
 test('tree edges sharing a card measure its box once per draw, then read its changed height on the next draw', async () => {
   const h = await harness([['Root', null, 0, 100], ['A', 'Root', 360, 0], ['B', 'Root', 360, 220]]);
   h.place('Root', 0, 100); h.place('A', 360, 0); h.place('B', 360, 220);
-  const root = h.view.cardEls.get(h.named('Root').id);
+  const root = h.view.mapCanvas.cardEls.get(h.named('Root').id);
   let reads = 0, height = 180;
   Object.defineProperty(root, 'offsetHeight', { get() { reads++; return height; } });
   h.view.drawEdges();

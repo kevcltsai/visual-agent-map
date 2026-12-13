@@ -25,7 +25,7 @@ import { splitLengthIssue } from "../../core/book-pipeline/settings";
 import type { ChapterInconsistency } from "../../core/book-pipeline/consistency";
 import { bookCardView, bookIssueText, lengthText, pictureSentences } from "./book-pipeline-ui";
 import { joinReasons, splitCarriedIssue } from "./book-pipeline-reasons";
-import { bodyImageUrls } from "./book-pipeline-run";
+import { bodyImageUrls } from "../../core/book-pipeline/body-safety";
 
 import { projectProofBody } from "../../core/book-pipeline/book-notes";
 import { integrityFp, isKept, keepVoided, readBodyRecord } from "../../core/book-pipeline/body-integrity";

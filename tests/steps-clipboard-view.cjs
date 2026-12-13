@@ -43,18 +43,18 @@ async function harness({ layout = null } = {}) {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice, Modal: dom.makeModal(), setTooltip() {} } }, { createFragment: dom.createFragment });
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
   // The "inside" flag stands for Element.contains: a card, the content element itself, or a control inside the view.
   const content = element('div');
   content.contains = node => !!node?.inside;
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = stage; view.contentEl = content;
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = content;
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.render = () => { view.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
-  await view.hydrate(); view.render();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
+  await view.mapWrite.hydrate(); view.render();
   return { repo, app, contents, view, plugin, ids, notices, map: () => view.map, saved: () => repo.readMap(MAP), notes: () => view.notes, history: () => view.history.past.length };
 }
 
@@ -72,11 +72,11 @@ const copyOf = (h, ids, target = card) => {
   h.view.selection.setSelected(null); h.view.selection.replaceMulti([]);
   if (ids.length === 1) h.view.selection.setSelected(h.ids[ids[0]]); else for (const key of ids) h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, h.ids[key]]);
   const event = clipboardEvent(target);
-  h.view.onClipboardEvent('copy', event);
+  h.view.mapClipboard.onClipboardEvent('copy', event);
   h.lastRaw = event.clipboardData.store.get(MIME);
   return event;
 };
-const pasteOf = (h, data, target = card) => { const event = clipboardEvent(target, data); h.view.onClipboardEvent('paste', event); return event; };
+const pasteOf = (h, data, target = card) => { const event = clipboardEvent(target, data); h.view.mapClipboard.onClipboardEvent('paste', event); return event; };
 const clipboardModule = load('experiences/visual-map/clipboard.ts', { obsidian });
 // The module runs in its own vm realm; copy results into this one before deepEqual compares them.
 const parse = text => JSON.parse(JSON.stringify(clipboardModule.parseClipboard(text)));
@@ -121,7 +121,7 @@ test('P4 scope: events outside the view, in a text control, in the chat panel, o
     assert.equal(paste.defaultPrevented, false);
   }
   h.view.selection.setSelected(null); h.view.selection.replaceMulti([]);
-  const none = clipboardEvent(card); h.view.onClipboardEvent('copy', none);
+  const none = clipboardEvent(card); h.view.mapClipboard.onClipboardEvent('copy', none);
   assert.equal(none.defaultPrevented, false, 'nothing selected: the default copy runs');
   await tick(); await tick();
   assert.equal(h.map().nodes.length, 5); assert.equal(h.history(), 0);
@@ -309,7 +309,7 @@ test('P4 paste: hostile payloads write no file and add no node', async () => {
   assert.equal(h.history(), 0);
   assert.equal(h.notices.length, bad.length);
   assert.ok(h.notices.every(m => m === 'The clipboard does not hold a valid branch, so nothing was pasted.'));
-  assert.equal(h.view.cardEls.size, nodes, 'no new card on screen');
+  assert.equal(h.view.mapCanvas.cardEls.size, nodes, 'no new card on screen');
 });
 
 test('P4 paste: when a copied topic is gone the paste still works from the payload', async () => {
@@ -331,10 +331,10 @@ test('P4 binding: listeners go on the window document, one set, and move with th
   const makeDoc = () => { const log = { added: [], removed: [] }; return { log, addEventListener: (n, f) => log.added.push([n, f]), removeEventListener: (n, f) => log.removed.push([n, f]) }; };
   const main = makeDoc(), popout = makeDoc();
   h.view.contentEl.doc = main;
-  h.view.bindClipboard();
+  h.view.mapClipboard.bindClipboard();
   assert.deepEqual(main.log.added.map(([n]) => n), ['copy', 'cut', 'paste']);
   h.view.contentEl.doc = popout;
-  h.view.bindClipboard();
+  h.view.mapClipboard.bindClipboard();
   assert.equal(main.log.removed.length, 3, 'the old window is released');
   assert.deepEqual(popout.log.added.map(([n]) => n), ['copy', 'cut', 'paste']);
   // The registered listener runs the same handler.
@@ -344,7 +344,7 @@ test('P4 binding: listeners go on the window document, one set, and move with th
   paste(event);
   assert.equal(event.defaultPrevented, true);
   await until(() => h.map().nodes.length === 6);
-  h.view.unbindClipboard();
+  h.view.mapClipboard.unbindClipboard();
   assert.equal(popout.log.removed.length, 3);
 });
 
@@ -380,7 +380,7 @@ test('hypothesis-leaning: copying a hypothesis puts its leaning in the private p
   const h = await harness();
   const nodeOf = h.map().nodes.find(n => n.id === h.ids.leaf);
   await h.repo.writeTopicKind(nodeOf.path, 'hypothesis'); await h.repo.writeHypothesisLeaning(nodeOf.path, 'refuted');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const event = copyOf(h, ['leaf']);
   const copied = parse(event.clipboardData.store.get(MIME)).payload.nodes[0];
   assert.equal(copied.kind, 'hypothesis'); assert.equal(copied.leaning, 'refuted');

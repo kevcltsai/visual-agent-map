@@ -240,14 +240,15 @@ test('every unresearched leaf locked or busy: the batch is not started, they are
 test('stop: kills the leaf batch under its own research-all key, never the multi-research key; the batch runs under that key', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const stopFn = view.slice(view.indexOf('private stopResearchAll(): void {'), view.indexOf('/** 全部研究 (map level)'));
-  assert.match(stopFn, /for \(const key of this\.researchAllBatchKeys\(\)\) this\.plugin\.expansionCoordinator\?\.stop\(key\)/);
-  assert.match(view, /return \[this\.researchAllLeafKey\(\), this\.researchAllLeafKey\(true\), this\.researchAllKnowledgeKey\(\)\];/);
+  assert.match(stopFn, /for \(const key of this\.runAvailability\.researchAllBatchKeys\(\)\) this\.plugin\.expansionCoordinator\?\.stop\(key\)/);
+  const availability = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/run-availability.ts'), 'utf8');
+  assert.match(availability, /return \[this\.researchAllLeafKey\(\), this\.researchAllLeafKey\(true\), this\.researchAllKnowledgeKey\(\)\];/);
   assert.doesNotMatch(stopFn, /multiResearchKey/);
-  assert.match(view, /researchAllLeafKey\(after = false\): string \{\s*return `research-all-leaves\$\{after \? "-after" : ""\}:\$\{this\.path\}`;/);
+  assert.match(availability, /researchAllLeafKey\(after = false\): string \{\s*return `research-all-leaves\$\{after \? "-after" : ""\}:\$\{this\.path\}`;/);
   assert.notEqual('research-all-leaves:m.md', 'multi-research:m.md');
   // The leaf batch passes its key; the batch takes it instead of the multi-research key, so a user's batch (own key) keeps running.
-  assert.match(view, /ids,\s*this\.researchAllLeafKey\(after\),\s*session \? \{ session \} : undefined\s*\);/);
-  assert.match(view, /const key = batchKey \?\? this\.multiResearchKey\(\);/);
+  assert.match(view, /ids,\s*this\.runAvailability\.researchAllLeafKey\(after\),\s*session \? \{ session \} : undefined\s*\);/);
+  assert.match(view, /const key = batchKey \?\? this\.runAvailability\.multiResearchKey\(\);/);
 });
 
 test('coordinator: after launch the external signal no longer reaches the batch; stopping the research-all key aborts it and leaves a multi-research batch running', async () => {
@@ -378,14 +379,15 @@ test('wiring: research all ends its plan session however the chain ends, and han
 test('wiring (R2-3, M-c): a planned parent of research all is written in the card language and settles every card of the plan it did not run before its brief; the multi-selection route does the same', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   // The integrate port hands research all's plan run to integrateOne, which the chat roll-up shares (it passes none).
-  const from = view.indexOf('private async integrateOne(');
-  const integrate = view.slice(from, view.indexOf('/** 全部研究 (map level)', from));
-  assert.match(integrate, /outputLanguage = this\.batchCardLanguage\(languageSource, note\);\s*this\.settleUnran\(session, id\);\s*planBrief = session\.brief\(/);
+  const module = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/topic-integration.ts'), 'utf8');
+  const from = module.indexOf('async integrateOne(');
+  const integrate = module.slice(from, module.indexOf('async proposeIntegrationDirections(', from));
+  assert.match(integrate, /outputLanguage = this\.host\.cards\(\)\.batchCardLanguage\(languageSource, note\);\s*this\.settleUnran\(session, id\);\s*planBrief = session\.brief\(/);
   assert.match(integrate, /planBrief,\s*outputLanguage,\s*scope:/);
-  const multi = view.slice(view.indexOf('private async runMultiResearch'), view.indexOf('private async integrateChildren'));
-  assert.match(multi, /if \(planned\) this\.settleUnran\(session!, child\.id\);/);
+  const multi = view.slice(view.indexOf('private async runMultiResearch'));
+  assert.match(multi, /if \(planned\) this\.topicIntegration\.settleUnran\(session!, child\.id\);/);
   assert.match(multi, /planUserText,\s*outputLanguage,/);
-  assert.match(view, /private settleUnran\([^)]*\): void \{\s*for \(const other of session\.prerequisitesOf\(id\)\) if \(!session\.outcomeOf\(other\)\) session\.settle\(other, "skipped"\)/);
+  assert.match(module, / settleUnran\([^)]*\): void \{\s*for \(const other of session\.prerequisitesOf\(id\)\) if \(!session\.outcomeOf\(other\)\) session\.settle\(other, "skipped"\)/);
 });
 test('wiring (M-d): the plan of a multi-selection batch starts with a comparison with the map the batch began on', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');

@@ -34,16 +34,16 @@ async function harness() {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.mergeUnlocked = () => true;
-  view.hydrate = async () => {
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
+  view.focusNode = () => {}; view.openDetails = () => {}; view.runAvailability.mergeUnlocked = () => true;
+  view.mapWrite.hydrate = async () => {
     view.notes = new Map();
     for (const n of view.map.nodes) { try { view.notes.set(n.id, await repo.readNote(n.path)); } catch { /* a missing note stays missing */ } }
   };
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   view.render = () => {};
-  view.announcer = element('div');
-  view.announcer.setText = text => { view.announced = text; };
+  view.mapCanvas.announcer = element('div');
+  view.mapCanvas.announcer.setText = text => { view.announced = text; };
   const node = title => view.map.nodes.find(n => n.path.includes(`${title}.md`));
   return { repo, app, view, contents, files, trashed, notices, node, disk: async () => plain(await repo.readMap(MAP)) };
 }
@@ -52,7 +52,7 @@ test('S1: dragging onto an EARLIER card in map order finds that card, not the dr
   const h = await harness();
   const [a, b, c] = ['A', 'B', 'C'].map(h.node);
   // Card A (earlier) and the dragged card C (later) overlap under the pointer; C is dragged so it is under the pointer too.
-  h.view.cardEls = new Map([
+  h.view.mapCanvas.cardEls = new Map([
     [a.id, { offsetLeft: 0, offsetTop: 0, offsetWidth: 300, offsetHeight: 180 }],
     [b.id, { offsetLeft: 1000, offsetTop: 0, offsetWidth: 300, offsetHeight: 180 }],
     [c.id, { offsetLeft: 100, offsetTop: 50, offsetWidth: 300, offsetHeight: 180 }]
@@ -70,7 +70,7 @@ test('S2: removing a card whose note file is gone still removes it from the map 
   const h = await harness();
   const gone = h.node('B');
   h.files.delete(gone.path); h.contents.delete(gone.path);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const past = h.view.history.past.length;
   await h.view.removeToUnassigned(gone, false);
   assert.equal(h.view.map.nodes.some(n => n.id === gone.id), false, 'card is off the map');

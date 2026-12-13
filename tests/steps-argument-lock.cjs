@@ -53,7 +53,8 @@ async function harness(titles = ['P', 'S', 'C', 'V', 'E', 'H', 'N', 'F'], plugin
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } }, Modal: class { constructor(app) { this.app = app; } open() { modals.push(this); } close() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', queueCharts() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate });
+  view.noteRecord.queueCharts = () => {};
   await hydrate();
   const raw = node => contents.get(node.path);
   return { repo, app, contents, view, host, nodes, calls, notices, raw, modals, hold: () => { gate = []; return gate; } };
@@ -77,8 +78,8 @@ test('managedNodeIds includes situation data ids (the data are leaf cards the fl
   assert.deepEqual([...model.managedNodeIds({ argumentMap: { v: 2, roles: {}, situation: { data: [{ id: 'd1' }, { id: 7 }, 'x', null, {}] } } })].sort(), ['d1']);
   assert.equal(model.managedNodeIds({ argumentMap: { situation: 'junk' } }).size, 0);
   const h = await harness([...'PSCVEHNF'].concat('D'));
-  for (const op of ['write', 'addChild', 'remove', 'move']) assert.equal(h.view.aiLockReason(op, [h.nodes[8].id], undefined, { to: null }), 'locked', op);
-  assert.equal(h.view.aiLockReason('write', [h.nodes[7].id]), null);
+  for (const op of ['write', 'addChild', 'remove', 'move']) assert.equal(h.view.runAvailability.aiLockReason(op, [h.nodes[8].id], undefined, { to: null }), 'locked', op);
+  assert.equal(h.view.runAvailability.aiLockReason('write', [h.nodes[7].id]), null);
 });
 
 test('shapeKindOf: the flow\'s cards are rectangles on an argument map; a free card and every card of a plain map keep their kind', async () => {
@@ -86,13 +87,13 @@ test('shapeKindOf: the flow\'s cards are rectangles on an argument map; a free c
   const [p, , , , , hy, , free] = h.nodes;
   for (const id of [p.id, hy.id]) h.view.notes.get(id).topicKind = 'hypothesis';
   h.view.notes.get(free.id).topicKind = 'hypothesis';
-  assert.equal(h.view.shapeKindOf(hy.id), 'action');
-  assert.equal(h.view.shapeKindOf(p.id), 'action');
-  assert.equal(h.view.shapeKindOf(free.id), 'hypothesis');
+  assert.equal(h.view.cardContext.shapeKindOf(hy.id), 'action');
+  assert.equal(h.view.cardContext.shapeKindOf(p.id), 'action');
+  assert.equal(h.view.cardContext.shapeKindOf(free.id), 'hypothesis');
   const plain = await harness(undefined, {}, false);
   for (const node of plain.nodes) {
     plain.view.notes.get(node.id).topicKind = 'hypothesis';
-    assert.equal(plain.view.shapeKindOf(node.id), 'hypothesis');
+    assert.equal(plain.view.cardContext.shapeKindOf(node.id), 'hypothesis');
   }
 });
 
@@ -106,16 +107,16 @@ test('arrangeAll: an argument map is arranged by role (situation above conclusio
     return h;
   };
   const arranged = await layoutHarness(true);
-  arranged.view.arrangeAll(arranged.view.map);
+  arranged.view.mapLayout.arrangeAll(arranged.view.map);
   const at = (h, i) => h.view.map.nodes.find(node => node.id === h.nodes[i].id);
   assert.ok(at(arranged, 1).y < at(arranged, 2).y, 'situation above conclusion');
   assert.ok(at(arranged, 3).y <= at(arranged, 4).y, 'verified group before eliminated group');
   assert.equal(at(arranged, 4).parentId, at(arranged, 2).id);
   const plain = await layoutHarness(false);
-  plain.view.arrangeAll(plain.view.map);
+  plain.view.mapLayout.arrangeAll(plain.view.map);
   assert.ok(at(plain, 2).y < at(plain, 1).y, 'the ordinary path keeps the saved order');
   let changes = 0;
-  for (const h of [arranged, plain]) h.view.mapChange = async () => { changes++; };
+  for (const h of [arranged, plain]) h.view.mapWrite.mapChange = async () => { changes++; };
   arranged.view.setLayout({ direction: 'down' });
   await arranged.view.changeBranchLayout(at(arranged, 6), 'down');
   await new Promise(resolve => setImmediate(resolve));
@@ -129,10 +130,10 @@ test('arrangeAll: an argument map is arranged by role (situation above conclusio
 
 test('aiLockReason: every managed node is locked for every op; the free node and a map without the key are not', async () => {
   const h = await harness();
-  for (const node of managedOf(h)) for (const op of ['write', 'addChild', 'remove', 'move']) assert.equal(h.view.aiLockReason(op, [node.id], undefined, { to: null }), 'locked', `${node.id} ${op}`);
-  for (const op of ['write', 'addChild', 'remove', 'move']) assert.equal(h.view.aiLockReason(op, [h.nodes[F].id], undefined, { to: null }), null, op);
+  for (const node of managedOf(h)) for (const op of ['write', 'addChild', 'remove', 'move']) assert.equal(h.view.runAvailability.aiLockReason(op, [node.id], undefined, { to: null }), 'locked', `${node.id} ${op}`);
+  for (const op of ['write', 'addChild', 'remove', 'move']) assert.equal(h.view.runAvailability.aiLockReason(op, [h.nodes[F].id], undefined, { to: null }), null, op);
   const plain = await harness(undefined, {}, false);
-  for (const node of plain.nodes) assert.equal(plain.view.aiLockReason('write', [node.id]), null);
+  for (const node of plain.nodes) assert.equal(plain.view.runAvailability.aiLockReason('write', [node.id]), null);
 });
 
 test('readNote marks managed notes aiLocked only when given the map; the free note and a plain map are unmarked', async () => {
@@ -167,7 +168,7 @@ test('entry topic chat: refused on a managed topic (the re-run with Standard ent
   h.view.openTopicChat(a);
   await pending;
   assert.match(h.notices.at(-1) ?? '', LOCKED_NOTICE);
-  assert.equal(h.view.topicChatOpen ?? null, null);
+  assert.equal(h.view.topicChatRequest.topicChatOpen ?? null, null);
   assert.equal(h.calls.length, 0);
 });
 
@@ -192,8 +193,8 @@ test('entry expand: proposing subtopics, creating them, quick explore and chat e
   assert.equal(h.contents.get(MAP), mapBefore);
   let outlineCalls = 0;
   h.host.outlineGeneration = { generate: async () => { outlineCalls++; return { nodes: [], markdown: '' }; } };
-  await assert.rejects(h.view.quickOutline(p).generate({ presetId: 'default', requirements: '', language: 'en', byContent: true }, signal()), LOCKED_NOTICE);
-  await h.view.chatExpand(p, '');
+  await assert.rejects(h.view.outlineAi.quickOutline(p).generate({ presetId: 'default', requirements: '', language: 'en', byContent: true }, signal()), LOCKED_NOTICE);
+  await h.view.chatExpander.chatExpand(p, '');
   assert.equal(outlineCalls, 0);
   assert.equal(h.calls.length, 0);
 });
@@ -207,14 +208,14 @@ test('entry consolidate: integrating into a managed parent is refused before the
     await h.repo.updateNote(child.path, { summary: 'child summary', detail: 'Child detail', status: 'completed' });
   }
   await h.repo.saveMap(MAP, h.view.map);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const before = h.raw(p), failures = [];
-  await h.view.integrateChildren(p, synthesis, '', undefined, m => failures.push(m));
+  await h.view.topicIntegration.integrateChildren(p, synthesis, '', undefined, m => failures.push(m));
   assert.equal(h.calls.length, 0);
   assert.equal(h.raw(p), before);
   assert.match(failures.join('\n'), LOCKED_NOTICE);
   failures.length = 0;
-  await h.view.proposeIntegrationDirections(p, synthesis, () => assert.fail('no directions'), m => failures.push(m));
+  await h.view.topicIntegration.proposeIntegrationDirections(p, synthesis, () => assert.fail('no directions'), m => failures.push(m));
   assert.equal(h.calls.length, 0);
   assert.match(failures.join('\n'), LOCKED_NOTICE);
 });
@@ -223,7 +224,7 @@ test('entry consolidate selection: a managed source refuses the synthesis; nothi
   const h = await harness();
   const [a, b] = [h.nodes[H], h.nodes[F]];
   const failures = [];
-  await h.view.startSelectionSynthesis([a, b], { ...synthesis, synthesisTitle: 'Synth' }, 'Compare', m => failures.push(m), () => {});
+  await h.view.selectionSynthesis.startSelectionSynthesis([a, b], { ...synthesis, synthesisTitle: 'Synth' }, 'Compare', m => failures.push(m), () => {});
   assert.match(failures.join('\n'), LOCKED_NOTICE);
   assert.equal(h.calls.length, 0);
   assert.equal(h.view.map.nodes.length, 8);
@@ -231,12 +232,12 @@ test('entry consolidate selection: a managed source refuses the synthesis; nothi
 
 test('entry merge: an AI merge with a managed source is refused before the AI and writes nothing', async () => {
   const h = await harness();
-  await h.view.hydrate();
-  h.view.mergeOpen = false;
+  await h.view.mapWrite.hydrate();
+  h.view.mergeFlow.mergeOpen = false;
   const [a, b] = [h.nodes[H], h.nodes[F]];
   const before = [h.raw(a), h.raw(b)], mapBefore = h.contents.get(MAP);
   const snap = { path: MAP, mapId: h.view.map.id, parentId: null, targetId: null, sources: [a, b].map(n => ({ id: n.id, path: n.path })) };
-  const began = await h.view.startMergeDraft('M', snap, () => assert.fail('not started'), signal());
+  const began = await h.view.mergeFlow.startMergeDraft('M', snap, () => assert.fail('not started'), signal());
   assert.equal(began, false);
   assert.equal(h.calls.length, 0);
   assert.match(h.notices.join('\n'), LOCKED_NOTICE);
@@ -252,17 +253,17 @@ test('entry structure suggestion: suggestions touching managed topics are droppe
   const result = { suggestions: [
     { kind: 'strengthen', targetId: a.id, basis }, { kind: 'move', targetId: f.id, newParentId: a.id, basis }, { kind: 'reduce', targetId: f.id, basis }
   ], rejected: [] };
-  const { kept, skipped } = h.view.dropAiLockedSuggestions(result);
+  const { kept, skipped } = h.view.reviewControl.dropAiLockedSuggestions(result);
   assert.equal(skipped, 2);
   assert.deepEqual(kept.suggestions.map(s => s.kind), ['reduce']);
   const count = h.view.map.nodes.length;
-  await assert.rejects(h.view.applyStructureSuggestion({ kind: 'strengthen', targetId: a.id, basis }, 'New', () => null), LOCKED_NOTICE);
+  await assert.rejects(h.view.reviewControl.applyStructureSuggestion({ kind: 'strengthen', targetId: a.id, basis }, 'New', () => null), LOCKED_NOTICE);
   assert.equal(h.view.map.nodes.length, count);
 });
 
 // ---- map chat ----------------------------------------------------------------------------------------------------------
 const chatBaseline = h => ({ mdHashes: {}, topicHashes: Object.fromEntries(h.view.map.nodes.map(n => [n.id, { title: h.view.notes.get(n.id).title, parentId: n.parentId }])) });
-const applyChat = (h, action) => h.view.applyChatWrite(action, chatBaseline(h), () => true);
+const applyChat = (h, action) => h.view.chatGate.apply(action, chatBaseline(h), () => true);
 
 test('entry map chat: every write tool on a managed card is skipped as locked and Map.md is untouched; a free card is renamed', async () => {
   const h = await harness();
@@ -335,7 +336,8 @@ async function verdictHarness() {
   const h = await harness();
   await h.repo.updateNote(h.nodes[H].path, {});
   await h.repo.writeTopicKind(h.nodes[H].path, 'hypothesis');
-  Object.assign(h.view, { history: { push() {} }, refreshAfterSavedChange: async () => {}, relationsEnabled: () => true, isHypothesis: () => true });
+  Object.assign(h.view, { history: { push() {} }, relationsEnabled: () => true }); Object.assign(h.view.mapWrite ??= {}, { refreshAfterSavedChange: async () => {} });
+  h.view.cardContext.isHypothesis = () => true;
   return h;
 }
 
@@ -370,7 +372,8 @@ test('verdict: with every need found the user value wins over the AI value; no v
   assert.equal(saved.userVerdict, 'refuted');
   assert.equal(model.isVerified(saved), false);
   const plain = await harness(undefined, {}, false);
-  Object.assign(plain.view, { history: { push() {} }, refreshAfterSavedChange: async () => {}, relationsEnabled: () => true, isHypothesis: () => true });
+  Object.assign(plain.view, { history: { push() {} }, relationsEnabled: () => true }); Object.assign(plain.view.mapWrite ??= {}, { refreshAfterSavedChange: async () => {} });
+  plain.view.cardContext.isHypothesis = () => true;
   await plain.view.changeHypothesisLeaning(plain.nodes[H], 'supported');
   assert.equal(core.parseMap(plain.contents.get(MAP)).argumentMap, undefined);
   assert.equal(plain.view.argumentVerdictOf(plain.nodes[H].id), undefined);

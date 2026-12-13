@@ -373,12 +373,12 @@ async function harness(text, { cache = { frontmatter: {}, embeds: [{ link: 'img/
   const { repo, app, contents } = S.fixture('en', { linkIndex: true });
   await app.vault.create(NOTE, text);
   await app.vault.create('Topics/Map.md', S.core.serializeMap({ id: 'map-u', title: 'map-u', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 } }));
-  const view = Object.assign(Object.create(VisualAgentMapView.prototype), {
+  const view = (v => (Object.assign(v.mapWrite ??= {}, { beginMapTransaction: () => begin({ repo, rebuildDerivedData: async () => {}, onApplied: () => {}, checkConflict: async () => {} }), refreshAfterSavedChange: async () => {} }), v))(Object.assign(Object.create(VisualAgentMapView.prototype), {
     app, selection: new (S.load('experiences/visual-map/topic-selection.ts').TopicSelection)(), updateHistoryButtons() {},
     plugin: { repo }, map: { nodes: JSON.parse(JSON.stringify(nodes)), viewport: { x: 0, y: 0, zoom: 1 } }, path: 'Topics/Map.md', history: realHistory(),
-    beginMapTransaction: () => begin({ repo, rebuildDerivedData: async () => {}, onApplied: () => {}, checkConflict: async () => {} }),
-    refreshAfterSavedChange: async () => {}
-  });
+    
+    
+  }));
   const vault = app.vault;
   const getFile = vault.getAbstractFileByPath.bind(vault);
   vault.getAbstractFileByPath = p => (p === 'img/a.png' ? new S.obsidian.TFile('img/a.png') : getFile(p));
@@ -596,7 +596,7 @@ test('card: the right-click menu no longer has "Edit card" in any state (the pic
     const menu = { addItem(fn) { const item = { setTitle(x) { titles.push(x); return item; }, setIcon() { return item; }, setWarning() { return item; }, setDisabled() { return item; }, onClick(cb) { item.cb = cb; return item; } }; fn(item); }, addSeparator() {} };
     h.view.notes = new Map([['m', { title: 'M', summary: 's' }]]);
     h.view.map = { nodes: [{ id: 'm', path: NOTE }], viewport: { x: 0, y: 0, zoom: 1 } };
-    h.view.canEditText = () => false;
+    h.view.canvasItemEdits.canEditText = () => false;
     h.view.addCardMenuActions(menu, h.view.map.nodes[0]);
     return titles;
   };
@@ -883,7 +883,7 @@ test('text: the title and the summary of the dialog card are editable plain text
 
 test('text: changing the title writes what the map rename writes, byte for byte', async () => {
   const viaRename = await textHarness();
-  await viaRename.view.noteChange({ id: 'm', path: NOTE }, { title: 'New name' });
+  await viaRename.view.mapWrite.noteChange({ id: 'm', path: NOTE }, { title: 'New name' });
   const h = await textHarness();
   const ui = openText(h);
   ui.type(ui.title, '  New   name \n');
@@ -896,7 +896,7 @@ test('text: changing the title writes what the map rename writes, byte for byte'
 test('text: changing the summary writes what the existing summary write writes, and the preview follows', async () => {
   const FOLLOW = '---\ntype: topic\ntitle: M\nsummary: Old summary\ntopic-color: red\n---\n\n# M\n\n## Current Summary\n\nOld summary\n\n## Detail\n\nBody line\n';
   const viaSummary = await textHarness(FOLLOW);
-  await viaSummary.view.noteChange({ id: 'm', path: NOTE }, { summary: 'A new, longer summary' });
+  await viaSummary.view.mapWrite.noteChange({ id: 'm', path: NOTE }, { summary: 'A new, longer summary' });
   const h = await textHarness(FOLLOW);
   const ui = openText(h);
   ui.type(ui.summary, 'A new, longer summary');

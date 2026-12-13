@@ -180,7 +180,7 @@ const C = S.load('core/book-pipeline/commons-search.ts');
 const run = async r => { await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath); };
 const figures = detail => detail.match(/!\[[^\]]*\]\([^)\s]+\)/g) ?? [];
 const { load: loadReplay } = require('./support-replay.cjs');
-const { BookPipelineRuns, BookPipelineRunError, bodyImageUrls, replaceBodyImages, unsafeBody } = S.load('experiences/visual-map/book-pipeline-run.ts');
+const { BookPipelineRuns, BookPipelineRunError } = S.load('experiences/visual-map/book-pipeline-run.ts');
 const { imageKey } = S.load('core/book-pipeline/image-dedupe.ts');
 const { BudgetExhaustedError } = S.load('core/admission.ts');
 const { readBookPipeline } = S.load('core/book-pipeline/model.ts');

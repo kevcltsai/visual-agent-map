@@ -58,18 +58,18 @@ async function harness() {
   const { VisualAgentMapView } = bundle;
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
   // The "inside" flag stands for Element.contains: a card, the content element itself, or a control inside the view.
   const content = element('div');
   content.contains = node => !!node?.inside;
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = stage; view.contentEl = content;
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = content;
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.render = () => { view.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
-  await view.hydrate(); view.render();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
+  await view.mapWrite.hydrate(); view.render();
   return { repo, app, contents, view, plugin, sessionFor: bundle.sessionFor, ids, notices, map: () => view.map, saved: () => repo.readMap(MAP), notes: () => view.notes, history: () => view.history.past.length };
 }
 
@@ -87,11 +87,11 @@ const copyOf = (h, ids, target = card) => {
   h.view.selection.setSelected(null); h.view.selection.replaceMulti([]);
   if (ids.length === 1) h.view.selection.setSelected(h.ids[ids[0]]); else for (const key of ids) h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, h.ids[key]]);
   const event = clipboardEvent(target);
-  h.view.onClipboardEvent('copy', event);
+  h.view.mapClipboard.onClipboardEvent('copy', event);
   h.lastRaw = event.clipboardData.store.get(MIME);
   return event;
 };
-const pasteOf = (h, data, target = card) => { const event = clipboardEvent(target, data); h.view.onClipboardEvent('paste', event); return event; };
+const pasteOf = (h, data, target = card) => { const event = clipboardEvent(target, data); h.view.mapClipboard.onClipboardEvent('paste', event); return event; };
 const clipboardModule = load('experiences/visual-map/clipboard.ts', { obsidian });
 const parse = text => JSON.parse(JSON.stringify(clipboardModule.parseClipboard(text)));
 const files = h => [...h.contents.keys()].filter(p => p.endsWith('.md')).sort();
@@ -99,12 +99,12 @@ const cutOf = (h, ids, target = card) => {
   h.view.selection.setSelected(null); h.view.selection.replaceMulti([]);
   if (ids.length === 1) h.view.selection.setSelected(h.ids[ids[0]]); else for (const key of ids) h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, h.ids[key]]);
   const event = clipboardEvent(target);
-  h.view.onClipboardEvent('cut', event);
+  h.view.mapClipboard.onClipboardEvent('cut', event);
   h.lastRaw = event.clipboardData.store.get(MIME);
   return event;
 };
 const parentOf = (h, key) => h.map().nodes.find(n => n.id === h.ids[key]).parentId;
-const marked = h => Object.keys(h.ids).filter(key => h.view.cardEls.get(h.ids[key])?.classes.has('is-cut'));
+const marked = h => Object.keys(h.ids).filter(key => h.view.mapCanvas.cardEls.get(h.ids[key])?.classes.has('is-cut'));
 
 test('P5 cut: writes the private format, marks the source cards and names them "Cut", and changes nothing yet', async () => {
   const h = await harness();
@@ -115,12 +115,12 @@ test('P5 cut: writes the private format, marks the source cards and names them "
   assert.equal(h.history(), 0); assert.equal(h.map().nodes.length, 5);
   h.view.render();
   assert.deepEqual(marked(h).sort(), ['branch', 'kid']);
-  const branchCard = h.view.cardEls.get(h.ids.branch);
+  const branchCard = h.view.mapCanvas.cardEls.get(h.ids.branch);
   const names = branchCard.attrs['aria-labelledby'].split(' ');
   assert.equal(names.length, 2, 'the accessible name has the title part and the cut part');
   const part = branchCard.children.find(c => c.id === names[1]);
   assert.equal(part.text, 'Cut'); assert.ok(part.classes.has('vam-card-label'));
-  assert.equal(h.view.cardEls.get(h.ids.leaf).classes.has('is-cut'), false);
+  assert.equal(h.view.mapCanvas.cardEls.get(h.ids.leaf).classes.has('is-cut'), false);
 });
 
 test('card paint batches share the cut index; standalone card rendering still reads current clipboard state', async () => {
@@ -146,7 +146,7 @@ test('card paint batches share the cut index; standalone card rendering still re
   h.sessionFor(h.plugin).cancelCut();
   h.view.renderNode(h.map().nodes.find(n => n.id === h.ids.branch));
   assert.equal(reads, 1);
-  assert.equal(h.view.cardEls.get(h.ids.branch).classes.has('is-cut'), false);
+  assert.equal(h.view.mapCanvas.cardEls.get(h.ids.branch).classes.has('is-cut'), false);
 });
 
 test('P5 cut then paste under another card moves the same notes: one history step, undo puts them back', async () => {
@@ -199,7 +199,7 @@ test('P5 cut, then a copy elsewhere in the window (outside the view), cancels th
   cutOf(h, ['leaf']);
   h.view.render();
   assert.deepEqual(marked(h), ['leaf']);
-  const outside = clipboardEvent(body); h.view.onClipboardEvent('copy', outside);
+  const outside = clipboardEvent(body); h.view.mapClipboard.onClipboardEvent('copy', outside);
   assert.deepEqual(marked(h), []);
   h.view.selection.setSelected(h.ids.other);
   pasteOf(h, { [MIME]: h.lastRaw });
@@ -275,7 +275,7 @@ function sessionOf(h) { return h.sessionFor(h.plugin); }
 const escOf = (h, target = body) => {
   const event = { key: 'Escape', target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} };
   h.view.contentEl.ownerDocument = { querySelector: () => null };
-  h.view.restoreMapFocus = () => {};
+  h.view.mapCanvas.restoreMapFocus = () => {};
   h.view.onMapKeydown(event);
   return event;
 };

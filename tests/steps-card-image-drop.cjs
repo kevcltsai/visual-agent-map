@@ -62,16 +62,16 @@ async function harness({ attachmentSetting = MEDIA } = {}) {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.contentEl.contains = node => !!node?.inside;
-  view.viewportEl = element('div');
-  view.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
-  view.viewportEl.clientWidth = 800; view.viewportEl.clientHeight = 600;
+  view.mapCanvas.viewportEl = element('div');
+  view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
+  view.mapCanvas.viewportEl.clientWidth = 800; view.mapCanvas.viewportEl.clientHeight = 600;
   view.selection.exitMultiSelect('emptyMap');
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
-  view.render = () => { view.stageEl.children = []; view.renderCanvasItems(); };
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
+  view.render = () => { view.mapCanvas.stageEl.children = []; view.renderCanvasItems(); };
   const entries = [];
   const push = view.history.push.bind(view.history);
   view.history.push = entry => { entries.push(entry); push(entry); };
@@ -233,7 +233,7 @@ test('paste leaves everything else alone: text only', async () => {
 
 test('dragover highlights the card with is-drop-target until it leaves or drops; the canvas hint is replaced meanwhile', async () => {
   const h = await harness();
-  const c = card(), vp = h.view.viewportEl;
+  const c = card(), vp = h.view.mapCanvas.viewportEl;
   h.view.onCanvasDragOver(dragEvent([]));
   assert.ok(vp.hasClass('is-image-drop'), 'the canvas shows its dashed hint');
   const over = dragEvent([]);

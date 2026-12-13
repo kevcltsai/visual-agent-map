@@ -39,21 +39,21 @@ async function harness(build, { mode } = {}) {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
   if (mode) view.selection.toggleMultiSelect();
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   const boxFor = id => (id === ids.root ? BOX.root : id === ids.child ? BOX.child : BOX.third);
   // The real render rebuilds the whole canvas; the stand-in draws the cards that are in map.nodes, then the canvas items.
   view.render = () => {
-    view.stageEl.children = [];
-    view.cardEls = new Map();
+    view.mapCanvas.stageEl.children = [];
+    view.mapCanvas.cardEls = new Map();
     for (const node of view.map.nodes) {
       const b = boxFor(node.id);
-      const card = view.stageEl.child('div', 'vam-node');
+      const card = view.mapCanvas.stageEl.child('div', 'vam-node');
       Object.assign(card, { offsetLeft: b.x, offsetTop: b.y, offsetWidth: b.w, offsetHeight: b.h });
-      view.cardEls.set(node.id, card);
+      view.mapCanvas.cardEls.set(node.id, card);
     }
     view.renderCanvasItems();
   };
@@ -61,12 +61,12 @@ async function harness(build, { mode } = {}) {
   const onDisk = async () => { const items = (await repo.readMap(MAP)).canvasItems; return items === undefined ? undefined : plain(items); };
   return { repo, app, view, doc, ids, settle, onDisk, notices, fixtureContents: () => app.vault.read(app.vault.getAbstractFileByPath(MAP)) };
 }
-const frames = h => findAll(h.view.stageEl, i => i.hasClass('vam-boundary'));
+const frames = h => findAll(h.view.mapCanvas.stageEl, i => i.hasClass('vam-boundary'));
 
 test('a frame is drawn around the cards that are drawn now, padded, as a labelled group in the tab order after the images', async () => {
   const h = await harness(ids => [image(), frame([ids.root, ids.child], { label: 'Team A' })]);
   h.view.render();
-  const stage = h.view.stageEl;
+  const stage = h.view.mapCanvas.stageEl;
   const imageLayer = find(stage, i => i.hasClass('vam-canvas-items'));
   const layer = find(stage, i => i.hasClass('vam-boundaries'));
   assert.equal(layer.attrs.role, 'group');
@@ -95,7 +95,7 @@ test('counter-example 1: removing some members shrinks the frame', async () => {
   const h = await harness(ids => [frame([ids.root, ids.child])]);
   h.view.render();
   assert.equal(frames(h)[0].style.width, '712px');
-  await h.view.mapChange(map => { map.nodes = map.nodes.filter(n => n.id !== h.ids.child); }, false);
+  await h.view.mapWrite.mapChange(map => { map.nodes = map.nodes.filter(n => n.id !== h.ids.child); }, false);
   h.view.render();
   const [f] = frames(h);
   assert.equal(f.style.width, '312px');
@@ -106,7 +106,7 @@ test('counter-example 1: removing some members shrinks the frame', async () => {
 test('counter-example 2: with every member gone nothing is drawn, an undo of the removal brings the frame back', async () => {
   const h = await harness(ids => [frame([ids.root, ids.child])]);
   h.view.render();
-  await h.view.mapChange(map => { map.nodes = map.nodes.filter(n => n.id === h.ids.third); }, false);
+  await h.view.mapWrite.mapChange(map => { map.nodes = map.nodes.filter(n => n.id === h.ids.third); }, false);
   h.view.render();
   assert.equal(frames(h).length, 0);
   assert.equal(h.view.map.canvasItems.length, 1, 'removing topics does not touch the frame item (removeSelected is not changed)');
@@ -121,7 +121,7 @@ test('an empty frame is pruned in the next canvas write, not before; a half-aliv
   h.view.render();
   assert.equal(frames(h).length, 1, 'only the frame with a live member is drawn');
   assert.equal((await h.onDisk()).length, 3, 'drawing does not write');
-  await h.view.moveCanvasItem('img1', 5, 5);
+  await h.view.canvasItemEdits.moveCanvasItem('img1', 5, 5);
   assert.deepEqual((await h.onDisk()).map(i => i.id), ['img1', 'half']);
   await h.view.history.undoEntry.undo();
   assert.equal((await h.onDisk()).length, 3, 'undo of that write brings the pruned frame back');
@@ -130,15 +130,15 @@ test('an empty frame is pruned in the next canvas write, not before; a half-aliv
 test('counter-example 3: a map without canvas items or with only images draws no frame layer and saves byte for byte', async () => {
   const none = await harness();
   none.view.render();
-  assert.equal(find(none.view.stageEl, i => i.hasClass('vam-boundaries')), undefined);
+  assert.equal(find(none.view.mapCanvas.stageEl, i => i.hasClass('vam-boundaries')), undefined);
   const before = await none.fixtureContents();
   assert.ok(!before.includes('canvasItems'));
   await none.repo.saveMap(MAP, await none.repo.readMap(MAP));
   assert.equal(await none.fixtureContents(), before);
   const images = await harness(() => [image()]);
   images.view.render();
-  assert.equal(find(images.view.stageEl, i => i.hasClass('vam-boundaries')), undefined);
-  assert.ok(find(images.view.stageEl, i => i.hasClass('vam-canvas-image')));
+  assert.equal(find(images.view.mapCanvas.stageEl, i => i.hasClass('vam-boundaries')), undefined);
+  assert.ok(find(images.view.mapCanvas.stageEl, i => i.hasClass('vam-canvas-image')));
 });
 
 test('counter-example 4: a label with HTML is shown as text and never parsed', async () => {

@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./support.cjs');
 const { load: loadReplay } = require('./support-replay.cjs');
-const { BookPipelineRuns, BookPipelineRunError, bodyImageUrls, replaceBodyImages, unsafeBody } = S.load('experiences/visual-map/book-pipeline-run.ts');
+const { BookPipelineRuns, BookPipelineRunError } = S.load('experiences/visual-map/book-pipeline-run.ts');
 const C = S.load('core/book-pipeline/commons-search.ts');
 const { imageKey } = S.load('core/book-pipeline/image-dedupe.ts');
 const { BudgetExhaustedError } = S.load('core/admission.ts');
@@ -493,7 +493,7 @@ test('cover run (review L-1): when the finalize finds the cover held by the owne
     : inner(path, patch, options);
   const claimsAtKept = [];
   const log = r.runs.ports.log;
-  r.runs.ports.log = line => { if (/cover_owner_kept/.test(line)) claimsAtKept.push([...r.runs.drives.get(r.mapPath).usedImages]); log(line); };
+  r.runs.ports.log = line => { if (/cover_owner_kept/.test(line)) claimsAtKept.push([...r.runs.drives.get(r.mapPath).pictures.claims.images]); log(line); };
   await run(r);
   assert.ok(!/book-cover/.test(r.raw(0)), 'no block written');
   assert.match(r.raw(0), /^topic-cover: none$/m);

@@ -37,20 +37,20 @@ async function harness(build) {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   view.render = () => {
-    view.stageEl.children = []; view.cardEls.clear(); view.textEls.clear();
-    for (const n of view.map.nodes) view.cardEls.set(n.id, view.stageEl.child('div', 'vam-node'));
+    view.mapCanvas.stageEl.children = []; view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();
+    for (const n of view.map.nodes) view.mapCanvas.cardEls.set(n.id, view.mapCanvas.stageEl.child('div', 'vam-node'));
     view.renderCanvasItems();
   };
   view.render();
   const settle = async () => { await pending; await dom.tick(); await pending; };
   const onDisk = async () => plain((await repo.readMap(MAP)).canvasItems ?? []);
   const noteFiles = () => [...contents.keys()].filter(k => k.endsWith('.md') && !k.endsWith('Map.md')).length;
-  const textEl = id => find(view.stageEl, i => i.dataset.itemId === id);
+  const textEl = id => find(view.mapCanvas.stageEl, i => i.dataset.itemId === id);
   return { repo, view, root: view.map.nodes[0], child: view.map.nodes[1], settle, onDisk, noteFiles, textEl, notices };
 }
 
@@ -120,7 +120,7 @@ test('View: userTextContext lists only the text under that topic; chatUserTexts 
   assert.equal(h.view.userTextContext(h.root.id), '- line1\n  line2');
   assert.equal(h.view.userTextContext(h.child.id), '- under child');
   assert.equal(h.view.userTextContext('nope'), '');
-  assert.deepEqual(plain(h.view.chatUserTexts().map(t => [t.id, t.parentId])), [['t1', h.root.id], ['t2', h.child.id], ['t3', null]]);
+  assert.deepEqual(plain(h.view.chatRequest.chatUserTexts().map(t => [t.id, t.parentId])), [['t1', h.root.id], ['t2', h.child.id], ['t3', null]]);
 });
 
 test('A4 promote: text becomes a card (first line title, full text summary) under the same parent, one undo step back to the text', async () => {

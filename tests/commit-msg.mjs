@@ -1,4 +1,4 @@
-// .githooks/commit-msg + scripts/check-commit-msg.mjs: the land.py reproduce-first gate, run at commit time.
+// .githooks/commit-msg + scripts/check-commit-msg.mjs: the reproduce-first gate, run at commit time.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
@@ -9,7 +9,7 @@ import { refusal } from "../scripts/check-commit-msg.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 
-test("fix subjects without a test file or a 3-word No-test line are refused; the land.py counterexamples hold", () => {
+test("fix subjects without a test file or a 3-word No-test line are refused; the known counterexamples hold", () => {
   for (const subject of ["fix: a", "fix(ebook): a", "fix!: a", "fix(x)!: a"]) assert.ok(refusal(subject, ["core/a.ts"]), subject);
   for (const subject of ["feat: a", "chore: bump; fix: later", "docs(fix): a", "refactor: a"]) assert.equal(refusal(subject, ["core/a.ts"]), null, subject);
   for (const files of [["tests/a.cjs"], ["core/test/a.ts"], ["core/a.test.ts"], ["ui/b.spec.mjs"]]) assert.equal(refusal("fix: a", ["core/a.ts", ...files]), null, files[0]);
@@ -97,7 +97,7 @@ test("the real hook without ps (sandbox): an amend reword still passes, a fresh 
     assert.equal(git("commit", "-q", "-m", "docs: x").status, 0);
     r.write("core/a.ts", "2\n");
     assert.equal(git("commit", "-q", "-m", "fix: b").status, 1, "no test against HEAD or HEAD^");
-    // Known lean without ps: right after a commit that added a test, HEAD^ shows that test, so a new fix commit passes here; land.py catches it.
+    // Known lean without ps: right after a commit that added a test, HEAD^ shows that test, so a new fix commit passes here (a known gap: nothing later catches it).
   } finally {
     r.cleanup();
     rmSync(bin, { recursive: true, force: true });

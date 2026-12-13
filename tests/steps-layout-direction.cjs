@@ -280,12 +280,12 @@ async function harness(spec, extra = {}) {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   let fits = 0;
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => { fits++; };
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
-  view.cardHeightOf = () => 180;
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
+  view.mapLayout.cardHeightOf = () => 180;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const menuTitles = () => menus.at(-1).items.map(item => (item.separator ? '---' : item.title));
   const choose = async title => { view.openLayoutMenu({}); menus.at(-1).items.find(item => item.title === title).click(); await pending; await pending; };
@@ -340,16 +340,16 @@ test('V2: in a left map the parent line leaves the parent\'s left edge for the c
   for (const [extra, expected] of [[LEFT_MAP, 'M 1000 170 C 820 170, 820 90, 640 90'], [{}, 'M 1300 170 C 1330 170, 1330 90, 1360 90']]) {
     const h = await harness(tree4.slice(0, 2), extra);
     const root = h.named('Root'), a = h.named('A');
-    h.view.edgesEl = edgeHost(); h.view.relationsLayerEl = edgeHost();
-    h.view.cardEls.set(root.id, card(1000, 80)); h.view.cardEls.set(a.id, card(extra.layout ? 340 : 1360, 0));
+    h.view.mapCanvas.edgesEl = edgeHost(); h.view.relationsLayerEl = edgeHost();
+    h.view.mapCanvas.cardEls.set(root.id, card(1000, 80)); h.view.mapCanvas.cardEls.set(a.id, card(extra.layout ? 340 : 1360, 0));
     h.view.drawEdges();
-    const path = h.view.edgesEl.children[0];
+    const path = h.view.mapCanvas.edgesEl.children[0];
     assert.equal(path.attrs.d, expected);
     if (extra.layout) {
-      assert.ok(path.attrs.d.startsWith(`M ${h.view.cardEls.get(root.id).offsetLeft} `), 'starts at the parent\'s offsetLeft');
+      assert.ok(path.attrs.d.startsWith(`M ${h.view.mapCanvas.cardEls.get(root.id).offsetLeft} `), 'starts at the parent\'s offsetLeft');
       const drag = h.view.dragEdges(root.id, { offsetWidth: 300, offsetHeight: 180 });
       drag.update(1100, 80);
-      assert.equal(h.view.edgeEls.get(`${root.id}\u0000${a.id}`).attrs.d, 'M 1100 170 C 870 170, 870 90, 640 90', 'dragging the parent keeps the left geometry');
+      assert.equal(h.view.mapCanvas.edgeEls.get(`${root.id}\u0000${a.id}`).attrs.d, 'M 1100 170 C 870 170, 870 90, 640 90', 'dragging the parent keeps the left geometry');
     }
   }
 });
@@ -370,7 +370,7 @@ test('V4: in a left map new, moved and copied topics and a fold re-layout go to 
   const h = await harness(spec, LEFT_MAP);
   await h.view.addNode(h.named('Root'), 'Added');
   assert.ok(h.named('Added').x < h.named('Root').x, 'addNode');
-  h.view.mergeUnlocked = () => true;
+  h.view.runAvailability.mergeUnlocked = () => true;
   h.view.selection.replaceMulti([h.named('Src').id]);
   await h.view.copySelected(h.named('Target'));
   const copies = h.view.map.nodes.filter(n => n.parentId === h.named('Target').id);
@@ -395,7 +395,7 @@ const DOWN_MAP = { layout: { direction: 'down' } };
 test('V4d: in a down map moved and copied topics go below their parent, not to its right (layout-clipboard-final-merge-layoutOf)', async () => {
   const spec = [['Root', null, 1000, 80], ['Target', 'Root', 640, 0], ['Src', 'Root', 640, 400], ['Leaf', 'Src', 280, 400]];
   const h = await harness(spec, DOWN_MAP);
-  h.view.mergeUnlocked = () => true;
+  h.view.runAvailability.mergeUnlocked = () => true;
   h.view.selection.replaceMulti([h.named('Src').id]);
   await h.view.copySelected(h.named('Target'));
   const copies = h.view.map.nodes.filter(n => n.parentId === h.named('Target').id);
@@ -422,7 +422,7 @@ test('V5: an AIM map offers no direction in the Layout menu', async () => {
 // ---- P3: the map chat's new cards follow the map's direction. ----
 const chatApply = (h, actions) => {
   h.view.plugin.views ??= () => [h.view];
-  return h.view.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
+  return h.view.chatReplyLoop.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
 };
 const chatChildren = (h, parentId) => h.view.map.nodes.filter(n => n.parentId === parentId);
 
@@ -491,7 +491,7 @@ test('E2-x: a batch of AI cards neither pans the view nor changes the selection 
   h.view.selection.setSelected = id => { seen.push(id); return select(id); };
   const panFlags = [];
   const applySel = h.view.applySelectionChange.bind(h.view);
-  h.view.applySelectionChange = change => { panFlags.push(h.view.keepCanvasOnSelect); return applySel(change); };
+  h.view.applySelectionChange = change => { panFlags.push(h.view.chatHighlight.keepCanvasOnSelect); return applySel(change); };
   const kids = Array.from({ length: 12 }, (_, i) => ({ kind: 'add_child', ref: `k${i}`, parentId: h.named('Root').id, title: `Kid${i}` }));
   await chatApply(h, kids);
   assert.equal(h.view.map.nodes.length, tree4.length + 12);
@@ -693,7 +693,7 @@ const unlistedOf = async (h, before) => { const listed = new Set((await h.saved(
 const withSummary = (actions, on) => (on ? actions.map(a => ({ ...a, summary: `S ${a.title}` })) : actions);
 const chatApplyWhile = (h, actions, same) => {
   h.view.plugin.views ??= () => [h.view];
-  return h.view.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, same);
+  return h.view.chatReplyLoop.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, same);
 };
 const countNoteWrites = h => {
   const vault = h.view.app.vault, seen = { paths: [] };
@@ -792,7 +792,7 @@ test('E2-tx: a refused batch with summaries leaves no undo step that updates a n
   const actions = [...withSummary(kidsOf(h, 6).map(x => ({ ...x, parentId: parent })), true), { kind: 'move_topic', nodeId: a1.id, newParentId: h.named('Root').id }];
   h.view.plugin.views ??= () => [h.view];
   const seen = { mdHashes: {}, topicHashes: { [a1.id]: { title: 'A1', parentId: a1.parentId } } };
-  const lines = await h.view.applyMapChatActions({ actions, rejected: [] }, seen, () => true);
+  const lines = await h.view.chatReplyLoop.applyMapChatActions({ actions, rejected: [] }, seen, () => true);
   assert.equal(lines.at(-1).status, 'done', 'the later write still happens');
   assert.deepEqual(liveNotes(h), before);
   await h.view.travel(false);
@@ -871,8 +871,8 @@ for (const nth of [1, 3])
     serialQueue(h);
     const parent = h.named('B');
     const conflicts = [];
-    const resolve = h.view.resolveMapConflict.bind(h.view);
-    h.view.resolveMapConflict = async () => { const differs = await resolve(); if (differs) conflicts.push(new Error().stack); return differs; };
+    const resolve = h.view.mapWrite.resolveMapConflict.bind(h.view.mapWrite);
+    h.view.mapWrite.resolveMapConflict = async () => { const differs = await resolve(); if (differs) conflicts.push(new Error().stack); return differs; };
     let removal;
     afterNthNote(h, nth, async () => { if (!removal) removal = h.view.removeToUnassigned(parent, false); });
     const lines = await within(chatApply(h, kidsOf(h, 12).map(a => ({ ...a, parentId: parent.id }))), 3000, 'the reply is applied');
@@ -891,8 +891,8 @@ for (const nth of [1, 3])
     const parent = h.named('B');
     const before = liveNotes(h);
     const conflicts = [];
-    const resolve = h.view.resolveMapConflict.bind(h.view);
-    h.view.resolveMapConflict = async () => { const differs = await resolve(); if (differs) conflicts.push(true); return differs; };
+    const resolve = h.view.mapWrite.resolveMapConflict.bind(h.view.mapWrite);
+    h.view.mapWrite.resolveMapConflict = async () => { const differs = await resolve(); if (differs) conflicts.push(true); return differs; };
     let removal;
     afterNthCard(h, nth, async () => { if (!removal) removal = h.view.removeToUnassigned(parent, false); });
     const lines = await within(chatApply(h, kidsOf(h, 12).map(a => ({ ...a, parentId: parent.id }))), 3000, 'the reply is applied');
@@ -910,7 +910,7 @@ const kidNotes = (h, before) => newNotesOf(h, before);
 test('E2-tx: the write queue is stuck (an earlier write never ends): the reply ends with every card failed, nothing is kept, and asking again works', async () => {
   const h = await harness(tree4);
   serialQueue(h);
-  h.view.chatBatchWriteTimeoutMs = 150; h.view.chatBatchTailTimeoutMs = 150;
+  h.view.chatBatch.writeTimeoutMs = 150; h.view.chatBatch.tailTimeoutMs = 150;
   const before = liveNotes(h);
   let free;
   afterNthCard(h, 3, async () => { void h.view.plugin.mutate(() => new Promise(resolve => { free = resolve; })); });
@@ -923,7 +923,7 @@ test('E2-tx: the write queue is stuck (an earlier write never ends): the reply e
   free();
   await within(h.view.plugin.mutate(async () => {}), 3000, 'the queue is free again');
   assert.deepEqual(kidNotes(h, before), [], 'the dropped write wrote nothing when the queue freed');
-  h.view.chatBatchWriteTimeoutMs = 60000;
+  h.view.chatBatch.writeTimeoutMs = 60000;
   const again = await within(chatApply(h, kidsOf(h, 12)), 10000, 'the retry ends');
   assert.equal(again.filter(line => line.status === 'done').length, 12, 'asking again writes the cards');
   assert.deepEqual(await unlistedOf(h, before), []);
@@ -932,7 +932,7 @@ test('E2-tx: the write queue is stuck (an earlier write never ends): the reply e
 test('E2-tx: the commit never returns after note 3: the reply ends with every card failed; when it does return it takes its notes back, and asking again works', async () => {
   const h = await harness(tree4);
   serialQueue(h);
-  h.view.chatBatchWriteTimeoutMs = 150; h.view.chatBatchTailTimeoutMs = 150;
+  h.view.chatBatch.writeTimeoutMs = 150; h.view.chatBatch.tailTimeoutMs = 150;
   const before = liveNotes(h);
   let free;
   const hung = new Promise(resolve => { free = resolve; });
@@ -947,7 +947,7 @@ test('E2-tx: the commit never returns after note 3: the reply ends with every ca
   assert.deepEqual(kidNotes(h, before), [], 'the commit that was given up took its notes back');
   assert.equal((await h.saved()).nodes.some(n => /Kid/.test(n.path)), false, 'and Map.md lists none');
   assert.equal(h.view.map.nodes.some(n => /Kid/.test(n.path)), false);
-  h.view.chatBatchWriteTimeoutMs = 60000;
+  h.view.chatBatch.writeTimeoutMs = 60000;
   const again = await within(chatApply(h, kidsOf(h, 12)), 10000, 'the retry ends');
   assert.equal(again.filter(line => line.status === 'done').length, 12);
   assert.deepEqual(await unlistedOf(h, before), []);
@@ -956,7 +956,7 @@ test('E2-tx: the commit never returns after note 3: the reply ends with every ca
 test('E2-tx L1: a card write that was still running when the reply gave up writes nothing when it goes on (its line says it was not kept)', async () => {
   const h = await harness(tree4);
   serialQueue(h);
-  h.view.chatBatchWriteTimeoutMs = 150; h.view.chatBatchTailTimeoutMs = 150;
+  h.view.chatBatch.writeTimeoutMs = 150; h.view.chatBatch.tailTimeoutMs = 150;
   const before = liveNotes(h);
   let free;
   const hung = new Promise(resolve => { free = resolve; });
@@ -975,7 +975,7 @@ test('E2-tx M1: the write limit of a reply that stages no card says only that th
   // A reply without added cards: one rename, the queue stuck.
   const a = await harness(tree4);
   serialQueue(a);
-  a.view.chatBatchWriteTimeoutMs = 150; a.view.chatBatchTailTimeoutMs = 150;
+  a.view.chatBatch.writeTimeoutMs = 150; a.view.chatBatch.tailTimeoutMs = 150;
   void a.view.plugin.mutate(() => new Promise(() => {}));
   const single = await within(chatApply(a, [{ kind: 'rename_topic', nodeId: a.named('A').id, title: 'Renamed' }]), 3000, 'the reply ends');
   assert.equal(failedLines(single).length, 1);
@@ -984,9 +984,9 @@ test('E2-tx M1: the write limit of a reply that stages no card says only that th
   // A batch whose cards were written, then a rename that times out: the cards are kept and say so.
   const b = await harness(tree4);
   serialQueue(b);
-  b.view.chatBatchWriteTimeoutMs = 150; b.view.chatBatchTailTimeoutMs = 150;
-  const flush = b.view.flushChatMapBatch.bind(b.view);
-  b.view.flushChatMapBatch = async () => { await flush(); void b.view.plugin.mutate(() => new Promise(() => {})); };
+  b.view.chatBatch.writeTimeoutMs = 150; b.view.chatBatch.tailTimeoutMs = 150;
+  const flush = b.view.chatReplyBatch.flushChatMapBatch.bind(b.view.chatReplyBatch);
+  b.view.chatReplyBatch.flushChatMapBatch = async () => { await flush(); void b.view.plugin.mutate(() => new Promise(() => {})); };
   const mixed = await within(chatApply(b, [...kidsOf(b, 6), { kind: 'rename_topic', nodeId: b.named('A').id, title: 'Renamed' }]), 3000, 'the mixed reply ends');
   assert.equal(mixed.filter(line => line.status === 'done').length, 6, 'the six cards were written and stay');
   assert.equal(failedLines(mixed).length, 1);
@@ -1002,8 +1002,8 @@ test('E2-tx M2: an outside edit of Map.md while cards are staged opens the confl
   const orphans = [];
   afterNthCard(h, 3, async () => {
     await outsideEdit(h, doc => { doc.title = 'Edited outside'; })();
-    answered = await h.view.resolveMapConflict();
-    if (answered) await h.view.persist();
+    answered = await h.view.mapWrite.resolveMapConflict();
+    if (answered) await h.view.mapWrite.persist();
     for (const node of (await h.saved()).nodes) if (!h.view.app.vault.getAbstractFileByPath(node.path)) orphans.push(node.path);
   });
   const lines = await within(chatApply(h, kidsOf(h, 6)), 3000, 'the reply ends');
@@ -1035,8 +1035,8 @@ const costOf = async (count) => {
   h.repo.resolveTopicModel = (...args) => { n.resolveTopicModel++; return resolve(...args); };
   const readNote = h.repo.readNote.bind(h.repo);
   let inMade = false;
-  const made = h.view.readMadeNotes.bind(h.view);
-  h.view.readMadeNotes = async (...args) => { inMade = true; try { return await made(...args); } finally { inMade = false; } };
+  const made = h.view.mapWrite.readMadeNotes.bind(h.view.mapWrite);
+  h.view.mapWrite.readMadeNotes = async (...args) => { inMade = true; try { return await made(...args); } finally { inMade = false; } };
   h.repo.readNote = async (...args) => {
     if (!inMade) return readNote(...args);
     n.madeInFlight++; n.madePeak = Math.max(n.madePeak, n.madeInFlight);

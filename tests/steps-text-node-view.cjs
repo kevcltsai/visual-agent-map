@@ -35,16 +35,16 @@ async function harness(build) {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   view.render = () => {
-    view.stageEl.children = []; view.cardEls.clear(); view.textEls.clear();
-    for (const n of view.map.nodes) view.cardEls.set(n.id, view.stageEl.child('div', 'vam-node'));
+    view.mapCanvas.stageEl.children = []; view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();
+    for (const n of view.map.nodes) view.mapCanvas.cardEls.set(n.id, view.mapCanvas.stageEl.child('div', 'vam-node'));
     view.renderCanvasItems();
     // A browser's offsetWidth follows the inline width; only with none set is it the fitted width (set by a test, else undefined).
-    for (const el of view.textEls.values()) {
+    for (const el of view.mapCanvas.textEls.values()) {
       let fitted;
       Object.defineProperty(el, 'offsetWidth', { configurable: true, get() { return this.style.width ? parseFloat(this.style.width) : fitted; }, set(v) { fitted = v; } });
     }
@@ -53,8 +53,8 @@ async function harness(build) {
   const settle = async () => { await pending; await dom.tick(); await pending; };
   const onDisk = async () => plain((await repo.readMap(MAP)).canvasItems ?? []);
   const noteFiles = () => [...contents.keys()].filter(k => k.endsWith('.md') && !k.endsWith('Map.md')).length;
-  const textEl = id => find(view.stageEl, i => i.dataset.itemId === id);
-  view.announcer = element('div');
+  const textEl = id => find(view.mapCanvas.stageEl, i => i.dataset.itemId === id);
+  view.mapCanvas.announcer = element('div');
   return { repo, view, root: view.map.nodes[0], child: view.map.nodes[1], settle, onDisk, noteFiles, textEl, notices, menus };
 }
 
@@ -157,7 +157,7 @@ test('counter-example: presentation cannot edit text', async () => {
 
 test('canvas-text-node: add without a selection makes a free text block in the view center (one undo step, editor opens)', async () => {
   const h = await harness();
-  h.view.viewportEl = { clientWidth: 800, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, right: 800, top: 0, bottom: 600 }) };
+  h.view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, right: 800, top: 0, bottom: 600 }) };
   h.view.selection.setSelected(null);
   const past = h.view.history.past.length;
   h.view.addTextNodeUnder();
@@ -186,7 +186,7 @@ test('canvas-text-node: with a selected topic the command still hangs the block 
 
 test('canvas-text-node: the empty-canvas menu offers Add text node here; presentation does not', async () => {
   const h = await harness();
-  h.view.viewportEl = { clientWidth: 800, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, right: 800, top: 0, bottom: 600 }) };
+  h.view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, right: 800, top: 0, bottom: 600 }) };
   h.view.onCanvasContextMenu({ clientX: 110, clientY: 45, preventDefault() {}, target: { closest: () => null } });
   const titles = h.menus[0].items.map(i => i.title);
   assert.ok(titles.includes('Add text node here'));
@@ -196,7 +196,7 @@ test('canvas-text-node: the empty-canvas menu offers Add text node here; present
   assert.deepEqual([items[0].x, items[0].y, items[0].parentId], [110, 45, undefined]);
   for (const mode of ['presentation']) {
     const g = await harness();
-    g.view.viewportEl = h.view.viewportEl;
+    g.view.mapCanvas.viewportEl = h.view.mapCanvas.viewportEl;
     g.view.presentation = { order: [], currentId: 'x' };
     g.view.onCanvasContextMenu({ clientX: 1, clientY: 1, preventDefault() {}, target: { closest: () => null } });
     assert.ok(!(g.menus[0]?.items ?? []).some(i => i.title === 'Add text node here'), mode);
@@ -205,8 +205,8 @@ test('canvas-text-node: the empty-canvas menu offers Add text node here; present
 
 test('layout: text nodes follow auto layout, a map without text keeps no canvasItems, heightOf gives an undrawn text one line (28)', async () => {
   const h = await harness(({ root }) => [txt({ parentId: root.id, x: 9999, y: 9999 })]);
-  assert.equal(h.view.cardHeightOf('t1'), 28);
-  assert.equal(h.view.cardHeightOf('txt-new'), 28);
+  assert.equal(h.view.mapLayout.cardHeightOf('t1'), 28);
+  assert.equal(h.view.mapLayout.cardHeightOf('txt-new'), 28);
   h.view.autoLayout();
   await h.settle();
   const [item] = await h.onDisk();
@@ -248,17 +248,17 @@ function paintLikeHarness(h) {
     get activeElement() { return this._active; },
     set activeElement(next) { const old = this._active; this._active = next; if (old && old !== next) old.fire('blur', {}); }
   };
-  h.view.stageEl.root = doc;
+  h.view.mapCanvas.stageEl.root = doc;
   h.view.render = () => {
-    const stage = h.view.stageEl;
+    const stage = h.view.mapCanvas.stageEl;
     const hadFocusedCard = doc.activeElement && doc.activeElement.hasClass?.('vam-node') ? doc.activeElement.dataset.nodeId : null;
-    if (hadFocusedCard) h.view.focusNodeId ??= hadFocusedCard; // paint head: remember the focused card
-    stage.children = []; h.view.cardEls.clear(); h.view.textEls.clear();
-    for (const n of h.view.map.nodes) { const c = stage.child('div', 'vam-node'); c.dataset.nodeId = n.id; h.view.cardEls.set(n.id, c); }
+    if (hadFocusedCard) h.view.mapCanvas.focusNodeId ??= hadFocusedCard; // paint head: remember the focused card
+    stage.children = []; h.view.mapCanvas.cardEls.clear(); h.view.mapCanvas.textEls.clear();
+    for (const n of h.view.map.nodes) { const c = stage.child('div', 'vam-node'); c.dataset.nodeId = n.id; h.view.mapCanvas.cardEls.set(n.id, c); }
     h.view.renderCanvasItems();
-    if (h.view.focusNodeId) { // paint tail: give focus back to that card
-      h.view.cardEls.get(h.view.focusNodeId)?.focus({ preventScroll: true });
-      h.view.focusNodeId = null;
+    if (h.view.mapCanvas.focusNodeId) { // paint tail: give focus back to that card
+      h.view.mapCanvas.cardEls.get(h.view.mapCanvas.focusNodeId)?.focus({ preventScroll: true });
+      h.view.mapCanvas.focusNodeId = null;
     }
   };
   return doc;
@@ -268,7 +268,7 @@ test('adding a text node while its parent card has focus keeps the editor open (
   const h = await harness();
   const doc = paintLikeHarness(h);
   h.view.render();
-  doc.activeElement = h.view.cardEls.get(h.root.id);
+  doc.activeElement = h.view.mapCanvas.cardEls.get(h.root.id);
   h.view.addTextNodeUnder(h.root);
   await h.settle();
   const id = h.view.map.canvasItems[0].id;
@@ -295,7 +295,7 @@ test('control: with an existing text node already in edit, a repaint keeps the e
 
 // ---- canvas-text-node P2: drag, keys, link mode, unlink, delete, layout ------------------------------------------------
 const free = (over = {}) => txt({ id: 'f1', text: 'Budget', x: 600, y: 40, ...over });
-const clickCard = (h, id) => h.view.stageEl.fire('click', { target: h.view.cardEls.get(id) });
+const clickCard = (h, id) => h.view.mapCanvas.stageEl.fire('click', { target: h.view.mapCanvas.cardEls.get(id) });
 
 test('canvas-text-node: a pointer drag of a free block is one undo step; a click moves nothing; attached blocks do not drag', async () => {
   const h = await harness(({ root }) => [free(), txt({ parentId: root.id })]);
@@ -340,21 +340,21 @@ test('canvas-text-node: link mode (button or L) connects the clicked card as one
   const past = h.view.history.past.length;
   find(h.textEl('f1'), i => i.hasClass('vam-text-node-connect')).click();
   assert.equal(h.view.linkingTextId, 'f1');
-  assert.match(h.view.announcer.text, /Choose a card/);
-  assert.ok(h.view.stageEl.hasClass('is-linking'));
+  assert.match(h.view.mapCanvas.announcer.text, /Choose a card/);
+  assert.ok(h.view.mapCanvas.stageEl.hasClass('is-linking'));
   clickCard(h, h.child.id);
   await h.settle();
   assert.deepEqual((await h.onDisk())[0].links, [h.child.id]);
   assert.equal(h.view.history.past.length, past + 1);
   assert.equal(h.view.linkingTextId, null);
-  assert.ok(!h.view.stageEl.hasClass('is-linking'));
+  assert.ok(!h.view.mapCanvas.stageEl.hasClass('is-linking'));
   assert.equal(h.textEl('f1').attrs['aria-label'], 'Text node: Budget, linked to 1 cards');
   // Again: L, same card -> announced, not written twice.
   h.textEl('f1').fire('keydown', { key: 'l' });
   assert.equal(h.view.linkingTextId, 'f1');
   clickCard(h, h.child.id);
   await h.settle();
-  assert.equal(h.view.announcer.text, 'Already connected.');
+  assert.equal(h.view.mapCanvas.announcer.text, 'Already connected.');
   assert.equal(h.view.history.past.length, past + 1);
   await h.view.travel(false);
   assert.equal((await h.onDisk())[0].links, undefined, 'one undo removes the connection');
@@ -365,9 +365,9 @@ test('canvas-text-node: link mode (button or L) connects the clicked card as one
 test('canvas-text-node: link mode with the keyboard (Enter on a focused card) and cancel paths leave nothing half written', async () => {
   const h = await harness(() => [free()]);
   const past = h.view.history.past.length;
-  const stage = h.view.stageEl;
+  const stage = h.view.mapCanvas.stageEl;
   h.view.startLinking('f1');
-  stage.fire('keydown', { key: 'Enter', target: h.view.cardEls.get(h.root.id) });
+  stage.fire('keydown', { key: 'Enter', target: h.view.mapCanvas.cardEls.get(h.root.id) });
   await h.settle();
   assert.deepEqual((await h.onDisk())[0].links, [h.root.id]);
   for (const cancel of [
@@ -384,7 +384,7 @@ test('canvas-text-node: link mode with the keyboard (Enter on a focused card) an
   assert.equal(h.view.history.past.length, past + 1, 'only the accepted link wrote');
   // The block disappears while linking (deleted elsewhere): the next paint ends the mode.
   h.view.startLinking('f1');
-  await h.view.changeCanvasItems('f1', items => items.filter(i => i.id !== 'f1'));
+  await h.view.canvasItemEdits.changeCanvasItems('f1', items => items.filter(i => i.id !== 'f1'));
   h.view.render();
   assert.equal(h.view.linkingTextId, null);
 });
@@ -394,11 +394,11 @@ test('closing the view clears canvas mode listeners and callbacks without restor
   const released = [];
   let focus = 0, done = 0;
   h.view.startLinking('f1');
-  h.view.textEls.get('f1').focus = () => { focus++; };
+  h.view.mapCanvas.textEls.get('f1').focus = () => { focus++; };
   h.view.picking = { topicId: h.root.id, kind: 'supports' };
   h.view.endPickingListeners = () => { released.push('pick'); h.view.endPickingListeners = null; };
   h.view.placing = { imageId: 'img', x: 0.5, y: 0.5, done: () => { done++; } };
-  h.view.canvasImageEls.set('img', { focus: () => { focus++; } });
+  h.view.mapCanvas.canvasImageEls.set('img', { focus: () => { focus++; } });
   h.view.endPlacingListeners = () => { released.push('place'); h.view.endPlacingListeners = null; };
   h.view.topicLinkMenu = { cleanup: () => released.push('menu'), menu: { remove() {} } };
   const past = h.view.history.past.length;
@@ -408,7 +408,7 @@ test('closing the view clears canvas mode listeners and callbacks without restor
   assert.equal(h.view.placing, null);
   assert.equal(h.view.linkingTextId, null);
   assert.equal(h.view.topicLinkMenu, null);
-  assert.equal(h.view.stageEl.hasClass('is-linking'), false);
+  assert.equal(h.view.mapCanvas.stageEl.hasClass('is-linking'), false);
   assert.equal(focus, 0);
   assert.equal(done, 0);
   assert.equal(h.view.history.past.length, past);
@@ -429,13 +429,13 @@ test('canvas-text-node: clicking the empty viewport (not the 1px stage) cancels 
   const h = await harness(() => [free()]);
   const past = h.view.history.past.length;
   const viewport = element('div');
-  h.view.viewportEl = viewport;
+  h.view.mapCanvas.viewportEl = viewport;
   h.view.startLinking('f1');
   viewport.fire('click', { target: viewport });
   await h.settle();
   assert.equal(h.view.linkingTextId, null);
-  assert.ok(!h.view.stageEl.hasClass('is-linking'));
-  assert.match(h.view.announcer.text, /cancel/i);
+  assert.ok(!h.view.mapCanvas.stageEl.hasClass('is-linking'));
+  assert.match(h.view.mapCanvas.announcer.text, /cancel/i);
   assert.deepEqual(viewport.listeners.click, [], 'the viewport listener is removed with the mode');
   h.view.startLinking('f1');
   clickCard(h, h.child.id);
@@ -446,13 +446,13 @@ test('canvas-text-node: clicking the empty viewport (not the 1px stage) cancels 
 
 test('canvas-text-node: fit (Show all) includes free text blocks, not folded or attached ones', async () => {
   const h = await harness(() => [free({ x: 1500, y: 40 })]);
-  h.view.viewportEl = { clientWidth: 1000, clientHeight: 600 };
+  h.view.mapCanvas.viewportEl = { clientWidth: 1000, clientHeight: 600 };
   h.view.canvasNodes = () => h.view.map.nodes;
   h.view.transform = () => {}; h.view.saveViewport = () => {}; h.view.canvasInset = () => 0;
   h.view.fit();
   const withFree = h.view.map.viewport.zoom;
   assert.ok(withFree < 1000 / 1800 + 1e-9, `zoom ${withFree} leaves room for the block at x=1500..1800`);
-  await h.view.changeCanvasItems('f1', items => items.filter(i => i.id !== 'f1'));
+  await h.view.canvasItemEdits.changeCanvasItems('f1', items => items.filter(i => i.id !== 'f1'));
   h.view.render();
   h.view.fit();
   assert.ok(h.view.map.viewport.zoom > withFree, 'without the block the fit is closer');
@@ -477,11 +477,11 @@ test('canvas-text-node: unlink menu lists linked cards, removing one is one undo
 test('canvas-text-node: links are drawn as dashed path lines (no marker, no label) to shown cards only', async () => {
   const h = await harness(({ root }) => [free({ links: [root.id, 'gone'] }), txt({ parentId: root.id })]);
   const place = (el, x) => Object.assign(el, { offsetLeft: x, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 });
-  place(h.view.cardEls.get(h.root.id), 0); place(h.view.cardEls.get(h.child.id), 200); place(h.textEl('f1'), 600); place(h.textEl('t1'), 400);
-  h.view.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
+  place(h.view.mapCanvas.cardEls.get(h.root.id), 0); place(h.view.mapCanvas.cardEls.get(h.child.id), 200); place(h.textEl('f1'), 600); place(h.textEl('t1'), 400);
+  h.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   h.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   h.view.drawEdges();
-  const links = h.view.edgesEl.children.filter(p => p.classes.includes('vam-text-link'));
+  const links = h.view.mapCanvas.edgesEl.children.filter(p => p.classes.includes('vam-text-link'));
   assert.equal(links.length, 1, 'one live link; the dangling id draws nothing');
   const attr = k => links[0].attrs[k];
   assert.equal(attr('data-text-id'), 'f1');
@@ -496,7 +496,7 @@ test('canvas-text-node: drawing mixed text edges shares live node membership acr
     free({ links: [root.id, 'gone'] }),
     free({ id: 'f2', links: [child.id, 'gone'] })
   ]);
-  h.view.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
+  h.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   const liveLinks = h.view.liveLinks.bind(h.view);
   const memberships = [];
   h.view.liveLinks = (text, alive) => { memberships.push(alive); return liveLinks(text, alive); };
@@ -505,13 +505,13 @@ test('canvas-text-node: drawing mixed text edges shares live node membership acr
   assert.equal(memberships[0]?.has(h.root.id), true);
   assert.equal(memberships[0], memberships[1], 'free text blocks share one live node index');
   assert.equal(memberships[0].has('gone'), false);
-  const lines = h.view.edgesEl.children;
+  const lines = h.view.mapCanvas.edgesEl.children;
   assert.equal(lines.filter(p => p.classes.includes('vam-text-edge')).length, 1);
   assert.deepEqual(lines.filter(p => p.classes.includes('vam-text-link')).map(p => p.attrs['data-card-id']), [h.root.id, h.child.id]);
-  h.view.cardEls.delete(h.child.id);
+  h.view.mapCanvas.cardEls.delete(h.child.id);
   h.view.drawEdges();
   assert.notEqual(memberships[2], memberships[0], 'the next paint builds a fresh index');
-  assert.equal(h.view.edgesEl.children.filter(p => p.classes.includes('vam-text-link')).length, 1);
+  assert.equal(h.view.mapCanvas.edgesEl.children.filter(p => p.classes.includes('vam-text-link')).length, 1);
 });
 
 test('canvas-text-node: deleting a card removes its links in the same step, one undo brings card and link back', async () => {
@@ -544,7 +544,7 @@ test('canvas-text-node: no layout direction moves a free block', async () => {
 
 test('canvas-text-node: chatUserTexts carries links for the map chat context', async () => {
   const h = await harness(({ root }) => [free({ links: [root.id] }), txt({ parentId: root.id })]);
-  const out = plain(h.view.chatUserTexts());
+  const out = plain(h.view.chatRequest.chatUserTexts());
   assert.deepEqual(out.find(t => t.id === 'f1').links, [h.root.id]);
   assert.equal('links' in out.find(t => t.id === 't1'), false);
 });
@@ -679,14 +679,14 @@ test('text-node-width: editing an automatic block grows its width with the text 
 
 test('text-node-width: a left layout line ends on the real (fitted) right edge of the block', async () => {
   const h = await harness(({ root }) => [txt({ parentId: root.id, text: 'hello~~' })]);
-  const root = h.view.cardEls.get(h.root.id), el = h.textEl('t1');
+  const root = h.view.mapCanvas.cardEls.get(h.root.id), el = h.textEl('t1');
   Object.assign(root, { offsetLeft: 500, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 });
   Object.assign(el, { offsetLeft: 300, offsetTop: 10, offsetWidth: 60, offsetHeight: 28 });
   h.view.map.layout = { direction: 'left' };
-  h.view.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
+  h.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   h.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   h.view.drawEdges();
-  const path = h.view.edgesEl.children.find(p => p.classes.includes('vam-text-edge'));
+  const path = h.view.mapCanvas.edgesEl.children.find(p => p.classes.includes('vam-text-edge'));
   assert.ok(String(path.attrs.d).endsWith('360 24'), path.attrs.d);
 });
 
@@ -697,9 +697,9 @@ async function withLayout(h, direction) {
   Object.assign(h.view.map.nodes[1], { x: 800, y: 400 });
   await h.repo.saveMap(MAP, h.view.map);
   h.view.map = await h.repo.readMap(MAP);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.view.render();
-  h.view.arrangeAll(h.view.map);
+  h.view.mapLayout.arrangeAll(h.view.map);
   await h.repo.saveMap(MAP, h.view.map);
   h.view.render();
 }
@@ -895,7 +895,7 @@ async function anchorSetup(kind, stored) {
     Object.assign(h.view.map.nodes[1], { x: kind === 'balancedLeft' ? 400 : 1200, y: 400 });
     await h.repo.saveMap(MAP, h.view.map);
     h.view.map = await h.repo.readMap(MAP);
-    await h.view.hydrate();
+    await h.view.mapWrite.hydrate();
     h.view.render();
     return h;
   }

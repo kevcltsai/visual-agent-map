@@ -22,6 +22,7 @@ const MODULES = load('main.ts', { obsidian }, windowValues);
 const { VisualAgentMapView } = MODULES;
 const Plugin = MODULES.default;
 const proto = VisualAgentMapView.prototype;
+const records = load('experiences/visual-map/note-write-record.ts', { obsidian }, windowValues).NoteWriteRecord.prototype;
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
 
 test('wiring: the plugin owns BookPipelineRuns with the public entries; dispose refuses further starts', async () => {
@@ -43,11 +44,11 @@ test('wiring: onunload disposes the runner (start refused afterwards)', async ()
 });
 
 test('blocked: true while a conversation chain runs or a multi-research batch is running, false otherwise', () => {
-  const make = (over = {}) => ({ path: 'M.vam', multiResearchKey: () => 'multi-research:M.vam', chatChainRunner: { current: null }, plugin: { expansionBatches: new Map(), argumentRuns: { isRunning: () => false } }, ...over });
+  const make = (over = {}) => ({ path: 'M.vam', bookBar: {}, runAvailability: { multiResearchKey: () => 'multi-research:M.vam' }, chatChainRunner: { current: null }, plugin: { expansionBatches: new Map(), argumentRuns: { isRunning: () => false } }, ...over });
   const blocked = view => proto.bookPipelineBlocked.call(view);
   assert.equal(blocked(make()), false);
   assert.equal(blocked(make({ chatChainRunner: { current: {} } })), true);
-  assert.equal(blocked(make({ bookPlanApplying: true })), true, 'the chief editor writing the plan blocks "direction is right"');
+  assert.equal(blocked(make({ bookBar: { bookPlanApplying: true } })), true, 'the chief editor writing the plan blocks "direction is right"');
   assert.equal(blocked(make({ plugin: { expansionBatches: new Map([['multi-research:M.vam', { status: 'running' }]]) } })), true);
   assert.equal(blocked(make({ plugin: { expansionBatches: new Map([['multi-research:M.vam', { status: 'done' }]]) , argumentRuns: { isRunning: () => false } } })), false);
   assert.equal(blocked(make({ plugin: { expansionBatches: new Map(), argumentRuns: { isRunning: path => path === 'M.vam' } } })), true, 'an argument-map run blocks');
@@ -57,7 +58,7 @@ test('switching maps leaves (unsubscribes from) the old map\'s run (source-level
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const open = source.indexOf('private async openMapInMutation(');
   const head = source.slice(open, open + 1200);
-  assert.match(head, /if \(path !== this\.path\) \{\s*this\.closeAiCardPopover\(\);\s*this\.treePicker\?\.pop\.close\(\);\s*this\.leavePromptBatches\(\);\s*\/\/[^\n]*\n\s*if \(this\.path\) void this\.plugin\.bookPipelineRuns\?\.stop\(this\.path\)/);
+  assert.match(head, /if \(path !== this\.path\) \{\s*this\.closeAiCardPopover\(\);\s*this\.treePicker\?\.pop\.close\(\);\s*this\.livingRun\.leavePromptBatches\(\);\s*\/\/[^\n]*\n\s*if \(this\.path\) void this\.plugin\.bookPipelineRuns\?\.stop\(this\.path\)/);
   const plugin = new Plugin({}, { id: 'vam', version: '0.0.0' });
   plugin.views = () => [{ mapPath: 'Other.vam' }];
   const stops = [];
@@ -126,7 +127,7 @@ test('probeImage port: loads the picture with no map view open (an annotation or
 function authorView(behaviour) {
   const calls = [];
   const view = {
-    map: { nodes: [{ id: 'n1', path: 'N1.md' }] }, bookAuthoring: new Map(),
+    map: { nodes: [{ id: 'n1', path: 'N1.md' }] }, bookBar: { bookAuthoring: new Map() },
     researchChild: async (...args) => { calls.push(args); return behaviour(...args); }
   };
   const input = (over = {}) => ({
@@ -215,9 +216,9 @@ test('runBookAuthor: discarded comes from the onDiscarded callback, never from t
 test('bookBackupNote: wraps writebackHooks().backupNote; a missing hook is not ok', async () => {
   const seen = [];
   const view = { writebackHooks: () => ({ backupNote: async (p, c) => { seen.push([p, c]); return { ok: true, path: 'Backups/N1.md' }; } }) };
-  same(await proto.bookBackupNote.call(view, 'N1.md', 'text'), { ok: true, path: 'Backups/N1.md' });
+  same(await records.bookBackupNote.call(view, 'N1.md', 'text'), { ok: true, path: 'Backups/N1.md' });
   same(seen, [['N1.md', 'text']]);
-  same(await proto.bookBackupNote.call({ writebackHooks: () => ({}) }, 'N1.md', 'x'), { ok: false });
+  same(await records.bookBackupNote.call({ writebackHooks: () => ({}) }, 'N1.md', 'x'), { ok: false });
 });
 
 test('runBookAuthor: open source check appends the open-pages rule to the requirements (also a whole-requirements expansion) and every call asks with sourceCheck; summary keeps today\'s requirements', async () => {

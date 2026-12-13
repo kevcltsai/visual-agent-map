@@ -37,8 +37,8 @@ const element = tag => ({ tag, children: [], dataset: {}, style: {},
 });
 const all = (root, pred) => [...(pred(root) ? [root] : []), ...root.children.flatMap(c => all(c, pred))];
 function stopButtons(view, topic) {
-  view.stageEl = element('stage'); view.renderNode(topic);
-  return all(view.stageEl, e => e.tag === 'button' && /^Stop/.test(e.text ?? '')).map(e => e.text);
+  view.mapCanvas.stageEl = element('stage'); view.renderNode(topic);
+  return all(view.mapCanvas.stageEl, e => e.tag === 'button' && /^Stop/.test(e.text ?? '')).map(e => e.text);
 }
 function cardView() {
   const { VisualAgentMapView } = load('main.ts', { obsidian });
@@ -69,9 +69,9 @@ test('rendered card: proposeChildren run and quick-expand pending both show Stop
   const { view, topic, plugin } = cardView();
   const handle = plugin.topicRuns.begin(topic.path, 'proposeChildren');
   plugin.topicRuns.controllers?.get?.(topic.path);
-  view.startingTasks.set(topic.path, new AbortController());
+  view.cardRuns.startingTasks.set(topic.path, new AbortController());
   assert.deepEqual(stopButtons(view, topic), ['Stop expanding']);
-  handle.release(); view.startingTasks.clear();
+  handle.release(); view.cardRuns.startingTasks.clear();
   plugin.quickExpandPending.add(topic.path);
   assert.deepEqual(stopButtons(view, topic), ['Stop expanding']);
 });

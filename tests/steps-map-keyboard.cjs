@@ -54,17 +54,17 @@ async function harness({ language = 'en' } = {}) {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice, Setting, setTooltip() {} } }, { createFragment: dom.createFragment });
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = stage; view.contentEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   let renders = 0;
-  view.hydrate = reload;
+  view.mapWrite.hydrate = reload;
   view.render = () => { renders++; build(); };
-  const build = () => { view.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
+  const build = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
   await reload(); build();
   const added = [];
   view.addNode = async (parent, title) => { added.push(parent ? parent.id : null); };
@@ -107,7 +107,7 @@ test('A4: a held or doubled Delete removes the card once: one history entry, one
   const h = await harness();
   // One write at a time, like the plugin's own queue: the second press runs after the first removal has landed.
   let queue = Promise.resolve();
-  h.plugin.mutate = work => (queue = queue.then(async () => { await work(); await h.view.hydrate(); }));
+  h.plugin.mutate = work => (queue = queue.then(async () => { await work(); await h.view.mapWrite.hydrate(); }));
   const before = h.view.history.past.length, notices = h.Notice.all.length;
   send(h, 'leaf', 'Delete');
   // The card stays on screen until the save and repaint, so a key repeat and a second press both reach it.
@@ -147,7 +147,7 @@ test('A4: a removal after another change starts a new notice instead of joining 
   send(h, 'leaf', 'Delete');
   await until(() => !h.map().nodes.some(n => n.id === h.ids.leaf)); await tick(); await tick();
   const first = h.Notice.all.at(-1);
-  await h.plugin.mutate(() => h.view.mapChange(map => { map.title = 'Renamed'; }));
+  await h.plugin.mutate(() => h.view.mapWrite.mapChange(map => { map.title = 'Renamed'; }));
   send(h, 'kid', 'Delete');
   await until(() => !h.map().nodes.some(n => n.id === h.ids.kid)); await tick(); await tick();
   const second = h.Notice.all.at(-1);
@@ -176,7 +176,7 @@ test('A4: Delete on a card with subtopics opens the existing confirmation and re
 
 test('A4: a merging card is refused with the merge Notice and nothing is removed', async () => {
   const h = await harness();
-  h.view.mergeDrafts.tasks.set(MAP, { mapPath: MAP, sources: [{ id: h.ids.leaf }], controller: new AbortController() });
+  h.view.mergeFlow.mergeDrafts.tasks.set(MAP, { mapPath: MAP, sources: [{ id: h.ids.leaf }], controller: new AbortController() });
   send(h, 'leaf', 'Delete'); await tick(); await tick();
   assert.equal(h.map().nodes.some(n => n.id === h.ids.leaf), true);
   assert.equal(String(h.Notice.all.at(-1).message), 'Merging; try again when it finishes');
@@ -406,7 +406,7 @@ test('21 (V3.3 P1.3): a blank name on a new card, by Enter or by blur, takes the
     assert.equal(noteCount(h), notes - 1, `${how}: the note is gone`);
     assert.equal(h.view.history.canRedo, false, `${how}: no redo`);
     assert.equal(h.view.inlineName, null);
-    assert.equal(h.view.focusNodeId, h.ids.leaf, `${how}: focus is handed back to the parent card, as Esc does`);
+    assert.equal(h.view.mapCanvas.focusNodeId, h.ids.leaf, `${how}: focus is handed back to the parent card, as Esc does`);
   }
 });
 
@@ -426,7 +426,7 @@ test('21: Esc in the name field of a new topic takes the add back: no card, no M
   assert.match(trashed[0], /\/Unassigned\//, 'it is the note undo had parked in Unassigned');
   assert.equal(h.view.inlineName, null);
   // The keyboard goes back to the parent card (stand-in DOM: the render's focus target is the parent id).
-  assert.equal(h.view.focusNodeId, h.ids.leaf, 'focus is handed back to the parent card');
+  assert.equal(h.view.mapCanvas.focusNodeId, h.ids.leaf, 'focus is handed back to the parent card');
   assert.equal(h.view.keepCanvasOnFieldRestore, true, 'the repaint does not pan');
 });
 
@@ -497,7 +497,7 @@ test('21: the card "+" and the toolbar "+ Topic" open a type list (six types and
   const h = await harness(); realAdd(h);
   const menus = [];
   h.view.newMenu = () => { const m = { items: [], addSeparator() { return m; }, addItem(cb) { const it = { setTitle(t) { this.title = t; return this; }, setIcon() { return this; }, onClick(f) { this.run = f; return this; } }; cb(it); m.items.push(it); return m; }, showAtMouseEvent() { m.shown = true; }, select(n) { m.selected = n; } }; menus.push(m); return m; };
-  h.view.canEditText = () => true;
+  h.view.canvasItemEdits.canEditText = () => true;
   const textUnder = []; h.view.addTextNodeUnder = parent => textUnder.push(parent?.id ?? null);
   const leaf = h.map().nodes.find(n => n.id === h.ids.leaf);
   h.view.openAddMenu({}, leaf);
@@ -555,7 +555,7 @@ test('F21: Mod+Enter, Shift+Enter, the type list and the card "+" all leave the 
     if (entry === 'menu') {
       const menus = [];
       h.view.newMenu = () => { const m = { items: [], addSeparator() { return m; }, addItem(cb) { const it = { setTitle() { return this; }, setIcon() { return this; }, onClick(f) { this.run = f; return this; } }; cb(it); m.items.push(it); return m; }, showAtMouseEvent() {}, select() {} }; menus.push(m); return m; };
-      h.view.canEditText = () => true;
+      h.view.canvasItemEdits.canEditText = () => true;
       h.view.openAddMenu({}, h.map().nodes.find(n => n.id === h.ids.leaf));
       menus[0].items[0].run();
     } else if (entry === 'mod') { h.view.contentEl.ownerDocument = { activeElement: h.card('leaf') }; modCtrlEnter(h); }
@@ -586,7 +586,7 @@ test('36 R1 F1: the structure review "strengthen" apply adds the card without ta
   const h = await harness(); realAdd(h);
   const last = make.last;
   const leaf = h.card('leaf'); h.view.contentEl.ownerDocument = { activeElement: leaf };
-  const ok = await h.view.applyStructureSuggestion({ kind: 'strengthen', targetId: h.ids.leaf, title: 'Reinforce', reason: 'Thin.', basis: {} }, 'Reinforce', () => null);
+  const ok = await h.view.reviewControl.applyStructureSuggestion({ kind: 'strengthen', targetId: h.ids.leaf, title: 'Reinforce', reason: 'Thin.', basis: {} }, 'Reinforce', () => null);
   await tick(); await tick();
   assert.equal(ok, true); assert.equal(h.map().nodes.length, 5, 'the card was added');
   assert.equal(make.last, last, 'no card took DOM focus');
@@ -692,9 +692,9 @@ test('B10: a key whose card action cannot run now runs nothing and leaves the ev
   h.view.noteLoad = {}; none('notes loading'); h.view.noteLoad = null;
   h.view.presentation = { order: [], currentId: 'x' }; none('presenting'); h.view.presentation = null;
   // Picture-book structure lock: adding and removing stop; rename and fold still run.
-  h.view.bookLock = () => ({ ai: false, structure: true });
+  h.view.runAvailability.bookLock = () => ({ ai: false, structure: true });
   for (const [key, init] of [['Enter', { ctrlKey: true }], ['Enter', { shiftKey: true }], ['Delete', {}]]) assert.equal(send(h, 'leaf', key, init).defaultPrevented, false, `book lock: ${key}`);
-  assert.deepEqual(rec.calls, [], 'book lock: nothing added or removed'); delete h.view.bookLock;
+  assert.deepEqual(rec.calls, [], 'book lock: nothing added or removed'); delete h.view.runAvailability.bookLock;
   assert.deepEqual(rec.ids, [], 'book lock: Mod/Shift+Enter do not fall through to Rename'); assert.equal(h.view.inlineName, null, 'book lock: no title field opened');
   // Not offered at all: Alt+arrow on a root, Space on a leaf, F2 / Enter on a card without a read note.
   assert.equal(send(h, 'root', 'ArrowDown', { altKey: true }).defaultPrevented, false, 'a root has no sibling order to change');
@@ -707,7 +707,7 @@ test('B10: a key whose card action cannot run now runs nothing and leaves the ev
 test('B10: a merging card refuses Delete and Alt+arrow without taking the key; one merge Notice per press', async () => {
   const h = await harness();
   const rec = recordHost(h);
-  h.view.mergeDrafts.tasks.set(MAP, { mapPath: MAP, sources: [{ id: h.ids.leaf }], controller: new AbortController() });
+  h.view.mergeFlow.mergeDrafts.tasks.set(MAP, { mapPath: MAP, sources: [{ id: h.ids.leaf }], controller: new AbortController() });
   const before = h.Notice.all.length;
   assert.equal(send(h, 'leaf', 'Delete').defaultPrevented, false);
   assert.equal(send(h, 'leaf', 'Delete', { repeat: true }).defaultPrevented, false);

@@ -5,31 +5,9 @@
 import { retryOverloaded } from "../../core/overload-retry";
 import { OVER_BUDGET_MESSAGE, isBookStepError } from "../../core/steps/book-pipeline/base";
 import type { NoteText } from "../../core/steps/research-proof/step";
-import {
-  applyTreeEdit,
-  type TreeEdit,
-  type TreeFound,
-  type TreeKind,
-  type TreeProofReply,
-  type TreeProofRequest
-} from "../../core/steps/tree-proof/step";
-import { syncCharts } from "../../core/steps/tree-proof/chart-sync";
-import { syncTotals } from "../../core/steps/tree-proof/totals";
-import {
-  cardNotes,
-  dropsOwnNumber,
-  leavesCited,
-  linkedNames,
-  oldPreview,
-  ownNumbers,
-  quotesOnly,
-  restsOn,
-  sentenceOf,
-  takesOldQuote,
-  withCardNotes,
-  type CitedCard,
-  type UserSummary
-} from "../../core/steps/tree-proof/guards";
+import type { TreeFound, TreeKind, TreeProofReply, TreeProofRequest } from "../../core/steps/tree-proof/step";
+import { proofJudge, type JudgeFamily } from "../../core/steps/tree-proof/judge";
+import { oldPreview } from "../../core/steps/tree-proof/guards";
 import { alignmentOf, changedCards, families, ownEntry, topCards, type Family, type TreeCard } from "./tree-changes";
 
 /** The most families asked at the same time. */
@@ -164,39 +142,7 @@ export async function runTreeProofs(
     stopped: false
   };
   const wanted = new Set<string>();
-  /** The cards changed before this run (what the run itself writes is not the user's), as they were. */
-  const changedBefore = changedCards(options.cards);
-  const before = new Map(options.cards.map(card => [card.id, { summary: card.summary, detail: card.detail }]));
-  /** The cards whose summary is the user's: a hash says so (its own, or the Detail's: the card changed and the Detail is the AI's), or it only looks so (an older note). */
-  const userSummaries = new Map<string, UserSummary>();
-  const unique = (title: string): boolean => options.cards.filter(card => card.title === title).length === 1;
-  /** The researched cards that `text` links to; with `named`, also the ones it names by their title (the longest name counts). */
-  const citedIn = (text: string, named = false): string[] => {
-    const links = linkedNames(text);
-    const titles = options.cards
-      .map(card => card.title)
-      .filter(title => named && title.length > 1 && text.includes(title));
-    return options.cards
-      .filter(
-        card =>
-          card.researched &&
-          (links.has(card.file ?? card.title) ||
-            (unique(card.title) &&
-              (links.has(card.title) ||
-                (titles.includes(card.title) &&
-                  !titles.some(title => title !== card.title && title.includes(card.title))))))
-      )
-      .map(card => card.id);
-  };
-  /** The footnotes that are cards of this map. A link with a folder is the card at that path, or the moved one with its id: never a namesake. */
-  const notesOf = (note: NoteText): Record<string, string> =>
-    cardNotes(note, (target, nodeId) => {
-      const bare = target.includes("/") ? [] : citedIn(`[[${target}]]`);
-      const card =
-        options.cards.find(item => item.path?.replace(/\.md$/, "") === target) ??
-        options.cards.find(item => item.id === (bare.length === 1 ? bare[0] : nodeId));
-      return card?.researched ? (card.file ?? card.title) : undefined;
-    });
+  const judge = proofJudge(options.cards, changedCards(options.cards));
   /** The cards this run wrote, as they were before its first write. */
   const original = new Map<string, NoteText>();
   const finished = new Set<string>();
@@ -260,47 +206,13 @@ export async function runTreeProofs(
         total: wanted.size
       });
     }
-    const changed = changedCards(stateCards());
-    for (const [id, read] of reads) {
-      if (writes.has(id) || userSummaries.has(id) || read.summaryBy === "ai") continue;
-      if (read.summaryBy === "user") userSummaries.set(id, { all: true, calc: !changedBefore.has(id) });
-      else if (changedBefore.has(id) && read.detailBy === "ai") userSummaries.set(id, { all: true, calc: false });
-      else if (changedBefore.has(id) && ownNumbers(read).length) userSummaries.set(id, { all: false, calc: true });
-      before.set(id, { summary: read.summary, detail: read.detail });
-    }
-    const cards = inPart.map(member => {
-      const read = reads.get(member.id) as ProofRead;
-      const card = byId.get(member.id) as ProofCard;
-      return {
-        id: member.id,
-        title: card.title,
-        parentId: card.parentId,
-        summary: read.summary,
-        detail: read.detail,
-        changed: changed.has(member.id),
-        locked: read.locked,
-        readonly: member.readonly || read.ai,
-        ...(userSummaries.has(member.id) && read.detailBy === "ai" && ownNumbers(read).length
-          ? { userSummary: true }
-          : {}),
-        ...(Object.keys(notesOf(read)).length ? { cardNotes: notesOf(read) } : {})
-      };
+    const judged = judge.family(members, reads, {
+      now: texts,
+      changed: changedCards(stateCards()),
+      written: id => writes.has(id),
+      quote: quotes
     });
-    // The cards the family quotes from, as they are now: a number copied from an older version of them is no basis.
-    const cited = new Set([...reads.values()].flatMap(read => citedIn(`${read.summary}\n${read.detail}`)));
-    const quoted = [...cited]
-      .filter(id => quotes && !members.some(member => member.id === id))
-      .map(id => ({
-        id,
-        title: (byId.get(id) as ProofCard).title,
-        parentId: null,
-        summary: (texts.get(id) as NoteText).summary,
-        detail: "",
-        changed: changedBefore.has(id),
-        locked: false,
-        readonly: true
-      }));
-    const asked = [...cards, ...quoted];
+    const { asked } = judged;
     const kind = (byId.get(head) as ProofCard).kind;
     let reply: TreeProofReply;
     let found: TreeFound[] | undefined;
@@ -322,7 +234,7 @@ export async function runTreeProofs(
       if (signal.aborted) return "stopped";
       if (!isOverBudget(error)) return "failed";
       // Too long: without the cited cards, then the lower cards in halves, each with the head.
-      if (quoted.length) return part(head, members, seen, false);
+      if (judged.quotes) return part(head, members, seen, false);
       const below = members.slice(1);
       if (below.length < 2) return "too long";
       const middle = Math.ceil(below.length / 2);
@@ -336,174 +248,60 @@ export async function runTreeProofs(
     }
     for (const item of reply.missing)
       if (!result.missing.some(old => old.topic === item.topic)) result.missing.push({ card: head, ...item });
-    return apply(head, reply, found ?? [], cards, reads, seen, quoted);
+    return apply(head, judged.verdicts(head, reply.edits, found ?? []), seen);
   }
 
-  async function apply(
-    head: string,
-    reply: TreeProofReply,
-    found: readonly TreeFound[],
-    cards: ReadonlyArray<{ id: string; readonly: boolean }>,
-    reads: ReadonlyMap<string, ProofRead>,
-    seen: Seen,
-    quoted: readonly NoteText[]
-  ): Promise<Outcome> {
+  async function apply(head: string, verdicts: ReturnType<JudgeFamily["verdicts"]>, seen: Seen): Promise<Outcome> {
     let outcome: Outcome = "ok";
-    const facts = found.flatMap(item => item.facts);
-    // A card after the ones it cites, the head last: it is checked against what they were really given.
-    const ids = new Set(reply.edits.map(edit => edit.id));
-    const order = new Set<string>();
-    const visited = new Set<string>([head]);
-    const visit = (id: string): void => {
-      if (visited.has(id) || !ids.has(id)) return;
-      visited.add(id);
-      const read = reads.get(id);
-      if (read) citedIn(`${read.summary}\n${read.detail}`).forEach(visit);
-      order.add(id);
-    };
-    ids.forEach(visit);
-    if (ids.has(head)) order.add(head);
-    const open = new Set(
-      [...order].filter(id => reads.get(id)?.locked === false && !cards.find(card => card.id === id)?.readonly)
-    );
-    for (const id of order) {
-      open.delete(id);
-      const read = reads.get(id);
-      // A card that is only quoted is never written.
-      if (!read) continue;
-      // The summary last: it may follow a number only when the Detail did.
-      const inSummary = (edit: { old: string }): boolean => read.summary.includes(edit.old);
-      const all = reply.edits.filter(edit => edit.id === id);
-      const edits = [...all.filter(edit => !inSummary(edit)), ...all.filter(inSummary)];
-      if (read.locked) {
-        named(result.outdated, id);
-        edits.forEach(() => notChanged(id, "locked"));
-        continue;
-      }
-      if ((cards.find(card => card.id === id) as { readonly: boolean }).readonly) {
-        edits.forEach(() => notChanged(id, "readonly"));
-        continue;
-      }
-      const others = [...cards.filter(card => card.id !== id).map(card => reads.get(card.id) as ProofRead), ...quoted];
-      const trusted = cards
-        .filter(card => card.id !== id && changedBefore.has(card.id))
-        .map(card => reads.get(card.id) as ProofRead);
-      const citedCards = (sentence: string, named: boolean): CitedCard[] =>
-        citedIn(sentence, named)
-          .filter(card => card !== id)
-          .map(card => ({
-            ...(texts.get(card) as NoteText),
-            // Only an edit that may still be written; of a card that had its turn, the text says it.
-            next: open.has(card) ? reply.edits.filter(item => item.id === card).map(item => item.new) : []
-          }));
-      /** A footnote that is a card reads as a link to it. */
-      const linked = (text: string, note: NoteText, see = ""): string =>
-        withCardNotes(text, notesOf(note), name => `${see}[[${name}]]`);
-      const leaves = (edit: TreeEdit): boolean =>
-        // The card the number is cited from, in the same sentence; or the new number is an old quote of a card.
-        leavesCited(edit, citedCards(quotesOnly(linked(sentenceOf(read, edit.old), read, "見 ")), true), trusted) ||
-        takesOldQuote(
-          edit,
-          others
-            .filter(note => !quoted.includes(note))
-            .map(note => ({ summary: linked(note.summary, note), detail: linked(note.detail, note) })),
-          sentence => citedCards(sentence, false)
-        );
-      const astray = restsOn(edits, edits.filter(leaves));
-      let note: NoteText = { summary: read.summary, detail: read.detail };
-      const applied: Array<{ before: string; after: string; why: string; answer: boolean }> = [];
-      for (const edit of edits) {
-        const reason = astray.includes(edit)
-          ? "cited"
-          : userSummaries.has(id) &&
-              dropsOwnNumber(before.get(id) as NoteText, note, edit, userSummaries.get(id) as UserSummary)
-            ? "own"
-            : undefined;
-        if (reason) {
-          notChanged(id, reason);
-          outcome = "unaligned";
-          continue;
-        }
-        const done = applyTreeEdit({ ...note, locked: false, readonly: false, cardNotes: notesOf(read) }, edit, {
-          others,
-          found: facts,
-          calcs: edits.map(item => item.calc),
-          // The Detail may take the user's number from the summary.
-          ...(userSummaries.has(id)
-            ? { figures: [{ card: "", name: "", value: (before.get(id) as NoteText).summary, note: "" }] }
-            : {})
-        });
-        if (done.note) {
-          note = done.note;
-          applied.push({ before: edit.old, after: edit.new, why: edit.why, answer: edit.answerChanged });
-        } else {
-          notChanged(id, done.reason);
-          // The guard refused: the family's head is known to be out of step, so it must not claim to be aligned.
-          if (done.reason === "calc" || done.reason === "source" || done.reason === "refused") outcome = "unaligned";
-        }
-      }
-      if (!applied.length) continue;
-      /** The text edits only: a chart line is not counted as one. */
-      const written = [...applied];
-      // A total that was the sum of its rows follows them; like a chart line it is the program's own change.
-      const totals = syncTotals(read, note);
-      note = totals.note;
-      for (const line of totals.lines) applied.push({ ...line, why: "chart", answer: false });
-      // The charts follow the numbers the applied edits replaced, where that is certain.
-      const charts = syncCharts(
-        note,
-        applied.map(item => ({ old: item.before, new: item.after }))
-      );
-      note = charts.note;
-      for (const line of charts.lines) applied.push({ ...line, why: "chart", answer: false });
+    for (const id of verdicts.order) {
+      const { refused, outdated, unaligned, write } = verdicts.card(id, texts);
+      if (outdated) named(result.outdated, id);
+      refused.forEach(reason => notChanged(id, reason));
+      if (unaligned) outcome = "unaligned";
+      if (!write) continue;
+      const { read, next, edits, changes } = write;
       if (signal.aborted) return "stopped";
       // One backup per card per run; text the run did not write itself (the user changed it since) gets a new one.
       const own = lastWritten.get(id);
       if (!backedUp.has(id) || (own && (own.summary !== read.summary || own.detail !== read.detail))) {
         if (!(await ports.backup(id))) {
-          written.forEach(() => notChanged(id, "backup"));
+          edits.forEach(() => notChanged(id, "backup"));
           outcome = "unaligned";
           continue;
         }
         backedUp.add(id);
-        lastWritten.set(id, { summary: read.summary, detail: read.detail });
+        lastWritten.set(id, read);
       }
       if (signal.aborted) return "stopped";
       const wrote = await ports.write(
         id,
-        { summary: read.summary, detail: read.detail },
-        note,
+        read,
+        next,
         signal,
-        written.map(item => ({ old: item.before, new: item.after }))
+        edits.map(item => ({ old: item.before, new: item.after }))
       );
       if (signal.aborted && wrote !== "written") return "stopped";
       if (wrote !== "written") {
         if (wrote === "locked") named(result.outdated, id);
-        written.forEach(() => notChanged(id, wrote === "failed" ? "failed" : wrote));
+        edits.forEach(() => notChanged(id, wrote === "failed" ? "failed" : wrote));
         // The family is not aligned to a card it could not write.
         if (wrote !== "locked") outcome = "unaligned";
         continue;
       }
-      if (id === head) seen.headBefore ??= { summary: read.summary, detail: read.detail };
-      if (!original.has(id)) original.set(id, { summary: read.summary, detail: read.detail });
-      texts.set(id, note);
-      lastWritten.set(id, note);
+      if (id === head) seen.headBefore ??= read;
+      if (!original.has(id)) original.set(id, read);
+      texts.set(id, next);
+      lastWritten.set(id, next);
       writes.set(id, (writes.get(id) ?? 0) + 1);
       if (seen.basis.has(id)) {
-        seen.basis.set(id, note);
+        seen.basis.set(id, next);
         seen.versions.set(id, writes.get(id) as number);
       }
-      result.changed.push({ card: id, edits: applied.map(({ before, after, why }) => ({ before, after, why })) });
-      if (charts.stale) notChanged(id, "chart");
-      const card = byId.get(id) as ProofCard;
-      if (card.kind === "question" && card.parentId === null && applied.some(item => item.answer))
-        named(result.answerChanged, id);
+      result.changed.push({ card: id, edits: changes });
+      if (write.chartStale) notChanged(id, "chart");
+      if (write.answerChanged) named(result.answerChanged, id);
     }
-    // The summary keeps the user's number; where the Detail did not follow, the user is told and the card stays marked.
-    for (const { id } of cards) {
-      if (!userSummaries.get(id)?.all || !changedBefore.has(id)) continue;
-      const mine = ownNumbers(before.get(id) as NoteText);
-      if (!ownNumbers(texts.get(id) as NoteText).some(value => mine.includes(value))) continue;
+    for (const id of verdicts.ownStayed(texts)) {
       if (!result.notChanged.some(item => item.card === id && item.reason === "own")) notChanged(id, "own");
       outcome = "unaligned";
     }

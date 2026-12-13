@@ -1986,7 +1986,7 @@ integrationTest('M1: an outline import with shallow research and an unreadable t
   await installBadBlock(h.plugin);
   h.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
   const nodes = [{ title: 'Root', level: 1, parent: null, line: 1 }, { title: 'One', level: 2, parent: 0, line: 2 }, { title: 'Two', level: 2, parent: 0, line: 3 }];
-  await h.view.importOutline({ nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
+  await h.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 2 && !h.plugin.running.size);
   assert.equal(h.contexts.length, 2, 'the shallow research really ran for both children');
   assert.equal(blockNotices(h.notices).length, 1, 'one operation, one Notice');

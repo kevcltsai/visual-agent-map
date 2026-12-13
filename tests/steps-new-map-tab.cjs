@@ -405,7 +405,7 @@ async function realWorld({ blank = false, focusNewTab = true } = {}) {
 each('B2 outline import with a map open: the new map opens in a new tab; fit and the shallow research land on it', async ({ focusNewTab }) => {
   const { w, source } = await realWorld({ focusNewTab });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.importOutline({ nodes, source: null, shallowResearch: true });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true });
   await settle();
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.deepEqual(source.calls.openInPlace, []);
   const target = w.newViews[0];
@@ -417,7 +417,7 @@ each('B2 outline import with a map open: the new map opens in a new tab; fit and
 test('B2 outline import from the blank screen stays in the same tab', async () => {
   const { w, source } = await realWorld({ blank: true });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.importOutline({ nodes, source: null, shallowResearch: true });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true });
   await settle();
   assert.deepEqual(w.getLeafCalls, []); assert.equal(source.calls.openInPlace.length, 1);
   assert.ok(source.view.events.includes('research'));
@@ -428,7 +428,7 @@ each('F4 outline import: a new tab whose map did not open starts no research', a
   const ran = [];
   w.plugin.openMapInNewTab = async () => ({ path: 'Maps/Other/Map.md', closed: false, fit() { ran.push('fit'); }, researchRun: { startShallowResearch: async () => { ran.push('research'); } } });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.importOutline({ nodes, source: null, shallowResearch: true });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true });
   await settle();
   assert.deepEqual(ran, [], 'nothing runs on a view that is not showing the new map'); assert.ok(!source.view.events.includes('research'));
 });
@@ -437,7 +437,7 @@ each('F4 outline import: a new tab whose map did not open starts no research', a
 each('B3 import into a new tab: fit takes effect on the new map (the shown canvas is measured), also when the tab started hidden', async ({ focusNewTab }) => {
   const { w, source } = await realWorld({ focusNewTab });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.importOutline({ nodes, source: null, shallowResearch: false });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: false });
   await w.flush();
   const target = w.newViews[0];
   assert.ok(target.mapCanvas.viewportEl, 'the tab drew its canvas even though it was not shown while its map opened');

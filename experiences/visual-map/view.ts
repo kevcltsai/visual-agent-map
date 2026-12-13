@@ -294,16 +294,9 @@ import { MapChatRecordWriter } from "./map-chat-record-writer";
 import { MapChatConversation, type MapChatConversationPorts } from "./map-chat-conversation";
 import { MapChatChainRunner, type ChatChainRun, type MapChatChainPorts } from "./map-chat-chain-run";
 import { clampMapChatWidth } from "../../core/map-chat-layout";
-import { applyOutlineSummaries, createOutlineMap } from "./outline-import";
 import { sessionFor } from "./clipboard-session";
 import { isEditableTarget } from "./editable-target";
 import { computeTidy, mapSignature, overlayPositions } from "./layout-preview";
-import {
-  OutlineImportModal,
-  type OutlineDraftPrefill,
-  type OutlineGenerator,
-  type OutlineImportRequest
-} from "./outline-import-modal";
 import { MultiResearchModal } from "./multi-research-modal";
 import { aiCardsHidden, isAiCard } from "./prompt-run";
 import {
@@ -356,6 +349,7 @@ import { ArgumentBar, argumentEnabled, requestArgumentResume } from "./argument-
 import { HistoryTravel } from "./history-travel";
 import { SelectTools } from "./select-tools";
 import { HeaderLayout, type MapActionItem } from "./header-layout";
+import { OutlineImport } from "./outline-import-control";
 
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
 const BRANCH_LABEL = {
@@ -882,7 +876,7 @@ export class VisualAgentMapView extends ItemView {
         confirmRemove: (node, hooks) => this.topicRemoval.confirmRemoveNode(node, hooks),
         removeInQueue: (node, branch, adopterId) => this.topicRemoval.removeInQueue(node, branch, adopterId),
         openMerge: (ids, done) => this.mergeFlow.openMerge(ids, done),
-        importOutline: request => this.importOutline(request)
+        importOutline: request => this.outlineImport.importOutline(request)
       }
     }));
   }
@@ -1101,7 +1095,7 @@ export class VisualAgentMapView extends ItemView {
     }
     this.mapCanvas.restoreMapFocus(this.mapCanvas.lastMapFocus);
   }
-  private closed = false;
+  closed = false;
   /** The map a state change is opening: a new tab's default map must not race it (see onOpen). */
   private requestedFile: string | null = null;
   private headerTitle = "";
@@ -2395,19 +2389,34 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       captureSession: () => this.mapQueue.captureBackgroundSession(),
       render: () => this.render(),
-      openImport: (prefill, summaries) => this.openOutlineImport(prefill, summaries),
+      openImport: (prefill, summaries) => this.outlineImport.openOutlineImport(prefill, summaries),
       lockedParent: (id, note) => !!this.runAvailability.aiLockReason("addChild", [id], new Map([[id, note]])),
       usageMapField: () => this.usageMapField(),
       contentLanguage: (settings, request) => outputLanguageForMap(this.map, settings.language, request.topic),
       withSources: (request, signal, extra) => this.outlineImportRun.withOutlineSources(request, signal, extra),
       modelFor: (note, path, runOnce) => this.modelFor(note, path, runOnce),
       place: node => this.outlineImportRun.outlinePlace(node),
-      importOutline: request => this.importOutline(request)
+      importOutline: request => this.outlineImport.importOutline(request)
     }));
   }
-  /** The import window's AI outline generator (OutlineAiDraft). */
-  private outlineGenerator(initialTopic?: string, prefill?: OutlineDraftPrefill): OutlineGenerator {
-    return this.outlineAi.outlineGenerator(initialTopic, prefill);
+  private outlineImportState?: OutlineImport;
+  /** Adding an outline to the open map, or creating a map from one (outline-import-control.ts). */
+  get outlineImport(): OutlineImport {
+    return (this.outlineImportState ??= new OutlineImport({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      app: () => this.app,
+      uiParts: () => this.uiParts,
+      mapQueue: () => this.mapQueue,
+      outlineImportRun: () => this.outlineImportRun,
+      runAvailability: () => this.runAvailability,
+      outlineAi: () => this.outlineAi,
+      cardContext: () => this.cardContext,
+      openMapInMutation: path => this.openMapInMutation(path),
+      closed: () => this.closed,
+      fit: () => this.fit(),
+      researchRun: () => this.researchRun
+    }));
   }
   async openMap(path: string): Promise<void> {
     await this.plugin.mutate(() => this.openMapInMutation(path));
@@ -2579,36 +2588,6 @@ export class VisualAgentMapView extends ItemView {
   }
   openAnalysisBuild(): void {
     this.analysisTree.open();
-  }
-  /** Adds an outline to the open map: under the selected topic, else as a new tree. A new map starts from + New mind map. */
-  openOutlineImport(prefill?: OutlineDraftPrefill, summaries?: ReadonlyMap<string, string[]>): void {
-    const target = prefill
-      ? this.outlineImportRun.reopenedImportTarget(prefill.inputs)
-      : this.outlineImportRun.outlineImportTarget();
-    if (target.map !== "editable") {
-      new Notice(t("ui.outline_import_placement_no_map"));
-      return;
-    }
-    const placement = prefill ? prefill.inputs.placement : target.selected ? "under" : "tree";
-    const session = this.mapQueue.captureBackgroundSession();
-    this.uiParts.openMapModal(
-      new OutlineImportModal(
-        this.app,
-        request => {
-          if (!session()) return Promise.reject(new Error(t("ui.outline_import_placement_no_map")));
-          return this.importOutline(
-            summaries?.size ? { ...request, nodes: applyOutlineSummaries(request.nodes, summaries) } : request
-          );
-        },
-        this.runAvailability.modelChoices(),
-        target,
-        placement,
-        this.outlineGenerator(prefill ? prefill.inputs.topic : target.selected?.title, prefill),
-        this.uiParts.fieldLinks(),
-        parentId => this.outlineImportRun.outlineModelLabel(parentId),
-        this.plugin.settings.autoShortResearch === true
-      )
-    );
   }
   /** The status bars for background AI work on the open map: structure review and AI outline generation. */
   private renderBackgroundBars(parent: HTMLElement): void {
@@ -3188,91 +3167,6 @@ export class VisualAgentMapView extends ItemView {
           .setIcon("file-output")
           .onClick(() => this.mapExport.exportExchange(format))
       );
-  }
-  async importOutline(request: OutlineImportRequest): Promise<void> {
-    const placement = request.placement ?? { kind: "new" };
-    if (placement.kind !== "new") return this.outlineImportRun.importOutlineIntoMap(request, placement);
-    // A model chosen for the shallow research becomes the new topics' model, so later work on them uses it too.
-    const currentModel = this.plugin.currentModelChoice().model;
-    const model = (request.shallowResearch && request.model) || currentModel;
-    await this.noteStyles.refresh();
-    const importStyle = this.noteStyles.runStyle({
-      choice: { style: request.noteStyle },
-      kind: "topic",
-      outputLanguage: this.plugin.settings.language
-    });
-    // One operation, one Notice: the shallow research that follows shares this gate.
-    const noticeGate = { shown: false };
-    this.noticeBlockIssues(importStyle.issues, noticeGate);
-    const { template } = importStyle;
-    let result: Awaited<ReturnType<typeof createOutlineMap>>;
-    try {
-      result = await createOutlineMap(
-        this.plugin.repo,
-        model,
-        request.nodes,
-        request.source,
-        undefined,
-        template,
-        Boolean(request.shallowResearch && request.model && request.model !== currentModel)
-      );
-    } catch (error) {
-      // Once the map folder exists the import window must close, so a retry cannot create a second map.
-      if (!(error as { mapCreated?: unknown } | null)?.mapCreated) throw error;
-      errorNotice(error);
-      return;
-    }
-    // From here on the map exists: failures only notify and never reject, so the import window closes.
-    let opened = true;
-    // The view that shows the new map: this one when it had no map, else a new tab (the shallow research below runs there).
-    let newTabView: VisualAgentMapView | null = null;
-    try {
-      let inNewTab = false as boolean;
-      await this.plugin.mutate(async () => {
-        // A style chosen in the window shaped the root note and the research only: nothing is written to the map (#44).
-        // Notes and Map.md were written directly; derive their Reference Links (map, parent, children) like any map change.
-        await this.plugin.rebuildDerivedData();
-        if (this.map) {
-          inNewTab = true;
-          return;
-        }
-        await this.openMapInMutation(result.mapPath);
-        if (!this.closed && this.path === result.mapPath) this.fit();
-      });
-      if (inNewTab) {
-        const view = await this.plugin.openMapInNewTab(result.mapPath);
-        if (!view || view.path !== result.mapPath) opened = false;
-        else {
-          newTabView = view;
-          if (!view.closed && view.path === result.mapPath) view.fit();
-        }
-      }
-    } catch {
-      opened = false; // mutate() has already shown the Notice.
-    }
-    if (result.failure) new Notice(t("ui.outline_import_partial", result.created, result.total, result.failure));
-    if (result.failure || !opened || !request.shallowResearch || result.nodes.length < 2) return;
-    const root = result.nodes.find(node => node.parentId === null);
-    if (!root) return;
-    const target: VisualAgentMapView = newTabView ?? this;
-    const children = result.nodes.filter(node => node.parentId !== null);
-    // The import window closes once the topics exist: the research runs in the background (Stop is on the batch badge)
-    // and an error becomes a Notice instead of keeping the window waiting.
-    void this.plugin
-      .confirmAiUsage(model, () =>
-        target.researchRun.startShallowResearch(
-          root,
-          children,
-          {
-            ...this.runAvailability.modeOptions(),
-            referenceGroups: [],
-            // The style no longer becomes the new map's default (#44), so the research carries it.
-            ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
-          },
-          noticeGate
-        )
-      )
-      .catch(error => errorNotice(error));
   }
   /** "New map": an untitled empty map opens at once (no name is asked); the first message names it, the title renames it. */
   private openNewMindMapModal(): void {
@@ -7236,7 +7130,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private researchRunState?: ResearchRun;
-  private get researchRun(): ResearchRun {
+  get researchRun(): ResearchRun {
     return (this.researchRunState ??= new ResearchRun({
       owner: () => this,
       session: () => this.session,
@@ -9221,7 +9115,7 @@ export class VisualAgentMapView extends ItemView {
     if (persist) this.saveViewport();
   }
   private fitNotice: Notice | null = null;
-  private fit(): void {
+  fit(): void {
     if (!this.map || !this.mapCanvas.viewportEl) return;
     const only = this.fitOnly;
     if (this.holdCamera(() => (only ? this.fitCards(only) : this.fit()))) return;
@@ -11402,7 +11296,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private cardContextState?: CardTaskContext;
-  /** What a card's AI task reads about it: its ancestors, style, language, sources and premises (card-task-context.ts). */
   private get cardContext(): CardTaskContext {
     return (this.cardContextState ??= new CardTaskContext({
       app: () => this.app,
@@ -11465,11 +11358,9 @@ export class VisualAgentMapView extends ItemView {
   private isImageRootId(...args: Parameters<CardTaskContext["isImageRootId"]>) {
     return this.cardContext.isImageRootId(...args);
   }
+  /** What a card's AI task reads about it: its ancestors, style, language, sources and premises (card-task-context.ts). */
   private get noteStyles(): NoteStyleStore {
     return this.cardContext.noteStyles;
-  }
-  private noticeBlockIssues(...args: Parameters<CardTaskContext["noticeBlockIssues"]>) {
-    return this.cardContext.noticeBlockIssues(...args);
   }
 }
 

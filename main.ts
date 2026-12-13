@@ -1748,7 +1748,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     });
     this.addLocalizedCommand("import-outline", "ui.command_import_outline", () => {
       void this.activateView()
-        .then(() => this.views()[0]?.openOutlineImport())
+        .then(() => this.views()[0]?.outlineImport.openOutlineImport())
         .catch(error => new Notice(String(error)));
     });
     this.addLocalizedCommand("build-analysis-tree", "ui.command_build_analysis_tree", () => {
@@ -1768,7 +1768,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       void this.activateView()
         .then(() => {
           const view = this.views()[0];
-          if (view) chooseAndImportExchange(view);
+          if (view) chooseAndImportExchange(view.outlineImport);
         })
         .catch(error => new Notice(String(error)));
     });

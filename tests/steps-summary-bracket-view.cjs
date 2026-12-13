@@ -408,7 +408,7 @@ test('F2 fit: the text box of a bracket follows the side transform, and fit coun
   assert.deepEqual(plain(geometry.summaryTextBox('down', at, 200, 40)), { x: 0, y: 200, w: 200, h: 40 });
   assert.deepEqual(plain(geometry.summaryTextBox('up', at, 200, 40)), { x: 0, y: 160, w: 200, h: 40 });
   const view = read('experiences/visual-map/view.ts');
-  const fit = view.slice(view.indexOf('private fit(): void'), view.indexOf('private mountMapChat'));
+  const fit = view.slice(view.indexOf('  fit(): void {'), view.indexOf('private mountMapChat'));
   assert.ok(fit.includes('summaryTextBox(') && fit.includes('this.mapCanvas.summaryEls'));
   const viewer = read('experiences/sharing/viewer/main.ts');
   const viewerFit = viewer.slice(viewer.indexOf('function fit(): void'), viewer.indexOf('function center('));

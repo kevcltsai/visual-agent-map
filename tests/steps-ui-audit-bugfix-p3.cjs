@@ -192,7 +192,7 @@ test('P3 outline import: adding under a topic says how many topics were added an
   const h = await manualMergeHarness(['Budget']);
   const [parent] = h.nodes;
   const outline = [{ index: 0, title: 'One', level: 1, parent: null, line: 1 }, { index: 1, title: 'Two', level: 1, parent: null, line: 2 }];
-  await h.view.importOutline({ nodes: outline, source: null, shallowResearch: false, placement: { kind: 'under', parentId: parent.id } });
+  await h.view.outlineImport.importOutline({ nodes: outline, source: null, shallowResearch: false, placement: { kind: 'under', parentId: parent.id } });
   const notices = takeNotices();
   assert.ok(notices.includes('Added 2 topics to Under the selected topic (Budget).'), `notices: ${JSON.stringify(notices)}`);
 });

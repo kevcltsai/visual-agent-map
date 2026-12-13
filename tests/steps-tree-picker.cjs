@@ -102,11 +102,12 @@ test('only the ticked trees run: a question tree that rests on an unticked knowl
 
 test('wiring: the button and the narrow ⋯ open the picker for two trees or more and start at once for one; close with the map', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const button = view.slice(view.indexOf('private renderResearchAllButton('), view.indexOf('private whenEditing('));
+  const bar = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-bar.ts'), 'utf8');
+  const button = bar.slice(bar.indexOf('\n  renderResearchAllButton('), bar.indexOf('\n  pressResearchAll('));
   assert.match(button, /this\.pressResearchAll\(/);
   const narrow = view.slice(view.indexOf('private narrowHeaderItems('), view.indexOf('private renderHiddenAimMapTools('));
-  assert.match(narrow, /this\.pressResearchAll\(/);
-  const press = view.slice(view.indexOf('private pressResearchAll('), view.indexOf('private placeTreePicker('));
+  assert.match(narrow, /this\.researchBar\.pressResearchAll\(/);
+  const press = bar.slice(bar.indexOf('\n  pressResearchAll('), bar.indexOf('\n  researchAllButtons('));
   assert.match(press, /pickableTrees\(/);
   assert.match(press, /trees\.length < 2/);
   assert.match(press, /pickedFirst\(/);
@@ -115,6 +116,6 @@ test('wiring: the button and the narrow ⋯ open the picker for two trees or mor
   const control = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
   assert.match(control, /async startResearchAll\(roots\?: readonly string\[\]\)/);
   assert.match(control, /splitResearchAll\(\s*this\.cardContext\.subtreePlanNodes\(\),\s*this\.cardContext\.basisRelations\(\),\s*id => this\.isQuestionRootId\(id\),\s*roots\s*\)/);
-  assert.equal((view.match(/this\.treePicker\?\.pop\.close\(\)/g) ?? []).length >= 2, true, 'closing the view and switching maps close it');
+  assert.equal((view.match(/this\.treeProofMenu\.treePicker\?\.pop\.close\(\)/g) ?? []).length >= 2, true, 'closing the view and switching maps close it');
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8'), /\.vam-tree-zone\.is-picked/);
 });

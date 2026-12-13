@@ -210,7 +210,7 @@ function researchAllView({ running = false } = {}) {
   view.showMenuUnder = (menu, event) => { state.shown.push({ menu, event }); };
   const menu = menuOf(view);
   const header = dom.element('div');
-  view.renderResearchAllButton(header);
+  view.researchBar.renderResearchAllButton(header);
   const button = dom.find(header, i => i.tag === 'button' && (i.cls ?? '').includes('vam-research-all'));
   return { view, state, menu, header, button };
 }

@@ -203,8 +203,9 @@ test('menu (D-2026-12-02): no local/web choice: one start entry, or only stop wh
 
 test('wiring: the toolbar button follows Run all (owner 2026-12-03), a narrow header lists it in ⋯, ⋯ no longer has it, and startMultiResearch takes explicit ids last', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(view, /this\.renderRunAllButton\(headerActions\);\s*headerActions\.querySelector\("\.vam-run-all"\)\?\.addClass\("vam-header-wide"\);\s*this\.renderResearchAllButton\(headerActions\);/);
-  const button = view.slice(view.indexOf('private renderResearchAllButton('), view.indexOf('private whenEditing('));
+  assert.match(view, /this\.researchBar\.renderRunAllButton\(headerActions\);\s*headerActions\.querySelector\("\.vam-run-all"\)\?\.addClass\("vam-header-wide"\);\s*this\.researchBar\.renderResearchAllButton\(headerActions\);/);
+  const bar = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-bar.ts'), 'utf8');
+  const button = bar.slice(bar.indexOf('\n  renderResearchAllButton('));
   assert.match(button, /researchAllMenu\(/, 'the button looks at the menu entries on the press');
   const narrow = view.slice(view.indexOf('private narrowHeaderItems('), view.indexOf('private renderHiddenAimMapTools('));
   assert.match(narrow, /researchAllMenu\(/, 'a narrow header lists the choices in ⋯');

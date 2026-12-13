@@ -161,24 +161,7 @@ export class PictureSearcher {
     if (!want.length || !this.ports.drawDiagrams || !(this.ports.diagramsOn?.() ?? true)) return drawn;
     const signal = drive.controller.signal;
     const language = drive.config.language;
-    const text = stripImageLines(chapterBody(first.detail));
-    const checkText = stripFigureFences(text);
-    let drafts: DiagramDraft[] = [];
-    try {
-      drafts = await untilAborted(
-        signal,
-        this.ports.drawDiagrams(
-          {
-            ...bookStepBase(drive, drive.config.authorModel),
-            chapter: text,
-            slots: want.map(({ index, kind, explains }) => ({ index, kind, explains }))
-          },
-          { signal, admission: drive.admission }
-        )
-      );
-    } catch (error) {
-      if (isBudgetExhausted(error) || signal.aborted) throw error;
-    }
+    const { drafts, checkText } = await this.requestDiagrams(drive, first, want);
     for (const draft of drafts) {
       const slot = want.find(item => item.index === draft.slot);
       if (!slot || draft.mermaid === undefined) continue;
@@ -196,6 +179,38 @@ export class PictureSearcher {
       drawn.set(slot.index, { title, mermaid: checked.mermaid });
     }
     return drawn;
+  }
+
+  /**
+   * The one diagram call for `want`, with the text its drafts are checked against. A failed or declined call gives no drafts; a
+   * budget or Stop error is thrown.
+   */
+  private async requestDiagrams(
+    drive: PictureJob,
+    first: PipelineCard,
+    want: readonly ImageSlot[]
+  ): Promise<{ drafts: DiagramDraft[]; checkText: string }> {
+    const signal = drive.controller.signal;
+    const text = stripImageLines(chapterBody(first.detail));
+    // A figure already in the chapter (maybe hand-edited) is not a source of numbers for the checks.
+    const checkText = stripFigureFences(text);
+    let drafts: DiagramDraft[] = [];
+    try {
+      drafts = await untilAborted(
+        signal,
+        this.ports.drawDiagrams!(
+          {
+            ...bookStepBase(drive, drive.config.authorModel),
+            chapter: text,
+            slots: want.map(({ index, kind, explains }) => ({ index, kind, explains }))
+          },
+          { signal, admission: drive.admission }
+        )
+      );
+    } catch (error) {
+      if (isBudgetExhausted(error) || signal.aborted) throw error;
+    }
+    return { drafts, checkText };
   }
 
   /**
@@ -593,25 +608,7 @@ export class PictureSearcher {
       });
       if (want.length) {
         diagramStats.asked = want.length;
-        const text = stripImageLines(chapterBody(first.detail));
-        // A figure already in the chapter (maybe hand-edited) is not a source of numbers for the checks.
-        const checkText = stripFigureFences(text);
-        let drafts: DiagramDraft[] = [];
-        try {
-          drafts = await untilAborted(
-            signal,
-            this.ports.drawDiagrams(
-              {
-                ...bookStepBase(drive, drive.config.authorModel),
-                chapter: text,
-                slots: want.map(({ index, kind, explains }) => ({ index, kind, explains }))
-              },
-              { signal, admission: drive.admission }
-            )
-          );
-        } catch (error) {
-          if (isBudgetExhausted(error) || signal.aborted) throw error;
-        }
+        const { drafts, checkText } = await this.requestDiagrams(drive, first, want);
         for (const draft of drafts) {
           const slot = want.find(item => item.index === draft.slot);
           if (!slot) continue;

@@ -18,10 +18,8 @@ import {
   cleanText,
   effectiveSummaryRange,
   linkTextNode,
-  moveItem,
   moveTextNode,
   pruneBoundaries,
-  removeItem,
   removeLinksTo,
   removeSummary,
   removeSummaryMembers,
@@ -104,6 +102,7 @@ import { MapCanvas, type AnchorLine } from "./map-canvas";
 import { researchMediaLine, TopicChatWork, type SubtreeChainOutcome } from "./topic-chat-work";
 import { MapLayout, estimateTextWidth, pushHintsFor, TEXT_NODE_HEIGHT } from "./map-layout";
 import { MapWrite } from "./map-write";
+import { CanvasItemEdits } from "./canvas-item-edits";
 import { PlanBlocks } from "./plan-blocks";
 import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
@@ -1180,7 +1179,7 @@ export class VisualAgentMapView extends ItemView {
       isMerging: nodeId => this.runAvailability.isMerging(nodeId),
       usageMapField: () => this.usageMapField(),
       canvas: {
-        canEditItems: () => this.canEditCanvasItems(),
+        canEditItems: () => this.canvasItemEdits.canEditCanvasItems(),
         obstacles: map => {
           const roots = this.mapLayout.rootsOf(map);
           return pictureObstacles(map, node => this.mapLayout.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots));
@@ -3980,7 +3979,7 @@ export class VisualAgentMapView extends ItemView {
         });
       });
     // Text after a text block is not offered: only topics follow a block.
-    if (this.canEditText() && !afterTextId)
+    if (this.canvasItemEdits.canEditText() && !afterTextId)
       menu.addItem(item =>
         item
           .setTitle(t("ui.text_node_add"))
@@ -5902,9 +5901,20 @@ export class VisualAgentMapView extends ItemView {
     }
     this.enqueue(() => this.addKnowledgeRef(target, parentId));
   }
-  /** Free images only change on a map the user may edit: not AIM, not while picking topics. */
-  private canEditCanvasItems(): boolean {
-    return !this.notesLoading() && !this.selection.state.multiSelectMode;
+  private canvasItemEditsState?: CanvasItemEdits;
+  /** Edits to the map's free items (canvas-item-edits.ts). */
+  private get canvasItemEdits(): CanvasItemEdits {
+    return (this.canvasItemEditsState ??= new CanvasItemEdits({
+      session: () => this.session,
+      mapWrite: () => this.mapWrite,
+      selection: () => this.selection,
+      chatPicture: () => this.chatPicture,
+      mapCanvas: () => this.mapCanvas,
+      presentation: () => this.presentation,
+      notesLoading: () => this.notesLoading(),
+      pictureFollowers: (map, seeds) => this.pictureFollowers(map, seeds),
+      shiftFollowers: (map, follow, dx, dy, done) => this.shiftFollowers(map, follow, dx, dy, done)
+    }));
   }
   /**
    * Draws the map's free images in one layer at the end of the stage, so Tab reaches them after the topic cards and
@@ -5923,7 +5933,7 @@ export class VisualAgentMapView extends ItemView {
       this.summaryEditDraft = null;
       return;
     }
-    const editable = this.canEditCanvasItems();
+    const editable = this.canvasItemEdits.canEditCanvasItems();
     if (this.picking && !editable) this.cancelPicking(false);
     const layer = items.some(item => item.kind === "image" || isAnnotatedImage(item))
       ? stage.createDiv("vam-canvas-items")
@@ -5991,7 +6001,7 @@ export class VisualAgentMapView extends ItemView {
         if (event.key !== "Delete" && event.key !== "Backspace") return;
         event.preventDefault();
         event.stopPropagation();
-        this.enqueue(() => this.removeCanvasItem(image.id));
+        this.enqueue(() => this.canvasItemEdits.removeCanvasItem(image.id));
       });
       if (this.mapCanvas.focusItemId === image.id) {
         this.mapCanvas.focusItemId = null;
@@ -6112,7 +6122,7 @@ export class VisualAgentMapView extends ItemView {
   ): void {
     dot.addEventListener("pointerdown", event => {
       // Ctrl+click is the Mac right click: it opens the anchor menu, so it must not arm a drag.
-      if (event.button !== 0 || event.ctrlKey || !this.canEditCanvasItems() || this.placing) return;
+      if (event.button !== 0 || event.ctrlKey || !this.canvasItemEdits.canEditCanvasItems() || this.placing) return;
       event.preventDefault();
       // preventDefault keeps the browser from focusing the button, so a plain click still leaves it focused for Enter / Delete.
       dot.focus({ preventScroll: true });
@@ -6176,7 +6186,10 @@ export class VisualAgentMapView extends ItemView {
       const release = (): void => {
         const at = { x: unitStep(to.x), y: unitStep(to.y) };
         const write =
-          active && dot.isConnected !== false && this.canEditCanvasItems() && (at.x !== origin.x || at.y !== origin.y);
+          active &&
+          dot.isConnected !== false &&
+          this.canvasItemEdits.canEditCanvasItems() &&
+          (at.x !== origin.x || at.y !== origin.y);
         settle();
         // A drag is no click: the click event that follows this release must not hide or show the anchor's topics.
         if (active) this.anchorClickSuppressed = true;
@@ -6186,7 +6199,9 @@ export class VisualAgentMapView extends ItemView {
         }
         this.focusAnchorRef = ref;
         dot.focus({ preventScroll: true });
-        this.enqueue(() => this.changeCanvasItems(image.id, items => updateAnchor(items, image.id, anchorId, { at })));
+        this.enqueue(() =>
+          this.canvasItemEdits.changeCanvasItems(image.id, items => updateAnchor(items, image.id, anchorId, { at }))
+        );
       };
       dot.setPointerCapture?.(event.pointerId);
       const stop = followPointerDrag(dot, { move, release, cancel: () => dropped(dot.isConnected !== false) });
@@ -6197,12 +6212,14 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Deletes an anchor with its relations as one undo step; the focus returns to the image. */
   private async deleteAnchor(imageId: string, anchorId: string): Promise<void> {
-    if (!this.canEditCanvasItems()) return;
+    if (!this.canvasItemEdits.canEditCanvasItems()) return;
     this.mapCanvas.focusItemId = imageId;
-    await this.plugin.mutate(() => this.changeCanvasItems(imageId, items => removeAnchor(items, imageId, anchorId)));
+    await this.plugin.mutate(() =>
+      this.canvasItemEdits.changeCanvasItems(imageId, items => removeAnchor(items, imageId, anchorId))
+    );
   }
   private editAnchorDialog(imageId: string, anchorId: string): void {
-    if (!this.canEditCanvasItems()) return;
+    if (!this.canvasItemEdits.canEditCanvasItems()) return;
     const anchor = findAnnotatedImage(this.map?.canvasItems ?? [], imageId)?.anchors.find(a => a.id === anchorId);
     if (!anchor) return;
     new AnchorModal(
@@ -6211,7 +6228,9 @@ export class VisualAgentMapView extends ItemView {
       anchor.note ?? "",
       note => {
         this.mapCanvas.focusItemId = imageId;
-        this.enqueue(() => this.changeCanvasItems(imageId, items => updateAnchor(items, imageId, anchorId, { note })));
+        this.enqueue(() =>
+          this.canvasItemEdits.changeCanvasItems(imageId, items => updateAnchor(items, imageId, anchorId, { note }))
+        );
       },
       () => this.mapCanvas.canvasImageEls.get(imageId)?.focus?.({ preventScroll: true })
     ).open();
@@ -6226,7 +6245,7 @@ export class VisualAgentMapView extends ItemView {
     done: (at: { x: number; y: number }) => void = at => this.newAnchorDialog(imageId, at)
   ): void {
     const stage = this.mapCanvas.stageEl;
-    if (!stage || !this.canEditCanvasItems() || !this.mapCanvas.canvasImageEls.has(imageId)) return;
+    if (!stage || !this.canvasItemEdits.canEditCanvasItems() || !this.mapCanvas.canvasImageEls.has(imageId)) return;
     if (!findAnnotatedImage(this.map?.canvasItems ?? [], imageId)) return;
     this.cancelPlacing(false);
     this.placing = { imageId, x: 0.5, y: 0.5, done };
@@ -6414,7 +6433,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The "New anchor" dialog after a spot is chosen; Cancel (or closing it) leaves the map exactly as it was. */
   private newAnchorDialog(imageId: string, at: { x: number; y: number }): void {
-    if (!this.canEditCanvasItems()) return;
+    if (!this.canvasItemEdits.canEditCanvasItems()) return;
     new AnchorModal(
       this.app,
       "new",
@@ -6452,7 +6471,7 @@ export class VisualAgentMapView extends ItemView {
     note: string,
     target: { kind: "none" } | { kind: "new" } | { kind: "existing"; topicId: string; relationKind?: TopicRelationKind }
   ): Promise<void> {
-    if (!this.map || !this.canEditCanvasItems()) return;
+    if (!this.map || !this.canvasItemEdits.canEditCanvasItems()) return;
     const current = findAnnotatedImage(this.map.canvasItems ?? [], imageId);
     if (!current) return;
     if (current.anchors.length >= ANCHOR_LIMIT) {
@@ -6593,7 +6612,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The right-click / Shift+F10 / Menu-key menu of one anchor: edit it, or delete only it (with its relations, one undo step). */
   private openAnchorMenu(event: MouseEvent, imageId: string, anchorId: string, dot: HTMLElement): void {
-    if (!this.canEditCanvasItems()) return;
+    if (!this.canvasItemEdits.canEditCanvasItems()) return;
     event.preventDefault();
     const menu = this.newMenu();
     menu.addItem(item =>
@@ -6687,7 +6706,7 @@ export class VisualAgentMapView extends ItemView {
       menu.addSeparator();
       menu.addItem(item =>
         writes(item.setTitle(t("ui.annotated_image_delete")).setIcon("trash-2").setWarning(true), () =>
-          this.enqueue(() => this.removeCanvasItem(id))
+          this.enqueue(() => this.canvasItemEdits.removeCanvasItem(id))
         )
       );
     } else {
@@ -6703,7 +6722,7 @@ export class VisualAgentMapView extends ItemView {
       menu.addSeparator();
       menu.addItem(item =>
         writes(item.setTitle(t("ui.annotated_image_delete_plain")).setIcon("trash-2").setWarning(true), () =>
-          this.enqueue(() => this.removeCanvasItem(id))
+          this.enqueue(() => this.canvasItemEdits.removeCanvasItem(id))
         )
       );
     }
@@ -6721,10 +6740,10 @@ export class VisualAgentMapView extends ItemView {
     const image = (this.map?.canvasItems ?? []).find(item => (item as { id?: unknown }).id === id);
     if (!image) return;
     if (isAnnotatedImage(image)) return this.showImageInChat(id);
-    if (image.kind !== "image" || !this.canEditCanvasItems()) return;
+    if (image.kind !== "image" || !this.canvasItemEdits.canEditCanvasItems()) return;
     new ImageNoteModal(this.app, "explore", "", note =>
       this.enqueue(async () => {
-        await this.changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note));
+        await this.canvasItemEdits.changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note));
         if (findAnnotatedImage(this.map?.canvasItems ?? [], id)) this.showImageInChat(id);
       })
     ).open();
@@ -6738,9 +6757,9 @@ export class VisualAgentMapView extends ItemView {
     else chat.setOpen(true, true);
   }
   private convertImageDialog(id: string): void {
-    if (!this.canEditCanvasItems()) return;
+    if (!this.canvasItemEdits.canEditCanvasItems()) return;
     new ImageNoteModal(this.app, "convert", "", note =>
-      this.enqueue(() => this.changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note)))
+      this.enqueue(() => this.canvasItemEdits.changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note)))
     ).open();
   }
   /** A map that lets a picture become a root topic: an ordinary managed map, not an AIM or argument map, not presenting, not locked by a picture-book run. */
@@ -6774,7 +6793,7 @@ export class VisualAgentMapView extends ItemView {
    */
   private async makeImageRoot(imageId: string): Promise<void> {
     const map = this.map;
-    if (!map || !this.imageRootAllowed() || !this.canEditCanvasItems()) return;
+    if (!map || !this.imageRootAllowed() || !this.canvasItemEdits.canEditCanvasItems()) return;
     const plan = planImageRootConversion(map.canvasItems ?? [], map.nodes, imageId);
     if (plan.kind === "none") return;
     const mapPath = this.path,
@@ -6887,16 +6906,16 @@ export class VisualAgentMapView extends ItemView {
       : this.plugin.currentModelChoice().model;
   }
   private editImageNote(image: AnnotatedImageItem): void {
-    if (!this.canEditCanvasItems()) return;
+    if (!this.canvasItemEdits.canEditCanvasItems()) return;
     new ImageNoteModal(this.app, "edit", image.note ?? "", note =>
-      this.enqueue(() => this.changeCanvasItems(image.id, items => setImageNote(items, image.id, note)))
+      this.enqueue(() => this.canvasItemEdits.changeCanvasItems(image.id, items => setImageNote(items, image.id, note)))
     ).open();
   }
   /** Only an annotated image with no anchors goes back; the data layer refuses otherwise and the map stays as it is. */
   private async convertImageBack(id: string): Promise<void> {
     const current = findAnnotatedImage(this.map?.canvasItems ?? [], id);
     if (!current || current.anchors.length) return;
-    await this.changeCanvasItems(id, items => convertToPlainImage(items, id) ?? [...items]);
+    await this.canvasItemEdits.changeCanvasItems(id, items => convertToPlainImage(items, id) ?? [...items]);
   }
   private openImageOriginal(path: string): void {
     const file = this.app.vault.getAbstractFileByPath(path);
@@ -6909,16 +6928,12 @@ export class VisualAgentMapView extends ItemView {
       .openFile(file)
       .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
   }
-  /** Text nodes change only on a map the user may edit, and never while presenting. */
-  private canEditText(): boolean {
-    return this.canEditCanvasItems() && !this.presentation;
-  }
   /** A new text block changes the map's structure: refused while a picture-book run locks it (decision #35); existing blocks stay editable. */
   textAddLocked(): boolean {
     return this.runAvailability.bookLock().structure;
   }
   private canAddText(): boolean {
-    return this.canEditText() && !this.textAddLocked();
+    return this.canvasItemEdits.canEditText() && !this.textAddLocked();
   }
   /**
    * Draws the text nodes (decisions #1, #5): a node under a shown, unfolded topic, or a free one (orphan, parent gone) at
@@ -6939,7 +6954,7 @@ export class VisualAgentMapView extends ItemView {
       if (this.linkingTextId) this.cancelLinking(false);
       return;
     }
-    const editable = this.canEditText();
+    const editable = this.canvasItemEdits.canEditText();
     const layer = stage.createDiv("vam-text-nodes");
     layer.setAttr("role", "group");
     layer.setAttr("aria-label", t("ui.text_nodes_group"));
@@ -7020,7 +7035,7 @@ export class VisualAgentMapView extends ItemView {
           event.stopPropagation();
           this.mapCanvas.focusItemId = text.id;
           this.enqueue(() =>
-            this.changeCanvasItems(text.id, items => moveTextNode(items, text.id, arrow[0], arrow[1]))
+            this.canvasItemEdits.changeCanvasItems(text.id, items => moveTextNode(items, text.id, arrow[0], arrow[1]))
           );
         } else if (free && !event.shiftKey && (event.key === "l" || event.key === "L")) {
           event.preventDefault();
@@ -7213,7 +7228,7 @@ export class VisualAgentMapView extends ItemView {
     const to = width ?? after?.width ?? (el ? fittedTextWidth(el) : from);
     const x = this.textAnchoredX(id, from, to);
     const follows = this.mapLayout.followersOf(this.map!, id).size > 0;
-    await this.changeCanvasItems(
+    await this.canvasItemEdits.changeCanvasItems(
       id,
       items =>
         setTextNodeWidth(items, id, width).map(entry =>
@@ -7301,7 +7316,9 @@ export class VisualAgentMapView extends ItemView {
           if (Math.hypot(dx, dy) >= 3) {
             this.mapCanvas.focusItemId = text.id;
             this.enqueue(() =>
-              this.changeCanvasItems(text.id, items => moveTextNode(items, text.id, Math.round(dx), Math.round(dy)))
+              this.canvasItemEdits.changeCanvasItems(text.id, items =>
+                moveTextNode(items, text.id, Math.round(dx), Math.round(dy))
+              )
             );
           } else restore();
         },
@@ -7313,7 +7330,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Enters link mode for a free block (decision #5): the next card clicked, or confirmed with Enter, is connected; Esc cancels. */
   private startLinking(id: string): void {
-    if (!this.canEditText() || !this.mapCanvas.stageEl || !this.mapCanvas.textEls.has(id)) return;
+    if (!this.canvasItemEdits.canEditText() || !this.mapCanvas.stageEl || !this.mapCanvas.textEls.has(id)) return;
     this.cancelLinking(false);
     this.linkingTextId = id;
     this.bindLinking(this.mapCanvas.stageEl);
@@ -7410,14 +7427,14 @@ export class VisualAgentMapView extends ItemView {
         this.mapCanvas.announcer?.setText(t("ui.text_link_full", String(LINK_LIMIT)));
         return;
       }
-      await this.changeCanvasItems(id, items => linkTextNode(items, id, cardId));
+      await this.canvasItemEdits.changeCanvasItems(id, items => linkTextNode(items, id, cardId));
       this.mapCanvas.announcer?.setText(t("ui.text_link_added"));
     });
   }
   /** Lists the connected cards of a free block under its button; choosing one removes that connection (one undo step). */
   private openUnlinkMenu(id: string, anchor: HTMLElement): void {
     const text = (this.map?.canvasItems ?? []).find((item): item is TextItem => item.kind === "text" && item.id === id);
-    if (!text || !this.canEditText()) return;
+    if (!text || !this.canvasItemEdits.canEditText()) return;
     const menu = this.newMenu();
     for (const cardId of this.liveLinks(text)) {
       const title = this.notes.get(cardId)?.title ?? cardId;
@@ -7428,7 +7445,7 @@ export class VisualAgentMapView extends ItemView {
           .onClick(() => {
             this.mapCanvas.focusItemId = id;
             this.enqueue(async () => {
-              await this.changeCanvasItems(id, items => unlinkTextNode(items, id, cardId));
+              await this.canvasItemEdits.changeCanvasItems(id, items => unlinkTextNode(items, id, cardId));
               this.mapCanvas.announcer?.setText(t("ui.text_link_removed"));
             });
           })
@@ -7458,7 +7475,7 @@ export class VisualAgentMapView extends ItemView {
   private startTextEdit(id: string, draft?: string): void {
     const el = this.mapCanvas.textEls.get(id);
     const text = (this.map?.canvasItems ?? []).find((item): item is TextItem => item.kind === "text" && item.id === id);
-    if (!el || !text || !this.canEditText() || this.editingTextId) return;
+    if (!el || !text || !this.canvasItemEdits.canEditText() || this.editingTextId) return;
     this.editingTextId = id;
     const body = el.querySelector<HTMLElement>(".vam-text-node-body");
     body?.addClass("vam-sr-only");
@@ -7546,7 +7563,7 @@ export class VisualAgentMapView extends ItemView {
       const text = cleanText(value) as string;
       const before = this.mapLayout.textBoxOf(id);
       const after = this.mapLayout.textBoxOf(id, { text });
-      await this.changeCanvasItems(
+      await this.canvasItemEdits.changeCanvasItems(
         id,
         items => updateTextNode(items, id, value),
         // The topics after it are laid out again against the new size in the same step; a block with none keeps its facing edge alone.
@@ -7570,7 +7587,7 @@ export class VisualAgentMapView extends ItemView {
    */
   private async removeTextItem(id: string): Promise<void> {
     this.mapCanvas.focusItemId = null;
-    await this.changeCanvasItems(
+    await this.canvasItemEdits.changeCanvasItems(
       id,
       items => removeTextNode(items, id),
       map => this.releaseFollowers(map, id)
@@ -7592,7 +7609,7 @@ export class VisualAgentMapView extends ItemView {
    * item goes away. Built from the normal add-subtopic flow; the whole thing is one undo step.
    */
   private async promoteTextNode(id: string): Promise<void> {
-    if (!this.map || !this.canEditText()) return;
+    if (!this.map || !this.canvasItemEdits.canEditText()) return;
     const text = (this.map.canvasItems ?? []).find((item): item is TextItem => item.kind === "text" && item.id === id);
     if (!text) return;
     const parent = this.map.nodes.find(node => node.id === text.parentId) ?? null;
@@ -7762,7 +7779,7 @@ export class VisualAgentMapView extends ItemView {
           item
             .setTitle(t("ui.canvas_boundary_remove"))
             .setIcon("trash")
-            .onClick(() => this.enqueue(() => this.removeCanvasItem(boundary.id)))
+            .onClick(() => this.enqueue(() => this.canvasItemEdits.removeCanvasItem(boundary.id)))
         );
         menu.showAtMouseEvent(event);
       });
@@ -7771,7 +7788,7 @@ export class VisualAgentMapView extends ItemView {
         if (!event.shiftKey && (event.key === "Delete" || event.key === "Backspace")) {
           event.preventDefault();
           event.stopPropagation();
-          this.enqueue(() => this.removeCanvasItem(boundary.id));
+          this.enqueue(() => this.canvasItemEdits.removeCanvasItem(boundary.id));
         } else if (!event.shiftKey && (event.key === "Enter" || event.key === "F2")) {
           event.preventDefault();
           event.stopPropagation();
@@ -8114,14 +8131,14 @@ export class VisualAgentMapView extends ItemView {
     this.mapCanvas.focusItemId = id;
     if (cleanText(value) === null) {
       this.mapCanvas.focusItemId = null;
-      await this.changeCanvasItems(id, items => removeSummary(items, id));
+      await this.canvasItemEdits.changeCanvasItems(id, items => removeSummary(items, id));
       this.mapCanvas.announcer?.setText(t("ui.summary_removed"));
     } else if (cleanText(value) !== current.text)
-      await this.changeCanvasItems(id, items => setSummaryText(items, id, value));
+      await this.canvasItemEdits.changeCanvasItems(id, items => setSummaryText(items, id, value));
   }
   private async removeSummaryItem(id: string): Promise<void> {
     this.mapCanvas.focusItemId = null;
-    await this.changeCanvasItems(id, items => removeSummary(items, id));
+    await this.canvasItemEdits.changeCanvasItems(id, items => removeSummary(items, id));
     this.mapCanvas.announcer?.setText(t("ui.summary_removed"));
   }
   /** Replaces a bracket's range with the selected topics (same rules as creating one); one undo step. */
@@ -8156,7 +8173,7 @@ export class VisualAgentMapView extends ItemView {
     const current = (this.map?.canvasItems ?? []).find(
       (item): item is BoundaryItem => item.kind === "boundary" && (item as BoundaryItem).id === id
     );
-    if (!current || !this.canEditCanvasItems()) return;
+    if (!current || !this.canvasItemEdits.canEditCanvasItems()) return;
     new NameModal(
       this.app,
       t("ui.canvas_boundary_name"),
@@ -8171,7 +8188,7 @@ export class VisualAgentMapView extends ItemView {
   /** Sets or clears (blank) a frame's label. */
   private async renameBoundary(id: string, label: string): Promise<void> {
     const text = label.trim();
-    await this.changeCanvasItems(id, items =>
+    await this.canvasItemEdits.changeCanvasItems(id, items =>
       items.map(item => {
         if (item.kind !== "boundary" || (item as BoundaryItem).id !== id) return item;
         const { label: _old, ...rest } = item as BoundaryItem;
@@ -8270,7 +8287,7 @@ export class VisualAgentMapView extends ItemView {
           this.mapCanvas.focusItemId = image.id;
           if (resize && Math.abs(width - from.w) >= 1) this.enqueue(() => this.resizeCanvasItem(image.id, width));
           else if (!resize && Math.hypot(dx, dy) >= 1)
-            this.enqueue(() => this.moveCanvasItem(image.id, Math.round(dx), Math.round(dy)));
+            this.enqueue(() => this.canvasItemEdits.moveCanvasItem(image.id, Math.round(dx), Math.round(dy)));
           else restore();
         },
         cancel: (): void => {
@@ -8376,29 +8393,6 @@ export class VisualAgentMapView extends ItemView {
       }
     };
   }
-  /** Writes a canvas-item change as one undo step; an empty list leaves no `canvasItems` field in Map.md. */
-  private async changeCanvasItems(
-    id: string,
-    change: (items: readonly CanvasItem[]) => CanvasItem[],
-    /** Runs on the same map in the same undo step once the items are written (a text block's followers are laid out here; a ring moving with its picture). */
-    after?: (map: MapDocument) => void
-  ): Promise<void> {
-    if (!this.map || !this.canEditCanvasItems()) return;
-    if (!this.map.canvasItems?.some(item => (item as { id?: unknown }).id === id)) return;
-    await this.mapWrite.mapChange(map => {
-      // An empty frame (every member gone) is cleared with the next canvas write, so an undo of a topic removal still finds it.
-      const alive = new Set(map.nodes.map(node => node.id));
-      const changed = change(map.canvasItems ?? []);
-      // A link to a card that is gone (an older version deleted the card) is cleaned with the next canvas write.
-      const dangling = new Set<string>();
-      for (const item of changed)
-        if (item.kind === "text") for (const id of (item as TextItem).links ?? []) if (!alive.has(id)) dangling.add(id);
-      const next = pruneBoundaries(dangling.size ? removeLinksTo(changed, dangling) : changed, [...alive]);
-      if (next.length) map.canvasItems = next;
-      else delete map.canvasItems;
-      after?.(map);
-    }, false);
-  }
   /**
    * What moves with the given topics and pictures (see {@link imageRootFollowers}): a picture takes its root, ring and every branch
    * below them, an inner picture included at any depth; a topic that is a picture's root takes the picture. A plain card moves alone.
@@ -8450,21 +8444,9 @@ export class VisualAgentMapView extends ItemView {
     });
     map.nodes = dockImageRoots(map.nodes, map.canvasItems, new Set(follow.images));
   }
-  /** Moves an image by (dx, dy) in map units; a picture with a ring takes its cards, their branches, the text blocks under them and the pictures below them along. */
-  private async moveCanvasItem(id: string, dx: number, dy: number): Promise<void> {
-    await this.changeCanvasItems(
-      id,
-      items => moveItem(items, id, dx, dy),
-      map => {
-        const follow = this.pictureFollowers(map, { images: [id] });
-        if (!follow.topics.size && follow.images.size <= 1) return;
-        this.shiftFollowers(map, follow, dx, dy, { images: new Set([id]) });
-      }
-    );
-  }
   /** Resizes an image to `width`, keeping its ratio; a ring the new size leaves a card in the way of is solved again. */
   private async resizeCanvasItem(id: string, width: number): Promise<void> {
-    await this.changeCanvasItems(
+    await this.canvasItemEdits.changeCanvasItems(
       id,
       items => resizeKeepRatio(items, id, width),
       map => {
@@ -8487,13 +8469,13 @@ export class VisualAgentMapView extends ItemView {
     viewport.addEventListener("contextmenu", event => {
       const target = event.target as Element | null;
       if (
-        this.canEditCanvasItems() ||
+        this.canvasItemEdits.canEditCanvasItems() ||
         target?.closest?.(".vam-canvas-image") ||
         (this.cardMenuWhileLoading() && target?.closest?.(".vam-node"))
       )
         this.onCanvasContextMenu(event);
     });
-    if (!this.canEditCanvasItems()) return;
+    if (!this.canvasItemEdits.canEditCanvasItems()) return;
     viewport.addEventListener("dragover", event => this.onCanvasDragOver(event));
     viewport.addEventListener("dragleave", event => this.onCanvasDragLeave(event));
     viewport.addEventListener("drop", event => this.onCanvasDrop(event));
@@ -8522,7 +8504,7 @@ export class VisualAgentMapView extends ItemView {
     return !!transfer && ((transfer.files?.length ?? 0) > 0 || Array.from(transfer.types ?? []).includes("Files"));
   }
   private onCanvasDragOver(event: DragEvent): void {
-    if (!this.canEditCanvasItems() || !this.hasFiles(event)) return;
+    if (!this.canvasItemEdits.canEditCanvasItems() || !this.hasFiles(event)) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
     this.mapCanvas.viewportEl?.addClass("is-image-drop");
@@ -8537,7 +8519,7 @@ export class VisualAgentMapView extends ItemView {
     this.mapCanvas.viewportEl?.removeClass("is-image-drop");
     const internal = this.internalDrag;
     this.internalDrag = false;
-    if (internal || !this.canEditCanvasItems() || !this.hasFiles(event)) return;
+    if (internal || !this.canvasItemEdits.canEditCanvasItems() || !this.hasFiles(event)) return;
     // Any file dropped here stays inside the map: the browser must not open or navigate to it.
     event.preventDefault();
     event.stopPropagation();
@@ -8551,7 +8533,7 @@ export class VisualAgentMapView extends ItemView {
   // ---- Pictures on a card: drop and paste (ticket 32, decisions D5, D6) --------------------------------------------
   /** A card takes a dropped picture only on an ordinary editable map (the same rule as the panel's cover switch). */
   private cardAcceptsImages(node: MapNode): boolean {
-    return this.canEditCanvasItems() && this.markersEditable(node);
+    return this.canvasItemEdits.canEditCanvasItems() && this.markersEditable(node);
   }
   private onCardDragOver(event: DragEvent, card: HTMLElement, node: MapNode): void {
     if (!this.cardAcceptsImages(node) || !this.hasFiles(event)) return;
@@ -9153,7 +9135,7 @@ export class VisualAgentMapView extends ItemView {
       }
       return;
     }
-    const editable = this.canEditCanvasItems();
+    const editable = this.canvasItemEdits.canEditCanvasItems();
     const target = event.target as Element | null;
     const imageEl = target?.closest?.<HTMLElement>(".vam-canvas-image");
     // While the notes load or topics are picked the image's menu still opens, its rows that write greyed with the reason
@@ -9188,7 +9170,7 @@ export class VisualAgentMapView extends ItemView {
         .setIcon("image-plus")
         .onClick(() => this.openCanvasImagePicker(point))
     );
-    if (this.canEditText())
+    if (this.canvasItemEdits.canEditText())
       menu.addItem(item => {
         item.setTitle(t("ui.text_node_add_here")).setIcon("sticky-note");
         // The picture-book lock greys the row and says why (decision #35).
@@ -9231,7 +9213,7 @@ export class VisualAgentMapView extends ItemView {
    * Returns true when it took the event.
    */
   private pasteCanvasImages(event: ClipboardEvent): boolean {
-    if (!this.canEditCanvasItems()) return false;
+    if (!this.canvasItemEdits.canEditCanvasItems()) return false;
     const images = imageFilesFrom({ files: Array.from(event.clipboardData?.files ?? []) });
     if (!images.length) return false;
     // A selected topic (the one the panel shows) takes the picture on its card; other selections leave it alone.
@@ -9259,7 +9241,7 @@ export class VisualAgentMapView extends ItemView {
    * a switched or closed map drops the result without writing anything. A refusal or failure is a Notice.
    */
   private async insertCanvasImages(files: File[], point: { x: number; y: number }): Promise<void> {
-    if (!this.canEditCanvasItems()) return;
+    if (!this.canvasItemEdits.canEditCanvasItems()) return;
     const isCurrent = this.captureMapSession();
     let offset = 0;
     for (const file of files) {
@@ -9296,12 +9278,6 @@ export class VisualAgentMapView extends ItemView {
         errorNotice(error);
       }
     }
-  }
-  /** Removes the reference only; the image file stays in the Vault. */
-  private async removeCanvasItem(id: string): Promise<void> {
-    this.mapCanvas.focusItemId = null;
-    if (this.chatPicture.chatImageId === id) this.chatPicture.clearChatImage();
-    await this.changeCanvasItems(id, items => removeItem(items, id));
   }
   private async removeSelected(): Promise<void> {
     if (!this.map) return;
@@ -14982,7 +14958,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Only a map the user may edit takes anchor relations: not AIM, not while picking topics (the same rule as the image itself). */
   private anchorRelationsEditable(): boolean {
-    return this.relationsEnabled() && this.canEditCanvasItems();
+    return this.relationsEnabled() && this.canvasItemEdits.canEditCanvasItems();
   }
   /** The relation editor dialog for `link` (the canvas line click and the panel pencil open it; see {@link RelationEditor}). */
   private openRelationEditor(link: TopicRelation, onChanged?: () => void, onClosed?: () => void): void {
@@ -20066,7 +20042,7 @@ export class VisualAgentMapView extends ItemView {
       anchorEditable: () => this.anchorRelationsEditable(),
       enqueue: work => this.enqueue(work),
       mapChange: (change, rebuildDerivedData) => this.mapWrite.mapChange(change, rebuildDerivedData),
-      changeCanvasItems: (id, change) => this.changeCanvasItems(id, change),
+      changeCanvasItems: (id, change) => this.canvasItemEdits.changeCanvasItems(id, change),
       addRelation: (from, to, kind) => this.addRelation(from, to, kind),
       removeRelation: link => this.removeRelation(link),
       syncRelationClasses: () => this.syncRelationClasses(),
@@ -20607,7 +20583,8 @@ export class VisualAgentMapView extends ItemView {
       }
       let delta = { x: 0, y: 0 };
       // The bar of a picture is dragged as the picture: it, its ring, the lines and the root card itself follow the pointer, and one write moves them.
-      const rooted = !group && this.canEditCanvasItems() ? this.mapLayout.rootsOf(this.map).get(node.id) : undefined;
+      const rooted =
+        !group && this.canvasItemEdits.canEditCanvasItems() ? this.mapLayout.rootsOf(this.map).get(node.id) : undefined;
       // A bar that cannot move its picture (no edit rights) stays where it is.
       const pinned = !group && !rooted && !!barBox;
       const picture = rooted ? this.mapCanvas.canvasImageEls.get(rooted.id) : undefined;
@@ -20853,7 +20830,7 @@ export class VisualAgentMapView extends ItemView {
           paint();
           const dx = Math.round(position.x - origin.x),
             dy = Math.round(position.y - origin.y);
-          this.enqueueDrop(this.holdCanvas(() => this.moveCanvasItem(rooted.id, dx, dy)));
+          this.enqueueDrop(this.holdCanvas(() => this.canvasItemEdits.moveCanvasItem(rooted.id, dx, dy)));
         } else if (moved && landed) {
           // On a card: the dragged branch becomes its child; the picked cards stay picked.
           putBack();

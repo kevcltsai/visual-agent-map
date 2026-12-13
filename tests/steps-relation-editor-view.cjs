@@ -325,7 +325,7 @@ test('11. "Point on an image…": entries read "image · anchor", a linked one i
   assert.ok(find(modal.modalEl, i => i.text === 'Already linked to this topic'));
   assert.equal(entry('cow scan · hind').disabled, false);
   // The pair becomes related behind the dialog's back: the entry is stale and the write is refused.
-  await h.view.changeCanvasItems('img1', items => canvas.addAnchorRelation(items, 'img1', { kind: 'supports', from: 'p2', to: h.ids.root }));
+  await h.view.canvasItemEdits.changeCanvasItems('img1', items => canvas.addAnchorRelation(items, 'img1', { kind: 'supports', from: 'p2', to: h.ids.root }));
   await h.settle();
   const before = (await h.onDisk()).canvasItems;
   const n = h.view.history.past.length;

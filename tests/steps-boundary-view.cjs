@@ -121,7 +121,7 @@ test('an empty frame is pruned in the next canvas write, not before; a half-aliv
   h.view.render();
   assert.equal(frames(h).length, 1, 'only the frame with a live member is drawn');
   assert.equal((await h.onDisk()).length, 3, 'drawing does not write');
-  await h.view.moveCanvasItem('img1', 5, 5);
+  await h.view.canvasItemEdits.moveCanvasItem('img1', 5, 5);
   assert.deepEqual((await h.onDisk()).map(i => i.id), ['img1', 'half']);
   await h.view.history.undoEntry.undo();
   assert.equal((await h.onDisk()).length, 3, 'undo of that write brings the pruned frame back');

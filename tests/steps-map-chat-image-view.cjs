@@ -449,7 +449,7 @@ test('D7 selection: chatImage() names the selected picture; a card choice, Esc, 
   h.view.chatPicture.setChatImage('img1'); h.view.chatPicture.clearChatImage();
   assert.equal(h.view.chatPicture.chatImage(), null);
   h.view.chatPicture.setChatImage('img2');
-  await h.view.removeCanvasItem('img2');
+  await h.view.canvasItemEdits.removeCanvasItem('img2');
   assert.equal(h.view.chatPicture.chatImage(), null, 'deleting the picture clears it');
   h.view.chatPicture.setChatImage('img1');
   await h.edit(items => items.filter(i => i.id !== 'img1'));
@@ -1038,7 +1038,7 @@ test('place_image: the canvas write is one plugin.mutate, one pushSolo, with the
   assert.equal((write.match(/stale\(\)/g) ?? []).length >= 2, true, 'checked before and inside the write');
   assert.match(write, /canvasImageSpot\(/);
   assert.match(methodOf(WRITES_SRC, 'canvasRefusal'), /canEditItems\(\)/);
-  assert.match(VIEW_SRC, /canEditItems: \(\) => this\.canEditCanvasItems\(\)/);
+  assert.match(VIEW_SRC, /canEditItems: \(\) => this\.canvasItemEdits\.canEditCanvasItems\(\)/);
 });
 
 test('place_image: settledLine words a canvas block as the canvas picture, not as cards', () => {

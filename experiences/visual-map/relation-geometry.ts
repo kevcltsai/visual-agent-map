@@ -238,9 +238,16 @@ export function pointToBoxStraightLabelPoint(
   return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
 }
 
+/** Path data for the curve from a parent card's right edge to a child card's left edge. */
+export function edgePathData(x1: number, y1: number, x2: number, y2: number): string {
+  const run = x2 - x1;
+  const bend = run >= 40 ? run / 2 : run >= 0 ? 60 - run : Math.max(60, -run / 2);
+  return `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`;
+}
+
 /**
  * The curve from a parent card to its child in a tree laid out in `direction`. "right" runs from the parent's right edge
- * to the child's left edge, exactly as `edgePathData` in view.ts; "left" mirrors it, from the parent's left edge to the
+ * to the child's left edge, exactly as `edgePathData`; "left" mirrors it, from the parent's left edge to the
  * child's right edge, with both arms bending outward.
  * "down" runs from the parent's bottom edge midpoint to the child's top edge midpoint; "up" runs from the parent's top
  * edge midpoint to the child's bottom edge midpoint.

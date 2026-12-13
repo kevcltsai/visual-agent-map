@@ -264,15 +264,15 @@ test('counter-example P4: a line that is not a ring line keeps the curve (same p
   assert.equal(d, geometry.pointToBoxPathData({ x: 200, y: 650 }, { x: 60, y: 580, width: 280, height: 100 }, true));
   // Dragging the card into the picture and back swaps between the two.
   const out = ringHarness([rel('supports', 'p1', 'a', { ring: true })]);
-  out.view.dragEdges('a', out.view.mapCanvas.cardEls.get('a')).update(60, 580);
+  out.view.cardDragLines.dragEdges('a', out.view.mapCanvas.cardEls.get('a')).update(60, 580);
   assert.match(out.pathOf(KEY('img1', 'p1', 'a')).attrs.d, / C /);
-  out.view.dragEdges('a', out.view.mapCanvas.cardEls.get('a')).update(400, 0);
+  out.view.cardDragLines.dragEdges('a', out.view.mapCanvas.cardEls.get('a')).update(400, 0);
   assert.match(out.pathOf(KEY('img1', 'p1', 'a')).attrs.d, / L /);
 });
 
 test('P4 ring line: moving the picture moves the straight line with it (the preview uses the moved picture, not the stored one)', () => {
   const h = ringHarness([rel('supports', 'p1', 'a', { ring: true })]);
-  const group = h.view.groupDragEdges(new Map([['a', h.view.mapCanvas.cardEls.get('a')]]), new Set(['img1']));
+  const group = h.view.cardDragLines.groupDragEdges(new Map([['a', h.view.mapCanvas.cardEls.get('a')]]), new Set(['img1']));
   group.update(0, 0);
   assert.equal(h.pathOf(KEY('img1', 'p1', 'a')).attrs.d, geometry.pointToBoxStraightPathData({ x: 200, y: 650 }, { x: 400, y: 0, width: 280, height: 100 }, 'top', true));
   // The picture and the card move 1000 down together: still "top", still straight.
@@ -416,12 +416,12 @@ test('dragging a topic card moves its anchor lines with it; other lines keep the
   const h = harness({ relations: [rel('supports', 'p1', 'a'), rel('related', 'p2', 'b')] });
   h.view.draw();
   const before = h.pathOf(KEY('img1', 'p2', 'b')).attrs.d;
-  const group = h.view.groupDragEdges(new Map([['a', h.view.mapCanvas.cardEls.get('a')]]));
+  const group = h.view.cardDragLines.groupDragEdges(new Map([['a', h.view.mapCanvas.cardEls.get('a')]]));
   group.update(0, 500);
   assert.equal(h.pathOf(KEY('img1', 'p1', 'a')).attrs.d, geometry.pointToBoxPathData({ x: 200, y: 650 }, { x: 400, y: 500, width: 280, height: 100 }, true));
   assert.equal(h.pathOf(KEY('img1', 'p2', 'b')).attrs.d, before);
   h.view.mapCanvas.edgeEls = new Map();
-  h.view.dragEdges('b', h.view.mapCanvas.cardEls.get('b')).update(400, 900);
+  h.view.cardDragLines.dragEdges('b', h.view.mapCanvas.cardEls.get('b')).update(400, 900);
   assert.equal(h.pathOf(KEY('img1', 'p2', 'b')).attrs.d, geometry.pointToBoxPathData({ x: 150, y: 675 }, { x: 400, y: 900, width: 280, height: 100 }, true), 'a single-card drag moves its anchor line too');
 });
 

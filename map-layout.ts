@@ -5,7 +5,7 @@ import { radialPositions } from "./layouts/radial";
 import { timelinePositions } from "./layouts/timeline";
 import { verticalPositions } from "./layouts/vertical";
 import { pushAffected, type PushDecoration, type PushOptions } from "./layouts/push";
-import { CARD_WIDTH, childIndex, parentIdsForNode, visibleNodes, type MapNode, LAYOUT_GAP } from "./map-graph";
+import { CARD_WIDTH, childIndex, parentIdsForNode, visibleNodes, type MapNode } from "./map-graph";
 
 const WIDTH = 300;
 
@@ -30,7 +30,7 @@ function knownSide(topic: MapNode, root: MapNode): BalancedSide | undefined {
   return topic.path === "" ? sideFromTextBox(topic.x, textBlockWidth(topic), root.x) : sideFromOffset(topic.x - root.x);
 }
 /** Vertical space kept between two stacked cards at the standard spacing, in canvas units. */
-export { LAYOUT_GAP };
+export const LAYOUT_GAP = 24;
 
 /** Extra space kept above a new analysis tree for the kind label over its root card. */
 const TREE_LABEL_ROOM = 32;

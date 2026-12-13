@@ -70,8 +70,6 @@ export type AimNodeKind = "topic" | "question" | "answer" | "research" | "synthe
 
 /** Standard card width and the range a user can resize it to, in canvas units. */
 export const CARD_WIDTH = 280;
-/** The space the automatic layout leaves between cards, in canvas units. */
-export const LAYOUT_GAP = 24;
 export const CARD_WIDTH_MIN = 200;
 export const CARD_WIDTH_MAX = 560;
 export const CARD_WIDTH_STEP = 40;

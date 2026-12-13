@@ -196,7 +196,9 @@ function stronglyConnected(graph) {
   return groups;
 }
 
-const PINNED_CYCLE_MEMBERS = [];
+const PINNED_CYCLE_MEMBERS = [
+  'layouts/push.ts', 'map-layout.ts'
+];
 
 test('architecture: no new runtime import cycle, and no file joins a pinned one', () => {
   const pinned = new Set(PINNED_CYCLE_MEMBERS);

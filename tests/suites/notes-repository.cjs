@@ -2152,17 +2152,17 @@ integrationTest('AI merge lock: while merging, delete, remove, move, copy and st
   await refused('adopt into a merging card', () => h.view.topicRemoval.removeToUnassigned(h.kid, false, beta.id));
   h.view.selection.replaceMulti([beta.id]);
   await refused('remove selected', () => h.view.topicRemoval.removeSelected());
-  await refused('move one card', () => h.view.moveTopic(gamma, h.parent));
-  await refused('move under a merging card', () => h.view.moveTopic(h.kid, gamma));
-  await refused('move selected', () => h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.parent));
-  await refused('copy selected', () => h.view.copySelected(h.parent));
+  await refused('move one card', () => h.view.topicMove.moveTopic(gamma, h.parent));
+  await refused('move under a merging card', () => h.view.topicMove.moveTopic(h.kid, gamma));
+  await refused('move selected', () => h.view.topicMove.moveBranches(h.view.topicRemoval.selectedRoots(), h.parent));
+  await refused('copy selected', () => h.view.topicMove.copySelected(h.parent));
   h.view.selection.replaceMulti([h.kid.id]);
-  await refused('move something under a merging card (multi)', () => h.view.moveBranches(h.view.topicRemoval.selectedRoots(), alpha));
+  await refused('move something under a merging card (multi)', () => h.view.topicMove.moveBranches(h.view.topicRemoval.selectedRoots(), alpha));
   for (const suggestion of [{ kind: 'move', targetId: alpha.id, newParentId: h.parent.id }, { kind: 'move', targetId: h.kid.id, newParentId: beta.id }, { kind: 'merge', targetId: h.kid.id, mergeIntoId: gamma.id }, { kind: 'reduce', targetId: beta.id }])
     await assert.rejects(() => h.view.reviewControl.applyStructureSuggestion(suggestion, '', () => null), /Merging; try again when it finishes/);
   const before = await state();
   // A card that is not part of the merge is unaffected, and so is the merge.
-  h.view.selection.replaceMulti([]); await h.view.moveTopic(h.kid, h.parent);
+  h.view.selection.replaceMulti([]); await h.view.topicMove.moveTopic(h.kid, h.parent);
   assert.equal((await h.repo.readMap(h.path)).nodes.find(n => n.id === h.kid.id).parentId, h.parent.id);
   assert.notDeepEqual(await state(), before);
   release(); await h.untilSettled(task);
@@ -2181,8 +2181,8 @@ integrationTest('AI merge lock at the door: Delete, Remove selected, Move to, Co
   await seen('Delete (a branch containing merging cards)', () => h.view.topicRemoval.confirmRemoveNode(h.parent));
   h.view.selection.replaceMulti([beta.id]);
   await seen('Remove selected', () => h.view.topicRemoval.confirmRemoveSelected());
-  await seen('Move to', () => h.view.chooseSelectedParent(false));
-  await seen('Copy to', () => h.view.chooseSelectedParent(true));
+  await seen('Move to', () => h.view.topicMove.chooseSelectedParent(false));
+  await seen('Copy to', () => h.view.topicMove.chooseSelectedParent(true));
   await seen('Merge again', () => { h.view.selection.replaceMulti(h.sources.map(n => n.id)); h.view.mergeFlow.openMerge(); });
   await assert.rejects(() => h.view.reviewControl.applyStructureSuggestion({ kind: 'reduce', targetId: alpha.id }, '', () => null), /Merging/);
   assert.equal(opened, 0, 'a structure suggestion opens no dialog'); assert.ok(h.notices.filter(m => m === locked).length > 6);

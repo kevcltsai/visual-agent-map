@@ -207,7 +207,7 @@ test('counter-example: a card dragged and released WITHOUT Esc still saves its n
 test('A8 gap D1: a card dragged and released during a presentation writes nothing (move and reparent)', async () => {
   for (const [x, y] of [[700, 650], [450, 250]]) {
     const h = harness();
-    h.view.presentation = { index: 0, order: ['d'] };
+    h.view.presentationSession.presentation = { index: 0, order: ['d'] };
     h.drag('d', x, y); h.drop('d', x, y);
     await Promise.resolve();
     assert.equal(h.changes.length, 0, `release at ${x},${y} during a presentation saves nothing`);

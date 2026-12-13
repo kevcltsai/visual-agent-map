@@ -320,7 +320,7 @@ const widthHandle = h => {
 test('P4 once a presentation starts the existing handles do nothing: no drag, double click or key writes or changes the card', () => {
   const h = harness({ width: 400, height: 320 });
   const w = widthHandle(h);
-  h.view.presentation = { currentId: 'a' };
+  h.view.presentationSession.presentation = { currentId: 'a' };
   const ev = extra => ({ button: 0, pointerId: 1, clientX: 0, clientY: 0, key: '', preventDefault() {}, stopPropagation() {}, ...extra });
   for (const [handle, keys] of [[h.y, ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter']], [w, ['ArrowRight', 'ArrowLeft', 'Home', 'End', 'Enter']], [h.corner, []]]) {
     handle.handlers.get('pointerdown')?.(ev({ clientX: 0, clientY: 0 }));
@@ -332,7 +332,7 @@ test('P4 once a presentation starts the existing handles do nothing: no drag, do
   assert.equal(h.changes.length, 0, 'nothing is written');
   assert.deepEqual([h.card.style.width, h.card.style.height], ['400px', '320px'], 'the card keeps its size');
   assert.deepEqual([h.nodes[0].width, h.nodes[0].height], [400, 320]);
-  h.view.presentation = null;
+  h.view.presentationSession.presentation = null;
   h.y.handlers.get('keydown')(ev({ key: 'ArrowDown' }));
   assert.equal(h.changes.length, 1, 'after the presentation the handles work again');
 });
@@ -404,7 +404,7 @@ const renderedSpans = (setup) => {
 
 test('P6 a card rendered during a presentation still has all three handles; they are inert and hidden by CSS, so ending it needs no repaint', () => {
   assert.deepEqual(renderedSpans(() => {}), ['vam-card-resize', 'vam-card-resize-y', 'vam-card-resize-corner']);
-  assert.deepEqual(renderedSpans(view => { view.presentation = { currentId: 'parent' }; }), ['vam-card-resize', 'vam-card-resize-y', 'vam-card-resize-corner']);
+  assert.deepEqual(renderedSpans(view => { view.presentationSession.presentation = { currentId: 'parent' }; }), ['vam-card-resize', 'vam-card-resize-y', 'vam-card-resize-corner']);
   assert.deepEqual(renderedSpans(view => { view.selection.toggleMultiSelect(); }), [], 'selection mode keeps its own rule');
   assert.deepEqual(renderedSpans(view => { view.map.aim = { version: 1 }; }), [], 'AIM keeps its own rule');
 });

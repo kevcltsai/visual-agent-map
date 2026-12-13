@@ -129,7 +129,7 @@ test('claimToCurrent adds the node at the old spot, selects it, and undo then re
   const h = await harness();
   const focused = [], lifecycle = await h.lifecycleOf(h.loose);
   h.view.mapCamera.focusNode = node => focused.push(node.id);
-  await h.view.claimToCurrent(h.file(h.loose));
+  await h.view.topicMove.claimToCurrent(h.file(h.loose));
   const node = h.view.map.nodes.find(n => n.id !== h.rootNode.id);
   assert.equal(node.path.startsWith(`${TOPICS}/map-u/Notes/`), true);
   assert.deepEqual([node.x, node.y, node.parentId], [80, h.rootNode.y + 240, null]);
@@ -284,7 +284,7 @@ const UNASSIGNED = `${TOPICS}/map-u/Unassigned/`;
 const REFRESH_NOTICE = 'The change was saved, but the view could not refresh. Reopen the map to see it.';
 const parkedPaths = h => [...h.contents.keys()].filter(p => p.startsWith(UNASSIGNED));
 const removeBranch = async (h, id) => { h.view.selection.replaceMulti([]); h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, id]); await h.view.topicRemoval.removeSelected(); };
-const copyBranch = async (h, id, targetId) => { h.view.selection.replaceMulti([]); h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, id]); await h.view.copySelected(h.node(targetId)); };
+const copyBranch = async (h, id, targetId) => { h.view.selection.replaceMulti([]); h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, id]); await h.view.topicMove.copySelected(h.node(targetId)); };
 
 test('X1: removeSelected then a parked note moved away: undo is stale, nothing is written, the pointer is back', async () => {
   const h = await branchHarness();

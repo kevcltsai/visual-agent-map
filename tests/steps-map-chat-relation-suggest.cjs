@@ -178,12 +178,12 @@ test('F07a adopt: one row writes exactly that one relation as one undo step; the
 test('F07a gate (counter-example): on a read-only map (presented, notes loading) or with a merging end, adopting writes nothing', async () => {
   const { h, card } = await suggested();
   const before = await h.hash();
-  h.view.presentation = { order: [], currentId: null };
+  h.view.presentationSession.presentation = { order: [], currentId: null };
   card.suggestions[0].adopt(); await tick();
   assert.equal(await h.hash(), before, 'presented');
   assert.equal(card.suggestions[0].state, 'pending');
   assert.ok(card.blocked(), 'the card says why');
-  h.view.presentation = null;
+  h.view.presentationSession.presentation = null;
   const loading = h.view.noteLoading.notesLoading; h.view.noteLoading.notesLoading = () => true;
   card.suggestions[0].adopt(); await tick();
   assert.equal(await h.hash(), before, 'notes loading');

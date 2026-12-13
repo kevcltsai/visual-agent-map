@@ -188,7 +188,7 @@ test('dropped card: a ring card is never "among siblings" (the drop only moves i
   const map = withRing('right', [node('r2', null, 90, 400)]);
   bare(map).mapLayout.arrangeAll(map);
   const view = bare(map);
-  for (const id of ringIds) assert.equal(view.droppedAmongSiblings(map, map.nodes.find(n => n.id === id)), false, id);
+  for (const id of ringIds) assert.equal(view.topicMove.droppedAmongSiblings(map, map.nodes.find(n => n.id === id)), false, id);
 });
 
 test('P1.10a: canvasNodes shows the map in its own order, with every ring card and branch at its stored coordinates', () => {

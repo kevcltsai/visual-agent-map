@@ -202,7 +202,7 @@ test('negative: presentation and selection mode never open a field from a click,
   for (const mode of ['presentation', 'select']) {
     const h = await harness(); await withSummary(h, 'leaf', 'some summary');
     if (mode === 'select') setSelection(h.view, true);
-    if (mode === 'presentation') { h.view.selection.setSelected(h.ids.root); h.view.startPresentation(); }
+    if (mode === 'presentation') { h.view.selection.setSelected(h.ids.root); h.view.presentationSession.startPresentation(); }
     h.build(); place(h, 'leaf');
     for (const spot of [centre(TITLE), centre(SUMMARY)]) { try { press(h, 'leaf', spot); } catch { /* the mode's own pointer handling may differ */ } h.card('leaf').handlers.get('click')?.({ target: h.card('leaf'), clientX: spot.x, clientY: spot.y, metaKey: false, ctrlKey: false }); }
     h.view.cardTextEdit.startCardTitleEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf)); h.view.cardTextEdit.startCardSummaryEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf));

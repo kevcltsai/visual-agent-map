@@ -363,11 +363,11 @@ function member(source, header) {
 }
 
 // What a tree entry may use / what only a content entry may use.
-const TREE_READ = /treeModelChoice\(\)|treeModelIdFor\(|this\.modelFor\(|this\.host\.modelFor\(|this\.host\.treeModel\(\)|ports\.treeModel\(\)|settings\.treeModel/;
+const TREE_READ = /treeModelChoice\(\)|treeModelIdFor\(|this\.modelFor\(|this\.cardContext\.modelFor\(|this\.host\.modelFor\(|this\.host\.treeModel\(\)|ports\.treeModel\(\)|settings\.treeModel/;
 // The topic's own model (`note.model`, an override) is read by both kinds; only the settings and the current-model resolution tell them apart.
 const CONTENT_SETTING = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning/;
 const CONTENT_READ = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning|note\.model\b|note\.reasoning\b/;
-const TREE_NAMES = /treeModel|treeReasoning|treeModelIdFor|this\.modelFor\(/;
+const TREE_NAMES = /treeModel|treeReasoning|treeModelIdFor|this\.modelFor\(|this\.cardContext\.modelFor\(/;
 
 const TREE_ENTRIES = [
   ['map chat request', CHAT_REQUEST, /^ {2}async buildChatRequest\(/m],

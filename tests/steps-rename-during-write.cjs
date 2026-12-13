@@ -103,7 +103,7 @@ test('a VAM rename keeps the undo steps and Undo moves the map back', async () =
   const mapPath = await h.map('Alpha');
   const view = await h.open(mapPath);
   view.history.push({ label: 'earlier', undo: async () => {}, redo: async () => {} });
-  await h.plugin.mutate(() => view.renameMapTo('Omega'));
+  await h.plugin.mutate(() => view.mapFile.rename('Omega'));
   await settle(h.plugin);
   assert.match(view.path, /Omega\/Map\.md$/);
   assert.ok(view.map);

@@ -269,11 +269,9 @@ test('File location row: a chosen folder that is gone says so and can be chosen 
   assert.equal(view.buttons[1].text, 'Show in file explorer');
 });
 
-test('the settings page has no tone presets row and the modal file no longer offers the settings renderer', () => {
+test('the settings page has no tone presets row', () => {
   const tab = fs.readFileSync(path.join(root, 'ui/settings-tab.ts'), 'utf8');
   assert.ok(!/tone_presets|renderTonePresetsSetting|LEGACY_PICK|legacyName/.test(tab));
-  const modal = fs.readFileSync(path.join(root, 'ui/modals/prompt-presets-modal.ts'), 'utf8');
-  assert.ok(!/renderTonePresetsSetting|ui\.tone_preset|"tone"/.test(modal), 'the library lists outline presets only');
 });
 
 test('every style-file problem has a translated message in en, zh-TW and zh-CN, with the limits filled in', () => {

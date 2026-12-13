@@ -870,7 +870,7 @@ test('F1 entries: proposalTone and mapStyle refresh the store first, so the firs
   assert.match(tone.toneText ?? '', /pirate/);
   const w2 = await wiring({ kind: 'topic', reply: proposalReply });
   unrefreshedStyles(w2);
-  assert.deepEqual(plain(sectionNames(await w2.view.mapStyle('zh-TW', { kind: 'topic' }))), ['Mine A', 'Mine B']);
+  assert.deepEqual(plain(sectionNames(await w2.view.cardContext.mapStyle('zh-TW', { kind: 'topic' }))), ['Mine A', 'Mine B']);
 });
 
 test('F1 entries: a refresh that fails only warns and the cached styles stay in use', async () => {
@@ -881,7 +881,7 @@ test('F1 entries: a refresh that fails only warns and the cached styles stay in 
   const original = console.warn;
   console.warn = (...args) => warned.push(args);
   try {
-    const style = await w.view.mapStyle('zh-TW', { kind: 'topic' });
+    const style = await w.view.cardContext.mapStyle('zh-TW', { kind: 'topic' });
     assert.ok(style.template.sections.length > 0);
     assert.deepEqual(plain(await w.view.cardContext.proposalTone(undefined, { outputLanguage: 'zh-TW' })), {});
   } finally { console.warn = original; }
@@ -929,7 +929,8 @@ test('F1 entries: an AI merge reads a style file that was not loaded yet (its re
 test('F1 entries: every mapStyle and proposalTone call site in the view awaits it; the dialogs read the styles again first (#38)', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const source = ['view', 'synthesis-dialog'].map(name => fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
+  const source = ['view', 'synthesis-dialog'].map(name => fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8'))
+    .map((text, index) => (index ? text : text.replaceAll('this.cardContext.', 'this.'))).join('\n');
   assert.deepEqual([...source.matchAll(/(.)this\.(?:mapStyle|proposalTone)\(/g)].filter(match => !/[ (]/.test(match[1]) ).map(match => match[0]), []);
   for (const match of source.matchAll(/(await )?this\.(mapStyle|proposalTone)\(/g)) assert.ok(match[1], `${match[2]} is awaited`);
   // #38 (T6 P2): the selection synthesis dialog reads the styles again before it shows its default.

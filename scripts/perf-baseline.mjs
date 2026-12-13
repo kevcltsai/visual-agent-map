@@ -223,12 +223,12 @@ return __vamPerf.call(()=>v.applyMapChatActions({actions:[{kind:"update_summary"
   }
   // Search: open the in-map search box and type a query letter by letter (Detail text, so every key folds and scans the bodies).
   const query = "synthetic card perf-b1-l2";
-  await cdp.evaluate(`(()=>{const v=${view};v.openMapSearch(null);return !!v.mapSearchBar})()`);
+  await cdp.evaluate(`(()=>{const v=${view};v.mapFind.openMapSearch(null);return !!v.mapSearchBar})()`);
   for (let i = 0; i < samples; i++) {
     const text = query.slice(0, (i % query.length) + 1);
     out.search.push(await measureInput(cdp, "input", "input", () => cdp.evaluate(`(()=>{const input=${view}.mapSearchBar.input;input.value=${JSON.stringify(text)};input.dispatchEvent(new Event("input",{bubbles:true}));return true})()`)));
   }
-  await cdp.evaluate(`${view}.closeMapSearch(false)`);
+  await cdp.evaluate(`${view}.mapFind.closeMapSearch(false)`);
   return out;
 }
 

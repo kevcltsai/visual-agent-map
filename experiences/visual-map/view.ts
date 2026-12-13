@@ -164,14 +164,12 @@ import {
   analysisRoles,
   type MapDocument,
   type MapNode,
-  treeKindOf,
-  type TopicRelation
+  treeKindOf
 } from "../../map-model";
 import { DEFAULT_CARD_HEIGHT, layoutOf, orderSiblings } from "../../map-layout";
 import { anchorContextFor } from "./anchor-context";
 import { isManagedMapPath, normalizeMapChatOpen, type Note, type NotePatch, isPlaceholder } from "../../repository";
 
-import { type NoteStyleStore } from "../../ai/note-style-store";
 import { type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
 import {
   applyBookPlanEdit,
@@ -188,7 +186,7 @@ import { errorNotice, stylePickerFor, type StylePicker } from "./note-style-pick
 import type { Suggestion } from "../../ai/types";
 import { targetIs } from "../../ui/preview-utils";
 import { hypothesisTagText } from "./hypothesis-label";
-import { MapChatPanel, type MapChatHost, type MapChatMessage } from "./map-chat";
+import { MapChatPanel, type MapChatHost } from "./map-chat";
 import { ChatImageFinder } from "./chat-image-finder";
 import { planChainOf } from "../../core/map-chat-chain";
 import { contentHash } from "../../core/map-chat-context";
@@ -198,9 +196,8 @@ import { readArgumentMap } from "../../core/argument-map/model";
 import { ArgumentRunError, WORST_CASE_AI_CALLS } from "./argument-run";
 import { rerunWithAssumptions } from "./argument-rerun";
 import { arrangeUnarrangedArgumentMap } from "../../core/argument-map/layout";
-import { MapChatRecordWriter } from "./map-chat-record-writer";
 import { MapChatConversation, type MapChatConversationPorts } from "./map-chat-conversation";
-import { MapChatChainRunner, type ChatChainRun, type MapChatChainPorts } from "./map-chat-chain-run";
+import { MapChatChainRunner, type MapChatChainPorts } from "./map-chat-chain-run";
 import { clampMapChatWidth } from "../../core/map-chat-layout";
 import { sessionFor } from "./clipboard-session";
 import { isEditableTarget } from "./editable-target";
@@ -325,25 +322,12 @@ export class VisualAgentMapView extends ItemView {
   );
   /** The AI chat window. It lives on the view, so a repaint keeps its messages, draft and chips. */
   private chat: MapChatPanel | null = null;
-  private get chatPrepAbandon(): (() => void) | null {
-    return this.mapChatConversation?.prepAbandon ?? null;
-  }
-  private set chatPrepAbandon(value: (() => void) | null) {
-    this.mapChatConversation.prepAbandon = value;
-  }
   /** The automatic continuation of the latest message (see MapChatChainRunner); the runner lives and dies with the view. */
   private readonly chatChainRunner = new MapChatChainRunner(this.chatChainPorts());
   /** The plan flow of the chat (plan card, Apply, Cancel) and its state; the module lives and dies with the view. */
   private readonly mapChatConversation = new MapChatConversation(this.mapChatConversationPorts());
   /** The relation list, both relation editor dialogs and the anchor pick dialog; the module lives and dies with the view. */
   private readonly relationEditor = new RelationEditor(this.relationEditorPorts());
-  // The runner's chain under its old name (the `?.` is for fixtures that never ran the constructor).
-  private get chatChain(): ChatChainRun | null {
-    return this.chatChainRunner?.current ?? null;
-  }
-  private set chatChain(run: ChatChainRun | null) {
-    this.chatChainRunner.current = run;
-  }
   /** The files the chips of the message being sent carry (their text is sent whole this round, whatever the folder). */
   /** The file ledger of this conversation (what it wrote, what the user dragged in, what it may read back); the record marks are written here by {@link markOwnFilesRecorded}. */
   private chatFiles = new MapChatFiles({
@@ -361,7 +345,7 @@ export class VisualAgentMapView extends ItemView {
     notes: () => this.notes,
     history: () => this.history,
     isMerging: nodeId => this.runAvailability.isMerging(nodeId),
-    relationsEnabled: () => this.relationsEnabled(),
+    relationsEnabled: () => this.cardContext.relationsEnabled(),
     topicKindOf: id => this.cardContext.topicKindOf(id),
     hypothesisLeaningOf: id => this.cardContext.hypothesisLeaningOf(id),
     hypothesisStrengthOf: id => this.cardContext.hypothesisStrengthOf(id),
@@ -523,7 +507,7 @@ export class VisualAgentMapView extends ItemView {
       refreshAfterSavedChange: () => this.mapWrite.refreshAfterSavedChange(),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       isMerging: nodeId => this.runAvailability.isMerging(nodeId),
-      usageMapField: () => this.usageMapField(),
+      usageMapField: () => this.cardContext.usageMapField(),
       canvas: {
         canEditItems: () => this.canvasItemEdits.canEditCanvasItems(),
         obstacles: map => {
@@ -604,9 +588,9 @@ export class VisualAgentMapView extends ItemView {
         }
       },
       style: {
-        cached: (language, options) => this.mapStyleCached(language, options),
-        load: async language => await this.mapStyle(language),
-        refresh: () => this.refreshNoteStyles()
+        cached: (language, options) => this.cardContext.mapStyleCached(language, options),
+        load: async language => await this.cardContext.mapStyle(language),
+        refresh: () => this.cardContext.refreshNoteStyles()
       },
       write: {
         hydrate: () => this.mapWrite.hydrate(),
@@ -616,8 +600,9 @@ export class VisualAgentMapView extends ItemView {
           this.mapLayout.arrangeBranch(map, parentId, movedIds, anchor)
       },
       sources: {
-        topicReferenceGroup: (sources, strength, options) => this.topicReferenceGroup(sources, strength, options),
-        readMapSourceGroups: signal => this.readMapSourceGroups(signal)
+        topicReferenceGroup: (sources, strength, options) =>
+          this.cardContext.topicReferenceGroup(sources, strength, options),
+        readMapSourceGroups: signal => this.cardContext.readMapSourceGroups(signal)
       }
     }));
   }
@@ -647,13 +632,6 @@ export class VisualAgentMapView extends ItemView {
       shownMapId: () => this.mapSwitch.mapId,
       relocate: () => this.chatWindow.relocateMapChat()
     }));
-  }
-  // The session's writer and newest turn record, under their old names (the `?.` is for fixtures that never ran the constructor).
-  private get chatRecords(): MapChatRecordWriter | null {
-    return this.chatLog.session?.writer ?? null;
-  }
-  private set chatRecords(writer: MapChatRecordWriter | null) {
-    this.chatLog.session.writer = writer;
   }
 
   /**
@@ -707,7 +685,7 @@ export class VisualAgentMapView extends ItemView {
       session: () => this.mapQueue.captureBackgroundSession(),
       editable: () => this.outlineImportRun.outlineImportTarget().map === "editable",
       review: {
-        usageMapField: () => this.usageMapField(),
+        usageMapField: () => this.cardContext.usageMapField(),
         contentLanguage: (settings, rootQuestion) => outputLanguageForMap(this.map, settings.language, rootQuestion)
       },
       locks: {
@@ -800,15 +778,6 @@ export class VisualAgentMapView extends ItemView {
       }
     }));
   }
-  private openMapSearch(): void {
-    this.mapFind.openMapSearch();
-  }
-  private holdMapSearch(): () => void {
-    return this.mapFind.holdMapSearch();
-  }
-  private closeMapSearch(restoreFocus: boolean): void {
-    this.mapFind.closeMapSearch(restoreFocus);
-  }
   private onMapWindowFocus(): void {
     if (!this.mapCanvas.focusRestorePending) return;
     this.mapCanvas.focusRestorePending = false;
@@ -870,7 +839,7 @@ export class VisualAgentMapView extends ItemView {
   hasRunningWork(): boolean {
     if (this.mapChatConversation?.controller || this.mapChatConversation?.applying) return true;
     // The chat's preparing stage (before its controller exists) is stopped by a map change too.
-    if (this.chat?.isBusy || this.chatPrepAbandon) return true;
+    if (this.chat?.isBusy || this.mapChatConversation?.prepAbandon) return true;
     return this.hasRunningWorkBesideChatTurn();
   }
   /**
@@ -1078,7 +1047,7 @@ export class VisualAgentMapView extends ItemView {
     if (event.key === "Escape" && !this.mapFind.mapSearch && this.mapFind.searchOpen) {
       event.preventDefault();
       event.stopPropagation();
-      this.closeMapSearch(false);
+      this.mapFind.closeMapSearch(false);
       return;
     }
     if (event.key === "Escape" && this.branchFocusView.branchFocus) {
@@ -1228,14 +1197,14 @@ export class VisualAgentMapView extends ItemView {
     this.chatTurn.chatSourceCache = null;
     this.mapDiskSync.unsyncedPaths = null;
     this.topicChatWindows.closeTopicChatWindow();
-    this.closeAiCardPopover();
+    this.aiCards.close();
     this.cardStyle.styleOpen?.pop.close();
     this.treeProofMenu.treePicker?.pop.close();
     this.selectionBar.batchColorPop?.close(false);
     this.topicChatRequest.topicChatSessions.clear();
     if (this.plugin.repo.isDisposed()) this.topicChatRequest.topicChatRecords?.dispose();
     else this.topicChatRequest.topicChatRecords?.close();
-    this.closeMapSearch(false);
+    this.mapFind.closeMapSearch(false);
     this.presentationSession.exitPresentation(false);
     this.researchAll.stopResearchAll();
     this.treeProof.leaveTreeProof();
@@ -1386,7 +1355,7 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       chat: () => this.chat,
       contentEl: () => this.contentEl,
-      noteStyles: () => this.noteStyles,
+      noteStyles: () => this.cardContext.noteStyles,
       cardContext: () => this.cardContext,
       chatUndo: () => this.chatUndo
     }));
@@ -1540,8 +1509,8 @@ export class VisualAgentMapView extends ItemView {
       session: () => this.session,
       app: () => this.app,
       contentEl: () => this.contentEl,
-      ancestorChain: node => this.ancestorChain(node),
-      isImageRootId: id => this.isImageRootId(id)
+      ancestorChain: node => this.cardContext.ancestorChain(node),
+      isImageRootId: id => this.cardContext.isImageRootId(id)
     }));
   }
   private mapFilesState?: MapFiles;
@@ -1559,7 +1528,7 @@ export class VisualAgentMapView extends ItemView {
       hasRunningWork: () => this.hasRunningWork(),
       openMapInMutation: path => this.openMapInMutation(path),
       startMapTitleEdit: () => this.cardTextEdit.startMapTitleEdit(),
-      deleteCurrentMap: () => this.deleteCurrentMap(),
+      deleteCurrentMap: () => this.mapFile.confirmDelete(),
       parkFile: (file, collection, state) => this.topicRemoval.parkFile(file, collection, state)
     }));
   }
@@ -1976,7 +1945,7 @@ export class VisualAgentMapView extends ItemView {
       createCard: (parent, name, afterTextId, living) =>
         this.topicCreate.createNode(parent, name, true, true, "topic", false, {}, afterTextId, living),
       language: (map, note) => cardOutputLanguage(map, this.plugin.settings.language, note.title),
-      mapSources: signal => this.readLivingMapSourceReport(signal),
+      mapSources: signal => this.cardContext.readLivingMapSourceReport(signal),
       recordCommit: (path, before, after) => this.livingRun.recordLivingCommit(path, before, after),
       restoreFocus: id => this.uiParts.restoreMapFocusSoon(id),
       chatReposition: () => this.topicChatRequest.topicChatOpen?.win.reposition()
@@ -1999,9 +1968,6 @@ export class VisualAgentMapView extends ItemView {
     }
     this.aiCards.open(node, parent, afterTextId);
   }
-  private closeAiCardPopover(): void {
-    this.aiCards.close();
-  }
   private outlineAiState?: OutlineAiDraft;
   /** The AI outlines of the open map: the import window's run and the quick outline (outline-ai-draft.ts). */
   private get outlineAi(): OutlineAiDraft {
@@ -2013,10 +1979,10 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       openImport: (prefill, summaries) => this.outlineImport.openOutlineImport(prefill, summaries),
       lockedParent: (id, note) => !!this.runAvailability.aiLockReason("addChild", [id], new Map([[id, note]])),
-      usageMapField: () => this.usageMapField(),
+      usageMapField: () => this.cardContext.usageMapField(),
       contentLanguage: (settings, request) => outputLanguageForMap(this.map, settings.language, request.topic),
       withSources: (request, signal, extra) => this.outlineImportRun.withOutlineSources(request, signal, extra),
-      modelFor: (note, path, runOnce) => this.modelFor(note, path, runOnce),
+      modelFor: (note, path, runOnce) => this.cardContext.modelFor(note, path, runOnce),
       place: node => this.outlineImportRun.outlinePlace(node),
       importOutline: request => this.outlineImport.importOutline(request)
     }));
@@ -2050,7 +2016,7 @@ export class VisualAgentMapView extends ItemView {
       !this.closed && this.mapQueue.viewEpoch === viewEpoch && this.mapQueue.mapOpenEpoch === openEpoch;
     if (!isCurrent()) return;
     if (path !== this.path) {
-      this.closeAiCardPopover();
+      this.aiCards.close();
       this.treeProofMenu.treePicker?.pop.close();
       this.livingRun.leavePromptBatches();
       // Another map on this screen ends the old map's picture-book run, as closing the view does.
@@ -2059,7 +2025,7 @@ export class VisualAgentMapView extends ItemView {
       this.researchAll.stopResearchAll();
       this.treeProof.leaveTreeProof();
       this.researchAll.stopPlanning();
-      this.closeMapSearch(false);
+      this.mapFind.closeMapSearch(false);
       this.presentationSession.exitPresentation(false);
       this.branchFocusView.branchFocus = null;
     }
@@ -2198,7 +2164,7 @@ export class VisualAgentMapView extends ItemView {
       notes: () => this.notes,
       selection: () => this.selection,
       captureSession: () => this.mapQueue.captureBackgroundSession(),
-      usageMapField: () => this.usageMapField(),
+      usageMapField: () => this.cardContext.usageMapField(),
       writeNewBranches: (before, create, placeTree) =>
         this.crossMapPaste.writeNewBranches(before, null, copies => create(copies), undefined, placeTree),
       contentLanguage: (map, goal) => outputLanguageForMap(map, this.plugin.settings.language, goal),
@@ -2525,13 +2491,13 @@ export class VisualAgentMapView extends ItemView {
       session: this.session,
       runs: this.cardRuns,
       closed: () => this.closed,
-      chain: () => this.chatChain,
+      chain: () => this.chatChainRunner?.current ?? null,
       selectionIds: () => this.chatControl.chatSelectionIds(),
-      planNodes: () => this.subtreePlanNodes(),
-      basisRelations: () => this.basisRelations(),
-      isFinalQuestion: id => this.isFinalQuestionId(id),
+      planNodes: () => this.cardContext.subtreePlanNodes(),
+      basisRelations: () => this.cardContext.basisRelations(),
+      isFinalQuestion: id => this.cardContext.isFinalQuestionId(id),
       locked: id => !!this.runAvailability.aiLockReason("write", [id]),
-      readSources: signal => this.readMapSourceGroups(signal),
+      readSources: signal => this.cardContext.readMapSourceGroups(signal),
       integrate: (id, signal, groups, alive) => this.topicIntegration.integrateOne(id, signal, groups, alive)
     }));
   }
@@ -2547,10 +2513,10 @@ export class VisualAgentMapView extends ItemView {
       setApplying: on => (this.mapChatConversation.applying = on),
       runningWorkBesideTurn: () => this.hasRunningWorkBesideChatTurn(),
       openMapInMutation: path => this.openMapInMutation(path),
-      renameMapTo: title => this.renameMapTo(title),
-      records: () => this.chatRecords,
+      renameMapTo: title => this.mapFile.rename(title),
+      records: () => this.chatLog.session?.writer ?? null,
       recordTarget: () => this.chatLog.target(),
-      flushSteers: send => this.flushSteers(send)
+      flushSteers: send => this.mapChatConversation.flushSteers(send)
     }));
   }
   private chapterRewriteState?: BookChapterRewrite;
@@ -2854,7 +2820,7 @@ export class VisualAgentMapView extends ItemView {
       zoomReset: () => {
         if (this.map) this.mapCamera.zoomBy(1 / this.map.viewport.zoom);
       },
-      search: () => this.openMapSearch(),
+      search: () => this.mapFind.openMapSearch(),
       shortcuts: () => this.openKeyboardShortcuts(),
       openBatchColor: opener => this.selectionBar.openBatchColor(opener),
       openBatchSize: opener => this.selectionBar.openBatchSize(opener),
@@ -2964,19 +2930,6 @@ export class VisualAgentMapView extends ItemView {
     );
     add(t("ui.keyboard_shortcuts"), "keyboard", () => this.openKeyboardShortcuts());
     this.uiParts.showMenuUnder(menu, event);
-  }
-  private renameMapTo(title: string): Promise<void> {
-    return this.mapFile.rename(title);
-  }
-  private deleteCurrentMap(): void {
-    this.mapFile.confirmDelete();
-  }
-  /** Also called by tests that undo a delete step by step. */
-  restoreDeletedMap(): Promise<void> {
-    return this.mapFile.restore();
-  }
-  private restoreDeletedMapFromUi(): Promise<void> {
-    return this.mapFile.restoreFromUi();
   }
   private mapFileHost(): MapFileHost {
     return {
@@ -3093,7 +3046,7 @@ export class VisualAgentMapView extends ItemView {
     const aiCardHeld = this.aiCards.detach();
     const styleHeld = this.cardStyle.detachStylePopover();
     const pickerHeld = this.treeProofMenu.detachTreePicker();
-    const restoreSearch = this.holdMapSearch();
+    const restoreSearch = this.mapFind.holdMapSearch();
     this.mapSourcesControl?.detach();
     // A name being typed survives the repaint as its draft; one whose card is gone is dropped.
     this.cardTextEdit.suspendInlineName?.();
@@ -3131,7 +3084,7 @@ export class VisualAgentMapView extends ItemView {
           else
             this.mapQueue.enqueue(async () => {
               try {
-                await this.renameMapTo(name);
+                await this.mapFile.rename(name);
               } catch (error) {
                 errorNotice(error);
                 this.render();
@@ -3188,7 +3141,7 @@ export class VisualAgentMapView extends ItemView {
     }
     if (this.deletedMap?.deleted)
       this.uiParts.button(toolbar, t("ui.restore_deleted_map"), () =>
-        this.mapQueue.enqueue(() => this.restoreDeletedMapFromUi())
+        this.mapQueue.enqueue(() => this.mapFile.restoreFromUi())
       );
     const startingSelection = this.cardRuns.startingTasks.get(this.synthesisDialog.selectionTaskKey());
     const selectionTask = this.plugin.topicRuns.synthesis.syntheses(this).selection;
@@ -3266,7 +3219,7 @@ export class VisualAgentMapView extends ItemView {
         .addClass("mod-cta");
       if (this.deletedMap?.deleted)
         this.uiParts.button(actions, t("ui.restore_deleted_map"), () =>
-          this.mapQueue.enqueue(() => this.restoreDeletedMapFromUi())
+          this.mapQueue.enqueue(() => this.mapFile.restoreFromUi())
         );
       return;
     }
@@ -4362,18 +4315,6 @@ export class VisualAgentMapView extends ItemView {
       });
     };
   }
-  /** The relation editor dialog for `link` (the canvas line click and the panel pencil open it; see {@link RelationEditor}). */
-  private openRelationEditor(link: TopicRelation, onChanged?: () => void, onClosed?: () => void): void {
-    this.relationEditor.openRelationEditor(link, onChanged, onClosed);
-  }
-  /** The anchor relation editor dialog (see {@link RelationEditor}). */
-  private openAnchorRelationEditor(
-    ref: { imageId: string; anchorId: string; topicId: string },
-    onChanged?: () => void,
-    onClosed?: () => void
-  ): void {
-    this.relationEditor.openAnchorRelationEditor(ref, onChanged, onClosed);
-  }
   private openChildSuggestions(parent: MapNode, suggestions: Suggestion[]): void {
     const version = this.plugin.topicRuns.pending(parent.path);
     const roots = suggestions.filter(item => !item.parentTitle).map(item => item.title);
@@ -4567,7 +4508,7 @@ export class VisualAgentMapView extends ItemView {
       }
     }
     // The map's folder may have been renamed or moved: a record not written yet goes where the map is now.
-    this.chatRecords?.setTarget(this.chatLog.target());
+    this.chatLog.session?.writer?.setTarget(this.chatLog.target());
     this.chatWindow.syncChatNarrow();
     this.chatWindow.placeChatPanel();
     // A press on the canvas puts a window that was laid over it back to the edge.
@@ -4629,8 +4570,8 @@ export class VisualAgentMapView extends ItemView {
         this.chatTurn.aiTargets = null;
         void this.chatControl.sendMapChat();
       },
-      stop: () => this.stopMapChat(),
-      steer: () => this.steerMapChat(),
+      stop: () => this.mapChatConversation.stopMapChat(),
+      steer: () => this.mapChatConversation.steerMapChat(),
       modelChoices: () => this.chatModelChoices(),
       model: () => this.plugin.settings.treeModel,
       setModel: model => {
@@ -4649,7 +4590,7 @@ export class VisualAgentMapView extends ItemView {
       retry: origin => {
         void this.chatControl.sendMapChat(origin);
       },
-      resumeChain: message => this.resumeChatChain(message),
+      resumeChain: message => this.chatChainRunner.resumeChatChain(message),
       rerunBatch: message => {
         void this.chatResearch.rerunChatBatch(message).catch(error => errorNotice(error));
       },
@@ -4717,17 +4658,8 @@ export class VisualAgentMapView extends ItemView {
       });
     return choices;
   }
-  private steerMapChat(): void {
-    this.mapChatConversation.steerMapChat();
-  }
-  private flushSteers(send: boolean): void {
-    this.mapChatConversation.flushSteers(send);
-  }
   // ---- automatic continuation (the chain) ---------------------------------------------------------------------------------
 
-  private resumeChatChain(message: MapChatMessage): boolean {
-    return this.chatChainRunner.resumeChatChain(message);
-  }
   private chatChainPorts(): MapChatChainPorts {
     return {
       panel: () => this.chat,
@@ -4757,7 +4689,7 @@ export class VisualAgentMapView extends ItemView {
       refresh: async () => {
         await this.mapWrite.hydrate();
       },
-      flushSteers: send => this.flushSteers(send),
+      flushSteers: send => this.mapChatConversation.flushSteers(send),
       // Read at call time (a wrapped or replaced sendMapChat is used); the failure notice is the view's.
       send: (...args) => {
         void this.chatControl.sendMapChat(...args).catch(error => errorNotice(error));
@@ -4821,7 +4753,7 @@ export class VisualAgentMapView extends ItemView {
       usageNoticePending: model => this.plugin.usageNoticePending?.(model) ?? false,
       buildRequest: async (message, origin, signal, choice) => ({
         ...(await this.chatRequest.buildChatRequest(message, this.chat!, origin, signal, choice)),
-        ...this.usageMapField()
+        ...this.cardContext.usageMapField()
       }),
       confirmAiUsage: (model, run, hooks) => this.plugin.confirmAiUsage(model, run, hooks),
       rollupRewrites: (run, actions) => this.chatRollup.rewrites(run, actions),
@@ -4887,7 +4819,7 @@ export class VisualAgentMapView extends ItemView {
       notes: () => this.notes,
       refLabel: id => this.knowledgeRefLabel(id),
       selection: () => this.selection,
-      relationsEnabled: () => this.relationsEnabled(),
+      relationsEnabled: () => this.cardContext.relationsEnabled(),
       anchorEditable: () => this.relationLines.anchorRelationsEditable(),
       enqueue: work => this.mapQueue.enqueue(work),
       mapChange: (change, rebuildDerivedData) => this.mapWrite.mapChange(change, rebuildDerivedData),
@@ -4901,9 +4833,7 @@ export class VisualAgentMapView extends ItemView {
       markerId: () => this.edgeLayer.relationMarkerId,
       marker: (id, barred) => this.relationLines.relationMarker(id, barred),
       cardSearchSources: (include, enabled) => this.chatSources.cardSearchSources(include, enabled),
-      startPickingAnchorImage: (topicId, kind) => this.imageAnchors.startPickingAnchorImage(topicId, kind),
-      openRelationEditor: (link, onChanged, onClosed) => this.openRelationEditor(link, onChanged, onClosed),
-      openAnchorRelationEditor: (ref, onChanged, onClosed) => this.openAnchorRelationEditor(ref, onChanged, onClosed)
+      startPickingAnchorImage: (topicId, kind) => this.imageAnchors.startPickingAnchorImage(topicId, kind)
     };
   }
   /** The settings switch for conversation records was flipped: the panel shows or hides what depends on it. */
@@ -4920,10 +4850,6 @@ export class VisualAgentMapView extends ItemView {
     if (this.presentationSession.presentation) return t("ui.map_chat_plan_blocked_presenting");
     if (this.noteLoading.notesLoading()) return t("ui.map_chat_plan_blocked_loading");
     return null;
-  }
-  /** Stop button: the request is aborted and whatever came back is dropped. */
-  private stopMapChat(): void {
-    this.mapChatConversation.stopMapChat();
   }
   /** A repaint a batch is holding back happens now, for the step that needs the cards measured (layout). */
   private flushChatRender(): void {
@@ -5218,7 +5144,7 @@ export class VisualAgentMapView extends ItemView {
       runAvailability: () => this.runAvailability,
       treeAlignment: () => this.treeAlignment,
       canvasNodes: () => this.keyboardNav.canvasNodes(),
-      relationsEnabled: () => this.relationsEnabled(),
+      relationsEnabled: () => this.cardContext.relationsEnabled(),
       treeProofMenu: () => this.treeProofMenu
     }));
   }
@@ -5907,8 +5833,8 @@ export class VisualAgentMapView extends ItemView {
       writeHeld: node => this.cardRuns.holds(node, "write"),
       render: () => this.render(),
       runText: path => this.noteRecord.runTexts.get(path),
-      subtreePlanNodes: () => this.subtreePlanNodes(),
-      basisRelations: () => this.basisRelations(),
+      subtreePlanNodes: () => this.cardContext.subtreePlanNodes(),
+      basisRelations: () => this.cardContext.basisRelations(),
       planNodesOf: (map, notes) => this.cardContext.planNodesOf(map, notes),
       isFinalQuestionOf: (map, notes, id) => this.cardContext.isFinalQuestionOf(map, notes, id)
     }));
@@ -5933,6 +5859,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private cardContextState?: CardTaskContext;
+  /** What a card's AI task reads about it: its ancestors, style, language, sources and premises (card-task-context.ts). */
   private get cardContext(): CardTaskContext {
     return (this.cardContextState ??= new CardTaskContext({
       app: () => this.app,
@@ -5946,52 +5873,6 @@ export class VisualAgentMapView extends ItemView {
       chooseTopicStyle: node => this.topicProperties.chooseTopicStyle(node),
       nodeById: id => this.cardPaintPass.mapNodeById(id)
     }));
-  }
-  private ancestorChain(...args: Parameters<CardTaskContext["ancestorChain"]>) {
-    return this.cardContext.ancestorChain(...args);
-  }
-  private mapStyle(...args: Parameters<CardTaskContext["mapStyle"]>) {
-    return this.cardContext.mapStyle(...args);
-  }
-  private mapStyleCached(...args: Parameters<CardTaskContext["mapStyleCached"]>) {
-    return this.cardContext.mapStyleCached(...args);
-  }
-  private refreshNoteStyles(...args: Parameters<CardTaskContext["refreshNoteStyles"]>) {
-    return this.cardContext.refreshNoteStyles(...args);
-  }
-  private topicReferenceGroup(...args: Parameters<CardTaskContext["topicReferenceGroup"]>) {
-    return this.cardContext.topicReferenceGroup(...args);
-  }
-  private usageMapField(...args: Parameters<CardTaskContext["usageMapField"]>) {
-    return this.cardContext.usageMapField(...args);
-  }
-  private modelFor(...args: Parameters<CardTaskContext["modelFor"]>) {
-    return this.cardContext.modelFor(...args);
-  }
-  private readMapSourceGroups(...args: Parameters<CardTaskContext["readMapSourceGroups"]>) {
-    return this.cardContext.readMapSourceGroups(...args);
-  }
-  private readLivingMapSourceReport(...args: Parameters<CardTaskContext["readLivingMapSourceReport"]>) {
-    return this.cardContext.readLivingMapSourceReport(...args);
-  }
-  private subtreePlanNodes(...args: Parameters<CardTaskContext["subtreePlanNodes"]>) {
-    return this.cardContext.subtreePlanNodes(...args);
-  }
-  private basisRelations(...args: Parameters<CardTaskContext["basisRelations"]>) {
-    return this.cardContext.basisRelations(...args);
-  }
-  private isFinalQuestionId(...args: Parameters<CardTaskContext["isFinalQuestionId"]>) {
-    return this.cardContext.isFinalQuestionId(...args);
-  }
-  private relationsEnabled(...args: Parameters<CardTaskContext["relationsEnabled"]>) {
-    return this.cardContext.relationsEnabled(...args);
-  }
-  private isImageRootId(...args: Parameters<CardTaskContext["isImageRootId"]>) {
-    return this.cardContext.isImageRootId(...args);
-  }
-  /** What a card's AI task reads about it: its ancestors, style, language, sources and premises (card-task-context.ts). */
-  private get noteStyles(): NoteStyleStore {
-    return this.cardContext.noteStyles;
   }
 }
 

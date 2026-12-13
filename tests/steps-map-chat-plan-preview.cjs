@@ -285,7 +285,7 @@ test('E3 gate: presented or notes still loading greys Apply with a reason, Apply
 test('E3 gate: entering and leaving a presentation redraws the waiting plan card', async () => {
   const { h } = await planned();
   h.view.presentationSession.applyPresentationMarks = () => {}; h.view.presentationSession.canPresent = () => true; h.view.presentationSession.presentationOrder = () => [h.ids.root];
-  h.view.closeMapSearch = () => {}; h.view.topicChatWindows.closeTopicChatWindow = () => {}; h.view.presentationSession.stashSelection = () => ({});
+  h.view.mapFind.closeMapSearch = () => {}; h.view.topicChatWindows.closeTopicChatWindow = () => {}; h.view.presentationSession.stashSelection = () => ({});
   h.view.contentEl.ownerDocument = { activeElement: null };
   h.view.presentationSession.startPresentation();
   assert.ok(h.view.presentationSession.presentation, 'presenting');

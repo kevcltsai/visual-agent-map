@@ -296,7 +296,7 @@ test('N5 hasRunningWork: false when idle, true for each kind of work', () => {
     chatController: v => { v.mapChatConversation.controller = new AbortController(); },
     chatApplying: v => { v.mapChatConversation.applying = true; },
     chatPreparing: v => { v.chat = { isBusy: true }; },
-    chatPrepAbandon: v => { v.chatPrepAbandon = () => {}; },
+    chatPrepAbandon: v => { v.mapChatConversation.prepAbandon = () => {}; },
     chatImageSearches: v => { v.chatImageFinder.searches.set(1, new AbortController()); },
     synthesisRunning: v => { v.plugin.topicRuns.synthesis.syntheses(v).topics.set('k', { state: 'running', controller: new AbortController() }); },
     startingTasks: v => { v.cardRuns.startingTasks.set('k', new AbortController()); },
@@ -317,7 +317,7 @@ test('N5 hasRunningWork: false when idle, true for each kind of work', () => {
 
 test('N6 chatSwitchTo stays in the same tab', async () => {
   const w = makeWorld(); const a = w.makeView('Maps/A/Map.md');
-  a.view.chatRecords = null;
+  a.view.chatLog.session.writer = null;
   await a.view.mapSwitch.switchTo('Maps/B/Map.md', { path: 'Maps/A/Map.md', id: 'id-A' }).catch(() => {});
   assert.deepEqual(w.getLeafCalls, []); assert.deepEqual(a.calls.openInPlace, ['Maps/B/Map.md']);
 });
@@ -697,7 +697,7 @@ each('N9 chat open_map inside its own turn: other running work opens the map in 
 test('N9 chat open_map inside its own turn with no other work stays in the same tab (the turn itself is not running work here)', async () => {
   const w = makeWorld(); const a = w.makeView('Maps/A/Map.md');
   w.plugin.repo.topics = async () => [coffee];
-  inTurn(a.view); a.view.chat = { isBusy: true }; a.view.chatRecords = null;
+  inTurn(a.view); a.view.chat = { isBusy: true }; a.view.chatLog.session.writer = null;
   assert.equal(a.view.hasRunningWork(), true, 'the turn counts for the other entries');
   await withTimeout(a.view.mapSwitch.open('coffee', { path: 'Maps/A/Map.md', id: 'id-A' }, () => true));
   assert.deepEqual(w.getLeafCalls, []); assert.deepEqual(a.calls.openInPlace, [coffee.mapPath]);
@@ -712,7 +712,7 @@ each('N9 chat open_map picked from several matches: other running work opens it 
   assert.deepEqual(lines.map(l => l.status), ['done']); assert.match(lines[0].text, /opened “Coffee” in a new tab/);
   assert.equal(a.view.mapChatConversation.applying, false); assert.equal(a.view.outlineAi.task.controller.signal.aborted, false);
 
-  const idle = makeWorld({ focusNewTab }); const b = idle.makeView('Maps/A/Map.md'); b.view.chat = { isBusy: false, takeQueued: () => [], appendLines() {} }; b.view.chatRecords = null;
+  const idle = makeWorld({ focusNewTab }); const b = idle.makeView('Maps/A/Map.md'); b.view.chat = { isBusy: false, takeQueued: () => [], appendLines() {} }; b.view.chatLog.session.writer = null;
   await withTimeout(b.view.mapSwitch.pick(coffee));
   assert.deepEqual(idle.getLeafCalls, []); assert.deepEqual(b.calls.openInPlace, [coffee.mapPath]);
 });

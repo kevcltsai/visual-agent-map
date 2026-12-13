@@ -48,7 +48,7 @@ test('21 chat rename_map: a placeholder-named map is renamed, the reply anchor f
   for (const [title, expected] of [['Untitled mind map', 'done'], ['未命名心智圖 2', 'done'], ['My own name', 'skipped']]) {
     const { view } = makeView({ title });
     const renamed = [];
-    view.renameMapTo = async name => { renamed.push(name); view.path = `Maps/${name}/Map.md`; };
+    view.mapFile.rename = async name => { renamed.push(name); view.path = `Maps/${name}/Map.md`; };
     const anchor = { path: view.path, id: 'm' };
     const outcome = await view.mapSwitch.rename('Phone design', anchor, () => true);
     assert.equal(outcome.status, expected, title);

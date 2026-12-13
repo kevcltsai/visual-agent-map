@@ -216,7 +216,7 @@ export { extractJsonObject } from "./core/ai-task-service";
 export { executableCandidates } from "./core/ai-runtime-service";
 export { canonicalDetail, visualReferencesMarkdown } from "./ai/result-utils";
 export { VisualAgentMapView } from "./experiences/visual-map/view";
-export { ChildProposalModal, DraftReviewModal, NextStepModal } from "./experiences/visual-map/modals";
+export { ChildProposalModal, NextStepModal } from "./experiences/visual-map/modals";
 export { VisualAgentMapSettingTab } from "./ui/settings-tab";
 export { firstMarkdownImage, firstMarkdownTable, markdownImages } from "./ui/preview-utils";
 export type { AiRunMetrics, PreparedTaskContext } from "./ai/types";

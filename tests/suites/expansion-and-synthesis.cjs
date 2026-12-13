@@ -3492,7 +3492,7 @@ integrationTest('a tree root integrated on a map with a final question marks its
   await f.repo.saveMap(f.view.path, map);
   await f.repo.updateNote(question.path, { prompt: 'Which one should I choose?' }); await f.repo.writeTopicKind(question.path, 'conclusion');
   f.view.notes = new Map(await Promise.all(map.nodes.map(async item => [item.id, await f.repo.readNote(item.path)])));
-  assert.equal(f.view.isFinalQuestionId(question.id), true);
+  assert.equal(f.view.cardContext.isFinalQuestionId(question.id), true);
   await f.view.topicIntegration.integrateChildren(f.parent, f.options(), 'Integrate', () => {}, m => assert.fail(m));
   assert.match(sourcesText(f.contexts[0]), /\[unresearched\] placeholder summary, not researched/, 'the unresearched child is marked');
   const done = await backgroundSynthesisFixture(async () => done.draftResult);
@@ -3514,7 +3514,7 @@ integrationTest('final question N2: a child whose research failed but whose earl
     await f.repo.saveMap(f.view.path, f.view.map);
     await f.repo.updateNote(question.path, { prompt: 'Which one should I choose?' }); await f.repo.writeTopicKind(question.path, 'conclusion');
     f.view.notes = new Map(await Promise.all(f.view.map.nodes.map(async item => [item.id, await f.repo.readNote(item.path)])));
-    assert.equal(f.view.isFinalQuestionId(question.id), true);
+    assert.equal(f.view.cardContext.isFinalQuestionId(question.id), true);
     await f.view.topicIntegration.integrateChildren(f.parent, f.options(), 'Integrate', () => {}, m => assert.fail(m));
     return sourcesText(f.contexts[0]);
   };

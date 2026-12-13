@@ -131,7 +131,7 @@ async function harness(spec, { confirm = true, bareWindow = false } = {}) {
   await hydrate();
   // Exercise the production execution path through the real Repository. Only the provider transport is stubbed.
   const plan = { fail: new Set(), errors: new Map(), reply: new Map(), hang: new Set(), pause: new Set(), waiters: [], go() { this.waiters.splice(0).forEach(resolve => resolve()); } };
-  view.readMapSourceGroups = async () => [];
+  view.cardContext.readMapSourceGroups = async () => [];
   host.aiCalls = { run: async (prepared, options, finish) => {
     const input = prepared.input;
     const key = JSON.parse(input.context).documents[0].title;
@@ -164,7 +164,7 @@ async function harness(spec, { confirm = true, bareWindow = false } = {}) {
   Object.assign(v.mapCanvas ??= {}, { stageEl: element('div') });
     v.noteRecord.queueCharts = () => {};
     v.mapCanvas.viewportEl = view.mapCanvas.viewportEl;
-    v.readMapSourceGroups = async () => [];
+    v.cardContext.readMapSourceGroups = async () => [];
     v.mapWrite.hydrate = async () => { v.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
     await v.mapWrite.hydrate();
     return v;
@@ -1191,7 +1191,7 @@ test('P3.3 draft kept: closing the whole window (window beforeunload) within 600
   assert.equal(key.length, 1, 'the draft is kept before the window goes');
   assert.equal(drafts(h)[key[0]].question, 'Typed then window closed');
   assert.ok(JSON.parse(h.view.plugin.settingsSaved.at(-1))[key[0]], 'and it was handed to saveData');
-  h.view.closeAiCardPopover?.();
+  h.view.aiCards.close?.();
   await h.view.onClose();
   assert.equal(h.windowListeners.filter(l => l[0] === 'beforeunload').length, 0, 'the listener is removed with the editor');
 });
@@ -2223,7 +2223,7 @@ test('P3.4 trial, preview, stop or close: the card and its source keep their byt
   await dom.tick(); await dom.tick();
   assert.equal(h.calls.length, 2, 'one more call for the second trial, none for stopping');
   eq(h.bytes(), before, 'stopping wrote nothing');
-  h.view.closeAiCardPopover();
+  h.view.aiCards.close();
   // Saving the configuration writes the card but never calls the AI.
   h.view.openAiCardPopover(h.node('A'));
   h.question().value = 'Why not?'; h.question().input();
@@ -2309,7 +2309,7 @@ test('P3.4 the source listener ends with the editor: a later change does nothing
   await h.ready();
   assert.equal(h.listeners.size, 1, 'one listener while a preview is ready');
   assert.ok(h.registered.includes([...h.listeners][0]), 'registered with the view, so unloading the plugin removes it too');
-  h.view.closeAiCardPopover();
+  h.view.aiCards.close();
   assert.equal(h.listeners.size, 0, 'closing removes it');
   const seen = h.reader.length;
   await h.repo.updateNote(h.node('N').path, { summary: 'Changed after close' });
@@ -2318,7 +2318,7 @@ test('P3.4 the source listener ends with the editor: a later change does nothing
   await h.ready();
   await h.ready();
   assert.equal(h.listeners.size, 1, 'a second trial replaces the first listener');
-  h.view.closeAiCardPopover();
+  h.view.aiCards.close();
   await h.ready();
   assert.equal(h.listeners.size, 1, 'no leak across reopen');
   await h.view.onClose().catch(() => {});

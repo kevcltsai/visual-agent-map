@@ -2353,7 +2353,7 @@ async function chooserHarness(patch = {}, { settings = {}, files = {} } = {}) {
   // Choose a row, then press Apply: the write is queued by the view and awaited here.
   const choose = async (modal, label) => { pick(modal, label).click(); button(modal, 'Apply').click(); await Promise.all(pending); };
   let processes = 0; const process = h.app.vault.process.bind(h.app.vault); h.app.vault.process = (f, fn) => { processes++; return process(f, fn); };
-  const open = async () => { await h.view.chooseTopicStyle(h.topic); return h.modals.at(-1); };
+  const open = async () => { await h.view.topicProperties.chooseTopicStyle(h.topic); return h.modals.at(-1); };
   return { ...h, read, open, radios, nameOf, pick, button, choose, processes: () => processes };
 }
 const withoutKeys = (text, keys) => text.split('\n').filter(line => !keys.some(key => line.startsWith(`${key}:`))).join('\n');
@@ -2429,7 +2429,7 @@ integrationTest('topic style picker: choosing alone writes nothing; the row in f
 });
 integrationTest('topic style chooser: refuses presentation mode, and re-reads the style folder before it opens (counterexample 15; the new style file is listed)', async () => {
   const h = await chooserHarness();
-  h.view.presentation = { order: [], currentId: 'x' }; await h.view.chooseTopicStyle(h.topic); assert.equal(h.modals.length, 0); h.view.presentation = null;
+  h.view.presentation = { order: [], currentId: 'x' }; await h.view.topicProperties.chooseTopicStyle(h.topic); assert.equal(h.modals.length, 0); h.view.presentation = null;
   const files = {}; const { NoteStyleStore } = load('ai/note-style-store.ts');
   const port = { list: async folder => Object.keys(files).filter(f => f.startsWith(`${folder}/`)).map(f => f.slice(folder.length + 1)), read: async f => files[f], folderExists: folder => Object.keys(files).some(f => f.startsWith(`${folder}/`)), createFolder: async () => {}, create: async () => {}, trash: async () => {} };
   h.plugin.noteStyles = new NoteStyleStore({ settings: () => h.plugin.settings, port, save: async () => {} }); await h.plugin.noteStyles.refresh();

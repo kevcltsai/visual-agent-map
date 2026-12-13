@@ -299,13 +299,13 @@ test('A3 clean-up: a member moved to another parent or removed shrinks or remove
   await h.view.mapWrite.mapChange(map => {
     const gone = new Set([h.ids.c]);
     map.nodes = map.nodes.filter(n => !gone.has(n.id));
-    h.view.dropTextLinks(map, gone);
+    h.view.crossMapPaste.dropTextLinks(map, gone);
   }, false);
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.b]);
   await h.view.mapWrite.mapChange(map => {
     const gone = new Set([h.ids.root, h.ids.a, h.ids.b, h.ids.d, h.ids.b1]);
     map.nodes = map.nodes.filter(n => !gone.has(n.id));
-    h.view.dropTextLinks(map, gone);
+    h.view.crossMapPaste.dropTextLinks(map, gone);
   }, false);
   assert.deepEqual(await h.onDisk(), [], 'removing the parent removes the bracket and leaves no empty canvasItems');
   assert.equal((await h.repo.readMap(MAP)).canvasItems, undefined);
@@ -467,7 +467,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   h.view.chooseTopicStyle = node => calls.push(['style', node.id]);
   h.view.openAiCardPopover = node => calls.push(['ai-card', node.id]);
   h.view.enterBranchFocus = id => calls.push(['focus', id]);
-  h.view.copyAsKnowledgeRef = node => calls.push(['copy-ref', node.id]);
+  h.view.knowledgeRefLayer.copyAsKnowledgeRef = node => calls.push(['copy-ref', node.id]);
   h.view.onCanvasContextMenu(event());
   const menu = h.menus.at(-1);
   const titles = menu.items.map(i => i.title);

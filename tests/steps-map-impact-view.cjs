@@ -46,7 +46,7 @@ async function harness({ aim = false } = {}) {
   view.path = HOST; view.map = await repo.readMap(HOST); view.mapCanvas.stageEl = element('div'); view.contentEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.render = () => { view.paintKnowledgeRefs(); };
+  view.render = () => { view.knowledgeRefLayer.paintKnowledgeRefs(); };
   await view.mapWrite.hydrate(); view.render();
   const viewOf = async (path, nodeKey) => { const v = new VisualAgentMapView({ app }, plugin); v.path = path; v.map = await repo.readMap(path); v.mapCanvas.stageEl = element('div'); v.contentEl = element('div'); return v; };
   const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setTimeout(r, 0)); };

@@ -14,9 +14,7 @@ import {
   cleanText,
   effectiveSummaryRange,
   pruneBoundaries,
-  removeLinksTo,
   removeSummary,
-  removeSummaryMembers,
   removeTextNode,
   resizeKeepRatio,
   setSummaryMembers,
@@ -42,17 +40,11 @@ import {
 } from "./canvas-items";
 import { ImageNoteModal } from "./annotated-image-modals";
 import {
-  appendKnowledgeRef,
-  checkAddKnowledgeRef,
-  moveKnowledgeRef,
   readKnowledgeRefs,
-  refreshPathHints,
-  removeKnowledgeRef,
   rawKnowledgeRefs,
   referenceTitle,
   resolveKnowledgeRefs,
   visibleKnowledgeRefs,
-  type KnowledgeRef,
   type RefResolution
 } from "./knowledge-refs";
 import {
@@ -77,6 +69,7 @@ import { TitleSuggest } from "./title-suggest";
 import { ResearchRun } from "./research-run";
 import { MultiResearch } from "./multi-research";
 import { ResearchAllControl } from "./research-all-control";
+import { ChildSuggestions } from "./child-suggestions";
 import { PROOF_TAGS, TreeProofControl, type ProofState } from "./tree-proof-control";
 import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
@@ -92,8 +85,10 @@ import { CanvasItemEdits } from "./canvas-item-edits";
 import { TEXT_NODE_WIDTH, TextNodeLayer } from "./text-node-layer";
 import { CardCoverLayer } from "./card-cover-layer";
 import { ImageAnchors } from "./image-anchors";
+import { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import { PlanBlocks } from "./plan-blocks";
 import { OutlineImportRun } from "./outline-import-run";
+import { CrossMapPaste } from "./cross-map-paste";
 import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
 import { ChatReplyLoop } from "./chat-reply-loop";
@@ -132,12 +127,7 @@ import { bookReadingOrder, bySiblingAxis, readingOrder } from "./presentation-or
 import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
 import { CardRuns } from "./card-runs";
 import { type MergeTask } from "./merge-drafts";
-import {
-  begin as beginTransaction,
-  isTransactionError,
-  type Transaction,
-  type TransactionEntry
-} from "./map-transaction";
+import { isTransactionError, type TransactionEntry } from "./map-transaction";
 import { ChatActionWriter, type ChatRun } from "./chat-action-writer";
 import { TopicSelection, type SelectionChange, type SelectionSnapshot } from "./topic-selection";
 import {
@@ -150,8 +140,7 @@ import {
   type RelationListFocus
 } from "./relation-editor";
 import { backgroundResultNotice, renderBackgroundStatus } from "../../ui/background-run";
-import { withThinkingOrigin } from "./thinking-origin";
-import { formatIssuesPatch, originBaseline, summaryForPrompt } from "./note-write-helpers";
+import { formatIssuesPatch } from "./note-write-helpers";
 
 export { formatIssuesPatch };
 import {
@@ -221,14 +210,7 @@ import {
   setIcon
 } from "obsidian";
 import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
-import {
-  livingCoordinator,
-  saveLivingConfig,
-  validateLivingStructure,
-  livingRemovalConsumers,
-  livingCrossCut,
-  type LivingConfigSave
-} from "./living-node-runtime";
+import { saveLivingConfig, livingRemovalConsumers, type LivingConfigSave } from "./living-node-runtime";
 import { livingShownValidity } from "./living-node-freshness";
 import { livingHighlight } from "./living-node-map";
 import { livingReasonKey } from "./living-node-state";
@@ -267,7 +249,6 @@ import {
   childIndex,
   descendants,
   History,
-  inheritModel,
   analysisRoles,
   type MapDocument,
   type MapNode,
@@ -329,10 +310,8 @@ import { sideFromOffset } from "../../layouts/balanced";
 import { allowsBranchLayout, branchDirectionOf, cleanBranchLayouts, type BranchDirection } from "../../layouts/compose";
 import { branchDirectionResolver, edgeBoxReader, lineKind, treeDepthResolver } from "./tree-edge-rules";
 import { ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTree } from "./tree-zones";
-import { inLanguage, NONE } from "../../core/steps/_shared/fragments";
 import { anchorContextFor } from "./anchor-context";
 import { anchorHiddenTopicIds } from "./anchor-hide";
-import { expansionTask, noSummaryYet } from "./steps/fragments";
 import {
   isManagedMapPath,
   moveNotePath,
@@ -342,7 +321,6 @@ import {
   type NewNoteInitial,
   type Note,
   type NotePatch,
-  type TopicInfo,
   isPlaceholder
 } from "../../repository";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
@@ -447,12 +425,9 @@ import { MapChatRecordWriter } from "./map-chat-record-writer";
 import { MapChatConversation, type MapChatConversationPorts } from "./map-chat-conversation";
 import { MapChatChainRunner, type ChatChainRun, type MapChatChainPorts } from "./map-chat-chain-run";
 import { clampMapChatWidth } from "../../core/map-chat-layout";
-import { applyOutlineSummaries, cleanOutlineSummary, createOutlineMap } from "./outline-import";
-import { type ClipboardPayload } from "./clipboard";
-import { canPasteCut, planPaste, resolveCrossSource } from "./clipboard-paste";
-import { sessionFor, type ClipRecord } from "./clipboard-session";
+import { applyOutlineSummaries, createOutlineMap } from "./outline-import";
+import { sessionFor } from "./clipboard-session";
 import { isEditableTarget } from "./editable-target";
-import { cutSourceProblem, ledgerFor, sameApartFromStamps } from "./cross-map-history";
 import { computeTidy, mapSignature, overlayPositions } from "./layout-preview";
 import {
   OutlineImportModal,
@@ -513,8 +488,6 @@ import {
   NextStepModal,
   type BackgroundHooks,
   type SynthesisObserver,
-  armDiscard,
-  renderProposalList,
   ChildProposalModal,
   NoteCollectionModal,
   TopicPickerModal
@@ -528,16 +501,6 @@ const BRANCH_LABEL = {
   up: "ui.layout_direction_up"
 } as const;
 export const VIEW_TYPE = "visual-agent-map-view";
-/** What a cross-map cut adds to writeNewBranches: its own transaction, the source map's part of it, and the success step. */
-interface CrossCut {
-  /** Reads what must be put back byte for byte if the commit fails; runs before `begin`. */
-  snapshot: () => Promise<void>;
-  /** After a failed commit that rolled back cleanly: puts back the exact text of what the rollback only restored in value. */
-  restore: () => Promise<void>;
-  begin: () => Transaction;
-  join: (tx: Transaction) => void;
-  finish: (entry: TransactionEntry) => Promise<void>;
-}
 /** Elements that own their own click: a canvas-level pointer capture must never start from inside one. */
 const INTERACTIVE_SELECTOR = [
   "button",
@@ -795,7 +758,7 @@ export class VisualAgentMapView extends ItemView {
   private set map(value: MapDocument | null) {
     this.session.map = value;
   }
-  private get path(): string {
+  get path(): string {
     return this.session.path;
   }
   private set path(value: string) {
@@ -1005,7 +968,8 @@ export class VisualAgentMapView extends ItemView {
       planBlock: anchor => this.chatPlanBlock(anchor),
       isMerging: nodeId => this.runAvailability.isMerging(nodeId),
       topicTitle: id => this.chatTopicTitle(id),
-      writeNewBranches: (before, target, create) => this.writeNewBranches(before, target, copies => create(copies))
+      writeNewBranches: (before, target, create) =>
+        this.crossMapPaste.writeNewBranches(before, target, copies => create(copies))
     }));
   }
   private chatPictureState?: ChatPicture;
@@ -1267,7 +1231,7 @@ export class VisualAgentMapView extends ItemView {
   private viewportTimer: number | null = null;
   private mapWriteState?: MapWrite;
   /** The open map's writes and reads (map-write.ts). */
-  private get mapWrite(): MapWrite {
+  get mapWrite(): MapWrite {
     return (this.mapWriteState ??= new MapWrite({
       session: () => this.session,
       plugin: () => this.plugin,
@@ -1354,17 +1318,7 @@ export class VisualAgentMapView extends ItemView {
       textAnchoredX: (id, from, to) => this.textNodes.textAnchoredX(id, from, to)
     }));
   }
-  /** What the references on this map resolved to the last time they were read (memory only; never saved). */
-  private refResolved = new Map<string, RefResolution>();
-  private refLayerEl: HTMLElement | null = null;
-  /** The drawn references that resolved (an unavailable or orphan one is not here): a relation line may end at one (V3.3 P4.4). */
-  private readonly refEls = new Map<string, HTMLElement>();
-  /** Every drawn reference card (loading, unavailable or resolved) with its parent card, and the connector line drawn to it (F01-x). */
-  private readonly refCardEls = new Map<string, { el: HTMLElement; parentId: string }>();
-  private readonly refConnectorEls = new Map<string, SVGPathElement>();
-  private refResolveSeq = 0;
   private shareRefTitles = new Map<string, string | null>();
-  private refResolveTimer: number | null = null;
   /** A summary bracket being created: nothing is written until it has text, so Esc or an empty text leaves no trace (Critical Path). */
   private pendingSummary: { id: string; members: string[] } | null = null;
   private editingSummaryId: string | null = null;
@@ -1397,14 +1351,6 @@ export class VisualAgentMapView extends ItemView {
    * the text goes into the field when it is built, Enter or Esc ends it once the add has landed (V3.3 B29).
    */
   private earlyName: { text: string; end: "save" | "cancel" | null } | null = null;
-  /** Drops the links of every free text block to the removed cards, in the same map edit (decision #2); no `canvasItems` appears out of nothing. */
-  private dropTextLinks(map: MapDocument, ids: Iterable<string>): void {
-    if (!map.canvasItems?.length) return;
-    const gone = new Set(ids);
-    // Summary brackets lose these members (and go when empty or when their parent is removed) in the same edit, so one undo restores both.
-    map.canvasItems = removeSummaryMembers(removeLinksTo(map.canvasItems, gone), gone);
-    if (!map.canvasItems.length) delete map.canvasItems;
-  }
   /** True when the branch root leaves a parent that grows in the way `target` grows (balanced: on the same side), so a batch move can carry that branch whole. */
   private growsLikeTarget(map: MapDocument, root: MapNode, target: MapNode): boolean {
     const way = branchDirectionResolver(
@@ -1855,18 +1801,19 @@ export class VisualAgentMapView extends ItemView {
       this.registerEvent(vault.on("delete", () => this.mapSourcesControl?.refreshMapSourcesUi()));
       this.registerEvent(vault.on("rename", () => this.mapSourcesControl?.refreshMapSourcesUi()));
       // A reference shows what its original is now: any rename or delete, or a save of a file it was read from, reads it again.
-      this.registerEvent(vault.on("delete", () => this.invalidateKnowledgeRefs()));
-      this.registerEvent(vault.on("rename", () => this.invalidateKnowledgeRefs()));
+      this.registerEvent(vault.on("delete", () => this.knowledgeRefLayer.invalidateKnowledgeRefs()));
+      this.registerEvent(vault.on("rename", () => this.knowledgeRefLayer.invalidateKnowledgeRefs()));
       // An original put back (restore, undo of a delete, a sync) makes an unavailable reference usable again without reopening the map.
       this.registerEvent(
         vault.on("create", () => {
-          if ([...this.refResolved.values()].some(item => !item.ok)) this.invalidateKnowledgeRefs();
+          if ([...this.knowledgeRefLayer.refResolved.values()].some(item => !item.ok))
+            this.knowledgeRefLayer.invalidateKnowledgeRefs();
         })
       );
       // A chapter note of the open picture book was saved: a review box in it may have been ticked.
       this.registerEvent(
         vault.on("modify", file => {
-          this.invalidateKnowledgeRefs(file.path);
+          this.knowledgeRefLayer.invalidateKnowledgeRefs(file.path);
           this.bookBar.onBookNoteModified(file.path);
           // A target card of the waiting chat plan: Apply greys now (E3-z).
           this.mapChatConversation.noteModified(file.path);
@@ -1997,7 +1944,7 @@ export class VisualAgentMapView extends ItemView {
     if (event.key === "Escape") {
       const anchor = this.mapCanvas.describeMapFocus(target);
       // A pending cut ends with this Esc as well; the selection is cleared exactly as before.
-      if (sessionFor(this.plugin).cancelCut()) this.refreshCutMarks();
+      if (sessionFor(this.plugin).cancelCut()) this.crossMapPaste.refreshCutMarks();
       this.applySelectionChange(this.selection.escape());
       this.chatPicture.clearChatImage();
       // The picture lost its chip, so it must not keep a focus ring either: focus goes to the map itself, as a lost focus does.
@@ -2141,7 +2088,7 @@ export class VisualAgentMapView extends ItemView {
       return;
     }
     const target = { mapId: card.mapId, nodeId: card.nodeId, mapPath: card.mapPath };
-    this.enqueue(() => this.addKnowledgeRef(target, parentId));
+    this.enqueue(() => this.knowledgeRefLayer.addKnowledgeRef(target, parentId));
   }
   /** The topics a presentation visits: the reading order of what is drawn (folded branches are one stop, not their descendants). */
   /** The selection a presentation session keeps (the presentation state stores a plain array). */
@@ -3131,7 +3078,7 @@ export class VisualAgentMapView extends ItemView {
     this.session.open(path, map);
     this.selection.exitMultiSelect("openMap");
     this.history.clear();
-    this.restoreCrossProxies();
+    this.crossMapPaste.restoreCrossProxies();
     this.endNoteLoad();
     let load: NoteLoadState | null = null;
     if (progressive) {
@@ -3265,7 +3212,7 @@ export class VisualAgentMapView extends ItemView {
       captureSession: () => this.captureBackgroundSession(),
       usageMapField: () => this.usageMapField(),
       writeNewBranches: (before, create, placeTree) =>
-        this.writeNewBranches(before, null, copies => create(copies), undefined, placeTree),
+        this.crossMapPaste.writeNewBranches(before, null, copies => create(copies), undefined, placeTree),
       contentLanguage: (map, goal) => outputLanguageForMap(map, this.plugin.settings.language, goal),
       cardHeightOf: () => this.mapLayout.cardHeightOf,
       openInNewTab: async path => (await this.plugin.openMapInNewTab(path))?.path === path,
@@ -4847,7 +4794,7 @@ export class VisualAgentMapView extends ItemView {
           );
           this.takeRetargetDrops(retargetRelationsToTopic(map, [node.id], adopterId));
         } else removeRelationsForTopics(map, ids);
-        this.dropTextLinks(map, ids);
+        this.crossMapPaste.dropTextLinks(map, ids);
         if (adopterId && adopted.size) {
           const adopter = map.nodes.find(item => item.id === adopterId);
           if (adopter) adopter.collapsed = false;
@@ -4859,7 +4806,7 @@ export class VisualAgentMapView extends ItemView {
     this.history.push(entry);
     if (adopterId) this.mergeFlow.noticeDroppedCycles();
     await this.mapWrite.refreshAfterSavedChange();
-    this.noticeLivingRemoval(consumers);
+    this.crossMapPaste.noticeLivingRemoval(consumers);
     return entry;
   }
   /** A card and everything below it. */
@@ -4988,349 +4935,23 @@ export class VisualAgentMapView extends ItemView {
       hooks.dismissed
     ).open();
   }
-  /** True when this map's references may be changed here: the branch-edit gate (not AIM, not picking, not loading). */
-  private canEditKnowledgeRefs(): boolean {
-    if (!this.plugin?.settings) return false;
-    return !this.presentation && !this.map?.aim && !this.clipboardReadOnly();
-  }
-  /**
-   * A change in the vault: what the references resolved to is dropped (only the ones read from `path`, when it is given) and read
-   * again once. Nothing is written; the next paint shows the original as it is now.
-   */
-  private invalidateKnowledgeRefs(path?: string): void {
-    if (this.closed || !this.map || !this.refResolved.size) return;
-    if (path !== undefined) {
-      const used = [...this.refResolved.values()].some(
-        item => item.ok && (item.mapPath === path || item.notePath === path)
-      );
-      if (!used) return;
-    }
-    this.refResolved = new Map();
-    this.scheduleKnowledgeRefResolve();
-  }
-  private scheduleKnowledgeRefResolve(): void {
-    if (this.refResolveTimer !== null) return;
-    this.refResolveTimer = window.setTimeout(() => {
-      this.refResolveTimer = null;
-      void this.resolveKnowledgeRefsNow();
-    }, 0);
-  }
-  /** Reads every visible reference of the open map against the vault now; repaints the reference layer when it is done. */
-  private async resolveKnowledgeRefsNow(): Promise<void> {
-    const map = this.map;
-    if (!map || this.closed) return;
-    const refs = visibleKnowledgeRefs(map);
-    const seq = ++this.refResolveSeq;
-    if (!refs.length) {
-      this.refResolved = new Map();
-      return;
-    }
-    let found: Map<string, RefResolution>;
-    try {
-      found = await resolveKnowledgeRefs(refs, this.plugin.repo.knowledgeRefIO());
-    } catch {
-      found = new Map(refs.map(ref => [ref.id, { ok: false, reason: "missing" }]));
-    }
-    if (this.closed || seq !== this.refResolveSeq || this.map?.id !== map.id) return;
-    this.refResolved = found;
-    this.paintKnowledgeRefs();
-    // The connector to a reference, and a relation line to one, are redrawn once the reference has resolved.
-    this.drawEdges();
-  }
-  /**
-   * Draws the references of the open map in a layer after the cards. They are not cards of the map: they live in
-   * `map.knowledgeRefs`, hang at an offset from their parent card, and show what the original says only while it is usable.
-   */
-  private paintKnowledgeRefs(): void {
-    this.refLayerEl?.remove();
-    this.refLayerEl = null;
-    this.refEls.clear();
-    this.refCardEls.clear();
-    const stage = this.mapCanvas.stageEl,
-      map = this.map;
-    if (!stage || !map) return;
-    const refs = visibleKnowledgeRefs(map);
-    if (!refs.length) return;
-    const shown = new Map(this.canvasNodes().map(node => [node.id, node]));
-    const layer = stage.createDiv("vam-knowledge-refs");
-    layer.setAttr("role", "group");
-    layer.setAttr("aria-label", t("ui.knowledge_ref_group"));
-    this.refLayerEl = layer;
-    const editable = this.canEditKnowledgeRefs();
-    let missing = false;
-    for (const ref of refs) {
-      const parent = shown.get(ref.parentId);
-      if (!parent) continue;
-      const found = this.refResolved.get(ref.id);
-      if (!found) missing = true;
-      const el = layer.createDiv("vam-knowledge-ref");
-      el.dataset.refId = ref.id;
-      this.refCardEls.set(ref.id, { el, parentId: ref.parentId });
-      if (found?.ok) this.refEls.set(ref.id, el);
-      el.setAttr("role", "note");
-      el.tabIndex = 0;
-      el.style.left = `${parent.x + ref.x}px`;
-      el.style.top = `${parent.y + ref.y}px`;
-      if (!found) el.addClass("is-loading");
-      else if (!found.ok) el.addClass("is-unavailable");
-      // The title and the map name come from other files: they only ever go in through setText and setAttr.
-      el.createDiv({
-        cls: "vam-knowledge-ref-source",
-        text: found?.ok ? t("ui.knowledge_ref_from_0", found.mapTitle) : ""
-      });
-      const body = el.createDiv("vam-knowledge-ref-title");
-      if (!found) body.setText(t("ui.knowledge_ref_loading"));
-      else if (found.ok) body.setText(found.title);
-      else body.setText(t("ui.knowledge_ref_unavailable"));
-      el.setAttr(
-        "aria-label",
-        found?.ok ? t("ui.knowledge_ref_aria_0", found.title) : t("ui.knowledge_ref_aria_unavailable")
-      );
-      if (found?.ok) {
-        el.addEventListener("click", () => void this.openKnowledgeRef(ref));
-      } else if (found && editable) {
-        const remove = el.createEl("button", {
-          cls: "vam-knowledge-ref-remove",
-          text: t("ui.knowledge_ref_remove"),
-          attr: { type: "button" }
-        });
-        remove.addEventListener("click", event => {
-          event.stopPropagation();
-          this.enqueue(() => this.removeKnowledgeRefById(ref.id));
-        });
-      }
-      el.addEventListener("keydown", event => {
-        if (event.target !== el || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
-        if (event.key === "Enter" && found?.ok) {
-          event.preventDefault();
-          event.stopPropagation();
-          void this.openKnowledgeRef(ref);
-          return;
-        }
-        if (!editable) return;
-        if (event.key === "Delete" || event.key === "Backspace") {
-          event.preventDefault();
-          event.stopPropagation();
-          this.enqueue(() => this.removeKnowledgeRefById(ref.id));
-          return;
-        }
-        const step = event.shiftKey ? 50 : 10,
-          arrow = (
-            { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<
-              string,
-              [number, number]
-            >
-          )[event.key];
-        if (!arrow) return;
-        event.preventDefault();
-        event.stopPropagation();
-        this.enqueue(() => this.moveKnowledgeRefBy(ref.id, arrow[0], arrow[1]));
-      });
-      if (editable) this.enableKnowledgeRefDrag(el, ref);
-    }
-    if (missing) this.scheduleKnowledgeRefResolve();
-  }
-  /** A drag of a reference: the offset from its parent card is written as one undo step. A press that does not move opens it. */
-  private enableKnowledgeRefDrag(el: HTMLElement, ref: KnowledgeRef): void {
-    el.addEventListener("pointerdown", event => {
-      if (event.button !== 0 || !this.map || (event.target as Element).closest("button")) return;
-      const start = { x: event.clientX, y: event.clientY },
-        zoom = this.map.viewport.zoom || 1,
-        from = { left: el.style.left, top: el.style.top };
-      const origin = { x: parseFloat(from.left), y: parseFloat(from.top) };
-      let dx = 0,
-        dy = 0;
-      el.setPointerCapture?.(event.pointerId);
-      const move = (e: PointerEvent): void => {
-        dx = (e.clientX - start.x) / zoom;
-        dy = (e.clientY - start.y) / zoom;
-        el.style.left = `${origin.x + dx}px`;
-        el.style.top = `${origin.y + dy}px`;
-        this.placeRefConnector(ref.id);
-      };
-      followPointerDrag(el, {
-        move,
-        release: (): void => {
-          if (Math.hypot(dx, dy) < 1) return;
-          event.stopPropagation();
-          el.addClass("is-dragged"); // the click that follows a drag must not open it
-          window.setTimeout(() => el.removeClass("is-dragged"), 0);
-          this.enqueue(() => this.moveKnowledgeRefBy(ref.id, Math.round(dx), Math.round(dy)));
-        },
-        cancel: (): void => {
-          el.style.left = from.left;
-          el.style.top = from.top;
-          this.placeRefConnector(ref.id);
-        }
-      });
-    });
-    el.addEventListener(
-      "click",
-      event => {
-        if (el.hasClass("is-dragged")) event.stopImmediatePropagation();
-      },
-      true
-    );
-  }
-  /** Moves a reference by an offset: one undo step, written through the map transaction; refused while cards are locked. */
-  private async moveKnowledgeRefBy(id: string, dx: number, dy: number): Promise<void> {
-    const map = this.map;
-    const ref = map ? readKnowledgeRefs(map).find(item => item.id === id) : undefined;
-    if (!map || !ref || !this.canEditKnowledgeRefs() || !this.runAvailability.mergeUnlocked([ref.parentId])) return;
-    await this.mapWrite.mapChange(change => {
-      const current = readKnowledgeRefs(change).find(item => item.id === id);
-      if (current) moveKnowledgeRef(change, id, current.x + dx, current.y + dy);
-    }, false);
-  }
-  /** The paths each resolved reference was read from, in memory only: written to a map file only inside a reference transaction. */
-  private knownRefPaths(): Map<string, string> {
-    return new Map(
-      [...this.refResolved].flatMap(([id, item]) => (item.ok ? [[id, item.mapPath] as [string, string]] : []))
-    );
-  }
-  private async removeKnowledgeRefById(id: string): Promise<void> {
-    const map = this.map;
-    const ref = map ? readKnowledgeRefs(map).find(item => item.id === id) : undefined;
-    if (!map || !ref || !this.canEditKnowledgeRefs() || !this.runAvailability.mergeUnlocked([ref.parentId])) return;
-    const paths = this.knownRefPaths();
-    await this.mapWrite.mapChange(change => {
-      if (removeKnowledgeRef(change, id)) refreshPathHints(change, paths);
-    }, false);
-  }
-  /** Re-reads the original now (with its text) and shows it in a read-only window; says why when it cannot be used. */
-  private async openKnowledgeRef(ref: KnowledgeRef): Promise<void> {
-    const result = (await resolveKnowledgeRefs([ref], this.plugin.repo.knowledgeRefIO(), { withBody: true })).get(
-      ref.id
-    );
-    if (this.closed) return;
-    if (!result?.ok) {
-      new Notice(t(result?.reason === "ambiguous" ? "ui.knowledge_ref_ambiguous" : "ui.knowledge_ref_unusable"));
-      this.invalidateKnowledgeRefs();
-      return;
-    }
-    new (class extends Modal {
-      onOpen(): void {
-        this.modalEl.addClass("vam-topic-modal", "vam-knowledge-ref-modal");
-        this.contentEl.createEl("h3", { text: result.title });
-        this.contentEl.createDiv({
-          cls: "vam-knowledge-ref-source",
-          text: t("ui.knowledge_ref_from_0", result.mapTitle)
-        });
-        this.contentEl.createEl("p", { cls: "vam-knowledge-ref-hint", text: t("ui.knowledge_ref_modal_hint") });
-        if (result.summary) this.contentEl.createEl("p", { cls: "vam-knowledge-ref-summary", text: result.summary });
-        if (result.detail) this.contentEl.createDiv({ cls: "vam-knowledge-ref-detail", text: result.detail });
-      }
-    })(this.app).open();
-  }
-  /** "Copy as reference": only the identity of this card is remembered (in memory); the clipboard text is not used. */
-  private copyAsKnowledgeRef(node: MapNode): void {
-    const map = this.map;
-    if (!map) return;
-    sessionFor(this.plugin).recordReference({ mapId: map.id, nodeId: node.id, mapPath: this.path });
-    new Notice(t("ui.knowledge_ref_copied"));
-  }
-  /** The one entry for adding a reference under `parentId` (the menu paste today; the cross-map search later). */
-  private async addKnowledgeRef(
-    target: { mapId: string; nodeId: string; mapPath: string },
-    parentId: string
-  ): Promise<void> {
-    const map = this.map;
-    if (!map) return;
-    if (this.clipboardReadOnly()) {
-      new Notice(t("ui.clipboard_paste_readonly"));
-      return;
-    }
-    if (!this.canEditKnowledgeRefs()) return;
-    if (!this.runAvailability.mergeUnlocked([parentId])) return;
-    const check = checkAddKnowledgeRef(map, { mapId: target.mapId, nodeId: target.nodeId, parentId });
-    if (check === "self") {
-      new Notice(t("ui.knowledge_ref_self"));
-      return;
-    }
-    if (check === "duplicate") {
-      new Notice(t("ui.knowledge_ref_duplicate"));
-      return;
-    }
-    if (check !== "ok") return;
-    // The remembered card is read again now: a card that cannot be used is not referenced.
-    const probe = (
-      await resolveKnowledgeRefs(
-        [{ id: "probe", mapId: target.mapId, nodeId: target.nodeId, pathHint: target.mapPath }],
-        this.plugin.repo.knowledgeRefIO()
-      )
-    ).get("probe");
-    if (this.closed || !this.map || this.map.id !== map.id) return;
-    if (!probe?.ok) {
-      new Notice(t(probe?.reason === "ambiguous" ? "ui.knowledge_ref_ambiguous" : "ui.knowledge_ref_unusable"));
-      return;
-    }
-    const shown = this.canvasNodes();
-    const parent = shown.find(node => node.id === parentId);
-    const siblings = visibleKnowledgeRefs(map).filter(ref => ref.parentId === parentId).length;
-    // Right of the parent card; when it already has child cards, in their column just below the lowest one.
-    const kids = parent ? shown.filter(node => node.parentId === parentId) : [];
-    const below = kids.length
-      ? {
-          x: Math.min(...kids.map(kid => kid.x)) - parent!.x,
-          y:
-            Math.max(...kids.map(kid => kid.y + (this.mapLayout.cardHeightOf(kid.id) ?? DEFAULT_CARD_HEIGHT))) -
-            parent!.y +
-            24
-        }
-      : null;
-    const at = {
-      x: below?.x ?? (parent ? this.mapLayout.topicBox(parent).w : CARD_WIDTH) + 40,
-      y: (below?.y ?? 0) + siblings * 90
-    };
-    if (parent) {
-      // Then down, past whatever card or reference it would cover (a reference counts as 260×60, its widest).
-      const byId = new Map(shown.map(node => [node.id, node]));
-      const roots = this.mapLayout.rootsOf(map);
-      const boxes = [
-        ...shown.map(node => this.mapLayout.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots)),
-        ...visibleKnowledgeRefs(map).flatMap(item => {
-          const owner = byId.get(item.parentId);
-          return owner ? [{ x: owner.x + item.x, y: owner.y + item.y, w: 260, h: 60 }] : [];
-        })
-      ];
-      for (let step = 0; step <= boxes.length; step++) {
-        const x = parent.x + at.x,
-          y = parent.y + at.y;
-        const hit = boxes.find(box => x < box.x + box.w && box.x < x + 260 && y < box.y + box.h && box.y < y + 60);
-        if (!hit) break;
-        at.y = hit.y + hit.h + 24 - parent.y;
-      }
-    }
-    const ref: KnowledgeRef = {
-      id: `ref-${crypto.randomUUID()}`,
-      mapId: target.mapId,
-      nodeId: target.nodeId,
-      parentId,
-      x: at.x,
-      y: at.y,
-      pathHint: probe.mapPath,
-      ...(probe.revision ? { revision: probe.revision } : {})
-    };
-    const paths = this.knownRefPaths();
-    paths.set(ref.id, probe.mapPath);
-    await this.mapWrite.mapChange(change => {
-      if (checkAddKnowledgeRef(change, { mapId: ref.mapId, nodeId: ref.nodeId, parentId }) !== "ok") return;
-      appendKnowledgeRef(change, ref);
-      refreshPathHints(change, paths);
-    }, false);
-    this.refResolved.set(ref.id, probe);
-    this.paintKnowledgeRefs();
-    this.drawEdges();
-  }
-  /** "Paste reference" under a card: uses only what "Copy as reference" remembered. */
-  private pasteKnowledgeRef(parentId: string | null): void {
-    const target = sessionFor(this.plugin).getReference();
-    if (!target) return;
-    if (!parentId) {
-      new Notice(t("ui.knowledge_ref_need_card"));
-      return;
-    }
-    this.enqueue(() => this.addKnowledgeRef(target, parentId));
+  private knowledgeRefLayerState?: KnowledgeRefLayer;
+  /** The references to other-map cards (knowledge-ref-layer.ts). */
+  private get knowledgeRefLayer(): KnowledgeRefLayer {
+    return (this.knowledgeRefLayerState ??= new KnowledgeRefLayer({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      mapCanvas: () => this.mapCanvas,
+      mapWrite: () => this.mapWrite,
+      mapLayout: () => this.mapLayout,
+      runAvailability: () => this.runAvailability,
+      closed: () => this.closed,
+      presentation: () => this.presentation,
+      enqueue: work => this.enqueue(work),
+      drawEdges: () => this.drawEdges(),
+      canvasNodes: () => this.canvasNodes(),
+      clipboardReadOnly: () => this.clipboardReadOnly()
+    }));
   }
   private canvasItemEditsState?: CanvasItemEdits;
   /** Edits to the map's free items (canvas-item-edits.ts). */
@@ -7279,21 +6900,21 @@ export class VisualAgentMapView extends ItemView {
       if (!ref) return;
       event.preventDefault();
       const menu = this.newMenu();
-      const found = this.refResolved.get(ref.id);
+      const found = this.knowledgeRefLayer.refResolved.get(ref.id);
       if (found?.ok)
         menu.addItem(item =>
           item
             .setTitle(t("ui.knowledge_ref_open"))
             .setIcon("external-link")
-            .onClick(() => void this.openKnowledgeRef(ref))
+            .onClick(() => void this.knowledgeRefLayer.openKnowledgeRef(ref))
         );
-      if (this.canEditKnowledgeRefs())
+      if (this.knowledgeRefLayer.canEditKnowledgeRefs())
         menu.addItem(item =>
           item
             .setTitle(t("ui.knowledge_ref_remove"))
             .setIcon("trash-2")
             .setWarning(true)
-            .onClick(() => this.enqueue(() => this.removeKnowledgeRefById(ref.id)))
+            .onClick(() => this.enqueue(() => this.knowledgeRefLayer.removeKnowledgeRefById(ref.id)))
         );
       menu.showAtMouseEvent(event);
       return;
@@ -7391,12 +7012,12 @@ export class VisualAgentMapView extends ItemView {
         }
         item.onClick(() => this.enqueue(() => this.textNodes.addFreeText(point)));
       });
-    if (sessionFor(this.plugin).getReference() && this.canEditKnowledgeRefs())
+    if (sessionFor(this.plugin).getReference() && this.knowledgeRefLayer.canEditKnowledgeRefs())
       menu.addItem(item =>
         item
           .setTitle(t("ui.knowledge_ref_paste"))
           .setIcon("clipboard-paste")
-          .onClick(() => this.pasteKnowledgeRef(this.selection.state.selected ?? null))
+          .onClick(() => this.knowledgeRefLayer.pasteKnowledgeRef(this.selection.state.selected ?? null))
       );
     menu.showAtMouseEvent(event);
   }
@@ -7511,7 +7132,7 @@ export class VisualAgentMapView extends ItemView {
           map.viewport = clone(viewport);
           map.nodes = map.nodes.filter(node => !ids.has(node.id));
           removeRelationsForTopics(map, ids);
-          this.dropTextLinks(map, ids);
+          this.crossMapPaste.dropTextLinks(map, ids);
         })
         .commit();
     } catch (error) {
@@ -7529,16 +7150,7 @@ export class VisualAgentMapView extends ItemView {
     this.selection.afterRemove();
     this.history.push(entry);
     await this.mapWrite.refreshAfterSavedChange();
-    this.noticeLivingRemoval(consumers);
-  }
-  private noticeLivingRemoval(consumers: readonly string[]): void {
-    if (!consumers.length) return;
-    const names = consumers
-      .slice(0, 5)
-      .map(id => this.notes.get(id)?.title ?? id)
-      .join(", ");
-    const remaining = consumers.length > 5 ? ` (+${consumers.length - 5})` : "";
-    new Notice(t("ui.living_node_removed_source_0", names + remaining));
+    this.crossMapPaste.noticeLivingRemoval(consumers);
   }
   private chooseSelectedParent(copyNodes: boolean): void {
     if (!this.map) return;
@@ -7711,173 +7323,7 @@ export class VisualAgentMapView extends ItemView {
     return null;
   }
   private async copySelected(target: MapNode): Promise<void> {
-    await this.copyBranches(this.selectedRoots(), target, {});
-  }
-  /**
-   * Duplicates the branches under `roots` below `target` (null = as new top-level trees), as one transaction. Copy to…
-   * gives each copy the "copy" suffix; a paste keeps the title (`keepTitle`) and may add relations between copied
-   * topics, given by the original ids. Returns the new top topics.
-   */
-  private async copyBranches(
-    roots: MapNode[],
-    target: MapNode | null,
-    options: {
-      keepTitle?: boolean;
-      relations?: readonly { kind: TopicRelationKind; from: string; to: string; description?: string }[];
-    }
-  ): Promise<MapNode[]> {
-    if (!this.map) return [];
-    const before = clone(this.map);
-    if (
-      !this.runAvailability.mergeUnlocked([
-        ...(target ? [target.id] : []),
-        ...roots.flatMap(root => [root.id, ...descendants(before.nodes, root.id)])
-      ])
-    )
-      return [];
-    const repo = this.plugin.repo,
-      replacement = new Map<string, string>();
-    return this.writeNewBranches(before, target, async (copies, pairs, relations) => {
-      for (const root of roots) {
-        const branch: MapNode[] = [];
-        const append = (node: MapNode): void => {
-          branch.push(node);
-          for (const child of before.nodes.filter(item => item.parentId === node.id)) append(child);
-        };
-        append(root);
-        for (const original of branch) {
-          const copy = await repo.duplicateNote(
-            original.path,
-            before,
-            this.path,
-            options.keepTitle ? { keepTitle: true } : {}
-          );
-          replacement.set(original.id, copy.id);
-          copy.parentId =
-            original.id === root.id
-              ? (target?.id ?? null)
-              : (replacement.get(original.parentId!) ?? target?.id ?? null);
-          copy.x = (target ? target.x + 340 : 80) + (original.x - root.x);
-          copy.y = (target ? target.y : 80) + roots.indexOf(root) * 220 + (original.y - root.y);
-          copies.push(copy);
-          pairs.push({ from: original.path, to: copy.path });
-        }
-      }
-      for (const link of options.relations ?? []) {
-        const from = replacement.get(link.from),
-          to = replacement.get(link.to);
-        if (from && to)
-          relations.push({
-            kind: link.kind,
-            from,
-            to,
-            ...(link.description !== undefined ? { description: link.description } : {})
-          });
-      }
-    });
-  }
-  /**
-   * Writes new notes (made by `create`, which pushes each one into `copies` as soon as it exists) together with the
-   * Map.md edit as one transaction and one history step. A failure parks the notes in Unassigned (never deletes them).
-   */
-  private async writeNewBranches(
-    before: MapDocument,
-    target: MapNode | null,
-    create: (
-      copies: MapNode[],
-      pairs: Array<{ from: string; to: string }>,
-      relations: TopicRelation[]
-    ) => Promise<void>,
-    cross?: CrossCut,
-    /** Places new top-level trees itself (an analysis tree grows down from its root); the default arranges them by the map's layout. */
-    placeTree?: (nodes: MapNode[], copies: MapNode[], map: MapDocument) => MapNode[]
-  ): Promise<MapNode[]> {
-    const viewport = clone(before.viewport);
-    const copies: MapNode[] = [],
-      pairs: Array<{ from: string; to: string }> = [],
-      newRelations: TopicRelation[] = [],
-      repo = this.plugin.repo,
-      parkFolder = repo.topicFolder(this.path, "Unassigned");
-    let entry: TransactionEntry;
-    try {
-      await cross?.snapshot();
-      await create(copies, pairs, newRelations);
-      // Only the new copies are written, before the transaction; a failure parks them like any other.
-      if (pairs.length) await repo.rewriteCopiedNoteLinks(pairs);
-      // The rebuild after the paste covers the new copies and the target parent (its child list) only: no other note of
-      // the map or the vault is rewritten (B27; storage-data: a note without a reason to change stays byte-identical).
-      const tx = cross
-        ? cross.begin()
-        : this.mapWrite.beginMapTransaction({
-            roots: [],
-            paths: [...copies.map(copy => copy.path), ...(target ? [target.path] : [])]
-          });
-      for (const copy of copies) tx.create(copy.path, parkFolder, before.id);
-      cross?.join(tx);
-      entry = await tx
-        .editMap(this.path, map => {
-          map.viewport = clone(viewport);
-          const found = target ? map.nodes.find(node => node.id === target.id) : null;
-          if (target && !found) throw new Error(t("ui.outline_import_selected_missing"));
-          map.nodes.push(...copies);
-          if (found) {
-            found.collapsed = false;
-            this.mapLayout.arrangeBranch(map, found.id, new Set(copies.map(copy => copy.id)), undefined);
-          } else if (placeTree) map.nodes = placeTree(map.nodes, copies, map);
-          else
-            for (const top of copies.filter(copy => copy.parentId === null))
-              map.nodes = arrangeNewTree(
-                map.nodes,
-                top.id,
-                new Set([top.id, ...descendants(copies, top.id)]),
-                this.mapLayout.cardHeightOf,
-                layoutOf(map)
-              );
-          for (const link of newRelations) {
-            if (!relationAllowed(map.topicRelations ?? [], link)) continue;
-            setTopicRelations(map, [...(map.topicRelations ?? []), link]);
-          }
-        })
-        .commit();
-    } catch (error) {
-      this.render();
-      // A rollback that did not fail is complete in value; the source notes also get their exact bytes back. A failure
-      // here loses nothing (the values are already back), so it is not reported as a failed rollback.
-      if (cross && !isTransactionError(error, "rollback-failed")) await cross.restore().catch(() => {});
-      // The copies are created outside the transaction: park them (never delete them) and rebuild.
-      let parkFailure: { error: unknown } | undefined;
-      try {
-        const parkedPaths: string[] = [];
-        for (const copy of copies) {
-          if (!this.app.vault.getAbstractFileByPath(copy.path)) continue;
-          const parked = await repo.moveUnique(copy.path, parkFolder);
-          parkedPaths.push(parked);
-          await repo.setLifecycle(parked, before.id, "", "unassigned");
-        }
-        // Only the parked copies are rebuilt: a failed write must not rewrite any other note.
-        if (parkedPaths.length) await this.plugin.rebuildDerivedData({ roots: [], paths: parkedPaths });
-      } catch (parkError) {
-        parkFailure = { error: parkError };
-      }
-      if (parkFailure || isTransactionError(error, "rollback-failed")) {
-        const earlier: unknown[] = isTransactionError(error, "rollback-failed")
-          ? ((error as Partial<AggregateError>).errors ?? [error])
-          : [error];
-        throw Object.assign(
-          new AggregateError(
-            parkFailure ? [...earlier, parkFailure.error] : earlier,
-            t("error.batch_copy_rollback_failed")
-          ),
-          { kind: "rollback-failed" as const }
-        );
-      }
-      throw error;
-    }
-    if (cross) await cross.finish(entry);
-    else this.history.push(this.copyEntry(entry));
-    this.selection.afterPaste();
-    await this.mapWrite.refreshAfterSavedChange();
-    return copies.filter(copy => copy.parentId === (target?.id ?? null));
+    await this.crossMapPaste.copyBranches(this.selectedRoots(), target, {});
   }
   // ---- Clipboard: copy and paste of branches inside one map (decisions #25, #29) -----------------------------------
   private outlineImportRunState?: OutlineImportRun;
@@ -7898,6 +7344,29 @@ export class VisualAgentMapView extends ItemView {
       imagePurposeAbove: node => this.imagePurposeAbove(node)
     }));
   }
+  private crossMapPasteState?: CrossMapPaste;
+  /** Pasting and copying topics, within this map and across maps (cross-map-paste.ts). */
+  private get crossMapPaste(): CrossMapPaste {
+    return (this.crossMapPasteState ??= new CrossMapPaste({
+      session: () => this.session,
+      plugin: this.plugin,
+      app: () => this.app,
+      selection: () => this.selection,
+      runAvailability: () => this.runAvailability,
+      mapWrite: () => this.mapWrite,
+      mapLayout: () => this.mapLayout,
+      clipboardReadOnly: () => this.clipboardReadOnly(),
+      render: () => this.render(),
+      focusNode: (node, persist) => this.focusNode(node, persist),
+      moveBranches: (roots, target) => this.moveBranches(roots, target),
+      paintCutMarks: () => this.paintCutMarks(),
+      self: () => this,
+      otherViews: () =>
+        (this.app.workspace?.getLeavesOfType?.(VIEW_TYPE) ?? [])
+          .map(leaf => leaf.view)
+          .filter((view): view is VisualAgentMapView => view instanceof VisualAgentMapView && view !== this)
+    }));
+  }
   private mapClipboardState?: MapClipboard;
   private get mapClipboard(): MapClipboard {
     return (this.mapClipboardState ??= new MapClipboard({
@@ -7911,12 +7380,12 @@ export class VisualAgentMapView extends ItemView {
       isActiveView: () => this.app.workspace?.getActiveViewOfType?.(VisualAgentMapView) === this,
       selection: () => this.selection,
       notes: () => this.notes,
-      refreshCutMarks: () => this.refreshCutMarks(),
+      refreshCutMarks: () => this.crossMapPaste.refreshCutMarks(),
       enqueue: work => this.enqueue(work),
       paste: {
         images: event => this.pasteCanvasImages(event),
         outline: (request, placement) => this.outlineImportRun.importOutlineIntoMap(request, placement),
-        branches: (payload, raw) => this.pasteBranches(payload, raw)
+        branches: (payload, raw) => this.crossMapPaste.pasteBranches(payload, raw)
       }
     }));
   }
@@ -7927,507 +7396,6 @@ export class VisualAgentMapView extends ItemView {
       this.selection.state.multiSelectMode ||
       this.outlineImportRun.outlineImportTarget().map !== "editable"
     );
-  }
-  /**
-   * Pastes under the selected topic (or as new top-level trees). When the clipboard string is exactly what this plugin
-   * wrote and its source is still this map, the source notes are duplicated (D2); otherwise only the payload's
-   * whitelisted fields make new notes.
-   */
-  private async pasteBranches(payload: ClipboardPayload, raw: string): Promise<void> {
-    const map = this.map;
-    if (!map || this.clipboardReadOnly()) {
-      new Notice(t("ui.clipboard_paste_readonly"));
-      return;
-    }
-    const target = map.nodes.find(node => node.id === this.selection.state.selected) ?? null;
-    const record = sessionFor(this.plugin).match(raw);
-    let tops: MapNode[] = [];
-    const source = record && record.sourceMapPath === this.path && record.sourceMapId === map.id ? record : null;
-    const nodeIds = source?.nodeIds ?? [];
-    const ids = new Set(nodeIds);
-    const byId = new Map(map.nodes.map(node => [node.id, node] as const));
-    // The source must still be the same tree: every copied topic exists and keeps the parent the payload recorded.
-    const intact =
-      source !== null &&
-      nodeIds.length === payload.nodes.length &&
-      payload.nodes.every((clip, index) => {
-        const node = byId.get(nodeIds[index]);
-        if (!node) return false;
-        if (clip.parent === null) return !node.parentId || !ids.has(node.parentId);
-        return node.parentId === nodeIds[payload.nodes.findIndex(item => item.id === clip.parent)];
-      });
-    if (record?.mode === "cut" && source && !intact) {
-      // The source changed after the cut: it is not moved, and the mark goes away; the payload is pasted as a copy.
-      sessionFor(this.plugin).cancelCut();
-      this.refreshCutMarks();
-    }
-    // A Living Node cut transfers the original files and IDs. Ordinary unrelated cuts keep the existing D8 behavior.
-    if (record?.mode === "cut" && !source && record.sourceMapPath !== this.path) {
-      const accepted = await this.acceptCrossCut(payload, record);
-      if (!accepted) return;
-      const sourceMap = await this.plugin.repo.readMap(record.sourceMapPath);
-      const living = await livingCrossCut(
-        this.app,
-        this.plugin.repo,
-        sourceMap,
-        map,
-        new Set(record.nodeIds),
-        target?.id
-      );
-      if (living.preserveIdentity) {
-        tops = await this.moveLivingAcrossMaps(accepted, target, payload, record);
-        if (tops.length) this.noticeLivingRemoval(living.affected);
-      } else {
-        tops = await this.copyFromOtherMap(
-          accepted,
-          target,
-          payload,
-          record.nodeIds,
-          this.crossCutOf(payload, record, accepted.branch, undefined, target?.id)
-        );
-      }
-      const landed = this.map?.nodes.find(node => node.id === tops[0]?.id);
-      if (landed) {
-        this.selection.setSelected(landed.id);
-        this.render();
-        this.focusNode(landed, false);
-      }
-      return;
-    }
-    // A copy made in another map: its notes are duplicated into this one, the source map is only read (D2, D3).
-    const cross =
-      record?.mode === "copy" && !source && record.sourceMapPath !== this.path
-        ? await this.crossSourceOf(payload, record)
-        : null;
-    if (cross && record) {
-      tops = await this.copyFromOtherMap(cross, target, payload, record.nodeIds);
-    } else if (source && intact) {
-      const roots = payload.nodes
-        .map((clip, index) => (clip.parent === null ? byId.get(nodeIds[index]) : undefined))
-        .filter((node): node is MapNode => !!node);
-      if (record?.mode === "cut") {
-        const check = canPasteCut(
-          map.nodes,
-          roots.map(root => root.id),
-          target?.id ?? null
-        );
-        if (!check.ok) {
-          new Notice(t(check.reason === "into-own-branch" ? "ui.clipboard_cut_into_own" : "ui.clipboard_cut_missing"));
-          // A refused paste is a failed cut check: the pending cut and its dashed marks go with the refusal (FLOWS).
-          sessionFor(this.plugin).cancelCut();
-          this.refreshCutMarks();
-          return;
-        }
-        await this.moveBranches(roots, target);
-        sessionFor(this.plugin).cancelCut();
-        this.refreshCutMarks();
-        const moved = this.map?.nodes.find(node => node.id === roots[0].id);
-        if (moved) {
-          this.selection.setSelected(moved.id);
-          this.render();
-          this.focusNode(moved, false);
-        }
-        return;
-      }
-      const original = (clipId: string): string => nodeIds[payload.nodes.findIndex(item => item.id === clipId)];
-      tops = await this.copyBranches(roots, target, {
-        keepTitle: true,
-        relations: payload.relations.map(link => ({
-          kind: link.kind,
-          from: original(link.from),
-          to: original(link.to),
-          ...(link.description !== undefined ? { description: link.description } : {})
-        }))
-      });
-    } else {
-      const plan = planPaste(payload);
-      if (!plan.ok) {
-        new Notice(t("ui.clipboard_paste_invalid"));
-        return;
-      }
-      const repo = this.plugin.repo,
-        settings = this.plugin.settings,
-        before = clone(map),
-        model = target
-          ? inheritModel((await repo.readNote(target.path, map)).model, settings.cliModel)
-          : settings.cliModel;
-      tops = await this.writeNewBranches(before, target, async (copies, _pairs, relations) => {
-        for (const item of plan.items) {
-          const node = await repo.createNote(
-            item.title,
-            model,
-            before,
-            this.path,
-            target || item.parent !== null ? "inherited" : "workspace",
-            {
-              topicKind: item.kind,
-              detail: item.body,
-              ...(item.kind === "hypothesis"
-                ? {
-                    ...(item.leaning ? { hypothesisLeaning: item.leaning } : {}),
-                    ...(item.strength ? { hypothesisStrength: item.strength } : {})
-                  }
-                : {})
-            }
-          );
-          node.parentId = item.parent === null ? (target?.id ?? null) : copies[item.parent].id;
-          copies.push(node);
-        }
-        for (const link of plan.relations)
-          relations.push({
-            kind: link.kind,
-            from: copies[link.from].id,
-            to: copies[link.to].id,
-            ...(link.description !== undefined ? { description: link.description } : {})
-          });
-      });
-    }
-    const placed = this.map?.nodes.find(node => node.id === tops[0]?.id);
-    if (placed) {
-      this.selection.setSelected(placed.id);
-      this.render();
-      this.focusNode(placed, false);
-    }
-  }
-  /** The recorded source of a copy made in another map, when that map still holds exactly those topics and notes; else null. */
-  private async crossSourceOf(
-    payload: ClipboardPayload,
-    record: { sourceMapPath: string; sourceMapId: string; nodeIds: readonly string[]; notePaths: readonly string[] }
-  ): Promise<{ branch: MapNode[]; roots: MapNode[] } | null> {
-    try {
-      const sourceMap = await this.plugin.repo.readMap(record.sourceMapPath);
-      const found = resolveCrossSource(payload, record, sourceMap);
-      if (!found || found.branch.some(node => !this.app.vault.getAbstractFileByPath(node.path))) return null;
-      return found;
-    } catch {
-      return null;
-    }
-  }
-  /**
-   * Duplicates topics of another map under `target` (null = new top-level trees) as one transaction of this map. The
-   * source notes are only read; links in the copies are rewritten from the source note's place by writeNewBranches.
-   */
-  private async copyFromOtherMap(
-    source: { branch: MapNode[]; roots: MapNode[] },
-    target: MapNode | null,
-    payload: ClipboardPayload,
-    nodeIds: readonly string[],
-    cross?: CrossCut
-  ): Promise<MapNode[]> {
-    if (!this.map) return [];
-    const before = clone(this.map);
-    if (!this.runAvailability.mergeUnlocked(target ? [target.id] : [])) return [];
-    const repo = this.plugin.repo,
-      replacement = new Map<string, string>(),
-      rootOf = new Map<string, MapNode>();
-    return this.writeNewBranches(
-      before,
-      target,
-      async (copies, pairs, relations) => {
-        for (const original of source.branch) {
-          const root = source.roots.includes(original) ? original : (rootOf.get(original.parentId!) ?? original);
-          rootOf.set(original.id, root);
-          const copy = await repo.duplicateNote(original.path, before, this.path, { keepTitle: true });
-          replacement.set(original.id, copy.id);
-          copy.parentId = source.roots.includes(original)
-            ? (target?.id ?? null)
-            : (replacement.get(original.parentId!) ?? target?.id ?? null);
-          copy.x = (target ? target.x + 340 : 80) + (original.x - root.x);
-          copy.y = (target ? target.y : 80) + source.roots.indexOf(root) * 220 + (original.y - root.y);
-          copies.push(copy);
-          pairs.push({ from: original.path, to: copy.path });
-        }
-        for (const link of payload.relations) {
-          const from = replacement.get(nodeIds[payload.nodes.findIndex(item => item.id === link.from)]),
-            to = replacement.get(nodeIds[payload.nodes.findIndex(item => item.id === link.to)]);
-          if (from && to)
-            relations.push({
-              kind: link.kind,
-              from,
-              to,
-              ...(link.description !== undefined ? { description: link.description } : {})
-            });
-        }
-      },
-      cross
-    );
-  }
-  /**
-   * A cut made in another map: decides, before anything is written, whether its branches can still be cut out of the
-   * source map. Returns the branches found there, or null after saying why (the cut mark stays unless the source is
-   * gone, so the paste can be retried).
-   */
-  private async acceptCrossCut(
-    payload: ClipboardPayload,
-    record: ClipRecord
-  ): Promise<{ branch: MapNode[]; roots: MapNode[] } | null> {
-    const session = sessionFor(this.plugin),
-      from = record.sourceMapPath;
-    const refuse = (key: TranslationKey, drop = false): null => {
-      if (drop && session.cancelCut()) this.refreshCutMarks();
-      new Notice(t(key));
-      return null;
-    };
-    if (!this.app.vault.getAbstractFileByPath(from)) return refuse("ui.clipboard_cut_missing", true);
-    // The source map may be open in another view: its pending save goes out first, and an open conflict window stops the cut.
-    for (const view of this.plugin.views()) {
-      if (view === this || view.path !== from) continue;
-      if (view.mapWrite.conflictOpen) return refuse("ui.clipboard_cut_cross_busy");
-      await view.flushPendingViewport();
-    }
-    let sourceMap: MapDocument;
-    try {
-      sourceMap = await this.plugin.repo.readMap(from);
-    } catch {
-      return refuse("ui.clipboard_cut_missing", true);
-    }
-    const found = resolveCrossSource(payload, record, sourceMap);
-    const problem = cutSourceProblem(sourceMap, record, found);
-    if (problem === "gone") return refuse("ui.clipboard_cut_missing", true);
-    if (problem === "changed" || !found) return refuse("ui.clipboard_cut_cross_changed");
-    if (
-      found.branch.some(
-        node => this.plugin.topicRuns.isBusy(node.path) || livingCoordinator(this.plugin).busy(node.path)
-      )
-    )
-      return refuse("ui.merge_locked");
-    return found;
-  }
-  /** Move original notes as one cross-map transaction, so Undo/Redo can restore
-   * the exact stable node IDs and content rather than a duplicated snapshot. */
-  private async moveLivingAcrossMaps(
-    source: { branch: MapNode[]; roots: MapNode[] },
-    target: MapNode | null,
-    payload: ClipboardPayload,
-    record: ClipRecord
-  ): Promise<MapNode[]> {
-    if (!this.map || !this.runAvailability.mergeUnlocked(target ? [target.id] : [])) return [];
-    const destination = clone(this.map);
-    const graph = (map: MapDocument): string =>
-      JSON.stringify(map.nodes.map(node => [node.id, node.path, node.parentId]));
-    const ids = new Set(source.branch.map(node => node.id));
-    const roots = new Set(source.roots.map(node => node.id));
-    const cross = this.crossCutOf(payload, record, source.branch, destination.id, target?.id);
-    await cross.snapshot();
-    const tx = cross.begin();
-    cross.join(tx);
-    const tops: MapNode[] = [];
-    try {
-      const entry = await tx
-        .editMap(this.path, (map, resolve) => {
-          if (
-            map.id !== destination.id ||
-            graph(map) !== graph(destination) ||
-            map.nodes.some(node => ids.has(node.id))
-          )
-            throw new Error("ambiguous-card-identity");
-          const parent = target ? map.nodes.find(node => node.id === target.id) : null;
-          if (target && !parent) throw new Error(t("ui.outline_import_selected_missing"));
-          const moved = source.branch.map(original => {
-            const node = { ...clone(original), path: resolve(original.path) };
-            if (roots.has(node.id)) node.parentId = parent?.id ?? null;
-            delete node.afterTextId;
-            return node;
-          });
-          tops.splice(0, tops.length, ...moved.filter(node => roots.has(node.id)));
-          map.nodes.push(...moved);
-          for (const relation of payload.relations) {
-            const from = record.nodeIds[payload.nodes.findIndex(item => item.id === relation.from)];
-            const to = record.nodeIds[payload.nodes.findIndex(item => item.id === relation.to)];
-            if (!ids.has(from) || !ids.has(to)) continue;
-            const link: TopicRelation = {
-              kind: relation.kind,
-              from,
-              to,
-              ...(relation.description !== undefined ? { description: relation.description } : {})
-            };
-            if (relationAllowed(map.topicRelations ?? [], link))
-              setTopicRelations(map, [...(map.topicRelations ?? []), link]);
-          }
-          if (parent) {
-            parent.collapsed = false;
-            this.mapLayout.arrangeBranch(map, parent.id, ids, undefined);
-          } else {
-            for (const top of tops)
-              map.nodes = arrangeNewTree(
-                map.nodes,
-                top.id,
-                new Set([top.id, ...descendants(moved, top.id)]),
-                this.mapLayout.cardHeightOf,
-                layoutOf(map)
-              );
-          }
-        })
-        .commit();
-      await cross.finish(entry);
-    } catch (error) {
-      if (!isTransactionError(error, "rollback-failed")) await cross.restore().catch(() => {});
-      throw error;
-    }
-    this.selection.afterPaste();
-    await this.mapWrite.refreshAfterSavedChange();
-    return tops;
-  }
-  /** The source side of a cross-map cut: re-check before writing; transfer or park originals. */
-  private crossCutOf(
-    payload: ClipboardPayload,
-    record: ClipRecord,
-    branch: MapNode[],
-    destinationId?: string,
-    destinationParentId?: string
-  ): CrossCut {
-    const plugin = this.plugin,
-      repo = plugin.repo,
-      from = record.sourceMapPath,
-      into = this.path,
-      id = crypto.randomUUID(),
-      removed = new Set(branch.map(node => node.id)),
-      texts = new Map<string, string>();
-    // Set by the source map's edit; a retried edit overwrites it, so the Notice counts one run.
-    let droppedImageRelations = 0;
-    const assertSource = (sourceMap: MapDocument): void => {
-      const problem = cutSourceProblem(sourceMap, record, resolveCrossSource(payload, record, sourceMap));
-      if (problem)
-        throw new Error(t(problem === "gone" ? "ui.clipboard_cut_missing" : "ui.clipboard_cut_cross_changed"));
-    };
-    return {
-      snapshot: async () => {
-        for (const node of branch) texts.set(node.path, await this.app.vault.read(repo.file(node.path)));
-      },
-      restore: async () => {
-        for (const [path, text] of texts) {
-          if (!this.app.vault.getAbstractFileByPath(path)) continue;
-          // Putting a parked note back rewrites its `updated:` stamp and front matter order; anything else is left alone.
-          // The check runs on the text `process` hands over, so an edit made after any earlier read is never overwritten.
-          await this.plugin.repo.app.vault.process(repo.file(path), current =>
-            current !== text && sameApartFromStamps(current, text) ? text : current
-          );
-        }
-      },
-      begin: () =>
-        this.beginCrossTransaction(from, async () => {
-          const sourceMap = await repo.readMap(from);
-          assertSource(sourceMap);
-          if (branch.some(node => plugin.topicRuns.isBusy(node.path) || livingCoordinator(plugin).busy(node.path)))
-            throw new Error(t("ui.merge_locked"));
-          const destination = await repo.readMap(into);
-          if (destinationId && destination.id !== destinationId) throw new Error("changed-target-identity");
-          const checked = await livingCrossCut(this.app, repo, sourceMap, destination, removed, destinationParentId);
-          if (checked.preserveIdentity !== Boolean(destinationId)) throw new Error("changed-source-identity");
-        }),
-      join: tx => {
-        const parkFolder = repo.topicFolder(from, "Unassigned");
-        for (const node of branch) {
-          if (destinationId) tx.unpark(node.path, repo.topicFolder(into, "Notes"), destinationId, destinationId);
-          else tx.park(node.path, parkFolder, record.sourceMapId, "unassigned");
-        }
-        tx.editMap(from, map => {
-          // The transaction hands over Map.md as it reads it at commit: a change made since the checks stops here.
-          assertSource(map);
-          map.nodes = map.nodes.filter(node => !removed.has(node.id));
-          droppedImageRelations = removeRelationsForTopics(map, removed).droppedAnchorRelations;
-          this.dropTextLinks(map, removed);
-        });
-      },
-      finish: async entry => {
-        if (droppedImageRelations > 0)
-          new Notice(t("ui.cross_cut_dropped_image_relations_0", String(droppedImageRelations)));
-        ledgerFor(plugin).push({
-          id,
-          paths: [from, into],
-          entry: { undo: () => entry.undo(), redo: () => entry.redo() }
-        });
-        this.history.push(this.crossMapEntry(id));
-        if (sessionFor(plugin).cancelCut()) this.refreshCutMarks();
-        try {
-          this.mapWrite.adoptSavedMap(await repo.readMap(into));
-        } catch {
-          /* The saved change is reloaded by refreshAfterSavedChange. */
-        }
-      }
-    };
-  }
-  /**
-   * A transaction over two maps that holds no view: the entry outlives the views, so every view of a map is found
-   * through the plugin when it is needed. `verify` runs on the source map after its open view settled any conflict and
-   * before anything is written.
-   */
-  private beginCrossTransaction(sourcePath: string, verify: () => Promise<void>): Transaction {
-    const plugin = this.plugin;
-    return beginTransaction({
-      repo: plugin.repo,
-      rebuildDerivedData: scoped => plugin.rebuildDerivedData(undefined, scoped),
-      refreshNotes: (paths, scoped) => plugin.rebuildDerivedData(paths, scoped),
-      validateStructure: (before, after) => validateLivingStructure(plugin.repo.app, plugin.repo, before, after),
-      onApplied: () => {},
-      checkConflict: async mapPath => {
-        // The source map is judged first, so a cut that cannot go ahead never opens a conflict window in its view.
-        if (mapPath === sourcePath) await verify();
-        for (const view of plugin.views())
-          if (view.path === mapPath && (await view.mapWrite.resolveMapConflict())) await view.mapWrite.persist();
-      }
-    });
-  }
-  /** History proxy of a change that touched two maps: undo and redo go through the plugin's ledger, which runs each once. */
-  private crossMapEntry(id: string): Action {
-    return {
-      label: t("ui.clipboard_cut_cross_history"),
-      undo: () => this.runCrossMap(id, "undo"),
-      redo: () => this.runCrossMap(id, "redo")
-    };
-  }
-  private async runCrossMap(id: string, direction: "undo" | "redo"): Promise<void> {
-    const result = await ledgerFor(this.plugin).run(id, direction);
-    if (result.ran) {
-      // The other map's view reloads when the write queue ends; this view adopts its own map now.
-      if (this.path) this.mapWrite.adoptSavedMap(await this.plugin.repo.readMap(this.path));
-      return;
-    }
-    if (result.reason === "failed" || result.reason === "broken") {
-      if (result.error === undefined) throw new Error(t("ui.cross_map_undo_broken"));
-      if (isTransactionError(result.error, "stale") || isTransactionError(result.error, "guard"))
-        throw new Error(t("ui.cross_map_undo_refused"));
-      // Thrown as it is: a failed rollback keeps its `rollback-failed` kind and its messages (errors cross realms in tests).
-      throw result.error as Error;
-    }
-    // Another view already ran it (or it is gone): nothing to do, and this view's proxy goes away. `travel` has already
-    // moved the proxy to the other stack; take it out of that one too, so it cannot be pressed again.
-    if (result.reason === "wrong-state" || result.reason === "unknown") {
-      const mark = this.history.mark();
-      if (direction === "undo") {
-        this.history.redo();
-        this.history.discardSince(mark);
-      } else {
-        this.history.discardSince({ ...mark, length: mark.length - 1 });
-      }
-    }
-  }
-  /** After this view's history was cleared: puts back a proxy for each cross-map change of this map that is still applied. */
-  private restoreCrossProxies(): void {
-    if (!this.path) return;
-    for (const item of ledgerFor(this.plugin).entriesFor(this.path))
-      if (item.status === "applied") this.history.push(this.crossMapEntry(item.id));
-  }
-  /** One history step for a copy: the commit's entry, with its own message when undo cannot be fully restored. */
-  private copyEntry(entry: TransactionEntry): TransactionEntry {
-    return {
-      ...entry,
-      undo: async scope => {
-        try {
-          await entry.undo(scope);
-        } catch (error) {
-          if (isTransactionError(error, "rollback-failed"))
-            throw Object.assign(
-              new AggregateError(
-                (error as Partial<AggregateError>).errors ?? [error],
-                t("error.copy_rollback_restore_failed")
-              ),
-              { kind: "rollback-failed" as const }
-            );
-          throw error;
-        }
-      }
-    };
   }
   private async claimToCurrent(file: TFile): Promise<void> {
     if (!this.map) return;
@@ -8477,30 +7445,6 @@ export class VisualAgentMapView extends ItemView {
     const entry = await this.mapWrite
       .beginMapTransaction()
       .park(file.path, this.plugin.repo.topicFolder(this.path, collection), this.map.id, state)
-      .commit();
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-  }
-  private async transferToTopic(file: TFile, topic: TopicInfo): Promise<void> {
-    const entry = await this.mapWrite.beginMapTransaction().transfer(file.path, topic, "unassigned").commit();
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-  }
-  private async transferAndAdd(file: TFile, topic: TopicInfo): Promise<void> {
-    const original = file.path;
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .transfer(original, topic, "add")
-      .editMap(topic.mapPath, (map, resolve) => {
-        map.nodes.push({
-          id: crypto.randomUUID(),
-          path: resolve(original),
-          parentId: null,
-          x: 80,
-          y: Math.max(-100, ...map.nodes.map(item => item.y)) + 240,
-          collapsed: false
-        });
-      })
       .commit();
     this.history.push(entry);
     await this.mapWrite.refreshAfterSavedChange();
@@ -8618,7 +7562,7 @@ export class VisualAgentMapView extends ItemView {
       disk.viewport = map.viewport;
       this.session.adopt(disk);
       this.history.clear();
-      this.restoreCrossProxies();
+      this.crossMapPaste.restoreCrossProxies();
     } else if (JSON.stringify(disk.bookPipeline) !== JSON.stringify(map.bookPipeline)) {
       // A runner write of only the book's bookkeeping: the data is taken in place, with no redraw (the cards would flicker).
       map.bookPipeline = disk.bookPipeline;
@@ -8808,7 +7752,7 @@ export class VisualAgentMapView extends ItemView {
   cardActionContext(target: MapNode | readonly string[] | null): CardActionContext {
     const node = target && "id" in target ? target : null;
     const refsEditable = (): boolean =>
-      this.canEditKnowledgeRefs() && !(node && this.runAvailability.isMerging(node.id));
+      this.knowledgeRefLayer.canEditKnowledgeRefs() && !(node && this.runAvailability.isMerging(node.id));
     this.cardActionHost ??= {
       stopRunAll: card => this.livingRun.stopPromptBatch(card?.id),
       addTopic: () => this.enqueue(() => this.addNode(null)),
@@ -8837,8 +7781,8 @@ export class VisualAgentMapView extends ItemView {
       remove: card => this.removeByKey(card),
       enterBranchFocus: card => void this.enterBranchFocus(card.id),
       exitBranchFocus: () => void this.exitBranchFocus(),
-      copyKnowledgeRef: card => this.copyAsKnowledgeRef(card),
-      pasteKnowledgeRef: card => this.pasteKnowledgeRef(card.id),
+      copyKnowledgeRef: card => this.knowledgeRefLayer.copyAsKnowledgeRef(card),
+      pasteKnowledgeRef: card => this.knowledgeRefLayer.pasteKnowledgeRef(card.id),
       impactAnalysis: card => void this.showCardImpact(card.id),
       zoomFit: () => this.fit(),
       zoomReset: () => {
@@ -9061,7 +8005,7 @@ export class VisualAgentMapView extends ItemView {
             this.enqueue(async () => {
               const topics = (await this.plugin.repo.topics()).filter(topic => topic.id !== this.map?.id);
               new TopicPickerModal(this.app, t("ui.move_to_another_topic"), topics, topic =>
-                this.enqueue(() => this.transferToTopic(file, topic))
+                this.enqueue(() => this.crossMapPaste.transferToTopic(file, topic))
               ).open();
             })
         },
@@ -9071,7 +8015,7 @@ export class VisualAgentMapView extends ItemView {
             this.enqueue(async () => {
               const topics = (await this.plugin.repo.topics()).filter(topic => topic.id !== this.map?.id);
               new TopicPickerModal(this.app, t("ui.move_and_add_to_another_mind_map"), topics, topic =>
-                this.enqueue(() => this.transferAndAdd(file, topic))
+                this.enqueue(() => this.crossMapPaste.transferAndAdd(file, topic))
               ).open();
             })
         }
@@ -9434,7 +8378,7 @@ export class VisualAgentMapView extends ItemView {
       for (const node of shown) this.renderNode(node, cut);
     });
     this.renderCanvasItems();
-    this.paintKnowledgeRefs();
+    this.knowledgeRefLayer.paintKnowledgeRefs();
     this.planPreview.paintGhosts();
     // A book bar that just took the keyboard keeps it: the card that held it before this repaint must not take it back.
     if (bookBarHasFocus) this.mapCanvas.focusNodeId = null;
@@ -11431,17 +10375,9 @@ export class VisualAgentMapView extends ItemView {
     const record = sessionFor(this.plugin).get();
     return record?.mode === "cut" && record.sourceMapPath === this.path ? new Set(record.nodeIds) : new Set();
   }
-  private paintCutMarks(): void {
+  paintCutMarks(): void {
     const cut = this.cutIds();
     for (const [id, card] of this.mapCanvas.cardEls) this.paintCut(card, id, cut.has(id));
-  }
-  /** Repaints the cut marks of this view and of every other map view, in the main window and in popout windows. */
-  private refreshCutMarks(): void {
-    this.paintCutMarks();
-    for (const leaf of this.app.workspace?.getLeavesOfType?.(VIEW_TYPE) ?? []) {
-      const view = leaf.view;
-      if (view instanceof VisualAgentMapView && view !== this) view.paintCutMarks();
-    }
   }
   /**
    * Before a share snapshot: ring members' covers are lazy placeholders (96 px) until they scroll into view, so a height read now
@@ -11852,6 +10788,26 @@ export class VisualAgentMapView extends ItemView {
       runAgent: (...args) => this.researchRun.runAgent(...args)
     }));
   }
+  private childSuggestionsState?: ChildSuggestions;
+  private get childSuggestions(): ChildSuggestions {
+    return (this.childSuggestionsState ??= new ChildSuggestions({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      cardContext: () => this.cardContext,
+      runAvailability: () => this.runAvailability,
+      mapWrite: () => this.mapWrite,
+      mapLayout: () => this.mapLayout,
+      researchRun: () => this.researchRun,
+      topicChatWindows: () => this.topicChatWindows,
+      render: () => this.render(),
+      openChildSuggestions: (parent, items) => this.openChildSuggestions(parent, items),
+      anchorContextField: (nodeId, language) => this.anchorContextField(nodeId, language),
+      whenEditing: action => this.whenEditing(action),
+      addNode: (...args) => this.addNode(...args),
+      frameBranch: ids => this.frameBranch(ids),
+      updateHistoryButtons: () => this.updateHistoryButtons()
+    }));
+  }
   private treeProofState?: TreeProofControl;
   private get treeProof(): TreeProofControl {
     return (this.treeProofState ??= new TreeProofControl({
@@ -12044,7 +11000,7 @@ export class VisualAgentMapView extends ItemView {
         text: mode === "structure" ? note.title : t("ui.topic_0", note.title)
       });
     if (note) {
-      if (mode === "proposals") this.renderPendingProposals(panel, node, note, close, host);
+      if (mode === "proposals") this.childSuggestions.renderPendingProposals(panel, node, note, close, host);
     } else if (mode === "structure") {
       panel.createEl("p", { text: t("ui.this_node_s_note_is_missing_relink_an_unassigned_note_or_rem") });
       this.button(panel, t("ui.relink_note"), () =>
@@ -12187,132 +11143,6 @@ export class VisualAgentMapView extends ItemView {
       body.hidden = !open;
     });
     return { toggle, body };
-  }
-  private renderPendingProposals(
-    panel: HTMLElement,
-    node: MapNode,
-    note: Note,
-    close?: () => void,
-    host?: HTMLElement
-  ): void {
-    const suggestions = this.plugin.topicRuns.pending(node.path);
-    if (!suggestions?.length) {
-      // Nothing to review (yet, or any more): say so, and offer the step that makes suggestions instead of an empty panel.
-      const empty = panel.createDiv("vam-inspector-proposals is-empty");
-      empty.createEl("p", { cls: "vam-hint", text: t("ui.expansion_suggestions_none") });
-      const actions = (host ?? empty).createDiv("vam-next-actions");
-      actions.createEl("button", { text: t("ui.close") }).addEventListener("click", () => close?.());
-      const explore = actions.createEl("button", { text: t("ui.ai_explore"), cls: "mod-cta" });
-      explore.addEventListener("click", () => {
-        close?.();
-        this.whenEditing(() => this.topicChatWindows.openTopicChat(node, explore));
-      });
-      return;
-    }
-    const section = panel.createDiv("vam-inspector-proposals");
-    section.createEl("p", { text: t("ui.select_and_edit_suggestions_subtopics_are_created_only_after") });
-    let showCount = (_count: number): void => {};
-    // Same list as the explore dialog; suggestions that name this topic as parent are first-level.
-    const list = renderProposalList(section, suggestions, count => showCount(count), { rootTitle: note.title });
-    const researchLabel = section.createEl("label", { cls: "vam-field vam-next-toggle" });
-    const shallow = researchLabel.createEl("input", { type: "checkbox" });
-    shallow.checked = this.plugin.settings.autoShortResearch === true;
-    researchLabel.createSpan({ text: t("ui.run_shallow_research_on_each_created_subtopic") });
-    const actions = (host ?? section).createDiv("vam-next-actions");
-    const discard = actions.createEl("button", { text: t("ui.discard_these_suggestions"), cls: "vam-discard" });
-    const status = actions.createSpan({
-      cls: "vam-next-actions-note vam-next-status",
-      attr: { "aria-live": "polite" }
-    });
-    actions.createEl("button", { text: t("ui.close") }).addEventListener("click", () => close?.());
-    const create = actions.createEl("button", { text: t("ui.create_0_subtopics", list.count()), cls: "mod-cta" });
-    showCount = count => {
-      create.setText(t("ui.create_0_subtopics", count));
-      create.disabled = count === 0;
-      status.setText("");
-    };
-    create.addEventListener("click", () => {
-      void (async () => {
-        if (this.plugin.expansionCoordinator.isRunning(node.path)) {
-          status.setText(t("ui.ai_running_ai"));
-          return;
-        }
-        const items = list.selected();
-        if (typeof items === "string") {
-          status.setText(items);
-          return;
-        }
-        // Disabled before the lock check awaits, so a second click cannot start a second create; a locked topic re-enables it below.
-        create.disabled = true;
-        // AI lock: a locked topic gets no subtopics. The reason and the next step go in the status line, and the button keeps the focus.
-        if (
-          this.runAvailability.aiLockReason("addChild", [node.id], await this.runAvailability.freshNotesOf([node.id]))
-        ) {
-          create.disabled = false;
-          create.focus();
-          status.setText(t("ui.ai_locked_create_next_step"));
-          return;
-        }
-        status.setText(t("ui.creating_subtopics"));
-        try {
-          let createdNodes: MapNode[] = [];
-          const researchOptions: TaskOptions | undefined = shallow.checked
-            ? {
-                ...(this.plugin.pendingResearchOptions.get(node.path) ?? {
-                  ...this.runAvailability.modeOptions(),
-                  referenceGroups: []
-                }),
-                shallowResearch: true
-              }
-            : undefined;
-          await this.plugin.mutate(async () => {
-            const current = this.map?.nodes.find(item => item.id === node.id && item.path === node.path);
-            if (!current) throw new Error(t("ui.the_topic_changed_select_it_again"));
-            if (this.plugin.topicRuns.pending(node.path) !== suggestions)
-              throw new Error(t("ui.expansion_suggestions_changed_open_them_again"));
-            await this.assertSuggestionOrigin(current, suggestions);
-            try {
-              createdNodes = await this.createChildBatch(current, items, researchOptions);
-            } catch (error) {
-              if (error instanceof PartialChildBatchError) await this.clearPartialSuggestions(node.path, error);
-              throw error;
-            }
-            this.plugin.topicRuns.dropPending(node.path);
-            this.plugin.pendingResearchOptions.delete(node.path);
-            await this.plugin.topicRuns.flushPending();
-          });
-          if (researchOptions && createdNodes.length)
-            await this.researchRun.startShallowResearch(node, createdNodes, researchOptions);
-          close?.();
-          this.render();
-        } catch (error) {
-          create.disabled = false;
-          // Disabling the button dropped the focus; it goes back so Tab keeps its place.
-          create.focus();
-          status.setText(error instanceof Error ? error.message : String(error));
-        }
-      })();
-    });
-    armDiscard(
-      discard,
-      status,
-      () =>
-        void (async () => {
-          try {
-            await this.plugin.mutate(async () => {
-              if (this.plugin.topicRuns.pending(node.path) !== suggestions)
-                throw new Error(t("ui.expansion_suggestions_changed_open_them_again"));
-              this.plugin.topicRuns.dropPending(node.path);
-              this.plugin.pendingResearchOptions.delete(node.path);
-              await this.plugin.topicRuns.flushPending();
-            });
-            close?.();
-            this.render();
-          } catch (error) {
-            status.setText(error instanceof Error ? error.message : String(error));
-          }
-        })()
-    );
   }
   private async repairMissingTopic(): Promise<void> {
     const broken = await this.plugin.repo.brokenTopics();
@@ -13456,162 +12286,6 @@ export class VisualAgentMapView extends ItemView {
     this.focusInlineName();
     return placed;
   }
-  /** No production caller since the topic chat (expand there goes through `chatExpand`); kept public for the proposal engine's tests and prompt snapshots. */
-  async proposeChildren(
-    parent: MapNode,
-    options?: TaskOptions,
-    direction = "",
-    found?: (items: Suggestion[], create: (items: Suggestion[]) => Promise<void>) => void,
-    failed?: (message: string, retryable?: boolean) => void,
-    acceptedCallback?: () => void
-  ): Promise<void> {
-    if (this.plugin.expansionCoordinator.isRunning(parent.path)) {
-      failed?.(t("ui.ai_running_ai"));
-      return;
-    }
-    const previousBatch = this.plugin.expansionBatches.get(parent.path);
-    const pending = this.plugin.topicRuns.pending(parent.path);
-    const present = (items: Suggestion[]): void => {
-      const version = this.plugin.topicRuns.pending(parent.path);
-      const names = items.filter(item => !item.parentTitle).map(item => item.title);
-      if (new Set(names).size !== names.length) {
-        this.plugin.topicRuns.dropPending(parent.path);
-        this.plugin.pendingResearchOptions.delete(parent.path);
-        const message = t("ui.ai_proposed_duplicate_first_level_names_generate_the_proposa");
-        if (failed) failed(message);
-        else new Notice(message);
-        return;
-      }
-      if (!found) {
-        this.openChildSuggestions(parent, items);
-        return;
-      }
-      found(items, async selected => {
-        if (this.plugin.expansionCoordinator.isRunning(parent.path)) throw new Error(t("ui.ai_running_ai"));
-        let createdNodes: MapNode[] = [];
-        const savedOptions = this.plugin.pendingResearchOptions.get(parent.path);
-        const researchOptions = savedOptions
-          ? { ...savedOptions, signal: options?.signal, onProgress: options?.onProgress }
-          : undefined;
-        await this.plugin.mutate(async () => {
-          if (!version || this.plugin.topicRuns.pending(parent.path) !== version)
-            throw new Error(t("ui.expansion_suggestions_changed_open_them_again"));
-          await this.assertSuggestionOrigin(parent, version);
-          try {
-            createdNodes = await this.createChildBatch(
-              parent,
-              selected,
-              researchOptions,
-              undefined,
-              options?.noteStyle ?? researchOptions?.noteStyle
-            );
-          } catch (error) {
-            if (error instanceof PartialChildBatchError) await this.clearPartialSuggestions(parent.path, error);
-            throw error;
-          }
-          this.plugin.topicRuns.dropPending(parent.path);
-          this.plugin.pendingResearchOptions.delete(parent.path);
-          await this.plugin.topicRuns.flushPending();
-          this.render();
-        });
-        if (researchOptions?.shallowResearch && createdNodes.length)
-          await this.researchRun.startShallowResearch(parent, createdNodes, researchOptions);
-      });
-    };
-    if (pending?.length) {
-      if (options) {
-        if (options.shallowResearch)
-          this.plugin.pendingResearchOptions.set(parent.path, this.runAvailability.researchChoices(options));
-        else this.plugin.pendingResearchOptions.delete(parent.path);
-      }
-      present(pending);
-      return;
-    }
-    if (this.plugin.topicRuns.isBusy(parent.path)) {
-      failed?.(t("ui.ai_running_ai"));
-      return;
-    }
-    try {
-      await this.plugin.topicRuns.start(parent.path, "proposeChildren", {
-        map: this.map ?? undefined,
-        runOnce: options?.runOnce,
-        signal: options?.signal,
-        outputLanguage: options?.outputLanguage,
-        accepted: acceptedCallback,
-        failed,
-        notify: message => new Notice(message),
-        onStarted: () => {
-          this.plugin.quickExpandPending.add(parent.path);
-          this.render();
-        },
-        onReleased: () => {
-          if (!this.plugin.expansionCoordinator.isRunning(parent.path))
-            this.plugin.quickExpandPending.delete(parent.path);
-        },
-        buildContext: async (note, language) => {
-          const existing =
-            this.map?.nodes
-              .filter(item => item.parentId === parent.id)
-              .map(item => {
-                const child = this.notes.get(item.id);
-                return `- ${child?.title || item.path}: ${summaryForPrompt(child?.summary || noSummaryYet(language), language)}`;
-              })
-              .join("\n") || inLanguage(NONE, language);
-          const task = expansionTask(language, existing, direction);
-          return withThinkingOrigin(
-            {
-              title: note.title,
-              summary: summaryForPrompt(note.summary, language),
-              rules: "",
-              detail: note.detail,
-              task: [task, options?.requirements].filter(Boolean).join("\n\n"),
-              ancestors: await this.ancestorContext(parent, language),
-              ancestorPath: await this.ancestorPathContext(parent),
-              ...this.anchorContextField(parent.id, language),
-              referenceGroups: options?.referenceGroups,
-              outputLanguage: options?.outputLanguage,
-              ...(await this.proposalTone(note, options)),
-              mode: "decompose",
-              ...this.usageMapField(),
-              researchMode: options?.researchMode ?? "research",
-              researchDepth: options?.researchDepth ?? "normal",
-              visualMode: "off"
-            },
-            note
-          );
-        },
-        classifyError: error => {
-          if (error instanceof PartialChildBatchError) return "partial";
-          const currentBatch = this.plugin.expansionBatches.get(parent.path);
-          return currentBatch !== previousBatch && currentBatch?.status === "stopped" ? "stopped" : undefined;
-        },
-        onStored: () => {
-          if (options?.shallowResearch)
-            this.plugin.pendingResearchOptions.set(parent.path, this.runAvailability.researchChoices(options));
-          else this.plugin.pendingResearchOptions?.delete(parent.path);
-        },
-        offer: items => present(items)
-      });
-    } finally {
-      await this.mapWrite.hydrate();
-      this.render();
-    }
-  }
-  private async assertSuggestionOrigin(parent: MapNode, suggestions: Suggestion[]): Promise<void> {
-    const origin = (await this.plugin.repo.readNote(parent.path, this.map ?? undefined)).thinkingOrigin ?? "";
-    if (
-      suggestions.every(
-        item =>
-          item.thinkingOriginBaseline === originBaseline(origin) ||
-          (item.thinkingOriginBaseline === undefined && !origin)
-      )
-    )
-      return;
-    this.plugin.topicRuns.dropPending(parent.path);
-    this.plugin.pendingResearchOptions.delete(parent.path);
-    await this.plugin.topicRuns.flushPending();
-    throw new Error(t("ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved"));
-  }
   private openChildSuggestions(parent: MapNode, suggestions: Suggestion[]): void {
     const version = this.plugin.topicRuns.pending(parent.path);
     const roots = suggestions.filter(item => !item.parentTitle).map(item => item.title);
@@ -13629,12 +12303,13 @@ export class VisualAgentMapView extends ItemView {
         await this.plugin.mutate(async () => {
           if (!version || this.plugin.topicRuns.pending(parent.path) !== version)
             throw new Error(t("ui.expansion_suggestions_changed_open_them_again"));
-          await this.assertSuggestionOrigin(parent, version);
+          await this.childSuggestions.assertSuggestionOrigin(parent, version);
           researchOptions = this.plugin.pendingResearchOptions.get(parent.path);
           try {
-            createdNodes = await this.createChildBatch(parent, items, researchOptions);
+            createdNodes = await this.childSuggestions.createChildBatch(parent, items, researchOptions);
           } catch (error) {
-            if (error instanceof PartialChildBatchError) await this.clearPartialSuggestions(parent.path, error);
+            if (error instanceof PartialChildBatchError)
+              await this.childSuggestions.clearPartialSuggestions(parent.path, error);
             throw error;
           }
           this.plugin.topicRuns.dropPending(parent.path);
@@ -13648,102 +12323,6 @@ export class VisualAgentMapView extends ItemView {
         new Notice(error instanceof Error ? error.message : String(error));
       });
     }).open();
-  }
-  /** `noteStyle` is the dialog's style choice: it shapes the contributions for this batch only; no child records it (Q18, #44). */
-  private async createChildBatch(
-    parent: MapNode,
-    items: Suggestion[],
-    researchOptions?: TaskOptions,
-    signal?: AbortSignal,
-    noteStyle = researchOptions?.noteStyle
-  ): Promise<MapNode[]> {
-    if (this.plugin.expansionCoordinator.isRunning(parent.path)) throw new Error(t("ui.ai_running_ai"));
-    if (!this.map?.nodes.some(node => node.id === parent.id && node.path === parent.path))
-      throw new Error(t("ui.the_map_or_parent_topic_changed_while_ai_was_running_no_subt"));
-    if (!items.length) throw new Error(t("ui.select_at_least_one_subtopic"));
-    const rootTitles = new Set(items.filter(item => !item.parentTitle).map(item => item.title));
-    if (rootTitles.size !== items.filter(item => !item.parentTitle).length)
-      throw new Error(t("ui.first_level_topic_names_must_be_unique"));
-    const seen = new Set<string>();
-    for (const item of items) {
-      if (seen.has(item.title)) throw new Error(t("ui.subtopic_names_must_be_unique"));
-      if (item.parentTitle && !seen.has(item.parentTitle))
-        throw new Error(t("ui.select_the_parent_topic_before_its_child"));
-      seen.add(item.title);
-    }
-    let created = 0;
-    // Every history entry the batch pushes (each child, its settings, the final layout) becomes one undo step.
-    const historyMark = this.history.mark();
-    const createdByTitle = new Map<string, MapNode>(),
-      newNodes: MapNode[] = [];
-    await this.noteStyles.refresh();
-    const contributionTemplate = (
-      await this.mapStyle(this.plugin.settings.language, {
-        style: noteStyle,
-        kind: "topic"
-      })
-    ).template;
-    // AI lock: the parent is read again from disk before each child is added under it.
-    const parentLocked = async (): Promise<boolean> =>
-      (await this.plugin.repo.readNote(parent.path, this.map ?? undefined)).aiLocked === true;
-    try {
-      for (const item of items) {
-        if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-        const owner = item.parentTitle ? createdByTitle.get(item.parentTitle) : parent;
-        if (!owner) throw new Error(t("ui.select_the_parent_topic_before_its_child"));
-        if (owner === parent && (await parentLocked())) throw new Error(t("ui.ai_locked_notice"));
-        await this.addNode(owner, item.title, false, false);
-        created++;
-        const child = this.map.nodes.at(-1)!;
-        newNodes.push(child);
-        createdByTitle.set(item.title, child);
-        await this.mapWrite.noteChange(child, {
-          prompt: item.task,
-          // A suggestion's contribution is the card's summary (the task when there is none); empty only when both are.
-          ...(cleanOutlineSummary(item.contribution) || cleanOutlineSummary(item.task)
-            ? { summary: cleanOutlineSummary(item.contribution) || cleanOutlineSummary(item.task) }
-            : {}),
-          detail: researchOptions
-            ? ""
-            : item.contribution
-              ? dedupeImageEmbeds(
-                  canonicalDetail(
-                    guardInlineHtmlLinks(item.contribution),
-                    noteLanguageOf(this.plugin.settings.language),
-                    contributionTemplate
-                  )
-                )
-              : "",
-          ...(researchOptions
-            ? {
-                researchMode: "research" as const,
-                visualMode: researchOptions.visualMode
-              }
-            : {})
-        });
-      }
-      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-      if (newNodes.length)
-        await this.mapWrite.mapChange(map => {
-          this.mapLayout.arrangeBranch(map, parent.id, new Set(newNodes.map(node => node.id)), undefined);
-        }, false);
-      if (newNodes.length) this.frameBranch([parent.id, ...newNodes.map(node => node.id)]);
-      if (created) await this.plugin.rebuildDerivedData();
-      this.history.collapseSince(historyMark);
-      this.updateHistoryButtons();
-      return newNodes;
-    } catch (error) {
-      if (created) {
-        this.history.collapseSince(historyMark);
-        this.updateHistoryButtons();
-        await this.plugin.rebuildDerivedData();
-        throw new PartialChildBatchError(
-          t("ui.some_subtopics_were_created_reopen_this_window_and_check_the") +
-            ` ${error instanceof Error ? error.message : String(error)}`
-        );
-      }
-      throw error;
-    }
   }
   /** Camera on the parent and its new children (current zoom kept, or smaller if they do not fit), saved like a pan. */
   private frameBranch(ids: string[]): void {
@@ -14572,23 +13151,6 @@ export class VisualAgentMapView extends ItemView {
     });
     menu.showAtMouseEvent(event);
   }
-  private async clearPendingSuggestions(path: string): Promise<void> {
-    this.plugin.topicRuns.dropPending(path);
-    this.plugin.pendingResearchOptions.delete(path);
-    try {
-      await this.plugin.topicRuns.flushPending();
-    } catch (error) {
-      throw new Error(this.plugin.recordFailure(t("ui.expansion_suggestions_changed_open_them_again"), error));
-    }
-  }
-  private async clearPartialSuggestions(path: string, partial: PartialChildBatchError): Promise<void> {
-    try {
-      await this.clearPendingSuggestions(path);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      throw new PartialChildBatchError(`${partial.message} ${detail}`);
-    }
-  }
   private referenceSourcePaths(note: Note, ownerPath: string): string[] {
     if (note.sourcePaths.length) return [...new Set(note.sourcePaths)];
     const markers = [
@@ -15180,7 +13742,7 @@ export class VisualAgentMapView extends ItemView {
       });
   }
   /** Sends out what this view still has pending for its map (a pan or zoom not yet written). */
-  private async flushPendingViewport(): Promise<void> {
+  async flushPendingViewport(): Promise<void> {
     if (this.viewportTimer === null) return;
     window.clearTimeout(this.viewportTimer);
     this.viewportTimer = null;
@@ -16185,7 +14747,7 @@ export class VisualAgentMapView extends ItemView {
   private knowledgeRefLabel(id: string): string | null {
     // Any stored entry counts, shown or not (a hidden or malformed one still never reaches the user as its id).
     if (!this.map || !rawKnowledgeRefs(this.map).some(raw => (raw as { id?: unknown } | null)?.id === id)) return null;
-    const found = this.refResolved.get(id);
+    const found = this.knowledgeRefLayer.refResolved.get(id);
     return found?.ok
       ? `${found.title} · ${t("ui.knowledge_ref_from_0", found.mapTitle)}`
       : t("ui.knowledge_ref_unavailable");
@@ -16268,7 +14830,7 @@ export class VisualAgentMapView extends ItemView {
       };
     });
     const refs = visibleKnowledgeRefs(map).map(ref => {
-      const found = this.refResolved.get(ref.id);
+      const found = this.knowledgeRefLayer.refResolved.get(ref.id);
       return { id: ref.id, parentId: ref.parentId, ...(found?.ok ? { title: found.title } : {}) };
     });
     chat.showImpact(buildImpact({ targetId: id, cards, relations: map.topicRelations ?? [], livingConsumerIds, refs }));
@@ -17243,8 +15805,8 @@ export class VisualAgentMapView extends ItemView {
               : line;
           path.setAttribute("d", this.partLineData(from, box));
         }
-        for (const [refId, { parentId }] of this.refCardEls)
-          if (group.has(parentId)) this.placeRefConnector(refId, shifted(parentId, dx, dy));
+        for (const [refId, { parentId }] of this.knowledgeRefLayer.refCardEls)
+          if (group.has(parentId)) this.knowledgeRefLayer.placeRefConnector(refId, shifted(parentId, dx, dy));
         for (const edge of tree) {
           const path = this.mapCanvas.edgeEls.get(edge.key);
           const parent = lineBox(shifted(edge.parentId, dx, dy), edge.parentId),
@@ -17416,14 +15978,6 @@ export class VisualAgentMapView extends ItemView {
         boxes.topics.map(topic => boxFor(topic.id, topic.box))
       )
     );
-  }
-  /** Re-aims a reference's connector at where its card (or its parent, when `parentBox` is given) now is, while either is dragged. */
-  private placeRefConnector(refId: string, parentBox?: CardBox): void {
-    const path = this.refConnectorEls.get(refId),
-      ref = this.refCardEls.get(refId),
-      parent = ref ? this.mapCanvas.cardEls.get(ref.parentId) : undefined;
-    if (!path || !ref || !parent) return;
-    path.setAttribute("d", relationPathData(parentBox ?? boxOf(parent), boxOf(ref.el)));
   }
   /** The trees that get an area now, or none. */
   private zoneTreesNow(): ZoneTree[] {
@@ -17695,8 +16249,8 @@ export class VisualAgentMapView extends ItemView {
       }
     }
     // A reference hangs from its parent card by a dashed line (F01-x); an orphan reference is not drawn, so it has none.
-    this.refConnectorEls.clear();
-    for (const [refId, { el, parentId }] of this.refCardEls) {
+    this.knowledgeRefLayer.refConnectorEls.clear();
+    for (const [refId, { el, parentId }] of this.knowledgeRefLayer.refCardEls) {
       const parent = this.mapCanvas.cardEls.get(parentId);
       if (!parent) continue;
       const path = createSvg("path");
@@ -17705,7 +16259,7 @@ export class VisualAgentMapView extends ItemView {
       path.setAttribute("data-ref-id", refId);
       if (!this.map.aim) path.setAttribute("data-parent-line", "");
       lines.push(path);
-      this.refConnectorEls.set(refId, path);
+      this.knowledgeRefLayer.refConnectorEls.set(refId, path);
     }
     // A fishbone also draws the main bone (spine) of each head that has a first-level topic on screen.
     if (mapDirection === "fishbone") {
@@ -17805,8 +16359,8 @@ export class VisualAgentMapView extends ItemView {
       anchor?: AnchorLine;
     }[] = [];
     for (const relation of this.map.topicRelations ?? []) {
-      const from = this.mapCanvas.cardEls.get(relation.from) ?? this.refEls.get(relation.from),
-        to = this.mapCanvas.cardEls.get(relation.to) ?? this.refEls.get(relation.to);
+      const from = this.mapCanvas.cardEls.get(relation.from) ?? this.knowledgeRefLayer.refEls.get(relation.from),
+        to = this.mapCanvas.cardEls.get(relation.to) ?? this.knowledgeRefLayer.refEls.get(relation.to);
       if (!from || !to) continue;
       links.push({ from, to, key: relationIdentity(relation), kind: relation.kind, relation });
     }
@@ -18296,7 +16850,7 @@ export class VisualAgentMapView extends ItemView {
       chatPicture: () => this.chatPicture,
       chatRollup: () => this.chatRollup,
       closed: () => this.closed,
-      refResolved: () => this.refResolved,
+      refResolved: () => this.knowledgeRefLayer.refResolved,
       onScreenSiblingOrder: map => this.mapLayout.onScreenSiblingOrder(map),
       bookPlanChatDeps: () => this.bookPlanChatDeps(),
       locateCrossMapCard: card => this.locateCrossMapCard(card),
@@ -18618,17 +17172,8 @@ export class VisualAgentMapView extends ItemView {
       nodeById: id => this.mapNodeById(id)
     }));
   }
-  private ancestorContext(...args: Parameters<CardTaskContext["ancestorContext"]>) {
-    return this.cardContext.ancestorContext(...args);
-  }
-  private ancestorPathContext(...args: Parameters<CardTaskContext["ancestorPathContext"]>) {
-    return this.cardContext.ancestorPathContext(...args);
-  }
   private ancestorChain(...args: Parameters<CardTaskContext["ancestorChain"]>) {
     return this.cardContext.ancestorChain(...args);
-  }
-  private proposalTone(...args: Parameters<CardTaskContext["proposalTone"]>) {
-    return this.cardContext.proposalTone(...args);
   }
   private mapStyle(...args: Parameters<CardTaskContext["mapStyle"]>) {
     return this.cardContext.mapStyle(...args);

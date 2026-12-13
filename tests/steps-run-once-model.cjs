@@ -93,7 +93,7 @@ test('a run-once model without reasoning uses the current model reasoning; no ru
 test('expansion proposals ask the run-once model and write nothing to the topic', async () => {
   const h = await harness([['A', 'model-b', 'manual', 'high']]);
   const before = modelLines(h.raw(h.nodes[0]));
-  await h.view.proposeChildren(h.nodes[0], { ...research, runOnce: { model: 'claude:sonnet', reasoning: 'medium' } }, '', () => {}, message => assert.fail(message));
+  await h.view.childSuggestions.proposeChildren(h.nodes[0], { ...research, runOnce: { model: 'claude:sonnet', reasoning: 'medium' } }, '', () => {}, message => assert.fail(message));
   assert.deepEqual(h.calls.map(call => [call.mode, call.model, call.reasoning]), [['decompose', 'claude:sonnet', 'medium']]);
   assert.equal(modelLines(h.raw(h.nodes[0])), before);
 });

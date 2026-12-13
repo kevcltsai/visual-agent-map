@@ -866,7 +866,7 @@ const proposalReply = reply('d', { suggestions: [{ title: '子議題甲', task: 
 test('F1 entries: proposalTone and mapStyle refresh the store first, so the first call already resolves the kind row file style', async () => {
   const w = await wiring({ kind: 'topic', reply: proposalReply });
   unrefreshedStyles(w);
-  const tone = await w.view.proposalTone(undefined, { outputLanguage: 'zh-TW' });
+  const tone = await w.view.cardContext.proposalTone(undefined, { outputLanguage: 'zh-TW' });
   assert.match(tone.toneText ?? '', /pirate/);
   const w2 = await wiring({ kind: 'topic', reply: proposalReply });
   unrefreshedStyles(w2);
@@ -883,7 +883,7 @@ test('F1 entries: a refresh that fails only warns and the cached styles stay in 
   try {
     const style = await w.view.mapStyle('zh-TW', { kind: 'topic' });
     assert.ok(style.template.sections.length > 0);
-    assert.deepEqual(plain(await w.view.proposalTone(undefined, { outputLanguage: 'zh-TW' })), {});
+    assert.deepEqual(plain(await w.view.cardContext.proposalTone(undefined, { outputLanguage: 'zh-TW' })), {});
   } finally { console.warn = original; }
   assert.equal(warned.length, 2);
 });
@@ -891,7 +891,7 @@ test('F1 entries: a refresh that fails only warns and the cached styles stay in 
 test('F1 entries: proposeChildren, proposeIntegrationDirections and a selection synthesis carry the voice of a style file that was not loaded yet', async () => {
   const children = await wiring({ kind: 'topic', reply: proposalReply });
   unrefreshedStyles(children);
-  await children.view.proposeChildren(children.node, proposalOptions, '', () => {}, message => assert.fail(message));
+  await children.view.childSuggestions.proposeChildren(children.node, proposalOptions, '', () => {}, message => assert.fail(message));
   assert.equal(children.calls.asks.length, 1);
   assert.match(children.calls.asks[0].toneText ?? '', /pirate/, 'proposeChildren');
 

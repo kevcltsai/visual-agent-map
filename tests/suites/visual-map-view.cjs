@@ -562,19 +562,20 @@ integrationTest('expansion suggestions panel uses the shared list, treats the to
   const all = (root, predicate) => [...(predicate(root) ? [root] : []), ...root.children.flatMap(child => all(child, predicate))];
   const find = (root, predicate) => all(root, predicate)[0];
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
+  const { ChildSuggestions } = load('experiences/visual-map/child-suggestions.ts', { obsidian });
   const node = { id: 'p', path: 'P.md', parentId: null };
   const suggestions = [{ title: 'Heat', task: '', contribution: '', parentTitle: 'Parent' }, { title: 'Pan', task: '', contribution: '', parentTitle: 'Heat' }];
   const pendingSuggestions = new Map([['P.md', suggestions]]);
   let created, closed = 0, rendered = 0;
   const view = {
-    map: { nodes: [node] }, render() { rendered++; },
+    session: { map: { nodes: [node] } }, render() { rendered++; },
     plugin: attachTopicRuns({ settings: { autoShortResearch: false }, pendingSuggestions, pendingResearchOptions: new Map(), expansionCoordinator: { isRunning: () => false }, mutate: async work => work() }),
     assertSuggestionOrigin: async () => {}, createChildBatch: async (_parent, items) => { created = items; return []; }, researchRun: { startShallowResearch: async () => {} },
     // The create button checks the addChild AI lock first (P2); this topic is unlocked, so the lock check returns no reason.
     runAvailability: { freshNotesOf: async () => new Map(), aiLockReason: () => null }
   };
   const panel = element('panel'), host = element('modal');
-  VisualAgentMapView.prototype.renderPendingProposals.call(view, panel, node, { title: 'Parent' }, () => { closed++; }, host);
+  ChildSuggestions.prototype.renderPendingProposals.call(view, panel, node, { title: 'Parent' }, () => { closed++; }, host);
   const rows = all(panel, item => item.cls.split(' ').includes('vam-proposal'));
   assert.deepEqual(rows.map(row => row.cls.includes('is-child')), [false, true]);
   const actions = find(host, item => item.cls === 'vam-next-actions');
@@ -587,14 +588,14 @@ integrationTest('expansion suggestions panel uses the shared list, treats the to
   assert.equal(closed, 1);
   pendingSuggestions.set('P.md', suggestions);
   const again = element('panel'), host2 = element('modal');
-  VisualAgentMapView.prototype.renderPendingProposals.call(view, again, node, { title: 'Parent' }, () => { closed++; }, host2);
+  ChildSuggestions.prototype.renderPendingProposals.call(view, again, node, { title: 'Parent' }, () => { closed++; }, host2);
   const discard2 = find(host2, item => item.tag === 'button' && item.cls.includes('vam-discard'));
   discard2.click(); discard2.click(); await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(pendingSuggestions.has('P.md'), false); assert.equal(closed, 2);
   // UX B11: with no suggestions the panel is not blank: one line says why, and "AI explore" (the step that makes them) is offered.
   const explored = []; Object.assign(view, { whenEditing: run => run(), topicChatWindows: { openTopicChat: target => explored.push(target.id) } });
   const none = element('panel'), host3 = element('modal');
-  VisualAgentMapView.prototype.renderPendingProposals.call(view, none, node, { title: 'Parent' }, () => { closed++; }, host3);
+  ChildSuggestions.prototype.renderPendingProposals.call(view, none, node, { title: 'Parent' }, () => { closed++; }, host3);
   assert.match(find(none, item => item.tag === 'p').text, /no expansion suggestions for this topic yet\. Choose “AI explore”/);
   const [closeNone, explore] = find(host3, item => item.cls === 'vam-next-actions').children.filter(item => item.tag === 'button');
   assert.equal(closeNone.text, 'Close'); assert.equal(explore.text, 'AI explore'); assert.ok(explore.cls.includes('mod-cta'));

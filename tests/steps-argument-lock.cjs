@@ -185,10 +185,10 @@ test('entry expand: proposing subtopics, creating them, quick explore and chat e
   const h = await harness();
   const p = h.nodes[H];
   const failures = [];
-  await h.view.proposeChildren(p, { ...synthesis, shallowResearch: false }, '', () => assert.fail('no suggestions'), m => failures.push(m));
+  await h.view.childSuggestions.proposeChildren(p, { ...synthesis, shallowResearch: false }, '', () => assert.fail('no suggestions'), m => failures.push(m));
   assert.match(failures.join('\n'), LOCKED_NOTICE);
   const mapBefore = h.contents.get(MAP), count = h.view.map.nodes.length;
-  await assert.rejects(h.view.createChildBatch(p, [{ title: 'Child', task: 't', contribution: '' }]), LOCKED_NOTICE);
+  await assert.rejects(h.view.childSuggestions.createChildBatch(p, [{ title: 'Child', task: 't', contribution: '' }]), LOCKED_NOTICE);
   assert.equal(h.view.map.nodes.length, count);
   assert.equal(h.contents.get(MAP), mapBefore);
   let outlineCalls = 0;

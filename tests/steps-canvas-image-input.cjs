@@ -273,7 +273,7 @@ test('picked files go through the same path: refused and accepted alike', async 
 test('D6 counter-example 5: a clipboard with the private format goes to the clipboard group even when it carries an image file', async () => {
   const h = await harness();
   const calls = [];
-  h.view.pasteBranches = async (payload, raw) => { calls.push(raw); };
+  h.view.crossMapPaste.pasteBranches = async (payload, raw) => { calls.push(raw); };
   const payload = JSON.stringify({ v: 1 });
   const event = clipboardEvent({ [MIME]: payload, 'text/plain': 'Root' }, [file(png())]);
   h.view.mapClipboard.onClipboardEvent('paste', event);

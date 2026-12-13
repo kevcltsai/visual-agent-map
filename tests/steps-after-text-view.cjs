@@ -425,7 +425,7 @@ test('copy: copying a branch gives direct children (the copy of a follower follo
   await h.addFollower('C1');
   const target = h.child;
   h.view.selection.replaceMulti([h.root.id]);
-  await h.view.copyBranches([h.view.map.nodes[0]], target, {});
+  await h.view.crossMapPaste.copyBranches([h.view.map.nodes[0]], target, {});
   const copies = h.view.map.nodes.filter(n => n.parentId === target.id);
   assert.ok(copies.length >= 1);
   assert.equal(h.view.map.nodes.filter(n => n.afterTextId).length, 1, 'only the original follower has the field');

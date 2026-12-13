@@ -228,10 +228,10 @@ integrationTest('selected subtopics move together and copied notes keep their co
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} };
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.selection.replaceMulti([first.id]);
-  await view.moveBranches(view.topicRemoval.selectedRoots(), second);
+  await view.topicMove.moveBranches(view.topicRemoval.selectedRoots(), second);
   assert.equal((await repo.readMap(mapPath)).nodes.find(node => node.id === first.id).parentId, second.id);
   view.selection.replaceMulti([first.id]);
-  await view.copySelected(root);
+  await view.topicMove.copySelected(root);
   const saved = await repo.readMap(mapPath), copied = saved.nodes.find(node => node.id !== first.id && node.id !== second.id && node.id !== root.id);
   assert.equal(saved.nodes.length, 4);
   assert.equal(copied.parentId, root.id);
@@ -268,7 +268,7 @@ integrationTest('failed batch copy parks created notes and leaves the map unchan
   view.selection.replaceMulti([first.id, second.id]);
   const duplicate = repo.duplicateNote.bind(repo); let count = 0;
   repo.duplicateNote = async (...args) => { if (++count === 2) throw new Error('injected duplicate failure'); return duplicate(...args); };
-  await assert.rejects(view.copySelected(root), /injected duplicate failure/);
+  await assert.rejects(view.topicMove.copySelected(root), /injected duplicate failure/);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 3);
   assert.equal((await repo.readNote('Agent Workspace/Topics/map-a/Unassigned/First copy.md')).topicState, 'unassigned');
   assert.equal(view.history.canUndo, false);
@@ -284,7 +284,7 @@ integrationTest('failed map save during copy parks the duplicate without changin
   view.selection.replaceMulti([root.id]);
   const save = repo.saveMap.bind(repo); let fail = true;
   repo.saveMap = async (...args) => { if (fail) { fail = false; throw new Error('injected map save failure'); } return save(...args); };
-  await assert.rejects(view.copySelected(root), /injected map save failure/);
+  await assert.rejects(view.topicMove.copySelected(root), /injected map save failure/);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 1);
   assert.equal((await repo.readNote('Agent Workspace/Topics/map-a/Unassigned/Root copy.md')).topicState, 'unassigned');
   assert.equal(view.history.canUndo, false);

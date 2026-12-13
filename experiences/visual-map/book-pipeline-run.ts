@@ -9,9 +9,6 @@
  * author runs; Stop aborts every call (a provider that ignores abort cannot hang it); after dispose nothing is written, not even
  * the map file. Only ids, counts and codes are logged.
  */
-import type { AiBookChapter } from "../../core/steps/book-pipeline/ai-proof";
-import type { ChapterReadCard } from "../../core/steps/book-pipeline/chapter-read";
-import { chapterOverlap } from "../../core/book-pipeline/chapter-overlap";
 import {
   aiProofBody,
   aiProofKey,
@@ -26,14 +23,10 @@ import {
   damageGuard,
   atlasPicturesBroken,
   figureTokens,
-  refusedReasons,
-  type AiFixRefusal
+  refusedReasons
 } from "../../core/book-pipeline/ai-fix";
-import { chapterReferenceFindings, type ReferenceChapter } from "../../core/book-pipeline/chapter-references";
 import { bookStructure, type CardKind } from "../../core/book-pipeline/structure";
 import { bookKindOf, kindTextCeiling, bookKindProfile } from "../../core/book-pipeline/book-kind";
-import { compactChapters, removedChapterRefs } from "../../core/book-pipeline/consistency";
-import { directionFindings, numericFindings } from "../../core/book-pipeline/cross-checks";
 import { isBudgetExhausted } from "../../core/admission";
 import { createBudgetAdmission, createStoreBudgetPort } from "../../core/book-pipeline/budget";
 import {
@@ -47,14 +40,7 @@ import {
 } from "../../core/book-pipeline/body-safety";
 import { formatPipelineLog } from "../../core/book-pipeline/log";
 import { dedupeFigures } from "../../core/book-pipeline/refind-slot";
-import {
-  advisoryReasonsOf,
-  needsReviewMustReasonOf,
-  composeOpenIssuesNote,
-  openIssuePictures,
-  severityOf,
-  type BookOpenIssue
-} from "../../core/book-pipeline/open-issues";
+import { composeOpenIssuesNote } from "../../core/book-pipeline/open-issues";
 import {
   PipelineStore,
   addTokenBudget,
@@ -74,7 +60,6 @@ import {
   abandonAi,
   closeAiRound,
   fixAgainPlan,
-  keptForLocked,
   reopenAiRound,
   rekeyBookProof,
   aiChapterDue,
@@ -82,10 +67,6 @@ import {
   applyAiFix,
   applyAiProof,
   applyAiStopped,
-  markReadThrough,
-  pauseReadThroughBudget,
-  readThroughEntry,
-  type ReadThroughChapter,
   beginAiStep,
   isAiCurrent,
   BOOK_PROOF_BUSY,
@@ -123,7 +104,6 @@ import {
 import {
   MAX_STEP_ATTEMPTS,
   attemptsOf,
-  bookProofUnfinished,
   effectiveOrder,
   mapDifference,
   readBookPipeline,
@@ -245,7 +225,6 @@ import {
   pictureShortfallToken,
   captionLatinIssue,
   pictureMismatchToken,
-  splitPictureIssue,
   PICTURE_LIMITED_TOKEN,
   PICTURE_ORDER_TOKEN,
   placedOrderWrong,
@@ -555,18 +534,8 @@ import { BOOK_POOL, BOOK_POST_POOL } from "./book-run-types";
 /** The run keeps this many gate-press trace lines (the newest). */
 const GATE_TRACE_MAX = 20;
 import { RunWrites } from "./run-writes";
-import { code } from "./book-run-types";
-/** The replacement texts of the edits whose ids were written. */
-const replacementsOf = (edits: readonly { id: string; replacement: string }[], ids: readonly string[]): string[] =>
-  edits.filter(edit => ids.includes(edit.id)).map(edit => edit.replacement);
-/** Id to the replacement that was written for it. */
-const replacementMapOf = (
-  edits: readonly { id: string; replacement: string }[],
-  ids: readonly string[]
-): Record<string, string> =>
-  Object.fromEntries(edits.filter(edit => ids.includes(edit.id)).map(edit => [edit.id, edit.replacement]));
-const appliedIdsOf = (outcomes: readonly { id: string; applied: boolean }[]): string[] =>
-  outcomes.filter(outcome => outcome.applied).map(outcome => outcome.id);
+import { appliedIdsOf, code, replacementMapOf, replacementsOf } from "./book-run-types";
+import { RunProof } from "./run-proof";
 
 /** The ids a needs-review proof names: its unmet fact points, else its unmet structure points, else the empty text. */
 function unmetIds(items: readonly { id: string; type: string; status: string }[]): string {
@@ -628,8 +597,7 @@ export class BookPipelineRuns {
     stillOnMap: (drive, nodeId) => this.stillOnMap(drive, nodeId),
     readCard: path => this.ports.readCard(path),
     backupNote: (path, raw) => this.ports.backupNote(path, raw),
-    updateNoteRawGuarded: (path, transform, options) =>
-      this.ports.updateNoteRawGuarded(path, transform, { ...options, rejectAiCard: true }),
+    updateNoteRawGuarded: (path, transform, options) => this.writeRaw(path, transform, options),
     writeFields: (drive, nodeId, patch) => this.writeFields(drive, nodeId, patch),
     lengthOf: (drive, nodeId, body) => this.lengthOf(drive, nodeId, body),
     syncReviewNotes: drive => this.syncReviewNotes(drive),
@@ -637,6 +605,7 @@ export class BookPipelineRuns {
     log: line => this.ports.log(line),
     progressed: mapPath => this.ports.progressed?.(mapPath)
   });
+  private readonly proof: RunProof;
   private readonly drives = new Map<string, Drive>();
   /** Maps with a gate press waiting for the drive that reached the gate to end (a second press meanwhile is refused as busy). */
   private readonly gateWaiting = new Set<string>();
@@ -648,6 +617,21 @@ export class BookPipelineRuns {
   private disposed = false;
 
   constructor(private readonly ports: BookPipelinePorts) {
+    this.proof = new RunProof({
+      dead: drive => this.dead(drive),
+      stillOnMap: (drive, nodeId) => this.stillOnMap(drive, nodeId),
+      readCard: path => ports.readCard(path),
+      now: () => ports.now(),
+      log: line => ports.log(line),
+      aiBookProof: ports.aiBookProof && ((request, run) => ports.aiBookProof!(request, run)),
+      aiFix: ports.aiFix && ((request, run) => ports.aiFix!(request, run)),
+      chapterRead: ports.chapterRead && ((request, run) => ports.chapterRead!(request, run)),
+      updateNoteRawGuarded: (path, transform, options) => this.writeRaw(path, transform, options),
+      classify: (drive, error) => this.classify(drive, error),
+      liveJob: (drive, key, step, work) => this.liveJob(drive, key, step, work),
+      writes: () => this.writes,
+      progress: () => this.progress
+    });
     this.noteJobs = new BookNoteJobs(ports, {
       isDriving: mapPath => this.drives.has(mapPath),
       exitCheck: (cleaned, allowed) => this.exitCheck(cleaned, allowed)
@@ -1556,7 +1540,7 @@ export class BookPipelineRuns {
           }
           // The chapter page is read against its sections (cut-only, the page alone is written) before its proofread.
           if (pageOnly && !drive.controller.signal.aborted && drive.fatal === undefined)
-            await this.readThroughChapter(drive, nodeId);
+            await this.proof.readThroughChapter(drive, nodeId);
           if (track) await this.proofAfterRerun(drive, nodeId);
           // A rerun that made a new plan: the neighbours' plans still describe the old one (no AI call, only their previous/next line).
           if (track && !drive.pageOnly && drive.plans.get(nodeId) !== planBefore)
@@ -1642,7 +1626,7 @@ export class BookPipelineRuns {
       const keyOf = (input: { chapters: readonly { text: string }[] }): string =>
         aiProofKey(0, input.chapters.map(chapter => chapter.text).join("\n\u0000\n"));
       const bookKey = async (): Promise<string | undefined> => {
-        const input = await this.bookProofInput(drive).catch(() => undefined);
+        const input = await this.proof.bookProofInput(drive).catch(() => undefined);
         return input ? keyOf(input) : undefined;
       };
       const chapterIds: string[] = [];
@@ -1653,7 +1637,7 @@ export class BookPipelineRuns {
         if (info && (await this.ports.readCard(info.path).catch(() => undefined))?.aiLocked) lockedOut = true;
         else chapterIds.push(id);
       }
-      const input = await this.bookProofInput(drive).catch(() => undefined);
+      const input = await this.proof.bookProofInput(drive).catch(() => undefined);
       const reopened = input !== undefined ? reopenAiRound(data, undefined, keyOf(input)) : undefined;
       let withBook = !!reopened?.accepted;
       // The book's round sends only its targets outside locked chapters: with none left it is refused as locked, not run as a bare re-check.
@@ -1693,7 +1677,7 @@ export class BookPipelineRuns {
             for (let turn = 0; opened?.accepted && turn < 10; turn++) {
               const slot = drive.store.state.bookProof;
               if (!slot?.again || slot.done || !live()) break;
-              await this.aiBook(drive, slot.step, true);
+              await this.proof.aiBook(drive, slot.step, true);
             }
             finished();
           }
@@ -2524,7 +2508,7 @@ export class BookPipelineRuns {
       const plan = nextActions(drive.store.state, this.progress.stagesOf(drive), drive.busy, {
         aiProof: !!this.ports.aiProof && !!this.ports.aiFix && !!this.ports.aiBookProof && !drive.job,
         authorPending: new Set(drive.fixable.keys()),
-        ...(this.ports.chapterRead ? { readThrough: this.readThroughChapters(drive) } : {})
+        ...(this.ports.chapterRead ? { readThrough: this.proof.readThroughChapters(drive) } : {})
       });
       if (plan.hold === "global_failed") drive.failure = drive.reasons.get("global") ?? "failed";
       // The wrap-up before the limit: nothing is running and the room cannot start another chapter; the pause is saved as the budget's.
@@ -2591,7 +2575,7 @@ export class BookPipelineRuns {
           started++;
           inflight.set(
             key,
-            this.readThroughChapter(drive, action.nodeId).finally(() => {
+            this.proof.readThroughChapter(drive, action.nodeId).finally(() => {
               drive.busy.delete(key);
               inflight.delete(key);
               postDone(key);
@@ -2617,7 +2601,7 @@ export class BookPipelineRuns {
           started++;
           inflight.set(
             BOOK_PROOF_BUSY,
-            this.aiBook(drive, action.type === "book_ai_fix" ? "fix" : "proof").finally(() => {
+            this.proof.aiBook(drive, action.type === "book_ai_fix" ? "fix" : "proof").finally(() => {
               drive.busy.delete(BOOK_PROOF_BUSY);
               inflight.delete(BOOK_PROOF_BUSY);
             })
@@ -3201,82 +3185,7 @@ export class BookPipelineRuns {
       report(`failed:${code(outcome.kind === "failed" ? outcome.reason : "failed")}`);
     }
   }
-  /**
-   * The chapters with text in reading order, as the whole-book proofread reads them (prose only), with the program's own findings as hints.
-   * A chapter with `ai-locked: true` is marked `locked`: it stays in the list (its text keeps the key), but the calls leave it out, and the
-   * hints neither quote it nor count it (they number the chapters the call is sent).
-   */
-  private async bookProofInput(drive: Drive): Promise<{
-    chapters: { id: string; title: string; text: string; raw: string; locked?: true; place?: AiBookChapter["place"] }[];
-    hints: string[];
-  }> {
-    const ordered: (ReferenceChapter & { raw: string; locked?: true; place?: AiBookChapter["place"] })[] = [];
-    const structure = structureOf(drive, effectiveOrder(drive.store.state));
-    for (const id of effectiveOrder(drive.store.state)) {
-      const info = drive.cards.get(id);
-      if (!info) continue;
-      const card = await this.ports.readCard(info.path).catch(() => undefined);
-      const place = structure.placeOf(id);
-      const chapter =
-        place?.kind === "chapter"
-          ? place.chapter
-          : place?.chapterId
-            ? structure.placeOf(place.chapterId)?.chapter
-            : undefined;
-      ordered.push({
-        id,
-        title: card?.title ?? info.title,
-        text: card ? aiProofBody(chapterBody(card.detail)) : "",
-        raw: card?.raw ?? "",
-        ...(card?.aiLocked ? { locked: true as const } : {}),
-        ...(chapter !== undefined ? { chapter } : {}),
-        ...(place?.kind === "section" ? { section: true as const } : {}),
-        ...(place
-          ? {
-              place: {
-                kind: place.kind,
-                ...(chapter !== undefined ? { chapter } : {}),
-                ...(place.kind === "section" && place.sectionIndex ? { section: place.sectionIndex } : {})
-              }
-            }
-          : {})
-      });
-    }
-    const chapters = ordered.filter(chapter => chapter.text);
-    const sent = chapters.filter(chapter => !chapter.locked);
-    const locked = new Set(chapters.filter(chapter => chapter.locked).map(chapter => chapter.id));
-    const number = (id: string): string => {
-      const at = sent.findIndex(chapter => chapter.id === id);
-      return at < 0 ? "?" : String(at + 1);
-    };
-    const findings = [
-      ...chapterReferenceFindings(ordered),
-      ...directionFindings(ordered),
-      ...numericFindings(chapters, []),
-      ...removedChapterRefs(drive.store.state, chapters)
-    ].filter(finding => !locked.has(finding.a) && !locked.has(finding.b));
-    const hints = findings.map(
-      finding =>
-        `item ${number(finding.a)}: "${finding.claimA}"; ${
-          finding.kind === "removed" ? "names a removed chapter" : `item ${number(finding.b)}`
-        }: "${finding.claimB}"${finding.suggestion ? ` (${finding.suggestion})` : ""}`
-    );
-    return { chapters, hints };
-  }
 
-  /**
-   * One step of the whole-book AI proofread: the check (the proof model, text only, over every chapter) or the fix (the author model; the
-   * edits are applied chapter by chapter, each chapter written once). Same fences as {@link aiChapter}.
-   */
-  /** The whole-book AI proofread or fix, shown as a live whole-book job (BOOK_PROOF_BUSY) while it works. */
-  private async aiBook(drive: Drive, want: "proof" | "fix", again = false): Promise<void> {
-    try {
-      return await this.liveJob(drive, BOOK_PROOF_BUSY, "proof", () => this.aiBookWork(drive, want, again));
-    } finally {
-      if (!this.dead(drive))
-        await drive.store.commit(state => ({ state: endInflight(state, "ai:book"), accepted: true }));
-    }
-  }
   /** Records a job in the drive's live list (the progress model's running lights and clocks) for as long as `work` runs. */
   private async liveJob(drive: Drive, key: string, step: BookSubStep, work: () => Promise<void>): Promise<void> {
     drive.sub.set(key, { step, startedAt: Date.parse(this.ports.now()) });
@@ -3287,477 +3196,7 @@ export class BookPipelineRuns {
       drive.sub.delete(key);
     }
   }
-  private async aiBookWork(drive: Drive, want: "proof" | "fix", again = false): Promise<void> {
-    if (!this.ports.aiBookProof || !this.ports.aiFix) return;
-    const signal = drive.controller.signal;
-    const input = await this.bookProofInput(drive).catch(() => undefined);
-    if (this.dead(drive)) return;
-    const giveUp = async (): Promise<void> => {
-      await drive.store.commit(state =>
-        state.status === "running" ? { state: abandonAi(state), accepted: true } : { state, accepted: false }
-      );
-    };
-    if (!input) return giveUp();
-    const { chapters, hints } = input;
-    // ai-flows AI lock: a locked chapter is left out of both calls (not only refused at the write); the key still covers it, so a lock alone
-    // does not start the book over. `shown` maps the check's positions back to the book's chapter numbers.
-    const shown = chapters.flatMap((chapter, at) => (chapter.locked ? [] : [at]));
-    const isLocked = (number: number | undefined): boolean => !!chapters[(number ?? 1) - 1]?.locked;
-    const lockedIds = chapters.filter(chapter => chapter.locked).map(chapter => chapter.id);
-    // The known problems of a locked chapter stay open (it is not checked again), as long as their quote is still in its text.
-    const squash = (text: string): string => text.replace(/\s+/g, "");
-    const kept = (): ReturnType<typeof keptForLocked> =>
-      keptForLocked(
-        drive.store.state.bookProof,
-        item =>
-          isLocked(item.chapter) && squash(chapters[(item.chapter ?? 1) - 1]?.text ?? "").includes(squash(item.quote))
-      );
-    if (!shown.length && chapters.length) {
-      this.progress.log(drive, "ai_locked_skipped", drive.rootId, "proof", "ai_locked");
-      const open = kept();
-      await drive.store.commit(state =>
-        state.status === "running"
-          ? { state: abandonAi(state, undefined, { ids: lockedIds, open }), accepted: true }
-          : { state, accepted: false }
-      );
-      return;
-    }
-    const joined = (texts: readonly string[]): string => texts.join("\n\u0000\n");
-    const key = aiProofKey(0, joined(chapters.map(chapter => chapter.text)));
-    const stored = drive.store.state.bookProof;
-    const same = stored?.key === key ? stored : undefined;
-    const step = same ? want : "proof";
-    const begun = await drive.store.commit(state => {
-      const dispatched = beginAiStep(state, again ? { rerun: true } : {}, key, step);
-      return dispatched
-        ? { state: dispatched.state, accepted: true, token: dispatched.token }
-        : { state, accepted: false as const, token: undefined };
-    });
-    if (!begun?.accepted || !begun.token) return giveUp();
-    const token = begun.token;
-    const startedAt = Date.parse(this.ports.now());
-    const report = (result: string, counts: Record<string, number> = {}): void => {
-      const attempt = drive.store.state.bookProof?.attempts ?? 0;
-      const ms = Math.max(0, Date.parse(this.ports.now()) - startedAt || 0);
-      this.ports.log(
-        formatPipelineLog({
-          event: step === "fix" ? "ai_fix" : "ai_proof",
-          runId: token.runId,
-          card: "book",
-          step: "proof",
-          attempt,
-          result,
-          ms,
-          counts
-        })
-      );
-    };
-    const run = { signal, admission: drive.admission };
-    try {
-      if (step === "proof") {
-        const prior = priorOf((same?.pending ?? []).filter(target => !isLocked(target.chapter)));
-        const carried = kept();
-        const reviewed = await untilAborted(
-          signal,
-          this.ports.aiBookProof(
-            {
-              ...bookStepBase(drive, drive.config.proofModel),
-              chapters: compactChapters(shown.map(at => ({ title: chapters[at].title, text: chapters[at].text }))).map(
-                (chapter, at) => ({
-                  ...chapter,
-                  ...(chapters[shown[at]].place ? { place: chapters[shown[at]].place } : {})
-                })
-              ),
-              hints,
-              ...(prior.length ? { prior } : {})
-            },
-            run
-          )
-        );
-        if (this.dead(drive)) return;
-        const inBook = (number: number): number => (shown[number - 1] ?? number - 1) + 1;
-        const review = {
-          ...reviewed,
-          checks: reviewed.checks.map(check => ({
-            ...check,
-            ...(check.chapter ? { chapter: inBook(check.chapter) } : {}),
-            ...(check.otherChapter ? { otherChapter: inBook(check.otherChapter) } : {})
-          }))
-        };
-        const pending = fixTargetsOf(review.checks);
-        const open = review.checks
-          .filter(check => checkState(check) === "unfixable")
-          .map(check => ({
-            id: check.id,
-            ...(check.chapter ? { chapter: check.chapter } : {}),
-            quote: check.quote,
-            problem: check.problem,
-            reason: check.why ?? "unfixable"
-          }))
-          .concat(carried);
-        const done = await drive.store.commit(state =>
-          applyAiProof(state, token, {
-            checked: review.checks.length,
-            pending,
-            open,
-            ...(lockedIds.length ? { locked: lockedIds } : {})
-          })
-        );
-        if (!done?.accepted) {
-          await drive.store.commit(state => applyAiStopped(state, token, false));
-          return report("dropped");
-        }
-        return report("ok", { checked: review.checks.length, pending: pending.length, open: open.length });
-      }
-      // A target in a chapter locked after the check is not asked for (it stays unfixed; the next check leaves that chapter out).
-      const targets = (same?.pending ?? []).filter(target => !isLocked(target.chapter));
-      const edits = targets.length
-        ? await untilAborted(
-            signal,
-            this.ports.aiFix(
-              {
-                ...bookStepBase(drive, drive.config.authorModel),
-                chapters: shown.map(at => ({ number: at + 1, title: chapters[at].title, text: chapters[at].text })),
-                targets
-              },
-              run
-            )
-          )
-        : [];
-      if (this.dead(drive)) return;
-      const refused: Record<string, AiFixRefusal> = {};
-      const changed: string[] = [];
-      const appliedIds: string[] = [];
-      const replacements: string[] = [];
-      const replacementOf: Record<string, string> = {};
-      const cardOf: Record<string, string> = {};
-      let applied = 0;
-      let discarded = false;
-      const owner = new Map(targets.map(target => [target.id, target.chapter ?? 1]));
-      for (let at = 0; at < chapters.length; at++) {
-        const mine = targets.filter(target => (target.chapter ?? 1) === at + 1);
-        if (!mine.length) continue;
-        const chapter = chapters[at];
-        if (!mayRewriteRaw(chapter.raw)) {
-          for (const target of mine) refused[target.id] = "hand_edited";
-          continue;
-        }
-        const own = edits.filter(edit => owner.get(edit.id) === at + 1);
-        const result = applyAiEdits(detailBlockOf(chapter.raw) ?? "", mine, own, {
-          shown: chapter.text,
-          length: damageGuard(detailBlockOf(chapter.raw) ?? "", unitForLanguage(drive.config.language)),
-          ...bookFixGuard(leafKindOf(drive, chapter.id))
-        });
-        Object.assign(refused, refusedReasons(result.outcomes));
-        if (result.applied === 0) continue;
-        const path = await this.stillOnMap(drive, chapter.id);
-        if (!path) throw new Error("card_removed");
-        if (!(await this.writes.ensureBackup(drive, chapter.id, path, chapter.raw))) throw new Error("backup_failed");
-        const next = programStampRaw(chapter.raw, replaceDetailBlock(chapter.raw, result.text));
-        const written = await this.ports.updateNoteRawGuarded(path, () => next, {
-          expectedContent: chapter.raw,
-          authorize: () => !this.dead(drive) && !signal.aborted && isAiCurrent(drive.store.state, token)
-        });
-        if (written === "discarded") {
-          // Chapters written before this one are real: they are recorded (the fix round is spent) instead of being forgotten.
-          if (!changed.length) {
-            await drive.store.commit(current => applyAiStopped(current, token, false));
-            return report("dropped");
-          }
-          discarded = true;
-          break;
-        }
-        applied += result.applied;
-        appliedIds.push(...appliedIdsOf(result.outcomes));
-        replacements.push(...replacementsOf(own, appliedIdsOf(result.outcomes)));
-        Object.assign(replacementOf, replacementMapOf(own, appliedIdsOf(result.outcomes)));
-        for (const id of appliedIdsOf(result.outcomes)) cardOf[id] = chapter.id;
-        changed.push(chapter.id);
-      }
-      let newKey: string | undefined;
-      const bodies: Record<string, string> = {};
-      if (changed.length) {
-        const after = await this.bookProofInput(drive);
-        newKey = aiProofKey(0, joined(after.chapters.map(chapter => chapter.text)));
-        for (const chapter of after.chapters) if (changed.includes(chapter.id)) bodies[chapter.id] = chapter.text;
-      }
-      const done = await drive.store.commit(current =>
-        applyAiFix(current, token, {
-          applied,
-          appliedIds,
-          replacements,
-          replacementOf,
-          cardOf,
-          refused,
-          ...(newKey ? { key: newKey, changed, bodies } : {})
-        })
-      );
-      if (discarded) return report("dropped", { applied, pending: targets.length });
-      report(done?.accepted ? "ok" : "dropped", { applied, pending: targets.length });
-    } catch (error) {
-      if (this.dead(drive)) return;
-      const outcome = this.classify(drive, error);
-      if (outcome.kind === "budget" || outcome.kind === "cancelled") {
-        await drive.store.commit(current => applyAiStopped(current, token, outcome.kind === "budget"));
-        if (outcome.kind === "budget") drive.controller.abort();
-        return report(outcome.kind);
-      }
-      await drive.store.commit(current => applyAiFailure(current, token));
-      report(`failed:${code(outcome.kind === "failed" ? outcome.reason : "failed")}`);
-    }
-  }
-  /** The chapter pages that have sections, each with its cards (the page, then its sections). */
-  private readThroughChapters(drive: Drive): ReadThroughChapter[] {
-    const structure = structureOf(drive, effectiveOrder(drive.store.state));
-    return structure.chapters.flatMap(id => {
-      const sections = structure.sectionsOf(id);
-      return sections.length ? [{ id, group: [id, ...sections] }] : [];
-    });
-  }
 
-  /**
-   * The read-through of one chapter page with its sections (one author call, cut-only edits): repetition is cut from the card that does not
-   * own the material, or cut down to a pointer. Never a gate: the overlap before and after goes into the log. A stop, a late reply, a
-   * changed card or a budget pause writes nothing and leaves the chapter unread, so a resume reads it again.
-   */
-  private async readThroughChapter(drive: Drive, pageId: string): Promise<void> {
-    const chapter = this.readThroughChapters(drive).find(each => each.id === pageId);
-    const signal = drive.controller.signal;
-    if (!chapter || !this.ports.chapterRead) return;
-    const state = drive.store.state;
-    const fence = { runId: state.runId, stopEpoch: state.stopEpoch ?? 0 };
-    const expected = readThroughEntry(state, chapter);
-    const chapters = this.readThroughChapters(drive);
-    const startedAt = Date.parse(this.ports.now());
-    const report = (result: string, counts: Record<string, number> = {}): void =>
-      this.ports.log(
-        formatPipelineLog({
-          event: "chapter_read",
-          runId: fence.runId,
-          card: pageId,
-          step: "proof",
-          attempt: 0,
-          result,
-          ms: Math.max(0, Date.parse(this.ports.now()) - startedAt || 0),
-          counts
-        })
-      );
-    // Nothing to ask or write: the chapter is marked read (no call), so the proofread is not held up.
-    const finish = async (result: string, counts: Record<string, number> = {}): Promise<void> => {
-      const done = await drive.store.commit(current =>
-        markReadThrough(current, fence, chapters, chapter, expected, {}, true, drive.pageOnly === true)
-      );
-      report(done?.accepted ? result : "dropped", counts);
-    };
-    try {
-      const cards: { id: string; raw: string; card: ChapterReadCard; writable: boolean; prompt: string }[] = [];
-      for (const id of chapter.group) {
-        const info = drive.cards.get(id);
-        const card = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
-        if (!card) return finish("skipped:unreadable");
-        const scope = parseCardScope(card.prompt) ?? { owns: [], leaves: [] };
-        cards.push({
-          id,
-          raw: card.raw,
-          prompt: card.prompt,
-          writable: !card.aiLocked && mayRewriteRaw(card.raw) && (!drive.pageOnly || id === pageId),
-          card: {
-            number: cards.length + 1,
-            title: card.title,
-            role: id === pageId ? "page" : "section",
-            ...scope,
-            text: aiProofBody(chapterBody(card.detail))
-          }
-        });
-      }
-      if (this.dead(drive)) return;
-      // An older plan (no scope lines on the page) has nothing to read by; a group nothing of which may be written needs no call.
-      if (!parseCardScope(cards[0].prompt)) return finish("skipped:no_scope");
-      if (!cards.some(each => each.writable)) return finish("skipped:locked");
-      const shown = cards.filter(each => each.card.text);
-      if (shown.length < 2 || !cards[0].card.text) return finish("skipped:no_text");
-      const sectionTexts = cards.slice(1).map(each => each.card.text);
-      const before = chapterOverlap(cards[0].card.text, sectionTexts);
-      const edits = (
-        await untilAborted(
-          signal,
-          this.ports.chapterRead(
-            { ...bookStepBase(drive, drive.config.authorModel), cards: shown.map(each => each.card) },
-            { signal, admission: drive.admission }
-          )
-        )
-      ).map((edit, at) => ({ ...edit, id: `R${at + 1}` }));
-      if (this.dead(drive)) return;
-      const alive = (): boolean => {
-        const now = drive.store.state;
-        return (
-          !this.dead(drive) &&
-          !signal.aborted &&
-          now.runId === fence.runId &&
-          now.status === "running" &&
-          (now.stopEpoch ?? 0) === fence.stopEpoch
-        );
-      };
-      if (!alive()) return report("dropped");
-      let applied = 0;
-      let refused = 0;
-      const changedBodies: Record<string, string> = {};
-      let discarded = false;
-      for (const each of shown) {
-        const mine = edits.filter(edit => edit.chapter === each.card.number);
-        if (!mine.length) continue;
-        if (!each.writable) {
-          refused += mine.length;
-          continue;
-        }
-        const result = applyAiEdits(detailBlockOf(each.raw) ?? "", mine, mine, {
-          shown: each.card.text,
-          cutOnly: true,
-          length: damageGuard(detailBlockOf(each.raw) ?? "", unitForLanguage(drive.config.language)),
-          ...bookFixGuard(leafKindOf(drive, each.id))
-        });
-        refused += result.outcomes.filter(outcome => !outcome.applied).length;
-        if (result.applied === 0) continue;
-        const path = await this.stillOnMap(drive, each.id);
-        if (!path) throw new Error("card_removed");
-        if (!(await this.writes.ensureBackup(drive, each.id, path, each.raw))) throw new Error("backup_failed");
-        const next = programStampRaw(each.raw, replaceDetailBlock(each.raw, result.text));
-        const written = await this.ports.updateNoteRawGuarded(path, () => next, {
-          expectedContent: each.raw,
-          authorize: alive
-        });
-        if (written === "discarded") {
-          discarded = true;
-          break;
-        }
-        applied += result.applied;
-        const after = await this.ports.readCard(path).catch(() => undefined);
-        changedBodies[each.id] = aiProofBody(chapterBody(after?.detail ?? result.text));
-      }
-      const afterTexts = cards.map(each => changedBodies[each.id] ?? each.card.text);
-      const overlapAfter = chapterOverlap(afterTexts[0], afterTexts.slice(1));
-      const done = await drive.store.commit(current =>
-        markReadThrough(current, fence, chapters, chapter, expected, changedBodies, !discarded, drive.pageOnly === true)
-      );
-      report(discarded || !done?.accepted ? "dropped" : "ok", {
-        edits: edits.length,
-        applied,
-        refused,
-        overlapBefore: Math.round(before.traceRate * 100),
-        overlapAfter: Math.round(overlapAfter.traceRate * 100)
-      });
-    } catch (error) {
-      if (this.dead(drive)) return;
-      const outcome = this.classify(drive, error);
-      if (outcome.kind === "budget") {
-        await drive.store.commit(current => pauseReadThroughBudget(current, fence));
-        drive.controller.abort();
-        return report("budget");
-      }
-      if (outcome.kind === "cancelled") return report("cancelled");
-      // The read-through is polish: a failed call marks the chapter read (logged) so the proofread goes on.
-      await finish(`failed:${code(outcome.kind === "failed" ? outcome.reason : "failed")}`);
-    }
-  }
-
-  /** The issues of the closing page, as items: open AI findings, an unfinished proofread, chapters still needing a look. */
-  private async openIssuesOf(drive: Drive): Promise<{ checked: number; issues: BookOpenIssue[] }> {
-    const state = drive.store.state;
-    const title = (id: string): string => drive.cards.get(id)?.title ?? "";
-    const issues: BookOpenIssue[] = [];
-    let checked = 0;
-    const incomplete = (chapterTitle: string): void => {
-      issues.push({ source: "ai-proof", chapterTitle, problem: "", reason: "proof_incomplete" });
-    };
-    for (const id of effectiveOrder(state)) {
-      const proof = state.aiProof?.[id];
-      if (!proof) continue;
-      checked += proof.checked;
-      for (const open of proof.open)
-        issues.push({
-          source: "ai-proof",
-          chapterId: id,
-          chapterTitle: title(id),
-          problem: open.problem,
-          reason: open.reason
-        });
-      if (proof.incomplete) incomplete(title(id));
-    }
-    if (state.bookProof) {
-      checked += state.bookProof.checked;
-      const chapters = state.bookProof.open.some(open => open.chapter !== undefined)
-        ? (await this.bookProofInput(drive).catch(() => ({ chapters: [] }))).chapters
-        : [];
-      for (const open of state.bookProof.open) {
-        const chapter = open.chapter === undefined ? undefined : chapters[open.chapter - 1];
-        issues.push({
-          source: "ai-proof",
-          ...(chapter ? { chapterId: chapter.id } : {}),
-          chapterTitle: chapter?.title ?? "",
-          problem: open.problem,
-          reason: open.reason
-        });
-      }
-      // Left out because AI-locked: each such chapter is named as skipped (locked), not as unfinished; `locked` is the only reason then.
-      const locked = state.bookProof.locked ?? [];
-      for (const id of locked)
-        issues.push({
-          source: "ai-proof",
-          chapterId: id,
-          chapterTitle: title(id),
-          problem: "",
-          reason: "proof_locked_skipped"
-        });
-      if (bookProofUnfinished(state.bookProof)) incomplete("");
-    }
-    for (const id of effectiveOrder(state)) {
-      const info = drive.cards.get(id);
-      const card = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
-      // A placed cover that the program's own check found off its ask: one item of its own, whatever the chapter's stage.
-      if (card && coverIsOff(card.raw))
-        issues.push({ source: "cover", chapterId: id, chapterTitle: title(id), problem: "", reason: "mismatch" });
-      // Picture and source notices are advisory items, for a finished chapter and for a needs-review one alike (a picture token is never a must-fix item).
-      const notice = String(card?.fields.pipelineIssue ?? "");
-      const pushAdvisory = (): void => {
-        for (const reason of advisoryReasonsOf(notice))
-          issues.push({
-            source: "chapter",
-            chapterId: id,
-            chapterTitle: title(id),
-            problem:
-              reason === "image_mismatch"
-                ? openIssuePictures(
-                    drive.config.language,
-                    splitPictureIssue(notice).off ??
-                      [...notice.matchAll(/image_(\d+)_mismatch/g)].map(m => Number(m[1]))
-                  )
-                : "",
-            reason
-          });
-      };
-      if (drive.stages.get(id) !== "needs-review") {
-        pushAdvisory();
-        continue;
-      }
-      // Only the cover, or only picture notices, on the line: the cover item / the advisory items say it, there is no must-fix item.
-      const found = needsReviewMustReasonOf(notice);
-      if (found === undefined) {
-        if (advisoryReasonsOf(notice).length) pushAdvisory();
-        continue;
-      }
-      issues.push({
-        source: "chapter",
-        chapterId: id,
-        chapterTitle: title(id),
-        problem: "",
-        reason: found,
-        // A chapter stored as needs-review (an older run) stays a must-fix item, as the bar counts it.
-        severity: "must"
-      });
-      pushAdvisory();
-    }
-    return { checked, issues: issues.map(item => ({ ...item, severity: severityOf(item) })) };
-  }
   /** Writes the closing page (one retry). False when it could not be written: the book must not show as done. */
   /**
    * A finished book with a length plan: how long it really is, in minutes, read from the text of the cards in the book (no AI call).
@@ -3791,7 +3230,7 @@ export class BookPipelineRuns {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (this.dead(drive)) return false;
       try {
-        const { checked, issues } = await this.openIssuesOf(drive);
+        const { checked, issues } = await this.proof.openIssuesOf(drive);
         // ai-flows AI lock: a page whose only items are chapters skipped as locked is not added (an earlier page of ours is rewritten,
         // so nothing stale stays); the decision is saved for the bar, and a notice names the chapters.
         const locked = drive.store.state.bookProof?.locked ?? [];
@@ -3846,6 +3285,14 @@ export class BookPipelineRuns {
     if (map && !this.dead(drive)) drive.members = new Set(map.nodes.map(node => node.id));
   }
   /** The card's current path when it is still on the map, else undefined (checked after the call, before any write). */
+  /** Every AI raw write of the run goes through here: a locked card is refused (main.ts adds the same flag to every book write). */
+  private writeRaw(
+    path: string,
+    transform: (content: string) => string,
+    options: GuardOptions
+  ): Promise<"written" | "discarded"> {
+    return this.ports.updateNoteRawGuarded(path, transform, { ...options, rejectAiCard: true });
+  }
   private async stillOnMap(drive: Drive, nodeId: string): Promise<string | undefined> {
     const map = await this.ports.readMap(drive.mapPath);
     return map.nodes.find(node => node.id === nodeId)?.path;

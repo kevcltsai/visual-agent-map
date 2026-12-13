@@ -304,3 +304,17 @@ export const BOOK_POOL = 5;
 export const BOOK_POST_POOL = 10;
 
 export const code = (value: string): string => value.replace(/[^A-Za-z0-9_.:-]/g, "_").slice(0, 60) || "failed";
+
+/** The replacement texts of the edits whose ids were written. */
+export const replacementsOf = (
+  edits: readonly { id: string; replacement: string }[],
+  ids: readonly string[]
+): string[] => edits.filter(edit => ids.includes(edit.id)).map(edit => edit.replacement);
+/** Id to the replacement that was written for it. */
+export const replacementMapOf = (
+  edits: readonly { id: string; replacement: string }[],
+  ids: readonly string[]
+): Record<string, string> =>
+  Object.fromEntries(edits.filter(edit => ids.includes(edit.id)).map(edit => [edit.id, edit.replacement]));
+export const appliedIdsOf = (outcomes: readonly { id: string; applied: boolean }[]): string[] =>
+  outcomes.filter(outcome => outcome.applied).map(outcome => outcome.id);

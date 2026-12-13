@@ -86,16 +86,16 @@ test('A3: changing a summary range in selection mode writes the new range; a ref
   h.view.selection.toggleMultiSelect();
   assert.equal(h.view.selection.state.multiSelectMode, true);
   h.view.selection.replaceMulti([b.id, c.id]);
-  await h.view.changeSummaryRange('sum-1');
+  await h.view.summaries.changeSummaryRange('sum-1');
   assert.deepEqual(plain(h.view.map.canvasItems.find(i => i.id === 'sum-1').members), [b.id, c.id], 'range changed in memory');
   assert.deepEqual((await h.disk()).canvasItems.find(i => i.id === 'sum-1').members, [b.id, c.id], 'and in Map.md');
   assert.equal(h.view.announced, 'Summary bracket range changed.');
   // A selection that passes the entry check but is refused by setSummaryMembers must not say success.
   h.view.announced = '';
-  h.view.summaryEntryCheck = () => ({ ok: true, parentId: a.parentId, members: [a.id, c.id] });
+  h.view.summaries.summaryEntryCheck = () => ({ ok: true, parentId: a.parentId, members: [a.id, c.id] });
   const before = JSON.stringify(h.view.map.canvasItems);
   const noticesBefore = h.notices.length;
-  await h.view.changeSummaryRange('sum-1');
+  await h.view.summaries.changeSummaryRange('sum-1');
   assert.equal(JSON.stringify(h.view.map.canvasItems), before, 'unchanged');
   assert.notEqual(h.view.announced, 'Summary bracket range changed.');
   assert.ok(h.notices.length > noticesBefore, 'a reason is shown');

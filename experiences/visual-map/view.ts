@@ -8,17 +8,9 @@ import {
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
 import {
   addImage,
-  addSummary,
   boundaryBounds,
-  checkSummaryMembers,
-  cleanText,
-  effectiveSummaryRange,
-  pruneBoundaries,
-  removeSummary,
   removeTextNode,
   resizeKeepRatio,
-  setSummaryMembers,
-  setSummaryText,
   treeTextNodes,
   unlinkTextNode,
   anchorRelationsForTopic,
@@ -28,13 +20,8 @@ import {
   isAnnotatedImage,
   setImageNote,
   IMAGE_MIN_SIZE,
-  TEXT_LIMIT,
   type AnnotatedImageItem,
-  type BoundaryItem,
-  type CanvasItem,
   type ImageItem,
-  type SummaryItem,
-  type SummaryRefusal,
   type TextItem
 } from "./canvas-items";
 import { ImageNoteModal } from "./annotated-image-modals";
@@ -46,16 +33,10 @@ import {
   visibleKnowledgeRefs,
   type RefResolution
 } from "./knowledge-refs";
-import {
-  avoidBracketObstacles,
-  bracketGeometry,
-  summaryTextBox,
-  type BracketRect,
-  type BracketResult
-} from "./summary-bracket-geometry";
+import { summaryTextBox } from "./summary-bracket-geometry";
 import { attachmentPath, isLinked } from "./attachment-store";
 import { imageFilesFrom, imageSize, readImageFile, type ImageFileRefusal } from "./image-input";
-import { browserPngEnv, svgToPngBlob, wrapText, type MapScene } from "./map-export";
+import { browserPngEnv, svgToPngBlob, type MapScene } from "./map-export";
 import { collectExportScene, exportMap, type MapExportPorts } from "./map-export-run";
 import { focusIsLost } from "./map-focus";
 import type { CorpusCard } from "./cross-map-corpus";
@@ -470,6 +451,7 @@ import { ResearchStageClock } from "./research-stage-clock";
 import { type ExpansionBatchState } from "./expansion-batch";
 import { canvasPointerIntent } from "./canvas-gestures";
 import { mergeEligibility } from "./merge-topics";
+import { Summaries, BOUNDARY_PAD } from "./summaries";
 
 import {
   TaskOptions,
@@ -648,8 +630,6 @@ const KIND_PICKER_ORDER: readonly TopicKind[] = ["topic", "atomic", "hypothesis"
 type CardBox = RelationBox;
 /** Below this zoom the relation names are hidden; at it they show. */
 const RELATION_LABEL_MIN_ZOOM = 0.6;
-/** A card's distance from its root (a root is 0); only the fishbone edge reads it. */
-const BOUNDARY_PAD = 16;
 
 /** The narrow edge the laid-over chat window leaves in place, and the gap the tool group keeps from the window. */
 const CHAT_RAIL_WIDTH = 28;
@@ -1277,12 +1257,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private shareRefTitles = new Map<string, string | null>();
-  /** A summary bracket being created: nothing is written until it has text, so Esc or an empty text leaves no trace (Critical Path). */
-  private pendingSummary: { id: string; members: string[] } | null = null;
-  private editingSummaryId: string | null = null;
-  /** Detaches the open bracket editor without saving and returns its draft, so a repaint can reopen it. */
-  private suspendSummaryEdit: (() => { id: string; value: string }) | null = null;
-  private summaryEditDraft: { id: string; value: string } | null = null;
   /** The name being typed in place: the map title (id "") or a card title. It outlives a repaint. */
   private inlineName: {
     target: "map" | "card";
@@ -2374,15 +2348,11 @@ export class VisualAgentMapView extends ItemView {
       area.focus({ preventScroll: true });
       const at = Math.min(this.inlineSummary.caret ?? area.value.length, area.value.length);
       area.setSelectionRange?.(at, at);
-      this.growSummaryInput(area);
+      this.summaries.growSummaryInput(area);
     } finally {
       this.mapCanvas.restoringFocus = false;
       this.keepCanvasOnFieldRestore = false;
     }
-  }
-  private growSummaryInput(area: HTMLTextAreaElement): void {
-    area.setCssProps({ "--vam-summary-height": "auto" });
-    area.setCssProps({ "--vam-summary-height": `${area.scrollHeight}px` });
   }
   /** Shows only `id` and its branch (by its own collapsed flags). Viewport, selection and scroll come back on leaving; nothing is written. */
   enterBranchFocus(id: string): boolean {
@@ -2640,7 +2610,7 @@ export class VisualAgentMapView extends ItemView {
     area.addEventListener("input", () => {
       state.draft = area.value;
       state.caret = undefined;
-      this.growSummaryInput(area);
+      this.summaries.growSummaryInput(area);
     });
     area.addEventListener("keydown", event => {
       // The field owns its keys: shortcuts, arrows and Delete must not reach the canvas.
@@ -2724,9 +2694,9 @@ export class VisualAgentMapView extends ItemView {
     // A run-all batch stops with its view: nothing it has in flight is written afterwards.
     this.livingRun.leavePromptBatches();
     this.dropCanvasInteractionModes();
-    this.suspendSummaryEdit?.();
-    this.pendingSummary = null;
-    this.summaryEditDraft = null;
+    this.summaries.suspendSummaryEdit?.();
+    this.summaries.pendingSummary = null;
+    this.summaries.summaryEditDraft = null;
     this.cardCoverLayer.releaseCovers();
     this.mapClipboard.unbindClipboard?.();
     this.mapClipboard.unbindClipboard = null;
@@ -4935,12 +4905,12 @@ export class VisualAgentMapView extends ItemView {
     this.imageAnchors.anchorDragCancel?.(false);
     const stage = this.mapCanvas.stageEl,
       items = this.map?.canvasItems ?? [];
-    if (!stage || (!items?.length && !this.pendingSummary)) {
+    if (!stage || (!items?.length && !this.summaries.pendingSummary)) {
       if (this.textNodes.linkingTextId) this.textNodes.cancelLinking(false); // the block it was waiting for is gone
       if (this.imageAnchors.placing) this.imageAnchors.cancelPlacing(false);
       if (this.imageAnchors.picking) this.imageAnchors.cancelPicking(false);
-      if (this.suspendSummaryEdit) this.suspendSummaryEdit();
-      this.summaryEditDraft = null;
+      if (this.summaries.suspendSummaryEdit) this.summaries.suspendSummaryEdit();
+      this.summaries.summaryEditDraft = null;
       return;
     }
     const editable = this.canvasItemEdits.canEditCanvasItems();
@@ -5024,8 +4994,8 @@ export class VisualAgentMapView extends ItemView {
       else this.imageAnchors.cancelPlacing(false);
     }
     this.textNodes.renderTextNodes(stage, items);
-    this.renderBoundaries(stage, items, editable);
-    this.renderSummaries(stage, items);
+    this.summaries.renderBoundaries(stage, items, editable);
+    this.summaries.renderSummaries(stage, items);
     this.mapCanvas.focusItemId = null;
     this.imageAnchors.focusAnchorRef = null;
   }
@@ -5521,509 +5491,23 @@ export class VisualAgentMapView extends ItemView {
     const text = this.anchorContextText(nodeId, language);
     return text ? { anchorContext: text } : {};
   }
-  /** Rects of the drawn cards that are not in `members`: a frame keeps its padding off them (ticket 31). */
-  private otherCardRects(members: readonly string[]): { x: number; y: number; w: number; h: number }[] {
-    const own = new Set(members);
-    const rects: { x: number; y: number; w: number; h: number }[] = [];
-    for (const [id, card] of this.mapCanvas.cardEls) {
-      if (own.has(id)) continue;
-      const b = boxOf(card);
-      rects.push({ x: b.x, y: b.y, w: b.width, h: b.height });
-    }
-    return rects;
-  }
-  /**
-   * Frames (ticket 43). Each frame is measured from the cards drawn right now (`boundaryBounds` over `cardEls`), so a new
-   * layout or a moved card is followed without writing anything; a frame whose members are all absent is not drawn (D8).
-   * The layer comes after the image layer, so Tab reaches the frames last, and is painted behind the images (CSS z-index).
-   * The label is text only. Only the label chip takes the pointer; the frame area stays click-through.
-   */
-  private renderBoundaries(stage: HTMLElement, items: readonly CanvasItem[], editable: boolean): void {
-    const boundaries = items.filter((item): item is BoundaryItem => item.kind === "boundary");
-    if (!boundaries.length) return;
-    const rectOf = (id: string): { x: number; y: number; w: number; h: number } | null => {
-      const card = this.mapCanvas.cardEls.get(id);
-      if (!card) return null;
-      const box = boxOf(card);
-      return { x: box.x, y: box.y, w: box.width, h: box.height };
-    };
-    let layer: HTMLElement | null = null;
-    for (const boundary of boundaries) {
-      const box = boundaryBounds(boundary.members, rectOf, BOUNDARY_PAD, this.otherCardRects(boundary.members));
-      if (!box) continue;
-      if (!layer) {
-        layer = stage.createDiv("vam-boundaries");
-        layer.setAttr("role", "group");
-        layer.setAttr("aria-label", t("ui.canvas_boundaries_group"));
-      }
-      const label = boundary.label ?? "",
-        el = layer.createDiv("vam-boundary");
-      el.dataset.itemId = boundary.id;
-      el.setAttr("role", "group");
-      el.setAttr("aria-label", label ? t("ui.canvas_boundary_label", label) : t("ui.canvas_boundary_default"));
-      el.tabIndex = 0;
-      el.style.left = `${box.x}px`;
-      el.style.top = `${box.y}px`;
-      el.style.width = `${box.w}px`;
-      el.style.height = `${box.h}px`;
-      const chip = el.createSpan({ cls: "vam-boundary-label", text: label });
-      if (!label) chip.addClass("is-empty");
-      el.addEventListener("focus", () => el.addClass("is-selected"));
-      el.addEventListener("blur", () => el.removeClass("is-selected"));
-      chip.addEventListener("pointerdown", event => {
-        if (event.button === 0) el.focus({ preventScroll: true });
-      });
-      if (!editable) continue;
-      chip.addEventListener("dblclick", event => {
-        event.stopPropagation();
-        this.editBoundaryLabel(boundary.id);
-      });
-      chip.addEventListener("contextmenu", event => {
-        event.preventDefault();
-        event.stopPropagation();
-        const menu = this.newMenu();
-        menu.addItem(item =>
-          item
-            .setTitle(t("ui.canvas_boundary_edit"))
-            .setIcon("pencil")
-            .onClick(() => this.editBoundaryLabel(boundary.id))
-        );
-        menu.addItem(item =>
-          item
-            .setTitle(t("ui.canvas_boundary_remove"))
-            .setIcon("trash")
-            .onClick(() => this.enqueue(() => this.canvasItemEdits.removeCanvasItem(boundary.id)))
-        );
-        menu.showAtMouseEvent(event);
-      });
-      el.addEventListener("keydown", event => {
-        if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
-        if (!event.shiftKey && (event.key === "Delete" || event.key === "Backspace")) {
-          event.preventDefault();
-          event.stopPropagation();
-          this.enqueue(() => this.canvasItemEdits.removeCanvasItem(boundary.id));
-        } else if (!event.shiftKey && (event.key === "Enter" || event.key === "F2")) {
-          event.preventDefault();
-          event.stopPropagation();
-          this.editBoundaryLabel(boundary.id);
-        }
-      });
-      if (this.mapCanvas.focusItemId === boundary.id) {
-        this.mapCanvas.focusItemId = null;
-        el.focus({ preventScroll: true });
-      }
-    }
-  }
-  // ---- Summary brackets (summary-bracket plan, decisions #1, #2, #4) -------------------------------------------------
-  /** Brackets change on a map the user may edit (topic selection mode included, where they are created), never while presenting. */
-  private canEditSummary(): boolean {
-    return !!this.map && !this.notesLoading() && !this.presentation;
-  }
-  /** The rectangles of the cards drawn for a run of siblings and everything shown under them; null when none is drawn (folded away). */
-  private summaryGeometry(parentId: string, range: readonly string[], text?: string): BracketResult | null {
-    if (!this.map || !range.length) return null;
-    const nodes = this.map.nodes,
-      children = new Map<string, string[]>();
-    for (const node of nodes)
-      if (node.parentId) children.set(node.parentId, [...(children.get(node.parentId) ?? []), node.id]);
-    const rectOf = (id: string): BracketRect | null => {
-      const card = this.mapCanvas.cardEls.get(id);
-      if (!card) return null;
-      const box = boxOf(card);
-      return { x: box.x, y: box.y, w: box.width, h: box.height };
-    };
-    const rangeRects: BracketRect[] = [],
-      all: BracketRect[] = [],
-      members = new Set<string>();
-    for (const id of range) {
-      const own = rectOf(id);
-      if (!own) continue;
-      rangeRects.push(own);
-      const stack = [id],
-        seen = new Set<string>();
-      while (stack.length) {
-        const current = stack.pop()!;
-        if (seen.has(current)) continue;
-        seen.add(current);
-        members.add(current);
-        const rect = rectOf(current);
-        if (rect) all.push(rect);
-        stack.push(...(children.get(current) ?? []));
-      }
-    }
-    if (!rangeRects.length) return null;
-    const parentCard = rectOf(parentId),
-      direction = this.mapLayout.directionOf(this.map, range[0]);
-    const geometry = bracketGeometry(direction, all, parentCard, rangeRects);
-    if (!geometry.ok || text === undefined) return geometry;
-    // The layout does not make room for a bracket, so its text steps outward past the cards that are not part of the run.
-    const obstacles: BracketRect[] = [];
-    for (const id of this.mapCanvas.cardEls.keys()) {
-      if (members.has(id)) continue;
-      const rect = rectOf(id);
-      if (rect) obstacles.push(rect);
-    }
-    const lines = wrapText(text, 200 - 12).length || 1;
-    return {
-      ...geometry,
-      label: avoidBracketObstacles(geometry.side, geometry.label, { w: 200, h: lines * 18 + 4 }, obstacles)
-    };
-  }
-  /** Whether these topics can be bracketed now; a refusal carries the i18n key that says why (shown, announced, and the button's title). */
-  private summaryEntryCheck(
-    ids: readonly string[]
-  ): { ok: true; parentId: string; members: string[] } | { ok: false; reason: TranslationKey } {
-    if (!this.map || !this.canEditSummary()) return { ok: false, reason: "ui.summary_unavailable" };
-    if (!ids.length) return { ok: false, reason: "ui.summary_select_first" };
-    const check = checkSummaryMembers(ids, this.map.nodes);
-    if (!check.ok) return { ok: false, reason: this.summaryRefusalKey(check.reason) };
-    const geometry = this.summaryGeometry(check.parentId, check.members);
-    if (geometry && !geometry.ok) {
-      if (geometry.reason === "unsupported") return { ok: false, reason: "ui.summary_layout_unsupported" };
-      if (geometry.reason === "cross-side") return { ok: false, reason: "ui.summary_cross_side" };
-    }
-    return check;
-  }
-  private summaryRefusalKey(reason: SummaryRefusal): TranslationKey {
-    switch (reason) {
-      case "root":
-        return "ui.summary_refused_root";
-      case "cross-parent":
-        return "ui.summary_refused_cross_parent";
-      case "not-adjacent":
-        return "ui.summary_refused_not_adjacent";
-      case "too-many":
-        return "ui.summary_refused_too_many";
-      default:
-        return "ui.summary_refused_unknown";
-    }
-  }
-  /** The topics a summary entry acts on: the multi-selection, or the one selected topic. */
-  private summaryTargets(): string[] {
-    return this.selection.state.multiSelected.size
-      ? [...this.selection.state.multiSelected]
-      : this.selection.state.selected
-        ? [this.selection.state.selected]
-        : [];
-  }
-  /** Entry for the toolbar, command and context menu: starts a bracket over the topics and opens its text editor (nothing is written yet). */
-  addSummaryOver(ids: readonly string[] = this.summaryTargets()): void {
-    const check = this.summaryEntryCheck(ids);
-    if (!check.ok) {
-      this.mapCanvas.announcer?.setText(t(check.reason));
-      new Notice(t(check.reason));
-      return;
-    }
-    if (this.suspendSummaryEdit) this.suspendSummaryEdit();
-    this.summaryEditDraft = null;
-    this.pendingSummary = { id: `sum-${randomUUID().slice(0, 8)}`, members: check.members };
-    this.render();
-  }
-  /**
-   * Draws the brackets: a brace beyond the outer edge of the framed subtrees and the text beyond the brace. Measured from the cards
-   * drawn now, so layout changes, moves and folding are followed without writing anything; a bracket whose cards are all hidden
-   * (or whose arrangement cannot draw it) is not drawn but kept. Text goes in through textContent only.
-   */
-  private renderSummaries(stage: HTMLElement, items: readonly CanvasItem[]): void {
-    if (this.suspendSummaryEdit) this.summaryEditDraft = this.suspendSummaryEdit();
-    const map = this.map;
-    const entries: { summary: SummaryItem; isNew: boolean }[] = items
-      .filter((item): item is SummaryItem => item.kind === "summary")
-      .map(summary => ({ summary, isNew: false }));
-    if (this.pendingSummary) {
-      const check = map ? checkSummaryMembers(this.pendingSummary.members, map.nodes) : null;
-      if (check?.ok && this.canEditSummary())
-        entries.push({
-          summary: {
-            id: this.pendingSummary.id,
-            kind: "summary",
-            parentId: check.parentId,
-            members: check.members,
-            text: ""
-          },
-          isNew: true
-        });
-      else {
-        // The cards it framed are gone (or the map can no longer be edited): nothing half-written is left.
-        this.pendingSummary = null;
-        this.summaryEditDraft = null;
-      }
-    }
-    if (!map || !entries.length) {
-      this.summaryEditDraft = null;
-      return;
-    }
-    const editable = this.canEditSummary();
-    const layer = stage.createDiv("vam-summaries");
-    layer.setAttr("role", "group");
-    layer.setAttr("aria-label", t("ui.summaries_group"));
-    for (const { summary, isNew } of entries) {
-      const range = effectiveSummaryRange(summary, map.nodes),
-        geometry = this.summaryGeometry(summary.parentId, range, summary.text);
-      if (!geometry?.ok) continue;
-      const el = layer.createDiv(`vam-summary is-side-${geometry.side}`);
-      el.dataset.itemId = summary.id;
-      el.setAttr("role", "group");
-      el.setAttr("aria-label", isNew ? t("ui.summary_new_label") : t("ui.summary_label", summary.text.slice(0, 60)));
-      el.tabIndex = 0;
-      const svg = createSvg("svg");
-      svg.addClass("vam-summary-brace");
-      svg.setAttribute("aria-hidden", "true");
-      svg.setAttribute("focusable", "false");
-      const path = createSvg("path");
-      path.setAttribute("d", geometry.path);
-      path.setAttribute("fill", "none");
-      svg.appendChild(path);
-      el.appendChild(svg);
-      const label = el.createDiv({ cls: "vam-summary-text", text: summary.text });
-      label.style.left = `${geometry.label.x}px`;
-      label.style.top = `${geometry.label.y}px`;
-      this.mapCanvas.summaryEls.set(summary.id, el);
-      el.addEventListener("focus", () => el.addClass("is-selected"));
-      el.addEventListener("blur", () => el.removeClass("is-selected"));
-      label.addEventListener("pointerdown", event => {
-        if (event.button === 0 && !this.editingSummaryId) el.focus({ preventScroll: true });
-      });
-      if (!editable || isNew) continue;
-      label.addEventListener("dblclick", event => {
-        event.stopPropagation();
-        this.startSummaryEdit(summary.id);
-      });
-      label.addEventListener("contextmenu", event => {
-        event.preventDefault();
-        event.stopPropagation();
-        const menu = this.newMenu();
-        menu.addItem(item =>
-          item
-            .setTitle(t("ui.summary_edit"))
-            .setIcon("pencil")
-            .onClick(() => this.startSummaryEdit(summary.id))
-        );
-        menu.addItem(item =>
-          item
-            .setTitle(t("ui.summary_use_selection"))
-            .setIcon("brackets")
-            .onClick(() => this.enqueue(() => this.changeSummaryRange(summary.id)))
-        );
-        menu.addItem(item =>
-          item
-            .setTitle(t("ui.summary_remove"))
-            .setIcon("trash")
-            .onClick(() => this.enqueue(() => this.removeSummaryItem(summary.id)))
-        );
-        menu.showAtMouseEvent(event);
-      });
-      el.addEventListener("keydown", event => {
-        if (event.target !== el || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
-        if (!event.shiftKey && (event.key === "Delete" || event.key === "Backspace")) {
-          event.preventDefault();
-          event.stopPropagation();
-          this.enqueue(() => this.removeSummaryItem(summary.id));
-        } else if (!event.shiftKey && (event.key === "Enter" || event.key === "F2")) {
-          event.preventDefault();
-          event.stopPropagation();
-          this.startSummaryEdit(summary.id);
-        }
-      });
-    }
-    const draft = this.summaryEditDraft;
-    this.summaryEditDraft = null;
-    const pending = this.pendingSummary?.id ?? null;
-    if (draft && this.mapCanvas.summaryEls.has(draft.id)) {
-      this.mapCanvas.focusItemId = null;
-      this.mapCanvas.focusNodeId = null; // the editor owns focus; paint must not hand it back to a card (that blur would commit and close)
-      this.mapCanvas.focusResizeNodeId = null;
-      this.startSummaryEdit(draft.id, draft.value);
-    } else if (pending && this.mapCanvas.summaryEls.has(pending)) {
-      this.mapCanvas.focusItemId = null;
-      this.mapCanvas.focusNodeId = null;
-      this.mapCanvas.focusResizeNodeId = null;
-      this.startSummaryEdit(pending);
-    } else if (this.mapCanvas.focusItemId && this.mapCanvas.summaryEls.has(this.mapCanvas.focusItemId)) {
-      this.mapCanvas.summaryEls.get(this.mapCanvas.focusItemId)?.focus({ preventScroll: true });
-      this.mapCanvas.focusItemId = null;
-    }
-  }
-  /**
-   * Opens the text editor in place of a bracket's text: Cmd/Ctrl+Enter or leaving it saves, Esc cancels. For a bracket still being
-   * created, an empty text or Esc writes nothing; for a stored one an empty text removes it (one undo step each).
-   */
-  private startSummaryEdit(id: string, draft?: string): void {
-    const el = this.mapCanvas.summaryEls.get(id);
-    const stored = (this.map?.canvasItems ?? []).find(
-      (item): item is SummaryItem => item.kind === "summary" && item.id === id
-    );
-    const isNew = !stored && this.pendingSummary?.id === id;
-    if (!el || (!stored && !isNew) || !this.canEditSummary() || this.editingSummaryId) return;
-    this.editingSummaryId = id;
-    const body = el.querySelector<HTMLElement>(".vam-summary-text");
-    body?.addClass("vam-sr-only");
-    const input = el.createEl("textarea", {
-      cls: "vam-summary-input",
-      attr: { rows: "3", maxlength: String(TEXT_LIMIT), "aria-label": t("ui.summary_edit_label") }
-    });
-    // Same place as the text; the shape of the side decides which edge sits on the anchor.
-    input.style.left = body?.style.left ?? "0px";
-    input.style.top = body?.style.top ?? "0px";
-    input.value = draft ?? stored?.text ?? "";
-    let done = false;
-    const close = (): void => {
-      done = true;
-      this.editingSummaryId = null;
-      this.suspendSummaryEdit = null;
-      input.remove();
-      body?.removeClass("vam-sr-only");
-    };
-    this.suspendSummaryEdit = () => {
-      done = true;
-      this.editingSummaryId = null;
-      this.suspendSummaryEdit = null;
-      return { id, value: input.value };
-    };
-    const commit = (): void => {
-      if (done) return;
-      const value = input.value;
-      close();
-      const members = this.pendingSummary?.members ?? [];
-      if (isNew) this.pendingSummary = null;
-      this.enqueue(() => this.saveSummaryItem(id, value, isNew ? members : null));
-    };
-    const cancel = (): void => {
-      close();
-      if (isNew) {
-        const first = this.pendingSummary?.members[0] ?? null;
-        this.pendingSummary = null;
-        this.mapCanvas.focusNodeId = first;
-        this.render();
-        this.mapCanvas.focusNodeId = null;
-      } else el.focus({ preventScroll: true });
-    };
-    input.addEventListener("keydown", event => {
-      // The field owns its keys: Delete, arrows and shortcuts must not reach the canvas.
-      event.stopPropagation();
-      if (event.isComposing) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        cancel();
-      } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-        event.preventDefault();
-        commit();
-      }
-    });
-    input.addEventListener("blur", commit);
-    input.focus({ preventScroll: true });
-    input.select?.();
-  }
-  /** Writes a new bracket (`members` given) or new text for a stored one, as one undo step; empty text writes nothing / removes. */
-  private async saveSummaryItem(id: string, value: string, members: readonly string[] | null): Promise<void> {
-    if (!this.map) return;
-    if (members) {
-      if (cleanText(value) === null) {
-        this.render();
-        return;
-      }
-      this.mapCanvas.focusItemId = id;
-      try {
-        await this.mapWrite.mapChange(map => {
-          const result = addSummary(map.canvasItems ?? [], { id, members, text: value }, map.nodes);
-          if (!result.ok) throw new Error(t(this.summaryRefusalKey(result.reason)));
-          map.canvasItems = result.items;
-        }, false);
-        this.mapCanvas.announcer?.setText(t("ui.summary_added"));
-      } catch (error) {
-        this.mapCanvas.focusItemId = null;
-        this.render();
-        new Notice(error instanceof Error ? error.message : String(error));
-      }
-      return;
-    }
-    const current = (this.map.canvasItems ?? []).find(
-      (item): item is SummaryItem => item.kind === "summary" && item.id === id
-    );
-    if (!current) return;
-    this.mapCanvas.focusItemId = id;
-    if (cleanText(value) === null) {
-      this.mapCanvas.focusItemId = null;
-      await this.canvasItemEdits.changeCanvasItems(id, items => removeSummary(items, id));
-      this.mapCanvas.announcer?.setText(t("ui.summary_removed"));
-    } else if (cleanText(value) !== current.text)
-      await this.canvasItemEdits.changeCanvasItems(id, items => setSummaryText(items, id, value));
-  }
-  private async removeSummaryItem(id: string): Promise<void> {
-    this.mapCanvas.focusItemId = null;
-    await this.canvasItemEdits.changeCanvasItems(id, items => removeSummary(items, id));
-    this.mapCanvas.announcer?.setText(t("ui.summary_removed"));
-  }
-  /** Replaces a bracket's range with the selected topics (same rules as creating one); one undo step. */
-  private async changeSummaryRange(id: string): Promise<void> {
-    if (!this.map) return;
-    const check = this.summaryEntryCheck(this.summaryTargets());
-    if (!check.ok) {
-      this.mapCanvas.announcer?.setText(t(check.reason));
-      new Notice(t(check.reason));
-      return;
-    }
-    this.mapCanvas.focusItemId = id;
-    // Written with mapChange, not changeCanvasItems: that one refuses while topics are being picked, which is when this is used.
-    try {
-      await this.mapWrite.mapChange(map => {
-        const result = setSummaryMembers(map.canvasItems ?? [], id, check.members, map.nodes);
-        if (!result.ok) throw new Error(t(this.summaryRefusalKey(result.reason)));
-        map.canvasItems = result.items;
-      }, false);
-    } catch (error) {
-      this.mapCanvas.focusItemId = null;
-      this.render();
-      const message = error instanceof Error ? error.message : String(error);
-      this.mapCanvas.announcer?.setText(message);
-      new Notice(message);
-      return;
-    }
-    this.mapCanvas.announcer?.setText(t("ui.summary_range_changed"));
-  }
-  /** Asks for a frame's label (blank is allowed) and writes it as one undo step. */
-  private editBoundaryLabel(id: string): void {
-    const current = (this.map?.canvasItems ?? []).find(
-      (item): item is BoundaryItem => item.kind === "boundary" && (item as BoundaryItem).id === id
-    );
-    if (!current || !this.canvasItemEdits.canEditCanvasItems()) return;
-    new NameModal(
-      this.app,
-      t("ui.canvas_boundary_name"),
-      current.label ?? "",
-      label => {
-        this.mapCanvas.focusItemId = id;
-        this.enqueue(() => this.renameBoundary(id, label));
-      },
-      { allowEmpty: true }
-    ).open();
-  }
-  /** Sets or clears (blank) a frame's label. */
-  private async renameBoundary(id: string, label: string): Promise<void> {
-    const text = label.trim();
-    await this.canvasItemEdits.changeCanvasItems(id, items =>
-      items.map(item => {
-        if (item.kind !== "boundary" || (item as BoundaryItem).id !== id) return item;
-        const { label: _old, ...rest } = item as BoundaryItem;
-        return text ? { ...rest, label: text } : rest;
-      })
-    );
-  }
-  /** Frames the given topics (ids that are cards of this map, deduplicated) with an optional label; one undo step. Returns the new id. */
-  private async addBoundary(ids: readonly string[], label: string): Promise<string | null> {
-    if (!this.map) return null;
-    const known = new Set(this.map.nodes.map(node => node.id)),
-      members = [...new Set(ids)].filter(id => known.has(id));
-    if (!members.length) return null;
-    const id = `frame-${randomUUID().slice(0, 8)}`,
-      text = label.trim();
-    this.mapCanvas.focusItemId = id;
-    const frame: BoundaryItem = { id, kind: "boundary", members, ...(text ? { label: text } : {}) };
-    await this.mapWrite.mapChange(map => {
-      const alive = map.nodes.map(node => node.id);
-      map.canvasItems = [...pruneBoundaries(map.canvasItems ?? [], alive), frame];
-    }, false);
-    return id;
+  private summariesState?: Summaries;
+  /** Summary brackets and boundaries (summaries.ts). */
+  get summaries(): Summaries {
+    return (this.summariesState ??= new Summaries({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      canvasItemEdits: () => this.canvasItemEdits,
+      mapCanvas: () => this.mapCanvas,
+      mapLayout: () => this.mapLayout,
+      mapWrite: () => this.mapWrite,
+      selection: () => this.selection,
+      presentation: () => this.presentation,
+      enqueue: work => this.enqueue(work),
+      render: () => this.render(),
+      newMenu: nodeId => this.newMenu(nodeId),
+      notesLoading: () => this.notesLoading()
+    }));
   }
   /** The selection bar's "Add frame": asks for the optional label, then frames the selected topics. */
   private openAddBoundary(): void {
@@ -6033,7 +5517,7 @@ export class VisualAgentMapView extends ItemView {
       this.app,
       t("ui.canvas_boundary_name"),
       "",
-      label => this.enqueue(async () => void (await this.addBoundary(ids, label))),
+      label => this.enqueue(async () => void (await this.summaries.addBoundary(ids, label))),
       { allowEmpty: true }
     ).open();
   }
@@ -6876,7 +6360,7 @@ export class VisualAgentMapView extends ItemView {
     const card = hit?.closest?.<HTMLElement>(".vam-node");
     // While the notes load one card's list still opens, its rows that write greyed with the reason (decision #35, P1.1).
     const loadingCard = this.cardMenuWhileLoading();
-    if (card && !hit?.closest?.(INTERACTIVE_SELECTOR) && (this.canEditSummary() || loadingCard)) {
+    if (card && !hit?.closest?.(INTERACTIVE_SELECTOR) && (this.summaries.canEditSummary() || loadingCard)) {
       const cardId = [...this.mapCanvas.cardEls].find(([, el]) => el === card)?.[0];
       if (cardId) {
         event.preventDefault();
@@ -6900,7 +6384,7 @@ export class VisualAgentMapView extends ItemView {
             item
               .setTitle(t("ui.summary_add"))
               .setIcon("brackets")
-              .onClick(() => this.addSummaryOver(ids))
+              .onClick(() => this.summaries.addSummaryOver(ids))
           );
         // One topic only; the AIM conclusion cards have their own style row in the settings.
         if (topic && !single)
@@ -7656,9 +7140,9 @@ export class VisualAgentMapView extends ItemView {
             return { x: b.x, y: b.y, w: b.width, h: b.height };
           },
           BOUNDARY_PAD,
-          this.otherCardRects(members)
+          this.summaries.otherCardRects(members)
         ),
-      summaryGeometry: (parentId, range, text) => this.summaryGeometry(parentId, range, text),
+      summaryGeometry: (parentId, range, text) => this.summaries.summaryGeometry(parentId, range, text),
       coverOf: notePath => this.exportCoverPath(notePath),
       imageReader: path => {
         const file = this.app.vault.getAbstractFileByPath(path);
@@ -7725,7 +7209,7 @@ export class VisualAgentMapView extends ItemView {
       runCard: card => this.livingRun.startPromptRun([card.id]),
       editAiCard: card => this.openAiCardPopover(card),
       selectSubtopics: card => this.selectSubtopics(card),
-      addSummary: ids => this.addSummaryOver(ids),
+      addSummary: ids => this.summaries.addSummaryOver(ids),
       tidyBranch: card => this.runTidy(card.id),
       noteStyle: card => void this.chooseTopicStyle(card),
       fillAddMenu: (menu, card) => this.fillAddMenu(menu, card),

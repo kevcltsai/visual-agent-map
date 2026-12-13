@@ -144,7 +144,7 @@ test('Enter on a focused text node opens the editor', async () => {
 test('counter-example: presentation cannot edit text', async () => {
   for (const mode of ['presentation']) {
     const h = await harness(({ root }) => [txt({ parentId: root.id })]);
-    if (mode === 'presentation') h.view.presentation = { order: [], currentId: 'x' };
+    if (mode === 'presentation') h.view.presentationSession.presentation = { order: [], currentId: 'x' };
     h.view.render();
     h.textEl('t1').fire('dblclick', {});
     h.textEl('t1').fire('keydown', { key: 'Delete' });
@@ -197,7 +197,7 @@ test('canvas-text-node: the empty-canvas menu offers Add text node here; present
   for (const mode of ['presentation']) {
     const g = await harness();
     g.view.mapCanvas.viewportEl = h.view.mapCanvas.viewportEl;
-    g.view.presentation = { order: [], currentId: 'x' };
+    g.view.presentationSession.presentation = { order: [], currentId: 'x' };
     g.view.onCanvasContextMenu({ clientX: 1, clientY: 1, preventDefault() {}, target: { closest: () => null } });
     assert.ok(!(g.menus[0]?.items ?? []).some(i => i.title === 'Add text node here'), mode);
   }
@@ -221,7 +221,7 @@ test('layout: text nodes follow auto layout, a map without text keeps no canvasI
 test('presentation order lists a text node among its parent children', async () => {
   const h = await harness(({ root }) => [txt({ parentId: root.id, y: 1000 })]);
   h.view.keyboardNav.canvasNodes = () => h.view.map.nodes;
-  const order = plain(h.view.presentationOrder());
+  const order = plain(h.view.presentationSession.presentationOrder());
   assert.deepEqual(order, [h.root.id, h.child.id, 't1']);
 });
 
@@ -552,7 +552,7 @@ test('canvas-text-node: chatUserTexts carries links for the map chat context', a
 test('canvas-text-node: presentation cannot start link mode or move a block', async () => {
   for (const mode of ['presentation']) {
     const h = await harness(() => [free()]);
-    if (mode === 'presentation') h.view.presentation = { order: [], currentId: 'x' };
+    if (mode === 'presentation') h.view.presentationSession.presentation = { order: [], currentId: 'x' };
     h.view.render();
     h.view.textNodes.startLinking('f1');
     assert.equal(h.view.textNodes.linkingTextId, null, mode);
@@ -585,7 +585,7 @@ test('text-node-width: the handle is a separator with range; not drawn when the 
   const h = await harness(() => [txt()]);
   const handle = handleOf(h)('t1');
   assert.deepEqual({ role: handle.attrs.role, min: handle.attrs['aria-valuemin'], max: handle.attrs['aria-valuemax'] }, { role: 'separator', min: '32', max: '560' });
-  h.view.presentation = {};
+  h.view.presentationSession.presentation = {};
   h.view.render();
   assert.equal(handleOf(h)('t1'), undefined, 'no handle while presenting');
 });

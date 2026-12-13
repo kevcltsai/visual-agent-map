@@ -2429,7 +2429,7 @@ integrationTest('topic style picker: choosing alone writes nothing; the row in f
 });
 integrationTest('topic style chooser: refuses presentation mode, and re-reads the style folder before it opens (counterexample 15; the new style file is listed)', async () => {
   const h = await chooserHarness();
-  h.view.presentation = { order: [], currentId: 'x' }; await h.view.topicProperties.chooseTopicStyle(h.topic); assert.equal(h.modals.length, 0); h.view.presentation = null;
+  h.view.presentationSession.presentation = { order: [], currentId: 'x' }; await h.view.topicProperties.chooseTopicStyle(h.topic); assert.equal(h.modals.length, 0); h.view.presentationSession.presentation = null;
   const files = {}; const { NoteStyleStore } = load('ai/note-style-store.ts');
   const port = { list: async folder => Object.keys(files).filter(f => f.startsWith(`${folder}/`)).map(f => f.slice(folder.length + 1)), read: async f => files[f], folderExists: folder => Object.keys(files).some(f => f.startsWith(`${folder}/`)), createFolder: async () => {}, create: async () => {}, trash: async () => {} };
   h.plugin.noteStyles = new NoteStyleStore({ settings: () => h.plugin.settings, port, save: async () => {} }); await h.plugin.noteStyles.refresh();

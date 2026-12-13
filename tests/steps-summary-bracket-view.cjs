@@ -339,7 +339,7 @@ test('T6 P3 entries (counterexample 15, D4/D10): Note style… only for one regu
   assert.equal(h.menus.at(-1).mouse, undefined);
   for (const mode of ['presentation']) {
     const g = await harness();
-    if (mode === 'presentation') g.view.presentation = { order: [], currentId: 'x' };
+    if (mode === 'presentation') g.view.presentationSession.presentation = { order: [], currentId: 'x' };
     const gcard = g.view.mapCanvas.cardEls.get(g.ids.b);
     const before = g.menus.length;
     g.view.onCanvasContextMenu({ clientX: 1, clientY: 1, preventDefault() {}, target: { closest: selector => (selector === '.vam-node' ? gcard : null) } });
@@ -375,7 +375,7 @@ test('entries: right-click on a card offers the bracket for the multi-selection 
   assert.deepEqual(plain(h.view.summaries.pendingSummary.members), [h.ids.b]);
   for (const mode of ['presentation']) {
     const g = await harness({ build: ids => [{ id: 's1', kind: 'summary', parentId: ids.root, members: [ids.b], text: 'x' }] });
-    if (mode === 'presentation') g.view.presentation = { order: [], currentId: 'x' };
+    if (mode === 'presentation') g.view.presentationSession.presentation = { order: [], currentId: 'x' };
     g.view.render();
     g.view.selection.replaceMulti([g.ids.c]);
     g.view.summaries.addSummaryOver();

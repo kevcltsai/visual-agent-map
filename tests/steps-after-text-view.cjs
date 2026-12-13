@@ -167,7 +167,7 @@ test('plus: not on a free block, not in selection mode or presentation', async (
   multi.view.render();
   assert.equal(find(multi.textEl('t1'), i => i.hasClass('vam-text-add')), undefined, 'selection mode');
   const present = await harness();
-  present.view.presentation = { order: [], currentId: 'x' };
+  present.view.presentationSession.presentation = { order: [], currentId: 'x' };
   present.view.render();
   assert.equal(find(present.textEl('t1'), i => i.hasClass('vam-text-add')), undefined, 'presenting');
 });

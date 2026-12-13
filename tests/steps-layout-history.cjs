@@ -503,13 +503,13 @@ test('balanced reading order: presentation and search follow the book order (rig
   h.view.mapFind.mapSearch = { query: '' };
   const book = Array.from(bookReadingOrder(h.view.map));
   assert.deepEqual(book.map(id => h.titleOf(id)), ['Root', 'A', 'B', 'C', 'L1', 'L2']);
-  assert.deepEqual(Array.from(h.view.presentationOrder()), book, 'presentation == book');
+  assert.deepEqual(Array.from(h.view.presentationSession.presentationOrder()), book, 'presentation == book');
   assert.deepEqual(Array.from(h.view.mapFind.mapSearchResult().order), book, 'search == book');
   const r = await harness(BAL);
   r.view.keyboardNav.canvasNodes = () => r.view.map.nodes;
   r.view.mapFind.mapSearch = { query: '' };
   const byY = ['Root', 'L1', 'A', 'L2', 'B', 'C'];
-  assert.deepEqual(Array.from(r.view.presentationOrder(), id => r.titleOf(id)), byY);
+  assert.deepEqual(Array.from(r.view.presentationSession.presentationOrder(), id => r.titleOf(id)), byY);
   assert.deepEqual(Array.from(r.view.mapFind.mapSearchResult().order, id => r.titleOf(id)), byY);
 });
 

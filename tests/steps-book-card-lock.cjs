@@ -284,7 +284,7 @@ test('G04-z: while the notes load the real contextmenu binding opens the card li
   assert.equal(opened.length, 2, 'no card menu in topic selection');
   h.view.selection.toggleMultiSelect();
   // Presenting opens none.
-  h.view.presentation = {};
+  h.view.presentationSession.presentation = {};
   boundCardRightClick(h, card);
   assert.equal(opened.length, 2, 'no card menu while presenting');
 });
@@ -325,7 +325,7 @@ test('notes loading (decision #35, P1.1): the card ⋯ and right-click open, eve
   await pending;
   assert.equal(mutations, 0, 'nothing is written');
   // Presenting still opens neither.
-  h.view.presentation = true;
+  h.view.presentationSession.presentation = true;
   more[0].fire('click', { metaKey: false, ctrlKey: false });
   h.view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-node' ? card : null) }, clientX: 5, clientY: 5, preventDefault() {} });
   assert.equal(opened.length, 2, 'no menu while presenting');

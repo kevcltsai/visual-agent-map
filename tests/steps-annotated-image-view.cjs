@@ -1474,7 +1474,7 @@ test('counter-example (stale menu): a row clicked after the map turned read-only
       const row = h.contextMenu().items[0];
       if (mode === 'loading') h.view.noteLoading.notesLoading = () => true;
       if (mode === 'selection') h.view.selection.toggleMultiSelect();
-      if (mode === 'presentation') h.view.presentation = {};
+      if (mode === 'presentation') h.view.presentationSession.presentation = {};
       row.fn();
       await h.settle();
       assert.equal(h.modals.length, 0, mode);
@@ -1528,7 +1528,7 @@ test('G04-x counter-example (presentation): the image menu does not open, loadin
   for (const loading of [false, true]) {
     const h = await harness([image()]);
     h.view.render();
-    h.view.presentation = {};
+    h.view.presentationSession.presentation = {};
     if (loading) h.view.noteLoading.notesLoading = () => true;
     assert.equal(h.contextMenu(), null, `loading ${loading}`);
   }
@@ -1582,9 +1582,9 @@ for (const [kind, items, titles] of G04Y_ITEMS) {
   test(`G04-y: ${kind} image in a presentation: the real binding opens no menu; editable state still opens the full one`, async () => {
     const h = await harness(items);
     h.view.render();
-    h.view.presentation = {};
+    h.view.presentationSession.presentation = {};
     assert.equal(boundRightClick(h), null);
-    h.view.presentation = null;
+    h.view.presentationSession.presentation = null;
     const menu = boundRightClick(h);
     assert.deepEqual(menu.items.map(h.titleOf), titles);
     assert.ok(menu.items.filter(row => h.titleOf(row) !== 'Convert back to plain image').every(row => !row.disabled && row.fn));
@@ -2200,7 +2200,7 @@ test('A2b 3: the menu offers it when the picture can convert, and not on maps or
   assert.ok((await offers(null, 'a')).row, 'parentless ring parts: offered too');
   const no = { 'AIM map': h => { h.view.map.aim = { kind: 'aim' }; }, 'argument map': h => { h.view.map.argumentMap = {}; }, 'structure-locked book map': h => { h.view.runAvailability.bookLock = () => ({ structure: true }); }, 'a map outside the managed folder': h => { h.view.path = 'Elsewhere/Map.md'; } };
   for (const [label, setup] of Object.entries(no)) { const r = await offers(setup); assert.ok(r.menu, label); assert.equal(r.row, null, label); }
-  const shown = await offers(h => { h.view.presentation = {}; });
+  const shown = await offers(h => { h.view.presentationSession.presentation = {}; });
   assert.equal(shown.menu, null, 'presented map: no menu at all');
   const multi = await offers(h => { h.view.selection.toggleMultiSelect(); });
   assert.ok(multi.row?.disabled && !multi.row.fn, 'selection mode: greyed, no click');

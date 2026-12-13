@@ -392,21 +392,28 @@ export class ChatRequest {
       parentId: node.parentId
     };
   }
-  async buildChatRequest(
-    message: string,
-    chat: MapChatPanel,
-    origin: MapChatOrigin,
-    signal: AbortSignal = new AbortController().signal,
-    /** The model of this turn, resolved once by the conversation (after its usage notice): every AI call of the build uses it. */
-    choice: ModelChoice = this.plugin.treeModelChoice()
-  ): Promise<MapChatRequest> {
-    this.chatTurn.chatTurnChoice = choice;
-    const continuation = origin.chain?.continuation;
-    const map = this.map!;
-    const settings = this.plugin.settings;
-    const byId = new Map(map.nodes.map(node => [node.id, node]));
-    const summaryOf = (id: string): string => this.chatTopicState(id)?.summary ?? "";
-    const titleOf = (node: MapNode): string => this.chatTopicState(node.id)?.title ?? node.path;
+  private summaryOf(id: string): string {
+    return this.chatTopicState(id)?.summary ?? "";
+  }
+  private titleOf(node: MapNode): string {
+    return this.chatTopicState(node.id)?.title ?? node.path;
+  }
+  private failureOf(
+    id: string,
+    byId: ReadonlyMap<string, MapNode>
+  ): { status?: "error"; error?: string; retryWith?: string } {
+    const note = this.notes.get(id);
+    if (note?.status !== "error") return {};
+    // A provider error with another provider to offer carries that model's label (the card's own button uses the same rule).
+    const node = byId.get(id);
+    const target = node ? this.runAvailability.otherProviderTarget([node]) : null;
+    return {
+      status: "error",
+      ...(note.lastError ? { error: note.lastError } : {}),
+      ...(target ? { retryWith: this.plugin.modelLabel(target) } : {})
+    };
+  }
+  private outlineRows(map: MapDocument, byId: ReadonlyMap<string, MapNode>): MapChatOutlineNode[] {
     const depthOf = (node: MapNode): number => {
       const seen = new Set<string>([node.id]);
       let depth = 0;
@@ -416,26 +423,14 @@ export class ChatRequest {
       }
       return depth;
     };
-    const failureOf = (id: string): { status?: "error"; error?: string; retryWith?: string } => {
-      const note = this.notes.get(id);
-      if (note?.status !== "error") return {};
-      // A provider error with another provider to offer carries that model's label (the card's own button uses the same rule).
-      const node = byId.get(id);
-      const target = node ? this.runAvailability.otherProviderTarget([node]) : null;
-      return {
-        status: "error",
-        ...(note.lastError ? { error: note.lastError } : {}),
-        ...(target ? { retryWith: this.plugin.modelLabel(target) } : {})
-      };
-    };
     // Type and strength come from the same readers the cards use, so an AIM map (and an AIM card) reads as an ordinary topic.
-    const outline: MapChatOutlineNode[] = this.host.onScreenSiblingOrder(map).map(node => {
+    return this.host.onScreenSiblingOrder(map).map(node => {
       const strength = this.cardContext.hypothesisStrengthOf(node.id),
         leaning = this.cardContext.hypothesisLeaningOf(node.id);
       return {
         id: node.id,
-        title: titleOf(node),
-        summary: summaryOf(node.id),
+        title: this.titleOf(node),
+        summary: this.summaryOf(node.id),
         parentId: node.parentId,
         depth: depthOf(node),
         kind: this.cardContext.topicKindOf(node.id),
@@ -447,9 +442,14 @@ export class ChatRequest {
         styles: this.notes.get(node.id)?.style,
         ...(this.notes.get(node.id)?.aiLocked ? { aiLocked: true } : {}),
         ...(this.notes.get(node.id)?.aiCard ? { aiCard: true } : {}),
-        ...failureOf(node.id)
+        ...this.failureOf(node.id, byId)
       };
     });
+  }
+  private async researchNotesNow(
+    map: MapDocument,
+    byId: ReadonlyMap<string, MapNode>
+  ): Promise<{ researchNotes: MapChatResearchNote[]; freshDetail: Map<string, string> }> {
     // The whole text of the research this conversation ran, as the notes are now (never `this.notes`: a card may have been written
     // since), so a message after the research (or the next round of a continuation) builds on what it found.
     const researchNotes: MapChatResearchNote[] = [];
@@ -464,7 +464,7 @@ export class ChatRequest {
         freshDetail.set(id, note.detail);
         researchNotes.push({
           id,
-          title: titleOf(node),
+          title: this.titleOf(node),
           path: node.path,
           detail: note.detail,
           sentBefore: this.chatTurn.chatResearchSent.has(id)
@@ -473,28 +473,12 @@ export class ChatRequest {
         // The note cannot be read now: it is left out like a card that is gone.
       }
     }
-    const ref = (id: string): MapChatTopicRef | null => {
-      const node = byId.get(id);
-      return node
-        ? {
-            id,
-            title: titleOf(node),
-            summary: summaryOf(id),
-            detail: freshDetail.get(id) ?? this.notes.get(id)?.detail ?? "",
-            ...(this.notes.get(id)?.aiCard
-              ? {
-                  livingPrompt: this.notes.get(id)?.prompt,
-                  livingConfigRevision: this.notes.get(id)?.livingNode?.configRevision
-                }
-              : {}),
-            path: node.path,
-            ...failureOf(id)
-          }
-        : null;
-    };
-    const notNull = <T>(value: T | null): value is T => value !== null;
-    const selectedIds = origin.selectedIds;
-    const attached = origin.chips;
+    return { researchNotes, freshDetail };
+  }
+  private async readAttachments(attached: MapChatOrigin["chips"]): Promise<{
+    snippets: NonNullable<Parameters<typeof buildMapChatContext>[0]["snippets"]>;
+    files: NonNullable<Parameters<typeof buildMapChatContext>[0]["files"]>;
+  }> {
     const snippets: NonNullable<Parameters<typeof buildMapChatContext>[0]["snippets"]> = [];
     const files: NonNullable<Parameters<typeof buildMapChatContext>[0]["files"]> = [];
     for (const chip of attached) {
@@ -515,6 +499,157 @@ export class ChatRequest {
         }
       }
     }
+    return { snippets, files };
+  }
+  private ownFilesToSend(
+    files: NonNullable<Parameters<typeof buildMapChatContext>[0]["files"]>,
+    activeSource: Awaited<ReturnType<ChatRequestHost["readChatFile"]>>,
+    snippets: NonNullable<Parameters<typeof buildMapChatContext>[0]["snippets"]>,
+    mapSources: Awaited<ReturnType<ChatRequest["chatMapSources"]>>
+  ): ReturnType<MapChatFiles["carry"]> {
+    // Files this conversation made that hold what it wrote: sent whole so edit_md_file can update them. A file already sent as a
+    // chip, the open note or a map source goes in that part, not twice.
+    const sentPaths = new Set<string>();
+    for (const item of [
+      ...files,
+      ...(activeSource ? [{ path: activeSource.file.path }] : []),
+      ...snippets,
+      ...(mapSources?.paths ?? []).map(path => ({ path }))
+    ]) {
+      const key = normalizeVaultPath(item.path);
+      if (key) sentPaths.add(key);
+    }
+    return this.chatFiles.carry(sentPaths);
+  }
+  private markBrief(
+    context: MapChatRequest["context"],
+    facts: {
+      message: string;
+      chat: MapChatPanel;
+      origin: MapChatOrigin;
+      continuation: NonNullable<MapChatOrigin["chain"]>["continuation"] | undefined;
+      map: MapDocument;
+      outline: MapChatOutlineNode[];
+      selectedIds: MapChatOrigin["selectedIds"];
+      attached: MapChatOrigin["chips"];
+      snippets: NonNullable<Parameters<typeof buildMapChatContext>[0]["snippets"]>;
+      files: NonNullable<Parameters<typeof buildMapChatContext>[0]["files"]>;
+      ownFiles: Awaited<ReturnType<MapChatFiles["carry"]>>;
+      activeSource: Awaited<ReturnType<ChatRequestHost["readChatFile"]>>;
+      picture: ReturnType<ChatPicture["chatSelectedImage"]>;
+      imageDataUrl: string | undefined;
+      researchNotes: MapChatResearchNote[];
+      mapSources: Awaited<ReturnType<ChatRequest["chatMapSources"]>>;
+      otherMapCards: NonNullable<Parameters<typeof buildMapChatContext>[0]["otherMapCards"]>;
+      bookPlan: Awaited<ReturnType<typeof bookPlanChatInput>> | undefined;
+    }
+  ): void {
+    const {
+      message,
+      chat,
+      origin,
+      continuation,
+      map,
+      outline,
+      selectedIds,
+      attached,
+      snippets,
+      files,
+      ownFiles,
+      activeSource,
+      picture,
+      imageDataUrl,
+      researchNotes,
+      mapSources,
+      otherMapCards,
+      bookPlan
+    } = facts;
+    // A brief applies without a plan only on an empty map (no cards, text boxes or canvas items), with no earlier entry (failed ones too), as the first round, with nothing attached or included.
+    if (
+      outline.length === 0 &&
+      chat.earlierEntries() === 0 &&
+      this.chatUserTexts().length === 0 &&
+      (map.canvasItems ?? []).length === 0 &&
+      !origin.chain &&
+      !continuation &&
+      !this.chatTurn.chatReadsSources &&
+      !this.chatTurn.chatStartedResearch &&
+      selectedIds.length === 0 &&
+      attached.length === 0 &&
+      snippets.length === 0 &&
+      files.length === 0 &&
+      ownFiles.length === 0 &&
+      !activeSource &&
+      !picture &&
+      !imageDataUrl &&
+      researchNotes.length === 0 &&
+      !mapSources &&
+      otherMapCards.length === 0 &&
+      !bookPlan &&
+      visibleKnowledgeRefs(map).length === 0
+    )
+      this.chatTurn.chatBriefMayApply.add(context);
+    // The user's own typed message may become the brief of a final-question card the reply creates without one: a first round on a map
+    // with no final question (not AIM, not a book), with nothing read from research, files, images or the continuation.
+    if (
+      message.trim() &&
+      !origin.chain &&
+      !continuation &&
+      !map.bookPipeline &&
+      !context.aim &&
+      attached.length === 0 &&
+      snippets.length === 0 &&
+      files.length === 0 &&
+      ownFiles.length === 0 &&
+      !picture &&
+      !imageDataUrl &&
+      researchNotes.length === 0 &&
+      !mapSources &&
+      otherMapCards.length === 0 &&
+      this.chatRollup.finalQuestions().length === 0
+    )
+      this.chatTurn.chatBriefFallback.set(context, message);
+  }
+  async buildChatRequest(
+    message: string,
+    chat: MapChatPanel,
+    origin: MapChatOrigin,
+    signal: AbortSignal = new AbortController().signal,
+    /** The model of this turn, resolved once by the conversation (after its usage notice): every AI call of the build uses it. */
+    choice: ModelChoice = this.plugin.treeModelChoice()
+  ): Promise<MapChatRequest> {
+    this.chatTurn.chatTurnChoice = choice;
+    const continuation = origin.chain?.continuation;
+    const map = this.map!;
+    const settings = this.plugin.settings;
+    const byId = new Map(map.nodes.map(node => [node.id, node]));
+    const summaryOf = (id: string): string => this.summaryOf(id);
+    const titleOf = (node: MapNode): string => this.titleOf(node);
+    const outline = this.outlineRows(map, byId);
+    const { researchNotes, freshDetail } = await this.researchNotesNow(map, byId);
+    const ref = (id: string): MapChatTopicRef | null => {
+      const node = byId.get(id);
+      return node
+        ? {
+            id,
+            title: titleOf(node),
+            summary: summaryOf(id),
+            detail: freshDetail.get(id) ?? this.notes.get(id)?.detail ?? "",
+            ...(this.notes.get(id)?.aiCard
+              ? {
+                  livingPrompt: this.notes.get(id)?.prompt,
+                  livingConfigRevision: this.notes.get(id)?.livingNode?.configRevision
+                }
+              : {}),
+            path: node.path,
+            ...this.failureOf(id, byId)
+          }
+        : null;
+    };
+    const notNull = <T>(value: T | null): value is T => value !== null;
+    const selectedIds = origin.selectedIds;
+    const attached = origin.chips;
+    const { snippets, files } = await this.readAttachments(attached);
     const chipPaths = new Set(files.flatMap(file => normalizeVaultPath(file.path) ?? []));
     // Only the note the chip shows is sent; with the chip taken off nothing is, so no edit of it has a baseline.
     const activePath = chat.currentNote();
@@ -545,19 +680,7 @@ export class ChatRequest {
       message
     );
     const foundNow = this.chatTurn.foundSent;
-    // Files this conversation made that hold what it wrote: sent whole so edit_md_file can update them. A file already sent as a
-    // chip, the open note or a map source goes in that part, not twice.
-    const sentPaths = new Set<string>();
-    for (const item of [
-      ...files,
-      ...(activeSource ? [{ path: activeSource.file.path }] : []),
-      ...snippets,
-      ...(mapSources?.paths ?? []).map(path => ({ path }))
-    ]) {
-      const key = normalizeVaultPath(item.path);
-      if (key) sentPaths.add(key);
-    }
-    const ownFiles = await this.chatFiles.carry(sentPaths);
+    const ownFiles = await this.ownFilesToSend(files, activeSource, snippets, mapSources);
     // The chief editor's turn: only while the plan waits for the author (gate1, plan review, running); everything else is as always.
     const bookPlan = await bookPlanChatInput(this.host.bookPlanChatDeps()).catch(() => undefined);
     const context = buildMapChatContext({
@@ -611,51 +734,26 @@ export class ChatRequest {
     // From this turn on the conversation holds source text (and what the model made of it): its writes need the user's yes.
     if (context.mapSourcesSent) this.chatTurn.chatReadsSources = true;
     this.chatTurn.chatChipPaths.set(context, chipPaths);
-    // A brief applies without a plan only on an empty map (no cards, text boxes or canvas items), with no earlier entry (failed ones too), as the first round, with nothing attached or included.
-    if (
-      outline.length === 0 &&
-      chat.earlierEntries() === 0 &&
-      this.chatUserTexts().length === 0 &&
-      (map.canvasItems ?? []).length === 0 &&
-      !origin.chain &&
-      !continuation &&
-      !this.chatTurn.chatReadsSources &&
-      !this.chatTurn.chatStartedResearch &&
-      selectedIds.length === 0 &&
-      attached.length === 0 &&
-      snippets.length === 0 &&
-      files.length === 0 &&
-      ownFiles.length === 0 &&
-      !activeSource &&
-      !picture &&
-      !imageDataUrl &&
-      researchNotes.length === 0 &&
-      !mapSources &&
-      otherMapCards.length === 0 &&
-      !bookPlan &&
-      visibleKnowledgeRefs(map).length === 0
-    )
-      this.chatTurn.chatBriefMayApply.add(context);
-    // The user's own typed message may become the brief of a final-question card the reply creates without one: a first round on a map
-    // with no final question (not AIM, not a book), with nothing read from research, files, images or the continuation.
-    if (
-      message.trim() &&
-      !origin.chain &&
-      !continuation &&
-      !map.bookPipeline &&
-      !context.aim &&
-      attached.length === 0 &&
-      snippets.length === 0 &&
-      files.length === 0 &&
-      ownFiles.length === 0 &&
-      !picture &&
-      !imageDataUrl &&
-      researchNotes.length === 0 &&
-      !mapSources &&
-      otherMapCards.length === 0 &&
-      this.chatRollup.finalQuestions().length === 0
-    )
-      this.chatTurn.chatBriefFallback.set(context, message);
+    this.markBrief(context, {
+      message,
+      chat,
+      origin,
+      continuation,
+      map,
+      outline,
+      selectedIds,
+      attached,
+      snippets,
+      files,
+      ownFiles,
+      activeSource,
+      picture,
+      imageDataUrl,
+      researchNotes,
+      mapSources,
+      otherMapCards,
+      bookPlan
+    });
     if (foundNow.cards.length) this.chatTurn.chatFound.set(context, foundNow);
     return {
       message,

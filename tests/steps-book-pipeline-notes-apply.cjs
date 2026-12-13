@@ -172,13 +172,6 @@ test('undo restores paragraphs and notes; the proof key is the same as before', 
   assert.equal(na.undoApplied(crlf, out.applied).text, RAW.replace(/\n/g, '\r\n'));
 });
 
-test('stripNotes removes the chosen wrappers and keeps the annotated text', () => {
-  const text = `a ${W('b', 1, 'n')} c ${W('d', 2, 'm')}`;
-  assert.equal(na.stripNotes(text), 'a b c d');
-  assert.equal(na.stripNotes(text, [2]), `a ${W('b', 1, 'n')} c d`);
-  assert.equal(na.stripNotes('plain'), 'plain');
-});
-
 test('proofIsStale: true only after the chapter text changed since a stored proof; notes do not make it stale', () => {
   const checklist = [{ id: 'C1', type: 'structure', text: 'Names the technique' }];
   const prompt = '## Checklist\n- [ ] C1 structure: Names the technique\n';

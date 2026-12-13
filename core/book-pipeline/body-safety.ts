@@ -349,18 +349,9 @@ export function addedLines(text: string, base: string): string[] {
  * The check of an expanded chapter, run on the text about to be saved: the lines it has that the chapter before did not (`oldDetail`)
  * must hold no hidden callout type or owner marker, no HTML tag or comment, and only pictures whose address is in `allowed` (the old
  * chapter's and the cleaned answer's https addresses); a picture-slot marker line must be one the cleaned answer has (`answerLines`).
- * `unsafe` is the body exit check. True means the write is refused.
+ * `unsafe` is the body exit check. Returns which rule refuses the text (`hidden_callout`, `slot_marker`, `body`, `picture`) so the log
+ * can name it, or undefined when it may be written.
  */
-export function expansionUnsafe(
-  detail: string,
-  oldDetail: string,
-  answerLines: ReadonlySet<string>,
-  allowed: ReadonlySet<string>,
-  unsafe: (content: string, allowed: ReadonlySet<string>) => boolean = unsafeBody
-): boolean {
-  return expansionUnsafeRule(detail, oldDetail, answerLines, allowed, unsafe) !== undefined;
-}
-/** Which rule of {@link expansionUnsafe} refuses the text (`hidden_callout`, `slot_marker`, `body`, `picture`), or undefined: the log names it. */
 export function expansionUnsafeRule(
   detail: string,
   oldDetail: string,

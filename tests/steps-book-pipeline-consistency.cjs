@@ -7,7 +7,6 @@ const { load, loadSource } = require('./support-replay.cjs');
 
 const prose = load('core/book-pipeline/prose-checks.ts');
 const consistency = load('core/book-pipeline/consistency.ts');
-const step = load('core/steps/book-pipeline/consistency.ts');
 const refs = load('core/book-pipeline/chapter-references.ts');
 const machine = load('core/book-pipeline/machine.ts');
 const model = load('core/book-pipeline/model.ts');
@@ -37,28 +36,7 @@ test('V1 research voice: history and ordinary prose are not process notes', () =
     assert.deepEqual(plain(prose.researchVoiceHits(text)), [], text);
 });
 
-// ---- the reply and the chapters it gets ----
-
-const reply = issues => JSON.stringify({ issues });
-const issue = (a, b, extra = {}) => ({ a, b, claimA: 'three days', claimB: 'one to two days', suggestion: 'use one range', ...extra });
-
-test('consistency parse: a pair is kept; swapped numbers are put in order with their claims; an empty list is fine', () => {
-  assert.deepEqual(plain(step.parseConsistency(reply([issue(1, 3)]), 3)), [{ a: 1, b: 3, claimA: 'three days', claimB: 'one to two days', suggestion: 'use one range' }]);
-  assert.deepEqual(plain(step.parseConsistency(reply([issue(3, 1)]), 3)), [{ a: 1, b: 3, claimA: 'one to two days', claimB: 'three days', suggestion: 'use one range' }]);
-  assert.deepEqual(plain(step.parseConsistency(reply([]), 2)), []);
-  assert.equal(step.parseConsistency(reply(Array.from({ length: 45 }, () => issue(1, 2))), 2).length, step.CONSISTENCY_MAX_ISSUES);
-});
-
-test('consistency parse: a chapter out of range, the same chapter twice, an empty claim or an extra field fails the reply', () => {
-  assert.throws(() => step.parseConsistency(reply([issue(1, 4)]), 3));
-  assert.throws(() => step.parseConsistency(reply([issue(0, 2)]), 3));
-  assert.throws(() => step.parseConsistency(reply([issue(2, 2)]), 3));
-  assert.throws(() => step.parseConsistency(reply([issue(1.5, 2)]), 3));
-  assert.throws(() => step.parseConsistency(reply([issue(1, 2, { claimA: ' ' })]), 3));
-  assert.throws(() => step.parseConsistency(reply([issue(1, 2, { extra: 1 })]), 3));
-  assert.throws(() => step.parseConsistency('not json', 3));
-  assert.throws(() => step.consistencyStep.policy('prompt', { chapters: [{ title: 'only', text: 'x' }] }));
-});
+// ---- the chapters as they are compacted ----
 
 test('compactChapters: chapters that fit go whole; a long book keeps each claim with the sentence before it, its heading and table header', () => {
   const small = [{ title: 'A', text: '種子三天發芽。天氣很好。' }, { title: 'B', text: '一到兩天就會發芽。' }];

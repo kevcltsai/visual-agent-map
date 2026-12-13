@@ -2331,9 +2331,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   ): Promise<{ done: number; stopped: boolean }> {
     return this.bookPipelineRuns.rewriteChapterPages(mapPath, pageIds, onPage);
   }
-  finishBookRun(mapPath: string): Promise<void> {
-    return this.bookPipelineRuns.finishRun(mapPath);
-  }
   confirmBookSeam(mapPath: string, nodeId: string): Promise<void> {
     return this.bookPipelineRuns.confirmSeam(mapPath, nodeId);
   }

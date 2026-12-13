@@ -87,32 +87,6 @@ const rowOf = (panel, id) => all(panel, 'vam-book-panel-row').find(r => r.datase
 const unmetProof = async request => ({ items: request.checklist.map(c => ({ id: c.id, type: c.type, status: 'unmet', note: 'missing', sources: [] })), aggregate: 'needs-review' });
 
 
-test('finish: the runner moves gate2 to done, a second call is idempotent, and a non-gate2 run refuses', async () => {
-  const r = await rig();
-  await r.runs.finishRun(r.mapPath);
-  assert.equal((await r.stateOf()).phase, 'done');
-  await r.runs.finishRun(r.mapPath);
-  assert.equal((await r.stateOf()).phase, 'done');
-  assert.equal(r.runs.getProgress(r.mapPath).phase, 'done', 'the runner reports done right after the acceptance');
-  assert.equal(bundle.bookTitleText(bundle.bookBarState(await r.stateOf(), r.runs.getProgress(r.mapPath), () => undefined)).includes('驗收'), false, 'the bar title no longer says it waits for acceptance');
-  const early = await rig();
-  await early.runs.rerunCard(early.mapPath, early.nodes[1].id);
-  const g1 = await rig();
-  await g1.repo.updateMap(g1.mapPath, doc => { doc.bookPipeline.phase = 'gate1'; });
-  await assert.rejects(() => g1.runs.finishRun(g1.mapPath), e => e instanceof bundle.BookPipelineRunError);
-});
-
-
-test('finish after a rerun that stays needs-review: the run still reaches done', async () => {
-  const r = await rig();
-  r.script.proof = unmetProof;
-  await r.runs.rerunCard(r.mapPath, r.nodes[1].id);
-  await r.runs.rerunCard(r.mapPath, r.nodes[2].id);
-  assert.equal(r.runs.isRunning(r.mapPath), false, 'no drive left behind');
-  assert.equal((await r.stateOf()).phase, 'gate2');
-  await r.runs.finishRun(r.mapPath);
-  assert.equal((await r.stateOf()).phase, 'done');
-});
 
 
 test('card label: a card with a seam shows the "seam to check" label with its reason as title', async () => {
@@ -299,31 +273,6 @@ test('bar: a finished book reminds of every map change on one line, also while t
   bundle.renderBookBar(bar, bundle.bookBarState({ ...base, status: 'running' }, undefined, () => undefined, ['c', 'b', 'a']), { stop() {}, resume() {}, addBudget() {}, confirmGate1() {} });
   assert.equal(one(bar, 'vam-book-map-changed').text, 'The map changed: the chapters are in a different order');
   setUiLanguage('zh-TW');
-});
-
-test('finish at gate 2: a card added or removed pauses as map changed (no silent finish); keep removes it and the next finish completes', async () => {
-  for (const kind of ['removed', 'added']) {
-    const r = await rig();
-    assert.equal((await r.stateOf()).phase, 'gate2');
-    const gone = r.nodes[2].id;
-    await r.repo.updateMap(r.mapPath, d => { if (kind === 'removed') d.nodes = d.nodes.filter(n => n.id !== gone); else d.nodes.push({ ...d.nodes[2], id: 'extra-card' }); });
-    await r.runs.finishRun(r.mapPath);
-    let st = await r.stateOf();
-    assert.equal(st.phase, 'gate2', kind + ': not finished');
-    assert.equal(st.status, 'stopped');
-    assert.equal(st.pauseReason, 'map');
-    const ids = (await r.repo.readMap(r.mapPath)).nodes.map(n => n.id);
-    const bar = bundle.bookBarState(st, r.runs.getProgress(r.mapPath), () => undefined, ids);
-    assert.equal(bar.mode, 'changed');
-    assert.equal(JSON.stringify(bar.mapChange), JSON.stringify(kind === 'removed' ? { added: 0, missing: 1 } : { added: 1, missing: 0 }));
-    await r.runs.keepBookMap(r.mapPath);
-    st = await r.stateOf();
-    assert.equal(st.status, 'running');
-    assert.equal(st.phase, 'done', 'keeping the map lets the run finish by itself');
-    if (kind === 'removed') assert.ok(st.removed.includes(gone));
-    await r.runs.finishRun(r.mapPath);
-    assert.equal((await r.stateOf()).phase, 'done', kind + ': finishes after keep');
-  }
 });
 
 // ---- part B: the view ----

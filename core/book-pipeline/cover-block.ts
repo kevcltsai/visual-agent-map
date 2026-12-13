@@ -250,13 +250,6 @@ export function trustedCoverBlock(raw: string): string | undefined {
   return block ? raw.slice(block.from, block.to).replace(/\r$/, "") : undefined;
 }
 
-/** Removes the block under the title and the blank lines after it (repeatedly, in case another follows); used on text that is not the program's. */
-export function stripAllCoverBlocks(raw: string): string {
-  let text = raw;
-  for (let i = 0; i < 20 && readCoverBlock(text); i++) text = stripCoverBlock(text);
-  return text;
-}
-
 /** The note's placed cover is the program's own and its record says the picture may not fit its ask. */
 export function coverIsOff(raw: string): boolean {
   const record = readCoverRecord(raw);

@@ -100,16 +100,3 @@ export function bookAutoTokenLimit(cards: number, kind?: BookKind): number {
 export function bookCallCap(cards: number, minimum = DEFAULT_BUDGET_LIMIT, kind?: BookKind): number {
   return Math.max(minimum, Math.ceil(BOOK_CALL_CAP_FACTOR * bookEstimatedCalls(cards, kind)));
 }
-
-/**
- * The tokens it takes to write `chapters` more chapters (retries included) and, with `wholeBook`, the whole-book proofread after them: what the
- * budget bar offers to add. A chapter's own plan is already spent (every chapter is planned first), so it is left out.
- */
-export function bookFinishTokens(chapters: number, wholeBook: boolean, kind?: BookKind): number {
-  const n = Math.max(0, Math.floor(chapters));
-  const per = bookChapterCalls(kind);
-  const calls =
-    n * (per.write + per.images + per.look + per.diagram + per.proof + per.aiProof + (per.kind ?? 0)) +
-    (wholeBook ? 1 + 2 * MAX_AI_FIX_ROUNDS : 0);
-  return Math.ceil(calls * BOOK_RETRY_ALLOWANCE) * BOOK_TOKENS_PER_CALL;
-}

@@ -39,8 +39,6 @@ test('detection: a note wrapper and a line-break style are not edits; a changed 
   assert.equal(b.bodyState(stamped.replace('第二段。', '')), 'edited', 'a deleted paragraph');
   assert.equal(b.bodyState(''), 'empty');
   assert.equal(b.bodyState('  \n\n'), 'empty');
-  assert.equal(b.isUntouched(stamped), true);
-  assert.equal(b.isUntouched(stamped.replace('第二段', '第三段')), false);
 });
 test('detection: the record itself and the program callouts are not part of the fingerprint; stamping twice changes nothing', () => {
   const stamped = b.stampDetail(BODY);

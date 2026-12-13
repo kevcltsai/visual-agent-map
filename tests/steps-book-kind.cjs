@@ -68,8 +68,6 @@ test('estimate: no kind or illustrated = today\'s numbers; atlas adds 3 calls a 
     assert.equal(est.bookEstimatedCalls(n, 'atlas'), Math.ceil(est.bookBaseCalls(n, 'atlas') * 1.2));
   }
   assert.equal(est.bookCallCap(10, 300, 'atlas'), Math.max(300, Math.ceil(1.5 * est.bookEstimatedCalls(10, 'atlas'))));
-  assert.ok(est.bookFinishTokens(3, true, 'atlas') > est.bookFinishTokens(3, true));
-  assert.equal(est.bookFinishTokens(3, true, 'illustrated'), est.bookFinishTokens(3, true));
   assert.equal(est.bookEstimatedTokens(20, 'atlas'), est.bookEstimatedCalls(20, 'atlas') * 35_000);
 });
 

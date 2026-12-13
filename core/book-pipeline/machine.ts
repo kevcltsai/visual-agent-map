@@ -969,25 +969,6 @@ export function advancePhase(data: BookPipelineData, stages: CardStages, now: st
 }
 
 /**
- * The owner wants the trial cards again with the settings and models as they are now (gate 1 of a run with a trial): the run goes back
- * to planning, the trial cards' counters (attempts, automatic redo) start over and their stages are cleared first. The whole-book plan
- * stays. A no-op (same state) outside gate 1 or for a run without a trial.
- */
-export function retryTrial(data: BookPipelineData, now: string): BookPipelineData {
-  if (data.phase !== "gate1" || data.status !== "running" || !data.trial?.length) return data;
-  const next = clone(data);
-  const live = effectiveOrder(data);
-  const trial = data.trial.filter(id => live.includes(id));
-  next.phase = "planning";
-  next.phaseStartedAt = now;
-  clearPlanEdit(next);
-  next.pendingReset = [...new Set([...(next.pendingReset ?? []), ...trial])];
-  for (const id of trial) startCardOver(next, id);
-  next.revision++;
-  return next;
-}
-
-/**
  * At the plan review: the owner undid structure changes (`ids`, already closed over their dependants). The run goes back to planning
  * with the plan review kept; the cards the undo touched (`affected`) start over and are planned again, and the editor's pass reruns.
  * A no-op (same state) outside a running gate 1 or without a structure edit. The caller restores the map and notes.
@@ -1098,16 +1079,6 @@ export function confirmGate1(data: BookPipelineData, now: string): BookPipelineD
     delete next.trial;
   }
   next.phase = "writing";
-  next.phaseStartedAt = now;
-  next.revision++;
-  return next;
-}
-
-/** The owner confirmed gate 2: the run is finished. A no-op outside gate 2. */
-export function finishRun(data: BookPipelineData, now: string): BookPipelineData {
-  if (data.phase !== "gate2" || data.status !== "running") return data;
-  const next = clone(data);
-  next.phase = "done";
   next.phaseStartedAt = now;
   next.revision++;
   return next;

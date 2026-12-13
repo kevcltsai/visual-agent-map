@@ -44,11 +44,11 @@ test('wiring: onunload disposes the runner (start refused afterwards)', async ()
 });
 
 test('blocked: true while a conversation chain runs or a multi-research batch is running, false otherwise', () => {
-  const make = (over = {}) => ({ path: 'M.vam', runAvailability: { multiResearchKey: () => 'multi-research:M.vam' }, chatChainRunner: { current: null }, plugin: { expansionBatches: new Map(), argumentRuns: { isRunning: () => false } }, ...over });
+  const make = (over = {}) => ({ path: 'M.vam', bookBar: {}, runAvailability: { multiResearchKey: () => 'multi-research:M.vam' }, chatChainRunner: { current: null }, plugin: { expansionBatches: new Map(), argumentRuns: { isRunning: () => false } }, ...over });
   const blocked = view => proto.bookPipelineBlocked.call(view);
   assert.equal(blocked(make()), false);
   assert.equal(blocked(make({ chatChainRunner: { current: {} } })), true);
-  assert.equal(blocked(make({ bookPlanApplying: true })), true, 'the chief editor writing the plan blocks "direction is right"');
+  assert.equal(blocked(make({ bookBar: { bookPlanApplying: true } })), true, 'the chief editor writing the plan blocks "direction is right"');
   assert.equal(blocked(make({ plugin: { expansionBatches: new Map([['multi-research:M.vam', { status: 'running' }]]) } })), true);
   assert.equal(blocked(make({ plugin: { expansionBatches: new Map([['multi-research:M.vam', { status: 'done' }]]) , argumentRuns: { isRunning: () => false } } })), false);
   assert.equal(blocked(make({ plugin: { expansionBatches: new Map(), argumentRuns: { isRunning: path => path === 'M.vam' } } })), true, 'an argument-map run blocks');
@@ -127,7 +127,7 @@ test('probeImage port: loads the picture with no map view open (an annotation or
 function authorView(behaviour) {
   const calls = [];
   const view = {
-    map: { nodes: [{ id: 'n1', path: 'N1.md' }] }, bookAuthoring: new Map(),
+    map: { nodes: [{ id: 'n1', path: 'N1.md' }] }, bookBar: { bookAuthoring: new Map() },
     researchChild: async (...args) => { calls.push(args); return behaviour(...args); }
   };
   const input = (over = {}) => ({

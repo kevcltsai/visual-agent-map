@@ -227,7 +227,7 @@ test('promote: the followers become children of the new card, one undo step rest
   await h.settle();
   const before = h.state();
   const past = h.view.history.past.length;
-  await h.view.promoteTextNode('t1');
+  await h.view.textMenu.promoteTextNode('t1');
   await h.settle();
   await h.view.mapWrite.hydrate();
   const promoted = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Hello');
@@ -984,7 +984,7 @@ for (const D of DIRS) {
   test(`placement: ${D}: turn the block into a card: only the followers move, no overlap, one undo`, async () => {
     const h = await begin(D, { text: LONG, followers: ['C1', 'C2'] });
     const before = snap(h), past = h.view.history.past.length;
-    await h.view.promoteTextNode('t1');
+    await h.view.textMenu.promoteTextNode('t1');
     await done(h);
     const s = snap(h);
     if (WHOLE.includes(D)) assert.deepEqual(s.Root, before.Root);

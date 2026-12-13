@@ -147,7 +147,7 @@ test('A4 promote: text becomes a card (first line title, full text summary) unde
 test('A4 promote: a free (orphan) node becomes a top-level card; a long first line is cut to 80 characters', async () => {
   const long = 'x'.repeat(120);
   const h = await harness(() => [txt({ parentId: 'gone', text: long, x: 700, y: 300 })]);
-  await h.view.promoteTextNode('t1');
+  await h.view.textMenu.promoteTextNode('t1');
   const created = h.view.map.nodes[2];
   assert.equal(created.parentId, null);
   assert.equal(created.x, 700);

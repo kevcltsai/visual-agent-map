@@ -48,7 +48,9 @@ import { ResearchRun } from "./research-run";
 import { MultiResearch } from "./multi-research";
 import { ResearchAllControl } from "./research-all-control";
 import { ChildSuggestions } from "./child-suggestions";
-import { TreeProofControl, type ProofState } from "./tree-proof-control";
+import { TreeProofControl } from "./tree-proof-control";
+import { ResearchBar } from "./research-bar";
+import { TreeProofMenu } from "./tree-proof-menu";
 import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
@@ -223,10 +225,6 @@ import {
   setTopicRelations,
   supersededAimNodeIds,
   treeKindOf,
-  joinCardUndo,
-  reverseCardUndo,
-  runCardUndo,
-  type CardUndoItem,
   type TopicRelation,
   visibleNodes
 } from "../../map-model";
@@ -391,7 +389,7 @@ import {
 } from "./outline-import-modal";
 import { exportMapWithNotice } from "./outline-exchange-io";
 import { MultiResearchModal } from "./multi-research-modal";
-import { hasAiCard, isPromptEdge, aiCardsHidden, isAiCard, splitPrompt, type AiCardStatus } from "./prompt-run";
+import { isPromptEdge, aiCardsHidden, isAiCard, splitPrompt, type AiCardStatus } from "./prompt-run";
 import {
   actionsFor,
   CARD_ACTION_REASONS,
@@ -419,9 +417,6 @@ import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
 import { AiCardEditor } from "./ai-card-editor";
 import { OutlineAiDraft } from "./outline-ai-draft";
 import { openStylePopover, type StylePopover, type StylePopoverState } from "./style-popover";
-import { openTreePicker, pickedFirst, pickableTrees, type TreePicker } from "./tree-picker";
-import { openTreeProofPanel } from "./tree-proof-panel";
-import { type TreeProofResult } from "./tree-proof-run";
 import {
   openBatchColorPopover,
   openBatchSizePopover,
@@ -1048,8 +1043,6 @@ export class VisualAgentMapView extends ItemView {
   });
   /** The toolbar Style popover (B08) and the card it styles; a repaint takes it out and puts it back. */
   private styleOpen: { nodeId: string; mapId: string; pop: StylePopover } | null = null;
-  /** The tree picker under 全部研究, with the roots ticked in it (their areas are marked). */
-  private treePicker: { mapId: string; pop: TreePicker; picked: ReadonlySet<string> } | null = null;
   /** The selection bar's Color popover (B19b); a new bar (a repaint, a changed selection) closes it. */
   private batchColorPop: BatchColorPopover | null = null;
   /** The selection bar's Size popover (B19c), closed the same way. */
@@ -2595,7 +2588,7 @@ export class VisualAgentMapView extends ItemView {
     this.topicChatWindows.closeTopicChatWindow();
     this.closeAiCardPopover();
     this.styleOpen?.pop.close();
-    this.treePicker?.pop.close();
+    this.treeProofMenu.treePicker?.pop.close();
     this.batchColorPop?.close(false);
     this.topicChatRequest.topicChatSessions.clear();
     if (this.plugin.repo.isDisposed()) this.topicChatRequest.topicChatRecords?.dispose();
@@ -2799,7 +2792,7 @@ export class VisualAgentMapView extends ItemView {
     if (!isCurrent()) return;
     if (path !== this.path) {
       this.closeAiCardPopover();
-      this.treePicker?.pop.close();
+      this.treeProofMenu.treePicker?.pop.close();
       this.livingRun.leavePromptBatches();
       // Another map on this screen ends the old map's picture-book run, as closing the view does.
       if (this.path) void this.plugin.bookPipelineRuns?.stop(this.path);
@@ -4159,219 +4152,6 @@ export class VisualAgentMapView extends ItemView {
       node => this.plugin.topicRuns.isBusy(node.path) || this.plugin.quickExpandPending?.has(node.path)
     ).length;
     if (running) progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.researching_0", running) });
-  }
-  /** The toolbar's ghost 「▶ 全部執行」: disabled without an AI card; while it runs a progress ring and "n / N", a press stops it. */
-  private renderRunAllButton(parent: HTMLElement): void {
-    if (aiCardsHidden()) return;
-    const state = this.livingRun.shownPromptBatch();
-    const button = parent.createEl("button", { cls: "vam-run-all", attr: { type: "button" } });
-    if (state) {
-      // Cards of a round run side by side, so n is the cards already finished, not "the one working now".
-      const done = Math.min(state.finished, state.total);
-      const known = !!state.planned && state.total > 0;
-      const ring = createSvg("svg");
-      ring.setAttribute("viewBox", "0 0 20 20");
-      ring.addClass("vam-run-all-ring");
-      const track = createSvg("circle");
-      track.setAttribute("cx", "10");
-      track.setAttribute("cy", "10");
-      track.setAttribute("r", "8");
-      track.addClass("vam-run-all-track");
-      const arc = createSvg("circle");
-      arc.setAttribute("cx", "10");
-      arc.setAttribute("cy", "10");
-      arc.setAttribute("r", "8");
-      arc.setAttribute("pathLength", "100");
-      arc.setAttribute("stroke-dasharray", `${known ? Math.round((state.finished / state.total) * 100) : 0} 100`);
-      arc.addClass("vam-run-all-arc");
-      ring.appendChild(track);
-      ring.appendChild(arc);
-      button.appendChild(ring);
-      // "n / N" only once the round is planned and has cards to process.
-      if (known) button.createSpan({ cls: "vam-run-all-count", text: `${done} / ${state.total}` });
-      button.addClass("is-running");
-      button.setAttr("aria-label", t("ui.ai_run_all_stop"));
-      button.setAttr("title", t("ui.ai_run_all_stop"));
-      button.addEventListener("click", () => this.livingRun.stopPromptBatch());
-      return;
-    }
-    setIcon(button.createSpan("vam-run-all-icon"), "play");
-    button.createSpan({ text: t("ui.ai_run_all") });
-    const hasCard =
-      !!this.map && !this.notesLoading() && hasAiCard(this.map.nodes, id => this.livingRun.promptNoteOf(id));
-    if (!this.livingRun.canRunPrompts()) {
-      button.disabled = true;
-      button.setAttr("aria-disabled", "true");
-      if (!hasCard && !this.notesLoading()) {
-        button.setAttr("title", t("ui.ai_run_all_empty"));
-        button.setAttr("aria-label", t("ui.ai_run_all_empty"));
-      }
-      return;
-    }
-    button.setAttr("aria-label", t("ui.ai_run_all"));
-    button.addEventListener("click", () => this.whenEditing(() => this.livingRun.startPromptRun()));
-  }
-  /**
-   * The toolbar's 「⚗ 全部研究」 beside 全部執行 (owner 2026-12-03, moved out of ⋯): it starts the run at once (no web choice: the AI
-   * decides); while it runs it is 「■ 停止全部研究」.
-   */
-  private renderResearchAllButton(parent: HTMLElement): void {
-    if (!this.map) return;
-    const proofing = this.treeProof.proofRuns.isRunning(this.researchAll.treeProofKey());
-    const running = proofing || this.researchAllRuns.isRunning(this.runAvailability.researchAllKey());
-    const button = parent.createEl("button", { cls: "vam-research-all vam-header-wide", attr: { type: "button" } });
-    // While 全部校對 runs this key is its progress, and a press stops it.
-    const label = proofing
-      ? this.treeProof.proof?.total
-        ? t("ui.tree_proof_running_0_1", this.treeProof.proof.done, this.treeProof.proof.total)
-        : t("ui.tree_proof_running")
-      : t(running ? "ui.research_all_stop" : "ui.research_all");
-    setIcon(button.createSpan("vam-run-all-icon"), running ? "square" : "flask-conical");
-    // The word hides in a pane under 900px (only the icon stays, the toolbar keeps one row); the name stays for the tooltip.
-    button.createSpan({ cls: "vam-research-all-label", text: label });
-    button.setAttr("aria-label", label);
-    button.setAttr("title", label);
-    if (running) button.addClass("is-running");
-    if (!running && this.researchAll.zonesAllowed()) {
-      // The arrow beside it opens 全部校對 (with the number of cards the user changed).
-      const more = this.uiParts.iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event =>
-        this.openTreeProofMenu(event, more)
-      );
-      more.addClass("vam-research-all-more");
-      more.addClass("vam-header-wide");
-    }
-    button.addEventListener("click", () => {
-      if (this.treeProof.proofRuns.isRunning(this.researchAll.treeProofKey())) {
-        this.treeProof.stopTreeProof();
-        return;
-      }
-      // Looked at again on the press: the run may have ended since the header was drawn.
-      if (researchAllMenu(this.researchAllRuns.isRunning(this.runAvailability.researchAllKey()))[0]?.kind === "stop") {
-        this.researchAll.stopResearchAll();
-        return;
-      }
-      this.pressResearchAll(button);
-    });
-  }
-  /**
-   * 全部研究 pressed: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. `proof`: the same
-   * steps for 全部校對 (it is not offered where the trees get no areas).
-   */
-  private pressResearchAll(anchor: HTMLElement, proof = false): void {
-    if (!this.map || (proof && (!this.researchAll.zonesAllowed() || this.treeProof.treeProofBlocked()))) return;
-    this.treePicker?.pop.close();
-    const trees = pickableTrees(
-      this.subtreePlanNodes(),
-      id => this.researchAll.isQuestionRootId(id),
-      id => this.isFinalQuestionId(id)
-    );
-    const start = (roots?: readonly string[]): void =>
-      void (proof ? this.startTreeProof(roots) : this.researchAll.startResearchAll(roots));
-    if (trees.length < 2) {
-      start();
-      return;
-    }
-    const host = this.contentEl.querySelector?.<HTMLElement>(".vam-canvas-overlay") ?? this.contentEl;
-    const mapId = this.map.id;
-    const { selected, multiSelected } = this.selection.state;
-    const picked = pickedFirst(
-      this.subtreePlanNodes(),
-      trees,
-      multiSelected.size ? multiSelected : selected ? [selected] : []
-    );
-    const pop = openTreePicker(host, anchor, {
-      title: t(proof ? "ui.tree_proof_pick_title" : "ui.research_all_pick_title"),
-      buttonText: t(proof ? "ui.tree_proof_pick_start" : "ui.research_all_pick_start"),
-      trees,
-      picked,
-      onStart: roots => start(roots),
-      onPick: roots => {
-        if (this.treePicker?.pop !== pop) return;
-        this.treePicker = { mapId, pop, picked: new Set(roots) };
-        this.markPickedZones();
-      },
-      onClose: () => {
-        if (this.treePicker?.pop !== pop) return;
-        this.treePicker = null;
-        pop.el.ownerDocument?.removeEventListener("pointerdown", outside, true);
-        this.markPickedZones();
-      }
-    });
-    const outside = (event: PointerEvent): void => {
-      const target = event.target as Node | null;
-      if (
-        target &&
-        !pop.el.contains(target) &&
-        !anchor.contains(target) &&
-        !this.researchAllButtons().some(b => b.contains(target))
-      )
-        pop.close();
-    };
-    pop.el.ownerDocument?.addEventListener("pointerdown", outside, true);
-    this.treePicker = { mapId, pop, picked: new Set(picked) };
-    this.markPickedZones();
-    this.placeTreePicker();
-  }
-  /** The toolbar's 全部研究 button and ⋯ (a click on them is not "outside" the picker). */
-  private researchAllButtons(): HTMLElement[] {
-    const found: HTMLElement[] = [];
-    this.contentEl
-      .querySelectorAll?.<HTMLElement>(".vam-research-all, .vam-research-all-more, .vam-map-actions-button")
-      .forEach(el => found.push(el));
-    return found;
-  }
-  /** Puts the picker just under the visible one of the toolbar's 全部研究 button and ⋯, inside its host. */
-  private placeTreePicker(): void {
-    const open = this.treePicker;
-    if (!open) return;
-    const anchor = this.researchAllButtons().find(b => b.getBoundingClientRect().width > 0);
-    if (anchor) open.pop.setAnchor(anchor);
-    const box = anchor?.getBoundingClientRect();
-    const area = open.pop.el.parentElement?.getBoundingClientRect?.();
-    if (!box || !area) return;
-    const width = open.pop.el.offsetWidth || 0;
-    open.pop.el.style.left = `${Math.max(0, Math.round(Math.min(box.left - area.left, area.width - width)))}px`;
-    open.pop.el.style.top = `${Math.round(box.bottom - area.top + 4)}px`;
-  }
-  /** The control of the result panel that had the focus when a repaint took the panel out of the page. */
-  private proofHeld: HTMLElement | null = null;
-  /** Before a repaint: takes the picker out of the page; returns the control inside it that held the focus. */
-  private detachTreePicker(): HTMLElement | null {
-    const panel = this.treeProof.proof?.panel;
-    const active = this.contentEl?.ownerDocument?.activeElement ?? null;
-    // The result panel holds the focus (Esc closes it): the focus goes back to it after the repaint.
-    this.proofHeld = panel && active && panel.el.contains(active) ? (active as HTMLElement) : null;
-    panel?.el.remove();
-    const open = this.treePicker;
-    if (!open) return null;
-    const held = active && open.pop.el.contains(active) ? (active as HTMLElement) : null;
-    open.pop.el.remove();
-    return held;
-  }
-  /** After a repaint: puts the picker back under its button, or closes it when the map changed. */
-  private remountTreePicker(held: HTMLElement | null): void {
-    const open = this.treePicker;
-    const panel = this.treeProof.proof?.panel;
-    if (panel) {
-      this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay")?.appendChild(panel.el);
-      this.proofHeld?.focus();
-    }
-    this.proofHeld = null;
-    if (!open) return;
-    const overlay = this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay");
-    if (!this.map || this.map.id !== open.mapId || !overlay) {
-      open.pop.close();
-      return;
-    }
-    overlay.appendChild(open.pop.el);
-    this.placeTreePicker();
-    held?.focus();
-  }
-  /** Marks the areas of the trees ticked in the open picker (none marked when it is closed). */
-  private markPickedZones(): void {
-    const picked = this.treePicker?.picked;
-    for (const [rootId, els] of this.mapCanvas.zoneEls)
-      els.rect.parentElement?.classList.toggle("is-picked", !!picked?.has(rootId));
   }
   /** Runs a card-tool action unless a presentation is on: a presentation is read-only, so these entries do nothing. */
   private whenEditing(action: () => void): void {
@@ -7079,7 +6859,7 @@ export class VisualAgentMapView extends ItemView {
     const topicChatHeld = this.topicChatWindows.detachTopicChat();
     const aiCardHeld = this.aiCards.detach();
     const styleHeld = this.detachStylePopover();
-    const pickerHeld = this.detachTreePicker();
+    const pickerHeld = this.treeProofMenu.detachTreePicker();
     const restoreSearch = this.holdMapSearch();
     this.mapSourcesControl?.detach();
     // A name being typed survives the repaint as its draft; one whose card is gone is dropped.
@@ -7394,7 +7174,7 @@ export class VisualAgentMapView extends ItemView {
     this.topicChatWindows.remountTopicChat(topicChatHeld);
     this.aiCards.remount(aiCardHeld);
     this.remountStylePopover(styleHeld);
-    this.remountTreePicker(pickerHeld);
+    this.treeProofMenu.remountTreePicker(pickerHeld);
     keepMapFocus();
     this.focusInlineName();
     this.focusInlineSummary();
@@ -7512,9 +7292,9 @@ export class VisualAgentMapView extends ItemView {
     bookButton.setAttr("title", t("ui.book_button_title"));
     bookButton.addEventListener("click", () => void this.startBookPipelineFromUi());
     this.addExportButton(headerActions).addClass("vam-header-wide");
-    this.renderRunAllButton(headerActions);
+    this.researchBar.renderRunAllButton(headerActions);
     headerActions.querySelector(".vam-run-all")?.addClass("vam-header-wide");
-    this.renderResearchAllButton(headerActions);
+    this.researchBar.renderResearchAllButton(headerActions);
     this.uiParts
       .iconButton(headerActions, "more-vertical", t("ui.more_mind_map_actions"), event =>
         this.openMapActions(event, this.headerNarrow() ? this.narrowHeaderItems(headerActions, event) : undefined)
@@ -7589,7 +7369,9 @@ export class VisualAgentMapView extends ItemView {
                 title: t("ui.research_all"),
                 icon: "flask-conical",
                 action: () =>
-                  this.pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header)
+                  this.researchBar.pressResearchAll(
+                    header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header
+                  )
               }
         );
     if (
@@ -7601,7 +7383,10 @@ export class VisualAgentMapView extends ItemView {
         title: this.treeProof.treeProofLabel(),
         icon: "check-check",
         action: () =>
-          this.pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, true)
+          this.researchBar.pressResearchAll(
+            header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header,
+            true
+          )
       });
     const reader = header.querySelector<HTMLButtonElement>(".vam-reader-toggle");
     if (reader)
@@ -9507,6 +9292,40 @@ export class VisualAgentMapView extends ItemView {
       owner: () => this
     }));
   }
+  private researchBarState?: ResearchBar;
+  private get researchBar(): ResearchBar {
+    return (this.researchBarState ??= new ResearchBar({
+      session: () => this.session,
+      livingRun: () => this.livingRun,
+      treeProof: () => this.treeProof,
+      researchAll: () => this.researchAll,
+      researchAllRuns: () => this.researchAllRuns,
+      runAvailability: () => this.runAvailability,
+      treeProofMenu: () => this.treeProofMenu,
+      cardContext: () => this.cardContext,
+      selection: () => this.selection,
+      notesLoading: () => this.notesLoading(),
+      whenEditing: action => this.whenEditing(action),
+      contentEl: () => this.contentEl,
+      iconButton: (...args) => this.uiParts.iconButton(...args)
+    }));
+  }
+  private treeProofMenuState?: TreeProofMenu;
+  private get treeProofMenu(): TreeProofMenu {
+    return (this.treeProofMenuState ??= new TreeProofMenu({
+      session: () => this.session,
+      treeProof: () => this.treeProof,
+      researchBar: () => this.researchBar,
+      mapWrite: () => this.mapWrite,
+      mapCanvas: () => this.mapCanvas,
+      newMenu: () => this.uiParts.newMenu(),
+      contentEl: () => this.contentEl,
+      render: () => this.render(),
+      closed: () => this.closed,
+      focusNode: node => this.focusNode(node),
+      updateHistoryButtons: () => this.updateHistoryButtons()
+    }));
+  }
   private researchAllState?: ResearchAllControl;
   private get researchAll(): ResearchAllControl {
     return (this.researchAllState ??= new ResearchAllControl({
@@ -11265,69 +11084,6 @@ export class VisualAgentMapView extends ItemView {
     return { outcome: "failed", reason: "author_failed" };
   }
   private readonly researchAllRuns = new ResearchAllRuns();
-  /** The arrow beside 全部研究: a menu with 全部校對 (it can be pressed with nothing changed). */
-  private openTreeProofMenu(event: MouseEvent, anchor: HTMLElement): void {
-    const menu = this.uiParts.newMenu();
-    menu.addItem(item =>
-      item
-        .setTitle(this.treeProof.treeProofLabel())
-        .setIcon("check-check")
-        .onClick(() => this.pressResearchAll(anchor, true))
-    );
-    menu.showAtMouseEvent(event);
-  }
-  /** 全部校對 of the picked trees, then its result list beside the map. */
-  private async startTreeProof(roots?: readonly string[]): Promise<void> {
-    const done = await this.treeProof.startTreeProof(roots);
-    if (!done) return;
-    try {
-      this.showTreeProofResult(done.state, done.result, done.items, done.step, done.titleOf);
-    } catch (error) {
-      errorNotice(error);
-    }
-  }
-  /** The result list beside the map. 全部復原 takes the run's changes back as one step, which can itself be undone. */
-  private showTreeProofResult(
-    state: ProofState,
-    result: TreeProofResult,
-    items: readonly CardUndoItem[],
-    step: ReturnType<typeof joinCardUndo> | null,
-    titleOf: (id: string) => string
-  ): void {
-    const host = this.contentEl.querySelector?.<HTMLElement>(".vam-canvas-overlay") ?? this.contentEl;
-    // Where the focus was (a card of the map): it goes back there when the panel closes.
-    const returnTo = (host.ownerDocument?.activeElement as HTMLElement | null | undefined) ?? null;
-    state.panel = openTreeProofPanel(host, {
-      result,
-      titleOf,
-      onUndo: async () => {
-        const { done, skipped } = await runCardUndo(items);
-        if (step && done.length) {
-          this.history.remove(step);
-          this.history.pushSolo(joinCardUndo(done.map(reverseCardUndo), t("ui.tree_proof_all")));
-          this.updateHistoryButtons();
-        }
-        await this.mapWrite.hydrate();
-        this.render();
-        if (!done.length && items.length) throw new Error("nothing could be undone");
-        return [...new Set(skipped)];
-      },
-      onFocusCard: id => {
-        const node = this.map?.nodes.find(item => item.id === id);
-        if (node) this.focusNode(node);
-      },
-      onClose: () => {
-        if (this.treeProof.proof !== state) return;
-        this.treeProof.proof = null;
-        if (!this.closed) this.render();
-        if (this.closed) return;
-        if (returnTo && returnTo.isConnected !== false) returnTo.focus?.();
-        else this.mapCanvas.restoreMapFocus(this.mapCanvas.lastMapFocus);
-      }
-    });
-    state.panel.el.addClass("vam-tree-proof-overlay");
-    state.panel.el.focus();
-  }
   private openMultiResearch(retryBatchKey?: string): void {
     if (!this.map || !this.selection.state.multiSelected.size) return;
     const names = [...this.selection.state.multiSelected].flatMap(id => {
@@ -14355,7 +14111,7 @@ export class VisualAgentMapView extends ItemView {
         zonesEl.appendChild(group);
         this.mapCanvas.zoneEls.set(zone.rootId, { rect, label });
       }
-      this.markPickedZones();
+      this.treeProofMenu.markPickedZones();
     }
     for (const zone of zones) {
       const els = this.mapCanvas.zoneEls.get(zone.rootId);

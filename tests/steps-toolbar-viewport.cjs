@@ -82,7 +82,7 @@ function makeView(timers = { setTimeout, clearTimeout }) {
   view.mapCanvas.cardEls.set('b', { getBoundingClientRect: () => ({ left: 400, right: 680, top: 2000, bottom: 2180 }), focus() {} });
   view.keyboardNav.canvasNodes = () => nodes;
   view.transform = () => {};
-  view.selectMapNode = node => { view.selection.setSelected(node.id); };
+  view.selectionState.selectMapNode = node => { view.selection.setSelected(node.id); };
   return { view, writes, nodes };
 }
 

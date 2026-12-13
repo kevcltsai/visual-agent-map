@@ -733,8 +733,9 @@ test('AI highlight: old callbacks cannot clear a newer highlight or its timer', 
   Object.assign(view, {
     closed: false, map: { id: 'a' }, highlightFadeTimer: null,
     selection: { state: { multiSelectMode: false, multiSelected: new Set(['a']) }, isPureHighlight: () => true, clearMulti() {} },
-    plugin: {}, applySelectionChange: () => { fades++; }
+    plugin: {}
   });
+  view.selectionState.applySelectionChange = () => { fades++; };
   view.chatTurn.aiTargets = ['a'];
   const arm = () => view.chatHighlight.armHighlightFade(Date.now() - 6000);
   arm();

@@ -4,6 +4,7 @@ import { UiParts } from "./ui-parts";
 import { MapSync } from "./map-sync";
 import { MapDiskSync } from "./map-disk-sync";
 import { CardBody } from "./card-body";
+import { SelectionState } from "./selection-state";
 import { CardDrop } from "./card-drop";
 import { CardDragDrop } from "./card-drag-drop";
 import { EmptyMap } from "./empty-map";
@@ -120,7 +121,7 @@ import { CardRuns } from "./card-runs";
 import { type MergeTask } from "./merge-drafts";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
 import { ChatActionWriter } from "./chat-action-writer";
-import { TopicSelection, type SelectionChange } from "./topic-selection";
+import { TopicSelection } from "./topic-selection";
 import { RelationEditor, type RelationEditorPorts } from "./relation-editor";
 import { backgroundResultNotice } from "../../ui/background-run";
 import { formatIssuesPatch } from "./note-write-helpers";
@@ -897,7 +898,6 @@ export class VisualAgentMapView extends ItemView {
       this.fitOnly = undefined;
     }
   }
-  private cardChecks = new Map<string, HTMLInputElement>();
   private mapFindState?: MapSearchControl;
   private get mapFind(): MapSearchControl {
     return (this.mapFindState ??= new MapSearchControl({
@@ -951,7 +951,6 @@ export class VisualAgentMapView extends ItemView {
   /** Presentation mode: null while not presenting. Lives in memory only; Map.md is never written by it. */
   private presentation: PresentationState | null = null;
   private presentationBarEl: HTMLElement | null = null;
-  private selectionBarEl: HTMLElement | null = null;
   private onMapWindowFocus(): void {
     if (!this.mapCanvas.focusRestorePending) return;
     this.mapCanvas.focusRestorePending = false;
@@ -1238,7 +1237,7 @@ export class VisualAgentMapView extends ItemView {
       const anchor = this.mapCanvas.describeMapFocus(target);
       // A pending cut ends with this Esc as well; the selection is cleared exactly as before.
       if (sessionFor(this.plugin).cancelCut()) this.crossMapPaste.refreshCutMarks();
-      this.applySelectionChange(this.selection.escape());
+      this.selectionState.applySelectionChange(this.selection.escape());
       this.chatPicture.clearChatImage();
       // The picture lost its chip, so it must not keep a focus ring either: focus goes to the map itself, as a lost focus does.
       if (target?.classList?.contains("vam-canvas-image") && this.contentEl.ownerDocument.activeElement === target) {
@@ -1565,7 +1564,7 @@ export class VisualAgentMapView extends ItemView {
       touched = [...this.selection.state.multiSelected];
     this.selection.restore(session, ids);
     const restored = this.selection.state;
-    this.commitSelection(previous, restored.selected, [...touched, ...restored.multiSelected]);
+    this.selectionState.commitSelection(previous, restored.selected, [...touched, ...restored.multiSelected]);
     if (!this.map) return;
     this.map.viewport = { ...session.viewport };
     this.transform();
@@ -1700,7 +1699,7 @@ export class VisualAgentMapView extends ItemView {
       noteLoading: () => this.noteLoading,
       presentation: () => this.presentation,
       closed: () => this.closed,
-      applySelectionChange: change => this.applySelectionChange(change),
+      applySelectionChange: change => this.selectionState.applySelectionChange(change),
       autoLayout: () => this.layoutControls.autoLayout()
     }));
   }
@@ -1936,7 +1935,7 @@ export class VisualAgentMapView extends ItemView {
       bookStart: () => this.bookStart,
       uiParts: () => this.uiParts,
       cardContext: () => this.cardContext,
-      selectionBarEl: () => this.selectionBarEl,
+      selectionBarEl: () => this.selectionState.selectionBarEl,
       cardActionContext: ids => this.cardActionContext(ids)
     }));
   }
@@ -2008,9 +2007,9 @@ export class VisualAgentMapView extends ItemView {
       topicRemoval: () => this.topicRemoval,
       cardDrop: () => this.cardDrop,
       moveBranches: (roots, target, clearSelection) => this.moveBranches(roots, target, clearSelection),
-      applySelectionChange: change => this.applySelectionChange(change),
+      applySelectionChange: change => this.selectionState.applySelectionChange(change),
       openDetails: (node, intent) => this.openDetails(node, intent),
-      canSelectTopics: () => this.canSelectTopics()
+      canSelectTopics: () => this.selectionState.canSelectTopics()
     }));
   }
   private emptyMapState?: EmptyMap;
@@ -2138,6 +2137,27 @@ export class VisualAgentMapView extends ItemView {
       runAvailability: () => this.runAvailability,
       topicLinks: () => this.topicLinks,
       rerunFromDefinitions: nodeId => this.rerunFromDefinitions(nodeId)
+    }));
+  }
+  private selectionStateState?: SelectionState;
+  /** What a change of the selection repaints: the touched cards, the selection bar and the outline (selection-state.ts). */
+  get selectionState(): SelectionState {
+    return (this.selectionStateState ??= new SelectionState({
+      session: () => this.session,
+      closed: () => this.closed,
+      plugin: () => this.plugin,
+      selection: () => this.selection,
+      keyboardNav: () => this.keyboardNav,
+      selectionBar: () => this.selectionBar,
+      mapCanvas: () => this.mapCanvas,
+      chatPicture: () => this.chatPicture,
+      mapFind: () => this.mapFind,
+      canvasChrome: () => this.canvasChrome,
+      cardToolbar: () => this.cardToolbar,
+      chat: () => this.chat,
+      relationLines: () => this.relationLines,
+      edgeLayer: () => this.edgeLayer,
+      render: () => this.render()
     }));
   }
   private uiPartsState?: UiParts;
@@ -3535,7 +3555,7 @@ export class VisualAgentMapView extends ItemView {
       addFrame: () => this.openAddBoundary(),
       setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.aiLockControl.setAiLock(nodes, locked)),
       removeSelected: () => this.topicRemoval.confirmRemoveSelected(),
-      finishSelection: () => this.applySelectionChange(this.selection.toggleMultiSelect()),
+      finishSelection: () => this.selectionState.applySelectionChange(this.selection.toggleMultiSelect()),
       exploreImage: id => this.imageActions.exploreImage(id)
     };
     return {
@@ -4083,8 +4103,8 @@ export class VisualAgentMapView extends ItemView {
     this.mapCanvas.cardEls.clear();
     this.mapCanvas.textEls.clear();
     this.mapCanvas.summaryEls.clear();
-    this.cardChecks.clear();
-    this.selectionBarEl = null;
+    this.selectionState.cardChecks.clear();
+    this.selectionState.selectionBarEl = null;
     this.edgeLayer.mountZones(this.mapCanvas.stageEl);
     this.mapCanvas.edgesEl = createSvg("svg");
     this.mapCanvas.edgesEl.addClass("vam-edges");
@@ -4095,7 +4115,8 @@ export class VisualAgentMapView extends ItemView {
       this.mapFind.searchOpen = null;
     const shown = this.keyboardNav.canvasNodes();
     this.selection.prune(new Set(shown.map(node => node.id)));
-    if (this.selection.state.multiSelectMode) this.selectionBarEl = this.selectionBar.renderSelectionBar(canvas);
+    if (this.selection.state.multiSelectMode)
+      this.selectionState.selectionBarEl = this.selectionBar.renderSelectionBar(canvas);
     this.selection.resetTabStop(shown.map(node => ({ id: node.id, parentId: node.parentId ?? null })));
     this.cardPaintPass.drawCards(cut => {
       for (const node of shown) this.renderNode(node, cut);
@@ -4323,7 +4344,7 @@ export class VisualAgentMapView extends ItemView {
       select.setAttr("aria-label", note?.title ?? node.path);
       // The card itself is the tab stop; a checkbox per card would add one tab stop per topic.
       select.tabIndex = -1;
-      this.cardChecks.set(node.id, select);
+      this.selectionState.cardChecks.set(node.id, select);
       select.addEventListener("click", event => {
         event.stopPropagation();
         // The click that ends a drag grabbed by the checkbox is no tick: preventDefault puts the box back as it was.
@@ -4331,7 +4352,7 @@ export class VisualAgentMapView extends ItemView {
           event.preventDefault();
           return;
         }
-        this.applySelectionChange(this.selection.setChecked(node.id, select.checked));
+        this.selectionState.applySelectionChange(this.selection.setChecked(node.id, select.checked));
       });
     }
     const batch = this.plugin.expansionBatches.get(node.path);
@@ -4562,77 +4583,6 @@ export class VisualAgentMapView extends ItemView {
       this.cardPaintPass.pendingCardFits.push(() => this.cardFit.fitKindShape(card, shapeKind));
     else this.cardFit.fitKindShape(card, shapeKind);
   }
-  /** Repaints only the named cards from the current selection state (class, aria-selected, roving tabindex, checkbox). */
-  private paintCards(ids: Iterable<string | null>): void {
-    for (const id of new Set(ids)) {
-      const card = id ? this.mapCanvas.cardEls.get(id) : undefined;
-      if (!id || !card) continue;
-      const on = id === this.selection.state.selected || this.selection.state.multiSelected.has(id);
-      card.toggleClass("is-selected", on);
-      if (on) this.cardToolbar.alignCardTools(card);
-      card.setAttr("aria-selected", String(on));
-      card.tabIndex = id === this.selection.state.tabStopId ? 0 : -1;
-      const check = this.cardChecks.get(id);
-      if (check) check.checked = this.selection.state.multiSelected.has(id);
-    }
-    this.cardToolbar.syncToolsVisibility();
-    this.chat?.refreshSelection();
-    this.relationLines.syncRelationClasses();
-    this.edgeLayer.syncDependencyHighlight();
-  }
-  /**
-   * Moves the selection without rebuilding the map: only the previous and next cards, the changed multi-select
-   * cards and the two tab stops are repainted, and the selection bar is refreshed in selection mode.
-   */
-  applySelectionState(prevId: string | null, nextId: string | null, touched: Iterable<string> = []): void {
-    // Picking, clearing or extending the topic selection ends a line selection.
-    const shown = (this.map ? this.keyboardNav.canvasNodes() : []).map(node => ({
-      id: node.id,
-      parentId: node.parentId ?? null
-    }));
-    const stops: Array<string | null> = [];
-    const relation = this.selection.state.selectedRelation;
-    if (relation) this.selection.deselectRelation(relation);
-    stops.push(...this.selection.resetTabStop(shown).touched);
-    this.paintCards([prevId, nextId, ...stops, ...touched]);
-    if (this.selection.state.multiSelectMode && this.selectionBarEl?.isConnected) {
-      const workspace = this.selectionBarEl.parentElement;
-      if (workspace) {
-        const bar = this.selectionBar.renderSelectionBar(workspace);
-        this.selectionBarEl.replaceWith(bar);
-        this.selectionBarEl = bar;
-      }
-    }
-    this.syncOutlineActive(nextId);
-  }
-  /** The outline highlights the selected topic; with no selection it falls back to the opened note. */
-  private syncOutlineActive(nextId: string | null): void {
-    const selected = nextId ? this.map?.nodes.find(node => node.id === nextId)?.path : undefined;
-    this.plugin.setOutlineActive(selected ?? this.app?.workspace?.getActiveFile?.()?.path ?? "");
-  }
-  /** Selection changed: repaint in place, or render fully where selection also drives other chrome (AIM). */
-  private commitSelection(prevId: string | null, nextId: string | null, touched: Iterable<string> = []): void {
-    if (this.map?.aim || !this.mapCanvas.cardEls.size) {
-      this.render();
-      this.syncOutlineActive(nextId);
-      return;
-    }
-    this.applySelectionState(prevId, nextId, touched);
-  }
-  /** Mode changed: render the whole map. Only the selection changed: repaint the touched cards, bar and outline. */
-  applySelectionChange(change: SelectionChange, options: { keepChatImage?: boolean } = {}): void {
-    // Choosing a card ends the picture selection of the chat (D7); taking a card out of the selection (a chip's ×) does not.
-    if (change.touched.length && !options.keepChatImage) this.chatPicture.clearChatImage();
-    // Every way of choosing a card (pointer release, click, keys) ends here: an outline reveal's opening folds back unless it holds the new pick.
-    const picked = this.selection.state.selected;
-    const pickedNode = change.touched.length && picked ? this.map?.nodes.find(item => item.id === picked) : undefined;
-    if (pickedNode) this.mapFind.foldRevealUnless(pickedNode);
-    if (change.multiSelectModeChanged) {
-      if (!this.closed) this.render();
-      return;
-    }
-    this.commitSelection(null, this.selection.state.selected, change.touched);
-  }
   /** Removes the hover preview at once, so it does not sit over a handle drag. */
   private dropHoverCard(): void {
     this.hoverPreview.clearHoverTimer();
@@ -4696,7 +4646,7 @@ export class VisualAgentMapView extends ItemView {
     const node = this.map?.nodes.find(item => item.path === path);
     if (!this.map || !node) return false;
     this.mapFind.openForSearch(collapsedAncestors(this.map.nodes, node.id));
-    if (!this.selection.state.multiSelectMode) this.applySelectionChange(this.selection.click(node.id));
+    if (!this.selection.state.multiSelectMode) this.selectionState.applySelectionChange(this.selection.click(node.id));
     // Centering is the camera only: it is not saved, so an outline click never writes the map file.
     this.focusNode(node, false, true);
     // Focus goes back to the map (no scroll), so Esc after a reveal reaches the map's key handler, not a chat control.
@@ -4708,13 +4658,6 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The card an outline reveal just centred, re-centred while the canvas or its insets change until `until` (ms). */
   private revealResize: { id: string; until: number } | null = null;
-  private selectMapNode(node: MapNode): void {
-    // Opening a card is one of the things the canvas hint teaches; mark it first so the repaint does not draw the hint again.
-    if (this.canvasChrome.hintEl) this.canvasChrome.markCanvasHintSeen();
-    // Clicking a card that is already chosen touches nothing, so applySelectionChange cannot tell: the picture ends here.
-    this.chatPicture.clearChatImage();
-    this.applySelectionChange(this.selection.selectIfChanged(node.id));
-  }
   private refreshCard(node: MapNode, redrawEdges = true, clearStatus = true): void {
     const card = this.mapCanvas.stageEl?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(node.id)}"]`),
       note = this.notes.get(node.id);
@@ -6192,7 +6135,8 @@ export class VisualAgentMapView extends ItemView {
       comparisonSaveBlock: (comparison, anchor) => this.comparisons.block(comparison, anchor),
       saveComparison: (comparison, anchor) => this.comparisons.save(comparison, anchor),
       selectedIds: () => this.chatControl.chatSelectionIds(),
-      deselectTopic: id => this.applySelectionChange(this.selection.deselect(id), { keepChatImage: true }),
+      deselectTopic: id =>
+        this.selectionState.applySelectionChange(this.selection.deselect(id), { keepChatImage: true }),
       send: () => {
         // A new message of the user starts a new piece of work: the AI's earlier picks no longer stand in for "the selection".
         this.chatTurn.aiTargets = null;
@@ -6577,11 +6521,6 @@ export class VisualAgentMapView extends ItemView {
     this.noteLoading.lockWhileLoading();
     this.cardFit.settleCardHeights();
   }
-  /** The chat remembers what it researched; a card researched again moves to the end, and a later failure does not undo a success. */
-  /** Topic selection (remove, move, copy, synthesize, merge) exists only on editable, non-AIM maps. */
-  private canSelectTopics(): boolean {
-    return !!this.map;
-  }
   /** Starts topic selection with exactly the card's direct subtopics picked (replacing any earlier selection). */
   private selectSubtopics(node: MapNode): void {
     if (!this.map) return;
@@ -6666,7 +6605,8 @@ export class VisualAgentMapView extends ItemView {
         hoverEl = el;
       };
       const targetAt = (e: PointerEvent): { node: MapNode; invalid: boolean } | null => {
-        if (!this.canSelectTopics() || !this.map || this.runAvailability.bookLock().structure) return null;
+        if (!this.selectionState.canSelectTopics() || !this.map || this.runAvailability.bookLock().structure)
+          return null;
         const self = this.map.nodes.find(item => item.id === node.id);
         const roots = group ? this.topicRemoval.selectedRoots() : self ? [self] : [];
         const z = this.map.viewport.zoom;
@@ -7058,8 +6998,8 @@ export class VisualAgentMapView extends ItemView {
       containerEl: () => this.containerEl,
       contentEl: () => this.contentEl,
       focusNode: (target, persist) => this.focusNode(target, persist),
-      paintCards: ids => this.paintCards(ids),
-      selectMapNode: node => this.selectMapNode(node)
+      paintCards: ids => this.selectionState.paintCards(ids),
+      selectMapNode: node => this.selectionState.selectMapNode(node)
     }));
   }
   private panSelectState?: PanSelect;
@@ -7075,8 +7015,8 @@ export class VisualAgentMapView extends ItemView {
       zoomBy: (factor, point) => this.zoomBy(factor, point),
       transform: () => this.transform(),
       saveViewport: () => this.saveViewport(),
-      canSelectTopics: () => this.canSelectTopics(),
-      applySelectionChange: change => this.applySelectionChange(change)
+      canSelectTopics: () => this.selectionState.canSelectTopics(),
+      applySelectionChange: change => this.selectionState.applySelectionChange(change)
     }));
   }
   private cardMenuState?: CardMenu;
@@ -7108,8 +7048,8 @@ export class VisualAgentMapView extends ItemView {
       coverEditor: () => this.coverEditor,
       keyboardNav: () => this.keyboardNav,
       onCardSpaceDown: (event, node) => this.canvasHold.onCardSpaceDown(event, node),
-      applySelectionChange: change => this.applySelectionChange(change),
-      selectMapNode: node => this.selectMapNode(node),
+      applySelectionChange: change => this.selectionState.applySelectionChange(change),
+      selectMapNode: node => this.selectionState.selectMapNode(node),
       suppressClickUntil: () => this.canvasHold.suppressClickUntil,
       notesLoading: () => this.noteLoading.notesLoading(),
       openDetails: (node, intent) => this.openDetails(node, intent),
@@ -7317,7 +7257,7 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       canvasControlsEl: () => this.canvasChrome.canvasControlsEl,
       locateChatTopic: id => this.locateChatTopic(id),
-      applySelectionChange: change => this.applySelectionChange(change)
+      applySelectionChange: change => this.selectionState.applySelectionChange(change)
     }));
   }
   private chatResearchState?: ChatResearchRun;
@@ -7399,7 +7339,7 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.noteLoading.notesLoading(),
       presentation: () => this.presentation,
       livingRun: () => this.livingRun,
-      canSelectTopics: () => this.canSelectTopics()
+      canSelectTopics: () => this.selectionState.canSelectTopics()
     }));
   }
   private chatReplyLoopState?: ChatReplyLoop;

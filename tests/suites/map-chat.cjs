@@ -1733,10 +1733,10 @@ integrationTest('map chat: a different map starts a new conversation', async () 
 
 integrationTest('map chat: the selection (one card, or the selected set) shows as references', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
-  h.view.selection.setSelected(h.ids.a); h.view.paintCards([h.ids.a]);
+  h.view.selection.setSelected(h.ids.a); h.view.selectionState.paintCards([h.ids.a]);
   const labels = () => findAll(chat.chipsEl, i => hasClass(i, 'vam-map-chat-chip-label')).map(i => i.text);
   eq(labels(), ['Body']);
-  h.view.selection.retryFailed([h.ids.b, h.ids.c]); /* set + mode on, selected kept */ h.view.paintCards([h.ids.b]);
+  h.view.selection.retryFailed([h.ids.b, h.ids.c]); /* set + mode on, selected kept */ h.view.selectionState.paintCards([h.ids.b]);
   eq(labels(), ['Mind', 'REM'], 'in selection mode the selected set becomes the references');
 });
 
@@ -1758,7 +1758,7 @@ async function dragHarness() {
 
 integrationTest('AI-01: the chat host deselects one card through the view selection (multi, primary, tab stop), never deletes the card, and the chip row follows', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const { a, b } = h.ids;
-  h.view.applySelectionChange(h.view.selection.replaceMulti([a, b]));
+  h.view.selectionState.applySelectionChange(h.view.selection.replaceMulti([a, b]));
   chat.refreshSelection(); eq(chat.host.selectedIds(), [a, b]); assert.equal(typeof chat.host.deselectTopic, 'function');
   const before = h.view.map.nodes.length;
   chat.host.deselectTopic(a);
@@ -5352,7 +5352,7 @@ integrationTest('B3 find_images: a declined usage notice starts none of the repl
   assert.equal(allImages(h).length, 0);
 });
 integrationTest('B3 find_images: an AI-locked card gets no search and no picture, with a reason on its row; the other cards go on', async () => {
-  const { h } = await imageHarness(); h.control.search = perQuery; h.view.canSelectTopics = () => true;
+  const { h } = await imageHarness(); h.control.search = perQuery; h.view.selectionState.canSelectTopics = () => true;
   await h.view.aiLockControl.setAiLock([h.node('a')], true); await h.view.mapWrite.hydrate();
   const fileA = noteFile(h, 'a'); const beforeA = h.contents.get(fileA);
   const lines = await apply(h, [findAct(h, null, { nodeIds: [h.ids.a, h.ids.b] })]); eq(lines.map(l => l.status), ['done']); await waitImages(h);
@@ -5435,7 +5435,7 @@ integrationTest('R1-8 find_images: starting a new conversation stops the picture
   gate.resolve(); await tick(); await tick(); assert.equal(probed, 0); assert.equal(h.contents.get(file), before);
 });
 integrationTest('R1-9 save: a card that was refused (locked, busy) is written with its own reason, never as "no loadable picture"; the heading no longer says candidates', async () => {
-  const { h, chat } = await imageHarness(); h.control.search = perQuery; h.view.canSelectTopics = () => true; await h.view.aiLockControl.setAiLock([h.node('a')], true); await h.view.mapWrite.hydrate();
+  const { h, chat } = await imageHarness(); h.control.search = perQuery; h.view.selectionState.canSelectTopics = () => true; await h.view.aiLockControl.setAiLock([h.node('a')], true); await h.view.mapWrite.hydrate();
   const lines = await apply(h, [findAct(h, null, { nodeIds: [h.ids.a, h.ids.b] })]); await waitImages(h); chat.finish('Looking.', lines);
   saveButton(h).click(); await withTimeout(until(() => savedPaths(h).length === 1)); const text = h.contents.get(savedPaths(h)[0]);
   assert.match(text, /\*\*Pictures for Body\*\*\n\n[^\n]*locked/i); assert.doesNotMatch(text, /Pictures for Body\*\*\n\nNo loadable picture/); assert.doesNotMatch(text, /candidate/i); assert.match(text, /\*\*Pictures for Mind\*\*/);
@@ -5531,7 +5531,7 @@ integrationTest('R1-3 find_images: a declined usage notice refuses the whole rep
 });
 integrationTest('R1-4 record: every card that got no picture is written to the conversation record as "topic: reason" in the turn lines, and a restored turn shows them', async () => {
   const { h, chat } = await imageHarness(); h.control.search = async query => { if (/Mind/.test(query)) throw new Error('quota used up'); if (/REM/.test(query)) return []; return perQuery(query); };
-  h.view.canSelectTopics = () => true; await h.view.aiLockControl.setAiLock([h.node('a')], true); await h.view.mapWrite.hydrate();
+  h.view.selectionState.canSelectTopics = () => true; await h.view.aiLockControl.setAiLock([h.node('a')], true); await h.view.mapWrite.hydrate();
   const lines = await apply(h, [findAct(h, null, { nodeIds: [h.ids.a, h.ids.b, h.ids.c, h.ids.root] })]); chat.finish('ok', lines); await waitImages(h);
   const { MapChatTurnRecord } = load('experiences/visual-map/map-chat-turn-record.ts', { obsidian }); const { restoreConversation } = load('core/map-chat-records.ts'); const written = [];
   const answer = { ...chat.completedTurns()[0].answer, images: allImages(h) };

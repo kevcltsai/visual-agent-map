@@ -1608,7 +1608,7 @@ integrationTest('topic chat switch: nothing moves with the window closed, in mul
 
 integrationTest('topic chat switch: keyboard selection (selectMapNode) never switches', async () => {
   const { h } = await switching();
-  h.view.topicChatWindows.openTopicChat(h.node('a')); h.view.selectMapNode(h.node('b'));
+  h.view.topicChatWindows.openTopicChat(h.node('a')); h.view.selectionState.selectMapNode(h.node('b'));
   assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a);
 });
 
@@ -1651,7 +1651,7 @@ integrationTest('topic chat switch (real pointer path): a single press on anothe
   press('b');
   assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.b); assert.equal(edits.length, 0);
   press('a'); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, 'back to a');
-  h.view.selectMapNode(h.node('b')); assert.equal(h.view.selection.state.selected, h.ids.b, 'b is selected while the window is on a');
+  h.view.selectionState.selectMapNode(h.node('b')); assert.equal(h.view.selection.state.selected, h.ids.b, 'b is selected while the window is on a');
   const before = edits.length; press('b');
   assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.b, 'an already selected card switches too'); assert.equal(edits.length, before, 'no editor');
   const win = h.win(); const seen = edits.length; press('b'); assert.equal(h.win(), win, 'same card: same window'); assert.equal(edits.length, seen + 1, 'editor opens when nothing switched');

@@ -192,7 +192,7 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
   card.fire('keydown', { key: 'Delete', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, currentTarget: card });
   assert.equal(removed, 1, 'once the book is done the Delete key works again (the test reaches the real handler)');
   // Drag: the reparent target check refuses while locked (source: the one check sits in targetAt).
-  assert.ok(view_ts.includes('if (!this.canSelectTopics() || !this.map || this.runAvailability.bookLock().structure) return null;'), 'targetAt finds no new parent while locked');
+  assert.ok(view_ts.includes('if (!this.selectionState.canSelectTopics() || !this.map || this.runAvailability.bookLock().structure) return null;'), 'targetAt finds no new parent while locked');
 });
 
 test('book lock: a structure lock adds no text block from any entry (the panel and palette add, a free block, the canvas right-click): Map.md is not written', async () => {

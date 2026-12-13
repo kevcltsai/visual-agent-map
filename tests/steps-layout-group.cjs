@@ -1305,7 +1305,7 @@ test('V4: in a down map the parent line leaves the parent\'s bottom edge for the
   h.view.mapCanvas.cardEls.set(root.id, card(1000, 80)); h.view.mapCanvas.cardEls.set(a.id, card(1000, 420));
   h.view.drawEdges();
   assert.equal(h.view.mapCanvas.edgesEl.children[0].attrs.d, 'M 1150 260 C 1150 340, 1150 340, 1150 420');
-  const drag = h.view.dragEdges(a.id, { offsetWidth: 300, offsetHeight: 180 });
+  const drag = h.view.cardDragLines.dragEdges(a.id, { offsetWidth: 300, offsetHeight: 180 });
   drag.update(1200, 500);
   assert.equal(h.view.mapCanvas.edgeEls.get(`${root.id}\u0000${a.id}`).attrs.d, 'M 1150 260 C 1150 380, 1350 380, 1350 500', 'dragging the child keeps the down geometry');
   const f = await harness([['Root', null, 1000, 80], ['A', 'Root', 600, 0], ['A1', 'A', 300, 0]], { layout: { direction: 'fishbone' } });

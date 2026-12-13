@@ -2274,9 +2274,9 @@ integrationTest('hypothesis-evidence: dragging a card moves the evidence line wi
   const { view } = heFixture({ relations: [{ kind: 'supports', from: 'fact', to: 'hyp' }] });
   const kids = heDrawn(view, { fact: [0, 0], hyp: [500, 40], other: [0, 200] });
   const line = kids.find(k => k.classes.includes('vam-relation-supports')), before = line.attrs.d;
-  const drag = view.dragEdges('fact', view.mapCanvas.cardEls.get('fact')); drag.update(0, 300);
+  const drag = view.cardDragLines.dragEdges('fact', view.mapCanvas.cardEls.get('fact')); drag.update(0, 300);
   assert.notEqual(line.attrs.d, before); assert.match(line.attrs.d, /^M 280 350 C /);
-  const dragHyp = view.dragEdges('hyp', view.mapCanvas.cardEls.get('hyp')); dragHyp.update(900, 0);
+  const dragHyp = view.cardDragLines.dragEdges('hyp', view.mapCanvas.cardEls.get('hyp')); dragHyp.update(900, 0);
   assert.match(line.attrs.d, / 900 50$/);
 });
 integrationTest('hypothesis-evidence: the barred marker puts the bar on the line before the arrowhead base, and both tips sit on refX (R3-1)', () => {
@@ -2314,6 +2314,7 @@ integrationTest('hypothesis-evidence: relation-geometry has no offset API (one r
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/relation-geometry.ts'), 'utf8'), view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   assert.doesNotMatch(source, /offset/i, 'the geometry file never mentions an offset');
   assert.doesNotMatch(view, /relationOffset/, 'the view keeps no per-line offset');
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'experiences/visual-map/card-drag-lines.ts'), 'utf8'), /relationOffset/, 'the drag lines keep no per-line offset');
   // Goldens taken from the pre-change code at offset 0: a lone line is byte-identical.
   for (const [a, b, path, label] of heGoldenGeometry) {
     assert.equal(geo.relationPathData(heBox(...a), heBox(...b)), path, `path ${JSON.stringify([a, b])}`);
@@ -2339,7 +2340,7 @@ integrationTest('hypothesis-evidence: relations on different pairs are each one 
   const hits = ys('vam-relation-hit').map(h => h.attrs.d);
   for (const line of [supports, derives, contradicts]) assert.ok(hits.includes(line.attrs.d), 'every line has a hit path on the same curve');
   assert.deepEqual(ys('vam-relation-label').map(l => [l.attrs.x, l.attrs.y]), [['390', '50'], ['140', '200'], ['390', '200']], 'each label is the midpoint of its own line');
-  const drag = fx.view.dragEdges('fact', fx.view.mapCanvas.cardEls.get('fact')); drag.update(0, 100);
+  const drag = fx.view.cardDragLines.dragEdges('fact', fx.view.mapCanvas.cardEls.get('fact')); drag.update(0, 100);
   assert.match(supports.attrs.d, /^M 280 150 C .* 500 50$/); assert.match(derives.attrs.d, /^M 140 200 C .* 140 300$/); assert.equal(contradicts.attrs.d, 'M 280 350 C 340 350, 440 50, 500 50', 'a line that does not touch the dragged card stays');
   assert.equal(gap.attrs.d, derives.attrs.d); assert.ok(ys('vam-relation-hit').map(h => h.attrs.d).includes(derives.attrs.d), 'the hit path follows too');
   const moved = ys('vam-relation-label')[0].attrs, expected = heGeo().relationLabelPoint(heBox(0, 100), heBox(500, 0));
@@ -2356,7 +2357,7 @@ integrationTest('hypothesis-evidence: the labels drawn by the view equal relatio
       labels().forEach((l, i) => assert.deepEqual([Number(l.attrs.x), Number(l.attrs.y)], [exp[i].x, exp[i].y], `${name} ${when}: label ${i} is at relationLabelPoint`));
     };
     check(start.hyp, 'after draw');
-    fx.view.dragEdges('hyp', fx.view.mapCanvas.cardEls.get('hyp')).update(...to);
+    fx.view.cardDragLines.dragEdges('hyp', fx.view.mapCanvas.cardEls.get('hyp')).update(...to);
     check(to, 'after drag');
   }
 });
@@ -2457,7 +2458,7 @@ integrationTest('hypothesis-evidence: a prerequisite line runs from A to B along
   assert.ok(aToB, 'other (A) is below fact (B): the line ends on the bottom edge of B'); assert.match(aToB.attrs.d, /^M 140 200 C /, 'and starts on the top edge of A');
   assert.equal(aToB.attrs['marker-end'], `url(#${marker})`, 'the arrowhead is at the end, which is B');
   const toHyp = pre.find(k => / 500 90$/.test(k.attrs.d)); assert.ok(toHyp, 'the second prerequisite is on the other/hyp pair and ends on the left edge of hyp at its middle (90)'); assert.equal(toHyp.attrs['marker-end'], `url(#${marker})`);
-  const drag = view.dragEdges('other', view.mapCanvas.cardEls.get('other')); drag.update(0, 400);
+  const drag = view.cardDragLines.dragEdges('other', view.mapCanvas.cardEls.get('other')); drag.update(0, 400);
   assert.match(aToB.attrs.d, /^M 140 400 C /, 'dragging A moves the prerequisite line');
 });
 integrationTest('hypothesis-evidence: a hand-written prerequisite cycle is drawn as it is', () => {
@@ -2515,7 +2516,7 @@ integrationTest('hypothesis-evidence: a relation name is always shown, expands w
   assert.equal(view.selection.state.selectedRelation, heKey(heRel[1]));
   const x = Number(evLabel.attrs.x), y = Number(evLabel.attrs.y);
   assert.ok(x > 280 && x < 500, 'the name sits at the midpoint of the curve');
-  view.dragEdges('fact', view.mapCanvas.cardEls.get('fact')).update(0, 300);
+  view.cardDragLines.dragEdges('fact', view.mapCanvas.cardEls.get('fact')).update(0, 300);
   assert.notEqual(evLabel.attrs.y, String(y), 'the name follows the dragged card'); assert.equal(evLabel.attrs.x, String((280 + 3 * 340 + 3 * 440 + 500) / 8));
 });
 integrationTest('hypothesis-evidence: selecting a topic marks the lines touching it is-related and the other relation lines is-dimmed; parent-child edges are untouched; multi-select is a union', () => {
@@ -3099,7 +3100,7 @@ integrationTest('hypothesis-evidence: dragging a card moves the line, its gap li
   const gap = kids.find(k => k.classes.includes('vam-relation-gap'));
   hits[0].fire('pointerdown', { stopPropagation() {} });
   const before = line('derives_from').attrs.d, x0 = labels[0].attrs.x;
-  view.dragEdges('hyp', view.mapCanvas.cardEls.get('hyp')).update(0, 400);
+  view.cardDragLines.dragEdges('hyp', view.mapCanvas.cardEls.get('hyp')).update(0, 400);
   const d = line('derives_from').attrs.d;
   assert.notEqual(d, before); assert.equal(gap.attrs.d, d); assert.equal(hits[0].attrs.d, d);
   assert.match(d, /^M 140 100 C /, 'now hyp is below fact: bottom edge to top edge'); assert.notEqual(labels[0].attrs.x, x0);

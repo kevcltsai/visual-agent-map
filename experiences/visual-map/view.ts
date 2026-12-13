@@ -71,6 +71,7 @@ import { RelationLines } from "./relation-lines";
 import { PlanBlocks } from "./plan-blocks";
 import { OutlineImportRun } from "./outline-import-run";
 import { CrossMapPaste } from "./cross-map-paste";
+import { CardDragLines } from "./card-drag-lines";
 import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
 import { ChatReplyLoop } from "./chat-reply-loop";
@@ -119,10 +120,9 @@ import { formatIssuesPatch } from "./note-write-helpers";
 export { formatIssuesPatch };
 import {
   fishboneSpinePathData,
-  relationAxisFor,
+  edgePathData,
   pointToBoxPathData,
   pointToBoxStraightPathData,
-  relationLabelPoint,
   relationPathData,
   treeEdgePathData,
   type RelationBox
@@ -582,12 +582,6 @@ function appendSelectSvg(parent: HTMLElement): void {
   });
   add("path", { ...line, "stroke-linejoin": "round", d: "M5 7l1.5 1.5L9.5 5" });
   parent.appendChild(svg);
-}
-/** Path data for the curve from a parent card's right edge to a child card's left edge. */
-function edgePathData(x1: number, y1: number, x2: number, y2: number): string {
-  const run = x2 - x1;
-  const bend = run >= 40 ? run / 2 : run >= 0 ? 60 - run : Math.max(60, -run / 2);
-  return `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`;
 }
 /** The arrowhead of an argument map's tree edge: a small triangle on the parent's right edge, its point toward the parent (mockup `.tip`). */
 function argumentTipPath(x: number, y: number): SVGPathElement {
@@ -5516,7 +5510,7 @@ export class VisualAgentMapView extends ItemView {
       // Its own parent line and the lines to its parts follow the picture's size.
       const rootLines =
         rootEl && rootId !== undefined && isAnnotatedImage(image)
-          ? this.groupDragEdges(new Map([[rootId, rootEl]]), undefined, image)
+          ? this.cardDragLines.groupDragEdges(new Map([[rootId, rootEl]]), undefined, image)
           : null;
       // The lines from its anchors to their cards follow the size too (a picture with a root or without one).
       const anchorLines = resize && isAnnotatedImage(image) ? this.imageAnchors.resizeAnchorLines(image) : null;
@@ -5611,7 +5605,7 @@ export class VisualAgentMapView extends ItemView {
         if (el) pictures.push({ el, x: item.x, y: item.y });
       }
     }
-    const edges = this.groupDragEdges(group, follow.images);
+    const edges = this.cardDragLines.groupDragEdges(group, follow.images);
     return {
       update: (dx, dy) => {
         for (const [id, el] of group) {
@@ -14413,7 +14407,9 @@ export class VisualAgentMapView extends ItemView {
         travelled = false;
       // Dragging a picked card in selection mode moves every picked card together.
       const group =
-        selecting && this.selection.state.multiSelected.has(node.id) ? this.groupDragMembers(node, card) : null;
+        selecting && this.selection.state.multiSelected.has(node.id)
+          ? this.cardDragLines.groupDragMembers(node, card)
+          : null;
       const groupOrigins = new Map<string, { x: number; y: number }>();
       for (const id of group?.keys() ?? []) {
         const member = this.map.nodes.find(item => item.id === id);
@@ -14469,10 +14465,10 @@ export class VisualAgentMapView extends ItemView {
         );
       };
       // Sizes and the far end of each touching edge are read once; a move then only writes.
-      const edges = group || rooted ? null : this.dragEdges(node.id, card);
+      const edges = group || rooted ? null : this.cardDragLines.dragEdges(node.id, card);
       // Picked bars (and the roots below picked cards) take their pictures, rings and inner pictures along; without one the picked cards move alone.
       const groupFollow = group ? this.ringDragPreview({ topics: [...group.keys()] }) : null;
-      const groupEdges = group && !groupFollow ? this.groupDragEdges(group) : null;
+      const groupEdges = group && !groupFollow ? this.cardDragLines.groupDragEdges(group) : null;
       const placeGroup = (dx: number, dy: number): void => {
         for (const [id, el] of group ?? []) {
           const from = groupOrigins.get(id);
@@ -14775,168 +14771,25 @@ export class VisualAgentMapView extends ItemView {
     const inside = roots.some(root => root.id === target.id || descendants(nodes, root.id).has(target.id));
     return { node: target, invalid: inside || !roots.every(root => canParent(nodes, root.id, target.id)) };
   }
-  /** The picked cards that move together when one of them is dragged in selection mode, by id. */
-  private groupDragMembers(node: MapNode, card: HTMLElement): Map<string, HTMLElement> {
-    const members = new Map<string, HTMLElement>();
-    for (const id of this.selection.state.multiSelected) {
-      const el = id === node.id ? (this.mapCanvas.cardEls.get(id) ?? card) : this.mapCanvas.cardEls.get(id);
-      if (el && this.map?.nodes.some(item => item.id === id)) members.set(id, el);
-    }
-    return members;
-  }
-  /**
-   * The edges touching a group of cards that move by the same offset. An edge with both ends in the group moves
-   * with both; an edge with one end in the group keeps the other end where it was measured. An image root's tree lines
-   * meet the box of its bar and picture; `resizing` names a picture whose size is live (`update`'s third argument is its width).
-   */
-  private groupDragEdges(
-    group: Map<string, HTMLElement>,
-    movingImages?: ReadonlySet<string>,
-    resizing?: AnnotatedImageItem
-  ): { update: (dx: number, dy: number, width?: number) => void } {
-    const rootImages = this.mapLayout.rootsOf(this.map);
-    let live: { w: number; h: number } | null = null;
-    /** A tree line's end: a root's box is its bar and its picture (live size while resized). */
-    const lineBox = (box: CardBox | undefined, id: string): CardBox | undefined => {
-      const image = box ? rootImages.get(id) : undefined;
-      if (!box || !image) return box;
-      const size = live && image.id === resizing?.id ? live : image;
-      return { ...box, width: live && image.id === resizing?.id ? live.w : box.width, height: box.height + size.h };
-    };
-    const nodes = this.map?.nodes ?? [];
-    const edgeDepth = treeDepthResolver(nodes);
-    const directionOf = branchDirectionResolver(
-      nodes,
-      layoutOf(this.map).direction,
-      this.textNodes.drawnTextParents(),
-      this.mapLayout.ringDirections(this.map)
-    );
-    const base = new Map<string, CardBox>();
-    for (const [id, el] of group) base.set(id, boxOf(el));
-    const boxFor = (id: string): CardBox | undefined => {
-      const known = base.get(id);
-      if (known) return known;
-      const el = this.relationLines.lineEndEl(id);
-      return el ? boxOf(el) : undefined;
-    };
-    const shifted = (id: string, dx: number, dy: number): CardBox | undefined => {
-      const box = boxFor(id);
-      return box && group.has(id) ? { ...box, x: box.x + dx, y: box.y + dy } : box;
-    };
-    const tree: { key: string; parentId: string; childId: string; direction: string; depth: number }[] = [];
-    for (const key of this.mapCanvas.edgeEls.keys()) {
-      const [parentId, childId] = key.split("\u0000");
-      if (!group.has(parentId) && !group.has(childId)) continue;
-      if (!boxFor(parentId) || !boxFor(childId)) continue;
-      tree.push({
-        key,
-        parentId,
-        childId,
-        direction: lineKind(nodes, parentId, childId, directionOf(parentId)),
-        depth: edgeDepth(childId)
-      });
-    }
-    const linked: { key: string; fromId: string; toId: string }[] = [];
-    for (const key of this.relationLines.relationEls.keys()) {
-      const [fromId, toId] = key.split("\u0000");
-      if (!group.has(fromId) && !group.has(toId)) continue;
-      if (boxFor(fromId) && boxFor(toId)) linked.push({ key, fromId, toId });
-    }
-    // An anchor line stays on its anchor (the image does not move); only its card end follows. When a picture itself
-    // moves (`movingImages`), its lines also start from the moved anchors, whichever card they end at.
-    const anchored: { key: string; line: AnchorLine }[] = [];
-    for (const [key, line] of this.relationLines.anchorLinks)
-      if ((group.has(line.topicId) || movingImages?.has(line.imageId)) && boxFor(line.topicId))
-        anchored.push({ key, line });
-    // Each fishbone spine touched by a member (the head, or a first-level topic of the head) follows the move.
-    const spineIds = new Set<string>();
-    for (const id of group.keys()) {
-      const member = nodes.find(item => item.id === id);
-      const parentId = member?.parentId;
-      if (this.spineEls.has(id)) spineIds.add(id);
-      else if (parentId && !member?.afterTextId && this.spineEls.has(parentId)) spineIds.add(parentId);
-    }
-    const spines = [...spineIds].flatMap(id => {
-      const boxes = this.spineBoxes(id);
-      return boxes ? [{ id, boxes }] : [];
-    });
-    const zones = this.dragZones();
-    return {
-      update: (dx, dy, width) => {
-        live = resizing && width !== undefined ? { w: width, h: width * (resizing.h / resizing.w) } : null;
-        // Dependency overlays do not follow a drag; the next highlight pass draws them again.
-        this.clearDependencyOverlays();
-        zones(
-          new Map([...base].map(([id, box]) => [id, { x: box.x + dx, y: box.y + dy, w: box.width, h: box.height }]))
-        );
-        for (const { id, boxes } of spines) {
-          const move = (item: string, box: CardBox): CardBox =>
-            group.has(item) ? (shifted(item, dx, dy) ?? box) : box;
-          this.placeSpine(id, undefined, {
-            head: move(id, boxes.head),
-            topics: boxes.topics.map(topic => ({ id: topic.id, box: move(topic.id, topic.box) }))
-          });
-        }
-        for (const link of linked) {
-          const path = this.relationLines.relationEls.get(link.key);
-          const from = shifted(link.fromId, dx, dy),
-            to = shifted(link.toId, dx, dy);
-          if (!path || !from || !to) continue;
-          const axis = relationAxisFor(layoutOf(this.map).direction),
-            d = relationPathData(from, to, axis);
-          path.setAttribute("d", d);
-          this.relationLines.relationHitEls.get(link.key)?.setAttribute("d", d);
-          this.relationLines.relationGapEls.get(link.key)?.setAttribute("d", d);
-          this.relationLines.placeRelationLabel(link.key, relationLabelPoint(from, to, axis));
-        }
-        for (const { key, line } of anchored) {
-          const box = shifted(line.topicId, dx, dy);
-          if (!box) continue;
-          const from = movingImages?.has(line.imageId)
-            ? {
-                ...line,
-                point: { x: line.point.x + dx, y: line.point.y + dy },
-                ...(line.image ? { image: { ...line.image, x: line.image.x + dx, y: line.image.y + dy } } : {})
-              }
-            : line;
-          this.relationLines.placeAnchorLine(key, from, box);
-        }
-        for (const [partId, { path, line }] of this.mapCanvas.partLineEls) {
-          const resized = line.imageId === resizing?.id && line.image;
-          const box = group.has(partId) ? shifted(partId, dx, dy) : resized ? boxFor(partId) : undefined;
-          if (!box) continue;
-          const moves = movingImages?.has(line.imageId) && line.image;
-          const from = moves
-            ? {
-                ...line,
-                point: { x: line.point.x + dx, y: line.point.y + dy },
-                image: { ...line.image!, x: line.image!.x + dx, y: line.image!.y + dy }
-              }
-            : resized && live
-              ? {
-                  ...line,
-                  point: { x: line.image!.x + live.w / 2, y: line.image!.y + live.h },
-                  image: { ...line.image!, w: live.w, h: live.h }
-                }
-              : line;
-          path.setAttribute("d", this.partLineData(from, box));
-        }
-        for (const [refId, { parentId }] of this.knowledgeRefLayer.refCardEls)
-          if (group.has(parentId)) this.knowledgeRefLayer.placeRefConnector(refId, shifted(parentId, dx, dy));
-        for (const edge of tree) {
-          const path = this.mapCanvas.edgeEls.get(edge.key);
-          const parent = lineBox(shifted(edge.parentId, dx, dy), edge.parentId),
-            child = lineBox(shifted(edge.childId, dx, dy), edge.childId);
-          if (!path || !parent || !child) continue;
-          path.setAttribute(
-            "d",
-            edge.direction !== "right"
-              ? treeEdgePathData(parent, child, edge.direction as LayoutKind, edge.depth)
-              : edgePathData(parent.x + parent.width, parent.y + parent.height / 2, child.x, child.y + child.height / 2)
-          );
-        }
-      }
-    };
+  private cardDragLinesState?: CardDragLines;
+  /** The lines and areas that follow dragged cards (card-drag-lines.ts). */
+  private get cardDragLines(): CardDragLines {
+    return (this.cardDragLinesState ??= new CardDragLines({
+      session: () => this.session,
+      selection: () => this.selection,
+      textNodes: () => this.textNodes,
+      mapLayout: () => this.mapLayout,
+      mapCanvas: () => this.mapCanvas,
+      relationLines: () => this.relationLines,
+      knowledgeRefLayer: () => this.knowledgeRefLayer,
+      spineEls: () => this.spineEls,
+      spineBoxes: headId => this.spineBoxes(headId),
+      placeSpine: (headId, moved, boxes) => this.placeSpine(headId, moved, boxes),
+      zoneTreesNow: () => this.zoneTreesNow(),
+      paintZones: zones => this.paintZones(zones),
+      clearDependencyOverlays: () => this.clearDependencyOverlays(),
+      partLineData: (line, box) => this.partLineData(line, box)
+    }));
   }
   /** The map changed under a running drag: end it without writing anything, then run the repaint that waited for it. */
   private endStaleDrag(): void {
@@ -14945,115 +14798,6 @@ export class VisualAgentMapView extends ItemView {
       this.renderAfterDrag = false;
       if (!this.closed) this.render();
     }
-  }
-  /**
-   * The edges touching one card, with the geometry they need already measured. `update` moves only those edges to
-   * the dragged card's new position; every other edge stays untouched.
-   */
-  private dragEdges(id: string, card: HTMLElement): { update: (x: number, y: number) => void } {
-    const size = { width: card.offsetWidth, height: card.offsetHeight };
-    const mapDirection = layoutOf(this.map).direction;
-    const nodes = this.map?.nodes ?? [];
-    const edgeDepth = treeDepthResolver(nodes);
-    const directionOf = branchDirectionResolver(
-      nodes,
-      mapDirection,
-      this.textNodes.drawnTextParents(),
-      this.mapLayout.ringDirections(this.map)
-    );
-    const rootImages = this.mapLayout.rootsOf(this.map);
-    const touching: {
-      key: string;
-      direction: string;
-      depth: number;
-      dragIsParent: boolean;
-      far: { x: number; y: number; width: number; height: number };
-    }[] = [];
-    for (const key of this.mapCanvas.edgeEls.keys()) {
-      const [parentId, childId] = key.split("\u0000");
-      if (parentId !== id && childId !== id) continue;
-      const otherId = parentId === id ? childId : parentId;
-      const other = this.relationLines.lineEndEl(otherId);
-      if (!other) continue;
-      touching.push({
-        key,
-        direction: lineKind(nodes, parentId, childId, directionOf(parentId)),
-        depth: edgeDepth(childId),
-        dragIsParent: parentId === id,
-        // A root's line meets the box of its bar and picture.
-        far: {
-          x: other.offsetLeft,
-          y: other.offsetTop,
-          width: other.offsetWidth,
-          height: other.offsetHeight + (rootImages.get(otherId)?.h ?? 0)
-        }
-      });
-    }
-    const linked: { key: string; dragIsFrom: boolean; far: CardBox }[] = [];
-    for (const key of this.relationLines.relationEls.keys()) {
-      const [fromId, toId] = key.split("\u0000");
-      if (fromId !== id && toId !== id) continue;
-      const other = this.mapCanvas.cardEls.get(fromId === id ? toId : fromId);
-      if (other) linked.push({ key, dragIsFrom: fromId === id, far: boxOf(other) });
-    }
-    const anchored = [...this.relationLines.anchorLinks].filter(([, line]) => line.topicId === id);
-    // A fishbone spine ends at the leftmost bone joint, so dragging the head or one of its first-level topics moves it.
-    const dragged = this.map?.nodes.find(node => node.id === id);
-    const spineId = this.spineEls.has(id)
-      ? id
-      : dragged?.parentId && !dragged.afterTextId && this.spineEls.has(dragged.parentId)
-        ? dragged.parentId
-        : null;
-    // Measured once at drag start; `update` swaps in the dragged card's box instead of re-reading the DOM.
-    const spineBoxes = spineId ? this.spineBoxes(spineId) : null;
-    const zones = this.dragZones();
-    return {
-      update: (x, y) => {
-        this.clearDependencyOverlays();
-        zones(new Map([[id, { x, y, w: size.width, h: size.height }]]));
-        if (spineId && spineBoxes) this.placeSpine(spineId, { id, box: { x, y, ...size } }, spineBoxes);
-        for (const link of linked) {
-          const path = this.relationLines.relationEls.get(link.key);
-          if (!path) continue;
-          const mine = { x, y, ...size },
-            from = link.dragIsFrom ? mine : link.far,
-            to = link.dragIsFrom ? link.far : mine,
-            axis = relationAxisFor(layoutOf(this.map).direction),
-            d = relationPathData(from, to, axis);
-          path.setAttribute("d", d);
-          this.relationLines.relationHitEls.get(link.key)?.setAttribute("d", d);
-          this.relationLines.relationGapEls.get(link.key)?.setAttribute("d", d);
-          this.relationLines.placeRelationLabel(link.key, relationLabelPoint(from, to, axis));
-        }
-        for (const [key, line] of anchored) this.relationLines.placeAnchorLine(key, line, { x, y, ...size });
-        const part = this.mapCanvas.partLineEls.get(id);
-        if (part) part.path.setAttribute("d", this.partLineData(part.line, { x, y, ...size }));
-        for (const edge of touching) {
-          // A background synchronize may redraw the edges mid-drag; always move the current path elements.
-          const path = this.mapCanvas.edgeEls.get(edge.key);
-          if (!path) continue;
-          if (edge.direction !== "right") {
-            const mine = { x, y, ...size };
-            const kind = edge.direction as LayoutKind;
-            path.setAttribute(
-              "d",
-              edge.dragIsParent
-                ? treeEdgePathData(mine, edge.far, kind, edge.depth)
-                : treeEdgePathData(edge.far, mine, kind, edge.depth)
-            );
-          } else if (edge.dragIsParent)
-            path.setAttribute(
-              "d",
-              edgePathData(x + size.width, y + size.height / 2, edge.far.x, edge.far.y + edge.far.height / 2)
-            );
-          else
-            path.setAttribute(
-              "d",
-              edgePathData(edge.far.x + edge.far.width, edge.far.y + edge.far.height / 2, x, y + size.height / 2)
-            );
-        }
-      }
-    };
   }
   /** The head and first-level topic boxes of one spine, read from the cards on screen. */
   private spineBoxes(
@@ -15149,30 +14893,6 @@ export class VisualAgentMapView extends ItemView {
       els.label.setAttribute("x", String(zone.rect.x + ZONE_PAD));
       els.label.setAttribute("y", String(zone.rect.y + 6));
     }
-  }
-  /**
-   * The areas while cards are dragged: every card is measured once now, and the returned function redraws the areas for
-   * the cards that stand somewhere else (`moved`: id -> box), reading nothing from the DOM.
-   */
-  private dragZones(): (moved: ReadonlyMap<string, { x: number; y: number; w: number; h: number }>) => void {
-    const trees = this.zoneTreesNow();
-    if (!trees.length) return () => undefined;
-    const base = new Map<string, { x: number; y: number; w: number; h: number }>();
-    for (const [id, card] of this.mapCanvas.cardEls) {
-      const box = boxOf(card);
-      base.set(id, { x: box.x, y: box.y, w: box.width, h: box.height });
-    }
-    return moved => {
-      const now = new Map(base);
-      for (const [id, rect] of moved) now.set(id, rect);
-      this.paintZones(
-        zoneRects(
-          trees,
-          id => now.get(id),
-          ids => zoneNeighbours(now, ids)
-        )
-      );
-    };
   }
   private drawEdges(): void {
     if (!this.mapCanvas.edgesEl || !this.mapCanvas.stageEl || !this.map) return;

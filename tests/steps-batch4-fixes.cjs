@@ -198,7 +198,7 @@ test('F-1 timeline in the view: the drawn edges and the edges re-drawn while dra
   assert.equal(d('Root', 'T1'), geometry.treeEdgePathData(r(place.Root), r(place.T1), 'right'), 'first level: along the axis');
   assert.equal(d('T1', 'T1a'), geometry.treeEdgePathData(r(place.T1), r(place.T1a), 'down'), 'detail below');
   assert.equal(d('T2', 'T2a'), geometry.treeEdgePathData(r(place.T2), r(place.T2a), 'up'), 'detail above');
-  const drag = h.view.dragEdges(h.named('T1a').id, { offsetWidth: 300, offsetHeight: 180 });
+  const drag = h.view.cardDragLines.dragEdges(h.named('T1a').id, { offsetWidth: 300, offsetHeight: 180 });
   drag.update(500, 340);
   assert.equal(d('T1', 'T1a'), geometry.treeEdgePathData(r(place.T1), rect(500, 340), 'down'), 'dragging keeps the down geometry');
 });

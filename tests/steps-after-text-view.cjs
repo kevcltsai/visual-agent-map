@@ -516,17 +516,17 @@ test('fishbone: while dragging the follower, its block or the group, the line ke
   const { h, c1, box } = await fishboneHarness();
   const key = `t1\u0000${c1.id}`;
   const size = { offsetWidth: 100, offsetHeight: 50 };
-  h.view.dragEdges(c1.id, size).update(900, 300);
+  h.view.cardDragLines.dragEdges(c1.id, size).update(900, 300);
   assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, box('t1')), `drag C: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
   assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, { x: 900, y: 300, width: 100, height: 50 }, true), 'and ends on the dragged C');
   h.view.drawEdges();
-  h.view.dragEdges('t1', size).update(300, 20);
+  h.view.cardDragLines.dragEdges('t1', size).update(300, 20);
   assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, { x: 300, y: 20, width: 100, height: 50 }), `drag T: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
   h.view.drawEdges();
-  h.view.groupDragEdges(new Map([[c1.id, h.view.mapCanvas.cardEls.get(c1.id)]])).update(50, 80);
+  h.view.cardDragLines.groupDragEdges(new Map([[c1.id, h.view.mapCanvas.cardEls.get(c1.id)]])).update(50, 80);
   assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, box('t1')), `group drag C: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
   h.view.drawEdges();
-  h.view.groupDragEdges(new Map([['t1', h.textEl('t1')], [c1.id, h.view.mapCanvas.cardEls.get(c1.id)]])).update(50, 80);
+  h.view.cardDragLines.groupDragEdges(new Map([['t1', h.textEl('t1')], [c1.id, h.view.mapCanvas.cardEls.get(c1.id)]])).update(50, 80);
   assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, { ...box('t1'), x: 450, y: 180 }), `group drag T and C: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
 });
 

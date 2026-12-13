@@ -769,7 +769,7 @@ test('leaving the summary field with no button down repaints at once (unchanged 
 test('the focus a press gives a tool button does not re-place the tool row under the pointer (the click would miss it); keyboard focus still places it', async () => {
   const h = await harness(); place(h, 'leaf');
   const card = h.card('leaf'); const aligned = []; card.matches = () => false;
-  h.view.alignCardTools = c => aligned.push(c);
+  h.view.cardToolbar.alignCardTools = c => aligned.push(c);
   card.handlers.get('mousedown')({ target: card }); // capture mousedown on the card or a button in it
   assert.equal(h.view.pressHoldsCanvas, true, 'the press is held');
   card.handlers.get('focusin')({ target: { tag: 'button' } }); // the browser focuses the pressed button in the same task

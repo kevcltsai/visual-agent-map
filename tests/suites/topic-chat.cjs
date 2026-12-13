@@ -664,7 +664,7 @@ integrationTest('topic chat entries: the empty suggestion panel, the card toolba
   const before = h.view.topicChatRequest.topicChatOpen; assert.equal(before?.entry.nodeId, undefined, 'no window before the click'); open.click();
   assert.equal(h.view.topicChatRequest.topicChatOpen?.entry.nodeId, h.ids.c, 'the panel button opens the topic chat');
   // The card toolbar is built by renderNode, which needs the full page; its source is checked instead (the tester sees the real button).
-  const source = ['view', 'child-suggestions'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
+  const source = ['view', 'child-suggestions', 'card-toolbar'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   const sites = [...source.matchAll(/t\("ui\.(?:ai_explore|card_tool_research)"\)/g)].map(m => source.slice(m.index, m.index + 200));
   // The right-click entry is drawn from the card action list (B07): its research action, named AI explore, runs host.research.
   const list = fs.readFileSync(path.join(root, 'experiences/visual-map/card-actions.ts'), 'utf8');
@@ -675,7 +675,7 @@ integrationTest('topic chat entries: the empty suggestion panel, the card toolba
   sites.push(host);
   // B08: the toolbar's AI explore is the same research action (CARD_TOOLBAR, drawn by paintCardToolbar through actionsFor).
   assert.match(list, /card: \["research",/, 'the card toolbar lists the research action');
-  assert.match(source, /private paintCardToolbar\([^)]*\): CardActionContext \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
+  assert.match(source, /paintCardToolbar\([^)]*\): CardActionContext \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
   assert.ok(sites.length >= 2); assert.ok(sites.every(site => site.includes('openTopicChat') && !/NextStep|Modal/.test(site)), sites.join('\n'));
 });
 

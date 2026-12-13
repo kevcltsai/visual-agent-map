@@ -552,8 +552,9 @@ test('toolbar button and command: start calls the plugin entry; a refusal is a m
 });
 
 test('toolbar button is a primary button beside the map actions and the command has the same name (source)', () => {
-  assert.match(view_ts, /headerActions\.createEl\("button", \{ cls: "mod-cta vam-book-button", text: t\("ui\.book_button"\) \}\)/);
-  assert.match(view_ts, /bookButton\.addEventListener\("click", \(\) => void this\.startBookPipelineFromUi\(\)\)/);
+  const header_ts = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/header-bar.ts'), 'utf8');
+  assert.match(header_ts, /headerActions\.createEl\("button", \{ cls: "mod-cta vam-book-button", text: t\("ui\.book_button"\) \}\)/);
+  assert.match(header_ts, /bookButton\.addEventListener\("click", \(\) => void this\.bookStart\.startBookPipelineFromUi\(\)\)/);
   assert.match(main_ts, /addLocalizedCommand\("book-pipeline", "ui\.command_book_pipeline"/);
   for (const language of ['zh-TW', 'en', 'zh-CN']) {
     setUiLanguage(language);

@@ -102,7 +102,7 @@ async function harness() {
     const stage = make('div'), content = element('div');
     content.contains = node => !!node?.inside;
     view.path = path; view.map = await repo.readMap(path); view.mapCanvas.stageEl = stage; view.contentEl = content;
-    view.focusNode = () => {}; view.openDetails = () => {};
+    view.mapCamera.focusNode = () => {}; view.openDetails = () => {};
     view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
     view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
     await view.mapWrite.hydrate(); view.render();
@@ -355,14 +355,14 @@ test('P7 counter-example 3: a pan pending in the view of A is written before A i
   const events = [];
   const readMap = h.repo.readMap.bind(h.repo);
   h.repo.readMap = async (path, ...rest) => { if (path === MAP_A) events.push('read A'); return readMap(path, ...rest); };
-  const flush = h.viewA.persistViewport.bind(h.viewA);
-  h.viewA.persistViewport = async () => { events.push('flush'); return flush(); };
+  const flush = h.viewA.mapCamera.persistViewport.bind(h.viewA);
+  h.viewA.mapCamera.persistViewport = async () => { events.push('flush'); return flush(); };
   h.viewA.map.viewport = { x: 55, y: 66, zoom: 1 };
-  h.viewA.viewportTimer = setTimeout(() => {}, 60000);
+  h.viewA.mapCamera.viewportTimer = setTimeout(() => {}, 60000);
   try {
     await pasteIntoB(h, raw);
-  } finally { clearTimeout(h.viewA.viewportTimer); }
-  assert.equal(h.viewA.viewportTimer, null, 'the timer was cleared');
+  } finally { clearTimeout(h.viewA.mapCamera.viewportTimer); }
+  assert.equal(h.viewA.mapCamera.viewportTimer, null, 'the timer was cleared');
   assert.equal(events[0], 'flush', `the flush comes before A is read for the decision: ${events.join()}`);
   assert.ok(events.includes('read A'));
   assert.deepEqual(h.errors, []);

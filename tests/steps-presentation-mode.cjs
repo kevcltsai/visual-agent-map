@@ -61,7 +61,7 @@ async function harness() {
   view.mapCanvas.announcer = element('div');
   view.openDetails = () => {};
   const centred = [];
-  view.focusNode = (node, persist) => { centred.push({ id: node.id, persist }); view.map.viewport = { x: view.map.viewport.x + 100, y: view.map.viewport.y, zoom: 2 }; };
+  view.mapCamera.focusNode = (node, persist) => { centred.push({ id: node.id, persist }); view.map.viewport = { x: view.map.viewport.x + 100, y: view.map.viewport.y, zoom: 2 }; };
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   view.mapWrite.hydrate = reload;
   const visible = () => view.map.nodes.filter(n => { for (let p = n.parentId; p;) { const a = view.map.nodes.find(x => x.id === p); if (!a) break; if (a.collapsed) return false; p = a.parentId; } return true; });
@@ -269,7 +269,7 @@ test('42: leaving restores viewport, selection and focus in memory only; Map.md 
   assert.equal(h.view.presentation, null);
   assert.equal(h.view.contentEl.dataset.presenting, undefined); assert.equal(h.stage.dataset.presenting, undefined);
   assert.ok(!h.card('beta').classes.has('is-presenting') && !h.card('alpha').classes.has('is-presenting'));
-  await h.settle(); h.view.viewportTimer = h.view.viewportTimer;
+  await h.settle(); h.view.mapCamera.viewportTimer = h.view.mapCamera.viewportTimer;
   assert.equal(h.contents.get(MAP), diskBefore, 'Map.md untouched');
   assert.equal(h.centred.every(c => c.persist === false), true, 'every centring was in memory');
 });

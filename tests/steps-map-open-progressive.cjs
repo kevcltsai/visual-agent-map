@@ -625,14 +625,14 @@ test('u (M2): the toolbar clearing waits for the final render, so the viewport e
   const { h, finish } = await loadingHarness();
   const { view } = h;
   let real = false;
-  view.canvasInset = () => 50;
-  view.topsUnderToolbar = () => (real ? [10] : []);
-  view.applyInitialViewport();
-  assert.notEqual(view.toolbarClearedFor, view.path, 'the loading frame does not mark the clearing done');
+  view.mapCamera.canvasInset = () => 50;
+  view.mapCamera.topsUnderToolbar = () => (real ? [10] : []);
+  view.mapCamera.applyInitialViewport();
+  assert.notEqual(view.mapCamera.toolbarClearedFor, view.path, 'the loading frame does not mark the clearing done');
   await finish();
   real = true;
-  view.applyInitialViewport();
-  assert.equal(view.toolbarClearedFor, view.path);
+  view.mapCamera.applyInitialViewport();
+  assert.equal(view.mapCamera.toolbarClearedFor, view.path);
   assert.equal(view.map.viewport.y, 40, 'cleared once with real heights, as a non-progressive open does (inset 50 minus the card top 10)');
 });
 
@@ -654,16 +654,16 @@ test('v (M3): a repaint when reading ends during a drag waits for the drop', asy
 test('w (M4): a pan or zoom while reading marks the clearing done, so the final render does not shift the view; no move still clears once', async () => {
   const { h, finish } = await loadingHarness();
   const { view } = h;
-  view.canvasInset = () => 50;
-  view.topsUnderToolbar = () => [10];
-  view.applyInitialViewport();
-  view.saveViewport();
-  assert.notEqual(view.toolbarClearedFor, view.path, 'a save without a move leaves the clearing for the final render');
+  view.mapCamera.canvasInset = () => 50;
+  view.mapCamera.topsUnderToolbar = () => [10];
+  view.mapCamera.applyInitialViewport();
+  view.mapCamera.saveViewport();
+  assert.notEqual(view.mapCamera.toolbarClearedFor, view.path, 'a save without a move leaves the clearing for the final render');
   view.map.viewport = { x: -40, y: -10, zoom: 1 };
-  view.saveViewport();
-  assert.equal(view.toolbarClearedFor, view.path, 'the user moved the view while reading');
+  view.mapCamera.saveViewport();
+  assert.equal(view.mapCamera.toolbarClearedFor, view.path, 'the user moved the view while reading');
   await finish();
-  view.applyInitialViewport();
+  view.mapCamera.applyInitialViewport();
   assert.deepEqual({ ...view.map.viewport }, { x: -40, y: -10, zoom: 1 }, 'the final render leaves the panned view alone');
 });
 

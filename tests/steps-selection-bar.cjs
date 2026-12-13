@@ -34,7 +34,7 @@ async function harness(spec) {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.contentEl.ownerDocument = { querySelector: () => null };
-  view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.mapCamera.fit = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   view.mapLayout.cardHeightOf = () => 80;

@@ -60,7 +60,7 @@ async function harness(spec, extra = {}) {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);

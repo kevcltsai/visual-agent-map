@@ -90,7 +90,7 @@ async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes
     if (original) app.vault[name] = async (file, ...rest) => { const result = await original(file, ...rest); if (!plugin.writing) view.changed(file); return result; };
   }
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
-  view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
+  view.render = () => {}; view.mapCamera.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.mapCamera.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat(control);
   view.chat = chat;
   await view.mapWrite.hydrate();

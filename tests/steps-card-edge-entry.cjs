@@ -65,7 +65,7 @@ async function harness({ language = 'en' } = {}) {
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {};
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   let renders = 0;
   view.mapWrite.hydrate = reload;

@@ -44,7 +44,7 @@ async function harness() {
   const contentEl = doc.body.add('div', { cls: 'view-content' });
   contentEl.focus = () => { doc.activeElement = contentEl; };
   view.contentEl = contentEl; view.path = MAP; view.map = await repo.readMap(MAP);
-  view.focusNode = () => {}; view.openDetails = () => {}; view.commitSelection = () => {}; view.renderInspector = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.commitSelection = () => {}; view.renderInspector = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   // The view registers focusin on its content element in onOpen; the stand-in wires the same handler.

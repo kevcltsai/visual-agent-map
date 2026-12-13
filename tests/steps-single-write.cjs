@@ -42,7 +42,7 @@ async function harness(spec) {
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   // A shown canvas of a fixed size: focusNode moves the camera for real and saves it like a pan.
   view.mapCanvas.viewportEl = { clientWidth: 1200, clientHeight: 800 };
-  view.transform = () => {}; view.openDetails = () => {}; view.render = () => {};
+  view.mapCamera.transform = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)])));
   view.mapLayout.cardHeightOf = () => 180;
   const node = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);

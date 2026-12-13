@@ -509,7 +509,7 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
   const nodes = [{ id: 'a', path: 'A.md', parentId: null, x: 80, y: 80 }, { id: 'b', path: 'B.md', parentId: null, x: 80, y: 400 }, { id: 'c', path: 'C.md', parentId: 'a', x: 400, y: 80 }];
   const changes = []; let closed = 0, removed = 0;
   const view = {
-    renderHypothesisSection() {}, renderMarkerSection() {}, renderLinkSection() {}, cardCoverLayer: { renderCoverSection() {} }, renderAiLockSection() {}, renderBranchLayoutSection() {}, branchLayoutChoices: () => [], cardSearchSources: VisualAgentMapView.prototype.cardSearchSources,
+    inspectorSections: { renderHypothesisSection() {}, renderMarkerSection() {} }, renderLinkSection() {}, cardCoverLayer: { renderCoverSection() {} }, renderAiLockSection() {}, renderBranchLayoutSection() {}, branchLayoutChoices: () => [], cardSearchSources: VisualAgentMapView.prototype.cardSearchSources,
     arrangeTree: VisualAgentMapView.prototype.arrangeTree,
     // The on-screen sibling order is covered by the move tests in steps-after-text-view.cjs; here the stored order is kept.
     moveLastAmongSiblings: VisualAgentMapView.prototype.moveLastAmongSiblings,
@@ -1869,7 +1869,7 @@ const heAddRelation = async (panel, kind, toId) => {
   const row = heTargetRows(panel).find(r => r.id === toId); assert.ok(row, `${toId} is offered`);
   heTargetSuggest(panel).selectSuggestion(row, {}); await dom.tick();
 };
-const heTargetsOf = (fx, kind, fromId) => { const panel = dom.element('panel'); fx.view.renderHypothesisSection(panel, fx.view.map.nodes.find(n => n.id === fromId)); return heTargetIds(panel, kind); };
+const heTargetsOf = (fx, kind, fromId) => { const panel = dom.element('panel'); fx.view.inspectorSections.renderHypothesisSection(panel, fx.view.map.nodes.find(n => n.id === fromId)); return heTargetIds(panel, kind); };
 const heDrawn = (view, boxes) => {
   view.mapCanvas.cardEls = new Map(Object.entries(boxes).map(([id, [x, y]]) => [id, { offsetLeft: x, offsetTop: y, offsetWidth: 280, offsetHeight: 100, classes: [], setAttr() {}, toggleClass(n, on) { this.classes = this.classes.filter(c => c !== n); if (on) this.classes.push(n); } }]));
   view.mapCanvas.edgesEl = { kids: [], replaceChildren() { this.kids = []; }, appendChild(p) { this.kids.push(p); } };
@@ -1892,7 +1892,7 @@ integrationTest('hypothesis-evidence: the add menu for a new top-level topic (em
 });
 integrationTest('hypothesis-evidence: the panel body has no "Add sub-hypothesis" or "Add subtopic…" (V3.3 B11: card settings no longer adds cards)', () => {
   const { view } = heFixture();
-  const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[2]);
+  const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[2]);
   assert.equal(dom.buttons(panel).includes('Add sub-hypothesis'), false); assert.equal(dom.buttons(panel).includes('Add subtopic…'), false);
 });
 integrationTest('hypothesis-evidence: the card More list offers Add another type with the six types for its card (no name dialog, nothing is added before a pick)', () => {
@@ -2065,9 +2065,9 @@ integrationTest('hypothesis-leaning: the panel shows a Leaning group (Supported,
   view.mapWrite.beginMapTransaction = () => tx; view.history = { push() {} };
   view.plugin.repo.writeHypothesisLeaning = async (path, leaning) => written.push([path, leaning]);
   view.mapWrite.refreshAfterSavedChange = async () => { view.notes.get('hyp').hypothesisLeaning = written.at(-1)[1]; };
-  const plainPanel = dom.element('panel'); view.renderHypothesisSection(plainPanel, view.map.nodes[0]);
+  const plainPanel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(plainPanel, view.map.nodes[0]);
   assert.ok(!dom.find(plainPanel, c => (c.cls ?? '').includes('vam-hypothesis-leanings')), 'no leaning control for an ordinary topic');
-  const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[1]);
+  const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[1]);
   const group = () => dom.find(panel, c => (c.cls ?? '').includes('vam-hypothesis-leanings'));
   assert.equal(group().attrs.role, 'group'); assert.equal(group().attrs['aria-label'], 'Leaning');
   const buttons = () => dom.findAll(group(), c => c.tag === 'button');
@@ -2088,13 +2088,13 @@ integrationTest('hypothesis-leaning: with a leaning the None strength is aria-di
   const writes = [];
   view.plugin.repo.writeHypothesisStrength = async (path, strength) => writes.push([path, strength]);
   view.mapWrite.beginMapTransaction = () => assert.fail('no transaction for a blocked None');
-  const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[1]);
+  const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[1]);
   const none = dom.button(panel, 'None');
   assert.equal(none.attrs['aria-disabled'], 'true'); assert.match(none.attrs['aria-description'], /at least Weak/);
   none.click(); await dom.tick();
   assert.deepEqual(writes, []);
   const free = heFixture({ notes: heNotes([['fact', {}], ['hyp', heHyp('strong', 'undecided')], ['other', {}]]) });
-  const freePanel = dom.element('panel'); free.view.renderHypothesisSection(freePanel, free.view.map.nodes[1]);
+  const freePanel = dom.element('panel'); free.view.inspectorSections.renderHypothesisSection(freePanel, free.view.map.nodes[1]);
   assert.equal(dom.button(freePanel, 'None').attrs['aria-disabled'], undefined, 'undecided leaves None enabled');
 });
 integrationTest('hypothesis-leaning: a card reads Hypothesis · Undecided when undecided with no strength, otherwise Hypothesis · leaning · strength, in the visible tag and the accessible name', () => {
@@ -2154,7 +2154,7 @@ integrationTest('hypothesis-evidence: the panel type control is a labelled group
   view.mapWrite.refreshAfterSavedChange = async () => { for (const [id, kind] of view.pendingKinds) { const note = view.notes.get(id); if (kind === 'topic') delete note.topicKind; else note.topicKind = kind; } };
   view.pendingKinds = new Map();
   view.plugin.repo.writeTopicKind = async (path, kind) => view.pendingKinds.set(path.replace('.md', ''), kind);
-  const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[0]);
+  const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[0]);
   const group = () => dom.find(panel, c => (c.cls ?? '').includes('vam-topic-kinds'));
   assert.equal(group().attrs.role, 'group'); assert.equal(group().attrs['aria-label'], 'Topic type');
   const pressed = () => dom.findAll(group(), c => c.tag === 'button' && c.attrs['aria-pressed'] === 'true').map(c => c.text);
@@ -2181,10 +2181,10 @@ integrationTest('hypothesis-evidence: the chat-guard message names the type and 
 });
 integrationTest('hypothesis-evidence: every topic type has the add-relation entry; only a hypothesis has the strength control', () => {
   const { view } = heFixture();
-  const hypPanel = dom.element('panel'); view.renderHypothesisSection(hypPanel, view.map.nodes[1]);
+  const hypPanel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(hypPanel, view.map.nodes[1]);
   assert.ok(heKindSelect(hypPanel), 'a hypothesis can start a relation of any kind');
   assert.deepEqual(dom.buttons(hypPanel).filter(label => ['None', 'Weak', 'Medium', 'Strong'].includes(label)), ['None', 'Weak', 'Medium', 'Strong']);
-  const factPanel = dom.element('panel'); view.renderHypothesisSection(factPanel, view.map.nodes[0]);
+  const factPanel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(factPanel, view.map.nodes[0]);
   assert.ok(heKindSelect(factPanel));
   assert.deepEqual(dom.buttons(factPanel).filter(label => ['None', 'Weak', 'Medium', 'Strong'].includes(label)), []);
 });
@@ -2198,7 +2198,7 @@ integrationTest('hypothesis-evidence: the supports picker offers every topic tha
   assert.ok(heTargetsOf(fromHyp, 'supports', 'hyp').length > 0, 'a hypothesis can be the source of supports');
   const two = [node('a'), node('b')];
   const none = heFixture({ topics: two, notes: heNotes([['a', {}], ['b', {}]]), relations: [{ kind: 'supports', from: 'a', to: 'b' }] });
-  const nonePanel = dom.element('panel'); none.view.renderHypothesisSection(nonePanel, none.view.map.nodes[0]);
+  const nonePanel = dom.element('panel'); none.view.inspectorSections.renderHypothesisSection(nonePanel, none.view.map.nodes[0]);
   assert.deepEqual(heTargetIds(nonePanel, 'supports'), []); assert.equal(heTargetInput(nonePanel).disabled, true, 'nothing to pick: the field is off');
   assert.equal(heTargetInput(nonePanel).attrs.placeholder, 'There is no topic this one can be linked to with “Supports”.');
 });
@@ -2263,8 +2263,8 @@ integrationTest('hypothesis-evidence: a supports link is drawn whatever the type
 integrationTest('hypothesis-evidence: the add-relation sentence creates the chosen kind from the topic, for an ordinary topic and a hypothesis alike', async () => {
   const { view, doc } = heFixture();
   view.mapQueue.enqueue = work => work(); view.mapWrite.mapChange = async (change) => { change(view.map); };
-  const first = dom.element('panel'); view.renderHypothesisSection(first, view.map.nodes[0]);
-  const second = dom.element('panel'); view.renderHypothesisSection(second, view.map.nodes[1]);
+  const first = dom.element('panel'); view.inspectorSections.renderHypothesisSection(first, view.map.nodes[0]);
+  const second = dom.element('panel'); view.inspectorSections.renderHypothesisSection(second, view.map.nodes[1]);
   assert.deepEqual(dom.findAll(heKindSelect(first), c => c.tag === 'option').map(o => o.text), ['Supports', 'Contradicts', 'Verifies', 'Derives from', 'Related', 'Prerequisite']);
   await heAddRelation(first, 'supports', 'other'); await heAddRelation(second, 'contradicts', 'fact');
   assert.deepEqual(plain(doc.topicRelations), [{ kind: 'supports', from: 'fact', to: 'other' }, { kind: 'contradicts', from: 'hyp', to: 'fact' }], 'the panel topic is A; the kind is the one picked');
@@ -2364,7 +2364,7 @@ integrationTest('hypothesis-evidence: the labels drawn by the view equal relatio
 integrationTest('hypothesis-evidence: after a relation is added from the panel the focus is on the new relation list of the sentence (R3-3)', async () => {
   const { view } = heFixture();
   view.mapQueue.enqueue = work => work(); view.mapWrite.mapChange = async (change) => { change(view.map); };
-  const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[0]);
+  const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[0]);
   const before = heKindSelect(panel);
   await heAddRelation(panel, 'supports', 'other');
   const after = heKindSelect(panel);
@@ -2376,7 +2376,7 @@ integrationTest('hypothesis-evidence: adding and removing a relation in the pane
   const { view, doc } = heFixture({ relations: [{ kind: 'supports', from: 'fact', to: 'hyp' }] });
   const changes = []; view.mapQueue.enqueue = work => work();
   view.mapWrite.mapChange = async (change, rebuild) => { changes.push(rebuild); change(view.map); };
-  const factPanel = dom.element('panel'); view.renderHypothesisSection(factPanel, view.map.nodes[0]);
+  const factPanel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(factPanel, view.map.nodes[0]);
   assert.ok(dom.texts(factPanel).includes('This topic supports HYP'), 'the linked topic is listed as a sentence (C6)');
   const remove = dom.byLabel(factPanel, 'Remove relation: Supports → HYP'); assert.ok(remove);
   await remove.fire('click');
@@ -2392,7 +2392,7 @@ integrationTest('hypothesis-evidence: adding from the sentence repaints the open
   const { view } = heFixture({ topics: [node('fact'), node('hyp'), node('pre')], notes: heNotes([['fact', {}], ['hyp', heHyp('weak')], ['pre', {}]]) });
   view.mapQueue.enqueue = work => work();
   view.mapWrite.mapChange = async (change, rebuild) => { change(view.map); };
-  const factPanel = dom.element('panel'); view.renderHypothesisSection(factPanel, view.map.nodes[0]);
+  const factPanel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(factPanel, view.map.nodes[0]);
   assert.equal(dom.byLabel(factPanel, 'Remove relation: Supports → HYP'), undefined);
   await heAddRelation(factPanel, 'supports', 'hyp');
   assert.ok(dom.byLabel(factPanel, 'Remove relation: Supports → HYP'), 'the new row shows without reopening the panel');
@@ -2405,7 +2405,7 @@ integrationTest('hypothesis-evidence: after a strength change the focus returns 
   const tx = { rewriteNote(p, write) { tx.write = write; return tx; }, editMap() { return tx; }, async commit() { await tx.write('hyp.md', undefined, view.plugin.repo); return { undo() {}, redo() {} }; } };
   view.mapWrite.beginMapTransaction = () => tx; view.mapWrite.refreshAfterSavedChange = async () => { view.notes.get('hyp').hypothesisStrength = 'strong'; };
   view.history = { push() {} };
-  const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[1]);
+  const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[1]);
   dom.button(panel, 'Strong').click(); await dom.tick();
   const pressed = dom.findAll(dom.find(panel, c => (c.cls ?? '').includes('vam-hypothesis-strengths')), c => c.tag === 'button' && c.attrs['aria-pressed'] === 'true');
   assert.deepEqual(pressed.map(c => c.text), ['Strong']);
@@ -2417,7 +2417,7 @@ integrationTest('hypothesis-evidence: a strength change rewrites the note and Ma
   const tx = { rewriteNote(p, write) { steps.push(['rewrite', p]); steps.write = write; return tx; }, editMap() { steps.push(['editMap']); return tx; }, async commit(options) { steps.push(['commit', options]); await steps.write('hyp.md', undefined, view.plugin.repo); return { undo() {}, redo() {} }; } };
   view.mapWrite.beginMapTransaction = () => tx; view.mapWrite.refreshAfterSavedChange = async () => { view.notes.get('hyp').hypothesisStrength = 'strong'; };
   const pushed = []; view.history = { push: entry => pushed.push(entry) };
-  const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[1]);
+  const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[1]);
   const pressed = () => dom.findAll(dom.find(panel, c => (c.cls ?? '').includes('vam-hypothesis-strengths')), c => c.tag === 'button' && c.attrs['aria-pressed'] === 'true').map(c => c.text);
   assert.deepEqual(pressed(), ['Weak']);
   dom.button(panel, 'Weak').click();
@@ -2481,14 +2481,14 @@ integrationTest('hypothesis-evidence: the panel lists relations at both ends, ea
   const { view, doc } = heFixture({ relations });
   const changes = []; view.mapQueue.enqueue = work => work();
   view.mapWrite.mapChange = async (change, rebuild) => { changes.push(rebuild); change(view.map); };
-  const bPanel = dom.element('panel'); view.renderHypothesisSection(bPanel, view.map.nodes[2]);
+  const bPanel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(bPanel, view.map.nodes[2]);
   assert.ok(dom.texts(bPanel).includes('Relations'), 'one Relations section');
   assert.ok(dom.byLabel(bPanel, 'Remove relation: FACT → Prerequisite'), 'A is listed on B'); assert.ok(dom.byLabel(bPanel, 'Remove relation: Prerequisite → HYP'), 'B is listed on A');
-  for (const id of ['hyp', 'fact']) { const p = dom.element('panel'); view.renderHypothesisSection(p, view.map.nodes.find(n => n.id === id)); assert.ok(heKindSelect(p), `add sentence for ${id}`); }
+  for (const id of ['hyp', 'fact']) { const p = dom.element('panel'); view.inspectorSections.renderHypothesisSection(p, view.map.nodes.find(n => n.id === id)); assert.ok(heKindSelect(p), `add sentence for ${id}`); }
   await dom.byLabel(bPanel, 'Remove relation: FACT → Prerequisite').fire('click'); await dom.tick();
   assert.equal(changes.length, 1); assert.equal(changes[0], false);
   assert.deepEqual(plain(doc.topicRelations), [{ kind: 'prerequisite', from: 'other', to: 'hyp' }, { kind: 'supports', from: 'fact', to: 'hyp' }], 'only that link is removed');
-  const hypPanel = dom.element('panel'); view.renderHypothesisSection(hypPanel, view.map.nodes[1]);
+  const hypPanel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(hypPanel, view.map.nodes[1]);
   await dom.byLabel(hypPanel, 'Remove relation: OTHER → Prerequisite').fire('click'); await dom.tick();
   assert.equal(changes.length, 2); assert.equal(doc.topicRelations.some(r => r.kind === 'prerequisite'), false, 'removable from the other end too');
   await view.relationLines.addRelation('fact', 'other', 'prerequisite'); await view.relationLines.addRelation('fact', 'other', 'prerequisite'); await view.relationLines.addRelation('other', 'fact', 'prerequisite'); await view.relationLines.addRelation('hyp', 'hyp', 'prerequisite');
@@ -2563,7 +2563,7 @@ integrationTest('hypothesis-evidence: the Escape key handler and the blank-canva
 });
 integrationTest('hypothesis-evidence: a panel row is focusable, named by direction, relation and other topic, and focus selects its line while hover previews it', () => {
   const { view, ev, pre } = heLines();
-  const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[1]);
+  const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[1]);
   const rows = []; const walk = el => { if (el.cls && String(el.cls).includes('vam-relation-row')) rows.push(el); (el.children ?? []).forEach(walk); };
   walk(panel);
   assert.ok(rows.length >= 1, 'the evidence row is rendered');
@@ -2714,7 +2714,7 @@ const heEditor = (relations, current, options = {}) => {
 integrationTest('hypothesis-evidence: the add-relation sentence lists the six kinds in order and builds the relation of the chosen kind with the panel topic as A', async () => {
   const { view, doc } = heFixture();
   view.mapQueue.enqueue = work => work(); view.mapWrite.mapChange = async change => { change(view.map); };
-  const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[0]);
+  const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[0]);
   assert.deepEqual(dom.findAll(heKindSelect(panel), c => c.tag === 'option').map(o => o.text), ['Supports', 'Contradicts', 'Verifies', 'Derives from', 'Related', 'Prerequisite']);
   assert.equal(dom.find(panel, c => (c.cls ?? '').includes('vam-relation-add-self')).text, 'This card');
   await heAddRelation(panel, 'derives_from', 'hyp');
@@ -2724,7 +2724,7 @@ integrationTest('card settings (ticket 41): the other-card list never holds the 
   const topics = [node('a'), node('b'), node('c')];
   const fx = heFixture({ topics, notes: heNotes(topics.map(n => [n.id, {}])) });
   fx.view.mapQueue.enqueue = work => work(); fx.view.mapWrite.mapChange = async change => { change(fx.view.map); };
-  const panel = dom.element('panel'); fx.view.renderHypothesisSection(panel, fx.view.map.nodes[0]);
+  const panel = dom.element('panel'); fx.view.inspectorSections.renderHypothesisSection(panel, fx.view.map.nodes[0]);
   for (const kind of ['supports', 'contradicts', 'verifies', 'derives_from', 'related', 'prerequisite']) assert.equal(heTargetIds(panel, kind).includes('a'), false, `${kind}: this card is not offered`);
   assert.deepEqual(heTargetRows(panel).map(r => r.title), ['B', 'C'], 'untyped, the field lists every legal card');
   assert.equal(heTargetInput(panel).attrs.placeholder, 'Search for a card to link…');
@@ -2767,7 +2767,7 @@ integrationTest('hypothesis-evidence: a second relation on the same pair cannot 
 integrationTest('hypothesis-evidence: with no legal target the list says so for that kind and cannot be used (decision #37)', () => {
   const topics = [node('a'), node('b')];
   const fx = heFixture({ topics, notes: heNotes(topics.map(n => [n.id, {}])), relations: [{ kind: 'related', from: 'b', to: 'a' }] });
-  const panel = dom.element('panel'); fx.view.renderHypothesisSection(panel, fx.view.map.nodes[0]);
+  const panel = dom.element('panel'); fx.view.inspectorSections.renderHypothesisSection(panel, fx.view.map.nodes[0]);
   assert.deepEqual(heTargetIds(panel, 'related'), []);
   assert.equal(heTargetInput(panel).attrs.placeholder, 'There is no topic this one can be linked to with “Related”.');
   assert.deepEqual(heTargetIds(panel, 'supports'), [], 'a different kind on the same pair is refused too (decision #37)');
@@ -2776,16 +2776,16 @@ integrationTest('hypothesis-evidence: with no legal target the list says so for 
 integrationTest('hypothesis-evidence: panel rows read "Name → B" going out, "A → Name" coming in and "Name — X" for related, with the note, a focusable row and Edit/Remove labels', () => {
   const relations = [{ kind: 'supports', from: 'fact', to: 'hyp', description: 'measured twice' }, { kind: 'derives_from', from: 'other', to: 'fact' }, { kind: 'related', from: 'extra', to: 'fact' }]; // decision #37: one relation per pair, so the related one comes from a fourth topic
   const { view } = heFixture({ relations, topics: [node('fact'), node('hyp'), node('other'), node('extra')], notes: heNotes([['fact', {}], ['hyp', heHyp('weak')], ['other', {}], ['extra', {}]]) });
-  const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[0]);
+  const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[0]);
   const rows = dom.findAll(panel, c => c.tag === 'li');
   assert.deepEqual(rows.map(r => r.attrs['aria-label']), ['Supports → HYP. measured twice', 'OTHER → Derives from', 'Related — EXTRA']);
   assert.ok(rows.every(r => r.tabIndex === 0), 'every row can take focus');
   assert.deepEqual(dom.texts(panel).filter(x => /^(This topic|OTHER|HYP|FACT)\b/.test(x)), ['This topic supports HYP', 'OTHER is derived from this topic', 'This topic is related to EXTRA'], 'the visible sentence reads "A relation B" with this topic named (C6, decision 35); the aria-labels above keep the old strings');
   assert.ok(dom.texts(panel).includes('measured twice'));
   for (const text of ['Supports → HYP', 'OTHER → Derives from', 'Related — EXTRA']) { assert.ok(dom.byLabel(panel, `Edit relation: ${text}`)); assert.ok(dom.byLabel(panel, `Remove relation: ${text}`)); }
-  const hypPanel = dom.element('panel'); view.renderHypothesisSection(hypPanel, view.map.nodes[1]);
+  const hypPanel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(hypPanel, view.map.nodes[1]);
   assert.deepEqual(dom.findAll(hypPanel, c => c.tag === 'li').map(r => r.attrs['aria-label']), ['FACT → Supports. measured twice'], 'the same link seen from the other end');
-  const extraPanel = dom.element('panel'); view.renderHypothesisSection(extraPanel, view.map.nodes[3]);
+  const extraPanel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(extraPanel, view.map.nodes[3]);
   assert.deepEqual(dom.findAll(extraPanel, c => c.tag === 'li').map(r => r.attrs['aria-label']), ['Related — FACT'], 'a related link reads the same from either end');
 });
 integrationTest('hypothesis-evidence: the panel "Edit" opens the editor for that row, and clicking a semantic line selects it and opens the editor, while the press alone opens nothing', () => {
@@ -2795,7 +2795,7 @@ integrationTest('hypothesis-evidence: the panel "Edit" opens the editor for that
   assert.equal(modals.length, 0, 'the press selects only'); assert.equal(view.selection.state.selectedRelation, heKey(heRel[0]));
   evHit.fire('click', { stopPropagation() { stopped++; } });
   assert.equal(stopped, 2); assert.equal(modals.length, 1, 'the click opens the editor dialog');
-  const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[0]);
+  const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[0]);
   dom.byLabel(panel, 'Edit relation: Supports → HYP').click();
   assert.equal(modals.length, 2, 'the row Edit opens the same editor');
   const parentEdge = view.mapCanvas.edgesEl.kids.filter(k => k.classes.includes('vam-edge'));
@@ -2941,11 +2941,11 @@ integrationTest('hypothesis-evidence: a note like <img src=x onerror=alert(1)> i
   const { host, input } = heEditor(relations, relations[0]);
   assert.equal(input().value, evil); assert.equal(dom.findAll(host, c => c.tag === 'img').length, 0);
   const { view } = heFixture({ relations: [{ kind: 'supports', from: 'fact', to: 'hyp', description: evil }] });
-  const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[0]);
+  const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[0]);
   assert.ok(dom.texts(panel).includes(evil), 'shown verbatim'); assert.equal(dom.findAll(panel, c => c.tag === 'img').length, 0);
-  const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const src = fs.readFileSync(path.join(root, 'experiences/visual-map/inspector-sections.ts'), 'utf8');
   const editorSrc = fs.readFileSync(path.join(root, 'experiences/visual-map/relation-editor.ts'), 'utf8');
-  const panelStart = src.indexOf('private renderHypothesisSection'), panelEnd = src.indexOf('`focus` false leaves the camera');
+  const panelStart = src.indexOf('  renderHypothesisSection(\n'), panelEnd = src.length;
   const panelSrc = src.slice(panelStart, panelEnd);
   assert.ok(panelStart >= 0 && panelEnd >= 0 && panelSrc.length > 200, 'the panel slice is not empty');
   assert.ok(editorSrc.indexOf('class RelationEditor') >= 0 && editorSrc.length > 200, 'the editor module is not empty');
@@ -3332,7 +3332,7 @@ integrationTest('card search (relations): switching the relation type drops a ca
   const topics = [node('a'), node('b'), node('c')];
   const relations = [{ kind: 'prerequisite', from: 'a', to: 'b' }, { kind: 'prerequisite', from: 'b', to: 'c' }];
   const fx = heFixture({ topics, notes: heNotes(topics.map(n => [n.id, {}])), relations });
-  const panel = dom.element('panel'); fx.view.renderHypothesisSection(panel, fx.view.map.nodes[2]);
+  const panel = dom.element('panel'); fx.view.inspectorSections.renderHypothesisSection(panel, fx.view.map.nodes[2]);
   assert.deepEqual(plain(heTargetIds(panel, 'supports')), ['a'], 'supports from C to A is fine');
   assert.deepEqual(plain(heTargetIds(panel, 'prerequisite')), [], 'prerequisite C to A would close a loop, so A is gone');
   assert.equal(heTargetInput(panel).disabled, true);
@@ -3343,7 +3343,7 @@ integrationTest('card search (relations): typing filters by title with the upper
   const topics = [node('a'), node('b'), node('c')]; topics[2].parentId = 'b'; topics[1].parentId = 'a';
   const fx = heFixture({ topics, notes: new Map([['a', { title: 'Install', summary: '', status: 'completed' }], ['b', { title: 'Heat & Pan?', summary: '', status: 'completed' }], ['c', { title: 'heat/water', summary: '', status: 'completed' }]]) });
   fx.view.mapQueue.enqueue = work => work(); fx.view.mapWrite.mapChange = async change => { change(fx.view.map); };
-  const panel = dom.element('panel'); fx.view.renderHypothesisSection(panel, fx.view.map.nodes[0]);
+  const panel = dom.element('panel'); fx.view.inspectorSections.renderHypothesisSection(panel, fx.view.map.nodes[0]);
   const rows = plain(heTargetRows(panel, 'HEAT'));
   assert.deepEqual(rows.map(r => [r.title, r.trail]), [['Heat & Pan?', ['Install']], ['heat/water', ['Install', 'Heat & Pan?']]]);
   const el = dom.element('div'); heTargetSuggest(panel).renderSuggestion(heTargetRows(panel, 'HEAT')[1], el);
@@ -3358,7 +3358,7 @@ integrationTest('card search (relations): typing filters by title with the upper
 integrationTest('card search (relations): choosing a result adds the relation at once, clears the field and repaints; there is no Add button; the anchor link sits below the row', async () => {
   const fx = heFixture(); fx.view.mapQueue.enqueue = work => work(); fx.view.mapWrite.mapChange = async change => { change(fx.view.map); };
   fx.view.relationLines.anchorRelationsEditable = () => true;
-  const panel = dom.element('panel'); fx.view.renderHypothesisSection(panel, fx.view.map.nodes[0]);
+  const panel = dom.element('panel'); fx.view.inspectorSections.renderHypothesisSection(panel, fx.view.map.nodes[0]);
   heTargetInput(panel).value = 'oth';
   await heAddRelation(panel, 'related', 'other');
   assert.equal(plain(fx.doc.topicRelations).length, 1);
@@ -3476,11 +3476,11 @@ integrationTest('hypothesis-evidence: relation rows read "A relation B" with thi
   const relations = [{ kind: 'supports', from: 'fact', to: 'hyp', description: 'measured twice' }, { kind: 'derives_from', from: 'other', to: 'fact' }, { kind: 'related', from: 'extra', to: 'fact' }, { kind: 'contradicts', from: 'fact', to: 'more' }];
   const { view } = heFixture({ relations, topics: [node('fact'), node('hyp'), node('other'), node('extra'), node('more')], notes: heNotes([['fact', {}], ['hyp', heHyp('weak')], ['other', {}], ['extra', {}], ['more', {}]]) }); // decision #37: one relation per pair
   view.mapQueue.enqueue = work => work();
-  const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[0]);
+  const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[0]);
   const rows = dom.findAll(panel, c => c.tag === 'li');
   assert.deepEqual(rows.map(r => dom.find(r, c => (c.cls ?? '').includes('vam-relation-sentence')).text), ['This topic supports HYP', 'OTHER is derived from this topic', 'This topic is related to EXTRA', 'This topic contradicts MORE']);
   const more = heFixture({ relations: [{ kind: 'verifies', from: 'hyp', to: 'fact' }, { kind: 'prerequisite', from: 'fact', to: 'other' }, { kind: 'prerequisite', from: 'extra', to: 'fact' }, { kind: 'derives_from', from: 'fact', to: 'more' }], topics: [node('fact'), node('hyp'), node('other'), node('extra'), node('more')], notes: heNotes([['fact', {}], ['hyp', heHyp('weak')], ['other', {}], ['extra', {}], ['more', {}]]) });
-  const morePanel = dom.element('panel'); more.view.renderHypothesisSection(morePanel, more.view.map.nodes[0]);
+  const morePanel = dom.element('panel'); more.view.inspectorSections.renderHypothesisSection(morePanel, more.view.map.nodes[0]);
   assert.deepEqual(dom.findAll(morePanel, c => (c.cls ?? '').includes('vam-relation-sentence')).map(c => c.text), ['HYP verifies this topic', 'This topic is a prerequisite for OTHER', 'EXTRA is a prerequisite for this topic', 'This topic is derived from MORE'], 'one sentence per kind, A = from, B = to');
   const zh = load('i18n.ts').translate;
   assert.deepEqual([['derives_from', 'A', 'B', 'A 由 B 推導而來'], ['prerequisite', 'A', 'B', 'A 是 B 的前置知識'], ['supports', 'A', 'B', 'A 支持 B'], ['contradicts', 'A', 'B', 'A 反駁 B'], ['verifies', 'A', 'B', 'A 驗證 B']].map(([k, a, b]) => zh('zh-TW', `ui.relation_sentence_${k}_0_1`, a, b)), ['A 由 B 推導而來', 'A 是 B 的前置知識', 'A 支持 B', 'A 反駁 B', 'A 驗證 B']);
@@ -3502,7 +3502,7 @@ integrationTest('hypothesis-evidence: relation rows read "A relation B" with thi
   // Tester F3 (decision 38): after a change the panel is repainted, so closing the editor focuses the new row's edit button, or "Add relation…" once the relation is gone.
   {
     const fx = heFixture({ relations: [{ kind: 'supports', from: 'fact', to: 'hyp' }] }); const opened = []; fx.view.openRelationEditor = (link, onChanged, onClosed) => opened.push({ link, onChanged, onClosed });
-    const p = dom.element('panel'); fx.view.renderHypothesisSection(p, fx.view.map.nodes.find(n => n.id === 'fact'));
+    const p = dom.element('panel'); fx.view.inspectorSections.renderHypothesisSection(p, fx.view.map.nodes.find(n => n.id === 'fact'));
     const focusedOf = root => { const all = dom.findAll(root, c => c.tag === 'button'); return all.filter(b => b.focused || b.focusCount); };
     dom.find(p, c => c.dataset?.icon === 'pencil').click(); assert.equal(typeof opened[0].onClosed, 'function', 'the row passes a focus-return callback');
     opened[0].onChanged(); const fresh = dom.find(p, c => c.dataset?.icon === 'pencil'); let focused = null; fresh.focus = () => { focused = 'edit'; };
@@ -3511,7 +3511,7 @@ integrationTest('hypothesis-evidence: relation rows read "A relation B" with thi
     opened[0].onClosed(); assert.ok(addFocused, 'with the relation deleted, focus lands on the add-relation sentence'); void focusedOf;
   }
   assert.equal(rows[0].attrs['aria-label'], 'Supports → HYP. measured twice', 'the row name is unchanged');
-  const none = heFixture(); const emptyPanel = dom.element('panel'); none.view.renderHypothesisSection(emptyPanel, none.view.map.nodes[0]);
+  const none = heFixture(); const emptyPanel = dom.element('panel'); none.view.inspectorSections.renderHypothesisSection(emptyPanel, none.view.map.nodes[0]);
   assert.ok(dom.texts(emptyPanel).includes('No relations yet')); assert.equal(dom.findAll(emptyPanel, c => c.tag === 'li').length, 0);
   const css = heCss();
   assert.doesNotMatch(heRuleBody(css, '.vam-relation-row'), /space-between/); assert.match(heRuleBody(css, '.vam-relation-row'), /border-top: 1px solid var\(--background-modifier-border\)/);
@@ -3521,7 +3521,7 @@ integrationTest('hypothesis-evidence: relation rows read "A relation B" with thi
 integrationTest('hypothesis-evidence: removing a relation or adding one still repaints, and the focus goes back to the add-relation sentence after adding (keyboard flow, C6)', async () => {
   const { view } = heFixture({ relations: [{ kind: 'supports', from: 'fact', to: 'hyp' }] });
   view.mapQueue.enqueue = work => work(); view.mapWrite.mapChange = async change => { change(view.map); };
-  const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[0]);
+  const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[0]);
   await heAddRelation(panel, 'related', 'other');
   assert.equal(heKindSelect(panel).focused, true, 'focus returns to the add-relation sentence');
   dom.byLabel(panel, 'Remove relation: Supports → HYP').click(); await dom.tick();
@@ -3666,7 +3666,7 @@ integrationTest('topic-markers: refreshCard keeps the marker row where it was (a
 // Colour and style have no card-settings menu any more (V3.3 P1.8, B11); their writes still refuse select mode.
 integrationTest('topic-markers, topic-color and topic-style: select mode has no marker menu and every one refuses a change', async () => {
   const sections = [
-    ['markers', (view, panel, n) => view.renderMarkerSection(panel, n), (view, n) => view.changeTopicMarker(n, 'done')],
+    ['markers', (view, panel, n) => view.inspectorSections.renderMarkerSection(panel, n), (view, n) => view.changeTopicMarker(n, 'done')],
     ['color', () => {}, (view, n) => view.changeTopicColor(n, 'red', true)],
     ['style', () => {}, (view, n) => view.changeTopicStyle(n, ['bold'], true)],
   ];
@@ -3691,7 +3691,7 @@ integrationTest('topic-markers: the panel has one aria-pressed toggle per status
     note.markers = load('topic-markers.ts', { obsidian }).toggleTopicMarker(cur, id) ?? [];
   };
   view.mapWrite.refreshAfterSavedChange = async () => {};
-  const panel = dom.element('panel'); view.renderMarkerSection(panel, view.map.nodes[0]);
+  const panel = dom.element('panel'); view.inspectorSections.renderMarkerSection(panel, view.map.nodes[0]);
   const group = () => dom.find(panel, c => (c.cls ?? '').split(/\s+/).includes('vam-topic-markers'));
   assert.equal(group().attrs.role, 'group'); assert.equal(group().attrs['aria-label'], 'Markers');
   const pressed = () => dom.findAll(group(), c => c.tag === 'button' && c.attrs['aria-pressed'] === 'true').map(c => c.text);

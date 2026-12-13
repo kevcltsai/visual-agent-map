@@ -15,7 +15,6 @@ import {
   resizeKeepRatio,
   treeTextNodes,
   unlinkTextNode,
-  anchorRelationsForTopic,
   findAnnotatedImage,
   isAnnotatedImage,
   IMAGE_MIN_SIZE,
@@ -66,6 +65,7 @@ import { CardCoverLayer } from "./card-cover-layer";
 import { CardKeys } from "./card-keys";
 import { CoverEditor } from "./cover-editor";
 import { ImageAnchors } from "./image-anchors";
+import { InspectorSections } from "./inspector-sections";
 import { ImageActions } from "./image-actions";
 import { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import { RelationLines } from "./relation-lines";
@@ -114,7 +114,7 @@ import { type MergeTask } from "./merge-drafts";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
 import { ChatActionWriter, type ChatRun } from "./chat-action-writer";
 import { TopicSelection, type SelectionChange, type SelectionSnapshot } from "./topic-selection";
-import { relationPairKey, RelationEditor, type RelationEditorPorts, type RelationListFocus } from "./relation-editor";
+import { relationPairKey, RelationEditor, type RelationEditorPorts } from "./relation-editor";
 import { backgroundResultNotice, renderBackgroundStatus } from "../../ui/background-run";
 import { formatIssuesPatch } from "./note-write-helpers";
 
@@ -128,7 +128,7 @@ import {
   treeEdgePathData,
   type RelationBox
 } from "./relation-geometry";
-import { TOPIC_MARKERS, markerLabelKey, markerSymbol, type TopicMarker } from "../../topic-markers";
+import { type TopicMarker } from "../../topic-markers";
 import { normalizeTopicLink, readTopicLinks, TOPIC_LINKS_MAX, type AddTopicLinkResult } from "../../topic-links";
 import { TOPIC_COLORS, branchNoteIds, readTopicStyle, type TopicColor, type TopicStyle } from "../../topic-colors";
 import {
@@ -324,15 +324,8 @@ import {
 import type { AiResult, Suggestion, TaskContext } from "../../ai/types";
 import { type TreeProposal } from "../../core/steps/structure-review/tree-proposals";
 import { placeHoverPreview, previewMetrics, shrinkHoverPreview, targetIs } from "../../ui/preview-utils";
-import {
-  HYPOTHESIS_LEANINGS,
-  HYPOTHESIS_STRENGTHS,
-  TOPIC_KINDS,
-  type HypothesisLeaning,
-  type HypothesisStrength,
-  type TopicKind
-} from "../../note-values";
-import { hypothesisTagText, LEANING_LABEL, renderHypothesisTag, STRENGTH_LABEL } from "./hypothesis-label";
+import { TOPIC_KINDS, type HypothesisLeaning, type HypothesisStrength, type TopicKind } from "../../note-values";
+import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import {
   bottomInsetFromRects,
   FLOATING_LAYER_SELECTORS,
@@ -551,8 +544,6 @@ function argumentTipPath(x: number, y: number): SVGPathElement {
   return tip;
 }
 /** Unique ids for the arrowhead `<marker>`s: two map tabs share one document, so an id must belong to one view. */
-/** The structure dialog lists the types in the order of spec section 2 (not TOPIC_KINDS order, which the menus keep). */
-const KIND_PICKER_ORDER: readonly TopicKind[] = ["topic", "atomic", "hypothesis", "evidence", "conclusion", "action"];
 type CardBox = RelationBox;
 /** Below this zoom the relation names are hidden; at it they show. */
 const RELATION_LABEL_MIN_ZOOM = 0.6;
@@ -9684,9 +9675,9 @@ export class VisualAgentMapView extends ItemView {
     // Colour and style live only in the card toolbar's Style popover.
     let repaintStrength: (() => void) | undefined;
     if (note) {
-      repaintStrength = this.renderHypothesisSection(panel, node, close, "strength");
+      repaintStrength = this.inspectorSections.renderHypothesisSection(panel, node, close, "strength");
       this.cardCoverLayer.renderCoverSection(panel, node);
-      this.renderHypothesisSection(panel, node, close, "type", () => repaintStrength?.());
+      this.inspectorSections.renderHypothesisSection(panel, node, close, "type", () => repaintStrength?.());
     }
     // Choosing a parent moves the topic at once, one undo step (decision 40); the line under the footer says where it went.
     let currentParent = node.parentId ?? null;
@@ -9746,9 +9737,9 @@ export class VisualAgentMapView extends ItemView {
           );
         }
       }
-      this.renderMarkerSection(panel, node);
+      this.inspectorSections.renderMarkerSection(panel, node);
       this.renderLinkSection(panel, node);
-      this.renderHypothesisSection(panel, node, close, "relations");
+      this.inspectorSections.renderHypothesisSection(panel, node, close, "relations");
     }
     if (this.branchLayoutChoices(node).length) this.renderBranchLayoutSection(panel, node);
     // An analysis tree's card has no "Note style…" in its menus; it is set here instead.
@@ -9925,36 +9916,6 @@ export class VisualAgentMapView extends ItemView {
   /** Markers can be edited only on an ordinary editable map: not an AIM map or the select mode. */
   private markersEditable(node: MapNode): boolean {
     return this.relationsEnabled() && !this.selection.state.multiSelectMode;
-  }
-  /** The marker toggles of the topic panel: one `aria-pressed` button per marker (done, warning, star), any number on. */
-  private renderMarkerSection(panel: HTMLElement, node: MapNode): void {
-    if (!this.markersEditable(node)) return;
-    const section = panel.createDiv("vam-inspector-section vam-marker-section");
-    section.createEl("strong", { text: t("ui.topic_markers"), cls: "vam-topic-tree-heading vam-section-heading" });
-    const group = section.createDiv("vam-topic-markers");
-    group.setAttr("role", "group");
-    group.setAttr("aria-label", t("ui.topic_markers"));
-    const paint = (focusId?: TopicMarker): void => {
-      group.empty();
-      const active = this.cardMarks.markersOf(node.id);
-      const box = group.createDiv("vam-choice-group vam-topic-marker-group is-multi");
-      for (const id of TOPIC_MARKERS) {
-        const choice = this.uiParts.button(box, t(markerLabelKey(id)), () => {
-          this.mapQueue.enqueue(async () => {
-            await this.changeTopicMarker(node, id);
-            paint(id);
-          });
-        });
-        choice.createSpan({ cls: "vam-marker", text: markerSymbol(id), attr: { "aria-hidden": "true" } });
-        choice.dataset.marker = id;
-        const on = active.includes(id);
-        choice.setAttr("aria-pressed", String(on));
-        if (on) choice.addClass("is-pressed");
-        // Repainting replaced the button; keep the keyboard focus on the one just toggled.
-        if (id === focusId) choice.focus();
-      }
-    };
-    paint();
   }
   /** The directions this branch may take of its own: those the parse keeps (never the one opposite its parent's). */
   private branchLayoutChoices(node: MapNode): BranchDirection[] {
@@ -10429,136 +10390,6 @@ export class VisualAgentMapView extends ItemView {
       .commit({ deferRebuild: true, label: t("ui.topic_style") });
     this.history.push(entry);
     await this.mapWrite.refreshAfterSavedChange();
-  }
-  /**
-   * The six-type switch, a hypothesis's leaning and strength, and the relations that start or end at this topic. `part`
-   * "strength" draws only the leaning and strength (nothing for another type), "type" everything else; `onKind` runs
-   * after the type changed. Returns the repaint.
-   */
-  private renderHypothesisSection(
-    panel: HTMLElement,
-    node: MapNode,
-    close?: () => void,
-    part: "all" | "strength" | "type" | "relations" = "all",
-    onKind?: () => void
-  ): (() => void) | undefined {
-    if (!this.relationsEnabled()) return;
-    const section = panel.createDiv(
-      part === "relations"
-        ? "vam-inspector-section vam-relations-section"
-        : "vam-inspector-section vam-hypothesis-section"
-    );
-    // Card settings fold the relations away, closed, behind "Relations (N)".
-    const fold = part === "relations" ? this.uiParts.renderDisclosure(section, "") : null;
-    const body = (fold?.body ?? section).createDiv("vam-hypothesis-body");
-    const relationFocus: RelationListFocus = { editByPair: new Map(), anchorEdit: new Map(), addControl: null };
-    const paint = (
-      focusStrength = false,
-      focusKind = false,
-      focusAdd = false,
-      focusLeaning?: HypothesisLeaning
-    ): void => {
-      body.empty();
-      const currentKind = this.cardContext.topicKindOf(node.id);
-      section.hidden = part === "strength" && currentKind !== "hypothesis";
-      if (fold) {
-        const count =
-          (this.map?.topicRelations ?? []).filter(r => r.from === node.id || r.to === node.id).length +
-          anchorRelationsForTopic(this.map?.canvasItems ?? [], node.id).length;
-        fold.toggle.setText(t("ui.relations_count_0", String(count)));
-      }
-      if (part === "all" || part === "type") {
-        body.createEl("strong", { text: t("ui.topic_type"), cls: "vam-topic-tree-heading vam-section-heading" });
-        const kinds = body.createDiv("vam-topic-kinds vam-choice-group");
-        kinds.setAttr("role", "group");
-        kinds.setAttr("aria-label", t("ui.topic_type"));
-        for (const option of KIND_PICKER_ORDER) {
-          const choice = this.uiParts.button(kinds, t(TOPIC_KIND_SHAPES[option].labelKey), () => {
-            if (option === currentKind) return;
-            this.mapQueue.enqueue(async () => {
-              await this.changeTopicKind(node, option);
-              paint(false, true);
-              onKind?.();
-            });
-          });
-          this.relationLines.kindSwatch(choice, option);
-          choice.setAttr("aria-pressed", String(option === currentKind));
-          if (option === currentKind) {
-            choice.addClass("is-pressed");
-            // Repainting replaced the pressed button; keep the keyboard focus on the one now pressed.
-            if (focusKind) choice.focus();
-          }
-        }
-      }
-      if (currentKind === "hypothesis" && (part === "all" || part === "strength")) {
-        const current = this.notes.get(node.id)?.hypothesisStrength ?? "none",
-          currentLeaning = this.argumentVerdictOf(node.id) ?? this.notes.get(node.id)?.hypothesisLeaning ?? "undecided";
-        body.createEl("strong", {
-          text: t("ui.hypothesis_leaning"),
-          cls: "vam-topic-tree-heading vam-section-heading"
-        });
-        const leanings = body.createDiv("vam-hypothesis-leanings vam-choice-group");
-        leanings.setAttr("role", "group");
-        leanings.setAttr("aria-label", t("ui.hypothesis_leaning"));
-        for (const option of HYPOTHESIS_LEANINGS) {
-          const choice = this.uiParts.button(leanings, t(LEANING_LABEL[option]), () => {
-            if (option === currentLeaning) return;
-            this.mapQueue.enqueue(async () => {
-              await this.changeHypothesisLeaning(node, option);
-              paint(false, false, false, option);
-            });
-          });
-          choice.setAttr("aria-pressed", String(option === currentLeaning));
-          if (option === currentLeaning) {
-            choice.addClass("is-pressed");
-            // Repainting replaced the pressed button; keep the keyboard focus on the one now pressed.
-            if (focusLeaning === option) choice.focus();
-          }
-        }
-        body.createEl("strong", {
-          text: t("ui.hypothesis_strength"),
-          cls: "vam-topic-tree-heading vam-section-heading"
-        });
-        const group = body.createDiv("vam-hypothesis-strengths vam-choice-group");
-        group.setAttr("role", "group");
-        group.setAttr("aria-label", t("ui.hypothesis_strength"));
-        for (const option of HYPOTHESIS_STRENGTHS) {
-          // With a leaning, strength is at least weak: "none" stays visible but disabled, with the reason.
-          const blocked = option === "none" && currentLeaning !== "undecided";
-          const choice = this.uiParts.button(group, t(STRENGTH_LABEL[option]), () => {
-            if (blocked || option === current) return;
-            this.mapQueue.enqueue(async () => {
-              await this.changeHypothesisStrength(node, option);
-              paint(true);
-            });
-          });
-          choice.setAttr("aria-pressed", String(option === current));
-          if (blocked) {
-            choice.setAttr("aria-disabled", "true");
-            choice.addClass("is-disabled");
-            choice.setAttr("aria-description", t("ui.hypothesis_none_disabled"));
-            choice.setAttr("title", t("ui.hypothesis_none_disabled"));
-          }
-          if (option === current) {
-            choice.addClass("is-pressed");
-            // Repainting replaced the pressed button; keep the keyboard focus on the one now pressed.
-            if (focusStrength) choice.focus();
-          }
-        }
-      }
-      if (part === "all" || part === "relations")
-        this.relationEditor.renderList(
-          body,
-          node,
-          relationFocus,
-          () => paint(),
-          () => paint(false, false, true),
-          focusAdd,
-          close
-        );
-    };
-    paint();
-    return () => paint();
   }
   /**
    * `focus` false leaves the camera to the caller (a batch frames the whole branch once it is laid out).
@@ -14842,6 +14673,25 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       markersEditable: node => this.markersEditable(node),
       applyCardEdit: (node, frame, look, width, text) => this.applyCardEdit(node, frame, look, width, text)
+    }));
+  }
+  private inspectorSectionsState?: InspectorSections;
+  /** The marker and type sections of the card settings panel (inspector-sections.ts). */
+  private get inspectorSections(): InspectorSections {
+    return (this.inspectorSectionsState ??= new InspectorSections({
+      session: () => this.session,
+      cardContext: () => this.cardContext,
+      cardMarks: () => this.cardMarks,
+      mapQueue: () => this.mapQueue,
+      relationLines: () => this.relationLines,
+      relationEditor: () => this.relationEditor,
+      uiParts: () => this.uiParts,
+      argumentVerdictOf: id => this.argumentVerdictOf(id),
+      markersEditable: node => this.markersEditable(node),
+      changeTopicMarker: (node, id) => this.changeTopicMarker(node, id),
+      changeTopicKind: (node, kind) => this.changeTopicKind(node, kind),
+      changeHypothesisLeaning: (node, leaning) => this.changeHypothesisLeaning(node, leaning),
+      changeHypothesisStrength: (node, strength) => this.changeHypothesisStrength(node, strength)
     }));
   }
   private imageActionsState?: ImageActions;

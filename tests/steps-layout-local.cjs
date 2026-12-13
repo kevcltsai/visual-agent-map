@@ -42,7 +42,7 @@ async function harness(spec, extra = {}) {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   let fits = 0;
-  view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => { fits++; };
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.mapCamera.fit = () => { fits++; };
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   view.mapLayout.cardHeightOf = () => 180;
@@ -265,7 +265,7 @@ for (const [dir, near] of [['right', false], ['left', false], ['down', false], [
     const before = snapshot(h), parent = h.named('B');
     const kids = h.view.map.nodes.filter(n => n.parentId === parent.id);
     const last = kids[kids.length - 1];
-    await h.view.addNode(parent, 'fresh');
+    await h.view.topicCreate.addNode(parent, 'fresh');
     const fresh = h.view.map.nodes.find(n => !before.has(n.id));
     assert.equal(fresh.parentId, parent.id);
     const lastNow = h.view.map.nodes.find(n => n.id === last.id);
@@ -303,7 +303,7 @@ test('Tidy after fold: the Layout menu switch is saved; with it on, a fold or un
   const { computeTidy } = support.load('experiences/visual-map/layout-preview.ts');
   const tidyLeft = () => computeTidy(h.view.map, copy => h.view.mapLayout.arrangeAll(copy)).positions.size;
   const focused = [];
-  h.view.focusNode = node => focused.push(node.id);
+  h.view.mapCamera.focusNode = node => focused.push(node.id);
   h.view.mapCanvas.cardEls.set(h.id('perf-b0'), { offsetHeight: 180 });
   for (const collapsed of [true, false]) {
     const steps = h.view.history.past.length;

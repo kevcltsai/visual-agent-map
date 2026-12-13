@@ -588,7 +588,7 @@ test('D2-4 dependency highlight: selecting an AI card marks the planner edges in
   const pair = c => c.getAttribute('data-dep') ?? [...view.mapCanvas.edgeEls].find(([, p]) => p === c)?.[0];
   const keyName = new Map(h.mapDoc.nodes.map(n => [n.id, [...h.byKey].find(([, v]) => v.id === n.id)[0]]));
   const label = list => list.map(c => pair(c).split('\u0000').map(x => keyName.get(x)).join('>')).sort();
-  view.applySelectionChange(view.selection.click(id('A')));
+  view.selectionState.applySelectionChange(view.selection.click(id('A')));
   assert.deepEqual(label(marked('is-dep-run')), ['A>B', 'A>C', 'A>E', 'B>D', 'C>D']);
   assert.deepEqual(label(marked('is-dep-read')), ['A>O']);
   const overlays = marked('vam-edge-dep-overlay');
@@ -596,10 +596,10 @@ test('D2-4 dependency highlight: selecting an AI card marks the planner edges in
   assert.ok(overlays.every(o => o.getAttribute('d')), 'each overlay has a path');
   assert.equal(view.mapCanvas.edgesEl.children.at(-1), overlays.at(-1), 'overlays sit on top');
   for (const path of view.relationLines.relationEls.values()) assert.equal(path.classes.some(c => c.startsWith('is-dep')), false, 'semantic lines never');
-  view.applySelectionChange(view.selection.click(id('O')));
+  view.selectionState.applySelectionChange(view.selection.click(id('O')));
   assert.equal(marked('is-dep-run').length + marked('is-dep-read').length, 0, 'an ordinary card highlights nothing');
-  view.applySelectionChange(view.selection.click(id('A')));
-  view.applySelectionChange(view.selection.clickEmpty());
+  view.selectionState.applySelectionChange(view.selection.click(id('A')));
+  view.selectionState.applySelectionChange(view.selection.clickEmpty());
   assert.equal(snap(), before, 'clearing the selection restores the DOM');
   assert.equal(draws, 0, 'selection never redraws the edges');
 });
@@ -626,13 +626,13 @@ test('D2-4 dependency highlight: a structural change drops the stale graph (no h
   assert.ok(view.livingRun.livingGraph, 'a position-only write keeps the graph');
   await view.mapWrite.mapChange(map => { map.nodes.find(n => n.id === id('B')).parentId = id('X'); });
   setup();
-  view.applySelectionChange(view.selection.click(id('A')));
+  view.selectionState.applySelectionChange(view.selection.click(id('A')));
   assert.equal(marks().length, 0, 'the old parent shows no A>B line or overlay');
-  view.applySelectionChange(view.selection.click(id('X')));
+  view.selectionState.applySelectionChange(view.selection.click(id('X')));
   assert.equal(marks().length, 0, 'the new parent waits for the next hydrate');
   await view.mapWrite.hydrate();
   setup();
-  view.applySelectionChange(view.selection.click(id('X')));
+  view.selectionState.applySelectionChange(view.selection.click(id('X')));
   assert.equal(marks().filter(c => c.classes.includes('is-dep-run')).length, 1, 'after hydrate X marks X>B');
 });
 
@@ -646,7 +646,7 @@ test('D2-4 dependency highlight: an AI child reading its ordinary parent marks t
   view.mapCanvas.edgesEl = dom.createSvg('svg');
   view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   view.edgeLayer.drawEdges();
-  view.applySelectionChange(view.selection.click(h.node('C').id));
+  view.selectionState.applySelectionChange(view.selection.click(h.node('C').id));
   const tree = view.mapCanvas.edgeEls.get(`${h.node('P').id}\u0000${h.node('C').id}`);
   assert.ok(tree.classes.includes('is-dep-read'));
   assert.equal(view.mapCanvas.edgesEl.children.filter(c => c.classes?.includes('vam-edge-dep-overlay')).length, 0);

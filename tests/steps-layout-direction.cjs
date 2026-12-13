@@ -282,7 +282,7 @@ async function harness(spec, extra = {}) {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   let fits = 0;
-  view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => { fits++; };
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.mapCamera.fit = () => { fits++; };
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   view.mapLayout.cardHeightOf = () => 180;
@@ -368,7 +368,7 @@ test('V3: in a left map ArrowLeft goes to the first child and ArrowRight to the 
 test('V4: in a left map new, moved and copied topics and a fold re-layout go to the left of their parent', async () => {
   const spec = [['Root', null, 1000, 80], ['Target', 'Root', 640, 0], ['Src', 'Root', 640, 400], ['Leaf', 'Src', 280, 400]];
   const h = await harness(spec, LEFT_MAP);
-  await h.view.addNode(h.named('Root'), 'Added');
+  await h.view.topicCreate.addNode(h.named('Root'), 'Added');
   assert.ok(h.named('Added').x < h.named('Root').x, 'addNode');
   h.view.runAvailability.mergeUnlocked = () => true;
   h.view.selection.replaceMulti([h.named('Src').id]);
@@ -477,7 +477,7 @@ test('V7: a reply that makes cards and also selects existing cards ends with tho
 
 test('V7: a manual add still selects the new card', async () => {
   const h = await harness(tree4);
-  await h.view.addNode(h.named('Root'), 'Added');
+  await h.view.topicCreate.addNode(h.named('Root'), 'Added');
   assert.equal(h.view.selection.state.selected, h.named('Added').id);
 });
 
@@ -490,8 +490,8 @@ test('E2-x: a batch of AI cards neither pans the view nor changes the selection 
   const select = h.view.selection.setSelected.bind(h.view.selection);
   h.view.selection.setSelected = id => { seen.push(id); return select(id); };
   const panFlags = [];
-  const applySel = h.view.applySelectionChange.bind(h.view);
-  h.view.applySelectionChange = change => { panFlags.push(h.view.chatHighlight.keepCanvasOnSelect); return applySel(change); };
+  const applySel = h.view.selectionState.applySelectionChange.bind(h.view.selectionState);
+  h.view.selectionState.applySelectionChange = change => { panFlags.push(h.view.chatHighlight.keepCanvasOnSelect); return applySel(change); };
   const kids = Array.from({ length: 12 }, (_, i) => ({ kind: 'add_child', ref: `k${i}`, parentId: h.named('Root').id, title: `Kid${i}` }));
   await chatApply(h, kids);
   assert.equal(h.view.map.nodes.length, tree4.length + 12);
@@ -501,7 +501,7 @@ test('E2-x: a batch of AI cards neither pans the view nor changes the selection 
   assert.equal(seen.filter(id => created.has(id) && id !== seen.at(-1)).length, 0, 'no per-card selection of the new cards');
   const h2 = await harness(tree4);
   h2.view.selection.setSelected(h2.named('B').id);
-  await h2.view.addNode(h2.named('Root'), 'Added');
+  await h2.view.topicCreate.addNode(h2.named('Root'), 'Added');
   assert.equal(h2.view.selection.state.selected, h2.named('Added').id);
 });
 
@@ -574,9 +574,9 @@ test('E2-y: one card still writes Map.md once', async () => {
 
 // Runs `during` right after the nth card of a reply is added (the reply is mid-batch then: with a batch the cards are only on screen).
 const afterNthCard = (h, nth, during) => {
-  const original = h.view.addNode.bind(h.view);
+  const original = h.view.topicCreate.addNode.bind(h.view.topicCreate);
   let count = 0;
-  h.view.addNode = async (...args) => {
+  h.view.topicCreate.addNode = async (...args) => {
     const made = await original(...args);
     if (++count === nth) await during();
     return made;
@@ -584,9 +584,9 @@ const afterNthCard = (h, nth, during) => {
 };
 // Runs `during` right before the nth card of a reply is added.
 const beforeNthCard = (h, nth, during) => {
-  const original = h.view.addNode.bind(h.view);
+  const original = h.view.topicCreate.addNode.bind(h.view.topicCreate);
   let count = 0;
-  h.view.addNode = async (...args) => {
+  h.view.topicCreate.addNode = async (...args) => {
     if (++count === nth) await during();
     return original(...args);
   };
@@ -1016,7 +1016,7 @@ test('E2-tx M2: an outside edit of Map.md while cards are staged opens the confl
 test('E2-tx: a card made with the name field (no title given) is a note file at once, as before', async () => {
   const h = await harness(tree4);
   const before = liveNotes(h);
-  await h.view.addNode(h.named('Root'));
+  await h.view.topicCreate.addNode(h.named('Root'));
   assert.equal(newNotesOf(h, before).length, 1);
   assert.deepEqual(await unlistedOf(h, before), []);
 });

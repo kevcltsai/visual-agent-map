@@ -1342,11 +1342,11 @@ export default class VisualAgentMapPlugin extends Plugin {
    */
   private async readBackViews(full: boolean): Promise<void> {
     const views = this.views();
-    if (full) for (const view of views) view.unsynced.markFull(this.syncSeq);
+    if (full) for (const view of views) view.mapDiskSync.unsynced.markFull(this.syncSeq);
     const start = this.syncSeq;
     for (const view of views) {
       if (this.unloaded) return;
-      await view.synchronize({ seq: start });
+      await view.mapDiskSync.synchronize({ seq: start });
     }
     if (!this.unloaded && this.syncSeq !== start) this.runMutation(async () => {});
   }
@@ -1357,13 +1357,13 @@ export default class VisualAgentMapPlugin extends Plugin {
    */
   rereadAllViews(): void {
     const seq = ++this.syncSeq;
-    for (const view of this.views()) view.unsynced.markFull(seq);
+    for (const view of this.views()) view.mapDiskSync.unsynced.markFull(seq);
   }
   /** A vault event while VAM writes: every open view collects the paths (a rename gives both) under one new number. */
   private collectUnsynced(...paths: string[]): void {
     if (!this.writing) return;
     const seq = ++this.syncSeq;
-    for (const view of this.views()) for (const path of paths) view.unsynced.add(path, seq);
+    for (const view of this.views()) for (const path of paths) view.mapDiskSync.unsynced.add(path, seq);
   }
   /** Fire-and-forget mutation for event and command handlers; mutate() has already logged any failure. */
   runMutation(work: () => Promise<void>): void {
@@ -2080,7 +2080,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("modify", file => {
         if (file instanceof TFile) this.collectUnsynced(file.path);
-        if (!this.writing && file instanceof TFile) for (const view of this.views()) view.changed(file);
+        if (!this.writing && file instanceof TFile) for (const view of this.views()) view.mapSync.changed(file);
         // Obsidian's stale-position link update of a note VAM just rewrote on rename is put right (RenameRepairWatch).
         if (file instanceof TFile && this.repo.renameWatch.watching(file.path))
           this.runMutation(() => this.repo.renameWatch.check(file.path, line => this.logs.appendLog("info", line)));
@@ -2096,7 +2096,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         if (file instanceof TFile) this.collectUnsynced(file.path);
         if (file instanceof TFile) this.scheduleExternalReconciliation(file.path);
         if (!this.writing && file instanceof TFile) {
-          for (const view of this.views()) view.deleted(file);
+          for (const view of this.views()) view.mapSync.deleted(file);
           if (
             file.path.startsWith(`${this.settings.mapsFolder}/`) ||
             (isManagedMapPath(this.settings, file.path) && file.name === "Map.md")
@@ -2117,10 +2117,10 @@ export default class VisualAgentMapPlugin extends Plugin {
         const external = !this.writing;
         // An open map follows its Map.md now, not when the batch runs: the batch ends by synchronizing every view, and
         // a view that read back first would find its old path gone and close the map as deleted.
-        if (external) for (const view of this.views()) view.relocate(new Map([[oldPath, file.path]]));
+        if (external) for (const view of this.views()) view.mapSync.relocate(new Map([[oldPath, file.path]]));
         // During a write (VAM's own move, or one outside it), only the path follows: the read-back at the end of the
         // write must not find the old Map.md gone and close the map. Whoever moved it decides about the undo steps.
-        else for (const view of this.views()) view.followPath(oldPath, file.path);
+        else for (const view of this.views()) view.mapSync.followPath(oldPath, file.path);
         const rename: PendingRename = { pair: [oldPath, file.path], file, external };
         if (this.pendingRenames) {
           this.pendingRenames.push(rename);
@@ -2200,8 +2200,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       const outside = renames.some(rename => rename.external);
       const seq = ++this.syncSeq;
       for (const view of this.views()) {
-        view.renamed(pairs, outside);
-        for (const path of touchedPaths(pairs)) view.unsynced.add(path, seq);
+        view.mapSync.renamed(pairs, outside);
+        for (const path of touchedPaths(pairs)) view.mapDiskSync.unsynced.add(path, seq);
       }
     }
   }
@@ -2300,7 +2300,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     } finally {
       progress.done();
     }
-    for (const view of this.views()) view.relocate(mapping);
+    for (const view of this.views()) view.mapSync.relocate(mapping);
     this.app.workspace.requestSaveLayout();
     await this.saveSettings();
   }
@@ -2341,7 +2341,7 @@ export default class VisualAgentMapPlugin extends Plugin {
             } finally {
               progress.done();
             }
-            for (const view of this.views()) view.relocate(mapping);
+            for (const view of this.views()) view.mapSync.relocate(mapping);
             this.app.workspace.requestSaveLayout();
             const cleaned = await this.repo.removeEmptyLegacyFolders();
             new Notice(

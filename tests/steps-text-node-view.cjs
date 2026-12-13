@@ -36,7 +36,7 @@ async function harness(build) {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   view.render = () => {
@@ -448,13 +448,13 @@ test('canvas-text-node: fit (Show all) includes free text blocks, not folded or 
   const h = await harness(() => [free({ x: 1500, y: 40 })]);
   h.view.mapCanvas.viewportEl = { clientWidth: 1000, clientHeight: 600 };
   h.view.keyboardNav.canvasNodes = () => h.view.map.nodes;
-  h.view.transform = () => {}; h.view.saveViewport = () => {}; h.view.canvasInset = () => 0;
-  h.view.fit();
+  h.view.mapCamera.transform = () => {}; h.view.mapCamera.saveViewport = () => {}; h.view.mapCamera.canvasInset = () => 0;
+  h.view.mapCamera.fit();
   const withFree = h.view.map.viewport.zoom;
   assert.ok(withFree < 1000 / 1800 + 1e-9, `zoom ${withFree} leaves room for the block at x=1500..1800`);
   await h.view.canvasItemEdits.changeCanvasItems('f1', items => items.filter(i => i.id !== 'f1'));
   h.view.render();
-  h.view.fit();
+  h.view.mapCamera.fit();
   assert.ok(h.view.map.viewport.zoom > withFree, 'without the block the fit is closer');
 });
 

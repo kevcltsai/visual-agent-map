@@ -1,4 +1,11 @@
-import { skipped, type ChatOutcome, type ChatRun, chatFailureReason } from "./chat-action-writer";
+import {
+  skipped,
+  type ChatOutcome,
+  type ChatRun,
+  type ChatWriteAction,
+  type ChatWriteBaseline,
+  chatFailureReason
+} from "./chat-action-writer";
 import { chatRefTitles } from "./chat-action-label";
 import { newStagedEdit } from "./session/staged-edit";
 import { type MapDocument } from "../../map-model";
@@ -305,83 +312,11 @@ export class ChatReplyLoop {
         }
         const staging = !!stage && action.kind === "add_child" && !action.livingPrompt;
         if (!staging) await this.chatReplyBatch.settleStaged(reply);
-        if (action.kind === "rename_map") {
-          // The folder moves with the name, so the reply's anchor follows the map to its new path.
-          const fromRoot = this.plugin.repo.topicRoot(anchor.path);
-          const outcome = await this.mapSwitch.rename(action.title, anchor, same);
-          if (outcome.status === "done") {
-            reply.wrote = true;
-            touched.add(anchor.path);
-            const toRoot = this.plugin.repo.topicRoot(anchor.path);
-            if (toRoot !== fromRoot) movedRoot = { from: fromRoot, to: toRoot };
-          }
-          lines[index] = chatLine(label, outcome);
+        if (action.kind === "rename_map" || action.kind === "create_map") {
+          movedRoot = (await this.switchMap({ reply, action, index, label, autoChain, own })) ?? movedRoot;
           continue;
         }
-        if (action.kind === "create_map") {
-          // The map switch repaints on its own.
-          await this.chatBatch.settle(run);
-          const outcome = await this.mapSwitch.create(action.title, anchor, same);
-          if (batched) this.chatBatch.hold();
-          if (outcome.status === "done") {
-            reply.wrote = true;
-            touched.add(anchor.path);
-            // The map file of a map this chain made has nothing to back up.
-            autoChain?.createdFiles.add(anchor.path);
-            // The old map's baseline means nothing in the new one.
-            own.topicHashes = {};
-          } else {
-            reply.noNewMap = true;
-            if ("created" in outcome && outcome.created) reply.noNewMapReason = "ui.map_chat_skip_map_not_opened";
-          }
-          lines[index] = chatLine(label, outcome);
-          continue;
-        }
-        // A file the reply names under the map's folder from before its own rename_map goes to the folder the map moved to.
-        const key = action.kind === "create_md_file" && movedRoot ? normalizeVaultPath(action.path) : null;
-        const write =
-          key && movedRoot && key.startsWith(`${movedRoot.from}/`)
-            ? { ...action, path: `${movedRoot.to}${key.slice(movedRoot.from.length)}` }
-            : action;
-        const box: { outcome: ChatOutcome } = { outcome: { status: "done" } };
-        // The card an add_child made is the first one the run gained during it.
-        const made = run.created.length;
-        try {
-          if (stage) stage.on = staging;
-          // Auto-apply: no plan card stood in front of this write, so the file is copied to the backups folder first (once per chain).
-          const unsaved = autoChain ? await this.chatGate.backup(autoChain, write, run) : null;
-          if (unsaved) box.outcome = unsaved;
-          else if (write.kind === "edit_book_structure")
-            // The run's own write takes the mutation queue, so this one must not wait inside it.
-            box.outcome = await this.history.ownWrites(() => this.chatGate.apply(write, own, same, run));
-          else
-            await this.chatReplyBatch.queued(reply, async () => {
-              // Only this write's own entries join the reply; what another job pushes between two writes stays its own step.
-              box.outcome = await this.history.ownWrites(() => this.chatGate.apply(write, own, same, run));
-            });
-        } catch (error) {
-          box.outcome = { status: "failed", reason: chatFailureReason(error) };
-        } finally {
-          if (stage) stage.on = false;
-        }
-        if (autoChain && box.outcome.status === "done" && action.kind === "create_md_file") {
-          const key = normalizeVaultPath(action.path);
-          if (key) autoChain.createdFiles.add(key);
-        }
-        // A staged card counts as written once the batch is (see settleStaged).
-        const heldBack = staging && box.outcome.status === "done";
-        if (box.outcome.status !== "skipped" && action.kind !== "focus_topic" && !heldBack) reply.wrote = true;
-        if (
-          box.outcome.status === "done" &&
-          (action.kind === "rename_topic" || action.kind === "update_summary" || action.kind === "edit_topic_note")
-        )
-          resized.add(action.nodeId);
-        if (action.kind === "auto_layout" && box.outcome.status === "done") {
-          reply.laidOutCount = run.created.length;
-          reply.layoutDone = true;
-        }
-        lines[index] = chatTargetLine(chatLine(label, box.outcome), action, run, made);
-        if (heldBack) staged.push({ index, label, ids: run.created.slice(made) });
+        await this.writeOne({ reply, action, index, label, staging, movedRoot, autoChain, own });
       }
       await this.chatReplyLayout.layOut(reply, this.chatReplyBatch, result.actions, focuses);
       await this.chatReplyBatch.settleStaged(reply);
@@ -394,5 +329,122 @@ export class ChatReplyLoop {
     }
     if (!scope) this.chatHighlight.selectReply(run, same);
     return this.chatReplyLater.finishReply(reply, result, options, later, hidden, refTitles, selection);
+  }
+  /** A reply's rename_map or create_map. Returns the map folder before and after, when a rename moved it. */
+  private async switchMap({
+    reply,
+    action,
+    index,
+    label,
+    autoChain,
+    own
+  }: {
+    reply: ChatReply;
+    action: Extract<MapChatAction, { kind: "rename_map" | "create_map" }>;
+    index: number;
+    label: string;
+    autoChain: ChatChainRun | null;
+    own: ChatWriteBaseline;
+  }): Promise<{ from: string; to: string } | null> {
+    const { anchor, same, lines, run, touched, batched } = reply;
+    if (action.kind === "rename_map") {
+      let movedRoot: { from: string; to: string } | null = null;
+      // The folder moves with the name, so the reply's anchor follows the map to its new path.
+      const fromRoot = this.plugin.repo.topicRoot(anchor.path);
+      const outcome = await this.mapSwitch.rename(action.title, anchor, same);
+      if (outcome.status === "done") {
+        reply.wrote = true;
+        touched.add(anchor.path);
+        const toRoot = this.plugin.repo.topicRoot(anchor.path);
+        if (toRoot !== fromRoot) movedRoot = { from: fromRoot, to: toRoot };
+      }
+      lines[index] = chatLine(label, outcome);
+      return movedRoot;
+    }
+    // The map switch repaints on its own.
+    await this.chatBatch.settle(run);
+    const outcome = await this.mapSwitch.create(action.title, anchor, same);
+    if (batched) this.chatBatch.hold();
+    if (outcome.status === "done") {
+      reply.wrote = true;
+      touched.add(anchor.path);
+      // The map file of a map this chain made has nothing to back up.
+      autoChain?.createdFiles.add(anchor.path);
+      // The old map's baseline means nothing in the new one.
+      own.topicHashes = {};
+    } else {
+      reply.noNewMap = true;
+      if ("created" in outcome && outcome.created) reply.noNewMapReason = "ui.map_chat_skip_map_not_opened";
+    }
+    lines[index] = chatLine(label, outcome);
+    return null;
+  }
+  /** One write of the reply, with its result line. */
+  private async writeOne({
+    reply,
+    action,
+    index,
+    label,
+    staging,
+    movedRoot,
+    autoChain,
+    own
+  }: {
+    reply: ChatReply;
+    action: ChatWriteAction;
+    index: number;
+    label: string;
+    /** This write is a card held in memory with the reply's other new cards. */
+    staging: boolean;
+    movedRoot: { from: string; to: string } | null;
+    autoChain: ChatChainRun | null;
+    own: ChatWriteBaseline;
+  }): Promise<void> {
+    const { same, lines, run, stage, staged, resized } = reply;
+    // A file the reply names under the map's folder from before its own rename_map goes to the folder the map moved to.
+    const key = action.kind === "create_md_file" && movedRoot ? normalizeVaultPath(action.path) : null;
+    const write =
+      key && movedRoot && key.startsWith(`${movedRoot.from}/`)
+        ? { ...action, path: `${movedRoot.to}${key.slice(movedRoot.from.length)}` }
+        : action;
+    const box: { outcome: ChatOutcome } = { outcome: { status: "done" } };
+    // The card an add_child made is the first one the run gained during it.
+    const made = run.created.length;
+    try {
+      if (stage) stage.on = staging;
+      // Auto-apply: no plan card stood in front of this write, so the file is copied to the backups folder first (once per chain).
+      const unsaved = autoChain ? await this.chatGate.backup(autoChain, write, run) : null;
+      if (unsaved) box.outcome = unsaved;
+      else if (write.kind === "edit_book_structure")
+        // The run's own write takes the mutation queue, so this one must not wait inside it.
+        box.outcome = await this.history.ownWrites(() => this.chatGate.apply(write, own, same, run));
+      else
+        await this.chatReplyBatch.queued(reply, async () => {
+          // Only this write's own entries join the reply; what another job pushes between two writes stays its own step.
+          box.outcome = await this.history.ownWrites(() => this.chatGate.apply(write, own, same, run));
+        });
+    } catch (error) {
+      box.outcome = { status: "failed", reason: chatFailureReason(error) };
+    } finally {
+      if (stage) stage.on = false;
+    }
+    if (autoChain && box.outcome.status === "done" && action.kind === "create_md_file") {
+      const key = normalizeVaultPath(action.path);
+      if (key) autoChain.createdFiles.add(key);
+    }
+    // A staged card counts as written once the batch is (see settleStaged).
+    const heldBack = staging && box.outcome.status === "done";
+    if (box.outcome.status !== "skipped" && action.kind !== "focus_topic" && !heldBack) reply.wrote = true;
+    if (
+      box.outcome.status === "done" &&
+      (action.kind === "rename_topic" || action.kind === "update_summary" || action.kind === "edit_topic_note")
+    )
+      resized.add(action.nodeId);
+    if (action.kind === "auto_layout" && box.outcome.status === "done") {
+      reply.laidOutCount = run.created.length;
+      reply.layoutDone = true;
+    }
+    lines[index] = chatTargetLine(chatLine(label, box.outcome), action, run, made);
+    if (heldBack) staged.push({ index, label, ids: run.created.slice(made) });
   }
 }

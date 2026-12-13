@@ -126,7 +126,7 @@ async function world(vault) {
   const overlay = element('div', { cls: 'vam-canvas-overlay' });
   overlay.ownerDocument = element('div'); overlay.clientWidth = 900;
   view.contentEl.appendChild(overlay);
-  view.focusNode = () => {}; view.render = () => {};
+  view.mapCamera.focusNode = () => {}; view.render = () => {};
   view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)])));
   view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: null })));
   for (const n of view.map.nodes) view.renderNode(n);

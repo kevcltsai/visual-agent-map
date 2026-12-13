@@ -103,7 +103,7 @@ test('the card 接續 is a native labelled button, stops pointer/key events, and
 });
 
 test('view.ts: the card and the bar call the same requestArgumentResume, which calls argumentRuns.resume', () => {
-  const src = ['view', 'argument-bar'].map(name => fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
+  const src = ['view', 'argument-bar', 'card-body'].map(name => fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal(src.split('argumentRuns.resume(').length - 1, 1, 'one resume call site');
   assert.equal(src.split(/requestArgumentResume\(this\.plugin/).length - 1, 2, 'bar and card both go through requestArgumentResume');
 });

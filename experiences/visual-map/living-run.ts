@@ -15,7 +15,7 @@ import {
 } from "./prompt-run";
 import { LivingBusyError, type LivingRun, type LivingRunEvent } from "./living-node-coordinator";
 import { addLivingCharts } from "./living-node-charts";
-import { livingCoordinator, runLivingRound } from "./living-node-runtime";
+import { livingCoordinator, runLivingRound, type LivingRoundPort } from "./living-node-runtime";
 import { livingShownValidity, type LivingValidity } from "./living-node-freshness";
 import { type LivingDependencyGraph } from "./living-node-map";
 import { livingRestoreSnapshot, livingWithoutFence } from "./living-node-markdown";
@@ -44,6 +44,16 @@ export interface LivingRunHost {
   mapNodeById(id: string | undefined): MapNode | undefined;
   captureMapSession(): () => boolean;
   updateHistoryButtons(): void;
+}
+
+/** The values of one round that its ports read. */
+interface LivingRoundJob {
+  map: MapDocument;
+  mapPath: string;
+  mapId: MapDocument["id"];
+  coordinator: ReturnType<typeof livingCoordinator>;
+  run: LivingRun;
+  session: () => boolean;
 }
 
 /** The AI card rounds of one view (Run All / Run Card): starting, following and stopping them, and each card's status. */
@@ -233,7 +243,6 @@ export class LivingRunControl {
       const { success, ...rest } = livingRoundStats(results.values());
       return { done: success, ...rest, stopped };
     };
-    let warnedOptionalSources = false;
     const viewCurrent = (): boolean => session() && !this.plugin.repo.isDisposed();
     const current = (): boolean => viewCurrent() && !followed.signal.aborted;
     let finish!: (outcome: PromptBatchState["outcome"]) => void;
@@ -325,92 +334,7 @@ export class LivingRunControl {
       let holder: LivingRun | undefined;
       try {
         await runLivingRound(
-          {
-            app: this.app,
-            repo: this.plugin.repo,
-            calls: this.plugin.aiCalls,
-            coordinator,
-            run,
-            mapPath,
-            viewSession: randomUUID(),
-            signal: run.signal,
-            current: () => !run.signal.aborted && !this.plugin.repo.isDisposed(),
-            busy: path =>
-              this.plugin.expansionCoordinator.isRunning(busyKey) ||
-              this.plugin.topicRuns.isBusy(path) ||
-              this.plugin.quickExpandPending.has(path) ||
-              this.plugin.topicRuns.hasTask(path),
-            language: (live, note) => cardOutputLanguage(live, this.plugin.settings.language, note.title),
-            mapSources: signal => this.cardContext.readLivingMapSourceReport(signal, mapPath, mapId),
-            onOptionalSourcesUnavailable: () => {
-              if (!current() || warnedOptionalSources) return;
-              warnedOptionalSources = true;
-              new Notice(t("ui.living_node_optional_source_unavailable"));
-            },
-            onOmittedEditsSkipped: () => {
-              if (current()) new Notice(t("ui.living_node_omitted_edits_skipped"));
-            },
-            log: (level, message) => this.plugin.logs.appendLog(level, message),
-            onSuppressedDropped: (_id, count) => {
-              if (current()) new Notice(t("ui.living_node_suppressed_dropped_0", count));
-            },
-            onAiLatestDropped: (_id, reason) => {
-              if (current())
-                new Notice(
-                  t(
-                    reason === "ai-latest-deleted"
-                      ? "ui.living_node_ai_latest_deleted"
-                      : "ui.living_node_ai_latest_user_edited"
-                  )
-                );
-            },
-            confirm: (model, work) => this.plugin.confirmAiUsage(model, work),
-            onStart: (total, excluded, queued) => run.emit({ kind: "start", total, excluded, queued }),
-            onTrialBoundary: boundary => run.emit({ kind: "trial", ...boundary }),
-            onRunning: id => run.emit({ kind: "running", id }),
-            onSettled: (id, result) => run.emit({ kind: "settled", id, result }),
-            onFailure: (id, cause) =>
-              run.emit({ kind: "failure", id, reason: this.plugin.recordFailure(t("ui.ai_card"), cause) }),
-            onCommit: (path, before, after) => {
-              if (this.path === mapPath) this.recordLivingCommit(path, before, after);
-            },
-            onCharts: job => {
-              const context: TaskContext = {
-                title: job.title,
-                summary: "",
-                rules: "",
-                detail: "",
-                task: "",
-                ancestors: "",
-                mode: "task",
-                addCharts: true,
-                outputLanguage: cardOutputLanguage(map, this.plugin.settings.language, job.title),
-                usageMapPath: mapPath
-              };
-              void addLivingCharts(
-                {
-                  coordinator,
-                  mapId,
-                  viewSession: randomUUID(),
-                  repo: this.plugin.repo,
-                  signal: run.signal,
-                  current: () => session() && !this.plugin.repo.isDisposed(),
-                  busy: path =>
-                    this.plugin.topicRuns.isBusy(path) ||
-                    this.plugin.quickExpandPending.has(path) ||
-                    this.plugin.topicRuns.hasTask(path),
-                  eligible: () => this.plugin.aiTasks.chartEligible(context),
-                  chart: (detail, signal, onExchange) =>
-                    this.plugin.aiTasks.chartDetail({ input: context, detail, model: job.model, signal, onExchange }),
-                  failExchange: (id, reason) => this.plugin.aiTasks.failExchange(id, reason),
-                  onCommit: (path, before, after) => {
-                    if (this.path === mapPath) this.recordLivingCommit(path, before, after, t("ui.add_charts_history"));
-                  }
-                },
-                job
-              );
-            }
-          },
+          this.roundPorts({ map, mapPath, mapId, busyKey, coordinator, run, session, current }),
           requested
         );
       } catch (cause) {
@@ -462,6 +386,110 @@ export class LivingRunControl {
       this.render();
     }
     return outcome;
+  }
+  /** What one card round asks of this view: the plugin services, this map and the notices. */
+  private roundPorts({
+    map,
+    mapPath,
+    mapId,
+    busyKey,
+    coordinator,
+    run,
+    session,
+    current
+  }: LivingRoundJob & { busyKey: string; current: () => boolean }): LivingRoundPort {
+    let warnedOptionalSources = false;
+    return {
+      app: this.app,
+      repo: this.plugin.repo,
+      calls: this.plugin.aiCalls,
+      coordinator,
+      run,
+      mapPath,
+      viewSession: randomUUID(),
+      signal: run.signal,
+      current: () => !run.signal.aborted && !this.plugin.repo.isDisposed(),
+      busy: path =>
+        this.plugin.expansionCoordinator.isRunning(busyKey) ||
+        this.plugin.topicRuns.isBusy(path) ||
+        this.plugin.quickExpandPending.has(path) ||
+        this.plugin.topicRuns.hasTask(path),
+      language: (live, note) => cardOutputLanguage(live, this.plugin.settings.language, note.title),
+      mapSources: signal => this.cardContext.readLivingMapSourceReport(signal, mapPath, mapId),
+      onOptionalSourcesUnavailable: () => {
+        if (!current() || warnedOptionalSources) return;
+        warnedOptionalSources = true;
+        new Notice(t("ui.living_node_optional_source_unavailable"));
+      },
+      onOmittedEditsSkipped: () => {
+        if (current()) new Notice(t("ui.living_node_omitted_edits_skipped"));
+      },
+      log: (level, message) => this.plugin.logs.appendLog(level, message),
+      onSuppressedDropped: (_id, count) => {
+        if (current()) new Notice(t("ui.living_node_suppressed_dropped_0", count));
+      },
+      onAiLatestDropped: (_id, reason) => {
+        if (current())
+          new Notice(
+            t(
+              reason === "ai-latest-deleted"
+                ? "ui.living_node_ai_latest_deleted"
+                : "ui.living_node_ai_latest_user_edited"
+            )
+          );
+      },
+      confirm: (model, work) => this.plugin.confirmAiUsage(model, work),
+      onStart: (total, excluded, queued) => run.emit({ kind: "start", total, excluded, queued }),
+      onTrialBoundary: boundary => run.emit({ kind: "trial", ...boundary }),
+      onRunning: id => run.emit({ kind: "running", id }),
+      onSettled: (id, result) => run.emit({ kind: "settled", id, result }),
+      onFailure: (id, cause) =>
+        run.emit({ kind: "failure", id, reason: this.plugin.recordFailure(t("ui.ai_card"), cause) }),
+      onCommit: (path, before, after) => {
+        if (this.path === mapPath) this.recordLivingCommit(path, before, after);
+      },
+      onCharts: job => this.chartJob(job, { map, mapPath, mapId, coordinator, run, session })
+    };
+  }
+  /** Adds the diagrams of a card the round just wrote, in the background. */
+  private chartJob(
+    job: Parameters<NonNullable<LivingRoundPort["onCharts"]>>[0],
+    { map, mapPath, mapId, coordinator, run, session }: LivingRoundJob
+  ): void {
+    const context: TaskContext = {
+      title: job.title,
+      summary: "",
+      rules: "",
+      detail: "",
+      task: "",
+      ancestors: "",
+      mode: "task",
+      addCharts: true,
+      outputLanguage: cardOutputLanguage(map, this.plugin.settings.language, job.title),
+      usageMapPath: mapPath
+    };
+    void addLivingCharts(
+      {
+        coordinator,
+        mapId,
+        viewSession: randomUUID(),
+        repo: this.plugin.repo,
+        signal: run.signal,
+        current: () => session() && !this.plugin.repo.isDisposed(),
+        busy: path =>
+          this.plugin.topicRuns.isBusy(path) ||
+          this.plugin.quickExpandPending.has(path) ||
+          this.plugin.topicRuns.hasTask(path),
+        eligible: () => this.plugin.aiTasks.chartEligible(context),
+        chart: (detail, signal, onExchange) =>
+          this.plugin.aiTasks.chartDetail({ input: context, detail, model: job.model, signal, onExchange }),
+        failExchange: (id, reason) => this.plugin.aiTasks.failExchange(id, reason),
+        onCommit: (path, before, after) => {
+          if (this.path === mapPath) this.recordLivingCommit(path, before, after, t("ui.add_charts_history"));
+        }
+      },
+      job
+    );
   }
   recordLivingCommit(path: string, before: string, after: string, label = t("ui.living_node_run_card")): void {
     if (before === after || this.closed) return;

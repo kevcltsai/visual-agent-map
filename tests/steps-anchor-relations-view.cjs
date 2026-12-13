@@ -199,10 +199,10 @@ test('labels hide below zoom 0.6 and show from 0.6 (the same stage attribute as 
   h.view.draw();
   h.view.mapCanvas.stageEl = createSvg('div');
   h.view.map.viewport = { x: 0, y: 0, zoom: 0.59 };
-  h.view.transform();
+  h.view.mapCamera.transform();
   assert.equal(h.view.mapCanvas.stageEl.attrs['data-relation-labels'], 'hidden');
   h.view.map.viewport = { x: 0, y: 0, zoom: 0.6 };
-  h.view.transform();
+  h.view.mapCamera.transform();
   assert.equal(h.view.mapCanvas.stageEl.attrs['data-relation-labels'], undefined);
 });
 
@@ -527,7 +527,7 @@ async function real(items) {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.canvasImageLayer.renderCanvasItems(); };

@@ -51,7 +51,8 @@ function makeView(zoom = 1) {
   const classes = new Set();
   const calls = { render: 0, arrange: 0, edges: 0, mutate: 0 };
   view.edgeLayer.drawEdges = () => { calls.edges++; };
-  Object.assign(view, { settleLater: new Set(), map: { nodes: [{ id: 'a', path: 'a.md', parentId: null, x: 0, y: 0 }], viewport: { x: 40, y: 40, zoom } }, zoomLabel: { setText(text) { this.text = text; }, setAttr(k, v) { this[k] = v; } }, selection: { state: { selected: null } }, plugin: { mutate: async () => { calls.mutate++; } }, render() { calls.render++; }, paint() { calls.render++; }, saveViewport() {}, topicChatRequestState: { topicChatOpen: null } });
+  Object.assign(view, { settleLater: new Set(), map: { nodes: [{ id: 'a', path: 'a.md', parentId: null, x: 0, y: 0 }], viewport: { x: 40, y: 40, zoom } }, selection: { state: { selected: null } }, plugin: { mutate: async () => { calls.mutate++; } }, render() { calls.render++; }, paint() { calls.render++; }, topicChatRequestState: { topicChatOpen: null } });
+  Object.assign(view.mapCamera, { zoomLabel: { setText(text) { this.text = text; }, setAttr(k, v) { this[k] = v; } }, saveViewport() {} });
   Object.assign(view.mapCanvas ??= {}, { viewportEl: {
       clientWidth: 1000, clientHeight: 600,
       toggleClass(name, on) { toggles.push([name, on]); on ? classes.add(name) : classes.delete(name); }
@@ -63,11 +64,11 @@ const tierToggles = toggles => toggles.filter(([name]) => name === 'is-zoom-over
 
 test('the view toggles the tier classes only when the tier changes, and never repaints or arranges', () => {
   const { view, toggles, classes, calls } = makeView(1);
-  view.transform();
+  view.mapCamera.transform();
   const first = tierToggles(toggles).length;
   const applied = () => ({ overview: classes.has('is-zoom-overview'), detail: classes.has('is-zoom-detail') });
   assert.deepEqual(applied(), { overview: false, detail: false }, 'normal has neither class');
-  const setZoom = zoom => { view.map.viewport.zoom = zoom; view.transform(); };
+  const setZoom = zoom => { view.map.viewport.zoom = zoom; view.mapCamera.transform(); };
   // Moves inside one tier: no toggle at all.
   for (const zoom of [0.9, 1.1, 1.2, 0.7, 1]) setZoom(zoom);
   assert.equal(tierToggles(toggles).length, first, 'zoom moves inside the normal tier toggle nothing');
@@ -90,14 +91,14 @@ test('the view toggles the tier classes only when the tier changes, and never re
 
 test('the zoom label names the tier next to the percentage (nothing extra at normal)', () => {
   const { view } = makeView(1);
-  view.transform();
-  assert.equal(view.zoomLabel.text, '100%');
-  view.map.viewport.zoom = 0.5; view.transform();
-  assert.match(view.zoomLabel.text, /^50% \S+/);
-  view.map.viewport.zoom = 1.5; view.transform();
-  assert.match(view.zoomLabel.text, /^150% \S+/);
-  view.map.viewport.zoom = 1; view.transform();
-  assert.equal(view.zoomLabel.text, '100%');
+  view.mapCamera.transform();
+  assert.equal(view.mapCamera.zoomLabel.text, '100%');
+  view.map.viewport.zoom = 0.5; view.mapCamera.transform();
+  assert.match(view.mapCamera.zoomLabel.text, /^50% \S+/);
+  view.map.viewport.zoom = 1.5; view.mapCamera.transform();
+  assert.match(view.mapCamera.zoomLabel.text, /^150% \S+/);
+  view.map.viewport.zoom = 1; view.mapCamera.transform();
+  assert.equal(view.mapCamera.zoomLabel.text, '100%');
 });
 
 test('the wheel keeps the point under the cursor fixed across both tier changes', () => {
@@ -106,7 +107,7 @@ test('the wheel keeps the point under the cursor fixed across both tier changes'
   const worldAt = () => ({ x: (cursor.x - view.map.viewport.x) / view.map.viewport.zoom, y: (cursor.y - view.map.viewport.y) / view.map.viewport.zoom });
   const before = worldAt();
   for (const factor of [0.8, 0.8, 0.8, 0.8, 0.8, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25]) {
-    view.zoomBy(factor, cursor);
+    view.mapCamera.zoomBy(factor, cursor);
     const now = worldAt();
     assert.ok(Math.abs(now.x - before.x) < 1e-6 && Math.abs(now.y - before.y) < 1e-6, `anchor holds at zoom ${view.map.viewport.zoom}`);
   }
@@ -115,11 +116,11 @@ test('the wheel keeps the point under the cursor fixed across both tier changes'
 
 test('a tier change redraws the edges once but a height change it causes is never tidied: no push in overview or detail', async () => {
   const { view, calls } = makeView(1);
-  view.transform();
+  view.mapCamera.transform();
   assert.equal(calls.edges, 0, 'the first transform draws no edges');
-  view.map.viewport.zoom = 1.5; view.transform();
+  view.map.viewport.zoom = 1.5; view.mapCamera.transform();
   assert.equal(calls.edges, 1, 'entering detail redraws the edges for the taller cards');
-  view.map.viewport.zoom = 1.6; view.transform();
+  view.map.viewport.zoom = 1.6; view.mapCamera.transform();
   assert.equal(calls.edges, 1, 'a move inside the tier does not');
   // settleCardHeights: the same growth that is tidied at normal zoom is left alone in a tier.
   const settle = tier => {
@@ -160,11 +161,11 @@ test('stylesheet: tiers show only what the ticket says, the old 60% rules stay',
   assert.match(css, /\.vam-viewport\.is-zoom-detail \.vam-card-detail-line\s*\{[^}]*display:\s*block/);
   assert.match(css, /\.vam-viewport\.is-zoom-detail[^{]*\.vam-card-summary[^{]*\{[^}]*-webkit-line-clamp:\s*8/);
   assert.ok(css.includes('.vam-viewport.is-zoomed-out .vam-node-header > .vam-node-rerun'), 'is-zoomed-out rule kept');
-  assert.match(view, /const TOOLS_MIN_ZOOM = 0\.6;/);
-  assert.match(view, /const RELATION_LABEL_MIN_ZOOM = 0\.6;/);
-  assert.match(view, /toggleClass\("is-zoomed-out", zoom < TOOLS_MIN_ZOOM\)/);
-  assert.ok(view.includes('vam-card-detail-line'), 'renderNode builds the detail line');
-  assert.ok(view.includes('"vam-node-stop"') || view.includes('vam-node-stop'), 'the stop buttons carry vam-node-stop');
+  assert.match(read('experiences/visual-map/map-camera.ts'), /const TOOLS_MIN_ZOOM = 0\.6;/);
+  assert.match(read('experiences/visual-map/map-camera.ts'), /const RELATION_LABEL_MIN_ZOOM = 0\.6;/);
+  assert.match(read('experiences/visual-map/map-camera.ts'), /toggleClass\("is-zoomed-out", zoom < TOOLS_MIN_ZOOM\)/);
+  assert.ok(read('experiences/visual-map/card-body.ts').includes('vam-card-detail-line'), 'renderNode builds the detail line');
+  assert.ok(read('experiences/visual-map/card-run-face.ts').includes('"vam-node-stop"'), 'the stop buttons carry vam-node-stop');
 });
 
 // ---- Layout and share ignore the tier's taller cards ----
@@ -244,11 +245,11 @@ function detailView(heights) {
 
 test('B12-x: at 150% each card keeps its normal frame height (nothing grows, so nothing overlaps); back at normal it is released', () => {
   const { view, cards } = detailView({ a: 119, b: 140 });
-  view.map.viewport.zoom = 1.5; view.transform();
+  view.map.viewport.zoom = 1.5; view.mapCamera.transform();
   assert.equal(view.mapCanvas.zoomTier, 'detail');
   assert.deepEqual([cards.a.offsetHeight, cards.b.offsetHeight], [119, 140], 'frames are the normal heights');
   assert.ok(cards.a.classes.has('is-clipped'), 'the extra lines are cut inside the frame, with the fade');
-  view.map.viewport.zoom = 1; view.transform();
+  view.map.viewport.zoom = 1; view.mapCamera.transform();
   assert.equal(view.mapCanvas.zoomTier, 'normal');
   assert.equal(cards.a.style.height, '', 'normal zoom: the hold is gone');
   assert.ok(!cards.a.classes.has('is-clipped'));
@@ -258,10 +259,10 @@ test('overview: the title laid over the card no longer gives it height, so each 
   const { view, cards } = detailView({ a: 99, b: 250 });
   // The overview class takes the title out of the flow: unheld, a card would shrink by its title line.
   view.mapCanvas.viewportEl.toggleClass = (name, on) => { if (name === 'is-zoom-overview') for (const c of Object.values(cards)) c.natural += on ? -33 : 33; };
-  view.map.viewport.zoom = 0.4; view.transform();
+  view.map.viewport.zoom = 0.4; view.mapCamera.transform();
   assert.equal(view.mapCanvas.zoomTier, 'overview');
   assert.deepEqual([cards.a.offsetHeight, cards.b.offsetHeight], [99, 250], 'frames are the normal heights');
-  view.map.viewport.zoom = 1; view.transform();
+  view.map.viewport.zoom = 1; view.mapCamera.transform();
   assert.equal(view.mapCanvas.zoomTier, 'normal');
   assert.deepEqual([cards.a.style.height, cards.b.style.height], ['', ''], 'normal zoom: the hold is gone');
   assert.deepEqual([cards.a.offsetHeight, cards.b.offsetHeight], [99, 250]);

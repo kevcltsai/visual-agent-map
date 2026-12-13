@@ -244,7 +244,7 @@ test('a lost capture at the document or a window blur puts the group back and wr
 
 test('a group drag released on a card through the document still ends the drag', () => {
   const h = harness(); const d = withDocument(h);
-  h.view.canSelectTopics = () => true;
+  h.view.selectionState.canSelectTopics = () => true;
   h.view.cardDrop.reparentTargetAt = () => ({ node: h.doc.nodes.find(n => n.id === 'd'), invalid: false });
   const moved = [];
   h.view.moveBranches = async (roots, target) => { moved.push([roots.map(r => r.id).sort(), target.id]); };
@@ -274,7 +274,7 @@ const renderedCheckbox = () => {
   setSelection(view, true, ['a', 'b']);
   for (const n of nodes) view.renderNode(n);
   const card = view.mapCanvas.cardEls.get('a');
-  const box = view.cardChecks.get('a');
+  const box = view.selectionState.cardChecks.get('a');
   const click = () => { const e = { prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() {} }; box.checked = !box.checked; box.listeners.get('click')(e); if (e.prevented) box.checked = !box.checked; };
   return { view, card, box, click };
 };

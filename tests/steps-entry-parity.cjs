@@ -400,6 +400,15 @@ test('parity: place_image prices and checks its canvas image on the tree model',
   assert.doesNotMatch(line, CONTENT_SETTING);
 });
 
+// The request's own steps live in their own methods: they are held to the same rule as the entry itself.
+for (const name of ['summaryOf', 'titleOf', 'failureOf', 'outlineRows', 'researchNotesNow', 'readAttachments', 'ownFilesToSend', 'markBrief']) {
+  test(`parity: the map chat request step "${name}" never reads the content setting`, () => {
+    const body = member(CHAT_REQUEST, new RegExp(`^ {2}private (async )?${name}\\(`, 'm'));
+    const bad = body.split('\n').filter(line => CONTENT_SETTING.test(line) && !/^\s*\/\//.test(line));
+    assert.deepEqual(bad, [], `${name} reads the content setting`);
+  });
+}
+
 test('parity: the map chat picker edits the tree setting, not the content one', () => {
   const block = VIEW.slice(VIEW.indexOf('modelChoices: () => this.chatModelChoices()'), VIEW.indexOf('modelName: id =>'));
   assert.ok(block.length > 100);

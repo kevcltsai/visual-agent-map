@@ -19,7 +19,7 @@ const panView = () => {
     getBoundingClientRect: () => ({ left: 0, top: 0, right: 800, bottom: 600 })
   };
   view.map = { id: 'm', nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
-  view.transform = () => {}; view.saveViewport = () => {};
+  view.mapCamera.transform = () => {}; view.mapCamera.saveViewport = () => {};
   view.panSelect.setupPan();
   const down = target => handlers.get('pointerdown')({ target, button: 0, clientX: 10, clientY: 10, pointerId: 7, altKey: false, shiftKey: false, preventDefault() {} });
   return { captured, classes, down };

@@ -48,7 +48,7 @@ interface CrossCut {
 export interface CrossMapPeer {
   readonly path: string;
   readonly mapWrite: MapWrite;
-  flushPendingViewport(): Promise<void>;
+  readonly mapCamera: { flushPendingViewport(): Promise<void> };
   paintCutMarks(): void;
 }
 
@@ -532,7 +532,7 @@ export class CrossMapPaste {
     for (const view of this.plugin.views()) {
       if (view === this.host.self() || view.path !== from) continue;
       if (view.mapWrite.conflictOpen) return refuse("ui.clipboard_cut_cross_busy");
-      await view.flushPendingViewport();
+      await view.mapCamera.flushPendingViewport();
     }
     let sourceMap: MapDocument;
     try {

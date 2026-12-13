@@ -576,7 +576,7 @@ test('q (B1): a card rebuilt in place is locked again, and no card action starts
   assert.equal(view.rerunStandard, undefined, 'the re-run with Standard entry is gone');
   let multi = 0;
   view.multiResearch.startMultiResearch = async () => { multi++; };
-  await view.retryWithOtherProvider([h.nodes[0]], 'gpt-6-luna');
+  await view.researchStatus.retryWithOtherProvider([h.nodes[0]], 'gpt-6-luna');
   assert.equal(multi, 0);
   assert.equal(view.selection.state.multiSelected.size, 0);
   // The remaining entry points start with the same guard.

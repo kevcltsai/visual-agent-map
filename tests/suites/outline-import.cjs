@@ -945,7 +945,7 @@ async function draftHarness() {
     signal.addEventListener('abort', () => { if (!ignoreAbort.value) reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); });
   }) };
   const press = label => { const action = Notice.all.flatMap(n => n.actions).find(b => b.text === label); assert.ok(action, `notice button ${label}`); action.click(); };
-  const bar = () => { const parent = dom.element('div'); h.view.renderBackgroundBars(parent); return parent; };
+  const bar = () => { const parent = dom.element('div'); h.view.backgroundBars.renderBackgroundBars(parent); return parent; };
   const start = async (inputs = draftInputs()) => {
     const ctl = new AbortController();
     let startedCalls = 0;

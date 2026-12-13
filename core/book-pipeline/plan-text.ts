@@ -6,6 +6,7 @@
 import { instructionLanguageOf, type ContentLanguage } from "../../i18n";
 import { composeCoverLine, parseCoverLine, type CoverPlan } from "./cover";
 import { cleanSearchTerms, cleanSlotText, MAX_IMAGE_SLOTS, type ImageSlot } from "./image-slots";
+import { BOOK_PLAN_TITLE, isBookPlanTitle } from "./note-sections";
 import { BOOK_ROLES, BOOK_SETTING_FIELDS, type BookRole, type BookSettings } from "./model";
 import { demoteHeadings, escapeMarkdownText, singleLine, unescapeMarkdownText } from "./text";
 import { isPlaceholder } from "../note-placeholder";
@@ -14,6 +15,8 @@ import type { CardKind } from "./structure";
 type Words = { zh: string; en: string };
 const pick = (words: Words, language: ContentLanguage): string =>
   instructionLanguageOf(language) === "zh" ? words.zh : words.en;
+export { isBookPlanTitle };
+
 const matches = (words: Words, value: string): boolean => value === words.zh || value === words.en;
 
 export type ChecklistType = "structure" | "fact";
@@ -85,7 +88,7 @@ const L = {
   position: { zh: "位置", en: "Position" },
   search: { zh: "英文搜尋詞", en: "Search terms" },
   none: { zh: "無", en: "none" },
-  plan: { zh: "全書企劃", en: "Book plan" },
+  plan: BOOK_PLAN_TITLE,
   thread: { zh: "全書主線", en: "Book thread" },
   structure: { zh: "全書結構", en: "Book structure" },
   decisions: { zh: "編輯決定", en: "Editorial decisions" },
@@ -556,9 +559,6 @@ export function composeBookPlan(plan: BookPlanText, language: ContentLanguage): 
     ""
   ].join("\n");
 }
-
-/** Whether a callout or heading title is the book plan's (either language). */
-export const isBookPlanTitle = (title: string): boolean => matches(L.plan, title.trim());
 
 /** Whether a rendered text is the (colon-less) label of a card's image plan / acceptance checklist block (either language). */
 export const isImagePlanLabel = (label: string): boolean => matches(L.images, label.trim());

@@ -13,7 +13,6 @@ import {
 } from "../../ai/section-aliases";
 import { NOTE_LANGUAGES, translate, translateNote, type ContentLanguage } from "../../i18n";
 import type { BookRole } from "./model";
-import { isBookPlanTitle } from "./plan-text";
 import {
   headingNamesChapter,
   isProcessNoteSentence,
@@ -25,6 +24,11 @@ import { demoteHeadings } from "./text";
 import { findProofModels, findProofRecord, PROOF_STATUSES, type ProofItemResult, type ProofResult } from "./proof";
 
 export const BOOK_PLAN_HEADING = "全書企劃";
+/** The book plan's title in either language: the stored label of the callout or heading. */
+export const BOOK_PLAN_TITLE = { zh: BOOK_PLAN_HEADING, en: "Book plan" } as const;
+/** Whether a callout or heading title is the book plan's (either language). */
+export const isBookPlanTitle = (title: string): boolean =>
+  title.trim() === BOOK_PLAN_TITLE.zh || title.trim() === BOOK_PLAN_TITLE.en;
 const DEFAULT_RESEARCH_HEADING = "研究備註";
 const HEADING = /^[ \t]{0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/;
 const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})/;

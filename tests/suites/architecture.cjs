@@ -196,11 +196,7 @@ function stronglyConnected(graph) {
   return groups;
 }
 
-const PINNED_CYCLE_MEMBERS = [
-  'layouts/push.ts', 'map-layout.ts',
-  'core/book-pipeline/book-notes.ts', 'core/book-pipeline/cover.ts', 'core/book-pipeline/image-slots.ts', 'core/book-pipeline/length-plan.ts',
-  'core/book-pipeline/model.ts', 'core/book-pipeline/note-sections.ts', 'core/book-pipeline/plan-text.ts', 'core/book-pipeline/settings.ts'
-];
+const PINNED_CYCLE_MEMBERS = [];
 
 test('architecture: no new runtime import cycle, and no file joins a pinned one', () => {
   const pinned = new Set(PINNED_CYCLE_MEMBERS);

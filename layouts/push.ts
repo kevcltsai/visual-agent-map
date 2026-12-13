@@ -1,5 +1,4 @@
-import { LAYOUT_GAP } from "../map-layout";
-import { CARD_WIDTH, visibleNodes, type MapNode } from "../map-graph";
+import { CARD_WIDTH, LAYOUT_GAP, visibleNodes, type MapNode } from "../map-graph";
 import { layoutDirectionFor } from "./compose";
 
 /** A card's drawn box in canvas units, as an offset from the node's own x and y (so it never goes stale when the node moves). */

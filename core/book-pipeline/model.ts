@@ -7,7 +7,6 @@
  * A note or map without any of these keys reads and writes exactly as before.
  */
 
-import { READING_MINUTES_MAX, READING_MINUTES_MIN, clampReadingMinutes } from "./length-plan";
 import type { AppliedOp, StructureNode } from "./structure-edit";
 
 export const PIPELINE_STAGES = ["planned", "written", "checked", "needs-review"] as const;
@@ -163,6 +162,14 @@ export function readBookTokenLimit(fm: Record<string, unknown>): number | undefi
 /** Automatic (undefined) removes the key. */
 export function bookTokenLimitFrontmatter(limit: number | undefined): Record<string, number | null> {
   return { "book-token-limit": limit === undefined ? null : clampBookTokenLimit(limit) };
+}
+
+export const READING_MINUTES_MIN = 10;
+export const READING_MINUTES_MAX = 600;
+
+/** A typed or told number of minutes, rounded and held to the range. */
+export function clampReadingMinutes(value: number): number {
+  return Math.min(READING_MINUTES_MAX, Math.max(READING_MINUTES_MIN, Math.round(value)));
 }
 
 /** The reading time the owner chose for the book (root `book-reading-minutes`, whole minutes, 10-600); absent = a run with the per-chapter length range (older books). */

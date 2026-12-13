@@ -110,7 +110,7 @@ test('counter-example 2: switching the map while the bytes are read writes nothi
   const slow = { ...file(png()), arrayBuffer: async () => { await gate.promise; return png(); } };
   h.view.onCanvasDrop(dropEvent([slow]));
   await dom.tick();
-  h.view.mapOpenEpoch++;
+  h.view.mapQueue.mapOpenEpoch++;
   gate.resolve();
   await h.settle();
   assert.equal(h.counts.createBinary, 0);
@@ -136,7 +136,7 @@ test('a queued canvas image belongs to the map open at the gesture, even before 
     let reads = 0;
     h.view.onCanvasDrop(dropEvent([{ ...file(png()), arrayBuffer: async () => { reads++; return png(); } }]));
     // The harness schedules mutation work in a microtask: invalidate the gesture before that work starts.
-    if (changed === 'epoch') h.view.mapOpenEpoch++;
+    if (changed === 'epoch') h.view.mapQueue.mapOpenEpoch++;
     if (changed === 'path') h.view.path = 'Other.md';
     if (changed === 'close') h.view.closed = true;
     if (changed === 'removed') h.view.map = null;
@@ -158,7 +158,7 @@ test('a file picker result is ignored after its original map session changes', a
   });
   h.view.queueCanvasImages = () => { queued++; };
   h.view.openCanvasImagePicker({ x: 1, y: 2 });
-  h.view.mapOpenEpoch++;
+  h.view.mapQueue.mapOpenEpoch++;
   change();
   assert.equal(removed, 1);
   assert.equal(queued, 0);

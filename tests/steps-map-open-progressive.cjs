@@ -135,8 +135,9 @@ function refreshFixture() {
   resetClock();
   const view = Object.create(VisualAgentMapView.prototype);
   const queue = [], calls = { hydrate: 0, render: 0, history: 0, rebuild: 0 };
-  Object.assign(view, { path: MAP, map: { nodes: [{ path: 'Note.md' }], title: 'Original' }, mapOpenEpoch: 1, closed: false, dragging: false, refreshTimer: null, enqueue: work => queue.push(work), history: { clear: () => calls.history++ }, plugin: { repo: { readMap: async () => ({ nodes: [], title: 'Read' }) }, rebuildDerivedData: async () => { calls.rebuild++; } }, render: () => calls.render++ }); Object.assign(view.mapWrite ??= {}, { hydrate: async current => { assert.ok(current()); calls.hydrate++; } });
+  Object.assign(view, { path: MAP, map: { nodes: [{ path: 'Note.md' }], title: 'Original' }, closed: false, dragging: false, refreshTimer: null, history: { clear: () => calls.history++ }, plugin: { repo: { readMap: async () => ({ nodes: [], title: 'Read' }) }, rebuildDerivedData: async () => { calls.rebuild++; } }, render: () => calls.render++ }); Object.assign(view.mapWrite ??= {}, { hydrate: async current => { assert.ok(current()); calls.hydrate++; } });
   Object.assign(view.mapCanvas ??= {}, { typingInField: () => false });
+  Object.assign(view.mapQueue, { mapOpenEpoch: 1, enqueue: work => queue.push(work) });
   const fire = () => {
     const timer = clock.timers.find(t => t.ms === 400);
     assert.ok(timer);
@@ -163,7 +164,7 @@ test('map refresh: same-session note change hydrates and renders, even after the
 test('map refresh: closed or replaced sessions drop pending timer and queued work', async () => {
   const f = refreshFixture();
   f.view.changed({ path: 'Note.md' });
-  f.view.mapOpenEpoch++;
+  f.view.mapQueue.mapOpenEpoch++;
   f.fire();
   assert.equal(f.queue.length, 0);
   f.view.changed({ path: 'Note.md' });
@@ -198,7 +199,7 @@ test('map refresh: cancelled hydration cannot render, and explicit timer cancell
   f.view.changed({ path: 'Note.md' });
   f.fire();
   const done = f.queue[0]();
-  f.view.mapOpenEpoch++;
+  f.view.mapQueue.mapOpenEpoch++;
   assert.equal(current(), false);
   release();
   await done;
@@ -275,7 +276,7 @@ test('c: nothing is written before the last note is read (settle, cover resize, 
   h.setHeights(300);
   h.view.cardCoverLayer.afterCoverSized(h.cards()[0]);
   h.view.settleCardHeights();
-  h.view.enqueueDrop(async () => { h.writes.push('drop'); });
+  h.view.mapQueue.enqueueDrop(async () => { h.writes.push('drop'); });
   await tick();
   assert.deepEqual(h.writes, []);
   assert.equal(h.mutateCalls(), 1, 'only the fenced drop waits in the queue; settling queued no tidy');
@@ -350,7 +351,7 @@ test('f: closing the view while reading: no card, no render, no new read, no tim
   const done = h.open();
   await tick();
   assert.equal(h.reads.length, 8, 'eight reads in flight');
-  h.view.closed = true; h.view.viewEpoch++; h.view.mapOpenEpoch++; h.view.endNoteLoad();
+  h.view.closed = true; h.view.mapQueue.viewEpoch++; h.view.mapQueue.mapOpenEpoch++; h.view.endNoteLoad();
   assert.equal(frameTimers().length, 0, 'the delayed frame was cancelled');
   fireFrame();
   h.release(...h.nodes.keys());
@@ -370,7 +371,7 @@ test('f2: a frame batch queued before the close does nothing after it', async ()
   await tick();
   assert.equal(clock.raf.length, 1);
   const rebuilt = h.cards()[0];
-  h.view.closed = true; h.view.mapOpenEpoch++; h.view.endNoteLoad();
+  h.view.closed = true; h.view.mapQueue.mapOpenEpoch++; h.view.endNoteLoad();
   flushRaf();
   assert.equal(h.cards()[0], rebuilt);
   h.release(1, 2);
@@ -433,16 +434,16 @@ test('j: a card dropped while reading is written after the read, unless the view
   let ran = 0;
   const done = closed.open();
   await tick(); fireFrame();
-  closed.view.enqueueDrop(async () => { ran++; });
+  closed.view.mapQueue.enqueueDrop(async () => { ran++; });
   closed.release(0, 1, 2);
-  closed.view.closed = true; closed.view.mapOpenEpoch++;
+  closed.view.closed = true; closed.view.mapQueue.mapOpenEpoch++;
   await done;
   await closed.chainDone();
   assert.equal(ran, 0, 'closed: not written');
   const live = await harness();
   const done2 = live.open();
   await tick(); fireFrame();
-  live.view.enqueueDrop(async () => { ran++; });
+  live.view.mapQueue.enqueueDrop(async () => { ran++; });
   assert.equal(ran, 0, 'waits for the read');
   live.release(0, 1, 2);
   await done2;
@@ -451,7 +452,7 @@ test('j: a card dropped while reading is written after the read, unless the view
   const other = await harness();
   const done3 = other.open();
   await tick(); fireFrame();
-  other.view.enqueueDrop(async () => { ran++; });
+  other.view.mapQueue.enqueueDrop(async () => { ran++; });
   other.view.path = 'Agent Workspace/Topics/other/Map.md';
   other.release(0, 1, 2);
   await done3;
@@ -490,7 +491,7 @@ test('m: wiring: the outline waits, settle returns first, the open clears its st
   assert.ok(open.indexOf('await this.recoverInterruptedNotes(isCurrent)') < open.indexOf('this.endNoteLoad(load);\n      this.render();'));
   assert.match(open, /finally \{\s*this\.endNoteLoad\(load\);\s*\}/);
   const close = source.slice(source.indexOf('async onClose('), source.indexOf('async onClose(') + 5000);
-  assert.match(close, /this\.mapOpenEpoch\+\+;\s*this\.endNoteLoad\(\);/);
+  assert.match(close, /this\.mapQueue\.mapOpenEpoch\+\+;\s*this\.endNoteLoad\(\);/);
 });
 
 // contentEl is the support-dom element: give the status line the connected flag Obsidian's elements have.

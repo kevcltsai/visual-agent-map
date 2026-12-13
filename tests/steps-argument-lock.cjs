@@ -164,7 +164,7 @@ test('entry topic chat: refused on a managed topic (the re-run with Standard ent
   const a = h.nodes[H];
   assert.equal(h.view.rerunStandard, undefined);
   let pending;
-  h.view.enqueue = fn => { pending = fn(); };
+  h.view.mapQueue.enqueue = fn => { pending = fn(); };
   h.view.topicChatWindows.openTopicChat(a);
   await pending;
   assert.match(h.notices.at(-1) ?? '', LOCKED_NOTICE);

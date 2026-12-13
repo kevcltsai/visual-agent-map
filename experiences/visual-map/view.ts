@@ -1,3 +1,4 @@
+import { MapQueue } from "./map-queue";
 import { errorMessage } from "../../core/error-message";
 import {
   cardOutputLanguage,
@@ -983,8 +984,6 @@ export class VisualAgentMapView extends ItemView {
   syncHold = 0;
   syncPending = false;
   private unsyncedPaths: UnsyncedPaths | null = null;
-  /** The path the open map had before a rename during a write moved it (followPath); null once a VAM move claimed it. */
-  private followedFrom: string | null = null;
   /** Files changed while VAM was writing that this view has not read back yet (the plugin fills it; see synchronize). */
   get unsynced(): UnsyncedPaths {
     return (this.unsyncedPaths ??= new UnsyncedPaths());
@@ -1017,7 +1016,7 @@ export class VisualAgentMapView extends ItemView {
         reason: (ids, targetId, fresh) => this.runAvailability.mergeLockReason(ids, targetId, fresh)
       },
       freshNotes: () => this.runAvailability.freshNotes(),
-      queue: { enqueue: work => this.enqueue(work), travel: again => this.travel(again) },
+      queue: { enqueue: work => this.mapQueue.enqueue(work), travel: again => this.travel(again) },
       paint: {
         render: () => this.render(),
         refreshPlan: () => this.chat?.refreshPlan(),
@@ -1121,7 +1120,7 @@ export class VisualAgentMapView extends ItemView {
       button: (parent, text, action) => this.button(parent, text, action),
       whenEditing: action => this.whenEditing(action),
       outlineImportTarget: () => this.outlineImportRun.outlineImportTarget(),
-      captureBackgroundSession: () => this.captureBackgroundSession()
+      captureBackgroundSession: () => this.mapQueue.captureBackgroundSession()
     }));
   }
   /** The AI structure review, its windows and marks, and the tree proposals (structure-review-control.ts). */
@@ -1136,7 +1135,7 @@ export class VisualAgentMapView extends ItemView {
       freshNotes: () => this.runAvailability.freshNotes(),
       render: () => this.render(),
       card: id => this.mapCanvas.cardEls.get(id),
-      session: () => this.captureBackgroundSession(),
+      session: () => this.mapQueue.captureBackgroundSession(),
       editable: () => this.outlineImportRun.outlineImportTarget().map === "editable",
       review: {
         usageMapField: () => this.usageMapField(),
@@ -1160,7 +1159,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private disclosureSeq = 0;
-  private backgroundEpoch = 0;
   /** The tinted areas behind the trees (one group per tree), drawn under the lines; by root id. */
   private zonesEl: SVGSVGElement | null = null;
   /** Last pointer position over the canvas in client pixels; a pasted picture goes there (D6). */
@@ -1186,7 +1184,7 @@ export class VisualAgentMapView extends ItemView {
       syncPending: () => this.syncPending,
       render: () => this.render(),
       updateHistoryButtons: () => this.updateHistoryButtons(),
-      captureViewSession: () => this.captureViewSession()
+      captureViewSession: () => this.mapQueue.captureViewSession()
     }));
   }
   private hoverTimer: number | null = null;
@@ -1334,7 +1332,7 @@ export class VisualAgentMapView extends ItemView {
       cardEls: () => this.mapCanvas.cardEls,
       notes: () => this.notes,
       announcer: () => this.mapCanvas.announcer,
-      enqueue: work => this.enqueue(work),
+      enqueue: work => this.mapQueue.enqueue(work),
       focusNode: node => this.focusNode(node, false),
       revealLayout: (map, open) => this.revealLayout(map, open),
       render: () => this.render(),
@@ -1417,12 +1415,10 @@ export class VisualAgentMapView extends ItemView {
   private closed = false;
   /** The map a state change is opening: a new tab's default map must not race it (see onOpen). */
   private requestedFile: string | null = null;
-  private viewEpoch = 0;
   /** Whether `map` is a usable argument map: its arrangement is fixed by the flow, so the layout controls are off (like AIM's). */
   private argumentLive(map: MapDocument | null | undefined = this.map): boolean {
     return !!map && map.argumentMap !== undefined && readArgumentMap(map).kind === "usable";
   }
-  private mapOpenEpoch = 0;
   /**
    * Set while opening a map reads its notes one by one: the cards are drawn from the map file alone, a card whose note is not
    * read yet shows grey bars, and nothing is written. null in every other moment (including the fast open that paints once).
@@ -1621,7 +1617,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /**
    * Whether replacing this tab's map now would stop something: closing or switching a map aborts these (see
-   * {@link dropMapBackground}, abortMapChat and the map-change branch of the chat mount).
+   * {@link MapQueue.dropMapBackground}, abortMapChat and the map-change branch of the chat mount).
    */
   hasRunningWork(): boolean {
     if (this.mapChatConversation?.controller || this.mapChatConversation?.applying) return true;
@@ -1750,8 +1746,8 @@ export class VisualAgentMapView extends ItemView {
     this.usageControl?.stop();
     this.usageControl = this.plugin.usage ? new UsageControl(this.plugin.usage, () => this.path) : null;
     this.usageControl?.start();
-    const epoch = ++this.viewEpoch;
-    this.mapOpenEpoch++;
+    const epoch = ++this.mapQueue.viewEpoch;
+    this.mapQueue.mapOpenEpoch++;
     this.contentEl.addClass("vam-view");
     this.contentEl.tabIndex = 0;
     this.registerWorkspaceEvents();
@@ -1783,12 +1779,12 @@ export class VisualAgentMapView extends ItemView {
     this.registerDomEvent(this.contentEl, "focusin", event => this.trackMapFocus(event.target));
     this.bindPressTracking(this.contentEl.ownerDocument ?? activeDocument);
     await this.plugin.ready;
-    if (this.closed || this.viewEpoch !== epoch) return;
+    if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
     if (!this.path && !this.mapOpenPending()) {
       if (!this.plugin.repo.workspaceExists()) this.render();
       else {
         const files = await this.plugin.repo.mapFiles();
-        if (this.closed || this.viewEpoch !== epoch) return;
+        if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
         if (files.length) {
           let defaultPath = files[0].path;
           for (const file of files) {
@@ -1798,7 +1794,7 @@ export class VisualAgentMapView extends ItemView {
             } catch {
               continue;
             }
-            if (this.closed || this.viewEpoch !== epoch) return;
+            if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
             if (this.mapOpenPending()) return;
             if (!candidate.aim) {
               defaultPath = file.path;
@@ -1877,7 +1873,7 @@ export class VisualAgentMapView extends ItemView {
     if (edit.draft !== this.notes.get(edit.id)?.title) return false;
     this.suspendInlineName?.();
     this.inlineName = null;
-    this.enqueue(() => this.travel(false));
+    this.mapQueue.enqueue(() => this.travel(false));
     return true;
   }
   private installUndoScope(): void {
@@ -1893,7 +1889,7 @@ export class VisualAgentMapView extends ItemView {
         // Some hosts match the shifted letter as "Z" as well as "z"; one key press undoes one step.
         if (seen.has(event)) return false;
         seen.add(event);
-        this.enqueue(() => this.travel(redo));
+        this.mapQueue.enqueue(() => this.travel(redo));
         return false;
       };
     scope.register(["Mod"], "z", run(false));
@@ -1992,7 +1988,7 @@ export class VisualAgentMapView extends ItemView {
       return;
     }
     const target = { mapId: card.mapId, nodeId: card.nodeId, mapPath: card.mapPath };
-    this.enqueue(() => this.knowledgeRefLayer.addKnowledgeRef(target, parentId));
+    this.mapQueue.enqueue(() => this.knowledgeRefLayer.addKnowledgeRef(target, parentId));
   }
   /** The topics a presentation visits: the reading order of what is drawn (folded branches are one stop, not their descendants). */
   /** The selection a presentation session keeps (the presentation state stores a plain array). */
@@ -2415,7 +2411,7 @@ export class VisualAgentMapView extends ItemView {
       this.render();
       return;
     }
-    this.enqueue(async () => {
+    this.mapQueue.enqueue(async () => {
       await this.travel(false);
       // A conflict window may have come up instead of the undo: then the topic stays as it was.
       if (this.history.redoEntry !== step) return;
@@ -2462,7 +2458,7 @@ export class VisualAgentMapView extends ItemView {
       const name = (value ?? "").trim();
       if (!name || name === note.title) this.renderAfterRelease();
       else
-        this.enqueue(async () => {
+        this.mapQueue.enqueue(async () => {
           await this.mapWrite.noteChange(node, { title: name });
         });
     });
@@ -2575,7 +2571,7 @@ export class VisualAgentMapView extends ItemView {
       }
       if (!save || value === state.original.trim()) this.renderAfterRelease();
       else
-        this.enqueue(async () => {
+        this.mapQueue.enqueue(async () => {
           await this.mapWrite.noteChange(node, { summary: value });
         });
     };
@@ -2703,9 +2699,9 @@ export class VisualAgentMapView extends ItemView {
     this.plugin.topicRuns.dropSyntheses(this);
     this.mergeFlow.mergeDrafts.stopAll();
     this.mergeFlow.mergeFailureNotice?.hide();
-    this.dropMapBackground();
-    this.viewEpoch++;
-    this.mapOpenEpoch++;
+    this.mapQueue.dropMapBackground();
+    this.mapQueue.viewEpoch++;
+    this.mapQueue.mapOpenEpoch++;
     this.endNoteLoad();
     this.cancelPendingRefresh();
     if (this.hoverTimer !== null) window.clearTimeout(this.hoverTimer);
@@ -2788,15 +2784,25 @@ export class VisualAgentMapView extends ItemView {
   }
   /** An AI run settled: reload and redraw once the queue is free. */
   reloadAfterAiRun(): void {
-    this.enqueue(async () => {
+    this.mapQueue.enqueue(async () => {
       await this.mapWrite.hydrate();
       this.render();
     });
   }
-  private enqueue(work: () => Promise<void>): void {
-    void this.plugin.mutate(work).catch(() => {});
+  private mapQueueState?: MapQueue;
+  /** The write queue's gestures and the open map's sessions and epochs (map-queue.ts). */
+  get mapQueue(): MapQueue {
+    return (this.mapQueueState ??= new MapQueue({
+      plugin: () => this.plugin,
+      session: () => this.session,
+      closed: () => this.closed,
+      notesLoading: () => this.notesLoading(),
+      outlineAi: () => this.outlineAi,
+      reviewControl: () => this.reviewControl,
+      chatHighlight: () => this.chatHighlight,
+      cardRuns: () => this.cardRuns
+    }));
   }
-  /** Captures this open of a map, not a mutable map object that can be refreshed in place. */
   private aiCardsState?: AiCardEditor;
   /** The AI card setup window (ai-card-editor.ts). */
   private get aiCards(): AiCardEditor {
@@ -2807,7 +2813,7 @@ export class VisualAgentMapView extends ItemView {
       cardEl: id => this.mapCanvas.cardEls.get(id),
       closed: () => this.closed,
       hidden: () => this.mapCanvas.hiddenTab(),
-      captureSession: () => this.captureMapSession(),
+      captureSession: () => this.mapQueue.captureMapSession(),
       transaction: () => this.mapWrite.beginMapTransaction(),
       refresh: () => this.mapWrite.refreshAfterSavedChange(),
       createCard: (parent, name, afterTextId, living) =>
@@ -2846,7 +2852,7 @@ export class VisualAgentMapView extends ItemView {
       plugin: this.plugin,
       session: this.session,
       closed: () => this.closed,
-      captureSession: () => this.captureBackgroundSession(),
+      captureSession: () => this.mapQueue.captureBackgroundSession(),
       render: () => this.render(),
       openImport: (prefill, summaries) => this.openOutlineImport(prefill, summaries),
       lockedParent: (id, note) => !!this.runAvailability.aiLockReason("addChild", [id], new Map([[id, note]])),
@@ -2862,72 +2868,14 @@ export class VisualAgentMapView extends ItemView {
   private outlineGenerator(initialTopic?: string, prefill?: OutlineDraftPrefill): OutlineGenerator {
     return this.outlineAi.outlineGenerator(initialTopic, prefill);
   }
-  private captureMapSession(): () => boolean {
-    const path = this.path,
-      epoch = this.mapOpenEpoch;
-    return () => !this.closed && this.path === path && this.mapOpenEpoch === epoch && !!this.map;
-  }
-  /** A queued gesture must still belong to the map where the user made it when it reaches the mutation queue. */
-  private enqueueMapSession(work: () => Promise<void>, isCurrent = this.captureMapSession()): void {
-    this.enqueue(async () => {
-      if (isCurrent()) await work();
-    });
-  }
-  /**
-   * A card dropped while notes are still being read is written after the read (the queue holds it). By then the view may be
-   * closed or showing another map, and the card is not where the drop saw it: the write is dropped, never applied to the wrong map.
-   */
-  private enqueueDrop(work: () => Promise<void>): void {
-    if (!this.notesLoading()) {
-      this.enqueue(work);
-      return;
-    }
-    this.enqueueMapSession(work);
-  }
-  private captureViewSession(): () => boolean {
-    const path = this.path;
-    const viewEpoch = this.viewEpoch;
-    const mapOpenEpoch = this.mapOpenEpoch;
-    return () =>
-      !this.closed && this.path === path && this.viewEpoch === viewEpoch && this.mapOpenEpoch === mapOpenEpoch;
-  }
-
-  /** Logical background session; a reload of the same map does not replace it. */
-  private captureBackgroundSession(): () => boolean {
-    const epoch = this.backgroundEpoch,
-      id = this.map?.id;
-    return () => !this.closed && this.backgroundEpoch === epoch && this.map?.id === id;
-  }
-  /** A rename or move keeps the open map's background work: the view-owned tasks follow the new path. */
-  private followTaskPaths(next: string): void {
-    this.outlineAi.followPath(next);
-    if (this.reviewControl.structureReviewTask) this.reviewControl.structureReviewTask.mapPath = next;
-  }
-  /** Background AI work that belongs to the open map, not accepted plugin-owned topic runs. */
-  private dropMapBackground(): void {
-    this.backgroundEpoch++;
-    this.chatHighlight.clearChatHighlight();
-    const review = this.reviewControl.structureReviewTask;
-    const reviewWindow = this.reviewControl.structureReviewWindow;
-    const proposalsWindow = this.reviewControl.treeProposalsWindow;
-    this.reviewControl.structureReviewTask = null;
-    this.reviewControl.structureReviewWindow = null;
-    this.reviewControl.treeProposalsWindow = null;
-    const starting = this.cardRuns.takeStarting();
-    this.outlineAi.drop();
-    for (const controller of starting) controller.abort();
-    review?.controller.abort();
-    reviewWindow?.close();
-    proposalsWindow?.close();
-    this.reviewControl.highlightStructure([]);
-  }
   async openMap(path: string): Promise<void> {
     await this.plugin.mutate(() => this.openMapInMutation(path));
   }
   private async openMapInMutation(path: string): Promise<void> {
-    const viewEpoch = this.viewEpoch,
-      openEpoch = ++this.mapOpenEpoch;
-    const isCurrent = () => !this.closed && this.viewEpoch === viewEpoch && this.mapOpenEpoch === openEpoch;
+    const viewEpoch = this.mapQueue.viewEpoch,
+      openEpoch = ++this.mapQueue.mapOpenEpoch;
+    const isCurrent = () =>
+      !this.closed && this.mapQueue.viewEpoch === viewEpoch && this.mapQueue.mapOpenEpoch === openEpoch;
     if (!isCurrent()) return;
     if (path !== this.path) {
       this.closeAiCardPopover();
@@ -2966,7 +2914,7 @@ export class VisualAgentMapView extends ItemView {
     // machine can take a second per note). Opening the map already on screen keeps its cards until the read ends, as before.
     const progressive = map.nodes.length > 0 && (this.path !== path || this.paintCount === 0);
     if (this.path !== path) this.plugin.closeStaleDetails();
-    if (this.path !== path) this.dropMapBackground();
+    if (this.path !== path) this.mapQueue.dropMapBackground();
     if (this.path !== path) {
       this.mergeFlow.dropFailedMergeDraft();
       this.chapterReview.drop();
@@ -3109,7 +3057,7 @@ export class VisualAgentMapView extends ItemView {
       path: () => this.path,
       notes: () => this.notes,
       selection: () => this.selection,
-      captureSession: () => this.captureBackgroundSession(),
+      captureSession: () => this.mapQueue.captureBackgroundSession(),
       usageMapField: () => this.usageMapField(),
       writeNewBranches: (before, create, placeTree) =>
         this.crossMapPaste.writeNewBranches(before, null, copies => create(copies), undefined, placeTree),
@@ -3133,7 +3081,7 @@ export class VisualAgentMapView extends ItemView {
       return;
     }
     const placement = prefill ? prefill.inputs.placement : target.selected ? "under" : "tree";
-    const session = this.captureBackgroundSession();
+    const session = this.mapQueue.captureBackgroundSession();
     this.openMapModal(
       new OutlineImportModal(
         this.app,
@@ -3575,7 +3523,7 @@ export class VisualAgentMapView extends ItemView {
           .setIcon(kindIconId(kind))
           .onClick(() =>
             this.whenEditing(() =>
-              this.enqueue(() =>
+              this.mapQueue.enqueue(() =>
                 afterTextId
                   ? this.addNode(parent, undefined, true, true, kind, false, {}, afterTextId)
                   : this.addNode(parent, undefined, true, true, kind)
@@ -3645,7 +3593,7 @@ export class VisualAgentMapView extends ItemView {
       card: () => this.cardForEditor(node),
       onApply: ({ frame, width, title, summary, ...look }) =>
         new Promise<void>(done =>
-          this.enqueue(async () => {
+          this.mapQueue.enqueue(async () => {
             try {
               await this.applyCardEdit(node, frame, look, width, { title, summary });
             } finally {
@@ -3717,7 +3665,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Collapse or expand every branch in one undoable change, then fit the map. `shownLevels` as in applyCollapseLevel. */
   private collapseTo(shownLevels: number | null): void {
-    this.enqueue(async () => {
+    this.mapQueue.enqueue(async () => {
       if (!this.map) return;
       const preview = clone(this.map.nodes);
       applyCollapseLevel(preview, shownLevels);
@@ -3747,7 +3695,7 @@ export class VisualAgentMapView extends ItemView {
    */
   private runTidy(branchId?: string): void {
     if (!this.map || this.presentation || this.notesLoading()) return;
-    this.enqueueMapSession(async () => {
+    this.mapQueue.enqueueMapSession(async () => {
       const map = this.map;
       if (!map) return;
       const moved = computeTidy(map, copy => this.tidyArrange(copy, branchId));
@@ -3767,7 +3715,7 @@ export class VisualAgentMapView extends ItemView {
         new Notice(message, TIDY_DONE_NOTICE_MS);
         return;
       }
-      const stillHere = this.captureMapSession();
+      const stillHere = this.mapQueue.captureMapSession();
       // Undo only while this tidy is still the newest step of this same map; anything else just closes the Notice.
       actionNotice(
         message,
@@ -3775,7 +3723,7 @@ export class VisualAgentMapView extends ItemView {
         () => {
           // Re-checked inside the queue: a write queued before this click may have run first.
           if (stillHere())
-            this.enqueueMapSession(async () => {
+            this.mapQueue.enqueueMapSession(async () => {
               if (this.history.undoEntry === entry) await this.travel(false);
             }, stillHere);
         },
@@ -3788,7 +3736,7 @@ export class VisualAgentMapView extends ItemView {
    * spacing leaves no `layout` field; a standard spacing is never stored.
    */
   private setLayout(patch: { direction?: LayoutKind; spacing?: LayoutSpacing }): void {
-    this.enqueue(async () => {
+    this.mapQueue.enqueue(async () => {
       if (!this.map || this.argumentLive()) return;
       const before = layoutOf(this.map);
       const direction = patch.direction ?? before.direction;
@@ -4030,8 +3978,8 @@ export class VisualAgentMapView extends ItemView {
     if (this.closed || (file.path !== this.path && !this.map?.nodes.some(node => node.path === file.path))) return;
     this.cancelPendingRefresh();
     const path = this.path,
-      epoch = this.mapOpenEpoch;
-    const isCurrent = () => !this.closed && this.path === path && this.mapOpenEpoch === epoch;
+      epoch = this.mapQueue.mapOpenEpoch;
+    const isCurrent = () => !this.closed && this.path === path && this.mapQueue.mapOpenEpoch === epoch;
     const timer = window.setTimeout(() => {
       if (this.refreshTimer !== timer) return;
       this.refreshTimer = null;
@@ -4046,7 +3994,7 @@ export class VisualAgentMapView extends ItemView {
         this.changed(file);
         return;
       }
-      this.enqueue(async () => {
+      this.mapQueue.enqueue(async () => {
         if (!isCurrent()) return;
         if (file.path === path) {
           const map = await this.plugin.repo.readMap(path);
@@ -4071,10 +4019,10 @@ export class VisualAgentMapView extends ItemView {
     // The rename event may already have moved the view (followPath, while VAM was writing): the steps still clear.
     if (!next && ![...moved.values()].includes(this.path)) return;
     if (next && next !== this.path) {
-      this.followTaskPaths(next);
+      this.mapQueue.followTaskPaths(next);
       this.session.moveTo(next);
     }
-    this.followedFrom = null;
+    this.mapQueue.followedFrom = null;
     this.history.clear();
   }
   /**
@@ -4084,8 +4032,8 @@ export class VisualAgentMapView extends ItemView {
    */
   followPath(oldPath: string, newPath: string): void {
     if (this.path !== oldPath || newPath === oldPath) return;
-    this.followedFrom ??= oldPath;
-    this.followTaskPaths(newPath);
+    this.mapQueue.followedFrom ??= oldPath;
+    this.mapQueue.followTaskPaths(newPath);
     this.session.moveTo(newPath);
   }
   /**
@@ -4105,7 +4053,7 @@ export class VisualAgentMapView extends ItemView {
   }
   deleted(file: TFile): void {
     if (file.path === this.path) {
-      this.dropMapBackground();
+      this.mapQueue.dropMapBackground();
       this.session.close();
       this.chapterReview.drop();
       this.bookStructurePanel.dropBookOwnerLength();
@@ -4132,7 +4080,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** "Switch mind map": a searchable list (type to filter) whose rows say how the maps differ. */
   private openMapSwitcher(): void {
-    this.enqueue(async () => {
+    this.mapQueue.enqueue(async () => {
       const items = await this.plugin.repo.mapSwitcherItems();
       this.openMapModal(new MapSwitcherModal(this.app, items, this.path, item => this.switchToMap(item.mapPath)));
     });
@@ -4147,7 +4095,7 @@ export class VisualAgentMapView extends ItemView {
     if (open) window.setTimeout(() => void this.plugin.showLeaf(open), 0);
     else if (path !== this.path && this.hasRunningWork())
       void this.plugin.openMapInNewTab(path).catch(error => errorNotice(error));
-    else this.enqueue(() => this.openMapInMutation(path));
+    else this.mapQueue.enqueue(() => this.openMapInMutation(path));
   }
   /** The title ▾ menu: switch, rename, duplicate and delete maps. Adding a map is the header button beside it. */
   private openMapTitleMenu(event?: MouseEvent): void {
@@ -4740,7 +4688,7 @@ export class VisualAgentMapView extends ItemView {
           if (this.removalRun?.notice === notice) this.removalRun = null;
           if (this.closed || this.history.undoEntry !== entries.at(-1)) return;
           // Newest first; stops at the first step that is no longer on top (an outside change or a failed undo).
-          this.enqueue(async () => {
+          this.mapQueue.enqueue(async () => {
             for (const step of [...entries].reverse()) {
               if (this.history.undoEntry !== step) return;
               await this.travel(false);
@@ -4773,7 +4721,13 @@ export class VisualAgentMapView extends ItemView {
       this.app,
       t("ui.remove_selected_topics"),
       t("ui.selected_branches_leave_the_map_their_notes_move_to_unassign"),
-      [{ label: t("ui.confirm_removal"), warning: true, action: () => this.enqueue(() => this.removeSelected()) }]
+      [
+        {
+          label: t("ui.confirm_removal"),
+          warning: true,
+          action: () => this.mapQueue.enqueue(() => this.removeSelected())
+        }
+      ]
     ).open();
   }
   /**
@@ -4793,7 +4747,7 @@ export class VisualAgentMapView extends ItemView {
     const siblings = map.nodes.filter(item => (item.parentId ?? null) === (node.parentId ?? null));
     const at = siblings.findIndex(item => item.id === node.id);
     const next = siblings[at + 1] ?? siblings[at - 1] ?? map.nodes.find(item => item.id === node.parentId);
-    this.enqueue(async () => {
+    this.mapQueue.enqueue(async () => {
       const previous = this.history.undoEntry;
       this.mapCanvas.focusNodeId = next?.id ?? null;
       try {
@@ -4814,7 +4768,7 @@ export class VisualAgentMapView extends ItemView {
       hooks.dismissed?.();
       return;
     }
-    const run = hooks.run ?? ((work: () => Promise<void>) => this.enqueue(work));
+    const run = hooks.run ?? ((work: () => Promise<void>) => this.mapQueue.enqueue(work));
     new ChoiceModal(
       this.app,
       t("ui.remove_from_map"),
@@ -4846,7 +4800,7 @@ export class VisualAgentMapView extends ItemView {
       runAvailability: () => this.runAvailability,
       closed: () => this.closed,
       presentation: () => this.presentation,
-      enqueue: work => this.enqueue(work),
+      enqueue: work => this.mapQueue.enqueue(work),
       drawEdges: () => this.drawEdges(),
       canvasNodes: () => this.canvasNodes(),
       clipboardReadOnly: () => this.clipboardReadOnly()
@@ -4952,7 +4906,7 @@ export class VisualAgentMapView extends ItemView {
         if (event.key !== "Delete" && event.key !== "Backspace") return;
         event.preventDefault();
         event.stopPropagation();
-        this.enqueue(() => this.canvasItemEdits.removeCanvasItem(image.id));
+        this.mapQueue.enqueue(() => this.canvasItemEdits.removeCanvasItem(image.id));
       });
       if (this.mapCanvas.focusItemId === image.id) {
         this.mapCanvas.focusItemId = null;
@@ -4982,7 +4936,7 @@ export class VisualAgentMapView extends ItemView {
       mapLayout: () => this.mapLayout,
       planPreview: () => this.planPreview,
       contentEl: () => this.contentEl,
-      enqueue: work => this.enqueue(work),
+      enqueue: work => this.mapQueue.enqueue(work),
       render: () => this.render(),
       relationLines: () => this.relationLines
     }));
@@ -5066,7 +5020,7 @@ export class VisualAgentMapView extends ItemView {
       if (this.canMakeImageRoot(id))
         menu.addItem(item =>
           writes(item.setTitle(t("ui.annotated_image_make_root")).setIcon("network"), () =>
-            this.enqueue(() => this.makeImageRoot(id))
+            this.mapQueue.enqueue(() => this.makeImageRoot(id))
           )
         );
       const anchors = annotated.anchors.length;
@@ -5088,12 +5042,12 @@ export class VisualAgentMapView extends ItemView {
           )
           .setIcon("image")
           .setDisabled(anchors > 0);
-        writes(item, () => this.enqueue(() => this.convertImageBack(id)));
+        writes(item, () => this.mapQueue.enqueue(() => this.convertImageBack(id)));
       });
       menu.addSeparator();
       menu.addItem(item =>
         writes(item.setTitle(t("ui.annotated_image_delete")).setIcon("trash-2").setWarning(true), () =>
-          this.enqueue(() => this.canvasItemEdits.removeCanvasItem(id))
+          this.mapQueue.enqueue(() => this.canvasItemEdits.removeCanvasItem(id))
         )
       );
     } else {
@@ -5109,7 +5063,7 @@ export class VisualAgentMapView extends ItemView {
       menu.addSeparator();
       menu.addItem(item =>
         writes(item.setTitle(t("ui.annotated_image_delete_plain")).setIcon("trash-2").setWarning(true), () =>
-          this.enqueue(() => this.canvasItemEdits.removeCanvasItem(id))
+          this.mapQueue.enqueue(() => this.canvasItemEdits.removeCanvasItem(id))
         )
       );
     }
@@ -5129,7 +5083,7 @@ export class VisualAgentMapView extends ItemView {
     if (isAnnotatedImage(image)) return this.showImageInChat(id);
     if (image.kind !== "image" || !this.canvasItemEdits.canEditCanvasItems()) return;
     new ImageNoteModal(this.app, "explore", "", note =>
-      this.enqueue(async () => {
+      this.mapQueue.enqueue(async () => {
         await this.canvasItemEdits.changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note));
         if (findAnnotatedImage(this.map?.canvasItems ?? [], id)) this.showImageInChat(id);
       })
@@ -5146,7 +5100,9 @@ export class VisualAgentMapView extends ItemView {
   private convertImageDialog(id: string): void {
     if (!this.canvasItemEdits.canEditCanvasItems()) return;
     new ImageNoteModal(this.app, "convert", "", note =>
-      this.enqueue(() => this.canvasItemEdits.changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note)))
+      this.mapQueue.enqueue(() =>
+        this.canvasItemEdits.changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note))
+      )
     ).open();
   }
   /** A map that lets a picture become a root topic: an ordinary managed map, not an AIM or argument map, not presenting, not locked by a picture-book run. */
@@ -5295,7 +5251,9 @@ export class VisualAgentMapView extends ItemView {
   private editImageNote(image: AnnotatedImageItem): void {
     if (!this.canvasItemEdits.canEditCanvasItems()) return;
     new ImageNoteModal(this.app, "edit", image.note ?? "", note =>
-      this.enqueue(() => this.canvasItemEdits.changeCanvasItems(image.id, items => setImageNote(items, image.id, note)))
+      this.mapQueue.enqueue(() =>
+        this.canvasItemEdits.changeCanvasItems(image.id, items => setImageNote(items, image.id, note))
+      )
     ).open();
   }
   /** Only an annotated image with no anchors goes back; the data layer refuses otherwise and the map stays as it is. */
@@ -5332,7 +5290,7 @@ export class VisualAgentMapView extends ItemView {
       markersEditable: node => this.markersEditable(node),
       closed: () => this.closed,
       button: (parent, text, action) => this.button(parent, text, action),
-      enqueue: work => this.enqueue(work),
+      enqueue: work => this.mapQueue.enqueue(work),
       fitKindShape: (card, kind) => this.fitKindShape(card, kind),
       drawEdges: () => this.drawEdges(),
       settleCardHeights: () => this.settleCardHeights()
@@ -5350,7 +5308,7 @@ export class VisualAgentMapView extends ItemView {
       mapWrite: () => this.mapWrite,
       presentation: () => this.presentation,
       textAddLocked: () => this.textAddLocked(),
-      enqueue: work => this.enqueue(work),
+      enqueue: work => this.mapQueue.enqueue(work),
       drawEdges: () => this.drawEdges(),
       promoteTextNode: id => this.promoteTextNode(id),
       openAddMenu: (event, parent, afterTextId) => this.openAddMenu(event, parent, afterTextId),
@@ -5386,7 +5344,7 @@ export class VisualAgentMapView extends ItemView {
           .setIcon("unlink")
           .onClick(() => {
             this.mapCanvas.focusItemId = id;
-            this.enqueue(async () => {
+            this.mapQueue.enqueue(async () => {
               await this.canvasItemEdits.changeCanvasItems(id, items => unlinkTextNode(items, id, cardId));
               this.mapCanvas.announcer?.setText(t("ui.text_link_removed"));
             });
@@ -5474,7 +5432,7 @@ export class VisualAgentMapView extends ItemView {
       mapWrite: () => this.mapWrite,
       selection: () => this.selection,
       presentation: () => this.presentation,
-      enqueue: work => this.enqueue(work),
+      enqueue: work => this.mapQueue.enqueue(work),
       render: () => this.render(),
       newMenu: nodeId => this.newMenu(nodeId),
       notesLoading: () => this.notesLoading()
@@ -5488,7 +5446,7 @@ export class VisualAgentMapView extends ItemView {
       this.app,
       t("ui.canvas_boundary_name"),
       "",
-      label => this.enqueue(async () => void (await this.summaries.addBoundary(ids, label))),
+      label => this.mapQueue.enqueue(async () => void (await this.summaries.addBoundary(ids, label))),
       { allowEmpty: true }
     ).open();
   }
@@ -5553,9 +5511,10 @@ export class VisualAgentMapView extends ItemView {
         move,
         release: (): void => {
           this.mapCanvas.focusItemId = image.id;
-          if (resize && Math.abs(width - from.w) >= 1) this.enqueue(() => this.resizeCanvasItem(image.id, width));
+          if (resize && Math.abs(width - from.w) >= 1)
+            this.mapQueue.enqueue(() => this.resizeCanvasItem(image.id, width));
           else if (!resize && Math.hypot(dx, dy) >= 1)
-            this.enqueue(() => this.canvasItemEdits.moveCanvasItem(image.id, Math.round(dx), Math.round(dy)));
+            this.mapQueue.enqueue(() => this.canvasItemEdits.moveCanvasItem(image.id, Math.round(dx), Math.round(dy)));
           else restore();
         },
         cancel: (): void => {
@@ -5797,7 +5756,7 @@ export class VisualAgentMapView extends ItemView {
       images = imageFilesFrom({ files: all });
     for (const other of all.filter(item => !images.includes(item)))
       new Notice(t("ui.canvas_image_refused", other.name || "?"));
-    if (images.length) this.enqueueMapSession(() => this.attachCardImages(node, images));
+    if (images.length) this.mapQueue.enqueueMapSession(() => this.attachCardImages(node, images));
   }
   /**
    * Puts each picture on a topic's card: the file is stored beside the note, `![[…]]` is appended to the note's
@@ -5807,7 +5766,7 @@ export class VisualAgentMapView extends ItemView {
    */
   private async attachCardImages(node: MapNode, files: File[]): Promise<void> {
     if (!this.map || !this.cardAcceptsImages(node)) return;
-    const isCurrent = this.captureMapSession();
+    const isCurrent = this.mapQueue.captureMapSession();
     let first = true;
     for (const file of files) {
       const read = await readImageFile(
@@ -5947,7 +5906,7 @@ export class VisualAgentMapView extends ItemView {
         const live = this.mapNodeById(id);
         if (!live || !this.runAvailability.mergeUnlocked(branch ? this.branchIds(id) : [id])) return;
         queued = true;
-        this.enqueue(async () => {
+        this.mapQueue.enqueue(async () => {
           await change(live);
           if (this.styleOpen?.pop === pop) pop.update(this.styleStateOf(id));
         });
@@ -6047,7 +6006,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.edgeAddPending || this.inlineName?.created) return;
     this.whenEditing(() => {
       this.edgeAddPending = true;
-      this.enqueue(async () => {
+      this.mapQueue.enqueue(async () => {
         try {
           await this.addNode(node);
         } finally {
@@ -6219,7 +6178,7 @@ export class VisualAgentMapView extends ItemView {
   private toggleCollapsed(node: MapNode): void {
     // The Layout menu's "tidy after fold" switch: the whole map is re-arranged and the camera centres on this card.
     const tidy = this.plugin.settings.autoTidyOnFold;
-    this.enqueue(async () => {
+    this.mapQueue.enqueue(async () => {
       const mark = this.history.mark();
       try {
         await this.mapWrite.mapChange(map => {
@@ -6323,7 +6282,7 @@ export class VisualAgentMapView extends ItemView {
             .setTitle(t("ui.knowledge_ref_remove"))
             .setIcon("trash-2")
             .setWarning(true)
-            .onClick(() => this.enqueue(() => this.knowledgeRefLayer.removeKnowledgeRefById(ref.id)))
+            .onClick(() => this.mapQueue.enqueue(() => this.knowledgeRefLayer.removeKnowledgeRefById(ref.id)))
         );
       menu.showAtMouseEvent(event);
       return;
@@ -6419,7 +6378,7 @@ export class VisualAgentMapView extends ItemView {
           this.menuHint(item, t(CARD_ACTION_REASONS.bookLock), "vam-menu-reason");
           return;
         }
-        item.onClick(() => this.enqueue(() => this.textNodes.addFreeText(point)));
+        item.onClick(() => this.mapQueue.enqueue(() => this.textNodes.addFreeText(point)));
       });
     if (sessionFor(this.plugin).getReference() && this.knowledgeRefLayer.canEditKnowledgeRefs())
       menu.addItem(item =>
@@ -6432,7 +6391,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The system file picker, images only; the chosen files take the same path as a drop. */
   private openCanvasImagePicker(point: { x: number; y: number }): void {
-    const isCurrent = this.captureMapSession();
+    const isCurrent = this.mapQueue.captureMapSession();
     const input = this.contentEl.createEl("input", {
       cls: "vam-sr-only",
       attr: { type: "file", accept: "image/*", multiple: "" }
@@ -6459,7 +6418,7 @@ export class VisualAgentMapView extends ItemView {
     const target = this.map?.nodes.find(item => item.id === this.selection.state.selected);
     if (target && this.cardAcceptsImages(target) && !event.clipboardData?.getData("text/plain")) {
       event.preventDefault();
-      this.enqueueMapSession(() => this.attachCardImages(target, images));
+      this.mapQueue.enqueueMapSession(() => this.attachCardImages(target, images));
       return true;
     }
     if (this.selection.state.selected || this.selection.state.multiSelected.size) return false;
@@ -6471,7 +6430,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Fences the gesture on this map and this open of it, then queues the writes. */
   private queueCanvasImages(files: File[], point: { x: number; y: number }): void {
-    this.enqueueMapSession(() => this.insertCanvasImages(files, point));
+    this.mapQueue.enqueueMapSession(() => this.insertCanvasImages(files, point));
   }
   /**
    * Reads each file, lets `acceptImage` decide, and only then writes: the attachment and the new canvas item in one
@@ -6480,7 +6439,7 @@ export class VisualAgentMapView extends ItemView {
    */
   private async insertCanvasImages(files: File[], point: { x: number; y: number }): Promise<void> {
     if (!this.canvasItemEdits.canEditCanvasItems()) return;
-    const isCurrent = this.captureMapSession();
+    const isCurrent = this.mapQueue.captureMapSession();
     let offset = 0;
     for (const file of files) {
       const read = await readImageFile(
@@ -6573,7 +6532,9 @@ export class VisualAgentMapView extends ItemView {
       target => this.notes.get(target.id)?.title ?? target.path,
       target => copyNodes || roots.every(root => canParent(this.map!.nodes, root.id, target.id)),
       target =>
-        this.enqueue(() => (copyNodes ? this.copySelected(target) : this.moveBranches(this.selectedRoots(), target)))
+        this.mapQueue.enqueue(() =>
+          copyNodes ? this.copySelected(target) : this.moveBranches(this.selectedRoots(), target)
+        )
     ).open();
   }
   /**
@@ -6705,7 +6666,7 @@ export class VisualAgentMapView extends ItemView {
       if (!node.parentId) return null;
       const reason = merging([node.id, node.parentId]);
       if (reason) return reason;
-      this.enqueue(() => this.shiftSiblingByKey(node, to.shift, false));
+      this.mapQueue.enqueue(() => this.shiftSiblingByKey(node, to.shift, false));
       return null;
     }
     const target = map.nodes.find(item => item.id === to.target);
@@ -6728,7 +6689,7 @@ export class VisualAgentMapView extends ItemView {
         if (next.every((item, index) => item.id === siblings[index].id)) return null;
       }
     }
-    this.enqueue(() => this.moveBranches([node], parent, false, before));
+    this.mapQueue.enqueue(() => this.moveBranches([node], parent, false, before));
     return null;
   }
   private async copySelected(target: MapNode): Promise<void> {
@@ -6747,7 +6708,7 @@ export class VisualAgentMapView extends ItemView {
       mapWrite: () => this.mapWrite,
       mapLayout: () => this.mapLayout,
       researchRun: () => this.researchRun,
-      captureSession: () => this.captureBackgroundSession(),
+      captureSession: () => this.mapQueue.captureBackgroundSession(),
       render: () => this.render(),
       focusNode: (node, center) => this.focusNode(node, center),
       imagePurposeAbove: node => this.imagePurposeAbove(node)
@@ -6790,7 +6751,7 @@ export class VisualAgentMapView extends ItemView {
       selection: () => this.selection,
       notes: () => this.notes,
       refreshCutMarks: () => this.crossMapPaste.refreshCutMarks(),
-      enqueue: work => this.enqueue(work),
+      enqueue: work => this.mapQueue.enqueue(work),
       paste: {
         images: event => this.pasteCanvasImages(event),
         outline: (request, placement) => this.outlineImportRun.importOutlineIntoMap(request, placement),
@@ -6926,11 +6887,11 @@ export class VisualAgentMapView extends ItemView {
    * started. Without it, always.
    */
   async synchronize(scope?: { seq: number }): Promise<void> {
-    if (this.followedFrom) {
+    if (this.mapQueue.followedFrom) {
       // Moved during the write by a rename no VAM step claimed (an outside one): the undo steps name the old paths. A
       // move rolled back to where it started changed nothing.
-      if (this.followedFrom !== this.path) this.history.clear();
-      this.followedFrom = null;
+      if (this.mapQueue.followedFrom !== this.path) this.history.clear();
+      this.mapQueue.followedFrom = null;
     }
     // A batch of chat writes reads the map back once, when it is done.
     if (this.syncHold > 0) {
@@ -6938,7 +6899,7 @@ export class VisualAgentMapView extends ItemView {
       return;
     }
     if (!this.path || !this.map || this.closed) return;
-    const current = this.captureViewSession();
+    const current = this.mapQueue.captureViewSession();
     const map = this.map;
     const path = this.path;
     const snapshot = this.unsynced.snapshot(),
@@ -6956,7 +6917,7 @@ export class VisualAgentMapView extends ItemView {
       return;
     }
     if (!(this.app.vault.getAbstractFileByPath(this.path) instanceof TFile)) {
-      this.dropMapBackground();
+      this.mapQueue.dropMapBackground();
       this.session.close();
       this.chapterReview.drop();
       this.history.clear();
@@ -7120,7 +7081,7 @@ export class VisualAgentMapView extends ItemView {
         return file instanceof TFile ? () => this.app.vault.readBinary(file) : null;
       },
       path: () => this.path,
-      fence: () => this.captureMapSession(),
+      fence: () => this.mapQueue.captureMapSession(),
       outlineNodes: map => this.mapLayout.onScreenSiblingOrder(map),
       referenceOutline: map => this.outlineImportRun.referenceOutlineOf(map),
       outlineSummary: id => {
@@ -7164,12 +7125,12 @@ export class VisualAgentMapView extends ItemView {
       this.knowledgeRefLayer.canEditKnowledgeRefs() && !(node && this.runAvailability.isMerging(node.id));
     this.cardActionHost ??= {
       stopRunAll: card => this.livingRun.stopPromptBatch(card?.id),
-      addTopic: () => this.enqueue(() => this.addNode(null)),
-      addChild: card => this.enqueue(() => this.addNode(card)),
+      addTopic: () => this.mapQueue.enqueue(() => this.addNode(null)),
+      addChild: card => this.mapQueue.enqueue(() => this.addNode(card)),
       addTopicFromEdge: card => this.addTopicFromEdge(card),
       setupAiCard: parent => this.openAiCardPopover(null, parent),
       addSibling: card =>
-        this.enqueue(() => this.addNode(this.map?.nodes.find(item => item.id === card.parentId) ?? null)),
+        this.mapQueue.enqueue(() => this.addNode(this.map?.nodes.find(item => item.id === card.parentId) ?? null)),
       research: (card, opener) => this.topicChatWindows.openTopicChatWithReadiness(card, opener),
       openStyle: (card, opener) => this.openStyleFor(card, opener),
       stopAi: card => this.cardRuns.stop(card.path),
@@ -7186,7 +7147,7 @@ export class VisualAgentMapView extends ItemView {
       fillAddMenu: (menu, card) => this.fillAddMenu(menu, card),
       fillBookMenu: (menu, card) => this.chapterRewrite.addMenu(menu, card),
       toggleCollapse: (card, byKey) => (byKey ? this.collapseByKey(card) : this.toggleCollapsed(card)),
-      reorderSibling: (card, offset) => this.enqueue(() => this.shiftSiblingByKey(card, offset)),
+      reorderSibling: (card, offset) => this.mapQueue.enqueue(() => this.shiftSiblingByKey(card, offset)),
       remove: card => this.removeByKey(card),
       enterBranchFocus: card => void this.enterBranchFocus(card.id),
       exitBranchFocus: () => void this.exitBranchFocus(),
@@ -7206,7 +7167,7 @@ export class VisualAgentMapView extends ItemView {
       chooseParent: copy => this.chooseSelectedParent(copy),
       synthesize: () => this.selectionSynthesis.integrateSelected(),
       addFrame: () => this.openAddBoundary(),
-      setAiLock: (nodes, locked) => this.enqueue(() => this.setAiLock(nodes, locked)),
+      setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.setAiLock(nodes, locked)),
       removeSelected: () => this.confirmRemoveSelected(),
       finishSelection: () => this.applySelectionChange(this.selection.toggleMultiSelect()),
       exploreImage: id => this.exploreImage(id)
@@ -7299,9 +7260,9 @@ export class VisualAgentMapView extends ItemView {
       menu.addSeparator();
       add(t("ui.analysis_build_title"), "network", () => this.openAnalysisBuild());
       menu.addSeparator();
-      add(t("ui.organize"), "folder-tree", () => this.enqueue(() => this.openOrganizer()));
+      add(t("ui.organize"), "folder-tree", () => this.mapQueue.enqueue(() => this.openOrganizer()));
     }
-    add(t("ui.repair_missing_mind_map"), "wrench", () => this.enqueue(() => this.repairMissingTopic()));
+    add(t("ui.repair_missing_mind_map"), "wrench", () => this.mapQueue.enqueue(() => this.repairMissingTopic()));
     add(t("ui.keyboard_shortcuts"), "keyboard", () => this.openKeyboardShortcuts());
     this.showMenuUnder(menu, event);
   }
@@ -7356,19 +7317,19 @@ export class VisualAgentMapView extends ItemView {
       session: this.session,
       settlePath: next => {
         if (this.path !== next) {
-          this.followTaskPaths(next);
+          this.mapQueue.followTaskPaths(next);
           this.session.moveTo(next);
         }
-        this.followedFrom = null;
+        this.mapQueue.followedFrom = null;
       },
       // One branch shown alone is view-only: Map.md keeps the camera from before the focus.
       savedForm: map => (this.branchFocus ? { ...map, viewport: { ...this.branchFocus.viewport } } : map),
       dropOpenMap: () => {
-        this.dropMapBackground();
+        this.mapQueue.dropMapBackground();
         this.session.close();
         this.chapterReview.drop();
       },
-      enqueue: work => this.enqueue(work),
+      enqueue: work => this.mapQueue.enqueue(work),
       flushViewport: async () => {
         if (this.viewportTimer !== null) await this.flushPendingViewport();
       },
@@ -7406,25 +7367,28 @@ export class VisualAgentMapView extends ItemView {
   private openUnassigned(files: TFile[]): void {
     this.openMapModal(
       new NoteCollectionModal(this.app, t("ui.unassigned_notes"), files, [
-        { label: t("ui.add_to_mind_map"), run: file => this.enqueue(() => this.claimToCurrent(file)) },
-        { label: t("ui.archive"), run: file => this.enqueue(() => this.parkFile(file, "Archive", "archived")) },
+        { label: t("ui.add_to_mind_map"), run: file => this.mapQueue.enqueue(() => this.claimToCurrent(file)) },
+        {
+          label: t("ui.archive"),
+          run: file => this.mapQueue.enqueue(() => this.parkFile(file, "Archive", "archived"))
+        },
         {
           label: t("ui.move_to_another_topic"),
           run: file =>
-            this.enqueue(async () => {
+            this.mapQueue.enqueue(async () => {
               const topics = (await this.plugin.repo.topics()).filter(topic => topic.id !== this.map?.id);
               new TopicPickerModal(this.app, t("ui.move_to_another_topic"), topics, topic =>
-                this.enqueue(() => this.crossMapPaste.transferToTopic(file, topic))
+                this.mapQueue.enqueue(() => this.crossMapPaste.transferToTopic(file, topic))
               ).open();
             })
         },
         {
           label: t("ui.move_and_add_to_another_topic"),
           run: file =>
-            this.enqueue(async () => {
+            this.mapQueue.enqueue(async () => {
               const topics = (await this.plugin.repo.topics()).filter(topic => topic.id !== this.map?.id);
               new TopicPickerModal(this.app, t("ui.move_and_add_to_another_mind_map"), topics, topic =>
-                this.enqueue(() => this.crossMapPaste.transferAndAdd(file, topic))
+                this.mapQueue.enqueue(() => this.crossMapPaste.transferAndAdd(file, topic))
               ).open();
             })
         }
@@ -7434,7 +7398,10 @@ export class VisualAgentMapView extends ItemView {
   private openArchive(files: TFile[]): void {
     this.openMapModal(
       new NoteCollectionModal(this.app, t("ui.archived_notes"), files, [
-        { label: t("ui.unarchive"), run: file => this.enqueue(() => this.parkFile(file, "Unassigned", "unassigned")) }
+        {
+          label: t("ui.unarchive"),
+          run: file => this.mapQueue.enqueue(() => this.parkFile(file, "Unassigned", "unassigned"))
+        }
       ])
     );
   }
@@ -7552,7 +7519,7 @@ export class VisualAgentMapView extends ItemView {
         const name = sanitizeGeneratedTitle(value ?? "").trim();
         if (!name || name === this.map?.title) this.renderAfterRelease();
         else
-          this.enqueue(async () => {
+          this.mapQueue.enqueue(async () => {
             try {
               await this.renameMapTo(name);
             } catch (error) {
@@ -7595,21 +7562,23 @@ export class VisualAgentMapView extends ItemView {
       const undo = this.button(
         toolbar,
         t("ui.undo"),
-        () => this.enqueue(() => this.travel(false)),
+        () => this.mapQueue.enqueue(() => this.travel(false)),
         !this.history.canUndo
       );
       undo.dataset.history = "undo";
       const redo = this.button(
         toolbar,
         t("ui.redo"),
-        () => this.enqueue(() => this.travel(true)),
+        () => this.mapQueue.enqueue(() => this.travel(true)),
         !this.history.canRedo
       );
       redo.dataset.history = "redo";
       this.updateHistoryButtons();
     }
     if (this.deletedMap?.deleted)
-      this.button(toolbar, t("ui.restore_deleted_map"), () => this.enqueue(() => this.restoreDeletedMapFromUi()));
+      this.button(toolbar, t("ui.restore_deleted_map"), () =>
+        this.mapQueue.enqueue(() => this.restoreDeletedMapFromUi())
+      );
     const startingSelection = this.cardRuns.startingTasks.get(this.selectionTaskKey());
     const selectionTask = this.plugin.topicRuns.syntheses(this).selection;
     if (startingSelection && !(selectionTask?.mapPath === this.path && selectionTask.state === "running")) {
@@ -7671,13 +7640,17 @@ export class VisualAgentMapView extends ItemView {
       const actions = empty.createDiv("vam-empty-actions");
       if (!this.plugin.repo.workspaceExists()) {
         this.button(actions, t("ui.reconnect_existing_workspace"), () =>
-          this.enqueue(() => this.plugin.offerWorkspaceReconnect())
+          this.mapQueue.enqueue(() => this.plugin.offerWorkspaceReconnect())
         ).addClass("mod-cta");
-        this.button(actions, t("ui.repair_agent_workspace"), () => this.enqueue(() => this.plugin.repairWorkspace()));
+        this.button(actions, t("ui.repair_agent_workspace"), () =>
+          this.mapQueue.enqueue(() => this.plugin.repairWorkspace())
+        );
       }
       this.button(actions, t("ui.create_a_new_mind_map"), () => this.openNewMindMapModal()).addClass("mod-cta");
       if (this.deletedMap?.deleted)
-        this.button(actions, t("ui.restore_deleted_map"), () => this.enqueue(() => this.restoreDeletedMapFromUi()));
+        this.button(actions, t("ui.restore_deleted_map"), () =>
+          this.mapQueue.enqueue(() => this.restoreDeletedMapFromUi())
+        );
       return;
     }
     this.renderMultiResearchStatus(this.contentEl);
@@ -7931,10 +7904,14 @@ export class VisualAgentMapView extends ItemView {
     this.iconButton(headerActions, "search", t("ui.command_map_search"), () => this.openMapSearch()).addClass(
       "vam-header-wide"
     );
-    const undo = this.iconButton(headerActions, "undo-2", t("ui.undo"), () => this.enqueue(() => this.travel(false)));
+    const undo = this.iconButton(headerActions, "undo-2", t("ui.undo"), () =>
+      this.mapQueue.enqueue(() => this.travel(false))
+    );
     undo.disabled = !this.history.canUndo;
     undo.dataset.history = "undo";
-    const redo = this.iconButton(headerActions, "redo-2", t("ui.redo"), () => this.enqueue(() => this.travel(true)));
+    const redo = this.iconButton(headerActions, "redo-2", t("ui.redo"), () =>
+      this.mapQueue.enqueue(() => this.travel(true))
+    );
     redo.disabled = !this.history.canRedo;
     redo.dataset.history = "redo";
     redo.addClass("vam-header-wide");
@@ -7995,7 +7972,7 @@ export class VisualAgentMapView extends ItemView {
       title: t("ui.redo"),
       icon: "redo-2",
       disabled: !this.history.canRedo,
-      action: () => this.enqueue(() => this.travel(true))
+      action: () => this.mapQueue.enqueue(() => this.travel(true))
     });
     items.push({ title: t("ui.book_button"), icon: "book-open", action: () => void this.startBookPipelineFromUi() });
     items.push({ title: t("ui.export_or_share_map"), icon: "share-2", action: () => this.openExportMenu(event) });
@@ -9886,7 +9863,7 @@ export class VisualAgentMapView extends ItemView {
    */
   private backgroundHooks(key: string, node?: MapNode): BackgroundHooks {
     let own: AbortController | undefined;
-    const session = this.captureBackgroundSession();
+    const session = this.mapQueue.captureBackgroundSession();
     const currentNode = (): MapNode | undefined =>
       session() && node ? this.map?.nodes.find(item => item.id === node.id) : undefined;
     return {
@@ -10183,10 +10160,13 @@ export class VisualAgentMapView extends ItemView {
     } else if (mode === "structure") {
       panel.createEl("p", { text: t("ui.this_node_s_note_is_missing_relink_an_unassigned_note_or_rem") });
       this.button(panel, t("ui.relink_note"), () =>
-        this.enqueue(async () => {
+        this.mapQueue.enqueue(async () => {
           const candidates = await this.plugin.repo.collectionFiles(this.path, "Unassigned");
           new NoteCollectionModal(this.app, t("ui.relink_note"), candidates, [
-            { label: t("ui.use_this_note"), run: file => this.enqueue(() => this.relinkMissingNode(node, file)) }
+            {
+              label: t("ui.use_this_note"),
+              run: file => this.mapQueue.enqueue(() => this.relinkMissingNode(node, file))
+            }
           ]).open();
         })
       );
@@ -10297,7 +10277,7 @@ export class VisualAgentMapView extends ItemView {
         parentId ? t("ui.moved_under_0", this.notes.get(parentId)?.title ?? "") : t("ui.became_root_topic")
       );
       // The same move as a drag onto a card (moveBranches): one history entry, laid out at once; the selection is kept.
-      this.enqueue(async () => {
+      this.mapQueue.enqueue(async () => {
         const target = parentId ? this.map?.nodes.find(n => n.id === parentId) : null;
         if (target === undefined) return;
         await this.moveBranches([node], target, false);
@@ -10344,7 +10324,7 @@ export class VisualAgentMapView extends ItemView {
             {
               label: t("ui.relink_existing_map"),
               action: () =>
-                this.enqueue(async () => {
+                this.mapQueue.enqueue(async () => {
                   const candidates = (await this.plugin.repo.mapFiles()).filter(
                     file => !isManagedMapPath(this.plugin.settings, file.path)
                   );
@@ -10472,7 +10452,7 @@ export class VisualAgentMapView extends ItemView {
       const box = group.createDiv("vam-choice-group vam-topic-marker-group is-multi");
       for (const id of TOPIC_MARKERS) {
         const choice = this.button(box, t(markerLabelKey(id)), () => {
-          this.enqueue(async () => {
+          this.mapQueue.enqueue(async () => {
             await this.changeTopicMarker(node, id);
             paint(id);
           });
@@ -10540,7 +10520,7 @@ export class VisualAgentMapView extends ItemView {
       ];
       for (const option of options) {
         const choice = this.button(group, option.label, () =>
-          this.enqueue(async () => {
+          this.mapQueue.enqueue(async () => {
             await this.changeBranchLayout(node, option.direction);
             paint(option.direction);
           })
@@ -10690,7 +10670,7 @@ export class VisualAgentMapView extends ItemView {
           remove.type = "button";
           remove.setAttr("aria-label", t("ui.topic_link_remove_0", this.linkHost(href)));
           remove.addEventListener("click", () =>
-            this.enqueue(async () => {
+            this.mapQueue.enqueue(async () => {
               const result = await this.changeTopicLinks(node, { remove: { href } });
               if (result?.ok) say(t("ui.topic_link_removed"));
               paint(Math.min(index, this.linksOf(node.id).length - 1));
@@ -10715,7 +10695,7 @@ export class VisualAgentMapView extends ItemView {
       field.setAttr("inputmode", "url");
       const submit = (): void => {
         const value = field.value;
-        this.enqueue(async () => {
+        this.mapQueue.enqueue(async () => {
           const result = await this.changeTopicLinks(node, { add: value });
           if (!result) say(t("ui.topic_link_readonly"));
           else if (result.ok) {
@@ -10811,7 +10791,7 @@ export class VisualAgentMapView extends ItemView {
     // The metadata cache may lag behind the write, so the state after a click is tracked here.
     let locked = this.notes.get(node.id)?.aiLocked === true;
     const toggle = (): void => {
-      this.enqueue(async () => {
+      this.mapQueue.enqueue(async () => {
         await this.setAiLock([node], !locked);
         locked = !locked;
         paint(true);
@@ -10880,7 +10860,7 @@ export class VisualAgentMapView extends ItemView {
     button.addEventListener("click", event => {
       event.stopPropagation();
       event.preventDefault();
-      this.enqueue(() => this.setAiLock([node], !locked));
+      this.mapQueue.enqueue(() => this.setAiLock([node], !locked));
     });
     const named = this.cardMarks.cardName(card);
     if (locked && named && !named.includes(t("ui.ai_locked_state")))
@@ -11007,7 +10987,7 @@ export class VisualAgentMapView extends ItemView {
         for (const option of KIND_PICKER_ORDER) {
           const choice = this.button(kinds, t(TOPIC_KIND_SHAPES[option].labelKey), () => {
             if (option === currentKind) return;
-            this.enqueue(async () => {
+            this.mapQueue.enqueue(async () => {
               await this.changeTopicKind(node, option);
               paint(false, true);
               onKind?.();
@@ -11035,7 +11015,7 @@ export class VisualAgentMapView extends ItemView {
         for (const option of HYPOTHESIS_LEANINGS) {
           const choice = this.button(leanings, t(LEANING_LABEL[option]), () => {
             if (option === currentLeaning) return;
-            this.enqueue(async () => {
+            this.mapQueue.enqueue(async () => {
               await this.changeHypothesisLeaning(node, option);
               paint(false, false, false, option);
             });
@@ -11059,7 +11039,7 @@ export class VisualAgentMapView extends ItemView {
           const blocked = option === "none" && currentLeaning !== "undecided";
           const choice = this.button(group, t(STRENGTH_LABEL[option]), () => {
             if (blocked || option === current) return;
-            this.enqueue(async () => {
+            this.mapQueue.enqueue(async () => {
               await this.changeHypothesisStrength(node, option);
               paint(true);
             });
@@ -12047,7 +12027,7 @@ export class VisualAgentMapView extends ItemView {
     const pop = openBatchColorPopover(host, opener, colors.size > 1 ? "mixed" : ([...colors][0] ?? null), ids.length, {
       onColor: color => {
         pop.close();
-        this.enqueue(async () => {
+        this.mapQueue.enqueue(async () => {
           await this.changeSelectionColor(ids, color);
           // The write repainted the bar: the focus goes to its new Color button.
           if (!opener.isConnected)
@@ -12104,7 +12084,7 @@ export class VisualAgentMapView extends ItemView {
     };
     const pop = openBatchSizePopover(host, opener, state, nodes.length, {
       onApply: change => {
-        this.enqueue(async () => {
+        this.mapQueue.enqueue(async () => {
           await this.changeSelectionSize(ids, change);
           if (!opener.isConnected)
             this.selectionBarEl?.querySelector<HTMLElement>('[data-card-action="batch-size"]')?.focus();
@@ -12318,7 +12298,7 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       hydrate: () => this.mapWrite.hydrate(),
       mapNodeById: id => this.mapNodeById(id),
-      captureMapSession: () => this.captureMapSession(),
+      captureMapSession: () => this.mapQueue.captureMapSession(),
       updateHistoryButtons: () => this.updateHistoryButtons()
     }));
   }
@@ -12502,7 +12482,7 @@ export class VisualAgentMapView extends ItemView {
     const sources = this.taskSourceSettings();
     const settings = this.plugin.settings;
     // The styles are read again first (#38), so the line shows a style file made since the last run.
-    this.enqueue(async () => {
+    this.mapQueue.enqueue(async () => {
       const current = await this.mapStyle(settings.language, { kind: "topic" });
       // The read-only references hanging on the selected cards are synthesized too (P4.6). They are read once here: the
       // dialog names exactly the ones the run sends (an unnamed one is not sent). An original with an empty title is still
@@ -13759,11 +13739,11 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       path: () => this.path,
       mapId: () => this.map?.id,
-      epoch: () => this.viewEpoch,
+      epoch: () => this.mapQueue.viewEpoch,
       repo: () => this.plugin.repo,
       announce: text => this.mapCanvas.announcer?.setText(text),
       doc: () => this.contentEl?.ownerDocument,
-      enqueue: work => this.enqueue(work),
+      enqueue: work => this.mapQueue.enqueue(work),
       button: (parent, action) => this.button(parent, "", action),
       placeTools: () => this.placeMapTools(),
       scope: () => this.externalScope()
@@ -13878,7 +13858,7 @@ export class VisualAgentMapView extends ItemView {
       selection: () => this.selection,
       relationsEnabled: () => this.relationsEnabled(),
       anchorEditable: () => this.relationLines.anchorRelationsEditable(),
-      enqueue: work => this.enqueue(work),
+      enqueue: work => this.mapQueue.enqueue(work),
       mapChange: (change, rebuildDerivedData) => this.mapWrite.mapChange(change, rebuildDerivedData),
       changeCanvasItems: (id, change) => this.canvasItemEdits.changeCanvasItems(id, change),
       addRelation: (from, to, kind) => this.relationLines.addRelation(from, to, kind),
@@ -14038,7 +14018,7 @@ export class VisualAgentMapView extends ItemView {
     const commit = (width: number | undefined): void => {
       this.mapCanvas.focusResizeNodeId = node.id;
       this.mapCanvas.focusResizeAxis = "width";
-      this.enqueue(() => this.resizeCard(node.id, { width }));
+      this.mapQueue.enqueue(() => this.resizeCard(node.id, { width }));
     };
     handle.addEventListener("pointerdown", event => {
       if (event.button !== 0 || !this.map || this.presentation) return;
@@ -14168,7 +14148,7 @@ export class VisualAgentMapView extends ItemView {
     const commit = (height: number | undefined): void => {
       this.mapCanvas.focusResizeNodeId = node.id;
       this.mapCanvas.focusResizeAxis = "height";
-      this.enqueue(() => this.resizeCard(node.id, { height }));
+      this.mapQueue.enqueue(() => this.resizeCard(node.id, { height }));
     };
     handle.addEventListener("pointerdown", event => {
       if (event.button !== 0 || !this.map || this.presentation) return;
@@ -14297,7 +14277,7 @@ export class VisualAgentMapView extends ItemView {
           if (!("width" in change) && !("height" in change)) return restore();
           this.suppressClickUntil = Date.now() + 250;
           this.mapCanvas.focusResizeNodeId = null;
-          this.enqueue(() => this.resizeCard(node.id, change));
+          this.mapQueue.enqueue(() => this.resizeCard(node.id, change));
         },
         cancel: (): void => {
           restore();
@@ -14315,7 +14295,7 @@ export class VisualAgentMapView extends ItemView {
       if (current?.height !== undefined) change.height = undefined;
       if (!("width" in change) && !("height" in change)) return;
       this.mapCanvas.focusResizeNodeId = null;
-      this.enqueue(() => this.resizeCard(node.id, change));
+      this.mapQueue.enqueue(() => this.resizeCard(node.id, change));
     });
   }
   /**
@@ -14641,7 +14621,7 @@ export class VisualAgentMapView extends ItemView {
             putBack();
             if (landed.invalid) new Notice(t("ui.circular_links_are_not_allowed"));
             else if (!this.notesLoading())
-              this.enqueue(this.holdCanvas(() => this.moveBranches(this.selectedRoots(), landed.node)));
+              this.mapQueue.enqueue(this.holdCanvas(() => this.moveBranches(this.selectedRoots(), landed.node)));
             return;
           }
           if (locked || timelineBlocked) {
@@ -14658,7 +14638,7 @@ export class VisualAgentMapView extends ItemView {
           const { x: dx, y: dy } = delta;
           // One change for the whole group, so one undo puts every card back.
           const edit = this.groupDropEdit(groupOrigins, dx, dy);
-          this.enqueueDrop(this.holdCanvas(() => this.mapWrite.mapChange(edit)));
+          this.mapQueue.enqueueDrop(this.holdCanvas(() => this.mapWrite.mapChange(edit)));
           return;
         }
         if (moved && (locked || pinned)) {
@@ -14668,14 +14648,14 @@ export class VisualAgentMapView extends ItemView {
           paint();
           const dx = Math.round(position.x - origin.x),
             dy = Math.round(position.y - origin.y);
-          this.enqueueDrop(this.holdCanvas(() => this.canvasItemEdits.moveCanvasItem(rooted.id, dx, dy)));
+          this.mapQueue.enqueueDrop(this.holdCanvas(() => this.canvasItemEdits.moveCanvasItem(rooted.id, dx, dy)));
         } else if (moved && landed) {
           // On a card: the dragged branch becomes its child; the picked cards stay picked.
           putBack();
           const dragged = this.map?.nodes.find(item => item.id === node.id);
           if (landed.invalid) new Notice(t("ui.circular_links_are_not_allowed"));
           else if (dragged && !this.notesLoading())
-            this.enqueue(this.holdCanvas(() => this.moveBranches([dragged], landed.node, false)));
+            this.mapQueue.enqueue(this.holdCanvas(() => this.moveBranches([dragged], landed.node, false)));
         } else if (moved && this.droppedInsideOwnBranch(node.id, position, card)) {
           // Free-dropped with its middle on a card of its own branch (a miss of the hover above must not write it there).
           putBack();
@@ -14683,7 +14663,7 @@ export class VisualAgentMapView extends ItemView {
         } else if (moved) {
           paint();
           const edit = this.cardDropEdit(node.id, { ...position }, position.x + card.offsetWidth / 2);
-          this.enqueueDrop(this.holdCanvas(() => this.mapWrite.mapChange(edit)));
+          this.mapQueue.enqueueDrop(this.holdCanvas(() => this.mapWrite.mapChange(edit)));
         } else if (e.metaKey || e.ctrlKey) {
           // The press is over: a completed selection may pan, even when the press hold's own timer has not run yet.
           this.pressHoldsCanvas = false;
@@ -15529,7 +15509,7 @@ export class VisualAgentMapView extends ItemView {
       cards: () => this.cardContext,
       closed: () => this.closed,
       updateHistoryButtons: () => this.updateHistoryButtons(),
-      enqueue: work => this.enqueue(work),
+      enqueue: work => this.mapQueue.enqueue(work),
       travel: forward => this.travel(forward),
       clearOtherViewHistories: () => {
         for (const view of this.plugin.views()) if (view !== this) view.history.clear();
@@ -15988,7 +15968,7 @@ export class VisualAgentMapView extends ItemView {
       anchor: this.mapCanvas.cardEls.get(node.id),
       dismissed: refocus,
       write: ref =>
-        this.enqueue(async () => {
+        this.mapQueue.enqueue(async () => {
           if (!this.map) return;
           const viewport = clone(this.map.viewport);
           const entry = await this.mapWrite

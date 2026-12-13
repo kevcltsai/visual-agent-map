@@ -451,7 +451,7 @@ test('open: the dialog starts from the note frame and shows the cover picture', 
   let opened = null;
   const Real = h.view.openCoverFrameEditor;
   assert.equal(typeof Real, 'function');
-  h.view.enqueue = fn => fn();
+  h.view.mapQueue.enqueue = fn => fn();
   const modal = h.view.openCoverFrameEditor({ id: 'm', path: NOTE });
   opened = modal;
   assert.ok(opened, 'a dialog opens for a note with a cover picture');
@@ -467,7 +467,7 @@ test('open: Cancel or closing the dialog, after any change, leaves note and map 
       let opened = null;
       const Real = h.view.openCoverFrameEditor;
       assert.equal(typeof Real, 'function');
-      h.view.enqueue = fn => fn();
+      h.view.mapQueue.enqueue = fn => fn();
       const modal = h.view.openCoverFrameEditor({ id: 'm', path: NOTE });
       opened = modal;
       assert.ok(opened, 'a dialog opens for a note with a cover picture');
@@ -483,7 +483,7 @@ test('open: Cancel or closing the dialog, after any change, leaves note and map 
     // a width change, closed
       const h = await harness(TEXT, { nodes: mapNodes() });
       const mapBefore = await h.repo.readMap('Topics/Map.md');
-      h.view.enqueue = fn => fn();
+      h.view.mapQueue.enqueue = fn => fn();
       const modal = h.view.openCoverFrameEditor({ id: 'm', path: NOTE, width: 360 });
       const handle = dom.find(modal.contentEl, i => dom.hasCls(i, 'vam-card-frame-width'));
       assert.equal(handle.attrs['aria-valuenow'], '360', 'starts at the map width');
@@ -519,7 +519,8 @@ test('open: no dialog when the topic has no cover picture or the cover is off', 
 // ---- the panel button
 test('panel (V3.3 B11): card settings keep only the cover switch; "Crop and size…" is gone, the card cover itself opens the dialog', async () => {
   const withPicture = await harness(TEXT);
-  Object.assign(withPicture.view, { enqueue: fn => fn(), openCoverFrameEditor: () => { throw new Error('not from the panel'); } });
+  withPicture.view.mapQueue.enqueue = fn => fn();
+  Object.assign(withPicture.view, { openCoverFrameEditor: () => { throw new Error('not from the panel'); } });
   const panel = dom.element('div');
   withPicture.view.cardCoverLayer.renderCoverSection(panel, { id: 'm', path: NOTE });
   assert.deepEqual(dom.findAll(panel, i => i.tag === 'button').map(b => b.text), ['Turn card cover off'], 'the switch only');
@@ -648,7 +649,7 @@ test('size slider: in the tool row above the card, 30-100 percent, starts from t
 
 test('open: the dialog gets the note size, and Apply sends frame and size to one write', async () => {
   const h = await harness(TEXT, { cache: { frontmatter: { 'topic-cover-size': '0.6' }, embeds: [{ link: 'img/a.png' }] } });
-  h.view.enqueue = fn => fn();
+  h.view.mapQueue.enqueue = fn => fn();
   const modal = h.view.openCoverFrameEditor({ id: 'm', path: NOTE });
   assert.equal(dom.find(modal.contentEl, i => i.tag === 'input').value, '60');
   dom.find(modal.contentEl, i => i.tag === 'button' && i.text === 'Apply').click();
@@ -848,9 +849,10 @@ const SUMMARY_TEXT = '---\ntype: topic\ntitle: M\nsummary: Old summary\ntopic-co
 async function textHarness(text = SUMMARY_TEXT) {
   const h = await harness(text, { nodes: mapNodes() });
   Object.assign(h.view, {
-    notes: new Map(), render() {}, enqueue: fn => fn(),
+    notes: new Map(), render() {},
     plugin: { repo: h.repo, topicRuns: { stopTask() {}, dropPending() {}, flushPending: async () => {} }, pendingResearchOptions: new Map() }
   });
+  h.view.mapQueue.enqueue = fn => fn();
   h.view.notes.set('m', await h.repo.readNote(NOTE));
   return h;
 }

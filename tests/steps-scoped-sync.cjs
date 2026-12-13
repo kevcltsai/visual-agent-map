@@ -422,7 +422,7 @@ test('hydrate discards metadata from a superseded map session', async () => {
   const loading = va.mapWrite.hydrate();
   va.path = b.mapPath;
   va.map = vb.map;
-  va.mapOpenEpoch++;
+  va.mapQueue.mapOpenEpoch++;
   va.notes = vb.notes;
   release([{ kind: 'note', path: 'Old/source.md' }]);
   await loading;
@@ -447,7 +447,7 @@ test('synchronize cannot install disk metadata into a superseding map session', 
   va.path = b.mapPath;
   va.map = vb.map;
   va.notes = vb.notes;
-  va.mapOpenEpoch++;
+  va.mapQueue.mapOpenEpoch++;
   release(oldMeta);
   await loading;
   assert.equal(va.map, vb.map);

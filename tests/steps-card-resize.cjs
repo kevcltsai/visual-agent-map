@@ -133,7 +133,7 @@ const viewHarness = (width) => {
   const style = { removeProperty(name) { delete style[name]; } };
   const card = { style, createSpan: opts => { Object.assign(attrs, opts.attr); return handle; } };
   const changes = [];
-  view.enqueue = work => work();
+  view.mapQueue.enqueue = work => work();
   view.mapWrite.mapChange = async change => { changes.push(change); };
   view.clearHoverTimer = () => {};
   view.attachResizeHandle(card, nodes[0]);

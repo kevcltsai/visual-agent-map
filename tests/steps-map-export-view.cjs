@@ -343,7 +343,7 @@ test('counterexample 3: a view closed or switched mid-export writes and download
       const run = h.view.exportMap('svg', target);
       await dom.tick();
       if (stale === 'closed') h.view.closed = true;
-      else if (stale === 'epoch') h.view.mapOpenEpoch++;
+      else if (stale === 'epoch') h.view.mapQueue.mapOpenEpoch++;
       else h.view.path = `${TOPICS}/other/Map.md`;
       gate.resolve();
       await run;

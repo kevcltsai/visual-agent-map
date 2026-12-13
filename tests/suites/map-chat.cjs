@@ -3346,7 +3346,7 @@ integrationTest('B1 view operations: collapse, expand, auto layout and focus eac
 // A9：P1.4 局部推開取代整圖重排（決策 A9-UI）。舊：第六行是自動整圖排版；新：卡片局部放置，沒有整圖排版行。
 integrationTest('P2.4: after a reply adds five cards the corner says so (role=status) and Locate goes to the first new card without Show all; it times out and a map switch clears it; four cards show nothing', async () => {
   const tree = count => [addRoot('r', 'Root'), ...Array.from({ length: count - 1 }, (_, i) => addRoot(`c${i}`, `Kid ${i}`, 'new:r'))];
-  const withCorner = async () => { const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.corner = h.view.contentEl.createDiv('vam-canvas-overlay vam-canvas-controls'); h.view.canvasControlsEl = h.corner; return h; };
+  const withCorner = async () => { const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.corner = h.view.contentEl.createDiv('vam-canvas-overlay vam-canvas-controls'); h.view.canvasChrome.canvasControlsEl = h.corner; return h; };
   const hint = h => findAll(h.corner, i => hasClass(i, 'vam-chat-added-hint'));
   const four = await withCorner(); await apply(four, tree(4)); assert.equal(hint(four).length, 0, 'four cards: no hint');
   const five = await withCorner(); await apply(five, tree(5)); const root = five.view.map.nodes.find(n => !n.parentId);
@@ -4022,7 +4022,7 @@ integrationTest('UX B9: an empty map leaves out "Select several topics" and the 
   assert.deepEqual(all, [], 'select several is in the header ⋯ menu; data sources is a header button (B17)'); assert.equal(all.some(l => /goal/i.test(l)), false, 'no goal control in the toolbar');
   const aim = await harness({ aim: true }); await aim.view.mapWrite.hydrate(); eq(tools(aim), [], 'an AIM map has none of them');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /this\.hintEl =\s*this\.map\.nodes\.length > 0 && !this\.selection\.state\.multiSelectMode/, 'no "drag to pan, click a node" hint on a map with no nodes');
+  assert.match(source, /this\.canvasChrome\.hintEl =\s*this\.map\.nodes\.length > 0 && !this\.selection\.state\.multiSelectMode/, 'no "drag to pan, click a node" hint on a map with no nodes');
 });
 
 

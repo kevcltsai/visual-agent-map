@@ -1015,28 +1015,28 @@ integrationTest('canvas hint: selecting a card (click or arrow-key focus) and us
   const { plugin, view, a } = viewportFixture();
   let saves = 0; plugin.saveSettings = async () => { saves++; };
   const hint = { removed: 0, remove() { this.removed++; } };
-  view.hintEl = hint;
+  view.canvasChrome.hintEl = hint;
   view.applySelectionChange = () => {};
   view.selection = { state: { multiSelectMode: false }, selectIfChanged: () => ({}) };
   view.selectMapNode(a);
   assert.equal(plugin.settings.canvasHintSeen, true, 'selecting a card marks the hint seen');
-  assert.equal(hint.removed, 1); assert.equal(view.hintEl, null); assert.equal(saves, 1);
+  assert.equal(hint.removed, 1); assert.equal(view.canvasChrome.hintEl, null); assert.equal(saves, 1);
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   for (const label of ['zoom_out', 'zoom_in', 'show_all'])
-    assert.match(source, new RegExp(`t\\("ui\\.${label}"\\), \\(\\) => \\{\\s*this\\.markCanvasHintSeen\\(\\);`), `${label} button marks the hint seen`);
-  assert.match(source, /event\.stopPropagation\(\);\s*this\.markCanvasHintSeen\(\);\s*if \(this\.map\) this\.resetZoom\(\);/, 'the percentage button counts');
-  assert.match(source, /private selectMapNode\(node: MapNode\): void \{\s*\/\/[^\n]*\n\s*if \(this\.hintEl\) this\.markCanvasHintSeen\(\);/);
+    assert.match(source, new RegExp(`t\\("ui\\.${label}"\\), \\(\\) => \\{\\s*this\\.canvasChrome\\.markCanvasHintSeen\\(\\);`), `${label} button marks the hint seen`);
+  assert.match(source, /event\.stopPropagation\(\);\s*this\.canvasChrome\.markCanvasHintSeen\(\);\s*if \(this\.map\) this\.resetZoom\(\);/, 'the percentage button counts');
+  assert.match(source, /private selectMapNode\(node: MapNode\): void \{\s*\/\/[^\n]*\n\s*if \(this\.canvasChrome\.hintEl\) this\.canvasChrome\.markCanvasHintSeen\(\);/);
 });
 integrationTest('canvas hint: a solid chip that goes away after the first zoom or pan and remembers it in settings; select mode keeps its hint inside the selection bar', () => {
   const { plugin, view } = viewportFixture();
   let saves = 0; plugin.saveSettings = async () => { saves++; };
   view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600 }; view.transform = () => {}; view.saveViewport = () => {};
   const hint = { removed: 0, remove() { this.removed++; } };
-  view.hintEl = hint;
+  view.canvasChrome.hintEl = hint;
   view.zoomBy(1.2);
   assert.equal(plugin.settings.canvasHintSeen, false, 'a zoom button does not dismiss the hint that teaches drag and wheel'); assert.equal(hint.removed, 0);
-  view.markCanvasHintSeen();
-  view.markCanvasHintSeen();
+  view.canvasChrome.markCanvasHintSeen();
+  view.canvasChrome.markCanvasHintSeen();
   assert.equal(saves, 1, 'only the first gesture writes settings');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(source, /!this\.selection\.state\.multiSelectMode && !this\.plugin\.settings\.canvasHintSeen\s*\?\s*overlay\.createSpan\(\{\s*cls: "vam-hint vam-canvas-hint"/, 'the normal hint shows only until seen; select mode draws none (the selection bar owns that corner)');
@@ -4562,7 +4562,7 @@ test('tool group: placeMapTools never moves it (style.top stays empty) and never
   const { view } = viewportFixture();
   const tools = { style: { setProperty(n, v) { this[n] = v; }, removeProperty(n) { delete this[n]; } }, getBoundingClientRect: () => ({ left: 12, top: 60, right: 258, bottom: 96 }) };
   view.contentEl = { querySelector: s => (s === '.vam-map-tools' ? tools : null) };
-  view.placeMapTools();
+  view.canvasChrome.placeMapTools();
   assert.equal(tools.style['--vam-tools-max'], undefined, 'the group is not capped');
   assert.equal(tools.style.top, undefined, 'and keeps the stylesheet top');
 });
@@ -4576,16 +4576,16 @@ test('tool placement: the layout re-runs on size changes of the tools and the ca
   const canvas = { ownerDocument: doc };
   view.mapCanvas.viewportEl = canvas;
   view.contentEl = { querySelector: s => (s === '.vam-map-tools' ? tools : null) };
-  view.placeMapTools();
+  view.canvasChrome.placeMapTools();
   assert.equal(watchers.length, 1); assert.deepEqual([...watchers[0].targets], [tools, canvas], 'the tools and the canvas are watched');
   watchers[0].fn();
   assert.equal(tools.style.top, undefined, 'a resize re-runs the layout and the tools never get a top');
   const panel = { isConnected: true, style: { setProperty() {} } };
   const control = view.mapSourcesControl;
   view.mapSourcesControl = { mapSourcesPanelEl: panel, placeMapSourcesPanel() {} };
-  view.placeMapTools();
+  view.canvasChrome.placeMapTools();
   assert.ok(watchers.at(-1).targets.includes(panel) && watchers[0].disconnected, 'the panel is watched too (the old watch was dropped)');
-  view.mapSourcesControl = control; view.placeMapTools();
+  view.mapSourcesControl = control; view.canvasChrome.placeMapTools();
   const live = watchers.at(-1); assert.equal(live.disconnected, false);
   await view.onClose();
   assert.equal(live.disconnected, true, 'closing the view disconnects the observer');
@@ -5049,7 +5049,7 @@ test('B17 styles: the narrow header hides all but title, undo and ⋯; the chat 
   const barZ = Number(pinned[1].match(/z-index: (\d+);/)[1]);
   assert.ok(barZ > zOf(/\.vam-selection-bar \{[^}]*z-index: (\d+)/), 'above the selection bar');
   assert.ok(!/\.vam-zoom-controls \{[^}]*z-index: (\d+)/.test(css) || barZ > zOf(/\.vam-zoom-controls \{[^}]*z-index: (\d+)/), 'above the zoom bar');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/canvas-chrome.ts'), 'utf8');
   assert.match(source, /const CHAT_RAIL_WIDTH = 28;/);
 });
 test('map sources: the removed task-dialog picker, its styles and its dead keys are gone', () => {

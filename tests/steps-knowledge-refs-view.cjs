@@ -176,7 +176,7 @@ function pointerRig(h) {
   viewport.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
   viewport.stageAncestor = true;
   h.view.mapCanvas.viewportEl = viewport;
-  h.view.transform = () => {}; h.view.saveViewport = () => {}; h.view.markCanvasHintSeen = () => {};
+  h.view.transform = () => {}; h.view.saveViewport = () => {}; h.view.canvasChrome.markCanvasHintSeen = () => {};
   h.view.panSelect.setupPan();
   const el = refEls(h)[0];
   el.setPointerCapture = () => { captor = el; };

@@ -232,7 +232,7 @@ test('B15-y: while the reader slides in after an outline reveal, each canvas res
   for (const name of ['drawWhenShown', 'syncReaderToggle', 'syncChatNarrow']) view[name] = () => {};
   view.cardFit.fitKindShapes = () => {};
   view.headerLayout.syncHeaderNarrow = () => {};
-  view.contentEl = { ownerDocument: null, querySelector: () => null }; view.placeMapTools = () => {};
+  view.contentEl = { ownerDocument: null, querySelector: () => null }; view.canvasChrome.placeMapTools = () => {};
   await view.revealPath('leaf.md');
   view.mapCanvas.viewportEl.clientWidth = 500; // the reader took 300px
   view.onResize();
@@ -254,10 +254,10 @@ test('B15-y: the status bar growing during an outline reveal (the reader made a 
   const leaf = view.map.nodes[2]; leaf.x = 1000; leaf.y = 400;
   let bottomInset = 0;
   view.canvasInsets = () => ({ top: 0, right: 0, bottom: bottomInset, left: 0 });
-  view.contentEl = { ownerDocument: null, querySelector: () => null }; view.placeMapTools = () => {};
+  view.contentEl = { ownerDocument: null, querySelector: () => null }; view.canvasChrome.placeMapTools = () => {};
   await view.revealPath('leaf.md');
   const before = view.map.viewport.y;
   bottomInset = 26; // the zoom bar rose above the taller status bar
-  view.syncStatusBarClearance();
+  view.canvasChrome.syncStatusBarClearance();
   assert.ok(Math.abs(view.map.viewport.y - (before - 13)) <= 1, `y ${view.map.viewport.y}, expected ${before - 13}`);
 });

@@ -67,7 +67,7 @@ async function harness({ language = 'en' } = {}) {
   const build = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
   await reload(); build();
   const added = [];
-  view.addNode = async (parent, title) => { added.push(parent ? parent.id : null); };
+  view.topicCreate.addNode = async (parent, title) => { added.push(parent ? parent.id : null); };
   const card = key => stage.children.find(c => c.dataset.nodeId === ids[key]);
   return { repo, app, contents, view, plugin, ids, notices, modals, stage, card, added, renders: () => renders, map: () => view.map, saved: () => repo.readMap(MAP), Notice, build };
 }
@@ -343,7 +343,7 @@ test('0.25 retest: Mod+Enter and Shift+Enter live on the view scope (Obsidian ea
 });
 
 // Ticket 36: the real addNode (NameModal and all). Only the camera (focusNode) stays a stub, counted per call.
-const realAdd = h => { delete h.view.addNode; h.cameraMoves = []; h.view.mapCamera.focusNode = (node, persist) => { h.cameraMoves.push([node.id, persist]); }; };
+const realAdd = h => { delete h.view.topicCreate.addNode; h.cameraMoves = []; h.view.mapCamera.focusNode = (node, persist) => { h.cameraMoves.push([node.id, persist]); }; };
 const nameModal = h => h.modals.filter(m => m.constructor.name === 'NameModal').at(-1);
 const typeAndSave = (modal, text) => { const input = findAll(modal.contentEl, i => i.tag === 'input')[0]; input.value = text; input.keydown({ key: 'Enter', isComposing: false }); };
 const cardOf = (h, id) => h.stage.children.find(c => c.dataset.nodeId === id);
@@ -378,7 +378,7 @@ test('21: Mod+Enter makes a card named "New topic" at once (no dialog); its titl
 
 test('21: typing in the field and Enter renames the card (one more undo step); the type row is gone once the edit ends', async () => {
   const h = await harness(); realAdd(h);
-  await h.view.addNode(h.map().nodes.find(n => n.id === h.ids.leaf));
+  await h.view.topicCreate.addNode(h.map().nodes.find(n => n.id === h.ids.leaf));
   const fresh = freshCard(h), past = h.view.history.past.length;
   const field = nameField(h, fresh.id); field.value = '手機設計';
   press(field, 'Enter');
@@ -393,7 +393,7 @@ test('21: typing in the field and Enter renames the card (one more undo step); t
 test('21 (V3.3 P1.3): a blank name on a new card, by Enter or by blur, takes the add back: no card, no Map.md node, no note, no redo', async () => {
   for (const how of ['Enter', 'blur']) {
     const h = await harness(); realAdd(h);
-    await h.view.addNode(h.map().nodes.find(n => n.id === h.ids.leaf));
+    await h.view.topicCreate.addNode(h.map().nodes.find(n => n.id === h.ids.leaf));
     const fresh = freshCard(h), notes = noteCount(h);
     const trashFile = h.app.fileManager.trashFile;
     h.app.fileManager.trashFile = async file => { await trashFile(file); h.contents.delete(file.path); };
@@ -413,7 +413,7 @@ test('21 (V3.3 P1.3): a blank name on a new card, by Enter or by blur, takes the
 // UI audit bugfix-2 (add-topic-esc-keeps-card): Esc cancels the add, so the new topic leaves the map and its note is gone.
 test('21: Esc in the name field of a new topic takes the add back: no card, no Map.md node, no note', async () => {
   const h = await harness(); realAdd(h);
-  await h.view.addNode(h.map().nodes.find(n => n.id === h.ids.leaf));
+  await h.view.topicCreate.addNode(h.map().nodes.find(n => n.id === h.ids.leaf));
   const fresh = freshCard(h), notes = noteCount(h);
   // The fixture's trashFile only records the path; Obsidian also removes the file, so the trash here does too.
   const trashed = [], trashFile = h.app.fileManager.trashFile;
@@ -445,7 +445,7 @@ const earlyWindow = h => {
 test('21 (B29): keys typed before the new root\'s name field appears go into it; Enter typed early saves that name', async () => {
   const h = await harness(); realAdd(h);
   const { win, key } = earlyWindow(h);
-  const adding = h.view.addNode(null);
+  const adding = h.view.topicCreate.addNode(null);
   const typed = ['手', '機', ' ', 'x', 'Backspace', 'A'].map(k => key(k));
   assert.equal(typed.every(e => e.defaultPrevented && e.stopped), true, 'held keys do not reach the canvas');
   const composing = key('Process', { isComposing: true });
@@ -466,7 +466,7 @@ test('21 (B29): Esc typed before the new root\'s name field appears cancels the 
   const notes = noteCount(h);
   const trashFile = h.app.fileManager.trashFile;
   h.app.fileManager.trashFile = async file => { await trashFile(file); h.contents.delete(file.path); };
-  const adding = h.view.addNode(null);
+  const adding = h.view.topicCreate.addNode(null);
   key('a'); key('Escape');
   await adding;
   await until(() => h.map().nodes.length === 4); await tick(); await tick();
@@ -478,7 +478,7 @@ test('21 (B29): Esc typed before the new root\'s name field appears cancels the 
 
 test('21: Enter while an input method is composing does not end the edit', async () => {
   const h = await harness(); realAdd(h);
-  await h.view.addNode(null);
+  await h.view.topicCreate.addNode(null);
   const fresh = freshCard(h), field = nameField(h, fresh.id); field.value = 'ㄕㄡˇ';
   press(field, 'Enter', { isComposing: true }); await tick(); await tick();
   assert.ok(h.view.cardTextEdit.inlineName, 'still editing'); assert.equal(h.view.notes.get(fresh.id).title, 'New topic'); assert.equal(h.view.history.past.length > 0, true);
@@ -488,7 +488,7 @@ test('21: Enter while an input method is composing does not end the edit', async
 test('21: new cards of one map are "New topic", "New topic 1", "New topic 2" in order', async () => {
   const h = await harness(); realAdd(h);
   const leaf = h.map().nodes.find(n => n.id === h.ids.leaf);
-  for (let n = 0; n < 3; n++) { h.view.cardTextEdit.inlineName = null; await h.view.addNode(leaf); }
+  for (let n = 0; n < 3; n++) { h.view.cardTextEdit.inlineName = null; await h.view.topicCreate.addNode(leaf); }
   const titles = h.map().nodes.filter(n => !Object.values(h.ids).includes(n.id)).map(n => h.view.notes.get(n.id).title);
   assert.equal(JSON.stringify(titles), JSON.stringify(['New topic', 'New topic 1', 'New topic 2']));
 });
@@ -517,7 +517,7 @@ test('21: the card "+" and the toolbar "+ Topic" open a type list (six types and
 
 test('21: the undo key in a pristine new-card field removes the card in one step; after typing it is left to the field', async () => {
   const h = await harness(); realAdd(h);
-  await h.view.addNode(h.map().nodes.find(n => n.id === h.ids.leaf));
+  await h.view.topicCreate.addNode(h.map().nodes.find(n => n.id === h.ids.leaf));
   const fresh = freshCard(h), field = nameField(h, fresh.id);
   const undo = h.view.scope.keys.find(k => k.key === 'z' && k.modifiers.length === 1);
   field.closest = selector => (selector.includes('vam-card-title-input') || selector.includes('input') ? field : null);
@@ -577,7 +577,7 @@ test('F21: Mod+Enter, Shift+Enter, the type list and the card "+" all leave the 
 test('36: addNode with focus=false (AI suggestion, outline import, map chat) does not take focus', async () => {
   const h = await harness(); realAdd(h);
   const last = make.last;
-  await h.view.addNode(h.map().nodes.find(n => n.id === h.ids.leaf), 'Quiet', true, false);
+  await h.view.topicCreate.addNode(h.map().nodes.find(n => n.id === h.ids.leaf), 'Quiet', true, false);
   await tick(); assert.equal(h.map().nodes.length, 5);
   assert.equal(make.last, last, 'focus unchanged'); assert.deepEqual(h.cameraMoves, [], 'camera unchanged');
 });

@@ -397,7 +397,7 @@ test('bug bash #05: during a presentation the card toolbar (AI explore, Style, M
   assert.equal(h.view.history.canUndo, false, 'undo stays disabled: no tool left an undo step');
   assert.equal(h.view.history.canRedo, false);
   const count = h.view.map.nodes.length;
-  await h.view.addNode(h.view.map.nodes[0], 'from AI', false, false); await h.settle();
+  await h.view.topicCreate.addNode(h.view.map.nodes[0], 'from AI', false, false); await h.settle();
   assert.equal(h.view.map.nodes.length, count + 1, 'the internal path (AI write-back) still creates a node during a presentation');
   h.view.exitPresentation();
   // The toolbar has no Add since B08; Cmd-Enter on the card adds a subtopic (the edge + is covered in steps-card-edge-entry).

@@ -24,7 +24,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   view.notes = new Map([[topic.id, { title: 'Parent', summary: '', status: 'completed' }]]);
   view.render = () => {};
   let added = 0, opened = [], details = [], next = [], renders = 0;
-  view.addNode = parent => { added += parent.id === topic.id ? 1 : 0; }; view.cardMenu.openAddMenu = () => { throw new Error('the edge + adds right away, with no type menu'); }; view.mapQueue.enqueue = work => work(); view.openNodePanel = (topic, mode) => opened.push([topic.id, mode]);
+  view.topicCreate.addNode = parent => { added += parent.id === topic.id ? 1 : 0; }; view.cardMenu.openAddMenu = () => { throw new Error('the edge + adds right away, with no type menu'); }; view.mapQueue.enqueue = work => work(); view.openNodePanel = (topic, mode) => opened.push([topic.id, mode]);
   view.openDetails = topic => details.push(topic.id); view.topicChatWindows.openTopicChat = topic => next.push(topic.id); view.render = () => { renders++; };
   view.renderNode(topic);
   assert.equal(buttons.some(button => button.text === '+'), false, 'the + circle is gone');
@@ -1886,7 +1886,7 @@ const heDialogKindNames = ['Topic', 'Atomic knowledge', 'Hypothesis', 'Evidence'
 const heKindIds = ['topic', 'action', 'atomic', 'hypothesis', 'evidence', 'conclusion'];
 integrationTest('hypothesis-evidence: the add menu for a new top-level topic (empty-map button) lists the six types in order, each creating that type', () => {
   const { view, menus } = heFixture();
-  const calls = []; view.addNode = (...args) => calls.push(args); view.mapQueue.enqueue = work => work();
+  const calls = []; view.topicCreate.addNode = (...args) => calls.push(args); view.mapQueue.enqueue = work => work();
   view.cardMenu.openAddMenu({}, null);
   assert.equal(menus.length, 1);
   assert.deepEqual(menus[0].titles.slice(0, heKindNames.length), heKindNames);
@@ -1901,7 +1901,7 @@ integrationTest('hypothesis-evidence: the panel body has no "Add sub-hypothesis"
 });
 integrationTest('hypothesis-evidence: the card More list offers Add another type with the six types for its card (no name dialog, nothing is added before a pick)', () => {
   const { view, menus } = heFixture();
-  const calls = []; view.addNode = (...args) => calls.push(args.map(a => (a && a.id) ?? a)); view.mapQueue.enqueue = work => work();
+  const calls = []; view.topicCreate.addNode = (...args) => calls.push(args.map(a => (a && a.id) ?? a)); view.mapQueue.enqueue = work => work();
   view.mapCanvas.stageEl = hePatch(dom.element('stage')); view.renderNode(view.map.nodes[2]);
   const more = dom.button(view.mapCanvas.stageEl.children[0], '⋯');
   more.getBoundingClientRect = () => ({ left: 0, bottom: 0 });
@@ -1923,7 +1923,7 @@ integrationTest('hypothesis-evidence: addNode hands createNote a topicKind only 
     // addNode previews the card (previewNote) for a non-interactive add and writes it at commit; either way the initial options are the last createNote/previewNote-before-avoid argument.
     f.view.plugin.repo.createNote = async (...args) => { seen.push([kind, args[args.length - 1]]); throw new Error('stop'); };
     f.view.plugin.repo.previewNote = (...args) => { seen.push([kind, args[args.length - 2]]); throw new Error('stop'); };
-    await f.view.addNode(null, 'Title', true, false, kind).catch(error => assert.equal(error.message, 'stop'));
+    await f.view.topicCreate.addNode(null, 'Title', true, false, kind).catch(error => assert.equal(error.message, 'stop'));
   }
   assert.deepEqual(plain(seen), [['topic', { researchMode: 'research' }], ['hypothesis', { researchMode: 'research', topicKind: 'hypothesis' }], ['conclusion', { researchMode: 'research', topicKind: 'conclusion' }]]);
 });
@@ -4436,7 +4436,7 @@ integrationTest('C5: the map commands apply only to an active map view (topic on
   const { view } = selectionView(load, {}, { ...obsidian, Modal: class { open() { this.opened = true; } close() {} } });
   const calls = [];
   view.mapQueue.enqueue = work => work();
-  view.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
+  view.topicCreate.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
   view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
   view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id, view.notes.get(node.id).title]);
   view.openDetails = node => calls.push(['details', node.id]);
@@ -4470,7 +4470,7 @@ integrationTest('C5: the map commands write nothing while the notes load or the 
   const { view } = selectionView(load, {}, { ...obsidian, Modal: class { open() { this.opened = true; } close() {} } });
   const calls = [];
   view.mapQueue.enqueue = work => work();
-  view.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
+  view.topicCreate.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
   view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
   view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id]);
   view.layoutControls.toggleCollapsed = node => calls.push(['collapse', node.id]);

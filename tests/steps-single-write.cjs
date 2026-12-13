@@ -57,7 +57,7 @@ test('B30: a new card (child or sibling) writes Map.md once (the camera follows 
     const before = h.contents.get(MAP);
     h.writes.length = 0;
     const parent = sibling ? h.node('Root') : h.node('Kid');
-    await h.view.addNode(parent);
+    await h.view.topicCreate.addNode(parent);
     // The pan/zoom save is debounced (250 ms): wait past it so a second write would be seen.
     await wait(400);
     const label = sibling ? 'sibling' : 'child';
@@ -80,7 +80,7 @@ test('B28 fix: a new card at 41% keeps the zoom (the camera only pans) and the n
     const h = await harness([['Root', null, 80, 80], ['Kid', 'Root', 420, 80]]);
     h.view.map.viewport = { x: 0, y: 0, zoom: 0.41 };
     const ids = new Set(h.view.map.nodes.map(n => n.id));
-    await h.view.addNode(sibling ? h.node('Root') : h.node('Kid'));
+    await h.view.topicCreate.addNode(sibling ? h.node('Root') : h.node('Kid'));
     const placed = h.view.map.nodes.find(n => !ids.has(n.id));
     const label = sibling ? 'sibling' : 'child';
     const v = h.view.map.viewport;

@@ -265,7 +265,7 @@ for (const [dir, near] of [['right', false], ['left', false], ['down', false], [
     const before = snapshot(h), parent = h.named('B');
     const kids = h.view.map.nodes.filter(n => n.parentId === parent.id);
     const last = kids[kids.length - 1];
-    await h.view.addNode(parent, 'fresh');
+    await h.view.topicCreate.addNode(parent, 'fresh');
     const fresh = h.view.map.nodes.find(n => !before.has(n.id));
     assert.equal(fresh.parentId, parent.id);
     const lastNow = h.view.map.nodes.find(n => n.id === last.id);

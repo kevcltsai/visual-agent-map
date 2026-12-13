@@ -177,7 +177,7 @@ for (const [label, parentOf] of [['a child topic', h => h.node('Root')], ['the f
   test(`Esc in the name field of ${label} creates nothing; a typed name is kept`, async () => {
     const h = await harness();
     const before = h.view.map.nodes.length;
-    await h.view.addNode(parentOf(h), undefined, true, true);
+    await h.view.topicCreate.addNode(parentOf(h), undefined, true, true);
     const node = h.view.map.nodes.at(-1);
     assert.equal(h.view.map.nodes.length, before + 1, 'the topic exists while its name is open');
     const path = node.path;
@@ -198,7 +198,7 @@ for (const [label, parentOf] of [['a child topic', h => h.node('Root')], ['the f
 test('a new topic whose name is typed and saved with Enter stays, with that name', async () => {
   const h = await harness();
   const before = h.view.map.nodes.length;
-  await h.view.addNode(h.node('Root'), undefined, true, true);
+  await h.view.topicCreate.addNode(h.node('Root'), undefined, true, true);
   const node = h.view.map.nodes.at(-1);
   const input = h.view.cardTextEdit.paintCardNameEdit(element('div'), node, h.view.notes.get(node.id));
   input.value = 'Named topic';

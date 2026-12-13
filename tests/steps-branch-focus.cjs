@@ -210,7 +210,7 @@ test('B13-8: collapsing a card while focused keeps the pre-focus viewport in Map
 
 test('B13-9: adding a child while focused keeps the pre-focus viewport in Map.md', async () => {
   const { h, onDisk } = await focusedEdit(async h => {
-    await h.view.addNode(h.view.map.nodes.find(n => n.id === h.ids.branch), 'Fresh');
+    await h.view.topicCreate.addNode(h.view.map.nodes.find(n => n.id === h.ids.branch), 'Fresh');
   });
   assert.equal(onDisk.nodes.length, 6, 'the edit really reached disk (5 cards + the new child)');
   assert.deepEqual(vp(onDisk.viewport), { x: 12, y: 34, zoom: 0.9 });

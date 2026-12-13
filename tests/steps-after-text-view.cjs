@@ -84,7 +84,7 @@ async function harness(build, opts = {}) {
   const textEl = id => find(view.mapCanvas.stageEl, i => i.dataset.itemId === id);
   view.mapCanvas.announcer = element('div');
   const node = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
-  const addFollower = async title => { await view.addNode(view.map.nodes[0], title, true, false, 'topic', false, {}, 't1'); await view.mapWrite.hydrate(); };
+  const addFollower = async title => { await view.topicCreate.addNode(view.map.nodes[0], title, true, false, 'topic', false, {}, 't1'); await view.mapWrite.hydrate(); };
   const state = () => JSON.stringify([view.map.nodes.map(n => [n.id, n.parentId, n.afterTextId, n.x, n.y]), view.map.canvasItems]);
   return { repo, view, contents, root, child, settle, disk, raw, noteFiles, textEl, notices, menus, node, addFollower, state };
 }
@@ -109,7 +109,7 @@ function overlaps(h, keep = () => true) {
 test('add: a topic added after a text block follows it, sits clear and to the right, makes no note for the text, is one undo step and reopens', async () => {
   const h = await harness();
   const files = h.noteFiles().length, past = h.view.history.past.length;
-  await h.view.addNode(h.view.map.nodes[0], 'C1', true, false, 'topic', false, {}, 't1');
+  await h.view.topicCreate.addNode(h.view.map.nodes[0], 'C1', true, false, 'topic', false, {}, 't1');
   await h.settle();
   const c1 = h.node('C1');
   assert.equal(c1.afterTextId, 't1');
@@ -122,7 +122,7 @@ test('add: a topic added after a text block follows it, sits clear and to the ri
   assert.equal(saved.nodes.find(n => n.id === c1.id).afterTextId, 't1', 'the field survives reopening');
   assertSaved(h.raw(), 'add');
   await h.view.mapWrite.hydrate();
-  await h.view.addNode(h.view.map.nodes[0], 'C2', true, false, 'topic', false, {}, 't1');
+  await h.view.topicCreate.addNode(h.view.map.nodes[0], 'C2', true, false, 'topic', false, {}, 't1');
   const c2 = h.node('C2');
   assert.equal(c2.afterTextId, 't1', 'several topics can follow one text');
   assert.deepEqual(overlaps(h), []);
@@ -133,9 +133,9 @@ test('add: a topic added after a text block follows it, sits clear and to the ri
 
 test('add: a text block of another topic, a missing block or none gives an ordinary child (no field)', async () => {
   const h = await harness();
-  await h.view.addNode(h.view.map.nodes[1], 'Wrong', true, false, 'topic', false, {}, 't1');
-  await h.view.addNode(h.view.map.nodes[0], 'Gone', true, false, 'topic', false, {}, 'nope');
-  await h.view.addNode(h.view.map.nodes[0], 'Plain', true, false);
+  await h.view.topicCreate.addNode(h.view.map.nodes[1], 'Wrong', true, false, 'topic', false, {}, 't1');
+  await h.view.topicCreate.addNode(h.view.map.nodes[0], 'Gone', true, false, 'topic', false, {}, 'nope');
+  await h.view.topicCreate.addNode(h.view.map.nodes[0], 'Plain', true, false);
   for (const title of ['Wrong', 'Gone', 'Plain']) assert.equal('afterTextId' in h.node(title), false, title);
 });
 
@@ -280,8 +280,8 @@ const { bookReadingOrder } = load('experiences/visual-map/presentation-order.ts'
 const arrangedHarness = async (direction, build = () => []) => {
   const h = await harness(build, { direction, other: true });
   // X is created first, under Child: its array place is before A and B, which the new siblings' arrangement must not follow.
-  await h.view.addNode(h.view.map.nodes.find(n => n.id === h.child.id), 'X', true, false, 'topic', false, {});
-  for (const title of ['A', 'B']) await h.view.addNode(h.view.map.nodes[0], title, true, false, 'topic', false, {});
+  await h.view.topicCreate.addNode(h.view.map.nodes.find(n => n.id === h.child.id), 'X', true, false, 'topic', false, {});
+  for (const title of ['A', 'B']) await h.view.topicCreate.addNode(h.view.map.nodes[0], title, true, false, 'topic', false, {});
   await h.view.mapWrite.hydrate();
   await h.view.mapWrite.mapChange(m => h.view.mapLayout.arrangeAll(m), false);
   await h.view.mapWrite.hydrate();
@@ -315,7 +315,7 @@ for (const direction of ['right', 'balanced', 'radial', 'timeline', 'fishbone'])
 
 test('Bug5: text followers keep their group and places when a topic moves in; an explicit insert position (chatMoveBefore) is not turned into an append', async () => {
   const h = await arrangedHarness('right', ({ root }) => [txt({ parentId: root.id, x: 420, y: 300 })]);
-  await h.view.addNode(h.view.map.nodes[0], 'F1', true, false, 'topic', false, {}, 't1');
+  await h.view.topicCreate.addNode(h.view.map.nodes[0], 'F1', true, false, 'topic', false, {}, 't1');
   await h.view.mapWrite.hydrate();
   const root = h.view.map.nodes[0];
   const order = () => h.view.map.nodes.filter(n => n.parentId === root.id).map(n => `${h.view.notes.get(n.id)?.title}${n.afterTextId ? '@' + n.afterTextId : ''}`);
@@ -408,7 +408,7 @@ test('AI context: a follower reads the block first; the block lists what follows
   const beforeChat = JSON.stringify(h.view.chatRequest.chatUserTexts());
   assert.equal(beforeContext, '- lead in\n- second');
   assert.equal(beforeChat.includes('followedBy'), false);
-  await h.view.addNode(h.view.map.nodes[0], 'C1', true, false, 'topic', false, {}, 't2');
+  await h.view.topicCreate.addNode(h.view.map.nodes[0], 'C1', true, false, 'topic', false, {}, 't2');
   await h.view.mapWrite.hydrate();
   const c1 = h.node('C1');
   assert.equal(h.view.cardContext.userTextContext(c1.id), '- second', 'the block it follows, read-only text');
@@ -599,8 +599,8 @@ test('chat: reorder_topics with a follower and a direct child, or a move_topic b
 // ledger R1: a block's followers lay out against the block; moving the topic to the top level must take the block along.
 test('move to top level: the block hanging on the moved topic and its followers land next to it, not left behind', async () => {
   const h = await harness(({ child }) => [txt({ parentId: child.id, x: 760, y: 80, text: 'hello' })]);
-  await h.view.addNode(h.child, 'C1', true, false, 'topic', false, {}, 't1');
-  await h.view.addNode(h.child, 'C2', true, false, 'topic', false, {}, 't1');
+  await h.view.topicCreate.addNode(h.child, 'C1', true, false, 'topic', false, {}, 't1');
+  await h.view.topicCreate.addNode(h.child, 'C2', true, false, 'topic', false, {}, 't1');
   await h.view.mapWrite.hydrate();
   // Park the branch far away first, so a left-behind block would be obvious.
   await h.view.moveBranches([h.view.map.nodes.find(n => n.id === h.child.id)], null);
@@ -735,7 +735,7 @@ async function begin(direction, { text = 'hello', width, followers = ['C1'], on 
   ], { direction, other });
   h.view.render();
   const owner = () => h.view.map.nodes.find(n => n.id === (on === 'child' ? h.child.id : h.root.id));
-  for (const title of followers) { await h.view.addNode(owner(), title, true, false, 'topic', false, {}, 't1'); await h.view.mapWrite.hydrate(); }
+  for (const title of followers) { await h.view.topicCreate.addNode(owner(), title, true, false, 'topic', false, {}, 't1'); await h.view.mapWrite.hydrate(); }
   await auto(h);
   return Object.assign(h, { owner });
 }
@@ -806,7 +806,7 @@ for (const D of DIRS)
     const h = await begin(D, { followers: [] });
     const pos0 = snap(h), box = boxOf(h);
     const past = h.view.history.past.length;
-    await h.view.addNode(h.owner(), 'C1', true, false, 'topic', false, {}, 't1');
+    await h.view.topicCreate.addNode(h.owner(), 'C1', true, false, 'topic', false, {}, 't1');
     await done(h);
     const s1 = snap(h);
     if (WHOLE.includes(D)) assert.deepEqual(s1.Root, pos0.Root);
@@ -824,7 +824,7 @@ for (const D of DIRS)
       if (D === 'left') assert.equal(s1.C1.x, reference(h).C1.x, 'the column Auto layout uses');
     }
     assert.equal(h.view.history.past.length, past + 1);
-    await h.view.addNode(h.owner(), 'C2', true, false, 'topic', false, {}, 't1');
+    await h.view.topicCreate.addNode(h.owner(), 'C2', true, false, 'topic', false, {}, 't1');
     await done(h);
     const s2 = snap(h);
     if (!WHOLE.includes(D)) for (const k of Object.keys(s1)) assert.deepEqual(s2[k], s1[k], `${k} stays when the second topic is added`);
@@ -838,7 +838,7 @@ for (const width of [61, 120, 280, 400])
   test(`placement: left: a block ${width} wide: followers added with + share the Auto layout column, and widening keeps them there`, async () => {
     const h = await begin('left', { followers: ['C1'], width });
     const column = snap(h).C1.x;
-    await h.view.addNode(h.owner(), 'C2', true, false, 'topic', false, {}, 't1');
+    await h.view.topicCreate.addNode(h.owner(), 'C2', true, false, 'topic', false, {}, 't1');
     await done(h);
     assert.equal(snap(h).C2.x, column, 'C2 stands in the column of C1');
     assert.equal(snap(h).C1.x, column, 'C1 did not move');
@@ -860,7 +860,7 @@ for (const text of ['hi', 'hello~~'])
     await done(h);
     const start = snap(h), w = boxOf(h).w;
     assert.ok(start.C1.x < start.Root.x, 'the deal puts this block and its follower on the left half');
-    await h.view.addNode(h.owner(), 'C2', true, false, 'topic', false, {}, 't1');
+    await h.view.topicCreate.addNode(h.owner(), 'C2', true, false, 'topic', false, {}, 't1');
     await done(h);
     assert.equal(snap(h).C2.x, start.C1.x, 'C2 stands in the column of C1');
     assert.equal(snap(h).C1.x, start.C1.x, 'C1 did not move');
@@ -882,7 +882,7 @@ for (const text of ['hi', 'hello~~'])
     await h.view.textNodes.saveTextItem('t1', 'a much longer line of text here');
     await done(h);
     assert.equal(snap(h).t1.x + boxOf(h).w, start.t1.x + box.w, 'the right edge stays');
-    await h.view.addNode(h.owner(), 'C1', true, false, 'topic', false, {}, 't1');
+    await h.view.topicCreate.addNode(h.owner(), 'C1', true, false, 'topic', false, {}, 't1');
     await done(h);
     assert.ok(snap(h).C1.x < start.Root.x, 'C1 goes on the left half');
   });
@@ -900,7 +900,7 @@ test('placement: left: a block with no followers keeps its right edge when its t
 for (const D of DIRS) for (const under of ['root', 'child'])
   test(`placement: ${D}: topics added after a block keep clear of a wide text block under the ${under === 'root' ? 'same topic' : 'neighbouring topic'}`, async () => {
     const h = await begin(D, { followers: [], wide: under });
-    for (const title of ['C1', 'C2', 'C3', 'C4']) { await h.view.addNode(h.owner(), title, true, false, 'topic', false, {}, 't1'); await done(h); }
+    for (const title of ['C1', 'C2', 'C3', 'C4']) { await h.view.topicCreate.addNode(h.owner(), title, true, false, 'topic', false, {}, 't1'); await done(h); }
     assert.deepEqual(overlaps(h, (a, b) => isFollower(a) || isFollower(b)), [], JSON.stringify(boxesOf(h)));
   });
 
@@ -912,7 +912,7 @@ for (const D of ['down', 'up'])
     h.view.map.canvasItems = h.view.map.canvasItems.map(i => (i.id === 't2' ? { ...i, x: t.x - 200, y } : i));
     await h.repo.saveMap(h.view.path, h.view.map);
     h.view.render();
-    await h.view.addNode(h.owner(), 'C1', true, false, 'topic', false, {}, 't1');
+    await h.view.topicCreate.addNode(h.owner(), 'C1', true, false, 'topic', false, {}, 't1');
     await done(h);
     assert.deepEqual(overlaps(h, (a, b) => isFollower(a) || isFollower(b)), [], JSON.stringify(boxesOf(h)));
   });

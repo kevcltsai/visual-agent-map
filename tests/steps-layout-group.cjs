@@ -1303,7 +1303,7 @@ test('V4: in a down map the parent line leaves the parent\'s bottom edge for the
   const root = h.named('Root'), a = h.named('A');
   h.view.mapCanvas.edgesEl = edgeHost(); h.view.relationsLayerEl = edgeHost();
   h.view.mapCanvas.cardEls.set(root.id, card(1000, 80)); h.view.mapCanvas.cardEls.set(a.id, card(1000, 420));
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.equal(h.view.mapCanvas.edgesEl.children[0].attrs.d, 'M 1150 260 C 1150 340, 1150 340, 1150 420');
   const drag = h.view.cardDragLines.dragEdges(a.id, { offsetWidth: 300, offsetHeight: 180 });
   drag.update(1200, 500);
@@ -1314,7 +1314,7 @@ test('V4: in a down map the parent line leaves the parent\'s bottom edge for the
   const ids = ['Root', 'A', 'A1'].map(title => f.named(title).id);
   const boxes = [card(1000, 80), card(600, 0), card(300, 0)];
   ids.forEach((id, i) => f.view.mapCanvas.cardEls.set(id, boxes[i]));
-  f.view.drawEdges();
+  f.view.edgeLayer.drawEdges();
   const box = c => ({ x: c.offsetLeft, y: c.offsetTop, width: c.offsetWidth, height: c.offsetHeight });
   assert.equal(f.view.mapCanvas.edgeEls.get(`${ids[0]}\u0000${ids[1]}`).attrs.d, geometry2.treeEdgePathData(box(boxes[0]), box(boxes[1]), 'fishbone', 1), 'depth 1 is the diagonal bone');
   assert.equal(f.view.mapCanvas.edgeEls.get(`${ids[1]}\u0000${ids[2]}`).attrs.d, geometry2.treeEdgePathData(box(boxes[1]), box(boxes[2]), 'fishbone', 2), 'depth 2 is the rib');
@@ -1326,7 +1326,7 @@ test('V4b: a branch with its own direction draws its edges by the parent card\'s
   h.view.mapCanvas.edgesEl = edgeHost(); h.view.relationsLayerEl = edgeHost();
   const root = h.named('Root'), a = h.named('A'), a1 = h.named('A1'), b = h.named('B');
   h.view.mapCanvas.cardEls.set(root.id, card(1000, 80)); h.view.mapCanvas.cardEls.set(a.id, card(1360, 0)); h.view.mapCanvas.cardEls.set(b.id, card(1360, 300)); h.view.mapCanvas.cardEls.set(a1.id, card(1360, 300));
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   const d = (p, c) => h.view.mapCanvas.edgeEls.get(`${p.id}\u0000${c.id}`).attrs.d;
   assert.equal(d(root, a), 'M 1300 170 C 1330 170, 1330 90, 1360 90', 'into the branch: the parent (right map) decides');
   assert.equal(d(a, a1), 'M 1510 180 C 1510 240, 1510 240, 1510 300', 'inside the branch: down');

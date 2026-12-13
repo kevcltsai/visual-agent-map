@@ -177,7 +177,7 @@ function pointerRig(h) {
   viewport.stageAncestor = true;
   h.view.mapCanvas.viewportEl = viewport;
   h.view.transform = () => {}; h.view.saveViewport = () => {}; h.view.markCanvasHintSeen = () => {};
-  h.view.setupPan();
+  h.view.panSelect.setupPan();
   const el = refEls(h)[0];
   el.setPointerCapture = () => { captor = el; };
   // Class selectors only (the pan guard's list); the card and its ancestors are checked like Element.closest.
@@ -294,7 +294,7 @@ const endOf = d => { const nums = d.match(/-?\d+(\.\d+)?/g).map(Number); return 
 
 test('F01-x a visible reference gets one connector from its parent card whose end sits on the reference card edge', async () => {
   const { h, connectors } = await connectorHarness();
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   const lines = connectors();
   assert.equal(lines.length, 1);
   assert.equal(lines[0].attrs['data-ref-id'], 'ref-a');
@@ -305,7 +305,7 @@ test('F01-x a visible reference gets one connector from its parent card whose en
 
 test('F01-x the connector follows a moved reference card and a moved parent card', async () => {
   const { h, ref, connectors } = await connectorHarness();
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   const before = connectors()[0].attrs.d;
   Object.assign(ref.el, { offsetLeft: 700, offsetTop: 400 });
   h.view.knowledgeRefLayer.placeRefConnector('ref-a');
@@ -314,19 +314,19 @@ test('F01-x the connector follows a moved reference card and a moved parent card
   assert.ok(endOf(afterRef).y >= 400 - 12);
   h.view.knowledgeRefLayer.placeRefConnector('ref-a', { x: 0, y: 900, width: 200, height: 60 });
   assert.notEqual(connectors()[0].attrs.d, afterRef);
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.equal(connectors().length, 1, 'a redraw replaces it rather than adding another');
 });
 
 test('F01-x a reference whose parent card is gone draws no connector; an unavailable reference still does', async () => {
   const orphan = await connectorHarness({ parent: false });
-  orphan.h.view.drawEdges();
+  orphan.h.view.edgeLayer.drawEdges();
   assert.equal(orphan.connectors().length, 0);
   const { h, connectors } = await connectorHarness();
   h.view.knowledgeRefLayer.refResolved.set('ref-a', { ok: false, reason: 'missing' });
   h.view.knowledgeRefLayer.paintKnowledgeRefs();
   Object.assign(h.view.knowledgeRefLayer.refCardEls.get('ref-a').el, { offsetLeft: 700, offsetTop: 80, offsetWidth: 160, offsetHeight: 50 });
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.equal(connectors().length, 1);
 });
 

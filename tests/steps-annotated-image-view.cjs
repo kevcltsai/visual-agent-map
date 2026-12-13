@@ -1627,7 +1627,8 @@ async function rootHarness({ w = 720, rooted = true, hidden, nested = false } = 
     more = { ir2: ir2.id, pb: pb.id, pc: pc.id, solo: solo.id };
   }
   await reload(h);
-  Object.assign(h.view, { contentEl: element('div'), alignCardTools() {} });
+  Object.assign(h.view, { contentEl: element('div') });
+  Object.assign(h.view.cardToolbar, { alignCardTools() {} });
   h.view.cardMarks.labelCard = () => {};
   Object.assign(h.view.relationLines ??= {}, { relationEls: new Map(), relationHitEls: new Map(), relationGapEls: new Map(), anchorLinks: new Map() });
   Object.assign(h.view.mapCanvas ??= {}, { cardEls: new Map(), textEls: new Map(), edgeEls: new Map(), stageEl: element('div') });
@@ -1643,7 +1644,7 @@ async function rootHarness({ w = 720, rooted = true, hidden, nested = false } = 
       const n = nodeIn(h.view.map, id);
       Object.assign(el, { setPointerCapture() {}, offsetLeft: parseFloat(el.style.left ?? n.x), offsetTop: parseFloat(el.style.top ?? n.y), offsetWidth: parseFloat(el.style.width) || 280, offsetHeight: parseFloat(el.style.height) || 100 });
     }
-    h.view.drawEdges();
+    h.view.edgeLayer.drawEdges();
   };
   paint();
   return Object.assign(h, { ids, paint, card: id => h.view.mapCanvas.cardEls.get(id) });

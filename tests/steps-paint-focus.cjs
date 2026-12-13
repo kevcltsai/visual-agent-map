@@ -94,10 +94,11 @@ async function harness() {
       card.add('button', { cls: 'vam-card-resize' }); card.add('button', { cls: 'vam-card-resize-y' });
       view.mapCanvas.cardEls.set(node.id, card);
     },
-    renderCanvasItems() {}, setupPan() { log.push('setupPan'); }, setupCanvasImageInput() {}, applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {},
-    syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, fillEmptyMap() {}, mountMapChat() {}, settleCardHeights() {}, drawEdges() { log.push('drawEdges'); }
+    renderCanvasItems() {}, panSelectState: { setupPan() { log.push('setupPan'); } }, setupCanvasImageInput() {}, applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {},
+    syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, fillEmptyMap() {}, mountMapChat() {}, settleCardHeights() {}
   });
   view.cardCoverLayer.releaseCovers = () => {};
+  view.edgeLayer.drawEdges = () => { log.push('drawEdges'); };
   view.noteLoading.lockWhileLoading = () => { log.push('lockWhileLoading'); };
   view.settleCardHeights = () => { log.push('settleCardHeights'); };
   const proto = VisualAgentMapView.prototype;

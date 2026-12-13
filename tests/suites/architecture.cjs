@@ -92,7 +92,7 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 14094],
+  ['experiences/visual-map/view.ts', 12670],
   // ---
   ['experiences/visual-map/book-pipeline-run.ts', 6272],
   // ---
@@ -276,12 +276,17 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['book-start', 'BookStartHost'],
     ['card-keys', 'CardKeysHost'],
     ['cover-editor', 'CoverEditorHost'],
+    ['card-toolbar', 'CardToolbarHost'],
+    ['prompt-state', 'PromptStateHost'],
     ['card-marks', 'CardMarksHost'],
     ['image-actions', 'ImageActionsHost'],
     ['topic-properties', 'TopicPropertiesHost'],
     ['canvas-hold', 'CanvasHoldHost'],
     ['research-bar', 'ResearchBarHost'],
     ['tree-proof-menu', 'TreeProofMenuHost'],
+    ['image-menu', 'ImageMenuHost'],
+    ['text-menu', 'TextMenuHost'],
+    ['inspector-sections', 'InspectorSectionsHost'],
     ['living-run', 'LivingRunHost'],
     ['topic-chat-request', 'TopicChatRequestHost'],
     ['topic-chat-work', 'TopicChatWorkHost'],
@@ -298,7 +303,10 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['card-cover-layer', 'CardCoverLayerHost'],
     ['child-suggestions', 'ChildSuggestionsHost'],
     ['cross-map-paste', 'CrossMapPasteHost'],
-    ['card-drag-lines', 'CardDragLinesHost']
+    ['card-drag-lines', 'CardDragLinesHost'],
+    ['map-export-control', 'MapExportHost'],
+    ['edge-layer', 'EdgeLayerHost'],
+    ['pan-select', 'PanSelectHost']
   ]) {
     const source = fs.readFileSync(path.join(root, `experiences/visual-map/${file}.ts`), 'utf8');
     assert.doesNotMatch(source, /from ["']\.\/view["']/, file);

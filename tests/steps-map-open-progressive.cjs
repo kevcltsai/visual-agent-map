@@ -105,7 +105,7 @@ async function harness({ count = 3, running = [], gate = true, heights = 100 } =
   view.mapCanvas.hiddenTab = () => false;
   view.mapLayout.cardHeightOf = () => 180;
   let edgeDraws = 0, opened = 0, menus = 0;
-  view.drawEdges = () => { edgeDraws++; };
+  view.edgeLayer.drawEdges = () => { edgeDraws++; };
   view.openDetails = () => { opened++; };
   view.uiParts.newMenu = () => { menus++; return { addItem() { return this; }, addSeparator() { return this; }, showAtMouseEvent() { return this; }, showAtPosition() { return this; } }; };
   view.renders = [];
@@ -615,10 +615,10 @@ test('s (B3): copy, cut and paste do nothing while reading', async () => {
 
 test('t (M1): the share snapshot is "none" while reading', async () => {
   const { h, finish } = await loadingHarness();
-  assert.equal(h.view.shareSnapshot(), 'none');
-  await h.view.prepareShare();
+  assert.equal(h.view.mapExport.shareSnapshot(), 'none');
+  await h.view.mapExport.prepareShare();
   await finish();
-  assert.notEqual(h.view.shareSnapshot(), 'none');
+  assert.notEqual(h.view.mapExport.shareSnapshot(), 'none');
 });
 
 test('u (M2): the toolbar clearing waits for the final render, so the viewport equals a non-progressive open', async () => {

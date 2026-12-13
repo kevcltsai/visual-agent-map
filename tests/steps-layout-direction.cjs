@@ -342,7 +342,7 @@ test('V2: in a left map the parent line leaves the parent\'s left edge for the c
     const root = h.named('Root'), a = h.named('A');
     h.view.mapCanvas.edgesEl = edgeHost(); h.view.relationsLayerEl = edgeHost();
     h.view.mapCanvas.cardEls.set(root.id, card(1000, 80)); h.view.mapCanvas.cardEls.set(a.id, card(extra.layout ? 340 : 1360, 0));
-    h.view.drawEdges();
+    h.view.edgeLayer.drawEdges();
     const path = h.view.mapCanvas.edgesEl.children[0];
     assert.equal(path.attrs.d, expected);
     if (extra.layout) {

@@ -92,7 +92,7 @@ test('P5.7 render: with the switch off the argument cards and arrows still rende
   const { view, edges } = await viewOn(h, { ...support.DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' });
   assert.equal(view.plugin.settings.experimentalArgumentMap, false);
   assert.equal(view.argumentCardView(h.id('H')).role, 'hypothesis', 'the managed card is still recognised');
-  view.drawEdges();
+  view.edgeLayer.drawEdges();
   assert.equal(edges.children.filter(c => c.classes.includes('vam-argument-tip')).length, 3, 'the argument arrowheads are drawn');
   // What renderNode hands to renderArgumentCardBody with the switch off (view.ts: argumentEnabled(...) ? argumentView : { ...argumentView, action: undefined, resume: undefined }).
   for (const title of ['P', 'C', 'V', 'H']) {

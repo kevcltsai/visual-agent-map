@@ -351,7 +351,8 @@ test('image root: selecting (or hovering) the root keeps the lines from its own 
 
 test('A11 wiring: the real card events (mouseenter/leave, focusin) emphasise the lines like a selection does; a multi-select mode hover does too', () => {
   const h = ringHarness([rel('supports', 'p1', 'a', { ring: true }), rel('related', 'p2', 'b')]);
-  Object.assign(h.view, { contentEl: element('div'), alignCardTools() {} });
+  Object.assign(h.view, { contentEl: element('div') });
+  Object.assign(h.view.cardToolbar, { alignCardTools() {} });
   h.view.cardMarks.labelCard = () => {};
   Object.assign(h.view.mapCanvas ??= {}, { cardEls: new Map(), stageEl: element('div') });
   h.view.renderNode(h.doc.nodes.find(n => n.id === 'a'));
@@ -452,7 +453,7 @@ test('export: PNG/SVG scene has no anchor line, label or hit path; the topic rel
   assert.ok(h.lines().length === 3);
   // Give every drawn path a colour like the stylesheet would, so only the exclusion decides what the scene gets.
   for (const el of h.view.mapCanvas.edgesEl.children) if (el.tagName === 'path') el.computed = style({ stroke: 'rgb(34, 34, 34)', display: 'inline' });
-  const got = await h.view.collectExportScene(() => true);
+  const got = await h.view.mapExport.collectExportScene(() => true);
   assert.equal(got.refuse, undefined);
   const ds = got.scene.edges.map(e => e.d);
   const topicD = h.pathOf(`a${SEP}b${SEP}related`).attrs.d;
@@ -532,7 +533,7 @@ async function real(items) {
   view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
   const settle = async () => { await pending; await dom.tick(); await pending; await dom.tick(); };
   const onDisk = async () => { const got = (await repo.readMap(MAP)).canvasItems; return got === undefined ? undefined : plain(got); };
-  const panel = (node = view.map.nodes[0]) => { const host = element('div'); view.renderHypothesisSection(host, node, () => { host.closed = true; }); return host; };
+  const panel = (node = view.map.nodes[0]) => { const host = element('div'); view.inspectorSections.renderHypothesisSection(host, node, () => { host.closed = true; }); return host; };
   const rows = host => findAll(host, i => i.hasClass('vam-relation-row'));
   const imageEls = () => findAll(view.mapCanvas.stageEl, i => i.hasClass('vam-canvas-image'));
   return { repo, view, settle, onDisk, modals, notices, panel, rows, imageEls, root: view.map.nodes[0].id, child: view.map.nodes[1].id, fileText: () => contents.get(MAP) };

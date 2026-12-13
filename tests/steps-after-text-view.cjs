@@ -227,7 +227,7 @@ test('promote: the followers become children of the new card, one undo step rest
   await h.settle();
   const before = h.state();
   const past = h.view.history.past.length;
-  await h.view.promoteTextNode('t1');
+  await h.view.textMenu.promoteTextNode('t1');
   await h.settle();
   await h.view.mapWrite.hydrate();
   const promoted = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Hello');
@@ -394,11 +394,11 @@ test('edges: a follower line starts at the text block (key T,C); without the blo
   place(h.view.mapCanvas.cardEls.get(h.root.id), 0); place(h.view.mapCanvas.cardEls.get(c1.id), 400); place(h.textEl('t1'), 200);
   h.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   h.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.ok(h.view.mapCanvas.edgeEls.has(`t1\u0000${c1.id}`), 'line from the text');
   assert.equal(h.view.mapCanvas.edgeEls.has(`${h.root.id}\u0000${c1.id}`), false);
   h.view.mapCanvas.textEls.delete('t1');
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.ok(h.view.mapCanvas.edgeEls.has(`${h.root.id}\u0000${c1.id}`), 'block not drawn: from the topic');
 });
 
@@ -495,7 +495,7 @@ async function fishboneHarness() {
   for (const [id, [x, y]] of Object.entries(boxes)) Object.assign(h.view.mapCanvas.cardEls.get(id) ?? h.textEl(id), { offsetLeft: x, offsetTop: y, offsetWidth: 100, offsetHeight: 50 });
   h.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   h.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   const box = id => { const e = h.view.mapCanvas.cardEls.get(id) ?? h.textEl(id); return { x: e.offsetLeft, y: e.offsetTop, width: e.offsetWidth, height: e.offsetHeight }; };
   return { h, c1, box };
 }
@@ -508,7 +508,7 @@ test('fishbone: the follower line is the straight line from the block to the fol
   assert.ok(onBox(drawn, box('t1')), `the line starts on the block's box: ${drawn}`);
   assert.notEqual(drawn, geometry.treeEdgePathData(box('t1'), box(c1.id), 'fishbone', 2), 'not the rib that never touches the block');
   h.view.canvasNodes = () => h.view.map.nodes;
-  const spine = h.view.spineBoxes(h.root.id);
+  const spine = h.view.edgeLayer.spineBoxes(h.root.id);
   assert.deepEqual(plain(spine.topics.map(topic => topic.id)), [h.child.id], 'the follower is not a bone of the spine');
 });
 
@@ -519,13 +519,13 @@ test('fishbone: while dragging the follower, its block or the group, the line ke
   h.view.cardDragLines.dragEdges(c1.id, size).update(900, 300);
   assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, box('t1')), `drag C: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
   assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, { x: 900, y: 300, width: 100, height: 50 }, true), 'and ends on the dragged C');
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   h.view.cardDragLines.dragEdges('t1', size).update(300, 20);
   assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, { x: 300, y: 20, width: 100, height: 50 }), `drag T: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   h.view.cardDragLines.groupDragEdges(new Map([[c1.id, h.view.mapCanvas.cardEls.get(c1.id)]])).update(50, 80);
   assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, box('t1')), `group drag C: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   h.view.cardDragLines.groupDragEdges(new Map([['t1', h.textEl('t1')], [c1.id, h.view.mapCanvas.cardEls.get(c1.id)]])).update(50, 80);
   assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, { ...box('t1'), x: 450, y: 180 }), `group drag T and C: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
 });
@@ -984,7 +984,7 @@ for (const D of DIRS) {
   test(`placement: ${D}: turn the block into a card: only the followers move, no overlap, one undo`, async () => {
     const h = await begin(D, { text: LONG, followers: ['C1', 'C2'] });
     const before = snap(h), past = h.view.history.past.length;
-    await h.view.promoteTextNode('t1');
+    await h.view.textMenu.promoteTextNode('t1');
     await done(h);
     const s = snap(h);
     if (WHOLE.includes(D)) assert.deepEqual(s.Root, before.Root);

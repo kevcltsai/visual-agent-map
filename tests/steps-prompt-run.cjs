@@ -531,15 +531,15 @@ test('arrows: a line whose parent is an AI card gets a marker-start arrow and a 
   view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   view.livingRun.promptRuns.set(MAP, new Map([[h.node('pa').id, { status: 'running' }]]));
-  view.drawEdges();
+  view.edgeLayer.drawEdges();
   const edge = (p, c) => view.mapCanvas.edgeEls.get(`${h.node(p).id}\u0000${h.node(c).id}`);
   const arrow = edge('pa', 'ordinary');
   assert.ok(arrow.classes.includes('vam-edge-prompt'));
   assert.equal(arrow.classes.some(n => n.startsWith('vam-edge-prompt-')), false, 'no status class');
-  assert.equal(arrow.getAttribute('marker-start'), `url(#${view.relationMarkerId}-prompt)`);
+  assert.equal(arrow.getAttribute('marker-start'), `url(#${view.edgeLayer.relationMarkerId}-prompt)`);
   const defs = view.mapCanvas.edgesEl.children.find(c => c.tag === 'defs');
   const marker = defs.children[0];
-  assert.equal(marker.getAttribute('id'), `${view.relationMarkerId}-prompt`);
+  assert.equal(marker.getAttribute('id'), `${view.edgeLayer.relationMarkerId}-prompt`);
   assert.equal(marker.getAttribute('orient'), 'auto-start-reverse');
   for (const [p, c] of [['root', 'pa'], ['ordinary', 'deep']]) {
     const line = edge(p, c);
@@ -551,7 +551,7 @@ test('arrows: a line whose parent is an AI card gets a marker-start arrow and a 
   g.view.mapCanvas.cardEls = new Map(g.mapDoc.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
   g.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   g.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-  g.view.drawEdges();
+  g.view.edgeLayer.drawEdges();
   assert.equal(g.view.mapCanvas.edgesEl.children.some(c => c.tag === 'defs' && c.children.length), false);
 });
 
@@ -575,15 +575,15 @@ test('D2-4 dependency highlight: selecting an AI card marks the planner edges in
   const snap = () => JSON.stringify(view.mapCanvas.edgesEl.children);
   const graph = view.livingRun.livingGraph;
   view.livingRun.livingGraph = undefined;
-  view.drawEdges();
+  view.edgeLayer.drawEdges();
   const noGraph = snap();
   view.livingRun.livingGraph = graph;
-  view.drawEdges();
+  view.edgeLayer.drawEdges();
   const before = snap();
   assert.equal(before, noGraph, 'a graph with no selection changes nothing');
   let draws = 0;
-  const draw = view.drawEdges;
-  view.drawEdges = function () { draws++; return draw.call(this); };
+  const draw = view.edgeLayer.drawEdges;
+  view.edgeLayer.drawEdges = function () { draws++; return draw.call(this); };
   const marked = cls => view.mapCanvas.edgesEl.children.filter(c => c.classes?.includes(cls));
   const pair = c => c.getAttribute('data-dep') ?? [...view.mapCanvas.edgeEls].find(([, p]) => p === c)?.[0];
   const keyName = new Map(h.mapDoc.nodes.map(n => [n.id, [...h.byKey].find(([, v]) => v.id === n.id)[0]]));
@@ -615,7 +615,7 @@ test('D2-4 dependency highlight: a structural change drops the stale graph (no h
     view.mapCanvas.cardEls = new Map(view.map.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
     view.mapCanvas.edgesEl = dom.createSvg('svg');
     view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-    view.drawEdges();
+    view.edgeLayer.drawEdges();
   };
   const marks = () => view.mapCanvas.edgesEl.children.filter(c => c.classes?.some(cls => cls.startsWith('is-dep') || cls === 'vam-edge-dep-overlay'));
   // Position only (and the sibling order, as a drop among siblings rewrites it): the planner sees the same cards.
@@ -645,7 +645,7 @@ test('D2-4 dependency highlight: an AI child reading its ordinary parent marks t
   view.mapCanvas.cardEls = new Map(h.mapDoc.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
   view.mapCanvas.edgesEl = dom.createSvg('svg');
   view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-  view.drawEdges();
+  view.edgeLayer.drawEdges();
   view.applySelectionChange(view.selection.click(h.node('C').id));
   const tree = view.mapCanvas.edgeEls.get(`${h.node('P').id}\u0000${h.node('C').id}`);
   assert.ok(tree.classes.includes('is-dep-read'));
@@ -661,20 +661,20 @@ test('card face: a star and one state glyph by the name, the question line under
     return { card, header, title };
   };
   const { card, header, title } = face();
-  h.view.paintPromptState(card, header, node, h.view.notes.get(node.id));
+  h.view.promptState.paintPromptState(card, header, node, h.view.notes.get(node.id));
   assert.equal(card.dataset.aiCard, 'true');
   assert.ok(find(title, i => i.cls?.includes('vam-ai-star')), 'star');
   assert.equal(findAll(title, i => i.cls?.includes('vam-ai-glyph')).length, 1, 'one glyph');
   assert.ok(find(title, i => i.cls?.includes('vam-ai-glyph-pending')));
   const q = findAll(card, i => i.cls?.includes('vam-ai-question'));
   assert.equal(q.length, 1); assert.equal(q[0].text, 'Why is the sky blue?');
-  h.view.paintPromptState(card, header, node, h.view.notes.get(node.id));
+  h.view.promptState.paintPromptState(card, header, node, h.view.notes.get(node.id));
   assert.equal(findAll(card, i => i.cls?.includes('vam-ai-question')).length, 1, 'repainting does not stack chips');
   const locked = face();
-  h.view.paintPromptState(locked.card, locked.header, node, { ...h.view.notes.get(node.id), aiLocked: true });
+  h.view.promptState.paintPromptState(locked.card, locked.header, node, { ...h.view.notes.get(node.id), aiLocked: true });
   assert.equal(findAll(locked.title, i => i.cls?.includes('vam-ai-glyph')).length, 0, 'locked: no glyph');
   const ordinary = face();
-  h.view.paintPromptState(ordinary.card, ordinary.header, node, { prompt: 'p' });
+  h.view.promptState.paintPromptState(ordinary.card, ordinary.header, node, { prompt: 'p' });
   assert.equal(ordinary.card.dataset.aiCard, undefined);
 });
 
@@ -688,7 +688,7 @@ test('V3.3 P1.2 / D2-3: running, waiting, failed, blocked, stopped and stale AI 
   const paint = (status, extra = {}) => {
     const f = face();
     h.view.livingRun.aiStatusMemo.set(node.id, status);
-    h.view.paintPromptState(f.card, f.header, node, { ...h.view.notes.get(node.id), ...extra });
+    h.view.promptState.paintPromptState(f.card, f.header, node, { ...h.view.notes.get(node.id), ...extra });
     return f;
   };
   const chips = header => findAll(header, i => i.cls?.split(' ').includes('vam-status'));
@@ -699,7 +699,7 @@ test('V3.3 P1.2 / D2-3: running, waiting, failed, blocked, stopped and stale AI 
     assert.ok(chip?.cls.includes(cls), `${status}: ${chip?.cls}`);
     assert.equal(chip.text, text, `${status}: words, not only a colour`);
     assert.equal(findAll(f.title, i => i.cls?.includes('vam-ai-glyph')).length, 0, `${status}: the header label replaces the title glyph`);
-    h.view.paintPromptState(f.card, f.header, node, h.view.notes.get(node.id));
+    h.view.promptState.paintPromptState(f.card, f.header, node, h.view.notes.get(node.id));
     assert.equal(chips(f.header).length, 1, `${status}: repainting does not stack labels`);
   }
   for (const status of ['done', 'pending']) assert.equal(chips(paint(status).header).length, 0, `${status}: no header label`);
@@ -716,16 +716,16 @@ test('D2-3 card face: a failed, blocked or stopped card whose knowledge is out o
     card.createEl('h3', { cls: 'vam-card-title' });
     const texts = () => findAll(header, i => i.cls?.split(' ').includes('vam-status')).map(i => i.text);
     h.view.livingRun.aiStatusMemo.set(node.id, status);
-    h.view.paintPromptState(card, header, node, h.view.notes.get(node.id));
+    h.view.promptState.paintPromptState(card, header, node, h.view.notes.get(node.id));
     eq(texts(), [text, 'Needs rerun'], status);
-    h.view.paintPromptState(card, header, node, h.view.notes.get(node.id));
+    h.view.promptState.paintPromptState(card, header, node, h.view.notes.get(node.id));
     eq(texts(), [text, 'Needs rerun'], `${status}: repainting does not stack labels`);
   }
   h.view.livingRun.livingValidity.set(node.id, 'valid');
   const card = element('div'), header = card.createDiv({ cls: 'vam-node-header' });
   card.createEl('h3', { cls: 'vam-card-title' });
   h.view.livingRun.aiStatusMemo.set(node.id, 'failed');
-  h.view.paintPromptState(card, header, node, h.view.notes.get(node.id));
+  h.view.promptState.paintPromptState(card, header, node, h.view.notes.get(node.id));
   eq(findAll(header, i => i.cls?.split(' ').includes('vam-status')).map(i => i.text), ['Failed'], 'old knowledge still valid: no rerun label');
 });
 
@@ -776,7 +776,7 @@ test('P2.4 Run All: a locked AI card is skipped (no provider call), shows "skipp
       assert.equal(h.view.livingRun.aiStatusOf(h.node('lk').id), 'skipped', language);
       const card = element('div'), header = card.createDiv({ cls: 'vam-node-header' });
       card.createEl('h3', { cls: 'vam-card-title' });
-      h.view.paintPromptState(card, header, h.node('lk'), h.view.notes.get(h.node('lk').id));
+      h.view.promptState.paintPromptState(card, header, h.node('lk'), h.view.notes.get(h.node('lk').id));
       eq(findAll(header, i => i.cls?.split(' ').includes('vam-status')).map(i => i.text), [expected[language][1]], `${language}: the card says skipped`);
     } finally { h.setUiLanguage('en'); }
   }
@@ -819,7 +819,7 @@ test('V3.3 P1.2: a running AI card of Run all offers Stop in its toolbar (shown 
   assert.ok(stop, 'Stop in the toolbar');
   stop.click();
   assert.equal(stopped, 1);
-  h.view.paintPromptState(running.card, running.header, node, h.view.notes.get(node.id));
+  h.view.promptState.paintPromptState(running.card, running.header, node, h.view.notes.get(node.id));
   assert.equal(findAll(running.tools, i => i.tag === 'button' && i.text === 'Stop').length, 1, 'repainting keeps one Stop');
   assert.equal(find(paint('stale').tools, i => i.tag === 'button' && i.text === 'Stop'), undefined);
   h.view.livingRun.promptBatch = null;
@@ -1507,7 +1507,7 @@ test('failed status tooltip retains latest successful check and last attempt ind
   const note = h.view.notes.get(h.node('P').id);
   note.livingNode = { summary: 'Old result', knowledgeRevision: 'r1', outcome: 'failed', damaged: false,
     lastSuccessfulCheck: '2026-11-27T00:00:00.000Z', lastAttempt: '2026-11-27T01:00:00.000Z' };
-  const tip = h.view.aiStatusTip(h.node('P'), note, 'failed');
+  const tip = h.view.promptState.aiStatusTip(h.node('P'), note, 'failed');
   assert.match(tip, /2026-11-27T00:00:00.000Z/);
   assert.match(tip, /2026-11-27T01:00:00.000Z/);
 });
@@ -1945,7 +1945,7 @@ test('Run All: a card under trial shows the skip line on the card while the batc
   const skipLine = () => {
     const card = element('div'), header = element('div'), title = element('h3', { cls: 'vam-card-title' });
     header.appendChild?.(title); card.appendChild?.(header); card.appendChild?.(title);
-    h.view.paintPromptState(card, header, h.node('mid'), h.view.notes.get(h.node('mid').id));
+    h.view.promptState.paintPromptState(card, header, h.node('mid'), h.view.notes.get(h.node('mid').id));
     return findAll(card, i => i.cls?.includes('vam-ai-reason')).map(i => i.text);
   };
   eq(skipLine(), [skipText()], 'while the batch runs');
@@ -2333,13 +2333,13 @@ test('V3.3 P1.2: while notes are still loading (read-only) the toolbar offers on
   const hasCls = (i, cls) => !!i.cls?.split(' ').includes(cls);
   h.view.noteLoading.noteLoad = { pending: true };
   const loading = element('div');
-  h.view.paintCardToolbar(loading, node, true);
+  h.view.cardToolbar.paintCardToolbar(loading, node, true);
   assert.deepEqual(buttons(loading).map(b => [hasCls(b, 'vam-detail-button'), hasCls(b, 'vam-card-tool-more')]), [[true, false], [false, true]], 'read-only: Note and ⋯ only');
   buttons(loading)[0].click();
   assert.equal(opened, 1, 'Note only reads, so it works while read-only');
   h.view.noteLoading.noteLoad = null;
   const ready = element('div');
-  h.view.paintCardToolbar(ready, node, true);
+  h.view.cardToolbar.paintCardToolbar(ready, node, true);
   assert.ok(buttons(ready).length > 1, 'editable again: the other tools are back');
   assert.ok(buttons(ready).some(b => hasCls(b, 'vam-card-tool-more')));
 });

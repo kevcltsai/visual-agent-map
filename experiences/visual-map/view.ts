@@ -4,16 +4,14 @@ import { UiParts } from "./ui-parts";
 import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
+import { ImageMenu } from "./image-menu";
+import { TextMenu } from "./text-menu";
 import { errorMessage } from "../../core/error-message";
 import { cardOutputLanguage, existingNoteLanguage, outputLanguageForMap } from "../../core/content-language";
 import {
   addImage,
-  boundaryBounds,
-  removeTextNode,
   resizeKeepRatio,
   treeTextNodes,
-  unlinkTextNode,
-  anchorRelationsForTopic,
   findAnnotatedImage,
   isAnnotatedImage,
   IMAGE_MIN_SIZE,
@@ -30,10 +28,9 @@ import {
   type RefResolution
 } from "./knowledge-refs";
 import { summaryTextBox } from "./summary-bracket-geometry";
-import { attachmentPath, isLinked } from "./attachment-store";
+import { isLinked } from "./attachment-store";
 import { imageFilesFrom, imageSize, readImageFile, type ImageFileRefusal } from "./image-input";
-import { browserPngEnv, svgToPngBlob, type MapScene } from "./map-export";
-import { collectExportScene, exportMap, type MapExportPorts } from "./map-export-run";
+import { MapExport } from "./map-export-control";
 import { focusIsLost } from "./map-focus";
 import type { CorpusCard } from "./cross-map-corpus";
 import { MapSearchControl } from "./map-search-control";
@@ -54,7 +51,7 @@ import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
 import { CardMarks, toolsMeta, toolsMetaCells } from "./card-marks";
 import { TreeAlignment } from "./tree-alignment";
-import { boxOf, MapCanvas, type AnchorLine } from "./map-canvas";
+import { MapCanvas } from "./map-canvas";
 import { TopicChatTurns } from "./topic-chat-turn";
 import { TopicChatWindows } from "./topic-chat-window";
 import { TopicChatWork } from "./topic-chat-work";
@@ -65,12 +62,16 @@ import { TEXT_NODE_WIDTH, TextNodeLayer } from "./text-node-layer";
 import { CardCoverLayer } from "./card-cover-layer";
 import { IntegratedNode } from "./integrated-node";
 import { BookStart } from "./book-start";
+import { CardToolbar, cardToolbars } from "./card-toolbar";
+import { PromptState } from "./prompt-state";
 import { CardKeys } from "./card-keys";
 import { CoverEditor } from "./cover-editor";
 import { ImageAnchors } from "./image-anchors";
+import { InspectorSections } from "./inspector-sections";
 import { ImageActions } from "./image-actions";
 import { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import { RelationLines } from "./relation-lines";
+import { EdgeLayer } from "./edge-layer";
 import { PlanBlocks } from "./plan-blocks";
 import { OutlineImportRun } from "./outline-import-run";
 import { CrossMapPaste } from "./cross-map-paste";
@@ -116,31 +117,14 @@ import { type MergeTask } from "./merge-drafts";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
 import { ChatActionWriter, type ChatRun } from "./chat-action-writer";
 import { TopicSelection, type SelectionChange } from "./topic-selection";
-import { relationPairKey, RelationEditor, type RelationEditorPorts, type RelationListFocus } from "./relation-editor";
+import { RelationEditor, type RelationEditorPorts } from "./relation-editor";
 import { backgroundResultNotice, renderBackgroundStatus } from "../../ui/background-run";
 import { formatIssuesPatch } from "./note-write-helpers";
 
 export { formatIssuesPatch };
-import {
-  fishboneSpinePathData,
-  edgePathData,
-  pointToBoxPathData,
-  pointToBoxStraightPathData,
-  relationPathData,
-  treeEdgePathData,
-  type RelationBox
-} from "./relation-geometry";
-import { TOPIC_MARKERS, markerLabelKey, markerSymbol, type TopicMarker } from "../../topic-markers";
 import { normalizeTopicLink, readTopicLinks, TOPIC_LINKS_MAX, type AddTopicLinkResult } from "../../topic-links";
 import { TOPIC_COLORS, branchNoteIds } from "../../topic-colors";
-import {
-  appendImageEmbed,
-  resolveCoverWithFrame,
-  withCover,
-  type CoverFrame,
-  type CoverLook,
-  type CoverPosition
-} from "./card-cover";
+import { appendImageEmbed, withCover, type CoverFrame, type CoverLook } from "./card-cover";
 import { paintCardEdge, type CardEdgeEntry, type CardEdgeSide } from "./card-edge-entry";
 import { keepSubmenuBeside } from "./submenu-beside";
 import { cardIndex } from "./card-index";
@@ -163,7 +147,6 @@ import {
   ItemView,
   type Editor,
   Menu,
-  type MenuItem,
   Modal,
   MarkdownView,
   Notice,
@@ -177,8 +160,6 @@ import {
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import { saveLivingConfig, livingRemovalConsumers, type LivingConfigSave } from "./living-node-runtime";
 import { livingShownValidity } from "./living-node-freshness";
-import { livingHighlight } from "./living-node-map";
-import { livingReasonKey } from "./living-node-state";
 import { ResearchAllRuns, researchAllMenu } from "./research-all";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { type ExternalScope } from "./external-sources";
@@ -211,13 +192,11 @@ import {
   applyCollapseLevel,
   canParent,
   clone,
-  childIndex,
   descendants,
   History,
   analysisRoles,
   type MapDocument,
   type MapNode,
-  parentIdsForNode,
   removeNodes,
   removeRelationsForTopics,
   retargetRelationsToTopic,
@@ -252,12 +231,11 @@ import {
 } from "../../map-layout";
 import { arrangeNewTreeWithRings, ringMemberIds } from "../../map-layout-text";
 import { ringMembers, ringSide } from "./image-ring";
-import { dockImageRoots, imageRootBar, imageRootFollowers, imageRoots } from "./image-root";
+import { dockImageRoots, imageRootFollowers, imageRoots } from "./image-root";
 import { neighborKey, type NavigationSide } from "../../layouts/navigation";
 import { sideFromOffset } from "../../layouts/balanced";
 import { allowsBranchLayout, branchDirectionOf, cleanBranchLayouts, type BranchDirection } from "../../layouts/compose";
-import { branchDirectionResolver, edgeBoxReader, lineKind, treeDepthResolver } from "./tree-edge-rules";
-import { ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTree } from "./tree-zones";
+import { branchDirectionResolver } from "./tree-edge-rules";
 import { anchorContextFor } from "./anchor-context";
 import { anchorHiddenTopicIds } from "./anchor-hide";
 import {
@@ -292,22 +270,12 @@ import { errorNotice, actionNotice, stylePickerFor, type StylePicker } from "./n
 import type { Suggestion } from "../../ai/types";
 import { type TreeProposal } from "../../core/steps/structure-review/tree-proposals";
 import { placeHoverPreview, previewMetrics, shrinkHoverPreview, targetIs } from "../../ui/preview-utils";
-import {
-  HYPOTHESIS_LEANINGS,
-  HYPOTHESIS_STRENGTHS,
-  TOPIC_KINDS,
-  type HypothesisLeaning,
-  type HypothesisStrength,
-  type TopicKind
-} from "../../note-values";
-import { hypothesisTagText, LEANING_LABEL, renderHypothesisTag, STRENGTH_LABEL } from "./hypothesis-label";
+import { TOPIC_KINDS, type HypothesisLeaning, type HypothesisStrength, type TopicKind } from "../../note-values";
+import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import {
   bottomInsetFromRects,
   FLOATING_LAYER_SELECTORS,
   INSET_GAP,
-  cardToolsPlacement,
-  chooseCardToolsSpot,
-  cardToolsSideGap,
   clearToolbar,
   type CanvasInsets,
   anyBoxOffscreen,
@@ -318,7 +286,6 @@ import {
   isObscured,
   leftInsetFromRects,
   rectsIntersect,
-  type ScreenRect,
   statusBarClearance
 } from "./viewport-inset";
 import { MapChatPanel, type MapChatHost, type MapChatMessage } from "./map-chat";
@@ -357,9 +324,8 @@ import {
   type OutlineGenerator,
   type OutlineImportRequest
 } from "./outline-import-modal";
-import { exportMapWithNotice } from "./outline-exchange-io";
 import { MultiResearchModal } from "./multi-research-modal";
-import { isPromptEdge, aiCardsHidden, isAiCard, splitPrompt, type AiCardStatus } from "./prompt-run";
+import { aiCardsHidden, isAiCard } from "./prompt-run";
 import {
   actionsFor,
   CARD_ACTION_REASONS,
@@ -368,12 +334,10 @@ import {
   cardActionKind,
   shortcutKeysFor,
   titleKeyFor,
-  type CardAction,
   type CardActionContext,
   type CardActionHost,
   type CardActionId,
-  type CardActionRunOptions,
-  type CardAvailability
+  type CardActionRunOptions
 } from "./card-actions";
 import { type StructureSuggestion } from "../../core/structure-review-service";
 import { ancestorTrail, createCardSearchField, type CardSearchSource } from "../../ui/card-search-field";
@@ -391,9 +355,9 @@ import { type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
 import { ResearchStageClock } from "./research-stage-clock";
 import { type ExpansionBatchState } from "./expansion-batch";
-import { canvasPointerIntent } from "./canvas-gestures";
+import { INTERACTIVE_SELECTOR, PanSelect } from "./pan-select";
 import { mergeEligibility } from "./merge-topics";
-import { Summaries, BOUNDARY_PAD } from "./summaries";
+import { Summaries } from "./summaries";
 
 import {
   TaskOptions,
@@ -406,7 +370,6 @@ import {
   TopicPickerModal
 } from "./modals";
 
-let relationMarkerSequence = 0;
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
 const BRANCH_LABEL = {
   right: "ui.layout_direction_right",
@@ -415,47 +378,16 @@ const BRANCH_LABEL = {
   up: "ui.layout_direction_up"
 } as const;
 export const VIEW_TYPE = "visual-agent-map-view";
-/** Elements that own their own click: a canvas-level pointer capture must never start from inside one. */
-const INTERACTIVE_SELECTOR = [
-  "button",
-  "a",
-  "input",
-  "select",
-  "textarea",
-  '[contenteditable="true"]',
-  '[role="button"]'
-].join(",");
 
 /** A copy of `node` without any AIM field: what an old AIM map shares. */
-function withoutAimFields(node: MapNode): MapNode {
-  const copy = { ...node };
-  delete copy.aimKind;
-  delete copy.aimQuestion;
-  delete copy.aimConvergesFromNodeIds;
-  delete copy.aimDismissedQuestionRequestIds;
-  return copy;
-}
 // Pointer events on the document that end a card drag whose card did not get them.
 const DOC_DRAG_ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
 /** Zoom below which a card's tool row is hidden (its counter-scaled size would cover the neighbouring cards). */
 const TOOLS_MIN_ZOOM = 0.6;
-/** This device's last Share destination for Markdown, PNG and SVG (Obsidian local storage, per vault). */
-const EXPORT_TARGET_SLOT = "vam-export-target";
 /** The "tidied" Notice (with Undo) stays about 4 seconds. */
 const TIDY_DONE_NOTICE_MS = 4000;
 /** How long a located card flashes (Locate on a chat result, resume item or the corner hint). */
 const CHAT_LOCATE_FLASH_MS = 1200;
-/** Each card's toolbar, so a refresh finds it without a selector query. */
-const cardToolbars = new WeakMap<HTMLElement, HTMLElement>();
-/** The class of each card toolbar button (paintCardTool): the styles and the tests find a button by it. */
-const CARD_TOOL_CLASSES: Partial<Record<CardActionId, string>> = {
-  research: "vam-ai-explore",
-  style: "vam-card-tool-style",
-  "open-note": "vam-detail-button",
-  "run-stop": "vam-card-tool-run",
-  "ai-lock": "vam-card-tool-ai-lock",
-  "ai-settings": "vam-card-tool-ai-settings"
-};
 /** The link button drawn in each card header, so a refresh can replace it. */
 const cardLinkButtons = new WeakMap<HTMLElement, HTMLButtonElement>();
 /** The AI lock button of each locked card, so a repaint replaces it instead of adding a second. */
@@ -488,17 +420,7 @@ function appendSelectSvg(parent: HTMLElement): void {
   add("path", { ...line, "stroke-linejoin": "round", d: "M5 7l1.5 1.5L9.5 5" });
   parent.appendChild(svg);
 }
-/** The arrowhead of an argument map's tree edge: a small triangle on the parent's right edge, its point toward the parent (mockup `.tip`). */
-function argumentTipPath(x: number, y: number): SVGPathElement {
-  const tip = createSvg("path");
-  tip.setAttribute("d", `M ${x + 1} ${y} L ${x + 8} ${y - 5} L ${x + 8} ${y + 5} Z`);
-  tip.addClass("vam-argument-tip");
-  return tip;
-}
 /** Unique ids for the arrowhead `<marker>`s: two map tabs share one document, so an id must belong to one view. */
-/** The structure dialog lists the types in the order of spec section 2 (not TOPIC_KINDS order, which the menus keep). */
-const KIND_PICKER_ORDER: readonly TopicKind[] = ["topic", "atomic", "hypothesis", "evidence", "conclusion", "action"];
-type CardBox = RelationBox;
 /** Below this zoom the relation names are hidden; at it they show. */
 const RELATION_LABEL_MIN_ZOOM = 0.6;
 
@@ -562,9 +484,6 @@ function requestArgumentResume(
     );
   });
 }
-
-/** The Prompt chips painted into each card header, so a repaint can remove exactly them. */
-const promptChips = new WeakMap<HTMLElement, HTMLElement[]>();
 
 /** The Notice of a picture file that was not taken. */
 const IMAGE_REFUSAL_KEY = {
@@ -1043,8 +962,6 @@ export class VisualAgentMapView extends ItemView {
       }
     }));
   }
-  /** The tinted areas behind the trees (one group per tree), drawn under the lines; by root id. */
-  private zonesEl: SVGSVGElement | null = null;
   /** Last pointer position over the canvas in client pixels; a pasted picture goes there (D6). */
   private lastCanvasPointer: { x: number; y: number } | null = null;
   private zoomLabel: HTMLElement | null = null;
@@ -1082,8 +999,6 @@ export class VisualAgentMapView extends ItemView {
   private dragFrame: number | null = null;
   /** A viewport write is already waiting in the queue; it reads the viewport when it runs, so later saves join it. */
   private viewportQueued = false;
-  /** The spine of each fishbone head on screen, keyed by the head's node id; a drag recomputes it. */
-  private spineEls = new Map<string, SVGPathElement>();
   /** Evidence links already reported as the wrong way round, so a redraw does not log them again. */
   private canvasHoldState?: CanvasHold;
   /** When the canvas must stay put: drags, presses, Space and pending clicks (canvas-hold.ts). */
@@ -1096,7 +1011,7 @@ export class VisualAgentMapView extends ItemView {
       contentEl: () => this.contentEl,
       closed: () => this.closed,
       render: () => this.render(),
-      alignCardTools: card => this.alignCardTools(card),
+      alignCardTools: card => this.cardToolbar.alignCardTools(card),
       cardKeyAction: (id, node, event) => this.cardKeyAction(id, node, event)
     }));
   }
@@ -1111,7 +1026,6 @@ export class VisualAgentMapView extends ItemView {
       textAnchoredX: (id, from, to) => this.textNodes.textAnchoredX(id, from, to)
     }));
   }
-  private shareRefTitles = new Map<string, string | null>();
   /** The name being typed in place: the map title (id "") or a card title. It outlives a repaint. */
   private inlineName: {
     target: "map" | "card";
@@ -1280,6 +1194,7 @@ export class VisualAgentMapView extends ItemView {
     private plugin: VisualAgentMapPlugin
   ) {
     super(leaf);
+    this.edgeLayerState = this.edgeLayer;
     // Once, here: Obsidian pushes view.scope when the leaf becomes active, which can be before onOpen() finishes.
     this.installUndoScope();
   }
@@ -2410,7 +2325,7 @@ export class VisualAgentMapView extends ItemView {
       dragging: () => this.canvasHold.dragging,
       canvasNodes: () => this.canvasNodes(),
       renderNode: (node, cut) => this.renderNode(node, cut),
-      drawEdges: () => this.drawEdges()
+      drawEdges: () => this.edgeLayer.drawEdges()
     }));
   }
   private branchFocusState?: BranchFocus;
@@ -3398,17 +3313,8 @@ export class VisualAgentMapView extends ItemView {
         item
           .setTitle(t(key))
           .setIcon("file-output")
-          .onClick(() => this.exportExchange(format))
+          .onClick(() => this.mapExport.exportExchange(format))
       );
-  }
-  /** Writes the open map as OPML or FreeMind next to its Map.md. */
-  private exportExchange(format: "opml" | "freemind"): void {
-    const map = this.map;
-    if (!map || !this.path) return;
-    const mapPath = this.path;
-    void this.outlineImportRun
-      .referenceOutlineOf(map)
-      .then(references => exportMapWithNotice(this.app.vault, { mapPath, map, notes: this.notes, format, references }));
   }
   async importOutline(request: OutlineImportRequest): Promise<void> {
     const placement = request.placement ?? { kind: "new" };
@@ -3704,7 +3610,7 @@ export class VisualAgentMapView extends ItemView {
     }
     this.fitKindShape(card, this.cardContext.topicKindOf(node.id));
     if (card.offsetHeight !== before) {
-      this.drawEdges();
+      this.edgeLayer.drawEdges();
       this.settleCardHeights();
     }
     this.researchStageClock.researchSigs.set(path, sig);
@@ -4103,7 +4009,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       presentation: () => this.presentation,
       enqueue: work => this.mapQueue.enqueue(work),
-      drawEdges: () => this.drawEdges(),
+      drawEdges: () => this.edgeLayer.drawEdges(),
       canvasNodes: () => this.canvasNodes(),
       clipboardReadOnly: () => this.clipboardReadOnly()
     }));
@@ -4253,146 +4159,44 @@ export class VisualAgentMapView extends ItemView {
     bar.createSpan({ text: this.planPreview.countText(image), cls: "vam-annotated-count" });
     this.imageAnchors.renderShowAllAnchors(bar, image);
   }
-  /** The right-click / Shift+F10 / Menu-key menu of one anchor: edit it, or delete only it (with its relations, one undo step). */
-  private openAnchorMenu(event: MouseEvent, imageId: string, anchorId: string, dot: HTMLElement): void {
-    if (!this.canvasItemEdits.canEditCanvasItems()) return;
-    event.preventDefault();
-    const menu = this.uiParts.newMenu();
-    menu.addItem(item =>
-      item
-        .setTitle(t("ui.anchor_menu_edit"))
-        .setIcon("pencil")
-        .onClick(() => this.imageAnchors.editAnchorDialog(imageId, anchorId))
-    );
-    menu.addSeparator();
-    menu.addItem(item =>
-      item
-        .setTitle(t("ui.anchor_menu_delete"))
-        .setIcon("trash-2")
-        .setWarning(true)
-        .onClick(() => void this.imageAnchors.deleteAnchor(imageId, anchorId))
-    );
-    // The Menu key and Shift+F10 send a contextmenu event at (0, 0): put the menu beside the anchor.
-    if (event.clientX === 0 && event.clientY === 0) {
-      const box = dot.getBoundingClientRect();
-      menu.showAtPosition({ x: box.left, y: box.bottom });
-    } else menu.showAtMouseEvent(event);
-  }
-  /**
-   * The right-click / Shift+F10 / Menu-key menu of one image. A plain image offers conversion; an annotated image its own
-   * actions. P3b adds "Place anchor" at the marked spot.
-   */
-  private openImageMenu(event: MouseEvent, el: HTMLElement): void {
-    const id = el.dataset.itemId,
-      image = (this.map?.canvasItems ?? []).find(
-        (item): item is ImageItem | AnnotatedImageItem =>
-          (item.kind === "image" || isAnnotatedImage(item)) && (item as { id?: unknown }).id === id
-      );
-    if (!id || !image) return;
-    event.preventDefault();
-    const menu = this.uiParts.newMenu(),
-      annotated = isAnnotatedImage(image) ? image : null;
-    // Loading or topic selection (decision #35): a row that writes is greyed, its reason on the next line, and has no click.
-    const off = this.noteLoading.notesLoading()
-      ? t(CARD_ACTION_REASONS.readOnly)
-      : this.selection.state.multiSelectMode
-        ? t(CARD_ACTION_REASONS.multiSelect)
-        : "";
-    const writes = (item: MenuItem, run: () => void): void => {
-      if (!off) {
-        item.onClick(run);
-        return;
-      }
-      item.setDisabled(true);
-      (item as unknown as { dom?: HTMLElement }).dom?.addClass("vam-menu-has-reason");
-      this.uiParts.menuHint(item, off, "vam-menu-reason");
-    };
-    // P5.3 Image exploration comes first, from the card action list.
-    this.addCardActions(menu, "context", { image: { id, annotated: !!annotated } });
-    menu.addSeparator();
-    if (annotated) {
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_place_anchor")).setIcon("map-pin"), () =>
-          this.imageAnchors.startPlacingAnchor(id)
-        )
-      );
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_edit_note")).setIcon("pencil"), () =>
-          this.imageActions.editImageNote(annotated)
-        )
-      );
-      if (this.imageActions.canMakeImageRoot(id))
-        menu.addItem(item =>
-          writes(item.setTitle(t("ui.annotated_image_make_root")).setIcon("network"), () =>
-            this.mapQueue.enqueue(() => this.imageActions.makeImageRoot(id))
-          )
-        );
-      const anchors = annotated.anchors.length;
-      const make = (window as { createFragment?: typeof createFragment }).createFragment;
-      menu.addItem(item => {
-        // With anchors the entry is disabled and a second, muted line says why (loading and selection say theirs instead).
-        const first = t("ui.annotated_image_convert_back"),
-          why = anchors && !off ? t("ui.annotated_image_convert_back_blocked", anchors) : "";
-        item
-          .setTitle(
-            why && make
-              ? make(frag => {
-                  frag.createSpan({ text: first });
-                  frag.createSpan({ text: why, cls: "vam-menu-subtitle" });
-                })
-              : why
-                ? `${first} (${why})`
-                : first
-          )
-          .setIcon("image")
-          .setDisabled(anchors > 0);
-        writes(item, () => this.mapQueue.enqueue(() => this.imageActions.convertImageBack(id)));
-      });
-      menu.addSeparator();
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_delete")).setIcon("trash-2").setWarning(true), () =>
-          this.mapQueue.enqueue(() => this.canvasItemEdits.removeCanvasItem(id))
-        )
-      );
-    } else {
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_convert")).setIcon("map-pin"), () =>
-          this.imageActions.convertImageDialog(id)
-        )
-      );
-      menu.addItem(item =>
-        item
-          .setTitle(t("ui.annotated_image_open_original"))
-          .setIcon("external-link")
-          .onClick(() => this.openImageOriginal(image.path))
-      );
-      menu.addSeparator();
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_delete_plain")).setIcon("trash-2").setWarning(true), () =>
-          this.mapQueue.enqueue(() => this.canvasItemEdits.removeCanvasItem(id))
-        )
-      );
-    }
-    // The Menu key and Shift+F10 send a contextmenu event at (0, 0): put the menu beside the image.
-    if (event.clientX === 0 && event.clientY === 0) {
-      const box = el.getBoundingClientRect();
-      menu.showAtPosition({ x: box.left, y: box.bottom });
-    } else menu.showAtMouseEvent(event);
-  }
-  private openImageOriginal(path: string): void {
-    const file = this.app.vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) {
-      new Notice(t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"));
-      return;
-    }
-    void this.app.workspace
-      .getLeaf("tab")
-      .openFile(file)
-      .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
+  private imageMenuState?: ImageMenu;
+  /** The right-click menus of a canvas image and of one anchor (image-menu.ts). */
+  private get imageMenu(): ImageMenu {
+    return (this.imageMenuState ??= new ImageMenu({
+      session: () => this.session,
+      app: () => this.app,
+      canvasItemEdits: () => this.canvasItemEdits,
+      uiParts: () => this.uiParts,
+      imageAnchors: () => this.imageAnchors,
+      imageActions: () => this.imageActions,
+      mapQueue: () => this.mapQueue,
+      selection: () => this.selection,
+      noteLoading: () => this.noteLoading,
+      addCardActions: (menu, surface, node) => this.addCardActions(menu, surface, node)
+    }));
   }
   /** A new text block changes the map's structure: refused while a picture-book run locks it (decision #35); existing blocks stay editable. */
   textAddLocked(): boolean {
     return this.runAvailability.bookLock().structure;
+  }
+  private mapExportState?: MapExport;
+  /** Export of the open map and the snapshot the share dialog reads (map-export-control.ts). */
+  get mapExport(): MapExport {
+    return (this.mapExportState ??= new MapExport({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      app: () => this.app,
+      uiParts: () => this.uiParts,
+      mapCanvas: () => this.mapCanvas,
+      mapLayout: () => this.mapLayout,
+      summaries: () => this.summaries,
+      mapQueue: () => this.mapQueue,
+      outlineImportRun: () => this.outlineImportRun,
+      cardCoverLayer: () => this.cardCoverLayer,
+      contentEl: () => this.contentEl,
+      noteLoading: () => this.noteLoading,
+      openShare: () => this.plugin.openShare(this)
+    }));
   }
   private cardCoverLayerState?: CardCoverLayer;
   /** The cover pictures on the map's cards (card-cover-layer.ts). */
@@ -4409,7 +4213,7 @@ export class VisualAgentMapView extends ItemView {
       button: (parent, text, action) => this.uiParts.button(parent, text, action),
       enqueue: work => this.mapQueue.enqueue(work),
       fitKindShape: (card, kind) => this.fitKindShape(card, kind),
-      drawEdges: () => this.drawEdges(),
+      drawEdges: () => this.edgeLayer.drawEdges(),
       settleCardHeights: () => this.settleCardHeights()
     }));
   }
@@ -4426,20 +4230,13 @@ export class VisualAgentMapView extends ItemView {
       presentation: () => this.presentation,
       textAddLocked: () => this.textAddLocked(),
       enqueue: work => this.mapQueue.enqueue(work),
-      drawEdges: () => this.drawEdges(),
-      promoteTextNode: id => this.promoteTextNode(id),
+      drawEdges: () => this.edgeLayer.drawEdges(),
+      promoteTextNode: id => this.textMenu.promoteTextNode(id),
       openAddMenu: (event, parent, afterTextId) => this.openAddMenu(event, parent, afterTextId),
-      openUnlinkMenu: (id, anchor) => this.openUnlinkMenu(id, anchor),
-      liveLinks: text => this.liveLinks(text),
+      openUnlinkMenu: (id, anchor) => this.textMenu.openUnlinkMenu(id, anchor),
+      liveLinks: text => this.edgeLayer.liveLinks(text),
       suppressClicksUntil: time => (this.canvasHold.suppressClickUntil = time)
     }));
-  }
-  /** The cards a free text block still links to (a link whose card is gone is skipped here and cleaned on the next write). */
-  private liveLinks(
-    text: TextItem,
-    alive: ReadonlySet<string> = new Set((this.map?.nodes ?? []).map(node => node.id))
-  ): string[] {
-    return (text.links ?? []).filter(id => alive.has(id));
   }
   /** Ends map-owned interactions before switching maps or closing; never focus a departing element. */
   private dropCanvasInteractionModes(): void {
@@ -4448,84 +4245,24 @@ export class VisualAgentMapView extends ItemView {
     this.imageAnchors.cancelPlacing(false, false);
     this.closeTopicLinkMenu();
   }
-  /** Lists the connected cards of a free block under its button; choosing one removes that connection (one undo step). */
-  private openUnlinkMenu(id: string, anchor: HTMLElement): void {
-    const text = (this.map?.canvasItems ?? []).find((item): item is TextItem => item.kind === "text" && item.id === id);
-    if (!text || !this.canvasItemEdits.canEditText()) return;
-    const menu = this.uiParts.newMenu();
-    for (const cardId of this.liveLinks(text)) {
-      const title = this.notes.get(cardId)?.title ?? cardId;
-      menu.addItem(item =>
-        item
-          .setTitle(t("ui.text_unlink_item", title))
-          .setIcon("unlink")
-          .onClick(() => {
-            this.mapCanvas.focusItemId = id;
-            this.mapQueue.enqueue(async () => {
-              await this.canvasItemEdits.changeCanvasItems(id, items => unlinkTextNode(items, id, cardId));
-              this.mapCanvas.announcer?.setText(t("ui.text_link_removed"));
-            });
-          })
-      );
-    }
-    const rect = anchor.getBoundingClientRect();
-    menu.showAtPosition({ x: rect.left, y: rect.bottom });
-  }
-  /**
-   * Turns a text node into a topic card (decision #2): the first line (at most 80 characters) is the title, the whole text the
-   * Current Summary, the card hangs under the same topic (a free node becomes a top-level card at its own place) and the text
-   * item goes away. Built from the normal add-subtopic flow; the whole thing is one undo step.
-   */
-  private async promoteTextNode(id: string): Promise<void> {
-    if (!this.map || !this.canvasItemEdits.canEditText()) return;
-    const text = (this.map.canvasItems ?? []).find((item): item is TextItem => item.kind === "text" && item.id === id);
-    if (!text) return;
-    const parent = this.map.nodes.find(node => node.id === text.parentId) ?? null;
-    const title = text.text
-      .split(/\r?\n/)
-      .map(line => line.trim())
-      .find(Boolean);
-    if (!title) return;
-    // The topics after the block become the new card's children: none of them may be a card that is mid-merge.
-    const followerIds = this.map.nodes.filter(node => node.afterTextId === id).map(node => node.id);
-    if (followerIds.length && !this.runAvailability.mergeUnlocked(followerIds)) return;
-    const historyMark = this.history.mark();
-    try {
-      const before = new Set(this.map.nodes.map(node => node.id));
-      await this.addNode(parent, [...title].slice(0, 80).join(""), false, false);
-      const child = this.map.nodes.find(node => !before.has(node.id));
-      if (!child) return;
-      await this.mapWrite.noteChange(child, { summary: text.text });
-      // The text node (and its focus) is gone after this repaint: focus lands on the new card, not on body.
-      this.mapCanvas.focusNodeId = child.id;
-      await this.mapWrite.mapChange(map => {
-        map.canvasItems = removeTextNode(map.canvasItems ?? [], id);
-        if (!map.canvasItems.length) delete map.canvasItems;
-        const created = map.nodes.find(node => node.id === child.id);
-        if (!created) return;
-        // The topics that followed the block hang under the new card now (they follow nothing any more).
-        const adopted = new Set<string>([created.id]);
-        for (const node of map.nodes)
-          if (node.afterTextId === id) {
-            node.parentId = created.id;
-            delete node.afterTextId;
-            adopted.add(node.id);
-            for (const below of descendants(map.nodes, node.id)) adopted.add(below);
-          }
-        if (parent) this.mapLayout.arrangeBranch(map, parent.id, adopted);
-        else {
-          created.x = text.x;
-          created.y = text.y;
-        }
-      }, false);
-      await this.plugin.rebuildDerivedData();
-      this.selection.setSelected(child.id);
-      this.mapCanvas.announcer?.setText(t("ui.text_node_promoted"));
-    } finally {
-      this.mapCanvas.focusNodeId = null;
-      this.history.collapseSince(historyMark);
-      this.updateHistoryButtons();
-    }
+  private textMenuState?: TextMenu;
+  /** The unlink menu of a free text block and its promotion to a topic card (text-menu.ts). */
+  get textMenu(): TextMenu {
+    return (this.textMenuState ??= new TextMenu({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      canvasItemEdits: () => this.canvasItemEdits,
+      uiParts: () => this.uiParts,
+      mapCanvas: () => this.mapCanvas,
+      mapQueue: () => this.mapQueue,
+      runAvailability: () => this.runAvailability,
+      mapWrite: () => this.mapWrite,
+      mapLayout: () => this.mapLayout,
+      selection: () => this.selection,
+      addNode: (parent, title, edit, focus) => this.addNode(parent, title, edit, focus),
+      liveLinks: text => this.edgeLayer.liveLinks(text),
+      updateHistoryButtons: () => this.updateHistoryButtons()
+    }));
   }
   /** The annotated-image anchors that relate to `nodeId` as the read-only prompt block (research and expand only); "" when there are none. */
   private anchorContextText(nodeId: string, language: ContentLanguage): string {
@@ -4622,7 +4359,7 @@ export class VisualAgentMapView extends ItemView {
         rootLines?.update(0, 0);
         anchorLines?.update(from.w);
         ring?.update(0, 0);
-        if (ring) this.syncDependencyHighlight();
+        if (ring) this.edgeLayer.syncDependencyHighlight();
       };
       followPointerDrag(el, {
         move,
@@ -4921,75 +4658,6 @@ export class VisualAgentMapView extends ItemView {
       } catch (error) {
         errorNotice(error);
       }
-    }
-  }
-  /**
-   * The selected card's toolbar, from the card action list (card-actions.ts CARD_TOOLBAR, B08): an ordinary card "AI explore |
-   * Style | Note | ⋯", an AI card "Run or Stop | Lock | AI explore | Settings | Note | ⋯". A button the moment refuses for
-   * loading or a picture-book lock is not drawn (read-only leaves Note alone); another refusal says why on click. Every
-   * button has a text label.
-   */
-  private paintCardToolbar(tools: HTMLElement, node: MapNode): CardActionContext {
-    const ctx = { ...this.cardActionContext(node), surface: "toolbar" as const };
-    for (const entry of actionsFor("toolbar", ctx))
-      this.paintCardTool(tools, node, ctx, entry.action, entry.availability);
-    // ⋯ opens while the notes load too: its rows that write are greyed with the reason (decision #35, P1.1).
-    const more = this.uiParts.button(tools, "⋯", () => {});
-    more.addEventListener("click", () => this.openCardMoreMenu(more, node));
-    more.addClass("vam-card-tool", "vam-card-tool-more");
-    more.setAttr("aria-label", t("ui.card_tool_more"));
-    more.setAttr("aria-haspopup", "menu");
-    return ctx;
-  }
-  /** One toolbar button for `action`, or nothing when it is not drawn now; returns the button. */
-  private paintCardTool(
-    tools: HTMLElement,
-    node: MapNode,
-    ctx: CardActionContext,
-    action: CardAction,
-    availability: CardAvailability
-  ): HTMLButtonElement | null {
-    const stop = action.id === "stop-run-all" || (action.id === "run-stop" && ctx.aiRunning(node.id));
-    // A Stop shows only when it works; Note only reads. Neither goes through whenEditing.
-    const plain = stop || action.id === "open-note";
-    if (
-      !availability.ok &&
-      (stop ||
-        availability.reasonKey === CARD_ACTION_REASONS.readOnly ||
-        availability.reasonKey === CARD_ACTION_REASONS.bookLock)
-    )
-      return null;
-    const cls = stop ? "vam-card-tool-stop" : CARD_TOOL_CLASSES[action.id];
-    const button = this.uiParts.button(tools, t(titleKeyFor(action, "toolbar", ctx)), () => {});
-    button.addClass("vam-card-tool", cls ?? `vam-card-tool-${action.id}`);
-    const run = (event: MouseEvent): void => {
-      const now = { ...this.cardActionContext(node), surface: "toolbar" as const };
-      const state = action.available(now);
-      if (!state.ok) new Notice(t(state.reasonKey, ...(state.reasonArgs ?? [])));
-      else action.run(now, { opener: button, newTab: event.metaKey || event.ctrlKey });
-    };
-    button.addEventListener("click", event => (plain ? run(event) : this.whenEditing(() => run(event))));
-    if (action.id === "open-note") button.setAttr("aria-label", t("ui.card_tool_note_label"));
-    if (action.id === "style") button.setAttr("aria-haspopup", "dialog");
-    if (action.id === "ai-lock") button.setAttr("aria-pressed", String(ctx.note(node.id)?.aiLocked === true));
-    return button;
-  }
-  /**
-   * The AI card's first toolbar button again (Run, its Stop, or Run all's Stop) after its state changed: the old one goes,
-   * the new one comes first. Not while picking topics (no toolbar) or before the toolbar is drawn.
-   */
-  private repaintRunTool(tools: HTMLElement, node: MapNode, painted?: CardActionContext): void {
-    for (const child of Array.from(tools.children))
-      if (child.classList.contains("vam-card-tool-run") || child.classList.contains("vam-card-tool-stop"))
-        child.remove();
-    if (this.selection.state.multiSelectMode) return;
-    const ctx = { ...(painted ?? this.cardActionContext(node)), surface: "toolbar" as const };
-    const first = actionsFor("toolbar", ctx).filter(
-      entry => entry.action.id === "stop-run-all" || entry.action.id === "run-stop"
-    );
-    for (const entry of first.reverse()) {
-      const button = this.paintCardTool(tools, node, ctx, entry.action, entry.availability);
-      if (button) tools.prepend(button);
     }
   }
   /** The card's toolbar Style button (the popover's anchor), if the card is drawn with one. */
@@ -5434,8 +5102,8 @@ export class VisualAgentMapView extends ItemView {
       const dot = target?.closest?.<HTMLElement>(".vam-anchor[data-anchor-id]");
       const anchorId = dot?.dataset.anchorId;
       if (dot && anchorId && imageEl.dataset.itemId && !this.imageAnchors.placing && !this.imageAnchors.picking) {
-        if (editable) this.openAnchorMenu(event, imageEl.dataset.itemId, anchorId, dot);
-      } else this.openImageMenu(event, imageEl);
+        if (editable) this.imageMenu.openAnchorMenu(event, imageEl.dataset.itemId, anchorId, dot);
+      } else this.imageMenu.openImageMenu(event, imageEl);
       return;
     }
     if (!editable) return;
@@ -6050,145 +5718,10 @@ export class VisualAgentMapView extends ItemView {
         this.cardMarks.withPaintMarks(() => {
           for (const node of nodes) this.refreshCard(node, false, false);
         });
-        this.drawEdges();
+        this.edgeLayer.drawEdges();
       }
     }
     this.focusArgumentRootOnce();
-  }
-  /** The header's export and share button (AIM and integration mode included, decision D11; sharing is not offered for AIM). */
-  private addExportButton(parent: HTMLElement): HTMLButtonElement {
-    const button = parent.createEl("button", { cls: "vam-share-button", text: t("ui.share") });
-    button.setAttr("aria-label", t("ui.export_or_share_map"));
-    button.setAttr("aria-haspopup", "menu");
-    button.addEventListener("click", event => {
-      event.stopPropagation();
-      this.openExportMenu(event);
-    });
-    return button;
-  }
-  /** Where Markdown, PNG and SVG go: the last choice on this device (vault by default). */
-  private exportTarget(): "vault" | "download" {
-    try {
-      return (this.app as { loadLocalStorage?(key: string): unknown }).loadLocalStorage?.(EXPORT_TARGET_SLOT) ===
-        "download"
-        ? "download"
-        : "vault";
-    } catch {
-      return "vault";
-    }
-  }
-  private setExportTarget(target: "vault" | "download"): void {
-    try {
-      (this.app as { saveLocalStorage?(key: string, data: unknown): void }).saveLocalStorage?.(
-        EXPORT_TARGET_SLOT,
-        target
-      );
-    } catch {
-      // Not saved on this device: the menu just shows the default again next time.
-    }
-  }
-  /** Share: four formats, then the one remembered destination (vault or download) for the file formats. */
-  private openExportMenu(event: MouseEvent): void {
-    const menu = this.uiParts.newMenu();
-    const target = this.exportTarget();
-    const add = (title: string, icon: string, format: "png" | "svg" | "md"): void => {
-      menu.addItem(item =>
-        item
-          .setTitle(title)
-          .setIcon(icon)
-          .onClick(() => void this.exportMap(format, this.exportTarget()))
-      );
-    };
-    add(t("ui.share_markdown"), "file-text", "md");
-    add(t("ui.share_png"), "image", "png");
-    add(t("ui.share_svg"), "pen-tool", "svg");
-    // The one place for export and sharing (the command palette's "Share map as HTML" opens the same dialog).
-    if (this.map)
-      menu.addItem(item =>
-        item
-          .setTitle(t("ui.share_html"))
-          .setIcon("globe")
-          .onClick(() => void this.plugin.openShare(this))
-      );
-    menu.addSeparator();
-    for (const [choice, label, icon] of [
-      ["vault", t("ui.share_to_vault"), "vault"],
-      ["download", t("ui.share_to_download"), "download"]
-    ] as const)
-      menu.addItem(item => {
-        item
-          .setTitle(label)
-          .setIcon(icon)
-          .onClick(() => this.setExportTarget(choice));
-        item.setChecked(target === choice);
-        (item as unknown as { dom?: HTMLElement }).dom?.addClass?.("vam-share-target");
-      });
-    this.uiParts.showMenuUnder(menu, event);
-  }
-  /** The cover image file of a topic, resolved from the metadata cache exactly as the card resolves it. */
-  private exportCoverPath(notePath: string): { path: string; frame: CoverFrame | null } | null {
-    const file = this.app.vault.getAbstractFileByPath(notePath);
-    if (!(file instanceof TFile)) return null;
-    const cover = resolveCoverWithFrame(this.app.metadataCache.getFileCache(file), link =>
-      this.app.metadataCache.getFirstLinkpathDest(link, notePath)
-    );
-    return cover && "path" in cover ? cover : null;
-  }
-  /** Not private: only the tests call this wrapper, which the compiler would flag as unused. */
-  collectExportScene(
-    isCurrent: () => boolean
-  ): Promise<{ scene: MapScene; refuse?: undefined } | { scene?: undefined; refuse: "embedded" | "empty" } | null> {
-    return collectExportScene(this.mapExportSource(), isCurrent);
-  }
-  private async pngBlob(svg: string, width: number, height: number, scale: number): Promise<Blob> {
-    return svgToPngBlob(svg, width, height, scale, browserPngEnv(window.URL));
-  }
-  private exportMap(format: "png" | "svg" | "md", target: "vault" | "download"): Promise<void> {
-    return exportMap(this.mapExportSource(), format, target);
-  }
-  private mapExportSource(): MapExportPorts {
-    return {
-      map: () => this.map,
-      noteTitle: id => this.notes.get(id)?.title,
-      cards: () => this.mapCanvas.cardEls,
-      layoutHeight: id => this.mapLayout.layoutCardHeightOf(id),
-      texts: () => this.mapCanvas.textEls.values(),
-      edges: () => Array.from(this.mapCanvas.edgesEl?.children ?? []),
-      styleRoot: () => this.mapCanvas.viewportEl ?? this.contentEl,
-      frameBox: members =>
-        boundaryBounds(
-          members,
-          id => {
-            const card = this.mapCanvas.cardEls.get(id);
-            if (!card) return null;
-            const b = boxOf(card);
-            return { x: b.x, y: b.y, w: b.width, h: b.height };
-          },
-          BOUNDARY_PAD,
-          this.summaries.otherCardRects(members)
-        ),
-      summaryGeometry: (parentId, range, text) => this.summaries.summaryGeometry(parentId, range, text),
-      coverOf: notePath => this.exportCoverPath(notePath),
-      imageReader: path => {
-        const file = this.app.vault.getAbstractFileByPath(path);
-        return file instanceof TFile ? () => this.app.vault.readBinary(file) : null;
-      },
-      path: () => this.path,
-      fence: () => this.mapQueue.captureMapSession(),
-      outlineNodes: map => this.mapLayout.onScreenSiblingOrder(map),
-      referenceOutline: map => this.outlineImportRun.referenceOutlineOf(map),
-      outlineSummary: id => {
-        const summary = this.notes.get(id)?.summary ?? "";
-        return isPlaceholder(summary) ? "" : summary;
-      },
-      png: (svg, width, height, scale) => this.pngBlob(svg, width, height, scale),
-      host: () => this.contentEl,
-      attachmentPath: (name, mapPath) => attachmentPath(this.app, name, mapPath),
-      createBinary: (path, data) => this.app.vault.createBinary(path, data),
-      notice: text => {
-        new Notice(text);
-      }
-    };
   }
   /**
    * The map commands of the command palette (they can take a hotkey; main.ts registers CARD_COMMANDS): `checking` answers
@@ -6757,7 +6290,7 @@ export class VisualAgentMapView extends ItemView {
     this.mapCanvas.viewportEl = canvas.createDiv("vam-viewport");
     if (this.selection.state.multiSelectMode) this.mapCanvas.viewportEl.addClass("is-selecting");
     // A full repaint makes a new viewport, so it takes the several-selected class again (else every selected card shows its row).
-    this.syncToolsVisibility();
+    this.cardToolbar.syncToolsVisibility();
     // Canvas controls float over the map instead of stacking a second toolbar above it; the overlay covers the canvas only.
     const overlay = canvas.createDiv("vam-canvas-overlay");
     // Keyboard order is toolbar, then the cards, then the zoom controls (second overlay below): the toolbar comes first in the DOM.
@@ -6827,11 +6360,7 @@ export class VisualAgentMapView extends ItemView {
     this.mapCanvas.summaryEls.clear();
     this.cardChecks.clear();
     this.selectionBarEl = null;
-    this.zonesEl = createSvg("svg");
-    this.zonesEl.addClass("vam-tree-zones");
-    this.zonesEl.setAttribute("aria-hidden", "true");
-    this.mapCanvas.zoneEls.clear();
-    this.mapCanvas.stageEl.appendChild(this.zonesEl);
+    this.edgeLayer.mountZones(this.mapCanvas.stageEl);
     this.mapCanvas.edgesEl = createSvg("svg");
     this.mapCanvas.edgesEl.addClass("vam-edges");
     this.mapCanvas.edgesEl.setAttribute("aria-hidden", "true");
@@ -6880,11 +6409,11 @@ export class VisualAgentMapView extends ItemView {
       this.emptyMapEl = this.mapCanvas.viewportEl.createDiv("vam-empty");
       this.fillEmptyMap(this.emptyMapEl);
     }
-    this.setupPan();
+    this.panSelect.setupPan();
     this.setupCanvasImageInput();
     this.applyInitialViewport();
     this.transform();
-    this.drawEdges();
+    this.edgeLayer.drawEdges();
     restoreArgumentFocus();
     restoreChatFocus();
     this.topicChatWindows.remountTopicChat(topicChatHeld);
@@ -7007,7 +6536,7 @@ export class VisualAgentMapView extends ItemView {
     bookButton.addClass("vam-header-wide");
     bookButton.setAttr("title", t("ui.book_button_title"));
     bookButton.addEventListener("click", () => void this.startBookPipelineFromUi());
-    this.addExportButton(headerActions).addClass("vam-header-wide");
+    this.mapExport.addExportButton(headerActions).addClass("vam-header-wide");
     this.researchBar.renderRunAllButton(headerActions);
     headerActions.querySelector(".vam-run-all")?.addClass("vam-header-wide");
     this.researchBar.renderResearchAllButton(headerActions);
@@ -7064,7 +6593,11 @@ export class VisualAgentMapView extends ItemView {
       action: () => this.mapQueue.enqueue(() => this.travel(true))
     });
     items.push({ title: t("ui.book_button"), icon: "book-open", action: () => void this.startBookPipelineFromUi() });
-    items.push({ title: t("ui.export_or_share_map"), icon: "share-2", action: () => this.openExportMenu(event) });
+    items.push({
+      title: t("ui.export_or_share_map"),
+      icon: "share-2",
+      action: () => this.mapExport.openExportMenu(event)
+    });
     const runAll = header.querySelector<HTMLButtonElement>(".vam-run-all");
     if (runAll) {
       const running = runAll.hasClass("is-running");
@@ -7312,7 +6845,9 @@ export class VisualAgentMapView extends ItemView {
     const tools = card.createDiv("vam-node-tools");
     cardToolbars.set(card, tools);
     // The context the toolbar was drawn from also draws the AI card's first button below (paintPromptState), in this render.
-    const toolbarContext = this.selection.state.multiSelectMode ? undefined : this.paintCardToolbar(tools, node);
+    const toolbarContext = this.selection.state.multiSelectMode
+      ? undefined
+      : this.cardToolbar.paintCardToolbar(tools, node);
     if (note) this.paintCardEdgeEntries(card, node);
     if (research) this.researchStageClock.researchSigs.set(node.path, this.researchStageClock.researchSig(research));
     else this.researchStageClock.researchSigs.delete(node.path);
@@ -7623,7 +7158,7 @@ export class VisualAgentMapView extends ItemView {
       this.imageAnchors.renderShowAllAnchors(card, rootImage);
     }
     // An AI card's star, question line and glyph hang on the title, so they are painted once it exists.
-    if (header) this.paintPromptState(card, header, node, note, toolbarContext);
+    if (header) this.promptState.paintPromptState(card, header, node, note, toolbarContext);
     if (note && this.inlineName?.target === "card" && this.inlineName.id === node.id) {
       // The field takes the heading's place (the heading stays for the card's label and tests that read it, but hidden).
       title.addClass("vam-sr-only");
@@ -7778,7 +7313,7 @@ export class VisualAgentMapView extends ItemView {
     };
     card.addEventListener("mouseenter", () => {
       aimTopic(true);
-      this.alignCardToolsOnHover(card);
+      this.cardToolbar.alignCardToolsOnHover(card);
       armHover();
     });
     // A press closes the preview and no new mouseenter comes while the pointer stays: the click, or moving on, asks again.
@@ -7802,7 +7337,7 @@ export class VisualAgentMapView extends ItemView {
     card.addEventListener("focusin", event => {
       if (event.target === card) aimTopic(true);
       // The focus a press gives (a tool button, the card) must not re-place the row under the pointer: the click would miss it.
-      if (!this.canvasHold.pressHoldsCanvas) this.alignCardTools(card);
+      if (!this.canvasHold.pressHoldsCanvas) this.cardToolbar.alignCardTools(card);
       for (const button of toolButtons()) button.tabIndex = 0;
       if (
         this.mapCanvas.restoringFocus ||
@@ -8139,116 +7674,6 @@ export class VisualAgentMapView extends ItemView {
       null
     );
   }
-  /** Fits the row for a pointer entering the card without moving the canvas: hovering is not navigating. */
-  private alignCardToolsOnHover(card: HTMLElement): void {
-    this.canvasHold.hoverHoldsCanvas = true;
-    try {
-      this.alignCardTools(card);
-    } finally {
-      this.canvasHold.hoverHoldsCanvas = false;
-    }
-  }
-  /**
-   * Hangs the card's tool row from the card's left edge when, right-aligned, its left end would be under the chat window
-   * or past the canvas edge (a row wider than a card on the left edge); a row wider than the visible canvas wraps. Measured,
-   * so it follows panning and zooming.
-   */
-  private alignCardTools(card: HTMLElement): void {
-    if (!this.mapCanvas.viewportEl) return;
-    const tools = card.querySelector<HTMLElement>(":scope > .vam-node-tools");
-    if (!tools) return;
-    const cardRect = card.getBoundingClientRect(),
-      zoom = this.map?.viewport.zoom || 1;
-    const chat = this.contentEl.querySelector<HTMLElement>(".vam-map-chat.is-overlay");
-    const visibleLeft = Math.max(
-      this.mapCanvas.viewportEl.getBoundingClientRect().left,
-      chat ? chat.getBoundingClientRect().right : 0
-    );
-    // Measured in its natural single row: forget what an earlier fit did first.
-    tools.toggleClass("is-wrapped", false);
-    tools.style.removeProperty("max-width");
-    tools.style.removeProperty("margin-left");
-    const canvasRect = this.mapCanvas.viewportEl.getBoundingClientRect();
-    const visible = { left: visibleLeft, right: canvasRect.right };
-    const place = cardToolsPlacement(cardRect, tools.getBoundingClientRect().width, visible, 10 * zoom);
-    tools.toggleClass("is-align-left", place.side === "left");
-    if (place.maxWidth !== null) {
-      tools.toggleClass("is-wrapped", true);
-      // The row is drawn at `zoom * toolsScale` on screen (the stylesheet counter-scales it below 100%); max-width is in its own units.
-      tools.style.maxWidth = `${place.maxWidth / (zoom * Math.max(1, 1 / zoom))}px`;
-    }
-    if (place.shift) tools.style.marginLeft = `${place.shift / zoom}px`;
-    this.placeCardTools(card, tools, cardRect, place, zoom, canvasRect, visibleLeft);
-  }
-  /**
-   * Puts the selected card's tool row on a side where it covers no other card (above, below, then beside), and pans the
-   * canvas when the row or the card would sit under a floating control or past the canvas edge. Measured, so it follows
-   * panning and zooming. A host that cannot measure (no card rectangles) keeps the row above the card.
-   */
-  private placeCardTools(
-    card: HTMLElement,
-    tools: HTMLElement,
-    cardRect: DOMRect,
-    place: { side: "left" | "right"; shift: number },
-    zoom: number,
-    canvasRect: DOMRect,
-    visibleLeft: number
-  ): void {
-    for (const name of ["is-below", "is-side-left", "is-side-right"]) tools.toggleClass(name, false);
-    tools.style.removeProperty("--vam-tools-inset");
-    tools.style.removeProperty("translate");
-    tools.style.removeProperty("--vam-tools-gap");
-    if (cardRect.top === undefined || cardRect.bottom === undefined || !this.mapCanvas.cardEls) return;
-    const box = tools.getBoundingClientRect();
-    const width = box.width,
-      height = box.height || 32;
-    if (!(width > 0)) return;
-    const gap = 10 * zoom;
-    const rowRight = place.side === "left" ? undefined : cardRect.right - gap;
-    const rowLeft = place.side === "left" ? cardRect.left + gap + place.shift : rowRight! - width;
-    const others: ScreenRect[] = [];
-    for (const other of this.mapCanvas.cardEls.values()) {
-      if (other === card || !other.isConnected) continue;
-      const rect = other.getBoundingClientRect?.();
-      if (rect && rect.right > rect.left && rect.bottom > rect.top) others.push(rect);
-    }
-    // The edge entries (V3.3 A6/B28) sit outside the card on the side children grow toward; the row keeps off them.
-    const edge = card.querySelector<HTMLElement>(":scope > .vam-card-edge")?.getBoundingClientRect();
-    const titleBox = card.querySelector<HTMLElement>(":scope > .vam-card-title")?.getBoundingClientRect();
-    const spot = chooseCardToolsSpot({
-      card: cardRect,
-      row: { left: rowLeft, right: rowLeft + width },
-      size: { width, height },
-      others,
-      controls: this.floatingControlRects(),
-      visible: { left: visibleLeft, right: canvasRect.right, top: canvasRect.top, bottom: canvasRect.bottom },
-      rightGap: cardToolsSideGap("right", zoom) * zoom,
-      avoid: edge && edge.right > edge.left && edge.bottom > edge.top ? [edge] : [],
-      title: titleBox && titleBox.right > titleBox.left && titleBox.bottom > titleBox.top ? titleBox : undefined
-    });
-    // Panning moves every card alike, so the side and inset chosen here stay right. In memory only, like keyboard navigation.
-    if (spot.side === "bottom") tools.toggleClass("is-below", true);
-    if (spot.side === "left" || spot.side === "right") {
-      tools.toggleClass("is-align-left", false);
-      tools.toggleClass(spot.side === "left" ? "is-side-left" : "is-side-right", true);
-      tools.style.removeProperty("margin-left");
-      tools.style.setProperty("--vam-tools-gap", `${cardToolsSideGap(spot.side, zoom)}px`);
-    }
-    if (spot.inset) tools.style.setProperty("--vam-tools-inset", `${spot.inset / zoom}px`);
-    // `translate` moves the row in card units before the counter-scale, so it does not disturb the reveal transform.
-    if (spot.slide) tools.style.setProperty("translate", `${spot.slide / zoom}px 0`);
-    // A framing action (Show all) is mid-way: its viewport is the answer, so the row stays where it fits instead of moving the canvas.
-    // Likewise a repaint putting focus back (opening or closing a card's title/summary field redraws the card, which is taller
-    // or shorter by the field and its hint): the user did not navigate, so the canvas must stay where it is.
-    if ((spot.pan.dx || spot.pan.dy) && this.map && !this.canvasHold.canvasHeld()) {
-      this.map.viewport = {
-        ...this.map.viewport,
-        x: this.map.viewport.x + spot.pan.dx,
-        y: this.map.viewport.y + spot.pan.dy
-      };
-      this.transform();
-    }
-  }
   /** Repaints only the named cards from the current selection state (class, aria-selected, roving tabindex, checkbox). */
   private paintCards(ids: Iterable<string | null>): void {
     for (const id of new Set(ids)) {
@@ -8256,22 +7681,16 @@ export class VisualAgentMapView extends ItemView {
       if (!id || !card) continue;
       const on = id === this.selection.state.selected || this.selection.state.multiSelected.has(id);
       card.toggleClass("is-selected", on);
-      if (on) this.alignCardTools(card);
+      if (on) this.cardToolbar.alignCardTools(card);
       card.setAttr("aria-selected", String(on));
       card.tabIndex = id === this.selection.state.tabStopId ? 0 : -1;
       const check = this.cardChecks.get(id);
       if (check) check.checked = this.selection.state.multiSelected.has(id);
     }
-    this.syncToolsVisibility();
+    this.cardToolbar.syncToolsVisibility();
     this.chat?.refreshSelection();
     this.relationLines.syncRelationClasses();
-    this.syncDependencyHighlight();
-  }
-  /** With several cards selected only the hovered or focused card shows its tool row (see styles.css). */
-  private syncToolsVisibility(): void {
-    const { selected, multiSelected } = this.selection.state;
-    const total = new Set([...multiSelected, ...(selected ? [selected] : [])]).size;
-    this.mapCanvas.viewportEl?.toggleClass("is-multi-selected", total > 1);
+    this.edgeLayer.syncDependencyHighlight();
   }
   /**
    * Moves the selection without rebuilding the map: only the previous and next cards, the changed multi-select
@@ -8484,117 +7903,6 @@ export class VisualAgentMapView extends ItemView {
         this.queueSettle(later, this.mapLayout.heightsSeen);
       });
   }
-  /**
-   * Before a share snapshot: ring members' covers are lazy placeholders (96 px) until they scroll into view, so a height read now
-   * is wrong. Loads them (waits for load, error or about 3 seconds), then waits for the write queue so a tidy the loading caused
-   * is on the map before it is copied. Never throws; shareSnapshot leaves out ring heights that are still unmeasured.
-   */
-  async prepareShare(timeoutMs = 3000): Promise<void> {
-    if (!this.map || this.noteLoading.notesLoading()) return;
-    // The titles of the references are read now (share time) and only the titles; nothing is written back to the map.
-    this.shareRefTitles = new Map();
-    const shareRefs = visibleKnowledgeRefs(this.map);
-    if (shareRefs.length) {
-      try {
-        const found = await resolveKnowledgeRefs(shareRefs, this.plugin.repo.knowledgeRefIO());
-        for (const ref of shareRefs) this.shareRefTitles.set(ref.id, referenceTitle(found.get(ref.id)));
-      } catch {
-        for (const ref of shareRefs) this.shareRefTitles.set(ref.id, null);
-      }
-    }
-    const waits: Promise<void>[] = [];
-    const finish: Array<() => void> = [];
-    for (const id of ringMemberIds(this.map.nodes, this.map.canvasItems ?? [])) {
-      const card = this.mapCanvas.cardEls.get(id);
-      const img = card ? this.cardCoverLayer.takeUnsized(card) : null;
-      if (!img) continue;
-      waits.push(
-        new Promise<void>(resolve => {
-          const done = () => {
-            img.removeEventListener("load", done);
-            img.removeEventListener("error", done);
-            resolve();
-          };
-          finish.push(done);
-          img.addEventListener("load", done);
-          img.addEventListener("error", done);
-          // A lazy image off screen never loads, whatever its src: without this the wait always runs out.
-          img.loading = "eager";
-          const real = img.getAttribute("data-src");
-          if (real && !img.getAttribute("src")) img.setAttribute("src", real);
-          else if (img.complete && img.naturalWidth) done();
-        })
-      );
-    }
-    if (waits.length) {
-      let timer: number | undefined;
-      await Promise.race([
-        Promise.all(waits),
-        new Promise<void>(resolve => {
-          timer = window.setTimeout(resolve, timeoutMs);
-        })
-      ]);
-      window.clearTimeout(timer);
-      // A timed-out image may never emit another event. Release every wait listener even then.
-      for (const done of finish) done();
-    }
-    try {
-      await this.plugin.mutate(async () => undefined, { sync: false });
-    } catch {
-      // The queue logs its own failures; the snapshot is still taken.
-    }
-  }
-  /** What the share dialog may read: a snapshot of the open map, or the reason it cannot be shared. */
-  shareSnapshot():
-    | {
-        map: MapDocument;
-        notes: Map<string, Note>;
-        covers: Map<string, string>;
-        coverLooks: Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>;
-        ringHeights?: Map<string, number>;
-        refTitles?: Map<string, string | null>;
-        mapPath: string;
-      }
-    | "none"
-    | "empty" {
-    if (!this.map || !this.path || this.noteLoading.notesLoading()) return "none";
-    if (!this.map.nodes.length) return "empty";
-    const copy = JSON.parse(JSON.stringify(this.map)) as MapDocument;
-    if (copy.aim) {
-      // An old AIM map shares like any map (AIM was removed): without its interim results and without any AIM data.
-      const superseded = supersededAimNodeIds(copy);
-      delete copy.aim;
-      copy.nodes = copy.nodes.filter(node => !superseded.has(node.id)).map(node => withoutAimFields(node));
-    }
-    const covers = new Map<string, string>();
-    const coverLooks = new Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>();
-    for (const node of copy.nodes) {
-      const cover = this.cardCoverLayer.coverPictureOf(node);
-      if (!cover) continue;
-      covers.set(node.id, cover.path);
-      coverLooks.set(node.id, { frame: cover.frame, size: cover.size, position: cover.position });
-    }
-    // Ring members' rendered heights: the viewer solves the ring with the sizes the map saw.
-    // A member whose cover has no size yet (still a placeholder) would give a wrong height: then no height is written at all.
-    const ringHeights = new Map<string, number>();
-    let ringMeasured = true;
-    for (const id of ringMemberIds(copy.nodes, copy.canvasItems ?? [])) {
-      const card = this.mapCanvas.cardEls.get(id);
-      if (card && this.cardCoverLayer.unsized(card)) ringMeasured = false;
-      const height = this.mapLayout.layoutCardHeightOf(id);
-      if (height) ringHeights.set(id, height);
-    }
-    if (!ringMeasured) ringHeights.clear();
-    return {
-      map: copy,
-      notes: new Map(this.notes),
-      covers,
-      coverLooks,
-      ...(ringHeights.size ? { ringHeights } : {}),
-      ...(this.shareRefTitles?.size ? { refTitles: new Map(this.shareRefTitles) } : {}),
-      mapPath: this.path
-    };
-  }
   hasPath(path: string): boolean {
     return !!this.map?.nodes.some(item => item.path === path);
   }
@@ -8793,14 +8101,14 @@ export class VisualAgentMapView extends ItemView {
     }
     if (header) {
       if (clearStatus) this.livingRun.aiStatusMemo.clear();
-      this.paintPromptState(card, header, node, note);
+      this.promptState.paintPromptState(card, header, node, note);
     }
     this.cardMarks.paintCardColor(card, note);
     this.cardMarks.paintCardStyle(card, note);
     if (header) this.paintAiLock(card, header, node);
     // A new title or summary changes the text's height, and the shape's padding follows it.
     this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
-    if (redrawEdges) this.drawEdges();
+    if (redrawEdges) this.edgeLayer.drawEdges();
   }
   /** Where an outside folder is judged from: this vault's real location (absent on a vault the plugin cannot locate). */
   private externalScope(): ExternalScope {
@@ -9144,9 +8452,9 @@ export class VisualAgentMapView extends ItemView {
     // Colour and style live only in the card toolbar's Style popover.
     let repaintStrength: (() => void) | undefined;
     if (note) {
-      repaintStrength = this.renderHypothesisSection(panel, node, close, "strength");
+      repaintStrength = this.inspectorSections.renderHypothesisSection(panel, node, close, "strength");
       this.cardCoverLayer.renderCoverSection(panel, node);
-      this.renderHypothesisSection(panel, node, close, "type", () => repaintStrength?.());
+      this.inspectorSections.renderHypothesisSection(panel, node, close, "type", () => repaintStrength?.());
     }
     // Choosing a parent moves the topic at once, one undo step (decision 40); the line under the footer says where it went.
     let currentParent = node.parentId ?? null;
@@ -9206,9 +8514,9 @@ export class VisualAgentMapView extends ItemView {
           );
         }
       }
-      this.renderMarkerSection(panel, node);
+      this.inspectorSections.renderMarkerSection(panel, node);
       this.renderLinkSection(panel, node);
-      this.renderHypothesisSection(panel, node, close, "relations");
+      this.inspectorSections.renderHypothesisSection(panel, node, close, "relations");
     }
     if (this.branchLayoutChoices(node).length) this.renderBranchLayoutSection(panel, node);
     // An analysis tree's card has no "Note style…" in its menus; it is set here instead.
@@ -9335,36 +8643,6 @@ export class VisualAgentMapView extends ItemView {
     onClosed?: () => void
   ): void {
     this.relationEditor.openAnchorRelationEditor(ref, onChanged, onClosed);
-  }
-  /** The marker toggles of the topic panel: one `aria-pressed` button per marker (done, warning, star), any number on. */
-  private renderMarkerSection(panel: HTMLElement, node: MapNode): void {
-    if (!this.topicProperties.markersEditable(node)) return;
-    const section = panel.createDiv("vam-inspector-section vam-marker-section");
-    section.createEl("strong", { text: t("ui.topic_markers"), cls: "vam-topic-tree-heading vam-section-heading" });
-    const group = section.createDiv("vam-topic-markers");
-    group.setAttr("role", "group");
-    group.setAttr("aria-label", t("ui.topic_markers"));
-    const paint = (focusId?: TopicMarker): void => {
-      group.empty();
-      const active = this.cardMarks.markersOf(node.id);
-      const box = group.createDiv("vam-choice-group vam-topic-marker-group is-multi");
-      for (const id of TOPIC_MARKERS) {
-        const choice = this.uiParts.button(box, t(markerLabelKey(id)), () => {
-          this.mapQueue.enqueue(async () => {
-            await this.topicProperties.changeTopicMarker(node, id);
-            paint(id);
-          });
-        });
-        choice.createSpan({ cls: "vam-marker", text: markerSymbol(id), attr: { "aria-hidden": "true" } });
-        choice.dataset.marker = id;
-        const on = active.includes(id);
-        choice.setAttr("aria-pressed", String(on));
-        if (on) choice.addClass("is-pressed");
-        // Repainting replaced the button; keep the keyboard focus on the one just toggled.
-        if (id === focusId) choice.focus();
-      }
-    };
-    paint();
   }
   /** The directions this branch may take of its own: those the parse keeps (never the one opposite its parent's). */
   private branchLayoutChoices(node: MapNode): BranchDirection[] {
@@ -9763,136 +9041,6 @@ export class VisualAgentMapView extends ItemView {
     const named = this.cardMarks.cardName(card);
     if (locked && named && !named.includes(t("ui.ai_locked_state")))
       this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", named, t("ui.ai_locked_state")));
-  }
-  /**
-   * The six-type switch, a hypothesis's leaning and strength, and the relations that start or end at this topic. `part`
-   * "strength" draws only the leaning and strength (nothing for another type), "type" everything else; `onKind` runs
-   * after the type changed. Returns the repaint.
-   */
-  private renderHypothesisSection(
-    panel: HTMLElement,
-    node: MapNode,
-    close?: () => void,
-    part: "all" | "strength" | "type" | "relations" = "all",
-    onKind?: () => void
-  ): (() => void) | undefined {
-    if (!this.relationsEnabled()) return;
-    const section = panel.createDiv(
-      part === "relations"
-        ? "vam-inspector-section vam-relations-section"
-        : "vam-inspector-section vam-hypothesis-section"
-    );
-    // Card settings fold the relations away, closed, behind "Relations (N)".
-    const fold = part === "relations" ? this.uiParts.renderDisclosure(section, "") : null;
-    const body = (fold?.body ?? section).createDiv("vam-hypothesis-body");
-    const relationFocus: RelationListFocus = { editByPair: new Map(), anchorEdit: new Map(), addControl: null };
-    const paint = (
-      focusStrength = false,
-      focusKind = false,
-      focusAdd = false,
-      focusLeaning?: HypothesisLeaning
-    ): void => {
-      body.empty();
-      const currentKind = this.cardContext.topicKindOf(node.id);
-      section.hidden = part === "strength" && currentKind !== "hypothesis";
-      if (fold) {
-        const count =
-          (this.map?.topicRelations ?? []).filter(r => r.from === node.id || r.to === node.id).length +
-          anchorRelationsForTopic(this.map?.canvasItems ?? [], node.id).length;
-        fold.toggle.setText(t("ui.relations_count_0", String(count)));
-      }
-      if (part === "all" || part === "type") {
-        body.createEl("strong", { text: t("ui.topic_type"), cls: "vam-topic-tree-heading vam-section-heading" });
-        const kinds = body.createDiv("vam-topic-kinds vam-choice-group");
-        kinds.setAttr("role", "group");
-        kinds.setAttr("aria-label", t("ui.topic_type"));
-        for (const option of KIND_PICKER_ORDER) {
-          const choice = this.uiParts.button(kinds, t(TOPIC_KIND_SHAPES[option].labelKey), () => {
-            if (option === currentKind) return;
-            this.mapQueue.enqueue(async () => {
-              await this.topicProperties.changeTopicKind(node, option);
-              paint(false, true);
-              onKind?.();
-            });
-          });
-          this.relationLines.kindSwatch(choice, option);
-          choice.setAttr("aria-pressed", String(option === currentKind));
-          if (option === currentKind) {
-            choice.addClass("is-pressed");
-            // Repainting replaced the pressed button; keep the keyboard focus on the one now pressed.
-            if (focusKind) choice.focus();
-          }
-        }
-      }
-      if (currentKind === "hypothesis" && (part === "all" || part === "strength")) {
-        const current = this.notes.get(node.id)?.hypothesisStrength ?? "none",
-          currentLeaning = this.argumentVerdictOf(node.id) ?? this.notes.get(node.id)?.hypothesisLeaning ?? "undecided";
-        body.createEl("strong", {
-          text: t("ui.hypothesis_leaning"),
-          cls: "vam-topic-tree-heading vam-section-heading"
-        });
-        const leanings = body.createDiv("vam-hypothesis-leanings vam-choice-group");
-        leanings.setAttr("role", "group");
-        leanings.setAttr("aria-label", t("ui.hypothesis_leaning"));
-        for (const option of HYPOTHESIS_LEANINGS) {
-          const choice = this.uiParts.button(leanings, t(LEANING_LABEL[option]), () => {
-            if (option === currentLeaning) return;
-            this.mapQueue.enqueue(async () => {
-              await this.topicProperties.changeHypothesisLeaning(node, option);
-              paint(false, false, false, option);
-            });
-          });
-          choice.setAttr("aria-pressed", String(option === currentLeaning));
-          if (option === currentLeaning) {
-            choice.addClass("is-pressed");
-            // Repainting replaced the pressed button; keep the keyboard focus on the one now pressed.
-            if (focusLeaning === option) choice.focus();
-          }
-        }
-        body.createEl("strong", {
-          text: t("ui.hypothesis_strength"),
-          cls: "vam-topic-tree-heading vam-section-heading"
-        });
-        const group = body.createDiv("vam-hypothesis-strengths vam-choice-group");
-        group.setAttr("role", "group");
-        group.setAttr("aria-label", t("ui.hypothesis_strength"));
-        for (const option of HYPOTHESIS_STRENGTHS) {
-          // With a leaning, strength is at least weak: "none" stays visible but disabled, with the reason.
-          const blocked = option === "none" && currentLeaning !== "undecided";
-          const choice = this.uiParts.button(group, t(STRENGTH_LABEL[option]), () => {
-            if (blocked || option === current) return;
-            this.mapQueue.enqueue(async () => {
-              await this.topicProperties.changeHypothesisStrength(node, option);
-              paint(true);
-            });
-          });
-          choice.setAttr("aria-pressed", String(option === current));
-          if (blocked) {
-            choice.setAttr("aria-disabled", "true");
-            choice.addClass("is-disabled");
-            choice.setAttr("aria-description", t("ui.hypothesis_none_disabled"));
-            choice.setAttr("title", t("ui.hypothesis_none_disabled"));
-          }
-          if (option === current) {
-            choice.addClass("is-pressed");
-            // Repainting replaced the pressed button; keep the keyboard focus on the one now pressed.
-            if (focusStrength) choice.focus();
-          }
-        }
-      }
-      if (part === "all" || part === "relations")
-        this.relationEditor.renderList(
-          body,
-          node,
-          relationFocus,
-          () => paint(),
-          () => paint(false, false, true),
-          focusAdd,
-          close
-        );
-    };
-    paint();
-    return () => paint();
   }
   /**
    * `focus` false leaves the camera to the caller (a batch frames the whole branch once it is laid out).
@@ -10711,12 +9859,6 @@ export class VisualAgentMapView extends ItemView {
     }
     return undefined;
   }
-  /** What the map shows: the true sets, empty while 全部研究 or a batch runs. */
-  shownChanges(): { changed: Set<string>; affected: Set<string> } {
-    return this.runAvailability.treeRunActive()
-      ? { changed: new Set(), affected: new Set() }
-      : this.treeAlignment.treeChanges();
-  }
   // ---- AI cards and "run all" ------------------------------------------------------------------------------------------
   private livingRunState?: LivingRunControl;
   /** The AI card rounds of this view and each card's status (living-run.ts). */
@@ -10738,119 +9880,7 @@ export class VisualAgentMapView extends ItemView {
       updateHistoryButtons: () => this.updateHistoryButtons()
     }));
   }
-  /** The tree lines this view marked and the overlay lines it added for the selected card's dependencies. */
-  private depMarks: SVGPathElement[] = [];
-  private depOverlays: SVGPathElement[] = [];
 
-  private aiStatusTip(node: MapNode, note: Note, status: AiCardStatus): string {
-    if (status === "running") {
-      const progress = this.plugin.researchProgress?.get(node.path);
-      return progress ? this.researchStageClock.researchStageText(progress) : t("ui.ai_running");
-    }
-    const lines = [t(`ui.ai_card_status_${status}`)];
-    if (note.livingNode?.lastSuccessfulCheck)
-      lines.push(t("ui.living_node_last_success") + ": " + note.livingNode.lastSuccessfulCheck);
-    if (note.livingNode?.lastAttempt) lines.push(t("ui.living_node_last_attempt") + ": " + note.livingNode.lastAttempt);
-    if ((status === "failed" || status === "blocked") && this.livingRun.promptEntryOf(node.id)?.reason)
-      lines.push(this.livingRun.promptEntryOf(node.id)!.reason!);
-    return lines.join("\n");
-  }
-  /**
-   * What an AI card shows: a grey star before its name, its question (first line) under the name, and one state glyph after the
-   * name (none when it is up to date; the lock button takes the place when locked). Safe to call again on the same card.
-   */
-  private paintPromptState(
-    card: HTMLElement,
-    header: HTMLElement,
-    node: MapNode,
-    note: Note | undefined,
-    toolbarContext?: CardActionContext
-  ): void {
-    promptChips.get(header)?.forEach(chip => chip.remove());
-    promptChips.delete(header);
-    delete card.dataset.aiCard;
-    if (aiCardsHidden() || !note || !isAiCard(note)) return;
-    card.dataset.aiCard = "true";
-    const title = card.querySelector<HTMLElement>(".vam-card-title");
-    const parts: HTMLElement[] = [];
-    const status = this.livingRun.aiStatusOf(node.id) ?? "pending";
-    // Failed, blocked or stopped knowledge may also be out of date: both are said.
-    const shown: AiCardStatus[] = [status];
-    if (
-      (status === "failed" || status === "blocked" || status === "stopped") &&
-      livingShownValidity(this.livingRun.livingValidity.get(node.id), note.livingNode?.damaged) === "stale"
-    )
-      shown.push("stale");
-    const names: string[] = [t("ui.ai_card"), ...shown.map(each => t(`ui.ai_card_status_${each}`))];
-    if (title) {
-      const star = createSpan({ cls: "vam-ai-star", attr: { role: "img", "aria-label": t("ui.ai_card") } });
-      setIcon(star, "sparkles");
-      title.prepend(star);
-      parts.push(star);
-      if (status === "pending" && note.aiLocked !== true) {
-        const glyph = createSpan({ cls: `vam-ai-glyph vam-ai-glyph-${status}` });
-        glyph.setAttr("title", this.aiStatusTip(node, note, status));
-        title.appendChild(glyph);
-        parts.push(glyph);
-      }
-      let questionLine: HTMLElement | undefined;
-      const question =
-        splitPrompt(note.prompt)
-          .question.split(/\r?\n/)
-          .find(line => line.trim()) ?? "";
-      if (question) {
-        const line = createEl("p", { cls: "vam-ai-question is-clickable", text: question.trim() });
-        line.setAttr("title", question.trim());
-        line.setAttr("dir", "auto");
-        line.addEventListener("pointerdown", event => event.stopPropagation());
-        line.addEventListener("dblclick", event => event.stopPropagation());
-        line.addEventListener("click", event => {
-          event.stopPropagation();
-          this.whenEditing(() => this.openAiCardPopover(node));
-        });
-        title.after(line);
-        parts.push(line);
-        questionLine = line;
-      }
-      const reasonKey = status === "running" ? undefined : livingReasonKey(note.livingNode);
-      // A card under trial is skipped by the batch without being stamped, so its skip line lives only in the batch.
-      const entry = this.livingRun.promptEntryOf(node.id);
-      const reason = reasonKey
-        ? t(reasonKey)
-        : status !== "running" && entry?.status === "idle" && entry.reason === t("ui.living_node_trial_skipped")
-          ? entry.reason
-          : undefined;
-      if (reason) {
-        const line = createEl("p", { cls: "vam-ai-reason", text: reason });
-        const code = reasonKey ? note.livingNode?.reasonCode : undefined;
-        line.setAttr("title", code ? reason + "\n" + t("ui.living_node_trial_reason_code_0", code) : reason);
-        line.setAttr("dir", "auto");
-        (questionLine ?? title).after(line);
-        parts.push(line);
-      }
-    }
-    // Progress and trouble say so in the header with a mark and words, never by colour alone; done and suggested say nothing
-    // here (the lock label takes the place when locked).
-    if (status !== "done" && status !== "pending" && (note.aiLocked !== true || status === "skipped")) {
-      let anchor = header.querySelector<HTMLElement>(":scope > input");
-      for (const each of shown) {
-        const chip = createSpan({ cls: `vam-status vam-status-${each}`, text: t(`ui.ai_card_status_${each}`) });
-        chip.setAttr("title", this.aiStatusTip(node, note, each));
-        if (anchor) anchor.after(chip);
-        else header.prepend(chip);
-        anchor = chip;
-        parts.push(chip);
-      }
-    }
-    // The toolbar's first button follows the state (B08): Run, or Stop while the AI works on the card (the header keeps its
-    // own Stop, decision #39).
-    const tools = cardToolbars.get(card);
-    if (tools) this.repaintRunTool(tools, node, toolbarContext);
-    promptChips.set(header, parts);
-    const named = this.cardMarks.cardName(card);
-    const state = names.join(", ");
-    if (named && !named.endsWith(state)) this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", named, state));
-  }
   private async startSynthesis(
     node: MapNode,
     options: TaskOptions,
@@ -11042,7 +10072,7 @@ export class VisualAgentMapView extends ItemView {
     }
     if (!live) this.measureClippedBatch(held.map(([card]) => card));
     // The areas were drawn from the zoomed-out card heights; the cards now hold their normal ones.
-    if (!live && held.length) this.drawTreeZones();
+    if (!live && held.length) this.edgeLayer.drawTreeZones();
   }
   /** Cards with a set height changed their content lines too: their clipped state is looked at again after the class is on. */
   private remeasureDetailClips(): void {
@@ -11064,7 +10094,7 @@ export class VisualAgentMapView extends ItemView {
     const tierBefore = this.mapCanvas.zoomTier;
     this.applyStageTransform();
     // The detail tier gives summaries more lines, so card heights change: the lines between cards follow (no repaint, no tidy-up).
-    if (this.mapCanvas.zoomTier !== tierBefore) this.drawEdges();
+    if (this.mapCanvas.zoomTier !== tierBefore) this.edgeLayer.drawEdges();
     this.topicChatRequest.topicChatOpen?.win.reposition();
     const { zoom } = this.map.viewport;
     if (zoom !== this.toolsZoom) {
@@ -11072,7 +10102,7 @@ export class VisualAgentMapView extends ItemView {
       // The open row was fitted at the old zoom: its max-width and shift would linger.
       const selected = this.selection?.state.selected;
       const card = selected ? this.mapCanvas.cardEls?.get(selected) : undefined;
-      if (card) this.alignCardTools(card);
+      if (card) this.cardToolbar.alignCardTools(card);
     }
     // Small enough that a name would only crowd the lines: the stylesheet hides every relation label on this attribute.
     if (zoom < RELATION_LABEL_MIN_ZOOM) this.mapCanvas.stageEl.setAttribute("data-relation-labels", "hidden");
@@ -11200,77 +10230,6 @@ export class VisualAgentMapView extends ItemView {
     v.zoom = zoom;
     this.transform();
     this.saveViewport();
-  }
-  /**
-   * Drag-selects topics. `marquee-add` adds every card the box touches (existing picks stay); `marquee-subtract` removes
-   * them; `marquee-enter` is the normal-mode Shift+drag: boxed cards are selected and topic selection starts, and a box
-   * that touches nothing changes nothing.
-   */
-  private startMarquee(
-    viewport: HTMLElement,
-    event: PointerEvent,
-    mode: "marquee-enter" | "marquee-add" | "marquee-subtract" = "marquee-add"
-  ): void {
-    const host = viewport.getBoundingClientRect();
-    const startX = event.clientX,
-      startY = event.clientY;
-    const already = new Set(this.selection.state.multiSelected);
-    const cards = Array.from(
-      this.mapCanvas.stageEl?.querySelectorAll<HTMLElement>(".vam-node[data-node-id]") ?? []
-    ).map(card => ({
-      card,
-      id: card.dataset.nodeId ?? "",
-      rect: card.getBoundingClientRect()
-    }));
-    const box = viewport.createDiv("vam-marquee");
-    box.setAttr("aria-hidden", "true");
-    viewport.setPointerCapture(event.pointerId);
-    viewport.addClass("is-marquee");
-    let hits = new Set<string>();
-    const move = (e: PointerEvent): void => {
-      const left = Math.min(startX, e.clientX),
-        right = Math.max(startX, e.clientX),
-        top = Math.min(startY, e.clientY),
-        bottom = Math.max(startY, e.clientY);
-      box.style.left = `${left - host.left}px`;
-      box.style.top = `${top - host.top}px`;
-      box.style.width = `${right - left}px`;
-      box.style.height = `${bottom - top}px`;
-      const dragged = right - left > 3 || bottom - top > 3;
-      hits = new Set();
-      for (const item of cards) {
-        const hit =
-          dragged &&
-          !!item.id &&
-          item.rect.left < right &&
-          item.rect.right > left &&
-          item.rect.top < bottom &&
-          item.rect.bottom > top;
-        if (hit) hits.add(item.id);
-        // Removal is outlined differently (dashed) so it never reads as an addition by colour alone.
-        if (mode === "marquee-subtract") item.card.toggleClass("is-marquee-remove", hit && already.has(item.id));
-        else item.card.toggleClass("is-marquee-hit", hit && !already.has(item.id));
-      }
-    };
-    const up = (): void => {
-      viewport.removeEventListener("pointermove", move);
-      viewport.removeEventListener("pointerup", up);
-      viewport.removeEventListener("pointercancel", up);
-      viewport.removeClass("is-marquee");
-      box.remove();
-      for (const item of cards) {
-        item.card.removeClass("is-marquee-hit");
-        item.card.removeClass("is-marquee-remove");
-      }
-      if (!hits.size) return;
-      const how = mode === "marquee-subtract" ? "subtract" : mode === "marquee-enter" ? "enter" : "add";
-      const change = this.selection.marquee(hits, how, { canMultiSelect: true });
-      // A box that changes nothing (nothing ticked to remove) repaints nothing.
-      if (change.multiSelectModeChanged || change.touched.length) this.applySelectionChange(change);
-    };
-    viewport.addEventListener("pointermove", move);
-    viewport.addEventListener("pointerup", up);
-    viewport.addEventListener("pointercancel", up);
   }
   /** Safe area under the floating toolbar, measured so a wrapped toolbar is covered too. */
   private canvasInset(): number {
@@ -11475,90 +10434,6 @@ export class VisualAgentMapView extends ItemView {
       this.fitNotice?.hide();
       this.fitNotice = new Notice(hint);
     }
-  }
-  private setupPan(): void {
-    const viewport = this.mapCanvas.viewportEl!;
-    viewport.addEventListener(
-      "wheel",
-      event => {
-        event.preventDefault();
-        // The hint teaches drag and wheel; it goes once the user has used one of them (a zoom button does not count).
-        this.markCanvasHintSeen();
-        const rect = viewport.getBoundingClientRect();
-        this.zoomBy(Math.exp(-event.deltaY * (event.deltaMode === 0 ? 0.002 : 0.04)), {
-          x: event.clientX - rect.left,
-          y: event.clientY - rect.top
-        });
-      },
-      { passive: false }
-    );
-    viewport.addEventListener("pointerdown", event => {
-      // Any press while Space is down (on a card too) turns the Space press into a drag, not a fold.
-      if (this.canvasHold.spaceHeld) this.canvasHold.spacePendingNodeId = null;
-      const target = event.target as Element;
-      // A frame's label chip is its own target: panning would capture the pointer and retarget its double-click.
-      if (
-        target.closest(".vam-node") ||
-        target.closest(".vam-text-node") ||
-        target.closest(".vam-boundary-label") ||
-        target.closest(".vam-summary") ||
-        target.closest(".vam-summary-text") ||
-        target.closest(".vam-knowledge-ref") ||
-        target.closest(INTERACTIVE_SELECTOR) ||
-        !this.map
-      )
-        return;
-      // Normal mode: a drag pans, Shift+drag draws a selection box. Topic selection mode: a drag adds to the selection,
-      // Option (Alt)+drag removes from it, and Space+drag or the middle button pans.
-      const intent = canvasPointerIntent({
-        button: event.button,
-        integrationMode: this.selection.state.multiSelectMode,
-        spaceHeld: this.canvasHold.spaceHeld,
-        altKey: event.altKey,
-        // AIM maps have no topic selection, so Shift+drag there is a plain pan.
-        shiftKey: event.shiftKey && this.canSelectTopics()
-      });
-      if (intent === "marquee-enter" || intent === "marquee-add" || intent === "marquee-subtract") {
-        this.startMarquee(viewport, event, intent);
-        return;
-      }
-      if (intent !== "pan") return;
-      if (event.button === 1) event.preventDefault();
-      // A press on a picture selects that picture for the chat; on the empty canvas it clears the picture selection.
-      const pressedImage = target.closest<HTMLElement>(".vam-canvas-image")?.dataset.itemId;
-      const x = event.clientX,
-        y = event.clientY,
-        origin = { ...this.map.viewport };
-      let moved = false;
-      viewport.setPointerCapture(event.pointerId);
-      viewport.addClass("is-panning");
-      const move = (e: PointerEvent): void => {
-        moved ||= Math.hypot(e.clientX - x, e.clientY - y) > 3;
-        this.map!.viewport.x = origin.x + e.clientX - x;
-        this.map!.viewport.y = origin.y + e.clientY - y;
-        this.transform();
-      };
-      const up = (): void => {
-        viewport.removeEventListener("pointermove", move);
-        viewport.removeEventListener("pointerup", up);
-        viewport.removeEventListener("pointercancel", up);
-        viewport.removeClass("is-panning");
-        this.saveViewport();
-        if (moved) this.markCanvasHintSeen();
-        if (!moved && event.button === 0) {
-          // In multi-select a press on the empty canvas only ends a line selection; otherwise it clears the selection.
-          if (this.selection.state.multiSelectMode) {
-            this.selection.clickEmpty();
-            this.relationLines.syncRelationClasses();
-          } else this.applySelectionChange(this.selection.clickEmpty());
-          if (pressedImage) this.chatPicture.pickChatImage(pressedImage);
-          else this.chatPicture.clearChatImage();
-        }
-      };
-      viewport.addEventListener("pointermove", move);
-      viewport.addEventListener("pointerup", up);
-      viewport.addEventListener("pointercancel", up);
-    });
   }
   // ---- AI chat window -------------------------------------------------------------------------------------------
   /**
@@ -12154,7 +11029,7 @@ export class VisualAgentMapView extends ItemView {
       button: (parent, text, action, disabled) => this.uiParts.button(parent, text, action, disabled),
       iconButton: (parent, icon, label, action) => this.uiParts.iconButton(parent, icon, label, action),
       bindRelationRow: (row, link, ariaLabel, key) => this.relationLines.bindRelationRow(row, link, ariaLabel, key),
-      markerId: () => this.relationMarkerId,
+      markerId: () => this.edgeLayer.relationMarkerId,
       marker: (id, barred) => this.relationLines.relationMarker(id, barred),
       cardSearchSources: (include, enabled) => this.cardSearchSources(include, enabled),
       startPickingAnchorImage: (topicId, kind) => this.imageAnchors.startPickingAnchorImage(topicId, kind),
@@ -12837,7 +11712,7 @@ export class VisualAgentMapView extends ItemView {
             this.canvasHold.renderAfterDrag = false;
             if (!this.closed) this.canvasHold.holdCanvas(() => this.render())();
           }
-          this.syncDependencyHighlight();
+          this.edgeLayer.syncDependencyHighlight();
         }
       };
       const settle = (): void => {
@@ -12869,7 +11744,7 @@ export class VisualAgentMapView extends ItemView {
             if (!this.closed) this.canvasHold.holdCanvas(() => this.render())();
           }
           // A drop that puts the card back redraws no edges: the overlays come back here.
-          this.syncDependencyHighlight();
+          this.edgeLayer.syncDependencyHighlight();
         }
       };
       const drop = (e: PointerEvent, landed: { node: MapNode; invalid: boolean } | null): void => {
@@ -13043,6 +11918,27 @@ export class VisualAgentMapView extends ItemView {
     const inside = roots.some(root => root.id === target.id || descendants(nodes, root.id).has(target.id));
     return { node: target, invalid: inside || !roots.every(root => canParent(nodes, root.id, target.id)) };
   }
+  private edgeLayerState?: EdgeLayer;
+  /** The lines and areas on the stage (edge-layer.ts); the constructor makes it, so each view numbers its arrowhead ids when it is made. */
+  private get edgeLayer(): EdgeLayer {
+    return (this.edgeLayerState ??= new EdgeLayer({
+      session: () => this.session,
+      mapCanvas: () => this.mapCanvas,
+      mapLayout: () => this.mapLayout,
+      textNodes: () => this.textNodes,
+      relationLines: () => this.relationLines,
+      knowledgeRefLayer: () => this.knowledgeRefLayer,
+      cardMarks: () => this.cardMarks,
+      livingRun: () => this.livingRun,
+      selection: () => this.selection,
+      researchAll: () => this.researchAll,
+      runAvailability: () => this.runAvailability,
+      treeAlignment: () => this.treeAlignment,
+      canvasNodes: () => this.canvasNodes(),
+      relationsEnabled: () => this.relationsEnabled(),
+      treeProofMenu: () => this.treeProofMenu
+    }));
+  }
   private cardDragLinesState?: CardDragLines;
   /** The lines and areas that follow dragged cards (card-drag-lines.ts). */
   private get cardDragLines(): CardDragLines {
@@ -13054,382 +11950,9 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       relationLines: () => this.relationLines,
       knowledgeRefLayer: () => this.knowledgeRefLayer,
-      spineEls: () => this.spineEls,
-      spineBoxes: headId => this.spineBoxes(headId),
-      placeSpine: (headId, moved, boxes) => this.placeSpine(headId, moved, boxes),
-      zoneTreesNow: () => this.zoneTreesNow(),
-      paintZones: zones => this.paintZones(zones),
-      clearDependencyOverlays: () => this.clearDependencyOverlays(),
-      partLineData: (line, box) => this.partLineData(line, box)
+      edgeLayer: () => this.edgeLayer
     }));
   }
-  /** The head and first-level topic boxes of one spine, read from the cards on screen. */
-  private spineBoxes(
-    headId: string,
-    nodes = this.canvasNodes(),
-    boxFor = boxOf
-  ): { head: CardBox; topics: { id: string; box: CardBox }[] } | null {
-    const head = this.mapCanvas.cardEls.get(headId);
-    if (!head || !this.map) return null;
-    const topics: { id: string; box: CardBox }[] = [];
-    for (const node of nodes) {
-      if (node.parentId !== headId || node.afterTextId) continue;
-      const card = this.mapCanvas.cardEls.get(node.id);
-      if (card) topics.push({ id: node.id, box: boxFor(card) });
-    }
-    return { head: boxFor(head), topics };
-  }
-  /**
-   * Sets one spine's path from the cards on screen; `moved` is a card being dragged, whose box is not yet in the DOM,
-   * and `boxes` are the measured boxes a drag reuses so each move reads nothing from the DOM.
-   */
-  private placeSpine(
-    headId: string,
-    moved?: { id: string; box: CardBox },
-    boxes: { head: CardBox; topics: { id: string; box: CardBox }[] } | null = this.spineBoxes(headId)
-  ): void {
-    const path = this.spineEls.get(headId);
-    if (!path || !boxes) return;
-    const boxFor = (id: string, box: CardBox): CardBox => (moved?.id === id ? moved.box : box);
-    path.setAttribute(
-      "d",
-      fishboneSpinePathData(
-        boxFor(headId, boxes.head),
-        boxes.topics.map(topic => boxFor(topic.id, topic.box))
-      )
-    );
-  }
-  /** The trees that get an area now, or none. */
-  private zoneTreesNow(): ZoneTree[] {
-    return this.zonesEl && this.map && this.researchAll.zonesAllowed()
-      ? zoneTrees(this.map.nodes, new Set(this.mapLayout.rootsOf().keys()))
-      : [];
-  }
-  /** Draws the areas from the cards' places on the stage. */
-  private drawTreeZones(): void {
-    const trees = this.zoneTreesNow();
-    if (!trees.length) {
-      this.paintZones([]);
-      return;
-    }
-    const rects = new Map<string, { x: number; y: number; w: number; h: number }>();
-    for (const [id, card] of this.mapCanvas.cardEls) {
-      const box = boxOf(card);
-      rects.set(id, { x: box.x, y: box.y, w: box.width, h: box.height });
-    }
-    this.paintZones(
-      zoneRects(
-        trees,
-        id => rects.get(id),
-        ids => zoneNeighbours(rects, ids)
-      )
-    );
-  }
-  /** Sets the areas' places; only a change in which trees have one rebuilds the elements. */
-  private paintZones(zones: readonly Zone[]): void {
-    const zonesEl = this.zonesEl;
-    if (!zonesEl) return;
-    const same =
-      zones.length === this.mapCanvas.zoneEls.size && zones.every(zone => this.mapCanvas.zoneEls.has(zone.rootId));
-    if (!same) {
-      zonesEl.replaceChildren();
-      this.mapCanvas.zoneEls.clear();
-      for (const zone of zones) {
-        const group = createSvg("g");
-        group.addClass("vam-tree-zone", zone.kind === "issue" ? "is-issue" : "is-knowledge");
-        const rect = createSvg("rect");
-        rect.setAttribute("rx", "18");
-        const label = createSvg("text");
-        label.textContent = t(zone.kind === "issue" ? "ui.tree_kind_analysis" : "ui.tree_kind_topdown");
-        group.append(rect, label);
-        zonesEl.appendChild(group);
-        this.mapCanvas.zoneEls.set(zone.rootId, { rect, label });
-      }
-      this.treeProofMenu.markPickedZones();
-    }
-    for (const zone of zones) {
-      const els = this.mapCanvas.zoneEls.get(zone.rootId);
-      if (!els) continue;
-      els.rect.setAttribute("x", String(zone.rect.x));
-      els.rect.setAttribute("y", String(zone.rect.y));
-      els.rect.setAttribute("width", String(zone.rect.w));
-      els.rect.setAttribute("height", String(zone.rect.h));
-      els.label.setAttribute("x", String(zone.rect.x + ZONE_PAD));
-      els.label.setAttribute("y", String(zone.rect.y + 6));
-    }
-  }
-  private drawEdges(): void {
-    if (!this.mapCanvas.edgesEl || !this.mapCanvas.stageEl || !this.map) return;
-    this.mapCanvas.edgesEl.replaceChildren();
-    this.mapCanvas.edgeEls.clear();
-    this.mapCanvas.partLineEls.clear();
-    this.spineEls.clear();
-    // A parent and child that also hold a relation show only the relation line, so one pair draws one line (decision 39).
-    const related = new Set(
-      this.relationsEnabled() ? (this.map.topicRelations ?? []).map(r => relationPairKey(r.from, r.to)) : []
-    );
-    const mapDirection = layoutOf(this.map).direction;
-    const allNodes = this.map.nodes;
-    const hotNow = this.shownChanges();
-    const edgeDepth = treeDepthResolver(allNodes);
-    const directionOf = branchDirectionResolver(
-      allNodes,
-      mapDirection,
-      this.textNodes.drawnTextParents(),
-      this.mapLayout.ringDirections(this.map)
-    );
-    // Lines are collected first and added after every position is read: adding each one before reading the next card's
-    // position would make the browser lay out the stage again for every line.
-    const lines: SVGPathElement[] = [];
-    const boxFor = edgeBoxReader(boxOf);
-    const shown = this.canvasNodes();
-    // An argument map's tree edges end in an arrowhead on the parent's right edge (one per parent, none for the proposition
-    // and the eliminated group); every other map draws none.
-    const argumentRead = this.map.argumentMap === undefined ? null : readArgumentMap(this.map);
-    const tipSkip =
-      argumentRead?.kind === "usable"
-        ? new Set(
-            [argumentRead.data.roles.proposition, argumentRead.data.roles.eliminated].filter(
-              (id): id is string => id !== undefined
-            )
-          )
-        : null;
-    const tipped = new Set<string>();
-    let promptArrow = false;
-    let analysisArrow = false;
-    const analysisOf = analysisRoles(allNodes);
-    // Pictures with a root topic: the root's lines start and end at the box of bar and picture; a part with an anchor line has
-    // no tree line, one without anchor gets a dashed line from the middle of the picture's lower edge.
-    const rootedImages = new Map<string, AnnotatedImageItem>();
-    const partOf = new Map<string, { anchored: boolean }>();
-    const itemsNow = this.map.canvasItems ?? [];
-    for (const [imageId, rootId] of imageRoots(itemsNow, allNodes)) {
-      const image = findAnnotatedImage(itemsNow, imageId);
-      if (image) rootedImages.set(rootId, image);
-    }
-    if (rootedImages.size)
-      for (const member of ringMembers(itemsNow, allNodes))
-        if (rootedImages.get(allNodes.find(n => n.id === member.topicId)?.parentId ?? "")?.id === member.imageId)
-          partOf.set(member.topicId, { anchored: member.anchorId !== undefined });
-    const unionBox = (image: AnnotatedImageItem): CardBox => {
-      const bar = imageRootBar(image);
-      return { x: image.x, y: bar.y, width: image.w, height: bar.height + image.h };
-    };
-    for (const node of shown) {
-      const parents = parentIdsForNode(node);
-      for (const parentId of parents) {
-        // A topic that follows a drawn text block gets its line from the block; when the block is not drawn, from the topic.
-        const afterText =
-          parentId === node.parentId && node.afterTextId && this.mapCanvas.textEls.has(node.afterTextId)
-            ? node.afterTextId
-            : null;
-        const sourceId = afterText ?? parentId;
-        const parent = afterText ? this.mapCanvas.textEls.get(afterText) : this.mapCanvas.cardEls.get(parentId),
-          child = this.mapCanvas.cardEls.get(node.id);
-        if (!parent || !child) continue;
-        if (parentId === node.parentId && related.has(relationPairKey(parentId, node.id))) continue;
-        const rootedParent = parentId === node.parentId && !afterText ? rootedImages.get(parentId) : undefined;
-        const part = rootedParent ? partOf.get(node.id) : undefined;
-        if (part?.anchored && this.relationsEnabled()) continue;
-        if (rootedParent && part && !part.anchored) {
-          const line: AnchorLine = {
-            imageId: rootedParent.id,
-            anchorId: "",
-            topicId: node.id,
-            point: { x: rootedParent.x + rootedParent.w / 2, y: rootedParent.y + rootedParent.h },
-            fromAnchor: true,
-            anchorNote: "",
-            image: { x: rootedParent.x, y: rootedParent.y, w: rootedParent.w, h: rootedParent.h }
-          };
-          const dashed = createSvg("path");
-          dashed.setAttribute("d", this.partLineData(line, boxFor(child)));
-          dashed.addClass("vam-edge", "vam-image-part-line");
-          lines.push(dashed);
-          this.mapCanvas.partLineEls.set(node.id, { path: dashed, line });
-          continue;
-        }
-        const path = createSvg("path");
-        // The edge follows its parent's arrangement, which a branch of its own may change.
-        const direction = lineKind(allNodes, sourceId, node.id, directionOf(parentId)) as LayoutKind;
-        const rootedChild = rootedImages.get(node.id);
-        const a = rootedParent ? unionBox(rootedParent) : boxFor(parent);
-        const b = rootedChild ? unionBox(rootedChild) : boxFor(child);
-        path.setAttribute(
-          "d",
-          direction === "right"
-            ? edgePathData(a.x + a.width, a.y + a.height / 2, b.x, b.y + b.height / 2)
-            : treeEdgePathData(a, b, direction, edgeDepth(node.id))
-        );
-        path.addClass("vam-edge");
-        // A tree line from a card that changed or is affected up to an affected card.
-        if (
-          parentId === node.parentId &&
-          hotNow.affected.has(parentId) &&
-          (hotNow.changed.has(node.id) || hotNow.affected.has(node.id))
-        )
-          path.addClass("vam-edge-hot");
-        if (!node.aimKind && this.cardMarks.styleOf(node.id).includes("line-thick"))
-          path.setAttribute("data-line-thick", "");
-        if (parentId !== node.parentId) path.addClass("vam-edge-convergence");
-        // A mind map's own parent line is drawn lighter than the semantic lines (decision 35); AIM and the share viewer keep the accent line.
-        if (!this.map.aim && parentId === node.parentId) path.setAttribute("data-parent-line", "");
-        // An analysis tree's evidence points up at what it supports: a purple line with an arrow at the parent's end.
-        const analysisEdge = !afterText && parentId === node.parentId && analysisOf.get(node.id) === "member";
-        if (analysisEdge) {
-          path.addClass("vam-edge-analysis");
-          path.setAttribute("marker-start", `url(#${this.relationMarkerId}-analysis)`);
-          analysisArrow = true;
-        }
-        // A line from an AI card to a child carries data upward: a thin grey line with an arrow at the parent's end.
-        if (
-          !analysisEdge &&
-          !this.map.aim &&
-          !afterText &&
-          parentId === node.parentId &&
-          isPromptEdge(id => this.livingRun.promptNoteOf(id), parentId)
-        ) {
-          path.addClass("vam-edge-prompt");
-          path.setAttribute("marker-start", `url(#${this.relationMarkerId}-prompt)`);
-          promptArrow = true;
-        }
-        lines.push(path);
-        if (tipSkip && direction === "right" && parentId === node.parentId && !afterText && !tipSkip.has(parentId)) {
-          if (!tipped.has(parentId)) {
-            tipped.add(parentId);
-            lines.push(argumentTipPath(a.x + a.width, a.y + a.height / 2));
-          }
-        }
-        this.mapCanvas.edgeEls.set(`${sourceId}\u0000${node.id}`, path);
-      }
-    }
-    // Both kinds of text edge share one lookup, preserving the first matching text item in map order.
-    const textsById = new Map<string, TextItem>();
-    if (this.mapCanvas.textEls.size)
-      for (const item of this.map.canvasItems ?? [])
-        if (item.kind === "text" && !textsById.has((item as TextItem).id))
-          textsById.set((item as TextItem).id, item as TextItem);
-    // A text node hangs from its topic by the same kind of line.
-    for (const [textId, textEl] of this.mapCanvas.textEls) {
-      const text = textsById.get(textId);
-      const parent = text?.parentId ? this.mapCanvas.cardEls.get(text.parentId) : undefined;
-      if (!text || !parent || textEl.classList.contains("is-free")) continue;
-      const direction = directionOf(text.parentId as string) as LayoutKind;
-      const path = createSvg("path");
-      const a = boxFor(parent);
-      const b = boxFor(textEl);
-      path.setAttribute(
-        "d",
-        direction === "right"
-          ? edgePathData(a.x + a.width, a.y + a.height / 2, b.x, b.y + b.height / 2)
-          : treeEdgePathData(a, b, direction, edgeDepth(text.parentId as string) + 1)
-      );
-      path.addClass("vam-edge", "vam-text-edge");
-      if (!this.map.aim) path.setAttribute("data-parent-line", "");
-      lines.push(path);
-    }
-    // A free text block is joined to the cards it links to by a dashed line: no arrow, no label (canvas-text-node decision #2).
-    let alive: Set<string> | undefined;
-    for (const [textId, textEl] of this.mapCanvas.textEls) {
-      if (!textEl.classList.contains("is-free")) continue;
-      const text = textsById.get(textId);
-      if (!text) continue;
-      alive ??= new Set(allNodes.map(node => node.id));
-      for (const cardId of this.liveLinks(text, alive)) {
-        const card = this.mapCanvas.cardEls.get(cardId);
-        if (!card) continue;
-        const path = createSvg("path");
-        path.setAttribute("d", relationPathData(boxFor(textEl), boxFor(card)));
-        path.addClass("vam-text-link");
-        path.setAttribute("data-text-id", textId);
-        path.setAttribute("data-card-id", cardId);
-        lines.push(path);
-      }
-    }
-    // A reference hangs from its parent card by a dashed line (F01-x); an orphan reference is not drawn, so it has none.
-    this.knowledgeRefLayer.refConnectorEls.clear();
-    for (const [refId, { el, parentId }] of this.knowledgeRefLayer.refCardEls) {
-      const parent = this.mapCanvas.cardEls.get(parentId);
-      if (!parent) continue;
-      const path = createSvg("path");
-      path.setAttribute("d", relationPathData(boxFor(parent), boxFor(el)));
-      path.addClass("vam-edge", "vam-ref-connector");
-      path.setAttribute("data-ref-id", refId);
-      if (!this.map.aim) path.setAttribute("data-parent-line", "");
-      lines.push(path);
-      this.knowledgeRefLayer.refConnectorEls.set(refId, path);
-    }
-    // A fishbone also draws the main bone (spine) of each head that has a first-level topic on screen.
-    if (mapDirection === "fishbone") {
-      const children = childIndex(shown);
-      for (const node of shown) {
-        if (node.parentId || !this.mapCanvas.cardEls.has(node.id) || this.spineEls.has(node.id)) continue;
-        const path = createSvg("path");
-        path.addClass("vam-edge");
-        path.setAttribute("data-spine", "");
-        if (!this.map.aim) path.setAttribute("data-parent-line", "");
-        this.spineEls.set(node.id, path);
-        this.placeSpine(node.id, undefined, this.spineBoxes(node.id, children.get(node.id) ?? [], boxFor));
-        if (path.getAttribute("d")) lines.push(path);
-        else this.spineEls.delete(node.id);
-      }
-    }
-    if (promptArrow || analysisArrow) {
-      const defs = createSvg("defs");
-      if (promptArrow) defs.appendChild(this.relationLines.promptArrowMarker());
-      if (analysisArrow) defs.appendChild(this.relationLines.promptArrowMarker("analysis"));
-      this.mapCanvas.edgesEl.appendChild(defs);
-    }
-    for (const line of lines) this.mapCanvas.edgesEl.appendChild(line);
-    this.drawTreeZones();
-    this.relationLines.drawRelations(boxFor);
-    this.relationLines.syncRelationClasses();
-    this.syncDependencyHighlight();
-  }
-  /**
-   * The selected AI card's dependencies, as the planner resolves them: an AI dependency gets the run style, an ordinary
-   * card it reads the read style, on the tree line between them. A pair with no tree line drawn (an explicit reference,
-   * or a tree line left out for a relation) gets an overlay line while selected. Semantic lines are never marked.
-   * Only the previous marks are undone, so a selection change costs the size of the highlight, not the map.
-   */
-  private syncDependencyHighlight(): void {
-    for (const path of this.depMarks) path.removeClass("is-dep-run", "is-dep-read");
-    this.depMarks = [];
-    this.clearDependencyOverlays();
-    const selected = this.selection.state.selected;
-    if (!this.mapCanvas.edgesEl || !this.map || this.map.aim || !this.livingRun.livingGraph || !selected) return;
-    if (this.selection.state.multiSelected.size > 1) return;
-    const { run, read } = livingHighlight(this.livingRun.livingGraph, selected);
-    const mark = (pairs: [string, string][], cls: string): void => {
-      for (const [consumer, dep] of pairs) {
-        const key = `${consumer}\u0000${dep}`;
-        // A child that reads its parent shares the parent's tree line (keyed parent first).
-        const path = this.mapCanvas.edgeEls.get(key) ?? this.mapCanvas.edgeEls.get(`${dep}\u0000${consumer}`);
-        if (path) {
-          path.addClass(cls);
-          this.depMarks.push(path);
-          continue;
-        }
-        // Collapsed away: with one end hidden there is nothing to join.
-        const from = this.mapCanvas.cardEls.get(consumer);
-        const to = this.mapCanvas.cardEls.get(dep);
-        if (!from || !to) continue;
-        const overlay = createSvg("path");
-        overlay.setAttribute("d", relationPathData(boxOf(from), boxOf(to)));
-        overlay.setAttribute("data-dep", key);
-        overlay.addClass("vam-edge-dep-overlay", cls);
-        this.mapCanvas.edgesEl?.appendChild(overlay);
-        this.depOverlays.push(overlay);
-      }
-    };
-    mark(run, "is-dep-run");
-    mark(read, "is-dep-read");
-  }
-  private clearDependencyOverlays(): void {
-    for (const overlay of this.depOverlays) overlay.remove();
-    this.depOverlays = [];
-  }
-  /** Ids of this view's two arrowheads (plain, and with a bar for "contradicts"); unique per view so two open maps never share (or lose) one. */
-  private readonly relationMarkerId = `vam-relation-arrow-${++relationMarkerSequence}`;
   private relationLinesState?: RelationLines;
   /** The relation and anchor lines (relation-lines.ts). */
   private get relationLines(): RelationLines {
@@ -13444,17 +11967,10 @@ export class VisualAgentMapView extends ItemView {
       selection: () => this.selection,
       relationEditor: () => this.relationEditor,
       cardContext: () => this.cardContext,
-      shownChanges: () => this.shownChanges(),
+      shownChanges: () => this.edgeLayer.shownChanges(),
       knowledgeRefLabel: id => this.knowledgeRefLabel(id),
-      relationMarkerId: () => this.relationMarkerId
+      relationMarkerId: () => this.edgeLayer.relationMarkerId
     }));
-  }
-  /** The dashed line from a picture to a part of its root that has no anchor: from the exact middle of the picture's lower edge (no dot to leave room for). */
-  private partLineData(line: AnchorLine, box: RelationBox): string {
-    const side = this.relationLines.anchorLineSide(line, box);
-    return side
-      ? pointToBoxStraightPathData(line.point, box, side, true, 0)
-      : pointToBoxPathData(line.point, box, line.fromAnchor);
   }
   /** The research's canonical Detail step for a card's own style (no Notice, nothing written); identity for "AI suggested". */
   private async chatCanonicalDetailOf(node: MapNode): Promise<(detail: string) => string> {
@@ -13595,12 +12111,29 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       treeProof: () => this.treeProof,
       mapCanvas: () => this.mapCanvas,
-      shownChanges: () => this.shownChanges()
+      shownChanges: () => this.edgeLayer.shownChanges()
     }));
   }
   /** A pending cut is marked on the cards of every open map (the paste module calls this on each view). */
   paintCutMarks(): void {
     this.cardMarks.paintCutMarks();
+  }
+  private panSelectState?: PanSelect;
+  private get panSelect(): PanSelect {
+    return (this.panSelectState ??= new PanSelect({
+      session: () => this.session,
+      mapCanvas: () => this.mapCanvas,
+      selection: () => this.selection,
+      relationLines: () => this.relationLines,
+      chatPicture: () => this.chatPicture,
+      canvasHold: () => this.canvasHold,
+      markCanvasHintSeen: () => this.markCanvasHintSeen(),
+      zoomBy: (factor, point) => this.zoomBy(factor, point),
+      transform: () => this.transform(),
+      saveViewport: () => this.saveViewport(),
+      canSelectTopics: () => this.canSelectTopics(),
+      applySelectionChange: change => this.applySelectionChange(change)
+    }));
   }
   private cardKeysState?: CardKeys;
   private get cardKeys(): CardKeys {
@@ -13632,6 +12165,21 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       markersEditable: node => this.topicProperties.markersEditable(node),
       applyCardEdit: (node, frame, look, width, text) => this.applyCardEdit(node, frame, look, width, text)
+    }));
+  }
+  private inspectorSectionsState?: InspectorSections;
+  /** The marker and type sections of the card settings panel (inspector-sections.ts). */
+  private get inspectorSections(): InspectorSections {
+    return (this.inspectorSectionsState ??= new InspectorSections({
+      session: () => this.session,
+      cardContext: () => this.cardContext,
+      cardMarks: () => this.cardMarks,
+      mapQueue: () => this.mapQueue,
+      relationLines: () => this.relationLines,
+      relationEditor: () => this.relationEditor,
+      uiParts: () => this.uiParts,
+      argumentVerdictOf: id => this.argumentVerdictOf(id),
+      topicProperties: () => this.topicProperties
     }));
   }
   private imageActionsState?: ImageActions;
@@ -13688,6 +12236,34 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       notesLoading: () => this.noteLoading.notesLoading(),
       openMapModal: modal => this.uiParts.openMapModal(modal)
+    }));
+  }
+  private cardToolbarState?: CardToolbar;
+  private get cardToolbar(): CardToolbar {
+    return (this.cardToolbarState ??= new CardToolbar({
+      session: () => this.session,
+      selection: () => this.selection,
+      uiParts: () => this.uiParts,
+      mapCanvas: () => this.mapCanvas,
+      cardActionContext: target => this.cardActionContext(target),
+      whenEditing: action => this.whenEditing(action),
+      openCardMoreMenu: (button, node) => this.openCardMoreMenu(button, node),
+      contentEl: () => this.contentEl,
+      floatingControlRects: () => this.floatingControlRects(),
+      canvasHold: () => this.canvasHold,
+      transform: () => this.transform()
+    }));
+  }
+  private promptStateState?: PromptState;
+  private get promptState(): PromptState {
+    return (this.promptStateState ??= new PromptState({
+      plugin: () => this.plugin,
+      livingRun: () => this.livingRun,
+      researchStageClock: () => this.researchStageClock,
+      cardMarks: () => this.cardMarks,
+      cardToolbar: () => this.cardToolbar,
+      whenEditing: action => this.whenEditing(action),
+      openAiCardPopover: node => this.openAiCardPopover(node)
     }));
   }
   private chatHighlightState?: ChatHighlight;

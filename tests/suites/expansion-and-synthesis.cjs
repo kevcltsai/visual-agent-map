@@ -2963,7 +2963,7 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     const card = new El('vam-card'); view.mapCanvas.cardEls = new Map(drawn ? [['n1', card]] : []);
     const log = { renders: 0, edges: 0, settles: 0, fits: 0 }; let growTo = null;
     view.scheduleResearchRender = () => { log.renders++; };
-    view.drawEdges = () => { log.edges++; }; view.settleCardHeights = () => { log.settles++; };
+    view.edgeLayer.drawEdges = () => { log.edges++; }; view.settleCardHeights = () => { log.settles++; };
     view.fitKindShape = () => { log.fits++; };
     store.begin('a.md', 'x', 1);
     let stage = null;

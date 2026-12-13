@@ -125,7 +125,7 @@ const buttons = tools => findAll(tools, i => i.tag === 'button');
 const has = (i, cls) => !!i.cls?.split(' ').includes(cls);
 // The tool classes in order, one per button (the first vam-* class after vam-card-tool).
 const kinds = tools => buttons(tools).map(b => b.cls.split(' ').find(c => c.startsWith('vam-') && c !== 'vam-card-tool'));
-const paint = (h, key) => { const tools = element('div'); h.view.paintCardToolbar(tools, h.node(key)); return tools; };
+const paint = (h, key) => { const tools = element('div'); h.view.cardToolbar.paintCardToolbar(tools, h.node(key)); return tools; };
 const popoverIn = (h, tools) => [tools, h.view.contentEl, h.view.mapCanvas.stageEl, h.view.mapCanvas.viewportEl].flatMap(root => findAll(root, i => has(i, 'vam-style-popover')))[0];
 const openStyle = (h, key) => {
   const tools = paint(h, key);

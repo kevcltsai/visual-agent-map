@@ -72,7 +72,7 @@ async function harness() {
     for (const [id, card] of view.mapCanvas.cardEls) { card.focus = () => { doc.activeElement = card; }; card.contains = other => other === card; card.nodeId = id; }
   };
   let renders = 0;
-  view.render = () => { renders++; const restore = view.holdMapSearch(); build(); view.applyPresentationMarks(); restore(); };
+  view.render = () => { renders++; const restore = view.holdMapSearch(); build(); view.presentationSession.applyPresentationMarks(); restore(); };
   await reload(); build();
   const card = key => view.mapCanvas.cardEls.get(ids[key]);
   const spied = [];
@@ -81,12 +81,12 @@ async function harness() {
   const press = (key, init = {}, target) => {
     const t = target ?? doc.activeElement ?? view.contentEl;
     const e = { key, target: t, isComposing: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...init, defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; } };
-    view.presentationKey(e);
+    view.presentationSession.presentationKey(e);
     if (!e.stopped && t.handlers?.get('keydown')) t.handlers.get('keydown')(e);
     return e;
   };
   const settle = async () => { for (let i = 0; i < 20; i++) await dom.tick(); };
-  const current = () => view.presentation?.currentId ?? null;
+  const current = () => view.presentationSession.presentation?.currentId ?? null;
   const spoken = () => view.mapCanvas.announcer.text;
   const barText = () => { const bar = view.contentEl.children.flatMap(c => c.children).find(c => c.hasClass('vam-presentation-bar')); return bar; };
   return { Node, hoverTimers, modals, recordModalsOnly: () => { recordOnly = true; }, repo, app, contents, view, plugin, ids, doc, stage, card, press, settle, centred, build, notices, current, spoken, barText, spied, spyKeys, renders: () => renders, saved: () => repo.readMap(MAP) };
@@ -121,8 +121,8 @@ test('42: pure helpers: key table, start position, no-wrap stepping and the neig
 test('42: starting takes the reading order without the folded descendants, begins at the selected topic and speaks it', async () => {
   const h = await harness();
   h.view.selection.setSelected(h.ids.beta);
-  h.view.startPresentation();
-  assert.deepEqual(plain(h.view.presentation.order), [h.ids.root, h.ids.alpha, h.ids.beta, h.ids.branch], 'folded branch listed, its descendant not');
+  h.view.presentationSession.startPresentation();
+  assert.deepEqual(plain(h.view.presentationSession.presentation.order), [h.ids.root, h.ids.alpha, h.ids.beta, h.ids.branch], 'folded branch listed, its descendant not');
   assert.equal(h.current(), h.ids.beta);
   assert.equal(h.spoken(), 'Presentation 3/4: 市場分析');
   assert.equal(h.view.contentEl.dataset.presenting, 'true');
@@ -139,21 +139,21 @@ test('42: starting takes the reading order without the folded descendants, begin
 
 test('42: without a selection it starts at the first topic; selection mode and an empty map refuse', async () => {
   const h = await harness();
-  h.view.selection.setSelected(null); h.view.startPresentation();
+  h.view.selection.setSelected(null); h.view.presentationSession.startPresentation();
   assert.equal(h.current(), h.ids.root);
-  h.view.exitPresentation(); assert.equal(h.view.presentation, null);
+  h.view.presentationSession.exitPresentation(); assert.equal(h.view.presentationSession.presentation, null);
   h.view.selection.toggleMultiSelect();
-  assert.equal(h.view.canPresent(), false); h.view.startPresentation();
-  assert.equal(h.view.presentation, null, 'not while selecting topics');
+  assert.equal(h.view.presentationSession.canPresent(), false); h.view.presentationSession.startPresentation();
+  assert.equal(h.view.presentationSession.presentation, null, 'not while selecting topics');
   h.view.selection.exitMultiSelect('emptyMap');
-  assert.equal(h.view.canPresent(), true);
-  h.view.map.nodes = []; assert.equal(h.view.canPresent(), false); h.view.startPresentation();
-  assert.equal(h.view.presentation, null, 'not on an empty map');
+  assert.equal(h.view.presentationSession.canPresent(), true);
+  h.view.map.nodes = []; assert.equal(h.view.presentationSession.canPresent(), false); h.view.presentationSession.startPresentation();
+  assert.equal(h.view.presentationSession.presentation, null, 'not on an empty map');
 });
 
 test('42: next / previous keys move one topic, are taken from the cards and speak the position', async () => {
   const h = await harness();
-  h.view.selection.setSelected(null); h.view.startPresentation();
+  h.view.selection.setSelected(null); h.view.presentationSession.startPresentation();
   for (const [key, init, expect] of [['ArrowRight', {}, 'alpha'], ['ArrowDown', {}, 'beta'], [' ', {}, 'branch'], ['ArrowLeft', {}, 'beta'], ['ArrowUp', {}, 'alpha'], [' ', { shiftKey: true }, 'root'], ['PageDown', {}, 'alpha'], ['PageUp', {}, 'root']]) {
     const e = h.press(key, init);
     assert.equal(h.current(), h.ids[expect], `${key}`);
@@ -168,7 +168,7 @@ test('42: next / previous keys move one topic, are taken from the cards and spea
 
 test('42: at either end the position stays and the end is spoken; nothing wraps', async () => {
   const h = await harness();
-  h.view.selection.setSelected(null); h.view.startPresentation();
+  h.view.selection.setSelected(null); h.view.presentationSession.startPresentation();
   h.press('ArrowLeft'); assert.equal(h.current(), h.ids.root); assert.equal(h.spoken(), 'Already the first topic');
   h.press('End'); h.press(' '); assert.equal(h.current(), h.ids.branch); assert.equal(h.spoken(), 'Already the last topic');
   h.press('ArrowRight'); assert.equal(h.current(), h.ids.branch);
@@ -176,8 +176,8 @@ test('42: at either end the position stays and the end is spoken; nothing wraps'
 
 test('42: a folded branch is presented as itself, never its descendants', async () => {
   const h = await harness();
-  h.view.selection.setSelected(null); h.view.startPresentation();
-  assert.ok(!h.view.presentation.order.includes(h.ids.inner));
+  h.view.selection.setSelected(null); h.view.presentationSession.startPresentation();
+  assert.ok(!h.view.presentationSession.presentation.order.includes(h.ids.inner));
   h.press('End'); h.press(' ');
   assert.equal(h.current(), h.ids.branch);
   assert.equal(h.view.map.nodes.find(n => n.id === h.ids.branch).collapsed, true, 'the fold is not opened');
@@ -185,7 +185,7 @@ test('42: a folded branch is presented as itself, never its descendants', async 
 
 test('42: Delete, Backspace, Enter, F2, Mod+Enter and Shift+Enter do nothing during a presentation; they work again afterwards', async () => {
   const h = await harness();
-  h.view.selection.setSelected(null); h.view.startPresentation();
+  h.view.selection.setSelected(null); h.view.presentationSession.startPresentation();
   const notes = h.view.map.nodes.length, history = h.view.history.past.length, files = [...h.contents.keys()].join('|');
   for (const [key, init] of [['Delete', {}], ['Backspace', {}], ['Enter', {}], ['F2', {}], ['Enter', { metaKey: true }], ['Enter', { ctrlKey: true }], ['Enter', { shiftKey: true }]]) {
     const e = h.press(key, init, h.card('alpha'));
@@ -201,7 +201,7 @@ test('42: Delete, Backspace, Enter, F2, Mod+Enter and Shift+Enter do nothing dur
 
 test('42: keys in a text field or the chat are left alone; composition is ignored', async () => {
   const h = await harness();
-  h.view.selection.setSelected(null); h.view.startPresentation();
+  h.view.selection.setSelected(null); h.view.presentationSession.startPresentation();
   const input = element('input'); input.closest = selector => (selector.includes('input') ? input : null);
   const e = h.press('ArrowRight', {}, input); assert.equal(e.stopped, false); assert.equal(h.current(), h.ids.root);
   const chat = element('div'); chat.closest = selector => (selector.includes('.vam-map-chat') ? chat : null);
@@ -211,7 +211,7 @@ test('42: keys in a text field or the chat are left alone; composition is ignore
   const exitButton = element('button'); exitButton.closest = selector => (selector.includes('vam-presentation-bar') ? exitButton : null);
   assert.equal(h.press('Enter', {}, exitButton).stopped, false, 'Enter on the exit button still clicks it');
   assert.equal(h.press('Escape', {}, exitButton).defaultPrevented, true, 'Esc exits from the bar too');
-  assert.equal(h.view.presentation, null);
+  assert.equal(h.view.presentationSession.presentation, null);
 });
 
 test('42: Mod+Z, Mod+Shift+Z, F2, Mod+Enter, Shift+Enter and Mod+F on the view scope are swallowed while presenting', async () => {
@@ -222,23 +222,23 @@ test('42: Mod+Z, Mod+Shift+Z, F2, Mod+Enter, Shift+Enter and Mod+F on the view s
   const fire = (key, mods) => scopeKey(key, mods).func({ key, isComposing: false, defaultPrevented: false, target: element('div') }, {});
   h.view.selection.setSelected(null); h.doc.activeElement = h.card('alpha');
   assert.equal(fire('z', ['Mod']), false); await h.settle(); assert.equal(travelled, 1, 'outside a presentation undo runs');
-  h.view.startPresentation();
+  h.view.presentationSession.startPresentation();
   assert.equal(fire('z', ['Mod']), false); assert.equal(fire('z', ['Mod', 'Shift']), false); assert.equal(fire('Z', ['Mod', 'Shift']), false); await h.settle();
   assert.equal(travelled, 1, 'no undo or redo while presenting, yet the key is swallowed');
   for (const [key, mods] of [['F2', []], ['Enter', ['Mod']], ['Enter', ['Shift']], ['f', ['Mod']]]) assert.equal(fire(key, mods), false, `${key} swallowed`);
   assert.equal(renamed, 0); assert.equal(h.view.mapFind.mapSearch, null, 'Mod+F opens no search box');
-  h.view.exitPresentation();
+  h.view.presentationSession.exitPresentation();
   h.doc.activeElement = h.card('alpha');
   assert.equal(fire('F2', []), false); assert.equal(renamed, 1, 'after leaving F2 edits the title again');
 });
 
 test('42: a render that removes the current topic moves to the neighbour instead of throwing; an emptied map ends the presentation', async () => {
   const h = await harness();
-  h.view.selection.setSelected(h.ids.beta); h.view.startPresentation();
+  h.view.selection.setSelected(h.ids.beta); h.view.presentationSession.startPresentation();
   h.view.map.nodes = h.view.map.nodes.filter(n => n.id !== h.ids.beta);
   assert.doesNotThrow(() => h.view.render());
   assert.equal(h.current(), h.ids.branch, 'the following topic');
-  assert.deepEqual(plain(h.view.presentation.order), [h.ids.root, h.ids.alpha, h.ids.branch]);
+  assert.deepEqual(plain(h.view.presentationSession.presentation.order), [h.ids.root, h.ids.alpha, h.ids.branch]);
   assert.ok(h.card('branch').classes.has('is-presenting'));
   assert.equal(h.spoken(), 'Presentation 3/3: Branch');
   h.view.render();
@@ -246,7 +246,7 @@ test('42: a render that removes the current topic moves to the neighbour instead
   assert.equal(h.view.contentEl.dataset.presenting, 'true');
   h.view.map.nodes = [];
   assert.doesNotThrow(() => h.view.render());
-  assert.equal(h.view.presentation, null);
+  assert.equal(h.view.presentationSession.presentation, null);
   assert.equal(h.view.contentEl.dataset.presenting, undefined);
 });
 
@@ -256,7 +256,7 @@ test('42: leaving restores viewport, selection and focus in memory only; Map.md 
   const before = JSON.parse(JSON.stringify(h.view.map.viewport));
   h.view.selection.setSelected(h.ids.alpha); h.view.selection.replaceMulti([h.ids.beta]);
   h.doc.activeElement = h.card('alpha');
-  h.view.startPresentation();
+  h.view.presentationSession.startPresentation();
   h.press('End');
   assert.notDeepEqual(h.view.map.viewport, before, 'the camera moved during the presentation');
   h.view.selection.setSelected(h.ids.root); h.view.selection.replaceMulti([]); // a click during the presentation
@@ -266,7 +266,7 @@ test('42: leaving restores viewport, selection and focus in memory only; Map.md 
   assert.equal(h.view.selection.state.selected, h.ids.alpha); assert.deepEqual(plain([...h.view.selection.state.multiSelected]), [h.ids.beta]);
   assert.equal(h.doc.activeElement, h.card('alpha'), 'focus back on the original card');
   assert.equal(h.spoken(), 'Left the presentation');
-  assert.equal(h.view.presentation, null);
+  assert.equal(h.view.presentationSession.presentation, null);
   assert.equal(h.view.contentEl.dataset.presenting, undefined); assert.equal(h.stage.dataset.presenting, undefined);
   assert.ok(!h.card('beta').classes.has('is-presenting') && !h.card('alpha').classes.has('is-presenting'));
   await h.settle(); h.view.mapCamera.viewportTimer = h.view.mapCamera.viewportTimer;
@@ -277,7 +277,7 @@ test('42: leaving restores viewport, selection and focus in memory only; Map.md 
 test('42: leaving after the original focus target is gone puts focus on the map pane; a selected card removed meanwhile is dropped', async () => {
   const h = await harness();
   h.view.selection.setSelected(h.ids.beta); h.doc.activeElement = h.card('beta');
-  h.view.startPresentation();
+  h.view.presentationSession.startPresentation();
   h.view.map.nodes = h.view.map.nodes.filter(n => n.id !== h.ids.beta);
   h.view.render();
   h.press('Escape');
@@ -290,59 +290,59 @@ test('42: a focus origin outside the cards comes back if it still exists', async
   const outside = element('button'); outside.isConnected = true; outside.focus = () => { h.doc.activeElement = outside; };
   h.view.contentEl.contains = other => other === outside || other?.nodeId !== undefined;
   h.doc.activeElement = outside;
-  h.view.startPresentation();
+  h.view.presentationSession.startPresentation();
   h.press('Escape');
   assert.equal(h.doc.activeElement, outside);
 });
 
 test('42: switching maps or closing the view ends the presentation without restoring anything', async () => {
   const h = await harness();
-  h.view.startPresentation(); h.press('End');
+  h.view.presentationSession.startPresentation(); h.press('End');
   const moved = JSON.parse(JSON.stringify(h.view.map.viewport));
   await h.view.openMap('Agent Workspace/Topics/other/Map.md').catch(() => {});
-  assert.equal(h.view.presentation, null, 'another map: ended');
+  assert.equal(h.view.presentationSession.presentation, null, 'another map: ended');
   assert.equal(h.view.contentEl.dataset.presenting, undefined);
   assert.notDeepEqual(h.view.map?.viewport, undefined);
   void moved;
   const g = await harness();
-  g.view.startPresentation();
+  g.view.presentationSession.startPresentation();
   const viewport = JSON.parse(JSON.stringify(g.view.map.viewport));
   await g.view.onClose();
-  assert.equal(g.view.presentation, null, 'closing: ended');
+  assert.equal(g.view.presentationSession.presentation, null, 'closing: ended');
   assert.deepEqual(plain(g.view.map.viewport), viewport, 'no restore on close');
-  g.view.applyPresentationMarks();
+  g.view.presentationSession.applyPresentationMarks();
   assert.equal(g.view.contentEl.dataset.presenting, undefined, 'a late render does not revive it');
 });
 
 test('42: the same map reopened (refresh) keeps the presentation', async () => {
   const h = await harness();
-  h.view.startPresentation();
+  h.view.presentationSession.startPresentation();
   await h.view.openMap(MAP).catch(() => {});
-  assert.notEqual(h.view.presentation, null, 'same path: kept');
+  assert.notEqual(h.view.presentationSession.presentation, null, 'same path: kept');
 });
 
 test('42: the order follows the layout direction: vertical layouts sort siblings by x', async () => {
   const h = await harness();
   const nodes = h.view.map.nodes;
   Object.assign(nodes.find(n => n.id === h.ids.alpha), { x: 600, y: 300 }); Object.assign(nodes.find(n => n.id === h.ids.beta), { x: 200, y: 400 });
-  h.view.selection.setSelected(null); h.view.startPresentation();
-  const order = () => plain(h.view.presentation.order);
+  h.view.selection.setSelected(null); h.view.presentationSession.startPresentation();
+  const order = () => plain(h.view.presentationSession.presentation.order);
   assert.ok(order().indexOf(h.ids.alpha) < order().indexOf(h.ids.beta), 'right layout: by y');
-  h.view.exitPresentation();
+  h.view.presentationSession.exitPresentation();
   h.view.map.layout = { ...(h.view.map.layout ?? {}), direction: 'down' };
-  h.view.startPresentation();
+  h.view.presentationSession.startPresentation();
   assert.ok(order().indexOf(h.ids.beta) < order().indexOf(h.ids.alpha), 'down layout: by x');
 });
 
 test('42: wiring in view.ts: capture keydown, toolbar button, hover guard, paint order, stale fences; renderNode is untouched', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
   const open = source.slice(source.indexOf('async onOpen()'), source.indexOf('private installUndoScope'));
-  assert.match(open, /registerDomEvent\(\s*this\.contentEl,\s*"keydown",\s*event => this\.presentationKey\(event\),\s*\{\s*capture: true\s*\}/);
-  const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('private renderMapTools('));
-  assert.match(paint, /this\.applyPresentationMarks\(\);\s*restoreSearch\(\);/);
+  assert.match(open, /registerDomEvent\(\s*this\.contentEl,\s*"keydown",\s*event => this\.presentationSession\.presentationKey\(event\),\s*\{\s*capture: true\s*\}/);
+  const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('private renderNode('));
+  assert.match(paint, /this\.presentationSession\.applyPresentationMarks\(\);\s*restoreSearch\(\);/);
   // Start presentation lives in the header ⋯ menu, offered only when the map can present.
   const more = source.slice(source.indexOf('private openMapActions('), source.indexOf('private renameMapTo('));
-  assert.match(more, /if \(this\.canPresent\(\)\) add\(t\("ui\.presentation_start"\), "presentation", \(\) => this\.startPresentation\(\)\)/);
+  assert.match(more, /if \(this\.presentationSession\.canPresent\(\)\)\s*add\(t\("ui\.presentation_start"\), "presentation", \(\) => this\.presentationSession\.startPresentation\(\)\)/);
   const card = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'hover-card.ts'), 'utf8');
   const hover = card.slice(card.indexOf('  showHoverCard(card'), card.indexOf('  showHoverCard(card') + 300);
   assert.match(hover, /if \(this\.presentation\) return;/);
@@ -378,7 +378,7 @@ test('bug bash #05: during a presentation the card toolbar (AI explore, Style, M
   const bytes = () => h.contents.get(MAP);
   const before = bytes();
   h.view.selection.setSelected(h.ids.root);
-  h.view.startPresentation();
+  h.view.presentationSession.startPresentation();
   // B08: AI explore, Style, Note, More (no Add: the edge + and Cmd-Enter add a subtopic).
   const tools = [byClass('root', 'vam-ai-explore'), byClass('root', 'vam-card-tool-style'), byClass('root', 'vam-card-tool-more')];
   assert.ok(tools.every(Boolean), 'AI explore, Style and More exist on the card as their own buttons');
@@ -399,7 +399,7 @@ test('bug bash #05: during a presentation the card toolbar (AI explore, Style, M
   const count = h.view.map.nodes.length;
   await h.view.topicCreate.addNode(h.view.map.nodes[0], 'from AI', false, false); await h.settle();
   assert.equal(h.view.map.nodes.length, count + 1, 'the internal path (AI write-back) still creates a node during a presentation');
-  h.view.exitPresentation();
+  h.view.presentationSession.exitPresentation();
   // The toolbar has no Add since B08; Cmd-Enter on the card adds a subtopic (the edge + is covered in steps-card-edge-entry).
   h.press('Enter', { metaKey: true }, h.card('root')); await h.settle();
   assert.equal(h.view.map.nodes.length, count + 2, 'after leaving, Cmd-Enter creates a subtopic again');
@@ -416,7 +416,7 @@ test('bug bash #05: during a presentation the card menu Collapse row leaves no u
   assert.ok(collapse, 'the root card menu has a Collapse subtopics row');
   assert.equal(h.view.history.canUndo, false, 'nothing to undo before');
   h.view.selection.setSelected(h.ids.root);
-  h.view.startPresentation();
+  h.view.presentationSession.startPresentation();
   collapse.fn({ metaKey: false, ctrlKey: false }); await h.settle();
   assert.equal(h.view.history.canUndo, false, 'a presentation is read-only: undo stays disabled');
   assert.equal(h.view.map.nodes.find(n => n.id === h.ids.root).collapsed, false, 'nothing was folded');
@@ -425,7 +425,7 @@ test('bug bash #05: during a presentation the card menu Collapse row leaves no u
 test('bug bash #05: when the current card\'s title changes during a presentation (an AI write-back), the live region reads the new title; a repaint with the same title stays silent', async () => {
   const h = await harness();
   h.view.selection.setSelected(h.ids.root);
-  h.view.startPresentation();
+  h.view.presentationSession.startPresentation();
   assert.match(h.spoken(), /Root/, 'starting speaks the current title');
   h.view.mapCanvas.announcer.setText('sentinel');
   h.view.render();
@@ -511,11 +511,11 @@ test('bug bash #05: during a presentation double-clicking a card title does not 
   const dbl = () => h.card('root').handlers.get('dblclick')({ target: title, clientX: 0, clientY: 0, preventDefault() {} });
   const before = h.contents.get(MAP), note = h.contents.get(h.view.map.nodes[0].path);
   h.view.selection.setSelected(h.ids.root);
-  h.view.startPresentation();
+  h.view.presentationSession.startPresentation();
   dbl(); h.view.cardTextEdit.startCardTitleEdit(h.view.map.nodes[0]); await h.settle();
   assert.deepEqual(h.modals, [], 'no rename dialog'); assert.equal(h.view.cardTextEdit.inlineName, null, 'no title field');
   assert.equal(h.contents.get(MAP), before); assert.equal(h.contents.get(h.view.map.nodes[0].path), note);
-  h.view.exitPresentation();
+  h.view.presentationSession.exitPresentation();
   dbl(); await h.settle();
   assert.deepEqual(h.modals, [], 'still no dialog'); assert.equal(h.view.cardTextEdit.inlineName?.id, h.ids.root, 'after leaving, the double-click opens the title field');
 });

@@ -932,7 +932,7 @@ test('chooseCardToolsSpot: a card above the bottom-right zoom controls pans up, 
 // card reads at scale 1 with no pan, so the row "needed" a pan of thousands of pixels and the whole map left the canvas (owner, 2026-11-06).
 test('a repaint gives the new stage its viewport before any card is drawn or focused', () => {
   const view = read('experiences/visual-map/view.ts');
-  const paint = view.slice(view.indexOf('private paint(): void {'), view.indexOf('private renderMapTools('));
+  const paint = view.slice(view.indexOf('private paint(): void {'), view.indexOf('private renderNode('));
   const stage = paint.indexOf('this.mapCanvas.stageEl = this.mapCanvas.viewportEl.createDiv("vam-stage")');
   const applied = paint.indexOf('this.mapCamera.applyStageTransform()');
   const firstFocus = paint.indexOf('.focus({ preventScroll: true })', stage);

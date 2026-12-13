@@ -138,7 +138,7 @@ test('FG20-06: Move to... lays the moved branches out clear of the target\'s chi
   const before = h.positions();
   h.view.selection.replaceMulti([h.node('Src').id, h.node('Solo').id]);
   h.view.runAvailability.mergeUnlocked = () => true;
-  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.node('Target'));
+  await h.view.topicMove.moveBranches(h.view.topicRemoval.selectedRoots(), h.node('Target'));
   assert.equal(h.node('Src').parentId, h.node('Target').id);
   assert.equal(h.node('Leaf1').parentId, h.node('Src').id);
   assert.deepEqual(h.overlaps(), []);
@@ -157,7 +157,7 @@ test('FG20-06: Copy to... lays the copies out clear of the target\'s children; o
   h.view.selection.replaceMulti([h.node('Src').id]);
   h.view.runAvailability.mergeUnlocked = () => true;
   const count = h.view.map.nodes.length;
-  await h.view.copySelected(h.node('Target'));
+  await h.view.topicMove.copySelected(h.node('Target'));
   assert.equal(h.view.map.nodes.length, count + 2);
   const copies = h.view.map.nodes.filter(n => !spec.some(s => h.titleOf(n.id) === s[0]));
   assert.equal(copies.length, 2);
@@ -365,7 +365,7 @@ const childTitles = h => Array.from(h.view.map.nodes.filter(n => n.parentId === 
 
 test('persona 11: a card dragged above its siblings keeps that place after Auto layout', async () => {
   const h = await harness(SIBLINGS);
-  await h.view.mapWrite.mapChange(map => h.view.placeDroppedCard(map, map.nodes.find(n => n.id === h.node('D').id), { x: 420, y: 0 }));
+  await h.view.mapWrite.mapChange(map => h.view.topicMove.placeDroppedCard(map, map.nodes.find(n => n.id === h.node('D').id), { x: 420, y: 0 }));
   assert.deepEqual(childTitles(h), ['D', 'A', 'B', 'C'], 'the drop itself');
   await h.view.mapWrite.mapChange(map => h.view.mapLayout.arrangeAll(map));
   assert.deepEqual(childTitles(h), ['D', 'A', 'B', 'C'], 'Auto layout lays the cards out in the new order');
@@ -375,22 +375,22 @@ test('persona 11: a card dragged above its siblings keeps that place after Auto 
 
 test('persona 11: dropping a card where it already sits, or in the middle, changes only what moved', async () => {
   const h = await harness(SIBLINGS);
-  await h.view.mapWrite.mapChange(map => h.view.placeDroppedCard(map, map.nodes.find(n => n.id === h.node('D').id), { x: 430, y: 760 }));
+  await h.view.mapWrite.mapChange(map => h.view.topicMove.placeDroppedCard(map, map.nodes.find(n => n.id === h.node('D').id), { x: 430, y: 760 }));
   assert.deepEqual(Array.from(h.view.map.nodes, n => h.titleOf(n.id)), ['Root', 'A', 'B', 'C', 'D'], 'array order untouched');
-  await h.view.mapWrite.mapChange(map => h.view.placeDroppedCard(map, map.nodes.find(n => n.id === h.node('A').id), { x: 420, y: 400 }));
+  await h.view.mapWrite.mapChange(map => h.view.topicMove.placeDroppedCard(map, map.nodes.find(n => n.id === h.node('A').id), { x: 420, y: 400 }));
   await h.view.mapWrite.mapChange(map => h.view.mapLayout.arrangeAll(map));
   assert.deepEqual(childTitles(h), ['B', 'A', 'C', 'D']);
 });
 
 test('persona 11: a card dropped on empty canvas, away from its siblings, keeps its place in the order', async () => {
   const h = await harness(SIBLINGS);
-  await h.view.mapWrite.mapChange(map => h.view.placeDroppedCard(map, map.nodes.find(n => n.id === h.node('D').id), { x: 1500, y: 0 }));
-  await h.view.mapWrite.mapChange(map => h.view.placeDroppedCard(map, map.nodes.find(n => n.id === h.node('A').id), { x: 420, y: 3000 }));
+  await h.view.mapWrite.mapChange(map => h.view.topicMove.placeDroppedCard(map, map.nodes.find(n => n.id === h.node('D').id), { x: 1500, y: 0 }));
+  await h.view.mapWrite.mapChange(map => h.view.topicMove.placeDroppedCard(map, map.nodes.find(n => n.id === h.node('A').id), { x: 420, y: 3000 }));
   assert.deepEqual(Array.from(h.view.map.nodes, n => h.titleOf(n.id)), ['Root', 'A', 'B', 'C', 'D'], 'array order untouched');
 });
 
 const kidOrder = h => Array.from(h.view.map.nodes.filter(n => n.parentId === h.node('Root').id).map(n => h.titleOf(n.id)));
-const dropAt = (h, title, x, y) => h.view.mapWrite.mapChange(map => h.view.placeDroppedCard(map, map.nodes.find(n => n.id === h.node(title).id), { x, y }));
+const dropAt = (h, title, x, y) => h.view.mapWrite.mapChange(map => h.view.topicMove.placeDroppedCard(map, map.nodes.find(n => n.id === h.node(title).id), { x, y }));
 
 for (const direction of ['radial', 'timeline', 'fishbone']) {
   test(`drag reorder (${direction}): a card dropped above a sibling takes its place in the array, survives Auto layout, one undo restores order and position`, async () => {
@@ -503,20 +503,20 @@ test('balanced reading order: presentation and search follow the book order (rig
   h.view.mapFind.mapSearch = { query: '' };
   const book = Array.from(bookReadingOrder(h.view.map));
   assert.deepEqual(book.map(id => h.titleOf(id)), ['Root', 'A', 'B', 'C', 'L1', 'L2']);
-  assert.deepEqual(Array.from(h.view.presentationOrder()), book, 'presentation == book');
+  assert.deepEqual(Array.from(h.view.presentationSession.presentationOrder()), book, 'presentation == book');
   assert.deepEqual(Array.from(h.view.mapFind.mapSearchResult().order), book, 'search == book');
   const r = await harness(BAL);
   r.view.keyboardNav.canvasNodes = () => r.view.map.nodes;
   r.view.mapFind.mapSearch = { query: '' };
   const byY = ['Root', 'L1', 'A', 'L2', 'B', 'C'];
-  assert.deepEqual(Array.from(r.view.presentationOrder(), id => r.titleOf(id)), byY);
+  assert.deepEqual(Array.from(r.view.presentationSession.presentationOrder(), id => r.titleOf(id)), byY);
   assert.deepEqual(Array.from(r.view.mapFind.mapSearchResult().order, id => r.titleOf(id)), byY);
 });
 
 test('drag reorder (radial): a drag into a different parent (reparent) still puts the card last under the new parent', async () => {
   const h = await harness([...SIBLINGS, ['A1', 'A', 600, 80]]);
   await h.view.mapWrite.mapChange(map => { map.layout = { direction: 'radial' }; });
-  await h.view.moveTopic(h.node('D'), h.node('A'));
+  await h.view.topicMove.moveTopic(h.node('D'), h.node('A'));
   const kids = Array.from(h.view.map.nodes.filter(n => n.parentId === h.node('A').id).map(n => h.titleOf(n.id)));
   assert.deepEqual(kids, ['A1', 'D']);
   assert.deepEqual(kidOrder(h), ['A', 'B', 'C']);
@@ -530,18 +530,18 @@ test('drag reorder: a right-direction map is unchanged by the new rule, and a dr
 
 test('persona 11: Alt+arrow trades places with the sibling, stays after Auto layout, is one undo, and stops at the ends', async () => {
   const h = await harness(SIBLINGS);
-  await h.view.shiftSiblingByKey(h.node('D'), -1);
+  await h.view.topicMove.shiftSiblingByKey(h.node('D'), -1);
   assert.deepEqual(childTitles(h), ['A', 'B', 'D', 'C']);
   await h.view.mapWrite.mapChange(map => h.view.mapLayout.arrangeAll(map));
   assert.deepEqual(childTitles(h), ['A', 'B', 'D', 'C'], 'the new order survives Auto layout');
   await h.view.historyTravel.travel(false); await h.view.historyTravel.travel(false);
   assert.deepEqual(childTitles(h), ['A', 'B', 'C', 'D'], 'one undo for the move');
   const before = h.positions();
-  await h.view.shiftSiblingByKey(h.node('A'), -1);
-  await h.view.shiftSiblingByKey(h.node('D'), 1);
-  await h.view.shiftSiblingByKey(h.node('Root'), 1);
+  await h.view.topicMove.shiftSiblingByKey(h.node('A'), -1);
+  await h.view.topicMove.shiftSiblingByKey(h.node('D'), 1);
+  await h.view.topicMove.shiftSiblingByKey(h.node('Root'), 1);
   assert.equal(h.positions(), before, 'first/last/root: nothing written');
-  await h.view.shiftSiblingByKey(h.node('A'), 1);
+  await h.view.topicMove.shiftSiblingByKey(h.node('A'), 1);
   assert.deepEqual(childTitles(h), ['B', 'A', 'C', 'D']);
 });
 

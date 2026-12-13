@@ -108,7 +108,7 @@ test('edge entry is hidden in multi-select, presentation, book structure lock, n
   assert.equal(addBtn(h, 'leaf'), undefined, 'notes loading');
   h = await harness(); h.view.path = 'Elsewhere/Map.md'; h.build();
   assert.equal(addBtn(h, 'leaf'), undefined, 'unmanaged map');
-  h = await harness(); h.view.selection.setSelected(h.ids.root); h.view.startPresentation(); h.build();
+  h = await harness(); h.view.selection.setSelected(h.ids.root); h.view.presentationSession.startPresentation(); h.build();
   assert.equal(addBtn(h, 'root'), undefined, 'presentation');
   h = await harness(); h.view.notes.delete(h.ids.leaf); h.build();
   assert.equal(addBtn(h, 'leaf'), undefined, 'note not loaded');
@@ -206,7 +206,7 @@ test('A7: the AI card entry sits beside "+ Topic card" in the same container, wi
 test('A7: the AI card entry is hidden in multi-select, presentation, bookLock.ai, bookLock.structure and while notes load', async () => {
   let h = await harness(); setSelection(h.view, true, [h.ids.leaf]); h.build();
   assert.equal(aiBtn(h, 'leaf'), undefined, 'multi-select');
-  h = await harness(); h.view.selection.setSelected(h.ids.root); h.view.startPresentation(); h.build();
+  h = await harness(); h.view.selection.setSelected(h.ids.root); h.view.presentationSession.startPresentation(); h.build();
   assert.equal(aiBtn(h, 'root'), undefined, 'presentation');
   h = await harness(); h.view.runAvailability.bookLock = () => ({ ai: true, structure: false }); h.build();
   assert.equal(aiBtn(h, 'leaf'), undefined, 'bookLock.ai'); assert.ok(addBtn(h, 'leaf'), 'bookLock.ai keeps "+ Topic card"');
@@ -279,7 +279,7 @@ test('A7: the empty canvas shows "+ Add first topic" and "✦ AI root" side by s
 });
 
 test('A7: the empty canvas hides "✦ AI root" in presentation and under bookLock.ai, but keeps the first-topic button', async () => {
-  for (const setup of [h => { h.view.runAvailability.bookLock = () => ({ ai: true, structure: false }); }, h => { h.view.presentation = {}; }]) {
+  for (const setup of [h => { h.view.runAvailability.bookLock = () => ({ ai: true, structure: false }); }, h => { h.view.presentationSession.presentation = {}; }]) {
     const h = await harness(); setup(h); h.view.map.nodes = [];
     const box = make('div'); h.view.emptyMap.fillEmptyMap(box);
     assert.equal(findAll(box, i => i.classes.has('vam-empty-add-ai')).length, 0);

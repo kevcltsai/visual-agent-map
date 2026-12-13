@@ -1829,7 +1829,7 @@ async function syncFixture() {
   const h = await harness(); const chat = h.open(); const view = h.view;
   const calls = { drawEdges: 0, refreshCard: 0 }; let renders = 0;
   const realRefresh = view.refreshCard.bind(view);
-  view.drawEdges = () => { calls.drawEdges++; };
+  view.edgeLayer.drawEdges = () => { calls.drawEdges++; };
   view.refreshCard = (...args) => { calls.refreshCard++; return realRefresh(...args); };
   const baseRender = view.render; view.render = () => { renders++; baseRender(); };
   const cards = new Map();
@@ -1858,14 +1858,14 @@ integrationTest('map chat C2: another text field with focus (card title, goal in
 });
 integrationTest('map chat C2: a single refreshCard outside a batch still redraws the edges itself', async () => {
   const { view } = await syncFixture();
-  let drawn = 0; view.drawEdges = () => { drawn++; };
+  let drawn = 0; view.edgeLayer.drawEdges = () => { drawn++; };
   view.refreshCard(view.map.nodes[0]); assert.equal(drawn, 1);
   view.refreshCard(view.map.nodes[0], false); assert.equal(drawn, 1, 'a batched refresh leaves the redraw to its caller');
 });
 integrationTest('map chat C3: the batched sync (editing branch) leaves the same edges as refreshing every card one by one, with the real drawEdges', async () => {
   const { h, chat, view, changeNote } = await syncFixture();
-  const realDraw = Object.getPrototypeOf(view).drawEdges; let draws = 0;
-  view.drawEdges = function () { draws++; return realDraw.call(this); };
+  const realDraw = Object.getPrototypeOf(view.edgeLayer).drawEdges; let draws = 0;
+  view.edgeLayer.drawEdges = function () { draws++; return realDraw.call(this); };
   // Fake layout: every card gets its own box, so each edge has distinct coordinates.
   view.mapCanvas.cardEls = new Map(view.map.nodes.map((n, i) => [n.id, { offsetLeft: 100 * i, offsetTop: 40 * i + 7, offsetWidth: 90, offsetHeight: 30 }]));
   const makeEdges = () => { const edges = { kids: [], replaceChildren() { this.kids = []; }, appendChild(p) { this.kids.push(p); } }; view.mapCanvas.edgesEl = edges; view.mapCanvas.edgeEls = new Map(); return edges; };

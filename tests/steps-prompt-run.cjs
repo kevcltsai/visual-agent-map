@@ -531,15 +531,15 @@ test('arrows: a line whose parent is an AI card gets a marker-start arrow and a 
   view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   view.livingRun.promptRuns.set(MAP, new Map([[h.node('pa').id, { status: 'running' }]]));
-  view.drawEdges();
+  view.edgeLayer.drawEdges();
   const edge = (p, c) => view.mapCanvas.edgeEls.get(`${h.node(p).id}\u0000${h.node(c).id}`);
   const arrow = edge('pa', 'ordinary');
   assert.ok(arrow.classes.includes('vam-edge-prompt'));
   assert.equal(arrow.classes.some(n => n.startsWith('vam-edge-prompt-')), false, 'no status class');
-  assert.equal(arrow.getAttribute('marker-start'), `url(#${view.relationMarkerId}-prompt)`);
+  assert.equal(arrow.getAttribute('marker-start'), `url(#${view.edgeLayer.relationMarkerId}-prompt)`);
   const defs = view.mapCanvas.edgesEl.children.find(c => c.tag === 'defs');
   const marker = defs.children[0];
-  assert.equal(marker.getAttribute('id'), `${view.relationMarkerId}-prompt`);
+  assert.equal(marker.getAttribute('id'), `${view.edgeLayer.relationMarkerId}-prompt`);
   assert.equal(marker.getAttribute('orient'), 'auto-start-reverse');
   for (const [p, c] of [['root', 'pa'], ['ordinary', 'deep']]) {
     const line = edge(p, c);
@@ -551,7 +551,7 @@ test('arrows: a line whose parent is an AI card gets a marker-start arrow and a 
   g.view.mapCanvas.cardEls = new Map(g.mapDoc.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
   g.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   g.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-  g.view.drawEdges();
+  g.view.edgeLayer.drawEdges();
   assert.equal(g.view.mapCanvas.edgesEl.children.some(c => c.tag === 'defs' && c.children.length), false);
 });
 
@@ -575,15 +575,15 @@ test('D2-4 dependency highlight: selecting an AI card marks the planner edges in
   const snap = () => JSON.stringify(view.mapCanvas.edgesEl.children);
   const graph = view.livingRun.livingGraph;
   view.livingRun.livingGraph = undefined;
-  view.drawEdges();
+  view.edgeLayer.drawEdges();
   const noGraph = snap();
   view.livingRun.livingGraph = graph;
-  view.drawEdges();
+  view.edgeLayer.drawEdges();
   const before = snap();
   assert.equal(before, noGraph, 'a graph with no selection changes nothing');
   let draws = 0;
-  const draw = view.drawEdges;
-  view.drawEdges = function () { draws++; return draw.call(this); };
+  const draw = view.edgeLayer.drawEdges;
+  view.edgeLayer.drawEdges = function () { draws++; return draw.call(this); };
   const marked = cls => view.mapCanvas.edgesEl.children.filter(c => c.classes?.includes(cls));
   const pair = c => c.getAttribute('data-dep') ?? [...view.mapCanvas.edgeEls].find(([, p]) => p === c)?.[0];
   const keyName = new Map(h.mapDoc.nodes.map(n => [n.id, [...h.byKey].find(([, v]) => v.id === n.id)[0]]));
@@ -615,7 +615,7 @@ test('D2-4 dependency highlight: a structural change drops the stale graph (no h
     view.mapCanvas.cardEls = new Map(view.map.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
     view.mapCanvas.edgesEl = dom.createSvg('svg');
     view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-    view.drawEdges();
+    view.edgeLayer.drawEdges();
   };
   const marks = () => view.mapCanvas.edgesEl.children.filter(c => c.classes?.some(cls => cls.startsWith('is-dep') || cls === 'vam-edge-dep-overlay'));
   // Position only (and the sibling order, as a drop among siblings rewrites it): the planner sees the same cards.
@@ -645,7 +645,7 @@ test('D2-4 dependency highlight: an AI child reading its ordinary parent marks t
   view.mapCanvas.cardEls = new Map(h.mapDoc.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
   view.mapCanvas.edgesEl = dom.createSvg('svg');
   view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-  view.drawEdges();
+  view.edgeLayer.drawEdges();
   view.applySelectionChange(view.selection.click(h.node('C').id));
   const tree = view.mapCanvas.edgeEls.get(`${h.node('P').id}\u0000${h.node('C').id}`);
   assert.ok(tree.classes.includes('is-dep-read'));

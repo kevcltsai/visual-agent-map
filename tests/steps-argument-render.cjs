@@ -54,7 +54,7 @@ async function harness({ argument }) {
 
 test('arrowheads: an argument map draws one per parent that has children, none for the proposition or the eliminated group', async () => {
   const h = await harness({ argument: true });
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.equal(h.tips().length, 3, 'conclusion, verified group and hypothesis (their children hang to the right)');
   for (const tip of h.tips()) assert.match(tip.attrs.d, /^M 401 80 L 408 75 L 408 85 Z$/, 'on the parent right edge, point toward the parent');
   assert.equal(h.host.children.filter(c => c.classes.includes('vam-edge')).length, 6, 'the tree edges themselves are unchanged');
@@ -62,7 +62,7 @@ test('arrowheads: an argument map draws one per parent that has children, none f
 
 test('arrowheads: an ordinary map (no argumentMap key) draws none', async () => {
   const h = await harness({ argument: false });
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.equal(h.tips().length, 0);
   assert.equal(h.host.children.filter(c => c.classes.includes('vam-edge')).length, 6);
 });
@@ -70,7 +70,7 @@ test('arrowheads: an ordinary map (no argumentMap key) draws none', async () => 
 test('arrowheads: an unusable argumentMap key draws none', async () => {
   const h = await harness({ argument: false });
   h.view.map.argumentMap = { v: 2 };
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.equal(h.tips().length, 0);
 });
 
@@ -99,7 +99,8 @@ test('renderNode and refreshCard: managed cards skip the summary, the add-summar
   const layerCalls = ['text-node-layer', 'knowledge-ref-layer'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n').split('\n').filter(line => line.includes('this.drawEdges();'));
   // The cover layer's one call (a picture arriving) moved to card-cover-layer.ts.
   const coverCalls = fs.readFileSync(path.join(root, 'experiences/visual-map/card-cover-layer.ts'), 'utf8').split('\n').filter(line => line.includes('this.host.drawEdges();'));
-  assert.equal([...view.split('\n').filter(line => line.includes('drawEdges') && !line.includes('drawEdges: () =>')), ...layerCalls, ...coverCalls].length, 15, 'one more drawEdges call site each for F07b (knowledge-reference relations), B12 (zoom tier change) and F01-x (a reference added)');
+  const edgeLayerLines = fs.readFileSync(path.join(root, 'experiences/visual-map/edge-layer.ts'), 'utf8').split('\n').filter(line => line.includes('drawEdges') && !line.includes('drawEdges: () =>'));
+  assert.equal([...view.split('\n').filter(line => line.includes('drawEdges') && !line.includes('drawEdges: () =>')), ...edgeLayerLines, ...layerCalls, ...coverCalls].length, 15, 'one more drawEdges call site each for F07b (knowledge-reference relations), B12 (zoom tier change) and F01-x (a reference added)');
   // 23 before the subtree chain; it checks the AI lock before each step (one more call site, same guard, no new AI entry).
   // The two goal-suggest guards (show filter, stale check) moved to goal-suggest.ts behind the lockedParent port: 24 - 2 + 1.
   // Living Node replaces runPromptItem with the guarded formal/trial runtime. Retain the editor guard and assert the new write boundary separately.

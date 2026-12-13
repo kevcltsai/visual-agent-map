@@ -2,12 +2,13 @@ import type { TextNodeLayer } from "./text-node-layer";
 import type { MapLayout } from "./map-layout";
 import { boxOf, type AnchorLine, type MapCanvas } from "./map-canvas";
 import type { RelationLines } from "./relation-lines";
+import type { EdgeLayer } from "./edge-layer";
 import type { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import type { TopicSelection } from "./topic-selection";
 import type { MapSession } from "./session/map-session";
 import type { AnnotatedImageItem } from "./canvas-items";
 import { branchDirectionResolver, lineKind, treeDepthResolver } from "./tree-edge-rules";
-import { zoneNeighbours, zoneRects, type Zone, type ZoneTree } from "./tree-zones";
+import { zoneNeighbours, zoneRects } from "./tree-zones";
 import {
   edgePathData,
   relationAxisFor,
@@ -19,8 +20,6 @@ import {
 import { layoutOf, type LayoutKind } from "../../map-layout";
 import type { MapDocument, MapNode } from "../../map-model";
 
-type SpineBoxes = { head: RelationBox; topics: { id: string; box: RelationBox }[] };
-
 /** What the lines that follow dragged cards need from the map view. */
 export interface CardDragLinesHost {
   session(): MapSession;
@@ -30,13 +29,7 @@ export interface CardDragLinesHost {
   mapCanvas(): MapCanvas;
   relationLines(): RelationLines;
   knowledgeRefLayer(): KnowledgeRefLayer;
-  spineEls(): ReadonlyMap<string, SVGPathElement>;
-  spineBoxes(headId: string): SpineBoxes | null;
-  placeSpine(headId: string, moved: { id: string; box: RelationBox } | undefined, boxes: SpineBoxes | null): void;
-  zoneTreesNow(): ZoneTree[];
-  paintZones(zones: readonly Zone[]): void;
-  clearDependencyOverlays(): void;
-  partLineData(line: AnchorLine, box: RelationBox): string;
+  edgeLayer(): EdgeLayer;
 }
 
 /** The tree, relation, anchor and connector lines and the tree areas that move with cards while they are dragged. */
@@ -60,8 +53,11 @@ export class CardDragLines {
   private get knowledgeRefLayer(): KnowledgeRefLayer {
     return this.host.knowledgeRefLayer();
   }
+  private get edgeLayer(): EdgeLayer {
+    return this.host.edgeLayer();
+  }
   private get spineEls(): ReadonlyMap<string, SVGPathElement> {
-    return this.host.spineEls();
+    return this.edgeLayer.spineEls;
   }
   private get map(): MapDocument | null {
     return this.host.session().map;
@@ -148,7 +144,7 @@ export class CardDragLines {
       else if (parentId && !member?.afterTextId && this.spineEls.has(parentId)) spineIds.add(parentId);
     }
     const spines = [...spineIds].flatMap(id => {
-      const boxes = this.host.spineBoxes(id);
+      const boxes = this.edgeLayer.spineBoxes(id);
       return boxes ? [{ id, boxes }] : [];
     });
     const zones = this.dragZones();
@@ -156,14 +152,14 @@ export class CardDragLines {
       update: (dx, dy, width) => {
         live = resizing && width !== undefined ? { w: width, h: width * (resizing.h / resizing.w) } : null;
         // Dependency overlays do not follow a drag; the next highlight pass draws them again.
-        this.host.clearDependencyOverlays();
+        this.edgeLayer.clearDependencyOverlays();
         zones(
           new Map([...base].map(([id, box]) => [id, { x: box.x + dx, y: box.y + dy, w: box.width, h: box.height }]))
         );
         for (const { id, boxes } of spines) {
           const move = (item: string, box: RelationBox): RelationBox =>
             group.has(item) ? (shifted(item, dx, dy) ?? box) : box;
-          this.host.placeSpine(id, undefined, {
+          this.edgeLayer.placeSpine(id, undefined, {
             head: move(id, boxes.head),
             topics: boxes.topics.map(topic => ({ id: topic.id, box: move(topic.id, topic.box) }))
           });
@@ -210,7 +206,7 @@ export class CardDragLines {
                   image: { ...line.image!, w: live.w, h: live.h }
                 }
               : line;
-          path.setAttribute("d", this.host.partLineData(from, box));
+          path.setAttribute("d", this.edgeLayer.partLineData(from, box));
         }
         for (const [refId, { parentId }] of this.knowledgeRefLayer.refCardEls)
           if (group.has(parentId)) this.knowledgeRefLayer.placeRefConnector(refId, shifted(parentId, dx, dy));
@@ -288,13 +284,13 @@ export class CardDragLines {
         ? dragged.parentId
         : null;
     // Measured once at drag start; `update` swaps in the dragged card's box instead of re-reading the DOM.
-    const spineBoxes = spineId ? this.host.spineBoxes(spineId) : null;
+    const spineBoxes = spineId ? this.edgeLayer.spineBoxes(spineId) : null;
     const zones = this.dragZones();
     return {
       update: (x, y) => {
-        this.host.clearDependencyOverlays();
+        this.edgeLayer.clearDependencyOverlays();
         zones(new Map([[id, { x, y, w: size.width, h: size.height }]]));
-        if (spineId && spineBoxes) this.host.placeSpine(spineId, { id, box: { x, y, ...size } }, spineBoxes);
+        if (spineId && spineBoxes) this.edgeLayer.placeSpine(spineId, { id, box: { x, y, ...size } }, spineBoxes);
         for (const link of linked) {
           const path = this.relationLines.relationEls.get(link.key);
           if (!path) continue;
@@ -310,7 +306,7 @@ export class CardDragLines {
         }
         for (const [key, line] of anchored) this.relationLines.placeAnchorLine(key, line, { x, y, ...size });
         const part = this.mapCanvas.partLineEls.get(id);
-        if (part) part.path.setAttribute("d", this.host.partLineData(part.line, { x, y, ...size }));
+        if (part) part.path.setAttribute("d", this.edgeLayer.partLineData(part.line, { x, y, ...size }));
         for (const edge of touching) {
           // A background synchronize may redraw the edges mid-drag; always move the current path elements.
           const path = this.mapCanvas.edgeEls.get(edge.key);
@@ -343,7 +339,7 @@ export class CardDragLines {
    * the cards that stand somewhere else (`moved`: id -> box), reading nothing from the DOM.
    */
   private dragZones(): (moved: ReadonlyMap<string, { x: number; y: number; w: number; h: number }>) => void {
-    const trees = this.host.zoneTreesNow();
+    const trees = this.edgeLayer.zoneTreesNow();
     if (!trees.length) return () => undefined;
     const base = new Map<string, { x: number; y: number; w: number; h: number }>();
     for (const [id, card] of this.mapCanvas.cardEls) {
@@ -353,7 +349,7 @@ export class CardDragLines {
     return moved => {
       const now = new Map(base);
       for (const [id, rect] of moved) now.set(id, rect);
-      this.host.paintZones(
+      this.edgeLayer.paintZones(
         zoneRects(
           trees,
           id => now.get(id),

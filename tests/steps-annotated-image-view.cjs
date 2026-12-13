@@ -1643,7 +1643,7 @@ async function rootHarness({ w = 720, rooted = true, hidden, nested = false } = 
       const n = nodeIn(h.view.map, id);
       Object.assign(el, { setPointerCapture() {}, offsetLeft: parseFloat(el.style.left ?? n.x), offsetTop: parseFloat(el.style.top ?? n.y), offsetWidth: parseFloat(el.style.width) || 280, offsetHeight: parseFloat(el.style.height) || 100 });
     }
-    h.view.drawEdges();
+    h.view.edgeLayer.drawEdges();
   };
   paint();
   return Object.assign(h, { ids, paint, card: id => h.view.mapCanvas.cardEls.get(id) });

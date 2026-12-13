@@ -49,7 +49,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   events.get('div:keydown')({ key: 'Enter', target: view.mapCanvas.stageEl.children[0], preventDefault() {} });
   assert.equal(view.selection.state.selected, topic.id); assert.equal(renders, 0); assert.deepEqual(details, []); assert.deepEqual(titleEdits, [[topic.id, true]], 'Enter starts the title edit');
   view.applySelectionChange(view.selection.setSelected(null)); renders = 0; details.length = 0;
-  view.mapWrite.mapChange = async () => {}; view.drawEdges = () => {};
+  view.mapWrite.mapChange = async () => {}; view.edgeLayer.drawEdges = () => {};
   events.get('div:pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 2, clientX: 10, clientY: 10 });
   events.get('div:pointermove')({ clientX: 14, clientY: 10 });
   events.get('div:pointerup')({ type: 'pointerup' });
@@ -1873,7 +1873,7 @@ const heTargetsOf = (fx, kind, fromId) => { const panel = dom.element('panel'); 
 const heDrawn = (view, boxes) => {
   view.mapCanvas.cardEls = new Map(Object.entries(boxes).map(([id, [x, y]]) => [id, { offsetLeft: x, offsetTop: y, offsetWidth: 280, offsetHeight: 100, classes: [], setAttr() {}, toggleClass(n, on) { this.classes = this.classes.filter(c => c !== n); if (on) this.classes.push(n); } }]));
   view.mapCanvas.edgesEl = { kids: [], replaceChildren() { this.kids = []; }, appendChild(p) { this.kids.push(p); } };
-  view.mapCanvas.stageEl = view.mapCanvas.stageEl ?? {}; view.mapCanvas.edgeEls = new Map(); view.canvasNodes = () => view.map.nodes; view.drawEdges();
+  view.mapCanvas.stageEl = view.mapCanvas.stageEl ?? {}; view.mapCanvas.edgeEls = new Map(); view.canvasNodes = () => view.map.nodes; view.edgeLayer.drawEdges();
   return view.mapCanvas.edgesEl.kids;
 };
 const heKindNames = ['Topic', 'Action', 'Atomic knowledge', 'Hypothesis', 'Evidence', 'Conclusion'];
@@ -2552,7 +2552,7 @@ integrationTest('hypothesis-evidence: a selected line is is-selected and both en
   evHit.fire('pointerdown', { stopPropagation() {} }); view.mapCanvas.cardEls.get('fact').focus = () => {}; view.selection.setSelected('other'); view.applySelectionState(null, 'other', []);
   assert.equal(view.selection.state.selectedRelation, null, 'selecting a topic clears the line'); assert.deepEqual(marks(), []);
   // blank canvas / vanished relation
-  evHit.fire('pointerdown', { stopPropagation() {} }); view.map.topicRelations = [heRel[1]]; view.drawEdges();
+  evHit.fire('pointerdown', { stopPropagation() {} }); view.map.topicRelations = [heRel[1]]; view.edgeLayer.drawEdges();
   assert.equal(view.selection.state.selectedRelation, null, 'a relation that no longer exists cannot stay selected');
 });
 integrationTest('hypothesis-evidence: the Escape key handler and the blank-canvas release clear the line selection (source wiring)', () => {
@@ -3613,7 +3613,7 @@ integrationTest('topic-markers: refreshing a card replaces its symbols and its n
   f.view.mapCanvas.stageEl = hePatch(dom.element('stage')); f.view.mapCanvas.cardEls = new Map(); f.view.renderNode(f.view.map.nodes[0]);
   const node = f.view.map.nodes[0], card = f.view.mapCanvas.stageEl.children[0];
   f.view.mapCanvas.stageEl.querySelector = sel => card;
-  f.view.drawEdges = () => {};
+  f.view.edgeLayer.drawEdges = () => {};
   f.view.notes.get('fact').markers = ['warning', 'priority-3'];
   f.view.refreshCard(node, false);
   assert.deepEqual(dom.findAll(card, c => (c.cls ?? '').split(/\s+/).includes('vam-marker')).map(m => m.text), ['⚠']);
@@ -3629,7 +3629,7 @@ integrationTest('status pill: an old AIM idea card, like a plain idea card, has 
     if (aimKind) f.view.map.nodes[0].aimKind = aimKind;
     f.view.mapCanvas.stageEl = hePatch(dom.element('stage')); f.view.mapCanvas.cardEls = new Map(); f.view.renderNode(f.view.map.nodes[0]);
     const node = f.view.map.nodes[0], card = f.view.mapCanvas.stageEl.children[0];
-    f.view.mapCanvas.stageEl.querySelector = () => card; f.view.drawEdges = () => {};
+    f.view.mapCanvas.stageEl.querySelector = () => card; f.view.edgeLayer.drawEdges = () => {};
     const header = dom.find(card, c => (c.cls ?? '').split(/\s+/).includes('vam-node-header'));
     const pills = () => header.children.filter(c => (c.cls ?? '').split(/\s+/).includes('vam-status')).map(c => c.text);
     const plainQuery = card.querySelector.bind(card);
@@ -3644,7 +3644,7 @@ integrationTest('topic-markers: refreshCard keeps the marker row where it was (a
   const f = heFixture({ notes: heNotes([['fact', { topicKind: 'evidence', markers: ['done'] }], ['hyp', {}], ['other', {}]]) });
   f.view.mapCanvas.stageEl = hePatch(dom.element('stage')); f.view.mapCanvas.cardEls = new Map(); f.view.renderNode(f.view.map.nodes[0]);
   const node = f.view.map.nodes[0], card = f.view.mapCanvas.stageEl.children[0];
-  f.view.mapCanvas.stageEl.querySelector = () => card; f.view.drawEdges = () => {};
+  f.view.mapCanvas.stageEl.querySelector = () => card; f.view.edgeLayer.drawEdges = () => {};
   const header = dom.find(card, c => (c.cls ?? '').split(/\s+/).includes('vam-node-header'));
   const order = () => header.children.map(c => (c.cls ?? '').split(/\s+/).find(n => ['vam-card-markers', 'vam-kind-tag', 'vam-status'].includes(n)) ?? c.cls);
   // The stand-in cannot match ":not(...)"; find the card's own status pill the way the real selector does.
@@ -3767,7 +3767,7 @@ integrationTest('topic-color: the colour name sits with the marker and model par
   f.view.plugin.modelLabel = model => `M:${model}`;
   f.view.mapCanvas.stageEl = hePatch(dom.element('stage')); f.view.mapCanvas.cardEls = new Map(); f.view.renderNode(f.view.map.nodes[0]);
   const node = f.view.map.nodes[0], card = f.view.mapCanvas.stageEl.children[0], note = f.view.notes.get('fact');
-  f.view.mapCanvas.stageEl.querySelector = () => card; f.view.drawEdges = () => {};
+  f.view.mapCanvas.stageEl.querySelector = () => card; f.view.edgeLayer.drawEdges = () => {};
   const count = (text, re) => (text.match(re) ?? []).length;
   const check = (want, why) => {
     const text = tcLabel(card).text;
@@ -3818,7 +3818,7 @@ integrationTest('topic-color: opening and redrawing a map of legacy notes (no to
   const { view } = heFixture({ topics: [root] });
   view.path = MAP; view.plugin.repo = repo; view.map = await repo.readMap(MAP); view.notes = new Map();
   for (const n of view.map.nodes) view.notes.set(n.id, { ...await repo.readNote(n.path, view.map), status: 'completed' }); // status only keeps the DOM stand-in simple; the files are untouched
-  view.mapCanvas.stageEl = hePatch(dom.element('stage')); view.mapCanvas.cardEls = new Map(); view.drawEdges = () => {};
+  view.mapCanvas.stageEl = hePatch(dom.element('stage')); view.mapCanvas.cardEls = new Map(); view.edgeLayer.drawEdges = () => {};
   for (const n of view.map.nodes) view.renderNode(n);
   const cards = view.mapCanvas.stageEl.children.slice();
   for (const n of view.map.nodes) { view.mapCanvas.stageEl.querySelector = () => cards[view.map.nodes.indexOf(n)]; view.refreshCard(n, false); }
@@ -3894,7 +3894,7 @@ integrationTest('topic-style: a card carries only whitelisted data-topic-style-*
   const g = heFixture({ notes: heNotes([['fact', { color: 'blue', style: ['bold'] }], ['hyp', {}], ['other', {}]]) });
   g.view.mapCanvas.stageEl = hePatch(dom.element('stage')); g.view.mapCanvas.cardEls = new Map(); g.view.renderNode(g.view.map.nodes[0]);
   const node0 = g.view.map.nodes[0], card = g.view.mapCanvas.stageEl.children[0], note = g.view.notes.get('fact');
-  g.view.mapCanvas.stageEl.querySelector = () => card; g.view.drawEdges = () => {};
+  g.view.mapCanvas.stageEl.querySelector = () => card; g.view.edgeLayer.drawEdges = () => {};
   const count = re => (tcLabel(card).text.match(re) ?? []).length;
   assert.equal(count(/Style:/g), 1); assert.equal(count(/Color:/g), 1);
   g.view.refreshCard(node0, false); assert.equal(count(/Style:/g), 1, 'refresh again');

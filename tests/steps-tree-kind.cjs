@@ -172,9 +172,10 @@ test('P1 the names are Issue tree / Knowledge tree in all three languages, and n
 test('P1 the cards lose the conclusion / evidence tags, the evidence count, the kind label and the purple root frame; the area layer is drawn', () => {
   const view = readRoot('experiences/visual-map/view.ts'), css = readRoot('styles.css');
   for (const gone of ['vam-tree-kind-label', 'vam-tree-tag', 'vam-tree-count', 'tree_evidence_count', 'treeRole']) assert.equal(view.includes(gone), false, `view ${gone}`);
-  assert.ok(view.includes('vam-tree-zones'));
+  const edgeLayer = readRoot('experiences/visual-map/edge-layer.ts');
+  assert.ok(edgeLayer.includes('vam-tree-zones'));
   assert.ok(css.includes('.vam-tree-zones'));
-  assert.ok(/zonesEl/.test(view) && /zoneRects\(/.test(view));
+  assert.ok(/zonesEl/.test(edgeLayer) && /zoneRects\(/.test(edgeLayer));
 });
 
 test('P1 the root card\'s accessible name carries the tree kind, and the area follows both kinds of drag', () => {

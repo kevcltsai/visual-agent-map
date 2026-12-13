@@ -176,3 +176,5 @@ test('ci.yml: the repeat report runs only when the gate has failed, after every 
   assert.equal(report.if, 'failure()');
   assert.match(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts['verify:push'], /npm run test:push/);
 });
+
+test('ci-repeat probe: fails on purpose, removed in the next commit', () => assert.fail('probe'));

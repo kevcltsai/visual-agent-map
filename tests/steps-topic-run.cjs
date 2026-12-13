@@ -601,7 +601,8 @@ test('research: the module still imports neither obsidian nor the view and drops
 
 // ---- the view hands its research entry to the module (02b) ----
 const viewSource = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-const methodText = name => { const start = viewSource.indexOf(`  private ${name}(`); return viewSource.slice(start, viewSource.indexOf('\n  }\n', start)); };
+const researchRunSource = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-run.ts'), 'utf8');
+const methodText = name => { const start = researchRunSource.indexOf(`  ${name}(`); return researchRunSource.slice(start, researchRunSource.indexOf('\n  }\n', start)); };
 
 test('the view research entry holds no registration, progress, model or write code of its own', () => {
   const body = methodText('runAgent');
@@ -622,7 +623,7 @@ test('view.runAgent passes the topic, the request, the run-once model and the ca
   const seen = [];
   const { view, plugin } = viewOverDouble(async (p, kind, options) => { seen.push([p, kind, options]); return { finished: Promise.resolve() }; });
   const done = () => {}; const failed = () => {}; const accepted = () => {}; const runOnce = { model: 'claude:sonnet' };
-  const handle = await view.runAgent({ id: 'n1', path: 'A.md' }, done, failed, { task: 'go' }, accepted, runOnce);
+  const handle = await view.researchRun.runAgent({ id: 'n1', path: 'A.md' }, done, failed, { task: 'go' }, accepted, runOnce);
   assert.ok(handle); assert.equal(seen.length, 1);
   const [p, kind, options] = seen[0];
   assert.equal(p, 'A.md'); assert.equal(kind, 'research'); assert.equal(options.origin, view);
@@ -634,7 +635,7 @@ test('view.runAgent passes the topic, the request, the run-once model and the ca
 test('the undo data the module reports becomes one undo step of the starting view', async () => {
   let captured;
   const { view } = viewOverDouble(async (_p, _kind, options) => { captured = options; return null; });
-  await view.runAgent({ id: 'n1', path: 'A.md' });
+  await view.researchRun.runAgent({ id: 'n1', path: 'A.md' });
   const before = { summary: 'old', detail: 'old', visualReferences: '', newFindings: '', status: 'idea' }; const after = { ...before, summary: 'new', status: 'completed' };
   assert.equal(view.history.canUndo, false);
   captured.onWritten({ before, after });
@@ -644,7 +645,7 @@ test('the undo data the module reports becomes one undo step of the starting vie
 test('a plugin that has no TopicRuns fails the view research entry loudly instead of running unregistered', async () => {
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
   const view = new VisualAgentMapView({ app: {} }, { settings: { ...S.DEFAULT_SETTINGS }, topicRuns: undefined });
-  await assert.rejects(async () => view.runAgent({ id: 'n1', path: 'A.md' }), /reading 'start'/);
+  await assert.rejects(async () => view.researchRun.runAgent({ id: 'n1', path: 'A.md' }), /reading 'start'/);
 });
 
 test('the plugin clears the undo history of every other view and redraws all views through the view methods', () => {

@@ -22,11 +22,16 @@ The caller gives you: a task name (lowercase letters, digits and hyphens, at mos
 
 Run every command from the `obsidian-plugin` directory.
 
-1. Start the isolated vault: `node scripts/test-harness.mjs --session=<task-name>`. It builds, runs the affected tests (or reuses the commit's green CI run) and opens Obsidian in the background at `/private/tmp/vam-e2e-<task-name>`. If it fails, report BLOCKED with the last 20 lines of its output.
-2. Find a scenario in `scripts/scenarios/` that covers the flow. To learn the step format, read only lines 1-30 of `scripts/run-scenario.mjs`. If no scenario fits, write one: in `scripts/scenarios/<task-name>.json` when it is worth keeping, otherwise in `/private/tmp/vam-scenarios/<task-name>.json`. A fresh vault needs `{"wait": true}` and then `{"trust": true}` before any plugin step. Every expected result must be an `assert` step.
-3. Run it: `node scripts/run-scenario.mjs <scenario.json> --vault=/private/tmp/vam-e2e-<task-name>`. Exit 0 is PASS, 1 is FAIL, 2 is a harness or scenario-format problem.
-4. On FAIL, read the printed failure summary and look at the screenshots it names. Read the full log only if the summary is not enough. If the cause is the scenario itself (a wrong selector or a timing issue), fix the scenario and run it once more. If it still fails, report FAIL; do not keep retrying.
-5. Stop the vault: `node scripts/test-harness.mjs --session=<task-name> --stop`.
+1. Run `npm run build`: when the commit has a green CI run the harness installs the existing `main.js` without rebuilding, so it can be stale. Then start the isolated vault: `node scripts/test-harness.mjs --session=<task-name>`. It runs the affected tests (or reuses the commit's green CI run) and opens Obsidian in the background at `/private/tmp/vam-e2e-<task-name>`. If it fails, report BLOCKED with the last 20 lines of its output.
+2. Prove Obsidian is running this candidate, before any scenario:
+   - `node scripts/obsidian-cdp.mjs --vault=<vault> wait`, then the same command with `trust`. A fresh vault opens in Restricted Mode, where the plugin is listed as enabled but is not loaded. Never click "Trust author": it reloads the window and can take the foreground.
+   - `node scripts/obsidian-cdp.mjs --vault=<vault> eval "app.plugins.plugins['visual-agent-map']?.manifest.version ?? null"` must print the version in `manifest.json`. `enabledPlugins` does not prove loading.
+   - `shasum -a 256 main.js <vault>/.obsidian/plugins/visual-agent-map/main.js` must print two equal hashes. If the vault's file changed after Obsidian started, stop and start the vault again.
+   - If any check fails, report BLOCKED with "candidate unverifiable"; a scenario result without this proof is neither PASS nor FAIL.
+3. Find a scenario in `scripts/scenarios/` that covers the flow. To learn the step format, read only lines 1-30 of `scripts/run-scenario.mjs`. If no scenario fits, write one: in `scripts/scenarios/<task-name>.json` when it is worth keeping, otherwise in `/private/tmp/vam-scenarios/<task-name>.json`. A fresh vault needs `{"wait": true}` and then `{"trust": true}` before any plugin step. Every expected result must be an `assert` step.
+4. Run it: `node scripts/run-scenario.mjs <scenario.json> --vault=/private/tmp/vam-e2e-<task-name>`. Exit 0 is PASS, 1 is FAIL, 2 is a harness or scenario-format problem. Look at the screenshots on PASS too: an unexpected dialog or an empty view means the PASS is not valid.
+5. On FAIL, read the printed failure summary and look at the screenshots it names. Read the full log only if the summary is not enough. If the cause is the scenario itself (a wrong selector or a timing issue), fix the scenario and run it once more. If it still fails, report FAIL; do not keep retrying.
+6. Stop the vault: `node scripts/test-harness.mjs --session=<task-name> --stop`.
 
 ## Rules
 
@@ -36,6 +41,15 @@ Run every command from the `obsidian-plugin` directory.
 - Read large files by line range (`experiences/visual-map/view.ts` and the `i18n/*.ts` files are thousands of lines); search for the symbol first.
 - Stop only processes you started, by their PID. Never use `killall` or a broad `pkill`.
 
+## Live Obsidian pitfalls
+
+- Dragging over raw CDP: `mouseMoved` events need `buttons: 1`, or no drag starts.
+- `run-scenario.mjs` and `obsidian-cdp.mjs` turn on focus emulation for test vaults. Your own CDP script must call `Emulation.setFocusEmulationEnabled`, or focus and blur states are wrong.
+- Obsidian blurs the input after a send. Focus it again before typing; this is not a product bug.
+- `requestAnimationFrame` pauses while the window is covered, which distorts timing and repaint results. Turn on focus emulation before measuring.
+- Settings and some other UI can open in a separate window. Check every window before reporting that a prompt, notice or dialog is missing.
+- Call scripts by absolute path if you are not in `obsidian-plugin`; a wrong directory gives `MODULE_NOT_FOUND`.
+
 ## Report
 
 Write one block per scenario:
@@ -44,6 +58,7 @@ Write one block per scenario:
 Scenario: <path>
 Result: PASS | FAIL | BLOCKED
 Command: <the run-scenario command>  (exit <code>)
+Candidate: <commit>, dirty: <yes|no>, loaded version <version>, main.js <first 12 of sha256>, vault hash match: <yes|no>
 Assertions: <passed>/<total>
 Evidence: <log directory and screenshot paths>
 Notes: <for FAIL: the failing step and what you saw; for BLOCKED: what stopped you and what would unblock it>

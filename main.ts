@@ -444,6 +444,9 @@ export default class VisualAgentMapPlugin extends Plugin {
       this.bookNoteView.readingHighlight.release();
     }
   });
+  /** Read by name from outside (the owner install guard and the test harness): a running chapter job must stay visible. */
+  readonly bookNotesApply: BookChapterJobs["bookNotesApply"] = this.bookChapterJobs.bookNotesApply;
+  readonly bookRefindSlot: BookChapterJobs["bookRefindSlot"] = this.bookChapterJobs.bookRefindSlot;
   private readonly bookNoteView: BookNoteView = new BookNoteView({
     app: () => this.app,
     openMarkdownViews: path => this.openMarkdownViews(path),
@@ -451,7 +454,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     isChapter: path => this.bookChapterJobs.bookNotes.isChapter(path),
     paintNotes: () => this.bookChapterJobs.bookNotes.paint(),
     refreshNotes: () => this.bookChapterJobs.bookNotes.refresh(),
-    findPicture: (...args) => this.bookChapterJobs.bookRefindSlot.find(...args)
+    findPicture: (...args) => this.bookRefindSlot.find(...args)
   });
   /** The note backup service: works with no map tab open (the runner, the notes apply and the map view all use it). */
   backupBookNote(path: string, content: string): Promise<{ ok: true; path: string } | { ok: false }> {
@@ -464,7 +467,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** The editor menu item and the command of "find another picture" (no public API for a picture's menu in reading mode). */
   private registerBookRefind(): void {
-    const refind = this.bookChapterJobs.bookRefindSlot;
+    const refind = this.bookRefindSlot;
     this.registerEvent(
       this.app.workspace.on("editor-menu", (menu, editor, view) => {
         const at = this.bookNoteView.bookFigureAt(editor, view.file?.path);
@@ -548,7 +551,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         checkCallback: checking => {
           const view = this.app.workspace.getActiveViewOfType(MarkdownView);
           const path = view?.file?.path;
-          const running = !!path && this.bookChapterJobs.bookNotesApply.isRunning(path);
+          const running = !!path && this.bookNotesApply.isRunning(path);
           if (!view || !notes.isChapter(path) || (!running && !countNotes(shownText(view)))) return false;
           if (!checking) notes.apply(path);
           return true;
@@ -561,8 +564,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         id: "book-note-undo",
         name: t("ui.command_book_note_undo"),
         checkCallback: checking => {
-          if (!this.bookChapterJobs.bookNotesApply.canUndo()) return false;
-          if (!checking) void this.bookChapterJobs.bookNotesApply.undo();
+          if (!this.bookNotesApply.canUndo()) return false;
+          if (!checking) void this.bookNotesApply.undo();
           return true;
         }
       }),
@@ -2352,8 +2355,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.bookPipelineRuns.dispose();
     this.bookCallouts.dispose();
     this.bookHandEdits.dispose();
-    this.bookChapterJobs.bookNotesApply.dispose();
-    this.bookChapterJobs.bookRefindSlot.dispose();
+    this.bookNotesApply.dispose();
+    this.bookRefindSlot.dispose();
     this.bookNoteView.dispose();
     this.bookChapterJobs.bookNotes.dispose();
     // The last pan or zoom is not lost: it is sent now, and only that viewport write may land after dispose.

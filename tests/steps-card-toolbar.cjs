@@ -233,7 +233,7 @@ test('B08 style popover: "whole branch" with only the subtopic merging refuses t
 
 test('B08 render: an ordinary card builds one action context and never looks the selection up for references; an AI card reuses its toolbar context for the Run button', async () => {
   const h = await harness([['a', null, { noAi: true }], ['b', null]]);
-  h.view.labelCard = () => {};
+  h.view.cardMarks.labelCard = () => {};
   const count = { ctx: 0, outline: 0 };
   const ctxOf = h.view.cardActionContext.bind(h.view), outlineOf = h.view.outlineImportRun.outlineImportTarget.bind(h.view);
   h.view.cardActionContext = target => { count.ctx++; return ctxOf(target); };

@@ -46,10 +46,11 @@ import { ResearchRun } from "./research-run";
 import { MultiResearch } from "./multi-research";
 import { ResearchAllControl } from "./research-all-control";
 import { ChildSuggestions } from "./child-suggestions";
-import { PROOF_TAGS, TreeProofControl, type ProofState } from "./tree-proof-control";
+import { TreeProofControl, type ProofState } from "./tree-proof-control";
 import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
+import { CardMarks, toolsMeta, toolsMetaCells } from "./card-marks";
 import { TreeAlignment } from "./tree-alignment";
 import { boxOf, MapCanvas, type AnchorLine } from "./map-canvas";
 import { TopicChatTurns } from "./topic-chat-turn";
@@ -123,18 +124,9 @@ import {
   treeEdgePathData,
   type RelationBox
 } from "./relation-geometry";
-import { TOPIC_MARKERS, markerLabelKey, readTopicMarkers, markerSymbol, type TopicMarker } from "../../topic-markers";
+import { TOPIC_MARKERS, markerLabelKey, markerSymbol, type TopicMarker } from "../../topic-markers";
 import { normalizeTopicLink, readTopicLinks, TOPIC_LINKS_MAX, type AddTopicLinkResult } from "../../topic-links";
-import {
-  TOPIC_COLORS,
-  TOPIC_STYLES,
-  branchNoteIds,
-  colorLabelKey,
-  readTopicStyle,
-  styleLabelKey,
-  type TopicColor,
-  type TopicStyle
-} from "../../topic-colors";
+import { TOPIC_COLORS, branchNoteIds, readTopicStyle, type TopicColor, type TopicStyle } from "../../topic-colors";
 import {
   appendImageEmbed,
   resolveCoverWithFrame,
@@ -514,11 +506,6 @@ const EXPORT_TARGET_SLOT = "vam-export-target";
 const TIDY_DONE_NOTICE_MS = 4000;
 /** How long a located card flashes (Locate on a chat result, resume item or the corner hint). */
 const CHAT_LOCATE_FLASH_MS = 1200;
-/** Unique ids for the hidden card labels; any view may render a card. */
-let cardLabelSequence = 0;
-const cardLabels = new WeakMap<HTMLElement, HTMLElement>();
-/** The extra accessible-name part of a card that is waiting to be moved by a paste ("cut"). */
-const cardCutLabels = new WeakMap<HTMLElement, HTMLElement>();
 /** What the "Edit card" dialog leaves out of its copy of a card: the tools, the "+", the size handles and the clip parts. */
 /** Map-only states a copied card must not carry into the dialog. */
 const CARD_EDITOR_STATES = [
@@ -542,16 +529,6 @@ const CARD_EDITOR_DROP = [
   ".vam-card-more",
   ".vam-card-title-suggestion"
 ].join(", ");
-/** The toolbar's closing cell (link count, model name), made on first use; its place is kept by the caller. */
-const toolsMetaCells = new WeakMap<HTMLElement, HTMLElement>();
-function toolsMeta(tools: HTMLElement): HTMLElement {
-  let meta = toolsMetaCells.get(tools);
-  if (!meta) {
-    meta = tools.createDiv("vam-node-tools-meta");
-    toolsMetaCells.set(tools, meta);
-  }
-  return meta;
-}
 /** Each card's toolbar, so a refresh finds it without a selector query. */
 const cardToolbars = new WeakMap<HTMLElement, HTMLElement>();
 /** The class of each card toolbar button (paintCardTool): the styles and the tests find a button by it. */
@@ -563,11 +540,6 @@ const CARD_TOOL_CLASSES: Partial<Record<CardActionId, string>> = {
   "ai-lock": "vam-card-tool-ai-lock",
   "ai-settings": "vam-card-tool-ai-settings"
 };
-const cardModelTags = new WeakMap<HTMLElement, HTMLElement>();
-/** The marker row drawn in each card header, so a refresh can replace it. */
-const cardMarkerRows = new WeakMap<HTMLElement, HTMLElement>();
-/** The image-relations mark of a card, kept by reference so a repaint removes it without querying the card's DOM. */
-const cardImageRelationMarks = new WeakMap<HTMLElement, HTMLElement>();
 /** The link button drawn in each card header, so a refresh can replace it. */
 const cardLinkButtons = new WeakMap<HTMLElement, HTMLButtonElement>();
 /** The AI lock button of each locked card, so a repaint replaces it instead of adding a second. */
@@ -1496,7 +1468,7 @@ export class VisualAgentMapView extends ItemView {
    * Draws cards with the paint-wide lookups computed once (every card shows its branch size, its index, its analysis role, the
    * book's structure and model), then runs the size fits the cards asked for once they are all in place.
    */
-  private drawCards(draw: (cut: ReturnType<VisualAgentMapView["cutIds"]>) => void): void {
+  private drawCards(draw: (cut: ReturnType<CardMarks["cutIds"]>) => void): void {
     const map = this.map;
     const fits: Array<() => void> = [];
     this.renderingCard = true;
@@ -1509,8 +1481,8 @@ export class VisualAgentMapView extends ItemView {
     this.paintBookModel = { value: this.bookModel() };
     this.pendingCardFits = fits;
     try {
-      const cut = this.cutIds();
-      this.withPaintMarks(() => draw(cut));
+      const cut = this.cardMarks.cutIds();
+      this.cardMarks.withPaintMarks(() => draw(cut));
     } finally {
       this.renderingCard = false;
       this.paintBranchSize = null;
@@ -4241,11 +4213,10 @@ export class VisualAgentMapView extends ItemView {
     const text = this.researchStageClock.researchStageText(progress, !card.querySelector(".vam-card-sources"));
     stageEl.setText(text);
     stageEl.setAttr("title", text);
-    const label = cardLabels.get(card);
-    const named = label?.textContent;
-    if (label && named && oldText) {
+    const named = this.cardMarks.cardName(card);
+    if (named && oldText) {
       const at = named.lastIndexOf(oldText);
-      if (at >= 0) this.labelCard(card, named.slice(0, at) + text + named.slice(at + oldText.length));
+      if (at >= 0) this.cardMarks.labelCard(card, named.slice(0, at) + text + named.slice(at + oldText.length));
     }
     this.fitKindShape(card, this.cardContext.topicKindOf(node.id));
     if (card.offsetHeight !== before) {
@@ -5762,7 +5733,7 @@ export class VisualAgentMapView extends ItemView {
   private styleStateOf(id: string): StylePopoverState {
     return {
       color: TOPIC_COLORS.find(color => color === this.notes.get(id)?.color) ?? null,
-      styles: this.styleOf(id),
+      styles: this.cardMarks.styleOf(id),
       hasBranch: !!this.map && branchNoteIds(this.map.nodes, id).length > 1
     };
   }
@@ -6830,7 +6801,7 @@ export class VisualAgentMapView extends ItemView {
         // Cards are refreshed without redrawing the edges each time (a redraw reads every card's layout); once at the end.
         this.livingRun.aiStatusMemo.clear();
         const nodes = this.map.nodes;
-        this.withPaintMarks(() => {
+        this.cardMarks.withPaintMarks(() => {
           for (const node of nodes) this.refreshCard(node, false, false);
         });
         this.drawEdges();
@@ -7974,7 +7945,7 @@ export class VisualAgentMapView extends ItemView {
     box.empty();
     this.fillEmptyMap(box);
   }
-  private renderNode(shownNode: MapNode, cut: ReadonlySet<string> = this.cutIds()): void {
+  private renderNode(shownNode: MapNode, cut: ReadonlySet<string> = this.cardMarks.cutIds()): void {
     if (!this.mapCanvas.stageEl) return;
     // Every handler below acts on the real node, so nothing written to the map can carry display coordinates.
     const index = this.paintCardIndex ?? cardIndex(this.map?.nodes ?? []);
@@ -7992,7 +7963,7 @@ export class VisualAgentMapView extends ItemView {
       card.addClass("vam-node-loading");
       card.setAttr("aria-busy", "true");
     }
-    this.paintCut(card, node.id, cut.has(node.id));
+    this.cardMarks.paintCut(card, node.id, cut.has(node.id));
     if (this.reviewControl.structureHighlight.has(node.id)) card.addClass("vam-structure-suggested");
     card.setAttr("role", "treeitem");
     card.setAttr("aria-level", String(index.depth(node)));
@@ -8049,7 +8020,7 @@ export class VisualAgentMapView extends ItemView {
     const header = card.createDiv("vam-node-header");
     // An argument map's managed card says what the flow's state says (never the note body); any other card is null here.
     const argumentView = loading ? null : this.argumentCardView(node.id);
-    this.labelCard(card, loading ? this.preReadTitle(node) : (note?.title ?? t("ui.note_missing")));
+    this.cardMarks.labelCard(card, loading ? this.preReadTitle(node) : (note?.title ?? t("ui.note_missing")));
     if (this.selection.state.multiSelectMode) {
       const select = header.createEl("input", { type: "checkbox" });
       select.checked = this.selection.state.multiSelected.has(node.id);
@@ -8220,8 +8191,8 @@ export class VisualAgentMapView extends ItemView {
       }
       if (note) {
         if (showsToResearch(kind, note.status))
-          this.labelCard(card, t("ui.topic_card_label_0_1", note.title, statusText));
-        else this.labelCard(card, note.title);
+          this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", note.title, statusText));
+        else this.cardMarks.labelCard(card, note.title);
       }
     }
     // A hypothesis: quiet "Hypothesis · strength" tag; every non-ordinary type sets `data-topic-kind` and is named in the card's accessible name.
@@ -8229,7 +8200,10 @@ export class VisualAgentMapView extends ItemView {
       // The flow's cards carry their own role and kind line, not a type tag, so no type shape or colour rule matches them.
       card.dataset.argumentRole = argumentView.role;
       renderArgumentKind(header, argumentView);
-      this.labelCard(card, t("ui.topic_card_label_0_1", this.argumentTitleOf(argumentView, note), argumentView.label));
+      this.cardMarks.labelCard(
+        card,
+        t("ui.topic_card_label_0_1", this.argumentTitleOf(argumentView, note), argumentView.label)
+      );
     } else if (kind !== "topic") {
       card.dataset.topicKind = kind;
       const strength = this.cardContext.hypothesisStrengthOf(node.id),
@@ -8239,28 +8213,28 @@ export class VisualAgentMapView extends ItemView {
       if (strength && leaning) renderHypothesisTag(header, leaning, strength, kindText);
       // The other typed cards name their type in the same quiet tag, coloured by the type's hue (decision 35); an ordinary topic shows none.
       else header.createSpan({ cls: "vam-hypothesis-tag vam-kind-tag", text: kindText });
-      const named = cardLabels.get(card)?.textContent;
-      if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, kindText));
+      const named = this.cardMarks.cardName(card);
+      if (named) this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", named, kindText));
     }
     // The tree's name is written on the area behind it, which assistive technology does not read: the root's accessible name carries it.
     if (!node.parentId && this.researchAll.zonesAllowed() && !this.mapLayout.rootsOf().has(node.id)) {
       const hasChildren = (this.paintChildren?.get(node.id)?.length ?? 0) > 0;
-      const named = cardLabels.get(card)?.textContent;
+      const named = this.cardMarks.cardName(card);
       if (named && (analysisRole || hasChildren))
-        this.labelCard(
+        this.cardMarks.labelCard(
           card,
           t("ui.topic_card_label_0_1", named, t(analysisRole ? "ui.tree_kind_analysis" : "ui.tree_kind_topdown"))
         );
     }
     // Markers (done, warning, star, priority): decorative symbols in the header, named in the card's accessible name.
-    this.paintCardMarkers(card, header, node.id);
-    this.paintTreeTag(card, node.id);
+    this.cardMarks.paintCardMarkers(card, header, node.id);
+    this.cardMarks.paintTreeTag(card, node.id);
     this.paintCardLinks(card, tools, node.id);
     // The model tag follows the link count in the toolbar's meta cell (see paintModelTag).
-    this.paintModelTag(card, tools, note);
+    this.cardMarks.paintModelTag(card, tools, note);
     // The topic colour comes last: its attribute and its name part (see paintCardColor).
-    this.paintCardColor(card, note);
-    this.paintCardStyle(card, note);
+    this.cardMarks.paintCardColor(card, note);
+    this.cardMarks.paintCardStyle(card, note);
     if (header) this.paintAiLock(card, header, node);
     // Failure reasons are shown on the card, not only in a hover tooltip.
     const errorDetails: string[] = [];
@@ -8471,7 +8445,7 @@ export class VisualAgentMapView extends ItemView {
     )
       card.createEl("p", { cls: "vam-card-summary-add", text: t("ui.card_summary_add_hint") });
     else if (this.inlineSummary?.id === node.id && !textEditable) this.inlineSummary = null;
-    this.paintCardImageRelations(card, node.id);
+    this.cardMarks.paintCardImageRelations(card, node.id);
     // Built for every card and shown by the stylesheet only in the detail zoom tier, so a zoom change repaints nothing.
     card.createEl("p", {
       cls: "vam-card-detail-line",
@@ -9303,17 +9277,6 @@ export class VisualAgentMapView extends ItemView {
     const entry = read?.kind === "usable" ? read.data.hypotheses.find(item => item.id === id) : undefined;
     return entry ? effectiveVerdict(entry) : undefined;
   }
-  /** The markers to show for a topic: only whitelisted ids, in the fixed order (an AIM card shows them too). */
-  private markersOf(id: string): TopicMarker[] {
-    const raw = this.notes.get(id)?.markers;
-    return raw ? readTopicMarkers({ "topic-markers": raw }) : [];
-  }
-  /** "Markers: Done, Star" in the language of the UI, or "" when the topic has none. */
-  private markersText(markers: readonly TopicMarker[]): string {
-    return markers.length
-      ? t("share.viewer_markers_0", markers.map(id => t(markerLabelKey(id))).join(t("ui.list_separator")))
-      : "";
-  }
   private settling = false;
   /**
    * A layout runs before a card is drawn at its final size: a cover's picture arrives later, a diamond's padding is fitted after
@@ -9401,230 +9364,6 @@ export class VisualAgentMapView extends ItemView {
         this.settleLater.clear();
         this.queueSettle(later, this.mapLayout.heightsSeen);
       });
-  }
-  /**
-   * A quiet tag with the model name on a card whose model is its own (set by hand, or inherited from a manual ancestor).
-   * Never for a card that follows the current model, so switching the current model changes no tag. Safe to call again.
-   */
-  private paintModelTag(card: HTMLElement, tools: HTMLElement, note: Note | undefined): void {
-    const old = cardModelTags.get(tools);
-    cardModelTags.delete(tools);
-    const previous = card.dataset.modelText ?? "";
-    // The accessible name is the card label (aria-labelledby), so the model part is merged into it and replaced on a redraw.
-    let named = cardLabels.get(card)?.textContent;
-    if (named && previous && named.includes(previous)) {
-      const stripped = named.replace(t("ui.topic_card_label_0_1", "", previous), "");
-      named = stripped === named ? named.replace(previous, "") : stripped;
-    }
-    if (note?.modelOverride) {
-      const label = this.plugin.modelLabel(note.model),
-        text = t("ui.card_model_override_0", label),
-        tag = toolsMeta(tools).createSpan({ cls: "vam-node-model-tag", text: label });
-      // The card name already carries the text, so the tag itself is hidden from screen readers (no second reading).
-      tag.setAttr("aria-hidden", "true");
-      tag.setAttr("title", text);
-      // In place on a redraw; otherwise last in the meta cell, after the link count.
-      if (old) old.replaceWith(tag);
-      cardModelTags.set(tools, tag);
-      card.dataset.modelText = text;
-      if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, text));
-    } else {
-      old?.remove();
-      delete card.dataset.modelText;
-      if (named) this.labelCard(card, named);
-    }
-  }
-  /**
-   * Draws the marker symbols in the card header (aria-hidden: decoration) and adds their names to the card's accessible
-   * name. Safe to call again: the old symbols and the old name part are replaced.
-   */
-  /**
-   * "N image relations" at the foot of a topic card: a map-pin icon and muted text, only when an anchor of some annotated
-   * image is related to the topic (and never on an AIM map). The text is a count, so it is plain text and nothing else.
-   */
-  private paintCardImageRelations(card: HTMLElement, id: string): void {
-    cardImageRelationMarks.get(card)?.remove();
-    cardImageRelationMarks.delete(card);
-    if (!this.map || !this.relationsEnabled()) return;
-    const count = anchorRelationsForTopic(this.map.canvasItems ?? [], id).length;
-    if (!count) return;
-    const text = t("ui.card_image_relations_0", count),
-      mark = card.createDiv({ cls: "vam-image-relations-mark" });
-    cardImageRelationMarks.set(card, mark);
-    mark.setAttr("aria-label", text);
-    const icon = mark.createSpan({ cls: "vam-image-relations-mark-icon" });
-    icon.setAttr("aria-hidden", "true");
-    setIcon(icon, "map-pin");
-    mark.createSpan({ cls: "vam-image-relations-mark-text", text });
-  }
-  private paintCardMarkers(card: HTMLElement, header: HTMLElement, id: string): void {
-    const old = cardMarkerRows.get(card);
-    cardMarkerRows.delete(card);
-    const markers = this.markersOf(id),
-      text = this.markersText(markers),
-      previous = card.dataset.markerText ?? "";
-    let named = cardLabels.get(card)?.textContent;
-    if (named && previous && named.includes(previous)) {
-      const stripped = named.replace(t("ui.topic_card_label_0_1", "", previous), "");
-      named = stripped === named ? named.replace(previous, "") : stripped;
-    }
-    if (markers.length) {
-      // After the type tag on a first draw; a redraw puts the new row where the old one was.
-      const kindTag = old ? null : header.querySelector(".vam-hypothesis-tag");
-      const row = header.createSpan("vam-card-markers vam-hypothesis-tag");
-      if (old) old.replaceWith(row);
-      else if (kindTag) kindTag.after(row);
-      row.setAttr("aria-hidden", "true");
-      cardMarkerRows.set(card, row);
-      for (const marker of markers) {
-        const mark = row.createSpan({ cls: "vam-marker", text: markerSymbol(marker) });
-        mark.dataset.marker = marker;
-      }
-      card.dataset.markerText = text;
-    } else {
-      old?.remove();
-      delete card.dataset.markerText;
-    }
-    if (named) this.labelCard(card, text ? t("ui.topic_card_label_0_1", named, text) : named);
-  }
-  /** The marks of the paint pass that is running (read once for all its cards), or null outside one. */
-  private paintMarks: { changed: Set<string>; affected: Set<string> } | null = null;
-  /** Runs a loop that paints cards with the marks read once: each card would otherwise rebuild the basis and the key to read them. */
-  private withPaintMarks(paint: () => void): void {
-    this.paintMarks = this.shownChanges();
-    try {
-      paint();
-    } finally {
-      this.paintMarks = null;
-    }
-  }
-  /**
-   * 有變動 / 受影響: a pill above the card (aria-hidden) and the same words in the card's accessible name, replaced in place on a
-   * redraw. An affected card also gets the yellow look through `data-tree-change`. Nothing shows while a whole-map run goes.
-   * Later tags (校對中, 已校對, 答案已改變, 可能過時) are added to `tags` here.
-   */
-  private paintTreeTag(card: HTMLElement, id: string): void {
-    card.querySelector(":scope > .vam-change-tag")?.remove();
-    const previous = card.dataset.treeChangeText ?? "";
-    let named = cardLabels.get(card)?.textContent;
-    if (named && previous && named.includes(previous)) {
-      const stripped = named.replace(t("ui.topic_card_label_0_1", "", previous), "");
-      named = stripped === named ? named.replace(previous, "") : stripped;
-    }
-    card.querySelector(":scope > .vam-proof-tag")?.remove();
-    const proofMark = this.treeProof.proof?.path === this.path ? this.treeProof.proof.tags.get(id) : undefined;
-    if (proofMark)
-      card.createSpan({
-        cls: `vam-proof-tag is-${proofMark}`,
-        text: t(PROOF_TAGS[proofMark])
-      });
-    const { changed, affected } = this.paintMarks ?? this.shownChanges();
-    const kind = changed.has(id) ? "changed" : affected.has(id) ? "affected" : null;
-    if (kind) {
-      const text = t(kind === "changed" ? "ui.tree_change_changed" : "ui.tree_change_affected");
-      card.dataset.treeChange = kind;
-      card.dataset.treeChangeText = text;
-      card.createSpan({ cls: `vam-change-tag is-${kind}`, text }).setAttr("aria-hidden", "true");
-      if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, text));
-    } else {
-      delete card.dataset.treeChange;
-      delete card.dataset.treeChangeText;
-      if (named) this.labelCard(card, named);
-    }
-  }
-  /**
-   * Sets `data-topic-color` (only a whitelisted id; the value is never copied from the note as it is) and adds "Color: Red"
-   * to the card's accessible name, like the marker and model parts: the old part is taken out first, so a redraw replaces
-   * it in place and never doubles it. An AIM card has its own look and shows no topic colour. Safe to call again.
-   */
-  private paintCardColor(card: HTMLElement, note: Note | undefined): void {
-    const previous = card.dataset.colorText ?? "";
-    let named = cardLabels.get(card)?.textContent;
-    if (named && previous && named.includes(previous)) {
-      const stripped = named.replace(t("ui.topic_card_label_0_1", "", previous), "");
-      named = stripped === named ? named.replace(previous, "") : stripped;
-    }
-    const id = TOPIC_COLORS.find(color => color === note?.color);
-    if (id) {
-      const text = t("share.viewer_color_0", t(colorLabelKey(id)));
-      card.dataset.topicColor = id;
-      card.dataset.colorText = text;
-      if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, text));
-    } else {
-      delete card.dataset.topicColor;
-      delete card.dataset.colorText;
-      if (named) this.labelCard(card, named);
-    }
-  }
-  /**
-   * Sets the whitelisted `data-topic-style-*` attributes (bold, size small or large, border thick) and adds "Style: Bold, ..."
-   * to the card's accessible name, replacing the old part in place so a redraw never doubles it. Only whitelisted tokens
-   * are written, never the note's own text. An AIM card shows no topic style. Safe to call again.
-   */
-  private paintCardStyle(card: HTMLElement, note: Note | undefined): void {
-    const previous = card.dataset.styleText ?? "";
-    let named = cardLabels.get(card)?.textContent;
-    if (named && previous && named.includes(previous)) {
-      const stripped = named.replace(t("ui.topic_card_label_0_1", "", previous), "");
-      named = stripped === named ? named.replace(previous, "") : stripped;
-    }
-    const ids = TOPIC_STYLES.filter(id => note?.style?.includes(id));
-    const flag = (name: "topicStyleBold" | "topicStyleBorder", value: string | undefined): void => {
-      if (value) card.dataset[name] = value;
-      else delete card.dataset[name];
-    };
-    flag("topicStyleBold", ids.includes("bold") ? "true" : undefined);
-    flag("topicStyleBorder", ids.includes("border-thick") ? "thick" : undefined);
-    const size = ids.includes("text-small") ? "small" : ids.includes("text-large") ? "large" : undefined;
-    if (size) card.dataset.topicStyleSize = size;
-    else delete card.dataset.topicStyleSize;
-    if (ids.length) {
-      const text = t("ui.topic_style_aria_0", ids.map(id => t(styleLabelKey(id))).join(", "));
-      card.dataset.styleText = text;
-      if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, text));
-    } else {
-      delete card.dataset.styleText;
-      if (named) this.labelCard(card, named);
-    }
-  }
-  /** Names a card for assistive tech without Obsidian showing `aria-label` as a hover tooltip beside the preview. */
-  private labelCard(card: HTMLElement, text: string): void {
-    let label = cardLabels.get(card);
-    if (!label) {
-      label = card.createSpan({ cls: "vam-card-label" });
-      label.id = `vam-card-label-${++cardLabelSequence}`;
-      cardLabels.set(card, label);
-    }
-    label.textContent = text;
-    const cut = cardCutLabels.get(card);
-    card.setAttr("aria-labelledby", cut ? `${label.id} ${cut.id}` : label.id);
-  }
-  /** Marks or unmarks a card as cut: a dashed outline and a hidden "Cut" part of its accessible name. */
-  private paintCut(card: HTMLElement, id: string, cut = this.cutIds().has(id)): void {
-    const existing = cardCutLabels.get(card);
-    if (cut && !existing) {
-      card.addClass("is-cut");
-      const part = card.createSpan({ cls: "vam-card-label", text: t("ui.clipboard_cut_mark") });
-      part.id = `vam-card-cut-${++cardLabelSequence}`;
-      cardCutLabels.set(card, part);
-      const label = cardLabels.get(card);
-      if (label) card.setAttr("aria-labelledby", `${label.id} ${part.id}`);
-    } else if (!cut && existing) {
-      card.removeClass("is-cut");
-      existing.remove();
-      cardCutLabels.delete(card);
-      const label = cardLabels.get(card);
-      if (label) card.setAttr("aria-labelledby", label.id);
-    }
-  }
-  /** The topics of a pending cut that belongs to this map. */
-  private cutIds(): Set<string> {
-    const record = sessionFor(this.plugin).get();
-    return record?.mode === "cut" && record.sourceMapPath === this.path ? new Set(record.nodeIds) : new Set();
-  }
-  paintCutMarks(): void {
-    const cut = this.cutIds();
-    for (const [id, card] of this.mapCanvas.cardEls) this.paintCut(card, id, cut.has(id));
   }
   /**
    * Before a share snapshot: ring members' covers are lazy placeholders (96 px) until they scroll into view, so a height read now
@@ -9902,8 +9641,8 @@ export class VisualAgentMapView extends ItemView {
         note.status === "completed" ? t("ui.researched") : topicStatusLabel(note.status, this.plugin.settings.language);
       card.dataset.status = note.status;
       if (showsToResearch(this.cardContext.topicKindOf(node.id), note.status))
-        this.labelCard(card, t("ui.topic_card_label_0_1", note.title, label));
-      else this.labelCard(card, note.title);
+        this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", note.title, label));
+      else this.cardMarks.labelCard(card, note.title);
       if (note.status === "idea" || note.status === "completed" || isAiCard(note)) status?.remove();
       else if (status) {
         status.className = `vam-status vam-status-${note.status}`;
@@ -9916,28 +9655,29 @@ export class VisualAgentMapView extends ItemView {
     // The label above was rewritten from the title and status; a typed topic keeps its type (a hypothesis its strength) in the accessible name.
     const kind = this.cardContext.topicKindOf(node.id);
     if (argumentView) {
-      this.labelCard(card, t("ui.topic_card_label_0_1", shownTitle, argumentView.label));
+      this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", shownTitle, argumentView.label));
     } else if (kind !== "topic") {
       const strength = this.cardContext.hypothesisStrengthOf(node.id),
         leaning = this.cardContext.hypothesisLeaningOf(node.id);
       const kindText =
           strength && leaning ? hypothesisTagText(leaning, strength, t) : t(TOPIC_KIND_SHAPES[kind].labelKey),
-        named = cardLabels.get(card)?.textContent;
-      if (named && !named.includes(kindText)) this.labelCard(card, t("ui.topic_card_label_0_1", named, kindText));
+        named = this.cardMarks.cardName(card);
+      if (named && !named.includes(kindText))
+        this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", named, kindText));
     }
     const tools = cardToolbars.get(card);
-    if (header) this.paintCardMarkers(card, header, node.id);
-    this.paintTreeTag(card, node.id);
+    if (header) this.cardMarks.paintCardMarkers(card, header, node.id);
+    this.cardMarks.paintTreeTag(card, node.id);
     if (tools) {
       this.paintCardLinks(card, tools, node.id);
-      this.paintModelTag(card, tools, note);
+      this.cardMarks.paintModelTag(card, tools, note);
     }
     if (header) {
       if (clearStatus) this.livingRun.aiStatusMemo.clear();
       this.paintPromptState(card, header, node, note);
     }
-    this.paintCardColor(card, note);
-    this.paintCardStyle(card, note);
+    this.cardMarks.paintCardColor(card, note);
+    this.cardMarks.paintCardStyle(card, note);
     if (header) this.paintAiLock(card, header, node);
     // A new title or summary changes the text's height, and the shape's padding follows it.
     this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
@@ -10536,7 +10276,7 @@ export class VisualAgentMapView extends ItemView {
     group.setAttr("aria-label", t("ui.topic_markers"));
     const paint = (focusId?: TopicMarker): void => {
       group.empty();
-      const active = this.markersOf(node.id);
+      const active = this.cardMarks.markersOf(node.id);
       const box = group.createDiv("vam-choice-group vam-topic-marker-group is-multi");
       for (const id of TOPIC_MARKERS) {
         const choice = this.button(box, t(markerLabelKey(id)), () => {
@@ -10950,9 +10690,9 @@ export class VisualAgentMapView extends ItemView {
       event.preventDefault();
       this.enqueue(() => this.setAiLock([node], !locked));
     });
-    const named = cardLabels.get(card)?.textContent;
+    const named = this.cardMarks.cardName(card);
     if (locked && named && !named.includes(t("ui.ai_locked_state")))
-      this.labelCard(card, t("ui.topic_card_label_0_1", named, t("ui.ai_locked_state")));
+      this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", named, t("ui.ai_locked_state")));
   }
   /** Toggles one marker: the note's `topic-markers` and Map.md (viewport only) in one undoable step. */
   private async changeTopicMarker(node: MapNode, id: TopicMarker): Promise<void> {
@@ -11002,10 +10742,6 @@ export class VisualAgentMapView extends ItemView {
     this.history.push(entry);
     await this.mapWrite.refreshAfterSavedChange();
   }
-  /** The styles a topic note shows now (whitelisted tokens only). */
-  private styleOf(id: string): TopicStyle[] {
-    return TOPIC_STYLES.filter(style => this.notes.get(id)?.style?.includes(style));
-  }
   /**
    * Sets the whitelisted styles of one topic, or of the topic and all its descendants (folded ones too), in one undoable
    * step. Only the notes whose styles really change are written (unknown frontmatter values stay); Map.md changes only
@@ -11018,7 +10754,7 @@ export class VisualAgentMapView extends ItemView {
     const targets = ids
       .map(id => this.map!.nodes.find(item => item.id === id))
       .filter((item): item is MapNode => !!item && !!this.notes.get(item.id))
-      .filter(item => this.styleOf(item.id).join() !== wanted.join());
+      .filter(item => this.cardMarks.styleOf(item.id).join() !== wanted.join());
     if (!targets.length) return;
     const viewport = clone(this.map.viewport);
     let transaction = this.mapWrite.beginMapTransaction();
@@ -12503,9 +12239,9 @@ export class VisualAgentMapView extends ItemView {
     const tools = cardToolbars.get(card);
     if (tools) this.repaintRunTool(tools, node, toolbarContext);
     promptChips.set(header, parts);
-    const named = cardLabels.get(card)?.textContent;
+    const named = this.cardMarks.cardName(card);
     const state = names.join(", ");
-    if (named && !named.endsWith(state)) this.labelCard(card, t("ui.topic_card_label_0_1", named, state));
+    if (named && !named.endsWith(state)) this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", named, state));
   }
   private async startSynthesis(
     node: MapNode,
@@ -15356,7 +15092,8 @@ export class VisualAgentMapView extends ItemView {
           (hotNow.changed.has(node.id) || hotNow.affected.has(node.id))
         )
           path.addClass("vam-edge-hot");
-        if (!node.aimKind && this.styleOf(node.id).includes("line-thick")) path.setAttribute("data-line-thick", "");
+        if (!node.aimKind && this.cardMarks.styleOf(node.id).includes("line-thick"))
+          path.setAttribute("data-line-thick", "");
         if (parentId !== node.parentId) path.addClass("vam-edge-convergence");
         // A mind map's own parent line is drawn lighter than the semantic lines (decision 35); AIM and the share viewer keep the accent line.
         if (!this.map.aim && parentId === node.parentId) path.setAttribute("data-parent-line", "");
@@ -15673,6 +15410,21 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       readChatFile: path => this.readChatFile(path)
     }));
+  }
+  private cardMarksState?: CardMarks;
+  private get cardMarks(): CardMarks {
+    return (this.cardMarksState ??= new CardMarks({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      cardContext: () => this.cardContext,
+      treeProof: () => this.treeProof,
+      mapCanvas: () => this.mapCanvas,
+      shownChanges: () => this.shownChanges()
+    }));
+  }
+  /** A pending cut is marked on the cards of every open map (the paste module calls this on each view). */
+  paintCutMarks(): void {
+    this.cardMarks.paintCutMarks();
   }
   private imageActionsState?: ImageActions;
   private get imageActions(): ImageActions {

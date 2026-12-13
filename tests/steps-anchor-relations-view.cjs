@@ -351,7 +351,8 @@ test('image root: selecting (or hovering) the root keeps the lines from its own 
 
 test('A11 wiring: the real card events (mouseenter/leave, focusin) emphasise the lines like a selection does; a multi-select mode hover does too', () => {
   const h = ringHarness([rel('supports', 'p1', 'a', { ring: true }), rel('related', 'p2', 'b')]);
-  Object.assign(h.view, { contentEl: element('div'), labelCard() {}, alignCardTools() {} });
+  Object.assign(h.view, { contentEl: element('div'), alignCardTools() {} });
+  h.view.cardMarks.labelCard = () => {};
   Object.assign(h.view.mapCanvas ??= {}, { cardEls: new Map(), stageEl: element('div') });
   h.view.renderNode(h.doc.nodes.find(n => n.id === 'a'));
   const card = h.view.mapCanvas.cardEls.get('a');
@@ -427,21 +428,21 @@ test('dragging a topic card moves its anchor lines with it; other lines keep the
 test('card mark: "N image relations" with a map-pin icon and plain text; nothing at 0', () => {
   const h = harness({ relations: [rel('supports', 'p1', 'a'), rel('related', 'p2', 'a'), rel('related', 'f1', 'b')] });
   const card = h.view.mapCanvas.cardEls.get('a');
-  h.view.paintCardImageRelations(card, 'a');
+  h.view.cardMarks.paintCardImageRelations(card, 'a');
   const mark = find(card, i => i.hasClass('vam-image-relations-mark'));
   assert.ok(mark);
   assert.equal(find(mark, i => i.hasClass('vam-image-relations-mark-icon')).iconName, 'map-pin');
   assert.equal(find(mark, i => i.hasClass('vam-image-relations-mark-text')).text, '2 image relation(s)');
   assert.equal(mark.attrs['aria-label'], '2 image relation(s)');
-  h.view.paintCardImageRelations(card, 'a');
+  h.view.cardMarks.paintCardImageRelations(card, 'a');
   assert.equal(findAll(card, i => i.hasClass('vam-image-relations-mark')).length, 1, 'a repaint replaces the mark, never doubles it');
   const none = element('div', 'vam-node');
-  h.view.paintCardImageRelations(none, 'root');
+  h.view.cardMarks.paintCardImageRelations(none, 'root');
   assert.equal(findAll(none, i => i.hasClass('vam-image-relations-mark')).length, 0);
   const aim = harness({ relations: [rel('supports', 'p1', 'a')] });
   aim.view.cardContext.relationsEnabled = () => false;
   const aimCard = element('div', 'vam-node');
-  aim.view.paintCardImageRelations(aimCard, 'a');
+  aim.view.cardMarks.paintCardImageRelations(aimCard, 'a');
   assert.equal(findAll(aimCard, i => i.hasClass('vam-image-relations-mark')).length, 0, 'AIM maps show no mark');
 });
 
@@ -617,7 +618,7 @@ test('editor: kind, reverse, note and delete are one undo step each; delete keep
   assert.equal(entries(), n + 1);
   const card = element('div', 'vam-node');
   h.view.map = await h.repo.readMap(MAP);
-  h.view.paintCardImageRelations(card, h.root);
+  h.view.cardMarks.paintCardImageRelations(card, h.root);
   assert.equal(findAll(card, i => i.hasClass('vam-image-relations-mark')).length, 0, 'the mark count dropped to none');
   await h.view.history.undoEntry.undo();
   assert.equal((await h.onDisk())[0].relations.length, 1, 'one undo restores the deleted relation');

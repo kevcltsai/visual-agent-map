@@ -266,7 +266,7 @@ test('progress: the cards read show 校對中, the button counts, and the tags a
   const label = dom.find(bar, item => item.cls?.includes('vam-research-all-label'));
   assert.match(label.text, /^Proofreading \d+\/\d+ {2}Stop$/);
   const card = dom.element('div');
-  h.view.paintTreeTag(card, h.cost.id);
+  h.view.cardMarks.paintTreeTag(card, h.cost.id);
   assert.equal(dom.find(card, item => item.cls?.includes('vam-proof-tag')).text, 'Proofread');
   dom.find(bar, item => item.cls?.includes('vam-research-all')).click();
   release();
@@ -406,7 +406,7 @@ test('tags: 答案已改變 on the root and 已校對 on the others after the ru
   await finish(h);
   const tagOf = id => {
     const card = dom.element('div');
-    h.view.paintTreeTag(card, id);
+    h.view.cardMarks.paintTreeTag(card, id);
     return dom.find(card, item => item.cls?.includes('vam-proof-tag'))?.text;
   };
   assert.equal(tagOf(h.root.id), 'The answer changed');

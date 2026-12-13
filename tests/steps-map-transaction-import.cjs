@@ -44,8 +44,8 @@ async function harness() {
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.outlineImportTarget = () => ({ map: 'editable' });
   view.startShallowResearch = async (parent, children) => { researched.push({ parent: parent.id, children: children.map(child => child.id) }); };
-  view.hydrate = async () => { view.notes = new Map((await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path).catch(() => null)]))).filter(e => e[1])); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map((await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path).catch(() => null)]))).filter(e => e[1])); };
+  await view.mapWrite.hydrate();
   const notesIn = folder => [...contents.keys()].filter(p => p.startsWith(`Agent Workspace/Topics/map-u/${folder}/`) && p.endsWith('.md'));
   const trashed = () => [...contents.keys()].filter(p => p.startsWith(TRASH));
   const orphans = () => notesIn('Notes').filter(p => /agent-map-node/.test(contents.get(p)) && /agent-map-id: map-u/.test(contents.get(p)) && !view.map.nodes.some(n => n.path === p));

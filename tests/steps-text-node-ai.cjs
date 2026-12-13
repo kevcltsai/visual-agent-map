@@ -39,8 +39,8 @@ async function harness(build) {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   view.render = () => {
     view.mapCanvas.stageEl.children = []; view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();
     for (const n of view.map.nodes) view.mapCanvas.cardEls.set(n.id, view.mapCanvas.stageEl.child('div', 'vam-node'));

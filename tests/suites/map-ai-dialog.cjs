@@ -314,8 +314,8 @@ async function synthesisHarness({ language = 'en' } = {}) {
   view = new VisualAgentMapView({ app }, plugin);
   view.path = mapPath; view.map = doc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.cardContext.ancestorContext = async () => ''; view.focusNode = () => {};
   view.enqueue = work => work();
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   const hold = () => { const gate = deferred(); gates.push(gate); return gate; };
   const note = async () => repo.readNote(parent.path);
   const openSelection = async () => { const before = modals.length; view.selection.chatSelect(kids.map(k => k.id)); view.selectionSynthesis.integrateSelected(); await until(() => modals.length === before + 1); return modals.at(-1); };

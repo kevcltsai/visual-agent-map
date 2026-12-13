@@ -34,8 +34,8 @@ async function harness(spec, language = 'en') {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   view.mapLayout.cardHeightOf = () => 80;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const select = titles => { if (!view.selection.state.multiSelectMode) view.selection.toggleMultiSelect(); view.selection.replaceMulti(titles.map(title => named(title).id)); };
@@ -51,7 +51,7 @@ const SPEC = [['Root', null, 1000, 80], ['A', 'Root', 1360, 0], ['A1', 'A', 1720
 test('B19a: a selection with an AI-locked card refuses Move to and Merge as a whole: aria-disabled, the reason names the card, a click writes nothing', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('B').path, true);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.select(['A', 'B', 'C']);
   const before = h.files(), history = h.view.history.past.length;
   const bar = h.bar();
@@ -83,7 +83,7 @@ test('B19a: a selection with an AI-locked card refuses Move to and Merge as a wh
 test('B19a: a merging card in the selection refuses the same way and the reason lists every refused card', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('C').path, true);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const merging = h.named('A').id;
   h.view.runAvailability.isMerging = id => id === merging;
   h.select(['A', 'B', 'C']);
@@ -120,7 +120,7 @@ test('B19b: mixed colours show "Mixed" beside the title and press no swatch; one
   const h = await harness(SPEC);
   await h.repo.writeTopicColor(h.named('A').path, 'blue');
   await h.repo.writeTopicColor(h.named('C').path, 'blue');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.select(['A', 'B', 'C']);
   const { button, pop } = openColor(h);
   assert.ok(pop, 'the popover opens inside the selection bar'); assert.equal(button.attrs['aria-haspopup'], 'dialog');
@@ -138,7 +138,7 @@ test('B19b: mixed colours show "Mixed" beside the title and press no swatch; one
 test('B19b: one swatch colours the whole selection in one write: only topic-color changes; one undo restores all, redo colours again', async () => {
   const h = await harness(SPEC);
   await h.repo.writeTopicColor(h.named('A').path, 'blue');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.select(['A', 'B', 'C']);
   const before = h.files(), history = h.view.history.past.length;
   const { bar, pop } = openColor(h);
@@ -162,7 +162,7 @@ test('B19b: one swatch colours the whole selection in one write: only topic-colo
 test('B19b: an AI-locked or merging card in the selection turns Color off with the group reason; neither the click nor the write entry writes', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('B').path, true);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.select(['A', 'B', 'C']);
   const ids = ['A', 'B', 'C'].map(title => h.named(title).id);
   const before = h.files(), history = h.view.history.past.length;
@@ -292,7 +292,7 @@ test('B19c: Reset on height alone puts the heights back to Auto and keeps the wi
 test('B19c: an AI-locked or merging card in the selection turns Size off with the group reason; neither the click nor the write entry writes', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('B').path, true);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.select(['A', 'B', 'C']);
   const ids = ['A', 'B', 'C'].map(title => h.named(title).id);
   const before = h.files(), history = h.view.history.past.length;
@@ -335,13 +335,13 @@ test('B19c: an old AIM map has no Size button and its write entry writes nothing
 test('B19c: one locked card reads "1 of them is locked", two read "2 of them are locked", in all three languages', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('B').path, true);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.select(['A', 'B', 'C']);
   const why = bar => bar.children.find(child => child.cls.includes('vam-selection-why'))?.text;
   const one = why(h.bar());
   assert.match(one, /^△ 1 of them is locked or being merged \(B\), so this group/); assert.match(one, /Take it out of the selection, or unlock it first\.$/);
   await h.repo.writeAiLocked(h.named('C').path, true);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const two = why(h.bar());
   assert.match(two, /^△ 2 of them are locked or being merged \(B, C\), so this group/); assert.match(two, /Take them out of the selection, or unlock them first\.$/);
   for (const language of ['en', 'zh-TW', 'zh-CN']) {
@@ -368,7 +368,7 @@ test('B19c: no disabled reason on the selection bar, under it, or under a greyed
   h.select(['A', 'A1', 'B']);
   collect(); // the ancestor merge reason
   await h.repo.writeAiLocked(h.named('B').path, true);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   collect();
   h.view.runAvailability.isMerging = id => id === h.named('C').id;
   h.select(['A', 'B', 'C']);
@@ -462,8 +462,8 @@ function drawnCards(h, natural = {}, { realHeights = false } = {}) {
   if (!realHeights) view.mapLayout.cardHeightOf = id => view.mapCanvas.cardEls.get(id)?.offsetHeight || 80;
   view.render();
   const writes = { n: 0 };
-  const begin = view.beginMapTransaction.bind(view);
-  view.beginMapTransaction = (...args) => { const tx = begin(...args); const commit = tx.commit.bind(tx); tx.commit = (...c) => { writes.n++; return commit(...c); }; return tx; };
+  const begin = view.mapWrite.beginMapTransaction.bind(view.mapWrite);
+  view.mapWrite.beginMapTransaction = (...args) => { const tx = begin(...args); const commit = tx.commit.bind(tx); tx.commit = (...c) => { writes.n++; return commit(...c); }; return tx; };
   return writes;
 }
 const places = async h => Object.fromEntries((await h.repo.readMap(MAP)).nodes.map(n => [h.view.notes.get(n.id)?.title, [n.x, n.y, n.width, n.height]]));
@@ -549,8 +549,8 @@ test('tidy after fold: the toggled card is laid out at its height in its new sta
   const toggle = async () => { h.view.toggleCollapsed(h.view.map.nodes.find(n => n.id === a)); await quiet(h); };
   await toggle(); await toggle(); await toggle();
   let writes = 0;
-  const original = h.view.mapChange.bind(h.view);
-  h.view.mapChange = (...args) => { writes++; return original(...args); };
+  const original = h.view.mapWrite.mapChange.bind(h.view.mapWrite);
+  h.view.mapWrite.mapChange = (...args) => { writes++; return original(...args); };
   await toggle();
   assert.equal(h.view.map.nodes.find(n => n.id === a).collapsed, false);
   assert.equal(writes, 1, 'both heights are known: the first layout is final');

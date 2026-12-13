@@ -550,7 +550,7 @@ integrationTest('text undo uses field patches and preserves AI details arriving 
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {} });
   view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {};
-  await view.noteChange(n, { title: 'Edited' }); await repo.updateNote(n.path, { detail: 'New AI answer' }); await view.travel(false);
+  await view.mapWrite.noteChange(n, { title: 'Edited' }); await repo.updateNote(n.path, { detail: 'New AI answer' }); await view.travel(false);
   const note = await repo.readNote(n.path); assert.equal(note.title, 'Original'); assert.equal(note.detail, 'New AI answer');
 });
 integrationTest('generated child filenames are migrated to their topic titles and maps stay linked', async () => {
@@ -663,25 +663,25 @@ integrationTest('deleted map restore refuses an occupied path without changing i
 integrationTest('map structural undo restores deleted branch; redo removes it again', async () => {
   const { repo, app } = fixture(); const file = await repo.createMap('Undo', tree());
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }); const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {} });
-  view.path = file; view.map = await repo.readMap(file); view.render = () => {}; view.hydrate = async () => {};
-  await view.mapChange(m => { m.nodes = core.removeNodes(m.nodes, 'a', true); }); assert.equal((await repo.readMap(file)).nodes.length, 1);
+  view.path = file; view.map = await repo.readMap(file); view.render = () => {}; view.mapWrite.hydrate = async () => {};
+  await view.mapWrite.mapChange(m => { m.nodes = core.removeNodes(m.nodes, 'a', true); }); assert.equal((await repo.readMap(file)).nodes.length, 1);
   await view.travel(false); assert.equal((await repo.readMap(file)).nodes.length, 4);
   await view.travel(true); assert.equal((await repo.readMap(file)).nodes.length, 1);
 });
 integrationTest('layout-only map changes and AI note results do not rebuild derived data', async () => {
   const { repo, app } = fixture(), file = await repo.createMap('Layout', tree()); let rebuilds = 0;
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }); const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => { rebuilds++; } });
-  view.path = file; view.map = await repo.readMap(file); view.render = () => {}; view.hydrate = async () => {};
-  await view.mapChange(map => { map.nodes[0].x = 120; map.viewport.zoom = 1.2; }); assert.equal(rebuilds, 0);
-  await view.mapChange(map => { map.nodes[0].parentId = 'd'; }); assert.equal(rebuilds, 1);
+  view.path = file; view.map = await repo.readMap(file); view.render = () => {}; view.mapWrite.hydrate = async () => {};
+  await view.mapWrite.mapChange(map => { map.nodes[0].x = 120; map.viewport.zoom = 1.2; }); assert.equal(rebuilds, 0);
+  await view.mapWrite.mapChange(map => { map.nodes[0].parentId = 'd'; }); assert.equal(rebuilds, 1);
 });
 integrationTest('full auto layout can be undone without changing parent links', async () => {
   const { repo, app } = fixture(), file = await repo.createMap('Arrange', tree());
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => assert.fail('layout should not rebuild ownership') });
-  view.path = file; view.map = await repo.readMap(file); view.render = () => {}; view.hydrate = async () => {};
+  view.path = file; view.map = await repo.readMap(file); view.render = () => {}; view.mapWrite.hydrate = async () => {};
   const before = plain(view.map.nodes);
-  await view.mapChange(map => { map.nodes = layout.arrangeMap(map.nodes); }, false);
+  await view.mapWrite.mapChange(map => { map.nodes = layout.arrangeMap(map.nodes); }, false);
   const after = (await repo.readMap(file)).nodes;
   assert.notDeepEqual(plain(after), before);
   assert.deepEqual(Array.from(after, item => item.parentId), Array.from(before, item => item.parentId));
@@ -782,14 +782,14 @@ integrationTest('undo and redo of a summary change restore the preview text, pre
   const { repo, app, contents } = fixture(), n = await topicNote(repo, 'Undo preview');
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {} });
-  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.hydrate = async () => {};
+  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.map = map([n]);
   assert.equal((await repo.readNote(n.path)).previewAutoHash, '');
-  await view.noteChange(n, { summary: '第一次' });
+  await view.mapWrite.noteChange(n, { summary: '第一次' });
   const first = await repo.readNote(n.path);
   assert.equal(first.preview, '第一次');
   assert.match(first.previewAutoHash, /^v1:/);
-  await view.noteChange(n, { summary: '第二次' });
+  await view.mapWrite.noteChange(n, { summary: '第二次' });
   assert.equal((await repo.readNote(n.path)).preview, '第二次');
   await view.travel(false);
   const undone = await repo.readNote(n.path);
@@ -808,9 +808,9 @@ integrationTest('counterexample: undo of a card summary change on a note with an
   contents.set(n.path, contents.get(n.path).replace(/^preview-auto-hash:.*\n/m, '').replace('## 詳細內容', '## User Notes\n\n![[image 2.png]]\n\n## 詳細內容'));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {} });
-  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.hydrate = async () => {};
+  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.map = map([n]);
-  await view.noteChange(n, { summary: '卡片改摘要' });
+  await view.mapWrite.noteChange(n, { summary: '卡片改摘要' });
   assert.equal((await repo.readNote(n.path)).preview, '卡片改摘要\n\n![[image 2.png]]');
   await view.travel(false);
   assert.match((await repo.readNote(n.path)).preview, /!\[\[image 2\.png\]\]/, 'undo must not drop the User Notes image');
@@ -824,9 +824,9 @@ integrationTest('counterexample: undo of a card summary change keeps a preview t
   await repo.updateNote(n.path, { summary: '第一次' });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {} });
-  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.hydrate = async () => {};
+  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.map = map([n]);
-  await view.noteChange(n, { summary: '第二次' });
+  await view.mapWrite.noteChange(n, { summary: '第二次' });
   assert.equal((await repo.readNote(n.path)).preview, '第二次');
   contents.set(n.path, contents.get(n.path).replace('> 第二次', '> 第二次，我自己改的'));
   const edited = await repo.readNote(n.path);
@@ -841,9 +841,9 @@ integrationTest('counterexample: undo of a card summary change keeps a User Note
   await repo.updateNote(n.path, { summary: '第一次' });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {} });
-  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.hydrate = async () => {};
+  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.map = map([n]);
-  await view.noteChange(n, { summary: '第二次' });
+  await view.mapWrite.noteChange(n, { summary: '第二次' });
   contents.set(n.path, contents.get(n.path).replace(/\n*$/, '\n\n## User Notes\n\n後來手加的內容\n'));
   await view.travel(false);
   const undone = await repo.readNote(n.path);
@@ -863,7 +863,7 @@ integrationTest('AI history refuses to undo over a later edit and retains the un
   await repo.updateNote(node.path, { summary: 'AI answer', detail: 'AI detail', status: 'completed' });
   const after = await repo.readNote(node.path);
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, { repo }); view.map = map([node]); view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, { repo }); view.map = map([node]); view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.noteRecord.recordNoteWrite(node.path, before, after, 'Research');
   await repo.updateNote(node.path, { detail: 'Manual follow-up' });
   await assert.rejects(() => view.travel(false));
@@ -1158,7 +1158,7 @@ const mergeHarness = async ({ details = ['Alpha detail', '', 'Gamma detail'], pa
   const plugin={repo,settings:{...DEFAULT_SETTINGS},rebuildDerivedData:(_scope,scoped)=>(scoped??repo).rebuildDerivedData(),mutate(work){pending=pending.then(work);return pending},running:new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {},quickExpandPending:new Set(),activeTasks:new Map(),expansionBatches:new Map(),currentModelChoice(){return {model:this.settings.cliModel,reasoning:'auto'}}};
   const {VisualAgentMapView}=load('experiences/visual-map/view.ts',{obsidian:shim},{requestAnimationFrame:run=>{run();return 1},cancelAnimationFrame(){},...globals}); const view=new VisualAgentMapView({app},plugin);
   view.path=path;view.map=mapDoc;view.render=()=>{};view.focusNode=()=>{};view.drawEdges=()=>{};view.updateHistoryButtons=()=>{};
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   const fm = file => { const text = contents.get(file) ?? ''; const get = key => text.match(new RegExp('^' + key + ': (.*)$', 'm'))?.[1]?.trim(); return { state: get('topic-state'), mapId: get('agent-map-id'), status: get('status') }; };
   const shape = async () => { const m = await repo.readMap(path); return { nodes: m.nodes.map(n => [n.id, n.path, n.parentId]), files: Object.fromEntries(m.nodes.map(n => [n.path, fm(n.path)])), unassigned: (await repo.collectionFiles(path,'Unassigned')).map(f => f.path).sort() }; };
   const merge = async title => { view.selection.replaceMulti(sources.map(n => n.id)); const sel = view.mergeFlow.mergeCheck(); assert.equal(sel.ok, true); await view.mergeFlow.mergeSelected(title, { path, mapId: mapDoc.id, sources: sel.sources.map(n => ({ id: n.id, path: n.path })) }); };
@@ -1642,8 +1642,8 @@ integrationTest('AI merge: a source edit after the source comparison and before 
     const h = await aiMergeHarness({ details: checkedDetails }); if (mode === 'parent') await parentOf(h);
     h.answer = async () => ({ ...good, suggestions: [{ title: mode === 'parent' ? 'Parent' : 'AI merged', task: '', contribution: '', parentTitle: '' }] });
     const original = await h.shape(); const parentText = h.contents.get(h.parent.path); const edited = h.sources[2].path;
-    const begin = h.view.beginMapTransaction.bind(h.view);
-    h.view.beginMapTransaction = (...args) => {
+    const begin = h.view.mapWrite.beginMapTransaction.bind(h.view.mapWrite);
+    h.view.mapWrite.beginMapTransaction = (...args) => {
       const tx = begin(...args); const commit = tx.commit.bind(tx);
       tx.commit = async options => { await h.repo.updateNote(edited, { detail: 'Changed in the gap' }); return commit(options); };
       return tx;
@@ -1690,8 +1690,8 @@ integrationTest('AI merge check, parent mode: a check still failing after the re
 // Merge into a parent topic: the parent keeps its card; the selected direct subtopics are merged into its note.
 const parentOf = async (h, withOrigin = true) => {
   await h.repo.updateNote(h.parent.path, { summary: 'Parent summary', detail: 'Parent detail', prompt: 'Parent prompt', ...(withOrigin ? { thinkingOrigin: 'PARENT-ORIGIN' } : {}) });
-  h.parent.x = 100; h.parent.y = 250; await h.repo.saveMap(h.path, { ...h.mapDoc, nodes: h.mapDoc.nodes }); await h.view.hydrate();
-  h.view.map = await h.repo.readMap(h.path); await h.repo.rebuildDerivedData(); await h.view.hydrate();
+  h.parent.x = 100; h.parent.y = 250; await h.repo.saveMap(h.path, { ...h.mapDoc, nodes: h.mapDoc.nodes }); await h.view.mapWrite.hydrate();
+  h.view.map = await h.repo.readMap(h.path); await h.repo.rebuildDerivedData(); await h.view.mapWrite.hydrate();
 };
 const parentSnapshot = (h, kids = [h.sources[0], h.sources[2]]) => {
   h.view.selection.replaceMulti([h.parent.id, ...kids.map(n => n.id)]);
@@ -1820,14 +1820,14 @@ integrationTest('V3: synthesis merge whose rebuild fails inside the commit is ro
   assert.equal(h.view.history.canUndo, false, 'no history entry');
 });
 integrationTest('V4a: synthesis merge whose view refresh (hydrate) fails keeps the merge and its history entry and shows the refresh Notice', async () => {
-  const h = await aiMergeHarness(); h.view.hydrate = async () => { throw new Error('hydrate broke'); };
+  const h = await aiMergeHarness(); h.view.mapWrite.hydrate = async () => { throw new Error('hydrate broke'); };
   await h.merge('Merged');
   assert.deepEqual(h.notices.filter(m => m === REFRESH_FAILED), [REFRESH_FAILED]);
   assert.equal(h.view.history.canUndo, true); assert.equal(h.view.history.undoEntry.label, 'Merge topics');
   const m = await h.repo.readMap(h.path); assert.equal(m.nodes.some(n => h.sources.some(s => s.id === n.id)), false, 'Map.md is the merged one');
 });
 integrationTest('V4b: parent merge whose view refresh (hydrate) fails keeps the merge and its history entry and shows the refresh Notice', async () => {
-  const h = await aiMergeHarness(); await parentOf(h); h.view.hydrate = async () => { throw new Error('hydrate broke'); };
+  const h = await aiMergeHarness(); await parentOf(h); h.view.mapWrite.hydrate = async () => { throw new Error('hydrate broke'); };
   await parentMerge(h, 'Parent');
   assert.deepEqual(h.notices.filter(m => m === REFRESH_FAILED), [REFRESH_FAILED]);
   assert.equal(h.view.history.canUndo, true);
@@ -1925,7 +1925,7 @@ integrationTest('V10: the conflict window keeps a file version that lacks the so
   const h = await mergeHarness();
   const disk = await h.repo.readMap(h.path); disk.nodes = disk.nodes.filter(n => n.id !== h.sources[1].id); disk.title = 'Edited elsewhere';
   await h.repo.saveMap(h.path, disk);
-  h.view.resolveMapConflict = async function () { this.map = await h.repo.readMap(h.path); this.history.clear(); return true; };
+  h.view.mapWrite.resolveMapConflict = async function () { this.session.map = await h.repo.readMap(h.path); this.history.clear(); return true; };
   await assert.rejects(() => h.merge('Merged'), /note is missing/);
   const after = await h.shape(); assert.deepEqual(after.nodes, disk.nodes.map(n => [n.id, n.path, n.parentId]));
   for (const source of h.sources) { assert.ok(h.app.vault.getAbstractFileByPath(source.path)); assert.equal(h.fm(source.path).state, 'active'); }
@@ -3330,9 +3330,9 @@ integrationTest('autoPreview write: undo and redo restore summary, detail, previ
   const { repo, app } = fixture(), n = await topicNote(repo, 'Undo auto preview');
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {} });
-  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.hydrate = async () => {};
+  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.map = map([n]);
-  await view.noteChange(n, { summary: '結論', detail: '正文', autoPreview: longPreview });
+  await view.mapWrite.noteChange(n, { summary: '結論', detail: '正文', autoPreview: longPreview });
   const written = await repo.readNote(n.path);
   assert.equal(written.preview, longPreview);
   await view.travel(false);

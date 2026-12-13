@@ -384,8 +384,8 @@ async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', '
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = dom.element('div'); view.contentEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.labelCard = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   for (const [key, stage] of Object.entries(stages)) Object.assign(view.notes.get(ids[key]), { pipelineStage: stage, bookRole: key === 'root' ? 'intro' : 'body', ...(stage === 'needs-review' ? { pipelineIssue: issue } : {}) });
   view.render = () => { view.rendered = (view.rendered ?? 0) + 1; };
   view.selection.moveTabStop(view.defaultTabStop(view.map.nodes));
@@ -1822,7 +1822,7 @@ test('review box: the answer is recorded once (a later save of the handled box r
 });
 test('review box: a chapter whose only problem was the join confirms the join when ticked, then the boxes are reconciled', async () => {
   const r = await boxRig({ stage: 'checked', seam: 'n:1' });
-  await r.view.hydrate();
+  await r.view.mapWrite.hydrate();
   assert.deepEqual(r.attention(), [r.ids.a]);
   await r.writeBox({ ticked: true });
   await r.modified();

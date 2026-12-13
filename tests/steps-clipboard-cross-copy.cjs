@@ -100,9 +100,9 @@ async function harness({ bHasSameTitle = false, renameEvents = false } = {}) {
     content.contains = node => !!node?.inside;
     view.path = path; view.map = await repo.readMap(path); view.mapCanvas.stageEl = stage; view.contentEl = content;
     view.focusNode = () => {}; view.openDetails = () => {};
-    view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+    view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
     view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
-    await view.hydrate(); view.render();
+    await view.mapWrite.hydrate(); view.render();
     return view;
   };
   const viewA = await open(MAP_A), viewB = await open(MAP_B);

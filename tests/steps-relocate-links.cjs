@@ -362,7 +362,7 @@ async function viewScenario() {
   support.attachTopicRuns(plugin);
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = mapPath; view.map = doc; view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {};
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   const calls = { file: [] };
   const renameFile = app.fileManager.renameFile;
   app.fileManager.renameFile = async (item, target) => { calls.file.push([item.path, target]); return renameFile(item, target); };

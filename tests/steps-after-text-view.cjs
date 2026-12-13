@@ -55,8 +55,8 @@ async function harness(build, opts = {}) {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.runAvailability.mergeUnlocked = () => true;
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   // Cards are 300 x 180. A text block's size is computed from its body text and inline width AT READ TIME (also for the hidden
   // measuring blocks the view builds and removes), the way the browser would; nothing here stubs cardHeightOf or textWidthOf.
   const bodyOf = el => find(el, i => dom.hasCls(i, 'vam-text-node-body'));
@@ -84,7 +84,7 @@ async function harness(build, opts = {}) {
   const textEl = id => find(view.mapCanvas.stageEl, i => i.dataset.itemId === id);
   view.mapCanvas.announcer = element('div');
   const node = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
-  const addFollower = async title => { await view.addNode(view.map.nodes[0], title, true, false, 'topic', false, {}, 't1'); await view.hydrate(); };
+  const addFollower = async title => { await view.addNode(view.map.nodes[0], title, true, false, 'topic', false, {}, 't1'); await view.mapWrite.hydrate(); };
   const state = () => JSON.stringify([view.map.nodes.map(n => [n.id, n.parentId, n.afterTextId, n.x, n.y]), view.map.canvasItems]);
   return { repo, view, contents, root, child, settle, disk, raw, noteFiles, textEl, notices, menus, node, addFollower, state };
 }
@@ -121,7 +121,7 @@ test('add: a topic added after a text block follows it, sits clear and to the ri
   const saved = await h.disk();
   assert.equal(saved.nodes.find(n => n.id === c1.id).afterTextId, 't1', 'the field survives reopening');
   assertSaved(h.raw(), 'add');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   await h.view.addNode(h.view.map.nodes[0], 'C2', true, false, 'topic', false, {}, 't1');
   const c2 = h.node('C2');
   assert.equal(c2.afterTextId, 't1', 'several topics can follow one text');
@@ -229,7 +229,7 @@ test('promote: the followers become children of the new card, one undo step rest
   const past = h.view.history.past.length;
   await h.view.promoteTextNode('t1');
   await h.settle();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const promoted = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Hello');
   assert.ok(promoted, 'a card for the text exists');
   for (const title of ['C1', 'C2']) {
@@ -282,9 +282,9 @@ const arrangedHarness = async (direction, build = () => []) => {
   // X is created first, under Child: its array place is before A and B, which the new siblings' arrangement must not follow.
   await h.view.addNode(h.view.map.nodes.find(n => n.id === h.child.id), 'X', true, false, 'topic', false, {});
   for (const title of ['A', 'B']) await h.view.addNode(h.view.map.nodes[0], title, true, false, 'topic', false, {});
-  await h.view.hydrate();
-  await h.view.mapChange(m => h.view.mapLayout.arrangeAll(m), false);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
+  await h.view.mapWrite.mapChange(m => h.view.mapLayout.arrangeAll(m), false);
+  await h.view.mapWrite.hydrate();
   return h;
 };
 for (const direction of ['right', 'balanced', 'radial', 'timeline', 'fishbone']) {
@@ -295,7 +295,7 @@ for (const direction of ['right', 'balanced', 'radial', 'timeline', 'fishbone'])
     const before = bookOrder(h);
     await h.view.moveTopic(x, root);
     await h.settle();
-    await h.view.hydrate();
+    await h.view.mapWrite.hydrate();
     const kids = () => h.view.map.nodes.filter(n => n.parentId === root.id && !n.afterTextId).map(n => n.id);
     assert.equal(kids().at(-1), x.id, 'last among the new siblings in the map order (array)');
     const moved = bookOrder(h);
@@ -307,8 +307,8 @@ for (const direction of ['right', 'balanced', 'radial', 'timeline', 'fishbone'])
     assert.equal(h.node('X').parentId, root.id, 'redo');
     assert.equal(kids().at(-1), x.id, 'redo: still last');
     assert.deepEqual(bookOrder(h), moved, 'redo restores the moved book order');
-    await h.view.mapChange(m => h.view.mapLayout.arrangeAll(m), false);
-    await h.view.hydrate();
+    await h.view.mapWrite.mapChange(m => h.view.mapLayout.arrangeAll(m), false);
+    await h.view.mapWrite.hydrate();
     assert.deepEqual(bookOrder(h), moved, `the book order equals the map order after Auto layout (${direction})`);
   });
 }
@@ -316,13 +316,13 @@ for (const direction of ['right', 'balanced', 'radial', 'timeline', 'fishbone'])
 test('Bug5: text followers keep their group and places when a topic moves in; an explicit insert position (chatMoveBefore) is not turned into an append', async () => {
   const h = await arrangedHarness('right', ({ root }) => [txt({ parentId: root.id, x: 420, y: 300 })]);
   await h.view.addNode(h.view.map.nodes[0], 'F1', true, false, 'topic', false, {}, 't1');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const root = h.view.map.nodes[0];
   const order = () => h.view.map.nodes.filter(n => n.parentId === root.id).map(n => `${h.view.notes.get(n.id)?.title}${n.afterTextId ? '@' + n.afterTextId : ''}`);
   const x = h.node('X');
   await h.view.moveTopic(x, root);
   await h.settle();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const direct = order().filter(t => !t.includes('@'));
   assert.equal(direct.at(-1), 'X', 'last among the direct children');
   assert.deepEqual(plain(order().filter(t => t.includes('@'))), ['F1@t1'], 'the follower group is untouched');
@@ -330,10 +330,10 @@ test('Bug5: text followers keep their group and places when a topic moves in; an
   // explicit insert: X goes in front of A, not to the end
   await h.view.moveTopic(h.node('B'), h.view.map.nodes.find(n => n.id === h.child.id));
   await h.settle();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const ok = await h.view.chatMoveBefore(h.node('X'), root, h.node('A'));
   await h.settle();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   assert.equal(ok, true);
   const kids = order().filter(t => !t.includes('@'));
   assert.ok(kids.indexOf('X') < kids.indexOf('A'), `X sits before A (${kids.join(',')})`);
@@ -345,11 +345,11 @@ test('Bug5: dragging or "Move to..." (moveBranches) places the topic last among 
   const root = h.view.map.nodes[0];
   await h.view.moveBranches([h.node('X')], root);
   await h.settle();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const kids = h.view.map.nodes.filter(n => n.parentId === root.id && !n.afterTextId).map(n => h.view.notes.get(n.id)?.title);
   assert.equal(kids.at(-1), 'X');
   const moved = bookReadingOrder(h.view.map);
-  await h.view.mapChange(m => h.view.mapLayout.arrangeAll(m), false);
+  await h.view.mapWrite.mapChange(m => h.view.mapLayout.arrangeAll(m), false);
   assert.deepEqual(plain(bookReadingOrder(h.view.map)), plain(moved), 'Auto layout keeps the book order');
 });
 
@@ -409,7 +409,7 @@ test('AI context: a follower reads the block first; the block lists what follows
   assert.equal(beforeContext, '- lead in\n- second');
   assert.equal(beforeChat.includes('followedBy'), false);
   await h.view.addNode(h.view.map.nodes[0], 'C1', true, false, 'topic', false, {}, 't2');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const c1 = h.node('C1');
   assert.equal(h.view.userTextContext(c1.id), '- second', 'the block it follows, read-only text');
   const child = h.view.userTextContext(h.child.id);
@@ -601,7 +601,7 @@ test('move to top level: the block hanging on the moved topic and its followers 
   const h = await harness(({ child }) => [txt({ parentId: child.id, x: 760, y: 80, text: 'hello' })]);
   await h.view.addNode(h.child, 'C1', true, false, 'topic', false, {}, 't1');
   await h.view.addNode(h.child, 'C2', true, false, 'topic', false, {}, 't1');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   // Park the branch far away first, so a left-behind block would be obvious.
   await h.view.moveBranches([h.view.map.nodes.find(n => n.id === h.child.id)], null);
   await h.settle();
@@ -610,7 +610,7 @@ test('move to top level: the block hanging on the moved topic and its followers 
   const followers = h.view.map.nodes.filter(n => n.afterTextId === 't1');
   assert.equal(followers.length, 2);
   // Exact (replaces a loose distance threshold): the offsets are those of the branch laid out alone by Auto layout, within 1px.
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const now = snap(h), alone = reference(h, ['Child', 'C1', 'C2', 't1']);
   near(rel(now, 't1', 'Child'), rel(alone, 't1', 'Child'), 'block against its topic');
   for (const k of ['C1', 'C2']) near(rel(now, k, 't1'), rel(alone, k, 't1'), `${k} against the block`);
@@ -723,9 +723,9 @@ function againstBlock(h, only) {
   return snapOf(h, out.nodes, out.items);
 }
 async function auto(h) {
-  await h.view.mapChange(m => h.view.mapLayout.arrangeAll(m));
+  await h.view.mapWrite.mapChange(m => h.view.mapLayout.arrangeAll(m));
   await h.settle();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.view.render();
 }
 async function begin(direction, { text = 'hello', width, followers = ['C1'], on = 'root', other = false, wide = false } = {}) {
@@ -735,11 +735,11 @@ async function begin(direction, { text = 'hello', width, followers = ['C1'], on 
   ], { direction, other });
   h.view.render();
   const owner = () => h.view.map.nodes.find(n => n.id === (on === 'child' ? h.child.id : h.root.id));
-  for (const title of followers) { await h.view.addNode(owner(), title, true, false, 'topic', false, {}, 't1'); await h.view.hydrate(); }
+  for (const title of followers) { await h.view.addNode(owner(), title, true, false, 'topic', false, {}, 't1'); await h.view.mapWrite.hydrate(); }
   await auto(h);
   return Object.assign(h, { owner });
 }
-const done = async h => { await h.settle(); await h.view.hydrate(); h.view.render(); };
+const done = async h => { await h.settle(); await h.view.mapWrite.hydrate(); h.view.render(); };
 // Only the pairs the feature promises: any pair with a follower, and the block against its own topic.
 const relevant = (a, b) => isFollower(a) || isFollower(b) || [a, b].sort().join() === ['Root', 't1'].join();
 const assertNoOverlap = (h, label) => assert.deepEqual(overlaps(h, relevant), [], `${label}: overlaps ${JSON.stringify(boxesOf(h))}`);
@@ -856,7 +856,7 @@ for (const width of [61, 120, 280, 400])
 for (const text of ['hi', 'hello~~'])
   test(`placement: balanced: left half, block "${text}": followers added with + share the column, and widening keeps them there`, async () => {
     const h = await begin('right', { text, followers: ['C1'] });
-    await h.view.mapChange(m => { m.layout = { direction: 'balanced' }; h.view.mapLayout.arrangeAll(m, { reset: true }); }, false);
+    await h.view.mapWrite.mapChange(m => { m.layout = { direction: 'balanced' }; h.view.mapLayout.arrangeAll(m, { reset: true }); }, false);
     await done(h);
     const start = snap(h), w = boxOf(h).w;
     assert.ok(start.C1.x < start.Root.x, 'the deal puts this block and its follower on the left half');
@@ -875,7 +875,7 @@ for (const text of ['hi', 'hello~~'])
 for (const text of ['hi', 'hello~~'])
   test(`placement: balanced: left half, block "${text}" with no followers: longer text keeps its right edge, and + stays on the left`, async () => {
     const h = await begin('right', { text, followers: [] });
-    await h.view.mapChange(m => { m.layout = { direction: 'balanced' }; h.view.mapLayout.arrangeAll(m, { reset: true }); }, false);
+    await h.view.mapWrite.mapChange(m => { m.layout = { direction: 'balanced' }; h.view.mapLayout.arrangeAll(m, { reset: true }); }, false);
     await done(h);
     const box = boxOf(h), start = snap(h);
     assert.ok(start.t1.x + box.w <= start.Root.x, 'the deal puts this block on the left half');

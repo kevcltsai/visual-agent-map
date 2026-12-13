@@ -60,7 +60,7 @@ async function harness({ language = 'en' } = {}) {
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), relevanceGrades: new Map(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     recordFailure: (_l, e) => String(e?.message ?? e), invalidateLivingTrial() {}, restoreLivingOfficial: async () => {}, showLivingTrial: async () => {},
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
@@ -68,7 +68,7 @@ async function harness({ language = 'en' } = {}) {
   view.focusNode = () => {}; view.openDetails = () => {};
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   let renders = 0;
-  view.hydrate = reload;
+  view.mapWrite.hydrate = reload;
   // Like the real render's tail: the live field takes focus once the cards are drawn.
   view.render = () => { renders++; view.suspendInlineName?.(); view.suspendInlineSummary?.(); build(); view.focusInlineName(); view.focusInlineSummary(); };
   const build = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
@@ -250,7 +250,7 @@ test('A7: an empty question cannot be saved (button disabled, nothing written); 
   assert.match(h.contents.get(made.path), /^ai-card: true$/m); assert.match(h.contents.get(made.path), /What is next\?/);
   assert.equal(notesCount(h), before.notes + 1);
   await h.view.history.undo().undo();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   assert.equal(h.contents.has(made.path), false, 'note file removed by one undo');
   assert.equal(h.contents.get(MAP), before.map, 'Map.md is back to its content');
   assert.equal(notesCount(h), before.notes);

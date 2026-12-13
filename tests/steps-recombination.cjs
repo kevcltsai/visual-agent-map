@@ -53,7 +53,7 @@ async function harness({ reply } = {}) {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin));
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path, view.map)]))); };
-  Object.assign(view, { path: HOST, map: await repo.readMap(HOST), contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', focusNode() {} });
+  Object.assign(view, { path: HOST, map: await repo.readMap(HOST), contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '', focusNode() {} }); Object.assign(view.mapWrite ??= {}, { hydrate });
   view.noteRecord.queueCharts = () => {};
   await hydrate();
   const sources = () => view.map.nodes.filter(n => nodes.some(item => item.id === n.id));
@@ -223,7 +223,7 @@ test('P4.6 (F06-x) two recombinations in a row: the new cards never overlap any 
   const far = await h.repo.createNote('Far', 'gpt-6-luna', h.view.map, HOST, 'workspace');
   Object.assign(far, { parentId: null, x: 3000, y: 3000 }); h.view.map.nodes.push(far);
   await h.repo.saveMap(HOST, h.view.map);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const failures = [];
   await run(h, failures);
   await until(() => h.view.map.nodes.length === 4);

@@ -135,7 +135,7 @@ function refreshFixture() {
   resetClock();
   const view = Object.create(VisualAgentMapView.prototype);
   const queue = [], calls = { hydrate: 0, render: 0, history: 0, rebuild: 0 };
-  Object.assign(view, { path: MAP, map: { nodes: [{ path: 'Note.md' }], title: 'Original' }, mapOpenEpoch: 1, closed: false, dragging: false, refreshTimer: null, enqueue: work => queue.push(work), history: { clear: () => calls.history++ }, plugin: { repo: { readMap: async () => ({ nodes: [], title: 'Read' }) }, rebuildDerivedData: async () => { calls.rebuild++; } }, hydrate: async current => { assert.ok(current()); calls.hydrate++; }, render: () => calls.render++ });
+  Object.assign(view, { path: MAP, map: { nodes: [{ path: 'Note.md' }], title: 'Original' }, mapOpenEpoch: 1, closed: false, dragging: false, refreshTimer: null, enqueue: work => queue.push(work), history: { clear: () => calls.history++ }, plugin: { repo: { readMap: async () => ({ nodes: [], title: 'Read' }) }, rebuildDerivedData: async () => { calls.rebuild++; } }, render: () => calls.render++ }); Object.assign(view.mapWrite ??= {}, { hydrate: async current => { assert.ok(current()); calls.hydrate++; } });
   Object.assign(view.mapCanvas ??= {}, { typingInField: () => false });
   const fire = () => {
     const timer = clock.timers.find(t => t.ms === 400);
@@ -194,7 +194,7 @@ test('map refresh: a map read returning after close cannot adopt stale state', a
 test('map refresh: cancelled hydration cannot render, and explicit timer cancellation drops a late callback', async () => {
   const f = refreshFixture();
   let release, current;
-  f.view.hydrate = fence => { current = fence; return new Promise(resolve => { release = resolve; }); };
+  f.view.mapWrite.hydrate = fence => { current = fence; return new Promise(resolve => { release = resolve; }); };
   f.view.changed({ path: 'Note.md' });
   f.fire();
   const done = f.queue[0]();
@@ -461,7 +461,7 @@ test('j: a card dropped while reading is written after the read, unless the view
 
 test('k: a failing read ends the loading state, draws what is known and passes the error on', async () => {
   const h = await harness();
-  h.view.hydrate = async () => { throw new Error('boom'); };
+  h.view.mapWrite.hydrate = async () => { throw new Error('boom'); };
   const done = h.open();
   await assert.rejects(done, /boom/);
   assert.equal(h.view.noteLoad, null);
@@ -486,7 +486,7 @@ test('m: wiring: the outline waits, settle returns first, the open clears its st
   const settle = source.slice(source.indexOf('private settleCardHeights('));
   assert.ok(settle.indexOf('if (this.noteLoad) return;') > 0 && settle.indexOf('if (this.noteLoad) return;') < settle.indexOf('const now = new Map'));
   const open = source.slice(source.indexOf('private async openMapInMutation('), source.indexOf('private async recoverInterruptedNotes('));
-  assert.ok(open.indexOf('await this.hydrate(') < open.indexOf('await this.recoverInterruptedNotes(isCurrent)'));
+  assert.ok(open.indexOf('await this.mapWrite.hydrate(') < open.indexOf('await this.recoverInterruptedNotes(isCurrent)'));
   assert.ok(open.indexOf('await this.recoverInterruptedNotes(isCurrent)') < open.indexOf('this.endNoteLoad(load);\n      this.render();'));
   assert.match(open, /finally \{\s*this\.endNoteLoad\(load\);\s*\}/);
   const close = source.slice(source.indexOf('async onClose('), source.indexOf('async onClose(') + 5000);

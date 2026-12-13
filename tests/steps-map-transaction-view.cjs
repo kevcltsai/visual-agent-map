@@ -47,8 +47,8 @@ async function harness() {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   const snapshot = () => new Map([...contents].map(([p, text]) => [p, p.endsWith('Map.md') ? text : stable(text)]));
   const lifecycleOf = async path => { const n = await repo.readNote(path); return [n.topicId, n.mapId, n.topicState]; };
   const exists = path => !!app.vault.getAbstractFileByPath(path);
@@ -146,7 +146,7 @@ test('claimToCurrent adds the node at the old spot, selects it, and undo then re
 
 test('a failing reload after a saved change keeps the change and its history entry and tells the user', async () => {
   const h = await harness();
-  h.view.hydrate = async () => { throw new Error('reload failed'); };
+  h.view.mapWrite.hydrate = async () => { throw new Error('reload failed'); };
   await h.view.transferToTopic(h.file(h.loose), { ...TOPIC_V, id: 'map-w', root: `${TOPICS}/map-w` });
   assert.equal(h.view.history.canUndo, true);
   assert.equal(h.exists(h.loose), false, 'the note stays moved');
@@ -166,7 +166,7 @@ async function branchHarness() {
   await h.repo.saveMap(MAP, doc);
   await h.repo.rebuildDerivedData();
   h.view.map = await h.repo.readMap(MAP);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.doc = h.view.map;
   h.node = id => h.view.map.nodes.find(n => n.id === id);
   h.ids = { root: h.rootNode.id, child: child.id, grand: grand.id, sibling: sibling.id };
@@ -332,7 +332,7 @@ test('X4: removeSelected checks Map.md for outside edits once before writing', a
   outside.title = 'Edited elsewhere';
   await h.repo.saveMap(MAP, outside);
   let asked = 0;
-  h.view.resolveMapConflict = async () => { asked++; return false; };
+  h.view.mapWrite.resolveMapConflict = async () => { asked++; return false; };
   await removeBranch(h, h.ids.sibling);
   assert.equal(asked, 1);
   assert.equal((await h.repo.readMap(MAP)).title, 'Edited elsewhere');
@@ -340,7 +340,7 @@ test('X4: removeSelected checks Map.md for outside edits once before writing', a
 
 test('X5: removeSelected whose reload fails keeps the change and its entry and tells the user', async () => {
   const h = await branchHarness();
-  h.view.hydrate = async () => { throw new Error('reload failed'); };
+  h.view.mapWrite.hydrate = async () => { throw new Error('reload failed'); };
   await removeBranch(h, h.ids.sibling);
   assert.deepEqual(h.notices, [REFRESH_NOTICE]);
   assert.equal((await h.repo.readMap(MAP)).nodes.some(n => n.id === h.ids.sibling), false);
@@ -389,7 +389,7 @@ test('X8: copySelected, undo, redo, the fixed parking path taken by another file
 
 test('X9: copySelected whose reload fails keeps the change and its entry and tells the user', async () => {
   const h = await branchHarness();
-  h.view.hydrate = async () => { throw new Error('reload failed'); };
+  h.view.mapWrite.hydrate = async () => { throw new Error('reload failed'); };
   await copyBranch(h, h.ids.child, h.ids.sibling);
   assert.deepEqual(h.notices, [REFRESH_NOTICE]);
   assert.equal((await h.repo.readMap(MAP)).nodes.length, 6);

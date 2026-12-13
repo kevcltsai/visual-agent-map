@@ -80,8 +80,8 @@ async function harness() {
   contentEl.focus = () => { doc.activeElement = contentEl; };
   view.contentEl = contentEl; view.path = MAP; view.map = await repo.readMap(MAP);
   view.leaf = { setViewState() {} };
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   contentEl.addEventListener('focusin', event => view.trackMapFocus?.(event.target));
   const mapWin = { name: 'map' };
   doc.defaultView = mapWin;

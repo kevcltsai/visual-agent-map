@@ -9,11 +9,12 @@ import { titleProblemText } from "../../ui/modals/title-check";
 import { activeTitleSuggestion, type StoredTitleSuggestion } from "../../core/title-suggestion";
 import { MapSession } from "./session/map-session";
 import { type MapNode } from "../../map-model";
-import { type Note, type NotePatch } from "../../repository";
+import { type Note } from "../../repository";
 import { type OutlineImportTarget } from "./outline-import-modal";
 import { isAiCard } from "./prompt-run";
 import { StructureReviewModal } from "./structure-review-modal";
 import { type StructureReviewResult, type StructureSuggestion } from "../../core/structure-review-service";
+import { MapWrite } from "./map-write";
 import type VisualAgentMapPlugin from "../../main";
 
 /** What the title suggestions need from the map view. */
@@ -25,6 +26,7 @@ export interface TitleSuggestHost {
   cardRuns(): CardRuns;
   researchAllRuns(): ResearchAllRuns;
   reviewControl(): StructureReviewControl;
+  mapWrite(): MapWrite;
   closed(): boolean;
   presentation(): object | null;
   render(): void;
@@ -32,7 +34,6 @@ export interface TitleSuggestHost {
   whenEditing(action: () => void): void;
   outlineImportTarget(): OutlineImportTarget;
   captureBackgroundSession(): () => boolean;
-  noteChange: (node: MapNode, patch: NotePatch, sink: undefined, rejectAiCard: true) => Promise<unknown>;
 }
 
 /** The "suggested title" a research leaves on a card: the block on the card, the status bar line, the joint review and applying or keeping one. */
@@ -58,6 +59,9 @@ export class TitleSuggest {
   }
   private get reviewControl(): StructureReviewControl {
     return this.host.reviewControl();
+  }
+  private get mapWrite(): MapWrite {
+    return this.host.mapWrite();
   }
   private get closed(): boolean {
     return this.host.closed();
@@ -179,7 +183,7 @@ export class TitleSuggest {
         if (problem) throw new Error(problem);
       }
       // The last argument (true): the bytes at the write must not be an AI card (Living Node), even when this view's cached note has not seen it yet.
-      const outcome = await this.host.noteChange(
+      const outcome = await this.mapWrite.noteChange(
         node,
         title === null ? { titleSuggestion: undefined } : { title, titleSuggestion: undefined },
         undefined,

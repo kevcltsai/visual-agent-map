@@ -230,7 +230,7 @@ async function harness({ busy = false, openLeaf = false } = {}) {
   leafView.revealPath = async p => { calls.revealed.push(['leaf', p]); return true; };
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { calls.mutate++; await work(); await view.hydrate(); },
+    mutate: async work => { calls.mutate++; await work(); await view.mapWrite.hydrate(); },
     findMapLeaf: p => (openLeaf && p === OTHER ? { view: leafView } : undefined), showLeaf: async leaf => { calls.show.push(leaf); },
     openMapInNewTab: async p => { calls.newTab.push(p); const v = Object.create(VisualAgentMapView.prototype); v.revealPath = async n => { calls.revealed.push(['tab', n]); return true; }; return v; }
   });
@@ -238,12 +238,12 @@ async function harness({ busy = false, openLeaf = false } = {}) {
   view.path = HOST; view.map = await repo.readMap(HOST); view.mapCanvas.stageEl = element('div'); view.contentEl = element('div');
   view.contentEl.createDiv('vam-canvas-overlay');
   view.focusNode = () => {}; view.openDetails = () => {}; view.mapCanvas.announcer = element('div');
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   view.render = () => { const restore = view.holdMapSearch(); restore(); };
   view.hasRunningWork = () => busy;
   view.openMapInMutation = async p => { calls.opened = p; view.path = p; };
   view.revealPath = async p => { calls.revealed.push(['self', p]); return true; };
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   const bar = () => view.mapFind.mapSearchBar;
   const scopeBtn = name => bar().root.children.find(c => c.attrs.role === 'radiogroup').children.find(c => c.attrs['data-scope'] === name);
   return { repo, app, contents, view, plugin, notices, calls, ids: { root: root.id, original: original.id }, bar, scopeBtn, hash: () => sha(contents.get(HOST) + '\u0000' + contents.get(OTHER)), notes: { rootPath: root.path, originalPath: original.path } };

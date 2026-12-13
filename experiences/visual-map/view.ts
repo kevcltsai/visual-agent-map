@@ -21,7 +21,6 @@ import {
   moveItem,
   moveTextNode,
   pruneBoundaries,
-  pruneSummaries,
   removeItem,
   removeLinksTo,
   removeSummary,
@@ -104,6 +103,7 @@ import { TreeAlignment } from "./tree-alignment";
 import { MapCanvas, type AnchorLine } from "./map-canvas";
 import { researchMediaLine, TopicChatWork, type SubtreeChainOutcome } from "./topic-chat-work";
 import { MapLayout, estimateTextWidth, pushHintsFor, TEXT_NODE_HEIGHT } from "./map-layout";
+import { MapWrite } from "./map-write";
 import { PlanBlocks } from "./plan-blocks";
 import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
@@ -146,8 +146,6 @@ import { type MergeTask } from "./merge-drafts";
 import {
   begin as beginTransaction,
   isTransactionError,
-  type AttachmentPath,
-  type NewCard,
   type Transaction,
   type TransactionEntry
 } from "./map-transaction";
@@ -249,7 +247,6 @@ import {
 } from "obsidian";
 import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
 import {
-  inspectLivingValidity,
   livingCoordinator,
   saveLivingConfig,
   validateLivingStructure,
@@ -258,9 +255,8 @@ import {
   type LivingConfigSave
 } from "./living-node-runtime";
 import { livingShownValidity } from "./living-node-freshness";
-import { livingHighlight, type LivingDependencyGraph } from "./living-node-map";
+import { livingHighlight } from "./living-node-map";
 import { livingReasonKey } from "./living-node-state";
-import { type MapSource } from "./map-sources";
 import {
   planResearchAll,
   splitResearchAll,
@@ -286,7 +282,6 @@ import { NameModal } from "../../ui/modals/name-modal";
 import { sharedSourceFindings, withMapSources } from "../../core/source-gateway";
 import { outlineSourceMaterial } from "../../core/outline-sources";
 import type { OutlineGenerateRequest } from "../../core/outline-generation-service";
-import { createNoteReadContext } from "../../core/note-read-context";
 import { needsReadBack, UnsyncedPaths } from "../../core/sync-scope";
 import { chainRebase, type RenamePair } from "../../core/rename-batch";
 import { uniqueDefaultName } from "../../core/default-names";
@@ -391,7 +386,6 @@ import {
   type NewNoteInitial,
   type Note,
   type NotePatch,
-  type Repository,
   type TopicInfo,
   isPlaceholder
 } from "../../repository";
@@ -615,7 +609,6 @@ import {
   armDiscard,
   renderProposalList,
   ChildProposalModal,
-  MapConflictModal,
   NoteCollectionModal,
   TopicPickerModal
 } from "./modals";
@@ -1029,8 +1022,8 @@ export class VisualAgentMapView extends ItemView {
     topicKindOf: id => this.cardContext.topicKindOf(id),
     hypothesisLeaningOf: id => this.cardContext.hypothesisLeaningOf(id),
     hypothesisStrengthOf: id => this.cardContext.hypothesisStrengthOf(id),
-    mapChange: (change, rebuildDerivedData) => this.mapChange(change, rebuildDerivedData),
-    beginMapTransaction: () => this.beginMapTransaction(),
+    mapChange: (change, rebuildDerivedData) => this.mapWrite.mapChange(change, rebuildDerivedData),
+    beginMapTransaction: () => this.mapWrite.beginMapTransaction(),
     app: () => this.app,
     aiLockReason: (op, ids, fresh, options) => this.runAvailability.aiLockReason(op, ids, fresh, options),
     canonicalDetailOf: node => this.chatCanonicalDetailOf(node),
@@ -1080,7 +1073,7 @@ export class VisualAgentMapView extends ItemView {
         }
       ),
     noteChange: (node, patch) =>
-      this.noteChange(
+      this.mapWrite.noteChange(
         node,
         patch,
         undefined,
@@ -1180,9 +1173,9 @@ export class VisualAgentMapView extends ItemView {
       plugin: this.plugin,
       session: this.session,
       closed: () => this.closed,
-      beginMapTransaction: () => this.beginMapTransaction(),
-      changeNote: (node, patch, sink) => this.noteChange(node, patch, sink, true),
-      refreshAfterSavedChange: () => this.refreshAfterSavedChange(),
+      beginMapTransaction: () => this.mapWrite.beginMapTransaction(),
+      changeNote: (node, patch, sink) => this.mapWrite.noteChange(node, patch, sink, true),
+      refreshAfterSavedChange: () => this.mapWrite.refreshAfterSavedChange(),
       updateHistoryButtons: () => this.updateHistoryButtons(),
       isMerging: nodeId => this.runAvailability.isMerging(nodeId),
       usageMapField: () => this.usageMapField(),
@@ -1284,9 +1277,9 @@ export class VisualAgentMapView extends ItemView {
         refresh: () => this.refreshNoteStyles()
       },
       write: {
-        hydrate: () => this.hydrate(),
+        hydrate: () => this.mapWrite.hydrate(),
         hasBookPipeline: () => this.runAvailability.hasBookPipeline(),
-        beginMapTransaction: () => this.beginMapTransaction(),
+        beginMapTransaction: () => this.mapWrite.beginMapTransaction(),
         arrangeBranch: (map, parentId, movedIds, anchor) =>
           this.mapLayout.arrangeBranch(map, parentId, movedIds, anchor)
       },
@@ -1365,14 +1358,14 @@ export class VisualAgentMapView extends ItemView {
       cardRuns: () => this.cardRuns,
       researchAllRuns: () => this.researchAllRuns,
       reviewControl: () => this.reviewControl,
+      mapWrite: () => this.mapWrite,
       closed: () => this.closed,
       presentation: () => this.presentation,
       render: () => this.render(),
       button: (parent, text, action) => this.button(parent, text, action),
       whenEditing: action => this.whenEditing(action),
       outlineImportTarget: () => this.outlineImportTarget(),
-      captureBackgroundSession: () => this.captureBackgroundSession(),
-      noteChange: (node, patch, sink) => this.noteChange(node, patch, sink, true)
+      captureBackgroundSession: () => this.captureBackgroundSession()
     }));
   }
   /** The AI structure review, its windows and marks, and the tree proposals (structure-review-control.ts). */
@@ -1419,8 +1412,27 @@ export class VisualAgentMapView extends ItemView {
   private zoomLabel: HTMLElement | null = null;
   private refreshTimer: number | null = null;
   private viewportTimer: number | null = null;
-  /** True while the Map.md conflict window of this view is open. */
-  private conflictOpen = false;
+  private mapWriteState?: MapWrite;
+  /** The open map's writes and reads (map-write.ts). */
+  private get mapWrite(): MapWrite {
+    return (this.mapWriteState ??= new MapWrite({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      treeAlignment: () => this.treeAlignment,
+      mapSourcesControl: () => this.mapSourcesControl,
+      cardContext: () => this.cardContext,
+      livingRun: () => this.livingRun,
+      runAvailability: () => this.runAvailability,
+      app: () => this.app,
+      closed: () => this.closed,
+      branchFocus: () => this.branchFocus,
+      syncHold: () => this.syncHold,
+      syncPending: () => this.syncPending,
+      render: () => this.render(),
+      updateHistoryButtons: () => this.updateHistoryButtons(),
+      captureViewSession: () => this.captureViewSession()
+    }));
+  }
   private hoverTimer: number | null = null;
   /** The open menu of a card's several links, if any. */
   private topicLinkMenu: { menu: HTMLElement; trigger: HTMLElement; cleanup: () => void } | null = null;
@@ -1573,12 +1585,6 @@ export class VisualAgentMapView extends ItemView {
     const gone = new Set(ids);
     // Summary brackets lose these members (and go when empty or when their parent is removed) in the same edit, so one undo restores both.
     map.canvasItems = removeSummaryMembers(removeLinksTo(map.canvasItems, gone), gone);
-    if (!map.canvasItems.length) delete map.canvasItems;
-  }
-  /** After any map edit: brackets whose members were moved to another parent or removed are cleaned in the same transaction (decision #2). */
-  private pruneSummariesIn(map: MapDocument): void {
-    if (!map.canvasItems?.some(item => item.kind === "summary")) return;
-    map.canvasItems = pruneSummaries(map.canvasItems, map.nodes);
     if (!map.canvasItems.length) delete map.canvasItems;
   }
   /** True when the branch root leaves a parent that grows in the way `target` grows (balanced: on the same side), so a batch move can carry that branch whole. */
@@ -2794,7 +2800,7 @@ export class VisualAgentMapView extends ItemView {
       if (!name || name === note.title) this.renderAfterRelease();
       else
         this.enqueue(async () => {
-          await this.noteChange(node, { title: name });
+          await this.mapWrite.noteChange(node, { title: name });
         });
     });
     this.nameEditField(card, input, `vam-edit-label-${node.id}`, t("ui.rename_topic"));
@@ -2907,7 +2913,7 @@ export class VisualAgentMapView extends ItemView {
       if (!save || value === state.original.trim()) this.renderAfterRelease();
       else
         this.enqueue(async () => {
-          await this.noteChange(node, { summary: value });
+          await this.mapWrite.noteChange(node, { summary: value });
         });
     };
     area.addEventListener("input", () => {
@@ -3050,7 +3056,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.viewportTimer !== null) await this.flushPendingViewport();
   }
   async refreshFromPlugin(): Promise<void> {
-    await this.hydrate();
+    await this.mapWrite.hydrate();
     // A language change: the chat window's fixed words are set again (the panel itself is kept, with its draft and messages).
     this.chat?.relabel();
     this.aiCards.current?.win.relabel();
@@ -3120,7 +3126,7 @@ export class VisualAgentMapView extends ItemView {
   /** An AI run settled: reload and redraw once the queue is free. */
   reloadAfterAiRun(): void {
     this.enqueue(async () => {
-      await this.hydrate();
+      await this.mapWrite.hydrate();
       this.render();
     });
   }
@@ -3139,8 +3145,8 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       hidden: () => this.mapCanvas.hiddenTab(),
       captureSession: () => this.captureMapSession(),
-      transaction: () => this.beginMapTransaction(),
-      refresh: () => this.refreshAfterSavedChange(),
+      transaction: () => this.mapWrite.beginMapTransaction(),
+      refresh: () => this.mapWrite.refreshAfterSavedChange(),
       createCard: (parent, name, afterTextId, living) =>
         this.createNode(parent, name, true, true, "topic", false, {}, afterTextId, living),
       language: (map, note) => cardOutputLanguage(map, this.plugin.settings.language, note.title),
@@ -3215,12 +3221,6 @@ export class VisualAgentMapView extends ItemView {
     }
     this.enqueueMapSession(work);
   }
-  private async persist(): Promise<void> {
-    if (!this.map || !this.path) return;
-    // One branch shown alone is view-only: Map.md keeps the camera from before the focus.
-    const map = this.branchFocus ? { ...this.map, viewport: { ...this.branchFocus.viewport } } : this.map;
-    await this.plugin.repo.saveMap(this.path, map);
-  }
   private captureViewSession(): () => boolean {
     const path = this.path;
     const viewEpoch = this.viewEpoch;
@@ -3229,84 +3229,6 @@ export class VisualAgentMapView extends ItemView {
       !this.closed && this.path === path && this.viewEpoch === viewEpoch && this.mapOpenEpoch === mapOpenEpoch;
   }
 
-  private async hydrate(
-    isCurrent: () => boolean = () => true,
-    onRead?: (index: number, note: Note | undefined) => void,
-    meta?: { sources: MapSource[] }
-  ): Promise<{ failedPaths: string[] }> {
-    const current = this.captureViewSession();
-    const map = this.map;
-    const path = this.path;
-    const alive = () => current() && this.map === map && isCurrent();
-    if (!alive()) return { failedPaths: [] };
-    let sources: MapSource[] = [];
-    // One context per hydrate: each ancestor note is read once however many notes inherit from it.
-    const ctx = createNoteReadContext(map ?? undefined);
-    if (meta) {
-      // The caller already read Map.md once (synchronize); the sources are not read again.
-      if (path && !map?.aim) ({ sources } = meta);
-    } else if (path && !map?.aim) {
-      try {
-        sources = await this.plugin.repo.readMapSources(path);
-      } catch {
-        /* Unreadable sources are simply not shown. */
-      }
-    }
-    // A first read of each file can take about a second on a slow disk or iCloud vault, and the map stays blank until
-    // every note is read, so notes are read a few at a time. Results keep the map's node order.
-    if (!alive()) return { failedPaths: [] };
-    const nodes = map?.nodes ?? [];
-    const read = new Array<Note | undefined>(nodes.length);
-    let next = 0;
-    const worker = async () => {
-      while (next < nodes.length && alive()) {
-        const index = next++;
-        try {
-          read[index] = await this.plugin.repo.readNote(nodes[index].path, map ?? undefined, ctx);
-        } catch {
-          /* A missing note remains visible and removable on the map. */
-        }
-        if (alive()) onRead?.(index, read[index]);
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(8, nodes.length) }, worker));
-    if (!alive()) return { failedPaths: [] };
-    const loaded = new Map<string, Note>();
-    nodes.forEach((node, index) => {
-      const note = read[index];
-      if (note) loaded.set(node.id, note);
-    });
-    this.session.useNotes(loaded);
-    this.treeAlignment.takeAlignBaseline(map);
-    this.mapSourcesControl?.loadForMap(sources);
-    this.livingRun.livingValidity.clear();
-    this.livingRun.livingGraph = undefined;
-    if (map && path && [...loaded.values()].some(isAiCard) && !this.runAvailability.promptRunning()) {
-      try {
-        let graph: LivingDependencyGraph | undefined;
-        const validity = await inspectLivingValidity({
-          app: this.app,
-          repo: this.plugin.repo,
-          calls: this.plugin.aiCalls,
-          mapPath: path,
-          viewSession: "validity",
-          signal: new AbortController().signal,
-          current: alive,
-          noteReads: ctx,
-          language: (live, note) => cardOutputLanguage(live, this.plugin.settings.language, note.title),
-          mapSources: signal => this.readLivingMapSourceReport(signal),
-          onDependencies: dependencies => (graph = dependencies)
-        });
-        if (alive()) {
-          this.livingRun.livingValidity = validity;
-          this.livingRun.livingGraph = graph;
-        }
-      } catch {
-        // Unknown validity never pretends to be a fresh result.
-      }
-    }
-    return { failedPaths: Array.from(ctx.failedPaths) };
-  }
   /** Logical background session; a reload of the same map does not replace it. */
   private captureBackgroundSession(): () => boolean {
     const epoch = this.backgroundEpoch,
@@ -3421,7 +3343,7 @@ export class VisualAgentMapView extends ItemView {
       }, NOTE_LOAD_FRAME_DELAY_MS);
     }
     try {
-      await this.hydrate(
+      await this.mapWrite.hydrate(
         isCurrent,
         load
           ? (index, note) => {
@@ -3798,7 +3720,7 @@ export class VisualAgentMapView extends ItemView {
   /** Moves one topic and its branch under a new parent, in one undo step. */
   private async moveTopic(node: MapNode, parent: MapNode): Promise<void> {
     if (!this.runAvailability.mergeUnlocked([node.id, parent.id])) return;
-    await this.mapChange(map => {
+    await this.mapWrite.mapChange(map => {
       if (!canParent(map.nodes, node.id, parent.id)) throw new Error(t("ui.circular_links_are_not_allowed"));
       // The siblings first take the order on screen, so the moved topic's place among them in the map's order is what is seen.
       map.nodes = this.mapLayout.onScreenSiblingOrder(map);
@@ -3852,7 +3774,7 @@ export class VisualAgentMapView extends ItemView {
   private async chatMoveBefore(node: MapNode, parent: MapNode, before: MapNode): Promise<boolean> {
     if (!this.runAvailability.mergeUnlocked([node.id, parent.id])) return false;
     const box = { placed: false };
-    await this.mapChange(map => {
+    await this.mapWrite.mapChange(map => {
       const moving = map.nodes.find(item => item.id === node.id);
       const target = map.nodes.find(item => item.id === parent.id);
       const next = map.nodes.find(item => item.id === before.id);
@@ -3884,7 +3806,7 @@ export class VisualAgentMapView extends ItemView {
    * Nothing is written when they already are in that order.
    */
   private async chatReorderChildren(parent: MapNode, ids: string[]): Promise<void> {
-    await this.mapChange(map => {
+    await this.mapWrite.mapChange(map => {
       // The children first take the order on screen (what the model was told), so the reorder keeps what was seen.
       const aligned = this.mapLayout.onScreenSiblingOrder(map);
       const next = orderSiblings(aligned, parent.id, ids);
@@ -4003,7 +3925,7 @@ export class VisualAgentMapView extends ItemView {
     const parentId = node.parentId;
     if (focusCard) this.mapCanvas.focusNodeId = node.id;
     try {
-      await this.mapChange(change => {
+      await this.mapWrite.mapChange(change => {
         const next = shiftSibling(this.mapLayout.onScreenSiblingOrder(change), node.id, offset);
         change.nodes = next;
         const parent = change.nodes.find(item => item.id === parentId);
@@ -4081,7 +4003,8 @@ export class VisualAgentMapView extends ItemView {
     if (!this.map || !this.markersEditable(node)) return null;
     const off = this.topicCoverOff(node);
     const viewport = clone(this.map.viewport);
-    const entry = await this.beginMapTransaction()
+    const entry = await this.mapWrite
+      .beginMapTransaction()
       .rewriteNote(node.path, async (path, _attachment, scoped) => {
         const file = this.app.vault.getAbstractFileByPath(path);
         if (!(file instanceof TFile)) throw new Error(path);
@@ -4092,7 +4015,7 @@ export class VisualAgentMapView extends ItemView {
       })
       .commit({ deferRebuild: true, label: t("ui.topic_cover") });
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
     return entry;
   }
   /**
@@ -4110,7 +4033,8 @@ export class VisualAgentMapView extends ItemView {
     if (!this.map || !this.markersEditable(node)) return null;
     const write: CoverLook = { ...look, frame: frameToWrite(frame) };
     const viewport = clone(this.map.viewport);
-    const entry = await this.beginMapTransaction()
+    const entry = await this.mapWrite
+      .beginMapTransaction()
       .rewriteNote(node.path, async (path, _attachment, scoped) => {
         const file = this.app.vault.getAbstractFileByPath(path);
         if (!(file instanceof TFile)) throw new Error(path);
@@ -4134,7 +4058,7 @@ export class VisualAgentMapView extends ItemView {
       })
       .commit({ deferRebuild: true, label: t("ui.topic_cover_frame_title") });
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
     return entry;
   }
   /** The topic's cover picture (resource path) and its valid frame; null when it has no picture or the cover is off. */
@@ -4274,7 +4198,7 @@ export class VisualAgentMapView extends ItemView {
       applyCollapseLevel(preview, shownLevels);
       const changed = preview.some((node, index) => !!node.collapsed !== !!this.map!.nodes[index]?.collapsed);
       if (changed) {
-        await this.mapChange(map => {
+        await this.mapWrite.mapChange(map => {
           applyCollapseLevel(map.nodes, shownLevels);
           this.mapLayout.arrangeAll(map);
         });
@@ -4307,7 +4231,7 @@ export class VisualAgentMapView extends ItemView {
         return;
       }
       const previous = this.history.undoEntry;
-      await this.mapChange(copy => this.tidyArrange(copy, branchId), false);
+      await this.mapWrite.mapChange(copy => this.tidyArrange(copy, branchId), false);
       const entry = this.history.undoEntry;
       const notes: string[] = [];
       if (map.canvasItems?.some(item => item.kind === "summary")) notes.push(t("ui.tidy_bracket_limit"));
@@ -4344,7 +4268,7 @@ export class VisualAgentMapView extends ItemView {
       const before = layoutOf(this.map);
       const direction = patch.direction ?? before.direction;
       const spacing = patch.spacing ?? before.spacing ?? "standard";
-      await this.mapChange(map => {
+      await this.mapWrite.mapChange(map => {
         if (direction === "right" && spacing === "standard") delete map.layout;
         else map.layout = spacing === "standard" ? { direction } : { direction, spacing };
         // A branch layout that points against the new direction would be dropped on the next parse; drop it now.
@@ -4721,7 +4645,7 @@ export class VisualAgentMapView extends ItemView {
         const top = created[0];
         const ids = new Set(created.map(node => node.id));
         // Created notes, the Map.md edit and the derived data are one transaction; undo parks the notes in Unassigned.
-        const tx = this.beginMapTransaction();
+        const tx = this.mapWrite.beginMapTransaction();
         for (const node of created) tx.create(node.path, repo.topicFolder(path, "Unassigned"), map.id);
         const viewport = clone(map.viewport);
         const opened = this.map;
@@ -4855,7 +4779,7 @@ export class VisualAgentMapView extends ItemView {
           await this.plugin.rebuildDerivedData();
         }
         if (!isCurrent()) return;
-        await this.hydrate(isCurrent);
+        await this.mapWrite.hydrate(isCurrent);
         if (isCurrent()) this.render();
       });
     }, 400);
@@ -5444,161 +5368,6 @@ export class VisualAgentMapView extends ItemView {
     });
     return button;
   }
-  private newCard(card: PendingCard, mapId: string, mapPath: string, parkFolder: string): NewCard {
-    return {
-      title: card.title,
-      model: card.model,
-      map: { id: mapId },
-      mapPath,
-      modelSource: card.modelSource,
-      initial: { ...card.initial, nodeId: card.node.id },
-      parkFolder
-    };
-  }
-  /** After a step made card notes: the cards' notes are read from the files they were written to (their path is final now). */
-  private async readMadeNotes(cards: PendingCard[]): Promise<void> {
-    // Read together (they are independent reads); each lands only if its card is still on the map.
-    await Promise.all(
-      cards.map(async card => {
-        const node = this.map?.nodes.find(item => item.id === card.node.id);
-        if (!node || !this.map) return;
-        try {
-          const note = await this.plugin.repo.readNote(node.path, this.map);
-          if (this.map?.nodes.some(item => item.id === node.id)) this.notes.set(node.id, note);
-        } catch {
-          // The preview stays until the next read of the map.
-        }
-      })
-    );
-  }
-  /** Returns the snapshots its history entry restores (taken after any conflict was resolved), or null when nothing ran. */
-  private async mapChange(change: (map: MapDocument) => void, rebuildDerivedData = true): Promise<void> {
-    await this.mapChangeSnapshots(change, rebuildDerivedData);
-  }
-  /** Compares Map.md on disk with the map in memory; when they differ the conflict window decides and history is cleared. */
-  private async resolveMapConflict(): Promise<boolean> {
-    this.adoptedHeldMap = false;
-    if (!this.map) return false;
-    const disk = await this.plugin.repo.readMap(this.path);
-    const structure = (map: MapDocument): string => JSON.stringify({ ...map, viewport: null });
-    // While a reply's cards are only staged, the map on screen is ahead of Map.md by design: what is on disk is compared with
-    // the map the batch began from (the flush merges another write in), not with the staged cards.
-    const staged = this.session.staging?.base;
-    if (structure(disk) === structure(staged ?? this.map)) return false;
-    // A view whose re-read is held back by another view's reply batch (ChatWriteBatch) has not read the batch's own Map.md
-    // writes yet: the difference is that owed read, not an outside edit. It takes the stored map now, as its synchronize
-    // would at the end of the batch; a conflict window here would offer its stale map over the batch's cards.
-    if (!staged && this.syncHold > 0 && this.syncPending) {
-      this.adoptSavedMap(disk);
-      this.history.clear();
-      this.adoptedHeldMap = true;
-      this.updateHistoryButtons();
-      return false;
-    }
-    // The screen version offered is the map without the staged cards: they have no note file yet, and keeping the screen
-    // would write them to Map.md without one. The batch then fails at its flush (its cards are not on the map).
-    const local = staged ? { ...clone(staged), viewport: clone(this.map.viewport) } : clone(this.map);
-    // A cross-map cut refuses to touch this map while its conflict window is still open.
-    this.conflictOpen = true;
-    try {
-      this.session.adopt(
-        await new Promise<MapDocument>(resolve => new MapConflictModal(this.app, local, disk, resolve).open())
-      );
-    } finally {
-      this.conflictOpen = false;
-    }
-    this.history.clear();
-    return true;
-  }
-  /** Runs `change` on Map.md through MapTransaction; `created` are notes that already exist and are parked by Undo. */
-  private async mapChangeSnapshots(
-    change: (map: MapDocument, attachment: AttachmentPath) => void,
-    rebuildDerivedData = true,
-    created: string[] = [],
-    attachment?: { name: string; data: ArrayBuffer },
-    authorize?: () => boolean,
-    cards: PendingCard[] = []
-  ): Promise<{ before: MapDocument; after: MapDocument } | null> {
-    if (!this.map) return null;
-    // A long chat reply stages its card writes in memory (session.staging); the lot is written as one transaction at its end.
-    const staged =
-      !attachment &&
-      !authorize &&
-      this.session.stage(
-        map =>
-          change(map, () => {
-            throw new Error("no attachment in a staged change");
-          }),
-        { created, cards },
-        {
-          tidy: map => this.pruneSummariesIn(map),
-          restore: snapshot => {
-            this.adoptSavedMap(snapshot);
-            this.render();
-          },
-          structureChanged: () => (this.livingRun.livingGraph = undefined),
-          changed: () => this.render()
-        }
-      );
-    if (staged) return null;
-    const tx = this.beginMapTransaction();
-    const parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned");
-    for (const path of created) tx.create(path, parkFolder, this.map.id);
-    for (const card of cards) tx.createNote(card.node.id, this.newCard(card, this.map.id, this.path, parkFolder));
-    // The file is stored (or an identical one reused) inside this step; a failed step trashes only a file it created.
-    if (attachment) tx.createAttachment("image", { ...attachment, sourcePath: this.path });
-    let before!: MapDocument, after!: MapDocument;
-    const viewport = clone(this.map.viewport);
-    const opened = this.map;
-    const mapPath = this.path;
-    try {
-      const entry = await tx
-        .editMap(mapPath, (map, _resolve, attachmentPath, made) => {
-          // Map.md on disk may hold an older viewport: the edit starts from the one on screen, as the in-memory edit did.
-          map.viewport = clone(viewport);
-          before = clone(map);
-          // The card the change adds carries the path its note was given at commit.
-          for (const card of cards) card.node.path = made(card.node.id).path;
-          change(map, attachmentPath);
-          this.pruneSummariesIn(map);
-          after = clone(map);
-        })
-        .commit({ deferRebuild: true, authorize });
-      if (authorize && (this.closed || this.path !== mapPath || this.map?.id !== opened.id)) return { before, after };
-      this.history.push(entry);
-      // Commit is asynchronous: the user may have panned meanwhile, so only a viewport the change itself set is applied.
-      // A conflict window replaces this.map with another object (possibly the older file version): the viewport on screen wins then.
-      if (this.map && (this.map !== opened || JSON.stringify(after.viewport) !== JSON.stringify(viewport)))
-        this.map.viewport = clone(after.viewport);
-    } catch (error) {
-      for (const card of cards) this.notes.delete(card.node.id);
-      this.render();
-      throw error;
-    }
-    await this.readMadeNotes(cards);
-    // The change is saved and in history; a failing rebuild is reported but leaves it there (Undo stays available).
-    const ownership = (map: MapDocument): string =>
-      JSON.stringify(map.nodes.map(node => [node.id, node.path, node.parentId]));
-    // The dependency graph comes from the cards, paths and parents (not their order or place); after a change to those it is
-    // stale and highlights nothing until the next hydrate brings it back.
-    const planned = (map: MapDocument): string =>
-      JSON.stringify(map.nodes.map(node => [node.id, node.path, node.parentId]).sort());
-    if (planned(before) !== planned(after)) this.livingRun.livingGraph = undefined;
-    try {
-      // Only this map's notes can change: its folder plus every card path before and after (a card kept elsewhere, a
-      // card taken off). Rebuilding the whole vault made each add or move wait on every note (500+ ms on a large vault).
-      if (rebuildDerivedData && (ownership(before) !== ownership(after) || created.length > 0 || cards.length > 0))
-        await this.plugin.rebuildDerivedData({
-          roots: [this.plugin.repo.topicRoot(mapPath)],
-          paths: [...new Set([...before.nodes, ...after.nodes].map(node => node.path).concat(created))]
-        });
-    } catch (error) {
-      this.render();
-      throw error;
-    }
-    this.render();
-    return { before, after };
-  }
   /**
    * Removes a topic (or its branch) to Unassigned in one undo step; `adopterId` first takes over its children (merge). It runs in the
    * plugin's write queue like the right-click removal, so a book run's state write (also queued) never reads Map.md before the removal
@@ -5626,7 +5395,7 @@ export class VisualAgentMapView extends ItemView {
     const consumers = await livingRemovalConsumers(this.app, this.plugin.repo, before, ids);
     const removed = before.nodes.filter(item => ids.has(item.id)),
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned");
-    const tx = this.beginMapTransaction();
+    const tx = this.mapWrite.beginMapTransaction();
     // A card whose note file is already gone is only taken off the map: there is nothing to park.
     for (const item of removed)
       if (this.app.vault.getAbstractFileByPath(item.path)) tx.park(item.path, parkFolder, before.id, "unassigned");
@@ -5659,7 +5428,7 @@ export class VisualAgentMapView extends ItemView {
     this.selection.afterRemove();
     this.history.push(entry);
     if (adopterId) this.mergeFlow.noticeDroppedCycles();
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
     this.noticeLivingRemoval(consumers);
     return entry;
   }
@@ -5978,7 +5747,7 @@ export class VisualAgentMapView extends ItemView {
     const map = this.map;
     const ref = map ? readKnowledgeRefs(map).find(item => item.id === id) : undefined;
     if (!map || !ref || !this.canEditKnowledgeRefs() || !this.runAvailability.mergeUnlocked([ref.parentId])) return;
-    await this.mapChange(change => {
+    await this.mapWrite.mapChange(change => {
       const current = readKnowledgeRefs(change).find(item => item.id === id);
       if (current) moveKnowledgeRef(change, id, current.x + dx, current.y + dy);
     }, false);
@@ -5994,7 +5763,7 @@ export class VisualAgentMapView extends ItemView {
     const ref = map ? readKnowledgeRefs(map).find(item => item.id === id) : undefined;
     if (!map || !ref || !this.canEditKnowledgeRefs() || !this.runAvailability.mergeUnlocked([ref.parentId])) return;
     const paths = this.knownRefPaths();
-    await this.mapChange(change => {
+    await this.mapWrite.mapChange(change => {
       if (removeKnowledgeRef(change, id)) refreshPathHints(change, paths);
     }, false);
   }
@@ -6114,7 +5883,7 @@ export class VisualAgentMapView extends ItemView {
     };
     const paths = this.knownRefPaths();
     paths.set(ref.id, probe.mapPath);
-    await this.mapChange(change => {
+    await this.mapWrite.mapChange(change => {
       if (checkAddKnowledgeRef(change, { mapId: ref.mapId, nodeId: ref.nodeId, parentId }) !== "ok") return;
       appendKnowledgeRef(change, ref);
       refreshPathHints(change, paths);
@@ -6705,7 +6474,7 @@ export class VisualAgentMapView extends ItemView {
     const added = node;
     // The ring is placed again once the card is drawn and measured; both writes are one undo step.
     const mark = this.history.mark();
-    await this.mapChangeSnapshots(
+    await this.mapWrite.mapChangeSnapshots(
       map => {
         if (added) {
           // A picture with a root takes its new part under the root; without one the topic stays top-level, as before.
@@ -6737,7 +6506,7 @@ export class VisualAgentMapView extends ItemView {
     );
     if (added && this.map && this.mapLayout.ringTidyNeeded(new Set([added.id]))) {
       // The first placement used a guessed height; with the card measured it may be in the way.
-      await this.mapChange(map => {
+      await this.mapWrite.mapChange(map => {
         this.mapLayout.tidyAfterResize(map, new Set([added.id]));
       }, false);
       this.history.collapseSince(mark);
@@ -7037,7 +6806,7 @@ export class VisualAgentMapView extends ItemView {
     }
     const made = card;
     try {
-      await this.mapChangeSnapshots(
+      await this.mapWrite.mapChangeSnapshots(
         written => {
           if (written.id !== mapId) throw new Error("changed-target");
           const fresh = planImageRootConversion(written.canvasItems ?? [], written.nodes, imageId);
@@ -7674,7 +7443,7 @@ export class VisualAgentMapView extends ItemView {
     const id = `txt-${randomUUID().slice(0, 8)}`,
       at = point ?? { x: 0, y: 0 };
     this.pendingTextEditId = id;
-    await this.mapChange(map => {
+    await this.mapWrite.mapChange(map => {
       map.canvasItems = addFreeTextNode(map.canvasItems ?? [], {
         id,
         text: t("ui.text_node_placeholder"),
@@ -7841,10 +7610,10 @@ export class VisualAgentMapView extends ItemView {
       await this.addNode(parent, [...title].slice(0, 80).join(""), false, false);
       const child = this.map.nodes.find(node => !before.has(node.id));
       if (!child) return;
-      await this.noteChange(child, { summary: text.text });
+      await this.mapWrite.noteChange(child, { summary: text.text });
       // The text node (and its focus) is gone after this repaint: focus lands on the new card, not on body.
       this.mapCanvas.focusNodeId = child.id;
-      await this.mapChange(map => {
+      await this.mapWrite.mapChange(map => {
         map.canvasItems = removeTextNode(map.canvasItems ?? [], id);
         if (!map.canvasItems.length) delete map.canvasItems;
         const created = map.nodes.find(node => node.id === child.id);
@@ -7905,7 +7674,7 @@ export class VisualAgentMapView extends ItemView {
       }
       const id = `txt-${randomUUID().slice(0, 8)}`;
       this.pendingTextEditId = id;
-      await this.mapChange(map => {
+      await this.mapWrite.mapChange(map => {
         const topic = map.nodes.find(node => node.id === owner.id);
         if (!topic) throw new Error(t("ui.text_node_select_topic"));
         topic.collapsed = false;
@@ -8325,7 +8094,7 @@ export class VisualAgentMapView extends ItemView {
       }
       this.mapCanvas.focusItemId = id;
       try {
-        await this.mapChange(map => {
+        await this.mapWrite.mapChange(map => {
           const result = addSummary(map.canvasItems ?? [], { id, members, text: value }, map.nodes);
           if (!result.ok) throw new Error(t(this.summaryRefusalKey(result.reason)));
           map.canvasItems = result.items;
@@ -8367,7 +8136,7 @@ export class VisualAgentMapView extends ItemView {
     this.mapCanvas.focusItemId = id;
     // Written with mapChange, not changeCanvasItems: that one refuses while topics are being picked, which is when this is used.
     try {
-      await this.mapChange(map => {
+      await this.mapWrite.mapChange(map => {
         const result = setSummaryMembers(map.canvasItems ?? [], id, check.members, map.nodes);
         if (!result.ok) throw new Error(t(this.summaryRefusalKey(result.reason)));
         map.canvasItems = result.items;
@@ -8420,7 +8189,7 @@ export class VisualAgentMapView extends ItemView {
       text = label.trim();
     this.mapCanvas.focusItemId = id;
     const frame: BoundaryItem = { id, kind: "boundary", members, ...(text ? { label: text } : {}) };
-    await this.mapChange(map => {
+    await this.mapWrite.mapChange(map => {
       const alive = map.nodes.map(node => node.id);
       map.canvasItems = [...pruneBoundaries(map.canvasItems ?? [], alive), frame];
     }, false);
@@ -8616,7 +8385,7 @@ export class VisualAgentMapView extends ItemView {
   ): Promise<void> {
     if (!this.map || !this.canEditCanvasItems()) return;
     if (!this.map.canvasItems?.some(item => (item as { id?: unknown }).id === id)) return;
-    await this.mapChange(map => {
+    await this.mapWrite.mapChange(map => {
       // An empty frame (every member gone) is cleared with the next canvas write, so an undo of a topic removal still finds it.
       const alive = new Set(map.nodes.map(node => node.id));
       const changed = change(map.canvasItems ?? []);
@@ -8834,7 +8603,8 @@ export class VisualAgentMapView extends ItemView {
         // Last check before anything is written: from here the transaction owns the file and its rollback.
         if (!isCurrent() || !this.map) return;
         const viewport = clone(this.map.viewport);
-        const entry = await this.beginMapTransaction()
+        const entry = await this.mapWrite
+          .beginMapTransaction()
           .createAttachment("image", { name, data, sourcePath: node.path })
           .rewriteNote(node.path, async (target, attachment, scoped) => {
             const note = this.app.vault.getAbstractFileByPath(target);
@@ -8851,7 +8621,7 @@ export class VisualAgentMapView extends ItemView {
           .commit({ deferRebuild: true, label: t("ui.topic_cover") });
         this.history.push(entry);
         first = false;
-        await this.refreshAfterSavedChange();
+        await this.mapWrite.refreshAfterSavedChange();
       } catch (error) {
         errorNotice(error);
       }
@@ -9232,7 +9002,7 @@ export class VisualAgentMapView extends ItemView {
     this.enqueue(async () => {
       const mark = this.history.mark();
       try {
-        await this.mapChange(map => {
+        await this.mapWrite.mapChange(map => {
           const n = map.nodes.find(item => item.id === node.id);
           if (!n) return;
           // The layout takes the card at the height it last had in its new state (one pass, no second tidy).
@@ -9271,7 +9041,7 @@ export class VisualAgentMapView extends ItemView {
       // same undo step as the fold.
       this.flushChatRender();
       if (computeTidy(this.map, copy => this.mapLayout.arrangeAll(copy)).positions.size) {
-        await this.mapChange(map => this.mapLayout.arrangeAll(map), false);
+        await this.mapWrite.mapChange(map => this.mapLayout.arrangeAll(map), false);
         this.history.collapseSince(mark);
       }
       const placed = this.map?.nodes.find(item => item.id === node.id);
@@ -9512,7 +9282,7 @@ export class VisualAgentMapView extends ItemView {
         // Last check before anything is written: from here the transaction owns the file and its rollback.
         if (!isCurrent()) return;
         this.mapCanvas.focusItemId = id;
-        await this.mapChangeSnapshots(
+        await this.mapWrite.mapChangeSnapshots(
           (map, attachment) => {
             map.canvasItems = addImage(map.canvasItems ?? [], { id, path: attachment("image"), x, y, w, h });
           },
@@ -9547,7 +9317,7 @@ export class VisualAgentMapView extends ItemView {
     const removed = before.nodes.filter(node => ids.has(node.id)),
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned"),
       viewport = clone(this.map.viewport);
-    const tx = this.beginMapTransaction();
+    const tx = this.mapWrite.beginMapTransaction();
     for (const node of removed) tx.park(node.path, parkFolder, before.id, "unassigned");
     let entry: TransactionEntry;
     try {
@@ -9574,7 +9344,7 @@ export class VisualAgentMapView extends ItemView {
     }
     this.selection.afterRemove();
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
     this.noticeLivingRemoval(consumers);
   }
   private noticeLivingRemoval(consumers: readonly string[]): void {
@@ -9614,7 +9384,7 @@ export class VisualAgentMapView extends ItemView {
   ): Promise<void> {
     if (!this.map) return;
     if (!this.runAvailability.mergeUnlocked([...(target ? [target.id] : []), ...roots.map(root => root.id)])) return;
-    await this.mapChange(map => {
+    await this.mapWrite.mapChange(map => {
       const moved = new Set<string>();
       const branchOf = new Map<string, Set<string>>();
       // The siblings take the order on screen first; each moved topic then comes last among the new parent's children (before the layout).
@@ -9854,7 +9624,7 @@ export class VisualAgentMapView extends ItemView {
       // the map or the vault is rewritten (B27; storage-data: a note without a reason to change stays byte-identical).
       const tx = cross
         ? cross.begin()
-        : this.beginMapTransaction({
+        : this.mapWrite.beginMapTransaction({
             roots: [],
             paths: [...copies.map(copy => copy.path), ...(target ? [target.path] : [])]
           });
@@ -9922,7 +9692,7 @@ export class VisualAgentMapView extends ItemView {
     if (cross) await cross.finish(entry);
     else this.history.push(this.copyEntry(entry));
     this.selection.afterPaste();
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
     return copies.filter(copy => copy.parentId === (target?.id ?? null));
   }
   // ---- Clipboard: copy and paste of branches inside one map (decisions #25, #29) -----------------------------------
@@ -10196,7 +9966,7 @@ export class VisualAgentMapView extends ItemView {
     // The source map may be open in another view: its pending save goes out first, and an open conflict window stops the cut.
     for (const view of this.plugin.views()) {
       if (view === this || view.path !== from) continue;
-      if (view.conflictOpen) return refuse("ui.clipboard_cut_cross_busy");
+      if (view.mapWrite.conflictOpen) return refuse("ui.clipboard_cut_cross_busy");
       await view.flushPendingViewport();
     }
     let sourceMap: MapDocument;
@@ -10289,7 +10059,7 @@ export class VisualAgentMapView extends ItemView {
       throw error;
     }
     this.selection.afterPaste();
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
     return tops;
   }
   /** The source side of a cross-map cut: re-check before writing; transfer or park originals. */
@@ -10364,7 +10134,7 @@ export class VisualAgentMapView extends ItemView {
         this.history.push(this.crossMapEntry(id));
         if (sessionFor(plugin).cancelCut()) this.refreshCutMarks();
         try {
-          this.adoptSavedMap(await repo.readMap(into));
+          this.mapWrite.adoptSavedMap(await repo.readMap(into));
         } catch {
           /* The saved change is reloaded by refreshAfterSavedChange. */
         }
@@ -10388,7 +10158,7 @@ export class VisualAgentMapView extends ItemView {
         // The source map is judged first, so a cut that cannot go ahead never opens a conflict window in its view.
         if (mapPath === sourcePath) await verify();
         for (const view of plugin.views())
-          if (view.path === mapPath && (await view.resolveMapConflict())) await view.persist();
+          if (view.path === mapPath && (await view.mapWrite.resolveMapConflict())) await view.mapWrite.persist();
       }
     });
   }
@@ -10404,7 +10174,7 @@ export class VisualAgentMapView extends ItemView {
     const result = await ledgerFor(this.plugin).run(id, direction);
     if (result.ran) {
       // The other map's view reloads when the write queue ends; this view adopts its own map now.
-      if (this.path) this.adoptSavedMap(await this.plugin.repo.readMap(this.path));
+      if (this.path) this.mapWrite.adoptSavedMap(await this.plugin.repo.readMap(this.path));
       return;
     }
     if (result.reason === "failed" || result.reason === "broken") {
@@ -10453,56 +10223,12 @@ export class VisualAgentMapView extends ItemView {
       }
     };
   }
-  /** Builds the transaction file-moving methods share: Map.md of the open map is checked for outside edits first and adopted after each apply. */
-  private beginMapTransaction(scope?: { roots: string[]; paths?: string[] }): Transaction {
-    return beginTransaction({
-      repo: this.plugin.repo,
-      rebuildDerivedData: scoped => this.plugin.rebuildDerivedData(scope, scoped),
-      refreshNotes: (paths, scoped) => this.plugin.rebuildDerivedData(paths, scoped),
-      guardPath: path => this.session.assertWritable(path),
-      validateStructure: (before, after) => validateLivingStructure(this.app, this.plugin.repo, before, after),
-      onApplied: (mapPath, map) => {
-        if (mapPath === this.path) this.adoptSavedMap(map);
-      },
-      checkConflict: async mapPath => {
-        if (mapPath !== this.path) return;
-        if (await this.resolveMapConflict()) await this.persist();
-      }
-    });
-  }
-  /** Takes `saved` (the map as now stored) as the open map, in place: callers and tests hold references to the open map. */
-  private adoptSavedMap(saved: MapDocument): void {
-    const next = clone(saved);
-    if (!this.map) {
-      this.session.adopt(next);
-      return;
-    }
-    const viewport = this.map.viewport;
-    const target = this.map as unknown as Record<string, unknown>;
-    for (const key of Object.keys(target)) if (!(key in next)) delete target[key];
-    for (const [key, value] of Object.entries(next)) {
-      const current = target[key];
-      // Arrays keep their identity too (the node list is held by cards and tests).
-      if (Array.isArray(current) && Array.isArray(value)) current.splice(0, current.length, ...(value as unknown[]));
-      else target[key] = value;
-    }
-    this.map.viewport = clone(viewport);
-  }
-  /** The change is already saved and in history; a failing reload must not look like the change failed. */
-  private async refreshAfterSavedChange(): Promise<void> {
-    try {
-      await this.hydrate();
-      this.render();
-    } catch {
-      this.render();
-      new Notice(t("ui.change_saved_refresh_failed"));
-    }
-  }
   private async claimToCurrent(file: TFile): Promise<void> {
     if (!this.map) return;
     const id = crypto.randomUUID(),
       original = file.path;
-    const entry = await this.beginMapTransaction()
+    const entry = await this.mapWrite
+      .beginMapTransaction()
       .unpark(original, this.plugin.repo.topicFolder(this.path, "Notes"), this.map.id, this.map.id)
       .editMap(this.path, (map, resolve) => {
         map.nodes.push({
@@ -10517,14 +10243,15 @@ export class VisualAgentMapView extends ItemView {
       .commit();
     this.selection.setSelected(id);
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
     const node = this.map?.nodes.find(item => item.id === id);
     if (node) this.focusNode(node);
   }
   private async relinkMissingNode(node: MapNode, file: TFile): Promise<void> {
     if (!this.map) return;
     const original = file.path;
-    const entry = await this.beginMapTransaction()
+    const entry = await this.mapWrite
+      .beginMapTransaction()
       .unpark(original, this.plugin.repo.topicFolder(this.path, "Notes"), this.map.id, this.map.id)
       .editMap(this.path, (map, resolve) => {
         const replacement = map.nodes.find(item => item.id === node.id);
@@ -10533,7 +10260,7 @@ export class VisualAgentMapView extends ItemView {
       })
       .commit();
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
   }
   private async parkFile(
     file: TFile,
@@ -10541,20 +10268,22 @@ export class VisualAgentMapView extends ItemView {
     state: "unassigned" | "archived"
   ): Promise<void> {
     if (!this.map) return;
-    const entry = await this.beginMapTransaction()
+    const entry = await this.mapWrite
+      .beginMapTransaction()
       .park(file.path, this.plugin.repo.topicFolder(this.path, collection), this.map.id, state)
       .commit();
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
   }
   private async transferToTopic(file: TFile, topic: TopicInfo): Promise<void> {
-    const entry = await this.beginMapTransaction().transfer(file.path, topic, "unassigned").commit();
+    const entry = await this.mapWrite.beginMapTransaction().transfer(file.path, topic, "unassigned").commit();
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
   }
   private async transferAndAdd(file: TFile, topic: TopicInfo): Promise<void> {
     const original = file.path;
-    const entry = await this.beginMapTransaction()
+    const entry = await this.mapWrite
+      .beginMapTransaction()
       .transfer(original, topic, "add")
       .editMap(topic.mapPath, (map, resolve) => {
         map.nodes.push({
@@ -10568,80 +10297,7 @@ export class VisualAgentMapView extends ItemView {
       })
       .commit();
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
-  }
-  private async noteChange(
-    node: MapNode,
-    patch: NotePatch,
-    /** Where the undo entry goes (default: the history); the picture placement folds its two entries before they reach it. */
-    sink: (entry: Action) => void = entry => this.history.push(entry),
-    /** Chat writes: the AI-card refusal (true, content) or only the AI lock ("lock", a rename) is checked on the bytes at the write, not on this view's cached note. */
-    rejectAiCard: boolean | "lock" = false
-  ): Promise<"written" | "discarded"> {
-    this.session.assertWritable(node.path);
-    const current = await this.plugin.repo.readNote(node.path, this.map ?? undefined),
-      before: NotePatch = {};
-    for (const key of Object.keys(patch) as (keyof Note)[]) (before as Record<string, unknown>)[key] = current[key];
-    // A summary can rewrite the preview, so its undo restores the preview text and its bookkeeping too. The text is the
-    // merged preview (callout plus any unmerged legacy User Notes), since the write folds that section into the callout.
-    const followsSummary =
-      patch.summary !== undefined && patch.preview === undefined && patch.previewSection === undefined;
-    if (followsSummary) {
-      before.previewSection = current.preview;
-      before.previewInitialized = current.previewInitialized;
-      before.previewAutoHash = current.previewAutoHash;
-    }
-    if (Object.keys(patch).every(key => current[key as keyof Note] === patch[key as keyof Note])) return "written";
-    // A write the guarded commit discarded changed nothing: no undo step, no task stop, no cache update.
-    if (
-      (await this.plugin.repo.updateNoteGuarded(
-        node.path,
-        patch,
-        rejectAiCard === "lock" ? { rejectAiLock: true } : { rejectAiCard }
-      )) === "discarded"
-    )
-      return "discarded";
-    const written = followsSummary ? await this.plugin.repo.readNote(node.path, this.map ?? undefined) : null;
-    if (patch.referencePaths !== undefined) {
-      this.plugin.topicRuns.dropPending(node.path);
-      this.plugin.pendingResearchOptions.delete(node.path);
-      await this.plugin.topicRuns.flushPending();
-    }
-    if (
-      [
-        "title",
-        "summary",
-        "prompt",
-        "rules",
-        "detail",
-        "model",
-        "reasoning",
-        "researchMode",
-        "sourcePaths",
-        "referencePaths"
-      ].some(key => key in patch)
-    )
-      this.plugin.topicRuns.stopTask(node.path);
-    sink({
-      undo: async (scope?: Repository) => {
-        let restore = before;
-        if (written) {
-          // The preview is put back only while it is still exactly what this change wrote; a later edit of it stays.
-          const latest = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
-          if (latest.preview !== written.preview || latest.previewAutoHash !== written.previewAutoHash) {
-            restore = { ...before };
-            delete restore.previewSection;
-            delete restore.previewInitialized;
-            delete restore.previewAutoHash;
-          }
-        }
-        await (scope ?? this.plugin.repo).updateNote(node.path, restore);
-      },
-      redo: (scope?: Repository) => (scope ?? this.plugin.repo).updateNote(node.path, patch)
-    });
-    this.notes.set(node.id, await this.plugin.repo.readNote(node.path, this.map ?? undefined));
-    this.render();
-    return "written";
+    await this.mapWrite.refreshAfterSavedChange();
   }
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
@@ -10649,27 +10305,25 @@ export class VisualAgentMapView extends ItemView {
       .openDetails(this.plugin.repo.file(node.path), undefined, intent, this.notes.get(node.id)?.aiCard)
       .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
   }
-  /** Set by resolveMapConflict when a held view took the stored map and dropped its history (not an outside edit). */
-  private adoptedHeldMap = false;
   private async travel(redo: boolean): Promise<void> {
     // Undo and redo replace Map.md like any change: an outside edit goes through the same conflict window first.
     // The flag only counts for this click: a value left by another path must not show the notice.
-    this.adoptedHeldMap = false;
+    this.mapWrite.adoptedHeldMap = false;
     if (
       this.map &&
       this.path &&
       (redo ? this.history.canRedo : this.history.canUndo) &&
-      (await this.resolveMapConflict())
+      (await this.mapWrite.resolveMapConflict())
     ) {
-      await this.persist();
-      await this.hydrate();
+      await this.mapWrite.persist();
+      await this.mapWrite.hydrate();
       this.render();
       return;
     }
-    if (this.adoptedHeldMap) {
+    if (this.mapWrite.adoptedHeldMap) {
       // The step this click would have undone or redone is gone with the history: say so instead of doing nothing.
-      this.adoptedHeldMap = false;
-      await this.hydrate();
+      this.mapWrite.adoptedHeldMap = false;
+      await this.mapWrite.hydrate();
       this.render();
       new Notice(t("ui.map_chat_history_reset_by_other_tab"));
       return;
@@ -10678,7 +10332,7 @@ export class VisualAgentMapView extends ItemView {
     if (!action) return;
     try {
       await (redo ? action.redo() : action.undo());
-      await this.hydrate();
+      await this.mapWrite.hydrate();
       this.render();
       // A run's step goes on without the cards that changed since: say which stay as they are.
       const kept = (action as { skipped?: string[] }).skipped;
@@ -10766,7 +10420,7 @@ export class VisualAgentMapView extends ItemView {
     }
     const before = JSON.stringify(Array.from(this.notes));
     const hydrationMap = this.map;
-    const read = await this.hydrate(current, undefined, meta);
+    const read = await this.mapWrite.hydrate(current, undefined, meta);
     if (!current() || this.map !== hydrationMap) return;
     // A note or ancestor whose read threw stays collected and is read again at the end of the next write. (Tests that
     // replace hydrate return nothing: nothing failed.)
@@ -11160,7 +10814,7 @@ export class VisualAgentMapView extends ItemView {
         if (this.viewportTimer !== null) await this.flushPendingViewport();
       },
       hydrate: async () => {
-        await this.hydrate();
+        await this.mapWrite.hydrate();
       },
       render: () => this.render(),
       refocus: firstCard =>
@@ -13346,7 +13000,7 @@ export class VisualAgentMapView extends ItemView {
         )
           return;
         // With "tidy map after fold / unfold" on, a card that grew late (a cover picture) tidies the whole map too.
-        await this.mapChange(
+        await this.mapWrite.mapChange(
           map =>
             this.plugin.settings.autoTidyOnFold
               ? this.mapLayout.arrangeAll(map)
@@ -14227,7 +13881,7 @@ export class VisualAgentMapView extends ItemView {
       topicIntegration: () => this.topicIntegration,
       topicChatRequest: () => this.topicChatRequest,
       startSynthesis: (...args) => this.startSynthesis(...args),
-      hydrate: () => this.hydrate(),
+      hydrate: () => this.mapWrite.hydrate(),
       runAgent: (...args) => this.runAgent(...args)
     }));
   }
@@ -14757,7 +14411,7 @@ export class VisualAgentMapView extends ItemView {
           );
           return;
         }
-        await this.hydrate();
+        await this.mapWrite.hydrate();
       }
       let direction = text;
       if (toResearch.length || chain) {
@@ -15249,20 +14903,22 @@ export class VisualAgentMapView extends ItemView {
   private async changeHypothesisStrength(node: MapNode, strength: HypothesisStrength): Promise<void> {
     if (!this.map || !this.relationsEnabled() || !this.cardContext.isHypothesis(node.id)) return;
     const viewport = clone(this.map.viewport);
-    const entry = await this.beginMapTransaction()
+    const entry = await this.mapWrite
+      .beginMapTransaction()
       .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeHypothesisStrength(path, strength))
       .editMap(this.path, map => {
         map.viewport = clone(viewport);
       })
       .commit({ deferRebuild: true, label: t("ui.hypothesis_strength") });
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
   }
   /** Sets a hypothesis's leaning: the note's frontmatter (plus a weak strength when a none must lift) and Map.md in one undoable step. */
   private async changeHypothesisLeaning(node: MapNode, leaning: HypothesisLeaning): Promise<void> {
     if (!this.map || !this.relationsEnabled() || !this.cardContext.isHypothesis(node.id)) return;
     const viewport = clone(this.map.viewport);
-    const entry = await this.beginMapTransaction()
+    const entry = await this.mapWrite
+      .beginMapTransaction()
       .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeHypothesisLeaning(path, leaning))
       .editMap(this.path, map => {
         map.viewport = clone(viewport);
@@ -15273,27 +14929,28 @@ export class VisualAgentMapView extends ItemView {
       })
       .commit({ deferRebuild: true, label: t("ui.hypothesis_leaning") });
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
   }
   /** Sets a topic's type: the note's `topic-kind` and Map.md (viewport only) in one undoable step. Id, parent and relations are not touched. */
   private async changeTopicKind(node: MapNode, kind: TopicKind): Promise<void> {
     if (!this.map || !this.relationsEnabled() || this.cardContext.topicKindOf(node.id) === kind) return;
     const viewport = clone(this.map.viewport);
-    const entry = await this.beginMapTransaction()
+    const entry = await this.mapWrite
+      .beginMapTransaction()
       .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeTopicKind(path, kind))
       .editMap(this.path, map => {
         map.viewport = clone(viewport);
       })
       .commit({ deferRebuild: true, label: t("ui.topic_type") });
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
   }
   /** Adds one relation A -> B in one undoable Map.md change; an illegal one (itself, a duplicate, a cycle for derivation or prerequisite) is refused. */
   private async addRelation(fromId: string, toId: string, kind: TopicRelationKind): Promise<void> {
     if (!this.map || !this.relationsEnabled()) return;
     // A refused link never enters mapChange, so it leaves no empty undo step (the check below re-runs on the map being edited).
     if (!relationAllowed(this.map.topicRelations ?? [], { kind, from: fromId, to: toId })) return;
-    await this.mapChange(map => {
+    await this.mapWrite.mapChange(map => {
       if (!relationAllowed(map.topicRelations ?? [], { kind, from: fromId, to: toId })) return;
       setTopicRelations(map, [...(map.topicRelations ?? []), { kind, from: fromId, to: toId }]);
     }, false);
@@ -15301,7 +14958,7 @@ export class VisualAgentMapView extends ItemView {
   /** Removes one relation in one undoable Map.md change. */
   private async removeRelation(link: TopicRelation): Promise<void> {
     if (!this.map || !this.relationsEnabled()) return;
-    await this.mapChange(map => {
+    await this.mapWrite.mapChange(map => {
       setTopicRelations(
         map,
         (map.topicRelations ?? []).filter(r => relationIdentity(r) !== relationIdentity(link))
@@ -15431,7 +15088,7 @@ export class VisualAgentMapView extends ItemView {
     if (!latest) return;
     if (direction && !this.branchLayoutChoices(latest).includes(direction)) return;
     if ((branchDirectionOf(latest) ?? null) === direction) return;
-    await this.mapChange(map => {
+    await this.mapWrite.mapChange(map => {
       const current = map.nodes.find(item => item.id === node.id);
       if (!current) return;
       if (direction) current.layout = { direction };
@@ -15672,7 +15329,8 @@ export class VisualAgentMapView extends ItemView {
     if (!this.map || !this.markersEditable(node)) return null;
     const viewport = clone(this.map.viewport);
     let result: AddTopicLinkResult = { ok: true, next: [] };
-    const entry = await this.beginMapTransaction()
+    const entry = await this.mapWrite
+      .beginMapTransaction()
       .rewriteNote(node.path, async (path, _attachment, scoped) => {
         result = await scoped.writeTopicLinks(path, change);
       })
@@ -15682,7 +15340,7 @@ export class VisualAgentMapView extends ItemView {
       .commit({ deferRebuild: true, label: t("ui.topic_links") });
     // A refused write changed nothing, so there is nothing to undo.
     if (result.ok) this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
     return result;
   }
   /**
@@ -15701,7 +15359,7 @@ export class VisualAgentMapView extends ItemView {
     if (!targets.length) return;
     if (locked) for (const node of targets) this.cardRuns.stop(node.path);
     const viewport = clone(this.map.viewport);
-    let transaction = this.beginMapTransaction();
+    let transaction = this.mapWrite.beginMapTransaction();
     for (const target of targets)
       transaction = transaction.rewriteNote(target.path, (path, _attachment, scoped) =>
         scoped.writeAiLocked(path, locked)
@@ -15712,7 +15370,7 @@ export class VisualAgentMapView extends ItemView {
       })
       .commit({ deferRebuild: true, label: t("ui.ai_lock") });
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
   }
   /** The AI lock switch of the topic panel: one `aria-pressed` button, pressed while the topic is locked. */
   /**
@@ -15809,14 +15467,15 @@ export class VisualAgentMapView extends ItemView {
   private async changeTopicMarker(node: MapNode, id: TopicMarker): Promise<void> {
     if (!this.map || !this.markersEditable(node)) return;
     const viewport = clone(this.map.viewport);
-    const entry = await this.beginMapTransaction()
+    const entry = await this.mapWrite
+      .beginMapTransaction()
       .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeTopicMarkers(path, id))
       .editMap(this.path, map => {
         map.viewport = clone(viewport);
       })
       .commit({ deferRebuild: true, label: t("ui.topic_markers") });
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
   }
   /** The card cover switch of the topic panel: one `aria-pressed` button, pressed while the cover is turned off. */
   private renderCoverSection(panel: HTMLElement, node: MapNode): void {
@@ -15866,7 +15525,7 @@ export class VisualAgentMapView extends ItemView {
       .filter(item => (TOPIC_COLORS.find(id => id === this.notes.get(item.id)?.color) ?? null) !== color);
     if (!targets.length) return;
     const viewport = clone(this.map.viewport);
-    let transaction = this.beginMapTransaction();
+    let transaction = this.mapWrite.beginMapTransaction();
     for (const target of targets)
       transaction = transaction.rewriteNote(target.path, (path, _attachment, scoped) =>
         scoped.writeTopicColor(path, color)
@@ -15877,7 +15536,7 @@ export class VisualAgentMapView extends ItemView {
       })
       .commit({ deferRebuild: true, label: t("ui.topic_color") });
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
   }
   /** The styles a topic note shows now (whitelisted tokens only). */
   private styleOf(id: string): TopicStyle[] {
@@ -15898,7 +15557,7 @@ export class VisualAgentMapView extends ItemView {
       .filter(item => this.styleOf(item.id).join() !== wanted.join());
     if (!targets.length) return;
     const viewport = clone(this.map.viewport);
-    let transaction = this.beginMapTransaction();
+    let transaction = this.mapWrite.beginMapTransaction();
     for (const target of targets)
       transaction = transaction.rewriteNote(target.path, (path, _attachment, scoped) =>
         scoped.writeTopicStyle(path, { set: wanted })
@@ -15909,7 +15568,7 @@ export class VisualAgentMapView extends ItemView {
       })
       .commit({ deferRebuild: true, label: t("ui.topic_style") });
     this.history.push(entry);
-    await this.refreshAfterSavedChange();
+    await this.mapWrite.refreshAfterSavedChange();
   }
   /**
    * The six-type switch, a hypothesis's leaning and strength, and the relations that start or end at this topic. `part`
@@ -16238,7 +15897,7 @@ export class VisualAgentMapView extends ItemView {
         this.notes.delete(node.id);
         throw new Error("batch-timeout");
       }
-      await this.mapChangeSnapshots(
+      await this.mapWrite.mapChangeSnapshots(
         map => {
           if (livingConfig && (map.id !== creationMapId || graph(map) !== configurationGraph))
             throw new Error("changed-target-identity");
@@ -16295,7 +15954,7 @@ export class VisualAgentMapView extends ItemView {
         // Derived data is recoverable and is not part of the authoritative commit.
         try {
           if (rebuildDerivedData) await this.plugin.rebuildDerivedData();
-          if (livingConfig.current()) await this.refreshAfterSavedChange();
+          if (livingConfig.current()) await this.mapWrite.refreshAfterSavedChange();
         } catch {
           if (livingConfig.current()) new Notice(t("ui.change_saved_refresh_failed"));
         }
@@ -16488,7 +16147,7 @@ export class VisualAgentMapView extends ItemView {
         offer: items => present(items)
       });
     } finally {
-      await this.hydrate();
+      await this.mapWrite.hydrate();
       this.render();
     }
   }
@@ -16592,7 +16251,7 @@ export class VisualAgentMapView extends ItemView {
         const child = this.map.nodes.at(-1)!;
         newNodes.push(child);
         createdByTitle.set(item.title, child);
-        await this.noteChange(child, {
+        await this.mapWrite.noteChange(child, {
           prompt: item.task,
           // A suggestion's contribution is the card's summary (the task when there is none); empty only when both are.
           ...(cleanOutlineSummary(item.contribution) || cleanOutlineSummary(item.task)
@@ -16619,7 +16278,7 @@ export class VisualAgentMapView extends ItemView {
       }
       if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
       if (newNodes.length)
-        await this.mapChange(map => {
+        await this.mapWrite.mapChange(map => {
           this.mapLayout.arrangeBranch(map, parent.id, new Set(newNodes.map(node => node.id)), undefined);
         }, false);
       if (newNodes.length) this.frameBranch([parent.id, ...newNodes.map(node => node.id)]);
@@ -17425,7 +17084,7 @@ export class VisualAgentMapView extends ItemView {
     for (const [id, tag] of state.tags) if (tag === "checking") state.tags.delete(id);
     for (const id of result.answerChanged) state.tags.set(id, "answer");
     for (const id of result.outdated) state.tags.set(id, "outdated");
-    await this.hydrate();
+    await this.mapWrite.hydrate();
     if (!live()) return;
     this.render();
     this.showTreeProofResult(state, result, items, step, titleOf);
@@ -17451,7 +17110,7 @@ export class VisualAgentMapView extends ItemView {
           this.history.pushSolo(joinCardUndo(done.map(reverseCardUndo), t("ui.tree_proof_all")));
           this.updateHistoryButtons();
         }
-        await this.hydrate();
+        await this.mapWrite.hydrate();
         this.render();
         if (!done.length && items.length) throw new Error("nothing could be undone");
         return [...new Set(skipped)];
@@ -17675,7 +17334,7 @@ export class VisualAgentMapView extends ItemView {
               for (const id of settledIds(outcome)) writtenIds.add(id);
               if (outcome.kind !== "settled") return { kind: "not_started" };
               const ran = (outcome.topics ?? []).filter(topic => parents.includes(topic.id));
-              if (live() && !signal.aborted) await this.hydrate();
+              if (live() && !signal.aborted) await this.mapWrite.hydrate();
               // A parent with nothing to be written from, or locked meanwhile, did not fail: the one by one step counts it as skipped.
               const unran = ran.filter(
                 topic =>
@@ -17721,7 +17380,7 @@ export class VisualAgentMapView extends ItemView {
               : leaves;
           },
           refresh: async () => {
-            if (live()) await this.hydrate();
+            if (live()) await this.mapWrite.hydrate();
           },
           state: id => {
             const node = this.map?.nodes.find(item => item.id === id);
@@ -17782,7 +17441,7 @@ export class VisualAgentMapView extends ItemView {
         );
       reportProposals();
       if (live()) {
-        await this.hydrate();
+        await this.mapWrite.hydrate();
         // The run is over (it marks nothing while it runs): the cards it wrote have now seen what is below them.
         if (writtenIds.size) await this.treeAlignment.markAligned([...writtenIds]);
         this.render();
@@ -18655,7 +18314,7 @@ export class VisualAgentMapView extends ItemView {
     );
     if (!targets.size) return;
     const grew = this.drawCardSize(targets, change);
-    await this.mapChange(map => {
+    await this.mapWrite.mapChange(map => {
       for (const node of map.nodes) if (targets.has(node.id)) applyCardSize(node, change);
       if (grew.size) this.mapLayout.tidyAfterResize(map, grew);
     }, false);
@@ -18843,7 +18502,7 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.notesLoading(),
       presentation: () => this.presentation,
       render: () => this.render(),
-      hydrate: () => this.hydrate(),
+      hydrate: () => this.mapWrite.hydrate(),
       mapNodeById: id => this.mapNodeById(id),
       captureMapSession: () => this.captureMapSession(),
       updateHistoryButtons: () => this.updateHistoryButtons()
@@ -19156,7 +18815,7 @@ export class VisualAgentMapView extends ItemView {
       integrated.parentId = null;
       const previousEntry = this.history.undoEntry;
       try {
-        await this.mapChangeSnapshots(
+        await this.mapWrite.mapChangeSnapshots(
           map => {
             map.nodes.push(integrated);
             // The new conclusion links back to every source it was drawn from ("derived from").
@@ -19190,7 +18849,7 @@ export class VisualAgentMapView extends ItemView {
         integrated,
         this.map.nodes.find(node => node.id === integrated.id)
       );
-      await this.hydrate();
+      await this.mapWrite.hydrate();
       this.render();
       this.focusNode(integrated);
       try {
@@ -19228,7 +18887,7 @@ export class VisualAgentMapView extends ItemView {
         this.selection.afterSynthesis(integrated.id);
         try {
           await this.plugin.rebuildDerivedData();
-          await this.hydrate();
+          await this.mapWrite.hydrate();
           this.render();
           this.focusNode(integrated);
         } catch {
@@ -20271,7 +19930,7 @@ export class VisualAgentMapView extends ItemView {
       confirmUsage: (model, run) => this.plugin.confirmAiUsage(model, run),
       finalOpen: ids => this.chatRollup.finalQuestions().some(question => ids.includes(question.id) && question.open),
       refresh: async () => {
-        await this.hydrate();
+        await this.mapWrite.hydrate();
       },
       flushSteers: send => this.flushSteers(send),
       // Read at call time (a wrapped or replaced sendMapChat is used); the failure notice is the view's.
@@ -20406,7 +20065,7 @@ export class VisualAgentMapView extends ItemView {
       relationsEnabled: () => this.relationsEnabled(),
       anchorEditable: () => this.anchorRelationsEditable(),
       enqueue: work => this.enqueue(work),
-      mapChange: (change, rebuildDerivedData) => this.mapChange(change, rebuildDerivedData),
+      mapChange: (change, rebuildDerivedData) => this.mapWrite.mapChange(change, rebuildDerivedData),
       changeCanvasItems: (id, change) => this.changeCanvasItems(id, change),
       addRelation: (from, to, kind) => this.addRelation(from, to, kind),
       removeRelation: link => this.removeRelation(link),
@@ -20636,7 +20295,7 @@ export class VisualAgentMapView extends ItemView {
   ): Promise<void> {
     if (!this.map?.nodes.some(node => node.id === id)) return;
     const grew = this.drawCardSize([id], change);
-    await this.mapChange(map => {
+    await this.mapWrite.mapChange(map => {
       const node = map.nodes.find(item => item.id === id);
       if (node) applyCardSize(node, change);
       if (grew.size) this.mapLayout.tidyAfterResize(map, grew);
@@ -21184,7 +20843,7 @@ export class VisualAgentMapView extends ItemView {
           const { x: dx, y: dy } = delta;
           // One change for the whole group, so one undo puts every card back.
           const edit = this.groupDropEdit(groupOrigins, dx, dy);
-          this.enqueueDrop(this.holdCanvas(() => this.mapChange(edit)));
+          this.enqueueDrop(this.holdCanvas(() => this.mapWrite.mapChange(edit)));
           return;
         }
         if (moved && (locked || pinned)) {
@@ -21209,7 +20868,7 @@ export class VisualAgentMapView extends ItemView {
         } else if (moved) {
           paint();
           const edit = this.cardDropEdit(node.id, { ...position }, position.x + card.offsetWidth / 2);
-          this.enqueueDrop(this.holdCanvas(() => this.mapChange(edit)));
+          this.enqueueDrop(this.holdCanvas(() => this.mapWrite.mapChange(edit)));
         } else if (e.metaKey || e.ctrlKey) {
           // The press is over: a completed selection may pan, even when the press hold's own timer has not run yet.
           this.pressHoldsCanvas = false;
@@ -22427,7 +22086,7 @@ export class VisualAgentMapView extends ItemView {
       alignment: () => this.treeAlignment,
       chatRollup: () => this.chatRollup,
       render: () => this.render(),
-      hydrate: () => this.hydrate(),
+      hydrate: () => this.mapWrite.hydrate(),
       treeRunActive: () => this.runAvailability.treeRunActive(),
       undoNotice: (message, previous) => this.noteRecord.undoNotice(message, previous),
       recordNoteWrite: (...args) => this.noteRecord.recordNoteWrite(...args),
@@ -22676,11 +22335,11 @@ export class VisualAgentMapView extends ItemView {
       session: () => this.session,
       chatBatch: () => this.chatBatch,
       closed: () => this.closed,
-      adoptSavedMap: saved => this.adoptSavedMap(saved),
+      adoptSavedMap: saved => this.mapWrite.adoptSavedMap(saved),
       render: () => this.render(),
-      beginMapTransaction: () => this.beginMapTransaction(),
-      newCard: (...args) => this.newCard(...args),
-      readMadeNotes: (...args) => this.readMadeNotes(...args)
+      beginMapTransaction: () => this.mapWrite.beginMapTransaction(),
+      newCard: (...args) => this.mapWrite.newCard(...args),
+      readMadeNotes: (...args) => this.mapWrite.readMadeNotes(...args)
     }));
   }
   private chatReplyLayoutState?: ChatReplyLayout;
@@ -22692,7 +22351,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       flushChatRender: () => this.flushChatRender(),
       placesLocally: (...args) => this.mapLayout.placesLocally(...args),
-      mapChange: (...args) => this.mapChange(...args),
+      mapChange: (...args) => this.mapWrite.mapChange(...args),
       arrangeAll: (...args) => this.mapLayout.arrangeAll(...args),
       cardHeightOf: () => this.mapLayout.cardHeightOf,
       cardWidthOf: () => this.mapLayout.cardWidthOf,
@@ -22804,7 +22463,7 @@ export class VisualAgentMapView extends ItemView {
       notes: () => this.notes,
       path: () => this.path,
       closed: () => this.closed,
-      mapChange: change => this.mapChange(change, false),
+      mapChange: change => this.mapWrite.mapChange(change, false),
       writeHeld: node => this.cardRuns.holds(node, "write"),
       render: () => this.render(),
       runText: path => this.noteRecord.runTexts.get(path),
@@ -22823,7 +22482,7 @@ export class VisualAgentMapView extends ItemView {
       map: () => this.map,
       notes: () => this.notes,
       path: () => this.path,
-      mapChange: (change, rebuildDerivedData) => this.mapChange(change, rebuildDerivedData),
+      mapChange: (change, rebuildDerivedData) => this.mapWrite.mapChange(change, rebuildDerivedData),
       externalScope: () => this.externalScope(),
       imagePurposeAbove: node => this.imagePurposeAbove(node),
       chooseTopicStyle: node => this.chooseTopicStyle(node),
@@ -22933,14 +22592,15 @@ export class VisualAgentMapView extends ItemView {
         this.enqueue(async () => {
           if (!this.map) return;
           const viewport = clone(this.map.viewport);
-          const entry = await this.beginMapTransaction()
+          const entry = await this.mapWrite
+            .beginMapTransaction()
             .rewriteNote(path, (target, _attachment, scoped) => scoped.writeNoteStyle(target, ref))
             .editMap(this.path, map => {
               map.viewport = clone(viewport);
             })
             .commit({ deferRebuild: true, label: t("ui.note_style") });
           this.history.push(entry);
-          await this.refreshAfterSavedChange();
+          await this.mapWrite.refreshAfterSavedChange();
           refocus();
         })
     });
@@ -22989,7 +22649,7 @@ export class VisualAgentMapView extends ItemView {
       userTexts: () => this.userTextContext(node.id),
       anchorContext: language => this.anchorContextText(node.id, language),
       onStarted: async () => {
-        await this.hydrate();
+        await this.mapWrite.hydrate();
         this.render();
       },
       onWritten: ({ before, after }) => {

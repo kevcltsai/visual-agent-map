@@ -69,7 +69,7 @@ test('entry: the narrow menu offers 全部校對 (with 0 changes too), and not o
   assert.equal(h.view.narrowHeaderItems(header, undefined).some(item => item.icon === 'check-check'), false);
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const button = source.slice(source.indexOf('private renderResearchAllButton('), source.indexOf('private pressResearchAll('));
-  assert.match(button, /this\.zonesAllowed\(\)/);
+  assert.match(button, /this\.researchAll\.zonesAllowed\(\)/);
   assert.match(button, /vam-research-all-more/);
   assert.match(button, /openTreeProofMenu\(/);
 });
@@ -203,14 +203,14 @@ test('stop after the first family: it stays, nothing more is written, the panel 
   };
   const run = h.view.startTreeProof();
   await poll(() => h.requests.length >= 2 && /Total cost is 48/.test(raw(h, h.cost)), 'first family written');
-  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), true);
+  assert.equal(h.view.proofRuns.isRunning(h.view.researchAll.treeProofKey()), true);
   h.view.stopTreeProof();
   await run;
   assert.match(raw(h, h.cost), /Total cost is 48\./);
   assert.doesNotMatch(raw(h, h.root), /The answer is no/);
   assert.equal(history(h).length, 1, 'what was written has its step');
   assert.ok(h.view.proof.panel.el.attrs['aria-label'].startsWith('Stopped'));
-  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false);
+  assert.equal(h.view.proofRuns.isRunning(h.view.researchAll.treeProofKey()), false);
   assert.equal(typeof release, 'function');
   assert.ok(![...h.view.proof.tags.values()].includes('checking'), 'no card is shown as being proofread any more');
 });
@@ -237,7 +237,7 @@ test('exclusion: 全部研究 running refuses 全部校對, 全部校對 running
   const start = notices.length;
   const controller = h.view.researchAllRuns.begin(h.view.runAvailability.researchAllKey());
   await h.view.startTreeProof();
-  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false);
+  assert.equal(h.view.proofRuns.isRunning(h.view.researchAll.treeProofKey()), false);
   assert.deepEqual(noticesFrom(start), ['Research all is running on this map. Stop it or wait until it is done.']);
   h.view.researchAllRuns.end(h.view.runAvailability.researchAllKey(), controller);
   const releases = [];
@@ -245,7 +245,7 @@ test('exclusion: 全部研究 running refuses 全部校對, 全部校對 running
   const run = h.view.startTreeProof();
   await poll(() => h.requests.length >= 1, 'asked');
   const mark = notices.length;
-  await h.view.startResearchAll();
+  await h.view.researchAll.startResearchAll();
   assert.equal(h.view.researchAllRuns.isRunning(h.view.runAvailability.researchAllKey()), false);
   await h.view.startTreeProof();
   h.view.pressResearchAll(dom.element('button'), true);
@@ -302,7 +302,7 @@ test('全部研究 on trees that are all researched points to 全部校對', asy
   const h = await tree();
   for (const node of h.view.map.nodes) delete node.treeKind;
   const start = notices.length;
-  await h.view.startResearchAll();
+  await h.view.researchAll.startResearchAll();
   assert.deepEqual(noticesFrom(start), ['Every card of these trees is already researched. Use "Proofread all" to check them against each other.']);
 });
 
@@ -350,7 +350,7 @@ test('the user declines the AI usage notice: no run state is left, the button is
   h.view.plugin.confirmAiUsage = async () => false;
   await h.view.startTreeProof();
   assert.equal(h.view.proof, null);
-  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false);
+  assert.equal(h.view.proofRuns.isRunning(h.view.researchAll.treeProofKey()), false);
   assert.equal(h.requests.length, 0);
   const bar = dom.element('div');
   h.view.renderResearchAllButton(bar);
@@ -638,7 +638,7 @@ test('R2 L3: a paint that fails while the run reports its progress does not end 
   assert.equal(broke, true, 'the failure happened');
   assert.match(raw(h, h.cost), /Total cost is 48\./, 'the card was written');
   assert.equal(history(h).length, 1, 'one undo step');
-  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false, 'the run is released');
+  assert.equal(h.view.proofRuns.isRunning(h.view.researchAll.treeProofKey()), false, 'the run is released');
   await history(h)[0].undo();
   assert.match(raw(h, h.cost), /Total cost is 40\./);
 });

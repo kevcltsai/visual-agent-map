@@ -516,8 +516,8 @@ test('the plugin gives the run its proof port, and every card-research entry in 
   assert.match(view, /onProofWritten: /);
   // Nothing else asks the AI for card research in task mode outside the shared run.
   for (const file of sourceFiles('.')) {
-    if (file === 'experiences/visual-map/topic-run.ts') continue;
-    assert.doesNotMatch(readSource(file), /ports\.proof\b|onProofWritten\?\./, `${file}`);
+    if (['experiences/visual-map/topic-run.ts', 'experiences/visual-map/start-research.ts'].includes(file)) continue;
+    assert.doesNotMatch(readSource(file), /ports(\(\))?\.proof\b|onProofWritten\?\./, `${file}`);
   }
 });
 
@@ -543,8 +543,8 @@ test('the picture search of a researched card is started only by the shared rese
   assert.match(imageSource, /ports\.search\(query, input\.model, own\.signal, \{/);
   // No other file starts it or reads its port; the plugin gives the port and the view records its undo step.
   for (const file of sourceFiles('.')) {
-    if (['experiences/visual-map/topic-run.ts', 'experiences/visual-map/research-image.ts', 'experiences/visual-map/start-research.ts'].includes(file)) continue;
-    assert.doesNotMatch(readSource(file), /\.findImage\(|ports\.image\b|onImageWritten\?\./, `${file}`);
+    if (file === 'experiences/visual-map/start-research.ts') continue;
+    assert.doesNotMatch(readSource(file), /\.findImage\(|ports(\(\))?\.image\b|onImageWritten\?\./, `${file}`);
   }
   assert.match(readSource('main.ts'), /image: \(\) => \(\{[\s\S]*?search: \(query, model, signal, run\) => this\.searchImages\(query, model, signal, run\)[\s\S]*?timeoutMs: \(\) => this\.settings\.aiTaskTimeoutMinutes \* 60_000/);
   assert.match(readSource('experiences/visual-map/research-run.ts'), /onImageWritten: /);

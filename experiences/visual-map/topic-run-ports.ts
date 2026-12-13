@@ -48,7 +48,7 @@ export interface RunRepository {
   updateNote(
     path: string,
     patch: NotePatch,
-    options?: { detailTemplate?: DetailTemplate; newVisualReferences?: boolean }
+    options?: { detailTemplate?: DetailTemplate; newVisualReferences?: boolean; rejectAiCard?: boolean }
   ): Promise<void>;
   /** The guarded write (Repository.updateNoteGuarded); the real repository checks at the vault write boundary. */
   updateNoteGuarded?(

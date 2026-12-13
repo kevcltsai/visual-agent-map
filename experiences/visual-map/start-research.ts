@@ -689,7 +689,7 @@ class ResearchRun {
           );
           return;
         }
-      } else await repo.updateNote(path, patch, writeOptions);
+      } else await repo.updateNote(path, patch, { ...writeOptions, rejectAiCard: true });
     }
     const saved = await repo.readNote(path, options.map);
     // First: the cross proofread that `onWritten` may start must not be given a figure this note does not hold.

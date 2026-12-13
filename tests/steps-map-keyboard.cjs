@@ -497,7 +497,7 @@ test('21: the card "+" and the toolbar "+ Topic" open a type list (six types and
   const h = await harness(); realAdd(h);
   const menus = [];
   h.view.newMenu = () => { const m = { items: [], addSeparator() { return m; }, addItem(cb) { const it = { setTitle(t) { this.title = t; return this; }, setIcon() { return this; }, onClick(f) { this.run = f; return this; } }; cb(it); m.items.push(it); return m; }, showAtMouseEvent() { m.shown = true; }, select(n) { m.selected = n; } }; menus.push(m); return m; };
-  h.view.canEditText = () => true;
+  h.view.canvasItemEdits.canEditText = () => true;
   const textUnder = []; h.view.addTextNodeUnder = parent => textUnder.push(parent?.id ?? null);
   const leaf = h.map().nodes.find(n => n.id === h.ids.leaf);
   h.view.openAddMenu({}, leaf);
@@ -555,7 +555,7 @@ test('F21: Mod+Enter, Shift+Enter, the type list and the card "+" all leave the 
     if (entry === 'menu') {
       const menus = [];
       h.view.newMenu = () => { const m = { items: [], addSeparator() { return m; }, addItem(cb) { const it = { setTitle() { return this; }, setIcon() { return this; }, onClick(f) { this.run = f; return this; } }; cb(it); m.items.push(it); return m; }, showAtMouseEvent() {}, select() {} }; menus.push(m); return m; };
-      h.view.canEditText = () => true;
+      h.view.canvasItemEdits.canEditText = () => true;
       h.view.openAddMenu({}, h.map().nodes.find(n => n.id === h.ids.leaf));
       menus[0].items[0].run();
     } else if (entry === 'mod') { h.view.contentEl.ownerDocument = { activeElement: h.card('leaf') }; modCtrlEnter(h); }

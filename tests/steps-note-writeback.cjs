@@ -828,7 +828,7 @@ test('not touched by the write-back: merge-topics and AIM never import it, and t
   assert.deepEqual(users.sort(), ['experiences/visual-map/note-backup.ts', 'experiences/visual-map/research-proof.ts', 'experiences/visual-map/research-write.ts', 'experiences/visual-map/topic-run-ports.ts', 'experiences/visual-map/topic-run.ts']);
   const run = fs.readFileSync(path.join(S.root, 'experiences/visual-map/topic-run.ts'), 'utf8');
   assert.equal(run.match(/composeWriteback\b/g).length >= 1, true);
-  const selection = run.slice(run.indexOf('private async runSelection'), run.indexOf('private async researchPrelude'));
+  const selection = fs.readFileSync(path.join(S.root, 'experiences/visual-map/selection-synthesis-run.ts'), 'utf8');
   assert.ok(selection.length > 1000);
   assert.doesNotMatch(selection, /composeWrite|updateMode|chartGuard/, 'selection synthesis does not go through the write-back');
 });

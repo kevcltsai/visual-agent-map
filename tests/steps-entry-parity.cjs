@@ -348,6 +348,7 @@ const MERGE_FLOW = read('experiences/visual-map/merge-flow.ts');
 const CARD_CONTEXT = read('experiences/visual-map/card-task-context.ts');
 const RUN_AVAILABILITY = read('experiences/visual-map/run-availability.ts');
 const CHAT_REQUEST = read('experiences/visual-map/chat-request.ts');
+const CHILD_PROPOSAL = read('experiences/visual-map/child-proposal.ts');
 const RESEARCH_RUN = read('experiences/visual-map/research-run.ts');
 const MULTI_RESEARCH = read('experiences/visual-map/multi-research.ts');
 const RESEARCH_ALL = read('experiences/visual-map/research-all-control.ts');
@@ -362,7 +363,7 @@ function member(source, header) {
 }
 
 // What a tree entry may use / what only a content entry may use.
-const TREE_READ = /treeModelChoice\(\)|treeModelIdFor\(|this\.modelFor\(|this\.host\.modelFor\(|ports\.treeModel\(\)|settings\.treeModel/;
+const TREE_READ = /treeModelChoice\(\)|treeModelIdFor\(|this\.modelFor\(|this\.host\.modelFor\(|this\.host\.treeModel\(\)|ports\.treeModel\(\)|settings\.treeModel/;
 // The topic's own model (`note.model`, an override) is read by both kinds; only the settings and the current-model resolution tell them apart.
 const CONTENT_SETTING = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning/;
 const CONTENT_READ = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning|note\.model\b|note\.reasoning\b/;
@@ -380,7 +381,7 @@ const TREE_ENTRIES = [
   ['structure review', STRUCTURE_REVIEW, /^ {2}openStructureReview\(/m],
   ['tree model for a run (AI explore, chat expand)', CARD_CONTEXT, /^ {2}async modelFor\(/m],
   ['usage notice of an expansion', RUN_AVAILABILITY, /^ {2}treeModelIdFor\(/m],
-  ['proposeChildren', RUN, /^ {2}private async runProposal\(/m]
+  ['proposeChildren', CHILD_PROPOSAL, /^ {2}async runProposal\(/m]
 ];
 
 for (const [name, source, header] of TREE_ENTRIES) {
@@ -432,11 +433,14 @@ for (const [name, source, header, delegates] of CONTENT_ENTRIES) {
 }
 
 test('parity: integration, directions and research in topic-run.ts never read the tree model; only proposeChildren does', () => {
-  const proposal = member(RUN, /^ {2}private async runProposal\(/m);
+  const proposal = member(CHILD_PROPOSAL, /^ {2}async runProposal\(/m);
   // Every file that left topic-run.ts is read too, so a tree-model read cannot hide in one of them.
-  const left = ['research-charts', 'topic-synthesis', 'research-guard', 'research-proof', 'research-image', 'research-write', 'topic-run-ports'].map(name => read(`experiences/visual-map/${name}.ts`)).join('\n');
+  const left = ['research-charts', 'topic-synthesis', 'research-guard', 'research-proof', 'research-image', 'research-write', 'topic-run-ports', 'selection-synthesis-run', 'integrate-directions'].map(name => read(`experiences/visual-map/${name}.ts`)).join('\n');
   assert.ok(left.length > 1000);
-  const rest = RUN.replace(proposal, '') + left;
+  // The run module hands the tree model to the proposal alone: that one wiring line is set aside, everything else is read.
+  const wiring = '    treeModel: () => this.ports.treeModel(),\n';
+  assert.equal(RUN.split(wiring).length, 2);
+  const rest = RUN.replace(wiring, '') + left;
   assert.doesNotMatch(rest, /ports\.treeModel\(\)|\.treeModel\(\)/);
   // The proposal's own model: a run-once choice and the topic's model first, then the tree model; never the note's content model.
   assert.match(proposal, /options\.runOnce\?\.model\.trim\(\) \|\| note\.modelOverride/);

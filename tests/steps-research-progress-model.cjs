@@ -74,9 +74,13 @@ test('startTaskProgress takes the task model and every call site passes the mode
   assert.equal(sites.length, 2);
   for (const site of sites) assert.match(site, /, (task\.model|note\.model|chosen\.model|used\.model|model)$/, site);
   assert.equal(sites.filter(site => /, model$/.test(site)).length, 1);
-  assert.match(read('experiences/visual-map/topic-run.ts'), /options\.startProgress\(chosen\.model\)/);
+  assert.match(read('experiences/visual-map/selection-synthesis-run.ts'), /options\.startProgress\(chosen\.model\)/);
   // The two synthesis runs and the topic research run start their progress in the run module with the model that runs the task.
-  const moduleSites = [...read('experiences/visual-map/topic-run.ts').matchAll(/this\.startProgress\(([^;]*)\);/g)].map(m => m[1]);
+  // The one wiring line that hands the method to IntegrateDirections is set aside; its call site is read below.
+  const wiring = '    startProgress: (path, model) => this.startProgress(path, model),\n';
+  const runModule = read('experiences/visual-map/topic-run.ts');
+  assert.equal(runModule.split(wiring).length, 2);
+  const moduleSites = [...(runModule.replace(wiring, '') + read('experiences/visual-map/integrate-directions.ts')).matchAll(/this\.(?:host\.)?startProgress\(([^;]*)\);/g)].map(m => m[1]);
   assert.equal(moduleSites.length, 3);
   for (const site of moduleSites) assert.match(site, /^path, used\.model(, styleLabel, true)?$/, site);
   const progress = view();

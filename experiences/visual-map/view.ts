@@ -15,17 +15,13 @@ import {
   treeTextNodes,
   unlinkTextNode,
   anchorRelationsForTopic,
-  convertToAnnotatedImage,
-  convertToPlainImage,
   findAnnotatedImage,
   isAnnotatedImage,
-  setImageNote,
   IMAGE_MIN_SIZE,
   type AnnotatedImageItem,
   type ImageItem,
   type TextItem
 } from "./canvas-items";
-import { ImageNoteModal } from "./annotated-image-modals";
 import {
   readKnowledgeRefs,
   rawKnowledgeRefs,
@@ -69,6 +65,7 @@ import { CardCoverLayer } from "./card-cover-layer";
 import { CardKeys } from "./card-keys";
 import { CoverEditor } from "./cover-editor";
 import { ImageAnchors } from "./image-anchors";
+import { ImageActions } from "./image-actions";
 import { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import { RelationLines } from "./relation-lines";
 import { PlanBlocks } from "./plan-blocks";
@@ -204,7 +201,7 @@ import { ChatWriteGate } from "./chat-write-gate";
 import { followPointerDrag } from "./pointer-drag";
 import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
-import { type PendingCard, type StagedEdit } from "./session/staged-edit";
+import { type StagedEdit } from "./session/staged-edit";
 import { MapSwitcherModal } from "../../ui/modals/map-switcher-modal";
 import { KeyboardShortcutsModal, shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
 import {
@@ -258,17 +255,9 @@ import {
   type LayoutKind,
   type LayoutSpacing
 } from "../../map-layout";
-import { arrangeNewTreeWithRings, ringImagesInTheWay, ringMemberIds } from "../../map-layout-text";
+import { arrangeNewTreeWithRings, ringMemberIds } from "../../map-layout-text";
 import { ringMembers, ringSide } from "./image-ring";
-import {
-  applyImageRootConversion,
-  dockImageRoots,
-  imageRootBar,
-  imageRootFollowers,
-  imageRootTitle,
-  imageRoots,
-  planImageRootConversion
-} from "./image-root";
+import { dockImageRoots, imageRootBar, imageRootFollowers, imageRoots } from "./image-root";
 import { neighborKey, type NavigationSide } from "../../layouts/navigation";
 import { sideFromOffset } from "../../layouts/balanced";
 import { allowsBranchLayout, branchDirectionOf, cleanBranchLayouts, type BranchDirection } from "../../layouts/compose";
@@ -4894,12 +4883,14 @@ export class VisualAgentMapView extends ItemView {
         )
       );
       menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_edit_note")).setIcon("pencil"), () => this.editImageNote(annotated))
+        writes(item.setTitle(t("ui.annotated_image_edit_note")).setIcon("pencil"), () =>
+          this.imageActions.editImageNote(annotated)
+        )
       );
-      if (this.canMakeImageRoot(id))
+      if (this.imageActions.canMakeImageRoot(id))
         menu.addItem(item =>
           writes(item.setTitle(t("ui.annotated_image_make_root")).setIcon("network"), () =>
-            this.mapQueue.enqueue(() => this.makeImageRoot(id))
+            this.mapQueue.enqueue(() => this.imageActions.makeImageRoot(id))
           )
         );
       const anchors = annotated.anchors.length;
@@ -4921,7 +4912,7 @@ export class VisualAgentMapView extends ItemView {
           )
           .setIcon("image")
           .setDisabled(anchors > 0);
-        writes(item, () => this.mapQueue.enqueue(() => this.convertImageBack(id)));
+        writes(item, () => this.mapQueue.enqueue(() => this.imageActions.convertImageBack(id)));
       });
       menu.addSeparator();
       menu.addItem(item =>
@@ -4931,7 +4922,9 @@ export class VisualAgentMapView extends ItemView {
       );
     } else {
       menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_convert")).setIcon("map-pin"), () => this.convertImageDialog(id))
+        writes(item.setTitle(t("ui.annotated_image_convert")).setIcon("map-pin"), () =>
+          this.imageActions.convertImageDialog(id)
+        )
       );
       menu.addItem(item =>
         item
@@ -4951,195 +4944,6 @@ export class VisualAgentMapView extends ItemView {
       const box = el.getBoundingClientRect();
       menu.showAtPosition({ x: box.left, y: box.bottom });
     } else menu.showAtMouseEvent(event);
-  }
-  /**
-   * P5.3 Image exploration: an annotated image becomes the map chat's picture at once. A plain image is converted first, only
-   * after the user agrees: Cancel writes nothing and gives the chat no picture.
-   */
-  private exploreImage(id: string): void {
-    const image = (this.map?.canvasItems ?? []).find(item => (item as { id?: unknown }).id === id);
-    if (!image) return;
-    if (isAnnotatedImage(image)) return this.showImageInChat(id);
-    if (image.kind !== "image" || !this.canvasItemEdits.canEditCanvasItems()) return;
-    new ImageNoteModal(this.app, "explore", "", note =>
-      this.mapQueue.enqueue(async () => {
-        await this.canvasItemEdits.changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note));
-        if (findAnnotatedImage(this.map?.canvasItems ?? [], id)) this.showImageInChat(id);
-      })
-    ).open();
-  }
-  /** Makes `id` the chat's picture and opens the map chat at its message field. */
-  private showImageInChat(id: string): void {
-    this.chatPicture.setChatImage(id);
-    const chat = this.chat;
-    if (!chat) return;
-    if (chat.isHero) chat.focusInput();
-    else chat.setOpen(true, true);
-  }
-  private convertImageDialog(id: string): void {
-    if (!this.canvasItemEdits.canEditCanvasItems()) return;
-    new ImageNoteModal(this.app, "convert", "", note =>
-      this.mapQueue.enqueue(() =>
-        this.canvasItemEdits.changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note))
-      )
-    ).open();
-  }
-  /** A map that lets a picture become a root topic: an ordinary managed map, not an AIM or argument map, not presenting, not locked by a picture-book run. */
-  private imageRootAllowed(): boolean {
-    const map = this.map;
-    return (
-      !!map &&
-      !this.presentation &&
-      !map.aim &&
-      map.argumentMap === undefined &&
-      // A reply being staged changes the map in memory and its flush compares Map.md with its start: no picture write goes in between.
-      !this.session.staging?.on &&
-      !this.runAvailability.bookLock().structure &&
-      isManagedMapPath(this.plugin.settings, this.path)
-    );
-  }
-  /** Whether the menu offers "make this picture the root topic": the map allows it and the picture can convert (see {@link planImageRootConversion}). */
-  private canMakeImageRoot(imageId: string): boolean {
-    const map = this.map;
-    return (
-      !!map &&
-      this.imageRootAllowed() &&
-      planImageRootConversion(map.canvasItems ?? [], map.nodes, imageId).kind !== "none"
-    );
-  }
-  /**
-   * Makes the picture's parts hang under a root topic, as one undo step: several parentless ring parts get a new root (its note is
-   * made in the same step), parts under one parent make that parent the root (no new card). The root's title is the picture's
-   * note, or the map's name for a web-search note, and its name field opens at once. No AI call. A failure leaves neither a note
-   * nor a changed map. Planned again inside the write, where nothing else can change the map.
-   */
-  private async makeImageRoot(imageId: string): Promise<void> {
-    const map = this.map;
-    if (!map || !this.imageRootAllowed() || !this.canvasItemEdits.canEditCanvasItems()) return;
-    const plan = planImageRootConversion(map.canvasItems ?? [], map.nodes, imageId);
-    if (plan.kind === "none") return;
-    const mapPath = this.path,
-      mapId = map.id;
-    let card: PendingCard | null = null;
-    if (plan.kind === "create") {
-      const image = findAnnotatedImage(map.canvasItems ?? [], imageId);
-      const model = await this.imageRootModel(map);
-      if (!image || !this.map || this.path !== mapPath || this.map.id !== mapId) return;
-      const title =
-        sanitizeGeneratedTitle(imageRootTitle(image.note, map.title)).trim() ||
-        uniqueDefaultName(
-          t("ui.new_topic"),
-          map.nodes.map(item => this.notes.get(item.id)?.title ?? "")
-        );
-      const parent = map.nodes.find(n => !n.parentId) ?? null;
-      const modelSource: ModelSource = parent ? "inherited" : "workspace";
-      const initial: NewNoteInitial = { researchMode: "research" };
-      const shown = this.plugin.repo.previewNote(title, model, map, mapPath, modelSource, initial, new Set());
-      card = { node: shown.node, title, model, modelSource, initial };
-      this.notes.set(
-        shown.node.id,
-        await this.plugin.repo.noteFromContent(shown.node.path, shown.content, {
-          ...map,
-          nodes: [...map.nodes, shown.node]
-        })
-      );
-      this.inlineName = { target: "card", id: shown.node.id, draft: title, fresh: true, created: true };
-    }
-    const made = card;
-    try {
-      await this.mapWrite.mapChangeSnapshots(
-        written => {
-          if (written.id !== mapId) throw new Error("changed-target");
-          const fresh = planImageRootConversion(written.canvasItems ?? [], written.nodes, imageId);
-          if (fresh.kind !== plan.kind) throw new Error("changed-target");
-          if (made) written.nodes.push(made.node);
-          const out = applyImageRootConversion(written.canvasItems ?? [], written.nodes, fresh, made?.node.id);
-          written.canvasItems = out.items;
-          written.nodes = out.nodes;
-          // The parts already stand around the picture; only the root card goes onto it. Parts that hang under an existing
-          // parent are placed only when they are in the way, and the picture grows only when the ring does not fit without.
-          const only = new Set([imageId]);
-          if (fresh.kind === "adopt") this.settleAdoptedRing(written, only);
-          else written.nodes = dockImageRoots(written.nodes, written.canvasItems ?? [], only);
-        },
-        true,
-        [],
-        undefined,
-        undefined,
-        made ? [made] : []
-      );
-    } catch (error) {
-      // A failure after the write (the derived-data rebuild) leaves the root saved: its note and name field stay.
-      if (made && !this.map?.nodes.some(n => n.id === made.node.id)) {
-        this.notes.delete(made.node.id);
-        if (this.inlineName?.id === made.node.id) this.inlineName = null;
-      }
-      throw error;
-    }
-    if (made && this.inlineName?.id === made.node.id) {
-      this.inlineName.createdStep = this.history.undoEntry;
-      this.focusInlineName();
-    }
-    // An existing parent became the root: its parts were laid out again and may stand outside the view.
-    if (plan.kind === "adopt" && this.map?.id === mapId && this.path === mapPath) this.showImageRing(imageId);
-  }
-  /** Brings a picture, its root bar and its parts into view, with the same framing a reply's ring gets (`fitCards`); the view stays where it is when all of them are already visible. */
-  private showImageRing(imageId: string): void {
-    const map = this.map;
-    const image = map ? findAnnotatedImage(map.canvasItems ?? [], imageId) : undefined;
-    const rootId = image?.topicId;
-    if (!map || !image || rootId === undefined || !this.mapCanvas.viewportEl) return;
-    const ids = new Set(map.nodes.filter(node => node.id === rootId || node.parentId === rootId).map(node => node.id));
-    const roots = this.mapLayout.rootsOf(map);
-    const boxes = [
-      { x: image.x, y: image.y, w: image.w, h: image.h },
-      ...map.nodes
-        .filter(node => ids.has(node.id))
-        .map(node => this.mapLayout.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots))
-    ];
-    const size = { width: this.mapCanvas.viewportEl.clientWidth, height: this.mapCanvas.viewportEl.clientHeight };
-    if (anyBoxOffscreen(boxes, map.viewport, size)) this.fitCards(ids);
-  }
-  /** After a parent became a picture's root: dock its card; solve the ring only if its parts are in the way, enlarging the picture only if the ring is still in the way at its own size. */
-  private settleAdoptedRing(map: MapDocument, only: ReadonlySet<string>): void {
-    map.nodes = dockImageRoots(map.nodes, map.canvasItems ?? [], only);
-    const inTheWay = (): boolean =>
-      ringImagesInTheWay(
-        map.nodes,
-        map.canvasItems ?? [],
-        this.mapLayout.cardHeightOf,
-        this.mapLayout.textWidthOf,
-        { images: only },
-        supersededAimNodeIds(map)
-      ).size > 0;
-    if (!inTheWay()) return;
-    const { nodes, canvasItems } = map;
-    this.mapLayout.solveRingsIn(map, { imageIds: only });
-    if (!inTheWay()) return;
-    map.nodes = nodes;
-    map.canvasItems = canvasItems;
-    this.mapLayout.solveRingsIn(map, { imageIds: only, enlarge: true });
-  }
-  /** The model a new root note starts with: that of the map's first top-level topic, as for a topic made by an anchor. */
-  private async imageRootModel(map: MapDocument): Promise<string> {
-    const parent = map.nodes.find(n => !n.parentId) ?? null;
-    return parent
-      ? (await this.plugin.repo.resolveTopicModel(parent.path, map)).model
-      : this.plugin.currentModelChoice().model;
-  }
-  private editImageNote(image: AnnotatedImageItem): void {
-    if (!this.canvasItemEdits.canEditCanvasItems()) return;
-    new ImageNoteModal(this.app, "edit", image.note ?? "", note =>
-      this.mapQueue.enqueue(() =>
-        this.canvasItemEdits.changeCanvasItems(image.id, items => setImageNote(items, image.id, note))
-      )
-    ).open();
-  }
-  /** Only an annotated image with no anchors goes back; the data layer refuses otherwise and the map stays as it is. */
-  private async convertImageBack(id: string): Promise<void> {
-    const current = findAnnotatedImage(this.map?.canvasItems ?? [], id);
-    if (!current || current.anchors.length) return;
-    await this.canvasItemEdits.changeCanvasItems(id, items => convertToPlainImage(items, id) ?? [...items]);
   }
   private openImageOriginal(path: string): void {
     const file = this.app.vault.getAbstractFileByPath(path);
@@ -7049,7 +6853,7 @@ export class VisualAgentMapView extends ItemView {
       setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.setAiLock(nodes, locked)),
       removeSelected: () => this.confirmRemoveSelected(),
       finishSelection: () => this.applySelectionChange(this.selection.toggleMultiSelect()),
-      exploreImage: id => this.exploreImage(id)
+      exploreImage: id => this.imageActions.exploreImage(id)
     };
     return {
       node,
@@ -15419,6 +15223,28 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       markersEditable: node => this.markersEditable(node),
       applyCardEdit: (node, frame, look, width, text) => this.applyCardEdit(node, frame, look, width, text)
+    }));
+  }
+  private imageActionsState?: ImageActions;
+  private get imageActions(): ImageActions {
+    return (this.imageActionsState ??= new ImageActions({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      canvasItemEdits: () => this.canvasItemEdits,
+      chatPicture: () => this.chatPicture,
+      chat: () => this.chat,
+      runAvailability: () => this.runAvailability,
+      mapWrite: () => this.mapWrite,
+      mapCanvas: () => this.mapCanvas,
+      mapLayout: () => this.mapLayout,
+      presentation: () => this.presentation,
+      inlineName: () => this.inlineName,
+      setInlineName: name => {
+        this.inlineName = name;
+      },
+      focusInlineName: () => this.focusInlineName(),
+      fitCards: ids => this.fitCards(ids),
+      mapQueue: () => this.mapQueue
     }));
   }
   private chatHighlightState?: ChatHighlight;

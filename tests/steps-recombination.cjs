@@ -231,7 +231,7 @@ test('P4.6 (F06-x) two recombinations in a row: the new cards never overlap any 
   await until(() => h.view.map.nodes.length === 5);
   assert.deepEqual(failures, []);
   const nodes = h.view.map.nodes;
-  const rect = n => ({ l: n.x, r: n.x + (n.width ?? 300), t: n.y, b: n.y + (h.view.cardHeightOf(n.id) ?? 180) });
+  const rect = n => ({ l: n.x, r: n.x + (n.width ?? 300), t: n.y, b: n.y + (h.view.mapLayout.cardHeightOf(n.id) ?? 180) });
   for (const a of nodes) for (const b of nodes) {
     if (a.id >= b.id) continue;
     const p = rect(a), q = rect(b);

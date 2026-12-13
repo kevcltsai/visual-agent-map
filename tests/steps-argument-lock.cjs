@@ -107,13 +107,13 @@ test('arrangeAll: an argument map is arranged by role (situation above conclusio
     return h;
   };
   const arranged = await layoutHarness(true);
-  arranged.view.arrangeAll(arranged.view.map);
+  arranged.view.mapLayout.arrangeAll(arranged.view.map);
   const at = (h, i) => h.view.map.nodes.find(node => node.id === h.nodes[i].id);
   assert.ok(at(arranged, 1).y < at(arranged, 2).y, 'situation above conclusion');
   assert.ok(at(arranged, 3).y <= at(arranged, 4).y, 'verified group before eliminated group');
   assert.equal(at(arranged, 4).parentId, at(arranged, 2).id);
   const plain = await layoutHarness(false);
-  plain.view.arrangeAll(plain.view.map);
+  plain.view.mapLayout.arrangeAll(plain.view.map);
   assert.ok(at(plain, 2).y < at(plain, 1).y, 'the ordinary path keeps the saved order');
   let changes = 0;
   for (const h of [arranged, plain]) h.view.mapChange = async () => { changes++; };
@@ -168,7 +168,7 @@ test('entry topic chat: refused on a managed topic (the re-run with Standard ent
   h.view.openTopicChat(a);
   await pending;
   assert.match(h.notices.at(-1) ?? '', LOCKED_NOTICE);
-  assert.equal(h.view.topicChatOpen ?? null, null);
+  assert.equal(h.view.topicChatRequest.topicChatOpen ?? null, null);
   assert.equal(h.calls.length, 0);
 });
 

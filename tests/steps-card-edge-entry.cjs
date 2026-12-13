@@ -171,10 +171,10 @@ test('the edge container sits on the side the children grow toward (layout direc
   const h = await harness();
   assert.ok(edgeOf(h, 'leaf').classes.has('is-edge-right'), 'default right');
   for (const side of ['left', 'down', 'up']) {
-    h.view.directionOf = () => side; h.build();
+    h.view.mapLayout.directionOf = () => side; h.build();
     assert.ok(edgeOf(h, 'leaf').classes.has(`is-edge-${side}`), side);
   }
-  h.view.directionOf = () => 'balanced'; h.build();
+  h.view.mapLayout.directionOf = () => 'balanced'; h.build();
   assert.ok(edgeOf(h, 'leaf').classes.has('is-edge-right'), 'non-axis layouts fall back to right');
 });
 

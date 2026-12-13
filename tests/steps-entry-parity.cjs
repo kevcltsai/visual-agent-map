@@ -54,6 +54,8 @@ function fixture(findImages = true, findVideos = true, researchDepth = 'normal')
       return { finished: Promise.resolve() };
     }
   });
+  view.cardContext.readMapSourceGroups = view.readMapSourceGroups;
+  view.cardContext.detailTemplateFor = view.detailTemplateFor;
   return { view, calls };
 }
 
@@ -61,7 +63,7 @@ function fixture(findImages = true, findVideos = true, researchDepth = 'normal')
 const ENTRIES = (findImages = true, findVideos = true, depth = 'normal') => ({
   'topic chat / AI 探索': async () => {
     const { view, calls } = fixture(findImages, findVideos, depth);
-    await view.runTopicChatResearch(NODE, NOTE, 'en', '', new AbortController().signal);
+    await view.topicChatWork.runTopicChatResearch(NODE, NOTE, 'en', '', new AbortController().signal);
     return calls[0];
   },
   'batch card (research all / multi-select / chat / retry)': async () => {
@@ -227,7 +229,7 @@ test('research depth fast turns charts off only: images and videos still follow 
 });
 
 test('every research entry in the view builds its mode settings through modeOptions; aiModeOptions is called only inside it', () => {
-  const src = ['view.ts', 'run-availability.ts'].map(file => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', file), 'utf8')).join('\n');
+  const src = ['view.ts', 'run-availability.ts', 'topic-chat-work.ts'].map(file => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', file), 'utf8')).join('\n');
   const calls = [...src.matchAll(/aiModeOptions\(/g)].map(m => m.index);
   const inside = calls.filter(at => / modeOptions\(\): AiModeOptions/.test(src.slice(Math.max(0, at - 260), at)));
   assert.equal(calls.length, inside.length, 'aiModeOptions is only called inside modeOptions');
@@ -306,12 +308,13 @@ test('the map chat call limit is set and read through the module; a bad value fa
 });
 
 test('topic chat one-time words behave like the map chat: images/imagesOff/videos/videosOff of the reply win for that run only', () => {
-  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = ['view.ts', 'topic-chat-work.ts'].map(f => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', f), 'utf8')).join('\n');
   // The topic chat reply goes through the same action schema and planFor.
   const run = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/topic-chat-run.ts'), 'utf8');
   assert.match(run, /planFor\(/);
-  const at = src.indexOf('private async runTopicChatAction');
-  const body = src.slice(at, at + 4000);
+  const topicChat = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/topic-chat-request.ts'), 'utf8');
+  const at = topicChat.indexOf('async runTopicChatAction');
+  const body = topicChat.slice(at, at + 4000);
   assert.match(body, /action\.images \? \{ visualMode: "on" as const \} : action\.imagesOff \? \{ visualMode: "off" as const \}/);
   assert.match(body, /action\.videos \? \{ videoMode: "on" as const \} : action\.videosOff \? \{ videoMode: "off" as const \}/);
   // The override is spread after the settings (so it wins) and never written to settings.
@@ -332,6 +335,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
 const VIEW = read('experiences/visual-map/view.ts');
+const TOPIC_CHAT = read('experiences/visual-map/topic-chat-request.ts');
+const TOPIC_WORK = read('experiences/visual-map/topic-chat-work.ts');
 const MAIN = read('main.ts');
 const RUN = read('experiences/visual-map/topic-run.ts');
 const OUTLINE_AI = read('experiences/visual-map/outline-ai-draft.ts');
@@ -399,8 +404,8 @@ test('parity: the map chat picker edits the tree setting, not the content one', 
 });
 
 const CONTENT_ENTRIES = [
-  ['topic chat: the question request', VIEW, /^ {2}private async buildTopicChatRequest\(/m],
-  ['topic chat: a research started from the chat', VIEW, /^ {2}private async runTopicChatResearch\(/m, 'delegates'],
+  ['topic chat: the question request', TOPIC_CHAT, /^ {2}async buildTopicChatRequest\(/m],
+  ['topic chat: a research started from the chat', TOPIC_WORK, /^ {2}async runTopicChatResearch\(/m, 'delegates'],
   ['research: shallow', VIEW, /^ {2}private async startShallowResearch\(/m],
   ['research: all', VIEW, /^ {2}private async startResearchAll\(/m],
   ['research: several cards (also from a chat)', VIEW, /^ {2}private async runMultiResearch\(/m],
@@ -448,7 +453,7 @@ test('parity: topic chat asks the usage notice of the content model for a questi
 });
 
 test('parity: topic chat sends its question on the content setting', () => {
-  const body = member(VIEW, /^ {2}private async buildTopicChatRequest\(/m);
+  const body = member(TOPIC_CHAT, /^ {2}async buildTopicChatRequest\(/m);
   assert.match(body, /model: settings\.cliModel,/);
   assert.match(body, /reasoning: normalizeReasoningLevel\(settings\.cliReasoning\)/);
   assert.doesNotMatch(body, TREE_NAMES);
@@ -465,7 +470,7 @@ test('parity: topic chat expands through the tree entry (chatExpand -> proposeCh
 });
 
 test('parity: a chat-started expansion asks the tree model\'s usage notice (map chat reply, expand batch)', () => {
-  assert.ok((`${VIEW}\n${read('experiences/visual-map/chat-expand.ts')}`.match(/confirmAiUsage\(\s*this\.runAvailability\.treeModelIdFor\(note\)/g) ?? []).length >= 2, 'both chat-started expansion paths');
+  assert.ok((`${VIEW}\n${TOPIC_CHAT}\n${read('experiences/visual-map/chat-expand.ts')}`.match(/confirmAiUsage\(\s*this\.runAvailability\.treeModelIdFor\(note\)/g) ?? []).length >= 2, 'both chat-started expansion paths');
 });
 
 // ---- the proofread of card research has one place (packet 4a) ----

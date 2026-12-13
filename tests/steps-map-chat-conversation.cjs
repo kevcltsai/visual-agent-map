@@ -1281,8 +1281,8 @@ test('turn: a notice already accepted behaves as before: the build comes first, 
 });
 
 test('topic chat: the usage notice of the content model is asked before the sources are condensed', () => {
-  const view = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const body = view.slice(view.indexOf('private async buildTopicChatRequest('), view.indexOf('private async runTopicChatAction('));
+  const view = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/topic-chat-request.ts'), 'utf8');
+  const body = view.slice(view.indexOf('async buildTopicChatRequest('), view.indexOf('async runTopicChatAction('));
   const choice = body.indexOf('const choice = this.plugin.currentModelChoice()');
   assert.ok(choice > 0);
   assert.ok(body.indexOf('usageNoticePending?.(choice.model)') > choice);

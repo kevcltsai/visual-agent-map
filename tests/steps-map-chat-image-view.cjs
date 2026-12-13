@@ -791,7 +791,7 @@ const ringClean = (h, imageId = 'img1') => {
     if (r.ring !== true) continue;
     const n = map.nodes.find(x => x.id === r.to);
     const at = image.anchors.find(a => a.id === r.from).at;
-    cards.push({ id: n.id, x: n.x, y: n.y, w: n.width ?? 280, h: h.view.cardHeightOf(n.id) ?? 120, anchorX: at.x, anchorY: at.y });
+    cards.push({ id: n.id, x: n.x, y: n.y, w: n.width ?? 280, h: h.view.mapLayout.cardHeightOf(n.id) ?? 120, anchorX: at.x, anchorY: at.y });
   }
   return { cards, violations: replayRing.ringViolations({ x: image.x, y: image.y, w: image.w, h: image.h }, cards, { memberCount: cards.length }) };
 };
@@ -883,7 +883,7 @@ test('P5 (counter-example): Stop between add_child and link_anchor: linked cards
   assert.deepEqual(plain(ringClean(h).violations), []);
   assert.deepEqual(plain(h.view.map.nodes.filter(n => before.has(n.id)).map(n => [n.id, n.x, n.y])), old, 'existing cards stay');
   // No card of the reply covers another.
-  const box = n => ({ x: n.x, y: n.y, w: n.width ?? 280, h: h.view.cardHeightOf(n.id) ?? 120 });
+  const box = n => ({ x: n.x, y: n.y, w: n.width ?? 280, h: h.view.mapLayout.cardHeightOf(n.id) ?? 120 });
   const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   for (let i = 0; i < made.length; i++) for (let j = i + 1; j < made.length; j++) assert.ok(!hit(box(made[i]), box(made[j])), `cards ${i} and ${j} apart`);
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
@@ -928,7 +928,7 @@ const partActions = (from, n) => [
   ...Array.from({ length: n }, (_, i) => addAnchor(`p${from + i}`, 0.1 + ((from + i) % 6) * 0.15, (from + i) < 3 ? 0.2 : 0.75, `n${from + i}`)),
   ...Array.from({ length: n }, (_, i) => link(`anchor:p${from + i}`, `new:t${from + i}`))
 ];
-const boxOf = (h, n) => ({ x: n.x, y: n.y, w: n.width ?? 280, h: h.view.cardHeightOf(n.id) ?? 120 });
+const boxOf = (h, n) => ({ x: n.x, y: n.y, w: n.width ?? 280, h: h.view.mapLayout.cardHeightOf(n.id) ?? 120 });
 const hitBox = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 test('P5b: a ring that existed before the reply keeps its cards (one dragged by hand); only the 2 new members are placed', async () => {
@@ -1454,7 +1454,7 @@ test('image root: a reply with the picture card, three parts (one without an anc
   const members = replayRing.ringMembers(h.view.map.canvasItems, h.view.map.nodes);
   assert.deepEqual(plain(members.map(m => m.topicId).sort()), plain(parts.map(n => n.id).sort()), 'every part is a ring member, the root is not');
   for (const part of parts) assert.ok(!hitBox(boxOf(h, part), imageBox), 'a part does not cover the picture');
-  const cards = members.map(m => { const n = h.view.map.nodes.find(x => x.id === m.topicId); return { id: n.id, x: n.x, y: n.y, w: n.width ?? 280, h: h.view.cardHeightOf(n.id) ?? 120, anchorX: m.x, anchorY: m.y }; });
+  const cards = members.map(m => { const n = h.view.map.nodes.find(x => x.id === m.topicId); return { id: n.id, x: n.x, y: n.y, w: n.width ?? 280, h: h.view.mapLayout.cardHeightOf(n.id) ?? 120, anchorX: m.x, anchorY: m.y }; });
   assert.deepEqual(plain(replayRing.ringViolations(imageBox, cards, { memberCount: cards.length })), [], 'ringViolations: none');
 });
 

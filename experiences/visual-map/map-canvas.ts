@@ -45,6 +45,7 @@ export class MapCanvas {
   edgeEls = new Map<string, SVGPathElement>();
   /** The dashed line from a picture to each part of its root that has no anchor, by part id (redrawn with the edges). */
   partLineEls = new Map<string, { path: SVGPathElement; line: AnchorLine }>();
+  /** The single card in the tab order (roving tabindex); arrows move between the rest. */
   /** Node whose card should hold keyboard focus once the next render finishes. */
   focusNodeId: string | null = null;
   /** After a render, the resize handle of this card takes focus back (keyboard resizing rebuilds the canvas). */

@@ -175,7 +175,7 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
   atPhase(h, 'writing');
   const node = h.view.map.nodes.find(n => n.id === h.ids.a);
   h.view.openTopicChat(node);
-  assert.equal(h.view.topicChatOpen ?? null, null, 'no topic chat opens');
+  assert.equal(h.view.topicChatRequest.topicChatOpen ?? null, null, 'no topic chat opens');
   let menus = 0;
   h.view.newMenu = () => { menus++; return { addItem() { return this; }, addSeparator() { return this; }, showAtMouseEvent() {}, select() {} }; };
   h.view.openAddMenu({ clientX: 1, clientY: 1, preventDefault() {}, stopPropagation() {} }, node);

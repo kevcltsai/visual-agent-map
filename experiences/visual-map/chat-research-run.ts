@@ -28,6 +28,7 @@ import type { ChatRecords } from "./chat-records";
 import type { ChatHighlight } from "./chat-highlight";
 import type { ChatUndo } from "./chat-undo";
 import type { TopicSelection } from "./topic-selection";
+import type { AiResult } from "../../ai/types";
 import type { ResearchRequestWithReferences } from "./chat-research-sources";
 
 /** Web activity of the topics a research batch finished: the searches made. */
@@ -39,6 +40,12 @@ export interface ResearchWebTally {
   proof?: ResearchProofOutcome[];
   /** What the picture search of each researched card without a picture came to; nothing for a card that was not searched or allowed a search. */
   image?: ResearchImageOutcome[];
+}
+
+/** Adds what the proofread and the picture search of one researched card came to (nothing for a card that was not written). */
+export function tallyResearch(web: ResearchWebTally, result: Pick<AiResult, "proof" | "image"> | undefined): void {
+  if (result?.proof) (web.proof ??= []).push(result.proof);
+  if (result?.image) (web.image ??= []).push(result.image);
 }
 
 /** The line that says how many web searches a research batch made (none when the AI made no search). */

@@ -1,4 +1,5 @@
 import { parseBlocks, type ChatBlock, type ChatInline, type ChatListItem } from "./map-chat-render";
+import { graphemes } from "./graphemes";
 
 /**
  * "Save as a note" for the map chat (B3). Pure functions only: the file name, and the Markdown written for the conversation.
@@ -14,19 +15,6 @@ const CHAT_NAME_LIMIT = 40;
 const SENTENCE_END = /[。！？!?\n\r]|\.(?=\s|$)/;
 /** U+200B, written by code so no invisible character sits in this file. */
 const ZERO_WIDTH = String.fromCharCode(0x200b);
-
-type GraphemeSegmenter = new (
-  locale?: string,
-  options?: { granularity: "grapheme" }
-) => { segment(input: string): Iterable<{ segment: string }> };
-
-/** Splits text into grapheme clusters (code points when `Intl.Segmenter` is unavailable). */
-function graphemesOf(value: string): string[] {
-  const Segmenter = (Intl as { Segmenter?: GraphemeSegmenter }).Segmenter;
-  if (Segmenter)
-    return Array.from(new Segmenter(undefined, { granularity: "grapheme" }).segment(value), part => part.segment);
-  return Array.from(value);
-}
 
 const pad2 = (value: number): string => String(value).padStart(2, "0");
 /** `YYYY-MM-DD` of the machine's local date. */
@@ -50,7 +38,7 @@ export function chatFirstSentence(message: string): string {
   const sentence = end >= 0 ? text.slice(0, end) : text;
   let cut = "";
   let count = 0;
-  for (const part of graphemesOf(sentence)) {
+  for (const part of graphemes(sentence)) {
     if (count === CHAT_NAME_LIMIT) break;
     cut += part;
     count++;

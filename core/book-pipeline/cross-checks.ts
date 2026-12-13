@@ -5,6 +5,7 @@
  */
 import type { ConsistencyFinding } from "./model";
 import { singleLine } from "./text";
+import { CJK_DIGIT } from "./chapter-references";
 
 export interface CheckChapter {
   id: string;
@@ -14,22 +15,6 @@ export interface CheckChapter {
 
 // ---- numbers ----
 
-const HAN_DIGIT: Record<string, number> = {
-  〇: 0,
-  零: 0,
-  一: 1,
-  二: 2,
-  兩: 2,
-  两: 2,
-  三: 3,
-  四: 4,
-  五: 5,
-  六: 6,
-  七: 7,
-  八: 8,
-  九: 9
-};
-
 /** A number as written (Arabic, full-width or Han up to the hundreds; 「兩三」 is the range 2–3). */
 function numberRange(value: string): [number, number] | undefined {
   const ascii = value.replace(/[０-９]/g, d => String(d.charCodeAt(0) - 0xff10));
@@ -38,16 +23,16 @@ function numberRange(value: string): [number, number] | undefined {
   const chars = Array.from(value);
   if (
     chars.length === 2 &&
-    chars.every(c => HAN_DIGIT[c] !== undefined) &&
-    HAN_DIGIT[chars[1]] === HAN_DIGIT[chars[0]] + 1
+    chars.every(c => CJK_DIGIT[c] !== undefined) &&
+    CJK_DIGIT[chars[1]] === CJK_DIGIT[chars[0]] + 1
   )
-    return [HAN_DIGIT[chars[0]], HAN_DIGIT[chars[1]]];
+    return [CJK_DIGIT[chars[0]], CJK_DIGIT[chars[1]]];
   let total = 0;
   let digit: number | undefined;
   for (const c of chars) {
-    if (HAN_DIGIT[c] !== undefined) {
+    if (CJK_DIGIT[c] !== undefined) {
       if (digit !== undefined) return undefined;
-      digit = HAN_DIGIT[c];
+      digit = CJK_DIGIT[c];
     } else if (c === "十" || c === "百") {
       total += (digit ?? 1) * (c === "十" ? 10 : 100);
       digit = undefined;

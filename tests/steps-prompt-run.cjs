@@ -393,13 +393,13 @@ test('a second run is refused while a batch runs', async () => {
 test('toolbar Run all: disabled with a hint without an AI card; progress "n / N" with a stop label while running; a press stops', async () => {
   const none = await harness([['a', null, { prompt: '' }]]);
   const off = element('div');
-  none.view.renderRunAllButton(off);
+  none.view.researchBar.renderRunAllButton(off);
   const dead = find(off, i => i.tag === 'button' && i.cls?.includes('vam-run-all'));
   assert.equal(dead.disabled, true);
   assert.equal(dead.attrs.title, 'Add an AI card first');
   const h = await harness(TREE);
   const idle = element('div');
-  h.view.renderRunAllButton(idle);
+  h.view.researchBar.renderRunAllButton(idle);
   assert.equal(find(idle, i => i.tag === 'button').disabled ?? false, false);
   h.plan.hang.add('leaf1');
   await h.runAll();
@@ -407,7 +407,7 @@ test('toolbar Run all: disabled with a hint without an AI card; progress "n / N"
   await until(() => h.calls.length === 3 && h.view.livingRun.promptBatch.finished === 2);
   eq(h.calls.map(c => c.key).sort(), ['leaf1', 'leaf2', 'side']);
   const bar = element('div');
-  h.view.renderRunAllButton(bar);
+  h.view.researchBar.renderRunAllButton(bar);
   const button = find(bar, i => i.tag === 'button' && i.cls?.includes('is-running'));
   assert.ok(button);
   // n counts the finished cards (cards run side by side): leaf2 and side done, leaf1 running.
@@ -422,7 +422,7 @@ test('toolbar Run all: disabled with a hint without an AI card; progress "n / N"
 const MISSING = { prompt: 'Find facts\nSources: [[Missing]]' };
 const countOf = h => {
   const bar = element('div');
-  h.view.renderRunAllButton(bar);
+  h.view.researchBar.renderRunAllButton(bar);
   const button = find(bar, i => i.tag === 'button' && i.cls?.includes('is-running'));
   return { button, count: button && find(button, i => i.cls?.includes('vam-run-all-count'))?.text };
 };
@@ -2331,13 +2331,13 @@ test('V3.3 P1.2: while notes are still loading (read-only) the toolbar offers on
   let opened = 0; h.view.openDetails = () => { opened++; };
   const buttons = tools => findAll(tools, i => i.tag === 'button');
   const hasCls = (i, cls) => !!i.cls?.split(' ').includes(cls);
-  h.view.noteLoad = { pending: true };
+  h.view.noteLoading.noteLoad = { pending: true };
   const loading = element('div');
   h.view.paintCardToolbar(loading, node, true);
   assert.deepEqual(buttons(loading).map(b => [hasCls(b, 'vam-detail-button'), hasCls(b, 'vam-card-tool-more')]), [[true, false], [false, true]], 'read-only: Note and ⋯ only');
   buttons(loading)[0].click();
   assert.equal(opened, 1, 'Note only reads, so it works while read-only');
-  h.view.noteLoad = null;
+  h.view.noteLoading.noteLoad = null;
   const ready = element('div');
   h.view.paintCardToolbar(ready, node, true);
   assert.ok(buttons(ready).length > 1, 'editable again: the other tools are back');

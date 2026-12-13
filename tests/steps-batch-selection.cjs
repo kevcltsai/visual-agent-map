@@ -171,7 +171,7 @@ test('B19b: an AI-locked or merging card in the selection turns Color off with t
   assert.equal(button.attrs['aria-disabled'], 'true'); assert.equal(button.disabled, false); assert.equal(button.attrs.title, reason);
   assert.equal(bar.children.filter(child => child.cls.includes('vam-selection-why')).map(child => child.text).join(), reason, 'one reason line for Color, Move to and Merge');
   assert.equal(pop, null, 'no popover');
-  await h.view.changeSelectionColor(ids, 'red');
+  await h.view.topicProperties.changeSelectionColor(ids, 'red');
   assert.deepEqual(h.files(), before, 'Map.md and every note are byte-identical');
   assert.equal(h.view.history.past.length, history);
   assert.deepEqual(h.notices, [reason, reason], 'the click and the refused write each say why');
@@ -180,7 +180,7 @@ test('B19b: an AI-locked or merging card in the selection turns Color off with t
   const merging = openColor(h);
   assert.equal(merging.button.attrs.title, translate('en', 'ui.selection_locked_0_1', 2, 'B, C')); assert.equal(merging.pop, null);
   const held = h.files();
-  await h.view.changeSelectionColor(ids, 'red');
+  await h.view.topicProperties.changeSelectionColor(ids, 'red');
   assert.deepEqual(h.files(), held, 'zero writes while merging');
 });
 
@@ -189,11 +189,11 @@ test('B19b: while the notes load Color is off with the loading reason and neithe
   h.select(['A', 'C']);
   const ids = ['A', 'C'].map(title => h.named(title).id);
   const before = h.files();
-  h.view.notesLoading = () => true;
+  h.view.noteLoading.notesLoading = () => true;
   const loading = openColor(h);
   assert.equal(loading.button.attrs['aria-disabled'], 'true'); assert.equal(loading.button.attrs.title, translate('en', 'ui.card_action_off_notes_loading'));
   assert.equal(loading.pop, null);
-  await h.view.changeSelectionColor(ids, 'red');
+  await h.view.topicProperties.changeSelectionColor(ids, 'red');
   assert.deepEqual(h.files(), before);
 });
 
@@ -300,12 +300,12 @@ test('B19c: an AI-locked or merging card in the selection turns Size off with th
   const { button, pop } = openSize(h);
   assert.equal(button.attrs['aria-disabled'], 'true'); assert.equal(button.disabled, false); assert.equal(button.attrs.title, reason);
   assert.equal(pop, null, 'no popover');
-  await h.view.changeSelectionSize(ids, { width: 400 });
+  await h.view.topicProperties.changeSelectionSize(ids, { width: 400 });
   assert.deepEqual(h.files(), before, 'Map.md and every note are byte-identical'); assert.equal(h.view.history.past.length, history);
   assert.deepEqual(h.notices, [reason, reason], 'the click and the refused write each say why');
   h.view.runAvailability.isMerging = id => id === h.named('C').id;
   assert.equal(openSize(h).button.attrs.title, translate('en', 'ui.selection_locked_0_1', 2, 'B, C'));
-  await h.view.changeSelectionSize(ids, { width: 400 });
+  await h.view.topicProperties.changeSelectionSize(ids, { width: 400 });
   assert.deepEqual(h.files(), before, 'zero writes while merging');
 });
 
@@ -317,7 +317,7 @@ test('B19c: an old AIM map has no Size button and its write entry writes nothing
   h.view.map.aim = { version: 1 };
   assert.equal(openSize(h).button, undefined, 'no Size on an AIM map');
   assert.ok(buttonOf(h.bar(), 'Color ▾'), 'control: Color stays');
-  await h.view.changeSelectionSize(ids, { width: 400 });
+  await h.view.topicProperties.changeSelectionSize(ids, { width: 400 });
   assert.deepEqual(h.files(), before);
   delete h.view.map.aim;
   // A size changes neither parent, order nor another card's place: the structure lock (decision #62) leaves it on.
@@ -373,9 +373,9 @@ test('B19c: no disabled reason on the selection bar, under it, or under a greyed
   h.view.runAvailability.isMerging = id => id === h.named('C').id;
   h.select(['A', 'B', 'C']);
   collect();
-  h.view.notesLoading = () => true;
+  h.view.noteLoading.notesLoading = () => true;
   collect();
-  h.view.notesLoading = () => false;
+  h.view.noteLoading.notesLoading = () => false;
   h.select(['Root']);
   collect(); // one topic: Synthesize and Merge need two
   assert.ok(texts.length >= 6, `reasons were collected: ${texts.length}`);

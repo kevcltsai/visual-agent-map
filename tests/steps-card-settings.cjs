@@ -142,7 +142,7 @@ test('B11: type, parent, marker and link each write only their own key, one undo
 
 test('B11: card settings is one flat list in the P1.8 order; relations fold away closed; the cover keeps only its switch', async () => {
   const h = await harness([['R', null, 80, 80], ['B', 'R', 420, 80], ['C', 'B', 760, 80]]);
-  await h.view.changeTopicKind(h.node('B'), 'hypothesis');
+  await h.view.topicProperties.changeTopicKind(h.node('B'), 'hypothesis');
   await h.view.mapWrite.hydrate();
   h.view.history.clear();
   h.view.map.topicRelations = [{ from: h.node('B').id, to: h.node('R').id, kind: 'supports' }];
@@ -181,7 +181,7 @@ test('B11: card settings and expansion suggestions do not open while presenting 
   const before = snapshot(h), map = h.contents.get(MAP);
   for (const [name, set, unset] of [
     ['presenting', () => { h.view.presentation = { ids: [], index: 0 }; }, () => { h.view.presentation = null; }],
-    ['notes loading', () => { h.view.noteLoad = {}; }, () => { h.view.noteLoad = null; }]
+    ['notes loading', () => { h.view.noteLoading.noteLoad = {}; }, () => { h.view.noteLoading.noteLoad = null; }]
   ]) {
     set();
     opened.length = 0;

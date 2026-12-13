@@ -1014,7 +1014,7 @@ integrationTest('explicit full Markdown wins over overlapping automatic summarie
   draft = direction => view.topicIntegration.integrateChildren(parent, options, direction, () => {}, message => assert.fail(message));
   await view.topicIntegration.proposeIntegrationDirections(parent, options, () => {}, message => assert.fail(message));
   await draft('Compare');
-  view.saveIntegratedNode = async () => {};
+  view.integratedNode.saveIntegratedNode = async () => {};
   await view.selectionSynthesis.createIntegratedNode('Combined', [a, b], 'Compare', '', options);
   assert.equal(calls, 3);
   assert.equal(await app.vault.read(repo.file(a.path)), full);
@@ -1198,7 +1198,7 @@ integrationTest('the retry of a failed subtree-chain step keeps the fresh defaul
   const failures = [];
   await f.view.startSynthesis(f.parent, { ...f.options(), subtreeIntegration: true }, 'Integrate', m => failures.push(m), () => {});
   assert.equal(failures.length, 1); assert.equal(f.view.plugin.topicRuns.syntheses(f.view).topics.get(f.parent.path).state, 'failed');
-  f.plugin.confirmAiUsage = async (_model, run) => run(); f.view.notesLoading = () => false;
+  f.plugin.confirmAiUsage = async (_model, run) => run(); f.view.noteLoading.notesLoading = () => false;
   f.view.retrySynthesis(f.parent);
   await until(() => f.contexts.length === 2 && !f.view.plugin.topicRuns.syntheses(f.view).topics.has(f.parent.path));
   assert.equal(f.contexts[1].updateMode, 'fresh'); assert.ok(f.contexts[1].subtreeOutline);
@@ -2353,7 +2353,7 @@ async function chooserHarness(patch = {}, { settings = {}, files = {} } = {}) {
   // Choose a row, then press Apply: the write is queued by the view and awaited here.
   const choose = async (modal, label) => { pick(modal, label).click(); button(modal, 'Apply').click(); await Promise.all(pending); };
   let processes = 0; const process = h.app.vault.process.bind(h.app.vault); h.app.vault.process = (f, fn) => { processes++; return process(f, fn); };
-  const open = async () => { await h.view.chooseTopicStyle(h.topic); return h.modals.at(-1); };
+  const open = async () => { await h.view.topicProperties.chooseTopicStyle(h.topic); return h.modals.at(-1); };
   return { ...h, read, open, radios, nameOf, pick, button, choose, processes: () => processes };
 }
 const withoutKeys = (text, keys) => text.split('\n').filter(line => !keys.some(key => line.startsWith(`${key}:`))).join('\n');
@@ -2429,7 +2429,7 @@ integrationTest('topic style picker: choosing alone writes nothing; the row in f
 });
 integrationTest('topic style chooser: refuses presentation mode, and re-reads the style folder before it opens (counterexample 15; the new style file is listed)', async () => {
   const h = await chooserHarness();
-  h.view.presentation = { order: [], currentId: 'x' }; await h.view.chooseTopicStyle(h.topic); assert.equal(h.modals.length, 0); h.view.presentation = null;
+  h.view.presentation = { order: [], currentId: 'x' }; await h.view.topicProperties.chooseTopicStyle(h.topic); assert.equal(h.modals.length, 0); h.view.presentation = null;
   const files = {}; const { NoteStyleStore } = load('ai/note-style-store.ts');
   const port = { list: async folder => Object.keys(files).filter(f => f.startsWith(`${folder}/`)).map(f => f.slice(folder.length + 1)), read: async f => files[f], folderExists: folder => Object.keys(files).some(f => f.startsWith(`${folder}/`)), createFolder: async () => {}, create: async () => {}, trash: async () => {} };
   h.plugin.noteStyles = new NoteStyleStore({ settings: () => h.plugin.settings, port, save: async () => {} }); await h.plugin.noteStyles.refresh();
@@ -3341,7 +3341,7 @@ integrationTest('map sources: multi research (dialog, other-provider retry) send
   assert.deepEqual(plain(h.runs[0].options.referenceGroups.map(group => group.id)), ['map-source', 'chat-turn'], 'a group the request already carries is not added twice');
   for (const finish of h.finish.values()) finish();
   await until(() => h.plugin.expansionBatches.get(h.key).status !== 'running');
-  h.runs.length = 0; h.view.notesLoading = () => false;
+  h.runs.length = 0; h.view.noteLoading.notesLoading = () => false;
   await h.view.retryWithOtherProvider(h.nodes, 'model-b');
   await until(() => h.runs.length === 2);
   for (const run of h.runs) assert.ok(hasMapSource(run.options.referenceGroups), 'the switch-model retry carries the sources'); assert.equal(h.runs[0].runOnce.model, 'model-b');

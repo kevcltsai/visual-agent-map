@@ -622,8 +622,8 @@ const stubResearch = h => {
 
 integrationTest('topic chat counterexample 7: openTopicChat does not open while notes load, in presentation or on a locked topic', async () => {
   const h = await harness();
-  h.view.noteLoad = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'notes loading');
-  h.view.noteLoad = null; h.view.presentation = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'presentation');
+  h.view.noteLoading.noteLoad = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'notes loading');
+  h.view.noteLoading.noteLoad = null; h.view.presentation = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'presentation');
   h.view.presentation = null;
   h.view.notes.get(h.ids.a).aiLocked = true; h.view.topicChatWindows.openTopicChat(h.node('a'));
   assert.equal(h.win(), undefined, 'AI lock'); assert.equal(h.notices.at(-1), t('ui.ai_locked_notice'));
@@ -1596,8 +1596,8 @@ integrationTest('topic chat switch: nothing moves with the window closed, in mul
   click('a'); assert.equal(h.win(), winA, 'same card: same window object'); assert.equal(edits.length, 2);
   click('b', { metaKey: true }); click('b', { ctrlKey: true }); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a);
   click('b', { target: { closest: () => ({}) } }); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, 'button click');
-  h.view.suppressClickUntil = Date.now() + 10000; click('b'); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, 'drag');
-  h.view.suppressClickUntil = 0;
+  h.view.canvasHold.suppressClickUntil = Date.now() + 10000; click('b'); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, 'drag');
+  h.view.canvasHold.suppressClickUntil = 0;
   const before = h.notices.length; h.view.notes.get(h.ids.b).aiLocked = true; click('b');
   assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, 'locked'); assert.equal(h.notices.length, before, 'no Notice'); assert.equal(edits.length, 3);
   h.view.notes.get(h.ids.b).aiLocked = false;
@@ -1664,7 +1664,7 @@ integrationTest('topic chat switch (real pointer path): window closed, drag, Cmd
   press('b', { metaKey: true }); press('b', { ctrlKey: true }); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, 'Cmd/Ctrl');
   for (const [tag, cls] of [['input', 'vam-card-title-input'], ['textarea', 'vam-card-summary-input'], ['button', '']]) {
     const field = element(tag, { cls }); h.view.mapCanvas.cardEls.get(h.ids.b).appendChild?.(field); field.parent = h.view.mapCanvas.cardEls.get(h.ids.b); withClosest(field);
-    h.view.suppressClickUntil = 0;
+    h.view.canvasHold.suppressClickUntil = 0;
     press('b', { target: field, clickOnly: true }); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, cls || tag); if (tag !== 'button') assert.equal(edits.at(-1)?.[0].target, field, 'the real editor gets the field as target and ignores it');
   }
 });

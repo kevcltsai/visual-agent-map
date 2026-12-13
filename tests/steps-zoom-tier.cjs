@@ -134,7 +134,7 @@ test('a tier change redraws the edges once but a height change it causes is neve
     v.mapCanvas.zoomTier = tier;
     v.mapLayout.cardHeightOf = id => heights[id];
     v.mapCanvas.cardEls = new Map(Object.keys(heights).map(id => [id, { get offsetHeight() { return heights[id]; }, dataset: {}, style: { height: '' } }]));
-    v.mapCanvas.hiddenTab = () => false; v.noteLoad = null; v.renderHold = 0; v.history = {}; v.dragging = false;
+    v.mapCanvas.hiddenTab = () => false; v.noteLoading.noteLoad = null; v.renderHold = 0; v.history = {}; v.canvasHold.dragging = false;
     v.mapLayout.ringTidyNeeded = () => false;
     v.mapLayout.heightsSeen = new Map(); v.mapLayout.heightsSeenMap = null; v.settling = false;
     v.settleCardHeights();
@@ -203,7 +203,7 @@ test('B12 share: ringHeights in detail equal the normal ones, and none are writt
   const ringOf = tier => {
     const view = tierView(tier);
     view.path = 'Map.md';
-    view.notesLoading = () => false;
+    view.noteLoading.notesLoading = () => false;
     view.notes = new Map();
     const ids = ['a', 'b'];
     view.map.nodes.forEach(n => { n.parentId = null; });
@@ -236,7 +236,7 @@ function detailView(heights) {
   const cards = Object.fromEntries(Object.entries(heights).map(([id, h]) => [id, fakeCard(h)]));
   view.mapCanvas.cardEls = new Map(Object.entries(cards));
   view.ensureClipParts = () => {};
-  view.mapNodeById = () => ({});
+  view.cardPaintPass.mapNodeById = () => ({});
   view.mapCanvas.viewportEl.toggleClass = (name, on) => { if (name === 'is-zoom-detail') for (const c of Object.values(cards)) c.tall = on; };
   return { view, cards };
 }
@@ -287,7 +287,7 @@ test('B12-x: a card painted inside the detail tier is held at its last normal he
   const { view, cards } = detailView({ a: 119 });
   view.map.id = 'm'; view.mapLayout.heightsSeen = new Map([['a', 119]]); view.mapLayout.heightsSeenMap = 'm';
   view.mapCanvas.zoomTier = 'detail'; cards.a.tall = true;
-  view.mapCanvas.hiddenTab = () => false; view.noteLoad = null;
+  view.mapCanvas.hiddenTab = () => false; view.noteLoading.noteLoad = null;
   view.settleCardHeights();
   assert.equal(cards.a.offsetHeight, 119);
 });

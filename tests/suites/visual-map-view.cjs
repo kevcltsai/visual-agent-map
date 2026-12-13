@@ -60,7 +60,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   events.get('div:pointerup')({ type: 'pointerup', clientX: 0, clientY: 0 });
   assert.deepEqual(details, [], 'a pointer tap selects without opening the sidebar note');
   assert.equal(opened.filter(([, mode]) => mode === 'edit').length, 0);
-  view.suppressClickUntil = 0; events.get('div:click')({ target: { closest: () => null }, metaKey: false, ctrlKey: false });
+  view.canvasHold.suppressClickUntil = 0; events.get('div:click')({ target: { closest: () => null }, metaKey: false, ctrlKey: false });
   assert.deepEqual(details, []);
   detailsShown = true;
   events.get('div:click')({ target: { closest: () => null }, metaKey: false, ctrlKey: false });
@@ -845,15 +845,16 @@ integrationTest('a paint of 1,000 cards sets each aria-level as before without s
   view.map = map(nodes); view.notes = new Map(nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
   view.mapCanvas.cardEls.clear(); view.mapCanvas.stageEl.children = []; view.selection.moveTabStop(view.defaultTabStop(nodes));
   let finds = 0; const find = nodes.find; nodes.find = function (...args) { finds++; return find.apply(this, args); };
-  view.paintCardIndex = cardIndex(nodes);
+  view.cardPaintPass.paintCardIndex = cardIndex(nodes);
   for (const item of nodes) view.renderNode(item);
-  view.paintCardIndex = null;
+  view.cardPaintPass.paintCardIndex = null;
   assert.equal(finds, 0, 'no card searches the map');
   const levels = new Map(view.mapCanvas.stageEl.children.filter(card => card.attrs.role === 'treeitem').map(card => [card.dataset.nodeId, card.attrs['aria-level']]));
   for (const [id, level] of expected) assert.equal(levels.get(id), level, id);
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8')
+    + fs.readFileSync(path.join(root, 'experiences/visual-map/card-paint-pass.ts'), 'utf8');
   assert.equal(source.match(/this\.paintCardIndex = map \? cardIndex\(map\.nodes\)/g)?.length, 1, 'the shared card paint builds the index once');
-  assert.equal(source.match(/this\.drawCards\(cut =>/g)?.length, 2, 'the full paint and the loading batch both draw through it');
+  assert.equal(source.match(/\.drawCards\(cut =>/g)?.length, 2, 'the full paint and the loading batch both draw through it');
 });
 integrationTest('persona 11: Alt+arrow on a focused card reorders it among its siblings; plain arrows still walk, and Alt does nothing in select mode', () => {
   const fixture = selectionView(load); const { view } = fixture; fixture.build(); let cards = fixture.cards();
@@ -921,7 +922,7 @@ integrationTest('Space on a card with subtopics folds or unfolds it on key-up (f
   const cards = fixture.cards(); const folded = [];
   view.toggleCollapsed = node => folded.push(node.id);
   const down = (id, init = {}) => { const event = { code: 'Space', key: ' ', target: cards[id], prevented: false, preventDefault() { this.prevented = true; }, ...init }; cards[id].handlers.get('keydown')(event); return event; };
-  const up = () => view.onSpaceKeyUp();
+  const up = () => view.canvasHold.onSpaceKeyUp();
   // plain press and release: one fold, focus named before the repaint
   assert.equal(down('a').prevented, true); assert.deepEqual(folded, [], 'nothing folds on key-down'); up();
   assert.deepEqual(folded, ['a']); assert.equal(view.mapCanvas.focusNodeId, 'a'); up(); assert.deepEqual(folded, ['a'], 'a second key-up does not fold again');
@@ -930,22 +931,22 @@ integrationTest('Space on a card with subtopics folds or unfolds it on key-up (f
   down('a'); down('a', { repeat: true }); down('a', { repeat: true }); up(); assert.deepEqual(folded, ['a']);
   folded.length = 0;
   // a pan began while Space was down
-  down('a'); view.spaceHeld = true; view.mapCanvas.viewportEl = selectionDom()('viewport'); view.transform = () => {}; view.saveViewport = () => {}; view.setupPan();
+  down('a'); view.canvasHold.spaceHeld = true; view.mapCanvas.viewportEl = selectionDom()('viewport'); view.transform = () => {}; view.saveViewport = () => {}; view.setupPan();
   view.mapCanvas.viewportEl.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, clientX: 0, clientY: 0, pointerId: 1, altKey: false, shiftKey: false, preventDefault() {} });
-  view.spaceHeld = false; up(); assert.deepEqual(folded, [], 'pan then release: no fold');
+  view.canvasHold.spaceHeld = false; up(); assert.deepEqual(folded, [], 'pan then release: no fold');
   // key held through a pan: a later repeat keydown must not re-arm the fold
-  down('a'); view.spaceHeld = true;
+  down('a'); view.canvasHold.spaceHeld = true;
   view.mapCanvas.viewportEl.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, clientX: 0, clientY: 0, pointerId: 1, altKey: false, shiftKey: false, preventDefault() {} });
-  down('a', { repeat: true }); view.spaceHeld = false; up(); assert.deepEqual(folded, [], 'a repeat after a pan does not re-arm');
+  down('a', { repeat: true }); view.canvasHold.spaceHeld = false; up(); assert.deepEqual(folded, [], 'a repeat after a pan does not re-arm');
   // Space held, press and drag on a card (the viewport also sees it): no fold on release
-  down('a'); view.spaceHeld = true;
+  down('a'); view.canvasHold.spaceHeld = true;
   view.mapCanvas.viewportEl.handlers.get('pointerdown')({ target: { closest: selector => (selector === '.vam-node' ? {} : null) }, button: 0, clientX: 0, clientY: 0, pointerId: 1, altKey: false, shiftKey: false, preventDefault() {} });
-  view.spaceHeld = false; up(); assert.deepEqual(folded, [], 'dragging a card with Space held: no fold');
+  view.canvasHold.spaceHeld = false; up(); assert.deepEqual(folded, [], 'dragging a card with Space held: no fold');
   // window blur clears the pending fold
-  down('a'); view.onWindowBlur(); up(); assert.deepEqual(folded, [], 'blur then release: no fold'); assert.equal(view.spaceHeld, false);
+  down('a'); view.canvasHold.onWindowBlur(); up(); assert.deepEqual(folded, [], 'blur then release: no fold'); assert.equal(view.canvasHold.spaceHeld, false);
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /"blur", \(\) => this\.onWindowBlur\(\)/, 'the window blur listener runs onWindowBlur');
-  assert.match(source, /if \(event\.code === "Space"\) \{\s*this\.spaceHeld = false;\s*this\.onSpaceKeyUp\(\);/, 'the window key-up carries out the fold');
+  assert.match(source, /"blur", \(\) => this\.canvasHold\.onWindowBlur\(\)/, 'the window blur listener runs onWindowBlur');
+  assert.match(source, /if \(event\.code === "Space"\) \{\s*this\.canvasHold\.spaceHeld = false;\s*this\.canvasHold\.onSpaceKeyUp\(\);/, 'the window key-up carries out the fold');
   // no subtopics: no fold and no preventDefault (the key keeps its normal meaning)
   const leaf = down('c'); assert.equal(leaf.prevented, false); up(); assert.deepEqual(folded, []);
   // composing, any modifier, target other than the card
@@ -954,7 +955,7 @@ integrationTest('Space on a card with subtopics folds or unfolds it on key-up (f
   // select mode, notes loading, presentation
   view.selection.toggleMultiSelect(); fixture.build(); const multi = fixture.cards(); { const e = { code: 'Space', target: multi.a, preventDefault() { this.prevented = true; } }; multi.a.handlers.get('keydown')(e); up(); assert.equal(e.prevented, undefined); }
   view.selection.toggleMultiSelect(); fixture.build(); Object.assign(cards, fixture.cards());
-  view.notesLoading = () => true; assert.equal(down('a').prevented, false); up(); delete view.notesLoading;
+  view.noteLoading.notesLoading = () => true; assert.equal(down('a').prevented, false); up(); delete view.noteLoading.notesLoading;
   view.presentation = { order: [], currentId: 'x' }; assert.equal(down('a').prevented, false); up(); view.presentation = null;
   assert.deepEqual(folded, [], 'multi-select, loading and presentation never fold');
 });
@@ -1111,14 +1112,14 @@ const dragFixture = () => {
 integrationTest('dragging repaints only the edges touching the card, batched in one animation frame', () => {
   const { view, events, childCard, near, far, down, frames } = dragFixture();
   down();
-  assert.equal(view.dragging, true);
+  assert.equal(view.canvasHold.dragging, true);
   events.get('pointermove')({ clientX: 50, clientY: 20 }); events.get('pointermove')({ clientX: 60, clientY: 30 }); events.get('pointermove')({ clientX: 70, clientY: 40 });
   assert.equal(frames.length, 1, 'three pointer moves share one frame'); assert.equal(near.attrs.length, 0, 'nothing is painted before the frame');
   frames[0]();
   assert.equal(near.attrs.length, 1); assert.equal(far.attrs.length, 0, 'an edge that does not touch the card is not changed');
   assert.equal(near.attrs[0][1], 'M 280 50 C 385 50, -35 90, 70 90', 'the edge ends at the card\'s new left edge'); assert.equal(childCard.style.left, '70px'); assert.equal(childCard.style.top, '40px');
   events.get('pointerup')({ type: 'pointerup' });
-  assert.equal(view.dragging, false); assert.equal(events.has('pointermove'), false, 'listeners are removed');
+  assert.equal(view.canvasHold.dragging, false); assert.equal(events.has('pointermove'), false, 'listeners are removed');
 });
 integrationTest('AI merge shows on the cards ("Merging…" chip, running frame) and in the status bar with Stop, and clears with the task', () => {
   const fixture = selectionView(load); const { view } = fixture;
@@ -1154,9 +1155,9 @@ integrationTest('lostpointercapture, pointercancel, a render mid-drag and closin
   for (const ending of ['lostpointercapture', 'pointercancel']) {
     const { view, events, childCard, near, down, frames, cancelled } = dragFixture();
     down(); events.get('pointermove')({ clientX: 50, clientY: 50 });
-    assert.equal(view.dragging, true); assert.equal(frames.length, 1);
+    assert.equal(view.canvasHold.dragging, true); assert.equal(frames.length, 1);
     events.get(ending)({ type: ending });
-    assert.equal(view.dragging, false, `${ending} ends the drag`); assert.deepEqual(cancelled, [1], 'the pending frame is cancelled');
+    assert.equal(view.canvasHold.dragging, false, `${ending} ends the drag`); assert.deepEqual(cancelled, [1], 'the pending frame is cancelled');
     assert.equal(childCard.style.left, '0px', 'the card goes back to where it started');
     assert.deepEqual([...events.keys()], ['pointerdown'], 'only the permanent pointerdown listener remains');
   }
@@ -1164,12 +1165,12 @@ integrationTest('lostpointercapture, pointercancel, a render mid-drag and closin
     down(); events.get('pointermove')({ clientX: 50, clientY: 50 });
     view.render = Object.getPrototypeOf(view).render; view.closed = true;
     view.render();
-    assert.equal(view.dragging, false, 'a render mid-drag cannot leave dragging stuck'); assert.deepEqual(cancelled, [1]); assert.deepEqual([...events.keys()], ['pointerdown']); void frames; }
+    assert.equal(view.canvasHold.dragging, false, 'a render mid-drag cannot leave dragging stuck'); assert.deepEqual(cancelled, [1]); assert.deepEqual([...events.keys()], ['pointerdown']); void frames; }
   { const { view, events, down, cancelled } = dragFixture();
     down(); events.get('pointermove')({ clientX: 50, clientY: 50 });
     view.render = Object.getPrototypeOf(view).render;
     await view.onClose();
-    assert.equal(view.dragging, false); assert.deepEqual(cancelled, [1], 'closing the view cancels the pending frame'); }
+    assert.equal(view.canvasHold.dragging, false); assert.deepEqual(cancelled, [1], 'closing the view cancels the pending frame'); }
 });
 integrationTest('N4: startup opens no topic outline; first install opens only its blank map, while the outline command stays', async () => {
   const { default: Plugin } = load('main.ts', { obsidian });
@@ -1260,7 +1261,7 @@ integrationTest('card toolbar: a selected card shows labelled AI explore, Style,
   const locked = toolsOf(aiCard(view => { view.notes.get('a').aiLocked = true; }));
   assert.deepEqual(names(locked), ['Run', 'Locked', 'AI explore', 'Settings', 'Note', '⋯'], 'AI card, locked');
   assert.equal(locked[1].attrs['aria-pressed'], 'true', 'the lock shows pressed');
-  assert.deepEqual(names(toolsOf(({ view }) => { view.noteLoad = { pending: true }; })), ['Note', '⋯'], 'read-only: Note and ⋯ (its rows greyed, decision #35)');
+  assert.deepEqual(names(toolsOf(({ view }) => { view.noteLoading.noteLoad = { pending: true }; })), ['Note', '⋯'], 'read-only: Note and ⋯ (its rows greyed, decision #35)');
   const { translate } = load('i18n.ts');
   assert.deepEqual(['ui.ai_explore', 'ui.topic_style', 'ui.card_tool_note', 'ui.card_tool_more'].map(key => translate('zh-TW', key)), ['AI 探索', '樣式', '筆記', '更多卡片動作']);
   assert.deepEqual(['ui.card_tool_run', 'ui.card_tool_lock', 'ui.card_tool_ai_settings', 'ui.card_tool_stop'].map(key => translate('zh-TW', key)), ['執行', '鎖定', '設定', '停止']);
@@ -1330,7 +1331,7 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   view.openAnalysisBuild = () => ran.push('build');
   view.openLayoutMenu = () => ran.push('layout');
   view.applySelectionChange = () => ran.push('select');
-  view.setFocusMode = on => ran.push(`focus ${on}`);
+  view.branchFocusView.setFocusMode = on => ran.push(`focus ${on}`);
   view.openKeyboardShortcuts = () => ran.push('keys');
   view.mapQueue.enqueue = () => ran.push('queued');
   const button = { getBoundingClientRect: () => ({ left: 40, bottom: 30, top: 10, right: 60 }) };
@@ -1388,21 +1389,21 @@ integrationTest('header title ▾ menu: switch, then rename and duplicate, then 
 integrationTest('focus mode: the view marks itself, the canvas shows one exit button, and Esc ends it before it clears anything', () => {
   const { view } = selectionView(load);
   let renders = 0; view.render = () => { renders++; };
-  view.setFocusMode(true);
-  assert.equal(view.focusMode, true); assert.equal(renders, 1);
-  view.setFocusMode(true);
+  view.branchFocusView.setFocusMode(true);
+  assert.equal(view.branchFocusView.focusMode, true); assert.equal(renders, 1);
+  view.branchFocusView.setFocusMode(true);
   assert.equal(renders, 1, 'no repaint when nothing changes');
   view.selection.setSelected('a');
   let prevented = 0;
   const esc = { key: 'Escape', target: { closest: () => null }, defaultPrevented: false, preventDefault() { prevented++; }, stopPropagation() {} };
   view.contentEl = { ownerDocument: { querySelector: () => null } };
   view.onMapKeydown(esc);
-  assert.equal(view.focusMode, false, 'Esc leaves focus mode');
+  assert.equal(view.branchFocusView.focusMode, false, 'Esc leaves focus mode');
   assert.equal(view.selection.state.selected, 'a', 'that Esc does not also clear the selection');
   assert.equal(prevented, 1);
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /this\.contentEl\.toggleClass\("is-focus-mode", this\.focusMode && !!this\.map\)/);
-  assert.match(source, /if \(this\.focusMode\)\s*this\.uiParts\s*\.iconButton\(canvas, "minimize-2", t\("ui\.exit_focus_mode"\), \(\) => this\.setFocusMode\(false\)\)/);
+  assert.match(source, /this\.contentEl\.toggleClass\("is-focus-mode", this\.branchFocusView\.focusMode && !!this\.map\)/);
+  assert.match(source, /if \(this\.branchFocusView\.focusMode\)\s*this\.uiParts\s*\.iconButton\(canvas, "minimize-2", t\("ui\.exit_focus_mode"\), \(\) => this\.branchFocusView\.setFocusMode\(false\)\)/);
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.match(css, /\.is-focus-mode \.vam-toolbar > :not\(\.vam-book-bar\), \.is-focus-mode \.vam-canvas-controls, \.is-focus-mode \.vam-map-chat-toggle \{ display: none; \}/, 'header and floating controls hide; a running book keeps its bar and Stop');
 });
@@ -1682,7 +1683,7 @@ integrationTest('Cmd/Ctrl+click: the first click on a second card enters selecti
     assert.deepEqual([...view.selection.state.multiSelected].sort(), ['a', 'b'], 'the plain-selected card A joins B');
     assert.equal(view.selection.state.multiSelectMode, true); assert.equal(fixture.renders(), 1, 'the selection bar appears via a render');
     // Inside the mode a Cmd/Ctrl+click toggles instead of being swallowed.
-    const click = id => { view.suppressClickUntil = 0; cards[id].handlers.get('click')({ target, metaKey: key === 'metaKey', ctrlKey: key === 'ctrlKey' }); };
+    const click = id => { view.canvasHold.suppressClickUntil = 0; cards[id].handlers.get('click')({ target, metaKey: key === 'metaKey', ctrlKey: key === 'ctrlKey' }); };
     click('c');
     assert.deepEqual([...view.selection.state.multiSelected].sort(), ['a', 'b', 'c']);
     click('a');
@@ -1754,8 +1755,8 @@ integrationTest('box selection: Shift+drag enters selection mode, an empty box c
   // Plain drag adds; Space+drag and the middle button pan instead of boxing.
   down({ clientX: 150, clientY: 90 }); drag(350, 200);
   assert.deepEqual([...view.selection.state.multiSelected].sort(), ['a', 'b', 'c']);
-  view.spaceHeld = true; down(); assert.equal(viewport.classes.has('is-marquee'), false); assert.equal(viewport.classes.has('is-panning'), true); viewport.handlers.get('pointerup')({});
-  view.spaceHeld = false; viewport.classes.delete('is-panning');
+  view.canvasHold.spaceHeld = true; down(); assert.equal(viewport.classes.has('is-marquee'), false); assert.equal(viewport.classes.has('is-panning'), true); viewport.handlers.get('pointerup')({});
+  view.canvasHold.spaceHeld = false; viewport.classes.delete('is-panning');
   down({ button: 1 }); assert.equal(viewport.classes.has('is-panning'), true); assert.equal(viewport.classes.has('is-marquee'), false);
   viewport.handlers.get('pointerup')({});
 });
@@ -1948,7 +1949,7 @@ integrationTest('hypothesis-evidence: switching the type is one undoable step; u
   const frame = async () => plain({ ids: view.map.nodes.map(n => [n.id, n.parentId]), rel: view.map.topicRelations, kind: (await repo.readNote(child.path)).topicKind, strength: (await repo.readNote(child.path)).hypothesisStrength, text: contents.get(child.path).match(/topic-kind:.*|hypothesis-(?:leaning|strength):.*/g)?.map(line => line.replace(/"/g, '')) });
   const before = await frame();
   assert.equal(before.kind, 'hypothesis'); assert.deepEqual(before.text, ['topic-kind: hypothesis', 'hypothesis-leaning: undecided', 'hypothesis-strength: none']);
-  await view.changeTopicKind(view.map.nodes[1], 'evidence');
+  await view.topicProperties.changeTopicKind(view.map.nodes[1], 'evidence');
   assert.equal(pushed.length, 1, 'one history entry');
   const evidence = await frame();
   assert.equal(evidence.kind, 'evidence'); assert.deepEqual(evidence.text, ['topic-kind: evidence', 'hypothesis-leaning: undecided', 'hypothesis-strength: none'], 'the leaning and strength stay in the file');
@@ -1957,10 +1958,10 @@ integrationTest('hypothesis-evidence: switching the type is one undoable step; u
   await pushed[0].redo(); assert.deepEqual(await frame(), evidence);
   await pushed[0].undo();
   await view.mapWrite.refreshAfterSavedChange();
-  await view.changeTopicKind(view.map.nodes[1], 'topic');
+  await view.topicProperties.changeTopicKind(view.map.nodes[1], 'topic');
   assert.deepEqual((await frame()).text, ['hypothesis-leaning: undecided', 'hypothesis-strength: none'], 'an ordinary topic drops topic-kind only');
   assert.equal(pushed.length, 2); assert.equal(pushed[1] !== pushed[0], true);
-  await view.changeTopicKind(view.map.nodes[1], 'topic');
+  await view.topicProperties.changeTopicKind(view.map.nodes[1], 'topic');
   assert.equal(pushed.length, 2, 'choosing the current type does nothing');
 });
 integrationTest('V3.3 P1.2: type, AI card, colour, cover and size changes keep the note body byte for byte and leave unrelated frontmatter lines alone', async () => {
@@ -2001,14 +2002,14 @@ integrationTest('V3.3 P1.2: type, AI card, colour, cover and size changes keep t
     assert.ok(now.body.includes(human.trim()), `${label}: the owner's text is still there`);
     assert.ok(now.fm.includes(ownerLine), `${label}: the owner's frontmatter line is untouched`);
   };
-  await view.changeTopicKind(card(), 'evidence');
+  await view.topicProperties.changeTopicKind(card(), 'evidence');
   assert.ok(split(contents.get(created.path)).fm.some(line => /^topic-kind:\s*"?evidence/.test(line)));
   keepsBody('type');
   const aiSaved = await view.aiCards.save(card(), null, undefined, { question: 'What changed?', sources: [] }, undefined, undefined, () => true);
   assert.ok(aiSaved, 'the AI card was saved');
   assert.ok(contents.get(created.path).includes('What changed?'), 'the question was written');
   keepsBody('AI card', withoutPrompt);
-  await view.changeTopicColor(card(), 'red');
+  await view.topicProperties.changeTopicColor(card(), 'red');
   assert.ok(split(contents.get(created.path)).fm.some(line => /^topic-color:\s*"?red/.test(line)));
   keepsBody('colour', withoutPrompt);
   await view.cardCoverLayer.changeTopicCover(card());
@@ -2043,7 +2044,7 @@ integrationTest('hypothesis-leaning: changeHypothesisLeaning is one history entr
   const fileWithout = () => contents.get(hyp.path).split('\n').filter(l => !/^hypothesis-(leaning|strength):/.test(l)).join('\n');
   const start = contents.get(hyp.path), updated = (await repo.readNote(hyp.path)).updated;
   assert.deepEqual(keys(), ['hypothesis-leaning: undecided', 'hypothesis-strength: none']);
-  await view.changeHypothesisLeaning(view.map.nodes[0], 'supported');
+  await view.topicProperties.changeHypothesisLeaning(view.map.nodes[0], 'supported');
   assert.equal(pushed.length, 1, 'one history entry');
   assert.deepEqual(keys(), ['hypothesis-leaning: supported', 'hypothesis-strength: weak'], 'both lines in one write');
   assert.equal((await repo.readNote(hyp.path)).updated, updated, 'updated is not bumped');
@@ -2054,7 +2055,7 @@ integrationTest('hypothesis-leaning: changeHypothesisLeaning is one history entr
   await pushed[0].redo();
   assert.equal(contents.get(hyp.path), after, 'redo writes both lines again');
   assert.equal(fileWithout(), start.split('\n').filter(l => !/^hypothesis-(leaning|strength):/.test(l)).join('\n'), 'no other line changes');
-  await view.changeHypothesisLeaning(view.map.nodes[0], 'undecided');
+  await view.topicProperties.changeHypothesisLeaning(view.map.nodes[0], 'undecided');
   assert.deepEqual(keys(), ['hypothesis-leaning: undecided', 'hypothesis-strength: weak'], 'going back to undecided keeps the strength');
 });
 integrationTest('hypothesis-leaning: the panel shows a Leaning group (Supported, Undecided, Refuted) with aria-pressed only for a hypothesis, and the focus stays on the pressed leaning', async () => {
@@ -3257,8 +3258,8 @@ integrationTest('card settings: titled "Card settings" with the card name as sub
 // "apply to the whole branch styles the card and its subtopic in one step").
 integrationTest('card settings: a card with a branch has no colour, style or whole-branch control (they are in the toolbar Style popover)', async () => {
   const { view, content } = heBranchDialog();
-  view.changeTopicColor = async () => assert.fail('no colour write from card settings');
-  view.changeTopicStyle = async () => assert.fail('no style write from card settings');
+  view.topicProperties.changeTopicColor = async () => assert.fail('no colour write from card settings');
+  view.topicProperties.changeTopicStyle = async () => assert.fail('no style write from card settings');
   assert.equal(dom.find(content, c => c.attrs.role === 'radiogroup' && c.attrs['aria-label'] === 'Color'), undefined, 'no colour radiogroup');
   for (const text of ['Bold', 'Thick border', 'Thick line', 'Change the whole branch too']) assert.equal(dom.find(content, c => c.text === text), undefined, text);
   assert.equal(dom.find(content, c => (c.cls ?? '').includes('vam-branch-toggle-box')), undefined, 'no whole-branch checkbox');
@@ -3666,9 +3667,9 @@ integrationTest('topic-markers: refreshCard keeps the marker row where it was (a
 // Colour and style have no card-settings menu any more (V3.3 P1.8, B11); their writes still refuse select mode.
 integrationTest('topic-markers, topic-color and topic-style: select mode has no marker menu and every one refuses a change', async () => {
   const sections = [
-    ['markers', (view, panel, n) => view.renderMarkerSection(panel, n), (view, n) => view.changeTopicMarker(n, 'done')],
-    ['color', () => {}, (view, n) => view.changeTopicColor(n, 'red', true)],
-    ['style', () => {}, (view, n) => view.changeTopicStyle(n, ['bold'], true)],
+    ['markers', (view, panel, n) => view.renderMarkerSection(panel, n), (view, n) => view.topicProperties.changeTopicMarker(n, 'done')],
+    ['color', () => {}, (view, n) => view.topicProperties.changeTopicColor(n, 'red', true)],
+    ['style', () => {}, (view, n) => view.topicProperties.changeTopicStyle(n, ['bold'], true)],
   ];
   for (const [name, render, change] of sections) for (const options of [{ integration: true }]) {
     const { view, writes } = heFixture(options);
@@ -3734,16 +3735,16 @@ integrationTest('topic-markers: a toggle is one transaction; one undo restores t
   await view.mapWrite.refreshAfterSavedChange();
   const text = () => contents.get(topic.path).match(/topic-markers:.*(\n\s+- .*)*/g)?.join('').replace(/"/g, '') ?? null;
   const before = contents.get(topic.path);
-  await view.changeTopicMarker(view.map.nodes[0], 'star');
+  await view.topicProperties.changeTopicMarker(view.map.nodes[0], 'star');
   assert.equal(pushed.length, 1, 'one history entry per toggle'); assert.ok(text()); assert.deepEqual(plain(view.notes.get(view.map.nodes[0].id).markers), ['star']);
   await pushed[0].undo();
   assert.equal(contents.get(topic.path), before, 'one undo gives back the exact note text'); assert.equal(text(), null);
   await pushed[0].redo(); assert.ok(text());
   await pushed[0].undo();
   await view.mapWrite.refreshAfterSavedChange();
-  await view.changeTopicMarker(view.map.nodes[0], 'done');
-  await view.changeTopicMarker(view.map.nodes[0], 'warning'); const mid = contents.get(topic.path);
-  await view.changeTopicMarker(view.map.nodes[0], 'star');
+  await view.topicProperties.changeTopicMarker(view.map.nodes[0], 'done');
+  await view.topicProperties.changeTopicMarker(view.map.nodes[0], 'warning'); const mid = contents.get(topic.path);
+  await view.topicProperties.changeTopicMarker(view.map.nodes[0], 'star');
   assert.deepEqual(plain(view.notes.get(view.map.nodes[0].id).markers), ['done', 'warning', 'star']);
   await pushed.at(-1).undo(); assert.equal(contents.get(topic.path), mid, 'one undo of the last toggle restores the previous note text');
   await pushed.at(-1).redo(); await view.mapWrite.refreshAfterSavedChange();
@@ -3857,7 +3858,7 @@ integrationTest('topic-color: applying to a branch is one transaction that write
   const snapshot = () => Object.fromEntries([root, child, grand, same, sibling].map(n => [n.path, contents.get(n.path)]));
   const before = snapshot(), mapBefore = contents.get(MAP);
   const rootNode = view.map.nodes.find(n => n.id === root.id);
-  await view.changeTopicColor(rootNode, 'red', true);
+  await view.topicProperties.changeTopicColor(rootNode, 'red', true);
   assert.equal(pushed.length, 1, 'one history entry for the whole branch');
   assert.deepEqual([...writes].sort(), [root.path, child.path, grand.path].sort(), 'the topic and its descendants (folded one included) that changed; the already-red one and the sibling are not written');
   for (const n of [root, child, grand, same]) assert.equal(view.notes.get(n.id).color, 'red', n.path);
@@ -3871,13 +3872,13 @@ integrationTest('topic-color: applying to a branch is one transaction that write
   await pushed[0].undo();
   await view.mapWrite.refreshAfterSavedChange();
   writes.length = 0;
-  await view.changeTopicColor(view.map.nodes.find(n => n.id === root.id), 'red', false);
+  await view.topicProperties.changeTopicColor(view.map.nodes.find(n => n.id === root.id), 'red', false);
   assert.deepEqual(writes, [root.path], 'a single topic does not touch its children (no inheritance)');
   assert.equal(view.notes.get(child.id).color, undefined);
   writes.length = 0; const count = pushed.length;
-  await view.changeTopicColor(view.map.nodes.find(n => n.id === root.id), 'red', false);
+  await view.topicProperties.changeTopicColor(view.map.nodes.find(n => n.id === root.id), 'red', false);
   assert.deepEqual(writes, [], 'choosing the colour it already has writes nothing'); assert.equal(pushed.length, count, 'and adds no history entry');
-  await view.changeTopicColor(view.map.nodes.find(n => n.id === root.id), null, false);
+  await view.topicProperties.changeTopicColor(view.map.nodes.find(n => n.id === root.id), null, false);
   assert.doesNotMatch(contents.get(root.path), /topic-color/, 'clearing removes the key');
 });
 // ---- topic style (card-style P2) ----
@@ -3942,18 +3943,18 @@ integrationTest('topic-style: a branch change is one transaction writing only th
   const snapshot = () => Object.fromEntries([root, child, same, sibling].map(n => [n.path, contents.get(n.path)]));
   const before = snapshot(), mapBefore = contents.get(MAP);
   const rootNode = () => view.map.nodes.find(n => n.id === root.id);
-  await view.changeTopicStyle(rootNode(), ['bold'], true);
+  await view.topicProperties.changeTopicStyle(rootNode(), ['bold'], true);
   assert.equal(pushed.length, 1); assert.deepEqual(writes, [child.path], 'only the folded child differs');
   assert.deepEqual([...view.notes.get(child.id).style], ['bold']); assert.equal(contents.get(MAP), mapBefore);
   assert.equal(contents.get(sibling.path), before[sibling.path]);
   await pushed[0].undo(); assert.deepEqual(snapshot(), before, 'one undo gives back every note');
   await view.mapWrite.refreshAfterSavedChange(); writes.length = 0;
-  await view.changeTopicStyle(rootNode(), ['bold', 'text-large'], false);
+  await view.topicProperties.changeTopicStyle(rootNode(), ['bold', 'text-large'], false);
   assert.deepEqual(writes, [root.path]); assert.equal(view.notes.get(child.id).style, undefined, 'no inheritance');
   const count = pushed.length; writes.length = 0;
-  await view.changeTopicStyle(rootNode(), ['text-large', 'bold'], false);
+  await view.topicProperties.changeTopicStyle(rootNode(), ['text-large', 'bold'], false);
   assert.deepEqual(writes, []); assert.equal(pushed.length, count, 'the same styles write nothing and add no history entry');
-  await view.changeTopicStyle(rootNode(), [], false);
+  await view.topicProperties.changeTopicStyle(rootNode(), [], false);
   assert.doesNotMatch(contents.get(root.path), /topic-style/, 'clearing removes the key');
 });
 // Topic links (P2): card button, menu, panel section, undo and outline.
@@ -4440,7 +4441,7 @@ integrationTest('C5: the map commands apply only to an active map view (topic on
   view.zoomBy = factor => calls.push(['zoom', factor]);
   view.openMapSearch = () => calls.push(['search']);
   view.openKeyboardShortcuts = () => calls.push(['keys']);
-  view.enterBranchFocus = id => calls.push(['focus', id]);
+  view.branchFocusView.enterBranchFocus = id => calls.push(['focus', id]);
   view.mapCanvas.viewportEl = view.mapCanvas.viewportEl ?? dom.element('div');
   const actions = tuples.map(t => t[2]);
   view.selection.setSelected(null);
@@ -4475,14 +4476,14 @@ integrationTest('C5: the map commands write nothing while the notes load or the 
   view.selection.setSelected(target.id);
   const writes = ['add-topic', 'add-subtopic', 'add-sibling', 'ai-explore', 'rename', 'toggle-collapse'];
   for (const action of writes) assert.equal(view.mapCommand(action, true), true, `before: ${action}`);
-  view.noteLoad = {};
+  view.noteLoading.noteLoad = {};
   for (const action of writes) {
     assert.equal(view.mapCommand(action, true), false, `notes loading: ${action} is not offered`);
     assert.equal(view.mapCommand(action, false), false, `notes loading: ${action} does not run`);
   }
   assert.deepEqual(calls, [], 'nothing ran while the notes load');
   for (const action of ['open-details', 'zoom-fit', 'shortcuts']) assert.equal(view.mapCommand(action, true), true, `notes loading: ${action} stays`);
-  view.noteLoad = null;
+  view.noteLoading.noteLoad = null;
   view.runAvailability.bookLock = () => ({ ai: true, structure: false });
   assert.equal(view.mapCommand('ai-explore', true), false, 'book AI lock: no AI explore');
   assert.equal(view.mapCommand('add-subtopic', true), true, 'book AI lock: adding stays');

@@ -54,7 +54,7 @@ const fixes = h => request => {
     return { edits: [edit(h, h.root, 'The answer is yes.', 'The answer is no.', { answerChanged: true })], missing: [{ topic: 'Marketing', why: 'no card' }], lookup: [] };
   return { edits: [], missing: [], lookup: [] };
 };
-const finish = async h => { const run = h.view.startTreeProof(); h.run = run; await run; };
+const finish = async h => { const run = h.view.treeProofMenu.startTreeProof(); h.run = run; await run; };
 const history = h => h.view.history.past;
 const noticesFrom = start => notices.slice(start);
 
@@ -67,9 +67,9 @@ test('entry: the narrow menu offers 全部校對 (with 0 changes too), and not o
   assert.equal(items.findIndex(item => item.icon === 'check-check'), items.findIndex(item => item.icon === 'flask-conical') + 1);
   h.view.map.argumentMap = {};
   assert.equal(h.view.narrowHeaderItems(header, undefined).some(item => item.icon === 'check-check'), false);
-  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const button = source.slice(source.indexOf('private renderResearchAllButton('), source.indexOf('private pressResearchAll('));
-  assert.match(button, /this\.researchAll\.zonesAllowed\(\)/);
+  const bar = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-bar.ts'), 'utf8');
+  const button = bar.slice(bar.indexOf('\n  renderResearchAllButton('), bar.indexOf('\n  pressResearchAll('));
+  assert.match(button, /this\.host\.researchAll\(\)\.zonesAllowed\(\)/);
   assert.match(button, /vam-research-all-more/);
   assert.match(button, /openTreeProofMenu\(/);
 });
@@ -85,10 +85,10 @@ test('entry: the number of changed cards is in the title', async () => {
 test('picker: two trees open the picker (the selected card tree ticked first), one tree starts at once', async () => {
   const two = await tree({ extraTree: true });
   const starts = [];
-  two.view.startTreeProof = async roots => { starts.push(roots); };
+  two.view.treeProofMenu.startTreeProof = async roots => { starts.push(roots); };
   two.view.selection.replaceMulti([two.other.id]);
-  two.view.pressResearchAll(dom.element('button'), true);
-  const picker = two.view.treePicker;
+  two.view.researchBar.pressResearchAll(dom.element('button'), true);
+  const picker = two.view.treeProofMenu.treePicker;
   assert.ok(picker, 'the picker is open');
   assert.deepEqual(Array.from(picker.picked), [two.other.id]);
   assert.equal(starts.length, 0);
@@ -96,9 +96,9 @@ test('picker: two trees open the picker (the selected card tree ticked first), o
   assert.deepEqual(starts.map(roots => Array.from(roots)), [[two.other.id]]);
   const one = await tree();
   const alone = [];
-  one.view.startTreeProof = async roots => { alone.push(roots); };
-  one.view.pressResearchAll(dom.element('button'), true);
-  assert.equal(one.view.treePicker, null);
+  one.view.treeProofMenu.startTreeProof = async roots => { alone.push(roots); };
+  one.view.researchBar.pressResearchAll(dom.element('button'), true);
+  assert.equal(one.view.treeProofMenu.treePicker, null);
   assert.deepEqual(alone, [undefined]);
 });
 
@@ -201,7 +201,7 @@ test('stop after the first family: it stays, nothing more is written, the panel 
     if (titles(request).includes('Rent')) return first(request);
     return new Promise((resolve, reject) => { release = resolve; signal.addEventListener('abort', () => reject(new Error('aborted'))); });
   };
-  const run = h.view.startTreeProof();
+  const run = h.view.treeProofMenu.startTreeProof();
   await poll(() => h.requests.length >= 2 && /Total cost is 48/.test(raw(h, h.cost)), 'first family written');
   assert.equal(h.view.treeProof.proofRuns.isRunning(h.view.researchAll.treeProofKey()), true);
   h.view.treeProof.stopTreeProof();
@@ -220,7 +220,7 @@ test('a map switch during a call writes nothing afterwards and opens no panel', 
   const answers = [];
   h.reply = () => new Promise(resolve => { answers.push(() => resolve({ edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['12+36=48'] })], missing: [], lookup: [] })); });
   const before = new Map(h.all.map(node => [node.id, raw(h, node)]));
-  const run = h.view.startTreeProof();
+  const run = h.view.treeProofMenu.startTreeProof();
   await poll(() => h.requests.length >= 1, 'asked');
   // What openMapInMutation does first: stop, then another map.
   h.view.treeProof.leaveTreeProof();
@@ -236,19 +236,19 @@ test('exclusion: 全部研究 running refuses 全部校對, 全部校對 running
   const h = await tree();
   const start = notices.length;
   const controller = h.view.researchAllRuns.begin(h.view.runAvailability.researchAllKey());
-  await h.view.startTreeProof();
+  await h.view.treeProofMenu.startTreeProof();
   assert.equal(h.view.treeProof.proofRuns.isRunning(h.view.researchAll.treeProofKey()), false);
   assert.deepEqual(noticesFrom(start), ['Research all is running on this map. Stop it or wait until it is done.']);
   h.view.researchAllRuns.end(h.view.runAvailability.researchAllKey(), controller);
   const releases = [];
   h.reply = () => new Promise(resolve => { releases.push(() => resolve({ edits: [], missing: [], lookup: [] })); });
-  const run = h.view.startTreeProof();
+  const run = h.view.treeProofMenu.startTreeProof();
   await poll(() => h.requests.length >= 1, 'asked');
   const mark = notices.length;
   await h.view.researchAll.startResearchAll();
   assert.equal(h.view.researchAllRuns.isRunning(h.view.runAvailability.researchAllKey()), false);
-  await h.view.startTreeProof();
-  h.view.pressResearchAll(dom.element('button'), true);
+  await h.view.treeProofMenu.startTreeProof();
+  h.view.researchBar.pressResearchAll(dom.element('button'), true);
   assert.deepEqual(noticesFrom(mark), ['Proofread all is running on this map. Stop it or wait until it is done.', 'Proofread all is already running on this map.', 'Proofread all is already running on this map.']);
   await poll(() => { releases.splice(0).forEach(release => release()); return h.view.treeProof.proof?.panel; }, 'panel');
   await run;
@@ -258,11 +258,11 @@ test('progress: the cards read show 校對中, the button counts, and the tags a
   const h = await tree();
   let release;
   h.reply = request => (titles(request).includes('Rent') ? { edits: [], missing: [], lookup: [] } : new Promise(resolve => { release = () => resolve({ edits: [], missing: [], lookup: [] }); }));
-  const run = h.view.startTreeProof();
+  const run = h.view.treeProofMenu.startTreeProof();
   await poll(() => h.view.treeProof.proof?.tags.get(h.root.id) === undefined && h.view.treeProof.proof?.done > 0 && release, 'one family done');
   assert.equal(h.view.treeProof.proof.tags.get(h.cost.id), 'checked');
   const bar = dom.element('div');
-  h.view.renderResearchAllButton(bar);
+  h.view.researchBar.renderResearchAllButton(bar);
   const label = dom.find(bar, item => item.cls?.includes('vam-research-all-label'));
   assert.match(label.text, /^Proofreading \d+\/\d+ {2}Stop$/);
   const card = dom.element('div');
@@ -308,8 +308,8 @@ test('全部研究 on trees that are all researched points to 全部校對', asy
 
 /** The runner's result of a run, taken as the view hands it to the panel. */
 const resultOf = h => {
-  const shown = h.view.showTreeProofResult.bind(h.view);
-  h.view.showTreeProofResult = (state, result, ...rest) => { h.result = result; return shown(state, result, ...rest); };
+  const shown = h.view.treeProofMenu.showTreeProofResult.bind(h.view.treeProofMenu);
+  h.view.treeProofMenu.showTreeProofResult = (state, result, ...rest) => { h.result = result; return shown(state, result, ...rest); };
 };
 
 test('writeAligned skipped for a locked head: the family is not reported as a failure, the lock stays', async () => {
@@ -348,12 +348,12 @@ test('AI failure of one family: the others go on, it is listed', async () => {
 test('the user declines the AI usage notice: no run state is left, the button is back, the next press works', async () => {
   const h = await tree();
   h.view.plugin.confirmAiUsage = async () => false;
-  await h.view.startTreeProof();
+  await h.view.treeProofMenu.startTreeProof();
   assert.equal(h.view.treeProof.proof, null);
   assert.equal(h.view.treeProof.proofRuns.isRunning(h.view.researchAll.treeProofKey()), false);
   assert.equal(h.requests.length, 0);
   const bar = dom.element('div');
-  h.view.renderResearchAllButton(bar);
+  h.view.researchBar.renderResearchAllButton(bar);
   assert.doesNotMatch(dom.find(bar, item => item.cls?.includes('vam-research-all-label'))?.text ?? '', /Proofreading/);
   h.view.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
   await finish(h);
@@ -366,7 +366,7 @@ test('closing the view during a call: nothing more is written, no panel, no undo
   const answers = [];
   h.reply = () => new Promise(resolve => { answers.push(() => resolve({ edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['12+36=48'] })], missing: [], lookup: [] })); });
   const before = new Map(h.all.map(node => [node.id, raw(h, node)]));
-  const run = h.view.startTreeProof();
+  const run = h.view.treeProofMenu.startTreeProof();
   await poll(() => answers.length >= 1, 'asked');
   h.view.closed = true;
   h.view.treeProof.leaveTreeProof();
@@ -446,10 +446,10 @@ test('focus: the result panel takes it when it opens, Esc closes it and gives it
   // render() takes the panel out and puts it back: the focused control stays focused.
   const closeButton = dom.find(panel.el, item => item.cls?.includes('vam-tree-proof-close'));
   doc.activeElement = closeButton;
-  const held = h.view.detachTreePicker();
+  const held = h.view.treeProofMenu.detachTreePicker();
   assert.equal(h.view.treeProof.proof.panel.el.parent.children.includes(panel.el), false, 'taken out of the page');
   card.focus();
-  h.view.remountTreePicker(held);
+  h.view.treeProofMenu.remountTreePicker(held);
   assert.equal(dom.focusedNow(), closeButton, 'the focus is back in the panel');
   panel.el.keydown({ key: 'Escape' });
   assert.equal(h.view.treeProof.proof, null, 'Esc closed the panel');

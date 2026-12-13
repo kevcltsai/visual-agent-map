@@ -63,7 +63,7 @@ test('group drag: every picked card moves by the same offset, in one change', ()
   h.fire('a', 'pointermove', 61, 40);
   h.fire('a', 'pointerup', 61, 40);
   assert.equal(h.changes.length, 1, 'one change is one undo step');
-  assert.equal(h.view.dragging, false);
+  assert.equal(h.view.canvasHold.dragging, false);
   assert.deepEqual(h.saved(), { root: [0, 0], a: [461, 40], b: [461, 240], c: [800, 0], d: [400, 400] });
 });
 
@@ -96,13 +96,13 @@ test('click without moving more than 3px does not move and leaves the click to t
   const h = harness();
   h.down('a'); h.fire('a', 'pointermove', 2, 2); h.flush(); h.fire('a', 'pointerup', 2, 2);
   assert.equal(h.changes.length, 0); assert.equal(h.cards.a.style.left, '400px');
-  assert.equal(h.view.suppressClickUntil ?? 0, 0, 'a tap does not suppress the click');
+  assert.equal(h.view.canvasHold.suppressClickUntil ?? 0, 0, 'a tap does not suppress the click');
 });
 
 test('after a drag the click that follows is suppressed', () => {
   const h = harness();
   h.down('a'); h.fire('a', 'pointermove', 40, 0); h.fire('a', 'pointerup', 40, 0);
-  assert.ok(h.view.suppressClickUntil > Date.now() - 1);
+  assert.ok(h.view.canvasHold.suppressClickUntil > Date.now() - 1);
 });
 
 test('pointercancel and lostpointercapture put the whole group back and write nothing', () => {
@@ -114,7 +114,7 @@ test('pointercancel and lostpointercapture put the whole group back and write no
     h.fire('a', ending, 70, 70);
     assert.equal(h.changes.length, 0, ending);
     assert.equal(h.cards.a.style.left, '400px'); assert.equal(h.cards.b.style.top, '200px');
-    assert.equal(h.view.dragging, false); assert.deepEqual(h.cancelled.length, 1, 'the pending frame is cancelled');
+    assert.equal(h.view.canvasHold.dragging, false); assert.deepEqual(h.cancelled.length, 1, 'the pending frame is cancelled');
   }
 });
 
@@ -129,7 +129,7 @@ test('dropping on the chat adds every picked card as a reference and writes noth
 test('dragging a card that is not picked does not move anything; dropping it on the chat adds only that card', () => {
   const h = harness();
   h.down('d'); h.fire('d', 'pointermove', 60, 60); h.flush();
-  assert.equal(h.cards.d.style.left, '400px'); assert.equal(h.cards.a.style.left, '400px'); assert.equal(h.view.dragging, true);
+  assert.equal(h.cards.d.style.left, '400px'); assert.equal(h.cards.a.style.left, '400px'); assert.equal(h.view.canvasHold.dragging, true);
   h.fire('d', 'pointerup', 60, 60);
   assert.equal(h.changes.length, 0);
   const g = harness();
@@ -179,7 +179,7 @@ test('the map swapped mid-drag ends the drag without writing', () => {
   h.down('a'); h.fire('a', 'pointermove', 40, 0);
   h.view.map = { ...h.view.map, id: 'other' };
   h.fire('a', 'pointermove', 80, 0);
-  assert.equal(h.view.dragging, false); assert.equal(h.changes.length, 0);
+  assert.equal(h.view.canvasHold.dragging, false); assert.equal(h.changes.length, 0);
 });
 
 test('a member removed from the map before the drop is skipped, the rest still move', () => {
@@ -220,9 +220,9 @@ test('a group release that reaches only the document still ends the drag and sav
   const h = harness(); const d = withDocument(h);
   h.down('a'); h.fire('a', 'pointermove', 40, 10);
   d.docFire('pointerup', 9, 9, 2);
-  assert.equal(h.view.dragging, true, 'another pointer does not end it');
+  assert.equal(h.view.canvasHold.dragging, true, 'another pointer does not end it');
   d.docFire('pointerup', 40, 10);
-  assert.equal(h.view.dragging, false); assert.equal(h.changes.length, 1);
+  assert.equal(h.view.canvasHold.dragging, false); assert.equal(h.changes.length, 1);
   assert.deepEqual([h.saved().a, h.saved().b], [[440, 10], [440, 210]]);
   assert.deepEqual([...d.doc.on.keys(), ...d.win.on.keys()], [], 'no listener is left on the document or window');
   assert.equal(h.cards.a.handlers.size, 1, 'only pointerdown stays on the card');
@@ -236,7 +236,7 @@ test('a lost capture at the document or a window blur puts the group back and wr
     h.down('a'); h.fire('a', 'pointermove', 60, 60); h.flush();
     assert.equal(h.cards.b.style.left, '460px');
     if (ending === 'blur') d.win.on.get('blur')(); else d.docFire(ending, 60, 60);
-    assert.equal(h.view.dragging, false, ending); assert.equal(h.changes.length, 0, ending);
+    assert.equal(h.view.canvasHold.dragging, false, ending); assert.equal(h.changes.length, 0, ending);
     assert.equal(h.cards.a.style.left, '400px', ending); assert.equal(h.cards.b.style.top, '200px', ending);
     assert.deepEqual([...d.doc.on.keys(), ...d.win.on.keys()], [], ending);
   }
@@ -251,7 +251,7 @@ test('a group drag released on a card through the document still ends the drag',
   h.cards.d.classList = { add() {}, remove() {} };
   h.down('a'); h.fire('a', 'pointermove', 40, 400);
   d.docFire('pointerup', 40, 400);
-  assert.equal(h.view.dragging, false); assert.deepEqual(moved, [[['a', 'b'], 'd']]);
+  assert.equal(h.view.canvasHold.dragging, false); assert.deepEqual(moved, [[['a', 'b'], 'd']]);
   assert.equal(h.cards.a.style.left, '400px', 'the cards go back; the move repaints them under the new parent');
 });
 
@@ -287,7 +287,7 @@ test('a group drag grabbed at the checkbox keeps the card ticked; a plain checkb
   h.card.listeners.get('pointerup')({ type: 'pointerup', clientX: 60, clientY: 40 });
   h.click();
   assert.deepEqual([...h.view.selection.state.multiSelected].sort(), ['a', 'b']); assert.equal(h.box.checked, true);
-  h.view.suppressClickUntil = 0;
+  h.view.canvasHold.suppressClickUntil = 0;
   h.click();
   assert.deepEqual([...h.view.selection.state.multiSelected], ['b'], 'a plain click on the checkbox unticks');
 });

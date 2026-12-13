@@ -89,16 +89,16 @@ test('B13-1: a card inside a collapsed branch can be focused and is drawn by its
   const { root, branch, deep, other } = h.ids;
   const before = shown(h);
   assert.deepEqual(before, [root, branch, other].sort(), 'collapsed branch hides its descendants before focus');
-  assert.equal(h.view.enterBranchFocus(deep), true);
+  assert.equal(h.view.branchFocusView.enterBranchFocus(deep), true);
   assert.deepEqual(shown(h), [deep], 'deep is collapsed itself: only it is drawn, though its ancestor is collapsed too');
-  assert.equal(h.view.exitBranchFocus(), true);
+  assert.equal(h.view.branchFocusView.exitBranchFocus(), true);
   assert.deepEqual(shown(h), before);
-  assert.equal(h.view.enterBranchFocus(branch), true);
+  assert.equal(h.view.branchFocusView.enterBranchFocus(branch), true);
   h.view.map.nodes.find(n => n.id === branch).collapsed = false;
   assert.deepEqual(shown(h), [branch, deep].sort(), 'focus follows the live collapsed flags inside the branch; outside nodes are never drawn');
-  assert.equal(h.view.exitBranchFocus(), true);
-  assert.equal(h.view.exitBranchFocus(), false, 'leaving twice is a no-op');
-  assert.equal(h.view.enterBranchFocus('nope'), false, 'unknown id');
+  assert.equal(h.view.branchFocusView.exitBranchFocus(), true);
+  assert.equal(h.view.branchFocusView.exitBranchFocus(), false, 'leaving twice is a no-op');
+  assert.equal(h.view.branchFocusView.enterBranchFocus('nope'), false, 'unknown id');
 });
 
 test('B13-2: leaving restores viewport and selection deep-equal to before focus', async () => {
@@ -106,10 +106,10 @@ test('B13-2: leaving restores viewport and selection deep-equal to before focus'
   h.view.map.viewport = { x: 41, y: -7, zoom: 0.8 };
   h.view.selection.setSelected(h.ids.other);
   const vp = JSON.parse(JSON.stringify(h.view.map.viewport)), sel = JSON.parse(JSON.stringify(h.view.selection.stash()));
-  h.view.enterBranchFocus(h.ids.branch);
+  h.view.branchFocusView.enterBranchFocus(h.ids.branch);
   assert.equal(h.view.selection.state.selected, null, 'a selection outside the branch does not linger');
   h.view.map.viewport = { x: 500, y: 500, zoom: 2 };
-  h.view.exitBranchFocus();
+  h.view.branchFocusView.exitBranchFocus();
   assert.deepEqual(JSON.parse(JSON.stringify(h.view.map.viewport)), vp);
   const after = h.view.selection.stash();
   assert.deepEqual(JSON.parse(JSON.stringify(after)), JSON.parse(JSON.stringify(sel)));
@@ -118,39 +118,39 @@ test('B13-2: leaving restores viewport and selection deep-equal to before focus'
 test('B13-3: Esc order is menu, branch focus, focus mode, selection', async () => {
   const h = await harness();
   h.view.selection.setSelected(h.ids.root);
-  h.view.setFocusMode(true);
-  h.view.enterBranchFocus(h.ids.branch);
+  h.view.branchFocusView.setFocusMode(true);
+  h.view.branchFocusView.enterBranchFocus(h.ids.branch);
   const menu = h.doc.body.add('div', { cls: 'menu' });
   h.view.onMapKeydown(keydown(h.contentEl));
-  assert.ok(h.view.branchFocus, 'a menu open: it closes alone');
+  assert.ok(h.view.branchFocusView.branchFocus, 'a menu open: it closes alone');
   menu.detach();
   h.view.onMapKeydown(keydown(h.contentEl));
-  assert.equal(h.view.branchFocus, null, 'branch focus ends first');
-  assert.equal(h.view.focusMode, true, 'focus mode stays');
+  assert.equal(h.view.branchFocusView.branchFocus, null, 'branch focus ends first');
+  assert.equal(h.view.branchFocusView.focusMode, true, 'focus mode stays');
   h.view.onMapKeydown(keydown(h.contentEl));
-  assert.equal(h.view.focusMode, false, 'then focus mode');
+  assert.equal(h.view.branchFocusView.focusMode, false, 'then focus mode');
   h.view.onMapKeydown(keydown(h.contentEl));
   assert.equal(h.view.selection.state.selected, null, 'then the selection');
 });
 
 test('B13-4: another map or closing the view ends the focus', async () => {
   const h = await harness();
-  h.view.enterBranchFocus(h.ids.branch);
+  h.view.branchFocusView.enterBranchFocus(h.ids.branch);
   await h.view.openMapInMutation('Agent Workspace/Topics/map-f/Other.md').catch(() => {});
-  assert.equal(h.view.branchFocus, null, 'switching map ends focus');
-  h.view.enterBranchFocus(h.ids.branch);
+  assert.equal(h.view.branchFocusView.branchFocus, null, 'switching map ends focus');
+  h.view.branchFocusView.enterBranchFocus(h.ids.branch);
   await h.view.onClose().catch(() => {});
-  assert.equal(h.view.branchFocus, null, 'closing the view ends focus');
+  assert.equal(h.view.branchFocusView.branchFocus, null, 'closing the view ends focus');
 });
 
 test('B13-5: focus, pan and leave write Map.md zero times', async () => {
   const h = await harness();
   const writes = spyWrites(h);
-  h.view.enterBranchFocus(h.ids.branch);
+  h.view.branchFocusView.enterBranchFocus(h.ids.branch);
   h.view.map.viewport = { x: 9, y: 9, zoom: 1.3 };
   h.view.saveViewport();
   await timers(400);
-  h.view.exitBranchFocus();
+  h.view.branchFocusView.exitBranchFocus();
   await timers(400);
   assert.deepEqual(writes, []);
 });
@@ -158,14 +158,14 @@ test('B13-5: focus, pan and leave write Map.md zero times', async () => {
 test('B13-6: an edit written while focused (persist) keeps the pre-focus viewport in Map.md', async () => {
   const h = await harness();
   h.view.map.viewport = { x: 12, y: 34, zoom: 0.9 };
-  h.view.enterBranchFocus(h.ids.branch);
+  h.view.branchFocusView.enterBranchFocus(h.ids.branch);
   h.view.map.viewport = { x: 700, y: 700, zoom: 2.5 };
   h.view.map.nodes.find(n => n.id === h.ids.other).x += 10;
   await h.view.mapWrite.persist();
   const onDisk = await h.repo.readMap(MAP);
   assert.deepEqual(JSON.parse(JSON.stringify(onDisk.viewport)), { x: 12, y: 34, zoom: 0.9 });
   assert.deepEqual(JSON.parse(JSON.stringify(h.view.map.viewport)), { x: 700, y: 700, zoom: 2.5 }, 'the screen keeps the focused camera');
-  h.view.exitBranchFocus();
+  h.view.branchFocusView.exitBranchFocus();
   assert.deepEqual(JSON.parse(JSON.stringify(h.view.map.viewport)), { x: 12, y: 34, zoom: 0.9 });
 });
 
@@ -174,7 +174,7 @@ test('B13-7: undoing a map rename while focused writes the pre-focus viewport', 
   const h = await harness();
   h.view.map.viewport = { x: 12, y: 34, zoom: 0.9 };
   await h.repo.saveMap(MAP, h.view.map);
-  h.view.enterBranchFocus(h.ids.branch);
+  h.view.branchFocusView.enterBranchFocus(h.ids.branch);
   h.view.map.viewport = { x: 700, y: 700, zoom: 2.5 };
   h.view.app.workspace = { requestSaveLayout() {} };
   await h.view.renameMapTo('Renamed');
@@ -189,7 +189,7 @@ const focusedEdit = async (edit) => {
   const h = await harness();
   h.view.map.viewport = { x: 12, y: 34, zoom: 0.9 };
   await h.repo.saveMap(MAP, h.view.map);
-  h.view.enterBranchFocus(h.ids.branch);
+  h.view.branchFocusView.enterBranchFocus(h.ids.branch);
   h.view.map.viewport = { x: 700, y: 700, zoom: 2.5 };
   await edit(h);
   await timers(30);
@@ -224,6 +224,6 @@ test('B13-10: focusing from the command palette (keyboard left on the body) puts
   await timers(10);
   assert.equal(h.active(), h.card('branch'), 'the focused card holds the keyboard');
   h.view.onMapKeydown(keydown(h.active()));
-  assert.equal(h.view.branchFocus, null, 'Esc on it leaves the focus');
+  assert.equal(h.view.branchFocusView.branchFocus, null, 'Esc on it leaves the focus');
 });
 

@@ -250,7 +250,7 @@ const boundCardRightClick = (h, target) => {
 test('G04-z: while the notes load the real contextmenu binding opens the card list, rows greyed with the reason, same as ⋯; selection mode, presentation and other targets open nothing', async () => {
   const h = await harness({ book: false });
   h.plugin.mutate = async () => { throw new Error('nothing may be written'); };
-  h.view.noteLoad = { framed: false };
+  h.view.noteLoading.noteLoad = { framed: false };
   h.paint();
   // Re-render while loading, then right-click through the binding.
   const stage = h.paint();
@@ -293,7 +293,7 @@ test('notes loading (decision #35, P1.1): the card ⋯ and right-click open, eve
   const h = await harness({ book: false });
   let pending = Promise.resolve(), mutations = 0;
   h.plugin.mutate = work => { mutations++; return (pending = pending.then(work)); };
-  h.view.noteLoad = { framed: false };
+  h.view.noteLoading.noteLoad = { framed: false };
   const stage = h.paint();
   const more = byCls(stage, 'vam-card-tool-more');
   assert.equal(more.length, 3, 'every card keeps its ⋯ while loading');
@@ -301,7 +301,7 @@ test('notes loading (decision #35, P1.1): the card ⋯ and right-click open, eve
   h.view.contentEl = stage;
   for (const button of more) button.getBoundingClientRect = () => ({ left: 0, bottom: 0 });
   for (const button of more) button.closest = sel => (sel.split(', ').includes('.vam-card-tool-more') ? button : null);
-  h.view.lockWhileLoading();
+  h.view.noteLoading.lockWhileLoading();
   assert.equal(more[0].disabled, false, 'lockWhileLoading keeps ⋯ usable');
   assert.ok(byCls(stage, 'vam-detail-button').every(b => b.disabled), 'the other card buttons are still locked');
   // ⋯ opens its menu; the right-click opens the card's list.

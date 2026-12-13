@@ -265,9 +265,9 @@ test('E3 gate: presented or notes still loading greys Apply with a reason, Apply
   assert.equal(card.state, 'pending', 'nothing applied'); assert.equal((await h.saved()).nodes.length, 3);
   assert.ok(ghosts(h).length, 'the preview stays while the plan waits');
   h.view.presentation = null;
-  const loading = h.view.notesLoading; h.view.notesLoading = () => true;
+  const loading = h.view.noteLoading.notesLoading; h.view.noteLoading.notesLoading = () => true;
   assert.equal(card.blocked(), 'Apply is off: the map is read-only until its notes finish loading.');
-  h.view.notesLoading = loading;
+  h.view.noteLoading.notesLoading = loading;
   // Stale: the plan's map is not the open one.
   const path = h.view.path; h.view.path = 'other.md';
   assert.equal(card.blocked(), 'Apply is off: this plan was made for a map that is no longer open.');
@@ -297,10 +297,10 @@ test('E3 gate: entering and leaving a presentation redraws the waiting plan card
 
 test('E3 gate: a plan waiting while the map\'s notes load is redrawn enabled once loading ends', async () => {
   const { h, card } = await planned();
-  h.view.noteLoad = { epoch: 1, read: 0, total: 3, framed: true, pending: new Set(), frameTimer: null, raf: null, isCurrent: () => true };
+  h.view.noteLoading.noteLoad = { epoch: 1, read: 0, total: 3, framed: true, pending: new Set(), frameTimer: null, raf: null, isCurrent: () => true };
   assert.equal(card.blocked(), 'Apply is off: the map is read-only until its notes finish loading.');
   const before = h.chat.calls.filter(c => c[0] === 'refreshPlan').length;
-  h.view.endNoteLoad();
+  h.view.noteLoading.endNoteLoad();
   assert.equal(card.blocked(), null, 'Apply can be pressed');
   assert.equal(h.chat.calls.filter(c => c[0] === 'refreshPlan').length, before + 1, 'the card is redrawn');
 });

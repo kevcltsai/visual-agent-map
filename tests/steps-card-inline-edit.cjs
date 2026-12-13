@@ -182,7 +182,7 @@ test('negative: a drag (pointer moved) that ends on the title or summary never o
   for (const spot of [centre(TITLE), centre(SUMMARY)]) {
     place(h, 'leaf');
     press(h, 'leaf', spot, { moveTo: { x: spot.x + 80, y: spot.y + 80 } });
-    assert.ok(h.view.suppressClickUntil > Date.now(), 'the click-suppress window is open when the click arrives');
+    assert.ok(h.view.canvasHold.suppressClickUntil > Date.now(), 'the click-suppress window is open when the click arrives');
     h.card('leaf').handlers.get('click')({ target: h.card('leaf'), clientX: spot.x, clientY: spot.y, metaKey: false, ctrlKey: false });
     assert.equal(nothingOpen(h, 'leaf'), true, 'no field after a drag');
     await tick(); await tick();
@@ -264,10 +264,10 @@ test('F2, the title double-click and the rename command all open the inline titl
 test('F2 on a card while the notes load opens no title field (as Enter), and claims the key so Obsidian does not rename the file (decision #35)', async () => {
   const h = await harness(); place(h, 'leaf'); const f2 = h.view.scope.keys.find(k => k.key === 'F2' && k.modifiers.length === 0);
   h.view.contentEl.ownerDocument = { activeElement: h.card('leaf') };
-  h.view.noteLoad = {};
+  h.view.noteLoading.noteLoad = {};
   assert.equal(f2.func({ key: 'F2', isComposing: false, defaultPrevented: false }, {}), false, 'the key is claimed');
   assert.equal(titleField(h, 'leaf'), undefined, 'no title field while the notes load');
-  h.view.noteLoad = null;
+  h.view.noteLoading.noteLoad = null;
   assert.equal(f2.func({ key: 'F2', isComposing: false, defaultPrevented: false }, {}), false); assert.ok(titleField(h, 'leaf'), 'F2 works once the notes are read');
 });
 
@@ -348,7 +348,7 @@ test('negative (F1 consumers): a plain focus restore that is not a field open/cl
     assert.notEqual(at(), start, 'the restored focus on a jammed card pans');
     // The field open/close repaint keeps the canvas still, and clears its flag afterwards.
     for (let i = 0; i < 4; i++) card.handlers.get('focusin')({ target: card }); const settled = at(); editTitle(h, 'leaf'); keys(titleField(h, 'leaf'), 'Escape'); assert.equal(at(), settled, 'field open and close do not pan');
-    assert.equal(h.view.keepCanvasOnFieldRestore, false, 'the flag is cleared');
+    assert.equal(h.view.canvasHold.keepCanvasOnFieldRestore, false, 'the flag is cleared');
   } finally { make.onFocus = null; }
 });
 
@@ -473,7 +473,7 @@ test('double-click pan (control): after a single click the tool row pans into vi
     assert.equal(at(), start, 'held while the pointer rests where it clicked');
     doc.fire('pointermove', { clientX: point.x + 40, clientY: point.y });
     assert.notEqual(at(), start, 'moving away runs the pan');
-    assert.ok(!h.view.clickPan, 'and the hold is over');
+    assert.ok(!h.view.canvasHold.clickPan, 'and the hold is over');
   } finally { make.onFocus = null; }
 });
 
@@ -503,7 +503,7 @@ test('double-click pan (keyboard): a key press after the click drops the held pa
     realClick(h, doc, card, centre(TITLE));
     for (let i = 0; i < 4; i++) await tick();
     doc.fire('keydown', { key: 'Tab' });
-    assert.ok(!h.view.clickPan, 'the key press ends the hold');
+    assert.ok(!h.view.canvasHold.clickPan, 'the key press ends the hold');
     card.handlers.get('focusin')({ target: card });
     assert.notEqual(at(), start, 'keyboard focus pans the tool row into view');
   } finally { make.onFocus = null; }
@@ -522,7 +522,7 @@ test('drop jump: the repaint and focus restore a drop causes (the write it queue
     for (let i = 0; i < 6; i++) await tick();
     assert.ok(seen.length >= 1, 'the drop wrote through mapChange');
     assert.equal(seen[0], start, 'the focus restore inside the drop write does not move the viewport');
-    assert.equal(h.view.dropHoldsCanvas, 0, 'the hold is released');
+    assert.equal(h.view.canvasHold.dropHoldsCanvas, 0, 'the hold is released');
     card.handlers.get('focusin')({ target: card });
     assert.notEqual(at(), start, 'control: keyboard focus after the drop still pans');
   } finally { make.onFocus = null; }
@@ -541,11 +541,11 @@ for (const end of ['release', 'Esc']) test(`drop jump (deferred repaint, ${end})
     card.handlers.get('pointermove')({ type: 'pointermove', clientX: 160, clientY: 170 });
     // The harness's render is a stub; this one keeps view.render's focusNodeId tail (restoringFocus, focus the card, clear) so the deferred repaint restores focus the way the real one does.
     h.view.render = () => { h.view.mapCanvas.restoringFocus = true; try { card.focus(); } finally { h.view.mapCanvas.restoringFocus = false; } h.view.mapCanvas.focusNodeId = null; };
-    h.view.renderAfterDrag = true; h.view.mapCanvas.focusNodeId = h.ids.leaf;
+    h.view.canvasHold.renderAfterDrag = true; h.view.mapCanvas.focusNodeId = h.ids.leaf;
     if (end === 'Esc') doc.handlers.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
     else card.handlers.get('pointerup')({ type: 'pointerup', target: card, clientX: 160, clientY: 170, metaKey: false, ctrlKey: false });
     for (let i = 0; i < 4; i++) await tick();
-    assert.equal(h.view.renderAfterDrag, false, 'the deferred repaint ran');
+    assert.equal(h.view.canvasHold.renderAfterDrag, false, 'the deferred repaint ran');
     assert.ok(focused >= 1, 'the deferred repaint restored focus to the card');
     assert.equal(at(), start, 'the deferred repaint after a drop does not move the viewport');
   } finally { make.onFocus = null; }
@@ -771,10 +771,10 @@ test('the focus a press gives a tool button does not re-place the tool row under
   const card = h.card('leaf'); const aligned = []; card.matches = () => false;
   h.view.alignCardTools = c => aligned.push(c);
   card.handlers.get('mousedown')({ target: card }); // capture mousedown on the card or a button in it
-  assert.equal(h.view.pressHoldsCanvas, true, 'the press is held');
+  assert.equal(h.view.canvasHold.pressHoldsCanvas, true, 'the press is held');
   card.handlers.get('focusin')({ target: { tag: 'button' } }); // the browser focuses the pressed button in the same task
   assert.equal(aligned.length, 0, 'no re-placement between mousedown and mouseup');
-  h.view.pressHoldsCanvas = false; // setTimeout(0) after the press
+  h.view.canvasHold.pressHoldsCanvas = false; // setTimeout(0) after the press
   card.handlers.get('focusin')({ target: card }); // keyboard focus
   assert.equal(aligned.length, 1, 'keyboard focus still places the row');
 });

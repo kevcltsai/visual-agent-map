@@ -157,7 +157,7 @@ test('item 3: the start card gets the answer as prefill from the offer button; a
   assert.match(src, /this\.host\.startBook\?\.\(this\.bookAnswer \? askPrefill\(this\.bookAnswer\) : undefined\)/);
   const view = read('experiences/visual-map/view.ts');
   assert.match(view, /startBook: prefill => void this\.startBookPipelineFromUi\(prefill \? \{ prefill \} : \{\}\)/);
-  assert.match(view, /\.\.\.\(options\.prefill \? \{ prefill: options\.prefill \} : \{\}\)/);
+  assert.match(read('experiences/visual-map/book-start.ts'), /\.\.\.\(options\.prefill \? \{ prefill: options\.prefill \} : \{\}\)/);
   assert.match(view, /hasChapters: \(\) => !!this\.map\?\.nodes\.some\(node => node\.parentId\)/);
 });
 

@@ -328,9 +328,10 @@ test('R2 M4: a paint pass reads the basis once, not once per painted card, and e
   reads = 0;
   if (typeof h.view.cardMarks.withPaintMarks === 'function') h.view.cardMarks.withPaintMarks(paint); else paint();
   assert.ok(reads <= 1, `one pass read the basis ${reads} times for ${ids.length} cards`);
-  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8')
+    + fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/card-paint-pass.ts'), 'utf8');
   assert.match(source, /this\.cardMarks\.withPaintMarks\(\(\) => draw\(cut\)\)/, 'the shared card paint runs inside a pass');
-  assert.match(source, /this\.drawCards\(cut => \{\s*for \(const node of shown\) this\.renderNode/);
+  assert.match(source, /this\.cardPaintPass\s*\.drawCards\(cut => \{\s*for \(const node of shown\) this\.renderNode/);
   assert.match(source, /this\.drawCards\(cut => \{\s*for \(const id of ids\) \{/);
   assert.match(source, /this\.cardMarks\.withPaintMarks\(\(\) => \{\s*for \(const node of nodes\) this\.refreshCard/);
 });

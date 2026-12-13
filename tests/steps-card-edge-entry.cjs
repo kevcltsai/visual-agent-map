@@ -104,7 +104,7 @@ test('edge entry is hidden in multi-select, presentation, book structure lock, n
   assert.equal(addBtn(h, 'leaf'), undefined, 'multi-select');
   h = await harness(); h.view.runAvailability.bookLock = () => ({ ai: false, structure: true }); h.build();
   assert.equal(addBtn(h, 'leaf'), undefined, 'book structure lock');
-  h = await harness(); h.view.noteLoad = {}; h.build();
+  h = await harness(); h.view.noteLoading.noteLoad = {}; h.build();
   assert.equal(addBtn(h, 'leaf'), undefined, 'notes loading');
   h = await harness(); h.view.path = 'Elsewhere/Map.md'; h.build();
   assert.equal(addBtn(h, 'leaf'), undefined, 'unmanaged map');
@@ -212,7 +212,7 @@ test('A7: the AI card entry is hidden in multi-select, presentation, bookLock.ai
   assert.equal(aiBtn(h, 'leaf'), undefined, 'bookLock.ai'); assert.ok(addBtn(h, 'leaf'), 'bookLock.ai keeps "+ Topic card"');
   h = await harness(); h.view.runAvailability.bookLock = () => ({ ai: false, structure: true }); h.build();
   assert.equal(aiBtn(h, 'leaf'), undefined, 'bookLock.structure');
-  h = await harness(); h.view.noteLoad = {}; h.build();
+  h = await harness(); h.view.noteLoading.noteLoad = {}; h.build();
   assert.equal(aiBtn(h, 'leaf'), undefined, 'notes loading');
 });
 

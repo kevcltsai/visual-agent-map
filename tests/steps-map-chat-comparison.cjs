@@ -397,10 +397,10 @@ test('F08b gate (counter-example): read-only (presenting, notes loading), mergin
   assert.ok(h.view.comparisons.block(cmp, anchorOf(h)), 'presenting is blocked with a reason');
   assert.equal((await tries()).ok, false);
   h.view.presentation = null;
-  const loading = h.view.notesLoading; h.view.notesLoading = () => true;
+  const loading = h.view.noteLoading.notesLoading; h.view.noteLoading.notesLoading = () => true;
   assert.ok(h.view.comparisons.block(cmp, anchorOf(h)));
   assert.equal((await tries()).ok, false);
-  h.view.notesLoading = loading;
+  h.view.noteLoading.notesLoading = loading;
   h.view.runAvailability.isMerging = id => id === h.ids.b;
   assert.equal(h.view.comparisons.block(cmp, anchorOf(h)), 'Merging; try again when it finishes');
   assert.equal((await tries()).ok, false);

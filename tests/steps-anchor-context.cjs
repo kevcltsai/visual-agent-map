@@ -197,7 +197,7 @@ test('P5b: a topic with no anchor relation sends no anchorContext key (not an em
   await until(() => h.contexts.length === 1);
   assert.ok(!('anchorContext' in h.contexts[0]));
   await until(() => !h.host.running.has(h.nodes[0].path));
-  await h.view.proposeChildren(h.nodes[1], research, '', () => {}, message => assert.fail(message));
+  await h.view.childSuggestions.proposeChildren(h.nodes[1], research, '', () => {}, message => assert.fail(message));
   assert.equal(h.contexts[1]?.mode, 'decompose');
   assert.ok(!('anchorContext' in h.contexts[1]));
   const bare = await harness(undefined);
@@ -209,7 +209,7 @@ test('P5b: a topic with no anchor relation sends no anchorContext key (not an em
 test('P5b: expand (proposeChildren) carries anchorContext in the content language', async () => {
   const h = await harness([]);
   h.view.map.canvasItems = [imageFor(h.nodes[0].id)];
-  await h.view.proposeChildren(h.nodes[0], research, '', () => {}, message => assert.fail(message));
+  await h.view.childSuggestions.proposeChildren(h.nodes[0], research, '', () => {}, message => assert.fail(message));
   assert.equal(h.contexts.length, 1);
   assert.equal(h.contexts[0].mode, 'decompose');
   assert.match(h.contexts[0].anchorContext, /"Heavy marbling"/);

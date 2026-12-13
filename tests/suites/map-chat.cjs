@@ -1404,7 +1404,7 @@ integrationTest('map chat: expand splits by content (no 15-topic or 2-level cut:
   const requests = [];
   const modalsBefore = (h.control.modals ?? []).length;
   h.plugin.outlineGeneration = { generate: async (request, signal) => { requests.push({ request, aborted: signal.aborted }); await h.plugin.mutate(async () => {}); return { markdown: outline, nodes: outlineApi.parseOutline(outline).nodes }; } };
-  h.view.openChildSuggestions = () => assert.fail('the review window must not open'); h.view.proposeChildren = () => assert.fail('the guided proposal path is not used');
+  h.view.openChildSuggestions = () => assert.fail('the review window must not open'); h.view.childSuggestions.proposeChildren = () => assert.fail('the guided proposal path is not used');
   const before = (await h.saved()).length;
   const lines = await withTimeout(apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: 'sleep hygiene' }]));
   eq(lines.map(l => l.status), ['done']);
@@ -11957,7 +11957,7 @@ const finalFlow = h => {
   h.view.startSynthesis = async (node, options, _direction, _failed, accepted, observer) => {
     accepted();
     const note = h.view.notes.get(node.id);
-    synth.push({ id: node.id, title: note.title, prompt: note.prompt, premise: await h.view.ancestorContext(node, 'en'), options });
+    synth.push({ id: node.id, title: note.title, prompt: note.prompt, premise: await h.view.cardContext.ancestorContext(node, 'en'), options });
     await h.repo.updateNote(node.path, { summary: `Integrated ${note.title} #${synth.length}`, detail: `Integrated text #${synth.length}`, status: 'completed' });
     observer?.onWritten?.();
   };

@@ -603,7 +603,7 @@ test('06 expand: proposing subtopics for a locked topic is refused before the AI
   const [p] = h.nodes;
   await h.view.setAiLock([p], true);
   const failures = [];
-  await h.view.proposeChildren(p, { ...synthesis, shallowResearch: false }, '', () => assert.fail('no suggestions'), message => failures.push(message));
+  await h.view.childSuggestions.proposeChildren(p, { ...synthesis, shallowResearch: false }, '', () => assert.fail('no suggestions'), message => failures.push(message));
   assert.equal(h.calls.length, 0, 'provider calls: 0');
   assert.match(failures.join('\n'), LOCKED_NOTICE);
 });
@@ -613,7 +613,7 @@ test('06 expand: creating suggested subtopics under a parent locked meanwhile wr
   const [p] = h.nodes;
   await h.repo.writeAiLocked(p.path, true); // locked after the proposal, before the batch write (the view has not seen it)
   const mapBefore = h.contents.get(MAP), count = h.view.map.nodes.length;
-  await assert.rejects(h.view.createChildBatch(p, [{ title: 'Child', task: 't', contribution: '' }]), LOCKED_NOTICE);
+  await assert.rejects(h.view.childSuggestions.createChildBatch(p, [{ title: 'Child', task: 't', contribution: '' }]), LOCKED_NOTICE);
   assert.equal(h.view.map.nodes.length, count);
   assert.equal(h.contents.get(MAP), mapBefore);
 });
@@ -959,7 +959,7 @@ test('review count: the options entry gets every pending row, orphans included (
   const [p] = h.nodes;
   h.host.pendingSuggestions.set(p.path, [sug('X', 'Ghost'), sug('Y', 'P')]);
   const found = [];
-  await h.view.proposeChildren(p, reviewOpts, '', items => found.push(items), message => assert.fail(message));
+  await h.view.childSuggestions.proposeChildren(p, reviewOpts, '', items => found.push(items), message => assert.fail(message));
   assert.equal(found.length, 1);
   assert.equal(found[0].length, 2, 'both rows reach the list');
   assert.equal(h.calls.length, 0, 'no AI call');
@@ -970,7 +970,7 @@ test('review count: a real parent and child both reach the list with parentTitle
   const [p] = h.nodes;
   h.host.pendingSuggestions.set(p.path, [sug('Parent', ''), sug('Child', 'Parent')]);
   const found = [];
-  await h.view.proposeChildren(p, reviewOpts, '', items => found.push(items), message => assert.fail(message));
+  await h.view.childSuggestions.proposeChildren(p, reviewOpts, '', items => found.push(items), message => assert.fail(message));
   assert.deepEqual(found[0].map(item => [item.title, item.parentTitle]), [['Parent', ''], ['Child', 'Parent']]);
 });
 
@@ -978,7 +978,7 @@ test('review count: without pending the options entry still calls the AI and ope
   const h = await harness(['P']);
   const [p] = h.nodes;
   let opened = 0;
-  await h.view.proposeChildren(p, reviewOpts, '', () => { opened++; }, () => {});
+  await h.view.childSuggestions.proposeChildren(p, reviewOpts, '', () => { opened++; }, () => {});
   assert.equal(h.calls.length, 1, 'AI called once');
   assert.equal(opened, 0, 'no list opened');
 });
@@ -988,7 +988,7 @@ test('review count: creating an orphan row builds it under the current topic and
   const [p] = h.nodes;
   h.host.pendingSuggestions.set(p.path, [sug('X', 'Ghost'), sug('Y', 'P')]);
   let found, create;
-  await h.view.proposeChildren(p, reviewOpts, '', (items, run) => { found = items; create = run; }, message => assert.fail(message));
+  await h.view.childSuggestions.proposeChildren(p, reviewOpts, '', (items, run) => { found = items; create = run; }, message => assert.fail(message));
   await create(found.map(item => ({ ...item, parentTitle: '' }))); // renderProposalList makes orphan / self-parent rows first-level
   const kidNodes = h.view.map.nodes.filter(node => node.parentId === p.id);
   const kids = (await Promise.all(kidNodes.map(node => h.repo.readNote(node.path, h.view.map)))).map(note => note.title).sort();
@@ -1004,7 +1004,7 @@ test('P2: creating suggested subtopics under a locked topic says how to proceed 
   h.host.pendingSuggestions.set(p.path, [sug('X', ''), sug('Y', 'P')]);
   const note = await h.repo.readNote(p.path, h.view.map);
   const panel = dom.element('panel');
-  h.view.renderPendingProposals(panel, p, note, () => {});
+  h.view.childSuggestions.renderPendingProposals(panel, p, note, () => {});
   const create = dom.findAll(panel, el => el.tag === 'button' && /子議題|subtopic/i.test(el.text))[0];
   assert.ok(create, 'the create button is drawn');
   create.focus();

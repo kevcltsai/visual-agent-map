@@ -67,7 +67,7 @@ test('D11a: undo of a created topic parks its note in Unassigned; redo restores 
 
 test('D11a: every child of a createChildBatch undoes to Unassigned, none left in Notes', async () => {
   const h = await harness();
-  const children = await h.view.createChildBatch(h.root, [{ title: 'One', task: 'a' }, { title: 'Two', task: 'b' }, { title: 'Under one', task: 'c', parentTitle: 'One' }]);
+  const children = await h.view.childSuggestions.createChildBatch(h.root, [{ title: 'One', task: 'a' }, { title: 'Two', task: 'b' }, { title: 'Under one', task: 'c', parentTitle: 'One' }]);
   assert.equal(children.length, 3); assert.equal(h.view.map.nodes.length, 4);
   while (h.view.history.canUndo) await h.view.travel(false);
   assert.equal(h.view.map.nodes.length, 1);

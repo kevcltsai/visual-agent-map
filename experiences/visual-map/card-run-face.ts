@@ -201,13 +201,13 @@ export class CardRunFace {
       !merging
     )
       this.researchStatus.renderOtherProviderButton(tools, [node]);
-    const synthesis = this.plugin.topicRuns.syntheses(this.host.runOwner()).topics.get(node.path);
+    const synthesis = this.plugin.topicRuns.synthesis.syntheses(this.host.runOwner()).topics.get(node.path);
     if (synthesis && synthesis.mapPath === this.path && !this.selection.state.multiSelectMode) {
       if (synthesis.state === "running") {
         if (synthesis.progress) header.createSpan({ cls: "vam-status vam-status-running", text: synthesis.progress });
         this.uiParts
           .button(header, t("ui.stop_research"), () =>
-            this.plugin.topicRuns.stopSynthesis(this.host.runOwner(), node.path)
+            this.plugin.topicRuns.synthesis.stopSynthesis(this.host.runOwner(), node.path)
           )
           .addClass("vam-node-stop");
       } else if (synthesis.state !== "directions") {

@@ -7,7 +7,7 @@ import { livingNoteForModel } from "./living-node-markdown";
 import { type ModelChoice } from "../../ai/model-resolution";
 import { History, type MapDocument, type MapNode } from "../../map-model";
 import { synthesisDirectionsTask } from "./steps/fragments";
-import { type SelectionSynthesisTask } from "./topic-run";
+import { type SelectionSynthesisTask } from "./topic-synthesis";
 import { errorNotice } from "./note-style-picker";
 import type { AiResult, Suggestion, TaskContext } from "../../ai/types";
 import { TaskOptions, type SynthesisObserver } from "./modals";
@@ -84,7 +84,7 @@ export class SelectionSynthesisRun {
       new Notice(t("ui.select_at_least_two_topics"));
       return;
     }
-    const selection = this.plugin.topicRuns.syntheses(this.host.owner()).selection;
+    const selection = this.plugin.topicRuns.synthesis.syntheses(this.host.owner()).selection;
     const task = selection && selection.mapPath === this.path ? selection : null;
     if (task?.state === "running") {
       new Notice(t("ui.ai_running_ai"));
@@ -253,7 +253,7 @@ export class SelectionSynthesisRun {
           label: t("ui.choose_synthesis_direction"),
           open: () => {
             if (
-              this.plugin.topicRuns.syntheses(this.host.owner()).selection === waiting &&
+              this.plugin.topicRuns.synthesis.syntheses(this.host.owner()).selection === waiting &&
               waiting.state === "directions"
             )
               this.host.openSelectionSynthesis(waiting);
@@ -280,7 +280,7 @@ export class SelectionSynthesisRun {
     });
   }
   discardSelectionSynthesis(): void {
-    if (!this.plugin.topicRuns.discardSelection(this.host.owner())) return;
+    if (!this.plugin.topicRuns.synthesis.discardSelection(this.host.owner())) return;
     this.host.render();
   }
   retrySelectionSynthesis(task: SelectionSynthesisTask): void {

@@ -12,7 +12,7 @@ import { type History, type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
 import { t } from "../../i18n";
 import { Notice } from "obsidian";
-import { type SelectionSynthesisTask } from "./topic-run";
+import { type SelectionSynthesisTask } from "./topic-synthesis";
 import { resolveKnowledgeRefs, type RefResolution, referenceTitle } from "./knowledge-refs";
 import { synthesisDefaultName, resolveMapTextLanguage } from "./map-text-language";
 import type VisualAgentMapPlugin from "../../main";
@@ -129,12 +129,12 @@ export class SynthesisDialog {
   }
   discardSynthesis(node: MapNode): void {
     if (this.noteLoading.notesLoading()) return;
-    if (!this.plugin.topicRuns.discardSynthesis(this.host.owner(), node.path)) return;
+    if (!this.plugin.topicRuns.synthesis.discardSynthesis(this.host.owner(), node.path)) return;
     this.render();
   }
   retrySynthesis(node: MapNode): void {
     if (this.noteLoading.notesLoading()) return;
-    const task = this.plugin.topicRuns.syntheses(this.host.owner()).topics.get(node.path);
+    const task = this.plugin.topicRuns.synthesis.syntheses(this.host.owner()).topics.get(node.path);
     if (!task || (task.state !== "failed" && task.state !== "cancelled")) return;
     void this.plugin.repo.readNote(node.path, this.map ?? undefined).then(note =>
       this.plugin.confirmAiUsage(task.options.runOnce?.model || note.model, async () => {

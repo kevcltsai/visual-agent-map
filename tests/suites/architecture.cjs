@@ -94,7 +94,7 @@ const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
   ['experiences/visual-map/view.ts', 7912],
   // ---
-  ['experiences/visual-map/book-pipeline-run.ts', 6272],
+  ['experiences/visual-map/book-pipeline-run.ts', 5068],
   // ---
   ['experiences/visual-map/map-chat.ts', 5543],
   // ---
@@ -102,7 +102,7 @@ const OVERSIZED = new Map([
   // ---
   ['repository.ts', 3256],
   // ---
-  ['experiences/visual-map/topic-run.ts', 3295],
+  ['experiences/visual-map/topic-run.ts', 2327],
   // ---
   ['experiences/sharing/viewer/main.ts', 2490],
   // ---
@@ -337,6 +337,9 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['keyboard-nav', 'KeyboardNavHost'],
     ['research-status', 'ResearchStatusHost'],
     ['background-bars', 'BackgroundBarsHost'],
+    ['run-writes', 'RunWritesHost'],
+    ['run-progress', 'RunProgressHost'],
+    ['run-proof', 'RunProofHost'],
     ['card-menu', 'CardMenuHost']
   ]) {
     const source = fs.readFileSync(path.join(root, `experiences/visual-map/${file}.ts`), 'utf8');

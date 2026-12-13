@@ -2,7 +2,6 @@ import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { errorMessage } from "../../core/error-message";
 import {
   cardOutputLanguage,
-  defaultOutputLanguage,
   existingNoteLanguage,
   outputLanguageForMap,
   selectionOutputLanguage
@@ -88,7 +87,8 @@ import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
 import { MapCanvas, type AnchorLine } from "./map-canvas";
-import { researchMediaLine, TopicChatWork, type SubtreeChainOutcome } from "./topic-chat-work";
+import { TopicChatTurns } from "./topic-chat-turn";
+import { researchMediaLine, TopicChatWork } from "./topic-chat-work";
 import { MapLayout, pushHintsFor, TEXT_NODE_HEIGHT } from "./map-layout";
 import { MapWrite } from "./map-write";
 import { CanvasItemEdits } from "./canvas-item-edits";
@@ -105,7 +105,7 @@ import { ChatCombine } from "./chat-combine";
 import { ChatImagesStart } from "./chat-images-start";
 import { ChatActionStart } from "./chat-action-start";
 import { LivingRunControl } from "./living-run";
-import { ChatResearchRun, researchWebLines, tallyResearch, type ResearchWebTally } from "./chat-research-run";
+import { ChatResearchRun, researchWebLines, type ResearchWebTally } from "./chat-research-run";
 import { TopicChatRequest } from "./topic-chat-request";
 import { ChatUndo } from "./chat-undo";
 import { ChatHighlight } from "./chat-highlight";
@@ -422,7 +422,6 @@ import {
   buildKnowledgeOutline,
   integrationCalls,
   subtreeStats,
-  unresearchedList,
   type IntegrationDepth,
   type PlanNode
 } from "./subtree-plan";
@@ -570,7 +569,7 @@ import {
 } from "./topic-chat";
 import type { ResearchSteer } from "../../ai/research-observer";
 import { TopicChatSteers } from "./topic-chat-steer";
-import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
+import { type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
 import { ResearchStageClock } from "./research-stage-clock";
 import {
@@ -581,7 +580,6 @@ import {
   type CrossPorts,
   type StagedParent
 } from "./research-flow";
-import { researchImageLine, researchProofLine } from "./research-proof-lines";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { MAX_BATCH_CONCURRENCY, type CardRun, type ExpansionBatchState } from "./expansion-batch";
 import { canvasPointerIntent } from "./canvas-gestures";
@@ -13163,8 +13161,23 @@ export class VisualAgentMapView extends ItemView {
       runAgent: (...args) => this.runAgent(...args)
     }));
   }
-  private newTopicTurnId(): string {
-    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  private topicChatTurnsState?: TopicChatTurns;
+  /** One topic chat request from its start to its told result (topic-chat-turn.ts). */
+  private get topicChatTurns(): TopicChatTurns {
+    return (this.topicChatTurnsState ??= new TopicChatTurns({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      topicChatRequest: () => this.topicChatRequest,
+      topicChatWork: () => this.topicChatWork,
+      cardContext: () => this.cardContext,
+      cardRuns: () => this.cardRuns,
+      runAvailability: () => this.runAvailability,
+      chatExpander: () => this.chatExpander,
+      closed: () => this.closed,
+      backgroundHooks: (key, node) => this.backgroundHooks(key, node),
+      startSynthesis: (...args) => this.startSynthesis(...args),
+      mapWrite: () => this.mapWrite
+    }));
   }
   private onCardClick(event: MouseEvent, card: HTMLElement, node: MapNode): void {
     if (Date.now() < this.suppressClickUntil) return;
@@ -13384,7 +13397,7 @@ export class VisualAgentMapView extends ItemView {
     const userTurn: TopicChatTurn = { role: "user", kind, text };
     if (kind === "synthesize" && !this.basisNodes(node.id).length) {
       entry.session.turns.push(userTurn, { role: "ai", text: t("ui.topic_chat_no_children") });
-      const quickId = this.newTopicTurnId();
+      const quickId = this.topicChatTurns.newTopicTurnId();
       const quickAt = new Date().toISOString();
       this.topicChatRequest.writeTopicChatLine(entry, {
         type: "turn",
@@ -13453,12 +13466,12 @@ export class VisualAgentMapView extends ItemView {
         if (otherWays)
           entry.session.turns.push({ role: "ai", text: t("ui.topic_chat_quick_scope_0", otherWays.children) });
         entry.session.running = true;
-        entry.runningTurnId = this.newTopicTurnId();
+        entry.runningTurnId = this.topicChatTurns.newTopicTurnId();
         // The owner of this run's additions, made in the same tick as `running = true`.
         const folded: string[] = [];
         const steers = new TopicChatSteers({
           onChange: () => {
-            this.syncTopicSteerTurn(userTurn, folded, steers);
+            this.topicChatTurns.syncTopicSteerTurn(userTurn, folded, steers);
             this.topicChatRequest.notifyTopicChat(entry);
           },
           alive: () => !this.closed && this.map?.id === entry.mapId
@@ -13476,317 +13489,10 @@ export class VisualAgentMapView extends ItemView {
           message: text
         });
         this.topicChatRequest.notifyTopicChat(entry);
-        void this.runTopicChatTask(entry, node, note, kind, text, controller, steers, userTurn, depth);
+        void this.topicChatTurns.runTopicChatTask(entry, node, note, kind, text, controller, steers, userTurn, depth);
       }
     );
     return went !== false && started;
-  }
-  /** The turn shows the additions it took (and those that wait), under its text; folded ones went in with the synthesis text. */
-  private syncTopicSteerTurn(turn: TopicChatTurn, folded: readonly string[], steers: TopicChatSteers): void {
-    const views = [...folded.map(text => ({ text, state: "live" as const })), ...steers.views()];
-    if (views.length || turn.steers) turn.steers = views;
-  }
-  /** Runs one request to its end, then tells the result in one sentence (window open) or by Notice (window closed). */
-  private async runTopicChatTask(
-    entry: TopicChatEntry,
-    node: MapNode,
-    note: Note,
-    kind: TopicChatKind,
-    text: string,
-    controller: AbortController,
-    steers: TopicChatSteers,
-    userTurn: TopicChatTurn,
-    depth?: IntegrationDepth
-  ): Promise<void> {
-    const turnId = entry.runningTurnId;
-    const live = (): boolean => !this.closed && this.map?.id === entry.mapId;
-    try {
-      await this.runTopicChatBody(entry, node, note, kind, text, controller, steers, userTurn, depth);
-    } finally {
-      // No additions: `settleTopicChat` already freed the entry, exactly as before.
-      if (entry.steers === steers && (steers.entries.length || entry.steerFolded?.length) && entry.session.running)
-        await this.topicChatRequest.topicChatRun.endSteers(entry, steers, turnId, live);
-    }
-  }
-  private async runTopicChatBody(
-    entry: TopicChatEntry,
-    node: MapNode,
-    note: Note,
-    kind: TopicChatKind,
-    text: string,
-    controller: AbortController,
-    steers: TopicChatSteers,
-    userTurn: TopicChatTurn,
-    depth?: IntegrationDepth
-  ): Promise<void> {
-    const mapId = entry.mapId;
-    // The map id, not its path: a rename or Organize meanwhile moves the file but the result still belongs here.
-    const live = (): boolean => !this.closed && this.map?.id === mapId;
-    const hooks = this.backgroundHooks(node.path, node);
-    let began = false;
-    const endHooks = (): void => {
-      if (!began) return;
-      began = false;
-      hooks.end();
-    };
-    try {
-      const language = defaultOutputLanguage(
-        this.plugin.settings.language,
-        note.title,
-        existingNoteLanguage(note),
-        this.outputLanguageMemory().outputLanguage,
-        this.map?.title
-      );
-      if (kind === "ask") {
-        await this.topicChatRequest.topicChatRun.ask(
-          entry,
-          node,
-          note,
-          text,
-          controller,
-          language,
-          live,
-          hooks,
-          steers
-        );
-        return;
-      }
-      if (kind === "expand") {
-        const outcome = await this.chatExpander.chatExpand(node, text, controller.signal, steers);
-        // A failure was already told by chatExpand's own Notice; a success with the window closed is told here.
-        if (outcome.status === "succeeded")
-          this.settleTopicChat(
-            entry,
-            t("ui.topic_chat_expand_done_0_1", outcome.titles.length, outcome.titles.join(t("ui.list_separator"))),
-            live,
-            true,
-            "done"
-          );
-        else if (outcome.status === "stopped")
-          this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
-        else this.settleTopicChat(entry, t("ui.topic_chat_failed_0", outcome.reason), live, false, "failed");
-        return;
-      }
-      began = true;
-      hooks.begin(controller, kind === "research" ? "research" : undefined);
-      if (kind === "research") {
-        const { result, failure, media } = await this.topicChatWork.runTopicChatResearch(
-          node,
-          note,
-          language,
-          text,
-          controller.signal,
-          endHooks,
-          endHooks,
-          steers,
-          true,
-          oneTimeMediaFrom(text)
-        );
-        endHooks();
-        const stopped =
-          controller.signal.aborted ||
-          failure === t("ui.research_stopped_existing_content_was_preserved") ||
-          failure === t("ui.ai_task_cancelled");
-        if (result) {
-          // The window is closed: the usual Notice tells it.
-          if (!this.topicChatRequest.topicChatOpenFor(entry)) hooks.completed?.("research");
-          this.settleTopicChat(
-            entry,
-            [
-              `${t("ui.topic_chat_research_done")} ${media ?? researchMediaLine(this.runAvailability.modeOptions(), { images: false, videos: false })}`,
-              researchProofLine(result.proof ? [result.proof] : []),
-              researchImageLine(result.image ? [result.image] : [])
-            ]
-              .filter(Boolean)
-              .join(" "),
-            live,
-            false,
-            "done"
-          );
-        } else if (stopped) this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
-        else if (failure) this.settleTopicChat(entry, t("ui.topic_chat_failed_0", failure), live, true, "failed");
-        else this.settleTopicChat(entry, t("ui.topic_chat_result_unknown"), live, true, "failed");
-        return;
-      }
-      // synthesize: subtopics that were never researched are researched first (same mode), then everything is integrated.
-      const children = this.map?.nodes.filter(item => item.parentId === node.id).length ?? 0;
-      // A chosen depth over a deeper subtree: the subtopics below are handled first, one step after the other, then the root.
-      let chain: SubtreeChainOutcome | null = null;
-      if (depth !== undefined && subtreeStats(this.subtreePlanNodes(), node.id).levels > 1) {
-        chain = await this.topicChatWork.runSubtreeChain(
-          entry,
-          node,
-          language,
-          controller,
-          steers,
-          depth,
-          live,
-          oneTimeMediaFrom(text)
-        );
-        if (chain.halt) {
-          endHooks();
-          if (chain.halt === "failed")
-            this.settleTopicChat(
-              entry,
-              t("ui.topic_chat_failed_0", t("ui.topic_chat_failed_subtree")),
-              live,
-              true,
-              "failed"
-            );
-          else
-            this.settleTopicChat(
-              entry,
-              [t("ui.topic_chat_subtree_stopped_0_1", chain.done, chain.total), chain.reason].filter(Boolean).join(" "),
-              live,
-              false,
-              "stopped"
-            );
-          return;
-        }
-      }
-      const toResearch = (chain ? [] : (this.map?.nodes ?? [])).filter(item => {
-        if (item.parentId !== node.id) return false;
-        const status = this.notes.get(item.id)?.status;
-        return (status === "idea" || status === "error") && !this.cardRuns.holds(item, "chat");
-      });
-      let researchedFirst = 0;
-      const web: ResearchWebTally = chain?.web ?? { searches: 0 };
-      if (toResearch.length) {
-        // The subtopic researches take no additions (they are not this request): what is typed meanwhile waits, and goes
-        // into the integration's text below, once.
-        steers.live(false);
-        for (const child of toResearch) {
-          if (controller.signal.aborted || !live()) break;
-          const childNote = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
-          const done = await this.topicChatWork.runTopicChatResearch(
-            child,
-            childNote,
-            language,
-            "",
-            controller.signal,
-            undefined,
-            undefined,
-            undefined,
-            true,
-            oneTimeMediaFrom(text)
-          );
-          if (done.result) researchedFirst++;
-          tallyResearch(web, done.result);
-        }
-        if (controller.signal.aborted) {
-          endHooks();
-          this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
-          return;
-        }
-        if (!researchedFirst) {
-          endHooks();
-          this.settleTopicChat(
-            entry,
-            t("ui.topic_chat_failed_0", t("ui.topic_chat_failed_children")),
-            live,
-            true,
-            "failed"
-          );
-          return;
-        }
-        await this.mapWrite.hydrate();
-      }
-      let direction = text;
-      if (toResearch.length || chain) {
-        const early = steers.takeQueued();
-        steers.live(true);
-        if (early.length) {
-          entry.steerFolded?.push(...early);
-          this.syncTopicSteerTurn(userTurn, entry.steerFolded ?? [], steers);
-          this.topicChatRequest.notifyTopicChat(entry);
-          direction = [text, ...early].join("\n\n");
-        }
-      }
-      let written = false;
-      let failure: string | undefined;
-      await this.startSynthesis(
-        node,
-        {
-          ...chatSynthesisOptions({
-            outputLanguage: language,
-            referenceGroups: await this.readMapSourceGroups(controller.signal)
-          }),
-          // Only a chosen depth over a deeper subtree (the chain) sends the outline; a plain integration keeps its old form.
-          ...(depth !== undefined ? { subtreeIntegration: true } : {}),
-          signal: controller.signal,
-          onProgress: () => {},
-          steer: steers
-        },
-        direction,
-        message => {
-          failure = message;
-          endHooks();
-        },
-        endHooks,
-        {
-          isOpen: () => false,
-          accepted: cancel => controller.signal.addEventListener("abort", cancel, { once: true }),
-          onWritten: () => {
-            written = true;
-          }
-        }
-      );
-      endHooks();
-      const webText = researchWebLines(web).map(line => line.text);
-      if (written && chain) {
-        const finished = unresearchedList(this.subtreePlanNodes(), node.id);
-        this.settleTopicChat(
-          entry,
-          [t("ui.topic_chat_subtree_done_0_1_2", chain.read, finished.total, chain.rewritten + 1), ...webText].join(
-            " "
-          ),
-          live,
-          false,
-          "done"
-        );
-      } else if (written)
-        this.settleTopicChat(
-          entry,
-          [
-            researchedFirst
-              ? t("ui.topic_chat_synthesis_researched_first_0_1", researchedFirst, children)
-              : t("ui.topic_chat_synthesis_done_0", children),
-            ...webText
-          ].join(" "),
-          live,
-          false,
-          "done"
-        );
-      else if (controller.signal.aborted || failure === t("ui.ai_task_cancelled"))
-        this.settleTopicChat(
-          entry,
-          chain ? t("ui.topic_chat_subtree_stopped_0_1", chain.done, chain.total) : t("ui.topic_chat_stopped"),
-          live,
-          false,
-          "stopped"
-        );
-      else
-        this.settleTopicChat(
-          entry,
-          t("ui.topic_chat_failed_0", failure ?? t("ui.ai_task_cancelled")),
-          live,
-          true,
-          "failed"
-        );
-    } catch (error) {
-      endHooks();
-      const stopped = controller.signal.aborted;
-      this.settleTopicChat(
-        entry,
-        stopped ? t("ui.topic_chat_stopped") : t("ui.topic_chat_failed_0", errorMessage(error)),
-        live,
-        !stopped,
-        stopped ? "stopped" : "failed"
-      );
-    }
-  }
-  private settleTopicChat(...args: Parameters<TopicChatRun["settle"]>): void {
-    this.topicChatRequest.topicChatRun.settle(...args);
   }
   /** What the topic chat run needs of this view; every port reads the view when called (tests patch it). */
   private topicChatRunPorts(): TopicChatRunPorts {

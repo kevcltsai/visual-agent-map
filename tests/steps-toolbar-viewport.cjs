@@ -944,9 +944,9 @@ test('a repaint gives the new stage its viewport before any card is drawn or foc
   assert.match(view, /private applyStageTransform\(\): void \{[\s\S]*?--vam-zoom/, 'the tool row counter-scale is measured right too');
 });
 test('card tools: labelled buttons from the card action list (AI explore, Style, Note, More) in the selected card toolbar; no Add, no icon-only hover tools, no + circle', () => {
-  const view = read('experiences/visual-map/view.ts');
+  const view = ['view.ts', 'card-toolbar.ts'].map(name => read(`experiences/visual-map/${name}`)).join('\n');
   // B08: the toolbar is drawn from the action list (CARD_TOOLBAR), each button's class from CARD_TOOL_CLASSES.
-  assert.match(view, /private paintCardToolbar\(tools: HTMLElement, node: MapNode\): CardActionContext \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
+  assert.match(view, /paintCardToolbar\(tools: HTMLElement, node: MapNode\): CardActionContext \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
   assert.match(view, /private openCardMoreMenu\(button: HTMLElement, node: MapNode\)/, 'the toolbar More menu');
   const classes = view.slice(view.indexOf('const CARD_TOOL_CLASSES'), view.indexOf('};', view.indexOf('const CARD_TOOL_CLASSES')));
   for (const cls of ['vam-ai-explore', 'vam-card-tool-style', 'vam-detail-button']) assert.match(classes, new RegExp(`"${cls}"`), `${cls} button`);
@@ -1063,7 +1063,7 @@ test('F13b: a user selection (not a framing action) still pans a card clear of t
   const { view } = fitWithToolsFixture();
   view.map.viewport = { ...inset.fitViewport({ minX: -360, minY: 0, maxX: 280, maxY: 540 }, { width: 640, height: 674 }, { top: 0, right: 0, bottom: 0, left: 0 }) };
   const before = view.map.viewport.x;
-  view.alignCardTools(view.mapCanvas.cardEls.get('c2'));
+  view.cardToolbar.alignCardTools(view.mapCanvas.cardEls.get('c2'));
   assert.notEqual(view.map.viewport.x, before, 'the canvas still pans outside a framing action');
 });
 
@@ -1104,9 +1104,9 @@ test('card tool rows: stay clickable below 60% zoom, and with several cards sele
   toggles.length = 0;
   view.selection.setSelected('a');
   view.selection.replaceMulti([]);
-  view.syncToolsVisibility();
+  view.cardToolbar.syncToolsVisibility();
   view.selection.replaceMulti(['a', 'b']);
-  view.syncToolsVisibility();
+  view.cardToolbar.syncToolsVisibility();
   assert.deepEqual(toggles, [['is-multi-selected', false], ['is-multi-selected', true]]);
   assert.doesNotMatch(css, /is-zoomed-out \.vam-node > \.vam-node-tools/, 'a zoomed-out row is never shown-but-dead: no rule hides or disables it');
   assert.match(css, /\.vam-viewport\.is-multi-selected:not\(\.is-selecting\) \.vam-node\.is-selected:not\(:focus-within\) > \.vam-node-tools \{[^}]*visibility: hidden/);
@@ -1117,7 +1117,7 @@ test('card tool rows: a full repaint keeps the several-selected class on the new
   const made = src.indexOf('this.mapCanvas.viewportEl = canvas.createDiv("vam-viewport");');
   assert.ok(made > 0, 'render makes the viewport');
   const next = src.slice(made, src.indexOf('const overlay = canvas.createDiv', made));
-  assert.match(next, /this\.syncToolsVisibility\(\);/, 'the new viewport gets is-multi-selected before cards show');
+  assert.match(next, /this\.cardToolbar\.syncToolsVisibility\(\);/, 'the new viewport gets is-multi-selected before cards show');
 });
 
 // V3.3 B28 fix: the selected card's tool row must never sit over its own edge entries ("+ Topic card", "✦ AI card"). Both are
@@ -1163,7 +1163,7 @@ test('B28 fix: the view hands the selected card\'s own edge entries to the tool-
   const c2 = nodes[1];
   const edge = { getBoundingClientRect: () => edgePillRect(rectOf(c2), 'right', view.map.viewport.zoom) };
   for (const node of nodes) view.mapCanvas.cardEls.set(node.id, { isConnected: true, getBoundingClientRect: () => rectOf(node), querySelector: selector => (selector === ':scope > .vam-node-tools' ? tools : node === c2 && selector === ':scope > .vam-card-edge' ? edge : null) });
-  view.alignCardTools(view.mapCanvas.cardEls.get('c2'));
+  view.cardToolbar.alignCardTools(view.mapCanvas.cardEls.get('c2'));
   assert.equal(classes.has('is-side-right'), false, 'the row is not put beside the card over the "+ Topic card" entries');
 });
 

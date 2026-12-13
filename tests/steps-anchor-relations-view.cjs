@@ -351,7 +351,8 @@ test('image root: selecting (or hovering) the root keeps the lines from its own 
 
 test('A11 wiring: the real card events (mouseenter/leave, focusin) emphasise the lines like a selection does; a multi-select mode hover does too', () => {
   const h = ringHarness([rel('supports', 'p1', 'a', { ring: true }), rel('related', 'p2', 'b')]);
-  Object.assign(h.view, { contentEl: element('div'), alignCardTools() {} });
+  Object.assign(h.view, { contentEl: element('div') });
+  Object.assign(h.view.cardToolbar, { alignCardTools() {} });
   h.view.cardMarks.labelCard = () => {};
   Object.assign(h.view.mapCanvas ??= {}, { cardEls: new Map(), stageEl: element('div') });
   h.view.renderNode(h.doc.nodes.find(n => n.id === 'a'));

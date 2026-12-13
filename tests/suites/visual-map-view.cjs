@@ -4371,7 +4371,7 @@ function toolsHarness({ cardLeft, cardWidth = 280, toolsWidth = 345, canvasLeft 
   const view = Object.create(VisualAgentMapView.prototype);
   Object.assign(view, { map: { viewport: { x: 0, y: 0, zoom } }, contentEl: { querySelector: () => chat } });
   Object.assign(view.mapCanvas ??= {}, { viewportEl: { getBoundingClientRect: () => ({ left: canvasLeft, right: canvasRight }) } });
-  view.alignCardTools(card);
+  view.cardToolbar.alignCardTools(card);
   // The rendered row: right edge of the tools = card right - 10; so its left = cardLeft + cardWidth - 10 - toolsWidth.
   const align = classes.has('is-align-left') ? 'left' : 'right';
   const shift = (parseFloat(style.marginLeft) || 0) * zoom;

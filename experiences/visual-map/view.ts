@@ -62,6 +62,8 @@ import { TEXT_NODE_WIDTH, TextNodeLayer } from "./text-node-layer";
 import { CardCoverLayer } from "./card-cover-layer";
 import { IntegratedNode } from "./integrated-node";
 import { BookStart } from "./book-start";
+import { CardToolbar, cardToolbars } from "./card-toolbar";
+import { PromptState } from "./prompt-state";
 import { CardKeys } from "./card-keys";
 import { CoverEditor } from "./cover-editor";
 import { ImageAnchors } from "./image-anchors";
@@ -167,7 +169,6 @@ import { type ReferenceGroup } from "../../ai/reference-materials";
 import { saveLivingConfig, livingRemovalConsumers, type LivingConfigSave } from "./living-node-runtime";
 import { livingShownValidity } from "./living-node-freshness";
 import { livingHighlight } from "./living-node-map";
-import { livingReasonKey } from "./living-node-state";
 import { ResearchAllRuns, researchAllMenu } from "./research-all";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { type ExternalScope } from "./external-sources";
@@ -287,9 +288,6 @@ import {
   bottomInsetFromRects,
   FLOATING_LAYER_SELECTORS,
   INSET_GAP,
-  cardToolsPlacement,
-  chooseCardToolsSpot,
-  cardToolsSideGap,
   clearToolbar,
   type CanvasInsets,
   anyBoxOffscreen,
@@ -300,7 +298,6 @@ import {
   isObscured,
   leftInsetFromRects,
   rectsIntersect,
-  type ScreenRect,
   statusBarClearance
 } from "./viewport-inset";
 import { MapChatPanel, type MapChatHost, type MapChatMessage } from "./map-chat";
@@ -340,7 +337,7 @@ import {
   type OutlineImportRequest
 } from "./outline-import-modal";
 import { MultiResearchModal } from "./multi-research-modal";
-import { isPromptEdge, aiCardsHidden, isAiCard, splitPrompt, type AiCardStatus } from "./prompt-run";
+import { isPromptEdge, aiCardsHidden, isAiCard } from "./prompt-run";
 import {
   actionsFor,
   CARD_ACTION_REASONS,
@@ -349,12 +346,10 @@ import {
   cardActionKind,
   shortcutKeysFor,
   titleKeyFor,
-  type CardAction,
   type CardActionContext,
   type CardActionHost,
   type CardActionId,
-  type CardActionRunOptions,
-  type CardAvailability
+  type CardActionRunOptions
 } from "./card-actions";
 import { type StructureSuggestion } from "../../core/structure-review-service";
 import { ancestorTrail, createCardSearchField, type CardSearchSource } from "../../ui/card-search-field";
@@ -416,17 +411,6 @@ const TOOLS_MIN_ZOOM = 0.6;
 const TIDY_DONE_NOTICE_MS = 4000;
 /** How long a located card flashes (Locate on a chat result, resume item or the corner hint). */
 const CHAT_LOCATE_FLASH_MS = 1200;
-/** Each card's toolbar, so a refresh finds it without a selector query. */
-const cardToolbars = new WeakMap<HTMLElement, HTMLElement>();
-/** The class of each card toolbar button (paintCardTool): the styles and the tests find a button by it. */
-const CARD_TOOL_CLASSES: Partial<Record<CardActionId, string>> = {
-  research: "vam-ai-explore",
-  style: "vam-card-tool-style",
-  "open-note": "vam-detail-button",
-  "run-stop": "vam-card-tool-run",
-  "ai-lock": "vam-card-tool-ai-lock",
-  "ai-settings": "vam-card-tool-ai-settings"
-};
 /** The link button drawn in each card header, so a refresh can replace it. */
 const cardLinkButtons = new WeakMap<HTMLElement, HTMLButtonElement>();
 /** The AI lock button of each locked card, so a repaint replaces it instead of adding a second. */
@@ -531,9 +515,6 @@ function requestArgumentResume(
     );
   });
 }
-
-/** The Prompt chips painted into each card header, so a repaint can remove exactly them. */
-const promptChips = new WeakMap<HTMLElement, HTMLElement[]>();
 
 /** The Notice of a picture file that was not taken. */
 const IMAGE_REFUSAL_KEY = {
@@ -1065,7 +1046,7 @@ export class VisualAgentMapView extends ItemView {
       contentEl: () => this.contentEl,
       closed: () => this.closed,
       render: () => this.render(),
-      alignCardTools: card => this.alignCardTools(card),
+      alignCardTools: card => this.cardToolbar.alignCardTools(card),
       cardKeyAction: (id, node, event) => this.cardKeyAction(id, node, event)
     }));
   }
@@ -4720,75 +4701,6 @@ export class VisualAgentMapView extends ItemView {
       }
     }
   }
-  /**
-   * The selected card's toolbar, from the card action list (card-actions.ts CARD_TOOLBAR, B08): an ordinary card "AI explore |
-   * Style | Note | ⋯", an AI card "Run or Stop | Lock | AI explore | Settings | Note | ⋯". A button the moment refuses for
-   * loading or a picture-book lock is not drawn (read-only leaves Note alone); another refusal says why on click. Every
-   * button has a text label.
-   */
-  private paintCardToolbar(tools: HTMLElement, node: MapNode): CardActionContext {
-    const ctx = { ...this.cardActionContext(node), surface: "toolbar" as const };
-    for (const entry of actionsFor("toolbar", ctx))
-      this.paintCardTool(tools, node, ctx, entry.action, entry.availability);
-    // ⋯ opens while the notes load too: its rows that write are greyed with the reason (decision #35, P1.1).
-    const more = this.uiParts.button(tools, "⋯", () => {});
-    more.addEventListener("click", () => this.openCardMoreMenu(more, node));
-    more.addClass("vam-card-tool", "vam-card-tool-more");
-    more.setAttr("aria-label", t("ui.card_tool_more"));
-    more.setAttr("aria-haspopup", "menu");
-    return ctx;
-  }
-  /** One toolbar button for `action`, or nothing when it is not drawn now; returns the button. */
-  private paintCardTool(
-    tools: HTMLElement,
-    node: MapNode,
-    ctx: CardActionContext,
-    action: CardAction,
-    availability: CardAvailability
-  ): HTMLButtonElement | null {
-    const stop = action.id === "stop-run-all" || (action.id === "run-stop" && ctx.aiRunning(node.id));
-    // A Stop shows only when it works; Note only reads. Neither goes through whenEditing.
-    const plain = stop || action.id === "open-note";
-    if (
-      !availability.ok &&
-      (stop ||
-        availability.reasonKey === CARD_ACTION_REASONS.readOnly ||
-        availability.reasonKey === CARD_ACTION_REASONS.bookLock)
-    )
-      return null;
-    const cls = stop ? "vam-card-tool-stop" : CARD_TOOL_CLASSES[action.id];
-    const button = this.uiParts.button(tools, t(titleKeyFor(action, "toolbar", ctx)), () => {});
-    button.addClass("vam-card-tool", cls ?? `vam-card-tool-${action.id}`);
-    const run = (event: MouseEvent): void => {
-      const now = { ...this.cardActionContext(node), surface: "toolbar" as const };
-      const state = action.available(now);
-      if (!state.ok) new Notice(t(state.reasonKey, ...(state.reasonArgs ?? [])));
-      else action.run(now, { opener: button, newTab: event.metaKey || event.ctrlKey });
-    };
-    button.addEventListener("click", event => (plain ? run(event) : this.whenEditing(() => run(event))));
-    if (action.id === "open-note") button.setAttr("aria-label", t("ui.card_tool_note_label"));
-    if (action.id === "style") button.setAttr("aria-haspopup", "dialog");
-    if (action.id === "ai-lock") button.setAttr("aria-pressed", String(ctx.note(node.id)?.aiLocked === true));
-    return button;
-  }
-  /**
-   * The AI card's first toolbar button again (Run, its Stop, or Run all's Stop) after its state changed: the old one goes,
-   * the new one comes first. Not while picking topics (no toolbar) or before the toolbar is drawn.
-   */
-  private repaintRunTool(tools: HTMLElement, node: MapNode, painted?: CardActionContext): void {
-    for (const child of Array.from(tools.children))
-      if (child.classList.contains("vam-card-tool-run") || child.classList.contains("vam-card-tool-stop"))
-        child.remove();
-    if (this.selection.state.multiSelectMode) return;
-    const ctx = { ...(painted ?? this.cardActionContext(node)), surface: "toolbar" as const };
-    const first = actionsFor("toolbar", ctx).filter(
-      entry => entry.action.id === "stop-run-all" || entry.action.id === "run-stop"
-    );
-    for (const entry of first.reverse()) {
-      const button = this.paintCardTool(tools, node, ctx, entry.action, entry.availability);
-      if (button) tools.prepend(button);
-    }
-  }
   /** The card's toolbar Style button (the popover's anchor), if the card is drawn with one. */
   private styleToolOf(id: string): HTMLElement | null {
     const card = this.mapCanvas.cardEls.get(id);
@@ -6419,7 +6331,7 @@ export class VisualAgentMapView extends ItemView {
     this.mapCanvas.viewportEl = canvas.createDiv("vam-viewport");
     if (this.selection.state.multiSelectMode) this.mapCanvas.viewportEl.addClass("is-selecting");
     // A full repaint makes a new viewport, so it takes the several-selected class again (else every selected card shows its row).
-    this.syncToolsVisibility();
+    this.cardToolbar.syncToolsVisibility();
     // Canvas controls float over the map instead of stacking a second toolbar above it; the overlay covers the canvas only.
     const overlay = canvas.createDiv("vam-canvas-overlay");
     // Keyboard order is toolbar, then the cards, then the zoom controls (second overlay below): the toolbar comes first in the DOM.
@@ -6978,7 +6890,9 @@ export class VisualAgentMapView extends ItemView {
     const tools = card.createDiv("vam-node-tools");
     cardToolbars.set(card, tools);
     // The context the toolbar was drawn from also draws the AI card's first button below (paintPromptState), in this render.
-    const toolbarContext = this.selection.state.multiSelectMode ? undefined : this.paintCardToolbar(tools, node);
+    const toolbarContext = this.selection.state.multiSelectMode
+      ? undefined
+      : this.cardToolbar.paintCardToolbar(tools, node);
     if (note) this.paintCardEdgeEntries(card, node);
     if (research) this.researchStageClock.researchSigs.set(node.path, this.researchStageClock.researchSig(research));
     else this.researchStageClock.researchSigs.delete(node.path);
@@ -7289,7 +7203,7 @@ export class VisualAgentMapView extends ItemView {
       this.imageAnchors.renderShowAllAnchors(card, rootImage);
     }
     // An AI card's star, question line and glyph hang on the title, so they are painted once it exists.
-    if (header) this.paintPromptState(card, header, node, note, toolbarContext);
+    if (header) this.promptState.paintPromptState(card, header, node, note, toolbarContext);
     if (note && this.inlineName?.target === "card" && this.inlineName.id === node.id) {
       // The field takes the heading's place (the heading stays for the card's label and tests that read it, but hidden).
       title.addClass("vam-sr-only");
@@ -7444,7 +7358,7 @@ export class VisualAgentMapView extends ItemView {
     };
     card.addEventListener("mouseenter", () => {
       aimTopic(true);
-      this.alignCardToolsOnHover(card);
+      this.cardToolbar.alignCardToolsOnHover(card);
       armHover();
     });
     // A press closes the preview and no new mouseenter comes while the pointer stays: the click, or moving on, asks again.
@@ -7468,7 +7382,7 @@ export class VisualAgentMapView extends ItemView {
     card.addEventListener("focusin", event => {
       if (event.target === card) aimTopic(true);
       // The focus a press gives (a tool button, the card) must not re-place the row under the pointer: the click would miss it.
-      if (!this.canvasHold.pressHoldsCanvas) this.alignCardTools(card);
+      if (!this.canvasHold.pressHoldsCanvas) this.cardToolbar.alignCardTools(card);
       for (const button of toolButtons()) button.tabIndex = 0;
       if (
         this.mapCanvas.restoringFocus ||
@@ -7805,116 +7719,6 @@ export class VisualAgentMapView extends ItemView {
       null
     );
   }
-  /** Fits the row for a pointer entering the card without moving the canvas: hovering is not navigating. */
-  private alignCardToolsOnHover(card: HTMLElement): void {
-    this.canvasHold.hoverHoldsCanvas = true;
-    try {
-      this.alignCardTools(card);
-    } finally {
-      this.canvasHold.hoverHoldsCanvas = false;
-    }
-  }
-  /**
-   * Hangs the card's tool row from the card's left edge when, right-aligned, its left end would be under the chat window
-   * or past the canvas edge (a row wider than a card on the left edge); a row wider than the visible canvas wraps. Measured,
-   * so it follows panning and zooming.
-   */
-  private alignCardTools(card: HTMLElement): void {
-    if (!this.mapCanvas.viewportEl) return;
-    const tools = card.querySelector<HTMLElement>(":scope > .vam-node-tools");
-    if (!tools) return;
-    const cardRect = card.getBoundingClientRect(),
-      zoom = this.map?.viewport.zoom || 1;
-    const chat = this.contentEl.querySelector<HTMLElement>(".vam-map-chat.is-overlay");
-    const visibleLeft = Math.max(
-      this.mapCanvas.viewportEl.getBoundingClientRect().left,
-      chat ? chat.getBoundingClientRect().right : 0
-    );
-    // Measured in its natural single row: forget what an earlier fit did first.
-    tools.toggleClass("is-wrapped", false);
-    tools.style.removeProperty("max-width");
-    tools.style.removeProperty("margin-left");
-    const canvasRect = this.mapCanvas.viewportEl.getBoundingClientRect();
-    const visible = { left: visibleLeft, right: canvasRect.right };
-    const place = cardToolsPlacement(cardRect, tools.getBoundingClientRect().width, visible, 10 * zoom);
-    tools.toggleClass("is-align-left", place.side === "left");
-    if (place.maxWidth !== null) {
-      tools.toggleClass("is-wrapped", true);
-      // The row is drawn at `zoom * toolsScale` on screen (the stylesheet counter-scales it below 100%); max-width is in its own units.
-      tools.style.maxWidth = `${place.maxWidth / (zoom * Math.max(1, 1 / zoom))}px`;
-    }
-    if (place.shift) tools.style.marginLeft = `${place.shift / zoom}px`;
-    this.placeCardTools(card, tools, cardRect, place, zoom, canvasRect, visibleLeft);
-  }
-  /**
-   * Puts the selected card's tool row on a side where it covers no other card (above, below, then beside), and pans the
-   * canvas when the row or the card would sit under a floating control or past the canvas edge. Measured, so it follows
-   * panning and zooming. A host that cannot measure (no card rectangles) keeps the row above the card.
-   */
-  private placeCardTools(
-    card: HTMLElement,
-    tools: HTMLElement,
-    cardRect: DOMRect,
-    place: { side: "left" | "right"; shift: number },
-    zoom: number,
-    canvasRect: DOMRect,
-    visibleLeft: number
-  ): void {
-    for (const name of ["is-below", "is-side-left", "is-side-right"]) tools.toggleClass(name, false);
-    tools.style.removeProperty("--vam-tools-inset");
-    tools.style.removeProperty("translate");
-    tools.style.removeProperty("--vam-tools-gap");
-    if (cardRect.top === undefined || cardRect.bottom === undefined || !this.mapCanvas.cardEls) return;
-    const box = tools.getBoundingClientRect();
-    const width = box.width,
-      height = box.height || 32;
-    if (!(width > 0)) return;
-    const gap = 10 * zoom;
-    const rowRight = place.side === "left" ? undefined : cardRect.right - gap;
-    const rowLeft = place.side === "left" ? cardRect.left + gap + place.shift : rowRight! - width;
-    const others: ScreenRect[] = [];
-    for (const other of this.mapCanvas.cardEls.values()) {
-      if (other === card || !other.isConnected) continue;
-      const rect = other.getBoundingClientRect?.();
-      if (rect && rect.right > rect.left && rect.bottom > rect.top) others.push(rect);
-    }
-    // The edge entries (V3.3 A6/B28) sit outside the card on the side children grow toward; the row keeps off them.
-    const edge = card.querySelector<HTMLElement>(":scope > .vam-card-edge")?.getBoundingClientRect();
-    const titleBox = card.querySelector<HTMLElement>(":scope > .vam-card-title")?.getBoundingClientRect();
-    const spot = chooseCardToolsSpot({
-      card: cardRect,
-      row: { left: rowLeft, right: rowLeft + width },
-      size: { width, height },
-      others,
-      controls: this.floatingControlRects(),
-      visible: { left: visibleLeft, right: canvasRect.right, top: canvasRect.top, bottom: canvasRect.bottom },
-      rightGap: cardToolsSideGap("right", zoom) * zoom,
-      avoid: edge && edge.right > edge.left && edge.bottom > edge.top ? [edge] : [],
-      title: titleBox && titleBox.right > titleBox.left && titleBox.bottom > titleBox.top ? titleBox : undefined
-    });
-    // Panning moves every card alike, so the side and inset chosen here stay right. In memory only, like keyboard navigation.
-    if (spot.side === "bottom") tools.toggleClass("is-below", true);
-    if (spot.side === "left" || spot.side === "right") {
-      tools.toggleClass("is-align-left", false);
-      tools.toggleClass(spot.side === "left" ? "is-side-left" : "is-side-right", true);
-      tools.style.removeProperty("margin-left");
-      tools.style.setProperty("--vam-tools-gap", `${cardToolsSideGap(spot.side, zoom)}px`);
-    }
-    if (spot.inset) tools.style.setProperty("--vam-tools-inset", `${spot.inset / zoom}px`);
-    // `translate` moves the row in card units before the counter-scale, so it does not disturb the reveal transform.
-    if (spot.slide) tools.style.setProperty("translate", `${spot.slide / zoom}px 0`);
-    // A framing action (Show all) is mid-way: its viewport is the answer, so the row stays where it fits instead of moving the canvas.
-    // Likewise a repaint putting focus back (opening or closing a card's title/summary field redraws the card, which is taller
-    // or shorter by the field and its hint): the user did not navigate, so the canvas must stay where it is.
-    if ((spot.pan.dx || spot.pan.dy) && this.map && !this.canvasHold.canvasHeld()) {
-      this.map.viewport = {
-        ...this.map.viewport,
-        x: this.map.viewport.x + spot.pan.dx,
-        y: this.map.viewport.y + spot.pan.dy
-      };
-      this.transform();
-    }
-  }
   /** Repaints only the named cards from the current selection state (class, aria-selected, roving tabindex, checkbox). */
   private paintCards(ids: Iterable<string | null>): void {
     for (const id of new Set(ids)) {
@@ -7922,22 +7726,16 @@ export class VisualAgentMapView extends ItemView {
       if (!id || !card) continue;
       const on = id === this.selection.state.selected || this.selection.state.multiSelected.has(id);
       card.toggleClass("is-selected", on);
-      if (on) this.alignCardTools(card);
+      if (on) this.cardToolbar.alignCardTools(card);
       card.setAttr("aria-selected", String(on));
       card.tabIndex = id === this.selection.state.tabStopId ? 0 : -1;
       const check = this.cardChecks.get(id);
       if (check) check.checked = this.selection.state.multiSelected.has(id);
     }
-    this.syncToolsVisibility();
+    this.cardToolbar.syncToolsVisibility();
     this.chat?.refreshSelection();
     this.relationLines.syncRelationClasses();
     this.syncDependencyHighlight();
-  }
-  /** With several cards selected only the hovered or focused card shows its tool row (see styles.css). */
-  private syncToolsVisibility(): void {
-    const { selected, multiSelected } = this.selection.state;
-    const total = new Set([...multiSelected, ...(selected ? [selected] : [])]).size;
-    this.mapCanvas.viewportEl?.toggleClass("is-multi-selected", total > 1);
   }
   /**
    * Moves the selection without rebuilding the map: only the previous and next cards, the changed multi-select
@@ -8348,7 +8146,7 @@ export class VisualAgentMapView extends ItemView {
     }
     if (header) {
       if (clearStatus) this.livingRun.aiStatusMemo.clear();
-      this.paintPromptState(card, header, node, note);
+      this.promptState.paintPromptState(card, header, node, note);
     }
     this.cardMarks.paintCardColor(card, note);
     this.cardMarks.paintCardStyle(card, note);
@@ -10137,115 +9935,6 @@ export class VisualAgentMapView extends ItemView {
   private depMarks: SVGPathElement[] = [];
   private depOverlays: SVGPathElement[] = [];
 
-  private aiStatusTip(node: MapNode, note: Note, status: AiCardStatus): string {
-    if (status === "running") {
-      const progress = this.plugin.researchProgress?.get(node.path);
-      return progress ? this.researchStageClock.researchStageText(progress) : t("ui.ai_running");
-    }
-    const lines = [t(`ui.ai_card_status_${status}`)];
-    if (note.livingNode?.lastSuccessfulCheck)
-      lines.push(t("ui.living_node_last_success") + ": " + note.livingNode.lastSuccessfulCheck);
-    if (note.livingNode?.lastAttempt) lines.push(t("ui.living_node_last_attempt") + ": " + note.livingNode.lastAttempt);
-    if ((status === "failed" || status === "blocked") && this.livingRun.promptEntryOf(node.id)?.reason)
-      lines.push(this.livingRun.promptEntryOf(node.id)!.reason!);
-    return lines.join("\n");
-  }
-  /**
-   * What an AI card shows: a grey star before its name, its question (first line) under the name, and one state glyph after the
-   * name (none when it is up to date; the lock button takes the place when locked). Safe to call again on the same card.
-   */
-  private paintPromptState(
-    card: HTMLElement,
-    header: HTMLElement,
-    node: MapNode,
-    note: Note | undefined,
-    toolbarContext?: CardActionContext
-  ): void {
-    promptChips.get(header)?.forEach(chip => chip.remove());
-    promptChips.delete(header);
-    delete card.dataset.aiCard;
-    if (aiCardsHidden() || !note || !isAiCard(note)) return;
-    card.dataset.aiCard = "true";
-    const title = card.querySelector<HTMLElement>(".vam-card-title");
-    const parts: HTMLElement[] = [];
-    const status = this.livingRun.aiStatusOf(node.id) ?? "pending";
-    // Failed, blocked or stopped knowledge may also be out of date: both are said.
-    const shown: AiCardStatus[] = [status];
-    if (
-      (status === "failed" || status === "blocked" || status === "stopped") &&
-      livingShownValidity(this.livingRun.livingValidity.get(node.id), note.livingNode?.damaged) === "stale"
-    )
-      shown.push("stale");
-    const names: string[] = [t("ui.ai_card"), ...shown.map(each => t(`ui.ai_card_status_${each}`))];
-    if (title) {
-      const star = createSpan({ cls: "vam-ai-star", attr: { role: "img", "aria-label": t("ui.ai_card") } });
-      setIcon(star, "sparkles");
-      title.prepend(star);
-      parts.push(star);
-      if (status === "pending" && note.aiLocked !== true) {
-        const glyph = createSpan({ cls: `vam-ai-glyph vam-ai-glyph-${status}` });
-        glyph.setAttr("title", this.aiStatusTip(node, note, status));
-        title.appendChild(glyph);
-        parts.push(glyph);
-      }
-      let questionLine: HTMLElement | undefined;
-      const question =
-        splitPrompt(note.prompt)
-          .question.split(/\r?\n/)
-          .find(line => line.trim()) ?? "";
-      if (question) {
-        const line = createEl("p", { cls: "vam-ai-question is-clickable", text: question.trim() });
-        line.setAttr("title", question.trim());
-        line.setAttr("dir", "auto");
-        line.addEventListener("pointerdown", event => event.stopPropagation());
-        line.addEventListener("dblclick", event => event.stopPropagation());
-        line.addEventListener("click", event => {
-          event.stopPropagation();
-          this.whenEditing(() => this.openAiCardPopover(node));
-        });
-        title.after(line);
-        parts.push(line);
-        questionLine = line;
-      }
-      const reasonKey = status === "running" ? undefined : livingReasonKey(note.livingNode);
-      // A card under trial is skipped by the batch without being stamped, so its skip line lives only in the batch.
-      const entry = this.livingRun.promptEntryOf(node.id);
-      const reason = reasonKey
-        ? t(reasonKey)
-        : status !== "running" && entry?.status === "idle" && entry.reason === t("ui.living_node_trial_skipped")
-          ? entry.reason
-          : undefined;
-      if (reason) {
-        const line = createEl("p", { cls: "vam-ai-reason", text: reason });
-        const code = reasonKey ? note.livingNode?.reasonCode : undefined;
-        line.setAttr("title", code ? reason + "\n" + t("ui.living_node_trial_reason_code_0", code) : reason);
-        line.setAttr("dir", "auto");
-        (questionLine ?? title).after(line);
-        parts.push(line);
-      }
-    }
-    // Progress and trouble say so in the header with a mark and words, never by colour alone; done and suggested say nothing
-    // here (the lock label takes the place when locked).
-    if (status !== "done" && status !== "pending" && (note.aiLocked !== true || status === "skipped")) {
-      let anchor = header.querySelector<HTMLElement>(":scope > input");
-      for (const each of shown) {
-        const chip = createSpan({ cls: `vam-status vam-status-${each}`, text: t(`ui.ai_card_status_${each}`) });
-        chip.setAttr("title", this.aiStatusTip(node, note, each));
-        if (anchor) anchor.after(chip);
-        else header.prepend(chip);
-        anchor = chip;
-        parts.push(chip);
-      }
-    }
-    // The toolbar's first button follows the state (B08): Run, or Stop while the AI works on the card (the header keeps its
-    // own Stop, decision #39).
-    const tools = cardToolbars.get(card);
-    if (tools) this.repaintRunTool(tools, node, toolbarContext);
-    promptChips.set(header, parts);
-    const named = this.cardMarks.cardName(card);
-    const state = names.join(", ");
-    if (named && !named.endsWith(state)) this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", named, state));
-  }
   private async startSynthesis(
     node: MapNode,
     options: TaskOptions,
@@ -10467,7 +10156,7 @@ export class VisualAgentMapView extends ItemView {
       // The open row was fitted at the old zoom: its max-width and shift would linger.
       const selected = this.selection?.state.selected;
       const card = selected ? this.mapCanvas.cardEls?.get(selected) : undefined;
-      if (card) this.alignCardTools(card);
+      if (card) this.cardToolbar.alignCardTools(card);
     }
     // Small enough that a name would only crowd the lines: the stylesheet hides every relation label on this attribute.
     if (zoom < RELATION_LABEL_MIN_ZOOM) this.mapCanvas.stageEl.setAttribute("data-relation-labels", "hidden");
@@ -13098,6 +12787,34 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       notesLoading: () => this.noteLoading.notesLoading(),
       openMapModal: modal => this.uiParts.openMapModal(modal)
+    }));
+  }
+  private cardToolbarState?: CardToolbar;
+  private get cardToolbar(): CardToolbar {
+    return (this.cardToolbarState ??= new CardToolbar({
+      session: () => this.session,
+      selection: () => this.selection,
+      uiParts: () => this.uiParts,
+      mapCanvas: () => this.mapCanvas,
+      cardActionContext: target => this.cardActionContext(target),
+      whenEditing: action => this.whenEditing(action),
+      openCardMoreMenu: (button, node) => this.openCardMoreMenu(button, node),
+      contentEl: () => this.contentEl,
+      floatingControlRects: () => this.floatingControlRects(),
+      canvasHold: () => this.canvasHold,
+      transform: () => this.transform()
+    }));
+  }
+  private promptStateState?: PromptState;
+  private get promptState(): PromptState {
+    return (this.promptStateState ??= new PromptState({
+      plugin: () => this.plugin,
+      livingRun: () => this.livingRun,
+      researchStageClock: () => this.researchStageClock,
+      cardMarks: () => this.cardMarks,
+      cardToolbar: () => this.cardToolbar,
+      whenEditing: action => this.whenEditing(action),
+      openAiCardPopover: node => this.openAiCardPopover(node)
     }));
   }
   private chatHighlightState?: ChatHighlight;

@@ -500,7 +500,7 @@ test('card actions: F01 Copy as reference / Paste reference join the card list (
 });
 
 test('card actions: the view builds the context next to mapCommand; the palette, the card ⋯, the right-click and the selection bar read the registry', () => {
-  const view = read('experiences/visual-map/view.ts') + read('experiences/visual-map/topic-properties.ts');
+  const view = ['view.ts', 'card-toolbar.ts', 'topic-properties.ts'].map(name => read(`experiences/visual-map/${name}`)).join('\n');
   const at = view.indexOf('  cardActionContext(');
   assert.ok(at > view.indexOf('  mapCommand(action: MapCommandAction'), 'cardActionContext follows mapCommand');
   assert.ok(at < view.indexOf('  openKeyboardShortcuts(): void'));
@@ -517,8 +517,8 @@ test('card actions: the view builds the context next to mapCommand; the palette,
   assert.ok(selectionStart > 0 && selectionEnd > selectionStart);
   assert.equal(count(view.slice(selectionStart, selectionEnd)), 2, 'B09: the bar and its ⋯');
   // B08: the card toolbar and its first button's repaint (paintPromptState).
-  assert.equal(count(body('private paintCardToolbar')), 1, 'paintCardToolbar');
-  assert.equal(count(body('private repaintRunTool')), 1, 'repaintRunTool');
+  assert.equal(count(body('paintCardToolbar')), 1, 'paintCardToolbar');
+  assert.equal(count(body('repaintRunTool')), 1, 'repaintRunTool');
   assert.equal(count(body('private cardKeyAction')), 1, 'B10: the map keys (cardKeyAction)');
   assert.equal(count(body('async changeSelectionColor')), 1, 'B19b: the batch colour write rechecks the Color gates');
   assert.equal(count(body('async changeSelectionSize')), 1, 'B19c: the batch size write rechecks the Size gates');
@@ -596,8 +596,8 @@ test('card actions: Run all Stop (V3.3 A5) only on the AI card Run all is workin
   action('stop-run-all').run({ ...ctxFor('ai', 'normal', working), host, surface: 'toolbar' });
   eq(calls.map(call => [call[0], call[1]?.id]), [['stopRunAll', 'ai']], 'the Stop names its card, so only that round stops');
   // B08: the toolbar draws it from the list; paintPromptState repaints the first button; a Stop and Note skip whenEditing.
-  const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /const tools = cardToolbars\.get\(card\);\s*if \(tools\) this\.repaintRunTool\(tools, node, toolbarContext\);/);
+  const view = ['card-toolbar.ts', 'prompt-state.ts'].map(name => read(`experiences/visual-map/${name}`)).join('\n');
+  assert.match(view, /const tools = cardToolbars\.get\(card\);\s*if \(tools\) this\.cardToolbar\.repaintRunTool\(tools, node, toolbarContext\);/);
   assert.match(view, /const plain = stop \|\| action\.id === "open-note";/);
 });
 

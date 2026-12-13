@@ -750,7 +750,7 @@ test('R2 M7: undo of an integration brings back the card\'s old aligned-to with 
   while ((await root()) === newText && guard++ < 10) await h.view.history.undo().undo();
   await hydrate();
   assert.equal(await aligned(), before, 'the old aligned-to came back with the old text');
-  assert.ok(h.view.shownChanges().affected.has(h.root.id) || h.view.shownChanges().changed.has(h.root.id), 'the card that is behind shows a mark again');
+  assert.ok(h.view.edgeLayer.shownChanges().affected.has(h.root.id) || h.view.edgeLayer.shownChanges().changed.has(h.root.id), 'the card that is behind shows a mark again');
   await h.view.history.redo().redo(); await hydrate();
   assert.equal(await aligned(), afterRun, 'redo puts the new aligned-to back');
 });

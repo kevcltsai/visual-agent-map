@@ -67,7 +67,7 @@ const { attachTopicRuns } = require('./support.cjs');
 
 const sync = async h => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map)); };
 const research = async (h, node, text) => { await h.repo.updateNote(node.path, { status: 'completed', summary: `S-${text}`, detail: `D-${text}` }); };
-const sets = h => { const { changed, affected } = h.view.shownChanges(); return { changed: [...changed].sort(), affected: [...affected].sort() }; };
+const sets = h => { const { changed, affected } = h.view.edgeLayer.shownChanges(); return { changed: [...changed].sort(), affected: [...affected].sort() }; };
 const none = { changed: [], affected: [] };
 async function researched() {
   const h = await harness({ children: 2, extraTree: true });
@@ -90,8 +90,8 @@ test('view: researched cards are aligned by markAligned, then a leaf edit marks 
   const view2 = new h.view.constructor({ app: h.app }, h.view.plugin);
   Object.assign(view2, { path: h.view.path, map: h.view.map, contentEl: h.view.contentEl, render() {},  }); Object.assign(view2.mapWrite ??= {}, { hydrate: async () => {} });
   view2.notes = new Map(h.view.notes);
-  assert.equal(JSON.stringify([...view2.shownChanges().changed]), JSON.stringify([h.kids[0].id]));
-  assert.equal(view2.shownChanges().affected.has(h.other.id), false);
+  assert.equal(JSON.stringify([...view2.edgeLayer.shownChanges().changed]), JSON.stringify([h.kids[0].id]));
+  assert.equal(view2.edgeLayer.shownChanges().affected.has(h.other.id), false);
 });
 
 test('view: no mark shows while 全部研究 or a batch runs, though the true sets stay', async () => {
@@ -282,7 +282,7 @@ test('painting: a changed card has the tag and the words in its name, an affecte
   card.createSpan = value => { const span = make(value); Object.defineProperty(span, 'textContent', { get: () => span.text, set: v => { span.text = v; }, configurable: true }); return span; };
   h.view.cardMarks.labelCard(card, 'Kid1');
   let shown = { changed: new Set([h.kids[0].id]), affected: new Set() };
-  h.view.shownChanges = () => shown;
+  h.view.edgeLayer.shownChanges = () => shown;
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
   assert.equal(card.dataset.treeChange, 'changed');
   assert.ok(card.children.some(c => /is-changed/.test(c.cls) && c.text === 'Changed'));
@@ -306,7 +306,7 @@ test('painting: only affected cards turn yellow; both renders paint the tag; the
   assert.ok(!/data-tree-change\]/.test(css) && !/data-tree-change="changed"/.test(css), 'a changed card keeps its own background');
   const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.equal(src.split('this.cardMarks.paintTreeTag(card,').length - 1, 2);
-  assert.ok(src.includes('"vam-edge-hot"'));
+  assert.ok(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/edge-layer.ts'), 'utf8').includes('"vam-edge-hot"'));
   assert.ok(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/relation-lines.ts'), 'utf8').includes('"vam-relation-hot"'));
   for (const lang of ['en', 'zh-TW', 'zh-CN']) {
     const text = fs.readFileSync(path.join(__dirname, '..', 'i18n', `${lang}.ts`), 'utf8');

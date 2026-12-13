@@ -192,7 +192,7 @@ test('F-1 timeline in the view: the drawn edges and the edges re-drawn while dra
   h.view.mapCanvas.edgesEl = edgeHost(); h.view.relationsLayerEl = edgeHost();
   const place = { Root: box(80, 0), T1: box(440, 0), T1a: box(440, 300), T2: box(800, 0), T2a: box(800, -300) };
   for (const [title, el] of Object.entries(place)) h.view.mapCanvas.cardEls.set(h.named(title).id, el);
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   const d = (p, c) => h.view.mapCanvas.edgeEls.get(`${h.named(p).id}\u0000${h.named(c).id}`).attrs.d;
   const r = el => ({ x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight });
   assert.equal(d('Root', 'T1'), geometry.treeEdgePathData(r(place.Root), r(place.T1), 'right'), 'first level: along the axis');

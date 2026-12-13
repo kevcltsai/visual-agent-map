@@ -105,7 +105,7 @@ async function harness({ count = 3, running = [], gate = true, heights = 100 } =
   view.mapCanvas.hiddenTab = () => false;
   view.mapLayout.cardHeightOf = () => 180;
   let edgeDraws = 0, opened = 0, menus = 0;
-  view.drawEdges = () => { edgeDraws++; };
+  view.edgeLayer.drawEdges = () => { edgeDraws++; };
   view.openDetails = () => { opened++; };
   view.uiParts.newMenu = () => { menus++; return { addItem() { return this; }, addSeparator() { return this; }, showAtMouseEvent() { return this; }, showAtPosition() { return this; } }; };
   view.renders = [];

@@ -77,7 +77,7 @@ const FISH = { layout: { direction: 'fishbone' } };
 test('S-3: a fishbone map draws a spine in the edges SVG, with the same class as the other lines, ending at the leftmost joint', async () => {
   const h = await harness([['Root', null, 1000, 400], ['A', 'Root', 600, 0], ['B', 'Root', 300, 700], ['A1', 'A', 300, 0]], FISH);
   h.place('Root', 1000, 400); h.place('A', 600, 0); h.place('B', 300, 700); h.place('A1', 300, 0);
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.equal(h.spines().length, 1);
   assert.ok(h.spines()[0].classes.includes('vam-edge'));
   assert.equal(h.spines()[0].attrs.d, geometry.fishboneSpinePathData(box(1000, 400), [box(600, 0), box(300, 700)]));
@@ -87,7 +87,7 @@ test('S-3: a fishbone map draws a spine in the edges SVG, with the same class as
 test('S-4: a root with no topics draws no spine', async () => {
   const h = await harness([['Root', null, 1000, 400]], FISH);
   h.place('Root', 1000, 400);
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.equal(h.spines().length, 0);
   assert.equal(h.paths().length, 0);
 });
@@ -95,14 +95,14 @@ test('S-4: a root with no topics draws no spine', async () => {
 test('S-5: a collapsed root draws no spine', async () => {
   const h = await harness([['Root', null, 1000, 400, true], ['A', 'Root', 600, 0]], FISH);
   h.place('Root', 1000, 400);
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.equal(h.spines().length, 0);
 });
 
 test('S-6: a map laid out to the right keeps its path count (no spine)', async () => {
   const h = await harness([['Root', null, 1000, 400], ['A', 'Root', 1360, 0], ['A1', 'A', 1720, 0]]);
   h.place('Root', 1000, 400); h.place('A', 1360, 0); h.place('A1', 1720, 0);
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.equal(h.spines().length, 0);
   assert.equal(h.paths().length, 2);
 });
@@ -110,7 +110,7 @@ test('S-6: a map laid out to the right keeps its path count (no spine)', async (
 test('S-7: two roots each get their own spine, not joined', async () => {
   const h = await harness([['R1', null, 1000, 400], ['A', 'R1', 600, 0], ['R2', null, 1000, 1400], ['B', 'R2', 500, 1000]], FISH);
   h.place('R1', 1000, 400); h.place('A', 600, 0); h.place('R2', 1000, 1400); h.place('B', 500, 1000);
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.equal(h.spines().length, 2);
   const [one, two] = h.spines().map(s => s.attrs.d);
   assert.equal(one, geometry.fishboneSpinePathData(box(1000, 400), [box(600, 0)]));
@@ -121,8 +121,8 @@ test('S-7: two roots each get their own spine, not joined', async () => {
 test('S-8: dragging a first-level topic or the head recomputes the spine', async () => {
   const h = await harness([['Root', null, 1000, 400], ['A', 'Root', 600, 0], ['B', 'Root', 300, 700]], FISH);
   h.place('Root', 1000, 400); h.place('A', 600, 0); h.place('B', 300, 700);
-  h.view.drawEdges();
-  const key = () => h.view.spineEls.get(h.named('Root').id);
+  h.view.edgeLayer.drawEdges();
+  const key = () => h.view.edgeLayer.spineEls.get(h.named('Root').id);
   h.view.cardDragLines.dragEdges(h.named('B').id, { offsetWidth: 300, offsetHeight: 180 }).update(100, 700);
   assert.equal(key().attrs.d, geometry.fishboneSpinePathData(box(1000, 400), [box(600, 0), box(100, 700)]), 'topic dragged left');
   h.view.cardDragLines.dragEdges(h.named('Root').id, { offsetWidth: 300, offsetHeight: 180 }).update(1100, 500);
@@ -132,8 +132,8 @@ test('S-8: dragging a first-level topic or the head recomputes the spine', async
 test('S-9: dragging the head or a first-level topic reads no card layout and calls canvasNodes() 0 times during update', async () => {
   const h = await harness([['Root', null, 1000, 400], ['A', 'Root', 600, 0], ['B', 'Root', 300, 700]], FISH);
   h.place('Root', 1000, 400); h.place('A', 600, 0); h.place('B', 300, 700);
-  h.view.drawEdges();
-  const spine = () => h.view.spineEls.get(h.named('Root').id);
+  h.view.edgeLayer.drawEdges();
+  const spine = () => h.view.edgeLayer.spineEls.get(h.named('Root').id);
   let reads = 0;
   for (const card of h.view.mapCanvas.cardEls.values()) {
     for (const key of ['offsetLeft', 'offsetTop', 'offsetWidth', 'offsetHeight']) {
@@ -162,7 +162,7 @@ test('S-9: dragging the head or a first-level topic reads no card layout and cal
 test('S-10: dragging a card of a map laid out to the right builds no spine cache and never calls canvasNodes()', async () => {
   const h = await harness([['Root', null, 1000, 400], ['A', 'Root', 1360, 0], ['A1', 'A', 1720, 0]]);
   h.place('Root', 1000, 400); h.place('A', 1360, 0); h.place('A1', 1720, 0);
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   let calls = 0;
   const original = h.view.canvasNodes.bind(h.view);
   h.view.canvasNodes = () => { calls++; return original(); };
@@ -177,11 +177,11 @@ test('tree edges sharing a card measure its box once per draw, then read its cha
   const root = h.view.mapCanvas.cardEls.get(h.named('Root').id);
   let reads = 0, height = 180;
   Object.defineProperty(root, 'offsetHeight', { get() { reads++; return height; } });
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.equal(reads, 1);
   const before = h.paths().map(path => path.attrs.d);
   height = 260;
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.equal(reads, 2);
   assert.notDeepEqual(h.paths().map(path => path.attrs.d), before);
 });

@@ -480,7 +480,7 @@ test('canvas-text-node: links are drawn as dashed path lines (no marker, no labe
   place(h.view.mapCanvas.cardEls.get(h.root.id), 0); place(h.view.mapCanvas.cardEls.get(h.child.id), 200); place(h.textEl('f1'), 600); place(h.textEl('t1'), 400);
   h.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   h.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   const links = h.view.mapCanvas.edgesEl.children.filter(p => p.classes.includes('vam-text-link'));
   assert.equal(links.length, 1, 'one live link; the dangling id draws nothing');
   const attr = k => links[0].attrs[k];
@@ -497,10 +497,10 @@ test('canvas-text-node: drawing mixed text edges shares live node membership acr
     free({ id: 'f2', links: [child.id, 'gone'] })
   ]);
   h.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
-  const liveLinks = h.view.liveLinks.bind(h.view);
+  const liveLinks = h.view.edgeLayer.liveLinks.bind(h.view);
   const memberships = [];
-  h.view.liveLinks = (text, alive) => { memberships.push(alive); return liveLinks(text, alive); };
-  h.view.drawEdges();
+  h.view.edgeLayer.liveLinks = (text, alive) => { memberships.push(alive); return liveLinks(text, alive); };
+  h.view.edgeLayer.drawEdges();
   assert.equal(memberships.length, 2);
   assert.equal(memberships[0]?.has(h.root.id), true);
   assert.equal(memberships[0], memberships[1], 'free text blocks share one live node index');
@@ -509,7 +509,7 @@ test('canvas-text-node: drawing mixed text edges shares live node membership acr
   assert.equal(lines.filter(p => p.classes.includes('vam-text-edge')).length, 1);
   assert.deepEqual(lines.filter(p => p.classes.includes('vam-text-link')).map(p => p.attrs['data-card-id']), [h.root.id, h.child.id]);
   h.view.mapCanvas.cardEls.delete(h.child.id);
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   assert.notEqual(memberships[2], memberships[0], 'the next paint builds a fresh index');
   assert.equal(h.view.mapCanvas.edgesEl.children.filter(p => p.classes.includes('vam-text-link')).length, 1);
 });
@@ -685,7 +685,7 @@ test('text-node-width: a left layout line ends on the real (fitted) right edge o
   h.view.map.layout = { direction: 'left' };
   h.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   h.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-  h.view.drawEdges();
+  h.view.edgeLayer.drawEdges();
   const path = h.view.mapCanvas.edgesEl.children.find(p => p.classes.includes('vam-text-edge'));
   assert.ok(String(path.attrs.d).endsWith('360 24'), path.attrs.d);
 });

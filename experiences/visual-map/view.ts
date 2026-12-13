@@ -1592,7 +1592,7 @@ export class VisualAgentMapView extends ItemView {
       whenEditing: action => this.whenEditing(action),
       outlineImportTarget: () => this.outlineImportTarget(),
       captureBackgroundSession: () => this.captureBackgroundSession(),
-      noteChange: (node, patch, sink, rejectAiCard) => this.noteChange(node, patch, sink, rejectAiCard)
+      noteChange: (node, patch, sink) => this.noteChange(node, patch, sink, true)
     }));
   }
   /** The AI structure review, its windows and marks, and the tree proposals (structure-review-control.ts). */

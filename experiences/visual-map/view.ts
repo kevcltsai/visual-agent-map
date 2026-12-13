@@ -42,18 +42,12 @@ import {
 } from "./canvas-items";
 import { ImageNoteModal } from "./annotated-image-modals";
 import {
-  appendKnowledgeRef,
-  checkAddKnowledgeRef,
-  moveKnowledgeRef,
   readKnowledgeRefs,
-  refreshPathHints,
-  removeKnowledgeRef,
   referenceOutline,
   rawKnowledgeRefs,
   referenceTitle,
   resolveKnowledgeRefs,
   visibleKnowledgeRefs,
-  type KnowledgeRef,
   type RefResolution,
   type ReferenceOutline
 } from "./knowledge-refs";
@@ -94,6 +88,7 @@ import { CanvasItemEdits } from "./canvas-item-edits";
 import { TEXT_NODE_WIDTH, TextNodeLayer } from "./text-node-layer";
 import { CardCoverLayer } from "./card-cover-layer";
 import { ImageAnchors } from "./image-anchors";
+import { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import { PlanBlocks } from "./plan-blocks";
 import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
@@ -1360,17 +1355,7 @@ export class VisualAgentMapView extends ItemView {
       textAnchoredX: (id, from, to) => this.textNodes.textAnchoredX(id, from, to)
     }));
   }
-  /** What the references on this map resolved to the last time they were read (memory only; never saved). */
-  private refResolved = new Map<string, RefResolution>();
-  private refLayerEl: HTMLElement | null = null;
-  /** The drawn references that resolved (an unavailable or orphan one is not here): a relation line may end at one (V3.3 P4.4). */
-  private readonly refEls = new Map<string, HTMLElement>();
-  /** Every drawn reference card (loading, unavailable or resolved) with its parent card, and the connector line drawn to it (F01-x). */
-  private readonly refCardEls = new Map<string, { el: HTMLElement; parentId: string }>();
-  private readonly refConnectorEls = new Map<string, SVGPathElement>();
-  private refResolveSeq = 0;
   private shareRefTitles = new Map<string, string | null>();
-  private refResolveTimer: number | null = null;
   /** A summary bracket being created: nothing is written until it has text, so Esc or an empty text leaves no trace (Critical Path). */
   private pendingSummary: { id: string; members: string[] } | null = null;
   private editingSummaryId: string | null = null;
@@ -1861,18 +1846,19 @@ export class VisualAgentMapView extends ItemView {
       this.registerEvent(vault.on("delete", () => this.mapSourcesControl?.refreshMapSourcesUi()));
       this.registerEvent(vault.on("rename", () => this.mapSourcesControl?.refreshMapSourcesUi()));
       // A reference shows what its original is now: any rename or delete, or a save of a file it was read from, reads it again.
-      this.registerEvent(vault.on("delete", () => this.invalidateKnowledgeRefs()));
-      this.registerEvent(vault.on("rename", () => this.invalidateKnowledgeRefs()));
+      this.registerEvent(vault.on("delete", () => this.knowledgeRefLayer.invalidateKnowledgeRefs()));
+      this.registerEvent(vault.on("rename", () => this.knowledgeRefLayer.invalidateKnowledgeRefs()));
       // An original put back (restore, undo of a delete, a sync) makes an unavailable reference usable again without reopening the map.
       this.registerEvent(
         vault.on("create", () => {
-          if ([...this.refResolved.values()].some(item => !item.ok)) this.invalidateKnowledgeRefs();
+          if ([...this.knowledgeRefLayer.refResolved.values()].some(item => !item.ok))
+            this.knowledgeRefLayer.invalidateKnowledgeRefs();
         })
       );
       // A chapter note of the open picture book was saved: a review box in it may have been ticked.
       this.registerEvent(
         vault.on("modify", file => {
-          this.invalidateKnowledgeRefs(file.path);
+          this.knowledgeRefLayer.invalidateKnowledgeRefs(file.path);
           this.bookBar.onBookNoteModified(file.path);
           // A target card of the waiting chat plan: Apply greys now (E3-z).
           this.mapChatConversation.noteModified(file.path);
@@ -2147,7 +2133,7 @@ export class VisualAgentMapView extends ItemView {
       return;
     }
     const target = { mapId: card.mapId, nodeId: card.nodeId, mapPath: card.mapPath };
-    this.enqueue(() => this.addKnowledgeRef(target, parentId));
+    this.enqueue(() => this.knowledgeRefLayer.addKnowledgeRef(target, parentId));
   }
   /** The topics a presentation visits: the reading order of what is drawn (folded branches are one stop, not their descendants). */
   /** The selection a presentation session keeps (the presentation state stores a plain array). */
@@ -5289,349 +5275,23 @@ export class VisualAgentMapView extends ItemView {
       hooks.dismissed
     ).open();
   }
-  /** True when this map's references may be changed here: the branch-edit gate (not AIM, not picking, not loading). */
-  private canEditKnowledgeRefs(): boolean {
-    if (!this.plugin?.settings) return false;
-    return !this.presentation && !this.map?.aim && !this.clipboardReadOnly();
-  }
-  /**
-   * A change in the vault: what the references resolved to is dropped (only the ones read from `path`, when it is given) and read
-   * again once. Nothing is written; the next paint shows the original as it is now.
-   */
-  private invalidateKnowledgeRefs(path?: string): void {
-    if (this.closed || !this.map || !this.refResolved.size) return;
-    if (path !== undefined) {
-      const used = [...this.refResolved.values()].some(
-        item => item.ok && (item.mapPath === path || item.notePath === path)
-      );
-      if (!used) return;
-    }
-    this.refResolved = new Map();
-    this.scheduleKnowledgeRefResolve();
-  }
-  private scheduleKnowledgeRefResolve(): void {
-    if (this.refResolveTimer !== null) return;
-    this.refResolveTimer = window.setTimeout(() => {
-      this.refResolveTimer = null;
-      void this.resolveKnowledgeRefsNow();
-    }, 0);
-  }
-  /** Reads every visible reference of the open map against the vault now; repaints the reference layer when it is done. */
-  private async resolveKnowledgeRefsNow(): Promise<void> {
-    const map = this.map;
-    if (!map || this.closed) return;
-    const refs = visibleKnowledgeRefs(map);
-    const seq = ++this.refResolveSeq;
-    if (!refs.length) {
-      this.refResolved = new Map();
-      return;
-    }
-    let found: Map<string, RefResolution>;
-    try {
-      found = await resolveKnowledgeRefs(refs, this.plugin.repo.knowledgeRefIO());
-    } catch {
-      found = new Map(refs.map(ref => [ref.id, { ok: false, reason: "missing" }]));
-    }
-    if (this.closed || seq !== this.refResolveSeq || this.map?.id !== map.id) return;
-    this.refResolved = found;
-    this.paintKnowledgeRefs();
-    // The connector to a reference, and a relation line to one, are redrawn once the reference has resolved.
-    this.drawEdges();
-  }
-  /**
-   * Draws the references of the open map in a layer after the cards. They are not cards of the map: they live in
-   * `map.knowledgeRefs`, hang at an offset from their parent card, and show what the original says only while it is usable.
-   */
-  private paintKnowledgeRefs(): void {
-    this.refLayerEl?.remove();
-    this.refLayerEl = null;
-    this.refEls.clear();
-    this.refCardEls.clear();
-    const stage = this.mapCanvas.stageEl,
-      map = this.map;
-    if (!stage || !map) return;
-    const refs = visibleKnowledgeRefs(map);
-    if (!refs.length) return;
-    const shown = new Map(this.canvasNodes().map(node => [node.id, node]));
-    const layer = stage.createDiv("vam-knowledge-refs");
-    layer.setAttr("role", "group");
-    layer.setAttr("aria-label", t("ui.knowledge_ref_group"));
-    this.refLayerEl = layer;
-    const editable = this.canEditKnowledgeRefs();
-    let missing = false;
-    for (const ref of refs) {
-      const parent = shown.get(ref.parentId);
-      if (!parent) continue;
-      const found = this.refResolved.get(ref.id);
-      if (!found) missing = true;
-      const el = layer.createDiv("vam-knowledge-ref");
-      el.dataset.refId = ref.id;
-      this.refCardEls.set(ref.id, { el, parentId: ref.parentId });
-      if (found?.ok) this.refEls.set(ref.id, el);
-      el.setAttr("role", "note");
-      el.tabIndex = 0;
-      el.style.left = `${parent.x + ref.x}px`;
-      el.style.top = `${parent.y + ref.y}px`;
-      if (!found) el.addClass("is-loading");
-      else if (!found.ok) el.addClass("is-unavailable");
-      // The title and the map name come from other files: they only ever go in through setText and setAttr.
-      el.createDiv({
-        cls: "vam-knowledge-ref-source",
-        text: found?.ok ? t("ui.knowledge_ref_from_0", found.mapTitle) : ""
-      });
-      const body = el.createDiv("vam-knowledge-ref-title");
-      if (!found) body.setText(t("ui.knowledge_ref_loading"));
-      else if (found.ok) body.setText(found.title);
-      else body.setText(t("ui.knowledge_ref_unavailable"));
-      el.setAttr(
-        "aria-label",
-        found?.ok ? t("ui.knowledge_ref_aria_0", found.title) : t("ui.knowledge_ref_aria_unavailable")
-      );
-      if (found?.ok) {
-        el.addEventListener("click", () => void this.openKnowledgeRef(ref));
-      } else if (found && editable) {
-        const remove = el.createEl("button", {
-          cls: "vam-knowledge-ref-remove",
-          text: t("ui.knowledge_ref_remove"),
-          attr: { type: "button" }
-        });
-        remove.addEventListener("click", event => {
-          event.stopPropagation();
-          this.enqueue(() => this.removeKnowledgeRefById(ref.id));
-        });
-      }
-      el.addEventListener("keydown", event => {
-        if (event.target !== el || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
-        if (event.key === "Enter" && found?.ok) {
-          event.preventDefault();
-          event.stopPropagation();
-          void this.openKnowledgeRef(ref);
-          return;
-        }
-        if (!editable) return;
-        if (event.key === "Delete" || event.key === "Backspace") {
-          event.preventDefault();
-          event.stopPropagation();
-          this.enqueue(() => this.removeKnowledgeRefById(ref.id));
-          return;
-        }
-        const step = event.shiftKey ? 50 : 10,
-          arrow = (
-            { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<
-              string,
-              [number, number]
-            >
-          )[event.key];
-        if (!arrow) return;
-        event.preventDefault();
-        event.stopPropagation();
-        this.enqueue(() => this.moveKnowledgeRefBy(ref.id, arrow[0], arrow[1]));
-      });
-      if (editable) this.enableKnowledgeRefDrag(el, ref);
-    }
-    if (missing) this.scheduleKnowledgeRefResolve();
-  }
-  /** A drag of a reference: the offset from its parent card is written as one undo step. A press that does not move opens it. */
-  private enableKnowledgeRefDrag(el: HTMLElement, ref: KnowledgeRef): void {
-    el.addEventListener("pointerdown", event => {
-      if (event.button !== 0 || !this.map || (event.target as Element).closest("button")) return;
-      const start = { x: event.clientX, y: event.clientY },
-        zoom = this.map.viewport.zoom || 1,
-        from = { left: el.style.left, top: el.style.top };
-      const origin = { x: parseFloat(from.left), y: parseFloat(from.top) };
-      let dx = 0,
-        dy = 0;
-      el.setPointerCapture?.(event.pointerId);
-      const move = (e: PointerEvent): void => {
-        dx = (e.clientX - start.x) / zoom;
-        dy = (e.clientY - start.y) / zoom;
-        el.style.left = `${origin.x + dx}px`;
-        el.style.top = `${origin.y + dy}px`;
-        this.placeRefConnector(ref.id);
-      };
-      followPointerDrag(el, {
-        move,
-        release: (): void => {
-          if (Math.hypot(dx, dy) < 1) return;
-          event.stopPropagation();
-          el.addClass("is-dragged"); // the click that follows a drag must not open it
-          window.setTimeout(() => el.removeClass("is-dragged"), 0);
-          this.enqueue(() => this.moveKnowledgeRefBy(ref.id, Math.round(dx), Math.round(dy)));
-        },
-        cancel: (): void => {
-          el.style.left = from.left;
-          el.style.top = from.top;
-          this.placeRefConnector(ref.id);
-        }
-      });
-    });
-    el.addEventListener(
-      "click",
-      event => {
-        if (el.hasClass("is-dragged")) event.stopImmediatePropagation();
-      },
-      true
-    );
-  }
-  /** Moves a reference by an offset: one undo step, written through the map transaction; refused while cards are locked. */
-  private async moveKnowledgeRefBy(id: string, dx: number, dy: number): Promise<void> {
-    const map = this.map;
-    const ref = map ? readKnowledgeRefs(map).find(item => item.id === id) : undefined;
-    if (!map || !ref || !this.canEditKnowledgeRefs() || !this.runAvailability.mergeUnlocked([ref.parentId])) return;
-    await this.mapWrite.mapChange(change => {
-      const current = readKnowledgeRefs(change).find(item => item.id === id);
-      if (current) moveKnowledgeRef(change, id, current.x + dx, current.y + dy);
-    }, false);
-  }
-  /** The paths each resolved reference was read from, in memory only: written to a map file only inside a reference transaction. */
-  private knownRefPaths(): Map<string, string> {
-    return new Map(
-      [...this.refResolved].flatMap(([id, item]) => (item.ok ? [[id, item.mapPath] as [string, string]] : []))
-    );
-  }
-  private async removeKnowledgeRefById(id: string): Promise<void> {
-    const map = this.map;
-    const ref = map ? readKnowledgeRefs(map).find(item => item.id === id) : undefined;
-    if (!map || !ref || !this.canEditKnowledgeRefs() || !this.runAvailability.mergeUnlocked([ref.parentId])) return;
-    const paths = this.knownRefPaths();
-    await this.mapWrite.mapChange(change => {
-      if (removeKnowledgeRef(change, id)) refreshPathHints(change, paths);
-    }, false);
-  }
-  /** Re-reads the original now (with its text) and shows it in a read-only window; says why when it cannot be used. */
-  private async openKnowledgeRef(ref: KnowledgeRef): Promise<void> {
-    const result = (await resolveKnowledgeRefs([ref], this.plugin.repo.knowledgeRefIO(), { withBody: true })).get(
-      ref.id
-    );
-    if (this.closed) return;
-    if (!result?.ok) {
-      new Notice(t(result?.reason === "ambiguous" ? "ui.knowledge_ref_ambiguous" : "ui.knowledge_ref_unusable"));
-      this.invalidateKnowledgeRefs();
-      return;
-    }
-    new (class extends Modal {
-      onOpen(): void {
-        this.modalEl.addClass("vam-topic-modal", "vam-knowledge-ref-modal");
-        this.contentEl.createEl("h3", { text: result.title });
-        this.contentEl.createDiv({
-          cls: "vam-knowledge-ref-source",
-          text: t("ui.knowledge_ref_from_0", result.mapTitle)
-        });
-        this.contentEl.createEl("p", { cls: "vam-knowledge-ref-hint", text: t("ui.knowledge_ref_modal_hint") });
-        if (result.summary) this.contentEl.createEl("p", { cls: "vam-knowledge-ref-summary", text: result.summary });
-        if (result.detail) this.contentEl.createDiv({ cls: "vam-knowledge-ref-detail", text: result.detail });
-      }
-    })(this.app).open();
-  }
-  /** "Copy as reference": only the identity of this card is remembered (in memory); the clipboard text is not used. */
-  private copyAsKnowledgeRef(node: MapNode): void {
-    const map = this.map;
-    if (!map) return;
-    sessionFor(this.plugin).recordReference({ mapId: map.id, nodeId: node.id, mapPath: this.path });
-    new Notice(t("ui.knowledge_ref_copied"));
-  }
-  /** The one entry for adding a reference under `parentId` (the menu paste today; the cross-map search later). */
-  private async addKnowledgeRef(
-    target: { mapId: string; nodeId: string; mapPath: string },
-    parentId: string
-  ): Promise<void> {
-    const map = this.map;
-    if (!map) return;
-    if (this.clipboardReadOnly()) {
-      new Notice(t("ui.clipboard_paste_readonly"));
-      return;
-    }
-    if (!this.canEditKnowledgeRefs()) return;
-    if (!this.runAvailability.mergeUnlocked([parentId])) return;
-    const check = checkAddKnowledgeRef(map, { mapId: target.mapId, nodeId: target.nodeId, parentId });
-    if (check === "self") {
-      new Notice(t("ui.knowledge_ref_self"));
-      return;
-    }
-    if (check === "duplicate") {
-      new Notice(t("ui.knowledge_ref_duplicate"));
-      return;
-    }
-    if (check !== "ok") return;
-    // The remembered card is read again now: a card that cannot be used is not referenced.
-    const probe = (
-      await resolveKnowledgeRefs(
-        [{ id: "probe", mapId: target.mapId, nodeId: target.nodeId, pathHint: target.mapPath }],
-        this.plugin.repo.knowledgeRefIO()
-      )
-    ).get("probe");
-    if (this.closed || !this.map || this.map.id !== map.id) return;
-    if (!probe?.ok) {
-      new Notice(t(probe?.reason === "ambiguous" ? "ui.knowledge_ref_ambiguous" : "ui.knowledge_ref_unusable"));
-      return;
-    }
-    const shown = this.canvasNodes();
-    const parent = shown.find(node => node.id === parentId);
-    const siblings = visibleKnowledgeRefs(map).filter(ref => ref.parentId === parentId).length;
-    // Right of the parent card; when it already has child cards, in their column just below the lowest one.
-    const kids = parent ? shown.filter(node => node.parentId === parentId) : [];
-    const below = kids.length
-      ? {
-          x: Math.min(...kids.map(kid => kid.x)) - parent!.x,
-          y:
-            Math.max(...kids.map(kid => kid.y + (this.mapLayout.cardHeightOf(kid.id) ?? DEFAULT_CARD_HEIGHT))) -
-            parent!.y +
-            24
-        }
-      : null;
-    const at = {
-      x: below?.x ?? (parent ? this.mapLayout.topicBox(parent).w : CARD_WIDTH) + 40,
-      y: (below?.y ?? 0) + siblings * 90
-    };
-    if (parent) {
-      // Then down, past whatever card or reference it would cover (a reference counts as 260×60, its widest).
-      const byId = new Map(shown.map(node => [node.id, node]));
-      const roots = this.mapLayout.rootsOf(map);
-      const boxes = [
-        ...shown.map(node => this.mapLayout.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots)),
-        ...visibleKnowledgeRefs(map).flatMap(item => {
-          const owner = byId.get(item.parentId);
-          return owner ? [{ x: owner.x + item.x, y: owner.y + item.y, w: 260, h: 60 }] : [];
-        })
-      ];
-      for (let step = 0; step <= boxes.length; step++) {
-        const x = parent.x + at.x,
-          y = parent.y + at.y;
-        const hit = boxes.find(box => x < box.x + box.w && box.x < x + 260 && y < box.y + box.h && box.y < y + 60);
-        if (!hit) break;
-        at.y = hit.y + hit.h + 24 - parent.y;
-      }
-    }
-    const ref: KnowledgeRef = {
-      id: `ref-${crypto.randomUUID()}`,
-      mapId: target.mapId,
-      nodeId: target.nodeId,
-      parentId,
-      x: at.x,
-      y: at.y,
-      pathHint: probe.mapPath,
-      ...(probe.revision ? { revision: probe.revision } : {})
-    };
-    const paths = this.knownRefPaths();
-    paths.set(ref.id, probe.mapPath);
-    await this.mapWrite.mapChange(change => {
-      if (checkAddKnowledgeRef(change, { mapId: ref.mapId, nodeId: ref.nodeId, parentId }) !== "ok") return;
-      appendKnowledgeRef(change, ref);
-      refreshPathHints(change, paths);
-    }, false);
-    this.refResolved.set(ref.id, probe);
-    this.paintKnowledgeRefs();
-    this.drawEdges();
-  }
-  /** "Paste reference" under a card: uses only what "Copy as reference" remembered. */
-  private pasteKnowledgeRef(parentId: string | null): void {
-    const target = sessionFor(this.plugin).getReference();
-    if (!target) return;
-    if (!parentId) {
-      new Notice(t("ui.knowledge_ref_need_card"));
-      return;
-    }
-    this.enqueue(() => this.addKnowledgeRef(target, parentId));
+  private knowledgeRefLayerState?: KnowledgeRefLayer;
+  /** The references to other-map cards (knowledge-ref-layer.ts). */
+  private get knowledgeRefLayer(): KnowledgeRefLayer {
+    return (this.knowledgeRefLayerState ??= new KnowledgeRefLayer({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      mapCanvas: () => this.mapCanvas,
+      mapWrite: () => this.mapWrite,
+      mapLayout: () => this.mapLayout,
+      runAvailability: () => this.runAvailability,
+      closed: () => this.closed,
+      presentation: () => this.presentation,
+      enqueue: work => this.enqueue(work),
+      drawEdges: () => this.drawEdges(),
+      canvasNodes: () => this.canvasNodes(),
+      clipboardReadOnly: () => this.clipboardReadOnly()
+    }));
   }
   private canvasItemEditsState?: CanvasItemEdits;
   /** Edits to the map's free items (canvas-item-edits.ts). */
@@ -7580,21 +7240,21 @@ export class VisualAgentMapView extends ItemView {
       if (!ref) return;
       event.preventDefault();
       const menu = this.newMenu();
-      const found = this.refResolved.get(ref.id);
+      const found = this.knowledgeRefLayer.refResolved.get(ref.id);
       if (found?.ok)
         menu.addItem(item =>
           item
             .setTitle(t("ui.knowledge_ref_open"))
             .setIcon("external-link")
-            .onClick(() => void this.openKnowledgeRef(ref))
+            .onClick(() => void this.knowledgeRefLayer.openKnowledgeRef(ref))
         );
-      if (this.canEditKnowledgeRefs())
+      if (this.knowledgeRefLayer.canEditKnowledgeRefs())
         menu.addItem(item =>
           item
             .setTitle(t("ui.knowledge_ref_remove"))
             .setIcon("trash-2")
             .setWarning(true)
-            .onClick(() => this.enqueue(() => this.removeKnowledgeRefById(ref.id)))
+            .onClick(() => this.enqueue(() => this.knowledgeRefLayer.removeKnowledgeRefById(ref.id)))
         );
       menu.showAtMouseEvent(event);
       return;
@@ -7692,12 +7352,12 @@ export class VisualAgentMapView extends ItemView {
         }
         item.onClick(() => this.enqueue(() => this.textNodes.addFreeText(point)));
       });
-    if (sessionFor(this.plugin).getReference() && this.canEditKnowledgeRefs())
+    if (sessionFor(this.plugin).getReference() && this.knowledgeRefLayer.canEditKnowledgeRefs())
       menu.addItem(item =>
         item
           .setTitle(t("ui.knowledge_ref_paste"))
           .setIcon("clipboard-paste")
-          .onClick(() => this.pasteKnowledgeRef(this.selection.state.selected ?? null))
+          .onClick(() => this.knowledgeRefLayer.pasteKnowledgeRef(this.selection.state.selected ?? null))
       );
     menu.showAtMouseEvent(event);
   }
@@ -9087,7 +8747,7 @@ export class VisualAgentMapView extends ItemView {
   cardActionContext(target: MapNode | readonly string[] | null): CardActionContext {
     const node = target && "id" in target ? target : null;
     const refsEditable = (): boolean =>
-      this.canEditKnowledgeRefs() && !(node && this.runAvailability.isMerging(node.id));
+      this.knowledgeRefLayer.canEditKnowledgeRefs() && !(node && this.runAvailability.isMerging(node.id));
     this.cardActionHost ??= {
       stopRunAll: card => this.livingRun.stopPromptBatch(card?.id),
       addTopic: () => this.enqueue(() => this.addNode(null)),
@@ -9116,8 +8776,8 @@ export class VisualAgentMapView extends ItemView {
       remove: card => this.removeByKey(card),
       enterBranchFocus: card => void this.enterBranchFocus(card.id),
       exitBranchFocus: () => void this.exitBranchFocus(),
-      copyKnowledgeRef: card => this.copyAsKnowledgeRef(card),
-      pasteKnowledgeRef: card => this.pasteKnowledgeRef(card.id),
+      copyKnowledgeRef: card => this.knowledgeRefLayer.copyAsKnowledgeRef(card),
+      pasteKnowledgeRef: card => this.knowledgeRefLayer.pasteKnowledgeRef(card.id),
       impactAnalysis: card => void this.showCardImpact(card.id),
       zoomFit: () => this.fit(),
       zoomReset: () => {
@@ -9713,7 +9373,7 @@ export class VisualAgentMapView extends ItemView {
       for (const node of shown) this.renderNode(node, cut);
     });
     this.renderCanvasItems();
-    this.paintKnowledgeRefs();
+    this.knowledgeRefLayer.paintKnowledgeRefs();
     this.planPreview.paintGhosts();
     // A book bar that just took the keyboard keeps it: the card that held it before this repaint must not take it back.
     if (bookBarHasFocus) this.mapCanvas.focusNodeId = null;
@@ -16506,7 +16166,7 @@ export class VisualAgentMapView extends ItemView {
   private knowledgeRefLabel(id: string): string | null {
     // Any stored entry counts, shown or not (a hidden or malformed one still never reaches the user as its id).
     if (!this.map || !rawKnowledgeRefs(this.map).some(raw => (raw as { id?: unknown } | null)?.id === id)) return null;
-    const found = this.refResolved.get(id);
+    const found = this.knowledgeRefLayer.refResolved.get(id);
     return found?.ok
       ? `${found.title} · ${t("ui.knowledge_ref_from_0", found.mapTitle)}`
       : t("ui.knowledge_ref_unavailable");
@@ -16589,7 +16249,7 @@ export class VisualAgentMapView extends ItemView {
       };
     });
     const refs = visibleKnowledgeRefs(map).map(ref => {
-      const found = this.refResolved.get(ref.id);
+      const found = this.knowledgeRefLayer.refResolved.get(ref.id);
       return { id: ref.id, parentId: ref.parentId, ...(found?.ok ? { title: found.title } : {}) };
     });
     chat.showImpact(buildImpact({ targetId: id, cards, relations: map.topicRelations ?? [], livingConsumerIds, refs }));
@@ -17564,8 +17224,8 @@ export class VisualAgentMapView extends ItemView {
               : line;
           path.setAttribute("d", this.partLineData(from, box));
         }
-        for (const [refId, { parentId }] of this.refCardEls)
-          if (group.has(parentId)) this.placeRefConnector(refId, shifted(parentId, dx, dy));
+        for (const [refId, { parentId }] of this.knowledgeRefLayer.refCardEls)
+          if (group.has(parentId)) this.knowledgeRefLayer.placeRefConnector(refId, shifted(parentId, dx, dy));
         for (const edge of tree) {
           const path = this.mapCanvas.edgeEls.get(edge.key);
           const parent = lineBox(shifted(edge.parentId, dx, dy), edge.parentId),
@@ -17737,14 +17397,6 @@ export class VisualAgentMapView extends ItemView {
         boxes.topics.map(topic => boxFor(topic.id, topic.box))
       )
     );
-  }
-  /** Re-aims a reference's connector at where its card (or its parent, when `parentBox` is given) now is, while either is dragged. */
-  private placeRefConnector(refId: string, parentBox?: CardBox): void {
-    const path = this.refConnectorEls.get(refId),
-      ref = this.refCardEls.get(refId),
-      parent = ref ? this.mapCanvas.cardEls.get(ref.parentId) : undefined;
-    if (!path || !ref || !parent) return;
-    path.setAttribute("d", relationPathData(parentBox ?? boxOf(parent), boxOf(ref.el)));
   }
   /** The trees that get an area now, or none. */
   private zoneTreesNow(): ZoneTree[] {
@@ -18016,8 +17668,8 @@ export class VisualAgentMapView extends ItemView {
       }
     }
     // A reference hangs from its parent card by a dashed line (F01-x); an orphan reference is not drawn, so it has none.
-    this.refConnectorEls.clear();
-    for (const [refId, { el, parentId }] of this.refCardEls) {
+    this.knowledgeRefLayer.refConnectorEls.clear();
+    for (const [refId, { el, parentId }] of this.knowledgeRefLayer.refCardEls) {
       const parent = this.mapCanvas.cardEls.get(parentId);
       if (!parent) continue;
       const path = createSvg("path");
@@ -18026,7 +17678,7 @@ export class VisualAgentMapView extends ItemView {
       path.setAttribute("data-ref-id", refId);
       if (!this.map.aim) path.setAttribute("data-parent-line", "");
       lines.push(path);
-      this.refConnectorEls.set(refId, path);
+      this.knowledgeRefLayer.refConnectorEls.set(refId, path);
     }
     // A fishbone also draws the main bone (spine) of each head that has a first-level topic on screen.
     if (mapDirection === "fishbone") {
@@ -18126,8 +17778,8 @@ export class VisualAgentMapView extends ItemView {
       anchor?: AnchorLine;
     }[] = [];
     for (const relation of this.map.topicRelations ?? []) {
-      const from = this.mapCanvas.cardEls.get(relation.from) ?? this.refEls.get(relation.from),
-        to = this.mapCanvas.cardEls.get(relation.to) ?? this.refEls.get(relation.to);
+      const from = this.mapCanvas.cardEls.get(relation.from) ?? this.knowledgeRefLayer.refEls.get(relation.from),
+        to = this.mapCanvas.cardEls.get(relation.to) ?? this.knowledgeRefLayer.refEls.get(relation.to);
       if (!from || !to) continue;
       links.push({ from, to, key: relationIdentity(relation), kind: relation.kind, relation });
     }
@@ -18617,7 +18269,7 @@ export class VisualAgentMapView extends ItemView {
       chatPicture: () => this.chatPicture,
       chatRollup: () => this.chatRollup,
       closed: () => this.closed,
-      refResolved: () => this.refResolved,
+      refResolved: () => this.knowledgeRefLayer.refResolved,
       onScreenSiblingOrder: map => this.mapLayout.onScreenSiblingOrder(map),
       bookPlanChatDeps: () => this.bookPlanChatDeps(),
       locateCrossMapCard: card => this.locateCrossMapCard(card),

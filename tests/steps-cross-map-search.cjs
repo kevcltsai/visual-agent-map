@@ -322,7 +322,7 @@ test('view: Locate in this map moves the camera only; in another map it follows 
 
 test('view: Cite in this map goes through addKnowledgeRef on the selected card, or the root', async () => {
   const h = await harness();
-  const added = []; h.view.addKnowledgeRef = async (target, parentId) => { added.push([target, parentId]); };
+  const added = []; h.view.knowledgeRefLayer.addKnowledgeRef = async (target, parentId) => { added.push([target, parentId]); };
   h.view.citeCrossMapCard({ mapId: 'map-other', mapPath: OTHER, nodeId: h.ids.original });
   await tick();
   same(added, [[{ mapId: 'map-other', nodeId: h.ids.original, mapPath: OTHER }, h.ids.root]]);

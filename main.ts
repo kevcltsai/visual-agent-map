@@ -1780,7 +1780,7 @@ export default class VisualAgentMapPlugin extends Plugin {
           const view = this.app.workspace.getActiveViewOfType(VisualAgentMapView);
           // Selection mode still reaches addTextNodeUnder, which says why it adds nothing.
           if (!view || view.textAddLocked()) return false;
-          if (!checking) view.addTextNodeUnder();
+          if (!checking) view.textNodes.addTextNodeUnder();
           return true;
         }
       }),

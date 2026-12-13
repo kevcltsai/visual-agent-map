@@ -439,7 +439,7 @@ test('legacy-aim-map: E3 the canvas leaves out the interim results supersededAim
   doc.aim.branches[0].results = [{ nodeId: interim.id, notePath: interim.path, version: 1, kind: 'synthesis', runId: 'run' }, { nodeId: conclusion.id, notePath: conclusion.path, version: 1, kind: 'conclusion', runId: 'run' }];
   const superseded = [...hiddenCore.supersededAimNodeIds(doc)].sort();
   assert.deepEqual(superseded, ['interim'], 'the interim result is superseded by its run conclusion');
-  assert.deepEqual(viewOf(doc).canvasNodes().map(item => item.id).sort(), doc.nodes.map(item => item.id).filter(id => !superseded.includes(id)).sort());
+  assert.deepEqual(viewOf(doc).keyboardNav.canvasNodes().map(item => item.id).sort(), doc.nodes.map(item => item.id).filter(id => !superseded.includes(id)).sort());
   assert.ok(doc.nodes.some(item => item.id === 'interim'), 'the map keeps the node');
 });
 

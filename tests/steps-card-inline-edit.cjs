@@ -311,7 +311,7 @@ const jam = h => {
   card.getBoundingClientRect = () => { const dy = view.map.viewport.y + 290 - 10 * h.renders(); return { left: 5, right: 990, top: 20 + dy, bottom: 790 + dy }; };
   for (const other of h.stage.children) if (other !== card) other.getBoundingClientRect = () => ({ left: 2000, right: 2010, top: 0, bottom: 10 });
   view.mapCanvas.viewportEl = { toggleClass() {}, getBoundingClientRect: () => ({ left: 0, right: 1000, top: 0, bottom: 800 }) };
-  view.floatingControlRects = () => [];
+  view.keyboardNav.floatingControlRects = () => [];
   view.map.viewport = { x: -197, y: -290, zoom: 0.62 };
   view.transform = () => {};
   // The browser focuses the field inside the card -> the card's focusin handler measures the tool row (the pan the UI test saw).

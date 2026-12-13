@@ -123,7 +123,7 @@ async function clipHarness({ aim = false } = {}) {
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = content;
   view.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
+  view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
   await view.mapWrite.hydrate(); view.render();
   return { repo, app, contents, view, plugin, sessionFor: bundle.sessionFor, ids, notices, map: () => view.map, saved: () => repo.readMap(MAP), notes: () => view.notes, history: () => view.history.past.length };
 }
@@ -252,7 +252,7 @@ async function popoutOf(h) {
   other.path = MAP; other.map = await h.repo.readMap(MAP); other.mapCanvas.stageEl = stage; other.contentEl = content;
   other.focusNode = () => {}; other.openDetails = () => {};
   other.mapWrite.hydrate = async () => { other.notes = new Map(await Promise.all(other.map.nodes.map(async n => [n.id, await h.repo.readNote(n.path)]))); };
-  other.render = () => { other.mapCanvas.cardEls.clear(); stage.children = []; other.selection.moveTabStop(other.defaultTabStop(other.map.nodes)); for (const n of other.map.nodes) other.renderNode(n); };
+  other.render = () => { other.mapCanvas.cardEls.clear(); stage.children = []; other.selection.moveTabStop(other.keyboardNav.defaultTabStop(other.map.nodes)); for (const n of other.map.nodes) other.renderNode(n); };
   await other.mapWrite.hydrate(); other.render();
   h.app.workspace = { getLeavesOfType: () => [{ view: h.view }, { view: other }] };
   return other;

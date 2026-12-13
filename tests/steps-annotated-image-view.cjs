@@ -1366,7 +1366,7 @@ test('a linked anchor is a toggle: a click hides its topic, a second click (or S
   const before = h.fileText();
   const dot = id => find(h.imageEl(), i => i.hasClass('vam-anchor') && i.dataset?.anchorId === id);
   const showAll = () => find(bar(h.imageEl()), i => i.hasClass('vam-annotated-showall'));
-  const drawn = () => [...h.view.canvasNodes().map(n => n.id)];
+  const drawn = () => [...h.view.keyboardNav.canvasNodes().map(n => n.id)];
   h.view.render();
   assert.equal(dot('a1').attrs['aria-pressed'], 'false');
   assert.equal(dot('a2').attrs['aria-pressed'], undefined, 'an unlinked anchor is no toggle');
@@ -1395,7 +1395,7 @@ test('the click that ends an anchor drag does not toggle the anchor', async () =
   h.view.render();
   h.view.imageAnchors.anchorClickSuppressed = true;
   find(h.imageEl(), i => i.hasClass('vam-anchor')).click();
-  assert.equal(h.view.canvasNodes().length, 1);
+  assert.equal(h.view.keyboardNav.canvasNodes().length, 1);
   assert.equal(h.view.imageAnchors.anchorClickSuppressed, false);
 });
 
@@ -1639,7 +1639,7 @@ async function rootHarness({ w = 720, rooted = true, hidden, nested = false } = 
     h.view.mapCanvas.edgesEl = dom.createSvg('svg');
     h.view.relationsLayerEl = dom.createSvg('svg');
     h.view.canvasImageLayer.renderCanvasItems();
-    for (const n of h.view.canvasNodes()) h.view.renderNode(n);
+    for (const n of h.view.keyboardNav.canvasNodes()) h.view.renderNode(n);
     for (const [id, el] of h.view.mapCanvas.cardEls) {
       const n = nodeIn(h.view.map, id);
       Object.assign(el, { setPointerCapture() {}, offsetLeft: parseFloat(el.style.left ?? n.x), offsetTop: parseFloat(el.style.top ?? n.y), offsetWidth: parseFloat(el.style.width) || 280, offsetHeight: parseFloat(el.style.height) || 100 });

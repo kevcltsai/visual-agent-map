@@ -622,10 +622,10 @@ test('A8 coverage K3: Delete on a branch, "remove only this node": one history e
 // V3.3 B10: the map keys run the card action list, as the card menus and the palette do.
 const recordHost = h => {
   const calls = [], ids = [];
-  const context = h.view.cardActionContext.bind(h.view), keyAction = h.view.cardKeyAction.bind(h.view);
+  const context = h.view.cardActionContext.bind(h.view), keyAction = h.view.keyboardNav.cardKeyAction.bind(h.view.keyboardNav);
   const host = new Proxy({}, { get: (_, name) => (...args) => { calls.push([name, args[0]?.id ?? null]); } });
   h.view.cardActionContext = target => ({ ...context(target), host });
-  h.view.cardKeyAction = (id, ...rest) => { const run = keyAction(id, ...rest); return run ? () => { ids.push(id); run(); } : run; };
+  h.view.keyboardNav.cardKeyAction = (id, ...rest) => { const run = keyAction(id, ...rest); return run ? () => { ids.push(id); run(); } : run; };
   return { calls, ids, reset() { calls.length = 0; ids.length = 0; } };
 };
 const scopeKey = (h, modifiers, key) => h.view.scope.keys.find(k => k.key === key && k.modifiers.length === modifiers.length && modifiers.every(m => k.modifiers.includes(m)));

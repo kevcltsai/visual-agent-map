@@ -67,7 +67,7 @@ async function harness() {
   const visible = () => view.map.nodes.filter(n => { for (let p = n.parentId; p;) { const a = view.map.nodes.find(x => x.id === p); if (!a) break; if (a.collapsed) return false; p = a.parentId; } return true; });
   const build = () => {
     view.contentEl.empty(); view.contentEl.createDiv('vam-canvas-overlay');
-    view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes));
+    view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes));
     for (const n of visible()) view.renderNode(n);
     for (const [id, card] of view.mapCanvas.cardEls) { card.focus = () => { doc.activeElement = card; }; card.contains = other => other === card; card.nodeId = id; }
   };

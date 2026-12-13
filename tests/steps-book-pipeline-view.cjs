@@ -389,7 +389,7 @@ async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', '
   await view.mapWrite.hydrate();
   for (const [key, stage] of Object.entries(stages)) Object.assign(view.notes.get(ids[key]), { pipelineStage: stage, bookRole: key === 'root' ? 'intro' : 'body', ...(stage === 'needs-review' ? { pipelineIssue: issue } : {}) });
   view.render = () => { view.rendered = (view.rendered ?? 0) + 1; };
-  view.selection.moveTabStop(view.defaultTabStop(view.map.nodes));
+  view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes));
   const paint = () => { view.mapCanvas.stageEl = dom.element('div'); view.mapCanvas.cardEls.clear(); for (const n of view.map.nodes) view.renderNode(n); return view.mapCanvas.stageEl; };
   return { view, ids, paint, entries, notices, plugin, ctl };
 }

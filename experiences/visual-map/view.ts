@@ -189,7 +189,6 @@ import {
   analysisRoles,
   type MapDocument,
   type MapNode,
-  supersededAimNodeIds,
   treeKindOf,
   type TopicRelation,
   visibleNodes
@@ -218,14 +217,11 @@ import {
   type LayoutSpacing
 } from "../../map-layout";
 import { arrangeNewTreeWithRings, ringMemberIds } from "../../map-layout-text";
-import { ringMembers, ringSide } from "./image-ring";
-
-import { neighborKey, type NavigationSide } from "../../layouts/navigation";
+import { ringMembers } from "./image-ring";
 import { sideFromOffset } from "../../layouts/balanced";
 import { allowsBranchLayout, branchDirectionOf, cleanBranchLayouts, type BranchDirection } from "../../layouts/compose";
 import { branchDirectionResolver } from "./tree-edge-rules";
 import { anchorContextFor } from "./anchor-context";
-import { anchorHiddenTopicIds } from "./anchor-hide";
 import {
   isManagedMapPath,
   normalizeMapChatOpen,
@@ -261,7 +257,6 @@ import { TOPIC_KINDS, type HypothesisLeaning, type HypothesisStrength, type Topi
 import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import {
   bottomInsetFromRects,
-  FLOATING_LAYER_SELECTORS,
   INSET_GAP,
   clearToolbar,
   type CanvasInsets,
@@ -296,7 +291,7 @@ import { MapChatChainRunner, type ChatChainRun, type MapChatChainPorts } from ".
 import { clampMapChatWidth } from "../../core/map-chat-layout";
 import { sessionFor } from "./clipboard-session";
 import { isEditableTarget } from "./editable-target";
-import { computeTidy, mapSignature, overlayPositions } from "./layout-preview";
+import { computeTidy, mapSignature } from "./layout-preview";
 import { MultiResearchModal } from "./multi-research-modal";
 import { aiCardsHidden, isAiCard } from "./prompt-run";
 import {
@@ -309,8 +304,7 @@ import {
   titleKeyFor,
   type CardActionContext,
   type CardActionHost,
-  type CardActionId,
-  type CardActionRunOptions
+  type CardActionId
 } from "./card-actions";
 import { type StructureSuggestion } from "../../core/structure-review-service";
 import { ancestorTrail, createCardSearchField, type CardSearchSource } from "../../ui/card-search-field";
@@ -350,6 +344,7 @@ import { HistoryTravel } from "./history-travel";
 import { SelectTools } from "./select-tools";
 import { HeaderLayout, type MapActionItem } from "./header-layout";
 import { OutlineImport } from "./outline-import-control";
+import { KeyboardNav } from "./keyboard-nav";
 
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
 const BRANCH_LABEL = {
@@ -930,7 +925,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       render: () => this.render(),
       alignCardTools: card => this.cardToolbar.alignCardTools(card),
-      cardKeyAction: (id, node, event) => this.cardKeyAction(id, node, event)
+      cardKeyAction: (id, node, event) => this.keyboardNav.cardKeyAction(id, node, event)
     }));
   }
   private mapLayoutState?: MapLayout;
@@ -1423,7 +1418,7 @@ export class VisualAgentMapView extends ItemView {
       const node = entry && this.map?.nodes.find(item => item.id === entry[0]);
       // The card action list's Rename (cardKeyAction); a card without a read note leaves F2 to Obsidian. While the notes
       // load it renames nothing yet still claims the key, so Obsidian does not rename the file (decision #35).
-      const run = node && this.cardKeyAction("rename", node, event);
+      const run = node && this.keyboardNav.cardKeyAction("rename", node, event);
       if (run === undefined) return true;
       run?.();
       return false;
@@ -1442,7 +1437,7 @@ export class VisualAgentMapView extends ItemView {
         const entry = active ? [...this.mapCanvas.cardEls.entries()].find(([, card]) => card === active) : undefined;
         const node = entry && this.map?.nodes.find(item => item.id === entry[0]);
         // The card action list's Add subtopic / Add sibling (cardKeyAction); one that cannot run leaves the key alone.
-        const run = node && this.cardKeyAction(sibling ? "add-sibling" : "add-child", node, event);
+        const run = node && this.keyboardNav.cardKeyAction(sibling ? "add-sibling" : "add-child", node, event);
         if (!run) return true;
         run();
         return false;
@@ -1516,7 +1511,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private presentationOrder(): string[] {
     if (!this.map) return [];
-    const shown = new Set(this.canvasNodes().map(node => node.id));
+    const shown = new Set(this.keyboardNav.canvasNodes().map(node => node.id));
     const direction = layoutOf(this.map).direction;
     const vertical = ["down", "up"].includes(direction);
     return readingOrder(
@@ -1543,7 +1538,7 @@ export class VisualAgentMapView extends ItemView {
       !this.closed &&
       !this.noteLoading.notesLoading() &&
       !this.selection.state.multiSelectMode &&
-      this.canvasNodes().length > 0
+      this.keyboardNav.canvasNodes().length > 0
     );
   }
   private startPresentation(): void {
@@ -2294,7 +2289,7 @@ export class VisualAgentMapView extends ItemView {
       noteLoading: () => this.noteLoading,
       bookStart: () => this.bookStart,
       dragging: () => this.canvasHold.dragging,
-      canvasNodes: () => this.canvasNodes(),
+      canvasNodes: () => this.keyboardNav.canvasNodes(),
       renderNode: (node, cut) => this.renderNode(node, cut),
       drawEdges: () => this.edgeLayer.drawEdges()
     }));
@@ -3581,7 +3576,7 @@ export class VisualAgentMapView extends ItemView {
       presentation: () => this.presentation,
       enqueue: work => this.mapQueue.enqueue(work),
       drawEdges: () => this.edgeLayer.drawEdges(),
-      canvasNodes: () => this.canvasNodes(),
+      canvasNodes: () => this.keyboardNav.canvasNodes(),
       clipboardReadOnly: () => this.clipboardReadOnly()
     }));
   }
@@ -4157,7 +4152,7 @@ export class VisualAgentMapView extends ItemView {
       stage: () => this.mapCanvas.stageEl,
       cardEls: () => this.mapCanvas.cardEls,
       imageEls: () => this.mapCanvas.canvasImageEls,
-      shownCards: () => this.canvasNodes(),
+      shownCards: () => this.keyboardNav.canvasNodes(),
       pushHints: map => pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls)
     }));
   }
@@ -5515,7 +5510,7 @@ export class VisualAgentMapView extends ItemView {
     // A change to the map while the search has branches open drops the temporary view (its places were made for the old map).
     if (this.mapFind.searchOpen && (!this.map || this.mapFind.searchOpen.signature !== mapSignature(this.map)))
       this.mapFind.searchOpen = null;
-    const shown = this.canvasNodes();
+    const shown = this.keyboardNav.canvasNodes();
     this.selection.prune(new Set(shown.map(node => node.id)));
     if (this.selection.state.multiSelectMode) this.selectionBarEl = this.renderSelectionBar(canvas);
     this.selection.resetTabStop(shown.map(node => ({ id: node.id, parentId: node.parentId ?? null })));
@@ -6376,227 +6371,6 @@ export class VisualAgentMapView extends ItemView {
       this.cardPaintPass.pendingCardFits.push(() => this.cardFit.fitKindShape(card, shapeKind));
     else this.cardFit.fitKindShape(card, shapeKind);
   }
-  /**
-   * A map key's card action (V3.3 B10): the action `id` for `node` from the card action list, under the gates its menus
-   * use. undefined: the action is not offered for this card; null: it cannot run now (a merging card says why, once per
-   * press); otherwise the run, which re-reads the moment.
-   */
-  private cardKeyAction(
-    id: CardActionId,
-    node: MapNode,
-    event?: KeyboardEvent,
-    options?: CardActionRunOptions
-  ): (() => void) | null | undefined {
-    const entry = actionsFor("key", this.cardActionContext(node)).find(row => row.action.id === id);
-    if (!entry) return undefined;
-    if (!entry.availability.ok) {
-      if (entry.availability.reasonKey === CARD_ACTION_REASONS.merging && !event?.repeat)
-        new Notice(t("ui.merge_locked"));
-      return null;
-    }
-    return () => entry.action.run({ ...this.cardActionContext(node), surface: "key" }, options);
-  }
-  /** What the canvas draws: visible nodes minus interim AIM results already superseded by their run's conclusion. */
-  private canvasNodes(): MapNode[] {
-    if (!this.map) return [];
-    const superseded = supersededAimNodeIds(this.map);
-    const open = this.mapFind.searchOpen;
-    const shown = visibleNodes(this.map.nodes, {
-      ...(this.branchFocusView.branchFocus ? { rootId: this.branchFocusView.branchFocus.id } : {}),
-      ...(open ? { expand: open.expanded } : {})
-    });
-    // Topics hidden by a clicked anchor (and their branches) are left out; the other cards keep their places.
-    const byAnchor = this.imageAnchors.hiddenAnchors?.size
-      ? anchorHiddenTopicIds(this.map.canvasItems ?? [], this.map.nodes, this.imageAnchors.hiddenAnchors)
-      : null;
-    const nodes =
-      superseded.size || byAnchor?.size
-        ? shown.filter(node => !superseded.has(node.id) && !byAnchor?.has(node.id))
-        : shown;
-    // A view only: these copies carry display positions and must never be written back to the map.
-    const placed = open?.positions.size ? overlayPositions(nodes, open.positions) : nodes;
-    return placed;
-  }
-  /** Arrow keys walk the tree: left to the parent, right to the first child, up/down among siblings. */
-  private keyboardNeighbor(node: MapNode, key: string): MapNode | undefined {
-    const target = this.displayedNeighbor(node, key);
-    // The walk follows the displayed order; hand back the real node so nothing downstream sees display coordinates.
-    return target && (this.map?.nodes.find(item => item.id === target.id) ?? target);
-  }
-  private displayedNeighbor(node: MapNode, key: string): MapNode | undefined {
-    if (!this.map || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) return undefined;
-    const shown = this.canvasNodes();
-    // From a picture's root bar each arrow goes to the nearest part of its own ring that way; only with none there does the usual walk leave the ring.
-    const barPart = this.imageRootPartToward(node, key, shown);
-    if (barPart) return barPart;
-    const byY = bySiblingAxis("y");
-    const byX = bySiblingAxis("x");
-    // Cards in a branch with its own arrangement follow that arrangement's keys; timeline, radial and fishbone follow the right map's.
-    const direction = this.mapLayout.directionOf(this.map, node.id) as LayoutKind;
-    const byId = new Map(shown.map(item => [item.id, item]));
-    // In a balanced map a card's half is the half of its first-level topic; the root has none.
-    const sideOf = (card: MapNode): NavigationSide => {
-      if (!card.parentId) return "root";
-      let top = card;
-      for (let guard = 0; top.parentId && guard < 10000; guard++) {
-        const up = byId.get(top.parentId);
-        if (!up?.parentId) break;
-        top = up;
-      }
-      const root = byId.get(top.parentId ?? "");
-      return root && top.x < root.x ? "left" : "right";
-    };
-    const move = neighborKey(direction, key, direction === "balanced" ? sideOf(node) : undefined);
-    const vertical = direction === "down" || direction === "up";
-    const order = vertical ? byX : byY;
-    const kids = shown.filter(item => item.parentId === node.id).sort(order);
-    if (move === "parent") return shown.find(item => item.id === node.parentId);
-    if (move === "child") return kids[0];
-    if (move === "child-left" || move === "child-right") {
-      const root = byId.get(node.id) ?? node;
-      return shown
-        .filter(item => item.parentId === node.id && item.x < root.x === (move === "child-left"))
-        .sort(byY)[0];
-    }
-    // The cards around a picture form one cycle of their own (clockwise); the other top-level topics do not walk into it.
-    const ringMine = ringMembers(this.map.canvasItems ?? [], this.map.nodes);
-    if (ringMine.some(member => member.topicId === node.id)) {
-      if (move === "sibling-" || move === "sibling+") return this.ringCycleNeighbor(node, key, shown, ringMine);
-    }
-    let siblings = shown.filter(item => (item.parentId ?? null) === (node.parentId ?? null));
-    if (!node.parentId && ringMine.length) {
-      const around = new Set(ringMine.map(member => member.topicId));
-      siblings = siblings.filter(item => !around.has(item.id));
-    }
-    // A balanced root keeps each half's topics in their own walk.
-    if (direction === "balanced" && node.parentId && !byId.get(node.parentId)?.parentId) {
-      const mine = sideOf(node);
-      siblings = siblings.filter(item => sideOf(item) === mine);
-    }
-    siblings.sort(order);
-    const index = siblings.findIndex(item => item.id === node.id);
-    return move === "sibling-" ? siblings[index - 1] : move === "sibling+" ? siblings[index + 1] : undefined;
-  }
-  /**
-   * Arrow keys around an image root. From the bar: the part standing on that side of the PICTURE (left, right, above, below, as
-   * the ring places it) that is nearest the middle of that side. From a part: the arrow pointing at the picture goes to the bar.
-   * Undefined for any other card, or when no part stands on that side (the usual walk applies).
-   */
-  private imageRootPartToward(node: MapNode, key: string, shown: readonly MapNode[]): MapNode | undefined {
-    const roots = this.mapLayout.rootsOf(this.map);
-    const side = (card: MapNode, image: { x: number; y: number; w: number; h: number }) => {
-      const box = this.mapLayout.topicBox(card, DEFAULT_CARD_HEIGHT, this.map, roots);
-      return { side: ringSide(image, box), box };
-    };
-    const SIDE = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "top", ArrowDown: "bottom" } as const;
-    const TOWARD = { left: "ArrowRight", right: "ArrowLeft", top: "ArrowDown", bottom: "ArrowUp" } as const;
-    const image = roots.get(node.id);
-    if (!image) {
-      const parentImage = node.parentId ? roots.get(node.parentId) : undefined;
-      const parent = parentImage && shown.find(item => item.id === node.parentId);
-      return parent && parentImage && TOWARD[side(node, parentImage).side] === key ? parent : undefined;
-    }
-    const wanted = SIDE[key as keyof typeof SIDE];
-    const horizontal = wanted === "left" || wanted === "right";
-    const middle = horizontal ? image.y + image.h / 2 : image.x + image.w / 2;
-    let best: MapNode | undefined;
-    let bestDistance = Infinity;
-    for (const part of shown) {
-      if (part.parentId !== node.id) continue;
-      const { side: at, box } = side(part, image);
-      if (at !== wanted) continue;
-      const distance = Math.abs((horizontal ? box.y + box.h / 2 : box.x + box.w / 2) - middle);
-      if (distance < bestDistance) {
-        best = part;
-        bestDistance = distance;
-      }
-    }
-    return best;
-  }
-  /**
-   * The next ring card for an arrow key: the cards of one picture are walked clockwise (top row left to right, right column
-   * downwards, bottom row right to left, left column upwards) and the walk wraps, so every card is reached once from any card.
-   * The key that goes forward on a card is the one that points the way the walk runs there (right on the top row, left on the
-   * bottom row, down on the right column, up on the left column); the opposite key goes back.
-   */
-  private ringCycleNeighbor(
-    node: MapNode,
-    key: string,
-    shown: readonly MapNode[],
-    members: readonly { imageId: string; topicId: string }[]
-  ): MapNode | undefined {
-    const mine = members.find(member => member.topicId === node.id);
-    const image = mine && findAnnotatedImage(this.map?.canvasItems ?? [], mine.imageId);
-    if (!mine || !image) return undefined;
-    const picture = { x: image.x, y: image.y, w: image.w, h: image.h };
-    const SIDES = ["top", "right", "bottom", "left"] as const;
-    const FORWARD = { top: "ArrowRight", right: "ArrowDown", bottom: "ArrowLeft", left: "ArrowUp" } as const;
-    const stand = (card: MapNode): { side: (typeof SIDES)[number]; along: number } => {
-      const rect = {
-        x: card.x,
-        y: card.y,
-        w: card.width ?? CARD_WIDTH,
-        h: this.mapLayout.cardHeightOf(card.id) ?? card.height ?? DEFAULT_CARD_HEIGHT
-      };
-      const side = ringSide(picture, rect);
-      const cx = rect.x + rect.w / 2,
-        cy = rect.y + rect.h / 2;
-      return { side, along: side === "top" ? cx : side === "right" ? cy : side === "bottom" ? -cx : -cy };
-    };
-    const cards = shown
-      .filter(card => members.some(member => member.imageId === mine.imageId && member.topicId === card.id))
-      .map(card => ({ card, ...stand(card) }))
-      .sort(
-        (a, b) => SIDES.indexOf(a.side) - SIDES.indexOf(b.side) || a.along - b.along || (a.card.id < b.card.id ? -1 : 1)
-      );
-    const index = cards.findIndex(item => item.card.id === node.id);
-    if (index < 0 || cards.length < 2) return undefined;
-    const forward = key === FORWARD[cards[index].side];
-    return cards[(index + (forward ? 1 : cards.length - 1)) % cards.length].card;
-  }
-  private moveKeyboardFocus(target: MapNode): void {
-    const card =
-      this.mapCanvas.cardEls.get(target.id) ??
-      this.mapCanvas.stageEl?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(target.id)}"]`);
-    const view = this.mapCanvas.viewportEl?.getBoundingClientRect(),
-      rect = card?.getBoundingClientRect();
-    // Off the canvas, or under the toolbar / zoom controls / hint, counts as not seen: the camera follows.
-    if (view && rect && isObscured(rect, view, this.floatingControlRects())) this.focusNode(target, false);
-    if (this.selection.state.multiSelectMode) {
-      // Topic selection mode: moving focus must not clear the topics already ticked.
-      this.paintCards(this.selection.moveTabStop(target.id).touched);
-    } else {
-      // A full render (AIM) rebuilds every card and restores focus to focusNodeId, so name the target first.
-      this.mapCanvas.focusNodeId = target.id;
-      try {
-        this.selectMapNode(target);
-      } finally {
-        this.mapCanvas.focusNodeId = null;
-      }
-    }
-    (this.mapCanvas.cardEls.get(target.id) ?? card)?.focus({ preventScroll: true });
-  }
-  /** Screen rectangles of the floating layers that cover part of the canvas (FLOATING_LAYER_SELECTORS). */
-  private floatingControlRects(): { left: number; top: number; right: number; bottom: number }[] {
-    const rects = [];
-    for (const selector of FLOATING_LAYER_SELECTORS) {
-      const el = (this.containerEl ?? this.contentEl)?.querySelector?.<HTMLElement>(selector);
-      const rect = el?.getBoundingClientRect?.();
-      if (rect && rect.right > rect.left && rect.bottom > rect.top) rects.push(rect);
-    }
-    return rects;
-  }
-  /** The tab stop when nothing moved it: the selected card, else the first root, else the first card. */
-  defaultTabStop(shown: MapNode[]): string | null {
-    return (
-      (this.selection.state.selected && shown.some(node => node.id === this.selection.state.selected)
-        ? this.selection.state.selected
-        : null) ??
-      shown.find(node => !node.parentId)?.id ??
-      shown[0]?.id ??
-      null
-    );
-  }
   /** Repaints only the named cards from the current selection state (class, aria-selected, roving tabindex, checkbox). */
   private paintCards(ids: Iterable<string | null>): void {
     for (const id of new Set(ids)) {
@@ -6621,7 +6395,10 @@ export class VisualAgentMapView extends ItemView {
    */
   applySelectionState(prevId: string | null, nextId: string | null, touched: Iterable<string> = []): void {
     // Picking, clearing or extending the topic selection ends a line selection.
-    const shown = (this.map ? this.canvasNodes() : []).map(node => ({ id: node.id, parentId: node.parentId ?? null }));
+    const shown = (this.map ? this.keyboardNav.canvasNodes() : []).map(node => ({
+      id: node.id,
+      parentId: node.parentId ?? null
+    }));
     const stops: Array<string | null> = [];
     const relation = this.selection.state.selectedRelation;
     if (relation) this.selection.deselectRelation(relation);
@@ -8163,7 +7940,8 @@ export class VisualAgentMapView extends ItemView {
     // own (B30, one write per new card); the next pan or zoom saves it.
     this.focusNode(placed, false);
     // focusNode only moves the camera; the dialog handed DOM focus back to the old card, so give it to the new one.
-    if (keyboardFocus && !this.inlineName && this.mapCanvas.cardEls.has(placed.id)) this.moveKeyboardFocus(placed);
+    if (keyboardFocus && !this.inlineName && this.mapCanvas.cardEls.has(placed.id))
+      this.keyboardNav.moveKeyboardFocus(placed);
     this.focusInlineName();
     return placed;
   }
@@ -8973,7 +8751,7 @@ export class VisualAgentMapView extends ItemView {
     const node = selected ? this.map.nodes.find(item => item.id === selected) : undefined;
     const rect = selected ? this.mapCanvas.cardEls.get(selected)?.getBoundingClientRect() : undefined;
     const view = this.mapCanvas.viewportEl?.getBoundingClientRect();
-    if (node && rect && view && isObscured(rect, view, this.floatingControlRects())) this.focusNode(node);
+    if (node && rect && view && isObscured(rect, view, this.keyboardNav.floatingControlRects())) this.focusNode(node);
   }
   private zoomBy(factor: number, point?: { x: number; y: number }): void {
     if (!this.map || !this.mapCanvas.viewportEl) return;
@@ -9071,7 +8849,7 @@ export class VisualAgentMapView extends ItemView {
     const zoom = v.zoom || zoomHint;
     const tops: number[] = [];
     const roots = this.mapLayout.rootsOf(this.map);
-    for (const node of this.canvasNodes()) {
+    for (const node of this.keyboardNav.canvasNodes()) {
       const rootBox = this.mapLayout.imageRootBox(node.id, this.map, roots);
       const left = (rootBox?.x ?? node.x) * zoom + v.x,
         top = (rootBox?.y ?? node.y) * zoom + v.y;
@@ -9119,7 +8897,7 @@ export class VisualAgentMapView extends ItemView {
     if (!this.map || !this.mapCanvas.viewportEl) return;
     const only = this.fitOnly;
     if (this.holdCamera(() => (only ? this.fitCards(only) : this.fit()))) return;
-    const nodes = this.canvasNodes().filter(n => !only || only.has(n.id));
+    const nodes = this.keyboardNav.canvasNodes().filter(n => !only || only.has(n.id));
     const images = (this.map.canvasItems ?? []).filter(
       (item): item is ImageItem | AnnotatedImageItem => item.kind === "image" || isAnnotatedImage(item)
     );
@@ -10655,7 +10433,7 @@ export class VisualAgentMapView extends ItemView {
       researchAll: () => this.researchAll,
       runAvailability: () => this.runAvailability,
       treeAlignment: () => this.treeAlignment,
-      canvasNodes: () => this.canvasNodes(),
+      canvasNodes: () => this.keyboardNav.canvasNodes(),
       relationsEnabled: () => this.relationsEnabled(),
       treeProofMenu: () => this.treeProofMenu
     }));
@@ -10825,6 +10603,25 @@ export class VisualAgentMapView extends ItemView {
   paintCutMarks(): void {
     this.cardMarks.paintCutMarks();
   }
+  private keyboardNavState?: KeyboardNav;
+  /** The cards on screen and the arrow-key walk between them (keyboard-nav.ts). */
+  private get keyboardNav(): KeyboardNav {
+    return (this.keyboardNavState ??= new KeyboardNav({
+      session: () => this.session,
+      mapFind: () => this.mapFind,
+      branchFocus: () => this.branchFocusView,
+      imageAnchors: () => this.imageAnchors,
+      mapLayout: () => this.mapLayout,
+      mapCanvas: () => this.mapCanvas,
+      selection: () => this.selection,
+      cardActionContext: target => this.cardActionContext(target),
+      containerEl: () => this.containerEl,
+      contentEl: () => this.contentEl,
+      focusNode: (target, persist) => this.focusNode(target, persist),
+      paintCards: ids => this.paintCards(ids),
+      selectMapNode: node => this.selectMapNode(node)
+    }));
+  }
   private panSelectState?: PanSelect;
   private get panSelect(): PanSelect {
     return (this.panSelectState ??= new PanSelect({
@@ -10849,9 +10646,7 @@ export class VisualAgentMapView extends ItemView {
       selection: () => this.selection,
       topicChatWindows: () => this.topicChatWindows,
       coverEditor: () => this.coverEditor,
-      cardKeyAction: (id, node, event, options) => this.cardKeyAction(id, node, event, options),
-      keyboardNeighbor: (node, key) => this.keyboardNeighbor(node, key),
-      moveKeyboardFocus: target => this.moveKeyboardFocus(target),
+      keyboardNav: () => this.keyboardNav,
       onCardSpaceDown: (event, node) => this.canvasHold.onCardSpaceDown(event, node),
       applySelectionChange: change => this.applySelectionChange(change),
       selectMapNode: node => this.selectMapNode(node),
@@ -10993,7 +10788,7 @@ export class VisualAgentMapView extends ItemView {
       whenEditing: action => this.whenEditing(action),
       openCardMoreMenu: (button, node) => this.openCardMoreMenu(button, node),
       contentEl: () => this.contentEl,
-      floatingControlRects: () => this.floatingControlRects(),
+      floatingControlRects: () => this.keyboardNav.floatingControlRects(),
       canvasHold: () => this.canvasHold,
       transform: () => this.transform()
     }));

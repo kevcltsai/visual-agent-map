@@ -775,7 +775,7 @@ const selectionView = (load, extra = {}, shim = obsidian) => {
   view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
   let renders = 0; view.render = () => { renders++; };
   view.mapQueue.enqueue = work => work(); view.openDetails = () => {}; view.focusNode = () => {}; view.showHoverCard = () => {};
-  return { view, doc, outline, renders: () => renders, cards: () => Object.fromEntries(view.mapCanvas.stageEl.children.map(card => [card.dataset.nodeId, card])), build: () => { view.mapCanvas.cardEls.clear(); view.mapCanvas.stageEl.children = []; view.selection.moveTabStop(view.defaultTabStop(doc.nodes)); for (const item of doc.nodes) view.renderNode(item); } };
+  return { view, doc, outline, renders: () => renders, cards: () => Object.fromEntries(view.mapCanvas.stageEl.children.map(card => [card.dataset.nodeId, card])), build: () => { view.mapCanvas.cardEls.clear(); view.mapCanvas.stageEl.children = []; view.selection.moveTabStop(view.keyboardNav.defaultTabStop(doc.nodes)); for (const item of doc.nodes) view.renderNode(item); } };
 };
 // Replaces the view's menu with a recorder; the returned function clicks a button and gives back the entries it listed.
 const recordMenus = view => {
@@ -843,7 +843,7 @@ integrationTest('a paint of 1,000 cards sets each aria-level as before without s
   const fixture = selectionView(load); const { view } = fixture;
   const nodes = thousandNodes(); const expected = new Map(nodes.map(item => [item.id, String(oldNodeDepth(nodes, nodes.find(other => other.id === item.id)))]));
   view.map = map(nodes); view.notes = new Map(nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
-  view.mapCanvas.cardEls.clear(); view.mapCanvas.stageEl.children = []; view.selection.moveTabStop(view.defaultTabStop(nodes));
+  view.mapCanvas.cardEls.clear(); view.mapCanvas.stageEl.children = []; view.selection.moveTabStop(view.keyboardNav.defaultTabStop(nodes));
   let finds = 0; const find = nodes.find; nodes.find = function (...args) { finds++; return find.apply(this, args); };
   view.cardPaintPass.paintCardIndex = cardIndex(nodes);
   for (const item of nodes) view.renderNode(item);
@@ -1639,10 +1639,11 @@ integrationTest('AIM canvas treats superseded interim results as hidden (behavio
   doc.aim = { version: 1, branches: [{ id: 'b', questionNodeId: 'Q', parentBranchId: null, answerSnapshot: { selections: [], freeText: '' }, inputSnapshot: { topic: 't', conditions: {}, upstreamResults: [] }, createdAt: '2026-10-09T00:00:00.000Z', results: [res('S1', 'synthesis'), res('S2', 'synthesis'), res('C', 'conclusion')] }], runs: [], pendingCommits: [] };
   const view = new VisualAgentMapView({ app: {} }, { pendingSuggestions: new Map(), expansionBatches: new Map() });
   view.map = doc;
-  assert.deepEqual(view.canvasNodes().map(item => item.id), ['Q', 'R', 'C']);
-  assert.equal(view.keyboardNeighbor(r, 'ArrowRight').id, 'C', 'keyboard skips hidden nodes');
+  assert.deepEqual(view.keyboardNav.canvasNodes().map(item => item.id), ['Q', 'R', 'C']);
+  assert.equal(view.keyboardNav.keyboardNeighbor(r, 'ArrowRight').id, 'C', 'keyboard skips hidden nodes');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.equal((source.match(/visibleNodes\(this\.map/g) ?? []).length, 1, 'only canvasNodes() calls visibleNodes on the map');
+  const navSource = fs.readFileSync(path.join(root, 'experiences/visual-map/keyboard-nav.ts'), 'utf8');
+  assert.equal(((source + navSource).match(/visibleNodes\(this\.map/g) ?? []).length, 1, 'only canvasNodes() calls visibleNodes on the map');
   assert.equal((source.match(/arrangeMap\(map\.nodes\)/g) ?? []).length, 0, 'every arrangeMap call passes the hidden set');
 });
 
@@ -1875,7 +1876,7 @@ const heTargetsOf = (fx, kind, fromId) => { const panel = dom.element('panel'); 
 const heDrawn = (view, boxes) => {
   view.mapCanvas.cardEls = new Map(Object.entries(boxes).map(([id, [x, y]]) => [id, { offsetLeft: x, offsetTop: y, offsetWidth: 280, offsetHeight: 100, classes: [], setAttr() {}, toggleClass(n, on) { this.classes = this.classes.filter(c => c !== n); if (on) this.classes.push(n); } }]));
   view.mapCanvas.edgesEl = { kids: [], replaceChildren() { this.kids = []; }, appendChild(p) { this.kids.push(p); } };
-  view.mapCanvas.stageEl = view.mapCanvas.stageEl ?? {}; view.mapCanvas.edgeEls = new Map(); view.canvasNodes = () => view.map.nodes; view.edgeLayer.drawEdges();
+  view.mapCanvas.stageEl = view.mapCanvas.stageEl ?? {}; view.mapCanvas.edgeEls = new Map(); view.keyboardNav.canvasNodes = () => view.map.nodes; view.edgeLayer.drawEdges();
   return view.mapCanvas.edgesEl.kids;
 };
 const heKindNames = ['Topic', 'Action', 'Atomic knowledge', 'Hypothesis', 'Evidence', 'Conclusion'];
@@ -4545,15 +4546,15 @@ test('floating layers: canvasInset, canvasInsets and topsUnderToolbar measure th
   view.mapCanvas.viewportEl = { clientWidth: 1000, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 600 }) };
   view.contentEl = { querySelector: query };
   view.mapCanvas.cardEls = new Map([['a', { offsetHeight: 120 }]]);
-  view.canvasNodes = () => [a];
+  view.keyboardNav.canvasNodes = () => [a];
   view.map.viewport = { x: 1, y: 0, zoom: 1 };
   assert.equal(view.canvasInset(), view.canvasInsets().top, 'Show all / focus use the same top inset');
-  assert.ok(view.floatingControlRects().some(r => r.left === 600 && r.right === 700), 'a visible layer counts as obscuring');
-  assert.ok(view.floatingControlRects().some(r => r.left === 12 && r.right === 60), 'the tool group still counts');
+  assert.ok(view.keyboardNav.floatingControlRects().some(r => r.left === 600 && r.right === 700), 'a visible layer counts as obscuring');
+  assert.ok(view.keyboardNav.floatingControlRects().some(r => r.left === 12 && r.right === 60), 'the tool group still counts');
   assert.deepEqual([...view.topsUnderToolbar(1)], [], 'a card beside the tool group is not lifted');
   a.x = 20; a.width = 120;
   assert.deepEqual([...view.topsUnderToolbar(1)], [20], 'a card under the tool group is lifted');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/keyboard-nav.ts'), 'utf8');
   assert.match(source, /for \(const selector of FLOATING_LAYER_SELECTORS\)/);
 });
 

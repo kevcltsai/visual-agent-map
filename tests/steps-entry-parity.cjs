@@ -200,13 +200,13 @@ test('research all sends no mode of its own: every leaf takes the quality settin
     render: () => {},
     
     currentModelId: () => 'm',
-    subtreePlanNodes: () => [
-      { id: 'r', parentId: null, title: 'Root', summary: '', researched: true },
-      { id: 'a', parentId: 'r', title: 'Topic', summary: '', researched: false }
-    ]
   }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
   view.multiResearch.startMultiResearch = async (request, _retry, _settled, onOutcome) => { sent.push(request); onOutcome({ kind: 'not_started' }); };
-  await view.startResearchAll();
+  view.cardContext.subtreePlanNodes = () => [
+    { id: 'r', parentId: null, title: 'Root', summary: '', researched: true },
+    { id: 'a', parentId: 'r', title: 'Topic', summary: '', researched: false }
+  ];
+  await view.researchAll.startResearchAll();
   const request = sent.at(-1);
   for (const key of ['researchMode', 'researchDepth', 'imageSearch']) assert.equal(key in request, false, `no ${key}: the batch reads the settings`);
   assert.deepEqual(JSON.parse(JSON.stringify(request.referenceGroups)), MAP_GROUPS, 'map sources');
@@ -349,6 +349,7 @@ const RUN_AVAILABILITY = read('experiences/visual-map/run-availability.ts');
 const CHAT_REQUEST = read('experiences/visual-map/chat-request.ts');
 const RESEARCH_RUN = read('experiences/visual-map/research-run.ts');
 const MULTI_RESEARCH = read('experiences/visual-map/multi-research.ts');
+const RESEARCH_ALL = read('experiences/visual-map/research-all-control.ts');
 
 /** The text of one class member: from its header line to the class's next closing line `  }` (members sit at two spaces). */
 function member(source, header) {
@@ -410,7 +411,7 @@ const CONTENT_ENTRIES = [
   ['topic chat: the question request', TOPIC_CHAT, /^ {2}async buildTopicChatRequest\(/m],
   ['topic chat: a research started from the chat', TOPIC_WORK, /^ {2}async runTopicChatResearch\(/m, 'delegates'],
   ['research: shallow', RESEARCH_RUN, /^ {2}async startShallowResearch\(/m],
-  ['research: all', VIEW, /^ {2}private async startResearchAll\(/m],
+  ['research: all', RESEARCH_ALL, /^ {2}async startResearchAll\(/m],
   ['research: several cards (also from a chat)', MULTI_RESEARCH, /^ {2}private async runMultiResearch\(/m],
   ['merge model', MERGE_FLOW, /^ {2}private async mergeModel\(/m],
   ['selection synthesis model', CARD_CONTEXT, /^ {2}async selectionModel\(/m],

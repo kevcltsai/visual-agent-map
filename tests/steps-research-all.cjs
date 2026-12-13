@@ -211,8 +211,8 @@ test('wiring: the toolbar button follows Run all (owner 2026-12-03), a narrow he
   const actions = view.slice(view.indexOf('private openMapActions('), view.indexOf('private showMenuUnder('));
   assert.ok(actions.length > 0 && !actions.includes('researchAllMenu('), '⋯ itself no longer has it');
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8'), /onTopic\?: \(topic: ChatWorkTopic\) => void,\s*\/\*\*[^]*?explicitIds\?: readonly string\[\]/);
-  assert.match(view, /bookPipelineRuns\?\.stop\(this\.path\);\s*\/\/[^\n]*\n\s*this\.stopResearchAll\(\);/, 'switching maps stops it');
-  assert.match(view, /async onClose\(\)[^]*?this\.exitPresentation\(false\);\s*this\.stopResearchAll\(\);/, 'closing the view stops it');
+  assert.match(view, /bookPipelineRuns\?\.stop\(this\.path\);\s*\/\/[^\n]*\n\s*this\.researchAll\.stopResearchAll\(\);/, 'switching maps stops it');
+  assert.match(view, /async onClose\(\)[^]*?this\.exitPresentation\(false\);\s*this\.researchAll\.stopResearchAll\(\);/, 'closing the view stops it');
 });
 
 test('the notes lag the leaf writes until refresh: parents are judged after refresh, so a parent whose leaves just finished is integrated', async () => {
@@ -239,7 +239,8 @@ test('every unresearched leaf locked or busy: the batch is not started, they are
 
 test('stop: kills the leaf batch under its own research-all key, never the multi-research key; the batch runs under that key', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const stopFn = view.slice(view.indexOf('private stopResearchAll(): void {'), view.indexOf('/** 全部研究 (map level)'));
+  const control = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
+  const stopFn = control.slice(control.indexOf('  stopResearchAll(): void {'), control.indexOf('/** A research plan still being made'));
   assert.match(stopFn, /for \(const key of this\.runAvailability\.researchAllBatchKeys\(\)\) this\.plugin\.expansionCoordinator\?\.stop\(key\)/);
   const availability = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/run-availability.ts'), 'utf8');
   assert.match(availability, /return \[this\.researchAllLeafKey\(\), this\.researchAllLeafKey\(true\), this\.researchAllKnowledgeKey\(\)\];/);
@@ -247,7 +248,7 @@ test('stop: kills the leaf batch under its own research-all key, never the multi
   assert.match(availability, /researchAllLeafKey\(after = false\): string \{\s*return `research-all-leaves\$\{after \? "-after" : ""\}:\$\{this\.path\}`;/);
   assert.notEqual('research-all-leaves:m.md', 'multi-research:m.md');
   // The leaf batch passes its key; the batch takes it instead of the multi-research key, so a user's batch (own key) keeps running.
-  assert.match(view, /ids,\s*this\.runAvailability\.researchAllLeafKey\(after\),\s*session \? \{ session \} : undefined\s*\);/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8'), /ids,\s*this\.runAvailability\.researchAllLeafKey\(after\),\s*session \? \{ session \} : undefined\s*\);/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8'), /const key = batchKey \?\? this\.runAvailability\.multiResearchKey\(\);/);
 });
 
@@ -279,7 +280,7 @@ test('(b) wiring: a multi-research run started with a batch key (research all) p
 });
 
 test('research all keeps its one notice and puts the leaf batches\' web lines in it', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
   const at = view.indexOf('result = joinKnowledge(');
   assert.ok(at > 0);
   const after = view.slice(at, at + 900);
@@ -370,7 +371,7 @@ test('a lock that appears after the plan still skips the card on the existing pe
 });
 
 test('wiring: research all ends its plan session however the chain ends, and hands the same session to the leaf batch', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
   assert.match(view, /try \{\s*return await runResearchAll\(ports, controller\.signal\);\s*\} finally \{\s*session\?\.end\(\);\s*\}/);
   assert.match(view, /session \? \{ session \} : undefined/);
 });

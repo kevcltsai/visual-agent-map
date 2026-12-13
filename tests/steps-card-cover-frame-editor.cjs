@@ -557,7 +557,7 @@ const boxEl = (left, top, right, bottom) => ({ getBoundingClientRect: () => ({ l
 function dblHarnessView(view) {
   const calls = { open: [], rename: [] };
   view.coverEditor.openCoverFrameEditor = node => { calls.open.push(node.id); return {}; };
-  view.startCardTitleEdit = node => calls.rename.push(node.id);
+  view.cardTextEdit.startCardTitleEdit = node => calls.rename.push(node.id);
   const cover = boxEl(0, 0, 200, 150);
   const title = boxEl(0, 160, 200, 180);
   const card = { querySelector: sel => (sel === '.vam-card-cover' ? cover : null) };

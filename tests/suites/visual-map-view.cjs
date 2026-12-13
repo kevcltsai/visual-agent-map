@@ -45,7 +45,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   events.get('div:click')({ target: { closest: () => null }, metaKey: false, ctrlKey: false });
   assert.equal(view.selection.state.selected, topic.id); assert.equal(renders, 0, 'a click repaints the card in place instead of rendering'); assert.deepEqual(details, [], 'a click selects without opening the sidebar note');
   view.applySelectionChange(view.selection.setSelected(null)); renders = 0; details.length = 0;
-  const titleEdits = []; view.startCardTitleEdit = (item, options) => titleEdits.push([item.id, options?.select]);
+  const titleEdits = []; view.cardTextEdit.startCardTitleEdit = (item, options) => titleEdits.push([item.id, options?.select]);
   events.get('div:keydown')({ key: 'Enter', target: view.mapCanvas.stageEl.children[0], preventDefault() {} });
   assert.equal(view.selection.state.selected, topic.id); assert.equal(renders, 0); assert.deepEqual(details, []); assert.deepEqual(titleEdits, [[topic.id, true]], 'Enter starts the title edit');
   view.applySelectionChange(view.selection.setSelected(null)); renders = 0; details.length = 0;
@@ -969,11 +969,11 @@ integrationTest('F2 and Enter both start the in-place title edit (Enter no longe
   fixture.build();
   const cards = fixture.cards();
   cards.a.handlers.get('keydown')({ key: 'Enter', target: cards.a, preventDefault() {} });
-  assert.deepEqual(opened, [], 'Enter does not open details'); assert.equal(view.selection.state.selected, 'a'); assert.equal(view.inlineName?.id, 'a', 'Enter opens the title field of the card');
-  assert.equal(fixture.renders(), 1, 'one repaint draws the field'); view.inlineName = null;
+  assert.deepEqual(opened, [], 'Enter does not open details'); assert.equal(view.selection.state.selected, 'a'); assert.equal(view.cardTextEdit.inlineName?.id, 'a', 'Enter opens the title field of the card');
+  assert.equal(fixture.renders(), 1, 'one repaint draws the field'); view.cardTextEdit.inlineName = null;
   let renamed = 0;
   cards.a.handlers.get('keydown')({ key: 'F2', target: cards.a, preventDefault() { renamed++; } });
-  assert.equal(renamed, 1, 'F2 is handled as the rename shortcut'); assert.equal(dialogs.length, 0, 'F2 opens no name dialog'); assert.equal(view.inlineName?.id, 'a', 'F2 opens the title field of the card');
+  assert.equal(renamed, 1, 'F2 is handled as the rename shortcut'); assert.equal(dialogs.length, 0, 'F2 opens no name dialog'); assert.equal(view.cardTextEdit.inlineName?.id, 'a', 'F2 opens the title field of the card');
   assert.equal(fixture.renders(), 2, 'one more repaint draws the field');
   const expanded = [];
   const walk = item => { if (item.attrs && 'aria-expanded' in item.attrs) expanded.push(item.attrs['aria-expanded']); item.children.forEach(walk); };
@@ -1368,7 +1368,7 @@ integrationTest('header title ▾ menu: switch, then rename and duplicate, then 
   const ran = [];
   view.openMapSwitcher = () => ran.push('switch');
   view.openNewMindMapModal = () => ran.push('new');
-  view.startMapTitleEdit = () => ran.push('rename');
+  view.cardTextEdit.startMapTitleEdit = () => ran.push('rename');
   view.duplicateCurrentMap = () => ran.push('duplicate');
   view.deleteCurrentMap = () => ran.push('delete');
   view.path = 'Agent Workspace/Mind Maps/Trip/Map.md';
@@ -2018,7 +2018,7 @@ integrationTest('V3.3 P1.2: type, AI card, colour, cover and size changes keep t
   assert.ok(split(contents.get(created.path)).fm.some(line => /^topic-cover:\s*"?none/.test(line)));
   keepsBody('cover', withoutPrompt);
   const noteBytes = contents.get(created.path), mapBytes = contents.get(MAP);
-  await view.resizeCard(card().id, { width: 360 });
+  await view.cardResize.resizeCard(card().id, { width: 360 });
   assert.equal(contents.get(created.path), noteBytes, 'size: the note is not written at all');
   assert.notEqual(contents.get(MAP), mapBytes, 'size: only Map.md changes');
   assert.equal((await repo.readMap(MAP)).nodes[0].width, 360);
@@ -4437,7 +4437,7 @@ integrationTest('C5: the map commands apply only to an active map view (topic on
   view.mapQueue.enqueue = work => work();
   view.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
   view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
-  view.startCardTitleEdit = node => calls.push(['rename', node.id, view.notes.get(node.id).title]);
+  view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id, view.notes.get(node.id).title]);
   view.openDetails = node => calls.push(['details', node.id]);
   view.layoutControls.toggleCollapsed = node => calls.push(['collapse', node.id]);
   view.fit = () => calls.push(['fit']);
@@ -4471,7 +4471,7 @@ integrationTest('C5: the map commands write nothing while the notes load or the 
   view.mapQueue.enqueue = work => work();
   view.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
   view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
-  view.startCardTitleEdit = node => calls.push(['rename', node.id]);
+  view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id]);
   view.layoutControls.toggleCollapsed = node => calls.push(['collapse', node.id]);
   view.openDetails = node => calls.push(['details', node.id]);
   view.mapCanvas.viewportEl = view.mapCanvas.viewportEl ?? dom.element('div');

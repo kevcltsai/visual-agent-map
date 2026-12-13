@@ -718,11 +718,11 @@ test('F-b F2 (counter-example): pressing the title of a card that is already sel
   h.chat.setDropHighlight = () => {}; h.chat.hitTest = () => false;
   const edits = [];
   // The editor's repaint can hand focus back to the picture that had it, which selects the picture again (its focus listener).
-  h.view.startCardTitleEdit = (n, at) => { edits.push([n.id, at]); h.view.chatPicture.setChatImage('img1'); };
-  h.view.cardTextEditable = () => true; h.view.notes.set(node.id, h.view.notes.get(node.id) ?? { title: 'Ribeye' });
+  h.view.cardTextEdit.startCardTitleEdit = (n, at) => { edits.push([n.id, at]); h.view.chatPicture.setChatImage('img1'); };
+  h.view.cardTextEdit.cardTextEditable = () => true; h.view.notes.set(node.id, h.view.notes.get(node.id) ?? { title: 'Ribeye' });
   card.querySelector = sel => sel === '.vam-card-title' ? { isConnected: true, contains: () => false, getBoundingClientRect: () => ({ left: 0, right: 300, top: 0, bottom: 100 }) } : null;
-  h.view.caretOffsetAt = () => 0;
-  h.view.enableDrag(card, node, (point, wasSelected) => h.view.openCardTextEditor(point, card, node, wasSelected));
+  h.view.cardTextEdit.caretOffsetAt = () => 0;
+  h.view.enableDrag(card, node, (point, wasSelected) => h.view.cardTextEdit.openCardTextEditor(point, card, node, wasSelected));
   events.get('pointerdown')({ target: titleEl, button: 0, pointerId: 1, clientX: 5, clientY: 5 });
   events.get('pointerup')({ type: 'pointerup', target: titleEl, clientX: 5, clientY: 5 });
   assert.equal(edits.length, 0, 'a single click on the title no longer opens the title field (double-click, Enter or F2 do)');

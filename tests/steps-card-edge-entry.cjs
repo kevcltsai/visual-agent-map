@@ -70,7 +70,7 @@ async function harness({ language = 'en' } = {}) {
   let renders = 0;
   view.mapWrite.hydrate = reload;
   // Like the real render's tail: the live field takes focus once the cards are drawn.
-  view.render = () => { renders++; view.suspendInlineName?.(); view.suspendInlineSummary?.(); build(); view.focusInlineName(); view.focusInlineSummary(); };
+  view.render = () => { renders++; view.cardTextEdit.suspendInlineName?.(); view.cardTextEdit.suspendInlineSummary?.(); build(); view.cardTextEdit.focusInlineName(); view.cardTextEdit.focusInlineSummary(); };
   const build = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
   await reload(); build();
   const added = [];
@@ -145,7 +145,7 @@ test('blank new-card name: Enter and blur both cancel the card and its file, wit
     const h = await harness(); realAdd(h);
     const before = h.view.map.nodes.length, files = notesCount(h);
     click(addBtn(h, 'leaf'));
-    await until(() => h.view.map.nodes.length === before + 1 && h.view.inlineName?.createdStep);
+    await until(() => h.view.map.nodes.length === before + 1 && h.view.cardTextEdit.inlineName?.createdStep);
     const made = h.view.map.nodes.find(n => n.parentId === h.ids.leaf);
     const field = titleField(h, made.id === undefined ? 'leaf' : 'leaf') ?? findAll(h.stage, i => i.classes.has('vam-card-title-input'))[0];
     field.value = '   ';
@@ -160,7 +160,7 @@ test('Esc on a new card still cancels it (existing behaviour)', async () => {
   const h = await harness(); realAdd(h);
   const before = h.view.map.nodes.length;
   click(addBtn(h, 'leaf'));
-  await until(() => h.view.map.nodes.length === before + 1 && h.view.inlineName?.createdStep);
+  await until(() => h.view.map.nodes.length === before + 1 && h.view.cardTextEdit.inlineName?.createdStep);
   const field = findAll(h.stage, i => i.classes.has('vam-card-title-input'))[0];
   keys(field, 'Escape');
   await until(() => h.view.map.nodes.length === before); await tick(); await tick();
@@ -291,38 +291,38 @@ test('A7: the empty canvas hides "✦ AI root" in presentation and under bookLoc
 test('B28-x: a new name field that never gets focus is closed after the grace period, so ten clicks in a row add ten cards', async () => {
   const h = await harness(); realAdd(h);
   const other = { tag: 'body' };
-  const real = h.view.createInlineNameInput.bind(h.view);
+  const real = h.view.cardTextEdit.createInlineNameInput.bind(h.view.cardTextEdit);
   // The field is "hidden" like under is-zoom-overview before the fix: not visible, focus stays elsewhere.
-  h.view.createInlineNameInput = (...a) => { const input = real(...a); input.ownerDocument = { activeElement: other }; input.checkVisibility = () => false; return input; };
+  h.view.cardTextEdit.createInlineNameInput = (...a) => { const input = real(...a); input.ownerDocument = { activeElement: other }; input.checkVisibility = () => false; return input; };
   const before = h.view.map.nodes.length;
   for (let i = 1; i <= 10; i++) {
     click(addBtn(h, 'leaf'));
     await until(() => h.view.map.nodes.length === before + i);
-    assert.ok(h.view.inlineName?.created, `card ${i}: naming is open right after the add`);
+    assert.ok(h.view.cardTextEdit.inlineName?.created, `card ${i}: naming is open right after the add`);
     click(addBtn(h, 'leaf')); await tick();
     assert.equal(h.view.map.nodes.length, before + i, `card ${i}: a click while the first is still being named adds nothing`);
-    for (let w = 0; w < 40 && h.view.inlineName; w++) await new Promise(r => setTimeout(r, 25));
-    assert.equal(h.view.inlineName, null, `card ${i}: the stuck name field was closed`);
+    for (let w = 0; w < 40 && h.view.cardTextEdit.inlineName; w++) await new Promise(r => setTimeout(r, 25));
+    assert.equal(h.view.cardTextEdit.inlineName, null, `card ${i}: the stuck name field was closed`);
   }
   assert.equal(h.view.map.nodes.length, before + 10);
-  assert.equal(h.view.inlineNameGuardTimer, null, 'no timer left');
+  assert.equal(h.view.cardTextEdit.inlineNameGuardTimer, null, 'no timer left');
 });
 
 test('B28-x: a focused, visible name field is left alone; closing the view clears the guard timer', async () => {
   const h = await harness(); realAdd(h);
-  const real = h.view.createInlineNameInput.bind(h.view);
+  const real = h.view.cardTextEdit.createInlineNameInput.bind(h.view.cardTextEdit);
   let field;
-  h.view.createInlineNameInput = (...a) => { field = real(...a); field.ownerDocument = { get activeElement() { return field; } }; field.checkVisibility = () => true; return field; };
+  h.view.cardTextEdit.createInlineNameInput = (...a) => { field = real(...a); field.ownerDocument = { get activeElement() { return field; } }; field.checkVisibility = () => true; return field; };
   click(addBtn(h, 'leaf'));
-  await until(() => h.view.inlineName?.created && h.view.inlineNameGuardTimer !== null);
+  await until(() => h.view.cardTextEdit.inlineName?.created && h.view.cardTextEdit.inlineNameGuardTimer !== null);
   await new Promise(r => setTimeout(r, 450));
-  assert.ok(h.view.inlineName?.created, 'still naming after the grace period');
+  assert.ok(h.view.cardTextEdit.inlineName?.created, 'still naming after the grace period');
   h.view.render();
-  assert.notEqual(h.view.inlineNameGuardTimer, null, 'a repaint re-arms the guard');
+  assert.notEqual(h.view.cardTextEdit.inlineNameGuardTimer, null, 'a repaint re-arms the guard');
   h.view.onClose?.();
   await Promise.resolve();
   await new Promise(r => setTimeout(r, 450));
-  assert.ok(h.view.inlineName?.created, 'closed view: the guard did not fire');
+  assert.ok(h.view.cardTextEdit.inlineName?.created, 'closed view: the guard did not fire');
 });
 
 test('adding a card rebuilds only this map\'s notes: a note on another map stays byte-identical, the parent lists the new child', async () => {

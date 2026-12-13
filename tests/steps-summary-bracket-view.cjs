@@ -453,7 +453,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   const calls = [];
   h.view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
   h.view.addNode = async parent => { calls.push(['add', parent?.id ?? null]); };
-  h.view.startCardTitleEdit = node => calls.push(['rename', node.id]);
+  h.view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id]);
   h.view.openNodePanel = (node, mode) => calls.push(['panel', node.id, mode]);
   h.view.selectSubtopics = node => calls.push(['select', node.id]);
   h.view.layoutControls.toggleCollapsed = node => calls.push(['fold', node.id]);
@@ -461,7 +461,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   h.view.openDetails = node => calls.push(['details', node.id]);
   h.view.openNoteInTab = node => calls.push(['tab', node.id]);
   h.view.topicRemoval.removeByKey = node => calls.push(['remove', node.id]);
-  h.view.startCardSummaryEdit = node => calls.push(['summary', node.id]);
+  h.view.cardTextEdit.startCardSummaryEdit = node => calls.push(['summary', node.id]);
   h.view.summaries.addSummaryOver = ids => calls.push(['bracket', ...ids]);
   h.view.layoutControls.runTidy = id => calls.push(['tidy', id]);
   h.view.topicProperties.chooseTopicStyle = node => calls.push(['style', node.id]);

@@ -150,8 +150,8 @@ const harness = (initial = {}) => {
     querySelector: () => null, createSpan(opts) { const handle = makeHandle(); Object.assign(handle.attrs, opts.attr ?? {}); handle.cls = opts.cls; handles[opts.cls] = handle; return handle; } };
   const changes = [];
   view.mapWrite.mapChange = async change => { changes.push(change); };
-  view.attachHeightHandle(card, nodes[0]);
-  view.attachCornerHandle(card, nodes[0]);
+  view.cardResize.attachHeightHandle(card, nodes[0]);
+  view.cardResize.attachCornerHandle(card, nodes[0]);
   const run = () => { const copy = JSON.parse(JSON.stringify(doc)); changes.splice(0).forEach(change => change(copy)); return copy.nodes[0]; };
   const y = handles['vam-card-resize-y'], corner = handles['vam-card-resize-corner'];
   const key = k => { let prevented = false; y.handlers.get('keydown')({ key: k, preventDefault() { prevented = true; }, stopPropagation() {} }); return prevented; };
@@ -306,14 +306,14 @@ test('A6 the corner handle is hidden from assistive tech and not a tab stop; the
   assert.equal(h.corner.attrs['aria-hidden'], 'true');
   assert.equal(h.corner.attrs.role, undefined);
   const source = require('node:fs').readFileSync(path.join(root, 'experiences', 'visual-map', 'view.ts'), 'utf8');
-  assert.match(source, /!this\.selection\.state\.multiSelectMode && !this\.map\?\.aim && !node\.aimKind && !rootBox\) \{\s*this\.attachResizeHandle\(card, node\);\s*this\.attachHeightHandle\(card, node\);\s*this\.attachCornerHandle\(card, node\);/);
+  assert.match(source, /!this\.selection\.state\.multiSelectMode && !this\.map\?\.aim && !node\.aimKind && !rootBox\) \{\s*this\.cardResize\.attachResizeHandle\(card, node\);\s*this\.cardResize\.attachHeightHandle\(card, node\);\s*this\.cardResize\.attachCornerHandle\(card, node\);/);
 });
 
 // ---- P4: presentation mode and export clipping --------------------------------------------------------------------------
 const widthHandle = h => {
   const handlers = new Map(), attrs = {};
   const handle = { attrs, handlers, tabIndex: 0, setAttr(n, v) { attrs[n] = v; }, addEventListener(n, fn) { handlers.set(n, fn); }, removeEventListener(n) { handlers.delete(n); }, setPointerCapture() {} };
-  h.view.attachResizeHandle({ style: {}, createSpan: () => handle }, h.nodes[0]);
+  h.view.cardResize.attachResizeHandle({ style: {}, createSpan: () => handle }, h.nodes[0]);
   return handle;
 };
 

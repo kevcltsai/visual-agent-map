@@ -136,7 +136,7 @@ const viewHarness = (width) => {
   view.mapQueue.enqueue = work => work();
   view.mapWrite.mapChange = async change => { changes.push(change); };
   view.clearHoverTimer = () => {};
-  view.attachResizeHandle(card, nodes[0]);
+  view.cardResize.attachResizeHandle(card, nodes[0]);
   const run = () => { const copy = JSON.parse(JSON.stringify(doc)); changes.splice(0).forEach(change => change(copy)); return copy.nodes[0].width; };
   const key = k => { let prevented = false; handle.handlers.get('keydown')({ key: k, preventDefault() { prevented = true; }, stopPropagation() {} }); return prevented; };
   const pointer = (name, x) => handle.handlers.get(name)?.({ button: 0, pointerId: 1, clientX: x, preventDefault() {}, stopPropagation() {} });

@@ -2099,10 +2099,10 @@ test('A2b 1/6 (a): two pictures convert separately and once: a new root each, al
   assert.deepEqual(plain(imageOnDisk(disk).relations), imageOnDisk(before).relations, 'relations kept (ring flags too)');
   assert.deepEqual(plain(imageOnDisk(disk).anchors), imageOnDisk(before).anchors, 'anchors kept');
   assert.equal(await h.titleOf(r1), 'A', 'a web-search note gives the map name');
-  assert.equal(h.view.inlineName?.id, r1); assert.equal(h.view.inlineName.target, 'card'); assert.equal(h.view.inlineName.fresh, true);
+  assert.equal(h.view.cardTextEdit.inlineName?.id, r1); assert.equal(h.view.cardTextEdit.inlineName.target, 'card'); assert.equal(h.view.cardTextEdit.inlineName.fresh, true);
   assert.equal(imageOnDisk(disk, 'img2').topicId, undefined, 'the other picture is untouched');
   assert.ok(h.ids.g2.every(id => nodeIn(disk, id).parentId === null), 'its parts stay top-level');
-  h.view.inlineName = null;
+  h.view.cardTextEdit.inlineName = null;
   await h.view.imageActions.makeImageRoot('img1');
   assert.equal((await h.disk()).nodes.length, before.nodes.length + 1, 'a second conversion of the same picture does nothing');
   await h.view.imageActions.makeImageRoot('img2');
@@ -2146,7 +2146,7 @@ test('A2b 2 (c): 11 parts under one parent: no new card, the parent becomes the 
   assert.ok(imageOnDisk(disk).relations.every(r => r.ring === true));
   assert.deepEqual(plain(imageOnDisk(disk).anchors), imageOnDisk(before).anchors);
   assert.ok(h.ids.g1.every(id => nodeIn(disk, id).parentId === h.ids.pa), 'parts stay under the parent');
-  assert.equal(h.view.inlineName, null, 'no title editor: the parent already has its title');
+  assert.equal(h.view.cardTextEdit.inlineName, null, 'no title editor: the parent already has its title');
   assert.equal(nodeIn(disk, h.ids.pa).parentId, h.ids.top, 'the root keeps its own parent line');
   const img = imageOnDisk(disk);
   assert.deepEqual([nodeIn(disk, h.ids.pa).x, nodeIn(disk, h.ids.pa).y], [img.x, img.y - 44], 'the root card sits on the picture');
@@ -2219,7 +2219,7 @@ test('A2b 3 (staged reply): makeImageRoot writes nothing and opens no editor whi
   const text = h.fileText(), files = h.files();
   h.view.chatMapBatch = { on: true, base: null, created: [], cards: [], path: h.view.path, mapId: 'map-a', historyAt: 0, abandoned: false, models: new Map() };
   await h.view.imageActions.makeImageRoot('img1');
-  assert.equal(h.fileText(), text); assert.deepEqual(h.files(), files); assert.equal(h.view.inlineName, null);
+  assert.equal(h.fileText(), text); assert.deepEqual(h.files(), files); assert.equal(h.view.cardTextEdit.inlineName, null);
   assert.equal(h.view.history.past.length, 0);
   assert.equal(h.view.map.canvasItems.every(i => i.topicId === undefined), true);
 });
@@ -2236,7 +2236,7 @@ test('A2b 4: a failure at the note write or the map write leaves no note, an unc
     await assert.rejects(h.view.imageActions.makeImageRoot('img1'), name);
     assert.equal(h.fileText(), text, `${name}: Map.md unchanged`);
     assert.deepEqual(h.files(), files, `${name}: no note left`);
-    assert.equal(h.view.inlineName, null, `${name}: no title editor`);
+    assert.equal(h.view.cardTextEdit.inlineName, null, `${name}: no title editor`);
     assert.equal(h.view.notes.size, h.view.map.nodes.length, `${name}: no stray note in memory`);
     assert.equal(h.view.map.canvasItems[0].topicId, undefined, `${name}: the open map has no root`);
   }
@@ -2252,7 +2252,7 @@ test('A2b 4 (derived data): a failing rebuild after the write leaves the map sav
   assert.equal(h.view.history.past.length, 1, 'in history');
   const root = imageOnDisk(await h.disk()).topicId;
   assert.ok(root, 'the link is written');
-  assert.ok(h.view.notes.has(root) && h.view.inlineName?.id === root, 'the saved root keeps its note and name field');
+  assert.ok(h.view.notes.has(root) && h.view.cardTextEdit.inlineName?.id === root, 'the saved root keeps its note and name field');
   h.view.plugin.rebuildDerivedData = async () => {};
   await h.view.historyTravel.travel(false);
   assert.equal(h.fileText(), text, 'Undo gives Map.md back');
@@ -2277,7 +2277,7 @@ for (const shape of ['a', 'c']) test(`A2b 5 (${shape}): one undo gives Map.md ba
 for (const shape of ['a', 'c']) test(`A2b 6 (${shape}): after a conversion a second edit of the map raises no conflict (the open map and Map.md agree as text)`, async () => {
   const h = await convHarness(shape);
   await h.view.imageActions.makeImageRoot('img1');
-  h.view.inlineName = null;
+  h.view.cardTextEdit.inlineName = null;
   const converted = h.fileText();
   assert.equal(JSON.stringify(h.view.map.canvasItems), JSON.stringify((await h.disk()).canvasItems), 'the open map and the saved one carry the same items, key for key');
   const before = h.modals.length;

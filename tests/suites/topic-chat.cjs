@@ -1520,7 +1520,7 @@ const clickOf = (extra = {}) => ({ target: { closest: () => null }, metaKey: fal
 async function switching() {
   const h = await harness();
   const edits = [];
-  h.view.openCardTextEditor = (...args) => { edits.push(args); };
+  h.view.cardTextEdit.openCardTextEditor = (...args) => { edits.push(args); };
   h.view.mapCanvas.cardEls = new Map();
   const click = (key, extra) => h.view.cardKeys.onCardClick(clickOf(extra), {}, h.node(key));
   return { h, edits, click };
@@ -1628,7 +1628,7 @@ const withClosest = el => { el.closest = sel => { const parts = sel.split(',').m
 async function pointing() {
   const h = await harness();
   const edits = [];
-  h.view.openCardTextEditor = (...args) => { edits.push(args); return false; };
+  h.view.cardTextEdit.openCardTextEditor = (...args) => { edits.push(args); return false; };
   h.view.mapCanvas.stageEl = h.page.root.createDiv('vam-stage');
   Object.assign(h.page.doc, { addEventListener() {}, removeEventListener() {} });
   h.view.cardMarks.labelCard = () => {}; // display-only text; the fake DOM has no textContent setter

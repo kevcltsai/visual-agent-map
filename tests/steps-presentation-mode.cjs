@@ -217,7 +217,7 @@ test('42: keys in a text field or the chat are left alone; composition is ignore
 test('42: Mod+Z, Mod+Shift+Z, F2, Mod+Enter, Shift+Enter and Mod+F on the view scope are swallowed while presenting', async () => {
   const h = await harness();
   let travelled = 0, renamed = 0;
-  h.view.historyTravel.travel = async () => { travelled++; }; h.view.startCardTitleEdit = () => { renamed++; };
+  h.view.historyTravel.travel = async () => { travelled++; }; h.view.cardTextEdit.startCardTitleEdit = () => { renamed++; };
   const scopeKey = (key, mods) => h.view.scope.keys.find(k => k.key === key && k.modifiers.length === mods.length && mods.every(m => k.modifiers.includes(m)));
   const fire = (key, mods) => scopeKey(key, mods).func({ key, isComposing: false, defaultPrevented: false, target: element('div') }, {});
   h.view.selection.setSelected(null); h.doc.activeElement = h.card('alpha');
@@ -511,10 +511,10 @@ test('bug bash #05: during a presentation double-clicking a card title does not 
   const before = h.contents.get(MAP), note = h.contents.get(h.view.map.nodes[0].path);
   h.view.selection.setSelected(h.ids.root);
   h.view.startPresentation();
-  dbl(); h.view.startCardTitleEdit(h.view.map.nodes[0]); await h.settle();
-  assert.deepEqual(h.modals, [], 'no rename dialog'); assert.equal(h.view.inlineName, null, 'no title field');
+  dbl(); h.view.cardTextEdit.startCardTitleEdit(h.view.map.nodes[0]); await h.settle();
+  assert.deepEqual(h.modals, [], 'no rename dialog'); assert.equal(h.view.cardTextEdit.inlineName, null, 'no title field');
   assert.equal(h.contents.get(MAP), before); assert.equal(h.contents.get(h.view.map.nodes[0].path), note);
   h.view.exitPresentation();
   dbl(); await h.settle();
-  assert.deepEqual(h.modals, [], 'still no dialog'); assert.equal(h.view.inlineName?.id, h.ids.root, 'after leaving, the double-click opens the title field');
+  assert.deepEqual(h.modals, [], 'still no dialog'); assert.equal(h.view.cardTextEdit.inlineName?.id, h.ids.root, 'after leaving, the double-click opens the title field');
 });

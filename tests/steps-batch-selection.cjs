@@ -235,7 +235,7 @@ const sizes = async (h, titles) => { const map = await h.repo.readMap(MAP); retu
 
 test('B19c: mixed widths show "Mixed" and an unset height "Auto"; one width shows that width', async () => {
   const h = await harness(SPEC);
-  await h.view.resizeCard(h.named('A').id, { width: 360 });
+  await h.view.cardResize.resizeCard(h.named('A').id, { width: 360 });
   h.select(['A', 'B', 'C']);
   const { button, pop } = openSize(h);
   assert.ok(pop, 'the popover opens inside the selection bar'); assert.equal(button.attrs['aria-haspopup'], 'dialog');
@@ -252,7 +252,7 @@ test('B19c: mixed widths show "Mixed" and an unset height "Auto"; one width show
 
 test('B19c: Apply writes only the typed width to every selected card, the heights stay; one undo restores Map.md, redo writes again', async () => {
   const h = await harness(SPEC);
-  await h.view.resizeCard(h.named('A').id, { height: 200 });
+  await h.view.cardResize.resizeCard(h.named('A').id, { height: 200 });
   h.select(['A', 'B', 'C']);
   const before = h.files(), history = h.view.history.past.length;
   const { bar, pop } = openSize(h);
@@ -272,7 +272,7 @@ test('B19c: Apply writes only the typed width to every selected card, the height
 
 test('B19c: Reset on height alone puts the heights back to Auto and keeps the widths; nothing typed writes nothing', async () => {
   const h = await harness(SPEC);
-  await h.view.resizeCard(h.named('A').id, { width: 360, height: 200 });
+  await h.view.cardResize.resizeCard(h.named('A').id, { width: 360, height: 200 });
   h.select(['A', 'B']);
   const held = h.files(), history = h.view.history.past.length;
   let { pop } = openSize(h);
@@ -495,7 +495,7 @@ test('B19c-x: Size with a height that makes a card cover the one below: one Map.
 });
 test('B19c-x: resizeCard to a height that covers the card below: one Map.md write, one undo step restores size and places', async () => {
   const h = await harness(SPEC);
-  await tallerCovers(h, () => h.view.resizeCard(h.named('A').id, { height: 400 }));
+  await tallerCovers(h, () => h.view.cardResize.resizeCard(h.named('A').id, { height: 400 }));
 });
 test('B19c-x: a card that grows by itself (a longer summary) and covers another is still pushed apart as its own undo step', async () => {
   const h = await harness(SPEC);
@@ -558,5 +558,5 @@ test('tidy after fold: the toggled card is laid out at its height in its new sta
 });
 test('B19c-x: a height handle drag (the card is drawn at its new height before the write) is one Map.md write and one undo step too', async () => {
   const h = await harness(SPEC);
-  await tallerCovers(h, () => { h.view.mapCanvas.cardEls.get(h.named('A').id).style.height = '400px'; return h.view.resizeCard(h.named('A').id, { height: 400 }); });
+  await tallerCovers(h, () => { h.view.mapCanvas.cardEls.get(h.named('A').id).style.height = '400px'; return h.view.cardResize.resizeCard(h.named('A').id, { height: 400 }); });
 });

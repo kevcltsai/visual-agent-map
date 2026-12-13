@@ -1522,7 +1522,7 @@ async function switching() {
   const edits = [];
   h.view.openCardTextEditor = (...args) => { edits.push(args); };
   h.view.mapCanvas.cardEls = new Map();
-  const click = (key, extra) => h.view.onCardClick(clickOf(extra), {}, h.node(key));
+  const click = (key, extra) => h.view.cardKeys.onCardClick(clickOf(extra), {}, h.node(key));
   return { h, edits, click };
 }
 

@@ -135,7 +135,7 @@ async function world(vault) {
   const sidebar = host.nodeDetailsSidebar;
   const settle = async () => { for (let i = 0; i < 6; i++) { await sidebar.pending; await tick(); } };
   const click = async key => {
-    view.onCardClick({ target: { closest: () => null }, metaKey: false, ctrlKey: false }, stage.children.find(c => c.dataset.nodeId === ids[key]), node(key));
+    view.cardKeys.onCardClick({ target: { closest: () => null }, metaKey: false, ctrlKey: false }, stage.children.find(c => c.dataset.nodeId === ids[key]), node(key));
     await settle();
   };
   const popover = () => view.aiCards.current?.win.el;

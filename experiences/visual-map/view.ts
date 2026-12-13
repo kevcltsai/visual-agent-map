@@ -62,6 +62,8 @@ import { MapWrite } from "./map-write";
 import { CanvasItemEdits } from "./canvas-item-edits";
 import { TEXT_NODE_WIDTH, TextNodeLayer } from "./text-node-layer";
 import { CardCoverLayer } from "./card-cover-layer";
+import { CardKeys } from "./card-keys";
+import { CoverEditor } from "./cover-editor";
 import { ImageAnchors } from "./image-anchors";
 import { ImageActions } from "./image-actions";
 import { KnowledgeRefLayer } from "./knowledge-ref-layer";
@@ -140,7 +142,6 @@ import { paintCardEdge, type CardEdgeEntry, type CardEdgeSide } from "./card-edg
 import { keepSubmenuBeside } from "./submenu-beside";
 import { cardIndex, type CardIndex } from "./card-index";
 import { nextZoomTier } from "./zoom-tier";
-import { CoverFrameModal } from "./cover-frame-editor";
 export { COVER_MAX_HEIGHT_RATIO, coverFrameRatio } from "./cover-layout";
 import {
   TOPIC_KIND_SHAPES,
@@ -487,14 +488,6 @@ function withoutAimFields(node: MapNode): MapNode {
   delete copy.aimDismissedQuestionRequestIds;
   return copy;
 }
-/** Progress keys for runs that have no card (multi-select synthesis, AI merge); Obsidian file names cannot contain ":". */
-/** Alt+arrow: how far a card trades places with its siblings (Up/Left earlier, Down/Right later). */
-const ARROW_OFFSETS = new Map<string, -1 | 1>([
-  ["ArrowUp", -1],
-  ["ArrowLeft", -1],
-  ["ArrowDown", 1],
-  ["ArrowRight", 1]
-]);
 // Pointer events on the document that end a card drag whose card did not get them.
 const DOC_DRAG_ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
 /** How far (px) the pointer moves from a completed click before its tool-row pan runs: past a double-click's jitter. */
@@ -507,29 +500,6 @@ const EXPORT_TARGET_SLOT = "vam-export-target";
 const TIDY_DONE_NOTICE_MS = 4000;
 /** How long a located card flashes (Locate on a chat result, resume item or the corner hint). */
 const CHAT_LOCATE_FLASH_MS = 1200;
-/** What the "Edit card" dialog leaves out of its copy of a card: the tools, the "+", the size handles and the clip parts. */
-/** Map-only states a copied card must not carry into the dialog. */
-const CARD_EDITOR_STATES = [
-  "is-clipped",
-  "has-title-suggestion",
-  "is-selected",
-  "is-drop-target",
-  "is-cut",
-  "is-marquee-hit",
-  "is-marquee-remove",
-  "is-presenting",
-  "is-search-current",
-  "is-search-match",
-  "vam-structure-suggested"
-];
-const CARD_EDITOR_DROP = [
-  ".vam-node-tools",
-  ".vam-card-resize",
-  ".vam-card-resize-y",
-  ".vam-card-fade",
-  ".vam-card-more",
-  ".vam-card-title-suggestion"
-].join(", ");
 /** Each card's toolbar, so a refresh finds it without a selector query. */
 const cardToolbars = new WeakMap<HTMLElement, HTMLElement>();
 /** The class of each card toolbar button (paintCardTool): the styles and the tests find a button by it. */
@@ -3536,59 +3506,6 @@ export class VisualAgentMapView extends ItemView {
       );
   }
   /**
-   * A card's double-click: on the cover picture it opens "Edit card", on the title it edits the title in place. The point is
-   * checked against both boxes because enableDrag captures the pointer on the card, so the target is often the card.
-   */
-  private onCardDoubleClick(event: MouseEvent, card: HTMLElement, title: HTMLElement, node: MapNode): void {
-    const target = event.target as Element | null;
-    if (target?.closest?.("button")) return;
-    const within = (el: Element | null): boolean => {
-      if (!el) return false;
-      if (target === el) return true;
-      const box = el.getBoundingClientRect();
-      return (
-        event.clientX >= box.left &&
-        event.clientX <= box.right &&
-        event.clientY >= box.top &&
-        event.clientY <= box.bottom
-      );
-    };
-    if (target?.closest?.(".vam-card-cover") || within(card.querySelector(".vam-card-cover"))) {
-      if (this.openCoverFrameEditor(node)) event.preventDefault();
-      return;
-    }
-    if (target !== title && !within(title)) return;
-    event.preventDefault();
-    this.startCardTitleEdit(node);
-  }
-  /** Opens the "Edit card" dialog for the topic's card. Only Apply writes (one undo step); Cancel and close do not. */
-  private openCoverFrameEditor(node: MapNode): CoverFrameModal | null {
-    if (!this.markersEditable(node)) return null;
-    const picture = this.cardCoverLayer.coverPictureOf(node);
-    if (!picture) return null;
-    const modal = new CoverFrameModal(this.app, {
-      src: picture.src,
-      initial: picture.frame,
-      size: picture.size,
-      position: picture.position,
-      width: node.width,
-      shape: this.cardCoverLayer.shapeOf(picture.path) ?? null,
-      card: () => this.cardForEditor(node),
-      onApply: ({ frame, width, title, summary, ...look }) =>
-        new Promise<void>(done =>
-          this.mapQueue.enqueue(async () => {
-            try {
-              await this.applyCardEdit(node, frame, look, width, { title, summary });
-            } finally {
-              done();
-            }
-          })
-        )
-    });
-    modal.open();
-    return modal;
-  }
-  /**
    * Apply of the "Edit card" dialog: the cover/size/position/width write, then a changed title or summary through
    * noteChange (the same path as the map's rename and a summary write: validation, preview follow, undo bookkeeping).
    * Everything pushed is folded into ONE undo step.
@@ -3607,44 +3524,6 @@ export class VisualAgentMapView extends ItemView {
     // Both changes belong to the same transaction and share its exact write journal.
     await this.cardCoverLayer.changeTopicCoverFrame(node, frame, look, width, patch);
     this.updateHistoryButtons();
-  }
-  /**
-   * A detached copy of the topic's card for the "Edit card" dialog, so the dialog shows the card exactly as the map does
-   * (its width, fonts, wrapping, colour and shape). Copies carry no listeners; the tools, handles and the clip parts are
-   * dropped, and the card is shown at its natural height (a set height would hide the cover being edited).
-   */
-  private cardForEditor(node: MapNode): HTMLElement {
-    const live = this.mapCanvas.cardEls?.get(node.id);
-    if (live && typeof live.cloneNode === "function") {
-      const card = live.cloneNode(true) as HTMLElement;
-      for (const extra of Array.from(card.querySelectorAll(CARD_EDITOR_DROP))) extra.remove();
-      for (const name of Array.from(card.getAttributeNames?.() ?? []))
-        if (["id", "tabindex", "role", "data-node-id"].includes(name) || name.startsWith("aria-"))
-          card.removeAttribute(name);
-      card.removeClass(...CARD_EDITOR_STATES);
-      // The title and summary are typed in place, so they hold the saved text (not a streaming preview or extras).
-      const note = this.notes?.get(node.id);
-      const title = card.querySelector<HTMLElement>(".vam-card-title");
-      if (note && title) title.setText(note.title);
-      const summary = card.querySelector<HTMLElement>(".vam-card-summary");
-      if (note && summary) {
-        if (isPlaceholder(note.summary)) summary.remove();
-        else {
-          summary.removeClass("is-preview");
-          summary.setText(note.summary);
-          summary.removeAttribute("title");
-        }
-      }
-      card.querySelector(".vam-status-preview")?.remove();
-      for (const property of ["left", "top", "height", "transform"]) card.style.removeProperty(property);
-      return card;
-    }
-    const note = this.notes?.get(node.id);
-    const card = createDiv({ cls: "vam-node" });
-    if (node.width) card.style.width = `${node.width}px`;
-    card.createEl("h3", { cls: "vam-card-title", text: note?.title ?? node.path });
-    if (note && !isPlaceholder(note.summary)) card.createEl("p", { cls: "vam-card-summary", text: note.summary });
-    return card;
   }
   /** Collapse or expand every branch in one undoable change, then fit the map. `shownLevels` as in applyCollapseLevel. */
   private collapseTo(shownLevels: number | null): void {
@@ -8348,7 +8227,7 @@ export class VisualAgentMapView extends ItemView {
     // It is handled on the card: enableDrag captures the pointer on the card, so a real mouse reports the card (not the
     // title or the picture) as the dblclick target.
     if (note && !this.selection.state.multiSelectMode)
-      card.addEventListener("dblclick", event => this.onCardDoubleClick(event, card, title, node));
+      card.addEventListener("dblclick", event => this.cardKeys.onCardDoubleClick(event, card, title, node));
     // An unresearched topic's placeholder summary repeats its status, so the frontier card stays quiet.
     // While a run streams its answer, the unsaved summary preview takes the place of the stored summary.
     // The summary text (and, for a card with none, the faint "add a summary" line) opens its field on a plain click.
@@ -8459,7 +8338,7 @@ export class VisualAgentMapView extends ItemView {
       },
       true
     );
-    card.addEventListener("keydown", event => this.onCardKeydown(event, card, node, note));
+    card.addEventListener("keydown", event => this.cardKeys.onCardKeydown(event, card, node, note));
     const aimTopic = (on: boolean): void => {
       if (on) this.relationLines.hoverTopic = node.id;
       else if (this.relationLines.hoverTopic === node.id) this.relationLines.hoverTopic = null;
@@ -8487,7 +8366,7 @@ export class VisualAgentMapView extends ItemView {
       armHover();
     };
     card.addEventListener("click", event => {
-      this.onCardClick(event, card, node);
+      this.cardKeys.onCardClick(event, card, node);
       rearmHover(event);
     });
     card.addEventListener("mousemove", rearmHover);
@@ -8554,77 +8433,6 @@ export class VisualAgentMapView extends ItemView {
       return null;
     }
     return () => entry.action.run({ ...this.cardActionContext(node), surface: "key" }, options);
-  }
-  /**
-   * Keyboard handling for a focused card: sibling move, tree walk, delete, add, rename and select. The card actions run
-   * through the card action list (cardKeyAction); one that cannot run now leaves the key alone. A key typed in a field
-   * inside the card (target) or during IME composition is never taken.
-   */
-  private onCardKeydown(event: KeyboardEvent, card: HTMLElement, node: MapNode, note: Note | undefined): void {
-    if (event.target !== card) return;
-    // Alt+arrow puts the card before or after its sibling (plain arrows walk the tree).
-    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && ARROW_OFFSETS.has(event.key)) {
-      const run =
-        !event.isComposing &&
-        this.cardKeyAction("reorder-sibling", node, event, { offset: ARROW_OFFSETS.get(event.key)! });
-      if (!run) return;
-      event.preventDefault();
-      run();
-      return;
-    }
-    const target = this.keyboardNeighbor(node, event.key);
-    if (target) {
-      event.preventDefault();
-      this.moveKeyboardFocus(target);
-      return;
-    }
-    if (this.onCardSpaceDown(event, node)) return;
-    const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
-    if (event.isComposing) return;
-    if (plain && !event.shiftKey && (event.key === "Delete" || event.key === "Backspace")) {
-      const run = this.cardKeyAction("remove", node, event);
-      if (!run) return;
-      event.preventDefault();
-      // A held key repeats while the card is still on screen (it leaves only after the save and repaint).
-      if (!event.repeat) run();
-      return;
-    }
-    // Tab stays native: it walks into the card's tools, which have no other keyboard route (collapse, links, AI).
-    const add =
-      event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
-        ? "add-child"
-        : event.key === "Enter" && event.shiftKey && plain
-          ? "add-sibling"
-          : null;
-    // In selection mode Enter (with any of these) ticks the card below.
-    if (add && !this.selection.state.multiSelectMode) {
-      if (event.defaultPrevented) return; // the view scope already added the topic
-      const run = this.cardKeyAction(add, node, event);
-      if (!run) return;
-      event.preventDefault();
-      run();
-      return;
-    }
-    if (event.key === "F2") {
-      if (event.defaultPrevented) return; // the view scope already handled this F2
-      const run = this.cardKeyAction("rename", node, event);
-      if (!run) return;
-      event.preventDefault();
-      run();
-      return;
-    }
-    if (event.key === "Enter") {
-      if (this.selection.state.multiSelectMode) {
-        this.applySelectionChange(this.selection.toggleByEnter(node.id));
-      } else {
-        // Enter selects the card and edits its title, as double-click does (the toolbar's Note opens the details).
-        this.selectMapNode(node);
-        const run = note && this.cardKeyAction("rename", node, event);
-        if (!run) return;
-        event.preventDefault();
-        run();
-      }
-    }
   }
   /**
    * Sizes an SVG-shaped card's padding so its text sits inside the shape: the side padding comes from the width, then the
@@ -9875,23 +9683,6 @@ export class VisualAgentMapView extends ItemView {
       presentation: () => !!this.presentation,
       contentEl: () => this.contentEl
     }));
-  }
-  private onCardClick(event: MouseEvent, card: HTMLElement, node: MapNode): void {
-    if (Date.now() < this.suppressClickUntil) return;
-    if ((event.target as Element).closest("button")) return;
-    // Outside selection mode, Cmd/Ctrl+click is handled on pointerup (enableDrag); inside it a click just toggles.
-    if ((event.metaKey || event.ctrlKey) && !this.selection.state.multiSelectMode) return;
-    if (this.selection.state.multiSelectMode) {
-      this.applySelectionChange(this.selection.toggleByClick(node.id));
-      return;
-    }
-    // A click selects; an already open details sidebar follows the selection, a closed one stays closed.
-    const wasSelected = this.selection.state.selected === node.id;
-    this.selectMapNode(node);
-    if (this.plugin.detailsShown() && !this.notesLoading()) this.openDetails(node, "follow");
-    // A click that moved the open topic chat to this card is done; the card text editor would take the input focus from it.
-    if (!this.topicChatWindows.switchTopicChat(node, event.target))
-      this.openCardTextEditor(event, card, node, wasSelected);
   }
   /** What the topic chat run needs of this view; every port reads the view when called (tests patch it). */
   private topicChatRunPorts(): TopicChatRunPorts {
@@ -15121,6 +14912,38 @@ export class VisualAgentMapView extends ItemView {
   /** A pending cut is marked on the cards of every open map (the paste module calls this on each view). */
   paintCutMarks(): void {
     this.cardMarks.paintCutMarks();
+  }
+  private cardKeysState?: CardKeys;
+  private get cardKeys(): CardKeys {
+    return (this.cardKeysState ??= new CardKeys({
+      plugin: () => this.plugin,
+      selection: () => this.selection,
+      topicChatWindows: () => this.topicChatWindows,
+      coverEditor: () => this.coverEditor,
+      cardKeyAction: (id, node, event, options) => this.cardKeyAction(id, node, event, options),
+      keyboardNeighbor: (node, key) => this.keyboardNeighbor(node, key),
+      moveKeyboardFocus: target => this.moveKeyboardFocus(target),
+      onCardSpaceDown: (event, node) => this.onCardSpaceDown(event, node),
+      applySelectionChange: change => this.applySelectionChange(change),
+      selectMapNode: node => this.selectMapNode(node),
+      suppressClickUntil: () => this.suppressClickUntil,
+      notesLoading: () => this.notesLoading(),
+      openDetails: (node, intent) => this.openDetails(node, intent),
+      openCardTextEditor: (point, card, node, wasSelected) => this.openCardTextEditor(point, card, node, wasSelected),
+      startCardTitleEdit: node => this.startCardTitleEdit(node)
+    }));
+  }
+  private coverEditorState?: CoverEditor;
+  private get coverEditor(): CoverEditor {
+    return (this.coverEditorState ??= new CoverEditor({
+      app: () => this.app,
+      session: () => this.session,
+      cardCoverLayer: () => this.cardCoverLayer,
+      mapCanvas: () => this.mapCanvas,
+      mapQueue: () => this.mapQueue,
+      markersEditable: node => this.markersEditable(node),
+      applyCardEdit: (node, frame, look, width, text) => this.applyCardEdit(node, frame, look, width, text)
+    }));
   }
   private imageActionsState?: ImageActions;
   private get imageActions(): ImageActions {

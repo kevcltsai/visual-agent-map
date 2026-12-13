@@ -268,6 +268,8 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['summaries', 'SummariesHost'],
     ['map-queue', 'MapQueueHost'],
     ['chat-highlight', 'ChatHighlightHost'],
+    ['card-keys', 'CardKeysHost'],
+    ['cover-editor', 'CoverEditorHost'],
     ['card-marks', 'CardMarksHost'],
     ['image-actions', 'ImageActionsHost'],
     ['living-run', 'LivingRunHost'],

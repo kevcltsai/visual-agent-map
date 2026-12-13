@@ -404,17 +404,17 @@ test('edges: a follower line starts at the text block (key T,C); without the blo
 
 test('AI context: a follower reads the block first; the block lists what follows it; a map without followers is unchanged', async () => {
   const h = await harness(({ root }) => [txt({ parentId: root.id, text: 'lead in' }), txt({ id: 't2', parentId: root.id, text: 'second', x: 1, y: 2 })]);
-  const beforeContext = h.view.userTextContext(h.root.id);
+  const beforeContext = h.view.cardContext.userTextContext(h.root.id);
   const beforeChat = JSON.stringify(h.view.chatRequest.chatUserTexts());
   assert.equal(beforeContext, '- lead in\n- second');
   assert.equal(beforeChat.includes('followedBy'), false);
   await h.view.addNode(h.view.map.nodes[0], 'C1', true, false, 'topic', false, {}, 't2');
   await h.view.mapWrite.hydrate();
   const c1 = h.node('C1');
-  assert.equal(h.view.userTextContext(c1.id), '- second', 'the block it follows, read-only text');
-  const child = h.view.userTextContext(h.child.id);
+  assert.equal(h.view.cardContext.userTextContext(c1.id), '- second', 'the block it follows, read-only text');
+  const child = h.view.cardContext.userTextContext(h.child.id);
   assert.equal(child, '', 'other topics are unchanged');
-  assert.equal(h.view.userTextContext(h.root.id), beforeContext, 'the topic itself reads its blocks as before');
+  assert.equal(h.view.cardContext.userTextContext(h.root.id), beforeContext, 'the topic itself reads its blocks as before');
   const texts = h.view.chatRequest.chatUserTexts();
   assert.deepEqual(plain(texts.find(t => t.id === 't2').followedBy), [c1.id]);
   assert.equal('followedBy' in texts.find(t => t.id === 't1'), false);

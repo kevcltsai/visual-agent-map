@@ -128,7 +128,7 @@ function authorView(behaviour) {
   const calls = [];
   const view = {
     map: { nodes: [{ id: 'n1', path: 'N1.md' }] }, bookBar: { bookAuthoring: new Map() },
-    researchChild: async (...args) => { calls.push(args); return behaviour(...args); }
+    researchRun: { researchChild: async (...args) => { calls.push(args); return behaviour(...args); } }
   };
   const input = (over = {}) => ({
     mapPath: 'M.vam', nodeId: 'n1', path: 'N1.md', settings: { reader: 'kids' }, language: 'zh-TW', model: 'sonnet', reasoning: 'low',
@@ -186,8 +186,8 @@ test('runBookAuthor: forces the book-chapter template for the run (never the car
   const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
   await proto.runBookAuthor.call(h.view, h.input());
   assert.equal(h.calls[0][8].template, 'book-chapter');
-  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /detailTemplateFor\(child, choices\.noteStyle, gate, outputLanguage, book\?\.template\)/);
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/research-run.ts'), 'utf8');
+  assert.match(source, /detailTemplateFor\(\s*child,\s*choices\.noteStyle,\s*gate,\s*outputLanguage,\s*book\?\.template\s*\)/);
 });
 
 test('runBookAuthor: budget exhaustion is its own outcome (not failed, no thrown error)', async () => {

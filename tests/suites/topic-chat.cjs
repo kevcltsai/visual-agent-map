@@ -611,7 +611,7 @@ const finished = h => waitFor(() => h.plugin.running.size === 0 && h.plugin.acti
 const researched = async h => { const load0 = h.view.mapWrite.hydrate; h.view.mapWrite.hydrate = async () => { await load0(); for (const note of h.view.notes.values()) note.status = 'completed'; }; await h.view.mapWrite.hydrate(); };
 const stubResearch = h => {
   const calls = [];
-  h.view.runAgent = async (node, done, failed, request, accepted) => {
+  h.view.researchRun.runAgent = async (node, done, failed, request, accepted) => {
     const call = { node, request, done, failed, gate: deferred() };
     calls.push(call); accepted?.();
     return { finished: call.gate.promise };
@@ -1965,7 +1965,7 @@ integrationTest('topic chat steer: an addition typed while the subtopics are res
 
 integrationTest('topic chat steer: research and expand hand the steer on; a synthesis without researching first passes the same one', async () => {
   const h = await harness(); const entry0 = () => h.entry('a'); const got = {};
-  h.view.runAgent = async (node, done, failed, request, accepted, runOnce, steer) => { got.research = steer; accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
+  h.view.researchRun.runAgent = async (node, done, failed, request, accepted, runOnce, steer) => { got.research = steer; accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
   h.view.cardContext.detailTemplateFor = async () => undefined;
   h.plugin.outlineGeneration = { generate: async (_r, _s, steer) => { got.expand = steer; return outlineOf('# Body\n## Light'); } };
   await h.host('a').submit('research', 'x'); await finished(h);
@@ -2150,7 +2150,7 @@ const stubChain = (h, on = () => true) => {
     const key = nameOf(h, node.id); steps.push({ key, options, direction });
     accepted(); if ((await on(key, steps.at(-1))) !== false) observer.onWritten();
   };
-  h.view.runAgent = async (node, done, failed, request, accepted) => { research.push({ key: nameOf(h, node.id), mode: request.researchMode, addCharts: request.addCharts }); accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
+  h.view.researchRun.runAgent = async (node, done, failed, request, accepted) => { research.push({ key: nameOf(h, node.id), mode: request.researchMode, addCharts: request.addCharts }); accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
   h.view.cardContext.detailTemplateFor = async () => undefined;
   return { steps, research };
 };
@@ -2158,12 +2158,13 @@ const stubChain = (h, on = () => true) => {
 // run is made harmless here (nothing recorded by the chain stubs) so each test sees only the way it picked.
 const openOtherWay = async (h, depth, { text = 'all' } = {}) => {
   const host = h.host('root');
-  const keep = { synth: h.view.startSynthesis, agent: h.view.runAgent };
+  const keep = { synth: h.view.startSynthesis, agent: h.view.researchRun.runAgent };
   h.view.startSynthesis = async (_n, _o, _d, _f, accepted, observer) => { accepted(); observer.onWritten(); };
-  h.view.runAgent = async (_n, done, _f, _r, accepted) => { accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
+  h.view.researchRun.runAgent = async (_n, done, _f, _r, accepted) => { accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
   assert.equal(await host.submit('synthesize', text), true);
   await waitFor(() => !h.entry('root').session.running);
-  Object.assign(h.view, { startSynthesis: keep.synth, runAgent: keep.agent });
+  Object.assign(h.view, { startSynthesis: keep.synth });
+  h.view.researchRun.runAgent = keep.agent;
   host.showOtherWays(); host.chooseDepth(depth);
   return host;
 };
@@ -2312,8 +2313,8 @@ integrationTest('topic chat batch research shows the proofread and picture lines
   assert.equal(h.entry('root').session.turns.at(-1).text, `${t('ui.topic_chat_synthesis_researched_first_0_1', 1, 2)} ${proofText} ${imageText}`);
   // Plan steps of a research-first chain.
   const c = await harness(); await deepen(c); stubChain(c);
-  const agent = c.view.runAgent;
-  c.view.runAgent = (node, done, ...rest) => agent(node, result => done({ ...result, proof: PROOF, image: { added: true } }), ...rest);
+  const agent = c.view.researchRun.runAgent;
+  c.view.researchRun.runAgent = (node, done, ...rest) => agent(node, result => done({ ...result, proof: PROOF, image: { added: true } }), ...rest);
   const text = await startDeep(c, 'research-first');
   assert.ok(text.includes(t('ui.proof_prefix_0', t('ui.proof_clean'))) && text.includes(t('ui.image_prefix_0', t('ui.image_batch_added_0', 2))), `two researched leaves, as counts: ${text}`);
   // A research_standard action: the lines come with the answer.
@@ -2362,7 +2363,7 @@ const chartPaths = h => {
 
 integrationTest('topic chat chain: intermediate integrations queue no chart step, the root queues exactly one; a plain one-level integration still queues its chart', async () => {
   const h = await harness(); await deepen(h); const paths = chartPaths(h);
-  h.view.runAgent = async () => ({ finished: Promise.resolve() });
+  h.view.researchRun.runAgent = async () => ({ finished: Promise.resolve() });
   await startDeep(h, 'bottom-up');
   assert.deepEqual(paths, [h.node('root').path], 'c and a queued none; the root queued one');
   const g = await harness(); g.flatten(); await researched(g); const plainPaths = chartPaths(g);
@@ -2384,7 +2385,7 @@ integrationTest('topic chat chain: Stop after the provider accepted a step abort
     signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
     setTimeout(() => h.entry('root').controller.abort(), 20);
   });
-  h.view.runAgent = async () => ({ finished: Promise.resolve() });
+  h.view.researchRun.runAgent = async () => ({ finished: Promise.resolve() });
   const before = (await h.repo.readNote(h.node('c').path)).detail;
   const text = await startDeep(h, 'bottom-up');
   assert.equal(seen, 1, 'only the first step called the model');
@@ -2405,7 +2406,7 @@ integrationTest('topic chat chain: the root stalls after the provider accepted a
       setTimeout(() => h.entry('root').controller.abort(), 20);
     });
   };
-  h.view.runAgent = async () => ({ finished: Promise.resolve() });
+  h.view.researchRun.runAgent = async () => ({ finished: Promise.resolve() });
   const before = (await h.repo.readNote(h.node('root').path)).detail;
   const text = await startDeep(h, 'bottom-up');
   assert.equal(call, 3, 'c and a finished, the root was asked');

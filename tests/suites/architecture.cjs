@@ -274,6 +274,8 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['topic-links', 'TopicLinksHost'],
     ['ai-lock-control', 'AiLockControlHost'],
     ['image-drop', 'ImageDropHost'],
+    ['chat-sources', 'ChatSourcesHost'],
+    ['map-files', 'MapFilesHost'],
     ['note-loading', 'NoteLoadingHost'],
     ['card-paint-pass', 'CardPaintPassHost'],
     ['branch-focus', 'BranchFocusHost'],

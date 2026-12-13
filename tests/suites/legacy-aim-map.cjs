@@ -363,7 +363,7 @@ integrationTest('legacy-aim-map: New mind map (header button) makes the map at o
   class Menu { constructor() { this.items = []; menus.push(this); } addItem(callback) { const item = { title: '', setTitle(value) { this.title = value; return this; }, setIcon() { return this; }, setWarning() { return this; }, onClick(fn) { this.click = fn; return this; } }; callback(item); this.items.push(item); return this; } addSeparator() {} showAtMouseEvent() {} showAtPosition() {} setNoIcon() { return this; } }
   const { VisualAgentMapView } = loadHidden('main.ts', { obsidian: { ...obsidian, Menu } });
   const view = new VisualAgentMapView({ app: {} }, { repo: {}, settings: { ...DEFAULT_SETTINGS } });
-  let direct = 0; view.openNewMindMapModal = () => { direct++; };
+  let direct = 0; view.mapFiles.openNewMindMapModal = () => { direct++; };
   const dom = require('../support-dom.cjs');
   const toolbar = dom.element('div');
   view.renderNewMapButton(toolbar);

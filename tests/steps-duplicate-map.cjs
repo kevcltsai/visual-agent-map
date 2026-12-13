@@ -67,7 +67,7 @@ function makeView(existing, mapOverrides = {}) {
 test('19 title ▾ menu: "Duplicate" copies as "<title> copy", then " 1" when taken, and opens the copy', async () => {
   for (const [existing, expected] of [[['Trip'], 'Trip copy'], [['Trip', 'Trip copy'], 'Trip copy 1']]) {
     const { view, calls, opened, items } = makeView(existing);
-    view.openMapTitleMenu();
+    view.mapFiles.openMapTitleMenu();
     const item = items.find(i => i.title === 'Duplicate');
     assert.ok(item, 'menu entry exists');
     item.fn(); await dom.tick(); await dom.tick();
@@ -78,7 +78,7 @@ test('19 title ▾ menu: "Duplicate" copies as "<title> copy", then " 1" when ta
 
 test('19 title ▾ menu: no duplicate entry for an AIM map', () => {
   const { view, items } = makeView([], { aim: { runs: [], branches: [] } });
-  view.openMapTitleMenu();
+  view.mapFiles.openMapTitleMenu();
   assert.equal(items.some(i => /Duplicate/.test(i.title)), false);
 });
 

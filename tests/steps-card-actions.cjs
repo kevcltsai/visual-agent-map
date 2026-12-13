@@ -513,7 +513,7 @@ test('card actions: the view builds the context next to mapCommand; the palette,
   const count = text => (text.match(/actionsFor\(/g) ?? []).length;
   assert.equal(count(body('mapCommand')), 1, 'mapCommand');
   assert.equal(count(body('addCardActions')), 1, 'addCardActions');
-  const selectionStart = view.indexOf('  private renderSelectionBar('), selectionEnd = view.indexOf('  private referenceSourcePaths(');
+  const selectionStart = view.indexOf('  private renderSelectionBar('), selectionEnd = view.indexOf('  private livingRunState?:');
   assert.ok(selectionStart > 0 && selectionEnd > selectionStart);
   assert.equal(count(view.slice(selectionStart, selectionEnd)), 2, 'B09: the bar and its ⋯');
   // B08: the card toolbar and its first button's repaint (paintPromptState).

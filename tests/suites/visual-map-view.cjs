@@ -509,14 +509,14 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
   const nodes = [{ id: 'a', path: 'A.md', parentId: null, x: 80, y: 80 }, { id: 'b', path: 'B.md', parentId: null, x: 80, y: 400 }, { id: 'c', path: 'C.md', parentId: 'a', x: 400, y: 80 }];
   const changes = []; let closed = 0, removed = 0;
   const view = {
-    inspectorSections: { renderHypothesisSection() {}, renderMarkerSection() {} }, topicLinks: { renderLinkSection() {} }, cardCoverLayer: { renderCoverSection() {} }, aiLockControl: { renderAiLockSection() {} }, layoutControls: { renderBranchLayoutSection() {}, branchLayoutChoices: () => [] }, cardSearchSources: VisualAgentMapView.prototype.cardSearchSources,
+    inspectorSections: { renderHypothesisSection() {}, renderMarkerSection() {} }, topicLinks: { renderLinkSection() {} }, cardCoverLayer: { renderCoverSection() {} }, aiLockControl: { renderAiLockSection() {} }, layoutControls: { renderBranchLayoutSection() {}, branchLayoutChoices: () => [] }, chatSources: Object.assign(Object.create(load('experiences/visual-map/chat-sources.ts', { obsidian: heObsidian }).ChatSources.prototype), { host: { session: () => view }, referenceSourcePaths: () => [] }),
     arrangeTree: VisualAgentMapView.prototype.arrangeTree,
     // The on-screen sibling order is covered by the move tests in steps-after-text-view.cjs; here the stored order is kept.
     moveLastAmongSiblings: VisualAgentMapView.prototype.moveLastAmongSiblings,
     // B11: the parent pick is the same move as a drag (moveBranches), which keeps the selection and repaints.
     moveBranches: VisualAgentMapView.prototype.moveBranches, selection: { state: {}, afterMove() {} }, render() {},
     map: { nodes }, notes: new Map([['a', { title: 'Heat' }], ['b', { title: 'Water' }], ['c', { title: 'Pan', sourcePaths: [] }]]),
-    app: { vault: { getAbstractFileByPath: () => null } }, referenceSourcePaths: () => [],
+    app: { vault: { getAbstractFileByPath: () => null } },
     button(parent, text, click) { const b = parent.createEl('button', { text }); b.click = click; return b; },
     mapCanvas: {}, mapLayout: Object.assign(Object.create(load('experiences/visual-map/map-layout.ts').MapLayout.prototype), { host: { session: () => ({ map: { nodes } }), selection: () => ({ state: {} }), mapCanvas: () => ({}) }, cardHeightOf: () => 100, textWidthOf: () => undefined, onScreenSiblingOrder: map => map.nodes }), runAvailability: { mergeUnlocked: () => true }, topicRemoval: { confirmRemoveNode() { removed++; } }, mapQueue: { enqueue(work) { work(); } }, mapWrite: { mapChange(change) { const copy = { nodes: nodes.map(n => ({ ...n })) }; change(copy); changes.push(copy.nodes.find(n => n.id === 'c').parentId); } }
   };
@@ -1366,14 +1366,14 @@ integrationTest('header title ▾ menu: switch, then rename and duplicate, then 
   class Modal { open() { dialogs.push(this); } close() {} }
   const { view } = selectionView(load, {}, { ...obsidian, Modal, Menu: class Menu { constructor() { this.items = []; this.separators = []; menus.push(this); } addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setIcon() { return this; }, setWarning(v) { this.warning = v; return this; }, setChecked(v) { this.checked = v; return this; }, onClick(fn) { this.click = fn; return this; } }; cb(item); this.items.push(item); return this; } addSeparator() { this.separators.push(this.items.length); return this; } showAtPosition(at) { this.at = at; return this; } showAtMouseEvent() { this.mouse = true; return this; } } });
   const ran = [];
-  view.openMapSwitcher = () => ran.push('switch');
-  view.openNewMindMapModal = () => ran.push('new');
+  view.mapFiles.openMapSwitcher = () => ran.push('switch');
+  view.mapFiles.openNewMindMapModal = () => ran.push('new');
   view.cardTextEdit.startMapTitleEdit = () => ran.push('rename');
-  view.duplicateCurrentMap = () => ran.push('duplicate');
+  view.mapFiles.duplicateCurrentMap = () => ran.push('duplicate');
   view.deleteCurrentMap = () => ran.push('delete');
   view.path = 'Agent Workspace/Mind Maps/Trip/Map.md';
   const button = { getBoundingClientRect: () => ({ left: 4, bottom: 40, top: 10, right: 90 }) };
-  view.openMapTitleMenu({ currentTarget: button, clientX: 0, clientY: 0 });
+  view.mapFiles.openMapTitleMenu({ currentTarget: button, clientX: 0, clientY: 0 });
   assert.equal(dialogs.length, 0, 'no dialog opens');
   const menu = menus.at(-1);
   assert.deepEqual(plain(menu.at), { x: 4, y: 40 }, 'the menu sits under the title');
@@ -1436,7 +1436,7 @@ integrationTest('New mind map (header button beside the title) makes a map at on
   class Modal { constructor(app) { this.app = app; } open() { opened.push(this); } close() {} }
   class Menu { constructor() { this.items = []; menus.push(this); } addItem(callback) { const item = { title: '', icon: '', click: null, setTitle(value) { this.title = value; return this; }, setIcon(value) { this.icon = value; return this; }, setWarning() { return this; }, onClick(handler) { this.click = handler; return this; } }; callback(item); this.items.push(item); return this; } addSeparator() { return this; } showAtMouseEvent() { return this; } }
   const { view } = selectionView(load, {}, { ...obsidian, Modal, Menu });
-  let made = 0; view.openNewMindMapModal = () => { made++; };
+  let made = 0; view.mapFiles.openNewMindMapModal = () => { made++; };
   const toolbar = dom.element('div');
   view.renderNewMapButton(toolbar);
   const button = dom.find(toolbar, c => dom.hasCls(c, 'vam-new-map-button'));
@@ -3206,7 +3206,7 @@ const heDialog = (options = {}, index = 1) => {
   const fixture = heFixture(options);
   const { view } = fixture;
   view.map.nodes.forEach(n => { n.parentId = null; });
-  view.referenceSourcePaths = () => [];
+  view.chatSources.referenceSourcePaths = () => [];
   const content = dom.element('content'), host = dom.element('modal');
   view.mapQueue.enqueue = work => work();
   view.renderInspector(content, view.map.nodes[index], 'structure', () => {}, host);
@@ -3229,7 +3229,7 @@ integrationTest('hypothesis-evidence: the dialog reads, flat (V3.3 P1.8), leanin
 // A card with one subtopic, so the whole-branch checkbox shows (heDialog flattens every parent).
 const heBranchDialog = () => {
   const fx = heFixture({ topics: [node('fact'), { ...node('kid'), parentId: 'fact' }], notes: heNotes([['fact', {}], ['kid', {}]]) });
-  fx.view.referenceSourcePaths = () => []; fx.view.mapQueue.enqueue = work => work();
+  fx.view.chatSources.referenceSourcePaths = () => []; fx.view.mapQueue.enqueue = work => work();
   const content = dom.element('content'), host = dom.element('modal');
   fx.view.renderInspector(content, fx.view.map.nodes[0], 'structure', () => {}, host);
   return { ...fx, content, host };
@@ -3270,7 +3270,7 @@ integrationTest('card settings: a card with a branch has no colour, style or who
 integrationTest('card dialog search: a card with a parent shows the branch layout and the parent search directly in the flat list (V3.3 P1.8: no More fold)', () => {
   const fx = heFixture();
   fx.view.map.nodes.forEach(n => { n.parentId = null; }); fx.view.map.nodes[1].parentId = 'fact';
-  fx.view.referenceSourcePaths = () => []; fx.view.mapQueue.enqueue = work => work();
+  fx.view.chatSources.referenceSourcePaths = () => []; fx.view.mapQueue.enqueue = work => work();
   const content = dom.element('content'), host = dom.element('modal');
   fx.view.renderInspector(content, fx.view.map.nodes[1], 'structure', () => {}, host);
   const toggles = dom.findAll(content, c => (c.cls ?? '').includes('vam-disclosure-toggle'));
@@ -3286,7 +3286,7 @@ const csParentDialog = ({ parents = {}, locked = false } = {}) => {
   const fx = heFixture({ topics, notes: heNotes(topics.map(n => [n.id, {}])) });
   const { view } = fx;
   view.map.nodes.forEach(n => { n.parentId = parents[n.id] ?? null; });
-  view.referenceSourcePaths = () => []; view.mapQueue.enqueue = work => work(); view.runAvailability.mergeUnlocked = () => !locked;
+  view.chatSources.referenceSourcePaths = () => []; view.mapQueue.enqueue = work => work(); view.runAvailability.mergeUnlocked = () => !locked;
   // The parent pick goes through moveBranches, which repaints the map after the write.
   const moves = []; view.mapWrite.mapChange = async () => { moves.push(1); }; view.render = () => {};
   const content = dom.element('content'), host = dom.element('modal');
@@ -3796,7 +3796,7 @@ integrationTest('topic-color: the colour name sits with the marker and model par
 // are now the Style popover's (tests/steps-style-popover.cjs "six colours plus none", "with apply to the whole branch").
 integrationTest('topic-color: card settings has no colour menu (the toolbar Style popover has it)', () => {
   const { view } = heFixture({ topics: [node('fact'), { ...node('kid'), parentId: 'fact' }], notes: heNotes([['fact', {}], ['kid', {}]]) });
-  view.referenceSourcePaths = () => [];
+  view.chatSources.referenceSourcePaths = () => [];
   const content = dom.element('content');
   view.renderInspector(content, view.map.nodes[0], 'structure', () => {}, dom.element('modal'));
   assert.equal(dom.find(content, c => c.attrs.role === 'radiogroup' && c.attrs['aria-label'] === 'Color'), undefined);
@@ -3911,7 +3911,7 @@ integrationTest('topic-style: a card carries only whitelisted data-topic-style-*
 // (tests/steps-style-popover.cjs "bold, thick border and thick line toggle", "text size small writes text-small").
 integrationTest('topic-style: card settings has no style menu (the toolbar Style popover has it)', () => {
   const { view } = heFixture({ topics: [node('fact'), { ...node('kid'), parentId: 'fact' }], notes: heNotes([['fact', {}], ['kid', {}]]) });
-  view.referenceSourcePaths = () => [];
+  view.chatSources.referenceSourcePaths = () => [];
   const content = dom.element('content');
   view.renderInspector(content, view.map.nodes[0], 'structure', () => {}, dom.element('modal'));
   for (const text of ['Bold', 'Thick border', 'Thick line', 'Text size']) assert.equal(dom.find(content, c => c.text === text), undefined, text);
@@ -4149,7 +4149,7 @@ integrationTest('N6: the map switcher lists exactly the topics and no "Sample:" 
   const items = [{ title: 'Alpha', mapPath: 'A/Map.md', topicCount: 1, modified: 2, folder: 'W' }, { title: 'Beta', mapPath: 'B/Map.md', topicCount: 3, modified: 1, folder: 'W' }];
   const view = Object.create(VisualAgentMapView.prototype);
   Object.assign(view, { app: {}, path: 'A/Map.md', plugin: { repo: { mapSwitcherItems: async () => items } }, }); view.uiParts.restoreMapFocusSoon = () => {}; view.mapQueue.enqueue = work => work();
-  await view.openMapSwitcher();
+  await view.mapFiles.openMapSwitcher();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(opened.length, 1);
   const labels = opened[0].getItems().map(item => item.title);

@@ -2174,7 +2174,7 @@ integrationTest('map chat D1: a note open in a background tab is not sent and ge
   const h = await harness(); await h.view.mapWrite.hydrate();
   h.setLeaves(h.leaf('Notes/Other.md', { shown: false }));
   const chat = h.open();
-  eq(noteLabel(chat), []); assert.equal(h.view.visibleMarkdownFile(), null);
+  eq(noteLabel(chat), []); assert.equal(h.view.chatSources.visibleMarkdownFile(), null);
   assert.equal(sentActive(await send(h)), null, 'a hidden tab is not context');
 });
 
@@ -2198,14 +2198,14 @@ integrationTest('map chat D1: with several notes shown, the last one touched win
   const h = await harness(); await h.view.mapWrite.hydrate();
   const topicPath = h.node('b').path;
   h.setLeaves(h.leaf('Notes/Other.md'), h.leaf(topicPath), h.leaf('Notes/Research.md'));
-  assert.equal(h.view.visibleMarkdownFile().path, topicPath, 'topic note beats the first shown');
-  h.view.lastMarkdownPath = 'Notes/Research.md';
-  assert.equal(h.view.visibleMarkdownFile().path, 'Notes/Research.md', 'last touched, while still shown');
+  assert.equal(h.view.chatSources.visibleMarkdownFile().path, topicPath, 'topic note beats the first shown');
+  h.view.chatSources.lastMarkdownPath = 'Notes/Research.md';
+  assert.equal(h.view.chatSources.visibleMarkdownFile().path, 'Notes/Research.md', 'last touched, while still shown');
   h.setLeaves(h.leaf('Notes/Other.md'), h.leaf('Notes/Research.md', { shown: false }));
-  assert.equal(h.view.visibleMarkdownFile().path, 'Notes/Other.md', 'last touched is hidden now: the first shown');
+  assert.equal(h.view.chatSources.visibleMarkdownFile().path, 'Notes/Other.md', 'last touched is hidden now: the first shown');
   h.setLeaves(h.leaf('Notes/Other.md'), h.leaf('Notes/Research.md'));
-  h.view.lastMarkdownPath = null;
-  assert.equal(h.view.visibleMarkdownFile().path, 'Notes/Other.md', 'no topic note, no history: the first shown');
+  h.view.chatSources.lastMarkdownPath = null;
+  assert.equal(h.view.chatSources.visibleMarkdownFile().path, 'Notes/Other.md', 'no topic note, no history: the first shown');
 });
 
 integrationTest('map chat D1: removing the chip sends no active note, and an edit of that note has no baseline and is skipped', async () => {
@@ -2233,8 +2233,8 @@ integrationTest('map chat D1: the chip follows the shown note, a removal holds o
   h.setLeaves(h.leaf('Notes/Other.md'));
   const chat = h.open();
   noteRemove(chat).click(); eq(noteLabel(chat), []);
-  h.view.lastMarkdownPath = null; chat.refreshNote(); eq(noteLabel(chat), [], 'still removed for the same note');
-  h.setLeaves(h.leaf('Notes/Research.md')); h.view.lastMarkdownPath = 'Notes/Research.md'; chat.refreshNote();
+  h.view.chatSources.lastMarkdownPath = null; chat.refreshNote(); eq(noteLabel(chat), [], 'still removed for the same note');
+  h.setLeaves(h.leaf('Notes/Research.md')); h.view.chatSources.lastMarkdownPath = 'Notes/Research.md'; chat.refreshNote();
   eq(noteLabel(chat), ['Current note: Research'], 'another note is shown: the chip is back, for that note');
   assert.equal(sentActive(await send(h)).path, 'Notes/Research.md');
 });
@@ -2637,13 +2637,13 @@ integrationTest('map chat D3 F4: text dragged in while the note is in another wi
 
 integrationTest('map chat D3 F4: the source guess falls back from the active note to the last touched note to any open note', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
-  h.setLeaves(); assert.equal(h.view.sourceMarkdownFile(), null, 'nothing open');
+  h.setLeaves(); assert.equal(h.view.chatSources.sourceMarkdownFile(), null, 'nothing open');
   h.setLeaves(h.leaf('Notes/Other.md', { shown: false }), h.leaf('Notes/Research.md', { shown: false }));
-  assert.equal(h.view.sourceMarkdownFile().path, 'Notes/Other.md', 'any open note');
-  h.view.lastMarkdownPath = 'Notes/Research.md';
-  assert.equal(h.view.sourceMarkdownFile().path, 'Notes/Research.md', 'the last touched, while open');
+  assert.equal(h.view.chatSources.sourceMarkdownFile().path, 'Notes/Other.md', 'any open note');
+  h.view.chatSources.lastMarkdownPath = 'Notes/Research.md';
+  assert.equal(h.view.chatSources.sourceMarkdownFile().path, 'Notes/Research.md', 'the last touched, while open');
   h.setActive('Notes/Other.md', '', null);
-  assert.equal(h.view.sourceMarkdownFile().path, 'Notes/Other.md', 'the active note first');
+  assert.equal(h.view.chatSources.sourceMarkdownFile().path, 'Notes/Other.md', 'the active note first');
 });
 
 integrationTest('map chat D3 F4: a dropped [[link]] resolves from the source note even when that note is not visible', async () => {
@@ -2664,7 +2664,7 @@ integrationTest('map chat D3 F5: the chip follows the layout too: a tab shown or
   shown = false; h.handlers.find(x => x.name === 'layout-change').fn(); eq(noteLabel(chat), [], 'the tab was hidden');
   shown = true; h.handlers.find(x => x.name === 'layout-change').fn(); eq(noteLabel(chat), ['Current note: Other'], 'the tab is shown again');
   h.setLeaves(h.leaf('Notes/Research.md')); h.handlers.find(x => x.name === 'active-leaf-change').fn({ view: h.leaves[0].view });
-  eq(noteLabel(chat), ['Current note: Research']); assert.equal(h.view.lastMarkdownPath, 'Notes/Research.md');
+  eq(noteLabel(chat), ['Current note: Research']); assert.equal(h.view.chatSources.lastMarkdownPath, 'Notes/Research.md');
 });
 
 // ---- Packet D4: drag across maps, streaming scroll, collapsed sidebar --------------------------------------------------------
@@ -3923,7 +3923,7 @@ integrationTest('UX B10: "Create an empty mind map" clears the draft typed on th
   assert.deepEqual(addButtons.map(b => b.text), ['+ Add first topic', '✦ AI root'], 'the empty canvas has the one "Add first topic" button and, since V3.3 A7, the secondary "✦ AI root" after it');
   const opened = []; h.view.cardMenu.openAddMenu = (event, parent) => opened.push([event, parent]);
   addButtons[0].click(); assert.equal(opened.length, 1); assert.equal(opened[0][1], null, 'the button adds a top-level topic');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = ['view', 'map-files'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.match(source, /this\.contentEl\.querySelector<HTMLElement>\("\.vam-empty \.vam-empty-add"\)\?\.focus\(\)/, 'the keyboard goes to the empty canvas "Add first topic"');
   assert.doesNotMatch(source, /\.vam-map-tools \.mod-cta/, 'the toolbar no longer has a primary add button to focus');
 });

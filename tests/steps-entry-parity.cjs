@@ -193,7 +193,6 @@ test('research all sends no mode of its own: every leaf takes the quality settin
   const sent = [];
   Object.assign(view, {
     researchAllRuns: { begin: () => new AbortController(), end: () => {}, isRunning: () => false },
-    proofRuns: { isRunning: () => false },
     researchAllKey: () => 'all',
     cardRuns: { holds: () => false },
     researchAllLeafKey: () => 'all-leaf',
@@ -201,6 +200,7 @@ test('research all sends no mode of its own: every leaf takes the quality settin
     
     currentModelId: () => 'm',
   }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
+  view.treeProof.proofRuns = { isRunning: () => false };
   view.multiResearch.startMultiResearch = async (request, _retry, _settled, onOutcome) => { sent.push(request); onOutcome({ kind: 'not_started' }); };
   view.cardContext.subtreePlanNodes = () => [
     { id: 'r', parentId: null, title: 'Root', summary: '', researched: true },

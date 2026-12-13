@@ -86,7 +86,7 @@ async function harness({ book, stages = {}, issue, phase }) {
   support.attachTopicRuns(plugin);
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = dom.element('div'); view.contentEl = dom.element('div');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.cardMarks.labelCard = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.cardMarks.labelCard = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   for (const [key, stage] of Object.entries(stages)) Object.assign(view.notes.get(ids[key]), { pipelineStage: stage, bookRole: key === 'root' ? 'intro' : 'body', ...(stage === 'needs-review' ? { pipelineIssue: issue } : {}) });

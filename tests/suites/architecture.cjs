@@ -325,7 +325,8 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['outline-import-control', 'OutlineImportHost'],
     ['keyboard-nav', 'KeyboardNavHost'],
     ['research-status', 'ResearchStatusHost'],
-    ['background-bars', 'BackgroundBarsHost']
+    ['background-bars', 'BackgroundBarsHost'],
+    ['card-menu', 'CardMenuHost']
   ]) {
     const source = fs.readFileSync(path.join(root, `experiences/visual-map/${file}.ts`), 'utf8');
     assert.doesNotMatch(source, /from ["']\.\/view["']/, file);

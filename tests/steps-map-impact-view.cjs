@@ -52,7 +52,7 @@ async function harness({ aim = false } = {}) {
   const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setTimeout(r, 0)); };
   return { viewOf, repo, app, contents, files, view, plugin, notices, menus, ids: { root: root.id, kid: kid.id, original: original.id }, settle, saved: () => repo.readMap(HOST), otherCard: original };
 }
-const cardMenu = (h, nodeId) => { const node = h.view.map.nodes.find(n => n.id === nodeId); h.view.addCardMenuActions(new (h.view.uiParts.newMenu().constructor)(), node); return h.menus.at(-1).items; };
+const cardMenu = (h, nodeId) => { const node = h.view.map.nodes.find(n => n.id === nodeId); h.view.cardMenu.addCardMenuActions(new (h.view.uiParts.newMenu().constructor)(), node); return h.menus.at(-1).items; };
 const snapshot = h => JSON.stringify([...h.contents.entries()]);
 
 test('F09 the card right-click menu has Impact analysis; it is also there on an AIM map and while the topics are being picked (it writes nothing)', async () => {

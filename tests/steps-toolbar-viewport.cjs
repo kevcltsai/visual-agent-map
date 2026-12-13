@@ -947,7 +947,7 @@ test('card tools: labelled buttons from the card action list (AI explore, Style,
   const view = ['view.ts', 'card-toolbar.ts'].map(name => read(`experiences/visual-map/${name}`)).join('\n');
   // B08: the toolbar is drawn from the action list (CARD_TOOLBAR), each button's class from CARD_TOOL_CLASSES.
   assert.match(view, /paintCardToolbar\(tools: HTMLElement, node: MapNode\): CardActionContext \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
-  assert.match(view, /private openCardMoreMenu\(button: HTMLElement, node: MapNode\)/, 'the toolbar More menu');
+  assert.match(read('experiences/visual-map/card-menu.ts'), /openCardMoreMenu\(button: HTMLElement, node: MapNode\)/, 'the toolbar More menu');
   const classes = view.slice(view.indexOf('const CARD_TOOL_CLASSES'), view.indexOf('};', view.indexOf('const CARD_TOOL_CLASSES')));
   for (const cls of ['vam-ai-explore', 'vam-card-tool-style', 'vam-detail-button']) assert.match(classes, new RegExp(`"${cls}"`), `${cls} button`);
   assert.match(view, /"vam-card-tool-more"/, 'the More button');

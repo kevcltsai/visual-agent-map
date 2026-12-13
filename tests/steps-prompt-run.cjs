@@ -494,7 +494,7 @@ test('add menu: "AI card" comes before "Add text", after a separator; picking it
   const h = await harness([['a', null]]);
   let opened = null;
   h.view.openAiCardPopover = (...args) => { opened = args; };
-  h.view.openAddMenu({ clientX: 1, clientY: 1, preventDefault() {} }, null);
+  h.view.cardMenu.openAddMenu({ clientX: 1, clientY: 1, preventDefault() {} }, null);
   const list = titles(h.menus[0]);
   const ai = list.indexOf('AI card'), text = list.indexOf('Add text');
   assert.ok(ai > 0 && text > ai, `AI card before Add text: ${list}`);
@@ -510,7 +510,7 @@ test('card menu: "Make it an AI card" on an ordinary card, "Edit AI card" on an 
   h.view.openAiCardPopover = node => opened.push(node.id);
   for (const [key, label] of [['a', 'Make it an AI card'], ['b', 'Edit AI card']]) {
     const menu = h.view.uiParts.newMenu();
-    h.view.addCardMenuActions(menu, h.node(key));
+    h.view.cardMenu.addCardMenuActions(menu, h.node(key));
     const item = menu.items.find(i => i.title === label);
     assert.ok(item, label);
     item.click();

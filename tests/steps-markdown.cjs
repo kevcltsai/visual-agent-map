@@ -33,7 +33,7 @@ test('nothing in the plugin reads the five removed context_ai prompt keys', () =
 });
 
 test('the markdown call site goes through AiCalls only', () => {
-  const module_ = fs.readFileSync(path.join(root, 'experiences', 'visual-map', 'markdown-context-ai.ts'), 'utf8');
+  const module_ = fs.readFileSync(path.join(root, 'experiences', 'markdown-context', 'markdown-context-ai.ts'), 'utf8');
   const start = module_.indexOf('async runMarkdownContextAi');
   const body = module_.slice(start);
   assert.ok(start >= 0 && /this\.aiCalls\.run\(\s*prepared,/.test(body));

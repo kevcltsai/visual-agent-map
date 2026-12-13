@@ -1,4 +1,4 @@
-import { attachmentPath } from "./attachment-store";
+import { attachmentPath } from "../visual-map/attachment-store";
 import { t } from "../../i18n";
 import { MarkdownView, requestUrl, TFile } from "obsidian";
 import { effectiveReasoningLevel } from "../../ai/task-policy";
@@ -9,7 +9,6 @@ import { type PreparedStep } from "../../core/step-runner";
 import type { AdmissionContext } from "../../core/admission";
 import { AiCalls } from "../../core/ai-calls";
 import type { App } from "obsidian";
-/** A rename event waiting in a batch: the move, the file, and whether it came while VAM was not writing. */
 /** What the picture search of a researched card adds to the existing image search: its run's call limit and time limit, and the map its usage is counted under. */
 export interface ImageSearchRun {
   admission?: AdmissionContext;

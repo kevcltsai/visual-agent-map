@@ -1070,7 +1070,7 @@ test('B3 web flags: the chat request is text only with no search budget; the pic
   assert.ok(start > 0 && /prepareStep\(imageSearchStep, \{ query \}\)/.test(body));
   assert.ok(body.includes('this.runMarkdownContextAi(prepared, model, signal, undefined, true, false, undefined, run)'), 'web search on, no image generation or optional web, admission and usage by `run`; the usage notice was asked by the caller, so not twice');
   assert.ok(!/runConfirmedMarkdownContextAi/.test(body));
-  const module_ = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'visual-map', 'markdown-context-ai.ts'), 'utf8');
+  const module_ = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'markdown-context', 'markdown-context-ai.ts'), 'utf8');
   const markdownStart = module_.indexOf('async runMarkdownContextAi'); assert.ok(markdownStart > 0); const markdown = module_.slice(markdownStart, markdownStart + 4000);
   assert.ok(/textOnly: !searching && !generateImage/.test(markdown) && /webSearchOnly: searching/.test(markdown) && /searching = webSearch \|\| optionalWeb !== undefined/.test(markdown), 'webSearch=true (or the optional web of annotation runs) turns web search on for that call only');
 });

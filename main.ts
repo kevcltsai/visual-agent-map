@@ -1,4 +1,17 @@
-import { MarkdownContextAi, type ImageSearchRun } from "./experiences/visual-map/markdown-context-ai";
+import {
+  availableModels,
+  currentModelChoice,
+  modelLabel,
+  refreshModelDiscovery,
+  setCurrentModel,
+  setTreeModel,
+  setUsageNoticeSeen,
+  subscribeCurrentModel,
+  subscribeTreeModel,
+  treeModelChoice,
+  usageNoticePending
+} from "./experiences/visual-map/model-choices";
+import { MarkdownContextAi, type ImageSearchRun } from "./experiences/markdown-context/markdown-context-ai";
 import {
   editNotePart,
   migrateNoteStyles,
@@ -137,7 +150,7 @@ import {
   type Settings
 } from "./repository";
 import { effectiveReasoningLevel } from "./ai/task-policy";
-import { resolveTaskModel, resolveTreeModel, type ModelChoice } from "./ai/model-resolution";
+import { type ModelChoice } from "./ai/model-resolution";
 import type { AiResult, AiTaskKind, Suggestion, TaskContext } from "./ai/types";
 import { setMapChatAutoMaxCalls } from "./core/map-chat-chain";
 import { fitImageForInput } from "./ui/fit-image-input";
@@ -159,7 +172,6 @@ import { providerShareTranslateRunner, ShareTranslateService } from "./experienc
 import { groupRibbonIcons } from "./ui/ribbon-group";
 import { CodexAppServerRuntime, type CodexWebSearchEvent } from "./ai/runtime/codex-app-server";
 import { ClaudeCodeCliRuntime } from "./ai/runtime/claude-code-cli";
-import { CLAUDE_MODEL_CHOICES } from "./ai/providers/provider";
 import { prepareStep, type PreparedStep } from "./core/step-runner";
 import type { ImageCandidate } from "./core/image-candidates";
 import { loadableImages } from "./ui/image-candidates";
@@ -234,6 +246,7 @@ function noteStylePorts(plugin: VisualAgentMapPlugin): NoteStylePorts {
   };
 }
 
+/** A rename event waiting in a batch: the move, the file, and whether it came while VAM was not writing. */
 interface PendingRename {
   pair: RenamePair;
   file: TFile;
@@ -919,8 +932,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   exchanges: AiExchangeLog | null = null;
   /** Token usage of every provider call (`ai-usage.json`); null until onload has the plugin folder. Views query and subscribe to it. */
   usage: AiUsageStore | null = null;
-  private readonly currentModelListeners = new Set<(model: string) => void>();
-  private readonly treeModelListeners = new Set<(model: string) => void>();
+  readonly currentModelListeners = new Set<(model: string) => void>();
+  readonly treeModelListeners = new Set<(model: string) => void>();
   private readonly markdownAi: MarkdownContextAi = new MarkdownContextAi(this.aiCalls, {
     app: () => this.app,
     contextImage: (image, signal) => this.markdownContextImage(image, signal),
@@ -2067,12 +2080,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     return this.modelDiscovery.subscribe(listener);
   }
   /** The current model (settings page and chat menu share it): save it and tell every listener. */
-  async setCurrentModel(model: string): Promise<void> {
-    if (typeof model !== "string" || !model.trim()) return;
-    this.settings.cliModel = model.trim();
-    await this.saveSettings();
-    this.rereadAllViews();
-    for (const listener of [...this.currentModelListeners]) listener(this.settings.cliModel);
+  setCurrentModel(model: string): Promise<void> {
+    return setCurrentModel(this, model);
   }
   /** Opens the read-only full-prompt preview; `trigger` gets the focus back when it closes. */
   openPromptPreview(trigger?: HTMLElement, styleOf?: () => RunStyle): void {
@@ -2084,10 +2093,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** The current model and reasoning level, resolved the one way every entry point shares (ADR-021). */
   currentModelChoice(): ModelChoice {
-    const { model, reasoning } = resolveTaskModel({
-      current: { model: this.settings.cliModel, reasoning: normalizeReasoningLevel(this.settings.cliReasoning) }
-    });
-    return { model, reasoning };
+    return currentModelChoice(this);
   }
   /**
    * The model and reasoning for drawing the tree and chatting (map chat, topic chat, expanding, AI explore, outlines), resolved the one
@@ -2095,80 +2101,37 @@ export default class VisualAgentMapPlugin extends Plugin {
    * model's provider; a Codex fast model missing from a ready model list is not used.
    */
   treeModelChoice(): ModelChoice {
-    const content = this.currentModelChoice();
-    return resolveTreeModel({
-      content,
-      provider: this.runtimeIdFor(content.model),
-      model: this.settings.treeModel,
-      reasoning: normalizeReasoningLevel(this.settings.treeReasoning),
-      fastAvailable: model =>
-        this.runtimeIdFor(model) === "claude" ||
-        this.modelDiscovery.state("codex").status !== "ready" ||
-        this.availableModels().includes(model)
-    });
+    return treeModelChoice(this);
   }
   /** The tree model (settings page and chat menu share it): "" is fast (automatic). Saves it and tells every listener. */
-  async setTreeModel(model: string): Promise<void> {
-    if (typeof model !== "string") return;
-    this.settings.treeModel = model.trim();
-    await this.saveSettings();
-    for (const listener of [...this.treeModelListeners]) listener(this.settings.treeModel);
+  setTreeModel(model: string): Promise<void> {
+    return setTreeModel(this, model);
   }
   subscribeTreeModel(listener: (model: string) => void): () => void {
-    this.treeModelListeners.add(listener);
-    return () => {
-      this.treeModelListeners.delete(listener);
-    };
+    return subscribeTreeModel(this, listener);
   }
   subscribeCurrentModel(listener: (model: string) => void): () => void {
-    this.currentModelListeners.add(listener);
-    return () => {
-      this.currentModelListeners.delete(listener);
-    };
+    return subscribeCurrentModel(this, listener);
   }
-  async refreshModelDiscovery(provider: "codex" | "claude"): Promise<ModelDiscoveryState> {
-    const state = await this.modelDiscovery.refresh(provider);
-    if (provider === "codex" && state.status === "ready") {
-      this.settings.models = state.models.join(", ");
-      await this.saveSettings();
-    }
-    return state;
+  refreshModelDiscovery(provider: "codex" | "claude"): Promise<ModelDiscoveryState> {
+    return refreshModelDiscovery(this, provider);
   }
   availableModels(): string[] {
-    const codex = this.modelDiscovery.state("codex");
-    const models =
-      codex.status === "idle" || codex.status === "loading"
-        ? this.settings.models
-            .split(/[\n,]/)
-            .map(value => value.trim())
-            .filter(Boolean)
-        : [...codex.models];
-    if (this.modelDiscovery.state("claude").status === "ready")
-      models.push(...CLAUDE_MODEL_CHOICES.map(choice => choice.id));
-    return [...new Set(models)];
+    return availableModels(this);
   }
   /** Which runtime serves `model`, without starting it. */
   private runtimeIdFor(model: string): AiRuntimeId {
     return this.aiRuntime.runtimeFor(model).capabilities.id;
   }
   modelLabel(model: string): string {
-    return (
-      CLAUDE_MODEL_CHOICES.find(choice => choice.id === model)?.label ?? `${t("ui.codex_provider_label")} · ${model}`
-    );
+    return modelLabel(model);
   }
   /** True when running AI with this model first asks the user to confirm the usage notice. */
   usageNoticePending(model: string): boolean {
-    return !this.usageNoticeSeen(model);
+    return usageNoticePending(this, model);
   }
-  private usageNoticeSeen(model: string): boolean {
-    return this.runtimeIdFor(model) === "claude"
-      ? this.settings.claudeUsageNoticeSeen
-      : this.settings.codexUsageNoticeSeen;
-  }
-  private async setUsageNoticeSeen(model: string): Promise<void> {
-    if (this.runtimeIdFor(model) === "claude") this.settings.claudeUsageNoticeSeen = true;
-    else this.settings.codexUsageNoticeSeen = true;
-    await this.saveSettings();
+  private setUsageNoticeSeen(model: string): Promise<void> {
+    return setUsageNoticeSeen(this, model);
   }
   resetCodexRuntime(): void {
     this.expansionCoordinator.stopAll();
@@ -2657,7 +2620,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     hooks?: { noticeOpening?: () => void }
   ): Promise<boolean> {
     if (!(await this.aiReadyForModel(model))) return false;
-    if (!this.usageNoticeSeen(model)) {
+    if (this.usageNoticePending(model)) {
       const provider = this.runtimeIdFor(model);
       hooks?.noticeOpening?.();
       // Two runs that start together wait for one notice.

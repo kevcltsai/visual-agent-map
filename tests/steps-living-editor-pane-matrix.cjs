@@ -187,7 +187,7 @@ async function world({ vault, width = 1024 } = {}) {
   overlay.ownerDocument = element('div');
   Object.defineProperty(overlay, 'clientWidth', { get: () => ws.central() });
   view.contentEl.appendChild(overlay);
-  view.focusNode = () => {}; view.render = () => {}; view.restoreMapFocusSoon = () => {};
+  view.focusNode = () => {}; view.render = () => {}; view.uiParts.restoreMapFocusSoon = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path, view.map)]))); };
   await hydrate();
   view.mapWrite.hydrate = hydrate;
@@ -201,7 +201,7 @@ async function world({ vault, width = 1024 } = {}) {
   const sidebar = host.nodeDetailsSidebar;
   const settle = async () => { for (let i = 0; i < 8; i++) { await sidebar.pending; await tick(); } await new Promise(resolve => setTimeout(resolve, 0)); for (let i = 0; i < 4; i++) { await sidebar.pending; await tick(); } };
   const click = async key => {
-    view.onCardClick({ target: { closest: () => null }, metaKey: false, ctrlKey: false }, stage.children.find(c => c.dataset.nodeId === ids[key]), node(key));
+    view.cardKeys.onCardClick({ target: { closest: () => null }, metaKey: false, ctrlKey: false }, stage.children.find(c => c.dataset.nodeId === ids[key]), node(key));
     await settle();
   };
   const popover = () => view.aiCards.current?.win.el;

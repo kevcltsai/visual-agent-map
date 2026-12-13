@@ -449,10 +449,10 @@ test('open: the dialog starts from the note frame and shows the cover picture', 
   const framed = cover.withCoverFrame(TEXT, START);
   const h = await harness(framed, { cache: { frontmatter: { 'topic-cover-frame': '0.2 0.3 0.4 0.4' }, embeds: [{ link: 'img/a.png' }] } });
   let opened = null;
-  const Real = h.view.openCoverFrameEditor;
+  const Real = h.view.coverEditor.openCoverFrameEditor;
   assert.equal(typeof Real, 'function');
   h.view.mapQueue.enqueue = fn => fn();
-  const modal = h.view.openCoverFrameEditor({ id: 'm', path: NOTE });
+  const modal = h.view.coverEditor.openCoverFrameEditor({ id: 'm', path: NOTE });
   opened = modal;
   assert.ok(opened, 'a dialog opens for a note with a cover picture');
   nearFrame(opened.draft, START, 'the dialog starts from the note frame');
@@ -465,10 +465,10 @@ test('open: Cancel or closing the dialog, after any change, leaves note and map 
       const framed = cover.withCoverFrame(TEXT, START);
       const h = await harness(framed, { cache: { frontmatter: { 'topic-cover-frame': '0.2 0.3 0.4 0.4' }, embeds: [{ link: 'img/a.png' }] } });
       let opened = null;
-      const Real = h.view.openCoverFrameEditor;
+      const Real = h.view.coverEditor.openCoverFrameEditor;
       assert.equal(typeof Real, 'function');
       h.view.mapQueue.enqueue = fn => fn();
-      const modal = h.view.openCoverFrameEditor({ id: 'm', path: NOTE });
+      const modal = h.view.coverEditor.openCoverFrameEditor({ id: 'm', path: NOTE });
       opened = modal;
       assert.ok(opened, 'a dialog opens for a note with a cover picture');
       nearFrame(opened.draft, START, 'the dialog starts from the note frame');
@@ -484,7 +484,7 @@ test('open: Cancel or closing the dialog, after any change, leaves note and map 
       const h = await harness(TEXT, { nodes: mapNodes() });
       const mapBefore = await h.repo.readMap('Topics/Map.md');
       h.view.mapQueue.enqueue = fn => fn();
-      const modal = h.view.openCoverFrameEditor({ id: 'm', path: NOTE, width: 360 });
+      const modal = h.view.coverEditor.openCoverFrameEditor({ id: 'm', path: NOTE, width: 360 });
       const handle = dom.find(modal.contentEl, i => dom.hasCls(i, 'vam-card-frame-width'));
       assert.equal(handle.attrs['aria-valuenow'], '360', 'starts at the map width');
       handle.keydown({ key: 'End' });
@@ -512,7 +512,7 @@ test('open: Cancel or closing the dialog, after any change, leaves note and map 
 test('open: no dialog when the topic has no cover picture or the cover is off', async () => {
   for (const cache of [{ frontmatter: {}, embeds: [] }, { frontmatter: { 'topic-cover': 'none' }, embeds: [{ link: 'img/a.png' }] }]) {
     const h = await harness(TEXT, { cache });
-    assert.equal(h.view.openCoverFrameEditor({ id: 'm', path: NOTE }), null);
+    assert.equal(h.view.coverEditor.openCoverFrameEditor({ id: 'm', path: NOTE }), null);
   }
 });
 
@@ -520,7 +520,7 @@ test('open: no dialog when the topic has no cover picture or the cover is off', 
 test('panel (V3.3 B11): card settings keep only the cover switch; "Crop and size…" is gone, the card cover itself opens the dialog', async () => {
   const withPicture = await harness(TEXT);
   withPicture.view.mapQueue.enqueue = fn => fn();
-  Object.assign(withPicture.view, { openCoverFrameEditor: () => { throw new Error('not from the panel'); } });
+  Object.assign(withPicture.view.coverEditor, { openCoverFrameEditor: () => { throw new Error('not from the panel'); } });
   const panel = dom.element('div');
   withPicture.view.cardCoverLayer.renderCoverSection(panel, { id: 'm', path: NOTE });
   assert.deepEqual(dom.findAll(panel, i => i.tag === 'button').map(b => b.text), ['Turn card cover off'], 'the switch only');
@@ -555,14 +555,14 @@ test('the dialog cover does not clip its handles: it overflows the card box inst
 const boxEl = (left, top, right, bottom) => ({ getBoundingClientRect: () => ({ left, top, right, bottom }) });
 function dblHarnessView(view) {
   const calls = { open: [], rename: [] };
-  view.openCoverFrameEditor = node => { calls.open.push(node.id); return {}; };
+  view.coverEditor.openCoverFrameEditor = node => { calls.open.push(node.id); return {}; };
   view.startCardTitleEdit = node => calls.rename.push(node.id);
   const cover = boxEl(0, 0, 200, 150);
   const title = boxEl(0, 160, 200, 180);
   const card = { querySelector: sel => (sel === '.vam-card-cover' ? cover : null) };
   const fire = (x, y, target = card) => {
     let prevented = false;
-    view.onCardDoubleClick({ clientX: x, clientY: y, target, preventDefault() { prevented = true; } }, card, title, { id: 'm', path: NOTE }, 'M');
+    view.cardKeys.onCardDoubleClick({ clientX: x, clientY: y, target, preventDefault() { prevented = true; } }, card, title, { id: 'm', path: NOTE }, 'M');
     return prevented;
   };
   return { calls, fire, cover, title, card };
@@ -586,7 +586,7 @@ test('card: double-clicking the cover picture opens "Edit card"; the title edits
 test('card: when the dialog cannot open (cover off, not editable) a double-click on the picture does nothing', async () => {
   const h = await harness(TEXT);
   const d = dblHarnessView(h.view);
-  h.view.openCoverFrameEditor = () => null;
+  h.view.coverEditor.openCoverFrameEditor = () => null;
   assert.equal(d.fire(100, 75), false);
   assert.deepEqual(d.calls.rename, []);
 });
@@ -650,7 +650,7 @@ test('size slider: in the tool row above the card, 30-100 percent, starts from t
 test('open: the dialog gets the note size, and Apply sends frame and size to one write', async () => {
   const h = await harness(TEXT, { cache: { frontmatter: { 'topic-cover-size': '0.6' }, embeds: [{ link: 'img/a.png' }] } });
   h.view.mapQueue.enqueue = fn => fn();
-  const modal = h.view.openCoverFrameEditor({ id: 'm', path: NOTE });
+  const modal = h.view.coverEditor.openCoverFrameEditor({ id: 'm', path: NOTE });
   assert.equal(dom.find(modal.contentEl, i => i.tag === 'input').value, '60');
   dom.find(modal.contentEl, i => i.tag === 'button' && i.text === 'Apply').click();
   await dom.tick(); await dom.tick();
@@ -728,7 +728,7 @@ test('position: arrow keys move between the choices; Apply hands over frame, siz
 
 test('open: a copied side-layout card is taken apart and rebuilt around the editable cover', async () => {
   const h = await harness(TEXT, { cache: { frontmatter: { 'topic-cover-position': 'right', 'topic-cover-size': '0.4' }, embeds: [{ link: 'img/a.png' }] } });
-  const modal = h.view.openCoverFrameEditor({ id: 'm', path: NOTE });
+  const modal = h.view.coverEditor.openCoverFrameEditor({ id: 'm', path: NOTE });
   const card = dom.find(modal.contentEl, i => dom.hasCls(i, 'vam-node'));
   assert.ok(card.classes.includes('has-cover-right'));
   assert.equal(dom.findAll(card, i => dom.hasCls(i, 'vam-card-cover')).length, 1);
@@ -857,7 +857,7 @@ async function textHarness(text = SUMMARY_TEXT) {
   return h;
 }
 const openText = h => {
-  const modal = h.view.openCoverFrameEditor({ id: 'm', path: NOTE, width: 360 });
+  const modal = h.view.coverEditor.openCoverFrameEditor({ id: 'm', path: NOTE, width: 360 });
   const find = cls => dom.find(modal.contentEl, i => dom.hasCls(i, cls));
   return {
     modal, title: find('vam-card-title'), summary: find('vam-card-summary'), hint: find('vam-card-frame-hint'),

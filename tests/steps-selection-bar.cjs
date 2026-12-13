@@ -49,7 +49,7 @@ const buttonOf = (bar, text) => bar.children.find(child => child.tag === 'button
 const menuRows = view => {
   const rows = [];
   const menu = { rows, addItem(build) { const row = {}; const chain = { setTitle(v) { row.title = v; return chain; }, setIcon() { return chain; }, setDisabled(v) { row.disabled = !!v; return chain; }, setWarning(v) { row.warning = v; return chain; }, onClick() { return chain; } }; rows.push(row); build(chain); return menu; }, addSeparator() { rows.push({ sep: true }); return menu; }, showAtMouseEvent() {} };
-  view.newMenu = () => menu;
+  view.uiParts.newMenu = () => menu;
   return rows;
 };
 

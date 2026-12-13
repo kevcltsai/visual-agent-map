@@ -2714,7 +2714,7 @@ test('book kinds: the book settings view shows the run\'s own kind (an older run
   const view = bookPipeline => ({ map: { nodes: [{ id: 'r', path: 'r.md' }], ...(bookPipeline ? { bookPipeline } : {}) }, app: {}, plugin: { readBookCardForChat: async () => ({ settings: {}, raw: '' }) }, openMapModal: m => m });
   for (const [run, want] of [[bookData({ kind: 'atlas' }), 'atlas'], [bookData({ kind: 'figures' }), 'figures'], [bookData(), 'illustrated'], [bookData({ kind: 'bogus' }), 'illustrated'], [undefined, undefined]]) {
     const v = view(run);
-    v.openMapModal = m => { opened.push(m); return m; };
+    v.uiParts = { openMapModal: m => { opened.push(m); return m; } };
     await proto.showBookSettings.call(v);
     assert.equal(opened.at(-1).kind, want, JSON.stringify(run?.kind));
   }

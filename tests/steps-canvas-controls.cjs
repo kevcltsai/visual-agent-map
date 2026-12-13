@@ -27,16 +27,17 @@ function harness({ nodes = messy(), aim = false } = {}) {
   Object.assign(view, {
     map: { id: 'm', title: 'M', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 }, ...(aim ? { aim: true } : {}) },
     path: 'a.md', closed: false, presentation: false, history: new History(), selection: new TopicSelection(),
-    notes: new Map(), notesLoading: () => false, canPresent: () => true, argumentLive: () => false, showMenuUnder() {},
+    notes: new Map(), notesLoading: () => false, canPresent: () => true, argumentLive: () => false,
     plugin: { settings: { autoTidyOnFold: false } }
   });
+  view.uiParts.showMenuUnder = () => {};
   view.writes = 0; view.queue = []; view.selectionCalls = 0;
   view.mapQueue.enqueue = work => { view.queue.push(work()); };
   view.travel = async () => {};
   view.mapWrite.mapChange = async change => { change(view.map); view.writes++; view.history.push({ label: 'tidy', undo: async () => {}, redo: async () => {} }); };
   view.settled = () => Promise.all(view.queue);
   view.applySelectionChange = () => { view.selectionCalls++; };
-  view.menuHint = (item, text) => { item.row.hint = text; };
+  view.uiParts.menuHint = (item, text) => { item.row.hint = text; };
   return view;
 }
 /** A menu stand-in that records its rows in order: items (title, icon, hint, flags), separators and group labels. */
@@ -58,7 +59,7 @@ function menuOf(view) {
     },
     addSeparator() { rows.push({ kind: 'sep' }); return menu; }
   };
-  view.newMenu = () => menu;
+  view.uiParts.newMenu = () => menu;
   return menu;
 }
 const rowsText = rows => rows.map(r => (r.kind === 'sep' ? '---' : r.label ? `[${r.title}]` : r.title));
@@ -207,7 +208,7 @@ function researchAllView({ running = false } = {}) {
   view.treeProof.proofRuns = { isRunning: () => false }; view.researchAll.treeProofKey = () => 'tree-proof:a.md';
   view.researchAll.startResearchAll = async (...args) => { state.started.push(args.filter(a => a !== undefined).length); };
   view.researchAll.stopResearchAll = () => { state.stopped++; };
-  view.showMenuUnder = (menu, event) => { state.shown.push({ menu, event }); };
+  view.uiParts.showMenuUnder = (menu, event) => { state.shown.push({ menu, event }); };
   const menu = menuOf(view);
   const header = dom.element('div');
   view.renderResearchAllButton(header);

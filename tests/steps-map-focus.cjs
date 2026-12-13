@@ -48,7 +48,7 @@ async function harness() {
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   // The view registers focusin on its content element in onOpen; the stand-in wires the same handler.
-  contentEl.addEventListener('focusin', event => view.trackMapFocus?.(event.target));
+  contentEl.addEventListener('focusin', event => view.uiParts.trackMapFocus(event.target));
   const state = { extraToolbarControl: false, empty: false };
   const build = () => {
     contentEl.empty(); view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();
@@ -360,7 +360,7 @@ test('wiring: paint holds and restores the map focus, onOpen tracks focusin, and
   const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('/** What the empty canvas says'));
   assert.match(paint, /const keepMapFocus = this\.mapCanvas\.holdMapFocus\(\);/);
   assert.ok(paint.indexOf('keepMapFocus();') > paint.indexOf('this.contentEl.empty();'), 'restored after the rebuild');
-  assert.match(source, /registerDomEvent\(this\.contentEl, "focusin", event => this\.trackMapFocus\(event\.target\)\)/);
+  assert.match(source, /registerDomEvent\(this\.contentEl, "focusin", event => this\.uiParts\.trackMapFocus\(event\.target\)\)/);
   for (const dialog of ['OutlineImportModal(', 'ui.organize_notes', 'ui.unassigned_notes', 'ui.archived_notes'])
     assert.match(source, new RegExp(`openMapModal\\(\\s*new [A-Za-z]*\\([^)]*${dialog.replace(/[().]/g, '\\$&')}|openMapModal\\(\\s*new ${dialog.replace(/[().]/g, '\\$&')}`), `${dialog} opens through openMapModal`);
   assert.equal((source.match(/selection\.escape\(\)/g) ?? []).length, 1, 'plan-42-p2: one Esc branch clears the selection');
@@ -373,7 +373,7 @@ test('#11 real order: the menu is already closed (onHide fired, .menu gone) when
     h.card('leaf').focus();
     let menu;
     if (open === 'layout') { h.view.openLayoutMenu({}); menu = h.menus.at(-1); }
-    else { menu = { onHide(fn) { this.hide = fn; } }; h.view.restoreFocusOnMenuHide(menu, h.ids.leaf); }
+    else { menu = { onHide(fn) { this.hide = fn; } }; h.view.uiParts.restoreFocusOnMenuHide(menu, h.ids.leaf); }
     // Obsidian closes the menu on keydown, before the event bubbles to the view.
     h.doc.body.add('div', { cls: 'menu' }).detach();
     menu.hide();
@@ -389,11 +389,12 @@ test('#11 real order: the menu is already closed (onHide fired, .menu gone) when
 test('#11 real order for other menus: every menu goes through newMenu', () => {
   const fs = require('node:fs'), path = require('node:path');
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.equal((source.match(/new Menu\(\)/g) ?? []).length, 1, 'only newMenu itself builds a Menu');
+  const parts = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/ui-parts.ts'), 'utf8');
+  assert.equal(((source + parts).match(/new Menu\(\)/g) ?? []).length, 1, 'only newMenu itself builds a Menu');
   const moved = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/summaries.ts'), 'utf8');
-  assert.equal(((source + moved).match(/= this\.newMenu\(/g) ?? []).length, 16, 'the other sixteen menus use it (the 全部研究 arrow menu with 全部校對 goes through newMenu; D-2026-12-02 removed the toolbar Research all choice menu; the knowledge reference card right-click menu; the header title ▾ menu added for switching and managing maps; the card toolbar More button menu; ticket 07 removed the new-map menu with AIM; anchor right-click menu added; v3.3 P1.10b removed the relevance tag menu; V3.3 B11 removed the card settings type menu)');
+  assert.equal(((source + moved).match(/= this\.(uiParts\.)?newMenu\(/g) ?? []).length, 16, 'the other sixteen menus use it (the 全部研究 arrow menu with 全部校對 goes through newMenu; D-2026-12-02 removed the toolbar Research all choice menu; the knowledge reference card right-click menu; the header title ▾ menu added for switching and managing maps; the card toolbar More button menu; ticket 07 removed the new-map menu with AIM; anchor right-click menu added; v3.3 P1.10b removed the relevance tag menu; V3.3 B11 removed the card settings type menu)');
   const card = source.slice(source.indexOf('private onCanvasContextMenu'), source.indexOf('private openCanvasImagePicker'));
-  assert.match(card, /this\.newMenu\(cardId\)/, 'the card right-click menu keeps its card as the focus fallback');
+  assert.match(card, /this\.uiParts\.newMenu\(cardId\)/, 'the card right-click menu keeps its card as the focus fallback');
 });
 
 // ---- Behavioral coverage for the dialog and menu paths (the regex wiring checks above stay) ----

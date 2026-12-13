@@ -48,7 +48,7 @@ async function harness() {
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   // The view registers focusin on its content element in onOpen; the stand-in wires the same handler.
-  contentEl.addEventListener('focusin', event => view.trackMapFocus?.(event.target));
+  contentEl.addEventListener('focusin', event => view.uiParts.trackMapFocus(event.target));
   const state = { extraToolbarControl: false, empty: false };
   const build = () => {
     contentEl.empty(); view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();

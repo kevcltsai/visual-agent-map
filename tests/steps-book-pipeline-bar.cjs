@@ -1103,7 +1103,7 @@ test('book settings: the view reads the root card and opens the modal with the e
   setUiLanguage('zh-TW');
   const proto = bundle.VisualAgentMapView.prototype;
   const opened = [];
-  const view = (readBookCardForChat, nodes) => ({ map: { nodes }, app: {}, plugin: { readBookCardForChat }, openMapModal: m => { opened.push(m); return m; } });
+  const view = (readBookCardForChat, nodes) => ({ map: { nodes }, app: {}, plugin: { readBookCardForChat }, uiParts: { openMapModal: m => { opened.push(m); return m; } } });
   const before = notices.length;
   await proto.showBookSettings.call(view(async () => ({ settings: { reader: 'own' }, raw: '' }), [{ id: 'k', path: 'k.md', parentId: 'r' }, { id: 'r', path: 'r.md' }]));
   assert.equal(opened.length, 1);

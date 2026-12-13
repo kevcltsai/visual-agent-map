@@ -1195,7 +1195,7 @@ integrationTest('view: a renamed ancestor in the outline box or the review list 
   const sent = []; view.importOutline = async request => { sent.push(request.nodes); };
   const generated = withSummary('# R\n## A\n### X\n### Y\n## B', ['r', 'a', 'ax', 'ay', 'b']);
   view.outlineImportRun.outlineImportTarget = () => ({ map: 'editable' });
-  let modal; view.openMapModal = m => { modal = m; return m; };
+  let modal; view.uiParts.openMapModal = m => { modal = m; return m; };
   view.openOutlineImport(undefined, api.outlineSummaryBank(generated));
   await modal.create({ nodes: api.parseOutline('# Renamed\n## A\n### X\n### Y\n## B').nodes, source: null, shallowResearch: false });
   assert.deepEqual([...sent[0].map(node => node.summary)], [undefined, 'a', 'ax', 'ay', 'b'], 'text box: only the root renamed');
@@ -1215,7 +1215,7 @@ integrationTest('view: the outline box and the quick-explore review hand the AI 
   const generated = withSummary('# R\n## A\n### X\n## B', ['r', 'a', 'ax', 'b']);
   const bank = api.outlineSummaryBank(generated);
   view.outlineImportRun.outlineImportTarget = () => ({ map: 'editable' });
-  let modal; view.openMapModal = m => { modal = m; return m; };
+  let modal; view.uiParts.openMapModal = m => { modal = m; return m; };
   view.openOutlineImport(undefined, bank);
   await modal.create({ nodes: api.parseOutline('# R\n## A\n### X\n## Typed').nodes, source: null, shallowResearch: false });
   assert.deepEqual([...sent[0].map(node => node.summary)], ['r', 'a', 'ax', undefined], 'a heading the user typed has no summary');

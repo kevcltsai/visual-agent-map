@@ -52,7 +52,7 @@ async function harness({ aim = false } = {}) {
   return { viewOf, repo, app, contents, files, view, plugin, notices, menus, ids: { root: root.id, kid: kid.id, original: original.id }, settle, saved: () => repo.readMap(HOST), otherCard: original };
 }
 const refEls = h => h.view.mapCanvas.stageEl.querySelectorAll('.vam-knowledge-ref');
-const cardMenu = (h, nodeId) => { const node = h.view.map.nodes.find(n => n.id === nodeId); h.view.addCardMenuActions(new (h.view.newMenu().constructor)(), node); return h.menus.at(-1).items.map(i => i.title); };
+const cardMenu = (h, nodeId) => { const node = h.view.map.nodes.find(n => n.id === nodeId); h.view.addCardMenuActions(new (h.view.uiParts.newMenu().constructor)(), node); return h.menus.at(-1).items.map(i => i.title); };
 
 test('the reference card is drawn as a read-only card with the source map title, from the vault now', async () => {
   const h = await harness();

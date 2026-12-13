@@ -509,7 +509,7 @@ test('card menu: "Make it an AI card" on an ordinary card, "Edit AI card" on an 
   const opened = [];
   h.view.openAiCardPopover = node => opened.push(node.id);
   for (const [key, label] of [['a', 'Make it an AI card'], ['b', 'Edit AI card']]) {
-    const menu = h.view.newMenu();
+    const menu = h.view.uiParts.newMenu();
     h.view.addCardMenuActions(menu, h.node(key));
     const item = menu.items.find(i => i.title === label);
     assert.ok(item, label);
@@ -1024,7 +1024,7 @@ for (const leftFolded of [false, true])
 test('popover close: Esc, Close or discard returns focus to the card it was opened from (A34)', async () => {
   const h = await popoverHarness([['A', null, { prompt: 'Why?' }]]);
   const restored = [];
-  h.view.restoreMapFocusSoon = id => restored.push(id);
+  h.view.uiParts.restoreMapFocusSoon = id => restored.push(id);
   h.view.openAiCardPopover(h.node('A'));
   h.pop().keydown({ key: 'Escape' });
   assert.equal(h.view.aiCards.current, null);
@@ -1032,7 +1032,7 @@ test('popover close: Esc, Close or discard returns focus to the card it was open
   // P3.3: back on the canvas, the viewport and the selection are what they were before the editor opened, also after "discard".
   const g = await popoverHarness([['A', null, { prompt: 'Why?' }]]);
   const back = [];
-  g.view.restoreMapFocusSoon = id => back.push(id);
+  g.view.uiParts.restoreMapFocusSoon = id => back.push(id);
   g.view.map.viewport = { x: -120, y: 45, zoom: 1.5 };
   g.view.selection.replaceMulti([g.node('A').id]);
   const before = canvasState(g);

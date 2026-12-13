@@ -236,7 +236,7 @@ each('N2 duplicate: the copy opens in a new tab and the source view is untouched
 
 async function pickInSwitcher(view, mapPath) {
   let modal;
-  view.openMapModal = m => { modal = m; return m; };
+  view.uiParts.openMapModal = m => { modal = m; return m; };
   view.openMapSwitcher(); await settle();
   modal.onChooseItem({ mapPath, title: 't', folder: 'f', modified: 0 });
   await settle();

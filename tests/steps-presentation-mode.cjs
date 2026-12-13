@@ -343,7 +343,8 @@ test('42: wiring in view.ts: capture keydown, toolbar button, hover guard, paint
   // Start presentation lives in the header ⋯ menu, offered only when the map can present.
   const more = source.slice(source.indexOf('private openMapActions('), source.indexOf('private duplicateCurrentMap('));
   assert.match(more, /if \(this\.canPresent\(\)\) add\(t\("ui\.presentation_start"\), "presentation", \(\) => this\.startPresentation\(\)\)/);
-  const hover = source.slice(source.indexOf('private showHoverCard('), source.indexOf('private showHoverCard(') + 300);
+  const card = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'hover-card.ts'), 'utf8');
+  const hover = card.slice(card.indexOf('  showHoverCard(card'), card.indexOf('  showHoverCard(card') + 300);
   assert.match(hover, /if \(this\.presentation\) return;/);
   assert.match(source.slice(source.indexOf('async onClose()'), source.indexOf('async onClose()') + 800), /exitPresentation\(false\)/);
   assert.match(source.slice(source.indexOf('private async openMapInMutation'), source.indexOf('private async openMapInMutation') + 1100), /exitPresentation\(false\)/);
@@ -387,7 +388,7 @@ test('bug bash #05: during a presentation the card toolbar (AI explore, Style, M
   for (const el of tools) click(el);
   await h.settle();
   assert.equal(menus.length, 0, 'no toolbar button opens a list while presenting');
-  assert.equal(h.view.styleOpen, null, 'Style opened no popover while presenting');
+  assert.equal(h.view.cardStyle.styleOpen, null, 'Style opened no popover while presenting');
   assert.equal(h.view.map.nodes.length, countBefore, 'no tool created a topic while presenting');
   assert.equal(h.view.selection.state.multiSelectMode, false, 'nothing entered selection mode while presenting');
   assert.deepEqual(h.modals, [], 'no dialog opens');
@@ -453,7 +454,7 @@ test('bug bash #04: the preview a keyboard focus opens clears the card and its t
   card.querySelector = selector => (selector === '.vam-node-tools' ? { getBoundingClientRect: () => ({ ...tools, width: 260, height: 36 }) } : null);
   card.matches = () => true;
   h.hoverTimers.capture = true;
-  const preview = () => { const el = h.view.hoverCard; return el ? { left: parseFloat(el.style.left), top: parseFloat(el.style.top), right: parseFloat(el.style.left) + parseFloat(el.style.width), bottom: parseFloat(el.style.top) + Math.min(parseFloat(el.style.maxHeight), 900 - 24) } : null; };
+  const preview = () => { const el = h.view.hoverPreview.hoverCard; return el ? { left: parseFloat(el.style.left), top: parseFloat(el.style.top), right: parseFloat(el.style.left) + parseFloat(el.style.width), bottom: parseFloat(el.style.top) + Math.min(parseFloat(el.style.maxHeight), 900 - 24) } : null; };
   const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
   card.handlers.get('focusin')({ target: card });
   assert.equal(h.hoverTimers.fns.length, 1, 'focusing the card arms the preview timer');
@@ -470,11 +471,11 @@ test('bug bash #04: the preview a keyboard focus opens clears the card and its t
 test('the hover preview comes back after a press on the card while the pointer stays on it', async () => {
   const h = await harness();
   const card = h.card('root'), shown = [];
-  h.view.showHoverCard = () => { shown.push(1); h.view.hoverCard = { remove() {} }; };
+  h.view.hoverPreview.showHoverCard = () => { shown.push(1); h.view.hoverPreview.hoverCard = { remove() {} }; };
   h.hoverTimers.capture = true;
   const fns = h.hoverTimers.fns, run = () => { while (fns.length) fns.shift()(); };
   const at = (button, buttons = 0) => ({ buttons, target: { closest: () => (button ? {} : null) } });
-  const pressed = () => { h.view.clearHoverTimer(); h.view.hoverCard = null; };
+  const pressed = () => { h.view.hoverPreview.clearHoverTimer(); h.view.hoverPreview.hoverCard = null; };
   card.handlers.get('mouseenter')({}); run();
   assert.equal(shown.length, 1);
   card.handlers.get('mousemove')(at(false));
@@ -484,12 +485,12 @@ test('the hover preview comes back after a press on the card while the pointer s
   assert.equal(fns.length, 0, 'not from a tool button, nor with the mouse button held');
   card.handlers.get('mousemove')(at(false));
   card.matches = selector => selector === ':hover';
-  const armed = h.view.hoverTimer;
+  const armed = h.view.hoverPreview.hoverTimer;
   card.handlers.get('focusout')({ relatedTarget: null });
-  assert.equal(h.view.hoverTimer, armed, 'the note taking the focus does not cancel it');
+  assert.equal(h.view.hoverPreview.hoverTimer, armed, 'the note taking the focus does not cancel it');
   run();
   assert.equal(shown.length, 2, 'the preview is back');
-  let hidden = 0; h.view.hideHoverCardSoon = () => { hidden++; };
+  let hidden = 0; h.view.hoverPreview.hideHoverCardSoon = () => { hidden++; };
   h.view.contentEl.contains = () => true;
   card.contains = () => false;
   card.handlers.get('focusout')({ relatedTarget: new h.Node() });
@@ -498,8 +499,8 @@ test('the hover preview comes back after a press on the card while the pointer s
 test('no hover preview while the style panel is open', async () => {
   const h = await harness();
   let looked = 0; h.view.contentEl.querySelector = () => { looked++; return null; };
-  h.view.showHoverCard(h.card('root'), { title: 'T', preview: 'p' }); assert.equal(looked, 1);
-  h.view.styleOpen = {}; h.view.showHoverCard(h.card('root'), { title: 'T', preview: 'p' }); assert.equal(looked, 1);
+  h.view.hoverPreview.showHoverCard(h.card('root'), { title: 'T', preview: 'p' }); assert.equal(looked, 1);
+  h.view.cardStyle.styleOpen = {}; h.view.hoverPreview.showHoverCard(h.card('root'), { title: 'T', preview: 'p' }); assert.equal(looked, 1);
 });
 
 test('bug bash #05: during a presentation double-clicking a card title does not open the title field or write anything', async () => {

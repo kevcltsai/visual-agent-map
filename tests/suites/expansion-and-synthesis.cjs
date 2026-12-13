@@ -2657,11 +2657,11 @@ test('S4: card helpers show the stage text, tick the seconds as text only and th
   el.isConnected = false; interval();
   assert.deepEqual(cleared, [7], 'the tick stops when no seconds are left on screen');
   const block = { hidden: true }, summary = { setText(v) { this.text = v; } }, detail = { setText(v) { this.text = v; } };
-  view.hoverCard = {}; view.hoverResearch = { path: 'a.md', block, summary, detail };
+  view.hoverPreview.hoverCard = {}; view.hoverPreview.hoverResearch = { path: 'a.md', block, summary, detail };
   view.plugin = { researchProgress: { get: () => ({ preview: { summary: '**raw** markdown stays literal', detailTail: 'tail' } }) } };
-  view.paintHoverResearch();
+  view.hoverPreview.paintHoverResearch();
   assert.equal(block.hidden, false); assert.equal(summary.text, '**raw** markdown stays literal'); assert.equal(detail.text, 'tail');
-  view.plugin = { researchProgress: { get: () => ({}) } }; view.paintHoverResearch();
+  view.plugin = { researchProgress: { get: () => ({}) } }; view.hoverPreview.paintHoverResearch();
   assert.equal(block.hidden, true, 'no preview, no block');
 });
 
@@ -2925,7 +2925,7 @@ test('R2 M2: one persistent announcer speaks a stage only when it changes; the s
   view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.notes = new Map([['n1', { title: 'Topic A', summary: 'S' }]]); view.mapCanvas.cardEls = new Map();
   const spoken = []; const announcer = { setText: text => spoken.push(text) };
   view.mapCanvas.announcer = announcer; view.researchStageClock.announcedStages = new Map();
-  view.closed = false; view.mapCanvas.stageEl = {}; view.paintHoverResearch = () => {}; view.scheduleResearchRender = () => {};
+  view.closed = false; view.mapCanvas.stageEl = {}; view.hoverPreview.paintHoverResearch = () => {}; view.scheduleResearchRender = () => {};
   store.begin('a.md', 'x', 1);
   view.onResearchProgress('a.md'); view.onResearchProgress('a.md');
   assert.deepEqual(spoken, ['Topic A: Waiting for the model'], 'repeated notifications of the same stage speak once');
@@ -2959,7 +2959,7 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' }, modelLabel: m => m };
     view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.notes = new Map([['n1', { title: 'Topic A', summary: 'S' }]]);
     view.mapCanvas.announcer = { setText() {} }; view.researchStageClock.announcedStages = new Map(); view.closed = false; view.mapCanvas.stageEl = {};
-    view.paintHoverResearch = () => {}; view.paintCardPreview = () => {}; view.cardContext.topicKindOf = () => 'topic';
+    view.hoverPreview.paintHoverResearch = () => {}; view.paintCardPreview = () => {}; view.cardContext.topicKindOf = () => 'topic';
     const card = new El('vam-card'); view.mapCanvas.cardEls = new Map(drawn ? [['n1', card]] : []);
     const log = { renders: 0, edges: 0, settles: 0, fits: 0 }; let growTo = null;
     view.scheduleResearchRender = () => { log.renders++; };
@@ -3416,12 +3416,12 @@ test('live sources on the card: searches then pages, three lines at most, gone o
   store.stage('a.md', 'x', 'searching', 1, 'first query');
   assert.equal(view.cardShowsSources(store.get('a.md'), idea), true);
   assert.equal(view.researchStageClock.researchStageText(store.get('a.md'), false), 'Searching', 'the chip leaves the query to the list');
-  let list = el('ul'); view.fillCardSources(list, store.get('a.md'));
+  let list = el('ul'); view.hoverPreview.fillCardSources(list, store.get('a.md'));
   assert.deepEqual(lines(list), [['vam-card-source is-search is-current', 'first query']]);
   store.source('a.md', 'x', { kind: 'search', query: 'first query' });
   store.stage('a.md', 'x', 'reading', 2);
   for (const url of ['https://www.a.org/1', 'https://b.org/2', 'https://c.org/3']) store.source('a.md', 'x', { kind: 'page', url });
-  list = el('ul'); view.fillCardSources(list, store.get('a.md'));
+  list = el('ul'); view.hoverPreview.fillCardSources(list, store.get('a.md'));
   assert.deepEqual(lines(list), [['vam-card-sources-count', 'Searched 1 · read 3 sites'], ['vam-card-source is-page', 'b.org'], ['vam-card-source is-page is-current', 'c.org']]);
   assert.equal(view.cardShowsSources(store.get('a.md'), { title: 'T', summary: 'A stored summary' }), false, 'a stored summary stays');
   store.stage('a.md', 'x', 'writing', 3);

@@ -122,7 +122,7 @@ import { formatIssuesPatch } from "./note-write-helpers";
 
 export { formatIssuesPatch };
 import { normalizeTopicLink, readTopicLinks, TOPIC_LINKS_MAX, type AddTopicLinkResult } from "../../topic-links";
-import { TOPIC_COLORS, branchNoteIds } from "../../topic-colors";
+import { TOPIC_COLORS } from "../../topic-colors";
 import { appendImageEmbed, withCover, type CoverFrame, type CoverLook } from "./card-cover";
 import { paintCardEdge, type CardEdgeEntry, type CardEdgeSide } from "./card-edge-entry";
 import { keepSubmenuBeside } from "./submenu-beside";
@@ -135,7 +135,6 @@ import type VisualAgentMapPlugin from "../../main";
 import { t, topicStatusLabel, type TranslationKey, type ContentLanguage } from "../../i18n";
 import {
   FileSystemAdapter,
-  MarkdownRenderer,
   ItemView,
   type Editor,
   Menu,
@@ -238,7 +237,7 @@ import { BookChapterRewrite } from "./book-chapter-rewrite";
 import { errorNotice, stylePickerFor, type StylePicker } from "./note-style-picker";
 import type { Suggestion } from "../../ai/types";
 import { type TreeProposal } from "../../core/steps/structure-review/tree-proposals";
-import { placeHoverPreview, previewMetrics, shrinkHoverPreview, targetIs } from "../../ui/preview-utils";
+import { targetIs } from "../../ui/preview-utils";
 import { TOPIC_KINDS, type HypothesisLeaning, type HypothesisStrength, type TopicKind } from "../../note-values";
 import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import {
@@ -295,7 +294,6 @@ import { ancestorTrail, createCardSearchField, type CardSearchSource } from "../
 import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
 import { AiCardEditor } from "./ai-card-editor";
 import { OutlineAiDraft } from "./outline-ai-draft";
-import { openStylePopover, type StylePopover, type StylePopoverState } from "./style-popover";
 import { openBatchColorPopover, openBatchSizePopover, type BatchColorPopover } from "./batch-popover";
 import { type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
@@ -328,6 +326,8 @@ import { BackgroundBars } from "./background-bars";
 import { LayoutControls } from "./layout-controls";
 import { CardTextEdit } from "./card-text-edit";
 import { CardResize } from "./card-resize";
+import { HoverCard } from "./hover-card";
+import { CardStyle } from "./card-style";
 export const VIEW_TYPE = "visual-agent-map-view";
 
 /** A copy of `node` without any AIM field: what an old AIM map shares. */
@@ -785,8 +785,6 @@ export class VisualAgentMapView extends ItemView {
     isMerging: (id, except) => this.runAvailability.isMerging(id, except as MergeTask | undefined),
     promptRunning: id => this.livingRun.promptEntryOf(id)?.status === "running"
   });
-  /** The toolbar Style popover (B08) and the card it styles; a repaint takes it out and puts it back. */
-  private styleOpen: { nodeId: string; mapId: string; pop: StylePopover } | null = null;
   /** The selection bar's Color popover (B19b); a new bar (a repaint, a changed selection) closes it. */
   private batchColorPop: BatchColorPopover | null = null;
   /** The selection bar's Size popover (B19c), closed the same way. */
@@ -874,12 +872,8 @@ export class VisualAgentMapView extends ItemView {
       captureViewSession: () => this.mapQueue.captureViewSession()
     }));
   }
-  private hoverTimer: number | null = null;
   /** The open menu of a card's several links, if any. */
   private topicLinkMenu: { menu: HTMLElement; trigger: HTMLElement; cleanup: () => void } | null = null;
-  private hoverCard: HTMLElement | null = null;
-  /** The unsaved-answer block of the open hover card, repainted as the preview grows. */
-  private hoverResearch: { path: string; block: HTMLElement; summary: HTMLElement; detail: HTMLElement } | null = null;
   private unsubscribeResearch: (() => void) | null = null;
   private researchRenderTimer: number | null = null;
   private dragFrame: number | null = null;
@@ -1482,9 +1476,9 @@ export class VisualAgentMapView extends ItemView {
     this.closeMapSearch(false);
     // The small window closes (a task it started keeps running and tells its result by Notice).
     this.topicChatWindows.closeTopicChatWindow();
-    this.clearHoverTimer();
-    this.hoverCard?.remove();
-    this.hoverCard = null;
+    this.hoverPreview.clearHoverTimer();
+    this.hoverPreview.hoverCard?.remove();
+    this.hoverPreview.hoverCard = null;
     this.presentation = {
       order,
       currentId: first,
@@ -1656,7 +1650,7 @@ export class VisualAgentMapView extends ItemView {
     this.unsyncedPaths = null;
     this.topicChatWindows.closeTopicChatWindow();
     this.closeAiCardPopover();
-    this.styleOpen?.pop.close();
+    this.cardStyle.styleOpen?.pop.close();
     this.treeProofMenu.treePicker?.pop.close();
     this.batchColorPop?.close(false);
     this.topicChatRequest.topicChatSessions.clear();
@@ -1696,7 +1690,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.researchRenderTimer !== null) window.clearTimeout(this.researchRenderTimer);
     this.researchRenderTimer = null;
     this.bookBar.bookAuthoring.clear();
-    this.hoverResearch = null;
+    this.hoverPreview.hoverResearch = null;
     this.plugin.releaseOutline(this);
     // The conversation is memory-only (DATA_CONTRACTS): tell the user before it is dropped, unless it was saved as a note
     // or the conversation record has it (switch on, file written, no failed write).
@@ -1714,10 +1708,10 @@ export class VisualAgentMapView extends ItemView {
     this.mapQueue.mapOpenEpoch++;
     this.noteLoading.endNoteLoad();
     this.cancelPendingRefresh();
-    if (this.hoverTimer !== null) window.clearTimeout(this.hoverTimer);
+    if (this.hoverPreview.hoverTimer !== null) window.clearTimeout(this.hoverPreview.hoverTimer);
     if (this.cardTextEdit.inlineNameGuardTimer !== null) window.clearTimeout(this.cardTextEdit.inlineNameGuardTimer);
     this.cardTextEdit.inlineNameGuardTimer = null;
-    this.hoverCard?.remove();
+    this.hoverPreview.hoverCard?.remove();
     this.canvasHold.dragCleanup?.();
     this.imageAnchors.anchorDragCancel?.(false);
     // Closing the map's view stops its picture-book run (resumable); the run's calls cannot outlive the view that drives them.
@@ -1862,6 +1856,39 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       fitCards: ids => this.fitCards(ids),
       mapNodeById: id => this.cardPaintPass.mapNodeById(id)
+    }));
+  }
+  private hoverPreviewState?: HoverCard;
+  /** The preview beside a card on hover or focus, its timer, and the card's unsaved research preview (hover-card.ts). */
+  get hoverPreview(): HoverCard {
+    return (this.hoverPreviewState ??= new HoverCard({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      app: () => this.app,
+      owner: () => this,
+      contentEl: () => this.contentEl,
+      mapCanvas: () => this.mapCanvas,
+      presentation: () => this.presentation,
+      inlineName: () => this.cardTextEdit.inlineName,
+      inlineSummary: () => this.cardTextEdit.inlineSummary,
+      styleOpen: () => this.cardStyle.styleOpen
+    }));
+  }
+  private cardStyleState?: CardStyle;
+  /** The toolbar Style popover and the card it styles (card-style.ts). */
+  get cardStyle(): CardStyle {
+    return (this.cardStyleState ??= new CardStyle({
+      session: () => this.session,
+      mapCanvas: () => this.mapCanvas,
+      cardMarks: () => this.cardMarks,
+      contentEl: () => this.contentEl,
+      cardPaintPass: () => this.cardPaintPass,
+      runAvailability: () => this.runAvailability,
+      mapQueue: () => this.mapQueue,
+      topicProperties: () => this.topicProperties,
+      toolbarOf: card => cardToolbars.get(card),
+      branchIds: id => this.topicRemoval.branchIds(id),
+      whenEditing: run => this.whenEditing(run)
     }));
   }
   private layoutControlsState?: LayoutControls;
@@ -2676,7 +2703,7 @@ export class VisualAgentMapView extends ItemView {
       return;
     }
     if (!this.map.nodes.some(node => node.path === path)) return;
-    this.paintHoverResearch();
+    this.hoverPreview.paintHoverResearch();
     this.paintCardPreview(path);
     this.paintCardSources(path);
     this.researchStageClock.announceResearchStage(path);
@@ -2732,17 +2759,6 @@ export class VisualAgentMapView extends ItemView {
     }, 150);
   }
   /**
-   * Marks a summary as the unsaved preview: plain text (never Markdown), not a live region. `label` adds the inline
-   * "not saved yet" label; a card leaves it out because its header says so (paintPreviewLabel).
-   */
-  private fillCardPreview(summary: HTMLElement, text: string, label = true): void {
-    summary.addClass("is-preview");
-    summary.empty();
-    if (label) summary.createSpan({ cls: "vam-card-preview-label", text: t("ui.research_preview_label") });
-    summary.createSpan({ cls: "vam-card-preview-text", text });
-    summary.title = text;
-  }
-  /**
    * Streams the summary preview into the card itself. Text only: no render, nothing is saved. Once the preview is gone
    * (Stop, stale, failure, a retraction) the stored summary comes back; success is drawn by the note refresh.
    */
@@ -2764,28 +2780,6 @@ export class VisualAgentMapView extends ItemView {
         isPlaceholder(note.livingNode?.summary || note.summary))
     );
   }
-  /** The searches (the one running last) and pages of a research: up to three lines, else a count and the latest two. */
-  private fillCardSources(list: HTMLElement, progress: ResearchProgress): void {
-    list.empty();
-    const items = [...(progress.sources ?? [])];
-    const running = progress.stage === "searching" && progress.query;
-    if (running && !items.some(item => item.kind === "search" && item.text === progress.query))
-      items.push({ kind: "search", text: progress.query! });
-    const shown = items.length > 3 ? items.slice(-2) : items;
-    if (items.length > 3) {
-      const searches = items.filter(item => item.kind === "search").length;
-      list.createEl("li", {
-        cls: "vam-card-sources-count",
-        text: t("ui.research_sources_count_0_1", searches, items.length - searches)
-      });
-    }
-    shown.forEach((item, index) => {
-      const line = list.createEl("li", { cls: `vam-card-source is-${item.kind}` });
-      if (index === shown.length - 1 && progress.stage !== "writing") line.addClass("is-current");
-      setIcon(line.createSpan({ cls: "vam-card-source-icon" }), item.kind === "search" ? "search" : "file-text");
-      line.createSpan({ cls: "vam-card-source-text", text: item.text, attr: { title: item.text } });
-    });
-  }
   /** Adds, refreshes or removes a card's source list in place as its research reports searches and pages. */
   private paintCardSources(path: string): void {
     const node = this.map?.nodes.find(item => item.path === path);
@@ -2806,7 +2800,7 @@ export class VisualAgentMapView extends ItemView {
       list = card.createEl("ul", { cls: "vam-card-sources" });
       (card.querySelector(".vam-ai-question") ?? title).after(list);
     }
-    this.fillCardSources(list, progress);
+    this.hoverPreview.fillCardSources(list, progress);
     this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
   }
   private paintCardPreview(path: string): void {
@@ -2824,7 +2818,7 @@ export class VisualAgentMapView extends ItemView {
       }
       if (!summary) return;
       this.paintPreviewLabel(card, true);
-      if (!summary.hasClass("is-preview")) this.fillCardPreview(summary, text, false);
+      if (!summary.hasClass("is-preview")) this.hoverPreview.fillCardPreview(summary, text, false);
       else {
         summary.querySelector<HTMLElement>(".vam-card-preview-text")?.setText(text);
         summary.title = text;
@@ -2856,16 +2850,6 @@ export class VisualAgentMapView extends ItemView {
     const check = header.querySelector<HTMLElement>(":scope > input");
     if (check) check.after(label);
     else header.prepend(label);
-  }
-  /** Plain text only (never Markdown): the answer being written, which nothing has saved yet. */
-  private paintHoverResearch(): void {
-    const hover = this.hoverResearch;
-    if (!hover || !this.hoverCard) return;
-    const preview = this.plugin.researchProgress?.get(hover.path)?.preview;
-    hover.block.hidden = !preview;
-    hover.summary.setText(preview?.summary ?? "");
-    hover.detail.setText(preview?.detailTail ?? "");
-    hover.detail.hidden = !preview?.detailTail;
   }
   /** Researched topics, plus Living Node cards whose result is current and valid; a card that needs a rerun does not count. */
   private researchedCount(): number {
@@ -3271,97 +3255,6 @@ export class VisualAgentMapView extends ItemView {
         errorNotice(error);
       }
     }
-  }
-  /** The card's toolbar Style button (the popover's anchor), if the card is drawn with one. */
-  private styleToolOf(id: string): HTMLElement | null {
-    const card = this.mapCanvas.cardEls.get(id);
-    return (card && cardToolbars.get(card)?.querySelector<HTMLElement>(".vam-card-tool-style")) ?? null;
-  }
-  /** What the Style popover shows pressed for the card, as saved. */
-  private styleStateOf(id: string): StylePopoverState {
-    return {
-      color: TOPIC_COLORS.find(color => color === this.notes.get(id)?.color) ?? null,
-      styles: this.cardMarks.styleOf(id),
-      hasBranch: !!this.map && branchNoteIds(this.map.nodes, id).length > 1
-    };
-  }
-  /**
-   * The toolbar Style popover (style-popover.ts) for the card, under its Style button. Each choice is one write and one undo
-   * step through changeTopicColor or changeTopicStyle, after whenEditing and mergeUnlocked (the whole branch when the box
-   * is ticked; not the picture-book locks, decision #62); a refused choice puts the saved state back.
-   */
-  private openStyleFor(node: MapNode, opener?: HTMLElement): void {
-    this.styleOpen?.pop.close();
-    if (!this.map) return;
-    const anchor = opener ?? this.styleToolOf(node.id) ?? this.mapCanvas.cardEls.get(node.id);
-    if (!anchor) return;
-    const host = this.contentEl.querySelector?.<HTMLElement>(".vam-canvas-overlay") ?? this.contentEl;
-    const id = node.id;
-    const write = (branch: boolean, change: (live: MapNode) => Promise<void>): void => {
-      let queued = false;
-      this.whenEditing(() => {
-        const live = this.cardPaintPass.mapNodeById(id);
-        if (!live || !this.runAvailability.mergeUnlocked(branch ? this.topicRemoval.branchIds(id) : [id])) return;
-        queued = true;
-        this.mapQueue.enqueue(async () => {
-          await change(live);
-          if (this.styleOpen?.pop === pop) pop.update(this.styleStateOf(id));
-        });
-      });
-      if (!queued) pop.update(this.styleStateOf(id));
-    };
-    const pop = openStylePopover(host, anchor, this.styleStateOf(id), {
-      onColor: (color, branch) => write(branch, live => this.topicProperties.changeTopicColor(live, color, branch)),
-      onStyles: (styles, branch) => write(branch, live => this.topicProperties.changeTopicStyle(live, styles, branch)),
-      onClose: () => {
-        if (this.styleOpen?.pop !== pop) return;
-        this.styleOpen = null;
-        pop.el.ownerDocument?.removeEventListener("pointerdown", outside, true);
-        // A repaint replaced the button the popover opened from; the focus goes to the card's new one.
-        if (!anchor.isConnected) this.styleToolOf(id)?.focus();
-      }
-    });
-    const outside = (event: PointerEvent): void => {
-      const target = event.target as Node | null;
-      if (target && !pop.el.contains(target) && !this.styleToolOf(id)?.contains(target)) pop.close();
-    };
-    pop.el.ownerDocument?.addEventListener("pointerdown", outside, true);
-    this.styleOpen = { nodeId: id, mapId: this.map.id, pop };
-    this.placeStylePopover();
-  }
-  /** Puts the Style popover just under its card's Style button (or the card), inside its host. */
-  private placeStylePopover(): void {
-    const open = this.styleOpen;
-    if (!open) return;
-    const anchor = this.styleToolOf(open.nodeId) ?? this.mapCanvas.cardEls.get(open.nodeId);
-    const box = anchor?.getBoundingClientRect?.();
-    const area = open.pop.el.parentElement?.getBoundingClientRect?.();
-    if (!box || !area) return;
-    open.pop.el.style.left = `${Math.round(box.left - area.left)}px`;
-    open.pop.el.style.top = `${Math.round(box.bottom - area.top + 4)}px`;
-  }
-  /** Before a repaint: takes the Style popover out of the page; returns the control inside it that held the focus. */
-  private detachStylePopover(): HTMLElement | null {
-    const open = this.styleOpen;
-    if (!open) return null;
-    const active = this.contentEl?.ownerDocument?.activeElement ?? null;
-    // Not instanceof HTMLElement: a popout window has its own HTMLElement.
-    const held = active && open.pop.el.contains(active) ? (active as HTMLElement) : null;
-    open.pop.el.remove();
-    return held;
-  }
-  /** After a repaint: puts the popover back under its card, or closes it when the card or the map is gone or cannot be styled. */
-  private remountStylePopover(held: HTMLElement | null): void {
-    const open = this.styleOpen;
-    if (!open) return;
-    const overlay = this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay");
-    if (!this.map || this.map.id !== open.mapId || !this.mapCanvas.cardEls.get(open.nodeId) || !overlay) {
-      open.pop.close();
-      return;
-    }
-    overlay.appendChild(open.pop.el);
-    this.placeStylePopover();
-    held?.focus();
   }
   /** The edge "+ Topic card" on a single editable card (V3.3 A6); it sits on the card's edge and never changes its size. */
   private paintCardEdgeEntries(card: HTMLElement, node: MapNode): void {
@@ -4189,7 +4082,7 @@ export class VisualAgentMapView extends ItemView {
       addSibling: card =>
         this.mapQueue.enqueue(() => this.addNode(this.map?.nodes.find(item => item.id === card.parentId) ?? null)),
       research: (card, opener) => this.topicChatWindows.openTopicChatWithReadiness(card, opener),
-      openStyle: (card, opener) => this.openStyleFor(card, opener),
+      openStyle: (card, opener) => this.cardStyle.openStyleFor(card, opener),
       stopAi: card => this.cardRuns.stop(card.path),
       rename: card => this.cardTextEdit.startCardTitleEdit(card, { select: true }),
       openNote: (card, newTab) => (newTab ? this.openNoteInTab(card) : this.openDetails(card)),
@@ -4508,12 +4401,12 @@ export class VisualAgentMapView extends ItemView {
     if (this.closed) return;
     // The outline lists the notes' titles and summaries: it waits for the final paint rather than show a half-read map.
     if (!this.noteLoading.noteLoad) this.plugin.syncOutline(this.map, this.notes, this);
-    if (this.hoverTimer !== null) {
-      window.clearTimeout(this.hoverTimer);
-      this.hoverTimer = null;
+    if (this.hoverPreview.hoverTimer !== null) {
+      window.clearTimeout(this.hoverPreview.hoverTimer);
+      this.hoverPreview.hoverTimer = null;
     }
-    this.hoverCard?.remove();
-    this.hoverCard = null;
+    this.hoverPreview.hoverCard?.remove();
+    this.hoverPreview.hoverCard = null;
     const title = this.getDisplayText();
     if (title !== this.headerTitle) {
       this.headerTitle = title;
@@ -4538,7 +4431,7 @@ export class VisualAgentMapView extends ItemView {
     const restoreChatFocus = this.chatWindow.detachMapChat();
     const topicChatHeld = this.topicChatWindows.detachTopicChat();
     const aiCardHeld = this.aiCards.detach();
-    const styleHeld = this.detachStylePopover();
+    const styleHeld = this.cardStyle.detachStylePopover();
     const pickerHeld = this.treeProofMenu.detachTreePicker();
     const restoreSearch = this.holdMapSearch();
     this.mapSourcesControl?.detach();
@@ -4860,7 +4753,7 @@ export class VisualAgentMapView extends ItemView {
     restoreChatFocus();
     this.topicChatWindows.remountTopicChat(topicChatHeld);
     this.aiCards.remount(aiCardHeld);
-    this.remountStylePopover(styleHeld);
+    this.cardStyle.remountStylePopover(styleHeld);
     this.treeProofMenu.remountTreePicker(pickerHeld);
     keepMapFocus();
     this.cardTextEdit.focusInlineName();
@@ -5488,10 +5381,14 @@ export class VisualAgentMapView extends ItemView {
     else if (textEditable && this.cardTextEdit.inlineSummary?.id === node.id)
       this.cardTextEdit.paintCardSummaryEdit(card, node);
     else if (research?.preview?.summary) {
-      this.fillCardPreview(card.createEl("p", { cls: "vam-card-summary" }), research.preview.summary, false);
+      this.hoverPreview.fillCardPreview(
+        card.createEl("p", { cls: "vam-card-summary" }),
+        research.preview.summary,
+        false
+      );
       this.paintPreviewLabel(card, true);
     } else if (this.cardShowsSources(research, note)) {
-      this.fillCardSources(card.createEl("ul", { cls: "vam-card-sources" }), research);
+      this.hoverPreview.fillCardSources(card.createEl("ul", { cls: "vam-card-sources" }), research);
     } else if (loading) {
       const bars = card.createDiv({ cls: "vam-card-loading-bars" });
       bars.setAttr("aria-hidden", "true");
@@ -5592,11 +5489,9 @@ export class VisualAgentMapView extends ItemView {
     };
     const armHover = (): void => {
       if (!note || this.selection.state.multiSelectMode || this.canvasHold.dragging) return;
-      this.clearHoverTimer();
-      this.hoverTimer = window.setTimeout(() => {
-        this.hoverTimer = null;
-        if (!this.canvasHold.dragging && card.isConnected) this.showHoverCard(card, note);
-      }, 700);
+      this.hoverPreview.schedule(() => {
+        if (!this.canvasHold.dragging && card.isConnected) this.hoverPreview.showHoverCard(card, note);
+      });
     };
     card.addEventListener("mouseenter", () => {
       aimTopic(true);
@@ -5605,7 +5500,7 @@ export class VisualAgentMapView extends ItemView {
     });
     // A press closes the preview and no new mouseenter comes while the pointer stays: the click, or moving on, asks again.
     const rearmHover = (event: MouseEvent): void => {
-      if (event.buttons || this.hoverCard || this.hoverTimer !== null) return;
+      if (event.buttons || this.hoverPreview.hoverCard || this.hoverPreview.hoverTimer !== null) return;
       if ((event.target as Element).closest("button, input, textarea")) return;
       armHover();
     };
@@ -5616,7 +5511,7 @@ export class VisualAgentMapView extends ItemView {
     card.addEventListener("mousemove", rearmHover);
     card.addEventListener("mouseleave", () => {
       aimTopic(false);
-      this.hideHoverCardSoon();
+      this.hoverPreview.hideHoverCardSoon();
     });
     // Keyboard users reach the hover preview by focusing a card; its tools join the tab order only while it is focused.
     const toolButtons = (): HTMLElement[] =>
@@ -5634,11 +5529,9 @@ export class VisualAgentMapView extends ItemView {
         !card.matches(":focus-visible")
       )
         return;
-      this.clearHoverTimer();
-      this.hoverTimer = window.setTimeout(() => {
-        this.hoverTimer = null;
-        if (card.isConnected && card.matches(":focus")) this.showHoverCard(card, note);
-      }, 700);
+      this.hoverPreview.schedule(() => {
+        if (card.isConnected && card.matches(":focus")) this.hoverPreview.showHoverCard(card, note);
+      });
     });
     card.addEventListener("focusout", event => {
       if (targetIs(event.relatedTarget, Node) && card.contains(event.relatedTarget)) return;
@@ -5647,7 +5540,7 @@ export class VisualAgentMapView extends ItemView {
       // A click can open the note beside the map, which takes the focus while the pointer still rests on the card. Focus going
       // to something on the map itself (the style panel, the chat) does close the preview: it would cover it.
       const onMap = targetIs(event.relatedTarget, Node) && this.contentEl.contains(event.relatedTarget);
-      if (onMap || !card.matches(":hover")) this.hideHoverCardSoon();
+      if (onMap || !card.matches(":hover")) this.hoverPreview.hideHoverCardSoon();
     });
     // Bottom, left and right need the whole card (the summary, the text column), so the cover is placed once it is built.
     this.cardCoverLayer.arrangeCardCover(card);
@@ -5732,13 +5625,9 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Removes the hover preview at once, so it does not sit over a handle drag. */
   private dropHoverCard(): void {
-    this.clearHoverTimer();
-    this.hoverCard?.remove();
-    this.hoverCard = null;
-  }
-  private clearHoverTimer(): void {
-    if (this.hoverTimer !== null) window.clearTimeout(this.hoverTimer);
-    this.hoverTimer = null;
+    this.hoverPreview.clearHoverTimer();
+    this.hoverPreview.hoverCard?.remove();
+    this.hoverPreview.hoverCard = null;
   }
   /** A topic waiting in a batch (multi-topic or shallow research) for a free slot; it is not running yet. */
   private isResearchQueued(node: MapNode): boolean {
@@ -5819,89 +5708,6 @@ export class VisualAgentMapView extends ItemView {
     // Clicking a card that is already chosen touches nothing, so applySelectionChange cannot tell: the picture ends here.
     this.chatPicture.clearChatImage();
     this.applySelectionChange(this.selection.selectIfChanged(node.id));
-  }
-  private hideHoverCardSoon(): void {
-    this.clearHoverTimer();
-    this.hoverTimer = window.setTimeout(() => {
-      this.hoverCard?.remove();
-      this.hoverCard = null;
-      this.hoverTimer = null;
-    }, 220);
-  }
-  private showHoverCard(card: HTMLElement, note: Note): void {
-    if (this.presentation) return;
-    // A card being typed in has no preview: it would float over the neighbours and the field's own hint.
-    if (this.cardTextEdit.inlineName || this.cardTextEdit.inlineSummary) return;
-    // Nor while the style panel is open: the preview would cover its choices.
-    if (this.styleOpen) return;
-    // The card is placed against the canvas, not the whole row: the chat window beside it is not part of the map.
-    const workspace = this.contentEl.querySelector<HTMLElement>(".vam-canvas");
-    if (!workspace) return;
-    this.hoverCard?.remove();
-    const size = previewMetrics(this.plugin.settings.previewScale);
-    const preview = workspace.createDiv("vam-hover-card");
-    this.hoverCard = preview;
-    preview.style.maxHeight = `${size.height}px`;
-    preview.style.setProperty("--vam-hover-image-max", size.image);
-    preview.style.setProperty("--vam-hover-title-size", size.title);
-    preview.style.setProperty("--vam-hover-body-size", size.body);
-    preview.style.setProperty("--vam-hover-label-size", size.labelSize);
-    preview.style.setProperty("--vam-hover-table-size", size.table);
-    preview.style.setProperty("--vam-hover-line-height", size.line);
-    preview.style.setProperty("--vam-hover-padding", size.padding);
-    preview.addEventListener("mouseenter", () => this.clearHoverTimer());
-    preview.addEventListener("mouseleave", () => this.hideHoverCardSoon());
-    preview.createEl("strong", { text: note.title });
-    const path = this.map?.nodes.find(node => node.id === card.dataset.nodeId)?.path ?? "";
-    // Only while a run is in flight on this topic (its block is hidden until there is something to show).
-    this.hoverResearch = null;
-    if (this.plugin.researchProgress?.get(path)) {
-      const research = preview.createDiv("vam-hover-research-preview");
-      research.createDiv({ cls: "vam-hover-label", text: t("ui.research_preview_label") });
-      this.hoverResearch = {
-        path,
-        block: research,
-        summary: research.createDiv("vam-hover-research-summary"),
-        detail: research.createDiv("vam-hover-research-detail")
-      };
-      this.paintHoverResearch();
-    }
-    const content = preview.createDiv("vam-hover-markdown");
-    void MarkdownRenderer.render(this.app, note.preview || t("ui.no_preview_content_yet"), content, path, this);
-    const host = workspace.getBoundingClientRect(),
-      rect = card.getBoundingClientRect();
-    const availableWidth = Math.max(180, host.width - 24);
-    const width = Math.min(size.max, Math.max(Math.min(size.min, availableWidth), availableWidth));
-    const visibleHeight = Math.min(size.height, Math.max(180, host.height - 24));
-    // The first side of the card that clears it (right, left, below, above); with none, the preview is not shown at all.
-    const local = (box: DOMRect): { left: number; top: number; right: number; bottom: number } => ({
-      left: box.left - host.left,
-      top: box.top - host.top,
-      right: box.right - host.left,
-      bottom: box.bottom - host.top
-    });
-    // The hovered card's own tool row stays uncovered; so do the tools and resize handles of a selected card beside it.
-    const tools = card.querySelector<HTMLElement>(".vam-node-tools")?.getBoundingClientRect();
-    const selected = [...this.mapCanvas.cardEls.values()]
-      .filter(other => other !== card && other.classList.contains("is-selected"))
-      .flatMap(other => [other, other.querySelector<HTMLElement>(".vam-node-tools")])
-      .flatMap(el => (el ? [local(el.getBoundingClientRect())] : []));
-    const placement = { keepClear: tools && tools.width > 0 ? [local(tools)] : [], avoid: selected };
-    // No full-size side clear (a narrow pane with a large preview size): the preview is made narrower or lower to fit.
-    const spot = placeHoverPreview(host, local(rect), { width, height: visibleHeight }, 12, placement);
-    const fitted = spot
-      ? { ...spot, width, height: visibleHeight }
-      : shrinkHoverPreview(host, local(rect), { width, height: visibleHeight }, 12, placement);
-    if (!fitted) {
-      preview.remove();
-      this.hoverCard = null;
-      this.hoverResearch = null;
-      return;
-    }
-    preview.style.width = `${fitted.width}px`;
-    preview.style.maxHeight = `${fitted.height}px`;
-    preview.style.left = `${fitted.left}px`;
-    preview.style.top = `${fitted.top}px`;
   }
   private refreshCard(node: MapNode, redrawEdges = true, clearStatus = true): void {
     const card = this.mapCanvas.stageEl?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(node.id)}"]`),
@@ -8799,9 +8605,9 @@ export class VisualAgentMapView extends ItemView {
         return;
       // In selection mode a card cannot be moved and a plain click still toggles it, but it can be dragged onto the chat.
       const selecting = this.selection.state.multiSelectMode;
-      this.clearHoverTimer();
-      this.hoverCard?.remove();
-      this.hoverCard = null;
+      this.hoverPreview.clearHoverTimer();
+      this.hoverPreview.hoverCard?.remove();
+      this.hoverPreview.hoverCard = null;
       // A previous drag whose release never arrived must not leave its listeners behind.
       this.canvasHold.dragCleanup?.();
       const currentNode = this.map.nodes.find(item => item.id === node.id);
@@ -9840,7 +9646,7 @@ export class VisualAgentMapView extends ItemView {
       plugin: () => this.plugin,
       mapCanvas: () => this.mapCanvas,
       closed: () => this.closed,
-      fillCardPreview: (summary, text) => this.fillCardPreview(summary, text)
+      fillCardPreview: (summary, text) => this.hoverPreview.fillCardPreview(summary, text)
     }));
   }
   private mapCanvasState?: MapCanvas;

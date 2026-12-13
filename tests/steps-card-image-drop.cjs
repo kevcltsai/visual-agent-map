@@ -151,7 +151,7 @@ test('counterexample 1c: switching the map while the bytes are read writes nothi
   const gate = deferred();
   h.view.onCardDrop(dragEvent([{ ...file(png()), arrayBuffer: async () => { await gate.promise; return png(); } }]), card(), h.node);
   await dom.tick();
-  h.view.mapOpenEpoch++;
+  h.view.mapQueue.mapOpenEpoch++;
   gate.resolve();
   await h.settle();
   assert.equal(h.note(), before);
@@ -168,7 +168,7 @@ test('a queued card image is dropped before reading its bytes when the originati
       h.view.selection.setSelected(h.node.id);
       assert.equal(h.view.pasteCanvasImages(clipboardEvent([image])), true);
     } else h.view.onCardDrop(dragEvent([image]), card(), h.node);
-    h.view.mapOpenEpoch++;
+    h.view.mapQueue.mapOpenEpoch++;
     await h.settle();
     assert.equal(reads, 0);
     assert.equal(h.counts.createBinary, 0);

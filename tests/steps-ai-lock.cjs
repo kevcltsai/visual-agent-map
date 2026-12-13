@@ -187,7 +187,7 @@ test('the view entries refuse a locked topic before the AI: the topic chat and m
   await h.view.setAiLock([a], true);
   assert.equal(h.view.rerunStandard, undefined, 'the re-run with Standard entry is gone');
   let pending;
-  h.view.enqueue = fn => { pending = fn(); };
+  h.view.mapQueue.enqueue = fn => { pending = fn(); };
   h.view.topicChatWindows.openTopicChat(a);
   await pending;
   assert.match(h.notices.at(-1) ?? '', LOCKED_NOTICE, 'the topic chat is not opened');
@@ -218,7 +218,7 @@ test('inspector: an unlocked card has the Lock item in More and a hidden pill; t
   const [a] = h.nodes;
   const calls = [];
   h.view.setAiLock = async (nodes, locked) => { calls.push(JSON.stringify([nodes.map(n => n.id), locked])); };
-  h.view.enqueue = fn => fn();
+  h.view.mapQueue.enqueue = fn => fn();
   const panel = dom.element('div'), heading = dom.element('div');
   h.view.renderAiLockSection(panel, a, heading);
   assert.equal(lockPill(heading).hidden, true, 'unlocked: the pill is hidden');
@@ -246,7 +246,7 @@ test('34 inspector: a locked card shows the pill with Unlock and no lock item in
   const [a] = h.nodes;
   const calls = [];
   h.view.setAiLock = async (nodes, locked) => { calls.push([nodes.map(n => n.id), locked]); h.view.notes.set(a.id, { ...h.view.notes.get(a.id), aiLocked: locked }); };
-  h.view.enqueue = fn => fn();
+  h.view.mapQueue.enqueue = fn => fn();
   h.view.notes.set(a.id, { ...h.view.notes.get(a.id), aiLocked: true });
   const panel = dom.element('div'), heading = dom.element('div');
   h.view.renderAiLockSection(panel, a, heading);
@@ -291,7 +291,7 @@ test('03 bulk: the selection bar locks every selected topic in one undo step, th
   const [a, b, c] = h.nodes;
   h.view.selection.replaceMulti([a.id, b.id, c.id]);
   let pending;
-  h.view.enqueue = fn => { pending = fn(); };
+  h.view.mapQueue.enqueue = fn => { pending = fn(); };
   const button = selectionButton(h);
   assert.equal(button.attrs['aria-pressed'], 'false');
   button.click(); await pending;
@@ -315,7 +315,7 @@ test('03 bulk: a mixed selection says how many are locked and the click locks th
   await h.view.setAiLock([a], true);
   h.view.selection.replaceMulti([a.id, b.id, c.id]);
   let pending;
-  h.view.enqueue = fn => { pending = fn(); };
+  h.view.mapQueue.enqueue = fn => { pending = fn(); };
   const button = selectionButton(h);
   assert.equal(button.attrs['aria-pressed'], 'mixed');
   assert.match(button.attrs.title, /1.*3/, 'the title names 1 of 3');

@@ -21,6 +21,7 @@ import { applyImageRootConversion, dockImageRoots, imageRootTitle, planImageRoot
 import { type MapCanvas } from "./map-canvas";
 import { type MapChatPanel } from "./map-chat";
 import { type MapLayout } from "./map-layout";
+import { type MapQueue } from "./map-queue";
 import { type TransactionEntry } from "./map-transaction";
 import { type MapWrite } from "./map-write";
 import { type PresentationState } from "./presentation-mode";
@@ -45,7 +46,7 @@ export interface ImageActionsHost {
   setInlineName(name: { target: "card"; id: string; draft: string; fresh: boolean; created: boolean } | null): void;
   focusInlineName(): void;
   fitCards(ids: ReadonlySet<string>): void;
-  enqueue(work: () => Promise<void>): void;
+  mapQueue(): MapQueue;
 }
 
 /** The actions on a picture of the map: explore it, edit or convert it, or make it a root topic. */
@@ -73,7 +74,7 @@ export class ImageActions {
     if (isAnnotatedImage(image)) return this.showImageInChat(id);
     if (image.kind !== "image" || !this.host.canvasItemEdits().canEditCanvasItems()) return;
     new ImageNoteModal(this.host.plugin().app, "explore", "", note =>
-      this.host.enqueue(async () => {
+      this.host.mapQueue().enqueue(async () => {
         await this.host.canvasItemEdits().changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note));
         if (findAnnotatedImage(this.map?.canvasItems ?? [], id)) this.showImageInChat(id);
       })
@@ -90,9 +91,11 @@ export class ImageActions {
   convertImageDialog(id: string): void {
     if (!this.host.canvasItemEdits().canEditCanvasItems()) return;
     new ImageNoteModal(this.host.plugin().app, "convert", "", note =>
-      this.host.enqueue(() =>
-        this.host.canvasItemEdits().changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note))
-      )
+      this.host
+        .mapQueue()
+        .enqueue(() =>
+          this.host.canvasItemEdits().changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note))
+        )
     ).open();
   }
   /** A map that lets a picture become a root topic: an ordinary managed map, not an AIM or argument map, not presenting, not locked by a picture-book run. */
@@ -245,9 +248,11 @@ export class ImageActions {
   editImageNote(image: AnnotatedImageItem): void {
     if (!this.host.canvasItemEdits().canEditCanvasItems()) return;
     new ImageNoteModal(this.host.plugin().app, "edit", image.note ?? "", note =>
-      this.host.enqueue(() =>
-        this.host.canvasItemEdits().changeCanvasItems(image.id, items => setImageNote(items, image.id, note))
-      )
+      this.host
+        .mapQueue()
+        .enqueue(() =>
+          this.host.canvasItemEdits().changeCanvasItems(image.id, items => setImageNote(items, image.id, note))
+        )
     ).open();
   }
   /** Only an annotated image with no anchors goes back; the data layer refuses otherwise and the map stays as it is. */

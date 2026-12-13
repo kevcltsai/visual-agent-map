@@ -399,7 +399,7 @@ test('map search: detached field cannot change the current query or close the ne
 test('map search: a queued jump from a closed session cannot jump in its replacement', async () => {
   const h = await harness({ collapse: false });
   const queued = [];
-  h.view.enqueue = work => queued.push(work);
+  h.view.mapQueue.enqueue = work => queued.push(work);
   h.press(h.card('alpha')); h.type('plan'); h.keydown('Enter');
   assert.equal(queued.length, 1);
   h.keydown('Escape');

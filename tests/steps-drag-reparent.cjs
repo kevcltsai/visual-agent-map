@@ -36,7 +36,7 @@ function harness({ notes = [] } = {}) {
   view.mapCanvas.edgeEls = new Map(); view.relationLines.relationEls = new Map(); view.relationLines.relationHitEls = new Map(); view.relationLines.relationGapEls = new Map(); view.relationLines.placeRelationLabel = () => {};
   const references = [], errors = [], changes = [];
   view.chat = { hitTest: x => x >= 5000, setDropHighlight() {}, addTopicReference: id => references.push(id) };
-  view.enqueue = work => work().catch(error => errors.push(error.message));
+  view.mapQueue.enqueue = work => work().catch(error => errors.push(error.message));
   view.mapWrite.mapChange = async change => { changes.push(change); };
   view.render = () => {};
   for (const n of nodes) view.enableDrag(cards[n.id], n);

@@ -38,7 +38,7 @@ async function harness(spec) {
   await view.mapWrite.hydrate();
   view.mapLayout.cardHeightOf = () => 180;
   view.runAvailability.mergeUnlocked = () => true;
-  view.enqueue = fn => fn();
+  view.mapQueue.enqueue = fn => fn();
   const node = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   let closed = 0;
   const open = title => {

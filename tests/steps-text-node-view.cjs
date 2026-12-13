@@ -400,14 +400,14 @@ test('closing the view clears canvas mode listeners and callbacks without restor
   h.view.imageAnchors.placing = { imageId: 'img', x: 0.5, y: 0.5, done: () => { done++; } };
   h.view.mapCanvas.canvasImageEls.set('img', { focus: () => { focus++; } });
   h.view.imageAnchors.endPlacingListeners = () => { released.push('place'); h.view.imageAnchors.endPlacingListeners = null; };
-  h.view.topicLinkMenu = { cleanup: () => released.push('menu'), menu: { remove() {} } };
+  h.view.topicLinks.topicLinkMenu = { cleanup: () => released.push('menu'), menu: { remove() {} } };
   const past = h.view.history.past.length;
   await h.view.onClose();
   assert.deepEqual(released, ['pick', 'place', 'menu']);
   assert.equal(h.view.imageAnchors.picking, null);
   assert.equal(h.view.imageAnchors.placing, null);
   assert.equal(h.view.textNodes.linkingTextId, null);
-  assert.equal(h.view.topicLinkMenu, null);
+  assert.equal(h.view.topicLinks.topicLinkMenu, null);
   assert.equal(h.view.mapCanvas.stageEl.hasClass('is-linking'), false);
   assert.equal(focus, 0);
   assert.equal(done, 0);
@@ -422,7 +422,7 @@ test('map switching and full repaint wire cleanup before replacing the old map o
   const open = source.slice(source.indexOf('private async openMapInMutation('), source.indexOf('this.path = path;', source.indexOf('private async openMapInMutation(')));
   assert.match(open, /this\.dropCanvasInteractionModes\(\)/);
   const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('this.contentEl.empty();', source.indexOf('private paint(): void')));
-  assert.match(paint, /this\.closeTopicLinkMenu\(\)/);
+  assert.match(paint, /this\.topicLinks\.closeTopicLinkMenu\(\)/);
 });
 
 test('canvas-text-node: clicking the empty viewport (not the 1px stage) cancels link mode; a card click still links', async () => {

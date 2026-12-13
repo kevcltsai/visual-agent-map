@@ -269,6 +269,7 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['map-queue', 'MapQueueHost'],
     ['ui-parts', 'UiPartsHost'],
     ['research-paint', 'ResearchPaintHost'],
+    ['synthesis-dialog', 'SynthesisDialogHost'],
     ['layout-controls', 'LayoutControlsHost'],
     ['hover-card', 'HoverCardHost'],
     ['card-style', 'CardStyleHost'],

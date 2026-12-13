@@ -387,9 +387,9 @@ integrationTest('synthesis: two requests for the same topic start one run', asyn
   const gate = h.hold();
   const options = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
   const failures = [];
-  const first = h.view.startSynthesis(h.parent, options, null, m => failures.push(m), () => {});
+  const first = h.view.synthesisDialog.startSynthesis(h.parent, options, null, m => failures.push(m), () => {});
   await until(() => h.calls.length === 1);
-  await h.view.startSynthesis(h.parent, options, null, m => failures.push(m), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.parent, options, null, m => failures.push(m), () => {});
   assert.equal(h.calls.length, 1, 'the second request never reached the provider'); assert.equal(failures.length, 1); assert.match(failures[0], /running/i);
   gate.resolve(); await first;
   assert.equal(h.view.plugin.topicRuns.syntheses(h.view).topics.get(h.parent.path).state, 'directions');
@@ -495,11 +495,11 @@ integrationTest('multi-select synthesis: Stop before the provider accepts sends 
   const modal = await h.openSelection();
   h.knobs.readGate = deferred();
   visibleBar(modal, 'Get synthesis suggestions first').click();
-  await until(() => h.view.cardRuns.startingTasks.has(h.view.selectionTaskKey()));
+  await until(() => h.view.cardRuns.startingTasks.has(h.view.synthesisDialog.selectionTaskKey()));
   assert.equal(modal.closeCount, 1);
-  h.view.cardRuns.startingTasks.get(h.view.selectionTaskKey()).abort();
+  h.view.cardRuns.startingTasks.get(h.view.synthesisDialog.selectionTaskKey()).abort();
   h.knobs.readGate.resolve(); h.knobs.readGate = null;
-  await until(() => !h.view.cardRuns.startingTasks.has(h.view.selectionTaskKey())); await tick(); await tick();
+  await until(() => !h.view.cardRuns.startingTasks.has(h.view.synthesisDialog.selectionTaskKey())); await tick(); await tick();
   assert.equal(h.calls.length, 0, 'no provider request was sent'); assert.equal(actionNotices(h).length, 0);
   h.view.selectionSynthesis.discardSelectionSynthesis();
   const second = await h.openSelection();
@@ -629,7 +629,7 @@ integrationTest('outline import dialog: the line says "Follow the topic type"; t
 const NOT_UNDOABLE_TEXT = 'Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.';
 const chatApply = async (h, actions, message, baseline = {}) => (await h.view.chatReplyLoop.applyMapChatActions({ actions, rejected: [], message }, { mdHashes: {}, topicHashes: baseline, selectedIds: h.view.chatControl.chatSelectionIds() })).filter(l => l.text !== NOT_UNDOABLE_TEXT);
 const synth = (nodeIds, extra = {}) => ({ kind: 'run_map_action', action: 'synthesize', nodeIds, title: '', goal: '', direction: 'model words', mode: '', images: false, ...extra });
-const spyOptions = h => { const seen = []; for (const name of ['startSynthesis', 'startSelectionSynthesis']) { const at = name === 'startSynthesis' ? h.view : h.view.selectionSynthesis; const original = at[name].bind(at); at[name] = (target, options, ...rest) => { const { signal, onProgress, ...kept } = options; seen.push({ name, options: JSON.parse(JSON.stringify(kept)), direction: rest[0], hadSignal: !!signal }); return original(target, options, ...rest); }; } return seen; };
+const spyOptions = h => { const seen = []; for (const name of ['startSynthesis', 'startSelectionSynthesis']) { const at = name === 'startSynthesis' ? h.view.synthesisDialog : h.view.selectionSynthesis; const original = at[name].bind(at); at[name] = (target, options, ...rest) => { const { signal, onProgress, ...kept } = options; seen.push({ name, options: JSON.parse(JSON.stringify(kept)), direction: rest[0], hadSignal: !!signal }); return original(target, options, ...rest); }; } return seen; };
 
 integrationTest('B2 synthesize (chat): one card with subtopics is integrated into itself with no dialog; the message is the direction; the parent note is written', async () => {
   const h = await synthesisHarness();
@@ -734,7 +734,7 @@ integrationTest('C1/C5: a selection synthesis on a map with a file, a folder (wi
   const h = await synthesisHarness();
   await seedSources(h, ALL);
   const modal = await h.openSelection();
-  const groups = await h.view.taskSourceSettings().mapSources(new AbortController().signal);
+  const groups = await h.view.cardContext.taskSourceSettings().mapSources(new AbortController().signal);
   assert.equal(groups.flatMap(g => g.documents).length, 5);
   assert.ok(groups.flatMap(g => g.documents).every(d => d.external === false && !d.path.startsWith('/')));
   assert.deepEqual(plain(refs.referenceBatches(groups)), plain(refs.referenceBatches(OLD_PICKER())), 'referenceBatches equal the old picker baseline');
@@ -766,7 +766,7 @@ integrationTest('C2/C6: all sources unreadable, or no map-sources key, behaves l
   for (const list of [[{ kind: 'file', path: 'Gone/a.md' }, { kind: 'folder', path: 'Gone' }, { kind: 'map', path: 'Gone/Map.md' }], []]) {
     const h = await synthesisHarness();
     await h.repo.writeMapSources(h.mapPath, list);
-    const groups = await h.view.taskSourceSettings().mapSources(new AbortController().signal);
+    const groups = await h.view.cardContext.taskSourceSettings().mapSources(new AbortController().signal);
     assert.deepEqual(plain(groups), []);
     const modal = await h.openSelection();
     const call = await startStage1(h, modal);
@@ -777,7 +777,7 @@ integrationTest('C2/C6: all sources unreadable, or no map-sources key, behaves l
 integrationTest('C3: a map source equal to the current map is not sent', async () => {
   const h = await synthesisHarness();
   await seedSources(h, [{ kind: 'map', path: h.mapPath }, { kind: 'file', path: 'Solo/x.md' }]);
-  const groups = await h.view.taskSourceSettings().mapSources(new AbortController().signal);
+  const groups = await h.view.cardContext.taskSourceSettings().mapSources(new AbortController().signal);
   assert.deepEqual(plain(groups.map(g => g.id)), ['files:Solo/x.md']);
 });
 

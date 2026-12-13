@@ -6,6 +6,7 @@ import { ChatSources } from "./chat-sources";
 import { MapFiles } from "./map-files";
 import { SelectionBar } from "./selection-bar";
 import { ResearchPaint } from "./research-paint";
+import { SynthesisDialog } from "./synthesis-dialog";
 import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
@@ -21,14 +22,7 @@ import {
   type ImageItem,
   type TextItem
 } from "./canvas-items";
-import {
-  readKnowledgeRefs,
-  rawKnowledgeRefs,
-  referenceTitle,
-  resolveKnowledgeRefs,
-  visibleKnowledgeRefs,
-  type RefResolution
-} from "./knowledge-refs";
+import { readKnowledgeRefs, rawKnowledgeRefs, visibleKnowledgeRefs } from "./knowledge-refs";
 import { summaryTextBox } from "./summary-bracket-geometry";
 import { isLinked } from "./attachment-store";
 import { MapExport } from "./map-export-control";
@@ -113,7 +107,6 @@ import {
 import { BookBar } from "./book-bar";
 import { BookStructurePanel } from "./book-structure-panel";
 import { bySiblingAxis, readingOrder } from "./presentation-order";
-import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
 import { CardRuns } from "./card-runs";
 import { type MergeTask } from "./merge-drafts";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
@@ -215,7 +208,6 @@ import {
 } from "../../repository";
 
 import { type NoteStyleStore } from "../../ai/note-style-store";
-import { type SelectionSynthesisTask } from "./topic-run";
 import { type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
 import {
   applyBookPlanEdit,
@@ -294,9 +286,7 @@ import { Summaries } from "./summaries";
 import {
   TaskOptions,
   PartialChildBatchError,
-  NextStepModal,
   type BackgroundHooks,
-  type SynthesisObserver,
   ChildProposalModal,
   NoteCollectionModal,
   TopicPickerModal
@@ -1989,6 +1979,26 @@ export class VisualAgentMapView extends ItemView {
       canvasHold: () => this.canvasHold,
       cardCoverLayer: () => this.cardCoverLayer,
       livingRun: () => this.livingRun
+    }));
+  }
+  private synthesisDialogState?: SynthesisDialog;
+  /** The synthesis of a topic's subtopics or of the selected topics: its dialog, run, retry and discard (synthesis-dialog.ts). */
+  get synthesisDialog(): SynthesisDialog {
+    return (this.synthesisDialogState ??= new SynthesisDialog({
+      session: () => this.session,
+      owner: () => this,
+      plugin: () => this.plugin,
+      app: () => this.app,
+      topicIntegration: () => this.topicIntegration,
+      noteRecord: () => this.noteRecord,
+      noteLoading: () => this.noteLoading,
+      selection: () => this.selection,
+      mapQueue: () => this.mapQueue,
+      cardContext: () => this.cardContext,
+      selectionSynthesis: () => this.selectionSynthesis,
+      uiParts: () => this.uiParts,
+      render: () => this.render(),
+      backgroundHooks: key => this.backgroundHooks(key)
     }));
   }
   private uiPartsState?: UiParts;
@@ -3941,7 +3951,7 @@ export class VisualAgentMapView extends ItemView {
       this.uiParts.button(toolbar, t("ui.restore_deleted_map"), () =>
         this.mapQueue.enqueue(() => this.restoreDeletedMapFromUi())
       );
-    const startingSelection = this.cardRuns.startingTasks.get(this.selectionTaskKey());
+    const startingSelection = this.cardRuns.startingTasks.get(this.synthesisDialog.selectionTaskKey());
     const selectionTask = this.plugin.topicRuns.syntheses(this).selection;
     if (startingSelection && !(selectionTask?.mapPath === this.path && selectionTask.state === "running")) {
       // The dialog hid itself and the run has not produced its task yet: the bar still shows it and offers Stop.
@@ -3949,7 +3959,7 @@ export class VisualAgentMapView extends ItemView {
       state.setAttr("aria-live", "polite");
       state.createSpan({ text: t("ui.integration_running") });
       this.uiParts.button(state, t("ui.stop_research"), () =>
-        this.cardRuns.startingTasks.get(this.selectionTaskKey())?.abort()
+        this.cardRuns.startingTasks.get(this.synthesisDialog.selectionTaskKey())?.abort()
       );
     }
     if (
@@ -3982,7 +3992,7 @@ export class VisualAgentMapView extends ItemView {
         this.uiParts.button(state, t("ui.stop_research"), () => this.plugin.topicRuns.stopSelection(this));
       if (task.state === "directions")
         this.uiParts
-          .button(state, t("ui.choose_synthesis_direction"), () => this.openSelectionSynthesis(task))
+          .button(state, t("ui.choose_synthesis_direction"), () => this.synthesisDialog.openSelectionSynthesis(task))
           .addClass("vam-badge-new");
       if (task.state === "failed" || task.state === "cancelled") {
         this.uiParts.button(state, t("ui.try_again"), () => this.selectionSynthesis.retrySelectionSynthesis(task));
@@ -4714,8 +4724,8 @@ export class VisualAgentMapView extends ItemView {
           text: synthesis.state === "cancelled" ? t("ui.ai_task_cancelled") : t("ui.failed"),
           attr: { title: synthesis.progress }
         });
-        this.uiParts.button(tools, t("ui.try_again"), () => this.retrySynthesis(node));
-        this.uiParts.button(tools, t("ui.discard_synthesis"), () => this.discardSynthesis(node));
+        this.uiParts.button(tools, t("ui.try_again"), () => this.synthesisDialog.retrySynthesis(node));
+        this.uiParts.button(tools, t("ui.discard_synthesis"), () => this.synthesisDialog.discardSynthesis(node));
       }
     }
     // The link count and model name close the toolbar (after every action button above).
@@ -5282,7 +5292,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       mapLayout: () => this.mapLayout,
       topicChatWork: () => this.topicChatWork,
-      startSynthesis: (...args) => this.startSynthesis(...args),
+      startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
       topicChatRunPorts: () => this.topicChatRunPorts()
     }));
   }
@@ -5298,7 +5308,7 @@ export class VisualAgentMapView extends ItemView {
       planBlocks: () => this.planBlocks,
       topicIntegration: () => this.topicIntegration,
       topicChatRequest: () => this.topicChatRequest,
-      startSynthesis: (...args) => this.startSynthesis(...args),
+      startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
       hydrate: () => this.mapWrite.hydrate(),
       runAgent: (...args) => this.researchRun.runAgent(...args)
     }));
@@ -5447,7 +5457,7 @@ export class VisualAgentMapView extends ItemView {
       chatExpander: () => this.chatExpander,
       closed: () => this.closed,
       backgroundHooks: (key, node) => this.backgroundHooks(key, node),
-      startSynthesis: (...args) => this.startSynthesis(...args),
+      startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
       mapWrite: () => this.mapWrite
     }));
   }
@@ -5494,9 +5504,6 @@ export class VisualAgentMapView extends ItemView {
       writeLine: (e, l) => this.topicChatRequest.writeTopicChatLine(e, l),
       followUp: (e, n, s) => this.topicChatWindows.submitTopicChatNow(e, n, "ask", "", s)
     };
-  }
-  private selectionTaskKey(): string {
-    return `selection:${this.path}`;
   }
   /** Card settings or expansion suggestions; not while presenting or loading notes, when the map is read-only (P1.2). */
   private openNodePanel(node: MapNode, mode: "structure" | "proposals"): void {
@@ -6132,133 +6139,6 @@ export class VisualAgentMapView extends ItemView {
       captureMapSession: () => this.mapQueue.captureMapSession(),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     }));
-  }
-
-  private async startSynthesis(
-    node: MapNode,
-    options: TaskOptions,
-    direction: string | null,
-    failed: (message: string) => void,
-    accepted: () => void,
-    observer?: SynthesisObserver & { onWritten?: () => void }
-  ): Promise<void> {
-    if (!this.map) {
-      failed(t("ui.no_mind_map_is_available"));
-      return;
-    }
-    await this.plugin.topicRuns.startTopicSynthesis(this, node.path, {
-      mapPath: this.path,
-      mapId: this.map.id,
-      options,
-      direction,
-      failed,
-      accepted,
-      observer,
-      changed: () => this.render(),
-      directions: (runOptions, found, fail, markAccepted) =>
-        this.topicIntegration.proposeIntegrationDirections(node, runOptions, found, fail, markAccepted),
-      draft: (runOptions, chosen, drafted, fail, markAccepted) =>
-        this.topicIntegration.integrateChildren(node, runOptions, chosen, drafted, fail, markAccepted),
-      undoMark: () => this.history.undoEntry,
-      written: previous =>
-        this.noteRecord.undoNotice(
-          t("ui.synthesis_written_0", this.notes.get(node.id)?.title ?? ""),
-          previous as Action | undefined
-        )
-    });
-  }
-  private discardSynthesis(node: MapNode): void {
-    if (this.noteLoading.notesLoading()) return;
-    if (!this.plugin.topicRuns.discardSynthesis(this, node.path)) return;
-    this.render();
-  }
-  private retrySynthesis(node: MapNode): void {
-    if (this.noteLoading.notesLoading()) return;
-    const task = this.plugin.topicRuns.syntheses(this).topics.get(node.path);
-    if (!task || (task.state !== "failed" && task.state !== "cancelled")) return;
-    void this.plugin.repo.readNote(node.path, this.map ?? undefined).then(note =>
-      this.plugin.confirmAiUsage(task.options.runOnce?.model || note.model, async () => {
-        await this.startSynthesis(
-          node,
-          { ...task.options, continuesDirections: task.step === "draft" },
-          task.step === "directions" ? null : task.direction,
-          message => new Notice(message),
-          () => {}
-        );
-      })
-    );
-  }
-  /** Opens the synthesis dialog for the selected topics, or for the waiting task's topics with its directions. */
-  private openSelectionSynthesis(pending: SelectionSynthesisTask | null): void {
-    if (this.noteLoading.notesLoading()) return;
-    if (!this.map) return;
-    const nodes =
-      pending?.sources ??
-      [...this.selection.state.multiSelected]
-        .map(id => this.map!.nodes.find(node => node.id === id))
-        .filter((node): node is MapNode => !!node);
-    const cardNames = nodes.map(node => this.notes.get(node.id)?.title ?? node.path);
-    const sources = this.taskSourceSettings();
-    const settings = this.plugin.settings;
-    // The styles are read again first (#38), so the line shows a style file made since the last run.
-    this.mapQueue.enqueue(async () => {
-      const current = await this.mapStyle(settings.language, { kind: "topic" });
-      // The read-only references hanging on the selected cards are synthesized too (P4.6). They are read once here: the
-      // dialog names exactly the ones the run sends (an unnamed one is not sent). An original with an empty title is still
-      // listed, by its note name, so the set sent matches what the save check reads again.
-      const refs = this.selectionSynthesis.recombinedRefs(nodes);
-      const found = refs.length
-        ? await resolveKnowledgeRefs(refs, this.plugin.repo.knowledgeRefIO()).catch(
-            () => new Map<string, RefResolution>()
-          )
-        : new Map<string, RefResolution>();
-      const listed = new Map<string, RefResolution>();
-      const refNames = refs.flatMap(ref => {
-        const resolution = found.get(ref.id);
-        if (!resolution?.ok) return [];
-        const title = referenceTitle(resolution) ?? resolution.notePath.split("/").at(-1)?.replace(/\.md$/, "");
-        listed.set(ref.id, resolution);
-        return [`${t("ui.knowledge_ref_export_prefix")} ${title}`];
-      });
-      const names = [...cardNames, ...refNames];
-      const dialog = new NextStepModal(
-        this.app,
-        this.plugin,
-        (options, direction, failed, accepted, observer) =>
-          this.selectionSynthesis.startSelectionSynthesis(
-            nodes,
-            options,
-            direction,
-            failed,
-            accepted,
-            observer,
-            undefined,
-            listed
-          ),
-        {
-          names,
-          initialTitle:
-            pending?.title ??
-            synthesisDefaultName(resolveMapTextLanguage(this.map, this.plugin.settings.language), cardNames),
-          defaultDirection: t("ui.identify_shared_conclusions_key_differences_tradeoffs_and_ne"),
-          background: this.backgroundHooks(this.selectionTaskKey()),
-          fields: {
-            sources,
-            currentStyle: current.recipe.name,
-            ...this.outputLanguageMemory()
-          },
-          ...(pending
-            ? {
-                pending: {
-                  directions: pending.directions,
-                  discard: () => this.selectionSynthesis.discardSelectionSynthesis()
-                }
-              }
-            : {})
-        }
-      );
-      this.uiParts.openMapModal(dialog);
-    });
   }
   /** The zoom the selected card's tool row was last fitted at. */
   private toolsZoom: number | null = null;
@@ -7776,7 +7656,7 @@ export class VisualAgentMapView extends ItemView {
       queueCharts: job => this.noteRecord.queueCharts(job),
       writebackHooks: () => this.noteRecord.writebackHooks(),
       planBlocks: () => this.planBlocks,
-      startSynthesis: (...args) => this.startSynthesis(...args)
+      startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args)
     }));
   }
   private runAvailabilityState?: RunAvailability;
@@ -7824,7 +7704,7 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.noteLoading.notesLoading(),
       closed: () => this.closed,
       render: () => this.render(),
-      openSelectionSynthesis: pending => this.openSelectionSynthesis(pending),
+      openSelectionSynthesis: pending => this.synthesisDialog.openSelectionSynthesis(pending),
       saveIntegratedNode: (...args) => this.integratedNode.saveIntegratedNode(...args)
     }));
   }
@@ -8218,7 +8098,7 @@ export class VisualAgentMapView extends ItemView {
       chat: () => this.chat,
       closed: () => this.closed,
       owner: () => this,
-      startSynthesis: (...args) => this.startSynthesis(...args)
+      startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args)
     }));
   }
   private chatImageStartState?: ChatImagesStart;
@@ -8464,12 +8344,6 @@ export class VisualAgentMapView extends ItemView {
   }
   private topicReferenceGroup(...args: Parameters<CardTaskContext["topicReferenceGroup"]>) {
     return this.cardContext.topicReferenceGroup(...args);
-  }
-  private outputLanguageMemory(...args: Parameters<CardTaskContext["outputLanguageMemory"]>) {
-    return this.cardContext.outputLanguageMemory(...args);
-  }
-  private taskSourceSettings(...args: Parameters<CardTaskContext["taskSourceSettings"]>) {
-    return this.cardContext.taskSourceSettings(...args);
   }
   private usageMapField(...args: Parameters<CardTaskContext["usageMapField"]>) {
     return this.cardContext.usageMapField(...args);

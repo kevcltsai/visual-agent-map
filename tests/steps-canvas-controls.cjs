@@ -247,7 +247,7 @@ test('toolbar Research all: while it runs the button reads "Stop research all" w
 test('narrow header ⋯: the one Research all entry comes straight after Run all (no second menu); stop while running', () => {
   const items = opts => {
     const { view, header } = researchAllView(opts);
-    view.openMapSearch = () => {}; view.startBookPipelineFromUi = () => {}; view.openExportMenu = () => {};
+    view.openMapSearch = () => {}; view.startBookPipelineFromUi = () => {}; view.mapExport.openExportMenu = () => {};
     return [...view.narrowHeaderItems(header, {})].map(i => i.title);
   };
   assert.deepEqual(items(), [en('ui.command_map_search'), en('ui.redo'), en('ui.book_button'), en('ui.export_or_share_map'), en('ui.research_all'), en('ui.tree_proof_all')]);

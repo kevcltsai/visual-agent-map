@@ -1434,11 +1434,11 @@ export default class VisualAgentMapPlugin extends Plugin {
     // Covers load first so the ring heights are the real ones; the snapshot is taken after, never before.
     this.sharePreparing = true;
     try {
-      await view?.prepareShare();
+      await view?.mapExport.prepareShare();
     } finally {
       this.sharePreparing = false;
     }
-    const snapshot = view?.shareSnapshot();
+    const snapshot = view?.mapExport.shareSnapshot();
     if (!snapshot || snapshot === "none") return void new Notice(t("share.unavailable_no_map"));
     if (snapshot === "empty") return void new Notice(t("share.unavailable_empty"));
     new ShareModal(this.app, {

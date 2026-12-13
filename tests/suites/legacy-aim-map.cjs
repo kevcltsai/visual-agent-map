@@ -342,7 +342,7 @@ test('legacy-aim-map: E1 an old AIM map is edited like any map (no edit lock)', 
   assert.equal(view.relationsEnabled(), true, 'relationsEnabled is open');
   assert.equal(view.summaries.canEditSummary(), true, 'canEditSummary is open');
   assert.equal(view.clipboardReadOnly(), false, 'the map can be pasted into');
-  assert.notEqual(view.shareSnapshot(), 'aim', 'the map can be shared');
+  assert.notEqual(view.mapExport.shareSnapshot(), 'aim', 'the map can be shared');
 });
 
 test('legacy-aim-map: E1 the card of an AIM node has the generic tools and none of the AIM actions', () => {
@@ -425,7 +425,7 @@ test('legacy-aim-map: D11 the share snapshot of an old AIM map has no aim block,
     { nodeId: conclusion.id, notePath: conclusion.path, version: 1, kind: 'conclusion', runId: 'run-1' }
   ];
   const view = viewOf(doc);
-  const snapshot = view.shareSnapshot();
+  const snapshot = view.mapExport.shareSnapshot();
   assert.notEqual(typeof snapshot, 'string');
   assert.equal(snapshot.map.aim, undefined);
   assert.equal(snapshot.map.nodes.some(item => item.id === interim.id), false, 'the superseded interim result is not shared');

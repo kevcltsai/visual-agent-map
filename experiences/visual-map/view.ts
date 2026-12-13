@@ -1,5 +1,7 @@
 import { MapQueue } from "./map-queue";
 import { UiParts } from "./ui-parts";
+import { ImageMenu } from "./image-menu";
+import { TextMenu } from "./text-menu";
 import { errorMessage } from "../../core/error-message";
 import {
   cardOutputLanguage,
@@ -11,10 +13,8 @@ import { unitForLanguage } from "../../core/book-pipeline/length-plan";
 import {
   addImage,
   boundaryBounds,
-  removeTextNode,
   resizeKeepRatio,
   treeTextNodes,
-  unlinkTextNode,
   anchorRelationsForTopic,
   findAnnotatedImage,
   isAnnotatedImage,
@@ -161,7 +161,6 @@ import {
   ItemView,
   type Editor,
   Menu,
-  type MenuItem,
   Modal,
   MarkdownView,
   Notice,
@@ -4737,142 +4736,21 @@ export class VisualAgentMapView extends ItemView {
     bar.createSpan({ text: this.planPreview.countText(image), cls: "vam-annotated-count" });
     this.imageAnchors.renderShowAllAnchors(bar, image);
   }
-  /** The right-click / Shift+F10 / Menu-key menu of one anchor: edit it, or delete only it (with its relations, one undo step). */
-  private openAnchorMenu(event: MouseEvent, imageId: string, anchorId: string, dot: HTMLElement): void {
-    if (!this.canvasItemEdits.canEditCanvasItems()) return;
-    event.preventDefault();
-    const menu = this.uiParts.newMenu();
-    menu.addItem(item =>
-      item
-        .setTitle(t("ui.anchor_menu_edit"))
-        .setIcon("pencil")
-        .onClick(() => this.imageAnchors.editAnchorDialog(imageId, anchorId))
-    );
-    menu.addSeparator();
-    menu.addItem(item =>
-      item
-        .setTitle(t("ui.anchor_menu_delete"))
-        .setIcon("trash-2")
-        .setWarning(true)
-        .onClick(() => void this.imageAnchors.deleteAnchor(imageId, anchorId))
-    );
-    // The Menu key and Shift+F10 send a contextmenu event at (0, 0): put the menu beside the anchor.
-    if (event.clientX === 0 && event.clientY === 0) {
-      const box = dot.getBoundingClientRect();
-      menu.showAtPosition({ x: box.left, y: box.bottom });
-    } else menu.showAtMouseEvent(event);
-  }
-  /**
-   * The right-click / Shift+F10 / Menu-key menu of one image. A plain image offers conversion; an annotated image its own
-   * actions. P3b adds "Place anchor" at the marked spot.
-   */
-  private openImageMenu(event: MouseEvent, el: HTMLElement): void {
-    const id = el.dataset.itemId,
-      image = (this.map?.canvasItems ?? []).find(
-        (item): item is ImageItem | AnnotatedImageItem =>
-          (item.kind === "image" || isAnnotatedImage(item)) && (item as { id?: unknown }).id === id
-      );
-    if (!id || !image) return;
-    event.preventDefault();
-    const menu = this.uiParts.newMenu(),
-      annotated = isAnnotatedImage(image) ? image : null;
-    // Loading or topic selection (decision #35): a row that writes is greyed, its reason on the next line, and has no click.
-    const off = this.notesLoading()
-      ? t(CARD_ACTION_REASONS.readOnly)
-      : this.selection.state.multiSelectMode
-        ? t(CARD_ACTION_REASONS.multiSelect)
-        : "";
-    const writes = (item: MenuItem, run: () => void): void => {
-      if (!off) {
-        item.onClick(run);
-        return;
-      }
-      item.setDisabled(true);
-      (item as unknown as { dom?: HTMLElement }).dom?.addClass("vam-menu-has-reason");
-      this.uiParts.menuHint(item, off, "vam-menu-reason");
-    };
-    // P5.3 Image exploration comes first, from the card action list.
-    this.addCardActions(menu, "context", { image: { id, annotated: !!annotated } });
-    menu.addSeparator();
-    if (annotated) {
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_place_anchor")).setIcon("map-pin"), () =>
-          this.imageAnchors.startPlacingAnchor(id)
-        )
-      );
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_edit_note")).setIcon("pencil"), () =>
-          this.imageActions.editImageNote(annotated)
-        )
-      );
-      if (this.imageActions.canMakeImageRoot(id))
-        menu.addItem(item =>
-          writes(item.setTitle(t("ui.annotated_image_make_root")).setIcon("network"), () =>
-            this.mapQueue.enqueue(() => this.imageActions.makeImageRoot(id))
-          )
-        );
-      const anchors = annotated.anchors.length;
-      const make = (window as { createFragment?: typeof createFragment }).createFragment;
-      menu.addItem(item => {
-        // With anchors the entry is disabled and a second, muted line says why (loading and selection say theirs instead).
-        const first = t("ui.annotated_image_convert_back"),
-          why = anchors && !off ? t("ui.annotated_image_convert_back_blocked", anchors) : "";
-        item
-          .setTitle(
-            why && make
-              ? make(frag => {
-                  frag.createSpan({ text: first });
-                  frag.createSpan({ text: why, cls: "vam-menu-subtitle" });
-                })
-              : why
-                ? `${first} (${why})`
-                : first
-          )
-          .setIcon("image")
-          .setDisabled(anchors > 0);
-        writes(item, () => this.mapQueue.enqueue(() => this.imageActions.convertImageBack(id)));
-      });
-      menu.addSeparator();
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_delete")).setIcon("trash-2").setWarning(true), () =>
-          this.mapQueue.enqueue(() => this.canvasItemEdits.removeCanvasItem(id))
-        )
-      );
-    } else {
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_convert")).setIcon("map-pin"), () =>
-          this.imageActions.convertImageDialog(id)
-        )
-      );
-      menu.addItem(item =>
-        item
-          .setTitle(t("ui.annotated_image_open_original"))
-          .setIcon("external-link")
-          .onClick(() => this.openImageOriginal(image.path))
-      );
-      menu.addSeparator();
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_delete_plain")).setIcon("trash-2").setWarning(true), () =>
-          this.mapQueue.enqueue(() => this.canvasItemEdits.removeCanvasItem(id))
-        )
-      );
-    }
-    // The Menu key and Shift+F10 send a contextmenu event at (0, 0): put the menu beside the image.
-    if (event.clientX === 0 && event.clientY === 0) {
-      const box = el.getBoundingClientRect();
-      menu.showAtPosition({ x: box.left, y: box.bottom });
-    } else menu.showAtMouseEvent(event);
-  }
-  private openImageOriginal(path: string): void {
-    const file = this.app.vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) {
-      new Notice(t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"));
-      return;
-    }
-    void this.app.workspace
-      .getLeaf("tab")
-      .openFile(file)
-      .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
+  private imageMenuState?: ImageMenu;
+  /** The right-click menus of a canvas image and of one anchor (image-menu.ts). */
+  private get imageMenu(): ImageMenu {
+    return (this.imageMenuState ??= new ImageMenu({
+      session: () => this.session,
+      app: () => this.app,
+      canvasItemEdits: () => this.canvasItemEdits,
+      uiParts: () => this.uiParts,
+      imageAnchors: () => this.imageAnchors,
+      imageActions: () => this.imageActions,
+      mapQueue: () => this.mapQueue,
+      selection: () => this.selection,
+      notesLoading: () => this.notesLoading(),
+      addCardActions: (menu, surface, node) => this.addCardActions(menu, surface, node)
+    }));
   }
   /** A new text block changes the map's structure: refused while a picture-book run locks it (decision #35); existing blocks stay editable. */
   textAddLocked(): boolean {
@@ -4911,9 +4789,9 @@ export class VisualAgentMapView extends ItemView {
       textAddLocked: () => this.textAddLocked(),
       enqueue: work => this.mapQueue.enqueue(work),
       drawEdges: () => this.drawEdges(),
-      promoteTextNode: id => this.promoteTextNode(id),
+      promoteTextNode: id => this.textMenu.promoteTextNode(id),
       openAddMenu: (event, parent, afterTextId) => this.openAddMenu(event, parent, afterTextId),
-      openUnlinkMenu: (id, anchor) => this.openUnlinkMenu(id, anchor),
+      openUnlinkMenu: (id, anchor) => this.textMenu.openUnlinkMenu(id, anchor),
       liveLinks: text => this.liveLinks(text),
       suppressClicksUntil: time => (this.suppressClickUntil = time)
     }));
@@ -4932,84 +4810,24 @@ export class VisualAgentMapView extends ItemView {
     this.imageAnchors.cancelPlacing(false, false);
     this.closeTopicLinkMenu();
   }
-  /** Lists the connected cards of a free block under its button; choosing one removes that connection (one undo step). */
-  private openUnlinkMenu(id: string, anchor: HTMLElement): void {
-    const text = (this.map?.canvasItems ?? []).find((item): item is TextItem => item.kind === "text" && item.id === id);
-    if (!text || !this.canvasItemEdits.canEditText()) return;
-    const menu = this.uiParts.newMenu();
-    for (const cardId of this.liveLinks(text)) {
-      const title = this.notes.get(cardId)?.title ?? cardId;
-      menu.addItem(item =>
-        item
-          .setTitle(t("ui.text_unlink_item", title))
-          .setIcon("unlink")
-          .onClick(() => {
-            this.mapCanvas.focusItemId = id;
-            this.mapQueue.enqueue(async () => {
-              await this.canvasItemEdits.changeCanvasItems(id, items => unlinkTextNode(items, id, cardId));
-              this.mapCanvas.announcer?.setText(t("ui.text_link_removed"));
-            });
-          })
-      );
-    }
-    const rect = anchor.getBoundingClientRect();
-    menu.showAtPosition({ x: rect.left, y: rect.bottom });
-  }
-  /**
-   * Turns a text node into a topic card (decision #2): the first line (at most 80 characters) is the title, the whole text the
-   * Current Summary, the card hangs under the same topic (a free node becomes a top-level card at its own place) and the text
-   * item goes away. Built from the normal add-subtopic flow; the whole thing is one undo step.
-   */
-  private async promoteTextNode(id: string): Promise<void> {
-    if (!this.map || !this.canvasItemEdits.canEditText()) return;
-    const text = (this.map.canvasItems ?? []).find((item): item is TextItem => item.kind === "text" && item.id === id);
-    if (!text) return;
-    const parent = this.map.nodes.find(node => node.id === text.parentId) ?? null;
-    const title = text.text
-      .split(/\r?\n/)
-      .map(line => line.trim())
-      .find(Boolean);
-    if (!title) return;
-    // The topics after the block become the new card's children: none of them may be a card that is mid-merge.
-    const followerIds = this.map.nodes.filter(node => node.afterTextId === id).map(node => node.id);
-    if (followerIds.length && !this.runAvailability.mergeUnlocked(followerIds)) return;
-    const historyMark = this.history.mark();
-    try {
-      const before = new Set(this.map.nodes.map(node => node.id));
-      await this.addNode(parent, [...title].slice(0, 80).join(""), false, false);
-      const child = this.map.nodes.find(node => !before.has(node.id));
-      if (!child) return;
-      await this.mapWrite.noteChange(child, { summary: text.text });
-      // The text node (and its focus) is gone after this repaint: focus lands on the new card, not on body.
-      this.mapCanvas.focusNodeId = child.id;
-      await this.mapWrite.mapChange(map => {
-        map.canvasItems = removeTextNode(map.canvasItems ?? [], id);
-        if (!map.canvasItems.length) delete map.canvasItems;
-        const created = map.nodes.find(node => node.id === child.id);
-        if (!created) return;
-        // The topics that followed the block hang under the new card now (they follow nothing any more).
-        const adopted = new Set<string>([created.id]);
-        for (const node of map.nodes)
-          if (node.afterTextId === id) {
-            node.parentId = created.id;
-            delete node.afterTextId;
-            adopted.add(node.id);
-            for (const below of descendants(map.nodes, node.id)) adopted.add(below);
-          }
-        if (parent) this.mapLayout.arrangeBranch(map, parent.id, adopted);
-        else {
-          created.x = text.x;
-          created.y = text.y;
-        }
-      }, false);
-      await this.plugin.rebuildDerivedData();
-      this.selection.setSelected(child.id);
-      this.mapCanvas.announcer?.setText(t("ui.text_node_promoted"));
-    } finally {
-      this.mapCanvas.focusNodeId = null;
-      this.history.collapseSince(historyMark);
-      this.updateHistoryButtons();
-    }
+  private textMenuState?: TextMenu;
+  /** The unlink menu of a free text block and its promotion to a topic card (text-menu.ts). */
+  get textMenu(): TextMenu {
+    return (this.textMenuState ??= new TextMenu({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      canvasItemEdits: () => this.canvasItemEdits,
+      uiParts: () => this.uiParts,
+      mapCanvas: () => this.mapCanvas,
+      mapQueue: () => this.mapQueue,
+      runAvailability: () => this.runAvailability,
+      mapWrite: () => this.mapWrite,
+      mapLayout: () => this.mapLayout,
+      selection: () => this.selection,
+      addNode: (parent, title, edit, focus) => this.addNode(parent, title, edit, focus),
+      liveLinks: text => this.liveLinks(text),
+      updateHistoryButtons: () => this.updateHistoryButtons()
+    }));
   }
   /** The annotated-image anchors that relate to `nodeId` as the read-only prompt block (research and expand only); "" when there are none. */
   private anchorContextText(nodeId: string, language: ContentLanguage): string {
@@ -5939,8 +5757,8 @@ export class VisualAgentMapView extends ItemView {
       const dot = target?.closest?.<HTMLElement>(".vam-anchor[data-anchor-id]");
       const anchorId = dot?.dataset.anchorId;
       if (dot && anchorId && imageEl.dataset.itemId && !this.imageAnchors.placing && !this.imageAnchors.picking) {
-        if (editable) this.openAnchorMenu(event, imageEl.dataset.itemId, anchorId, dot);
-      } else this.openImageMenu(event, imageEl);
+        if (editable) this.imageMenu.openAnchorMenu(event, imageEl.dataset.itemId, anchorId, dot);
+      } else this.imageMenu.openImageMenu(event, imageEl);
       return;
     }
     if (!editable) return;

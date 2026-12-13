@@ -112,8 +112,9 @@ test('wiring: the button and the narrow ⋯ open the picker for two trees or mor
   assert.match(press, /pickedFirst\(/);
   assert.match(press, /openTreePicker\(/);
   assert.match(press, /startResearchAll\(roots\)/);
-  assert.match(view, /private async startResearchAll\(roots\?: readonly string\[\]\)/);
-  assert.match(view, /splitResearchAll\(\s*this\.subtreePlanNodes\(\),\s*this\.basisRelations\(\),\s*id => this\.isQuestionRootId\(id\),\s*roots\s*\)/);
+  const control = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
+  assert.match(control, /async startResearchAll\(roots\?: readonly string\[\]\)/);
+  assert.match(control, /splitResearchAll\(\s*this\.cardContext\.subtreePlanNodes\(\),\s*this\.cardContext\.basisRelations\(\),\s*id => this\.isQuestionRootId\(id\),\s*roots\s*\)/);
   assert.equal((view.match(/this\.treePicker\?\.pop\.close\(\)/g) ?? []).length >= 2, true, 'closing the view and switching maps close it');
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8'), /\.vam-tree-zone\.is-picked/);
 });

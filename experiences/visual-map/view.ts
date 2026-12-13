@@ -1043,7 +1043,7 @@ export class VisualAgentMapView extends ItemView {
    */
   private hasRunningWorkBesideChatTurn(): boolean {
     if (this.chatImageFinder.isRunning()) return true;
-    for (const task of this.plugin.topicRuns.syntheses(this).topics.values()) if (task.state === "running") return true;
+    if (this.plugin.topicRuns.synthesis.anyRunning(this)) return true;
     if (this.cardRuns.hasStarting() || this.mergeFlow.mergeDrafts.isRunning()) return true;
     if (this.reviewControl.structureReviewTask || this.outlineAi.task) return true;
     const runs = this.plugin.topicRuns,
@@ -1661,7 +1661,7 @@ export class VisualAgentMapView extends ItemView {
     this.chatControl.abortMapChat();
     this.chat?.dispose();
     this.mapSourcesControl?.dispose();
-    this.plugin.topicRuns.dropSyntheses(this);
+    this.plugin.topicRuns.synthesis.dropSyntheses(this);
     this.mergeFlow.mergeDrafts.stopAll();
     this.mergeFlow.mergeFailureNotice?.hide();
     this.mapQueue.dropMapBackground();
@@ -4001,7 +4001,7 @@ export class VisualAgentMapView extends ItemView {
         this.mapQueue.enqueue(() => this.restoreDeletedMapFromUi())
       );
     const startingSelection = this.cardRuns.startingTasks.get(this.synthesisDialog.selectionTaskKey());
-    const selectionTask = this.plugin.topicRuns.syntheses(this).selection;
+    const selectionTask = this.plugin.topicRuns.synthesis.syntheses(this).selection;
     if (startingSelection && !(selectionTask?.mapPath === this.path && selectionTask.state === "running")) {
       // The dialog hid itself and the run has not produced its task yet: the bar still shows it and offers Stop.
       const state = this.contentEl.createDiv("vam-integration-progress");
@@ -4038,7 +4038,7 @@ export class VisualAgentMapView extends ItemView {
           this.noteRecord.taskProgressKey("integration", task.mapPath)
         );
       if (task.state === "running")
-        this.uiParts.button(state, t("ui.stop_research"), () => this.plugin.topicRuns.stopSelection(this));
+        this.uiParts.button(state, t("ui.stop_research"), () => this.plugin.topicRuns.synthesis.stopSelection(this));
       if (task.state === "directions")
         this.uiParts
           .button(state, t("ui.choose_synthesis_direction"), () => this.synthesisDialog.openSelectionSynthesis(task))
@@ -4688,12 +4688,12 @@ export class VisualAgentMapView extends ItemView {
       !merging
     )
       this.researchStatus.renderOtherProviderButton(tools, [node]);
-    const synthesis = this.plugin.topicRuns.syntheses(this).topics.get(node.path);
+    const synthesis = this.plugin.topicRuns.synthesis.syntheses(this).topics.get(node.path);
     if (synthesis && synthesis.mapPath === this.path && !this.selection.state.multiSelectMode) {
       if (synthesis.state === "running") {
         if (synthesis.progress) header.createSpan({ cls: "vam-status vam-status-running", text: synthesis.progress });
         this.uiParts
-          .button(header, t("ui.stop_research"), () => this.plugin.topicRuns.stopSynthesis(this, node.path))
+          .button(header, t("ui.stop_research"), () => this.plugin.topicRuns.synthesis.stopSynthesis(this, node.path))
           .addClass("vam-node-stop");
       } else if (synthesis.state !== "directions") {
         header.createSpan({

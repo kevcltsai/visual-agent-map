@@ -331,7 +331,7 @@ export class MultiResearch {
         let flow: ResearchFlow | undefined;
         let checks: KnowledgeChecks | undefined;
         const crossOf = (model: string): CrossPorts | undefined =>
-          this.plugin.topicRuns.proofreads(choicesFor().researchDepth)
+          this.plugin.topicRuns.proof.proofreads(choicesFor().researchDepth)
             ? this.crossPorts(model, batchPaths, outcome => (web.proof ??= []).push(outcome))
             : undefined;
         // A parent also starts after the cards of the batch it cites, whatever the order is.
@@ -714,10 +714,10 @@ export class MultiResearch {
     const runs = this.plugin.topicRuns;
     const map = this.session.map ?? undefined;
     return {
-      ask: (request, signal) => runs.crossProof(request, signal),
+      ask: (request, signal) => runs.proof.crossProof(request, signal),
       apply: (id, saved, issue, known, signal) => {
         const path = paths.get(id)!;
-        return runs.applyCrossFix({
+        return runs.proof.applyCrossFix({
           path,
           saved,
           issue,
@@ -729,7 +729,7 @@ export class MultiResearch {
         });
       },
       show: ids =>
-        runs.showProofreading(
+        runs.proof.showProofreading(
           ids.map(id => paths.get(id)!),
           model
         ),

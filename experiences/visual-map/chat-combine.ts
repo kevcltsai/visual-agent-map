@@ -127,7 +127,7 @@ export class ChatCombine {
         this.host.startSynthesis(node, options, message, failed, accepted)
       );
     }
-    const synthesisState = this.plugin.topicRuns.syntheses(this.host.owner());
+    const synthesisState = this.plugin.topicRuns.synthesis.syntheses(this.host.owner());
     const waiting = synthesisState.selection?.mapPath === this.path ? synthesisState.selection : null;
     if (synthesisState.selectionStarting || (waiting && waiting.state !== "failed" && waiting.state !== "cancelled"))
       return skipped("ui.map_chat_skip_synthesis_busy");

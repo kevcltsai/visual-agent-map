@@ -444,7 +444,7 @@ for (const [name, becomeAi] of [
     failExchange: (id, reason) => failed.push([id, reason])
   };
   const applied = [];
-  h.host.addChartsAfterWrite = job => h.host.topicRuns.addChartsAfterWrite({ ...job, apply: async charted => { const ok = await job.apply(charted); applied.push(ok); return ok; } });
+  h.host.addChartsAfterWrite = job => h.host.topicRuns.charts.addChartsAfterWrite({ ...job, apply: async charted => { const ok = await job.apply(charted); applied.push(ok); return ok; } });
   delete h.view.noteRecord.queueCharts; // the harness stubs it out; this test drives the real one
   await h.repo.updateNote(a.path, { detail: 'Written detail' });
   const saved = await h.repo.readNote(a.path);

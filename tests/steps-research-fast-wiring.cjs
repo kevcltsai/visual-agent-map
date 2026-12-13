@@ -457,13 +457,13 @@ test('whenIdle over a circle of three with a chart step and a slow card: only th
   const runs = (await harness()).host.topicRuns, went = [];
   const handles = Object.fromEntries(['a', 'b', 'c', 'slow'].map(path => [path, runs.begin(path, 'integrateChildren')]));
   const wait = (path, ...paths) => runs.whenIdle(paths, undefined, path).then(() => went.push(path));
-  runs.charts.set('a', new AbortController());
+  runs.charts.charts.set('a', new AbortController());
   const all = [wait('a', 'b'), wait('b', 'c'), wait('c', 'a', 'slow')];
   await settled();
   assert.deepEqual(went, []);
   handles.slow.release(); await settled();
   assert.deepEqual(went, [], 'the chart step of a cited card is still waited for');
-  runs.charts.delete('a'); runs.wakeIdleWaiters(); await settled();
+  runs.charts.charts.delete('a'); runs.wakeIdleWaiters(); await settled();
   assert.deepEqual(went, ['c']);
   handles.c.release(); await settled();
   assert.deepEqual(went, ['c', 'b']);

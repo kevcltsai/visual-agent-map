@@ -1,6 +1,7 @@
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { LooseNotes } from "./loose-notes";
 import { TopicMove } from "./topic-move";
 import { PresentationSession } from "./presentation-session";
 import { TopicCreate } from "./topic-create";
@@ -142,7 +143,6 @@ import { UsageControl } from "./usage-panel";
 import { titleProblemText } from "../../ui/modals/title-check";
 import { sanitizeGeneratedTitle, sanitizeModelTitle } from "../../core/title-safety";
 import { activeTitleSuggestion } from "../../core/title-suggestion";
-import { ChoiceModal } from "../../ui/modals/choice-modal";
 import { chatRefTitles } from "./chat-action-label";
 import { ComparisonCard } from "./chat-comparison-card";
 import { ChatImageWrites, pictureObstacles } from "./chat-image-writes";
@@ -225,8 +225,7 @@ import {
   PartialChildBatchError,
   type BackgroundHooks,
   ChildProposalModal,
-  NoteCollectionModal,
-  TopicPickerModal
+  NoteCollectionModal
 } from "./modals";
 import { CardFit } from "./card-fit";
 import { TopicRemoval } from "./topic-removal";
@@ -1900,6 +1899,21 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render()
     }));
   }
+  private looseNotesState?: LooseNotes;
+  /** The notes of a mind map that are not on the canvas: unassigned and archived ones (loose-notes.ts). */
+  get looseNotes(): LooseNotes {
+    return (this.looseNotesState ??= new LooseNotes({
+      session: () => this.session,
+      app: () => this.app,
+      plugin: () => this.plugin,
+      uiParts: () => this.uiParts,
+      mapFiles: () => this.mapFiles,
+      mapQueue: () => this.mapQueue,
+      topicMove: () => this.topicMove,
+      topicRemoval: () => this.topicRemoval,
+      crossMapPaste: () => this.crossMapPaste
+    }));
+  }
   private uiPartsState?: UiParts;
   /** The buttons, menus, dialogs and focus return every part of the view shares (ui-parts.ts). */
   get uiParts(): UiParts {
@@ -2921,7 +2935,7 @@ export class VisualAgentMapView extends ItemView {
       menu.addSeparator();
       add(t("ui.analysis_build_title"), "network", () => this.openAnalysisBuild());
       menu.addSeparator();
-      add(t("ui.organize"), "folder-tree", () => this.mapQueue.enqueue(() => this.openOrganizer()));
+      add(t("ui.organize"), "folder-tree", () => this.mapQueue.enqueue(() => this.looseNotes.openOrganizer()));
     }
     add(t("ui.repair_missing_mind_map"), "wrench", () =>
       this.mapQueue.enqueue(() => this.mapFiles.repairMissingTopic())
@@ -2975,61 +2989,6 @@ export class VisualAgentMapView extends ItemView {
       undoOne: () => this.historyTravel.travel(false),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     };
-  }
-  private async openOrganizer(): Promise<void> {
-    if (!this.map) return;
-    const [unassigned, archived] = await Promise.all([
-      this.plugin.repo.collectionFiles(this.path, "Unassigned"),
-      this.plugin.repo.collectionFiles(this.path, "Archive")
-    ]);
-    this.uiParts.openMapModal(
-      new ChoiceModal(this.app, t("ui.organize_notes"), t("ui.manage_notes_that_are_currently_outside_the_mind_map"), [
-        {
-          label: t("ui.unassigned_0", unassigned.length),
-          description: t("ui.add_to_the_current_map_archive_or_move_to_another_topic"),
-          action: () => this.openUnassigned(unassigned)
-        },
-        {
-          label: t("ui.archived_0", archived.length),
-          description: t("ui.view_archived_notes_or_move_them_back_to_unassigned"),
-          action: () => this.mapFiles.openArchive(archived)
-        }
-      ])
-    );
-  }
-  private openUnassigned(files: TFile[]): void {
-    this.uiParts.openMapModal(
-      new NoteCollectionModal(this.app, t("ui.unassigned_notes"), files, [
-        {
-          label: t("ui.add_to_mind_map"),
-          run: file => this.mapQueue.enqueue(() => this.topicMove.claimToCurrent(file))
-        },
-        {
-          label: t("ui.archive"),
-          run: file => this.mapQueue.enqueue(() => this.topicRemoval.parkFile(file, "Archive", "archived"))
-        },
-        {
-          label: t("ui.move_to_another_topic"),
-          run: file =>
-            this.mapQueue.enqueue(async () => {
-              const topics = (await this.plugin.repo.topics()).filter(topic => topic.id !== this.map?.id);
-              new TopicPickerModal(this.app, t("ui.move_to_another_topic"), topics, topic =>
-                this.mapQueue.enqueue(() => this.crossMapPaste.transferToTopic(file, topic))
-              ).open();
-            })
-        },
-        {
-          label: t("ui.move_and_add_to_another_topic"),
-          run: file =>
-            this.mapQueue.enqueue(async () => {
-              const topics = (await this.plugin.repo.topics()).filter(topic => topic.id !== this.map?.id);
-              new TopicPickerModal(this.app, t("ui.move_and_add_to_another_mind_map"), topics, topic =>
-                this.mapQueue.enqueue(() => this.crossMapPaste.transferAndAdd(file, topic))
-              ).open();
-            })
-        }
-      ])
-    );
   }
   /** Draws again what a hidden tab drew without measures (see paint), then runs the camera move it was asked for, once it can be seen. */
   private drawWhenShown(): void {

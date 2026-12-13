@@ -2292,7 +2292,7 @@ test('map chat D1: model output is never put into the page with innerHTML, and n
   for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.ts'))) {
     const text = fs.readFileSync(path.join(dir, file), 'utf8');
     assert.doesNotMatch(text, /dragManager|\.internal\b/, file);
-    if (file === 'map-chat.ts') assert.doesNotMatch(text, /innerHTML|outerHTML|insertAdjacentHTML|MarkdownRenderer/, file);
+    if (file === 'map-chat.ts' || file === 'map-chat-types.ts') assert.doesNotMatch(text, /innerHTML|outerHTML|insertAdjacentHTML|MarkdownRenderer/, file);
   }
   const coreDir = path.join(root, 'core');
   for (const file of fs.readdirSync(coreDir).filter(name => /^map-chat-.*\.ts$/.test(name)))

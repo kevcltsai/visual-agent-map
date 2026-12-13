@@ -1992,9 +1992,10 @@ test('P4 headings: a planned card with 內容標題 shows them; written/checked 
   const rerunning = ui.bookCardView({ pipelineStage: 'planned', prompt }, false, false, false, undefined, true);
   assert.equal(rerunning.points, undefined);
   assert.equal(rerunning.summaryPrefix, ui.bookCardView({ pipelineStage: 'written', prompt }).summaryPrefix);
-  assert.match(view_ts, /bookCard\.points && this\.runAvailability\.hasBookPipeline\(\)/);
-  assert.match(view_ts, /bookCardView\(\s*note \?\? \{\},\s*bookDone,\s*bookStale,\s*this\.chapterReview\.isResolved\(node\.id\),\s*bookPlace,\s*bookRerunning\s*\)/);
-  assert.match(view_ts, /getBookPipelineProgress\(this\.path\)\?\.rerun\?\.nodeId === node\.id/);
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'visual-map', 'card-body.ts'), 'utf8'), /bookCard\.points && this\.runAvailability\.hasBookPipeline\(\)/);
+  const face_ts = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'visual-map', 'card-book-face.ts'), 'utf8');
+  assert.match(face_ts, /bookCardView\(\s*note \?\? \{\},\s*bookDone,\s*bookStale,\s*this\.chapterReview\.isResolved\(node\.id\),\s*bookPlace,\s*bookRerunning\s*\)/);
+  assert.match(face_ts, /getBookPipelineProgress\(this\.path\)\?\.rerun\?\.nodeId === node\.id/);
   assert.match(css, /\.vam-book-points \{/);
 });
 
@@ -2461,16 +2462,16 @@ test('book flicker: a runner write that only changes the book bookkeeping (trace
     d.revisions = { ...d.revisions, [h.ids.a]: 2 };
     d.budget = { ...d.budget, used: d.budget.used + 3 };
   });
-  await h.view.synchronize();
+  await h.view.mapDiskSync.synchronize();
   assert.equal(h.view.rendered, 0, 'nothing on screen changed: no redraw');
   assert.equal(JSON.stringify(h.view.map.bookPipeline.gateTrace), '["write a 1"]', 'the view still holds the saved data');
   assert.equal(h.view.map.bookPipeline.budget.used, 15);
   await repo.updateMap(MAP, doc => { doc.bookPipeline.status = 'stopped'; doc.bookPipeline.pauseReason = 'budget'; });
-  await h.view.synchronize();
+  await h.view.mapDiskSync.synchronize();
   assert.equal(h.view.rendered, 1, 'a status change is drawn');
   h.view.rendered = 0;
   await repo.updateMap(MAP, doc => { doc.bookPipeline.budget = { used: 300, limit: 300 }; });
-  await h.view.synchronize();
+  await h.view.mapDiskSync.synchronize();
   assert.equal(h.view.rendered, 1, 'while stopped the budget is on screen ("used X of Y"): drawn');
 });
 
@@ -2623,12 +2624,12 @@ test('length block owner length: a late answer of a replaced read or a dropped c
   assert.equal(g.view.bookStructurePanel.bookOwnerLength, null);
   g.summary();
   assert.equal(g.reads.length, 3, 'read again after the drop');
-  g.view.deleted({ path: g.view.path });
+  g.view.mapSync.deleted({ path: g.view.path });
   g.reads[2].resolve(g.card());
   await g.settle();
   assert.equal(g.view.bookStructurePanel.bookOwnerLength, null, 'a map that was closed while reading keeps nothing');
   assert.match(view_ts, /if \(this\.path !== path\) \{[^}]*this\.bookStructurePanel\.dropBookOwnerLength\(\)/, 'opening another map drops it');
-  assert.match(view_ts, /this\.session\.close\(\);[^}]*this\.bookStructurePanel\.dropBookOwnerLength\(\)/, 'a deleted map drops it');
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'visual-map', 'map-sync.ts'), 'utf8'), /this\.session\.close\(\);[^}]*this\.bookStructurePanel\.dropBookOwnerLength\(\)/, 'a deleted map drops it');
 });
 
 

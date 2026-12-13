@@ -149,31 +149,31 @@ function refreshFixture() {
 
 test('map refresh: same-session note change hydrates and renders, even after the first timer was replaced', async () => {
   const f = refreshFixture();
-  f.view.changed({ path: 'Note.md' });
+  f.view.mapSync.changed({ path: 'Note.md' });
   const stale = clock.timers[0].fn;
-  f.view.changed({ path: 'Note.md' });
+  f.view.mapSync.changed({ path: 'Note.md' });
   stale();
   assert.equal(f.queue.length, 0);
   assert.equal(clock.timers.length, 1);
   f.fire();
-  assert.equal(f.view.refreshTimer, null);
+  assert.equal(f.view.mapSync.refreshTimer, null);
   await f.queue[0]();
   assert.deepEqual(f.calls, { hydrate: 1, render: 1, history: 0, rebuild: 0 });
 });
 
 test('map refresh: closed or replaced sessions drop pending timer and queued work', async () => {
   const f = refreshFixture();
-  f.view.changed({ path: 'Note.md' });
+  f.view.mapSync.changed({ path: 'Note.md' });
   f.view.mapQueue.mapOpenEpoch++;
   f.fire();
   assert.equal(f.queue.length, 0);
-  f.view.changed({ path: 'Note.md' });
+  f.view.mapSync.changed({ path: 'Note.md' });
   f.fire();
   f.view.path = 'Other.md';
   await f.queue[0]();
   assert.deepEqual(f.calls, { hydrate: 0, render: 0, history: 0, rebuild: 0 });
   f.view.closed = true;
-  f.view.changed({ path: 'Note.md' });
+  f.view.mapSync.changed({ path: 'Note.md' });
   assert.equal(clock.timers.length, 0);
 });
 
@@ -182,7 +182,7 @@ test('map refresh: a map read returning after close cannot adopt stale state', a
   const before = f.view.map;
   let release;
   f.view.plugin.repo.readMap = () => new Promise(resolve => { release = resolve; });
-  f.view.changed({ path: MAP });
+  f.view.mapSync.changed({ path: MAP });
   f.fire();
   const done = f.queue[0]();
   f.view.closed = true;
@@ -196,7 +196,7 @@ test('map refresh: cancelled hydration cannot render, and explicit timer cancell
   const f = refreshFixture();
   let release, current;
   f.view.mapWrite.hydrate = fence => { current = fence; return new Promise(resolve => { release = resolve; }); };
-  f.view.changed({ path: 'Note.md' });
+  f.view.mapSync.changed({ path: 'Note.md' });
   f.fire();
   const done = f.queue[0]();
   f.view.mapQueue.mapOpenEpoch++;
@@ -204,12 +204,12 @@ test('map refresh: cancelled hydration cannot render, and explicit timer cancell
   release();
   await done;
   assert.equal(f.calls.render, 0);
-  f.view.changed({ path: 'Note.md' });
+  f.view.mapSync.changed({ path: 'Note.md' });
   const late = clock.timers[0].fn;
-  f.view.cancelPendingRefresh();
+  f.view.mapSync.cancelPendingRefresh();
   late();
   assert.equal(clock.timers.length, 0);
-  assert.equal(f.view.refreshTimer, null);
+  assert.equal(f.view.mapSync.refreshTimer, null);
   assert.equal(f.queue.length, 1);
 });
 
@@ -733,8 +733,9 @@ test('AI highlight: old callbacks cannot clear a newer highlight or its timer', 
   Object.assign(view, {
     closed: false, map: { id: 'a' }, highlightFadeTimer: null,
     selection: { state: { multiSelectMode: false, multiSelected: new Set(['a']) }, isPureHighlight: () => true, clearMulti() {} },
-    plugin: {}, applySelectionChange: () => { fades++; }
+    plugin: {}
   });
+  view.selectionState.applySelectionChange = () => { fades++; };
   view.chatTurn.aiTargets = ['a'];
   const arm = () => view.chatHighlight.armHighlightFade(Date.now() - 6000);
   arm();

@@ -84,10 +84,10 @@ async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes
   const view = new VisualAgentMapView({ app }, plugin);
   // The outside-edit path of the view (changed() reloads the map and clears the history), recorded instead of run.
   control.outsideEdits = [];
-  view.changed = file => control.outsideEdits.push(file.path);
+  view.mapSync.changed = file => control.outsideEdits.push(file.path);
   for (const name of ['modify', 'process']) {
     const original = app.vault[name]?.bind(app.vault);
-    if (original) app.vault[name] = async (file, ...rest) => { const result = await original(file, ...rest); if (!plugin.writing) view.changed(file); return result; };
+    if (original) app.vault[name] = async (file, ...rest) => { const result = await original(file, ...rest); if (!plugin.writing) view.mapSync.changed(file); return result; };
   }
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
@@ -444,7 +444,7 @@ test('D7 selection: chatImage() names the selected picture; a card choice, Esc, 
   assert.deepEqual(plain(h.view.chatPicture.chatImage()), { id: 'img1', kind: 'annotated', note: 'Cow cuts', name: 'a.png' });
   h.view.chatPicture.setChatImage('img2');
   assert.deepEqual(plain(h.view.chatPicture.chatImage()), { id: 'img2', kind: 'plain', note: '', name: 'b.png' });
-  h.view.applySelectionChange({ touched: [h.ids.a], multiSelectModeChanged: false, relationChanged: false });
+  h.view.selectionState.applySelectionChange({ touched: [h.ids.a], multiSelectModeChanged: false, relationChanged: false });
   assert.equal(h.view.chatPicture.chatImage(), null, 'choosing a card clears it');
   h.view.chatPicture.setChatImage('img1'); h.view.chatPicture.clearChatImage();
   assert.equal(h.view.chatPicture.chatImage(), null);
@@ -694,11 +694,11 @@ test('P4b preview whitelist (counter-example): a note of <img onerror> is no ele
 test('F-b B4 (counter-example): clicking a card that is already selected still ends the picture selection; the chip is gone and the next send carries no picture', async () => {
   const h = await harness();
   const node = h.view.map.nodes.find(n => n.id === h.ids.a);
-  h.view.applySelectionChange(h.view.selection.selectIfChanged(node.id));
+  h.view.selectionState.applySelectionChange(h.view.selection.selectIfChanged(node.id));
   h.view.chatPicture.setChatImage('img1');
   // Root cause: choosing the card that is already chosen touches nothing, so the old `if (touched.length)` never fired.
   assert.equal(h.view.selection.selectIfChanged(node.id).touched.length, 0);
-  h.view.selectMapNode(node);
+  h.view.selectionState.selectMapNode(node);
   assert.equal(h.view.chatPicture.chatImage(), null, 'the click cleared the picture');
   h.control.reply = async () => ({ reply: 'ok', actions: [], rejected: [] });
   await h.send('hello');
@@ -709,7 +709,7 @@ test('F-b B4 (counter-example): clicking a card that is already selected still e
 test('F-b F2 (counter-example): pressing the title of a card that is already selected, through the real pointer handler, ends the picture selection', async () => {
   const h = await harness();
   const node = h.view.map.nodes.find(n => n.id === h.ids.a);
-  h.view.applySelectionChange(h.view.selection.selectIfChanged(node.id));
+  h.view.selectionState.applySelectionChange(h.view.selection.selectIfChanged(node.id));
   h.view.chatPicture.setChatImage('img1');
   const events = new Map();
   const titleEl = { closest: () => null };
@@ -772,7 +772,7 @@ test('F-b M2 (counter-example): a pending plan keeps its dots when the picture s
   v.chatPicture.setChatImage('img2'); assert.equal(dots(o.el()).length, 3, 'picture change');
   v.chatPicture.clearChatImage(); assert.equal(dots(o.el()).length, 3, 'cleared');
   const node = v.map.nodes.find(n => n.id === o.h.ids.a);
-  v.chatPicture.setChatImage('img1'); v.selectMapNode(node); assert.equal(dots(o.el()).length, 3, 'card chosen');
+  v.chatPicture.setChatImage('img1'); v.selectionState.selectMapNode(node); assert.equal(dots(o.el()).length, 3, 'card chosen');
   assert.ok(v.planPreview.current, 'the preview state is still there');
   o.card.cancel(); assert.equal(dots(o.el()).length, 0, 'cancelling ends them');
 });

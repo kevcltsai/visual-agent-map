@@ -588,7 +588,7 @@ test('05 merge: the map chat merge of a locked topic is skipped and writes nothi
   const h = await mergeHarness();
   const [a, b] = h.nodes;
   await h.view.aiLockControl.setAiLock([a], true);
-  h.view.canSelectTopics = () => true;
+  h.view.selectionState.canSelectTopics = () => true;
   const before = h.contents.get(MAP);
   const outcome = await h.view.chatActions.runChatSelection({ kind: 'run_map_action', action: 'merge', title: 'Merged', nodeIds: [a.id, b.id] });
   assert.equal(outcome.status, 'skipped');
@@ -800,7 +800,7 @@ test('07 chat: a picture is not inserted into a locked card; run_map_action on l
   assert.equal(result.ok, false);
   assert.match(result.reason, LOCKED_NOTICE);
   assert.equal(h.raw(a), before);
-  h.view.canSelectTopics = () => true;
+  h.view.selectionState.canSelectTopics = () => true;
   for (const action of ['expand', 'research_standard', 'find_images']) {
     const outcome = await h.view.chatActions.runChatSelection({ kind: 'run_map_action', action, nodeIds: [a.id], direction: '' });
     assert.equal(outcome.status, 'skipped', action);

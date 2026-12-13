@@ -25,7 +25,7 @@ function harness() {
   const changes = [];
   view.mapQueue.enqueue = work => work();
   view.mapWrite.mapChange = async change => { changes.push(change); };
-  view.canSelectTopics = () => true;
+  view.selectionState.canSelectTopics = () => true;
   const stage = { left: 0, top: 0 };
   view.mapCanvas.stageEl = { getBoundingClientRect: () => ({ left: stage.left, top: stage.top }) };
   for (const n of nodes) view.enableDrag(cards[n.id], n);

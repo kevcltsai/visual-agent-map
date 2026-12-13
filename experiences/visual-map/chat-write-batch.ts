@@ -7,8 +7,7 @@ const CHAT_BATCH_TAIL_TIMEOUT_MS = 10000;
 
 /** What a view holds back while a batch runs: its own re-read. */
 export interface ChatBatchView {
-  syncHold: number;
-  syncPending: boolean;
+  mapDiskSync: { syncHold: number; syncPending: boolean };
 }
 
 export interface ChatWriteBatchHost {
@@ -40,7 +39,7 @@ export class ChatWriteBatch {
     const own = this.host.view;
     this.heldViews = [own, ...this.host.plugin.views().filter(view => view !== own)];
     own.renderHold++;
-    for (const view of this.heldViews) view.syncHold++;
+    for (const view of this.heldViews) view.mapDiskSync.syncHold++;
   }
   /** Waits for `work` at most `ms`; false when it is still running (it goes on, only this wait ends). */
   async waitAtMost(work: Promise<unknown>, ms: number): Promise<boolean> {
@@ -66,11 +65,11 @@ export class ChatWriteBatch {
     }
     const unhold = (): void => {
       for (const view of held) {
-        view.syncHold = Math.max(0, view.syncHold - 1);
-        view.syncPending = false;
+        view.mapDiskSync.syncHold = Math.max(0, view.mapDiskSync.syncHold - 1);
+        view.mapDiskSync.syncPending = false;
       }
     };
-    if (!held.some(view => view.syncPending)) {
+    if (!held.some(view => view.mapDiskSync.syncPending)) {
       unhold();
       return;
     }

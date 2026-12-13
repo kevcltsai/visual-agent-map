@@ -163,8 +163,8 @@ test('stylesheet: tiers show only what the ticket says, the old 60% rules stay',
   assert.match(view, /const TOOLS_MIN_ZOOM = 0\.6;/);
   assert.match(view, /const RELATION_LABEL_MIN_ZOOM = 0\.6;/);
   assert.match(view, /toggleClass\("is-zoomed-out", zoom < TOOLS_MIN_ZOOM\)/);
-  assert.ok(view.includes('vam-card-detail-line'), 'renderNode builds the detail line');
-  assert.ok(view.includes('"vam-node-stop"') || view.includes('vam-node-stop'), 'the stop buttons carry vam-node-stop');
+  assert.ok(read('experiences/visual-map/card-body.ts').includes('vam-card-detail-line'), 'renderNode builds the detail line');
+  assert.ok(read('experiences/visual-map/card-run-face.ts').includes('"vam-node-stop"'), 'the stop buttons carry vam-node-stop');
 });
 
 // ---- Layout and share ignore the tier's taller cards ----

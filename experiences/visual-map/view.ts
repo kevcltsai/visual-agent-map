@@ -1,6 +1,8 @@
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { MapSync } from "./map-sync";
+import { MapDiskSync } from "./map-disk-sync";
 import { CardDrop } from "./card-drop";
 import { CardDragDrop } from "./card-drag-drop";
 import { EmptyMap } from "./empty-map";
@@ -153,8 +155,6 @@ import { cardFailure } from "../../ai/plain-error";
 import { UsageControl } from "./usage-panel";
 import type { OutlineMove } from "../../ui/outline-view";
 import { NameModal } from "../../ui/modals/name-modal";
-import { needsReadBack, UnsyncedPaths } from "../../core/sync-scope";
-import { chainRebase, type RenamePair } from "../../core/rename-batch";
 import { uniqueDefaultName } from "../../core/default-names";
 import { titleProblemText } from "../../ui/modals/title-check";
 import { sanitizeGeneratedTitle, sanitizeModelTitle } from "../../core/title-safety";
@@ -204,7 +204,6 @@ import { anchorContextFor } from "./anchor-context";
 import {
   isManagedMapPath,
   normalizeMapChatOpen,
-  rebaseMapNotePaths,
   type ModelSource,
   type NewNoteInitial,
   type Note,
@@ -223,7 +222,6 @@ import {
   type BookPlanChatDeps
 } from "./book-plan-chat";
 import { readBookPipeline } from "../../core/book-pipeline/model";
-import { drawnMapKey } from "./book-pipeline-ui";
 import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
 import { errorNotice, stylePickerFor, type StylePicker } from "./note-style-picker";
@@ -639,13 +637,6 @@ export class VisualAgentMapView extends ItemView {
   /** While a reply's actions are applied, repaints and the views' re-reads wait and happen once at the end (see ChatWriteBatch). */
   renderHold = 0;
   renderPending = false;
-  syncHold = 0;
-  syncPending = false;
-  private unsyncedPaths: UnsyncedPaths | null = null;
-  /** Files changed while VAM was writing that this view has not read back yet (the plugin fills it; see synchronize). */
-  get unsynced(): UnsyncedPaths {
-    return (this.unsyncedPaths ??= new UnsyncedPaths());
-  }
   /** The deleted map kept for undo (owned by the map file; read by the trash notice and tests). */
   get deletedMap(): DeletedMap | null {
     return this.mapFile.deleted;
@@ -805,7 +796,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private zoomLabel: HTMLElement | null = null;
-  private refreshTimer: number | null = null;
   private viewportTimer: number | null = null;
   private mapWriteState?: MapWrite;
   /** The open map's writes and reads (map-write.ts). */
@@ -821,8 +811,8 @@ export class VisualAgentMapView extends ItemView {
       app: () => this.app,
       closed: () => this.closed,
       branchFocus: () => this.branchFocusView.branchFocus,
-      syncHold: () => this.syncHold,
-      syncPending: () => this.syncPending,
+      syncHold: () => this.mapDiskSync.syncHold,
+      syncPending: () => this.mapDiskSync.syncPending,
       render: () => this.render(),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       captureViewSession: () => this.mapQueue.captureViewSession()
@@ -1597,7 +1587,7 @@ export class VisualAgentMapView extends ItemView {
     this.bookStart.bookStartModal = null;
     this.chapterReview.drop();
     this.chatTurn.chatSourceCache = null;
-    this.unsyncedPaths = null;
+    this.mapDiskSync.unsyncedPaths = null;
     this.topicChatWindows.closeTopicChatWindow();
     this.closeAiCardPopover();
     this.cardStyle.styleOpen?.pop.close();
@@ -1657,7 +1647,7 @@ export class VisualAgentMapView extends ItemView {
     this.mapQueue.viewEpoch++;
     this.mapQueue.mapOpenEpoch++;
     this.noteLoading.endNoteLoad();
-    this.cancelPendingRefresh();
+    this.mapSync.cancelPendingRefresh();
     if (this.hoverPreview.hoverTimer !== null) window.clearTimeout(this.hoverPreview.hoverTimer);
     if (this.cardTextEdit.inlineNameGuardTimer !== null) window.clearTimeout(this.cardTextEdit.inlineNameGuardTimer);
     this.cardTextEdit.inlineNameGuardTimer = null;
@@ -2092,6 +2082,44 @@ export class VisualAgentMapView extends ItemView {
       discardSynthesis: node => this.synthesisDialog.discardSynthesis(node)
     }));
   }
+  private mapSyncState?: MapSync;
+  /** The open map's file changed, moved or was deleted outside this view's own writes (map-sync.ts). */
+  get mapSync(): MapSync {
+    return (this.mapSyncState ??= new MapSync({
+      session: () => this.session,
+      closed: () => this.closed,
+      mapQueue: () => this.mapQueue,
+      canvasHold: () => this.canvasHold,
+      mapCanvas: () => this.mapCanvas,
+      plugin: () => this.plugin,
+      mapWrite: () => this.mapWrite,
+      chapterReview: () => this.chapterReview,
+      bookStructurePanel: () => this.bookStructurePanel,
+      deletedMap: () => this.deletedMap,
+      render: () => this.render()
+    }));
+  }
+  private mapDiskSyncState?: MapDiskSync;
+  /** The read-back of the open map after a write (map-disk-sync.ts). */
+  get mapDiskSync(): MapDiskSync {
+    return (this.mapDiskSyncState ??= new MapDiskSync({
+      session: () => this.session,
+      closed: () => this.closed,
+      mapQueue: () => this.mapQueue,
+      chapterReview: () => this.chapterReview,
+      plugin: () => this.plugin,
+      crossMapPaste: () => this.crossMapPaste,
+      mapWrite: () => this.mapWrite,
+      mapCanvas: () => this.mapCanvas,
+      canvasHold: () => this.canvasHold,
+      livingRun: () => this.livingRun,
+      cardMarks: () => this.cardMarks,
+      edgeLayer: () => this.edgeLayer,
+      argumentBar: () => this.argumentBar,
+      render: () => this.render(),
+      refreshCard: (node, redraw, measure) => this.refreshCard(node, redraw, measure)
+    }));
+  }
   private uiPartsState?: UiParts;
   /** The buttons, menus, dialogs and focus return every part of the view shares (ui-parts.ts). */
   get uiParts(): UiParts {
@@ -2247,7 +2275,7 @@ export class VisualAgentMapView extends ItemView {
       this.mergeFlow.dropFailedMergeDraft();
       this.chapterReview.drop();
       this.bookStructurePanel.dropBookOwnerLength();
-      this.cancelPendingRefresh();
+      this.mapSync.cancelPendingRefresh();
       this.dropCanvasInteractionModes();
       this.imageAnchors.hiddenAnchors.clear();
     }
@@ -2661,97 +2689,6 @@ export class VisualAgentMapView extends ItemView {
           .setIcon("file-output")
           .onClick(() => this.mapExport.exportExchange(format))
       );
-  }
-  private cancelPendingRefresh(): void {
-    if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
-    this.refreshTimer = null;
-  }
-  changed(file: TFile): void {
-    if (this.closed || (file.path !== this.path && !this.map?.nodes.some(node => node.path === file.path))) return;
-    this.cancelPendingRefresh();
-    const path = this.path,
-      epoch = this.mapQueue.mapOpenEpoch;
-    const isCurrent = () => !this.closed && this.path === path && this.mapQueue.mapOpenEpoch === epoch;
-    const timer = window.setTimeout(() => {
-      if (this.refreshTimer !== timer) return;
-      this.refreshTimer = null;
-      if (!isCurrent()) return;
-      if (this.canvasHold.dragging) {
-        this.changed(file);
-        return;
-      }
-      // The chat field is a text field too, but it is where the user waits for the map to change: only an IME
-      // composition in it holds the repaint back.
-      if (this.mapCanvas.typingInField()) {
-        this.changed(file);
-        return;
-      }
-      this.mapQueue.enqueue(async () => {
-        if (!isCurrent()) return;
-        if (file.path === path) {
-          const map = await this.plugin.repo.readMap(path);
-          if (!isCurrent()) return;
-          this.session.adopt(map);
-          this.history.clear();
-          await this.plugin.rebuildDerivedData();
-        }
-        if (!isCurrent()) return;
-        await this.mapWrite.hydrate(isCurrent);
-        if (isCurrent()) this.render();
-      });
-    }, 400);
-    this.refreshTimer = timer;
-  }
-  /**
-   * After "Organize workspace folders" or a file-explorer rename moved maps: follow the open map to its new path (the
-   * next synchronize reloads it).
-   */
-  relocate(moved: Map<string, string>): void {
-    const next = moved.get(this.path);
-    // The rename event may already have moved the view (followPath, while VAM was writing): the steps still clear.
-    if (!next && ![...moved.values()].includes(this.path)) return;
-    if (next && next !== this.path) {
-      this.mapQueue.followTaskPaths(next);
-      this.session.moveTo(next);
-    }
-    this.mapQueue.followedFrom = null;
-    this.history.clear();
-  }
-  /**
-   * A rename event while VAM is writing: only the open map's path follows, so the read-back at the end of the write finds
-   * it. The undo history is left to whoever moved it: a VAM rename keeps it, relocate clears it, and a move nobody
-   * claimed by the end of the write (one made outside VAM) clears it in synchronize.
-   */
-  followPath(oldPath: string, newPath: string): void {
-    if (this.path !== oldPath || newPath === oldPath) return;
-    this.mapQueue.followedFrom ??= oldPath;
-    this.mapQueue.followTaskPaths(newPath);
-    this.session.moveTo(newPath);
-  }
-  /**
-   * A batch of rename events (perf ticket 10), in event order: the open map's note paths follow every move in memory;
-   * the plugin then reads back what changed through synchronize. `outside` says the batch holds a move made outside
-   * VAM, which clears the undo steps as each outside rename did before (they may name a path or a source list that
-   * moved); VAM's own renames keep them. The map's own path already followed when the event arrived.
-   */
-  renamed(pairs: readonly RenamePair[], outside: boolean): void {
-    if (!this.map) return;
-    const rebase = chainRebase(pairs);
-    rebaseMapNotePaths(this.map, rebase);
-    // A reply's staged cards live on this.map; the map they started from follows the same moves, or a card another tab
-    // parked in Unassigned/ meanwhile looks changed by the reply when the batch is written.
-    if (this.session.staging?.base) rebaseMapNotePaths(this.session.staging.base, rebase);
-    if (outside) this.history.clear();
-  }
-  deleted(file: TFile): void {
-    if (file.path === this.path) {
-      this.mapQueue.dropMapBackground();
-      this.session.close();
-      this.chapterReview.drop();
-      this.bookStructurePanel.dropBookOwnerLength();
-      if (this.deletedMap?.path !== file.path) this.history.clear();
-      this.render();
-    } else this.changed(file);
   }
   /** Runs a card-tool action unless a presentation is on: a presentation is read-only, so these entries do nothing. */
   private whenEditing(action: () => void): void {
@@ -3505,87 +3442,6 @@ export class VisualAgentMapView extends ItemView {
     void this.plugin
       .openDetails(this.plugin.repo.file(node.path), undefined, intent, this.notes.get(node.id)?.aiCard)
       .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
-  }
-  /**
-   * Reads the map back after a write. With `scope` (the end of a plugin write) only when a file this view collected since
-   * its last read-back is its Map.md or one of its notes; `scope.seq` is the plugin's event number when the read-back
-   * started. Without it, always.
-   */
-  async synchronize(scope?: { seq: number }): Promise<void> {
-    if (this.mapQueue.followedFrom) {
-      // Moved during the write by a rename no VAM step claimed (an outside one): the undo steps name the old paths. A
-      // move rolled back to where it started changed nothing.
-      if (this.mapQueue.followedFrom !== this.path) this.history.clear();
-      this.mapQueue.followedFrom = null;
-    }
-    // A batch of chat writes reads the map back once, when it is done.
-    if (this.syncHold > 0) {
-      this.syncPending = true;
-      return;
-    }
-    if (!this.path || !this.map || this.closed) return;
-    const current = this.mapQueue.captureViewSession();
-    const map = this.map;
-    const path = this.path;
-    const snapshot = this.unsynced.snapshot(),
-      seq = scope?.seq ?? 0;
-    if (
-      scope &&
-      !needsReadBack(
-        snapshot,
-        this.path,
-        this.map.nodes.map(node => node.path)
-      )
-    ) {
-      // Nothing of this map changed: what was collected is done with (a later change to Map.md reads every note anyway).
-      this.unsynced.settle(snapshot, [], seq);
-      return;
-    }
-    if (!(this.app.vault.getAbstractFileByPath(this.path) instanceof TFile)) {
-      this.mapQueue.dropMapBackground();
-      this.session.close();
-      this.chapterReview.drop();
-      this.history.clear();
-      this.render();
-      return;
-    }
-    // Map.md is read once here; its goal and sources go to hydrate instead of being read again.
-    const { map: disk, ...meta } = await this.plugin.repo.readMapMeta(path);
-    if (!current() || this.map !== map) return;
-    const structureChanged = drawnMapKey(disk) !== drawnMapKey(map);
-    if (structureChanged) {
-      disk.viewport = map.viewport;
-      this.session.adopt(disk);
-      this.history.clear();
-      this.crossMapPaste.restoreCrossProxies();
-    } else if (JSON.stringify(disk.bookPipeline) !== JSON.stringify(map.bookPipeline)) {
-      // A runner write of only the book's bookkeeping: the data is taken in place, with no redraw (the cards would flicker).
-      map.bookPipeline = disk.bookPipeline;
-      this.history.clear();
-    }
-    const before = JSON.stringify(Array.from(this.notes));
-    const hydrationMap = this.map;
-    const read = await this.mapWrite.hydrate(current, undefined, meta);
-    if (!current() || this.map !== hydrationMap) return;
-    // A note or ancestor whose read threw stays collected and is read again at the end of the next write. (Tests that
-    // replace hydrate return nothing: nothing failed.)
-    this.unsynced.settle(snapshot, (read as typeof read | undefined)?.failedPaths ?? [], seq);
-    if (structureChanged || before !== JSON.stringify(Array.from(this.notes))) {
-      // The chat field is a text field too, but it is where the user waits for the map to change: only an IME
-      // composition in it counts as editing (same rule as changed()).
-      const editing = this.mapCanvas.typingInField();
-      if ((!editing || structureChanged) && !this.canvasHold.dragging) this.render();
-      else {
-        // Cards are refreshed without redrawing the edges each time (a redraw reads every card's layout); once at the end.
-        this.livingRun.aiStatusMemo.clear();
-        const nodes = this.map.nodes;
-        this.cardMarks.withPaintMarks(() => {
-          for (const node of nodes) this.refreshCard(node, false, false);
-        });
-        this.edgeLayer.drawEdges();
-      }
-    }
-    this.argumentBar.focusArgumentRootOnce();
   }
   /**
    * The map commands of the command palette (they can take a hotkey; main.ts registers CARD_COMMANDS): `checking` answers

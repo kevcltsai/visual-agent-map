@@ -84,10 +84,10 @@ async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes
   const view = new VisualAgentMapView({ app }, plugin);
   // The outside-edit path of the view (changed() reloads the map and clears the history), recorded instead of run.
   control.outsideEdits = [];
-  view.changed = file => control.outsideEdits.push(file.path);
+  view.mapSync.changed = file => control.outsideEdits.push(file.path);
   for (const name of ['modify', 'process']) {
     const original = app.vault[name]?.bind(app.vault);
-    if (original) app.vault[name] = async (file, ...rest) => { const result = await original(file, ...rest); if (!plugin.writing) view.changed(file); return result; };
+    if (original) app.vault[name] = async (file, ...rest) => { const result = await original(file, ...rest); if (!plugin.writing) view.mapSync.changed(file); return result; };
   }
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};

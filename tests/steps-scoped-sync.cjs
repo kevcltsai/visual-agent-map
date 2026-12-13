@@ -89,7 +89,7 @@ test('three open maps: a card change in A reads A whole and nothing of B or C', 
   assert.equal(h.reads.get(a.mapPath), 1, "A's Map.md is read once");
   for (const node of a.nodes) assert.equal(h.reads.get(node.path), 1, 'every note of A is read');
   assert.equal(noteOf(va, a.nodes[0]).summary, 'changed in A');
-  for (const view of h.views) assert.ok(view.unsynced.isEmpty());
+  for (const view of h.views) assert.ok(view.mapDiskSync.unsynced.isEmpty());
 });
 
 test('an outside change to B while a write of A is paused is read back when the write ends', async () => {
@@ -185,7 +185,7 @@ test('chat batch: a write already queued before the release reads back what the 
   assert.equal(noteOf(va, a.nodes[0]).summary, 'held write');
   assert.equal(noteOf(va, a.nodes[1]).summary, 'queued write');
   assert.equal(h.readsUnder(b.folder), 0);
-  assert.ok(va.unsynced.isEmpty());
+  assert.ok(va.mapDiskSync.unsynced.isEmpty());
 });
 
 test('chat batch: a file changed while the release reads back is read by one more write', async () => {
@@ -217,11 +217,11 @@ test('a read that fails stays collected and the next write reads it again', asyn
   let fail = true;
   h.setHook(file => (fail && file.path === a.nodes[0].path ? Promise.reject(new Error('busy')) : null));
   await h.plugin.mutate(() => h.repo.updateNote(a.nodes[0].path, { summary: 'retry me' }));
-  assert.ok(va.unsynced.snapshot().paths.has(a.nodes[0].path));
+  assert.ok(va.mapDiskSync.unsynced.snapshot().paths.has(a.nodes[0].path));
   fail = false;
   await h.plugin.mutate(async () => {});
   assert.equal(noteOf(va, a.nodes[0]).summary, 'retry me');
-  assert.ok(va.unsynced.isEmpty());
+  assert.ok(va.mapDiskSync.unsynced.isEmpty());
 });
 
 test('an ancestor whose read fails while a child is read back is collected and its manual model comes back', async () => {
@@ -240,11 +240,11 @@ test('an ancestor whose read fails while a child is read back is collected and i
   await h.plugin.mutate(() => h.repo.updateNote(kid.path, { summary: 'kid changed' }));
   assert.equal(noteOf(view, kid).summary, 'kid changed');
   assert.equal(noteOf(view, kid).model, 'cur-model', 'the unreadable ancestor is skipped');
-  assert.ok(view.unsynced.snapshot().paths.has(root.path), 'the ancestor was not collected, now it is');
+  assert.ok(view.mapDiskSync.unsynced.snapshot().paths.has(root.path), 'the ancestor was not collected, now it is');
   fail = false;
   await h.plugin.mutate(async () => {});
   assert.equal(noteOf(view, kid).model, 'm1');
-  assert.ok(view.unsynced.isEmpty());
+  assert.ok(view.mapDiskSync.unsynced.isEmpty());
 });
 
 test('a note changed v1 → v2 while it is read back stays collected and v2 is read after', async () => {
@@ -262,10 +262,10 @@ test('a note changed v1 → v2 while it is read back stays collected and v2 is r
   });
   await h.plugin.mutate(() => h.repo.updateNote(path, { summary: 'v1' }));
   assert.equal(noteOf(va, a.nodes[0]).summary, 'v1');
-  assert.ok(va.unsynced.snapshot().paths.has(path), 'v2 arrived after the snapshot');
+  assert.ok(va.mapDiskSync.unsynced.snapshot().paths.has(path), 'v2 arrived after the snapshot');
   await settleQueue(h.plugin);
   assert.equal(noteOf(va, a.nodes[0]).summary, 'v2');
-  assert.ok(va.unsynced.isEmpty());
+  assert.ok(va.mapDiskSync.unsynced.isEmpty());
 });
 
 test('past 500 collected files the view reads its whole map; a change during that read gets one follow-up', async () => {
@@ -275,7 +275,7 @@ test('past 500 collected files the view reads its whole map; a change during tha
   await h.plugin.mutate(async () => {
     for (let i = 0; i <= scope.UNSYNCED_LIMIT; i++) h.emit('modify', new obsidian.TFile(`Elsewhere/n${i}.md`));
   }, { sync: false });
-  assert.notEqual(va.unsynced.snapshot().full, null, 'folded into a full mark');
+  assert.notEqual(va.mapDiskSync.unsynced.snapshot().full, null, 'folded into a full mark');
   let fired = false;
   h.setHook(file => {
     if (fired || file.path !== a.nodes[1].path) return null;
@@ -285,10 +285,10 @@ test('past 500 collected files the view reads its whole map; a change during tha
   });
   h.reads.clear();
   await h.plugin.mutate(async () => {});
-  assert.notEqual(va.unsynced.snapshot().full, null, 'the change during the read keeps a newer full mark');
+  assert.notEqual(va.mapDiskSync.unsynced.snapshot().full, null, 'the change during the read keeps a newer full mark');
   await settleQueue(h.plugin);
   assert.equal(noteOf(va, a.nodes[1]).summary, 'newer');
-  assert.ok(va.unsynced.isEmpty());
+  assert.ok(va.mapDiskSync.unsynced.isEmpty());
   assert.equal(h.reads.get(a.mapPath), 2, 'one read-back and one follow-up');
 });
 
@@ -305,7 +305,7 @@ test('a note deleted during a write still shows as missing on the map', async ()
   });
   assert.ok(va.map.nodes.some(node => node.id === gone.id), 'the card stays on the map');
   assert.equal(va.notes.has(gone.id), false, 'its note is missing');
-  assert.ok(va.unsynced.isEmpty(), 'a missing file is not a failed read');
+  assert.ok(va.mapDiskSync.unsynced.isEmpty(), 'a missing file is not a failed read');
 });
 
 test('changing the current model makes the next write read every open map back', async () => {
@@ -350,7 +350,7 @@ test('a model change while a read-back runs is not consumed by it: one follow-up
   await settleQueue(h.plugin);
   assert.ok(changed);
   assert.equal(noteOf(va, a.nodes[0]).model, 'second-model');
-  assert.ok(va.unsynced.isEmpty());
+  assert.ok(va.mapDiskSync.unsynced.isEmpty());
 });
 
 test('a closed view drops what it collected', async () => {
@@ -359,9 +359,9 @@ test('a closed view drops what it collected', async () => {
   const va = await h.open(a.mapPath);
   va.chatBatch.hold();
   await h.plugin.mutate(() => h.repo.updateNote(a.nodes[0].path, { summary: 'x' }));
-  assert.equal(va.unsynced.isEmpty(), false);
+  assert.equal(va.mapDiskSync.unsynced.isEmpty(), false);
   await va.onClose();
-  assert.ok(va.unsynced.isEmpty());
+  assert.ok(va.mapDiskSync.unsynced.isEmpty());
 });
 
 // The pure bookkeeping.
@@ -443,7 +443,7 @@ test('synchronize cannot install disk metadata into a superseding map session', 
   let release;
   const pending = new Promise(resolve => { release = resolve; });
   repo.readMapMeta = () => pending;
-  const loading = va.synchronize();
+  const loading = va.mapDiskSync.synchronize();
   va.path = b.mapPath;
   va.map = vb.map;
   va.notes = vb.notes;

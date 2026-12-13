@@ -723,10 +723,10 @@ async function harness({ aim = false, document = false, empty = false, realRende
         control.depth++;
         try {
           await work(); const view = ctx.view;
-          // The real readBackViews -> view.synchronize() reads nothing while a chat batch holds the view (syncHold > 0): it only notes a read is owed (syncPending), and releaseChatBatch queues one empty write for it. A staged card has no note file until the batch flush, so reading every note here would fail on it.
+          // The real readBackViews -> view.mapDiskSync.synchronize() reads nothing while a chat batch holds the view (syncHold > 0): it only notes a read is owed (syncPending), and releaseChatBatch queues one empty write for it. A staged card has no note file until the batch flush, so reading every note here would fail on it.
           for (const each of [view, ...(ctx.otherViews ?? [])]) {
-            if (each && each.syncHold > 0) each.syncPending = true;
-            else if (each) await (viaSync ? each.synchronize() : each.mapWrite.hydrate());
+            if (each && each.mapDiskSync.syncHold > 0) each.mapDiskSync.syncPending = true;
+            else if (each) await (viaSync ? each.mapDiskSync.synchronize() : each.mapWrite.hydrate());
           }
         } finally { control.depth--; }
       });
@@ -915,7 +915,7 @@ integrationTest('map chat: F1 / chat 04 - an earlier entry, then a chat write, t
 
 integrationTest('map chat: F1 / chat 04 - other views of the same map lose their undo history; this view keeps its own and gets the reply on top; a view of another map keeps it; skipped writes change nothing', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
-  const tab = mapPath => { const history = new (load('map-model.ts').History)(); return { mapPath, history, historyTravel: { clearUndoHistory: () => history.clear() } }; };
+  const tab = mapPath => { const history = new (load('map-model.ts').History)(); return { mapPath, history, mapDiskSync: { syncHold: 0, syncPending: false }, historyTravel: { clearUndoHistory: () => history.clear() } }; };
   const other = tab(MAP); const elsewhere = tab('Other/Map.md');
   const entry = { undo: async () => {}, redo: async () => {}, label: 'x' };
   other.history.push(entry); elsewhere.history.push(entry); h.view.history.push(entry);
@@ -1813,7 +1813,7 @@ integrationTest('map chat: changed() refreshes at once while the chat field has 
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
   const runs = []; h.view.mapQueue.enqueue = work => { runs.push(work); };
   const file = h.app.vault.getAbstractFileByPath(MAP);
-  const tick400 = () => { h.view.changed(file); const fire = h.timers.pop(); assert.ok(fire, 'a refresh was scheduled'); fire(); };
+  const tick400 = () => { h.view.mapSync.changed(file); const fire = h.timers.pop(); assert.ok(fire, 'a refresh was scheduled'); fire(); };
   chat.inputEl.focus();
   tick400(); assert.equal(runs.length, 1, 'chat field focused: the map refreshes'); assert.equal(h.timers.length, 0);
   chat.inputEl.fire('compositionstart');
@@ -1836,7 +1836,7 @@ async function syncFixture() {
   const cards = new Map();
   view.mapCanvas.stageEl = { querySelector: selector => { const id = /data-node-id="(.+)"\]/.exec(selector)[1]; if (!cards.has(id)) { cards.set(id, { dataset: {}, querySelector: () => null, createSpan: () => ({ id: '', textContent: '' }), setAttr() {} }); } return cards.get(id); } };
   const changeNote = async () => { await h.repo.updateNote(view.map.nodes[0].path, { summary: 'Changed ' + Math.random() }); };
-  const sync = async () => { calls.drawEdges = 0; calls.refreshCard = 0; renders = 0; await view.synchronize(); return { ...calls, renders }; };
+  const sync = async () => { calls.drawEdges = 0; calls.refreshCard = 0; renders = 0; await view.mapDiskSync.synchronize(); return { ...calls, renders }; };
   return { h, chat, view, changeNote, sync };
 }
 integrationTest('map chat C2: a sync while the chat field has focus repaints normally (no per-card refresh, no per-card edge redraw)', async () => {
@@ -1878,7 +1878,7 @@ integrationTest('map chat C3: the batched sync (editing branch) leaves the same 
   resetBoxes();
   const oldEdges = makeEdges(); for (const node of view.map.nodes) view.refreshCard(node); const oldDraws = draws; const oldSnap = snapshot(oldEdges);
   // New behaviour: synchronize on the editing branch (IME composition in the chat field).
-  resetBoxes(); const newEdges = makeEdges(); chat.inputEl.focus(); chat.inputEl.fire('compositionstart'); await changeNote(); draws = 0; await view.synchronize();
+  resetBoxes(); const newEdges = makeEdges(); chat.inputEl.focus(); chat.inputEl.fire('compositionstart'); await changeNote(); draws = 0; await view.mapDiskSync.synchronize();
   assert.ok(oldSnap.length >= 3, 'the map has edges to compare'); assert.equal(newEdges.kids.length, oldSnap.length, 'same number of edges');
   assert.ok(JSON.parse(oldSnap[0]).attrs.d, 'the path data is real, not empty'); assert.deepEqual(snapshot(newEdges), oldSnap, 'every edge has the same path and classes');
   assert.equal(draws, 1); assert.equal(oldDraws, view.map.nodes.length);
@@ -4241,7 +4241,7 @@ integrationTest('B1 fix 1: stopping in the middle of a batch still repaints once
   assert.ok(lines.some(l => l.status === 'done') && lines.some(l => l.status === 'skipped'), 'part done, part skipped');
   assert.ok(h.view.map.nodes.length > 0 && h.view.map.nodes.length < 100);
   assert.ok(h.renders() - before >= 1 && h.renders() - before <= 3, `repaints: ${h.renders() - before}`);
-  assert.equal(h.view.renderHold, 0); assert.equal(h.view.syncHold, 0);
+  assert.equal(h.view.renderHold, 0); assert.equal(h.view.mapDiskSync.syncHold, 0);
 });
 integrationTest('B1 fix 1: the layout after a held batch is made after the cards were painted (it measures them)', async () => {
   const h = await harness({ empty: true, realRender: true, viaSync: true }); await h.view.mapWrite.hydrate();
@@ -4663,7 +4663,7 @@ const twoTabs = async removeOn => {
   const seen = []; let reached; const reachedP = new Promise(resolve => { reached = resolve; });
   for (const [name, view] of [['A', h.view], ['B', B]]) {
     const original = view.mapWrite.resolveMapConflict.bind(view.mapWrite);
-    view.mapWrite.resolveMapConflict = async () => { seen.push({ view: name, isChatView: view === h.view, syncHold: view.syncHold, syncPending: view.syncPending, batch: !!view.chatMapBatch }); reached(); return original(); };
+    view.mapWrite.resolveMapConflict = async () => { seen.push({ view: name, isChatView: view === h.view, syncHold: view.mapDiskSync.syncHold, syncPending: view.mapDiskSync.syncPending, batch: !!view.chatMapBatch }); reached(); return original(); };
   }
   let pending; const flush = h.view.chatReplyBatch.flushChatMapBatch.bind(h.view.chatReplyBatch);
   h.view.chatReplyBatch.flushChatMapBatch = async () => { await flush(); const target = removeOn === 'A' ? h.view : B; pending = removeOn === 'travel' ? B.historyTravel.travel(false) : target.topicRemoval.removeToUnassigned(target.map.nodes.find(n => n.id === h.ids.c), false); };
@@ -4711,7 +4711,7 @@ integrationTest('E2-tx: another tab removes an unrelated card for real (its note
       const file = h.app.vault.getAbstractFileByPath(oldPath); const newPath = `Agent Workspace/Topics/map-a/Unassigned/${oldPath.split('/').pop()}`;
       await h.app.vault.rename(file, newPath); moved = newPath;
       await h.repo.saveMap(MAP, { ...stored, nodes: stored.nodes.filter(n => n.id !== gone.id) });
-      h.view.renamed([[oldPath, newPath]], false);
+      h.view.mapSync.renamed([[oldPath, newPath]], false);
     }
     return made;
   };
@@ -4854,7 +4854,7 @@ integrationTest('E2-tx P2.2-b: a drag on tab B queued while tab A\'s batch settl
   const pos = doc => { const node = doc.nodes.find(n => n.id === h.ids.c); return [node.x, node.y]; };
   assert.deepEqual(pos(saved), [1050, 651], 'B\'s drag is on Map.md');
   assert.equal(B.map.nodes.length, 12, 'B shows the stored map'); assert.deepEqual(pos(B.map), [1050, 651]);
-  assert.equal(B.syncHold, 0); assert.equal(B.syncPending, false); assert.equal(h.view.syncHold, 0);
+  assert.equal(B.mapDiskSync.syncHold, 0); assert.equal(B.mapDiskSync.syncPending, false); assert.equal(h.view.mapDiskSync.syncHold, 0);
 });
 integrationTest('E2-tx P2.2-b counter-check: Map.md edited outside VAM before a drag on tab B still opens the conflict window', async () => {
   const { h } = await dragOnB({ outside: true });

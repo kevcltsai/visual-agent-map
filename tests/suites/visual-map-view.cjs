@@ -1005,6 +1005,7 @@ const viewportFixture = () => {
   const plugin = Object.create(Plugin.prototype);
   Object.assign(plugin, { queue: Promise.resolve(), writing: 0, syncSeq: 0, logs: { appendLog() {} }, repo, settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), pendingSuggestions: new Map(), syncOutline() {}, releaseOutline() {}, detailsShown: () => false, setOutlineActive() {} });
   const app = { vault: { getAbstractFileByPath: () => new obsidian.TFile('m/Map.md') } };
+  repo.app = app;
   const view = new VisualAgentMapView({ app }, plugin);
   view.app = app; view.path = 'm/Map.md'; view.map = doc; view.render = () => {};
   view.notes = new Map([[a.id, { ...note }], [b.id, { ...note }]]);

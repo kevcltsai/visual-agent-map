@@ -94,7 +94,7 @@ async function harness() {
       card.add('button', { cls: 'vam-card-resize' }); card.add('button', { cls: 'vam-card-resize-y' });
       view.mapCanvas.cardEls.set(node.id, card);
     },
-    renderCanvasItems() {}, panSelectState: { setupPan() { log.push('setupPan'); } }, setupCanvasImageInput() {}, applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {},
+    renderCanvasItems() {}, panSelectState: { setupPan() { log.push('setupPan'); } }, imageDropState: { setupCanvasImageInput() {} }, applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {},
     syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, fillEmptyMap() {}, mountMapChat() {}, settleCardHeights() {}
   });
   view.cardCoverLayer.releaseCovers = () => {};

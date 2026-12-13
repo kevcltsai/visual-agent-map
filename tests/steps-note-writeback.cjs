@@ -749,8 +749,8 @@ test('merge keeps the old chart path: the diagrammed Detail is still normalized 
 test('map chat starts no run of its own: its research goes through view.runAgent and the run module, so a hypothesis topic gets a top write-back (counterexample 14)', async () => {
   const fs = require('node:fs');
   const read = file => fs.readFileSync(require('node:path').join(S.root, file), 'utf8');
-  const chat = read('experiences/visual-map/map-chat.ts');
-  assert.doesNotMatch(chat, /topicRuns|updateNote|note-writeback/, 'map-chat.ts does not write a note or start a run');
+  for (const name of ['map-chat.ts', 'map-chat-types.ts'])
+    assert.doesNotMatch(read(`experiences/visual-map/${name}`), /topicRuns|updateNote|note-writeback/, `${name} does not write a note or start a run`);
   const view = read('experiences/visual-map/view.ts') + read('experiences/visual-map/research-run.ts');
   assert.equal(view.match(/topicRuns\.start\([^)]*"research"/g)?.length, 1, 'one place starts a research run: runAgent');
   // The request a map-chat or dialog research gives runAgent carries a task and a language, never an update mode; the topic decides.

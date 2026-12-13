@@ -999,6 +999,7 @@ const IMAGE_START_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experien
 const REPLY_LOOP_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'chat-reply-loop.ts'), 'utf8');
 const CONTROL_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'chat-controller.ts'), 'utf8');
 const CHAT_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat.ts'), 'utf8');
+const CHAT_TYPES_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat-types.ts'), 'utf8');
 /** The text of one method of the view: from its signature line to the next method at the same indent. */
 const methodOf = (src, name) => {
   const start = src.search(new RegExp(`\\n  (?:private |async )*${name}\\(`));
@@ -1415,7 +1416,7 @@ test('A4 wording: each code of a canvas search has its own sentence, in the line
 test('A4 retry: the two retryable codes give the message the existing retry button; none-fits and a restored (stale) message do not', () => {
   const src = methodOf(CHAT_SRC, 'canRetry');
   assert.match(src, /retryableCheck\(message\)/);
-  const check = CHAT_SRC.match(/const retryableCheck = [\s\S]*?;\n/)[0];
+  const check = CHAT_TYPES_SRC.match(/const retryableCheck = [\s\S]*?;\n/)[0];
   assert.match(check, /!message\.stale/);
   assert.match(check, /check-timeout/);
   assert.match(check, /check-failed/);

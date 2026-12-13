@@ -172,7 +172,7 @@ test('multi-select and 全部研究 research: the notice carries the proof line,
   const h = await harness({ script: { proof: () => ({ checks: [{ ...check(), kind: 'fluency' }], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The guild built the tower in 1530.' }] }) } });
   h.view.selection = h.view.selection ?? { state: { multiSelected: new Set(), multiSelectMode: false }, exitMultiSelect() {} };
   let web;
-  await h.view.startMultiResearch({ requirements: '', ...h.request, imageSearch: false }, undefined, settled => { web = settled; }, undefined, undefined, undefined, [h.node.id]);
+  await h.view.multiResearch.startMultiResearch({ requirements: '', ...h.request, imageSearch: false }, undefined, settled => { web = settled; }, undefined, undefined, undefined, [h.node.id]);
   await until(() => web);
   assert.deepEqual(JSON.parse(JSON.stringify(web.proof)), [{ fixed: 1, unverified: 0, unreadable: 0, unchanged: 0, noSources: true }]);
   const notice = h.log.notices.join('\n');
@@ -180,7 +180,7 @@ test('multi-select and 全部研究 research: the notice carries the proof line,
 });
 
 test('the consumers print the line: tally, map chat, notices and topic chat', () => {
-  const view = `${read('experiences/visual-map/view.ts')}\n${read('experiences/visual-map/chat-research-run.ts')}\n${read('experiences/visual-map/topic-chat-request.ts')}\n${read('experiences/visual-map/topic-chat-work.ts')}\n${read('experiences/visual-map/topic-chat-turn.ts')}`;
+  const view = `${read('experiences/visual-map/view.ts')}\n${read('experiences/visual-map/chat-research-run.ts')}\n${read('experiences/visual-map/topic-chat-request.ts')}\n${read('experiences/visual-map/topic-chat-work.ts')}\n${read('experiences/visual-map/topic-chat-turn.ts')}\n${read('experiences/visual-map/multi-research.ts')}`;
   assert.match(view, /proof\?: ResearchProofOutcome\[\]/);
   assert.match(view, /if \(result\.proof\) \(web\.proof \?\?= \[\]\)\.push\(result\.proof\)/);
   const lines = view.slice(view.indexOf('function researchWebLines'), view.indexOf('function researchWebLines') + 700);

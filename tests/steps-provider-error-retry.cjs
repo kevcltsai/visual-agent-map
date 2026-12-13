@@ -62,13 +62,12 @@ function fixture({ notes, available = ['gpt-5.6-luna', 'claude:sonnet'], current
     map: { nodes },
     selection: new TopicSelection(),
     closed: true,
-    batchRequests: new Map(),
     readMapSourceGroups: async () => [{ id: 'map-source' }],
     multiResearchKey: () => 'multi',
-    startMultiResearch: async (request, key) => { started.push({ request, key, selected: [...view.selection.state.multiSelected] }); },
     buttons: [],
     button(parent, text, onClick) { view.buttons.push({ text, onClick }); return { addClass() {}, setAttr() {} }; }
   });
+  view.multiResearch.startMultiResearch = async (request, key) => { started.push({ request, key, selected: [...view.selection.state.multiSelected] }); };
   return { view, nodes, started };
 }
 const failed = (model, lastError) => ({ title: 'T', status: 'error', model, lastError });
@@ -128,7 +127,7 @@ test('counterexample: a topic that is not in error state gets no button', () => 
 test('D4: retry with another provider keeps the batch requirements, sources, note style and rewrite flag; only the model changes', async () => {
   const { view, nodes, started } = fixture({ notes: { a: failed('gpt-5.6-luna', CODEX_QUOTA) } });
   const groups = [{ id: 'kept-source' }];
-  view.batchRequests.set('key', { requirements: 'be brief', noteStyle: 'builtin:x', rewrite: true, referenceGroups: groups });
+  view.multiResearch.batchRequests.set('key', { requirements: 'be brief', noteStyle: 'builtin:x', rewrite: true, referenceGroups: groups });
   await view.retryWithOtherProvider(nodes, 'claude:sonnet', 'key');
   assert.deepEqual(JSON.parse(JSON.stringify(started[0].request)), {
     requirements: 'be brief', noteStyle: 'builtin:x', rewrite: true, referenceGroups: groups, model: 'claude:sonnet'

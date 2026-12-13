@@ -1,6 +1,7 @@
 import { MapQueue } from "./map-queue";
 import { applyCardSize, TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { BranchFocus } from "./branch-focus";
 import { errorMessage } from "../../core/error-message";
 import { cardOutputLanguage, existingNoteLanguage, outputLanguageForMap } from "../../core/content-language";
 import {
@@ -112,7 +113,7 @@ import { CardRuns } from "./card-runs";
 import { type MergeTask } from "./merge-drafts";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
 import { ChatActionWriter, type ChatRun } from "./chat-action-writer";
-import { TopicSelection, type SelectionChange, type SelectionSnapshot } from "./topic-selection";
+import { TopicSelection, type SelectionChange } from "./topic-selection";
 import { relationPairKey, RelationEditor, type RelationEditorPorts, type RelationListFocus } from "./relation-editor";
 import { backgroundResultNotice, renderBackgroundStatus } from "../../ui/background-run";
 import { formatIssuesPatch } from "./note-write-helpers";
@@ -1077,7 +1078,7 @@ export class VisualAgentMapView extends ItemView {
       runAvailability: () => this.runAvailability,
       app: () => this.app,
       closed: () => this.closed,
-      branchFocus: () => this.branchFocus,
+      branchFocus: () => this.branchFocusView.branchFocus,
       syncHold: () => this.syncHold,
       syncPending: () => this.syncPending,
       render: () => this.render(),
@@ -1270,15 +1271,6 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Presentation mode: null while not presenting. Lives in memory only; Map.md is never written by it. */
   private presentation: PresentationState | null = null;
-  /** Focus mode: the header and the canvas controls are hidden, one exit button stays; Esc or that button ends it. */
-  private focusMode = false;
-  /** One branch shown alone (view-only): what to put back on leaving. Never written to Map.md. */
-  private branchFocus: {
-    id: string;
-    viewport: { x: number; y: number; zoom: number };
-    selection: SelectionSnapshot;
-    scroll: { left: number; top: number };
-  } | null = null;
   private presentationBarEl: HTMLElement | null = null;
   private selectionBarEl: HTMLElement | null = null;
   private hintEl: HTMLElement | null = null;
@@ -1720,16 +1712,16 @@ export class VisualAgentMapView extends ItemView {
       this.closeMapSearch(false);
       return;
     }
-    if (event.key === "Escape" && this.branchFocus) {
+    if (event.key === "Escape" && this.branchFocusView.branchFocus) {
       event.preventDefault();
       event.stopPropagation();
-      this.exitBranchFocus();
+      this.branchFocusView.exitBranchFocus();
       return;
     }
-    if (event.key === "Escape" && this.focusMode) {
+    if (event.key === "Escape" && this.branchFocusView.focusMode) {
       event.preventDefault();
       event.stopPropagation();
-      this.setFocusMode(false);
+      this.branchFocusView.setFocusMode(false);
       return;
     }
     if (event.key === "Escape") {
@@ -2213,66 +2205,6 @@ export class VisualAgentMapView extends ItemView {
       this.canvasHold.keepCanvasOnFieldRestore = false;
     }
   }
-  /** Shows only `id` and its branch (by its own collapsed flags). Viewport, selection and scroll come back on leaving; nothing is written. */
-  enterBranchFocus(id: string): boolean {
-    if (!this.map || this.closed || this.presentation || !this.map.nodes.some(node => node.id === id)) return false;
-    const branch = new Set([id, ...descendants(this.map.nodes, id)]);
-    const saved = this.branchFocus;
-    this.branchFocus = {
-      id,
-      viewport: saved?.viewport ?? { ...this.map.viewport },
-      selection: saved?.selection ?? this.selection.stash(),
-      scroll: saved?.scroll ?? {
-        left: this.mapCanvas.viewportEl?.scrollLeft ?? 0,
-        top: this.mapCanvas.viewportEl?.scrollTop ?? 0
-      }
-    };
-    this.selection.restore(this.branchFocus.selection, branch);
-    this.render();
-    this.fitCards(branch);
-    // From the command palette the keyboard is left on the page body, where the map's Esc is not heard: give it to the map.
-    this.uiParts.restoreMapFocusSoon(id);
-    return true;
-  }
-  exitBranchFocus(): boolean {
-    const saved = this.branchFocus;
-    if (!saved || !this.map) return false;
-    this.branchFocus = null;
-    this.map.viewport = { ...saved.viewport };
-    this.selection.restore(saved.selection, new Set(this.map.nodes.map(node => node.id)));
-    this.render();
-    this.mapCanvas.viewportEl?.scrollTo?.(saved.scroll.left, saved.scroll.top);
-    return true;
-  }
-  /** The bar over the canvas while one branch is shown alone. */
-  private renderBranchFocusBar(parent: HTMLElement): void {
-    const focus = this.branchFocus;
-    if (!focus) return;
-    const node = this.mapNodeById(focus.id);
-    if (!node) {
-      this.branchFocus = null;
-      return;
-    }
-    const names: string[] = [];
-    const seen = new Set<string>();
-    for (
-      let item: MapNode | undefined = node;
-      item && !seen.has(item.id);
-      item = this.mapNodeById(item.parentId ?? "")
-    ) {
-      seen.add(item.id);
-      names.unshift(this.notes.get(item.id)?.title ?? item.id);
-    }
-    const bar = parent.createDiv("vam-branch-focus");
-    bar.createSpan({ cls: "vam-branch-focus-label", text: t("ui.branch_focus_label", names.join(" › ")) });
-    this.uiParts.button(bar, t("ui.exit_branch_focus"), () => this.exitBranchFocus());
-    bar.createSpan({ cls: "vam-branch-focus-key", text: "Esc" });
-  }
-  private setFocusMode(on: boolean): void {
-    if (this.focusMode === on) return;
-    this.focusMode = on;
-    this.render();
-  }
   /** The map title becomes a field; Enter saves, Esc leaves the name as it was. */
   private startMapTitleEdit(): void {
     if (!this.map || this.inlineName || this.presentation) return;
@@ -2549,7 +2481,7 @@ export class VisualAgentMapView extends ItemView {
     this.treeProof.leaveTreeProof();
     this.researchAll.stopPlanning();
     this.canvasHold.clickPan?.stop();
-    this.branchFocus = null;
+    this.branchFocusView.branchFocus = null;
     // A run-all batch stops with its view: nothing it has in flight is written afterwards.
     this.livingRun.leavePromptBatches();
     this.dropCanvasInteractionModes();
@@ -2641,6 +2573,21 @@ export class VisualAgentMapView extends ItemView {
       await this.mapWrite.hydrate();
       this.render();
     });
+  }
+  private branchFocusState?: BranchFocus;
+  /** One branch shown alone, and focus mode (branch-focus.ts). */
+  get branchFocusView(): BranchFocus {
+    return (this.branchFocusState ??= new BranchFocus({
+      session: () => this.session,
+      closed: () => this.closed,
+      presentation: () => this.presentation,
+      selection: () => this.selection,
+      mapCanvas: () => this.mapCanvas,
+      uiParts: () => this.uiParts,
+      render: () => this.render(),
+      fitCards: ids => this.fitCards(ids),
+      mapNodeById: id => this.mapNodeById(id)
+    }));
   }
   private uiPartsState?: UiParts;
   /** The buttons, menus, dialogs and focus return every part of the view shares (ui-parts.ts). */
@@ -2752,7 +2699,7 @@ export class VisualAgentMapView extends ItemView {
       this.researchAll.stopPlanning();
       this.closeMapSearch(false);
       this.exitPresentation(false);
-      this.branchFocus = null;
+      this.branchFocusView.branchFocus = null;
     }
     if (this.viewportTimer !== null) {
       await this.flushPendingViewport();
@@ -6456,8 +6403,8 @@ export class VisualAgentMapView extends ItemView {
       toggleCollapse: (card, byKey) => (byKey ? this.collapseByKey(card) : this.toggleCollapsed(card)),
       reorderSibling: (card, offset) => this.mapQueue.enqueue(() => this.shiftSiblingByKey(card, offset)),
       remove: card => this.removeByKey(card),
-      enterBranchFocus: card => void this.enterBranchFocus(card.id),
-      exitBranchFocus: () => void this.exitBranchFocus(),
+      enterBranchFocus: card => void this.branchFocusView.enterBranchFocus(card.id),
+      exitBranchFocus: () => void this.branchFocusView.exitBranchFocus(),
       copyKnowledgeRef: card => this.knowledgeRefLayer.copyAsKnowledgeRef(card),
       pasteKnowledgeRef: card => this.knowledgeRefLayer.pasteKnowledgeRef(card.id),
       impactAnalysis: card => void this.showCardImpact(card.id),
@@ -6490,7 +6437,7 @@ export class VisualAgentMapView extends ItemView {
       hasViewport: !!this.mapCanvas.viewportEl,
       managedMap: !!this.plugin.settings && isManagedMapPath(this.plugin.settings, this.path),
       emptyCanvas: !!this.map && !this.map.nodes.length && this.emptyCanvasState() === "idle",
-      branchFocused: !!this.branchFocus,
+      branchFocused: !!this.branchFocusView.branchFocus,
       // A getter: canEditKnowledgeRefs looks the selection up in the map, and only the right-click's reference entries read it
       // (every card's toolbar builds this context on each render).
       knowledgeRefs: {
@@ -6563,7 +6510,7 @@ export class VisualAgentMapView extends ItemView {
       add(t("ui.open_topic_outline"), "list-tree", () => {
         void this.plugin.activateOutline(this).catch(error => new Notice(String(error)));
       });
-      add(t("ui.focus_mode"), "maximize-2", () => this.setFocusMode(true));
+      add(t("ui.focus_mode"), "maximize-2", () => this.branchFocusView.setFocusMode(true));
       menu.addSeparator();
       add(t("ui.analysis_build_title"), "network", () => this.openAnalysisBuild());
       menu.addSeparator();
@@ -6619,7 +6566,8 @@ export class VisualAgentMapView extends ItemView {
         this.mapQueue.followedFrom = null;
       },
       // One branch shown alone is view-only: Map.md keeps the camera from before the focus.
-      savedForm: map => (this.branchFocus ? { ...map, viewport: { ...this.branchFocus.viewport } } : map),
+      savedForm: map =>
+        this.branchFocusView.branchFocus ? { ...map, viewport: { ...this.branchFocusView.branchFocus.viewport } } : map,
       dropOpenMap: () => {
         this.mapQueue.dropMapBackground();
         this.session.close();
@@ -6805,7 +6753,7 @@ export class VisualAgentMapView extends ItemView {
     this.closeTopicLinkMenu();
     this.contentEl.empty();
     this.contentEl.removeClass?.("is-notes-loading");
-    this.contentEl.toggleClass("is-focus-mode", this.focusMode && !!this.map);
+    this.contentEl.toggleClass("is-focus-mode", this.branchFocusView.focusMode && !!this.map);
     const toolbar = this.contentEl.createDiv("vam-toolbar");
     // The title ▾ opens the map menu (switch, rename, duplicate, delete); a rename edits the title in place.
     const switcher = toolbar.createDiv({ cls: "vam-map-switcher" });
@@ -6846,7 +6794,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.map) this.renderHeaderActions(headerActions);
     this.bookBar.renderBookPipelineBar(toolbar);
     // Focus mode hides the header; a running book's bar (with its Stop) is the one thing it keeps.
-    toolbar.toggleClass("is-focus-empty", this.focusMode && !toolbar.querySelector(".vam-book-bar"));
+    toolbar.toggleClass("is-focus-empty", this.branchFocusView.focusMode && !toolbar.querySelector(".vam-book-bar"));
     // The one line an old AIM map shows: AIM was removed, the map is an ordinary map now (no button, nothing to resume).
     if (this.map?.aim)
       this.contentEl.createDiv({
@@ -6960,7 +6908,7 @@ export class VisualAgentMapView extends ItemView {
     if (!this.map.nodes.length) {
       this.selection.exitMultiSelect("emptyMap");
     }
-    this.renderBranchFocusBar(this.contentEl);
+    this.branchFocusView.renderBranchFocusBar(this.contentEl);
     const tools = createDiv("vam-map-tools");
     if (this.map?.aim) this.renderHiddenAimMapTools(tools);
     else this.renderMapTools(tools);
@@ -7023,9 +6971,9 @@ export class VisualAgentMapView extends ItemView {
     if (this.map.nodes.length) this.renderSelectToggle(zoom);
     this.renderLayoutButton(zoom);
     // Presentation and the tools it hides are in the header ⋯ menu; focus mode leaves only this way back.
-    if (this.focusMode)
+    if (this.branchFocusView.focusMode)
       this.uiParts
-        .iconButton(canvas, "minimize-2", t("ui.exit_focus_mode"), () => this.setFocusMode(false))
+        .iconButton(canvas, "minimize-2", t("ui.exit_focus_mode"), () => this.branchFocusView.setFocusMode(false))
         .addClass("vam-exit-focus");
     this.mapCanvas.stageEl = this.mapCanvas.viewportEl.createDiv("vam-stage");
     // Before any card exists: focus handed back below measures the selected card's tool row, and a card on an untransformed stage
@@ -8153,7 +8101,7 @@ export class VisualAgentMapView extends ItemView {
     const superseded = supersededAimNodeIds(this.map);
     const open = this.mapFind.searchOpen;
     const shown = visibleNodes(this.map.nodes, {
-      ...(this.branchFocus ? { rootId: this.branchFocus.id } : {}),
+      ...(this.branchFocusView.branchFocus ? { rootId: this.branchFocusView.branchFocus.id } : {}),
       ...(open ? { expand: open.expanded } : {})
     });
     // Topics hidden by a clicked anchor (and their branches) are left out; the other cards keep their places.
@@ -11454,7 +11402,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.notesLoading() && frame && now && (now.x !== frame.x || now.y !== frame.y || now.zoom !== frame.zoom))
       this.toolbarClearedFor = this.path;
     // One branch shown alone is a view-only state: its pan and zoom are not the map's saved view.
-    if (this.branchFocus) return;
+    if (this.branchFocusView.branchFocus) return;
     // A hidden pane measures 0: nothing is requested from it (a camera move asked meanwhile is replayed when the tab is shown).
     // A save scheduled while the pane was shown was computed from a sized pane, so it is written even if the tab hides within the wait.
     if (this.mapCanvas.hiddenTab()) return;
@@ -11501,7 +11449,7 @@ export class VisualAgentMapView extends ItemView {
     this.plugin.viewportsPending?.delete(this);
     if (!this.map || !this.path) return;
     const path = this.path;
-    const viewport = { ...(this.branchFocus?.viewport ?? this.map.viewport) };
+    const viewport = { ...(this.branchFocusView.branchFocus?.viewport ?? this.map.viewport) };
     const written = await this.plugin.repo.updateViewport(path, viewport);
     // A late write for the previous map must not stamp the newly opened map.
     if (this.path !== path) return;

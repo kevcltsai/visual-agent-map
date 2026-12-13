@@ -143,7 +143,7 @@ test('addKnowledgeRef re-checks the edit gate when it runs: an AIM map and prese
   await aim.view.knowledgeRefLayer.addKnowledgeRef(target, aim.ids.root); await aim.settle();
   assert.equal((await aim.saved()).knowledgeRefs.length, 1, 'AIM: nothing added');
   const pres = await harness();
-  pres.view.presentation = true;
+  pres.view.presentationSession.presentation = true;
   await pres.view.knowledgeRefLayer.addKnowledgeRef(target, pres.ids.root); await pres.settle();
   assert.equal((await pres.saved()).knowledgeRefs.length, 1, 'presentation: nothing added');
 });

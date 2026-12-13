@@ -338,6 +338,7 @@ const VIEW = read('experiences/visual-map/view.ts');
 const TOPIC_CHAT = read('experiences/visual-map/topic-chat-request.ts');
 const TOPIC_WORK = read('experiences/visual-map/topic-chat-work.ts');
 const TOPIC_TURN = read('experiences/visual-map/topic-chat-turn.ts');
+const TOPIC_WINDOW = read('experiences/visual-map/topic-chat-window.ts');
 const MAIN = read('main.ts');
 const RUN = read('experiences/visual-map/topic-run.ts');
 const OUTLINE_AI = read('experiences/visual-map/outline-ai-draft.ts');
@@ -450,9 +451,9 @@ test('parity: the research path resolves its model with no tree model (the run-o
 });
 
 test('parity: topic chat asks the usage notice of the content model for a question and of the tree model for an expansion', () => {
-  const ask = VIEW.indexOf('// A question runs on the content model; an expansion draws the tree.');
+  const ask = TOPIC_WINDOW.indexOf('// A question runs on the content model; an expansion draws the tree.');
   assert.ok(ask > 0);
-  const call = VIEW.slice(ask, ask + 260);
+  const call = TOPIC_WINDOW.slice(ask, ask + 260);
   assert.match(call, /kind === "expand" \? this\.runAvailability\.treeModelIdFor\(note\) : note\.model/, 'expansion: tree; question: content');
 });
 

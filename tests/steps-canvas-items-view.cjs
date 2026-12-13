@@ -38,7 +38,7 @@ async function harness(items) {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   // The real render rebuilds the whole canvas; the stand-in repaints only the image layer.

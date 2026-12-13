@@ -56,7 +56,7 @@ async function harness(items, lang = 'en') {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.canvasImageLayer.renderCanvasItems(); };
@@ -2158,7 +2158,7 @@ test('A2b 2 (c, finding 7): an adopted ring is brought into view with fitCards w
   const framed = async (viewport, size) => {
     const h = await convHarness('c', { w: 200 });
     const calls = [];
-    Object.assign(h.view, { fitCards: ids => calls.push(new Set(ids)) });
+    Object.assign(h.view.mapCamera, { fitCards: ids => calls.push(new Set(ids)) });
   Object.assign(h.view.mapCanvas ??= {}, { viewportEl: { clientWidth: size[0], clientHeight: size[1] } });
     h.view.map.viewport = viewport;
     await h.view.imageActions.makeImageRoot('img1');
@@ -2170,7 +2170,7 @@ test('A2b 2 (c, finding 7): an adopted ring is brought into view with fitCards w
   assert.deepEqual([...small.calls[0]].sort(), [root, ...small.disk.nodes.filter(n => n.parentId === root).map(n => n.id)].sort(), 'the bar and its parts are framed (the picture comes with them)');
   const wide = await framed({ x: 4000, y: 4000, zoom: 1 }, [20000, 20000]);
   assert.equal(wide.calls.length, 0, 'everything already visible: the view does not move');
-  const created = await (async () => { const h = await convHarness('a'); const calls = []; Object.assign(h.view, { fitCards: ids => calls.push(ids) });
+  const created = await (async () => { const h = await convHarness('a'); const calls = []; Object.assign(h.view.mapCamera, { fitCards: ids => calls.push(ids) });
   Object.assign(h.view.mapCanvas ??= {}, { viewportEl: { clientWidth: 100, clientHeight: 100 } }); await h.view.imageActions.makeImageRoot('img1'); return calls; })();
   assert.equal(created.length, 0, 'a new root card (no part moved) leaves the view alone');
 });

@@ -91,7 +91,7 @@ async function harness() {
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     closeStaleDetails() {}, syncOutline() {}, views: () => h.views,
     mutate(work) {
-      const result = queue.then(async () => { await work(); for (const view of h.views) await view.synchronize(); });
+      const result = queue.then(async () => { await work(); for (const view of h.views) await view.mapDiskSync.synchronize(); });
       queue = result.catch(error => { h.errors.push(error); });
       return result;
     }
@@ -101,7 +101,7 @@ async function harness() {
     const stage = make('div'), content = element('div');
     content.contains = node => !!node?.inside;
     view.path = path; view.map = await repo.readMap(path); view.mapCanvas.stageEl = stage; view.contentEl = content;
-    view.focusNode = () => {}; view.openDetails = () => {};
+    view.mapCamera.focusNode = () => {}; view.openDetails = () => {};
     view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
     view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
     await view.mapWrite.hydrate(); view.render();
@@ -203,7 +203,7 @@ test('F3 2: coordinates of B changed outside (B reloads first): undo is refused,
   const h = await harness();
   await cutAndPaste(h);
   await outside(h, MAP_B, doc => { doc.nodes[0].y += 7; });
-  await h.viewB.synchronize();
+  await h.viewB.mapDiskSync.synchronize();
   assert.equal(h.viewB.history.canUndo, true, 'the reload put the proxy back');
   await refused(h);
 });
@@ -272,7 +272,7 @@ test('F3 9: outside coordinate change, then a background saveMap of the map as r
   doc.title = 'saved in the background';
   await h.repo.saveMap(MAP_B, doc);
   assert.equal(await h.repo.coordinatesChangedOutside(MAP_B), true);
-  await h.viewB.synchronize();
+  await h.viewB.mapDiskSync.synchronize();
   await refused(h);
 });
 test('F3 10: outside coordinate change, then the plugin itself moves a node: the plugin write is the new baseline', async () => {

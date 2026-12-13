@@ -43,7 +43,7 @@ async function harness({ aim = false } = {}) {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = HOST; view.map = await repo.readMap(HOST); view.mapCanvas.stageEl = element('div'); view.contentEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   view.render = () => { view.knowledgeRefLayer.paintKnowledgeRefs(); };
   await view.mapWrite.hydrate(); view.render();
@@ -176,7 +176,7 @@ function pointerRig(h) {
   viewport.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
   viewport.stageAncestor = true;
   h.view.mapCanvas.viewportEl = viewport;
-  h.view.transform = () => {}; h.view.saveViewport = () => {}; h.view.markCanvasHintSeen = () => {};
+  h.view.mapCamera.transform = () => {}; h.view.mapCamera.saveViewport = () => {}; h.view.canvasChrome.markCanvasHintSeen = () => {};
   h.view.panSelect.setupPan();
   const el = refEls(h)[0];
   el.setPointerCapture = () => { captor = el; };

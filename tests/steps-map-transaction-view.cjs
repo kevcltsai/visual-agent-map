@@ -46,7 +46,7 @@ async function harness() {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   const snapshot = () => new Map([...contents].map(([p, text]) => [p, p.endsWith('Map.md') ? text : stable(text)]));
@@ -128,7 +128,7 @@ test('R5: undo of parkFile after the note was moved away refuses with a stale er
 test('claimToCurrent adds the node at the old spot, selects it, and undo then redo returns the note to the same place', async () => {
   const h = await harness();
   const focused = [], lifecycle = await h.lifecycleOf(h.loose);
-  h.view.focusNode = node => focused.push(node.id);
+  h.view.mapCamera.focusNode = node => focused.push(node.id);
   await h.view.claimToCurrent(h.file(h.loose));
   const node = h.view.map.nodes.find(n => n.id !== h.rootNode.id);
   assert.equal(node.path.startsWith(`${TOPICS}/map-u/Notes/`), true);

@@ -397,7 +397,7 @@ integrationTest('the Organize command is registered in both languages and writes
   const plugin = new Plugin();
   const relocated = [];
   Object.assign(plugin, { app: { ...vault.app, workspace: { requestSaveLayout() {}, getLeavesOfType: () => [] } }, repo: vault.repo, settings: vault.repo.settings });
-  plugin.views = () => [{ relocate: mapping => relocated.push(mapping), synchronize: async () => {} }];
+  plugin.views = () => [{ mapSync: { relocate: mapping => relocated.push(mapping) }, mapDiskSync: { synchronize: async () => {} } }];
   installTrash(vault);
   const before = snapshot(vault);
   await plugin.offerOrganizeWorkspaceFolders();
@@ -555,7 +555,7 @@ integrationTest('the plugin keeps open views on their maps after a folder-settin
   const plugin = new Plugin();
   const relocated = []; let saved = 0;
   Object.assign(plugin, { app: { ...app, workspace: { requestSaveLayout() {}, getLeavesOfType: () => [] } }, repo, settings: repo.settings, saveSettings: async () => { saved++; } });
-  plugin.views = () => [{ relocate: mapping => relocated.push(mapping) }];
+  plugin.views = () => [{ mapSync: { relocate: mapping => relocated.push(mapping) } }];
   await plugin.changeMapFolder('mindMapsFolder', 'Agent Workspace/Ideas');
   assert.equal(relocated.length, 1); assert.equal(relocated[0].get('Agent Workspace/Mind Maps/Alpha/Map.md'), 'Agent Workspace/Ideas/Alpha/Map.md');
   assert.equal(saved, 1); assert.equal(repo.settings.mindMapsFolder, 'Agent Workspace/Ideas');
@@ -795,7 +795,7 @@ const noticePlugin = (vault, notices) => {
   const { default: Plugin } = load('main.ts', { obsidian: fake });
   const plugin = new Plugin();
   Object.assign(plugin, { app: { ...vault.app, workspace: { requestSaveLayout() {}, getLeavesOfType: () => [] } }, repo: vault.repo, settings: vault.repo.settings });
-  plugin.views = () => [{ relocate() {}, synchronize: async () => {} }];
+  plugin.views = () => [{ mapSync: { relocate() {} }, mapDiskSync: { synchronize: async () => {} } }];
   return plugin;
 };
 

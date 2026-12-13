@@ -1,0 +1,187 @@
+import { type MapSession } from "./session/map-session";
+import { type MapQueue } from "./map-queue";
+import { type LivingRunControl } from "./living-run";
+import { type BookChapterReview } from "./book-chapter-review";
+import { type CrossMapPaste } from "./cross-map-paste";
+import { type MapWrite } from "./map-write";
+import { type MapCanvas } from "./map-canvas";
+import { type CanvasHold } from "./canvas-hold";
+import { type CardMarks } from "./card-marks";
+import { type EdgeLayer } from "./edge-layer";
+import { type ArgumentBar } from "./argument-bar";
+import { type MapNode, type MapDocument } from "../../map-model";
+import { UnsyncedPaths, needsReadBack } from "../../core/sync-scope";
+import { TFile } from "obsidian";
+import { drawnMapKey } from "./book-pipeline-ui";
+import type VisualAgentMapPlugin from "../../main";
+
+export interface MapDiskSyncHost {
+  session(): MapSession;
+  closed(): boolean;
+  mapQueue(): MapQueue;
+  chapterReview(): BookChapterReview;
+  plugin(): VisualAgentMapPlugin;
+  crossMapPaste(): CrossMapPaste;
+  mapWrite(): MapWrite;
+  mapCanvas(): MapCanvas;
+  canvasHold(): CanvasHold;
+  livingRun(): LivingRunControl;
+  cardMarks(): CardMarks;
+  edgeLayer(): EdgeLayer;
+  argumentBar(): ArgumentBar;
+  render(): void;
+  refreshCard(node: MapNode, redraw: boolean, measure: boolean): void;
+}
+
+/** Reads the open map and its notes back from disk after a write, and redraws what differs. */
+export class MapDiskSync {
+  constructor(private readonly host: MapDiskSyncHost) {}
+  private get session(): MapSession {
+    return this.host.session();
+  }
+  private get map(): MapDocument | null {
+    return this.host.session().map;
+  }
+  private get path(): string {
+    return this.host.session().path;
+  }
+  private get notes(): MapSession["notes"] {
+    return this.host.session().notes;
+  }
+  private get history(): MapSession["history"] {
+    return this.host.session().history;
+  }
+  private get closed(): boolean {
+    return this.host.closed();
+  }
+  private get mapQueue(): MapQueue {
+    return this.host.mapQueue();
+  }
+  private get chapterReview(): BookChapterReview {
+    return this.host.chapterReview();
+  }
+  private get plugin(): VisualAgentMapPlugin {
+    return this.host.plugin();
+  }
+  private get crossMapPaste(): CrossMapPaste {
+    return this.host.crossMapPaste();
+  }
+  private get mapWrite(): MapWrite {
+    return this.host.mapWrite();
+  }
+  private get mapCanvas(): MapCanvas {
+    return this.host.mapCanvas();
+  }
+  private get canvasHold(): CanvasHold {
+    return this.host.canvasHold();
+  }
+  private get livingRun(): LivingRunControl {
+    return this.host.livingRun();
+  }
+  private get cardMarks(): CardMarks {
+    return this.host.cardMarks();
+  }
+  private get edgeLayer(): EdgeLayer {
+    return this.host.edgeLayer();
+  }
+  private get argumentBar(): ArgumentBar {
+    return this.host.argumentBar();
+  }
+  private render(): void {
+    this.host.render();
+  }
+  private refreshCard(node: MapNode, redraw: boolean, measure: boolean): void {
+    this.host.refreshCard(node, redraw, measure);
+  }
+  private get app(): VisualAgentMapPlugin["app"] {
+    return this.host.plugin().repo.app;
+  }
+  syncHold = 0;
+  syncPending = false;
+  unsyncedPaths: UnsyncedPaths | null = null;
+  /** Files changed while VAM was writing that this view has not read back yet (the plugin fills it; see synchronize). */
+  get unsynced(): UnsyncedPaths {
+    return (this.unsyncedPaths ??= new UnsyncedPaths());
+  }
+  /**
+   * Reads the map back after a write. With `scope` (the end of a plugin write) only when a file this view collected since
+   * its last read-back is its Map.md or one of its notes; `scope.seq` is the plugin's event number when the read-back
+   * started. Without it, always.
+   */
+  async synchronize(scope?: { seq: number }): Promise<void> {
+    if (this.mapQueue.followedFrom) {
+      // Moved during the write by a rename no VAM step claimed (an outside one): the undo steps name the old paths. A
+      // move rolled back to where it started changed nothing.
+      if (this.mapQueue.followedFrom !== this.path) this.history.clear();
+      this.mapQueue.followedFrom = null;
+    }
+    // A batch of chat writes reads the map back once, when it is done.
+    if (this.syncHold > 0) {
+      this.syncPending = true;
+      return;
+    }
+    if (!this.path || !this.map || this.closed) return;
+    const current = this.mapQueue.captureViewSession();
+    const map = this.map;
+    const path = this.path;
+    const snapshot = this.unsynced.snapshot(),
+      seq = scope?.seq ?? 0;
+    if (
+      scope &&
+      !needsReadBack(
+        snapshot,
+        this.path,
+        this.map.nodes.map(node => node.path)
+      )
+    ) {
+      // Nothing of this map changed: what was collected is done with (a later change to Map.md reads every note anyway).
+      this.unsynced.settle(snapshot, [], seq);
+      return;
+    }
+    if (!(this.app.vault.getAbstractFileByPath(this.path) instanceof TFile)) {
+      this.mapQueue.dropMapBackground();
+      this.session.close();
+      this.chapterReview.drop();
+      this.history.clear();
+      this.render();
+      return;
+    }
+    // Map.md is read once here; its goal and sources go to hydrate instead of being read again.
+    const { map: disk, ...meta } = await this.plugin.repo.readMapMeta(path);
+    if (!current() || this.map !== map) return;
+    const structureChanged = drawnMapKey(disk) !== drawnMapKey(map);
+    if (structureChanged) {
+      disk.viewport = map.viewport;
+      this.session.adopt(disk);
+      this.history.clear();
+      this.crossMapPaste.restoreCrossProxies();
+    } else if (JSON.stringify(disk.bookPipeline) !== JSON.stringify(map.bookPipeline)) {
+      // A runner write of only the book's bookkeeping: the data is taken in place, with no redraw (the cards would flicker).
+      map.bookPipeline = disk.bookPipeline;
+      this.history.clear();
+    }
+    const before = JSON.stringify(Array.from(this.notes));
+    const hydrationMap = this.map;
+    const read = await this.mapWrite.hydrate(current, undefined, meta);
+    if (!current() || this.map !== hydrationMap) return;
+    // A note or ancestor whose read threw stays collected and is read again at the end of the next write. (Tests that
+    // replace hydrate return nothing: nothing failed.)
+    this.unsynced.settle(snapshot, (read as typeof read | undefined)?.failedPaths ?? [], seq);
+    if (structureChanged || before !== JSON.stringify(Array.from(this.notes))) {
+      // The chat field is a text field too, but it is where the user waits for the map to change: only an IME
+      // composition in it counts as editing (same rule as changed()).
+      const editing = this.mapCanvas.typingInField();
+      if ((!editing || structureChanged) && !this.canvasHold.dragging) this.render();
+      else {
+        // Cards are refreshed without redrawing the edges each time (a redraw reads every card's layout); once at the end.
+        this.livingRun.aiStatusMemo.clear();
+        const nodes = this.map.nodes;
+        this.cardMarks.withPaintMarks(() => {
+          for (const node of nodes) this.refreshCard(node, false, false);
+        });
+        this.edgeLayer.drawEdges();
+      }
+    }
+    this.argumentBar.focusArgumentRootOnce();
+  }
+}

@@ -32,7 +32,7 @@ async function harness() {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   const notesIn = folder => [...contents.keys()].filter(p => p.startsWith(`Agent Workspace/Topics/map-u/${folder}/`) && p.endsWith('.md'));
@@ -42,7 +42,7 @@ async function harness() {
 
 test('D11a: undo of a created topic parks its note in Unassigned; redo restores the exact path and bytes', async () => {
   const h = await harness();
-  await h.view.addNode(h.root, 'Child');
+  await h.view.topicCreate.addNode(h.root, 'Child');
   const created = h.view.map.nodes.find(n => n.id !== h.root.id);
   const path = created.path, text = h.contents.get(path);
   assert.deepEqual(h.notesIn('Notes').sort(), [h.root.path, path].sort());
@@ -86,7 +86,7 @@ test('D11a: after a map conflict resolved to the file, undo keeps the node added
   disk.nodes.push(outside);
   await h.repo.saveMap(MAP, disk);
   assert.equal(h.view.map.nodes.length, 1, 'the view has not seen it yet');
-  await h.view.addNode(h.root, 'Mine');
+  await h.view.topicCreate.addNode(h.root, 'Mine');
   assert.deepEqual(h.view.map.nodes.map(n => n.id).includes(outside.id), true);
   await h.view.historyTravel.travel(false);
   assert.equal(JSON.stringify(h.view.map.nodes.map(n => n.id).sort()), JSON.stringify([h.root.id, outside.id].sort()), 'the outside node stays');
@@ -102,7 +102,7 @@ const importRequest = nodes => ({ nodes, source: null, shallowResearch: false })
 
 test('0.25 retest: undo and redo run the Map.md conflict check; an outside edit is not overwritten and history is cleared', async () => {
   const h = await harness();
-  await h.view.addNode(h.root, 'Mine');
+  await h.view.topicCreate.addNode(h.root, 'Mine');
   assert.equal(h.view.history.canUndo, true);
   // Someone edits Map.md outside the view.
   const disk = await h.repo.readMap(MAP);
@@ -117,7 +117,7 @@ test('0.25 retest: undo and redo run the Map.md conflict check; an outside edit 
   assert.equal(h.view.history.canUndo, false, 'history is cleared like after a forward-change conflict');
   assert.equal(h.view.history.canRedo, false);
   // Redo side: undo cleanly, edit outside, redo.
-  await h.view.addNode(h.root, 'Second');
+  await h.view.topicCreate.addNode(h.root, 'Second');
   await h.view.historyTravel.travel(false);
   assert.equal(h.view.history.canRedo, true);
   const disk2 = await h.repo.readMap(MAP);
@@ -145,7 +145,7 @@ test('0.25 final review F1: undo parks under a free name when Unassigned holds t
   const unassigned = h.repo.topicFolder(MAP, 'Unassigned');
   await h.repo.ensureTopicFolders('Agent Workspace/Topics/map-u');
   await vault.create(`${unassigned}/Topic.md`, 'existing parked note');
-  await h.view.addNode(h.root, 'topic');
+  await h.view.topicCreate.addNode(h.root, 'topic');
   const created = h.view.map.nodes.find(n => n.id !== h.root.id);
   assert.equal(created.path.endsWith('/topic.md'), true);
   await h.view.historyTravel.travel(false);

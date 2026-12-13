@@ -668,6 +668,22 @@ export class MergeFlow {
     await sourcesUnchanged();
     const beforeWrite = content ? sourcesUnchanged : undefined;
     if (check.targetId) return this.mergeIntoParent(title, check.sources, content, before, asked, beforeWrite);
+    return this.mergeIntoNew({ title, check, sources, content, before, mapPath, repo, language, asked, beforeWrite });
+  }
+  /** Merge into a new card: the sources' notes are parked and their subtopics move under it. */
+  private async mergeIntoNew(job: {
+    title: string;
+    check: Extract<MergeEligibility, { ok: true }>;
+    sources: MapNode[];
+    content: Parameters<MergeFlow["mergeSelected"]>[2];
+    before: MapDocument;
+    mapPath: string;
+    repo: Repository;
+    language: ContentLanguage;
+    asked: TopicAppearanceChange | undefined;
+    beforeWrite: (() => Promise<void>) | undefined;
+  }): Promise<void> {
+    const { title, check, sources, content, before, mapPath, repo, language, asked, beforeWrite } = job;
     let detail = "";
     const sourceNotes: Note[] = [];
     for (const source of sources) sourceNotes.push(await repo.readNote(source.path, before));
@@ -679,53 +695,17 @@ export class MergeFlow {
     // The new topic keeps the colour, markers and styles all sources share (a chat's "merge and make it red" colours the
     // sources first, as the merged card does not exist yet).
     const appearance = sharedMergeAppearance(sourceNotes);
-    const model = content?.task.model ?? (await this.mergeModel(check.parentId)).model;
-    // The new topic keeps the type (and a hypothesis its strength) of the first source in reading order.
-    const firstNote = this.host.notes().get(sources[0].id),
-      firstKind = firstNote?.topicKind,
-      firstHypothesis = firstNote?.topicKind === "hypothesis" ? firstNote : undefined;
-    const mergeTemplate = content ? (await this.host.style.load(language)).template : undefined;
-    // One write with the finished content (F06-z): a crash can never leave an empty shell for startup adoption to list.
-    const created = await repo.createNote(
-      sanitizeGeneratedTitle(title),
-      model,
+    const created = await this.createMergedNote({
+      title,
+      parentId: check.parentId,
+      sources,
+      content,
+      detail,
       before,
       mapPath,
-      check.parentId ? "inherited" : "workspace",
-      {
-        ...(content ? {} : { detail }),
-        ...(firstKind ? { topicKind: firstKind } : {}),
-        // A leaning on a non-hypothesis is not carried over.
-        ...(firstHypothesis?.hypothesisLeaning ? { hypothesisLeaning: firstHypothesis.hypothesisLeaning } : {}),
-        ...(firstHypothesis?.hypothesisStrength ? { hypothesisStrength: firstHypothesis.hypothesisStrength } : {}),
-        complete:
-          content && mergeTemplate
-            ? {
-                patch: {
-                  summary: content.summary,
-                  ...(content.preview ? { autoPreview: content.preview } : {}),
-                  // A new note: only an image repeated inside the merged Detail is dropped.
-                  detail: dedupeImageEmbeds(
-                    withSourceSupplement(
-                      canonicalDetail(guardInlineHtmlLinks(content.detail), noteLanguageOf(language), mergeTemplate),
-                      content.supplement,
-                      mergeTemplate,
-                      noteLanguageOf(language)
-                    )
-                  ),
-                  visualReferences: visualReferencesMarkdown(content.visualReferences, noteLanguageOf(language)),
-                  prompt: mergeGoalTask(language),
-                  sourcePaths: sources.map(source => source.path),
-                  status: "completed",
-                  ...formatIssuesPatch(content.formatIssues, language)
-                },
-                options: { detailTemplate: mergeTemplate, newVisualReferences: true }
-              }
-            : {
-                patch: { sourcePaths: sources.map(source => source.path), status: mergedStatus(detail) }
-              }
-      }
-    );
+      repo,
+      language
+    });
     const parkFolder = repo.topicFolder(mapPath, "Unassigned"),
       viewport = clone(this.map?.viewport ?? before.viewport);
     let entry: TransactionEntry;
@@ -770,22 +750,7 @@ export class MergeFlow {
         .commit({ label: t("ui.merge_topics_history"), ...(beforeWrite ? { beforeWrite } : {}) });
     } catch (error) {
       this.host.paint.render();
-      // The new note is created outside the transaction: park it (never delete it) and rebuild.
-      try {
-        if (this.app.vault.getAbstractFileByPath(created.path)) {
-          const parked = await repo.moveUnique(created.path, parkFolder);
-          await repo.setLifecycle(parked, before.id, "", "unassigned");
-          await this.plugin.rebuildDerivedData();
-        }
-      } catch (parkError) {
-        const earlier: unknown[] = isTransactionError(error, "rollback-failed")
-          ? ((error as Partial<AggregateError>).errors ?? [error])
-          : [error];
-        throw Object.assign(new AggregateError([...earlier, parkError], t("error.merge_rollback_failed")), {
-          kind: "rollback-failed" as const
-        });
-      }
-      throw this.mergeError(error);
+      throw await this.parkUnfinished(error, created, parkFolder, before.id, repo);
     }
     // Parking the sources rewrote the links to them in the merged text: the program's fingerprint is taken again from the text as
     // committed, at the note's path now (it may have taken the title's file name). Undo parks the note and never compares its text.
@@ -801,19 +766,88 @@ export class MergeFlow {
     this.host.history().push(mergeStep);
     this.host.selection().afterMerge(created.id);
     // A merge by hand has no result notice of its own (the AI merge shows one): say it is done and offer the undo.
-    if (!content)
-      backgroundResultNotice(
-        t("ui.merge_done_0", sanitizeGeneratedTitle(title)),
-        {
-          label: t("ui.undo"),
-          open: () => {
-            if (this.host.history().undoEntry === mergeStep && !this.closed)
-              this.host.queue.enqueue(() => this.host.queue.travel(false));
-          }
-        },
-        MERGE_DONE_NOTICE_MS
-      );
+    if (!content) this.mergeDoneNotice(title, mergeStep);
     await this.finishMerge(created.id);
+  }
+  /** The new topic of a merge into a new card, written once with its finished content. */
+  private async createMergedNote(job: {
+    title: string;
+    parentId: string | null;
+    sources: MapNode[];
+    content: Parameters<MergeFlow["mergeSelected"]>[2];
+    /** The joined Detail of a merge by hand ("" for an AI merge). */
+    detail: string;
+    before: MapDocument;
+    mapPath: string;
+    repo: Repository;
+    language: ContentLanguage;
+  }): Promise<MapNode> {
+    const { title, parentId, sources, content, detail, before, mapPath, repo, language } = job;
+    const model = content?.task.model ?? (await this.mergeModel(parentId)).model;
+    // The new topic keeps the type (and a hypothesis its strength) of the first source in reading order.
+    const firstNote = this.host.notes().get(sources[0].id),
+      firstKind = firstNote?.topicKind,
+      firstHypothesis = firstNote?.topicKind === "hypothesis" ? firstNote : undefined;
+    const mergeTemplate = content ? (await this.host.style.load(language)).template : undefined;
+    // One write with the finished content (F06-z): a crash can never leave an empty shell for startup adoption to list.
+    return await repo.createNote(
+      sanitizeGeneratedTitle(title),
+      model,
+      before,
+      mapPath,
+      parentId ? "inherited" : "workspace",
+      {
+        ...(content ? {} : { detail }),
+        ...(firstKind ? { topicKind: firstKind } : {}),
+        // A leaning on a non-hypothesis is not carried over.
+        ...(firstHypothesis?.hypothesisLeaning ? { hypothesisLeaning: firstHypothesis.hypothesisLeaning } : {}),
+        ...(firstHypothesis?.hypothesisStrength ? { hypothesisStrength: firstHypothesis.hypothesisStrength } : {}),
+        complete:
+          content && mergeTemplate
+            ? {
+                patch: {
+                  summary: content.summary,
+                  ...(content.preview ? { autoPreview: content.preview } : {}),
+                  // A new note: only an image repeated inside the merged Detail is dropped.
+                  detail: this.mergedText(content, mergeTemplate, language),
+                  visualReferences: visualReferencesMarkdown(content.visualReferences, noteLanguageOf(language)),
+                  prompt: mergeGoalTask(language),
+                  sourcePaths: sources.map(source => source.path),
+                  status: "completed",
+                  ...formatIssuesPatch(content.formatIssues, language)
+                },
+                options: { detailTemplate: mergeTemplate, newVisualReferences: true }
+              }
+            : {
+                patch: { sourcePaths: sources.map(source => source.path), status: mergedStatus(detail) }
+              }
+      }
+    );
+  }
+  /** After a failed merge into a new card: moves the new note away and returns the error to throw. */
+  private async parkUnfinished(
+    error: unknown,
+    created: MapNode,
+    parkFolder: string,
+    mapId: string,
+    repo: Repository
+  ): Promise<unknown> {
+    // The new note is created outside the transaction: park it (never delete it) and rebuild.
+    try {
+      if (this.app.vault.getAbstractFileByPath(created.path)) {
+        const parked = await repo.moveUnique(created.path, parkFolder);
+        await repo.setLifecycle(parked, mapId, "", "unassigned");
+        await this.plugin.rebuildDerivedData();
+      }
+    } catch (parkError) {
+      const earlier: unknown[] = isTransactionError(error, "rollback-failed")
+        ? ((error as Partial<AggregateError>).errors ?? [error])
+        : [error];
+      return Object.assign(new AggregateError([...earlier, parkError], t("error.merge_rollback_failed")), {
+        kind: "rollback-failed" as const
+      });
+    }
+    return this.mergeError(error);
   }
   /**
    * Merge into a parent topic (`sources[0]`): the parent keeps its card, id, path, place and other properties; its
@@ -857,14 +891,7 @@ export class MergeFlow {
         summary: content.summary,
         ...(content.preview ? { autoPreview: content.preview } : {}),
         // The merge rewrites the target's Detail in full: only an image repeated inside the new Detail is dropped.
-        detail: dedupeImageEmbeds(
-          withSourceSupplement(
-            canonicalDetail(guardInlineHtmlLinks(content.detail), noteLanguageOf(language), detailTemplate),
-            content.supplement,
-            detailTemplate,
-            noteLanguageOf(language)
-          )
-        ),
+        detail: this.mergedText(content, detailTemplate, language),
         status: "completed",
         sourcePaths,
         ...(references.trim() ? { visualReferences: references } : {}),
@@ -928,19 +955,37 @@ export class MergeFlow {
     this.host.history().push(mergeStep);
     this.host.selection().afterMerge(target.id);
     // Same as the plain merge: a merge by hand says it is done and offers the undo.
-    if (!content)
-      backgroundResultNotice(
-        t("ui.merge_done_0", sanitizeGeneratedTitle(name || sourceNotes[0].title)),
-        {
-          label: t("ui.undo"),
-          open: () => {
-            if (this.host.history().undoEntry === mergeStep && !this.closed)
-              this.host.queue.enqueue(() => this.host.queue.travel(false));
-          }
-        },
-        MERGE_DONE_NOTICE_MS
-      );
+    if (!content) this.mergeDoneNotice(name || sourceNotes[0].title, mergeStep);
     await this.finishMerge(target.id);
+  }
+  /** The merged Detail as it is written: links guarded, sections in order, the data-source block, no repeated image. */
+  private mergedText(
+    content: { detail: string; supplement?: string | null },
+    template: Parameters<typeof withSourceSupplement>[2],
+    language: ContentLanguage
+  ): string {
+    return dedupeImageEmbeds(
+      withSourceSupplement(
+        canonicalDetail(guardInlineHtmlLinks(content.detail), noteLanguageOf(language), template),
+        content.supplement,
+        template,
+        noteLanguageOf(language)
+      )
+    );
+  }
+  /** A merge by hand says it is done and offers the undo while it is still the newest step. */
+  private mergeDoneNotice(title: string, mergeStep: TransactionEntry): void {
+    backgroundResultNotice(
+      t("ui.merge_done_0", sanitizeGeneratedTitle(title)),
+      {
+        label: t("ui.undo"),
+        open: () => {
+          if (this.host.history().undoEntry === mergeStep && !this.closed)
+            this.host.queue.enqueue(() => this.host.queue.travel(false));
+        }
+      },
+      MERGE_DONE_NOTICE_MS
+    );
   }
   /** Keeps what a merge's relation retargeting dropped, for the notice that follows the save. */
   takeRetargetDrops(result: { droppedCycles: number; droppedSamePair: number }): void {

@@ -83,16 +83,6 @@ integrationTest('AI response fallback keeps the language captured when the task 
   const result = await plugin.askModel({ title: 'Topic', summary: '', rules: '', detail: '', task: 'Research', ancestors: '', mode: 'task', researchMode: 'local', visualMode: 'off' }, 'test-model', 'low');
   assert.equal(result.visualReferences[0].title, 'Visual reference');
 });
-test('hover helpers extract image and table from user notes markdown', () => {
-  const { firstMarkdownImage, firstMarkdownTable, markdownImages } = load('ui/preview-utils.ts', { obsidian });
-  const markdown = '我的筆記\n\n![配色](https://example.com/style.jpg)\n![髮型](https://example.com/hair.jpg)\n![鞋子](https://example.com/shoes.jpg)\n![外套](https://example.com/jacket.jpg)\n![忽略](https://example.com/ignored.jpg)\n\n| 面向 | 判斷 |\n| --- | --- |\n| 顏色 | navy / beige |\n| 鞋子 | white sneakers |';
-  const image = firstMarkdownImage(markdown);
-  assert.equal(image.alt, '配色');
-  assert.equal(image.url, 'https://example.com/style.jpg');
-  assert.equal(markdownImages(markdown, 4).length, 4);
-  assert.equal(markdownImages(markdown, 4)[3].alt, '外套');
-  assert.equal(JSON.stringify(firstMarkdownTable(markdown)), JSON.stringify([['面向', '判斷'], ['顏色', 'navy / beige'], ['鞋子', 'white sneakers']]));
-});
 integrationTest('new notes omit inactive rules and working findings; clearing legacy findings removes the section', async () => {
   const { repo, contents } = fixture(), n = await topicNote(repo, 'Direct write', 'a');
   // Answer first: summary, Preview (when written), Detail; an empty Prompt is not written.

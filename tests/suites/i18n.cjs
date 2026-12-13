@@ -122,14 +122,14 @@ test('AI entry prompts for Codex only when unavailable and leaves manual work av
   plugin.settings = { ...DEFAULT_SETTINGS, models: '' };
   plugin.openCodexSetupGuide = () => { guides++; };
   plugin.codexDiagnostic = () => ({ installed: false });
-  assert.equal(await plugin.codexReadyForAi(), false);
+  assert.equal(await plugin.aiReadyForModel(plugin.settings.cliModel), false);
   assert.equal(guides, 1);
   plugin.codexDiagnostic = () => ({ installed: true });
   plugin.settings.cliModel = 'gpt-test';
   plugin.refreshModelDiscovery = async () => ({ provider: 'codex', status: 'ready', models: ['gpt-test'] });
-  assert.equal(await plugin.codexReadyForAi(), true);
+  assert.equal(await plugin.aiReadyForModel(plugin.settings.cliModel), true);
   plugin.settings.models = 'gpt-test';
-  assert.equal(await plugin.codexReadyForAi(), true);
+  assert.equal(await plugin.aiReadyForModel(plugin.settings.cliModel), true);
   assert.equal(guides, 1);
 });
 test('localized command and ribbon labels follow the selected VAM language', () => {

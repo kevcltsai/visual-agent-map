@@ -332,16 +332,6 @@ export interface ShareOptions {
   bookOpen?: "read" | "map";
 }
 
-export class ShareError extends Error {
-  constructor(
-    readonly code: "unsupported-version",
-    message: string
-  ) {
-    super(message);
-    this.name = "ShareError";
-  }
-}
-
 const optionalText = (value: string | undefined): string | undefined => {
   const trimmed = value?.trim();
   return trimmed ? trimmed : undefined;

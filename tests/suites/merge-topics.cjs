@@ -284,7 +284,7 @@ test('merge dialog: the AI path hides the name field (the AI names the topic); s
 
 test('draft review (still used by synthesis) has no name field: merging no longer reviews, the AI name is applied directly', async () => {
   const obsidian = { ...require('../support.cjs').obsidian, Modal: dom.makeModal(), Component: class { load() {} unload() {} addChild(c) { return c; } removeChild() {} }, MarkdownRenderer: { render: async () => {} }, setIcon: () => {} };
-  const { DraftReviewModal } = load('main.ts', { obsidian });
+  const { DraftReviewModal } = load('experiences/visual-map/modals.ts', { obsidian });
   const got = [];
   const modal = new DraftReviewModal({}, 'S', 'D', { intro: 'Intro', confirmLabel: 'Confirm' }, (...args) => { got.push(args); });
   modal.open();

@@ -68,20 +68,6 @@ export function focusViewport(
 /** The smallest zoom Show all will use; below it the text can no longer be read. */
 export const FIT_MIN_ZOOM = 0.25;
 
-/** True when the bounds need a zoom below the Show-all floor, so `fitViewport` cannot bring all of them on screen. */
-export function fitIsClamped(
-  bounds: { minX: number; minY: number; maxX: number; maxY: number },
-  size: { width: number; height: number },
-  inset: CanvasInset
-): boolean {
-  const box = normalizeInset(inset);
-  const availableWidth = Math.max(1, size.width - box.left - box.right);
-  const availableHeight = Math.max(1, size.height - box.top - box.bottom);
-  const w = bounds.maxX - bounds.minX,
-    h = bounds.maxY - bounds.minY;
-  return Math.min((availableWidth - 80) / w, (availableHeight - 80) / h) < FIT_MIN_ZOOM;
-}
-
 /**
  * True when some box would be (even partly) outside the real canvas after the viewport is applied. Judged against the
  * whole canvas, not the area left inside the toolbar insets: a card behind a floating toolbar is still on screen.

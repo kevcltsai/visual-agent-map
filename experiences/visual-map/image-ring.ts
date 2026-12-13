@@ -693,21 +693,3 @@ export function canvasImageSpot(
   const free = findFreeOffset(at, obstacles);
   return { x: Math.round(at.x + free.dx), y: Math.round(at.y + free.dy) };
 }
-
-/** The whole ring (picture and cards) shifted by `dx`,`dy`. */
-export function moveRing(
-  image: Rect,
-  cards: readonly RingPlacement[],
-  dx: number,
-  dy: number
-): { image: Rect; cards: RingPlacement[] } {
-  return {
-    image: { ...image, x: image.x + dx, y: image.y + dy },
-    cards: cards.map(c => ({
-      ...c,
-      x: c.x + dx,
-      y: c.y + dy,
-      line: { x1: c.line.x1 + dx, y1: c.line.y1 + dy, x2: c.line.x2 + dx, y2: c.line.y2 + dy }
-    }))
-  };
-}

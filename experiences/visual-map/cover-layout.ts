@@ -3,7 +3,7 @@
  * the export, so all three show the same thing. The math is pure; `placeCoverFrame` only writes inline styles.
  *
  * Positions (`topic-cover-position`): top (default), bottom (under the summary), left or right (a picture column D
- * wide beside the text; see coverCardLayout and arrangeCover).
+ * wide beside the text; see arrangeCover).
  *
  * Display rule: the whole picture is shown D wide (D = k × the card's content width, k = `topic-cover-size`, 0.3-1;
  * a smaller picture is centred in the content). A mask `x y w h` (fractions of the
@@ -88,57 +88,6 @@ export function sizeCoverBox(frame: HTMLElement, size: number, side = false): vo
   frame.toggleClass("is-resized", width < 1 && !side);
   if (width >= 1 && !side) frame.style.removeProperty("width");
   else frame.style.setProperty("width", `${width * 100}%`);
-}
-
-/** The gap between the picture column and the text column of a side layout, in px (the stylesheet's `.vam-card-side`). */
-export const COVER_SIDE_GAP = 10;
-
-/**
- * The geometry of a card for each picture position, from its content width, the picture size (k), the picture's cover
- * height for D = k × content (see coverWindow) and the text's height at a given text width. Pure; the map draws the same
- * with CSS (`arrangeCover`), so this states the rule and is what the tests check.
- * - top / bottom: picture D wide and centred, text the full content width, height = picture + text (+ the cover margin).
- * - left / right: the picture column is D wide, the text uses the rest (content - D - gap); height = the taller of the two.
- */
-export function coverCardLayout(
-  position: CoverPosition,
-  contentWidth: number,
-  size: number,
-  pictureHeight: (displayWidth: number) => number,
-  textHeight: (textWidth: number) => number,
-  coverMargin = 8
-): {
-  picture: { x: number; y: number; width: number; height: number };
-  text: { x: number; y: number; width: number; height: number };
-  height: number;
-} {
-  const display = coverDisplay(contentWidth, size);
-  const D = display.width;
-  const ph = pictureHeight(D);
-  if (position === "left" || position === "right") {
-    const textWidth = Math.max(0, contentWidth - D - COVER_SIDE_GAP);
-    const th = textHeight(textWidth);
-    const pictureX = position === "left" ? 0 : contentWidth - D;
-    const textX = position === "left" ? D + COVER_SIDE_GAP : 0;
-    return {
-      picture: { x: pictureX, y: coverMargin, width: D, height: ph },
-      text: { x: textX, y: coverMargin, width: textWidth, height: th },
-      height: coverMargin + Math.max(ph, th)
-    };
-  }
-  const th = textHeight(contentWidth);
-  const picture = { x: display.left, width: D, height: ph };
-  return position === "bottom"
-    ? {
-        picture: { ...picture, y: th + coverMargin },
-        text: { x: 0, y: 0, width: contentWidth, height: th },
-        height: th + coverMargin + ph
-      }
-    : {
-        picture: { ...picture, y: coverMargin },
-        text: { x: 0, y: coverMargin + ph, width: contentWidth, height: th },
-        height: coverMargin + ph + th
-      };
 }
 
 /** Card children that stay outside the side layout's text column: they are drawn over or around the card, not in it. */

@@ -96,7 +96,7 @@ test('renderNode and refreshCard: managed cards skip the summary, the add-summar
   assert.match(view, /if \(argumentView\) \{\n[^\n]*\n[^\n]*\n\s+renderArgumentKind\(header, argumentView\);/);
   // Baseline 11 on 4728cbcd; main's partial-repaint commit ffd32778 added one call site; F07b adds one (relation lines to knowledge references repaint after resolve); B12 adds one (a zoom tier change redraws the edges for the taller detail cards, parent-approved): 14.
   // The text block layer's four call sites moved to text-node-layer.ts; the view's one-line port to them is not a call site.
-  const layerCalls = ['text-node-layer', 'knowledge-ref-layer'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n').split('\n').filter(line => line.includes('this.drawEdges();'));
+  const layerCalls = ['text-node-layer', 'knowledge-ref-layer', 'card-paint-pass'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n').split('\n').filter(line => line.includes('this.drawEdges();'));
   // The cover layer's one call (a picture arriving) moved to card-cover-layer.ts.
   const coverCalls = fs.readFileSync(path.join(root, 'experiences/visual-map/card-cover-layer.ts'), 'utf8').split('\n').filter(line => line.includes('this.host.drawEdges();'));
   assert.equal([...view.split('\n').filter(line => line.includes('drawEdges') && !line.includes('drawEdges: () =>')), ...layerCalls, ...coverCalls].length, 15, 'one more drawEdges call site each for F07b (knowledge-reference relations), B12 (zoom tier change) and F01-x (a reference added)');

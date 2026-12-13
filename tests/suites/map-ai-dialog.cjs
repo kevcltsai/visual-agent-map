@@ -1,78 +1,9 @@
-// Map AI dialogs (Phase B): tone presets library and pickers, the one-click Next Step dialog and the single-dialog
+// Map AI dialogs (Phase B): tone pickers, the one-click Next Step dialog and the single-dialog
 // synthesis flow. Dialogs run against the DOM stand-in in tests/support-dom.cjs; only the AI callbacks are doubles.
 const assert = require('node:assert/strict');
 const { test, integrationTest, load, plain, obsidian, node, map } = require('../support.cjs');
 const dom = require('../support-dom.cjs');
 const { hasCls, element, find, findAll, byLabel, button, buttons, tick } = dom;
-
-// ---- outline presets library (06 P4: the tone library is gone, tones are blocks; the modal lists the outline kind only) --------
-function presetsHarness(settings = {}) {
-  const Modal = dom.makeModal();
-  const mod = load('ui/modals/prompt-presets-modal.ts', { obsidian: { ...obsidian, Modal } });
-  const plugin = { settings: { language: 'en', promptPresets: [], ...settings }, saves: 0, async saveSettings() { this.saves++; } };
-  const modal = new mod.PromptPresetsModal({}, plugin); modal.open();
-  const rows = () => findAll(modal.contentEl, i => i.cls === 'vam-template-row');
-  const names = () => rows().map(r => find(r, i => i.tag === 'strong').text);
-  const row = name => rows().find(r => find(r, i => i.tag === 'strong').text === name);
-  const rowButtons = name => findAll(row(name), i => i.tag === 'button').map(b => b.text);
-  const click = async (root, text) => { const b = button(root, text); assert.ok(b, `button ${text}`); b.click(); await tick(); };
-  return { modal, plugin, rows, names, row, rowButtons, click };
-}
-// Replaces 'tone library: built-ins offer View and Duplicate only...' (same flow, outline kind).
-test('outline library: built-ins offer View and Duplicate only; custom presets can be edited, renamed, duplicated and deleted', async () => {
-  const h = presetsHarness({ promptPresets: [{ id: 'mine', kind: 'outline', name: 'Mine', text: 'Be brief.' }, { id: 'warm', kind: 'tone', name: 'Warm', text: 'x' }] });
-  assert.deepEqual(h.names(), ['Knowledge tree generator', 'Mine'], 'tone presets are not listed');
-  assert.deepEqual(plain(h.rowButtons('Knowledge tree generator')), ['View', 'Duplicate']);
-  assert.deepEqual(plain(h.rowButtons('Mine')), ['Edit', 'Duplicate', 'Delete']);
-  assert.ok(find(h.row('Knowledge tree generator'), i => i.cls === 'vam-template-tag' && i.text === 'Built-in'));
-  // A built-in opens read-only.
-  await h.click(h.row('Knowledge tree generator'), 'View');
-  assert.equal(byLabel(h.modal.contentEl, 'Preset name').disabled, true);
-  assert.equal(byLabel(h.modal.contentEl, 'Preset instructions').disabled, true);
-  assert.equal(button(h.modal.modalEl, 'Save'), undefined);
-  await h.click(h.modal.modalEl, 'Close');
-  // Duplicate a built-in: becomes an editable custom outline preset with the same text.
-  await h.click(h.row('Knowledge tree generator'), 'Duplicate');
-  assert.equal(h.plugin.promptPresets, undefined);
-  const copy = h.plugin.settings.promptPresets.find(item => item.name === 'Knowledge tree generator copy');
-  assert.ok(copy && copy.kind === 'outline' && copy.text.length > 10);
-  assert.equal(h.plugin.saves, 1);
-  // Edit and rename a custom one; Cancel discards, Save persists.
-  await h.click(h.row('Mine'), 'Edit');
-  byLabel(h.modal.contentEl, 'Preset name').value = 'Renamed'; byLabel(h.modal.contentEl, 'Preset name').fire('input');
-  byLabel(h.modal.contentEl, 'Preset instructions').value = 'New voice.';
-  await h.click(h.modal.modalEl, 'Cancel');
-  assert.equal(h.plugin.settings.promptPresets.find(item => item.id === 'mine').name, 'Mine');
-  await h.click(h.row('Mine'), 'Edit');
-  byLabel(h.modal.contentEl, 'Preset name').value = 'Renamed'; byLabel(h.modal.contentEl, 'Preset name').fire('input');
-  byLabel(h.modal.contentEl, 'Preset instructions').value = 'New voice.';
-  await h.click(h.modal.modalEl, 'Save');
-  assert.deepEqual(plain(h.plugin.settings.promptPresets.find(item => item.id === 'mine')), { id: 'mine', kind: 'outline', name: 'Renamed', text: 'New voice.' });
-  assert.ok(h.names().includes('Renamed'));
-  // A blank name cannot be saved and says why.
-  await h.click(h.row('Renamed'), 'Edit');
-  byLabel(h.modal.contentEl, 'Preset name').value = '  '; byLabel(h.modal.contentEl, 'Preset name').fire('input');
-  assert.equal(button(h.modal.modalEl, 'Save').disabled, true);
-  assert.ok(find(h.modal.modalEl, i => i.text === 'Enter a name before saving.'));
-  await h.click(h.modal.modalEl, 'Cancel');
-});
-// Replaces 'tone library: delete asks twice ... New tone ...' (same flow, outline kind).
-test('outline library: delete asks twice (armed for five seconds) and New preset opens an editor that saves a custom outline preset', async () => {
-  const h = presetsHarness({ promptPresets: [{ id: 'mine', kind: 'outline', name: 'Mine', text: 'Be brief.' }] });
-  const del = find(h.row('Mine'), i => i.tag === 'button' && i.text === 'Delete');
-  del.click();
-  assert.equal(h.plugin.settings.promptPresets.length, 1, 'the first press only arms');
-  assert.equal(del.text, 'Delete preset?');
-  assert.ok(find(h.modal.modalEl, i => /Press again within 5 seconds/.test(i.text)));
-  del.click(); await tick();
-  assert.deepEqual(plain(h.plugin.settings.promptPresets), []);
-  assert.equal(h.plugin.saves, 1);
-  await h.click(h.modal.modalEl, 'New preset');
-  assert.equal(byLabel(h.modal.contentEl, 'Preset name').value, 'My outline preset');
-  byLabel(h.modal.contentEl, 'Preset instructions').value = 'Warm and concrete.';
-  await h.click(h.modal.modalEl, 'Save');
-  assert.deepEqual(plain(h.plugin.settings.promptPresets.map(item => [item.kind, item.name, item.text])), [['outline', 'My outline preset', 'Warm and concrete.']]);
-});
 
 // ---- tone pickers -----------------------------------------------------------------------------------------------
 integrationTest('map actions (counterexample 9, Q15/Q17, C5; was: the map default note style and map default tone pickers): a regular map and an AIM map list neither "Note style for this map" nor "Voice for this map", and the old map values stay byte for byte', async () => {
@@ -116,7 +47,7 @@ integrationTest('multi-select research dialog: the line says each topic keeps it
   assert.equal(submitted[1].noteStyle, 'builtin:textbook');
   assert.equal('toneId' in submitted[1], false); assert.equal('detailTemplateId' in submitted[1], false);
 });
-integrationTest('tone picker: the research dialog has no tone library link any more; the preset library (outline kind) still opens straight into the editor', () => {
+integrationTest('tone picker: the research dialog has no tone library link any more', () => {
   const Modal = dom.makeModal();
   const { MultiResearchModal } = load('experiences/visual-map/multi-research-modal.ts', { obsidian: { ...obsidian, Modal } });
   const models = { list: () => [], watch: () => () => {} };
@@ -124,10 +55,6 @@ integrationTest('tone picker: the research dialog has no tone library link any m
   modal.open();
   assert.equal(byLabel(modal.contentEl, 'Writing tone'), undefined, 'no tone select: the tone comes with the note style');
   assert.equal(button(modal.contentEl, 'Edit tones…'), undefined);
-  const presets = load('ui/modals/prompt-presets-modal.ts', { obsidian: { ...obsidian, Modal } });
-  const host = { settings: { language: 'en', promptPresets: [{ id: 'custom-1', kind: 'outline', name: 'Mine', text: 'Short and warm.' }] }, saveSettings: async () => {} };
-  const library = new presets.PromptPresetsModal({}, host, () => {}, 'custom-1'); library.open();
-  assert.equal(byLabel(library.contentEl, 'Preset instructions')?.value ?? findAll(library.contentEl, i => i.tag === 'textarea')[0].value, 'Short and warm.', 'opens straight into the editor');
 });
 
 integrationTest('style and model pickers: a style file with a problem offers Open this file, the chosen style has no edit link any more, the fix link checks the chosen model (was: the edit link opened the template; D3)', () => {

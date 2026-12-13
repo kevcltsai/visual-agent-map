@@ -282,17 +282,6 @@ test('merge dialog: the AI path hides the name field (the AI names the topic); s
   box.checked = false; box.change(); assert.equal(input.hidden, true); assert.equal(main.disabled, false);
 });
 
-test('draft review (still used by synthesis) has no name field: merging no longer reviews, the AI name is applied directly', async () => {
-  const obsidian = { ...require('../support.cjs').obsidian, Modal: dom.makeModal(), Component: class { load() {} unload() {} addChild(c) { return c; } removeChild() {} }, MarkdownRenderer: { render: async () => {} }, setIcon: () => {} };
-  const { DraftReviewModal } = load('main.ts', { obsidian });
-  const got = [];
-  const modal = new DraftReviewModal({}, 'S', 'D', { intro: 'Intro', confirmLabel: 'Confirm' }, (...args) => { got.push(args); });
-  modal.open();
-  assert.equal(dom.find(modal.contentEl, i => i.tag === 'input'), undefined, 'no name field');
-  dom.button(modal.modalEl, 'Confirm').click(); await dom.tick();
-  assert.deepEqual(got, [['S', 'D']]);
-});
-
 // ---- hypothesis-evidence (P3): merge and removal keep evidence and prerequisite links consistent ----
 const heObsidian = require('../support.cjs').obsidian;
 const heDom = require('../support-dom.cjs');

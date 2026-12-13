@@ -1178,7 +1178,7 @@ test('1-ii undo order: research writes the suggestion; apply, undo, redo and a m
   await h.repo.updateNote(a.path, { titleSuggestion: undefined });
   await h.view.mapWrite.hydrate();
   const original = h.raw(a), before = await h.repo.readNote(a.path);
-  h.view.mapStyle = async () => ({ style: undefined }); h.view.noteStyles = { folder: () => 'Styles' };
+  h.view.cardContext.mapStyle = async () => ({ style: undefined });
   h.reply.titleSuggestion = { title: SUGGESTED.title, reason: SUGGESTED.reason };
   const handle = await h.view.researchRun.runAgent(a, undefined, undefined, { task: 'go', ...research });
   await handle.finished;

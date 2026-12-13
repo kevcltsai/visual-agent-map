@@ -219,15 +219,15 @@ test('6. note box: Ctrl+Enter and Meta+Enter write at once without closing; a ba
 test('7. guards: relations off opens no topic dialog; selection mode opens no anchor dialog and the anchor row has no pencil, trash or "Point on an image…"', async () => {
   const h = await real({ relations: SUPPORTS, items: (ids) => [ann({ anchors: [pt('p1', 'x')], relations: [{ kind: 'related', from: 'p1', to: ids.root }] })] });
   const link = (await h.onDisk()).topicRelations[0];
-  const enabled = h.view.relationsEnabled;
-  h.view.relationsEnabled = () => false;
-  h.view.openRelationEditor(link);
+  const enabled = h.view.cardContext.relationsEnabled;
+  h.view.cardContext.relationsEnabled = () => false;
+  h.view.relationEditor.openRelationEditor(link);
   assert.equal(h.modals.length, 0);
-  h.view.relationsEnabled = enabled;
-  h.view.openRelationEditor(link);
+  h.view.cardContext.relationsEnabled = enabled;
+  h.view.relationEditor.openRelationEditor(link);
   assert.equal(h.modals.length, 1);
   h.view.selection.toggleMultiSelect();
-  h.view.openAnchorRelationEditor({ imageId: 'img1', anchorId: 'p1', topicId: h.ids.root });
+  h.view.relationEditor.openAnchorRelationEditor({ imageId: 'img1', anchorId: 'p1', topicId: h.ids.root });
   assert.equal(h.modals.length, 1, 'no anchor dialog in selection mode');
   const host = h.panel();
   const row = anchorRow(host);
@@ -392,7 +392,7 @@ test('F07b-x. a reference whose parent card is gone still reads as unavailable i
   h.view.map.knowledgeRefs = [{ id: 'ref-1', mapId: 'other', nodeId: 'n1', parentId: 'gone', x: 300, y: 0, pathHint: 'Other/Map.md' }];
   h.view.map.topicRelations = [{ kind: 'supports', from: h.ids.root, to: 'ref-1' }];
   h.view.knowledgeRefLayer.refResolved = new Map();
-  h.view.openRelationEditor(h.view.map.topicRelations[0]);
+  h.view.relationEditor.openRelationEditor(h.view.map.topicRelations[0]);
   const sentence = find(h.modals.at(-1).modalEl, i => i.hasClass('vam-relation-sentence')).text;
   assert.ok(!sentence.includes('ref-') && sentence.includes('Original card unavailable'), sentence);
 });

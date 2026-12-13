@@ -239,7 +239,7 @@ async function harness({ busy = false, openLeaf = false } = {}) {
   view.contentEl.createDiv('vam-canvas-overlay');
   view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.mapCanvas.announcer = element('div');
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.render = () => { const restore = view.holdMapSearch(); restore(); };
+  view.render = () => { const restore = view.mapFind.holdMapSearch(); restore(); };
   view.hasRunningWork = () => busy;
   view.openMapInMutation = async p => { calls.opened = p; view.path = p; };
   view.revealPath = async p => { calls.revealed.push(['self', p]); return true; };
@@ -251,7 +251,7 @@ async function harness({ busy = false, openLeaf = false } = {}) {
 
 test('view: the search box has a "This map / All maps" radiogroup that does not hide the close button; this map is the default', async () => {
   const h = await harness();
-  h.view.openMapSearch(null);
+  h.view.mapFind.openMapSearch(null);
   const group = h.bar().root.children.find(c => c.attrs.role === 'radiogroup');
   assert.ok(group, 'a radiogroup holds the two scope buttons');
   same(group.children.map(c => c.attrs['aria-checked']), ['true', 'false']);
@@ -264,7 +264,7 @@ test('view: "All maps" reads once, lists the other map card with its map name, a
   const h = await harness();
   const reads = []; const base = h.plugin.repo.knowledgeRefIO.bind(h.plugin.repo);
   h.plugin.repo.knowledgeRefIO = () => { reads.push(1); return base(); };
-  h.view.openMapSearch(null);
+  h.view.mapFind.openMapSearch(null);
   h.bar().input.value = 'pricing'; h.bar().input.fire('input', {});
   assert.equal(reads.length, 0, 'typing without "All maps" reads nothing');
   h.scopeBtn('all').click(); await tick(20);
@@ -283,16 +283,16 @@ test('view: "All maps" reads once, lists the other map card with its map name, a
 
 test('view: closing the search, going back to this map, or leaving the map aborts a running load', async () => {
   const h = await harness();
-  h.view.openMapSearch(null); h.scopeBtn('all').click();
+  h.view.mapFind.openMapSearch(null); h.scopeBtn('all').click();
   const cross = h.view.mapFind.mapSearch.cross;
   assert.equal(cross.state, 'loading');
   h.scopeBtn('map').click();
   assert.equal(cross.state, 'idle', 'back to this map: aborted');
   h.scopeBtn('all').click(); const second = h.view.mapFind.mapSearch.cross;
-  h.view.closeMapSearch(false);
+  h.view.mapFind.closeMapSearch(false);
   assert.equal(second.state, 'idle', 'closing the search: aborted');
   assert.equal(h.view.mapFind.mapSearch, null);
-  h.view.openMapSearch(null); h.scopeBtn('all').click(); const third = h.view.mapFind.mapSearch.cross;
+  h.view.mapFind.openMapSearch(null); h.scopeBtn('all').click(); const third = h.view.mapFind.mapSearch.cross;
   await h.view.onClose().catch(() => {});
   assert.equal(third.state, 'idle', 'closing the view: aborted');
 });

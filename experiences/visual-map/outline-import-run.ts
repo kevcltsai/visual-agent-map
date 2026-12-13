@@ -1,4 +1,5 @@
 import { errorMessage } from "../../core/error-message";
+import { condenseRequest } from "../../core/source-gateway";
 import {
   referenceOutline,
   referenceTitle,
@@ -405,20 +406,7 @@ export class OutlineImportRun {
     const sourceMaterial = await outlineSourceMaterial(request, groups, () => {
       check();
       return this.plugin.aiTasks.condenseReferences(
-        {
-          title: this.map?.title ?? "",
-          summary: "",
-          rules: "",
-          detail: "",
-          task: "",
-          ancestors: "",
-          referenceGroups: groups,
-          mode: "task",
-          researchMode: "local",
-          researchDepth: "fast",
-          visualMode: "off",
-          ...this.cardContext.usageMapField()
-        },
+        condenseRequest(this.map?.title ?? "", groups, this.cardContext.usageMapField()),
         request.model,
         request.reasoning,
         signal

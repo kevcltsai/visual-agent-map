@@ -10,7 +10,7 @@ import {
 import type { TaskOptions } from "./modals";
 import { modelField, styleChoiceField, type FieldLinks, type ModelChoices } from "./research-fields";
 import { actionStatus, armDiscard, modalActions } from "../../ui/modals/action-bar";
-import type { PromptPresetsHost } from "../../ui/modals/prompt-presets-modal";
+import type { Settings } from "../../repository";
 import {
   createPreset,
   deletePreset,
@@ -20,6 +20,11 @@ import {
   updatePreset,
   type PromptPreset
 } from "../../ai/prompt-presets";
+
+interface PromptPresetsHost {
+  settings: Settings;
+  saveSettings(): Promise<void>;
+}
 
 /** The message of any thrown value; errors may come from another realm, so no instanceof check. */
 const messageOf = (error: unknown): string => {

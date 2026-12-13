@@ -1,11 +1,4 @@
-import {
-  instructionLanguageOf,
-  LANGUAGES,
-  translate,
-  type TranslationKey,
-  type ContentLanguage,
-  type UiLanguage
-} from "../i18n";
+import { instructionLanguageOf, translate, type TranslationKey, type ContentLanguage } from "../i18n";
 import PlainZH from "./prompt-presets/plain.zh.md";
 import PlainEN from "./prompt-presets/plain.en.md";
 import MagazineZH from "./prompt-presets/magazine.zh.md";
@@ -40,19 +33,6 @@ export interface PromptPreset {
 export const DEFAULT_TONE_ID = "academic";
 export const AUTO_TONE_ID = "auto";
 export const DEFAULT_OUTLINE_PRESET_ID = "knowledge-tree";
-/**
- * The outline preset's topic placeholder, per interface language; the outline generator replaces it with the topic.
- * The built-in preset text and the generator's recognised placeholders are written per instruction language (zh or en),
- * so a language takes the placeholder of the first registered language that shares its instruction language: Simplified
- * Chinese uses the Traditional placeholder, exactly as it uses the Traditional preset text.
- */
-export const OUTLINE_TOPIC_PLACEHOLDER: Readonly<Record<UiLanguage, string>> = Object.fromEntries(
-  LANGUAGES.map(item => [
-    item.id,
-    translate(LANGUAGES.find(other => other.instruction === item.instruction)!.id, "ui.outline_topic_placeholder")
-  ])
-) as Record<UiLanguage, string>;
-
 const strip = (text: string): string => (text.endsWith("\n") ? text.slice(0, -1) : text);
 
 interface BuiltinDefinition {
@@ -194,19 +174,6 @@ export function createPreset(
     text: input.text
   };
   return { presets: [...custom, created], created };
-}
-
-/** Copy any preset (built-in or custom) into a new custom one; the name defaults to "<name> copy". */
-export function duplicatePreset(
-  custom: readonly PromptPreset[],
-  sourceId: string,
-  language: ContentLanguage,
-  name?: string
-): { presets: PromptPreset[]; created?: PromptPreset } {
-  const source = [...builtinPresets(language), ...custom].find(item => item.id === sourceId);
-  if (!source) return { presets: [...custom] };
-  const suffix = translate(language, "ui.preset_copy_suffix");
-  return createPreset(custom, { kind: source.kind, name: name ?? `${source.name}${suffix}`, text: source.text });
 }
 
 /** Edit a custom preset's name and/or text. Built-ins, unknown ids and a blank name leave the list unchanged. */

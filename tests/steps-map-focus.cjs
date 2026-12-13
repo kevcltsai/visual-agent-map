@@ -199,7 +199,7 @@ test('#18: the repaint restorers for the chat field and the search field keep st
     const search = h.contentEl.add('input', { cls: 'vam-map-search-input' }); search.setSelectionRange = () => {}; search.selectionStart = 0; search.selectionEnd = 0;
     h.view.mapFind.mapSearch = { query: '' }; h.view.mapFind.mapSearchBar = { input: search };
     h.view.mapFind.mountMapSearch = () => { h.view.mapFind.mapSearchBar = { input: search }; }; h.view.mapFind.applySearchMarks = () => {};
-    for (const [name, element, hold] of [['chat', input, () => h.view.chatWindow.detachMapChat()], ['search', search, () => h.view.holdMapSearch()]]) {
+    for (const [name, element, hold] of [['chat', input, () => h.view.chatWindow.detachMapChat()], ['search', search, () => h.view.mapFind.holdMapSearch()]]) {
       // The repaint: hold, the page is rebuilt (focus drops to the body), then the restorer runs.
       h.view.render = () => { const restore = hold(); h.doc.activeElement = h.doc.body; restore(); };
       element.focus();
@@ -278,7 +278,7 @@ test('08e: restoring a deleted map leaves focus in the map; focus in another lea
     h.state.empty = false;
     let sidebar = null;
     if (elsewhere) { sidebar = new El(h.doc, 'div', { tabindex: 0 }); sidebar.parent = h.doc.body; h.doc.body.children.push(sidebar); sidebar.focus(); }
-    await h.view.restoreDeletedMap();
+    await h.view.mapFile.restore();
     if (elsewhere) assert.equal(h.active(), sidebar, 'not stolen from another leaf');
     else { assert.equal(h.inMap(), true, 'the restore button is gone, focus is in the map'); assert.notEqual(h.active(), h.doc.body); }
   }

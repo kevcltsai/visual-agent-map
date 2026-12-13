@@ -104,12 +104,11 @@ async function harness() {
   view.canvasImageLayer.renderCanvasItems = () => {};
   view.noteLoading.lockWhileLoading = () => { log.push('lockWhileLoading'); };
   view.cardFit.settleCardHeights = () => { log.push('settleCardHeights'); };
-  const proto = VisualAgentMapView.prototype;
   // Spies call the real method and log it; a restorer it returns logs under its own name when it runs.
-  const spy = (name, label) => { view[name] = function (...args) { log.push(name); const r = proto[name].apply(view, args); return typeof r === 'function' ? () => { log.push(label); return r(); } : r; }; };
   const bar = view.argumentBar, keep = bar.keepArgumentBarFocus.bind(bar);
   bar.keepArgumentBarFocus = () => { log.push('keepArgumentBarFocus'); const restore = keep(); return () => { log.push('restoreArgument'); return restore(); }; };
-  spy('holdMapSearch', 'restoreSearch');
+  const find = view.mapFind, holdSearch = find.holdMapSearch.bind(find);
+  find.holdMapSearch = () => { log.push('holdMapSearch'); const restore = holdSearch(); return () => { log.push('restoreSearch'); return restore(); }; };
   const canvas = view.mapCanvas, hold = canvas.holdMapFocus.bind(canvas);
   canvas.holdMapFocus = () => { log.push('holdMapFocus'); const restore = hold(); return () => { log.push('keepMapFocus'); return restore(); }; };
   const chatWindow = view.chatWindow, detach = chatWindow.detachMapChat.bind(chatWindow);

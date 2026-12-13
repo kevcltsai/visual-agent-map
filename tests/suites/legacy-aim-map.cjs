@@ -339,7 +339,7 @@ const spans = el => [el, ...el.children.flatMap(spans)];
 test('legacy-aim-map: E1 an old AIM map is edited like any map (no edit lock)', () => {
   const { doc } = aimDoc();
   const view = viewOf(doc);
-  assert.equal(view.relationsEnabled(), true, 'relationsEnabled is open');
+  assert.equal(view.cardContext.relationsEnabled(), true, 'relationsEnabled is open');
   assert.equal(view.summaries.canEditSummary(), true, 'canEditSummary is open');
   assert.equal(view.clipboardReadOnly(), false, 'the map can be pasted into');
   assert.notEqual(view.mapExport.shareSnapshot(), 'aim', 'the map can be shared');

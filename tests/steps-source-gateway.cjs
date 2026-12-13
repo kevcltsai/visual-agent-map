@@ -288,3 +288,25 @@ test('usual budget counts CJK at one token per character: a CJK source the old l
   assert.ok(h.calls[0].prompt.includes('Extract relevant facts'));
   assert.ok(!h.calls[1].prompt.includes('字'.repeat(1_000)), 'the raw CJK documents are not sent direct');
 });
+
+test('condenseRequest: the map-source condense request, field by field', () => {
+  const groups = [group([doc('a.md', 10)])];
+  const request = gateway.condenseRequest('Map', groups, { usageMapPath: 'maps/a.vam' });
+  assert.equal(request.referenceGroups, groups);
+  // The module runs in its own realm: compare the JSON, which also pins the key order.
+  assert.equal(JSON.stringify(request), JSON.stringify({
+    title: 'Map',
+    summary: '',
+    rules: '',
+    detail: '',
+    task: '',
+    ancestors: '',
+    referenceGroups: groups,
+    mode: 'task',
+    researchMode: 'local',
+    researchDepth: 'fast',
+    visualMode: 'off',
+    usageMapPath: 'maps/a.vam'
+  }));
+  assert.equal('usageMapPath' in gateway.condenseRequest('Map', groups, {}), false);
+});

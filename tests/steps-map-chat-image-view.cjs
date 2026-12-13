@@ -303,7 +303,7 @@ test('send: Stop while the picture is being prepared abandons the turn: no AI ca
   h.chat.draft = 'place anchors';
   const sending = h.view.chatControl.sendMapChat();
   await until(() => h.control.reads === 1);
-  h.view.stopMapChat();
+  h.view.mapChatConversation.stopMapChat();
   assert.equal(h.chat.draft, 'place anchors', 'taken back at once');
   gate.resolve();
   await sending;
@@ -319,7 +319,7 @@ test('send: a reply that arrives after Stop writes nothing', async () => {
   h.chat.draft = 'place anchors';
   const sending = h.view.chatControl.sendMapChat();
   await until(() => h.control.requests.length === 1);
-  h.view.stopMapChat();
+  h.view.mapChatConversation.stopMapChat();
   reply.resolve({ reply: 'done', actions: anchorAction, rejected: [] });
   await sending;
   assert.equal((await h.image()).anchors.length, 1, 'no anchor was written');
@@ -336,7 +336,7 @@ test('send (M9): Stop, then a second message at once, then the first reply comes
     h.chat.draft = 'first';
     const first = h.view.chatControl.sendMapChat();
     await until(() => h.control.requests.length === 1);
-    h.view.stopMapChat();
+    h.view.mapChatConversation.stopMapChat();
     h.chat.draft = 'second';
     const second = h.view.chatControl.sendMapChat();
     await until(() => h.control.requests.length === 2);
@@ -576,7 +576,7 @@ test('F-a M1 a follow-up that waited is sent with the picture the chip still sho
   const h = await harness(); h.select('img1');
   h.chat.takeQueued = () => h.chat.pendingSteers.splice(0);
   h.chat.pendingSteers = ['and the brisket?'];
-  h.view.flushSteers(true);
+  h.view.mapChatConversation.flushSteers(true);
   await until(() => h.control.requests.length === 1);
   assert.equal(h.chat.turnsList.at(-1).origin.imageId, 'img1', 'the origin carries the picture');
   assert.match(h.control.requests[0].imageDataUrl ?? '', DATA_URL, 'the model gets the picture');
@@ -585,7 +585,7 @@ test('F-a M1 a follow-up that waited is sent with the picture the chip still sho
   const g = await harness();
   g.chat.takeQueued = () => g.chat.pendingSteers.splice(0);
   g.chat.pendingSteers = ['plain follow-up'];
-  g.view.flushSteers(true);
+  g.view.mapChatConversation.flushSteers(true);
   await until(() => g.control.requests.length === 1);
   assert.equal('imageId' in g.chat.turnsList.at(-1).origin, false);
   assert.equal(g.control.requests[0].imageDataUrl, undefined);

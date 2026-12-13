@@ -15,6 +15,28 @@ import { sourceRegistry } from "./steps/task/fragments";
  * and condensing them first, by whether the FULL request fits the downstream budget.
  */
 
+/** The request that condenses a map's sources: only the title, the sources and the usage field differ between callers. */
+export function condenseRequest(
+  title: string,
+  referenceGroups: ReferenceGroup[],
+  usage: Pick<TaskContext, "usageMapPath">
+): TaskContext {
+  return {
+    title,
+    summary: "",
+    rules: "",
+    detail: "",
+    task: "",
+    ancestors: "",
+    referenceGroups,
+    mode: "task",
+    researchMode: "local",
+    researchDepth: "fast",
+    visualMode: "off",
+    ...usage
+  };
+}
+
 /** The request parts the downstream budget step counts (everything except the sources themselves). */
 export type SourceRequestParts = Pick<
   TaskContext,

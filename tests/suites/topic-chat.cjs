@@ -1039,7 +1039,7 @@ integrationTest('topic chat counterexample 6: the sidebar switch count and delet
   const res = await turnMapChatRecordsOff({ app, writers: [], ask: async () => { asked++; return true; } });
   assert.deepEqual([res.deleted, res.failed, asked, trashed.length], [0, 0, 0, 0], 'nothing counted, nothing deleted');
   assert.ok(await topicText(h, 'a'), 'the topic chat file is still there');
-  assert.equal(h.view.chatRecords, null, 'the sidebar writer was never made by a topic chat');
+  assert.equal(h.view.chatLog.session?.writer ?? null, null, 'the sidebar writer was never made by a topic chat');
 });
 
 integrationTest('topic chat counterexample 9: a node id with a slash or dots writes no file, the conversation stays in memory', async () => {

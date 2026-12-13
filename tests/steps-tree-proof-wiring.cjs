@@ -33,7 +33,7 @@ async function tree(options = {}) {
   Object.assign(h, { cost, revenue, staff, rent, wages, visits, all: texts.map(([node]) => node) });
   h.view.contentEl = dom.element('div');
   h.view.contentEl.createDiv('vam-canvas-overlay');
-  h.view.readMapSourceGroups = async () => [];
+  h.view.cardContext.readMapSourceGroups = async () => [];
   const backups = [];
   h.backups = backups;
   h.view.noteRecord.bookBackupNote = async (file, content) => { backups.push(file); return { ok: true, path: `backup/${file}` }; };

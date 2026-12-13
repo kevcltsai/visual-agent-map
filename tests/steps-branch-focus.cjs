@@ -177,7 +177,7 @@ test('B13-7: undoing a map rename while focused writes the pre-focus viewport', 
   h.view.branchFocusView.enterBranchFocus(h.ids.branch);
   h.view.map.viewport = { x: 700, y: 700, zoom: 2.5 };
   h.view.app.workspace = { requestSaveLayout() {} };
-  await h.view.renameMapTo('Renamed');
+  await h.view.mapFile.rename('Renamed');
   await h.view.historyTravel.travel(false);
   const onDisk = await h.repo.readMap(h.view.path);
   assert.deepEqual(JSON.parse(JSON.stringify(onDisk.viewport)), { x: 12, y: 34, zoom: 0.9 });

@@ -596,7 +596,7 @@ integrationTest('legacy integrated source links resolve from short Obsidian link
   const { repo, app } = fixture(), source = await topicNote(repo, 'Recipe A', 'a'), root = await topicNote(repo, 'Integrated Burger', 'a');
   await repo.updateNote(root.path, { detail: '### 整合來源（保存內容）\n\n- [[Recipe A]]' });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }); const view = new VisualAgentMapView({ app }, { repo });
-  assert.deepEqual(plain(view.referenceSourcePaths(await repo.readNote(root.path), root.path)), [source.path]);
+  assert.deepEqual(plain(view.chatSources.referenceSourcePaths(await repo.readNote(root.path), root.path)), [source.path]);
 });
 integrationTest('creating an integrated topic runs AI with full sources and keeps clickable source paths', async () => {
   const { repo, app } = fixture(), first = await topicNote(repo, 'Recipe A', 'model-a'), second = await topicNote(repo, 'Recipe B', 'model-a');

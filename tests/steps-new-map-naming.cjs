@@ -37,10 +37,10 @@ function makeView({ existing = [], title = 'Untitled mind map' } = {}) {
 
 test('21 New map: no name dialog; an untitled map is created and opened; the second is "Untitled mind map 1"', async () => {
   const first = makeView();
-  first.view.openNewMindMapModal(); await dom.tick(); await dom.tick();
+  first.view.mapFiles.openNewMindMapModal(); await dom.tick(); await dom.tick();
   assert.deepEqual(first.created, ['Untitled mind map']); assert.equal(first.opened.length, 1); assert.equal(first.modals.length, 0, 'no NameModal');
   const second = makeView({ existing: ['Untitled mind map'] });
-  second.view.openNewMindMapModal(); await dom.tick(); await dom.tick();
+  second.view.mapFiles.openNewMindMapModal(); await dom.tick(); await dom.tick();
   assert.deepEqual(second.created, ['Untitled mind map 1']);
 });
 

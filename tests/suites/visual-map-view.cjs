@@ -24,7 +24,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   view.notes = new Map([[topic.id, { title: 'Parent', summary: '', status: 'completed' }]]);
   view.render = () => {};
   let added = 0, opened = [], details = [], next = [], renders = 0;
-  view.addNode = parent => { added += parent.id === topic.id ? 1 : 0; }; view.openAddMenu = () => { throw new Error('the edge + adds right away, with no type menu'); }; view.mapQueue.enqueue = work => work(); view.openNodePanel = (topic, mode) => opened.push([topic.id, mode]);
+  view.addNode = parent => { added += parent.id === topic.id ? 1 : 0; }; view.cardMenu.openAddMenu = () => { throw new Error('the edge + adds right away, with no type menu'); }; view.mapQueue.enqueue = work => work(); view.openNodePanel = (topic, mode) => opened.push([topic.id, mode]);
   view.openDetails = topic => details.push(topic.id); view.topicChatWindows.openTopicChat = topic => next.push(topic.id); view.render = () => { renders++; };
   view.renderNode(topic);
   assert.equal(buttons.some(button => button.text === '+'), false, 'the + circle is gone');
@@ -509,14 +509,14 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
   const nodes = [{ id: 'a', path: 'A.md', parentId: null, x: 80, y: 80 }, { id: 'b', path: 'B.md', parentId: null, x: 80, y: 400 }, { id: 'c', path: 'C.md', parentId: 'a', x: 400, y: 80 }];
   const changes = []; let closed = 0, removed = 0;
   const view = {
-    inspectorSections: { renderHypothesisSection() {}, renderMarkerSection() {} }, topicLinks: { renderLinkSection() {} }, cardCoverLayer: { renderCoverSection() {} }, aiLockControl: { renderAiLockSection() {} }, layoutControls: { renderBranchLayoutSection() {}, branchLayoutChoices: () => [] }, cardSearchSources: VisualAgentMapView.prototype.cardSearchSources,
+    inspectorSections: { renderHypothesisSection() {}, renderMarkerSection() {} }, topicLinks: { renderLinkSection() {} }, cardCoverLayer: { renderCoverSection() {} }, aiLockControl: { renderAiLockSection() {} }, layoutControls: { renderBranchLayoutSection() {}, branchLayoutChoices: () => [] }, chatSources: Object.assign(Object.create(load('experiences/visual-map/chat-sources.ts', { obsidian: heObsidian }).ChatSources.prototype), { host: { session: () => view }, referenceSourcePaths: () => [] }),
     arrangeTree: VisualAgentMapView.prototype.arrangeTree,
     // The on-screen sibling order is covered by the move tests in steps-after-text-view.cjs; here the stored order is kept.
     moveLastAmongSiblings: VisualAgentMapView.prototype.moveLastAmongSiblings,
     // B11: the parent pick is the same move as a drag (moveBranches), which keeps the selection and repaints.
     moveBranches: VisualAgentMapView.prototype.moveBranches, selection: { state: {}, afterMove() {} }, render() {},
     map: { nodes }, notes: new Map([['a', { title: 'Heat' }], ['b', { title: 'Water' }], ['c', { title: 'Pan', sourcePaths: [] }]]),
-    app: { vault: { getAbstractFileByPath: () => null } }, referenceSourcePaths: () => [],
+    app: { vault: { getAbstractFileByPath: () => null } },
     button(parent, text, click) { const b = parent.createEl('button', { text }); b.click = click; return b; },
     mapCanvas: {}, mapLayout: Object.assign(Object.create(load('experiences/visual-map/map-layout.ts').MapLayout.prototype), { host: { session: () => ({ map: { nodes } }), selection: () => ({ state: {} }), mapCanvas: () => ({}) }, cardHeightOf: () => 100, textWidthOf: () => undefined, onScreenSiblingOrder: map => map.nodes }), runAvailability: { mergeUnlocked: () => true }, topicRemoval: { confirmRemoveNode() { removed++; } }, mapQueue: { enqueue(work) { work(); } }, mapWrite: { mapChange(change) { const copy = { nodes: nodes.map(n => ({ ...n })) }; change(copy); changes.push(copy.nodes.find(n => n.id === 'c').parentId); } }
   };
@@ -874,7 +874,7 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   view.selection.toggleMultiSelect(); fixture.build();
   const labels = ids => {
     view.applySelectionChange(view.selection.replaceMulti(ids));
-    const bar = view.renderSelectionBar(selectionDom()('div'));
+    const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
     return bar.children.filter(child => child.tag === 'button').map(button => [button.text, button.disabled, button.attrs['aria-label']]);
   };
   assert.deepEqual(labels([]), [], 'no card picked: the bar is empty');
@@ -882,17 +882,17 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   assert.deepEqual(labels(['a']).slice(0, 5), [['Merge', false, undefined], ['Research', false, 'Research 1 topic'], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
   assert.deepEqual(labels(['a', 'b', 'c']).slice(0, 5), [['Merge', false, undefined], ['Research', false, 'Research 3 topics'], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
   assert.deepEqual(labels(['a', 'b', 'c']).map(([text]) => text), ['Merge', 'Research', 'Color ▾', 'Size ▾', 'Move to…', '⋯', 'Done']);
-  const countBar = view.renderSelectionBar(selectionDom()('div'));
+  const countBar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   assert.equal(countBar.children[0].text, '3 selected'); assert.match(countBar.children[0].attrs['aria-label'], /^Selected 3: /, 'the names moved to the aria-label');
   const { translate } = load('i18n.ts');
   assert.equal(translate('zh-TW', 'ui.synthesize_0_topics', 3), '整合 3 個議題'); assert.equal(translate('zh-TW', 'ui.research_0_topics', 3), '研究 3 個議題');
   // Everything the old panel had that the bar does not show is in More.
   view.applySelectionChange(view.selection.replaceMulti(['a', 'b', 'c']));
-  const bar = view.renderSelectionBar(selectionDom()('div'));
+  const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   const entries = recordMenus(view)(bar.children.find(child => child.classes.has('vam-selection-more')));
   assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 topics', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
   view.applySelectionChange(view.selection.replaceMulti(['a']));
-  const single = recordMenus(view)(view.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
+  const single = recordMenus(view)(view.selectionBar.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
   assert.equal(single.find(entry => entry.title === 'Synthesize').disabled, true, 'integration needs two topics');
 });
 integrationTest('select mode toggles cards in place, keeps checkboxes out of the tab order and survives a full render', () => {
@@ -1366,14 +1366,14 @@ integrationTest('header title ▾ menu: switch, then rename and duplicate, then 
   class Modal { open() { dialogs.push(this); } close() {} }
   const { view } = selectionView(load, {}, { ...obsidian, Modal, Menu: class Menu { constructor() { this.items = []; this.separators = []; menus.push(this); } addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setIcon() { return this; }, setWarning(v) { this.warning = v; return this; }, setChecked(v) { this.checked = v; return this; }, onClick(fn) { this.click = fn; return this; } }; cb(item); this.items.push(item); return this; } addSeparator() { this.separators.push(this.items.length); return this; } showAtPosition(at) { this.at = at; return this; } showAtMouseEvent() { this.mouse = true; return this; } } });
   const ran = [];
-  view.openMapSwitcher = () => ran.push('switch');
-  view.openNewMindMapModal = () => ran.push('new');
+  view.mapFiles.openMapSwitcher = () => ran.push('switch');
+  view.mapFiles.openNewMindMapModal = () => ran.push('new');
   view.cardTextEdit.startMapTitleEdit = () => ran.push('rename');
-  view.duplicateCurrentMap = () => ran.push('duplicate');
+  view.mapFiles.duplicateCurrentMap = () => ran.push('duplicate');
   view.deleteCurrentMap = () => ran.push('delete');
   view.path = 'Agent Workspace/Mind Maps/Trip/Map.md';
   const button = { getBoundingClientRect: () => ({ left: 4, bottom: 40, top: 10, right: 90 }) };
-  view.openMapTitleMenu({ currentTarget: button, clientX: 0, clientY: 0 });
+  view.mapFiles.openMapTitleMenu({ currentTarget: button, clientX: 0, clientY: 0 });
   assert.equal(dialogs.length, 0, 'no dialog opens');
   const menu = menus.at(-1);
   assert.deepEqual(plain(menu.at), { x: 4, y: 40 }, 'the menu sits under the title');
@@ -1436,7 +1436,7 @@ integrationTest('New mind map (header button beside the title) makes a map at on
   class Modal { constructor(app) { this.app = app; } open() { opened.push(this); } close() {} }
   class Menu { constructor() { this.items = []; menus.push(this); } addItem(callback) { const item = { title: '', icon: '', click: null, setTitle(value) { this.title = value; return this; }, setIcon(value) { this.icon = value; return this; }, setWarning() { return this; }, onClick(handler) { this.click = handler; return this; } }; callback(item); this.items.push(item); return this; } addSeparator() { return this; } showAtMouseEvent() { return this; } }
   const { view } = selectionView(load, {}, { ...obsidian, Modal, Menu });
-  let made = 0; view.openNewMindMapModal = () => { made++; };
+  let made = 0; view.mapFiles.openNewMindMapModal = () => { made++; };
   const toolbar = dom.element('div');
   view.renderNewMapButton(toolbar);
   const button = dom.find(toolbar, c => dom.hasCls(c, 'vam-new-map-button'));
@@ -1775,7 +1775,7 @@ integrationTest('select mode: the Merge button stays focusable, names the reason
   const fixture = selectionView(load); const { view } = fixture;
   const { translate } = load('i18n.ts');
   view.selection.toggleMultiSelect(); fixture.build();
-  const bar = ids => { view.selection.replaceMulti(ids); const el = view.renderSelectionBar(selectionDom()('div')); return el.children.find(child => child.tag === 'button' && /^Merge/.test(child.text)); };
+  const bar = ids => { view.selection.replaceMulti(ids); const el = view.selectionBar.renderSelectionBar(selectionDom()('div')); return el.children.find(child => child.tag === 'button' && /^Merge/.test(child.text)); };
   const one = bar(['a']);
   assert.equal(one.disabled, false, 'never natively disabled, so keyboard users can reach it');
   assert.equal(one.attrs['aria-disabled'], 'true'); assert.equal(one.attrs.title, translate('en', 'ui.merge_needs_two'));
@@ -1886,7 +1886,7 @@ const heKindIds = ['topic', 'action', 'atomic', 'hypothesis', 'evidence', 'concl
 integrationTest('hypothesis-evidence: the add menu for a new top-level topic (empty-map button) lists the six types in order, each creating that type', () => {
   const { view, menus } = heFixture();
   const calls = []; view.addNode = (...args) => calls.push(args); view.mapQueue.enqueue = work => work();
-  view.openAddMenu({}, null);
+  view.cardMenu.openAddMenu({}, null);
   assert.equal(menus.length, 1);
   assert.deepEqual(menus[0].titles.slice(0, heKindNames.length), heKindNames);
   assert.equal(menus[0].titles.some(title => /hypothesis/i.test(title) && title !== 'Hypothesis'), false, 'the old "Add hypothesis" item is gone');
@@ -3206,7 +3206,7 @@ const heDialog = (options = {}, index = 1) => {
   const fixture = heFixture(options);
   const { view } = fixture;
   view.map.nodes.forEach(n => { n.parentId = null; });
-  view.referenceSourcePaths = () => [];
+  view.chatSources.referenceSourcePaths = () => [];
   const content = dom.element('content'), host = dom.element('modal');
   view.mapQueue.enqueue = work => work();
   view.renderInspector(content, view.map.nodes[index], 'structure', () => {}, host);
@@ -3229,7 +3229,7 @@ integrationTest('hypothesis-evidence: the dialog reads, flat (V3.3 P1.8), leanin
 // A card with one subtopic, so the whole-branch checkbox shows (heDialog flattens every parent).
 const heBranchDialog = () => {
   const fx = heFixture({ topics: [node('fact'), { ...node('kid'), parentId: 'fact' }], notes: heNotes([['fact', {}], ['kid', {}]]) });
-  fx.view.referenceSourcePaths = () => []; fx.view.mapQueue.enqueue = work => work();
+  fx.view.chatSources.referenceSourcePaths = () => []; fx.view.mapQueue.enqueue = work => work();
   const content = dom.element('content'), host = dom.element('modal');
   fx.view.renderInspector(content, fx.view.map.nodes[0], 'structure', () => {}, host);
   return { ...fx, content, host };
@@ -3270,7 +3270,7 @@ integrationTest('card settings: a card with a branch has no colour, style or who
 integrationTest('card dialog search: a card with a parent shows the branch layout and the parent search directly in the flat list (V3.3 P1.8: no More fold)', () => {
   const fx = heFixture();
   fx.view.map.nodes.forEach(n => { n.parentId = null; }); fx.view.map.nodes[1].parentId = 'fact';
-  fx.view.referenceSourcePaths = () => []; fx.view.mapQueue.enqueue = work => work();
+  fx.view.chatSources.referenceSourcePaths = () => []; fx.view.mapQueue.enqueue = work => work();
   const content = dom.element('content'), host = dom.element('modal');
   fx.view.renderInspector(content, fx.view.map.nodes[1], 'structure', () => {}, host);
   const toggles = dom.findAll(content, c => (c.cls ?? '').includes('vam-disclosure-toggle'));
@@ -3286,7 +3286,7 @@ const csParentDialog = ({ parents = {}, locked = false } = {}) => {
   const fx = heFixture({ topics, notes: heNotes(topics.map(n => [n.id, {}])) });
   const { view } = fx;
   view.map.nodes.forEach(n => { n.parentId = parents[n.id] ?? null; });
-  view.referenceSourcePaths = () => []; view.mapQueue.enqueue = work => work(); view.runAvailability.mergeUnlocked = () => !locked;
+  view.chatSources.referenceSourcePaths = () => []; view.mapQueue.enqueue = work => work(); view.runAvailability.mergeUnlocked = () => !locked;
   // The parent pick goes through moveBranches, which repaints the map after the write.
   const moves = []; view.mapWrite.mapChange = async () => { moves.push(1); }; view.render = () => {};
   const content = dom.element('content'), host = dom.element('modal');
@@ -3796,7 +3796,7 @@ integrationTest('topic-color: the colour name sits with the marker and model par
 // are now the Style popover's (tests/steps-style-popover.cjs "six colours plus none", "with apply to the whole branch").
 integrationTest('topic-color: card settings has no colour menu (the toolbar Style popover has it)', () => {
   const { view } = heFixture({ topics: [node('fact'), { ...node('kid'), parentId: 'fact' }], notes: heNotes([['fact', {}], ['kid', {}]]) });
-  view.referenceSourcePaths = () => [];
+  view.chatSources.referenceSourcePaths = () => [];
   const content = dom.element('content');
   view.renderInspector(content, view.map.nodes[0], 'structure', () => {}, dom.element('modal'));
   assert.equal(dom.find(content, c => c.attrs.role === 'radiogroup' && c.attrs['aria-label'] === 'Color'), undefined);
@@ -3911,7 +3911,7 @@ integrationTest('topic-style: a card carries only whitelisted data-topic-style-*
 // (tests/steps-style-popover.cjs "bold, thick border and thick line toggle", "text size small writes text-small").
 integrationTest('topic-style: card settings has no style menu (the toolbar Style popover has it)', () => {
   const { view } = heFixture({ topics: [node('fact'), { ...node('kid'), parentId: 'fact' }], notes: heNotes([['fact', {}], ['kid', {}]]) });
-  view.referenceSourcePaths = () => [];
+  view.chatSources.referenceSourcePaths = () => [];
   const content = dom.element('content');
   view.renderInspector(content, view.map.nodes[0], 'structure', () => {}, dom.element('modal'));
   for (const text of ['Bold', 'Thick border', 'Thick line', 'Text size']) assert.equal(dom.find(content, c => c.text === text), undefined, text);
@@ -4149,7 +4149,7 @@ integrationTest('N6: the map switcher lists exactly the topics and no "Sample:" 
   const items = [{ title: 'Alpha', mapPath: 'A/Map.md', topicCount: 1, modified: 2, folder: 'W' }, { title: 'Beta', mapPath: 'B/Map.md', topicCount: 3, modified: 1, folder: 'W' }];
   const view = Object.create(VisualAgentMapView.prototype);
   Object.assign(view, { app: {}, path: 'A/Map.md', plugin: { repo: { mapSwitcherItems: async () => items } }, }); view.uiParts.restoreMapFocusSoon = () => {}; view.mapQueue.enqueue = work => work();
-  await view.openMapSwitcher();
+  await view.mapFiles.openMapSwitcher();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(opened.length, 1);
   const labels = opened[0].getItems().map(item => item.title);
@@ -4205,8 +4205,8 @@ function coverDragHarness() {
   Object.assign(view, { selection: { state: { multiSelectMode: false } }, map: { viewport: { x: 0, y: 0, zoom: 1 } }, calls: [] });
   Object.assign(view.mapCanvas ??= {}, { viewportEl: viewport });
   view.relationsEnabled = () => true;
-  view.attachCardImages = (n, files) => { view.calls.push(['card', files.length]); return Promise.resolve(); };
-  view.queueCanvasImages = (files) => { view.calls.push(['canvas', files.length]); };
+  view.imageDrop.attachCardImages = (n, files) => { view.calls.push(['card', files.length]); return Promise.resolve(); };
+  view.imageDrop.queueCanvasImages = (files) => { view.calls.push(['canvas', files.length]); };
   view.mapQueue.enqueue = work => work();
   const file = { name: 'a.png', type: 'image/png', size: 1 };
   const drop = () => ({ clientX: 1, clientY: 1, defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; }, dataTransfer: { files: [file], types: ['Files'] } });
@@ -4229,26 +4229,26 @@ test('bug bash #01: a card cover image is not natively draggable', () => {
 });
 test('bug bash #01: an internal drag dropped on a card and bubbling to the canvas writes nothing; the flag ends with the canvas drop or dragend', () => {
   const h = coverDragHarness();
-  h.view.setupCanvasImageInput();
+  h.view.imageDrop.setupCanvasImageInput();
   const card = dom.element('div'), topic = node('t');
   // Real order: dragstart on the cover, the drop lands on a card, then bubbles from the card to the canvas.
-  const dropOnCard = () => { const ev = h.drop(); h.view.onCardDrop(ev, card, topic); if (!ev.stopped) h.fire('drop', ev); };
+  const dropOnCard = () => { const ev = h.drop(); h.view.imageDrop.onCardDrop(ev, card, topic); if (!ev.stopped) h.fire('drop', ev); };
   h.fire('dragstart', { target: card });
   dropOnCard();
   assert.deepEqual(h.view.calls, [], 'neither the card nor the canvas takes an internal drag');
   h.fire('dragend', {});
   dropOnCard();
   assert.deepEqual(h.view.calls, [['card', 1]], 'an external file drop on a card still attaches the picture (and the card stops it reaching the canvas)');
-  h.view.onCanvasDrop(h.drop());
+  h.view.imageDrop.onCanvasDrop(h.drop());
   assert.deepEqual(h.view.calls, [['card', 1], ['canvas', 1]], 'and the canvas still takes an external picture');
   h.fire('dragstart', { target: card });
   h.fire('drop', h.drop());
-  h.view.onCardDrop(h.drop(), card, topic);
+  h.view.imageDrop.onCardDrop(h.drop(), card, topic);
   assert.equal(h.view.calls.length, 3, 'the canvas drop ended the internal drag, so the next external drop is not blocked');
 });
 test('bug bash #01: when dragend is lost, the next pointer event ends the internal drag and an external drag is accepted again', () => {
   const h = coverDragHarness();
-  h.view.setupCanvasImageInput();
+  h.view.imageDrop.setupCanvasImageInput();
   const card = dom.element('div');
   h.fire('dragstart', { target: card });
   const refused = h.drop(); h.fire('dragover', refused);

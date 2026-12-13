@@ -274,7 +274,7 @@ test('F2 on a card while the notes load opens no title field (as Enter), and cla
 test('the card right-click menu, the selected card toolbar and its More list never list Rename', async () => {
   const h = await harness(); const items = [];
   const menu = { addItem(cb) { const it = { setTitle(t) { this.title = t; return this; }, setIcon() { return this; }, onClick() { return this; }, setDisabled() { return this; }, setSection() { return this; } }; cb(it); items.push(it.title); return menu; }, addSeparator() { return menu; } };
-  h.view.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids.leaf));
+  h.view.cardMenu.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids.leaf));
   assert.ok(items.length > 3 && !items.includes('Rename'), `right-click items: ${items.join(', ')}`);
   const tools = findAll(h.card('leaf'), i => i.tag === 'button' && i.classes.has('vam-card-tool'));
   const labels = tools.map(i => i.attrs['aria-label'] ?? i.text);
@@ -282,7 +282,7 @@ test('the card right-click menu, the selected card toolbar and its More list nev
   const more = [];
   const real = h.view.uiParts.newMenu.bind(h.view.uiParts);
   h.view.uiParts.newMenu = () => { const m = real(); const add = m.addItem.bind(m); m.addItem = cb => add(item => { const title = item.setTitle.bind(item); item.setTitle = t => { more.push(t); return title(t); }; cb(item); }); m.showAtPosition ??= () => {}; return m; };
-  h.view.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, h.view.map.nodes.find(n => n.id === h.ids.leaf));
+  h.view.cardMenu.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, h.view.map.nodes.find(n => n.id === h.ids.leaf));
   assert.ok(more.length > 0 && !more.includes('Rename'), `More list has no Rename: ${more.join(', ')}`);
 });
 
@@ -627,7 +627,7 @@ test('P2: switching to a map open in another pane brings that pane forward once 
   const leaf = { id: 'other-pane' }, shown = [];
   h.plugin.findMapLeaf = () => leaf;
   h.plugin.showLeaf = async item => { shown.push(item); };
-  h.view.switchToMap('Agent Workspace/Topics/map-b/Map.md');
+  h.view.mapFiles.switchToMap('Agent Workspace/Topics/map-b/Map.md');
   assert.deepEqual(shown, [], 'not yet: the closing switcher would take the focus back');
   // The show is deferred with setTimeout(0), which is not ordered against setImmediate (tick): wait for it.
   await new Promise(resolve => setTimeout(resolve, 5));
@@ -667,9 +667,9 @@ test('a selected card shows labelled buttons: AI explore, Style, Note, More (B08
   h.view.whenEditing = run => run();
   const run = (cls, init = {}) => tools.find(i => i.classes.has(cls)).handlers.get('click')({ metaKey: false, ctrlKey: false, stopPropagation() {}, ...init });
   const leafNode = h.view.map.nodes.find(n => n.id === h.ids.leaf);
-  const add = menuTitles(h, m => { h.view.uiParts.newMenu = () => m; h.view.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, leafNode); }).find(i => i.title === 'Add subtopic');
+  const add = menuTitles(h, m => { h.view.uiParts.newMenu = () => m; h.view.cardMenu.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, leafNode); }).find(i => i.title === 'Add subtopic');
   add.run(); await until(() => h.added.length === 1); assert.deepEqual(h.added, [h.ids.leaf], 'Add subtopic (⋯) puts a subtopic under the card');
-  const opened = []; h.view.openDetails = () => opened.push('details'); h.view.openNoteInTab = () => opened.push('tab');
+  const opened = []; h.view.openDetails = () => opened.push('details'); h.view.cardMenu.openNoteInTab = () => opened.push('tab');
   run('vam-detail-button'); run('vam-detail-button', { metaKey: true }); run('vam-detail-button', { ctrlKey: true });
   assert.deepEqual(opened, ['details', 'tab', 'tab']);
   setSelection(h.view, true, [h.ids.leaf]); h.build();
@@ -678,7 +678,7 @@ test('a selected card shows labelled buttons: AI explore, Style, Note, More (B08
 test('More lists card settings, the summary bracket, note style and the other topic types; Select subtopics only for a card with open subtopics', async () => {
   const h = await harness();
   const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
-  const more = key => menuTitles(h, m => { h.view.uiParts.newMenu = () => m; h.view.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, node(key)); });
+  const more = key => menuTitles(h, m => { h.view.uiParts.newMenu = () => m; h.view.cardMenu.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, node(key)); });
   const leaf = more('leaf');
   // B06 (mockup §4): settings, Add summary (B08: off the toolbar; an empty summary), summary bracket, note style, AI card |
   // the new topics, Add subtopic included (B08: off the toolbar) | remove.
@@ -701,8 +701,8 @@ test('right-click on one card: the toolbar actions, then the ⋯ list in its ord
   assert.ok(contextMenu('branch').includes('Collapse subtopics'), 'a card with subtopics offers Collapse');
   node('branch').collapsed = true;
   assert.ok(contextMenu('branch').includes('Expand subtopics'), 'a folded card offers Expand');
-  let tab = 0; h.view.openNoteInTab = () => tab++;
-  const open = menuTitles(h, m => h.view.addCardMenuActions(m, node('leaf'))).find(i => i.title === 'Open note');
+  let tab = 0; h.view.cardMenu.openNoteInTab = () => tab++;
+  const open = menuTitles(h, m => h.view.cardMenu.addCardMenuActions(m, node('leaf'))).find(i => i.title === 'Open note');
   open.run({ metaKey: true }); assert.equal(tab, 1, 'Cmd-click on Open note opens a new tab');
 });
 

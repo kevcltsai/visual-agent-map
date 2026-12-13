@@ -142,7 +142,7 @@ test('A3 create: three topics under one parent open an editor; Cmd/Ctrl+Enter wr
   const h = await harness();
   h.view.selection.replaceMulti([h.ids.c, h.ids.b]);
   const past = h.view.history.past.length;
-  h.view.addSummaryOver();
+  h.view.summaries.addSummaryOver();
   assert.ok(h.area(), 'the editor opens at once');
   assert.deepEqual(await h.onDisk(), [], 'nothing is written before there is text');
   assert.equal(h.view.history.past.length, past);
@@ -164,37 +164,37 @@ test('Critical Path: Esc, empty text and a view that closes leave no bracket and
   const h = await harness();
   const past = h.view.history.past.length;
   h.view.selection.replaceMulti([h.ids.b]);
-  h.view.addSummaryOver();
+  h.view.summaries.addSummaryOver();
   h.area().value = 'draft';
   h.area().fire('keydown', { key: 'Escape' });
   await h.settle();
   assert.equal(h.area(), undefined);
-  assert.equal(h.view.pendingSummary, null);
+  assert.equal(h.view.summaries.pendingSummary, null);
   assert.deepEqual(await h.onDisk(), []);
-  h.view.addSummaryOver();
+  h.view.summaries.addSummaryOver();
   h.area().value = '   ';
   h.area().fire('keydown', { key: 'Enter', metaKey: true });
   await h.settle();
   assert.deepEqual(await h.onDisk(), [], 'an empty summary is a cancelled creation');
-  assert.equal(h.view.pendingSummary, null);
+  assert.equal(h.view.summaries.pendingSummary, null);
   assert.equal(h.view.history.past.length, past);
-  h.view.addSummaryOver();
+  h.view.summaries.addSummaryOver();
   await h.view.onClose();
-  assert.equal(h.view.pendingSummary, null, 'closing the view drops the unfinished bracket');
-  assert.equal(h.view.editingSummaryId, null);
+  assert.equal(h.view.summaries.pendingSummary, null, 'closing the view drops the unfinished bracket');
+  assert.equal(h.view.summaries.editingSummaryId, null);
 });
 
 test('Critical Path: a repaint while typing keeps the draft; members that vanish drop the unfinished bracket', async () => {
   const h = await harness();
   h.view.selection.replaceMulti([h.ids.b, h.ids.c]);
-  h.view.addSummaryOver();
+  h.view.summaries.addSummaryOver();
   h.area().value = 'half written';
   h.view.render();
   assert.equal(h.area().value, 'half written', 'the draft survives a repaint');
   h.view.map.nodes = h.view.map.nodes.filter(n => n.id !== h.ids.b && n.id !== h.ids.c);
   h.view.render();
   assert.equal(h.area(), undefined);
-  assert.equal(h.view.pendingSummary, null);
+  assert.equal(h.view.summaries.pendingSummary, null);
   assert.deepEqual(await h.onDisk(), []);
 });
 
@@ -203,8 +203,8 @@ test('A3 refusals: not adjacent, across parents, the root, a balanced run over b
   const refuse = async (ids, text) => {
     h.notices.length = 0;
     h.view.selection.replaceMulti(ids);
-    h.view.addSummaryOver();
-    assert.equal(h.view.pendingSummary, null, text);
+    h.view.summaries.addSummaryOver();
+    assert.equal(h.view.summaries.pendingSummary, null, text);
     assert.equal(h.area(), undefined, text);
     assert.equal(h.notices.length, 1, text);
     assert.equal(h.notices[0], text);
@@ -220,12 +220,12 @@ test('A3 refusals: not adjacent, across parents, the root, a balanced run over b
   Object.assign(moved.layout, { [moved.ids.c]: [-400, 300], [moved.ids.d]: [-400, 450] });
   moved.view.render();
   moved.view.selection.replaceMulti([moved.ids.b, moved.ids.c]);
-  moved.view.addSummaryOver();
-  assert.equal(moved.view.pendingSummary, null);
+  moved.view.summaries.addSummaryOver();
+  assert.equal(moved.view.summaries.pendingSummary, null);
   assert.equal(moved.notices[0], 'Select topics on one side only; a bracket cannot span both halves of a balanced map.');
   moved.view.selection.replaceMulti([moved.ids.c, moved.ids.d]);
-  moved.view.addSummaryOver();
-  assert.ok(moved.view.pendingSummary, 'one half is fine');
+  moved.view.summaries.addSummaryOver();
+  assert.ok(moved.view.summaries.pendingSummary, 'one half is fine');
   assert.deepEqual(await h.onDisk(), []);
 });
 
@@ -372,14 +372,14 @@ test('entries: right-click on a card offers the bracket for the multi-selection 
   assert.deepEqual(plain(h.menus.at(-1).at), { x: 10, y: 20 }, 'the More list opens under its button');
   h.menus.at(-1).items.find(i => i.title === 'Add summary bracket').click();
   assert.ok(h.area(), 'one card is enough; the editor opens');
-  assert.deepEqual(plain(h.view.pendingSummary.members), [h.ids.b]);
+  assert.deepEqual(plain(h.view.summaries.pendingSummary.members), [h.ids.b]);
   for (const mode of ['presentation']) {
     const g = await harness({ build: ids => [{ id: 's1', kind: 'summary', parentId: ids.root, members: [ids.b], text: 'x' }] });
     if (mode === 'presentation') g.view.presentation = { order: [], currentId: 'x' };
     g.view.render();
     g.view.selection.replaceMulti([g.ids.c]);
-    g.view.addSummaryOver();
-    assert.equal(g.view.pendingSummary, null, mode);
+    g.view.summaries.addSummaryOver();
+    assert.equal(g.view.summaries.pendingSummary, null, mode);
     find(g.el('s1'), i => dom.hasCls(i, 'vam-summary-text')).fire('dblclick', {});
     g.el('s1').fire('keydown', { key: 'Delete' });
     assert.equal(g.area(), undefined, mode);
@@ -396,7 +396,7 @@ test('F1 pan: a pointerdown on the bracket or its text never starts a pan, so a 
   const guard = src.slice(start, src.indexOf('canvasPointerIntent({', start));
   for (const cls of ['.vam-summary', '.vam-summary-text', '.vam-boundary-label']) assert.ok(guard.includes(`target.closest("${cls}")`), cls);
   // The text itself still opens the editor on dblclick (covered by the A3 edit test above).
-  assert.ok(src.includes('label.addEventListener("dblclick"'));
+  assert.ok(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/summaries.ts'), 'utf8').includes('label.addEventListener("dblclick"'));
 });
 
 test('F2 fit: the text box of a bracket follows the side transform, and fit counts it (plugin and viewer)', () => {
@@ -462,7 +462,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   h.view.openNoteInTab = node => calls.push(['tab', node.id]);
   h.view.removeByKey = node => calls.push(['remove', node.id]);
   h.view.startCardSummaryEdit = node => calls.push(['summary', node.id]);
-  h.view.addSummaryOver = ids => calls.push(['bracket', ...ids]);
+  h.view.summaries.addSummaryOver = ids => calls.push(['bracket', ...ids]);
   h.view.runTidy = id => calls.push(['tidy', id]);
   h.view.chooseTopicStyle = node => calls.push(['style', node.id]);
   h.view.openAiCardPopover = node => calls.push(['ai-card', node.id]);

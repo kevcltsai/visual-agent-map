@@ -1793,7 +1793,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         checkCallback: checking => {
           const view = this.app.workspace.getActiveViewOfType(VisualAgentMapView);
           if (!view) return false;
-          if (!checking) view.addSummaryOver();
+          if (!checking) view.summaries.addSummaryOver();
           return true;
         }
       }),

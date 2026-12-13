@@ -406,7 +406,7 @@ test('B19c structure lock: the selection ⋯ keeps Add frame and Add summary on;
     assert.ok(entry, `${text} is listed: ${entries.map(item => item.text)}`); assert.equal(entry.disabled, false, text);
   }
   const before = h.files(), nodes = await mapNodes(h);
-  const id = await h.view.addBoundary([h.named('A').id, h.named('B').id], 'Frame');
+  const id = await h.view.summaries.addBoundary([h.named('A').id, h.named('B').id], 'Frame');
   assert.ok(id);
   const map = await h.repo.readMap(MAP);
   assert.deepEqual(map.nodes, nodes, 'no card, parent, order or place changes');
@@ -419,10 +419,10 @@ test('B19c structure lock: a summary bracket is a canvas item, not a card: it wr
   h.view.runAvailability.bookLock = () => ({ ai: true, structure: true });
   h.select(['A', 'B']);
   const before = h.files(), nodes = await mapNodes(h);
-  h.view.addSummaryOver([h.named('A').id, h.named('B').id]);
-  const pending = h.view.pendingSummary;
+  h.view.summaries.addSummaryOver([h.named('A').id, h.named('B').id]);
+  const pending = h.view.summaries.pendingSummary;
   assert.ok(pending, 'the bracket starts (no refusal under the lock)');
-  await h.view.saveSummaryItem(pending.id, 'Both', pending.members);
+  await h.view.summaries.saveSummaryItem(pending.id, 'Both', pending.members);
   const map = await h.repo.readMap(MAP);
   assert.deepEqual(map.nodes, nodes, 'no card is added and no parent, order or place changes');
   assert.deepEqual([...map.canvasItems.filter(item => item.kind === 'summary').map(item => item.text)], ['Both']);

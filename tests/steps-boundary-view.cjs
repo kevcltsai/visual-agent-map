@@ -150,15 +150,14 @@ test('counter-example 4: a label with HTML is shown as text and never parsed', a
   assert.equal(find(f, i => i.tag === 'img'), undefined);
   assert.equal(find(f, i => i.tag === 'b'), undefined);
   assert.equal(f.attrs['aria-label'], `Frame: ${label}`);
-  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../experiences/visual-map/view.ts'), 'utf8');
-  const body = source.slice(source.indexOf('private renderBoundaries'), source.indexOf('private enableCanvasItemDrag'));
-  assert.ok(body.length > 200 && !/innerHTML|outerHTML|insertAdjacentHTML/.test(body));
+  const body = require('node:fs').readFileSync(require('node:path').join(__dirname, '../experiences/visual-map/summaries.ts'), 'utf8');
+  assert.ok(body.includes('renderBoundaries(') && !/innerHTML|outerHTML|insertAdjacentHTML/.test(body));
 });
 
 test('addBoundary stores the selected members and an optional label as one undo step; undo leaves no canvasItems field', async () => {
   const h = await harness();
   const entries = h.view.history.past.length;
-  const id = await h.view.addBoundary([h.ids.root, h.ids.child, h.ids.root], '  Phase 1  ');
+  const id = await h.view.summaries.addBoundary([h.ids.root, h.ids.child, h.ids.root], '  Phase 1  ');
   await h.settle();
   assert.equal(h.view.history.past.length, entries + 1);
   const [saved] = await h.onDisk();
@@ -169,11 +168,11 @@ test('addBoundary stores the selected members and an optional label as one undo 
   await h.view.history.undoEntry.undo();
   assert.equal(await h.onDisk(), undefined);
   const blank = await harness();
-  await blank.view.addBoundary([blank.ids.root], '');
+  await blank.view.summaries.addBoundary([blank.ids.root], '');
   const [noLabel] = await blank.onDisk();
   assert.equal('label' in noLabel, false, 'a blank label is not written');
   const unknown = await harness();
-  await unknown.view.addBoundary(['not-a-card'], 'x');
+  await unknown.view.summaries.addBoundary(['not-a-card'], 'x');
   assert.equal(await unknown.onDisk(), undefined, 'ids that are not cards of this map are not stored');
 });
 
@@ -186,7 +185,7 @@ test('keyboard: a frame takes focus and is selected, Delete removes only the fra
   f().fire('blur', {});
   assert.ok(!f().hasClass('is-selected'));
   const asked = [];
-  h.view.editBoundaryLabel = id => asked.push(id);
+  h.view.summaries.editBoundaryLabel = id => asked.push(id);
   for (const key of ['Enter', 'F2']) f().fire('keydown', { key, preventDefault() {}, stopPropagation() {} });
   assert.deepEqual(asked, ['b1', 'b1']);
   let prevented = false;
@@ -202,10 +201,10 @@ test('keyboard: a frame takes focus and is selected, Delete removes only the fra
 test('renameBoundary changes only the label, one undo step; blank removes the label', async () => {
   const h = await harness(ids => [frame([ids.root], { label: 'Old' })]);
   const entries = h.view.history.past.length;
-  await h.view.renameBoundary('b1', 'New');
+  await h.view.summaries.renameBoundary('b1', 'New');
   assert.equal((await h.onDisk())[0].label, 'New');
   assert.equal(h.view.history.past.length, entries + 1);
-  await h.view.renameBoundary('b1', '   ');
+  await h.view.summaries.renameBoundary('b1', '   ');
   assert.equal('label' in (await h.onDisk())[0], false);
 });
 

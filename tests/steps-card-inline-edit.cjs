@@ -690,7 +690,7 @@ test('right-click on one card: the toolbar actions, then the ⋯ list in its ord
   const h = await harness();
   const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
   const contextMenu = key => menuTitles(h, m => {
-    h.view.newMenu = () => m; h.view.canEditSummary = () => true;
+    h.view.newMenu = () => m; h.view.summaries.canEditSummary = () => true;
     const card = h.card(key); card.closest = () => card;
     h.view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-node' ? card : null) }, preventDefault() {}, clientX: 5, clientY: 5 });
   }).map(i => i.title);

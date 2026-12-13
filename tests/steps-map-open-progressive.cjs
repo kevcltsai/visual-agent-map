@@ -294,7 +294,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   await tick(); fireFrame();
   const { view } = h;
   assert.equal(view.cardTextEditable(), false);
-  assert.equal(view.canEditSummary(), false);
+  assert.equal(view.summaries.canEditSummary(), false);
   assert.equal(view.canvasItemEdits.canEditCanvasItems(), false);
   assert.equal(view.canPresent(), false);
   let ran = 0;
@@ -318,7 +318,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   assert.equal(h.menus(), 1, 'only the right-click opens a menu: its rows are greyed while reading (decision #35)');
   h.release(0, 1, 2);
   await done;
-  assert.equal(view.canEditSummary(), true);
+  assert.equal(view.summaries.canEditSummary(), true);
   assert.equal(view.canvasItemEdits.canEditCanvasItems(), true);
   assert.equal(view.cardTextEditable(), true);
 });
@@ -341,7 +341,7 @@ test('e: after the last note the loading state is gone, one full render follows,
   assert.equal(h.mutateCalls(), 0, 'no tidy for a map that was just opened');
   assert.deepEqual(h.writes, []);
   assert.equal(h.view.notes.size, 3);
-  assert.equal(h.view.canEditSummary(), true);
+  assert.equal(h.view.summaries.canEditSummary(), true);
   assert.equal(frameTimers().length, 0); assert.equal(clock.raf.length, 0);
 });
 

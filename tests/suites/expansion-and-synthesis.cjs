@@ -2344,7 +2344,7 @@ async function chooserHarness(patch = {}, { settings = {}, files = {} } = {}) {
   if (Object.keys(patch).length) await h.repo.updateNote(h.topic.path, patch);
   const file = h.app.vault.getAbstractFileByPath(h.topic.path);
   const read = () => h.app.vault.read(file);
-  const pending = []; h.view.enqueue = work => { const done = work(); pending.push(done); return done; }; h.view.mapWrite.hydrate = async () => {}; h.view.render = () => {};
+  const pending = []; h.view.mapQueue.enqueue = work => { const done = work(); pending.push(done); return done; }; h.view.mapWrite.hydrate = async () => {}; h.view.render = () => {};
   const dom = require('../support-dom.cjs');
   const radios = modal => dom.findAll(modal.contentEl, i => i.attrs.role === 'radio');
   const nameOf = row => dom.find(row, i => (i.cls ?? '').split(/\s+/).includes('vam-picker-name')).text.replace(/ · Current setting$/, '');
@@ -2459,7 +2459,7 @@ integrationTest('R1-L1 / counterexample 11: a topic tone that is gone is told on
 integrationTest('counterexample 12 and the Notice action: an unreadable note-style file is told with Use another style, and the button opens the same topic chooser; the note is not rewritten', async () => {
   const h = await templateHarness({ language: 'en', captureModals: 'dom', settings: { workspaceFolder: 'WS', noteStylesFolder: 'WS/S' } });
   await installStyleFiles(h.plugin, {});
-  h.view.enqueue = work => work();
+  h.view.mapQueue.enqueue = work => work();
   await h.repo.updateNote(h.topic.path, { noteStyle: 'file:Deleted' });
   await h.run();
   const before = await h.app.vault.read(h.app.vault.getAbstractFileByPath(h.topic.path));

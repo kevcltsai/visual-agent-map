@@ -221,8 +221,8 @@ function fakeView(over = {}) {
   const calls = { read: [], draft: [], confirmed: 0 };
   const notes = new Map([['r', { title: 'Root' }], ['a', { title: 'Alpha' }], ['b', { title: 'Beta' }], ['c', { title: 'Gamma' }], ['r2', { title: 'Second root' }]]);
   const view = {
-    closed: false, backgroundEpoch: 0, path: 'M.vam', map: MAP, notes, selection: { state: { selected: null } },
-    captureBackgroundSession() { return VisualAgentMapView.prototype.captureBackgroundSession.call(this); },
+    closed: false, path: 'M.vam', map: MAP, notes, selection: { state: { selected: null } },
+    mapQueue: new (load('experiences/visual-map/map-queue.ts', { obsidian }).MapQueue)({ session: () => view, closed: () => view.closed }),
     usageMapField() { return { usageMapPath: this.path }; },
     plugin: {
       settings: { language: 'en' }, currentModelChoice: () => ({ model: 'claude:haiku', reasoning: 'low' }),
@@ -292,7 +292,7 @@ test('generate: already aborted, or the map changed under the window, starts not
   const ac = new AbortController(); ac.abort();
   await assert.rejects(host('r').generate({ rootId: 'r', goal: 'g', framework: [] }, ac.signal));
   const h = host('r');
-  view.backgroundEpoch++;
+  view.mapQueue.backgroundEpoch++;
   await assert.rejects(h.generate({ rootId: 'r', goal: 'g', framework: [] }, live()));
   assert.equal(calls.confirmed, 0); assert.equal(calls.draft.length, 0);
 });

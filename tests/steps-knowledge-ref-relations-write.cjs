@@ -34,7 +34,7 @@ async function harness() {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = mapPath; view.map = await repo.readMap(mapPath); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {};
-  view.enqueue = work => work();
+  view.mapQueue.enqueue = work => work();
   await view.mapWrite.hydrate();
   return { contents, ids, paths, view, mapPath };
 }

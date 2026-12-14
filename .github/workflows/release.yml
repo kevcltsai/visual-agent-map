@@ -9,6 +9,7 @@ permissions:
   contents: write
   id-token: write
   attestations: write
+  actions: read
 
 jobs:
   release:
@@ -38,7 +39,20 @@ jobs:
           git diff --exit-code -- main.js styles.css
           head -c 400 main.js | grep -F "Visual Agent Map release $GITHUB_REF_NAME"
 
+      # This commit's green full CI already ran `npm test`'s suites, on the release build when release-channel.json names
+      # the version. Anything else (no green run, a query error, another channel) leaves `run` empty, so the tests run here.
+      - name: Find this commit's green full CI run
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(node -p "require('./release-channel.json').release")" = "$GITHUB_REF_NAME" ] && id=$(sh scripts/find-green-ci-run.sh "$GITHUB_SHA"); then
+            echo "tests skipped: reusing green full ci.yml run $id for $GITHUB_SHA"
+            echo "run=$id" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Test release notice and product behavior
+        if: steps.ci.outputs.run == ''
         env:
           VAM_RELEASE_BUILD: "1"
         run: npm test

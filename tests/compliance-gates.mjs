@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, rmSync, constants } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { spawnSync, execFile } from 'node:child_process';
+import { spawnSync, execFile, execFileSync } from 'node:child_process';
+import { parse } from 'yaml';
 const root = resolve(import.meta.dirname, '..');
 
 test('strict lint rejects deprecated and unsafe code with real configured rules', () => {
@@ -52,4 +53,29 @@ test('artifact gate rejects invalid manifests, version drift and missing distrib
     await Promise.all(Array.from({ length: 4 }, worker));
     cases.forEach(({ message }, at) => { assert.notEqual(results[at].status, 0, message); assert.ok(results[at].stderr.includes(message), results[at].stderr); });
   } finally { rmSync(parent, { recursive: true, force: true }); }
+});
+
+test('release workflow skips its tests only for a release-channel commit with a green full CI run', () => {
+  const steps = parse(readFileSync(join(root, '.github/workflows/release.yml'), 'utf8')).jobs.release.steps;
+  const lookup = steps.find(step => step.id === 'ci');
+  assert.equal(steps.find(step => step.run === 'npm test').if, "steps.ci.outputs.run == ''");
+  const directory = mkdtempSync(join(tmpdir(), 'vam-release-reuse-'));
+  try {
+    mkdirSync(join(directory, 'scripts'));
+    copyFileSync(join(root, 'scripts/find-green-ci-run.sh'), join(directory, 'scripts/find-green-ci-run.sh'));
+    const gh = join(directory, 'gh');
+    const output = join(directory, 'output');
+    const run = (channel, ghScript) => {
+      writeFileSync(join(directory, 'release-channel.json'), JSON.stringify({ release: channel }));
+      writeFileSync(gh, `#!/bin/sh\n${ghScript}\n`, { mode: 0o755 });
+      writeFileSync(output, '');
+      execFileSync('bash', ['-e', '-c', lookup.run], { cwd: directory, env: { ...process.env, GH_BIN: gh, GITHUB_SHA: 'abc', GITHUB_REF_NAME: '1.2.3', GITHUB_OUTPUT: output } });
+      return readFileSync(output, 'utf8');
+    };
+    const green = `printf '7\\tabc\\tCI full: x\\tsuccess\\n'`;
+    assert.equal(run('1.2.3', green), 'run=7\n');
+    assert.equal(run(null, green), '');
+    assert.equal(run('1.2.3', `printf '7\\tabc\\tCI full: x\\tfailure\\n'`), '');
+    assert.equal(run('1.2.3', 'exit 1'), '');
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });

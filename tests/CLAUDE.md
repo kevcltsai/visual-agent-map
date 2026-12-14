@@ -10,7 +10,7 @@
 1. Search for the closest existing test by symbol, behavior, assertion text, or suite name.
 2. Run the narrowest supported test command for the changed behavior.
 3. For normal source changes on a branch, prefer `npm run test:affected`; it selects mapped unit/integration tests.
-4. Use `npm run test:unit` or `npm run test:integration` when the whole layer is relevant. Use `npm test` for full-suite verification when justified.
+4. Run one test file with `VAM_AFFECTED_TESTS=<test file> npm run test:unit` (or `test:integration`). Whole layers (`npm test`, either command without a file) and near-full affected selections are refused locally: push and read CI.
 5. Runtime checks via `npm run test:runtime` require the managed/prepared Obsidian test vault; do not run them as a substitute for unit/integration tests.
 
 The selector is deliberately conservative. Changes under `scripts/`, test infrastructure, `tests/fixtures/`, package/build configuration, or unknown/unmapped paths can select the full suite. If the selector falls back to full suite, do not bypass it or edit its dependency rules merely to save time.

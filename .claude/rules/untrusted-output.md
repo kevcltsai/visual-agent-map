@@ -3,6 +3,7 @@ paths:
   - "experiences/sharing/**"
   - "experiences/mermaid-zoom/**"
   - "core/title-safety.ts"
+  - "core/book-pipeline/body-safety.ts"
   - "experiences/visual-map/living-node-reader.ts"
   - "ui/modals/note-style-editor-modal.ts"
 ---

@@ -343,10 +343,10 @@ const fences = detail => (detail.match(/```vam-figure|```mermaid/g) ?? []).lengt
 const issueOfNote = async (r, i) => (await r.note(i)).pipelineIssue ?? '';
 const detailA = async r => (await r.note(1)).detail;
 
-test('figures run: the order is author, compose, then the fill; both sections become a figure and a short text, with the short figure caption', async () => {
+test('figures run: the order is author, compose, the search beside the author; both sections become a figure and a short text, with the short figure caption', async () => {
   const r = await figRig();
   await run(r);
-  assert.ok(r.order.indexOf('author:ChapA') < r.order.indexOf('compose') && r.order.indexOf('compose') < r.order.indexOf('search:ChapA'), r.order.join());
+  assert.ok(r.order.indexOf('author:ChapA') < r.order.indexOf('search:ChapA') && r.order.indexOf('search:ChapA') < r.order.indexOf('compose'), r.order.join());
   assert.equal(r.composeCalls.length, 1);
   const detail = await detailA(r);
   assert.equal(fences(detail), 2, detail);
@@ -970,7 +970,7 @@ test('check step run: the checker sees every block with its own draft section, i
   assert.ok(a.draft.includes('轉盤停在 10 時') && !a.draft.includes('起點'));
   assert.ok(b.draft.includes('起點') && !b.draft.includes('轉盤停在'));
   assert.equal(a.text, FIG_TEXT[H1]); assert.ok(a.body.includes('轉盤 10'));
-  assert.ok(r.order.indexOf('compose') < r.order.indexOf('check') && r.order.indexOf('check') < r.order.indexOf('search:ChapA'), r.order.join());
+  assert.ok(r.order.indexOf('compose') < r.order.indexOf('check'), r.order.join());
   assert.equal(fences(await detailA(r)), 2);
 });
 
@@ -1273,7 +1273,7 @@ test('early search: the finder call starts while the author is writing, asks for
   const seen = [];
   const r = await figRig({ finder: async q => { seen.push({ chapter: q.chapter, slots: q.slots.map(s => s.index), again: q.again }); return found({}); }, author: async (input, n, rig) => { if (/ChapA/.test(rig.holderTitle ?? '') || input.path === rig.nodes[1].path) await hold.promise; return writeAuthor(rig, title => title === 'ChapA' ? figDraft({ photo: true }) : '另一章的正文。')(input); } });
   await goWith(r);
-  assert.deepEqual(seen.map(x => x.slots), [[1, 2, 3]], 'asked before the author finished');
+  assert.deepEqual(plain(seen.map(x => x.slots)), [[1, 2, 3]], 'asked before the author finished');
   hold.resolve();
   while (r.runs.isRunning(r.mapPath)) await tick();
   await settle();

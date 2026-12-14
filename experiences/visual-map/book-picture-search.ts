@@ -111,7 +111,7 @@ export interface PictureSearch {
   commonsLimited: boolean;
   commonsNoHint: number;
   commonsRejected: Partial<Record<CommonsRejection, number>>;
-  rounds: (FoundImages | undefined)[];
+  finder: FoundImages | undefined;
   finderUnfit: number;
   finderUnchecked: number;
   finderLookups: number;
@@ -251,7 +251,7 @@ export class PictureSearcher {
    * The picture search of one chapter's slots (the fill's, and a refind's of one slot): one finder search, the fit test of its Commons files, the probes, the look at its other pictures, the program's Commons search and the
    * last resort, then the diagram call (off with `draw: false`). Nothing is claimed or written here; a budget or Stop error is thrown.
    * `again` sends the finder search as a repeat (a refind asks for another picture than the one shown). `early` is that search already
-   * started by {@link findEarly}: no second finder call is made.
+   * started beside the author: no second finder call is made.
    */
   async searchPictures(
     drive: PictureJob,
@@ -334,14 +334,13 @@ export class PictureSearcher {
     const commonsCut = new Set<number>();
     let commonsNoHint = 0;
     let commonsRejected: Partial<Record<CommonsRejection, number>> = {};
-    const rounds: (FoundImages | undefined)[] = [];
     let finderUnfit = 0;
     let finderUnchecked = 0;
     let finderLookups = 0;
     const unfitKeys = new Set<string>();
     // The finder's body-slot pictures go through the same fit test as the program's own Commons search, on the file page's title,
     // description and categories (one request per chapter and search). An unfit one is not dropped (word matching also refuses correct
-    // pictures): it is held back here, so its slot still counts as lacking for the second search and the Commons search, and it is placed
+    // pictures): it is held back here, so its slot still counts as lacking for the Commons search, and it is placed
     // only when nothing else turned up, recorded as off its text. What cannot be checked is kept as it was. The cover is not touched.
     const heldUnfit = new Map<number, FoundImage[]>();
     // A diagram-kind slot's picture the look step refused stays held (so the searches skip it) but is not the last resort while the
@@ -411,16 +410,15 @@ export class PictureSearcher {
     let looksUnfit = 0;
     let looksDropped = 0;
     const looksUnchecked = new Set<string>();
-    // A slot that already has its pick (a Commons picture ahead, or a candidate the AI said fits) stays settled in later rounds: nothing after it is looked at.
-    const settledSlots = new Set<number>();
-    const lookRound = async (): Promise<void> => {
+    const lookAtPictures = async (): Promise<void> => {
       const ports = this.ports;
       if (!ports.lookAtImage || !ports.fetchPicture) return;
       for (const slot of slots) {
         const list = perSlot.get(slot.index);
         if (!list) continue;
         const kept: ProbedCandidate[] = [];
-        let settled = settledSlots.has(slot.index);
+        // Once a slot has its pick (a Commons picture ahead, or a candidate the AI said fits), nothing after it is looked at.
+        let settled = false;
         for (const item of list) {
           const { candidate, href } = item;
           if (settled || !href || !item.loaded || lookedAt.has(href) || taken(imageKey(href))) {
@@ -430,7 +428,6 @@ export class PictureSearcher {
           if (isCommonsCandidate(candidate)) {
             // A Commons picture ahead of the others is the slot's pick: nothing after it is looked at.
             settled = true;
-            settledSlots.add(slot.index);
             kept.push(item);
             continue;
           }
@@ -476,7 +473,6 @@ export class PictureSearcher {
             kept.push(item);
           } else if (fit.fits) {
             settled = true;
-            settledSlots.add(slot.index);
             lookedFit.add(`${slot.index}|${candidate.imageUrl}`);
             kept.push(fit.caption ? { ...item, candidate: { ...candidate, caption: fit.caption } } : item);
           } else {
@@ -501,24 +497,23 @@ export class PictureSearcher {
         perSlot.set(slot.index, kept);
       }
     };
-    let round1: FoundImages | undefined;
+    let finder: FoundImages | undefined;
     if (asked.length && this.ports.findImages) {
       searchesAsked++;
       finderAsked++;
-      round1 = await untilAborted(
+      finder = await untilAborted(
         signal,
         options.early ?? this.find(drive, first, asked, exclude, options.again ?? false)
       );
-      if (round1) {
+      if (finder) {
         searchesAnswered++;
         finderAnswered++;
       }
     }
-    rounds.push(round1);
-    keepHints(round1);
-    const fit1 = await fitFound(round1);
-    for (const [index, list] of await probeFound(asked, coverOnly(fit1))) perSlot.set(index, list);
-    await lookRound();
+    keepHints(finder);
+    const fit = await fitFound(finder);
+    for (const [index, list] of await probeFound(asked, coverOnly(fit))) perSlot.set(index, list);
+    await lookAtPictures();
     // The program's own search (no model call) for the slots still without a usable picture: Wikimedia Commons, bounded per slot and
     // per chapter; its candidates are probed, deduped and chosen like the finder's.
     if (this.ports.fetchCommons) {
@@ -666,7 +661,7 @@ export class PictureSearcher {
       commonsLimited,
       commonsNoHint,
       commonsRejected,
-      rounds,
+      finder,
       finderUnfit,
       finderUnchecked,
       finderLookups,

@@ -2831,7 +2831,7 @@ export class BookPipelineRuns {
       atlas = made.atlas;
     } else drive.pictures.claims.releaseReservation(nodeId);
     // The finder needs only the plan's slots, so it searches while the author writes (an atlas found its pictures above).
-    if (!expanding && !atlas && slots && this.ports.findImages) drive.pictures.startSearch(nodeId, path, slots);
+    if (!expanding && !atlas && slots && this.ports.findImages) drive.pictures.startSearch(nodeId, info.path, slots);
     const leafKind = leafKindOf(drive, nodeId);
     // A figure book's author, its length check and its in-place redo hold the whole ceiling (a chapter that kept draft sections is a complete draft); only the compose step holds the share.
     const lengthSetting = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page, undefined, true);

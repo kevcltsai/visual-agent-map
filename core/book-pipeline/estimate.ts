@@ -6,24 +6,24 @@ import { bookKindOf, bookKindProfile, type BookKind } from "./book-kind";
 
 /** Pictures of at most this many non-Wikimedia candidates are looked at per chapter (one AI call each). */
 export const LOOKS_PER_CHAPTER = 3;
-/** The first write of a chapter is followed by up to two picture searches (the second only when the first finds too little). */
+/** The first write of a chapter makes one picture search (started beside the author). */
 export const BOOK_IMAGE_SEARCHES = 1;
 /** Each picture search may be asked once more when its captions come back in another language. */
 export const BOOK_IMAGE_CALLS_PER_SEARCH = 2;
 
 /*
  * The cover adds nothing to the estimate: a chapter's or section's cover rides in the first picture search the card already makes, and the
- * book's own cover (a root with no picture slots) is one search plus its caption-language retry, 2 calls, inside the 4 picture calls
- * bookChapterCalls() already reserves for every card. So the estimate stays the real maximum, 7 + 18 n (6 + 18 n below three cards, where there is no plan edit);
- * the 18 is the 14 plus the {@link LOOKS_PER_CHAPTER} picture looks plus the one diagram call.
+ * book's own cover (a root with no picture slots) is one search plus its caption-language retry, 2 calls, inside the 2 picture calls
+ * bookChapterCalls() already reserves for every card. So the estimate stays the real maximum, 7 + 16 n (6 + 16 n below three cards, where there is no plan edit);
+ * the 16 is the 12 plus the {@link LOOKS_PER_CHAPTER} picture looks plus the one diagram call.
  */
 
 /**
  * The AI calls of one chapter at most, step by step: one plan, then each write (the first and the {@link MAX_AUTO_FIXES} automatic
  * redo) runs the author and the author's own check; Only the first
- * write searches for pictures (the redo edits the chapter in place and keeps its pictures): the searches, each
+ * write searches for pictures (the redo edits the chapter in place and keeps its pictures): the one search,
  * with its caption-language retry. Then the AI proofread: one check and up to {@link MAX_AI_FIX_ROUNDS}
- * rounds of one fix and one more check. The picture looks ({@link LOOKS_PER_CHAPTER} a chapter at most, over both searches) are one call each, and a chapter
+ * rounds of one fix and one more check. The picture looks ({@link LOOKS_PER_CHAPTER} a chapter at most) are one call each, and a chapter
  * whose diagram-kind slots stay empty asks for diagrams once (counted even with diagrams off: still an upper bound). Failed-step retries are not in it (see {@link bookEstimatedCalls}).
  */
 export function bookChapterCalls(kind?: BookKind): {

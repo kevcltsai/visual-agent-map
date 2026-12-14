@@ -240,19 +240,19 @@ test('slots: a repeated marker keeps the first, an out-of-range or reworded mark
   const rec = recordOf(detail);
   assert.deepEqual(rec.slots.map(s => [s.index, s.state, s.reasonCode]), [[1, 'placed', undefined], [2, 'missing', 'bad_marker']]);
   assert.equal(rec.bad, 2);
-  assert.equal(r.calls[0].slots.length, 1, 'only the slot that has a valid marker is searched');
+  assert.equal(r.calls[0].slots.length, 2, 'the search starts before the markers are known: every planned slot is asked');
   assert.equal(stageOf(r.raw(0)), MISMATCH_STAGE);
   assert.match((await r.note(0)).pipelineIssue, NOTICE);
 });
 
-test('slots: markers on the same line (adjacent or inside a sentence) are removed without leaving a blank line, the rest of the line stays; no search when no slot has a marker', async () => {
+test('slots: markers on the same line (adjacent or inside a sentence) are removed without leaving a blank line, the rest of the line stays; nothing placed when no slot has a marker', async () => {
   const text = () => `前文〔圖位 1：a〕〔圖位 2：b〕後文。\n\n${mk(1)}${mk(2)}\n\n尾。\n`;
   const r = await picRig({ text, finder: () => found({ 1: [cand(1)] }) });
   await run(r);
   const detail = (await r.note(0)).detail;
   assert.ok(detail.startsWith('前文後文。\n\n尾。'), detail);
   assert.ok(!/\n\n\n/.test(detail) && !/〔圖位/.test(detail));
-  assert.equal(r.calls.length, 0, 'no slot had a valid marker, so no search call');
+  assert.equal(r.calls.length, 1, 'the one search was started beside the author, before the markers');
   assert.deepEqual(recordOf(detail).slots.map(s => s.reasonCode), ['bad_marker', 'bad_marker'], 'the author did leave markers (inline), so not author_omitted');
   const adjacent = await picRig({ text: () => `${BODY}\n\n${mk(1)}\n${mk(2)}\n尾。\n`, finder: () => found({ 1: [cand(1)], 2: [cand(2)] }) });
   await run(adjacent);
@@ -504,14 +504,13 @@ test('slots load: 5 chapters x 8 slots whose candidates all fail probe at most 3
   let seq = 0;
   let inflight = 0, peak = 0;
   const text = title => `${BODY} ${title}\n\n${Array.from({ length: 8 }, (_, i) => `${mk(i + 1)}\n\n段${i + 1}。`).join('\n\n')}\n`;
-  const finder = req => found(Object.fromEntries(req.slots.map(s => [s.index, Array.from({ length: 4 }, () => cand(++seq))])));
+  const finder = req => found(Object.fromEntries(req.slots.map(s => [s.index, Array.from({ length: 5 }, () => cand(++seq))])));
   const r = await picRig({ titles, slots: 8, text, finder, probe: async () => { inflight++; peak = Math.max(peak, inflight); await tick(); await tick(); inflight--; return { ok: false, reason: 'load_failed' }; } });
   await run(r);
-  assert.equal(r.calls.length, 10, 'one search per chapter and one more for the slots still without a picture');
-  assert.equal(r.calls.filter(c => c.again).length, 5);
+  assert.equal(r.calls.length, 5, 'one search per chapter');
   assert.ok(r.calls.every(c => c.slots.length === 8));
   assert.ok(peak <= 4 && peak >= 2, `peak ${peak}`);
-  assert.equal(r.stat.probes.length, 5 * 36, 'each chapter probes its first 36 distinct addresses; the limit covers both searches');
+  assert.equal(r.stat.probes.length, 5 * 36, 'each chapter probes its first 36 distinct addresses; the limit covers one chapter');
   for (let i = 0; i < 5; i++) { assert.equal(stageOf(r.raw(i)), 'checked'); assert.equal(recordOf((await r.note(i)).detail).slots.length, 8); }
 });
 
@@ -884,24 +883,20 @@ test('images: the find-images prompt asks for captions in the book language; a C
   assert.equal(r.prompts.length, 1);
 });
 
-// ---- T4 (P4b): a second search for the slots still without a picture, and the finder's sentence in place of a picture ----
-test('T4 images: a slot the first search left empty is searched once more (another direction, tried addresses excluded) and gets its picture', async () => {
-  const r = await picRig({ finder: (req, run, n) => (n === 1 ? found({ 1: [cand(1)], 2: [] }) : found({ 2: [cand(2)] })) });
+// ---- T4 (P4b): one search only; the finder's sentence in place of a picture ----
+test('T4 images: a slot the search left empty is not searched again by the finder', async () => {
+  const r = await picRig({ finder: () => found({ 1: [cand(1)], 2: [] }) });
   await run(r);
-  assert.equal(r.calls.length, 2);
+  assert.equal(r.calls.length, 1);
   assert.equal(r.calls[0].again, undefined);
-  assert.equal(r.calls[1].again, true);
-  assert.deepEqual(plain(r.calls[1].slots.map(s => s.index)), [2], 'only the slot still without a picture');
-  assert.ok(r.calls[1].exclude.some(key => /w1/i.test(key)), 'what the first search offered is excluded');
   const detail = (await r.note(0)).detail;
-  assert.equal(figures(detail).length, 2);
-  assert.match(detail, /!\[Work 2\]/);
-  assert.deepEqual(plain(recordOf(detail).slots.map(s => [s.index, s.state])), [[1, 'placed'], [2, 'placed']]);
+  assert.equal(figures(detail).length, 1);
+  assert.deepEqual(plain(recordOf(detail).slots.map(s => [s.index, s.state])), [[1, 'placed'], [2, 'missing']]);
   assert.equal(stageOf(r.raw(0)), MISMATCH_STAGE);
   assert.match((await r.note(0)).pipelineIssue, NOTICE);
 });
 
-test('T4 images: when every slot has its picture there is no second search; a search that failed is not asked again', async () => {
+test('T4 images: a full or a failed search makes one call', async () => {
   const a = await picRig({ finder: () => found({ 1: [cand(1)], 2: [cand(2)] }) });
   await run(a);
   assert.equal(a.calls.length, 1);
@@ -1139,7 +1134,7 @@ test('repro v2: slots the finder left empty are filled from Commons (finder word
     ports: { fetchCommons: async url => { asked.push(queryOf(url)); return { status: 200, text: commonsAnswer(['Drip_irrigation.jpg']) }; } }
   });
   await run(r);
-  assert.equal(r.calls.length, 2, 'the two finder calls only');
+  assert.equal(r.calls.length, 1, 'the one finder call only');
   assert.equal(asked[0], 'drip irrigation');
   const detail = (await r.note(0)).detail;
   assert.equal(figures(detail).length, 2);
@@ -1523,26 +1518,20 @@ test('cover search: the find-images prompt says what position 0 is only when the
   assert.equal(withCover.replace(/\nPosition 0 is[^\n]*\n/, '\n').replace(/,\{"slot":0,"kind":"cover","shows":"the dome"\}/, ''), plainText, 'everything else is the same text');
 });
 
-test('cover search: a card with a cover line asks for it in its first search call, after the body slots, and never again in the repeat search', async () => {
-  const r = await picRig({ cover: coverAsk, finder: (request, run, n) => n === 1 ? found({ 1: [cand(1)], 0: [coverCand(1)] }) : found({ 2: [cand(2)] }) });
+test('cover search: a card with a cover line asks for it in its one search call, after the body slots', async () => {
+  const r = await picRig({ cover: coverAsk, finder: () => found({ 1: [cand(1)], 0: [coverCand(1)] }) });
   await run(r);
-  assert.equal(r.calls.length, 2, 'the first search, and the repeat search for the body slot it left empty');
+  assert.equal(r.calls.length, 1);
   assert.deepEqual(plain(r.calls[0].slots.map(s => [s.index, s.kind])), [[1, 'diagram'], [2, 'diagram'], [0, 'cover']]);
   assert.equal(coverSlotOf(r.calls[0]).explains, coverAsk.explains);
-  assert.ok(r.calls[1].again && !coverSlotOf(r.calls[1]), 'the cover is not in the repeat search');
-  assert.deepEqual(plain(r.calls[1].slots.map(s => s.index)), [2]);
 });
 
 test('cover search: the same number of search calls with and without a cover when the card has body slots (the cover adds none)', async () => {
-  const finder = (request, run, n) => found({ 1: [cand(1)], 2: [cand(2)], ...(coverSlotOf(request) ? { 0: [coverCand(9)] } : {}) });
-  const without = await picRig({ finder }); await run(without);
-  const withCover = await picRig({ finder, cover: coverAsk }); await run(withCover);
-  assert.equal(withCover.calls.length, without.calls.length);
-  const lacking = (request, run, n) => found({ 1: [cand(1)] });
+  const lacking = () => found({ 1: [cand(1)] });
   const a = await picRig({ finder: lacking }); await run(a);
   const b = await picRig({ finder: lacking, cover: coverAsk }); await run(b);
-  assert.equal(b.calls.length, a.calls.length, 'also with the repeat search');
-  assert.deepEqual(plain(b.calls.map(call => call.slots.length - a.calls[b.calls.indexOf(call)].slots.length)), [1, 0], 'only the first call carries one more position');
+  assert.equal(b.calls.length, a.calls.length);
+  assert.equal(b.calls[0].slots.length, a.calls[0].slots.length + 1, 'the call carries one more position');
 });
 
 test('cover search: a card with no body slots searches once for its cover alone; a card whose Prompt has no cover line searches for no cover', async () => {
@@ -1711,12 +1700,12 @@ test('finder fit: file-page text that reads like an instruction is only words to
 });
 
 /** A one-slot chapter whose finder offers `cands`; `meta` answers the file-page lookup (the search address answers nothing). */
-async function fitRig({ cands, slot = { search: ['New Taiwan dollar banknote', 'paper money'] }, meta, hints, search, again, extra = {} }) {
+async function fitRig({ cands, slot = { search: ['New Taiwan dollar banknote', 'paper money'] }, meta, hints, search, extra = {} }) {
   const lookups = [];
   const searches = [];
   const r = await picRig({
     slots: [{ ...slotsOf(1)[0], explains: '新台幣鈔票的樣子', ...slot }], text: title => `正文。${title}\n\n${mk(1, '新台幣鈔票的樣子')}\n`, ...extra,
-    finder: (req, run, n) => n === 1 ? { ...found({ 1: cands }), ...(hints ? { hints } : {}) } : found(again ? { 1: again } : {}),
+    finder: () => ({ ...found({ 1: cands }), ...(hints ? { hints } : {}) }),
     ports: { fetchCommons: async url => { if (new URL(url).searchParams.has('titles')) { lookups.push(titlesOf(url)); return meta ? meta(url) : { status: 200, text: '{}' }; } searches.push(queryOf(url)); return search ? search(url) : { status: 200, text: '{}' }; } }
   });
   r.lookups = lookups; r.searches = searches;
@@ -1729,13 +1718,12 @@ const realMeta = (...names) => async () => ({ status: 200, text: lookupAnswer(na
 /** Commons searches the filler chapter alone makes (a fitting finder picture leaves the first chapter nothing to search for). */
 const fillerSearches = async () => { const c = await fitRig({ cands: [gold()], meta: realMeta('Us-gold-certificate-1922.jpg'), slot: { search: ['gold certificate', 'US gold certificate'] } }); await run(c); return c.searches.length; };
 const offSlots = detail => recordOf(detail).slots.filter(x => x.off).map(x => x.index);
-test('finder fit run: unfit finder pictures are held back (one lookup for the chapter) and the slot is still lacking: it is asked again and sent to Commons search; with nothing else the first one is placed and recorded off', async () => {
+test('finder fit run: unfit finder pictures are held back (one lookup for the chapter) and the slot is still lacking: it is sent to Commons search; with nothing else the first one is placed and recorded off', async () => {
   const r = await fitRig({ cands: [euro(), gold()], meta: realMeta('50EuroFrontIR700.png', 'Us-gold-certificate-1922.jpg'), slot: { search: ['New Taiwan dollar banknote', 'banknote close up', 'paper money'] } });
   await run(r);
   assert.equal(r.lookups.length, 1, 'one file-page request for both candidates');
   assert.equal(r.lookups[0], 'File:50EuroFrontIR700.png|File:Us-gold-certificate-1922.jpg');
-  assert.equal(r.calls.length, 2, 'the second finder search ran for the slot with only unfit pictures');
-  assert.deepEqual(plain(r.calls[1].exclude.filter(u => /50euro|gold-cert/i.test(u)).length), 2, 'and it is told the unfit pictures were tried');
+  assert.equal(r.calls.length, 1, 'one finder search');
   assert.ok(r.searches.length > await fillerSearches(), 'the program\'s Commons search ran for it too');
   const detail = (await r.note(0)).detail;
   assert.match(detail, /50EuroFrontIR700/, 'the first unfit picture is the last resort');
@@ -1766,7 +1754,7 @@ test('finder fit run: an unfit and a fitting finder picture in one slot: the fit
   assert.ok(!detail.includes('50EuroFrontIR700'));
   assert.deepEqual(plain(offSlots(detail)), []);
   assert.ok(!r.stat.probes.some(u => /50Euro/.test(u)));
-  assert.equal(r.calls.length, 1, 'nothing lacking: no second finder search');
+  assert.equal(r.calls.length, 1, 'one finder search');
   assert.equal(r.searches.length, await fillerSearches(), 'and no Commons search for the slot');
 });
 
@@ -1827,21 +1815,6 @@ test('finder fit run: the cover slot is not compared (the body slot is checkable
   await run(r2);
   assert.ok(r2.titles.length >= 1 && r2.titles.every(t => t === 'File:W1.jpg'), 'only the body file is looked up: ' + JSON.stringify(r2.titles));
   assert.ok(r2.stat.probes.some(u => /Cover1/.test(u)), 'the cover candidate is probed as before');
-});
-
-test('finder fit run: the second (again) search goes through the fit too: a fitting candidate is placed and not off; an unfit one is held, placed last and off', async () => {
-  const fitting = await fitRig({ cands: [], again: [gold()], meta: realMeta('Us-gold-certificate-1922.jpg'), slot: { search: ['gold certificate', 'US gold certificate'] } });
-  await run(fitting);
-  assert.equal(fitting.calls.length, 2);
-  assert.deepEqual(plain(fitting.lookups), ['File:Us-gold-certificate-1922.jpg']);
-  assert.match((await fitting.note(0)).detail, /Us-gold-certificate-1922/);
-  assert.deepEqual(plain(offSlots((await fitting.note(0)).detail)), []);
-  const unfit = await fitRig({ cands: [], again: [euro()], meta: realMeta('50EuroFrontIR700.png'), slot: { search: ['gold certificate', 'US gold certificate'] } });
-  await run(unfit);
-  assert.deepEqual(plain(unfit.lookups), ['File:50EuroFrontIR700.png']);
-  assert.match((await unfit.note(0)).detail, /50EuroFrontIR700/);
-  assert.deepEqual(plain(offSlots((await unfit.note(0)).detail)), [1]);
-  assert.match(unfit.stat.logs.join('\n'), /finder_unfit=1/);
 });
 
 test('finder fit run: a fitting Commons-search picture replaces each of the 4 real wrong pictures; the wrong one is not placed and the slot is not off', async () => {
@@ -2008,14 +1981,6 @@ test('look: at most 3 looks a chapter; the 4th non-Commons candidate is not fetc
   assert.match(detail, /img4\.example\.org/, 'the unlooked candidate is still placed');
   assert.match(detail, /Finder caption 4/);
   assert.match(r.stat.logs.join('\n'), /look=3(?= |$).*look_unchecked=1/m);
-});
-
-test('look: a slot settled in round 1 is not looked at again in round 2 (the later candidates of a settled slot spend no look)', async () => {
-  const { seen, ports } = lookPorts({ verdict: () => ({ fits: true, caption: '' }) });
-  const r = await picRig({ ports, slots: 2, finder: (request, run, n) => n === 1 ? found({ 1: [webCand(1), webCand(2), webCand(3)] }) : n === 2 ? found({ 2: [webCand(4)] }) : none() });
-  await run(r);
-  assert.deepEqual(seen.fetched.map(([url]) => /img(\d)/.exec(url)[1]), ['1', '4'], 'only the first fitting candidate of slot 1 and the one of slot 2');
-  assert.equal(seen.looks.length, 2);
 });
 
 test('look: a picture the plugin could not fetch is dropped without a call to the AI', async () => {

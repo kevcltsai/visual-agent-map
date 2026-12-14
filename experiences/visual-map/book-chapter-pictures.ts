@@ -178,11 +178,8 @@ export class ChapterPictures {
     return { atlas };
   }
 
-  /** The finder calls started while their chapter is being written, by card id; the fill takes them. A budget or Stop error is kept for it. */
-  private readonly early = new Map<
-    string,
-    { slots: ImageSlot[]; search: Promise<{ found?: FoundImages; error?: unknown }> }
-  >();
+  /** The finder calls started while their chapter is being written, by card id; the fill takes them. */
+  private readonly early = new Map<string, { slots: ImageSlot[]; search: Promise<FoundImages | undefined> }>();
 
   /**
    * Starts the chapter's finder call beside the author: every planned slot and the cover (which slots end up with a marker is not known
@@ -191,19 +188,16 @@ export class ChapterPictures {
   startSearch(nodeId: string, path: string, slots: ImageSlot[]): void {
     const held = this.early.get(nodeId);
     if (held && sameSlots(held.slots, slots)) return;
-    const search = (async (): Promise<{ found?: FoundImages; error?: unknown }> => {
-      try {
-        const first = await this.ports.readCard(path);
-        const coverPlan = parseCardCover(first.prompt);
-        const asked =
-          coverPlan && coverOwnership(first.raw) !== "owner" ? [...slots, coverAsSlot(coverPlan)] : [...slots];
-        if (!asked.length) return {};
-        const exclude = [...new Set([...this.claims.images, ...(await this.otherPictureKeys(path))])];
-        return { found: await this.searcher.find(this.job(), first, asked, exclude) };
-      } catch (error) {
-        return { error };
-      }
+    const search = (async (): Promise<FoundImages | undefined> => {
+      const first = await this.ports.readCard(path);
+      const coverPlan = parseCardCover(first.prompt);
+      const asked = coverPlan && coverOwnership(first.raw) !== "owner" ? [...slots, coverAsSlot(coverPlan)] : slots;
+      if (!asked.length) return undefined;
+      const exclude = [...new Set([...this.claims.images, ...(await this.otherPictureKeys(path))])];
+      return this.searcher.find(this.job(), first, asked, exclude);
     })();
+    // A write that fails never reaches the fill: a budget or Stop error waits here for the fill, never as an unhandled rejection.
+    search.catch(() => undefined);
     this.early.set(nodeId, { slots: [...slots], search });
   }
 
@@ -260,15 +254,8 @@ export class ChapterPictures {
     // A work key another chapter of this run claimed is taken; this chapter's own (a rerun) is not.
     const taken = (key: string): boolean => !own.has(key) && this.claims.taken(key, nodeId, others);
     let unfitPlaced = 0;
-    const held = this.early.get(nodeId);
+    const early = reserved ? undefined : this.early.get(nodeId)?.search;
     this.early.delete(nodeId);
-    const early =
-      held && !reserved
-        ? held.search.then(result => {
-            if (result.error !== undefined) throw result.error;
-            return result.found;
-          })
-        : undefined;
     let found: PictureSearch;
     try {
       // An atlas chapter's pictures are already found: only its cover is searched now.
@@ -313,7 +300,7 @@ export class ChapterPictures {
       commonsLimited,
       commonsNoHint,
       commonsRejected,
-      rounds,
+      finder,
       finderUnfit,
       finderUnchecked,
       finderLookups,
@@ -546,16 +533,7 @@ export class ChapterPictures {
             ...(looksUnfit ? { look_unfit: looksUnfit } : {}),
             ...(looksDropped ? { look_dropped: looksDropped } : {}),
             ...(looksUnchecked.size ? { look_unchecked: looksUnchecked.size } : {}),
-            ...Object.fromEntries(
-              rounds.flatMap((round, i) =>
-                round
-                  ? [
-                      [`r${i + 1}_found`, round.found],
-                      [`r${i + 1}_offTopic`, round.offTopic]
-                    ]
-                  : []
-              )
-            ),
+            ...(finder ? { r1_found: finder.found, r1_offTopic: finder.offTopic } : {}),
             ...(refusedTaken.size ? { taken: refusedTaken.size } : {}),
             ...(diagramStats.asked
               ? {

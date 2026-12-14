@@ -4167,22 +4167,22 @@ test('worst-case calls with picture search: every step uses its whole allowance 
     const calls = r.stat.plan.length + r.stat.planEdit.length + r.stat.author.length + r.stat.proof.length + r.stat.ai.length + imageCalls;
     assert.equal(s.phase, 'done');
     assert.equal(s.budget.used, calls, 'the budget counts exactly the calls made');
-    const base = (titles.length >= 3 ? 7 : 6) + 18 * titles.length;
+    const base = (titles.length >= 3 ? 7 : 6) + 16 * titles.length;
     const estimate = bookStartEstimate(titles.length, titles.length).calls;
     const readThroughs = Math.floor(Math.max(0, titles.length - 1) / 2);
-    assert.equal(estimate, Math.ceil((base + readThroughs) * 1.2), 'the estimate is the whole-book calls (the plan edit with three cards or more, one possible chapter read-through per two further cards) and 18 per card (3 of them picture looks, 1 the diagram call), a fifth more for retries; the covers add nothing');
+    assert.equal(estimate, Math.ceil((base + readThroughs) * 1.2), 'the estimate is the whole-book calls (the plan edit with three cards or more, one possible chapter read-through per two further cards) and 16 per card (3 of them picture looks, 1 the diagram call), a fifth more for retries; the covers add nothing');
     counted.set(`${variant}:${titles.length}`, calls);
     if (variant === 'cover-bare-root') {
       assert.ok(coverAsked >= 1, 'the bare root searched for its cover alone');
       assert.ok(calls <= estimate, `${titles.length} cards, bare root: ${calls} calls within the estimate ${estimate}`);
-      assert.equal(calls, counted.get(`plain:${titles.length}`) - 4 - 3 - 1 + 2, 'the bare root swaps its own picture searches, looks and diagram call (none: no slots) for the one cover search with its language retry');
+      assert.equal(calls, counted.get(`plain:${titles.length}`) - 2 - 3 - 1 + 2, 'the bare root swaps its own picture searches, looks and diagram call (none: no slots) for the one cover search with its language retry');
     } else {
       // This flat book has no chapter page, so none of the estimate's possible read-through calls (one per two further cards) is made.
       assert.equal(calls, base, `${titles.length} cards: every card with picture slots spends its whole allowance, and the cover adds none: the real maximum is the estimate before retries`);
       assert.equal(calls, counted.get(`plain:${titles.length}`), 'with and without a cover the same number of calls');
     }
     assert.ok(calls <= estimate && calls <= 300);
-    if (titles.length === 10 && variant === 'plain') assert.equal(estimate, 230, '191 calls (the read-throughs included) and a fifth for retries');
+    if (titles.length === 10 && variant === 'plain') assert.equal(estimate, 206, '171 calls (the read-throughs included) and a fifth for retries');
   }
   }
 });
@@ -4616,15 +4616,15 @@ test('picture work: with every search held open, more than BOOK_POOL writes comp
   await r.runs.start(r.mapPath);
   const running = r.runs.confirmGate1(r.mapPath);
   await settle();
-  assert.equal(live.searches, BOOK_POST_POOL, 'the picture searches fill their own cap');
+  assert.equal(live.searches, BOOK_POOL + BOOK_POST_POOL, 'a search starts with its write and stays open after it: at most one per card in either pool');
   assert.ok(live.started.length > BOOK_POOL + BOOK_POST_POOL - 1, `later cards started writing while searches are open: ${live.started.length}`);
   assert.ok(live.peakWrites <= BOOK_POOL, `writes at most BOOK_POOL: ${live.peakWrites}`);
-  assert.ok(live.peakSearches <= BOOK_POST_POOL, `searches at most the cap: ${live.peakSearches}`);
+  assert.ok(live.peakSearches <= BOOK_POOL + BOOK_POST_POOL, `searches at most the cap: ${live.peakSearches}`);
   // Let everything finish, searches included.
   for (let i = 0; i < 400 && r.runs.isRunning(r.mapPath); i++) { open(gates); await tick(); }
   await running;
   assert.equal((await r.state()).phase, 'done');
-  assert.ok(live.peakWrites <= BOOK_POOL && live.peakSearches <= BOOK_POST_POOL && live.peakPost <= BOOK_POST_POOL, `peaks ${live.peakWrites}/${live.peakSearches}/${live.peakPost}`);
+  assert.ok(live.peakWrites <= BOOK_POOL && live.peakSearches <= BOOK_POOL + BOOK_POST_POOL, `peaks ${live.peakWrites}/${live.peakSearches}`);
   assert.equal(new Set(live.started).size, cards);
 });
 
@@ -6676,8 +6676,8 @@ test('token limit: a new run takes the root card\'s tokenLimit, else the automat
   assert.equal((await startWith({}, 1_000_000)).state.budget.tokenLimit, 1_000_000, 'even below the estimate: the owner decides');
   const titles = Array.from({ length: 20 }, (_, i) => `T${i}`);
   const big = (await startWith({ titles }, undefined)).state.budget;
-  assert.equal(big.limit, Math.ceil(1.5 * 452), '20 cards: the call cap is 1.5 times the estimate (376 calls with the read-throughs plus a fifth for retries = 452)');
-  assert.equal(big.tokenLimit, 452 * 35_000, '20 cards: the automatic token limit is the estimate itself (retries are already in it)');
+  assert.equal(big.limit, Math.ceil(1.5 * 404), '20 cards: the call cap is 1.5 times the estimate (336 calls with the read-throughs plus a fifth for retries = 404)');
+  assert.equal(big.tokenLimit, 404 * 35_000, '20 cards: the automatic token limit is the estimate itself (retries are already in it)');
   assert.equal((await startWith({ titles }, 100_000_000)).state.budget.tokenLimit, 100_000_000);
   // The limit is stored in the run: changing the setting later is not re-read.
   typed.r.ports.readCard = async path => ({ ...(await typed.base(path)), tokenLimit: 999_000_000 });

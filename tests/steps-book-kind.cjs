@@ -57,7 +57,7 @@ test('profile: text shares, picture plans and the fewest usable pictures (starti
 });
 
 test('estimate: no kind or illustrated = today\'s numbers; atlas adds 3 calls a chapter, figures 5', () => {
-  assert.equal(JSON.stringify(est.bookChapterCalls()), JSON.stringify({ plan: 1, write: 2, images: 4, look: 3, diagram: 1, proof: 2, aiProof: 5 }));
+  assert.equal(JSON.stringify(est.bookChapterCalls()), JSON.stringify({ plan: 1, write: 2, images: 2, look: 3, diagram: 1, proof: 2, aiProof: 5 }));
   assert.equal(JSON.stringify(est.bookChapterCalls('illustrated')), JSON.stringify(est.bookChapterCalls()));
   assert.equal(est.bookChapterCalls('atlas').kind, 3);
   assert.equal(est.bookChapterCalls('figures').kind, 5);

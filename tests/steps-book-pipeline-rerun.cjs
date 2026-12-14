@@ -623,7 +623,7 @@ test('T5 pages: the chapter pages are the chapters that have sections, numbered 
 
 test('T5 pages estimate: each page costs one chapter\'s calls plus one read-through; a hand-edited page is skipped and not counted', () => {
   const per = Object.values(callsPerChapter()).reduce((a, b) => a + b, 0) + 1;
-  assert.equal(per, 19, 'today\'s estimate: 19 calls per page (no expand passes)');
+  assert.equal(per, 17, 'today\'s estimate: 17 calls per page (no expand passes)');
   const pages = [{ id: 'a', number: 1, raw: 'ok' }, { id: 'b', number: 2, raw: 'edited' }, { id: 'c', number: 4, raw: 'ok' }];
   const plan = rerunMod.chapterPagesPlan(pages, raw => raw === 'ok');
   assert.deepEqual(plain(plan.rewrite.map(p => p.id)), ['a', 'c']);

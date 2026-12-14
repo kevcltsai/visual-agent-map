@@ -1324,15 +1324,15 @@ test('T6 wrap-up: enough room starts every new chapter; too little room starts n
   const stages = stagesOf({ a: 'written' });
   const roomy = writingRun({ budgetLimit: 300 });
   assert.deepEqual(types(plain(machine.nextActions(roomy, stages))), ['card_proof:a', 'card_write:b', 'card_write:c', 'card_write:d']);
-  // 1 started chapter keeps 7 calls; one more chapter needs 17 on top (no expand passes): 24 calls of room are the least that starts a new chapter.
-  const edge = writingRun({ budgetLimit: 24 });
-  assert.deepEqual(types(plain(machine.nextActions(edge, stages))), ['card_proof:a', 'card_write:b'], 'room for one more chapter only: the second new chapter finds 24 < 14 + 17');
-  const tight = writingRun({ budgetLimit: 23 });
+  // 1 started chapter keeps 7 calls; one more chapter needs 15 on top (no expand passes): 22 calls of room are the least that starts a new chapter.
+  const edge = writingRun({ budgetLimit: 22 });
+  assert.deepEqual(types(plain(machine.nextActions(edge, stages))), ['card_proof:a', 'card_write:b'], 'room for one more chapter only: the second new chapter finds 22 < 14 + 15');
+  const tight = writingRun({ budgetLimit: 21 });
   assert.deepEqual(types(plain(machine.nextActions(tight, stages))), ['card_proof:a'], 'no new chapter, the started one still finishes');
   // the proof runs (busy): nothing else starts and the run keeps waiting
   assert.deepEqual(plain(machine.nextActions(tight, stages, new Set(['a']))), { actions: [] });
   // the started chapter is checked and its AI proofread is done: nothing is started any more, the run pauses for the budget
-  const finished = { ...writingRun({ budgetLimit: 16 }), aiProof: { a: { key: 'k', attempts: 1, round: 0, step: 'proof', checked: 1, fixed: 0, open: [], done: true } } };
+  const finished = { ...writingRun({ budgetLimit: 14 }), aiProof: { a: { key: 'k', attempts: 1, round: 0, step: 'proof', checked: 1, fixed: 0, open: [], done: true } } };
   assert.deepEqual(plain(machine.nextActions(finished, stagesOf({ a: 'checked' }), new Set(), { aiProof: true })), { actions: [], hold: 'budget' });
   const paused = machine.pauseForBudget(finished);
   assert.deepEqual([paused.status, paused.pauseReason], ['stopped', 'budget']);

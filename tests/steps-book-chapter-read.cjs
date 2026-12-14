@@ -100,5 +100,5 @@ test('read-through before and after: cutting the retold sentences lowers the mea
 test('estimate: the whole-book layer adds one call per possible chapter page, floor((cards - 1) / 2)', () => {
   const { bookWholeCalls, bookEstimatedCalls } = load('core/book-pipeline/estimate.ts');
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(n => bookWholeCalls(n)), [1, 1, 6, 8, 8, 9, 9, 10]);
-  assert.equal(bookEstimatedCalls(5) - bookEstimatedCalls(4), 23, 'the fifth card adds its own 18 calls and the second possible page (19), a fifth more for retries: 19 x 1.2 = 22.8, 23 after rounding the two estimates');
+  assert.equal(bookEstimatedCalls(5) - bookEstimatedCalls(4), 20, 'the fifth card adds its own 16 calls and the second possible page (17), a fifth more for retries: 17 x 1.2 = 20.4, 20 after rounding the two estimates');
 });

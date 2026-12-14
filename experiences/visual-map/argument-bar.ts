@@ -1,4 +1,5 @@
 import { type MapSession } from "./session/map-session";
+import { refusedWithoutWeb } from "./web-switch";
 import { type MapNode, type MapDocument } from "../../map-model";
 import { type MapCanvas } from "./map-canvas";
 import { type ChatWindow } from "./chat-window";
@@ -25,6 +26,7 @@ export function requestArgumentResume(
   button: HTMLElement,
   onFailed: () => void
 ): void {
+  if (refusedWithoutWeb(plugin.settings)) return;
   (button as HTMLButtonElement).disabled = true;
   plugin.argumentRuns.resume(path).catch((error: unknown) => {
     onFailed();
@@ -241,6 +243,7 @@ export class ArgumentBar {
     if (!argumentEnabled(this.plugin) || this.closed || !map || !this.chatWindow.chatHero() || !text) return;
     const path = this.path;
     if (map.argumentMap !== undefined || map.nodes.length > 0 || this.plugin.argumentRuns.isRunning(path)) return;
+    if (refusedWithoutWeb(this.plugin.settings)) return;
     this.chat?.clearDraft();
     this.argumentFocusMapId = map.id;
     // The run is not awaited: its first checkpoint replaces the opening screen with the argument map. The model is the

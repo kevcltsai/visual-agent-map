@@ -8,10 +8,7 @@ import { mapChatAutoMaxCalls } from "../../core/map-chat-chain";
 import type { MapChatFlow, MapChatHost } from "./map-chat";
 
 export interface MapChatRunSettingsPorts {
-  host: Pick<
-    MapChatHost,
-    "autoApply" | "setAutoApply" | "findImages" | "openFindImagesSettings" | "image" | "imageMode" | "setImageMode"
-  >;
+  host: Pick<MapChatHost, "autoApply" | "setAutoApply" | "researchSwitches" | "image" | "imageMode" | "setImageMode">;
   /** The prefix of the panel's element ids. */
   idBase: string;
   /** The panel's elements exist. */
@@ -43,9 +40,9 @@ export class MapChatRunSettings {
   /** The compact "Auto" word beside the ⚙ key (the panel places and relabels it). */
   private autoLabelEl!: HTMLElement;
   /** "Find images while researching" [Off | On]: its row (after a separator from the switch above), built on first use. */
-  private findImagesEl!: HTMLElement;
-  private findImagesSepEl!: HTMLElement;
-  private findImagesParts: { status: HTMLElement; link: HTMLButtonElement } | null = null;
+  private switchesEl!: HTMLElement;
+  private switchesSepEl!: HTMLElement;
+  private switchButtons: HTMLButtonElement[] = [];
   /** Whether the whole-flow block shows its step list (closed by default, closed again by a new conversation). */
   private flowOpen = false;
   /** The whole-flow block: the steps of the instruction and where it stands (in memory only). */
@@ -78,10 +75,13 @@ export class MapChatRunSettings {
       attr: { role: "group", "aria-label": t("ui.map_chat_flow_aria") }
     });
     this.flowEl.hidden = true;
-    this.findImagesSepEl = menu.createEl("hr", { attr: { role: "separator" } });
-    this.findImagesSepEl.hidden = true;
-    this.findImagesEl = menu.createDiv({ cls: "vam-map-chat-find-images" });
-    this.findImagesEl.hidden = true;
+    this.switchesSepEl = menu.createEl("hr", { attr: { role: "separator" } });
+    this.switchesSepEl.hidden = true;
+    this.switchesEl = menu.createDiv({
+      cls: "vam-map-chat-switches",
+      attr: { role: "group", "aria-label": t("ui.research_switches_scope") }
+    });
+    this.switchesEl.hidden = true;
   }
 
   /** The keys of these rows that can be reached now, in reading order. */
@@ -94,7 +94,7 @@ export class MapChatRunSettings {
     if (!this.imageModeEl.hidden && this.imageModeButtons)
       keys.push(this.imageModeButtons.preview, this.imageModeButtons.direct);
     if (!this.flowEl.hidden && this.flowHeadEl) keys.push(this.flowHeadEl);
-    if (!this.findImagesEl.hidden && this.findImagesParts) keys.push(this.findImagesParts.link);
+    if (!this.switchesEl.hidden) keys.push(...this.switchButtons.filter(button => !button.disabled));
     return keys;
   }
 
@@ -125,7 +125,7 @@ export class MapChatRunSettings {
     if (!shown) {
       this.autoWarnEl.hidden = true;
       this.renderFlow();
-      this.renderFindImages();
+      this.renderSwitches();
       return;
     }
     if (!this.autoApplyButtons) {
@@ -188,30 +188,30 @@ export class MapChatRunSettings {
     }
     this.autoWarnEl.hidden = !on || !this.autoWarnOpen;
     this.renderFlow();
-    this.renderFindImages();
+    this.renderSwitches();
   }
 
-  /** "Find images: On/Off" status line with a link to the plugin setting that decides it (on the opening screen and in a conversation). */
-  renderFindImages(): void {
+  /** The four research switches, each a key that says its name and On or Off (on the opening screen and in a conversation). */
+  renderSwitches(): void {
     if (!this.ports.built()) return;
-    const shown = !!this.ports.host.findImages && !!this.ports.host.openFindImagesSettings;
-    this.findImagesEl.hidden = !shown;
-    this.findImagesSepEl.hidden = !shown || this.autoApplyEl.hidden;
-    if (!shown) return;
-    if (!this.findImagesParts) {
-      const status = this.findImagesEl.createSpan({ cls: "vam-map-chat-find-images-label" });
-      const link = this.findImagesEl.createEl("button", {
-        cls: "vam-map-chat-find-images-link",
-        attr: { type: "button" }
-      });
-      link.addEventListener("click", () => this.ports.host.openFindImagesSettings?.());
-      this.findImagesParts = { status, link };
+    const items = this.ports.host.researchSwitches?.() ?? [];
+    this.switchesEl.hidden = !items.length;
+    this.switchesSepEl.hidden = !items.length || this.autoApplyEl.hidden;
+    for (const [index, item] of items.entries()) {
+      let button = this.switchButtons[index];
+      if (!button) {
+        button = this.switchesEl.createEl("button", { cls: "vam-map-chat-switch", attr: { type: "button" } });
+        button.addEventListener("click", () => {
+          this.ports.host.researchSwitches?.()[index]?.toggle();
+          this.renderSwitches();
+        });
+        this.switchButtons[index] = button;
+      }
+      button.setText(t(item.checked ? "ui.research_switch_on_0" : "ui.research_switch_off_0", item.title));
+      button.setAttr("aria-pressed", String(item.checked));
+      button.toggleClass("is-active", item.checked && !item.disabled);
+      button.disabled = item.disabled;
     }
-    const { status, link } = this.findImagesParts;
-    status.setText(
-      t(this.ports.host.findImages?.() ? "ui.map_chat_find_images_status_on" : "ui.map_chat_find_images_status_off")
-    );
-    link.setText(t("ui.map_chat_find_images_open_settings"));
   }
 
   /** "Before AI edits the picture" [Show me first | Apply directly]: only while a picture is chosen. */

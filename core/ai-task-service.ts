@@ -146,6 +146,8 @@ export interface AiTaskServiceOptions {
   mermaidSyntax?: MermaidSyntaxCheck;
   /** The "Add diagrams after research" setting. Absent: diagrams are on. */
   diagramsEnabled?: () => boolean;
+  /** The "web research" switch as it is now, for a request that carries no switches of its own. Absent: the web is allowed. */
+  webAllowed?: () => boolean;
   /** GET of a raw GitHub file for a full-text request (Obsidian requestUrl). Absent: nothing is fetched and the note says so. */
   fetchPage?: FetchFile;
   /** YouTube oEmbed check of a video the research opened: false (private, deleted, embedding off) removes its embed; null (cannot tell) keeps it. Absent: no check. */
@@ -343,7 +345,9 @@ export class AiTaskService {
     const referencePass = role === "reference-extract" || role === "reference-reduce";
     if (!referencePass && sourceBudgetTokens(input.sourceContext) > SOURCE_CONTEXT_TOKEN_BUDGET)
       throw new Error(t("ui.source_context_exceeds_budget"));
-    let context = input.today ? input : { ...input, today: this.options.today?.() ?? localDate(new Date()) };
+    let context = this.webSwitched(
+      input.today ? input : { ...input, today: this.options.today?.() ?? localDate(new Date()) }
+    );
     // Full-text blocks are program-owned: the model sees a placeholder, never the fetched text, and the blocks go back after the reply.
     const ownsFullText = readerFacingDetail(input) && !input.countRepair;
     const priorFullText = ownsFullText
@@ -988,7 +992,7 @@ export class AiTaskService {
     const language = input.outputLanguage ?? this.options.language();
     return (
       !!input.addCharts &&
-      this.diagramsOn() &&
+      (input.switches?.charts ?? this.diagramsOn()) &&
       !input.countRepair &&
       !input.intermediateDetail &&
       (input.mode === "task" || input.mode === "synthesize") &&
@@ -1050,6 +1054,19 @@ export class AiTaskService {
       ...(this.options.activeTasks ? { activeTasks: this.options.activeTasks } : {}),
       exchanges: () => (exchanges && this.options.exchangeLoggingEnabled() ? exchanges : null)
     });
+  }
+
+  /**
+   * The "web research" switch: off (as the run started, else as it is now), a request that would use the web becomes a
+   * local quick run with no images or videos. On, a research without switches of its own is told to search too.
+   */
+  private webSwitched(context: TaskContext): TaskContext {
+    if (context.researchMode === "local" || context.researchMode === undefined) return context;
+    const web = context.switches?.web ?? this.options.webAllowed?.();
+    if (web === false)
+      return { ...context, researchMode: "local", mapAiMode: "quick", visualMode: "off", videoMode: "off" };
+    if (context.switches || web === undefined) return context;
+    return { ...context, switches: { web: true, charts: this.diagramsOn() } };
   }
 
   private diagramsOn(): boolean {

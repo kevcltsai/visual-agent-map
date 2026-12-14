@@ -1,4 +1,5 @@
 import { selectionOutputLanguage } from "../../core/content-language";
+import { refusedWithoutWeb } from "./web-switch";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
 import { bookStructure } from "../../core/book-pipeline/structure";
 import { bookReadingOrder } from "./presentation-order";
@@ -160,7 +161,7 @@ export class BookStart {
     options: { restart?: boolean; prefill?: { reader?: string; minutes: number } } = {}
   ): Promise<void> {
     const map = this.map;
-    if (!this.path || !map) return;
+    if (!this.path || !map || refusedWithoutWeb(this.plugin.settings)) return;
     if (this.bookBar.isV2BookMap()) {
       new Notice(t("ui.book_v2_notice"));
       return;

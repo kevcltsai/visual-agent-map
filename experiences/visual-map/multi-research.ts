@@ -269,7 +269,7 @@ export class MultiResearch {
         // The dialog, 全部研究 and "retry with another provider" take the quality settings; only the map chat adds its
         // "this time" words (images, videos, depth), which win for this batch and are never saved.
         const choicesFor = (): TaskOptions => ({
-          ...this.runAvailability.modeOptions(),
+          ...(request.settled ?? this.runAvailability.modeOptions()),
           ...(request.researchDepth ? { researchDepth: request.researchDepth } : {}),
           ...(request.imagesRequired ? { visualMode: "on" as const } : {}),
           ...(request.imagesOff && !request.imagesRequired ? { visualMode: "off" as const } : {}),
@@ -362,8 +362,7 @@ export class MultiResearch {
             nodes.length < 2 ||
             // A card of the flow holds a slot while it waits for the others' look-ups: every card needs one.
             nodes.length > MAX_BATCH_CONCURRENCY ||
-            sources.groups.some(group => group.documents.length) ||
-            choicesFor().researchMode !== "research"
+            sources.groups.some(group => group.documents.length)
           )
             return;
           const base = this.cardContext.planRequestBase(

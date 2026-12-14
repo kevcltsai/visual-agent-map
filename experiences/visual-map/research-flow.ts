@@ -409,7 +409,8 @@ export class ResearchFlow {
     };
     // What it needs from elsewhere comes with the settled figures: only the cards below it are its material.
     const below = new Set(this.input.batchIds.filter(isBelow));
-    const lookups = ready.lookups.filter(item => below.has(item.id));
+    // A look-up that brought nothing (web switched off) is no material.
+    const lookups = ready.lookups.filter(item => below.has(item.id) && item.lookup.text);
     const staged: StagedParent = {
       planBrief: session.brief(id, titleOf, language, ready.figures),
       ...(lookups.length

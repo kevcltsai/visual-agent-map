@@ -782,3 +782,28 @@ test('R2 M7: undo of an integration brings back the card\'s old aligned-to with 
   await h.view.history.redo().redo(); await hydrate();
   assert.equal(await aligned(), afterRun, 'redo puts the new aligned-to back');
 });
+
+test('web switch off: the fast order runs with no look-up, the figures are still settled and every note is written from no looked-up material', async () => {
+  const h = await fast({ ask: entry => ({ ...answer(entry), detail: `NEW-${entry.title}\n\nSettled: 77.` }) });
+  h.view.plugin.settings.webResearch = false;
+  await h.start(); await h.finished();
+  assert.equal(h.looks.length, 0, 'no look-up call');
+  assert.equal(h.state().succeeded, 3);
+  assert.equal(h.asks.length, 3, 'each card is written once');
+  assert.ok(h.asks.every(item => !item.lookup));
+  assert.match(h.asks.find(item => item.title === 'Kid1').planBrief, /Fig1 — 77/);
+  for (const node of [h.root, ...h.kids]) assert.match(await h.raw(node), /NEW-/);
+});
+
+test('web switch turned off while 全部研究 runs: the whole run keeps searching; the change is for the next one', async () => {
+  const h = await fast({ make: raHarness, children: 4, holds: ['look'] });
+  const [kid1, kid2, kid3, kid4] = h.kids;
+  kid2.parentId = kid1.id; kid4.parentId = kid3.id;
+  const run = h.view.researchAll.startResearchAll();
+  await until(() => h.looks.length === 2);
+  h.view.plugin.settings.webResearch = false;
+  h.look.open(); await run; await raFinished(h);
+  assert.equal(h.looks.length, 2);
+  assert.equal(h.asks.length, 5);
+  assert.ok(h.asks.every(item => !!item.lookup), 'every card is still written from the look-ups');
+});

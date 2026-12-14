@@ -750,6 +750,8 @@ export class TopicRuns {
     },
     signal: AbortSignal
   ): Promise<TreeFound[]> {
+    // Web switched off: nothing is looked up, so the figures come from the written notes or stay assumptions.
+    if (this.ports.settings().webResearch === false) return [];
     const ports = this.stagePorts();
     if (!ports) throw new Error("This host has no look-up call.");
     const result = await ports.lookUp(
@@ -1036,42 +1038,44 @@ export class TopicRuns {
       const write = (parts: Partial<TaskContext>): Promise<AiResult> => {
         // What follows the write (proofread, charts) reads the request without the looked-up material.
         job.context = { ...job.context, ...parts, lookup: undefined };
-        return retryForOthers(signal, () => ask({ ...job.context, lookup: parts.lookup }));
+        const lookup = job.context.switches?.web === false ? undefined : parts.lookup;
+        return retryForOthers(signal, () => ask({ ...job.context, lookup }));
       };
       const labelled = (label: FragmentPair, text: string | undefined): string =>
         text ? `${inLanguage(label, job.context.outputLanguage ?? this.ports.settings().language)}:\n${text}` : "";
-      const settled = await staged.look(
-        (about, lookSignal) =>
-          retryOverloaded(lookSignal, () =>
-            ports.lookUp(
-              {
-                title: job.context.title,
-                scope: [
-                  job.context.task,
-                  about.scope,
-                  labelled(LABEL_USER_TEXT, job.context.userTexts),
-                  labelled(LABEL_ANCHOR_CONTEXT, job.context.anchorContext),
-                  labelled(LABEL_FINDINGS, job.context.workingFindings)
-                ]
-                  .filter(Boolean)
-                  .join("\n\n"),
-                known: about.known,
-                language: this.ports.settings().language,
-                ...(job.context.outputLanguage ? { contentLanguage: job.context.outputLanguage } : {}),
-                ...(job.context.usageMapPath ? { usageMapPath: job.context.usageMapPath } : {}),
-                researchDepth: job.context.researchDepth,
-                pictures: job.context.visualMode === "on",
-                videos: job.context.videoMode === "on"
-              },
-              used.model,
-              used.reasoning,
-              lookSignal,
-              job.markAccepted,
-              observer
-            )
-          ),
-        signal
-      );
+      // Web switched off: nothing is looked up; the figures are still settled and the cards written at the same time.
+      const web = job.context.switches?.web !== false;
+      const settled = await staged.look((about, lookSignal) => {
+        if (!web) return Promise.resolve({ text: "", webEvents: [] });
+        return retryOverloaded(lookSignal, () =>
+          ports.lookUp(
+            {
+              title: job.context.title,
+              scope: [
+                job.context.task,
+                about.scope,
+                labelled(LABEL_USER_TEXT, job.context.userTexts),
+                labelled(LABEL_ANCHOR_CONTEXT, job.context.anchorContext),
+                labelled(LABEL_FINDINGS, job.context.workingFindings)
+              ]
+                .filter(Boolean)
+                .join("\n\n"),
+              known: about.known,
+              language: this.ports.settings().language,
+              ...(job.context.outputLanguage ? { contentLanguage: job.context.outputLanguage } : {}),
+              ...(job.context.usageMapPath ? { usageMapPath: job.context.usageMapPath } : {}),
+              researchDepth: job.context.researchDepth,
+              pictures: job.context.visualMode === "on",
+              videos: job.context.videoMode === "on"
+            },
+            used.model,
+            used.reasoning,
+            lookSignal,
+            job.markAccepted,
+            observer
+          )
+        );
+      }, signal);
       if (settled) {
         let draft: AiResult | undefined;
         try {
@@ -1291,6 +1295,8 @@ export class TopicRuns {
         console.error("Visual Agent Map tree proposals", error);
       }
     if (job.exchangeId) this.exchanges()?.completed(job.exchangeId);
+    // The web switch is on and nothing was retrieved: the note is kept, and the user is told. No retry.
+    if (context.switches?.web && result.retrievals === 0) options.notify?.(t("ui.research_web_none"));
     this.ports.clearOtherHistory(options.origin);
     // What follows the written note runs outside the mutation queue: the proofread's calls are long.
     return () => this.finishResearch(job, result, { saved, writeContext, mode, composed });

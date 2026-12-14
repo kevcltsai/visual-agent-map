@@ -97,6 +97,8 @@ export interface LivingRoundPort {
   app: App;
   repo: Repository;
   calls: AiCalls;
+  /** The research switch as the round started: false, the card run gets no web tool. */
+  webAllowed?: boolean;
   coordinator: LivingCoordinator;
   /** The formal run this round reports to; its lease is tied to it so an overlapping Run Card follows it. */
   run?: LivingRun;
@@ -139,7 +141,7 @@ export interface LivingRoundPort {
 
 type LivingTrialPort = Pick<
   LivingRoundPort,
-  "app" | "repo" | "calls" | "mapPath" | "viewSession" | "signal" | "current" | "language" | "mapSources"
+  "app" | "repo" | "calls" | "webAllowed" | "mapPath" | "viewSession" | "signal" | "current" | "language" | "mapSources"
 > & {
   /** Notes the caller already read (the view's hydrate); one pass never reads a note the context holds. */
   noteReads?: NoteReadContext;
@@ -813,7 +815,8 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
                 base: input.base,
                 context: input.context,
                 evidence: input.evidence,
-                mapPath: port.mapPath
+                mapPath: port.mapPath,
+                webOff: port.webAllowed === false
               },
               signal
             );
@@ -1260,7 +1263,8 @@ export async function prepareLivingTrial(port: LivingTrialPort, id: string, prom
           base: prepared.input.base,
           context: prepared.input.context,
           evidence: prepared.input.evidence,
-          mapPath: port.mapPath
+          mapPath: port.mapPath,
+          webOff: port.webAllowed === false
         },
         signal
       );

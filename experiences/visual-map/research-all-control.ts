@@ -120,6 +120,8 @@ export class ResearchAllControl {
     const mapId = this.session.map.id;
     const languageSource = this.cardContext.batchLanguageSource();
     const live = (): boolean => !this.closed && this.session.path === mapPath && this.session.map?.id === mapId;
+    // The research switches of this whole run: a change while it runs applies from the next one.
+    const settled = this.runAvailability.modeOptions();
     // Older notes the planned parents' integrations read as summaries only.
     let summaryOnly = 0;
     // Two flows: the question trees keep the chain below; every card of a knowledge tree is written at once from one outline.
@@ -164,6 +166,7 @@ export class ResearchAllControl {
             void this.multiResearch.startMultiResearch(
               {
                 requirements: "",
+                settled,
                 ...(split.knowledgeIds.length >= 2 ? { rewrite: true } : {}),
                 ...(referenceGroups.length ? { referenceGroups } : {})
               },
@@ -274,6 +277,7 @@ export class ResearchAllControl {
                 void this.multiResearch.startMultiResearch(
                   {
                     requirements: "",
+                    settled,
                     ...(rewrite ? { rewrite: true } : {}),
                     ...(referenceGroups.length ? { referenceGroups } : {})
                   },

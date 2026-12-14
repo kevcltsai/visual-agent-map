@@ -72,6 +72,8 @@ export interface Settings {
   mapChatOpen: boolean;
   /** The chat's switch "AI changes to a picture": show a preview first, or apply at once. Remembered between sessions. */
   mapChatImageMode: "preview" | "direct";
+  /** The research switch "web research" (settings page and map): on, every research searches the web; off, no AI action uses the web. On by default. */
+  webResearch: boolean;
   /** The settings page switch "Find images while researching" (it began as the chat's switch; the key stays): every Standard research looks for pictures. On by default. */
   mapChatFindImages: boolean;
   /** The settings page switch "Find videos while researching": a Standard research asks for 1–2 YouTube videos it opened; off drops new video embeds. On by default. */
@@ -134,6 +136,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mapChatWidth: MAP_CHAT_WIDTH_DEFAULT,
   mapChatOpen: true,
   mapChatImageMode: "preview",
+  webResearch: true,
   mapChatFindImages: true,
   findVideos: true,
   mapChatRecords: false,

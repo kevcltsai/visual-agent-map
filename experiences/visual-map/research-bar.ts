@@ -1,4 +1,6 @@
 import { t } from "../../i18n";
+import type VisualAgentMapPlugin from "../../main";
+import { researchSwitchItems, type ResearchSwitchItem } from "./web-switch";
 import { setIcon } from "obsidian";
 import type { MapDocument } from "../../map-model";
 import { type CardTaskContext } from "./card-task-context";
@@ -15,6 +17,7 @@ import { openTreePicker, pickableTrees, pickedFirst } from "./tree-picker";
 
 /** What the toolbar's run buttons need from the map view. */
 export interface ResearchBarHost {
+  plugin(): VisualAgentMapPlugin;
   session(): MapSession;
   livingRun(): LivingRunControl;
   treeProof(): TreeProofControl;
@@ -111,8 +114,8 @@ export class ResearchBar {
     button.setAttr("aria-label", label);
     button.setAttr("title", label);
     if (running) button.addClass("is-running");
-    if (!running && this.host.researchAll().zonesAllowed()) {
-      // The arrow beside it opens 全部校對 (with the number of cards the user changed).
+    {
+      // The arrow beside it opens the research switches, and 全部校對 (with the number of cards the user changed) where it applies.
       const more = this.host.iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event =>
         this.host.treeProofMenu().openTreeProofMenu(event, more)
       );
@@ -195,6 +198,20 @@ export class ResearchBar {
     menu.treePicker = { mapId, pop, picked: new Set(picked) };
     menu.markPickedZones();
     menu.placeTreePicker();
+  }
+  /** A 全部研究 or 全部校對 run is on for this map. */
+  researchAllRunning(): boolean {
+    return (
+      this.host.treeProof().proofRuns.isRunning(this.host.researchAll().treeProofKey()) ||
+      this.host.researchAllRuns().isRunning(this.host.runAvailability().researchAllKey())
+    );
+  }
+  /** 全部校對 is offered only where the trees get areas. */
+  proofOffered(): boolean {
+    return this.host.researchAll().zonesAllowed();
+  }
+  switchItems(): ResearchSwitchItem[] {
+    return researchSwitchItems(this.host.plugin());
   }
   /** The toolbar's 全部研究 button and ⋯ (a click on them is not "outside" the picker). */
   researchAllButtons(): HTMLElement[] {

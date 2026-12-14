@@ -37,15 +37,28 @@ export class TreeProofMenu {
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
-  /** The arrow beside 全部研究: a menu with 全部校對 (it can be pressed with nothing changed). */
+  /**
+   * The arrow beside 全部研究: 全部校對 where the trees get areas and nothing runs (it can be pressed with nothing changed), then
+   * the four research switches, which apply to every research from the next one.
+   */
   openTreeProofMenu(event: MouseEvent, anchor: HTMLElement): void {
     const menu = this.host.newMenu();
-    menu.addItem(item =>
-      item
-        .setTitle(this.host.treeProof().treeProofLabel())
-        .setIcon("check-check")
-        .onClick(() => this.host.researchBar().pressResearchAll(anchor, true))
-    );
+    const researchAll = this.host.researchBar().researchAllRunning();
+    if (this.host.researchBar().proofOffered() && !researchAll) {
+      menu.addItem(item =>
+        item
+          .setTitle(this.host.treeProof().treeProofLabel())
+          .setIcon("check-check")
+          .onClick(() => this.host.researchBar().pressResearchAll(anchor, true))
+      );
+      menu.addSeparator();
+    }
+    menu.addItem(item => item.setTitle(t("ui.research_switches_scope")).setDisabled(true));
+    for (const entry of this.host.researchBar().switchItems())
+      menu.addItem(item => {
+        item.setTitle(entry.title).setIcon(entry.icon).setChecked(entry.checked).onClick(entry.toggle);
+        if (entry.disabled) item.setDisabled(true);
+      });
     menu.showAtMouseEvent(event);
   }
   /** 全部校對 of the picked trees, then its result list beside the map. */

@@ -67,11 +67,29 @@ test('entry: the narrow menu offers 全部校對 (with 0 changes too), and not o
   assert.equal(items.findIndex(item => item.icon === 'check-check'), items.findIndex(item => item.icon === 'flask-conical') + 1);
   h.view.map.argumentMap = {};
   assert.equal(h.view.headerLayout.narrowHeaderItems(header, undefined).some(item => item.icon === 'check-check'), false);
+  // The arrow is on every map (it holds the research switches); its menu offers 全部校對 only where the trees get areas.
   const bar = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-bar.ts'), 'utf8');
   const button = bar.slice(bar.indexOf('\n  renderResearchAllButton('), bar.indexOf('\n  pressResearchAll('));
-  assert.match(button, /this\.host\.researchAll\(\)\.zonesAllowed\(\)/);
   assert.match(button, /vam-research-all-more/);
   assert.match(button, /openTreeProofMenu\(/);
+  const menuIcons = () => {
+    const icons = [];
+    h.view.uiParts.newMenu = () => ({
+      addItem: build => {
+        const item = { setTitle: () => item, setIcon: icon => { icons.push(icon); return item; }, onClick: () => item, setChecked: () => item, setDisabled: () => item };
+        build(item);
+      },
+      addSeparator: () => {},
+      showAtMouseEvent: () => {}
+    });
+    h.view.treeProofMenu.openTreeProofMenu({}, dom.element('button'));
+    return icons;
+  };
+  assert.deepEqual(menuIcons(), ['globe', 'image', 'video', 'chart-column']);
+  delete h.view.map.argumentMap;
+  assert.deepEqual(menuIcons(), ['check-check', 'globe', 'image', 'video', 'chart-column']);
+  const narrow = h.view.headerLayout.narrowHeaderItems(header, undefined).map(item => item.icon);
+  for (const icon of ['globe', 'image', 'video', 'chart-column']) assert.ok(narrow.includes(icon), `narrow ⋯: ${icon}`);
 });
 
 test('entry: the number of changed cards is in the title', async () => {

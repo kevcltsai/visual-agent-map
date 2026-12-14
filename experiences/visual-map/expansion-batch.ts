@@ -1,6 +1,6 @@
 import type { MapNode } from "../../map-model";
 
-/** How many children of one batch research at the same time (argument research allows up to 9). */
+/** How many children of one batch hold a slot (are writing) at the same time (argument research allows up to 9). */
 export const MAX_BATCH_CONCURRENCY = 12;
 
 export interface ExpansionBatchState {
@@ -67,11 +67,15 @@ function runOrder(
   return { order, waits };
 }
 
-/** Runs one card of a batch; `accepted` is called once its request was accepted. */
+/**
+ * Runs one card of a batch; `accepted` is called once its request was accepted. `saved` is called once its note is written:
+ * the card gives up its slot to the next one and goes on (proofread, picture); it has ended only when the promise settles.
+ */
 export type CardRun = (
   child: MapNode,
   signal: AbortSignal,
-  accepted: () => void
+  accepted: () => void,
+  saved: () => void
 ) => Promise<void | "skipped" | "written">;
 
 export class ShallowExpansionCoordinator {
@@ -137,6 +141,41 @@ export class ShallowExpansionCoordinator {
         state.currentPath = state.runningPaths[0];
         changed();
       };
+      /** One card from its start to its end; `saved` frees its slot earlier. */
+      const runCard = async (child: MapNode, saved: () => void): Promise<void> => {
+        let acceptedChild = false;
+        try {
+          const outcome = await startChild(
+            child,
+            controller.signal,
+            () => {
+              acceptedChild = true;
+              if (!dispatchAccepted) {
+                dispatchAccepted = true;
+                externalSignal?.removeEventListener("abort", abortFromOwner);
+                acceptFirst();
+              }
+            },
+            saved
+          );
+          if (!acceptedChild) throw new Error("Shallow research did not start.");
+          if (outcome !== "skipped" && (outcome === "written" || !controller.signal.aborted)) state.succeeded++;
+        } catch (error) {
+          if (!controller.signal.aborted) {
+            const message = error instanceof Error ? error.message : String(error);
+            state.failures.push(`${child.path}: ${message}`);
+            state.failedPaths.push(child.path);
+          }
+        } finally {
+          state.completed++;
+          runningPaths.delete(child.path);
+          endedPaths.add(child.path);
+          ended.get(child.path)?.();
+          updateCurrent();
+        }
+      };
+      // Every started card, also one that gave up its slot: the batch ends after the last of them.
+      const cards: Promise<void>[] = [];
       const worker = async (): Promise<void> => {
         // `running` ends the loop too: after a throw outside a card the batch is over and nothing is left to wait for.
         while (queue.length && !controller.signal.aborted && state.status === "running") {
@@ -152,31 +191,13 @@ export class ShallowExpansionCoordinator {
           state.queuedPaths = state.queuedPaths.filter(path => path !== child.path);
           runningPaths.add(child.path);
           updateCurrent();
-          let acceptedChild = false;
-          try {
-            const outcome = await startChild(child, controller.signal, () => {
-              acceptedChild = true;
-              if (!dispatchAccepted) {
-                dispatchAccepted = true;
-                externalSignal?.removeEventListener("abort", abortFromOwner);
-                acceptFirst();
-              }
-            });
-            if (!acceptedChild) throw new Error("Shallow research did not start.");
-            if (outcome !== "skipped" && (outcome === "written" || !controller.signal.aborted)) state.succeeded++;
-          } catch (error) {
-            if (!controller.signal.aborted) {
-              const message = error instanceof Error ? error.message : String(error);
-              state.failures.push(`${child.path}: ${message}`);
-              state.failedPaths.push(child.path);
-            }
-          } finally {
-            state.completed++;
-            runningPaths.delete(child.path);
-            endedPaths.add(child.path);
-            ended.get(child.path)?.();
-            updateCurrent();
-          }
+          let free: () => void = () => {};
+          const saved = new Promise<void>(resolve => (free = resolve));
+          const card = runCard(child, free);
+          // A throw from the card's own end (the redraw) is heard by `Promise.all(cards)`, not as an unhandled rejection.
+          card.catch(() => undefined);
+          cards.push(card);
+          await Promise.race([card, saved]);
         }
       };
       try {
@@ -213,6 +234,7 @@ export class ShallowExpansionCoordinator {
               );
           }
           await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, () => worker()));
+          await Promise.all(cards);
           await extras?.finish?.();
         }
       } finally {

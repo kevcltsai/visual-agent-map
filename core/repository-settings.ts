@@ -40,6 +40,8 @@ export interface Settings {
   };
   /** Persisted identity state of the notes AI cards reference (see experiences/visual-map/living-node-sources.ts). */
   livingSourceIdentity?: unknown[];
+  /** Unsent AI card prompts saved by the removed editor; carried through saves so they stay retrievable. */
+  livingEditorDrafts?: unknown;
   /** The note style folder; written when the user first creates it. Absent = `<workspace>/<localized name>`. */
   noteStylesFolder?: string;
   /** Old custom template id -> the style file it was exported to (with ".md"). */

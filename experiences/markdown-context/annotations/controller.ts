@@ -52,6 +52,8 @@ export interface AnnotationOptions {
   language: (text: string) => string;
   /** One AI call behind the usage confirmation; rejects when the person declines or the call is stopped. */
   run: <Input, Output>(prepared: PreparedStep<Input, Output>, model: string, signal: AbortSignal) => Promise<string>;
+  /** True when `notePath` is a card an argument map owns (such a note is AI-locked whatever its frontmatter says). */
+  isManagedNote?: (notePath: string) => Promise<boolean>;
   /**
    * Swaps the book picture at or near `line` (0-based) of the note for another one found with `direction`, as the book's own "find another
    * picture" does; `signal` stops it. Absent (or a note that is no book chapter) answers with why not.
@@ -675,12 +677,26 @@ export class MarkdownAnnotations extends Component {
 
   // ── running ───────────────────────────────────────────────────────────
 
+  private async managed(path: string): Promise<boolean> {
+    try {
+      return (await this.options.isManagedNote?.(path)) ?? false;
+    } catch {
+      /* An unreadable map cannot name its cards; the note's own frontmatter decides. */
+      return false;
+    }
+  }
+
   /** Why AI may not write this note's text (AI lock, Living Node), or null. */
   private textRefusal(text: string): string | null {
     if (noteTextAiLocked(text, parseYaml)) return t("ui.ai_locked_notice");
     const living = livingEditorRefusal(text, parseYaml);
     if (living) return t(living === "damaged" ? "error.living_node_markers_damaged" : "ui.living_node_use_run_card");
     return null;
+  }
+
+  private async locked(path: string, text: string): Promise<string | null> {
+    if (await this.managed(path)) return t("ui.ai_locked_notice");
+    return this.textRefusal(text);
   }
 
   /** An editing (source or live preview) editor of the note with its marks loaded; a reading view's editor lags the file. */
@@ -720,7 +736,7 @@ export class MarkdownAnnotations extends Component {
     try {
       const snap = await this.snapshot(path);
       if (!snap || run.controller.signal.aborted) return;
-      const refusal = this.textRefusal(snap.doc);
+      const refusal = await this.locked(path, snap.doc);
       if (refusal) {
         new Notice(refusal);
         return;
@@ -785,6 +801,12 @@ export class MarkdownAnnotations extends Component {
       this.update(path, list);
     };
     // AI lock and Living Node admission again, on the text as it is now.
+    const managed = await this.managed(path);
+    if (signal.aborted) return;
+    if (managed) {
+      markAll("locked");
+      return;
+    }
     const clean = (target: BatchTarget, replacement: string): string => cleaned.get(target.id) ?? replacement;
     const cm = this.sourceEditor(path);
     if (cm) {

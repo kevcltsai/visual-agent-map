@@ -154,7 +154,7 @@ export class ResearchRun {
       parent.path,
       children,
       // Charts follow the research depth like every research entry (see researchChild): "fast" adds none.
-      async (child, batchSignal, accepted) =>
+      async (child, batchSignal, accepted, saved) =>
         this.researchChild(
           child,
           batchSignal,
@@ -163,7 +163,13 @@ export class ResearchRun {
           true,
           undefined,
           gate,
-          languageSource
+          languageSource,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          saved
         ),
       () => {
         const state = this.plugin.expansionBatches.get(parent.path);
@@ -200,7 +206,9 @@ export class ResearchRun {
     /** A planned batch with a cross proofread: it hears the saved note and starts the charts. */
     watch?: CardWatch,
     /** 全部研究: its Stop also stops the chart step of this card. */
-    chartOwner?: AbortSignal
+    chartOwner?: AbortSignal,
+    /** The note is written; the card goes on with its proofread and picture. */
+    onSaved?: () => void
   ): Promise<"written" | undefined> {
     const note = await this.plugin.repo.readNote(child.path, this.session.map ?? undefined);
     const outputLanguage = choices.outputLanguage ?? this.cardContext.batchCardLanguage(languageSource, note);
@@ -265,7 +273,8 @@ export class ResearchRun {
       staged,
       watch,
       !!plan,
-      chartOwner
+      chartOwner,
+      onSaved
     );
     if (!started || !handle) throw new Error(failure ?? t("ui.shallow_research_did_not_start"));
     await handle.finished;
@@ -290,7 +299,8 @@ export class ResearchRun {
     staged?: ResearchStart["staged"],
     watch?: CardWatch,
     sendAgain = false,
-    chartOwner?: AbortSignal
+    chartOwner?: AbortSignal,
+    onSaved?: () => void
   ): Promise<AgentTaskHandle | null> {
     // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
     let shown: PlanNode[] = [];
@@ -324,6 +334,7 @@ export class ResearchRun {
       onWritten: ({ before, after }) => {
         this.noteRecord.recordNoteWrite(node.path, before, after, t("ui.research_task"), true);
         watch?.saved(after);
+        onSaved?.();
       },
       onProofWritten: ({ before, after }) => {
         this.noteRecord.recordProofFix(node.path, before, after);

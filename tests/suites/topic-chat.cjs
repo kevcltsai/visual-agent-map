@@ -675,7 +675,7 @@ integrationTest('topic chat entries: the empty suggestion panel, the card toolba
   sites.push(host);
   // B08: the toolbar's AI explore is the same research action (CARD_TOOLBAR, drawn by paintCardToolbar through actionsFor).
   assert.match(list, /card: \["research",/, 'the card toolbar lists the research action');
-  assert.match(source, /paintCardToolbar\([^)]*\): CardActionContext \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
+  assert.match(source, /paintCardToolbar\([^)]*\): void \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
   assert.ok(sites.length >= 2); assert.ok(sites.every(site => site.includes('openTopicChat') && !/NextStep|Modal/.test(site)), sites.join('\n'));
 });
 
@@ -2084,52 +2084,6 @@ test('topic chat turns: an empty window shows one centered heading; a failed tur
   f.refresh();
   assert.equal(findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-empty')).length, 0, 'no heading once there are turns');
   assert.equal(findAll(f.win.el, i => hasClass(i, 'is-failed')).length, 1, 'only the failed turn is an error box');
-});
-
-// ---- Placement: the open AI card editor is never covered. ----
-const rect = (left, top, right, bottom) => ({ left, top, right, bottom });
-const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-function placed(area, card, avoid, size = { w: 340, h: 300 }) {
-  const f = fixture({ anchor: () => ({ card, area, controls: null, avoid }) });
-  Object.defineProperty(f.win.el, 'offsetWidth', { value: size.w, configurable: true });
-  Object.defineProperty(f.win.el, 'offsetHeight', { value: size.h, configurable: true });
-  f.win.reposition();
-  const bottom = hasClass(f.win.el, 'is-bottom');
-  const px = name => parseFloat(f.win.el.style[name]);
-  const box = bottom ? null : rect(area.left + px('left'), area.top + px('top'), area.left + px('left') + size.w, area.top + px('top') + size.h);
-  return { f, bottom, box, max: parseFloat(f.win.el.style['--vam-topic-chat-max']) };
-}
-test('topic chat placement keeps clear of the 420px AI card editor at wide, normal and narrow widths', () => {
-  // Wide: the editor sits on the right edge, the card is left of it: the right side of the card would collide, so the left is used.
-  const wide = rect(0, 0, 1400, 800);
-  const editorRight = rect(1400 - 12 - 420, 12, 1400 - 12, 700);
-  let r = placed(wide, rect(900, 300, 1060, 360), editorRight);
-  assert.equal(r.bottom, false); assert.ok(!overlaps(r.box, editorRight), 'wide: no overlap');
-  // Normal: card in the middle, editor on the left: the right of the card is free.
-  const normal = rect(0, 0, 1000, 700);
-  const editorLeft = rect(12, 12, 432, 600);
-  r = placed(normal, rect(480, 300, 640, 360), editorLeft);
-  assert.equal(r.bottom, false); assert.ok(!overlaps(r.box, editorLeft), 'normal: no overlap');
-  // Neither side is free: the bottom sheet under the editor.
-  const tight = rect(0, 0, 800, 700);
-  const editorTop = rect(12, 12, 432, 300);
-  r = placed(tight, rect(300, 350, 460, 410), rect(200, 12, 620, 300), { w: 340, h: 300 });
-  assert.ok(r.bottom || !overlaps(r.box, rect(200, 12, 620, 300)));
-  // Narrow: always the bottom sheet, and under the editor's lower edge.
-  const narrow = rect(0, 0, 340, 700);
-  r = placed(narrow, rect(100, 300, 240, 360), rect(0, 12, 340, 280));
-  assert.equal(r.bottom, true);
-  assert.ok(700 - 8 - r.max >= 280, `narrow: the sheet top (${700 - 8 - r.max}) is below the editor bottom (280)`);
-  // No editor: unchanged (right of the card).
-  r = placed(normal, rect(480, 300, 640, 360), null);
-  assert.equal(r.bottom, false); assert.equal(parseFloat(r.f.win.el.style.left), 640 + 8);
-  void editorTop;
-});
-
-test('topic chat placement: an editor rect with no size is ignored', () => {
-  const normal = rect(0, 0, 1000, 700);
-  const r = placed(normal, rect(480, 300, 640, 360), rect(0, 0, 0, 0));
-  assert.equal(r.bottom, false); assert.equal(parseFloat(r.f.win.el.style.left), 648);
 });
 
 // ---- Subtree integration: the depth card and the chain below the root (root -> a, b; a -> c; c -> deep). ----

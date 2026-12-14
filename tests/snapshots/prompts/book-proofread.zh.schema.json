@@ -22,19 +22,12 @@
           },
           "note": {
             "type": "string"
-          },
-          "sources": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           }
         },
         "required": [
           "id",
           "status",
-          "note",
-          "sources"
+          "note"
         ]
       }
     }

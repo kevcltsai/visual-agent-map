@@ -94,6 +94,7 @@ const AI_REASONS = [
   "fix_refused_length",
   "fix_quote_missing",
   "fix_forbidden_syntax",
+  "fix_source_name",
   "hand_edited",
   "not_fixed",
   "not_fixed_in_time",

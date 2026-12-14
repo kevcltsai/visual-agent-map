@@ -35,6 +35,7 @@ export const AI_OPEN_REASONS = [
   "fix_refused_length",
   "fix_quote_missing",
   "fix_forbidden_syntax",
+  "fix_source_name",
   "hand_edited",
   "fix_failed",
   "proof_incomplete",

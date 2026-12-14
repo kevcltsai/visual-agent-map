@@ -612,7 +612,6 @@ export class BookPipelineRuns {
       setStage: (...args) => this.writes.setStage(...args),
       ensureBackup: (...args) => this.writes.ensureBackup(...args),
       proofSectionOf: (...args) => this.writes.proofSectionOf(...args),
-      logProofCounts: (...args) => this.progress.logProofCounts(...args),
       readCard: path => ports.readCard(path),
       runProofread: (...args) => ports.runProofread(...args),
       updateNoteGuarded: (path, patch, options) =>

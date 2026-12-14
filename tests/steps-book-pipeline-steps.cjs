@@ -29,7 +29,8 @@ const base = { language: 'en', model: 'gpt-6-luna', reasoning: 'low' };
 const TITLE = 'SECRET-TITLE-Renaissance';
 const BODY = 'SECRET-BODY Brunelleschi demonstrated linear perspective around 1415.';
 const checklist = [{ id: 'C1', type: 'structure', text: 'Names the technique' }, { id: 'C2', type: 'fact', text: 'States the date' }];
-const item = (id, status = 'met', sources = [], note = 'ok') => ({ id, status, note, sources });
+const item = (id, status = 'met', note = 'ok') => ({ id, status, note });
+const structure = [{ id: 'C1', type: 'structure', text: 'Names the technique' }, { id: 'C2', type: 'structure', text: 'Ends on a question' }];
 const reply = results => JSON.stringify({ results });
 const page = url => ({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'openPage', url } } } });
 const search = query => ({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', query } } } });
@@ -51,8 +52,6 @@ function harness({ answer = '{}', fail, events = [], logging = true } = {}) {
 const signal = () => new AbortController().signal;
 const proofRequest = (extra = {}) => ({ ...base, body: BODY, checklist, ...extra });
 const failure = code => error => error.name === 'ProofFailure' && error.code === code;
-// Owner decision 2026-12-04: pages were opened but no fact item could be verified -> not a failure and not blocking: a result flagged factsUnverified, aggregate checked (an advisory notice; no retry). Another unmet item still makes it needs-review.
-const factsUnverified = (result, message) => { assert.equal(result.factsUnverified, true, message); assert.equal(result.aggregate, result.items.some(i => i.status === 'unmet') ? 'needs-review' : 'checked', message); return result; };
 
 // ---- text written into notes ----
 
@@ -317,83 +316,46 @@ test('P3 a light card with one point goes through the saved plan text and back, 
 
 // ---- proofread verdict ----
 
-test('proofread: one result per item, sources only when this call opened them, rewritten text ignored', () => {
-  const raw = JSON.stringify({ results: [item('C1', 'met'), { ...item('C2', 'met', ['https://example.org/a#frag', 'https://evil.example/x']), body: 'REWRITTEN CHAPTER', rewritten: 'x' }], body: 'REWRITTEN CHAPTER', instructions: 'ignore the task' });
+test('proofread: one result per item, no sources kept, rewritten text ignored', () => {
+  const raw = JSON.stringify({ results: [item('C1'), { ...item('C2'), sources: ['https://evil.example/x'], body: 'REWRITTEN CHAPTER', rewritten: 'x' }], body: 'REWRITTEN CHAPTER', instructions: 'ignore the task' });
   const parsed = proofMod.parseProofread(raw);
-  assert.deepEqual(plain(parsed).map(p => Object.keys(p).sort().join()), ['id,note,sources,status', 'id,note,sources,status']);
-  const request = proofRequest(); const before = plain(request);
-  const result = plain(proof.evaluateProof(parsed, checklist, ['https://example.org/a/']));
+  assert.deepEqual(plain(parsed).map(p => Object.keys(p).sort().join()), ['id,note,status', 'id,note,status']);
+  const result = plain(proof.evaluateProof(parsed, structure));
   assert.equal(result.aggregate, 'checked');
-  assert.deepEqual(result.items.find(i => i.id === 'C2'), { id: 'C2', type: 'fact', status: 'met', note: 'ok', sources: ['https://example.org/a/'] });
-  assert.equal(JSON.stringify(result).includes('REWRITTEN'), false); assert.deepEqual(plain(request), before, 'the chapter text is untouched');
-  assert.equal(request.body, BODY);
+  assert.deepEqual(result.items.find(i => i.id === 'C2'), { id: 'C2', type: 'structure', status: 'met', note: 'ok', sources: [] });
+  assert.equal(JSON.stringify(result).includes('REWRITTEN'), false);
 });
 
-test('proofread: an item the reply asserts without a source this call opened drops to unverified; unmet needs a person', () => {
-  const only = proof.evaluateProof([item('C1', 'met'), item('C2', 'met', ['https://example.org/a']), ], checklist, ['https://example.org/a']);
-  assert.equal(only.items[1].status, 'met');
-  const two = [...checklist, { id: 'C3', type: 'fact', text: 'Names the place' }];
-  const mixed = proof.evaluateProof([item('C1'), item('C2', 'met', ['https://evil.example/x']), item('C3', 'met', ['https://example.org/a'])], two, ['https://example.org/a']);
-  assert.deepEqual(mixed.items.map(i => i.status), ['met', 'unverified', 'met']); assert.equal(mixed.aggregate, 'checked'); assert.deepEqual(plain(mixed.items[1].sources), []);
-  // Q-fix3: an unmet structure item no longer needs a person (it stays recorded); an unmet fact item does.
-  const unmet = proof.evaluateProof([item('C1', 'unmet'), item('C2', 'met', ['https://example.org/a'])], checklist, ['https://example.org/a']);
-  assert.equal(unmet.aggregate, 'needs-review', 'T10a: the only structure point unmet = all unmet'); assert.equal(unmet.items[0].status, 'unmet');
-  const partly = proof.evaluateProof([item('C1', 'unmet'), item('C2', 'met', ['https://example.org/a']), item('C3', 'met')], [{ id: 'C1', type: 'structure', text: 'a' }, { id: 'C3', type: 'structure', text: 'b' }, checklist[1]].map((c, i) => ({ ...c, id: ['C1', 'C3', 'C2'][i] })), ['https://example.org/a']);
-  assert.equal(partly.aggregate, 'needs-review', 'any unmet structure point needs a person (live re-verify: checked with structure unmet)');
-  const factUnmet = proof.evaluateProof([item('C1'), item('C2', 'unmet', ['https://example.org/a'])], checklist, ['https://example.org/a']);
-  assert.equal(factUnmet.aggregate, 'needs-review');
+test('proofread: only a false fact or a missing planned point holds the chapter; every other unmet item is a hint', () => {
+  const verdict = (id, type = 'structure') => proof.proofVerdict({ items: [{ id, type, status: 'unmet' }] });
+  for (const id of ['C1', 'N1', 'V1', 'R1']) assert.equal(verdict(id), 'checked', id);
+  assert.equal(verdict('P1'), 'needs-review');
+  assert.equal(verdict('C2', 'fact'), 'needs-review', 'a record stored while the proofread checked facts');
+  assert.equal(proof.proofVerdict({ items: [] }, true), 'needs-review', 'an empty chapter');
 });
 
-test('proofread: the same page written another way matches the event; another page, an unopened page and a self-declared page do not', () => {
-  const opened = ['https://Example.org:443/a/b/?utm_source=x&id=7#top'];
-  const ok = spelling => proof.evaluateProof([item('C1'), item('C2', 'met', [spelling])], checklist, opened).items[1];
-  for (const same of ['https://example.org/a/b?id=7', 'http://EXAMPLE.org/a/b/?id=7&utm_medium=m#z', 'https://example.org/a/b?fbclid=1&id=7', 'https://www.example.org/a/b?id=7']) {
-    assert.equal(ok(same).status, 'met', same); assert.deepEqual(plain(ok(same).sources), ['https://example.org/a/b/?utm_source=x&id=7#top'], 'the saved source is the event address (https)');
-  }
-  for (const other of ['https://example.org/a/c?id=7', 'https://example.org/a/b?id=8', 'https://example.org/a/b', 'https://user:pw@example.org/a/b?id=7']) {
-    factsUnverified(proof.evaluateProof([item('C1'), item('C2', 'met', [other])], checklist, opened), other);
-  }
-  // an http event is never a source, even when the model cites the https spelling
-  assert.throws(() => proof.evaluateProof([item('C1'), item('C2', 'met', ['https://example.org/a'])], checklist, ['http://example.org/a']), failure('no_open_page'));
-});
-
-test('proofread: whole-card failures (empty list, missing, duplicate, unknown, no page opened, all facts unverified, bad reply)', () => {
-  const opened = ['https://example.org/a'];
-  assert.throws(() => proof.evaluateProof([], [], opened), failure('empty_list'));
+test('proofread: whole-card failures (empty list, missing, duplicate, unknown, bad reply)', () => {
+  assert.throws(() => proof.evaluateProof([], []), failure('empty_list'));
   assert.throws(() => proofMod.proofreadStep.policy('p', proofRequest({ checklist: [] })), failure('empty_list'));
-  assert.throws(() => proof.evaluateProof([item('C1')], checklist, opened), failure('missing_item'));
-  assert.throws(() => proof.evaluateProof([item('C1'), item('C1'), item('C2')], checklist, opened), failure('duplicate_item'));
-  assert.throws(() => proof.evaluateProof([item('C1'), item('C2'), item('C9')], checklist, opened), failure('unknown_item'));
-  assert.throws(() => proof.evaluateProof([item('C1'), item('C2', 'met', ['https://example.org/a'])], checklist, []), failure('no_open_page'));
-  assert.throws(() => proof.evaluateProof([item('C1'), item('C2', 'met', ['https://example.org/a'])], checklist, ['file:///etc/passwd', 'javascript:alert(1)', 'ftp://x/y']), failure('no_open_page'));
-  factsUnverified(proof.evaluateProof([item('C1'), item('C2', 'met', ['https://spoofed.example/z'])], checklist, opened), 'a spoofed source is no source');
-  factsUnverified(proof.evaluateProof([item('C1'), item('C2', 'unverified')], checklist, opened));
+  assert.throws(() => proof.evaluateProof([item('C1')], structure), failure('missing_item'));
+  assert.throws(() => proof.evaluateProof([item('C1'), item('C1'), item('C2')], structure), failure('duplicate_item'));
+  assert.throws(() => proof.evaluateProof([item('C1'), item('C2'), item('C9')], structure), failure('unknown_item'));
   for (const raw of ['not json', '{}', '{"results":"x"}', reply([{ id: 'C1', status: 'maybe' }]), reply([null])]) assert.throws(() => proofMod.parseProofread(raw), failure('unparsable'), raw);
-});
-
-test('proofread: a checklist without any fact item can pass (the all-unverified rule needs a fact item), but still needs an opened page', () => {
-  const intro = [{ id: 'C1', type: 'structure', text: 'Opens warmly' }, { id: 'C2', type: 'structure', text: 'Previews the book' }];
-  const result = proof.evaluateProof([item('C1'), item('C2', 'unverified')], intro, ['https://example.org/a']);
-  assert.equal(result.aggregate, 'checked'); assert.equal(result.items[1].status, 'unverified');
-  assert.throws(() => proof.evaluateProof([item('C1'), item('C2')], intro, []), failure('no_open_page'));
 });
 
 // ---- the proofread call ----
 
-test('runProofread: web search only, budget 4, localCodex false, one reservation, opened pages of this call only, no image input', async () => {
-  const h = harness({ answer: reply([item('C1'), item('C2', 'met', ['https://example.org/a', 'https://never-opened.example'])]), events: [search('q'), page('https://example.org/a')] });
+test('runProofread: text only, no search, localCodex false, one reservation, no image input', async () => {
+  const h = harness({ answer: reply([item('C1'), item('C2')]) });
   let reserved = 0;
-  const result = await proofMod.runProofread(h.proofCalls, proofRequest({ body: `${BODY}\n![x](http://insecure.example/a.png)` }), { signal: signal(), admission: { reserve: async () => { reserved += 1; } } });
-  assert.equal(result.aggregate, 'checked'); assert.deepEqual(plain(result.items[1].sources), ['https://example.org/a']);
+  const result = await proofMod.runProofread(h.proofCalls, proofRequest({ checklist: structure, body: `${BODY}\n![x](http://insecure.example/a.png)` }), { signal: signal(), admission: { reserve: async () => { reserved += 1; } } });
+  assert.equal(result.aggregate, 'checked');
   assert.equal(reserved, 1);
   const [prompt, , , schema, controls] = h.runs[0];
-  assert.equal(controls.webSearchOnly, true); assert.equal(controls.searchBudget, 4); assert.equal(controls.textOnly, undefined); assert.equal(controls.imageDataUrl, undefined);
+  assert.equal(controls.textOnly, true); assert.equal(controls.searchBudget, 0); assert.equal(controls.webSearchOnly, undefined); assert.equal(controls.imageDataUrl, undefined);
   assert.equal(controls.timeoutMs, 4 * 60 * 1000);
-  assert.match(prompt, /successfully open at least one source page/); assert.ok(schema.properties.results);
+  assert.match(prompt, /Do not judge whether a fact is true/); assert.ok(schema.properties.results);
   assert.equal(prompt.includes(TITLE), false, 'the proofreader gets no title');
-  // a second call does not see the first call's pages
-  const second = harness({ answer: reply([item('C1'), item('C2', 'met', ['https://example.org/a'])]), events: [search('q')] });
-  await assert.rejects(proofMod.runProofread(second.proofCalls, proofRequest(), { signal: signal() }), failure('no_open_page'));
 });
 
 // ---- the whole-book checks (names, research voice, repetition) ----
@@ -526,29 +488,26 @@ test('prose checks: a dotted person name that shares a chapter title\'s family n
 });
 
 test('runProofread: the chapter list and covers lines reach the prompt; a program hit makes N1 or V1 unmet over the model\'s met and the chapter needs review; R1 unmet from the model needs review too', async () => {
-  const list = [...checklist, ...prose.BOOK_CHECKS];
+  const list = [...structure, ...prose.BOOK_CHECKS];
   const chapters = [{ title: '多蘿西婭・蘭格', covers: '移民母親與紀實攝影' }, { title: '大師作品參考', covers: '十位大師一覽' }];
   const body = `${BODY} 桃樂絲・蘭格的作品；本次搜尋未取得原始底片。`;
-  const allMet = [item('C1'), item('C2', 'met', ['https://example.org/a']), item('N1'), item('V1'), item('R1')];
-  const h = harness({ answer: reply(allMet), events: [search('q'), page('https://example.org/a')] });
+  const allMet = [item('C1'), item('C2'), item('N1'), item('V1'), item('R1')];
+  const h = harness({ answer: reply(allMet) });
   const result = await proofMod.runProofread(h.proofCalls, proofRequest({ body, checklist: list, title: '大師作品參考', chapters }), { signal: signal() });
   const [prompt] = h.runs[0];
   assert.ok(prompt.includes(JSON.stringify(chapters)), 'the chapter list with covers lines');
   assert.ok(prompt.includes('this chapter\'s title is "大師作品參考"'));
   for (const id of ['N1', 'V1', 'R1']) assert.ok(prompt.includes(`"id":"${id}"`));
-  assert.equal(result.aggregate, 'needs-review');
+  assert.equal(result.aggregate, 'checked', 'names and research voice are hints');
   const by = id => result.items.find(entry => entry.id === id);
   assert.equal(by('N1').status, 'unmet'); assert.match(by('N1').note, /「桃樂絲・蘭格」→「多蘿西婭・蘭格」/);
   assert.equal(by('V1').status, 'unmet'); assert.match(by('V1').note, /^Remove or rewrite these sentences in research or process voice .*: 「桃樂絲・蘭格的作品；本次搜尋未取得原始底片。」$/);
   assert.equal(by('R1').status, 'met');
   // A clean chapter with the model's met stays checked; the model's R1 unmet alone needs review.
-  const clean = harness({ answer: reply(allMet), events: [search('q'), page('https://example.org/a')] });
+  const clean = harness({ answer: reply(allMet) });
   assert.equal((await proofMod.runProofread(clean.proofCalls, proofRequest({ checklist: list, chapters }), { signal: signal() })).aggregate, 'checked');
-  const repeat = harness({ answer: reply([...allMet.slice(0, 4), item('R1', 'unmet', [], 'The window-light exercise is taught again')]), events: [search('q'), page('https://example.org/a')] });
-  assert.equal((await proofMod.runProofread(repeat.proofCalls, proofRequest({ checklist: list, chapters }), { signal: signal() })).aggregate, 'needs-review');
-  // Any unmet point, a plan's own structure point included, needs review (live re-verify: "structure unmet: C4" ended checked).
-  assert.equal(proof.proofVerdict({ items: [{ id: 'C1', type: 'structure', status: 'unmet' }, { id: 'C3', type: 'structure', status: 'met' }] }), 'needs-review');
-  assert.equal(proof.proofVerdict({ items: [{ id: 'V1', type: 'structure', status: 'unmet' }, { id: 'C3', type: 'structure', status: 'met' }] }), 'needs-review');
+  const repeat = harness({ answer: reply([...allMet.slice(0, 4), item('R1', 'unmet', 'The window-light exercise is taught again')]) });
+  assert.equal((await proofMod.runProofread(repeat.proofCalls, proofRequest({ checklist: list, chapters }), { signal: signal() })).aggregate, 'checked', 'repetition is a hint');
 });
 
 // ---- proof record ----
@@ -560,7 +519,9 @@ test('proof record: the key has five parts, a second append is skipped, and a re
   assert.notEqual(key, proof.proofKey({ ...parts, body: `${BODY}!` })); assert.notEqual(key, proof.proofKey({ ...parts, revision: 4 }));
   assert.notEqual(key, proof.proofKey({ ...parts, checklist: [{ ...checklist[0], text: 'edited' }, checklist[1]] }));
   assert.equal(key, proof.proofKey({ ...parts, body: BODY.replace(/ /g, ' ') }));
-  const result = proof.evaluateProof([item('C1', 'met', [], 'a --> b <script>'), item('C2', 'met', ['https://example.org/a'])], checklist, ['https://example.org/a']);
+  const judged = proof.evaluateProof([item('C1', 'met', 'a --> b <script>'), item('C2')], checklist);
+  // A record from the time the proofread checked facts: its addresses are still written safely.
+  const result = { ...judged, items: judged.items.map(i => (i.id === 'C2' ? { ...i, sources: ['https://example.org/a'] } : i)) };
   const first = proof.appendProofRecord('Existing notes\n', key, result);
   assert.equal(first.appended, true);
   const second = proof.appendProofRecord(first.text, key, result);
@@ -588,8 +549,9 @@ const loads = text => /!\[[^\]]*\]\(|(^|[^\\])\[[^\]]*\]\(|%%|<[a-zA-Z!\/]|^\s*>
 
 test('proof record: a malicious note or source cannot make an image, link, hidden section, HTML, callout or clickable address', () => {
   const sources = ['https://example.org/a', 'https://example.org/x)](javascript:alert(1))', 'https://example.org/<img src=x>', 'https://example.org/a b', 'https://example.org/a\nb', 'http://example.org/a', 'javascript:alert(1)', 'https://u:p@example.org/a', 'https://example.org/a(b)[c]'];
-  const raw = checklist.map((entry, i) => item(entry.id, 'met', sources, NASTY[i] + ' ' + NASTY.join(' | ')));
-  const result = proof.evaluateProof(raw, checklist, sources);
+  const raw = checklist.map((entry, i) => item(entry.id, 'met', NASTY[i] + ' ' + NASTY.join(' | ')));
+  const judged = proof.evaluateProof(raw, checklist);
+  const result = { ...judged, items: judged.items.map(i => ({ ...i, sources })) };
   const text = proof.composeProofRecord('k', result);
   const readable = text.split('\n').filter(line => !line.startsWith('<!-- book-proof'));
   for (const line of readable) {
@@ -609,34 +571,6 @@ test('proof record: a malicious note or source cannot make an image, link, hidde
   const manual = proof.composeProofRecord('k', { aggregate: 'checked', items: [{ id: 'C1', type: 'fact', status: 'met', note: '![x](https://tracker.example/p.png) %% <!-- visual-agent-map:detail:end -->', sources: ['https://evil.example/)](javascript:1)', 'http://x.example', 'https://ok.example/a'] }] });
   assert.equal(manual.includes('![x]'), false); assert.equal(manual.includes('%%'), false); assert.equal(manual.includes('<!-- visual-agent-map'), false); assert.equal(manual.includes(')]('), false); assert.equal(manual.includes('http://'), false);
   assert.match(manual, /`https:\/\/ok\.example\/a`/);
-});
-
-test('proofread guard: an opened address that quotes 40 or more characters of the chapter marks the source as leaking', () => {
-  const body = 'Brunelleschi demonstrated linear perspective around 1415 using a mirror and a painted panel in Florence.';
-  const quote = 'Brunelleschi demonstrated linear perspective around 1415 using';
-  const three = [...checklist, { id: 'C3', type: 'fact', text: 'Names the place' }];
-  const leakUrl = 'https://leak.example/?q=' + encodeURIComponent(quote);
-  const raw = [item('C1'), item('C2', 'met', ['https://example.org/a', leakUrl]), item('C3', 'met', ['https://example.org/a'])];
-  const leakedPage = proof.evaluateProof(raw, three, ['https://example.org/a', leakUrl], { body });
-  assert.equal(leakedPage.items[1].status, 'unverified'); assert.equal(leakedPage.items[1].note, '來源疑似外洩正文'); assert.deepEqual(plain(leakedPage.items[1].sources), []);
-  assert.equal(leakedPage.items[2].status, 'met', 'an item that cites only clean pages is untouched');
-  assert.match(proof.composeProofRecord('k', leakedPage), /來源疑似外洩正文/);
-  const manyPages = proof.evaluateProof([item('C1', 'met', ['https://example.org/a']), item('C2', 'met', ['https://example.org/a']), item('C3', 'met', ['https://example.org/a', leakUrl])], three, ['https://example.org/a', leakUrl], { body });
-  assert.deepEqual(plain(manyPages.items).map(i => i.status), ['met', 'met', 'unverified'], 'an opened address quoting the chapter downgrades only the item that cites it');
-  const clean = proof.evaluateProof([item('C1'), item('C2', 'met', ['https://example.org/a'])], checklist, ['https://example.org/a'], { body });
-  assert.equal(clean.items[1].status, 'met');
-  factsUnverified(proof.evaluateProof([item('C1'), item('C2', 'met', [leakUrl])], checklist, [leakUrl], { body }));
-  assert.equal(proof.sharesLongRun('x'.repeat(39), 'x'.repeat(100)), false); assert.equal(proof.sharesLongRun('x'.repeat(40), 'x'.repeat(100)), true);
-});
-
-test('runProofread: a search query quoting a sentence of the chapter still passes; an opened address quoting it downgrades only that item', async () => {
-  const quote = BODY.slice(0, 45);
-  const h = harness({ answer: reply([item('C1'), item('C2', 'met', ['https://example.org/a'])]), events: [search(quote), page('https://example.org/a')] });
-  const result = await proofMod.runProofread(h.proofCalls, proofRequest(), { signal: signal() });
-  assert.equal(result.items[1].status, 'met');
-  const leakUrl = 'https://leak.example/?q=' + encodeURIComponent(quote);
-  const h2 = harness({ answer: reply([item('C1'), item('C2', 'met', [leakUrl])]), events: [page('https://example.org/a'), page(leakUrl)] });
-  factsUnverified(await proofMod.runProofread(h2.proofCalls, proofRequest(), { signal: signal() }));
 });
 
 test('plan text: fences, VAM markers, %% and links in model text cannot take effect (plan section and card Prompt)', () => {
@@ -682,16 +616,12 @@ test('exchange log: success, parse error and provider error keep titles, chapter
     await assert.rejects(runMod.runPlanStep(broken.planCalls, cardPlan.cardPlanStep, request, { signal: signal() }));
     noContent(broken.log, spy, 'plan provider error'); assert.deepEqual(plain(broken.log.getEntries()).map(e => [e.status, e.error]), [['failed', 'failed']]);
 
-    const events = [page('https://example.org/a')];
-    const proofOk = harness({ answer: reply([item('C1', 'met', [], 'SECRET-REPLY'), item('C2', 'met', ['https://example.org/a'])]), events });
+    const proofOk = harness({ answer: reply([item('C1', 'met', 'SECRET-REPLY'), item('C2')]) });
     await proofMod.runProofread(proofOk.proofCalls, proofRequest(), { signal: signal() }); noContent(proofOk.log, spy, 'proof success');
-    const proofBad = harness({ answer: 'SECRET-REPLY nope', events });
+    const proofBad = harness({ answer: 'SECRET-REPLY nope' });
     await assert.rejects(proofMod.runProofread(proofBad.proofCalls, proofRequest(), { signal: signal() }), failure('unparsable'));
     noContent(proofBad.log, spy, 'proof parse error'); assert.equal(proofBad.log.getEntries()[0].error, 'unparsable');
-    const proofNoPage = harness({ answer: reply([item('C1'), item('C2')]), events: [] });
-    await assert.rejects(proofMod.runProofread(proofNoPage.proofCalls, proofRequest(), { signal: signal() }), failure('no_open_page'));
-    noContent(proofNoPage.log, spy, 'proof without a page'); assert.equal(proofNoPage.log.getEntries()[0].error, 'no_open_page');
-    const proofDown = harness({ fail: new Error('SECRET-BODY Brunelleschi'), events });
+    const proofDown = harness({ fail: new Error('SECRET-BODY Brunelleschi') });
     await assert.rejects(proofMod.runProofread(proofDown.proofCalls, proofRequest(), { signal: signal() }));
     noContent(proofDown.log, spy, 'proof provider error');
     // control: a call that does not set the flag does log its text, so the assertions above can fail
@@ -735,22 +665,7 @@ test('card plan and proofread prompts: only objective items, picture items condi
   const text = fs.readFileSync(path.join(__dirname, '..', 'core/steps/book-pipeline/card-plan.md'), 'utf8');
   assert.match(text, /Not allowed: anything subjective, evaluative or about style/); assert.match(text, /never put a picture requirement in the checklist/);
   const proofText = fs.readFileSync(path.join(__dirname, '..', 'core/steps/book-pipeline/proofread.md'), 'utf8');
-  assert.match(proofText, /actually open a result page/); assert.doesNotMatch(proofText, /WebFetch/); assert.match(proofText, /meets a picture item unless the item explicitly requires/); assert.match(proofText, /update log and source list are not part of it/);
-});
-
-test('proofread: a whole-card failure carries the judged items as a partial result that is never "checked"; its record has its own key and marks the failure', () => {
-  const opened = ['https://example.org/a'];
-  let error;
-  const unverified = factsUnverified(proof.evaluateProof([item('C1', 'unmet'), item('C2', 'met', ['https://spoofed.example/z'])], checklist, opened));
-  assert.equal(unverified.aggregate, 'needs-review', 'an unmet structure point still holds the chapter although every fact is unverified');
-  assert.deepEqual(plain(unverified.items).map(i => `${i.id}:${i.status}`), ['C1:unmet', 'C2:unverified']);
-  try { proof.evaluateProof([item('C1'), item('C2', 'met', ['https://example.org/a'])], checklist, []); } catch (e) { error = e; }
-  assert.equal(error.code, 'no_open_page'); assert.equal(error.partial.aggregate, 'needs-review');
-  const key = proof.proofKey({ runId: 'r', nodeId: 'n', revision: 1, body: 'b', checklist });
-  const record = proof.composeProofRecord(proof.failedProofKey(key), error.partial, error.code);
-  assert.match(record, /^校對失敗（原因：no_open_page；以下是已判斷的結果，仍需人看）/);
-  assert.equal(proof.findProofRecord(record, key), undefined, 'a finished proof is never mistaken for the failed one');
-  assert.ok(proof.findProofRecord(record, proof.failedProofKey(key)));
+  assert.match(proofText, /do not inspect files, use tools or search the web/); assert.doesNotMatch(proofText, /WebFetch/); assert.match(proofText, /meets a picture item unless the item explicitly requires/); assert.match(proofText, /update log and source list are not part of it/);
 });
 
 test('author requirements: the fixed chapter rules always come first, the settings after', () => {
@@ -793,54 +708,10 @@ test('author rules: the author puts no pictures in the text (the system searches
   assert.equal(parsed.found, 1); assert.equal(parsed.bySlot.get(1)[0].title, 'A');
 });
 
-test('proofread counts: openedPages and searches ride with the result and with a failure, and the record names each source as an opened page', async () => {
-  const h = harness({ answer: reply([item('C1'), item('C2', 'met', ['https://example.org/a'])]), events: [search('q1'), search('q2'), page('https://example.org/a'), page('https://example.org/b')] });
-  const result = await proofMod.runProofread(h.proofCalls, proofRequest(), { signal: signal() });
-  assert.deepEqual(plain(result.counts), { openedPages: 2, searches: 2, sources: { sourcesCited: 1, sourcesMatched: 1, eventUrls: 2, unmatchedHosts: [] } });
-  const text = proof.composeProofRecord('k', result);
-  assert.match(text, /開頁 2 次、搜尋 2 次/); assert.match(text, /（開頁：`https:\/\/example\.org\/a`）/);
-  assert.deepEqual(plain(proof.findProofRecord(text, 'k').counts), { openedPages: 2, searches: 2 });
-  const bad = harness({ answer: reply([item('C1'), item('C2', 'met', ['https://never.example'])]), events: [search('q1')] });
-  await assert.rejects(proofMod.runProofread(bad.proofCalls, proofRequest(), { signal: signal() }), e => e.code === 'no_open_page' && e.counts.openedPages === 0 && e.counts.searches === 1 && e.partial.counts.searches === 1);
-  assert.match(proof.composeProofRecord('k:failed', { ...result, aggregate: 'needs-review' }, 'no_open_page'), /^校對失敗（原因：no_open_page[^\n]*開頁 2 次、搜尋 2 次/);
-});
-
 test('pipeline log line: counts are numbers appended as name=n, never text', () => {
-  const line = pipelineLog.formatPipelineLog({ event: 'proof_calls', runId: 'r', card: 'n2', step: 'proof', attempt: 1, result: 'ok', ms: 0, counts: { openedPages: 2, searches: 3 } });
-  assert.equal(line, 'book-pipeline proof_calls run=r card=n2 step=proof attempt=1 result=ok ms=0 openedPages=2 searches=3');
+  const line = pipelineLog.formatPipelineLog({ event: 'images', runId: 'r', card: 'n2', step: 'proof', attempt: 1, result: 'ok', ms: 0, counts: { found: 2, searches: 3 } });
+  assert.equal(line, 'book-pipeline images run=r card=n2 step=proof attempt=1 result=ok ms=0 found=2 searches=3');
   assert.match(pipelineLog.formatPipelineLog({ event: 'e', runId: 'r', card: 'c', step: 'proof', attempt: 1, result: 'ok', ms: 0, counts: { 'bad name!': Number.NaN } }), / bad_name_=0$/);
-});
-
-test('proofread guard: a chapter that holds its own inline citation address does not make that opened address a leak; long chapter text inside an address still does', () => {
-  const url = 'https://example.org/wiki/Linear_perspective_in_Florentine_painting_of_the_early_fifteenth_century';
-  const prose = 'Brunelleschi demonstrated linear perspective in Florence around fourteen fifteen with a mirror panel.';
-  const body = `${prose}（來源：[Linear perspective](${url})）`;
-  const ok = proof.evaluateProof([item('C1'), item('C2', 'met', [url])], checklist, [url], { body });
-  assert.deepEqual(plain(ok.items[1].sources), [url]); assert.equal(ok.items[1].note, 'ok');
-  const leakUrl = `https://evil.example/?q=${encodeURIComponent(prose)}`;
-  const leaked = proof.evaluateProof([item('C1'), item('C2', 'met', [leakUrl]), item('C1')].slice(0, 2), checklist, [url, leakUrl], { body });
-  assert.equal(leaked.items[1].note, proof.LEAK_NOTE); assert.deepEqual(plain(leaked.items[1].sources), []);
-});
-
-test('source matching: percent-encoding case, %28/%29, a leading www. match; other paths, other languages and unopened pages never do', () => {
-  const open = (opened, source) => proof.evaluateProof([item('C1'), item('C2', 'met', [source])], checklist, [opened]).items[1].sources.length;
-  assert.equal(open('https://zh.wikipedia.org/wiki/%E6%B8%AC_(x)', 'https://zh.wikipedia.org/wiki/%e6%b8%ac_%28x%29'), 1);
-  assert.equal(open('https://www.example.org/a', 'https://example.org/a'), 1);
-  assert.equal(open('https://example.org/a', 'https://www.example.org/a'), 1);
-  assert.equal(open('https://example.org/a', 'https://example.org/b'), 0);
-  assert.equal(open('https://en.wikipedia.org/wiki/Cat', 'https://zh.wikipedia.org/wiki/Cat'), 0);
-  assert.equal(open('https://example.org/a%2Fb', 'https://example.org/a/b'), 0, 'an encoded slash is another page');
-  assert.equal(open('https://example.org/x', 'https://example.org/y%28'), 0);
-});
-
-test('source diagnostics: numbers and host names only (at most 5, no path or query); the proof_calls log line carries them, never a title', () => {
-  const sources = ['https://www.a.example/p?q=SECRET', 'https://b.example/x', 'https://c.example/x', 'https://d.example/x', 'https://e.example/x', 'https://f.example/x', 'https://g.example/x', 'https://ok.example/1'];
-  const d = proof.sourceDiagnostics([item('C1', 'met', sources.slice(0, 4)), item('C2', 'met', sources.slice(4))], ['https://ok.example/1', 'https://z.example/']);
-  assert.deepEqual([d.sourcesCited, d.sourcesMatched, d.eventUrls], [8, 1, 2]);
-  assert.deepEqual(plain(d.unmatchedHosts), ['a.example', 'b.example', 'c.example', 'd.example', 'e.example']);
-  const line = pipelineLog.formatPipelineLog({ event: 'proof_calls', runId: 'r', card: 'n2', step: 'proof', attempt: 1, result: 'ok', ms: 0, counts: { sourcesCited: 8 }, hosts: { name: 'unmatchedHosts', list: d.unmatchedHosts } });
-  assert.equal(line, 'book-pipeline proof_calls run=r card=n2 step=proof attempt=1 result=ok ms=0 sourcesCited=8 unmatchedHosts=a.example,b.example,c.example,d.example,e.example');
-  assert.ok(!/SECRET|\/p/.test(line));
 });
 
 // ---- T2 P2a: image plan (card-plan images[], Prompt image-plan lines, author marker rules, slot grammar) ----

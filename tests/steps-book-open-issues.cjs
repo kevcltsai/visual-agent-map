@@ -116,7 +116,7 @@ test('cover source: a placed cover that may not fit is one item with its own lab
 });
 
 // ---- B33-v: program text is not escaped; en counts take singular or plural; zh-CN reads Simplified ----
-const AI_CODES = ['still_present', 'sources_conflict', 'source_unreachable', 'unfixable', 'fix_refused_picture', 'fix_refused_length', 'fix_quote_missing', 'fix_forbidden_syntax', 'hand_edited', 'not_fixed', 'not_fixed_in_time', 'fix_failed', 'ai_locked', 'proof_locked_skipped', 'proof_incomplete', 'brand_new'];
+const AI_CODES = ['still_present', 'sources_conflict', 'source_unreachable', 'unfixable', 'fix_refused_picture', 'fix_refused_length', 'fix_quote_missing', 'fix_forbidden_syntax', 'fix_source_name', 'hand_edited', 'not_fixed', 'not_fixed_in_time', 'fix_failed', 'ai_locked', 'proof_locked_skipped', 'proof_incomplete', 'brand_new'];
 const CHAPTER_CODES = ['too_short', 'too_long', 'few_images', 'step_failed', 'no_text', 'hand_edited', 'fix_interrupted', 'image_mismatch', 'proof_unmet', 'structure_unmet', 'brand_new'];
 const everyReason = () => [
   ...AI_CODES.map(reason => ({ source: 'ai-proof', chapterTitle: 'A', problem: '', reason })),

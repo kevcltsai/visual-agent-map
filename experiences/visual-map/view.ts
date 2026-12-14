@@ -157,15 +157,8 @@ import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
 import { type StagedEdit } from "./session/staged-edit";
 import { KeyboardShortcutsModal } from "../../ui/modals/keyboard-shortcuts-modal";
-import {
-  canParent,
-  descendants,
-  History,
-  analysisRoles,
-  type MapDocument,
-  type MapNode,
-  treeKindOf
-} from "../../map-model";
+import { canParent, descendants, analysisRoles, type MapDocument, type MapNode, treeKindOf } from "../../map-model";
+import { History } from "../../map-history";
 import { DEFAULT_CARD_HEIGHT, layoutOf, orderSiblings } from "../../map-layout";
 import { anchorContextFor } from "./anchor-context";
 import { isManagedMapPath, normalizeMapChatOpen, type Note, type NotePatch, isPlaceholder } from "../../repository";

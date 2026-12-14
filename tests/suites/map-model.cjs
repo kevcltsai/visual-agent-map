@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, core, layout, node, map, plain, tree, root } = require('../support.cjs');
+const { test, load, core, layout, node, map, plain, tree, root } = require('../support.cjs');
 // Cards without a measured height use the default, stacked with the fixed gap.
 const ROW = layout.DEFAULT_CARD_HEIGHT + layout.LAYOUT_GAP;
 test('rejects self links, descendant links, missing parent; allows detaching and reparenting', () => {
@@ -101,7 +101,7 @@ test('saved parent validation accepts a deep unordered forest and rejects distan
 });
 
 test('undo and redo preserve ordering; new edit invalidates redo', () => {
-  const h = new core.History(); h.push('move'); h.push('delete'); assert.equal(h.undo(), 'delete'); assert.equal(h.undo(), 'move'); assert.equal(h.redo(), 'move'); h.push('edit'); assert.equal(h.canRedo, false); assert.equal(h.undo(), 'edit');
+  const h = new (load('map-history.ts').History)(); h.push('move'); h.push('delete'); assert.equal(h.undo(), 'delete'); assert.equal(h.undo(), 'move'); assert.equal(h.redo(), 'move'); h.push('edit'); assert.equal(h.canRedo, false); assert.equal(h.undo(), 'edit');
 });
 
 test('map default content template survives parse and serialize; non-strings are dropped', () => {

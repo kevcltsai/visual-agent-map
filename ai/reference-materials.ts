@@ -4,17 +4,10 @@ import { contentHash } from "../core/content-hash";
 import { withoutPlanRegions } from "../core/research-plan-region";
 import { fencedLines, sourceFootnoteDefinition } from "./result-utils";
 import { sourcesHeadingKeys, standardTemplate, type DetailTemplate } from "./detail-templates";
+import type { ReferenceDocument, ReferenceGroup } from "./reference-types";
 
-export interface ReferenceDocument {
-  path: string;
-  content: string;
-  external?: boolean;
-  key?: string;
-  /** The VAM note's `node-id`; read from the content's frontmatter when not given. A non-VAM note has none. */
-  nodeId?: string;
-  /** {@link sourceRevision} of the content; computed when not given. */
-  rev?: string;
-}
+export type { ReferenceDocument, ReferenceGroup };
+
 /** The key that tells whether the documents a task was given changed: what the model sees, without the citation identity (`nodeId`, `rev`). */
 export function documentsSnapshot(documents: ReferenceDocument[]): string {
   return JSON.stringify(
@@ -24,13 +17,6 @@ export function documentsSnapshot(documents: ReferenceDocument[]): string {
     })
   );
 }
-export interface ReferenceGroup {
-  id: string;
-  name: string;
-  location: string;
-  documents: ReferenceDocument[];
-}
-
 export async function readMarkdownFile(app: App, file: TFile): Promise<ReferenceDocument> {
   if (file.extension.toLowerCase() !== "md")
     throw new Error(`Only Markdown can be used as local reference: ${file.path}`);

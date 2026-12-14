@@ -66,7 +66,7 @@ async function harness(spec = [['Root', null, 80, 80]], heights = {}) {
 }
 
 test('History: collapseSince runs undo newest first, redo oldest first, and is skipped after clear() or for fewer than two entries', async () => {
-  const { History } = load('map-model.ts');
+  const { History } = load('map-history.ts');
   const log = [];
   const entry = name => ({ undo: async () => { log.push(`u${name}`); }, redo: async () => { log.push(`r${name}`); } });
   const h = new History();
@@ -344,7 +344,7 @@ test('re-space race: a drag queued before the re-space wins, and memory and disk
 });
 
 test('History (chat 04, chat 05): a group holds back every entry pushed inside ownWrites past the 80-entry cap and hands them back in order; a push outside it is its own step; clear() empties it', async () => {
-  const { History } = load('map-model.ts');
+  const { History } = load('map-history.ts');
   const entry = label => ({ label, undo: async () => {}, redo: async () => {} });
   const h = new History(); const earlier = entry('earlier'); h.push(earlier);
   h.openGroup();
@@ -562,7 +562,7 @@ test('persona 23: orderSiblings puts the listed children in the given order amon
 });
 
 test('History.remove takes one named entry out wherever it is: the middle of the undo stack, the redo stack, or nowhere', async () => {
-  const { History } = load('map-model.ts');
+  const { History } = load('map-history.ts');
   const e = label => ({ label, undo: async () => {}, redo: async () => {} });
   const h = new History();
   const [a, b, c, other] = ['a', 'b', 'c', 'x'].map(e);
@@ -578,7 +578,7 @@ test('History.remove takes one named entry out wherever it is: the middle of the
 });
 
 test('joinCardUndo: undo runs the cards newest first, skips the ones changed since and names them; redo goes oldest first; all changed is an error', async () => {
-  const { joinCardUndo, runCardUndo, reverseCardUndo } = load('map-model.ts');
+  const { joinCardUndo, runCardUndo, reverseCardUndo } = load('map-history.ts');
   const log = [], changed = new Set();
   const item = name => ({ name, undo: async () => { if (changed.has(name)) throw new Error('changed'); log.push(`undo ${name}`); }, redo: async () => { if (changed.has(name)) throw new Error('changed'); log.push(`redo ${name}`); } });
   const items = ['A', 'B', 'C'].map(item);

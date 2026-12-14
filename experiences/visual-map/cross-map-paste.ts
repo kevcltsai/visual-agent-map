@@ -17,7 +17,6 @@ import { type Action, type MapSession } from "./session/map-session";
 import {
   clone,
   descendants,
-  History,
   inheritModel,
   type MapDocument,
   type MapNode,
@@ -27,6 +26,7 @@ import {
   type TopicRelation,
   type TopicRelationKind
 } from "../../map-model";
+import { History } from "../../map-history";
 import { arrangeNewTree, layoutOf } from "../../map-layout";
 import { type Note, type TopicInfo } from "../../repository";
 import { type ClipboardPayload } from "./clipboard";

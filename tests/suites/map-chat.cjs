@@ -916,7 +916,7 @@ integrationTest('map chat: F1 / chat 04 - an earlier entry, then a chat write, t
 
 integrationTest('map chat: F1 / chat 04 - other views of the same map lose their undo history; this view keeps its own and gets the reply on top; a view of another map keeps it; skipped writes change nothing', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
-  const tab = mapPath => { const history = new (load('map-model.ts').History)(); return { mapPath, history, mapDiskSync: { syncHold: 0, syncPending: false }, historyTravel: { clearUndoHistory: () => history.clear() } }; };
+  const tab = mapPath => { const history = new (load('map-history.ts').History)(); return { mapPath, history, mapDiskSync: { syncHold: 0, syncPending: false }, historyTravel: { clearUndoHistory: () => history.clear() } }; };
   const other = tab(MAP); const elsewhere = tab('Other/Map.md');
   const entry = { undo: async () => {}, redo: async () => {}, label: 'x' };
   other.history.push(entry); elsewhere.history.push(entry); h.view.history.push(entry);

@@ -15,7 +15,8 @@ const { scrubExternalPaths } = load('experiences/visual-map/external-sources.ts'
 const { buildMapChatPrompt } = load('core/map-chat-service.ts');
 const mapChatService = loadWithAiCalls('core/map-chat-service.ts');
 const { partialReply, MapChatService, providerMapChatRunner } = mapChatService;
-const { History, serializeMap } = load('map-model.ts');
+const { serializeMap } = load('map-model.ts');
+const { History } = load('map-history.ts');
 const { countChatLines, splitChatLines } = load('core/map-chat-layout.ts');
 
 const CONFIG = '.obsidian';

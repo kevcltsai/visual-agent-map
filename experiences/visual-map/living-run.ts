@@ -1,4 +1,5 @@
-import { type History, type MapDocument, type MapNode } from "../../map-model";
+import { type MapDocument, type MapNode } from "../../map-model";
+import { type History } from "../../map-history";
 import { type Note, type Repository } from "../../repository";
 import { t } from "../../i18n";
 import { Notice, type App } from "obsidian";

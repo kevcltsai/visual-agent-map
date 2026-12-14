@@ -1,7 +1,6 @@
 import type { CountIssue, DetailTemplate } from "./detail-templates";
-import type { StyleSelection } from "../core/steps/task/assemble";
 import type { ContentLanguage } from "../i18n";
-import type { ReferenceGroup } from "./reference-materials";
+import type { ReferenceGroup } from "./reference-types";
 import type { UpdateMode } from "./note-style-recipe";
 import type { AdmissionContext } from "../core/admission";
 import type { ResearchProofOutcome } from "../core/steps/research-proof/outcome";
@@ -15,6 +14,29 @@ export type VisualMode = "auto" | "on" | "off";
 export type VideoMode = "on" | "off";
 /** The map's two AI modes: Quick (no web, the model's own knowledge) and Standard (web, images). The helpers live next to the map view's dialogs. */
 export type MapAiMode = "quick" | "standard";
+/** One chosen block. `body` is an inline text for a block outside the registry (a tone text from an old style file). */
+export interface BlockChoice {
+  readonly id: string;
+  readonly body?: string;
+  /** The file the body was read from, named in an issue when the body cannot be read. */
+  readonly fileName?: string;
+}
+export interface StyleSelection {
+  /**
+   * `body` is the sections text when the choice is not the unchanged built-in (a format rules zone in it is not read). `adaptive`: the detail has no fixed sections, the plugin's adaptive structure text stands in for the
+   * sections.
+   */
+  readonly template: BlockChoice & {
+    readonly adaptive?: boolean;
+  };
+  /** Academic rigor (the empty tone) is the default. */
+  readonly tone: BlockChoice;
+  /**
+   * The format rules: a built-in id (standard, lean, rich), or a `body` (a format rules file, blank lines at both ends
+   * removed; an empty body adds no format text). Absent is the standard format.
+   */
+  readonly format?: BlockChoice;
+}
 export interface VisualReference {
   title: string;
   imageUrl: string;

@@ -1,4 +1,5 @@
-import { clone, History, type MapDocument } from "../../../map-model";
+import { clone, type MapDocument } from "../../../map-model";
+import { History } from "../../../map-history";
 import type { Note, Repository } from "../../../repository";
 import type { PendingCard, StagedEdit } from "./staged-edit";
 

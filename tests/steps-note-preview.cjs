@@ -1,5 +1,5 @@
 // Four-level preview (plan 2026-12-07-preview-four-levels, packet 2): the `preview` field of the task reply. Only a request
-// that sets the trusted `notePreview` flag (and is reader-facing, not a count repair, not argument-evidence) asks for it.
+// that sets the trusted `notePreview` flag (and is reader-facing, not a count repair) asks for it.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { promptsFor, makeService, capturingRuntime, load } = require('./support-replay.cjs');
@@ -57,8 +57,8 @@ test('preview: the prompt rule is added in both instruction languages and only w
   assert.match(en.prompt, /must also have the field preview/);
 });
 
-test('preview: count repair, decompose, intermediate detail and the argument-evidence contract never ask for it', async () => {
-  for (const extra of [{ countRepair: true }, { mode: 'decompose' }, { intermediateDetail: true }, { responseContract: 'argument-evidence', argumentEvidenceNeeds: [{ id: 'n1', text: 'x' }] }]) {
+test('preview: count repair, decompose, intermediate detail never ask for it', async () => {
+  for (const extra of [{ countRepair: true }, { mode: 'decompose' }, { intermediateDetail: true }]) {
     const [call] = await promptsFor({ ...base, outputLanguage: 'en', notePreview: true, ...extra }, { language: 'en' });
     assert.equal(call.schema.properties.preview, undefined, JSON.stringify(extra));
     assert.doesNotMatch(call.prompt, /the field preview/, JSON.stringify(extra));

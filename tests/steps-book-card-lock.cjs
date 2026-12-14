@@ -71,7 +71,6 @@ async function harness({ book, stages = {}, issue, phase }) {
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     mutate: work => Promise.resolve().then(work),
     getBookPipelineProgress: () => undefined,
-    argumentRuns: { isRunning: () => false },
     modelLabel: model => `M:${model}`,
     availableModels: () => ['claude:sonnet', 'claude:opus', 'claude:haiku'],
     saveSettings: async () => { ctl.saves.push({ ...settings }); },

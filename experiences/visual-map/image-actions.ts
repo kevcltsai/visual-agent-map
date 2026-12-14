@@ -98,14 +98,13 @@ export class ImageActions {
         )
     ).open();
   }
-  /** A map that lets a picture become a root topic: an ordinary managed map, not an AIM or argument map, not presenting, not locked by a picture-book run. */
+  /** A map that lets a picture become a root topic: an ordinary managed map, not an AIM map, not presenting, not locked by a picture-book run. */
   private imageRootAllowed(): boolean {
     const map = this.map;
     return (
       !!map &&
       !this.host.presentation() &&
       !map.aim &&
-      map.argumentMap === undefined &&
       // A reply being staged changes the map in memory and its flush compares Map.md with its start: no picture write goes in between.
       !this.host.session().staging?.on &&
       !this.host.runAvailability().bookLock().structure &&

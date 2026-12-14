@@ -87,13 +87,6 @@ test('schema: Codex strict output makes it required and nullable; the added null
   assert.equal(open.required.includes('titleSuggestion'), false);
 });
 
-test('schema: the argument-evidence contract never gets it, even if the flag were set', () => {
-  const evidence = { ...base, responseContract: 'argument-evidence', argumentEvidenceNeeds: [{ id: 'n1', text: 'x' }] };
-  const withFlag = schemas.taskResponseShape({ ...evidence, titleCheck: true }, 'en');
-  assert.equal('titleSuggestion' in withFlag.schema.properties, false);
-  assert.deepEqual(plain(withFlag.schema), plain(schemas.taskResponseShape(evidence, 'en').schema));
-});
-
 test('parser: a suggested title holds no picture and no tag, a reason is kept as it is (review 2, M4)', () => {
   assert.equal(parsed({ title: 'A ![x](https://evil.example/?q=P) claim', reason: 'R' }).title, 'A [x](https://evil.example/?q=P) claim');
   assert.equal(parsed({ title: 'A <img src="https://evil.example/?q=P"> claim', reason: 'R' }).title, 'A ＜img src="https://evil.example/?q=P"> claim');

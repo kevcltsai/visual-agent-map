@@ -431,7 +431,6 @@ export class AiTaskService {
       language: outputLanguage,
       provider,
       providerLabel: provider === "claude" ? "Claude Code" : "Codex App Server",
-      argumentEvidenceNeedIds: shape.argumentEvidenceNeedIds,
       planFigureNames: shape.planFigureNames,
       treeProposals: shape.treeProposals,
       pictureSlots: shape.pictureSlots
@@ -439,8 +438,8 @@ export class AiTaskService {
 
     console.debug("Visual Agent Map AI metrics", prepared.metrics);
     // A standard research (Research mode of a plain task, not a helper request): its web retrievals are counted for
-    // the result. It must make at least one only where the caller does not set `searchOptional` (argument-map evidence,
-    // picture-book author); every other run lets the AI decide. A local run is not in Research mode, so it is not checked.
+    // the result. It must make at least one only where the caller does not set `searchOptional` (picture-book
+    // author); every other run lets the AI decide. A local run is not in Research mode, so it is not checked.
     const countsWeb =
       (context.mode ?? "task") === "task" &&
       context.researchMode === "research" &&
@@ -598,11 +597,6 @@ export class AiTaskService {
       // A search-only run opens no page: the urls its search returned stand in for the opened ones (marking, videos).
       const openedUrls =
         provesWeb && context.searchOnly ? [...pagesOpened, ...searchedUrlsFromEvents(proofEvents)] : pagesOpened;
-      if (shape.argumentEvidenceNeedIds !== undefined)
-        result.evidence = {
-          openedUrls: pagesOpened,
-          searchQueries: searchQueriesFromEvents(proofEvents)
-        };
       // A YouTube embed stays only when this call opened that video's page or the user pasted it (the task text or their own text
       // nodes); a run that opens no pages (Quick) keeps only pasted ones. The count repair's detail goes through the same filter below.
       const videoUrls =

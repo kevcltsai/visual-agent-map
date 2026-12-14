@@ -144,7 +144,6 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     mapChatRecords: saved?.mapChatRecords === true,
     autoTidyOnFold: saved?.autoTidyOnFold === true,
     livingEditorDrafts: normalizeEditorDrafts(saved?.livingEditorDrafts),
-    experimentalArgumentMap: saved?.experimentalArgumentMap === true,
     bookPlanModel: savedModel(saved?.bookPlanModel, DEFAULT_SETTINGS.bookPlanModel),
     bookWriteModel,
     bookImageModel: savedModel(saved?.bookImageModel, DEFAULT_SETTINGS.bookImageModel),

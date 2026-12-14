@@ -461,7 +461,7 @@ test('research all: a usage notice that is refused starts nothing and plans noth
 async function otherMap(h) {
   // What the real openMap touches beyond the vault: the workspace layout and the host's model and run lists.
   h.app.workspace = h.app.workspace ?? { requestSaveLayout() {} };
-  Object.assign(h.host, { argumentRuns: { isRunning: () => false }, availableModels: () => [], isNoteTaskBusy: () => false, modelLabel: model => model, refreshModelDiscovery() {}, subscribeModelDiscovery: () => () => {} });
+  Object.assign(h.host, { availableModels: () => [], isNoteTaskBusy: () => false, modelLabel: model => model, refreshModelDiscovery() {}, subscribeModelDiscovery: () => () => {} });
   const doc = { id: 'map-b', title: 'map-b', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await h.repo.ensureTopicFolders('Agent Workspace/Topics/map-b');
   await h.app.vault.create(MAP_B, core.serializeMap(doc));

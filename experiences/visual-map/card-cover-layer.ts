@@ -212,7 +212,7 @@ export class CardCoverLayer {
   afterCoverSized(card: HTMLElement): void {
     const id = card.dataset?.nodeId;
     if (!id || !this.map) return;
-    this.host.fitKindShape(card, this.cardContext.shapeKindOf(id));
+    this.host.fitKindShape(card, this.cardContext.topicKindOf(id));
     this.host.drawEdges();
     // A picture that was still on its way at the map's first look is part of opening: its height is recorded, nothing moves.
     if (this.openingCovers?.delete(id) && this.mapLayout.heightsSeenMap === this.map.id)

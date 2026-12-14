@@ -130,7 +130,7 @@ export interface ShareNodePayload {
   links?: string[];
   /** Optional (share-complete): the topic type (not "topic"); only a whitelisted value is written. Absent means an ordinary topic; `version` stays 1. The viewer checks it again. */
   kind?: ShareNodeKind;
-  /** Optional (share-complete): the card's shape when it is not the rounded default (an argument-map card is always `rect`); only a whitelisted value is written. The viewer checks it again. */
+  /** Optional (share-complete): the card's shape when it is not the rounded default; only a whitelisted value is written. The viewer checks it again. */
   shape?: ShareNodeShape;
   /** Detail rendered to sanitized HTML at export time; images reference `assets` by name. */
   detailHtml?: string;
@@ -289,7 +289,7 @@ export interface ShareNoteInput {
   status: string;
   /** Topic type from the note; anything not on the whitelist is dropped when the payload is built. */
   kind?: unknown;
-  /** The card's shape (computed by the exporter, argument-map cards are rect); anything not on the whitelist is dropped when the payload is built. */
+  /** The card's shape (computed by the exporter); anything not on the whitelist is dropped when the payload is built. */
   shape?: unknown;
   /** Topic marker ids from the note; anything not on the whitelist is dropped when the payload is built. */
   markers?: readonly unknown[];

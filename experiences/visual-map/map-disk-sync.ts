@@ -8,7 +8,6 @@ import { type MapCanvas } from "./map-canvas";
 import { type CanvasHold } from "./canvas-hold";
 import { type CardMarks } from "./card-marks";
 import { type EdgeLayer } from "./edge-layer";
-import { type ArgumentBar } from "./argument-bar";
 import { type MapNode, type MapDocument } from "../../map-model";
 import { UnsyncedPaths, needsReadBack } from "../../core/sync-scope";
 import { TFile } from "obsidian";
@@ -28,7 +27,6 @@ export interface MapDiskSyncHost {
   livingRun(): LivingRunControl;
   cardMarks(): CardMarks;
   edgeLayer(): EdgeLayer;
-  argumentBar(): ArgumentBar;
   render(): void;
   refreshCard(node: MapNode, redraw: boolean, measure: boolean): void;
 }
@@ -83,9 +81,6 @@ export class MapDiskSync {
   }
   private get edgeLayer(): EdgeLayer {
     return this.host.edgeLayer();
-  }
-  private get argumentBar(): ArgumentBar {
-    return this.host.argumentBar();
   }
   private render(): void {
     this.host.render();
@@ -182,6 +177,5 @@ export class MapDiskSync {
         this.edgeLayer.drawEdges();
       }
     }
-    this.argumentBar.focusArgumentRootOnce();
   }
 }

@@ -184,10 +184,6 @@ import { planChainOf } from "../../core/map-chat-chain";
 import { contentHash } from "../../core/map-chat-context";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
 import { MapChatFiles } from "../../core/map-chat-files";
-import { readArgumentMap } from "../../core/argument-map/model";
-import { ArgumentRunError, WORST_CASE_AI_CALLS } from "./argument-run";
-import { rerunWithAssumptions } from "./argument-rerun";
-import { arrangeUnarrangedArgumentMap } from "../../core/argument-map/layout";
 import { MapChatConversation, type MapChatConversationPorts } from "./map-chat-conversation";
 import { MapChatChainRunner, type MapChatChainPorts } from "./map-chat-chain-run";
 import { clampMapChatWidth } from "../../core/map-chat-layout";
@@ -214,7 +210,6 @@ import { type BackgroundHooks, NoteCollectionModal } from "./modals";
 import { CardFit } from "./card-fit";
 import { TopicRemoval } from "./topic-removal";
 import { CanvasImageLayer } from "./canvas-image-layer";
-import { ArgumentBar, argumentEnabled } from "./argument-bar";
 import { HistoryTravel } from "./history-travel";
 import { SelectTools } from "./select-tools";
 import { HeaderLayout, type MapActionItem } from "./header-layout";
@@ -1310,20 +1305,6 @@ export class VisualAgentMapView extends ItemView {
       openExportMenu: event => this.mapExport.openExportMenu(event)
     }));
   }
-  private argumentBarState?: ArgumentBar;
-  /** The hypothesis research progress bar, its cards' wording and its start (argument-bar.ts). */
-  get argumentBar(): ArgumentBar {
-    return (this.argumentBarState ??= new ArgumentBar({
-      session: () => this.session,
-      plugin: () => this.plugin,
-      contentEl: () => this.contentEl,
-      focusNode: node => this.mapCamera.focusNode(node),
-      mapCanvas: () => this.mapCanvas,
-      closed: () => this.closed,
-      chatWindow: () => this.chatWindow,
-      chat: () => this.chat
-    }));
-  }
   private historyTravelState?: HistoryTravel;
   /** Undo / redo and the end of a chat reply's one undo step (history-travel.ts). */
   get historyTravel(): HistoryTravel {
@@ -1402,7 +1383,6 @@ export class VisualAgentMapView extends ItemView {
   get aiLockControl(): AiLockControl {
     return (this.aiLockControlState ??= new AiLockControl({
       session: () => this.session,
-      cardContext: () => this.cardContext,
       cardRuns: () => this.cardRuns,
       cardMarks: () => this.cardMarks,
       selection: () => this.selection,
@@ -1456,7 +1436,6 @@ export class VisualAgentMapView extends ItemView {
       noteLoading: () => this.noteLoading,
       uiParts: () => this.uiParts,
       presentation: () => this.presentationSession.presentation,
-      argumentLive: map => this.argumentBar.argumentLive(map),
       travel: toRedo => this.historyTravel.travel(toRedo),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       flushChatRender: () => this.flushChatRender(),
@@ -1522,7 +1501,6 @@ export class VisualAgentMapView extends ItemView {
       topicProperties: () => this.topicProperties,
       bookStart: () => this.bookStart,
       uiParts: () => this.uiParts,
-      cardContext: () => this.cardContext,
       selectionBarEl: () => this.selectionState.selectionBarEl,
       cardActionContext: ids => this.cardActionContext(ids)
     }));
@@ -1702,7 +1680,6 @@ export class VisualAgentMapView extends ItemView {
       livingRun: () => this.livingRun,
       cardMarks: () => this.cardMarks,
       edgeLayer: () => this.edgeLayer,
-      argumentBar: () => this.argumentBar,
       render: () => this.render(),
       refreshCard: (node, redraw, measure) => this.refreshCard(node, redraw, measure)
     }));
@@ -1712,9 +1689,7 @@ export class VisualAgentMapView extends ItemView {
   get cardBody(): CardBody {
     return (this.cardBodyState ??= new CardBody({
       session: () => this.session,
-      plugin: () => this.plugin,
       cardMarks: () => this.cardMarks,
-      argumentBar: () => this.argumentBar,
       cardContext: () => this.cardContext,
       researchAll: () => this.researchAll,
       mapLayout: () => this.mapLayout,
@@ -1723,8 +1698,7 @@ export class VisualAgentMapView extends ItemView {
       hoverPreview: () => this.hoverPreview,
       researchPaint: () => this.researchPaint,
       runAvailability: () => this.runAvailability,
-      topicLinks: () => this.topicLinks,
-      rerunFromDefinitions: nodeId => this.rerunFromDefinitions(nodeId)
+      topicLinks: () => this.topicLinks
     }));
   }
   private selectionStateState?: SelectionState;
@@ -2017,15 +1991,6 @@ export class VisualAgentMapView extends ItemView {
     }
     let map = await this.plugin.repo.readMap(path);
     if (!isCurrent()) return;
-    // A usable argument map whose cards are still stacked (the flow placed them) is arranged once, here, with no provider call.
-    const argumentOnOpen = map.argumentMap === undefined ? null : readArgumentMap(map);
-    const arranged =
-      argumentOnOpen?.kind === "usable" ? arrangeUnarrangedArgumentMap(map.nodes, argumentOnOpen.data) : null;
-    if (arranged) {
-      map.nodes = arranged;
-      await this.plugin.repo.saveMap(path, map);
-      if (!isCurrent()) return;
-    }
     // Another map, or the first one this window shows: the cards are drawn before the notes are read (a slow disk or a busy
     // machine can take a second per note). Opening the map already on screen keeps its cards until the read ends, as before.
     const progressive = map.nodes.length > 0 && (this.path !== path || this.paintCount === 0);
@@ -2088,8 +2053,6 @@ export class VisualAgentMapView extends ItemView {
       );
       if (!isCurrent()) return;
       await this.recoverInterruptedNotes(isCurrent);
-      if (!isCurrent()) return;
-      await this.argumentBar.recoverArgumentRun(isCurrent);
       if (!isCurrent()) return;
       this.noteLoading.endNoteLoad(load);
       this.render();
@@ -2832,7 +2795,6 @@ export class VisualAgentMapView extends ItemView {
       note: id => this.notes.get(id),
       isMerging: id => this.runAvailability.isMerging(id),
       titles: ids => ids.map(id => this.notes.get(id)?.title ?? id).join(t("ui.list_separator")),
-      isArgumentCard: id => this.cardContext.isArgumentCard(id),
       stylesEditable: !!node && this.topicProperties.markersEditable(node),
       aimMap: !!this.map?.aim,
       aiRunning: id => this.livingRun.aiStatusOf(id) === "running",
@@ -2841,7 +2803,6 @@ export class VisualAgentMapView extends ItemView {
         return (
           !!node &&
           !!note &&
-          !this.argumentBar.argumentCardView(node.id) &&
           this.cardTextEdit.cardTextEditable() &&
           !this.plugin.researchProgress?.get(node.path)?.preview?.summary &&
           this.cardTextEdit.inlineSummary?.id !== node.id &&
@@ -3014,7 +2975,6 @@ export class VisualAgentMapView extends ItemView {
       } else this.mapCanvas.focusNodeId ??= focusedCard.dataset.nodeId ?? null;
     }
     const keepMapFocus = this.mapCanvas.holdMapFocus();
-    const restoreArgumentFocus = this.argumentBar.keepArgumentBarFocus();
     const restoreChatFocus = this.chatWindow.detachMapChat();
     const topicChatHeld = this.topicChatWindows.detachTopicChat();
     const aiCardHeld = this.aiCards.detach();
@@ -3199,7 +3159,6 @@ export class VisualAgentMapView extends ItemView {
     }
     this.researchStatus.renderMultiResearchStatus(this.contentEl);
     this.backgroundBars.renderBackgroundBars(this.contentEl);
-    this.argumentBar.renderArgumentRunBar(this.contentEl);
     // An empty map has nothing to select: leave topic selection (undo can empty a map while the bar is open).
     if (!this.map.nodes.length) {
       this.selection.exitMultiSelect("emptyMap");
@@ -3339,7 +3298,6 @@ export class VisualAgentMapView extends ItemView {
     this.mapCamera.applyInitialViewport();
     this.mapCamera.transform();
     this.edgeLayer.drawEdges();
-    restoreArgumentFocus();
     restoreChatFocus();
     this.topicChatWindows.remountTopicChat(topicChatHeld);
     this.aiCards.remount(aiCardHeld);
@@ -3396,7 +3354,7 @@ export class VisualAgentMapView extends ItemView {
     }
     // The type's SVG shape goes behind the text (an AIM card has none: its kind is always an ordinary topic).
     const kind = this.cardContext.topicKindOf(node.id);
-    renderShapeBackground(card, this.cardContext.shapeKindOf(node.id));
+    renderShapeBackground(card, this.cardContext.topicKindOf(node.id));
     card.dataset.nodeId = node.id;
     // Research state drives the card's frame: frontier (idea), running, concluded, or failed.
     const queued = this.researchPaint.isResearchQueued(node);
@@ -3425,8 +3383,6 @@ export class VisualAgentMapView extends ItemView {
     card.addEventListener("dragleave", event => this.imageDrop.onCardDragLeave(event, card));
     card.addEventListener("drop", event => this.imageDrop.onCardDrop(event, card, node));
     const header = card.createDiv("vam-node-header");
-    // An argument map's managed card says what the flow's state says (never the note body); any other card is null here.
-    const argumentView = loading ? null : this.argumentBar.argumentCardView(node.id);
     this.cardMarks.labelCard(
       card,
       loading ? this.noteLoading.preReadTitle(node) : (note?.title ?? t("ui.note_missing"))
@@ -3472,7 +3428,7 @@ export class VisualAgentMapView extends ItemView {
         else this.cardMarks.labelCard(card, note.title);
       }
     }
-    this.cardBody.paintKind(card, header, node, note, kind, argumentView, analysisRole);
+    this.cardBody.paintKind(card, header, node, note, kind, analysisRole);
     // Markers (done, warning, star, priority): decorative symbols in the header, named in the card's accessible name.
     this.cardMarks.paintCardMarkers(card, header, node.id);
     this.cardMarks.paintTreeTag(card, node.id);
@@ -3525,11 +3481,7 @@ export class VisualAgentMapView extends ItemView {
     }
     // The cover frame sits above the title; it adds nothing when the topic has no local image.
     if (note) this.cardCoverLayer.paintCover(card, node.path);
-    const shownTitle = loading
-      ? this.noteLoading.preReadTitle(node)
-      : argumentView
-        ? this.argumentBar.argumentTitleOf(argumentView, note)
-        : (note?.title ?? node.path);
+    const shownTitle = loading ? this.noteLoading.preReadTitle(node) : (note?.title ?? node.path);
     const title = card.createEl("h3", { text: shownTitle, cls: "vam-card-title" });
     title.setAttr("title", shownTitle);
     title.setAttr("dir", "auto");
@@ -3546,7 +3498,7 @@ export class VisualAgentMapView extends ItemView {
       this.cardTextEdit.paintCardNameEdit(card, node, note);
     }
     // A researched card whose own findings contradict its claim-title: the suggestion sits between title and summary.
-    const titleSuggestion = note && !loading && !argumentView ? activeTitleSuggestion(note) : undefined;
+    const titleSuggestion = note && !loading ? activeTitleSuggestion(note) : undefined;
     if (
       note &&
       titleSuggestion &&
@@ -3566,7 +3518,7 @@ export class VisualAgentMapView extends ItemView {
     // title or the picture) as the dblclick target.
     if (note && !this.selection.state.multiSelectMode)
       card.addEventListener("dblclick", event => this.cardKeys.onCardDoubleClick(event, card, title, node));
-    this.cardBody.paintBody(card, node, note, { kind, argumentView, research, loading, bookCard });
+    this.cardBody.paintBody(card, node, note, { kind, research, loading, bookCard });
     if (errorDetails.length) {
       const error = card.createEl("p", { cls: "vam-card-error", text: errorDetails[0] });
       error.setAttr("title", errorDetails.join("\n"));
@@ -3671,7 +3623,7 @@ export class VisualAgentMapView extends ItemView {
     if (shownNode.height && !typingSummary && !rootBox) this.cardFit.ensureClipParts(card);
     // During a paint every card is built first and measured afterwards: measuring each card as it is added would make the
     // browser lay out the whole stage once per card.
-    const shapeKind = this.cardContext.shapeKindOf(node.id);
+    const shapeKind = this.cardContext.topicKindOf(node.id);
     if (this.cardPaintPass.pendingCardFits)
       this.cardPaintPass.pendingCardFits.push(() => this.cardFit.fitKindShape(card, shapeKind));
     else this.cardFit.fitKindShape(card, shapeKind);
@@ -3681,51 +3633,6 @@ export class VisualAgentMapView extends ItemView {
     this.hoverPreview.clearHoverTimer();
     this.hoverPreview.hoverCard?.remove();
     this.hoverPreview.hoverCard = null;
-  }
-  /**
-   * The definitions card's "re-run" button: reads the table of the card's note (the owner may have edited it), and starts a NEW map with
-   * those items; an unreadable table only shows a notice. The map on screen is never written. There is no confirm window (decision 46).
-   */
-  private rerunning = false;
-  private async rerunFromDefinitions(cardId: string): Promise<void> {
-    const map = this.map;
-    if (!argumentEnabled(this.plugin) || this.rerunning || this.closed || !map || map.argumentMap === undefined) return;
-    const read = readArgumentMap(map);
-    if (read.kind !== "usable" || read.data.situation.assumptions?.id !== cardId) return;
-    const definitions = map.nodes.find(node => node.id === cardId);
-    const root = map.nodes.find(node => node.id === read.data.roles.proposition);
-    if (!definitions || !root) return;
-    const rootNote = this.notes.get(root.id);
-    const proposition =
-      rootNote?.summary && !isPlaceholder(rootNote.summary) ? rootNote.summary : (rootNote?.title ?? "");
-    this.rerunning = true;
-    try {
-      const result = await rerunWithAssumptions({
-        readDefinitions: async () => (await this.plugin.repo.readNote(definitions.path, map)).detail,
-        proposition: () => proposition,
-        createMap: async () => {
-          let created = "";
-          await this.plugin.mutate(async () => {
-            created = await this.plugin.repo.createMap(
-              [...proposition.trim()].slice(0, 40).join("") || t("ui.untitled_mind_map")
-            );
-          });
-          return created;
-        },
-        start: (mapPath, claim, presetAssumptions, presetQuestionType) =>
-          this.plugin.argumentRuns
-            .start(mapPath, claim, { presetAssumptions, presetQuestionType })
-            .catch((error: unknown) => {
-              if (error instanceof ArgumentRunError) new Notice(t("ui.argument_start_refused"));
-            })
-      });
-      if (result.kind === "unreadable") new Notice(t("ui.argument_rerun_unreadable"));
-      else await this.plugin.openMapInNewTab(result.mapPath);
-    } catch (error) {
-      errorNotice(error);
-    } finally {
-      this.rerunning = false;
-    }
   }
   hasPath(path: string): boolean {
     return !!this.map?.nodes.some(item => item.path === path);
@@ -3754,9 +3661,7 @@ export class VisualAgentMapView extends ItemView {
       note = this.notes.get(node.id);
     if (!card || !note) return;
     const title = card.querySelector<HTMLElement>(".vam-card-title");
-    // A managed argument card keeps what renderNode drew: its heading and body come from the flow's state, not the note's summary.
-    const argumentView = this.argumentBar.argumentCardView(node.id);
-    const shownTitle = argumentView ? this.argumentBar.argumentTitleOf(argumentView, note) : note.title;
+    const shownTitle = note.title;
     title?.setAttr("title", shownTitle);
     title?.setText(shownTitle);
     // Same summary rule as renderNode: a placeholder summary is not shown.
@@ -3764,10 +3669,7 @@ export class VisualAgentMapView extends ItemView {
     const addLine = card.querySelector<HTMLElement>(".vam-card-summary-add");
     const typing = this.cardTextEdit.inlineSummary?.id === node.id;
     const editable = this.cardTextEdit.cardTextEditable();
-    if (argumentView) {
-      summary?.remove();
-      addLine?.remove();
-    } else if (isPlaceholder(note.livingNode?.summary || note.summary)) {
+    if (isPlaceholder(note.livingNode?.summary || note.summary)) {
       summary?.remove();
       // The faint "add a summary" line takes the summary's place (and goes again once a summary exists).
       if (!addLine && !typing && editable && title) {
@@ -3813,9 +3715,7 @@ export class VisualAgentMapView extends ItemView {
     }
     // The label above was rewritten from the title and status; a typed topic keeps its type (a hypothesis its strength) in the accessible name.
     const kind = this.cardContext.topicKindOf(node.id);
-    if (argumentView) {
-      this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", shownTitle, argumentView.label));
-    } else if (kind !== "topic") {
+    if (kind !== "topic") {
       const strength = this.cardContext.hypothesisStrengthOf(node.id),
         leaning = this.cardContext.hypothesisLeaningOf(node.id);
       const kindText =
@@ -3839,7 +3739,7 @@ export class VisualAgentMapView extends ItemView {
     this.cardMarks.paintCardStyle(card, note);
     if (header) this.aiLockControl.paintAiLock(card, header, node);
     // A new title or summary changes the text's height, and the shape's padding follows it.
-    this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+    this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
     if (redrawEdges) this.edgeLayer.drawEdges();
   }
   /** Where an outside folder is judged from: this vault's real location (absent on a vault the plugin cannot locate). */
@@ -4488,10 +4388,6 @@ export class VisualAgentMapView extends ItemView {
         if (readBookPipeline(map).kind !== "absent") return { ok: false, reason: "exists" };
         return { ok: true };
       },
-      ...(argumentEnabled(this.plugin)
-        ? { startArgumentResearch: (claim: string) => this.argumentBar.startArgumentFromTab(claim) }
-        : {}),
-      argumentCalls: () => WORST_CASE_AI_CALLS,
       topicTitle: id => this.chatMapLinks.chatTopicTitle(id),
       comparisonSaveBlock: (comparison, anchor) => this.comparisons.block(comparison, anchor),
       saveComparison: (comparison, anchor) => this.comparisons.save(comparison, anchor),
@@ -5343,7 +5239,6 @@ export class VisualAgentMapView extends ItemView {
       relationLines: () => this.relationLines,
       relationEditor: () => this.relationEditor,
       uiParts: () => this.uiParts,
-      argumentVerdictOf: id => this.argumentBar.argumentVerdictOf(id),
       topicProperties: () => this.topicProperties
     }));
   }

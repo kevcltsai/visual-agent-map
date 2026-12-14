@@ -98,12 +98,12 @@ export class AnalysisTreeBuild {
   private analysisBuildMemo: AnalysisBuildMemo | null = null;
   /**
    * "This map, a new tree" needs a map that is managed, ordinary and in a direction that lets one tree go down on its own: not an
-   * AIM or argument map, and not radial, timeline or fishbone (they take no branch arrangement).
+   * AIM map, and not radial, timeline or fishbone (they take no branch arrangement).
    */
   private analysisHereAvailable(): boolean {
     const map = this.map;
     if (!map || !isManagedMapPath(this.plugin.settings, this.path)) return false;
-    if (map.aim || map.argumentMap !== undefined) return false;
+    if (map.aim) return false;
     return allowsBranchLayout(layoutOf(map).direction);
   }
   buildHost(initialRootId: string | null): AnalysisBuildHost {

@@ -1603,20 +1603,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-map-chat .vam-map-chat-hero-actions { display: flex; flex-wrap: wrap; justify-content: center; align-self: center; gap: 8px; margin-top: 8px; }
 .vam-map-chat .vam-map-chat-hero-actions[hidden] { display: none; }
 .vam-map-chat button.vam-map-chat-empty-map[hidden] { display: none; }
-/* Opening screen tabs: Mind map / Hypothesis research (Beta); the research tab's description, suggested claims and usage warning. */
-.vam-map-chat .vam-map-chat-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--background-modifier-border); }
-.vam-map-chat .vam-map-chat-tabs[hidden] { display: none; }
-.vam-map-chat button.vam-map-chat-tab { display: inline-flex; align-items: center; gap: 6px; height: auto; padding: 6px 14px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); cursor: pointer; }
-.vam-map-chat button.vam-map-chat-tab:hover { color: var(--text-normal); background: transparent; }
-.vam-map-chat button.vam-map-chat-tab.is-selected { color: var(--text-normal); font-weight: var(--font-semibold); border-bottom-color: var(--interactive-accent); }
-.vam-map-chat button.vam-map-chat-tab:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
-.vam-map-chat .vam-map-chat-beta { padding: 0 6px; border: 1px solid var(--background-modifier-border); border-radius: 999px; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-normal); line-height: 1.5; }
-.vam-map-chat .vam-map-chat-argument-desc { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); line-height: var(--line-height-normal); }
-.vam-map-chat .vam-map-chat-argument-desc[hidden], .vam-map-chat .vam-map-chat-argument-panel[hidden] { display: none; }
-.vam-map-chat .vam-map-chat-argument-panel { display: grid; gap: 10px; min-width: 0; }
-.vam-map-chat .vam-map-chat-claim-picks { display: flex; flex-wrap: wrap; gap: 6px; }
-.vam-map-chat button.vam-map-chat-claim-pick { height: auto; max-width: 100%; padding: 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-small); text-align: left; white-space: normal; cursor: pointer; }
-.vam-map-chat button.vam-map-chat-claim-pick:hover { background: var(--background-modifier-hover); }
 .vam-map-chat .vam-map-chat-examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: 100%; }
 .vam-map-chat button.vam-map-chat-example { display: inline-flex; align-items: center; gap: 4px; height: auto; padding: 3px 10px; border: 1px solid var(--background-modifier-border); border-radius: 14px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); cursor: pointer; }
 .vam-map-chat button.vam-map-chat-example:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
@@ -1627,7 +1613,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-map-chat .vam-map-chat-book-ask { display: grid; gap: var(--size-4-2); min-width: 0; margin-top: var(--size-4-2); padding: var(--size-4-2) var(--size-4-3); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
 .vam-map-chat .vam-map-chat-book-ask-reader { box-sizing: border-box; width: 100%; min-width: 0; }
 .vam-map-chat .vam-map-chat-book-ask-actions { display: flex; justify-content: flex-end; }
-.vam-map-chat .vam-map-chat-argument-usage { margin: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: var(--line-height-normal); }
 /* The model a card runs on when it is not the current model (MS-08): muted small text. */
 .vam-node-model-tag { display: inline-flex; align-items: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-ui-smaller); line-height: 1.4; white-space: nowrap; color: var(--text-muted); }
 
@@ -2037,48 +2022,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-topic-chat button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .vam-topic-chat-input, .vam-topic-chat-input:focus, .vam-topic-chat-input:focus-visible { outline: none; box-shadow: none; }
 
-/* Argument map (hypothesis research flow): the flow's cards carry data-argument-role (set in view.ts) and are plain rectangles on a neutral surface. Theme variables only, so light and dark both follow Obsidian. */
-.vam-node[data-argument-role][data-status]:not([data-aim-kind]) { --vam-card-bg: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: 8px; box-shadow: none; cursor: default; }
-.vam-node[data-argument-role]:not([data-aim-kind]):focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 3px; }
-.vam-node[data-argument-role] .vam-argument-kind { color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: 600; }
-.vam-node[data-argument-role] .vam-card-title { display: block; -webkit-line-clamp: unset; overflow: visible; margin: 2px 0 0; font-size: var(--font-ui-medium); line-height: 1.35; }
-.vam-node[data-argument-role] .vam-argument-body { display: grid; gap: 4px; margin-top: 4px; }
-.vam-node[data-argument-role] .vam-argument-line { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.45; overflow-wrap: anywhere; }
-.vam-node[data-argument-role] .vam-argument-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-.vam-argument-chip { display: inline-block; padding: 0 6px; border-radius: 3px; font-size: var(--font-ui-smaller); font-weight: 700; line-height: 20px; background: var(--background-modifier-hover); color: var(--text-muted); }
-.vam-argument-chip.is-yes { background: color-mix(in srgb, var(--color-green) 18%, var(--background-primary)); color: color-mix(in srgb, var(--color-green) 75%, var(--text-normal)); }
-.vam-argument-chip.is-no { background: color-mix(in srgb, var(--color-red) 16%, var(--background-primary)); color: color-mix(in srgb, var(--color-red) 80%, var(--text-normal)); }
-.vam-argument-chip.is-maybe { background: color-mix(in srgb, var(--color-yellow) 22%, var(--background-primary)); color: color-mix(in srgb, var(--color-yellow) 55%, var(--text-normal)); }
-.vam-argument-chip.is-gap, .vam-argument-chip.is-open { background: var(--background-modifier-hover); color: var(--text-muted); }
-.vam-argument-chip.is-run { background: var(--background-modifier-hover); color: color-mix(in srgb, var(--text-accent) 60%, var(--text-normal)); }
-.vam-argument-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 42px; padding: 7px 12px; border-bottom: 1px solid var(--background-modifier-border); font-size: var(--font-ui-small); }
-.vam-argument-bar-status { display: inline-flex; flex-wrap: wrap; gap: 0 8px; }
-.vam-argument-bar-status b { font-weight: 600; }
-.vam-argument-bar[data-state="warn"] .vam-argument-bar-status b { color: var(--text-warning); }
-.vam-argument-bar-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.vam-argument-bar-spacer { flex: 1; }
-.vam-argument-bar button { min-height: 24px; }
-.vam-argument-bar button.mod-cta, .vam-argument-bar button.mod-cta:hover { background: color-mix(in srgb, var(--interactive-accent) 80%, black); color: var(--text-on-accent); }
-/* Group cards (verified, eliminated hypotheses) sit quietly under the conclusion. */
-.vam-node[data-argument-role="group"][data-status]:not([data-aim-kind]) { --vam-card-bg: var(--background-primary-alt); border-color: var(--background-modifier-border-hover); }
-/* The conclusion: waiting has a strong frame, concluded is the one dark card, the two stopped states are plain. */
-.vam-node[data-argument-role="conclusion"][data-argument-state="in_progress"][data-status]:not([data-aim-kind]) { border: 2px solid var(--interactive-accent); }
-.vam-node[data-argument-role="conclusion"][data-argument-state="concluded"][data-status]:not([data-aim-kind]) { --vam-card-bg: var(--interactive-accent); border-color: var(--interactive-accent); }
-.vam-node[data-argument-role="conclusion"][data-argument-state="concluded"] :is(.vam-card-title, .vam-argument-kind, .vam-argument-line) { color: var(--text-on-accent); }
-/* A missing need or datum is a dashed placeholder; an eliminated hypothesis is dashed too. */
-.vam-node[data-argument-missing="true"][data-status]:not([data-aim-kind]) { border: 1.5px dashed var(--background-modifier-border-hover); }
-.vam-node[data-argument-role="need"], .vam-node[data-argument-role="datum"] { border-radius: 6px; }
-/* The arrowhead of a tree edge: on the parent's right edge, pointing at the parent. */
-.vam-node[data-argument-role="assumptions"] .vam-argument-definitions { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; font-size: var(--font-ui-small); line-height: 1.45; }
-.vam-node[data-argument-role="assumptions"] .vam-argument-definitions dt { color: var(--text-muted); font-weight: 600; }
-.vam-node[data-argument-role="assumptions"] .vam-argument-definitions dd { margin: 0; overflow-wrap: anywhere; }
-.vam-argument-action { justify-self: start; min-height: 24px; font-size: var(--font-ui-small); cursor: pointer; }
-.vam-argument-action:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
-.vam-node[data-argument-role="conclusion"][data-argument-state="stopped_insufficient"][data-status]:not([data-aim-kind]) { border: 2px dashed var(--color-yellow); }
-.vam-argument-tip { fill: var(--text-muted); stroke: none; }
-.vam-argument-badge { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 3px; font-size: var(--font-ui-smaller); font-weight: 700; line-height: 18px; vertical-align: 1px; }
-.vam-argument-badge.is-qtype { background: var(--interactive-accent); color: var(--text-on-accent); }
-.vam-argument-badge.is-core { border: 1px solid var(--interactive-accent); color: var(--text-accent); }
 /* Picture-book pipeline (03b): toolbar button, top progress bar, card labels. Theme variables only; every state also has a word. */
 .vam-toolbar-actions .vam-book-button { margin-right: 6px; white-space: nowrap; }
 .vam-book-button:focus-visible, .vam-book-bar button:focus-visible { outline: 2px solid var(--vam-accent, var(--interactive-accent)); outline-offset: 2px; }

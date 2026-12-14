@@ -30,7 +30,7 @@ export function researchGuidance(context: TaskContext, language: ContentLanguage
   // A writing call after a look-up has no web tool: it works from the supplied material and says what was not found.
   if (context.lookup) return `${depth} ${inLanguage(LOOKUP_RULES, language)}`;
   const web = `${depth} ${translate(language, "research.web")}`;
-  // A standard research or expansion decides by itself whether to search (the judgement rule). A run that must search (argument-map evidence, picture-book author) keeps the required text; helper requests keep the text above.
+  // A standard research or expansion decides by itself whether to search (the judgement rule). A run that must search (picture-book author) keeps the required text; helper requests keep the text above.
   const standard = (context.mode ?? "task") === "task";
   if (!standard) return web;
   const rule = !context.searchOptional

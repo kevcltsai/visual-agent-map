@@ -63,53 +63,6 @@ export interface TreeProposalDraft {
   reason: string;
 }
 export type AiTaskKind = "task" | "decompose" | "synthesize" | "merge";
-export type AiResponseContract = "argument-evidence";
-/** One evidence need the argument map asks a research call to look up; `id` is the key the reply must cite. */
-export interface ArgumentEvidenceNeed {
-  id: string;
-  text: string;
-  /** Optional scope the research must keep (for example the period and definitions the facet plan assumed); shown only when present. */
-  context?: string;
-}
-/**
- * One reply entry of the argument-evidence contract, parsed and shape-checked only: a found entry has a claim, a quote of 12 to
- * 200 characters and an http(s) url, which the program must still prove with `verifySource`; a not-found entry carries nothing else.
- */
-export type ArgumentEvidenceItem =
-  | {
-      need: string;
-      status: "found";
-      stance: "supports" | "contradicts" | "uncertain";
-      claim: string;
-      quote: string;
-      url: string;
-      /** Optional figure the page reports, as text (the chart turns it into a number later). */
-      figure?: ArgumentEvidenceFigure;
-      /** Optional note from the reply (shown only in the note, never trusted as evidence). */
-      note?: string;
-      /** Decision #64: who published the cited page. Absent when the reply omitted it (the caller then treats the source as `other`). */
-      tier?: ArgumentEvidenceTier;
-      /** Decision #64: a second source the reply claims agrees; only shape-checked here, the caller verifies it. */
-      second?: ArgumentEvidenceSecond;
-    }
-  | {
-      need: string;
-      status: "not_found";
-      /** Optional: what was found and why it was not used. */
-      note?: string;
-    };
-export type ArgumentEvidenceTier = "primary" | "other";
-export interface ArgumentEvidenceSecond {
-  url: string;
-  quote: string;
-  claim: string;
-  agrees: boolean;
-}
-export interface ArgumentEvidenceFigure {
-  number: string;
-  period: string;
-  unit: string;
-}
 /** One figure a research card reported for the plan it owns. */
 export interface PlanFigureReport {
   name: string;
@@ -217,8 +170,8 @@ export interface TaskContext {
   addCharts?: boolean;
   /**
    * Trusted opt-in (never serialized): the reply may carry an optional `preview`, the longer converged content for the card's
-   * preview. Set only by the research, child synthesis, multi-select synthesis and AI merge requests; a count repair, the
-   * argument-evidence contract and a decompose request never ask for it, whatever this says.
+   * preview. Set only by the research, child synthesis, multi-select synthesis and AI merge requests; a count repair
+   * and a decompose request never ask for it, whatever this says.
    */
   notePreview?: true;
   /** internal: this request is the single count repair. */
@@ -228,13 +181,6 @@ export interface TaskContext {
    * research run; the count repair clears it.
    */
   titleCheck?: true;
-  /** Selects a narrow trusted response schema (the argument-evidence contract). */
-  responseContract?: AiResponseContract;
-  /**
-   * Required with `responseContract: "argument-evidence"` (plus `researchMode: "research"`): the needs this one
-   * research call must answer, shown in the prompt as JSON; the reply may only cite these ids. Trusted, never serialized elsewhere.
-   */
-  argumentEvidenceNeeds?: readonly ArgumentEvidenceNeed[];
   /** Bounded timeout override for this task only. */
   timeoutMs?: number;
   researchMode?: ResearchMode;
@@ -281,20 +227,10 @@ export interface AiResult {
    * 0 means it answered without the web. Absent on every other result.
    */
   retrievals?: number;
-  /**
-   * Source-proof input for the argument map: the URLs the provider's tool log shows it opened successfully during this call
-   * (from the web events' `action.url`). Additive and optional; no existing consumer reads it. Absent when not collected.
-   */
-  evidence?: {
-    openedUrls: string[];
-    /** Queries the provider's search events show (recorded by the program, not self-reported). */ searchQueries: string[];
-  };
   /** Reader-facing task results: the web addresses this run opened, got from its search or was given (the proofread fetches only cited ones among them). */
   sourceUrls?: string[];
   /** Title-check runs only: a corrected claim-title with its reason, already cleaned; never an applied rename. Absent otherwise. */
   titleSuggestion?: { title: string; reason: string };
-  /** Argument-evidence contract only: the reply's per-need entries (ids already checked against the request). Absent otherwise. */
-  argumentEvidence?: ArgumentEvidenceItem[];
   /** Plan-owned figures the reply reported (only names in the request's `planFigureNames`, single line, clipped). Absent when none were asked or reported. */
   figures?: PlanFigureReport[];
   /** Sections still off their template count after the repair request; present only when the context had counts. */

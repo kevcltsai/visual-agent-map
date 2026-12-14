@@ -7,14 +7,9 @@ export function readerFacingDetail(context: TaskContext): boolean {
   return context.mode !== "decompose" && !context.intermediateDetail;
 }
 
-/** Whether this request asks for the `preview` field: the opt-in flag, a reader-facing detail, no count repair, no argument-evidence contract. */
+/** Whether this request asks for the `preview` field: the opt-in flag, a reader-facing detail, no count repair. */
 export function wantsNotePreview(context: TaskContext): boolean {
-  return (
-    context.notePreview === true &&
-    readerFacingDetail(context) &&
-    !context.countRepair &&
-    context.responseContract !== "argument-evidence"
-  );
+  return context.notePreview === true && readerFacingDetail(context) && !context.countRepair;
 }
 
 /** Whether Detail returns only new findings (update mode `top`; a merge has no such mode) and there is an existing note, so the preview is also written from that note. */
@@ -52,11 +47,7 @@ export function quickGuidance(context: TaskContext, language: ContentLanguage): 
 /** A card research that carries the map tree (never a helper request, a count repair or an intermediate extraction). */
 export function mapTreeWanted(context: TaskContext): boolean {
   return (
-    !!context.mapTree &&
-    (context.mode ?? "task") === "task" &&
-    !context.responseContract &&
-    !context.countRepair &&
-    !context.intermediateDetail
+    !!context.mapTree && (context.mode ?? "task") === "task" && !context.countRepair && !context.intermediateDetail
   );
 }
 
@@ -71,7 +62,6 @@ export function pictureSlotsWanted(context: TaskContext): boolean {
     (context.mode ?? "task") === "task" &&
     !context.searchOnly &&
     !context.sourceContext?.trim() &&
-    !context.responseContract &&
     !context.countRepair &&
     !context.intermediateDetail
   );

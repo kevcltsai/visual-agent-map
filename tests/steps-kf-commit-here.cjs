@@ -70,5 +70,5 @@ test('view wiring: the writer checks the session, availability and approval; rec
   const writer = fs.readFileSync(path.join(root, 'experiences/visual-map/cross-map-paste.ts'), 'utf8');
   assert.match(writer, /placeTree\?: \(nodes: MapNode\[\], copies: MapNode\[\], map: MapDocument\) => MapNode\[\]/);
   assert.match(writer, /else if \(placeTree\) map\.nodes = placeTree\(map\.nodes, copies, map\)/);
-  assert.match(src, /private analysisHereAvailable\(\): boolean[\s\S]{0,400}map\.aim \|\| map\.argumentMap !== undefined[\s\S]{0,120}allowsBranchLayout/);
+  assert.match(src, /private analysisHereAvailable\(\): boolean[\s\S]{0,400}if \(map\.aim\) return false[\s\S]{0,120}allowsBranchLayout/);
 });

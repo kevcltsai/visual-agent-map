@@ -175,7 +175,6 @@ export interface CardActionContext {
   isMerging(id: string): boolean;
   /** The cards' titles as one list, joined with the language's list separator. */
   titles(ids: readonly string[]): string;
-  isArgumentCard(id: string): boolean;
   /** Add summary (an empty summary the card face does not draw). */
   summaryFieldOffered(): boolean;
   /** The card's colour and styles may change here (markersEditable: not an AIM map). */
@@ -272,11 +271,11 @@ const hasChildren = (ctx: CardActionContext): boolean =>
   !!ctx.node && ctx.nodes.some(item => item.parentId === ctx.node!.id);
 const selectionBranches = (ctx: CardActionContext): string[] => ctx.ids.flatMap(id => branch(ctx, id));
 const card = (ctx: CardActionContext): MapNode => ctx.node!;
-/** The selection's topics that take an AI lock (no argument card, a read note), and whether all of them have it. */
+/** The selection's topics that take an AI lock (a read note), and whether all of them have it. */
 function lockState(ctx: CardActionContext): { nodes: MapNode[]; all: boolean } {
   const nodes = ctx.ids
     .map(id => ctx.nodes.find(node => node.id === id))
-    .filter((node): node is MapNode => !!node && !ctx.isArgumentCard(node.id) && !!ctx.note(node.id));
+    .filter((node): node is MapNode => !!node && !!ctx.note(node.id));
   return { nodes, all: nodes.length > 0 && nodes.every(node => ctx.note(node.id)?.aiLocked === true) };
 }
 
@@ -328,8 +327,8 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     surfaces: ["toolbar"],
     order: 7,
     group: 1,
-    // B08: a toggle (aria-pressed); locking first stops the AI on the card (setAiLock). An argument card is the flow's.
-    applies: ctx => !!ctx.node && !ctx.isArgumentCard(ctx.node.id) && !!ctx.note(ctx.node.id),
+    // B08: a toggle (aria-pressed); locking first stops the AI on the card (setAiLock).
+    applies: ctx => !!ctx.node && !!ctx.note(ctx.node.id),
     available: ctx => gate(ctx, CARD),
     run: ctx => ctx.host.setAiLock([card(ctx)], ctx.note(card(ctx).id)?.aiLocked !== true)
   },
@@ -583,8 +582,8 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     surfaces: ["more", "context"],
     order: 120,
     group: 3,
-    // An ordinary note card (no argument card); the picture-book lock is the gate below.
-    applies: ctx => !!ctx.node && !inAnalysisTree(ctx) && !ctx.isArgumentCard(ctx.node.id) && !!ctx.note(ctx.node.id),
+    // An ordinary note card; the picture-book lock is the gate below.
+    applies: ctx => !!ctx.node && !inAnalysisTree(ctx) && !!ctx.note(ctx.node.id),
     available: ctx => gate(ctx, [...CARD, "bookAi"]),
     run: ctx => ctx.host.editAiCard(card(ctx))
   },

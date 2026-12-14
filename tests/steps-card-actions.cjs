@@ -59,7 +59,6 @@ function ctxFor(target, state, extra = {}) {
     note: id => notes[id],
     isMerging: () => state === 'merging',
     titles: list => list.map(id => id.toUpperCase()).join(', '),
-    isArgumentCard: () => false,
     summaryFieldOffered: () => true,
     stylesEditable: true,
     aiRunning: () => false,
@@ -276,12 +275,11 @@ test('card actions: what a card offers follows the card, as the entries decide i
   assert.equal(titleKeyFor(action('toggle-collapse'), 'context', ctxFor('a', 'normal')), 'ui.card_menu_expand');
   nodes[0].collapsed = false;
   assert.equal(titleKeyFor(action('toggle-collapse'), 'context', ctxFor('a', 'normal')), 'ui.card_menu_collapse');
-  // Run card only on an AI card; the AI card entry says Edit there and Make it an AI card elsewhere; an argument card has neither.
+  // Run card only on an AI card; the AI card entry says Edit there and Make it an AI card elsewhere
   assert.ok(!ids('more', ctxFor('a', 'normal')).includes('run-card'));
   assert.equal(cardActionKind(ctxFor('ai', 'normal')), 'ai-card');
   assert.equal(titleKeyFor(action('ai-card'), 'more', ctxFor('ai', 'normal')), 'ui.ai_card_edit');
   assert.equal(titleKeyFor(action('ai-card'), 'more', ctxFor('a', 'normal')), 'ui.ai_card_set');
-  assert.ok(!ids('more', ctxFor('a', 'normal', { isArgumentCard: () => true })).includes('ai-card'));
   // Add summary only on an empty summary; the book row only when the card is a chapter.
   assert.ok(!ids('more', ctxFor('a', 'normal', { summaryFieldOffered: () => false })).includes('add-summary-field'));
   assert.ok(!ids('context', ctxFor('a', 'normal', { bookMenu: () => false })).includes('book'));
@@ -297,7 +295,7 @@ test('card actions: what a card offers follows the card, as the entries decide i
   // Lock from AI: the label follows the selection (all locked → Unlock); a selection with no lockable topic still lists it (B09), off, with the reason.
   assert.equal(titleKeyFor(action('ai-lock-selected'), 'more', ctxFor(['a', 'd'], 'aiLocked')), 'ui.ai_unlock_selected');
   assert.equal(titleKeyFor(action('ai-lock-selected'), 'more', ctxFor(['a', 'd'], 'normal')), 'ui.ai_lock_toggle');
-  eq(availability('ai-lock-selected', 'more', ctxFor(['a', 'd'], 'normal', { isArgumentCard: () => true })), { ok: false, reasonKey: 'ui.card_action_off_no_lockable' });
+  eq(availability('ai-lock-selected', 'more', ctxFor(['a', 'd'], 'normal', { note: () => undefined })), { ok: false, reasonKey: 'ui.card_action_off_no_lockable' });
   eq(availability('ai-lock-selected', 'more', ctxFor(['a', 'd'], 'normal')), { ok: true });
   assert.equal(titleKeyFor(action('synthesize'), 'more', ctxFor(['a', 'd'], 'normal')), 'ui.synthesize_0_topics');
   assert.equal(titleKeyFor(action('synthesize'), 'more', ctxFor(['a'], 'normal')), 'ui.synthesize');

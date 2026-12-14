@@ -192,7 +192,7 @@ export class ResearchPaint {
     if (!this.cardShowsSources(progress, this.notes.get(node.id))) {
       if (!list) return;
       list.remove();
-      this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+      this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
       return;
     }
     if (!list) {
@@ -203,7 +203,7 @@ export class ResearchPaint {
       (card.querySelector(".vam-ai-question") ?? title).after(list);
     }
     this.hoverPreview.fillCardSources(list, progress);
-    this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+    this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
   }
   private paintCardPreview(path: string): void {
     const node = this.map?.nodes.find(item => item.path === path);
@@ -225,7 +225,7 @@ export class ResearchPaint {
         summary.querySelector<HTMLElement>(".vam-card-preview-text")?.setText(text);
         summary.title = text;
       }
-      this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+      this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
       return;
     }
     this.paintPreviewLabel(card, false);
@@ -237,7 +237,7 @@ export class ResearchPaint {
       summary.setText(note.summary);
       summary.title = note.summary;
     }
-    this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+    this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
   }
   /** The header's grey "Preview · not saved yet" label while a card streams an unsaved summary (V3.3 P1.2). */
   paintPreviewLabel(card: HTMLElement, on: boolean): void {

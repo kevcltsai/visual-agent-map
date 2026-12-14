@@ -151,7 +151,7 @@ export class CardFit {
     if (!this.mapCanvas.stageEl) return;
     for (const node of this.map?.nodes ?? []) {
       const card = this.mapCanvas.cardEls.get(node.id);
-      if (card) this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+      if (card) this.fitKindShape(card, this.cardContext.topicKindOf(node.id));
     }
   }
   /**

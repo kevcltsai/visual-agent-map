@@ -951,7 +951,7 @@ test('share dom: the AI proofread boxes (vam-review, folded, attention) never re
   assert.deepEqual(texts(root), ['body', 'kept']);
 });
 
-test('share exporter complete: type and shape come from the note; an argument-map card is always rect; a free picture joins the pictures without its path', async () => {
+test('share exporter complete: type and shape come from the note; a free picture joins the pictures without its path', async () => {
   const harness = matchMapHarness({ canvasItems: [{ id: 'free1', kind: 'image', path: 'Pics/other.png', x: 3, y: 4, w: 50, h: 60 }, { id: 'bd', kind: 'boundary', members: ['a', 'b', 'free1'], label: 'Frame' }] });
   harness.exporter.source.notes.get('a').topicKind = 'hypothesis';
   harness.exporter.source.notes.get('b').topicKind = 'evidence';
@@ -968,20 +968,6 @@ test('share exporter complete: type and shape come from the note; an argument-ma
   // Images off: the picture is still listed (the viewer draws a text placeholder), with no asset.
   result = harness.exporter.assemble({ includeDetail: true, includeImages: false });
   assert.deepEqual(plain(result.payload.images), [{ id: 'free1', x: 3, y: 4, w: 50, h: 60, anchors: [], free: true }]);
-  // An argument map draws every managed card as a plain rectangle, whatever its type.
-  const fixture = require('../fixtures/argument-map-ui.cjs');
-  const one = fixture.states.facet_matched;
-  const ids = Object.fromEntries(one.notes.map((n, index) => [n.key, index === 0 ? 'a' : index === 1 ? 'b' : `id-${n.key}`]));
-  const argument = matchMapHarness({ extraNodes: one.notes.slice(2).map(n => ({ id: ids[n.key], path: `Folder/${n.key}.md`, parentId: 'a', x: 0, y: 0, collapsed: false })) });
-  argument.exporter.source.map.argumentMap = fixture.bind(one.map.argumentMap, ids);
-  argument.exporter.source.notes.get('a').topicKind = 'hypothesis';
-  argument.exporter.source.notes.get('b').topicKind = 'hypothesis';
-  const managed = require('../support.cjs').load('core/argument-map/model.ts').managedNodeIds(argument.exporter.source.map);
-  assert.ok(managed.has('a') && managed.has('b'), 'the fixture manages both cards');
-  await argument.prepare();
-  const [aa, ab] = plain(argument.exporter.assemble({ includeDetail: true, includeImages: true }).payload.nodes);
-  assert.deepEqual([aa.kind, aa.shape, ab.kind, ab.shape], [undefined, 'rect', undefined, 'rect'], 'a managed argument card is a plain rectangle and carries no type');
-  assert.equal('kind' in aa || 'kind' in ab, false, 'the key is not written at all');
 });
 
 test('share exporter complete: a map without new data adds no new field to the payload, and a vault with a missing free picture still lists it', async () => {

@@ -1,5 +1,3 @@
-import { managedNodeIds, readArgumentMap } from "../../core/argument-map/model";
-import { shapeKindFor } from "./topic-kind-shape";
 import {
   cardOutputLanguage,
   existingNoteLanguage,
@@ -523,15 +521,6 @@ export class CardTaskContext {
   }
   isHypothesis(id: string): boolean {
     return this.notes.get(id)?.topicKind === "hypothesis";
-  }
-  /** The kind whose shape the card is drawn with: the type's own, except an argument map's cards, which are all rectangles. */
-  shapeKindOf(id: string): TopicKind {
-    return shapeKindFor(this.topicKindOf(id), this.isArgumentCard(id));
-  }
-  /** True for a card the argument flow owns on a map whose `argumentMap` key is usable (those cards are plain rectangles). */
-  isArgumentCard(id: string): boolean {
-    if (!this.map || this.map.argumentMap === undefined || readArgumentMap(this.map).kind !== "usable") return false;
-    return managedNodeIds(this.map).has(id);
   }
   describeForReview(id: string): { title: string; summary: string; status: string } | undefined {
     return describeCard(this.map, this.notes, id);

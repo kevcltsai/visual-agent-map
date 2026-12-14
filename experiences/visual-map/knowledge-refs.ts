@@ -3,7 +3,7 @@
  * card of another map by `mapId` + `nodeId` (the identity) and hangs on one card of this map (`parentId`) at an offset
  * (`x`, `y`) from that card. `pathHint` only speeds up the lookup; it is file content, so it is never trusted. No title and
  * no body is stored: both are read from the original card when they are shown, and shown only while the original is still
- * usable. parseMap and serializeMap carry the key untouched (like `argumentMap`), so an entry this version cannot read stays
+ * usable. parseMap and serializeMap carry the key untouched (like `bookPipeline`), so an entry this version cannot read stays
  * in the file exactly as it was; `readKnowledgeRefs` decides which entries are usable. Pure: the vault is reached only
  * through the `KnowledgeRefIO` the caller passes. Imports nothing from obsidian or a view.
  */

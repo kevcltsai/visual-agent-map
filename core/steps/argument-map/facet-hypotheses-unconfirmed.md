@@ -1,1 +1,0 @@
-The situation is unconfirmed: the situation data were not enough to confirm the proposition, so the data below may be empty or partial. Do not state the situation as fact. The competing-explanation rule below still applies.

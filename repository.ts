@@ -163,7 +163,6 @@ import {
   type MapSource
 } from "./experiences/visual-map/map-sources";
 import { upgradeLegacyAimText } from "./core/legacy-names";
-import { managedNodeIds } from "./core/argument-map/model";
 import { isNoteBackupPath } from "./core/blocks/block-files";
 import {
   bookSettingsFrontmatter,
@@ -844,21 +843,6 @@ export class Repository {
     });
   }
 
-  /** True when `path` is a card note an argument map owns (found through the map in its topic folder); an unreadable map names nothing. */
-  async isArgumentManagedNote(path: string): Promise<boolean> {
-    for (const file of await this.mapFiles()) {
-      if (!path.startsWith(`${this.topicRoot(file.path)}/`)) continue;
-      try {
-        const map = await this.readMap(file.path);
-        const node = map.nodes.find(item => item.path === path);
-        if (node && managedNodeIds(map).has(node.id)) return true;
-      } catch {
-        /* An unreadable map cannot supply cards. */
-      }
-    }
-    return false;
-  }
-
   async readNote(path: string, map?: MapDocument, ctx?: NoteReadContext): Promise<Note> {
     const file = this.file(path),
       raw = ctx ? await readOnce(ctx, path, () => this.app.vault.cachedRead(file)) : await this.app.vault.read(file);
@@ -1002,9 +986,7 @@ export class Repository {
       ...(typeof fm.tone === "string" && fm.tone ? { toneId: fm.tone } : {}),
       ...(typeof fm["note-style"] === "string" && fm["note-style"] ? { noteStyle: fm["note-style"] } : {}),
       ...(contentLanguage ? { contentLanguage } : {}),
-      ...(readAiLocked(fm) || managedNodeIds(map).has(this.nodeAtPath(path, map, ctx)?.id ?? "")
-        ? { aiLocked: true as const }
-        : {}),
+      ...(readAiLocked(fm) ? { aiLocked: true as const } : {}),
       ...(readAiCard(fm) ? { aiCard: true as const } : {}),
       ...(readAiRun(fm) ? { aiRun: readAiRun(fm) } : {}),
       ...(readAiUpdateMode(fm) ? { aiUpdateMode: readAiUpdateMode(fm) } : {}),

@@ -53,14 +53,14 @@ test('parser: well-formed items stay (0-3), a malformed item drops only itself, 
     null, 'text', { kind: 'move', ref: 'n1', toRef: 'n2', titles: 'no', reason: '' },
     draft('add', 'n1', '', ['[[Bad]] ```title', 7, long], 'r'),
     draft('move', 'n2', 'n3', []), draft('move', 'n3', 'n2', [])
-  ] }), 'L', 'en', undefined, true);
+  ] }), 'L', 'en', true);
   const list = plain(parsed.treeProposals);
   assert.equal(list.length, 3);
   assert.equal(list[0].reason, 'same topic');
   assert.equal(list[1].kind, 'add'); assert.equal(list[1].titles.length, 2);
   assert.ok(!list[1].titles[0].includes('[[') && !list[1].titles[0].includes('```')); assert.equal([...list[1].titles[1]].length, 120);
   // A plain result keeps its exact shape: no field when there is nothing to keep.
-  for (const extra of [{ treeProposals: 'x' }, { treeProposals: [] }, {}]) assert.equal('treeProposals' in M.parseAiResult(reply(extra), 'L', 'en', undefined, true), false);
+  for (const extra of [{ treeProposals: 'x' }, { treeProposals: [] }, {}]) assert.equal('treeProposals' in M.parseAiResult(reply(extra), 'L', 'en', true), false);
 });
 
 // ---- validation ----

@@ -266,7 +266,7 @@ test('AI-01 chips: chips live inside the composer, above the field; a selection 
 });
 
 // AI-02 (Map side): the ＋ menu. Reference items use the real visible note and the map context; suggestions only fill the editable field.
-const plusBtn = f => { f.panel.el.ownerDocument = f.page.doc; return f.panel.plusEl; };
+const plusBtn = f => { f.panel.el.ownerDocument = f.page.doc; return f.panel.plusMenu.plusEl; };
 const plusMenu = f => f.panel.plusMenu.plusMenuEl;
 const plusItems = f => findAll(plusMenu(f), i => i.attrs.role === 'menuitem');
 const plusItem = (f, name) => plusItems(f).find(i => i.children[0].text === name);
@@ -485,13 +485,10 @@ test('AI-03 flow: the whole-flow block is in the popover, reachable by keyboard 
   findAll(setMenu(f), i => i.tag === 'button' && i.text === 'Off')[0].click(); assert.equal(flow.hidden, true);
 });
 
-test('AI-02 plus: on the opening screen the hero examples are untouched and the plus works; the research tab (a claim, not an instruction) hides it and closes an open menu', () => {
+test('AI-02 plus: on the opening screen the hero examples are untouched and the plus works', () => {
   const f = heroFixture(); const c = f.panel;
   assert.ok(findAll(c.examplesEl, i => i.tag === 'button').length > 0, 'the empty-map examples stay'); assert.equal(plusBtn(f).hidden, false);
   plusBtn(f).click(); assert.equal(plusMenu(f).hidden, false);
-  key(c.mapTabEl, { key: 'ArrowRight' });
-  assert.equal(plusBtn(f).hidden, true); assert.equal(plusMenu(f).hidden, true); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false');
-  key(c.researchTabEl, { key: 'ArrowLeft' }); assert.equal(plusBtn(f).hidden, false);
 });
 
 test('map chat: dragging over the panel is accepted and highlighted, leaving clears it', () => {
@@ -3663,84 +3660,12 @@ integrationTest('45 ui: the opening screen has a secondary "create an empty mind
   assert.equal(button.parent, chat.heroActionsEl, 'the button sits in the mind-map tab\'s panel'); assert.equal(chat.researchEl, undefined, 'the old research button is gone');
 });
 
-// ---- opening screen (P8): the two tabs, the suggestions, and sending straight from the field ----------------------------------------
-const SUGGESTIONS = ['Is the high youth unemployment in the US caused by AI?', 'Is Taiwan\'s rising housing price mainly due to low interest rates?', 'Has remote work lowered employee productivity?', 'Has public safety in New Zealand gotten worse in recent years?', 'Does social media make teenagers more depressed?', 'Do electric cars have lower total carbon emissions than gasoline cars?', 'Does raising the minimum wage reduce employment?', 'Is Taiwan\'s low birth rate mainly caused by economic pressure?', 'Is coffee good for your health?', 'Do short videos make people less able to focus?'];
+// ---- opening screen: the examples under the message field ----------------------------------------------------------------
 function heroFixture(extra = {}) {
-  const started = [];
-  const f = panelFixture({ startArgumentResearch: claim => { started.push(claim); }, argumentCalls: () => 122, createEmptyMap: () => {}, ...extra });
+  const f = panelFixture({ createEmptyMap: () => {}, ...extra });
   f.panel.mount(f.overlay, 'hero');
-  return { ...f, started };
+  return f;
 }
-const suggestionButtons = chat => findAll(chat.bodyEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-claim-pick'));
-
-test('P8 tabs: tablist/tab/tabpanel roles, aria-selected, roving tabindex, arrow keys, Home and End switch and move the keyboard', () => {
-  const f = heroFixture(); const c = f.panel;
-  assert.equal(c.tabsEl.attrs.role, 'tablist'); assert.equal(c.mapTabEl.attrs.role, 'tab'); assert.equal(c.researchTabEl.attrs.role, 'tab');
-  assert.equal(c.mapTabEl.text, 'Mind map'); assert.match(visibleText(c.researchTabEl), /Hypothesis research.*Beta/);
-  const state = () => [c.mapTabEl.attrs['aria-selected'], c.researchTabEl.attrs['aria-selected'], c.mapTabEl.attrs.tabindex, c.researchTabEl.attrs.tabindex];
-  eq(state(), ['true', 'false', '0', '-1'], 'starts on the mind map tab');
-  assert.equal(c.mapTabEl.attrs['aria-controls'], c.heroActionsEl.attrs.id); assert.equal(c.heroActionsEl.attrs.role, 'tabpanel'); assert.equal(c.heroActionsEl.attrs['aria-labelledby'], c.mapTabEl.attrs.id);
-  assert.equal(c.researchTabEl.attrs['aria-controls'], c.researchPanelEl.attrs.id); assert.equal(c.researchPanelEl.attrs.role, 'tabpanel'); assert.equal(c.researchPanelEl.attrs['aria-labelledby'], c.researchTabEl.attrs.id);
-  assert.equal(c.researchPanelEl.hidden, true);
-  assert.equal(key(c.mapTabEl, { key: 'ArrowRight' }), true);
-  eq(state(), ['false', 'true', '-1', '0']); assert.equal(f.page.doc.activeElement, c.researchTabEl); assert.equal(c.researchPanelEl.hidden, false); assert.equal(c.heroActionsEl.hidden, true);
-  key(c.researchTabEl, { key: 'ArrowRight' }); eq(state(), ['true', 'false', '0', '-1'], 'wraps around'); assert.equal(f.page.doc.activeElement, c.mapTabEl);
-  key(c.mapTabEl, { key: 'ArrowLeft' }); eq(state(), ['false', 'true', '-1', '0'], 'wraps the other way');
-  key(c.researchTabEl, { key: 'Home' }); eq(state(), ['true', 'false', '0', '-1']);
-  key(c.mapTabEl, { key: 'End' }); eq(state(), ['false', 'true', '-1', '0']);
-  c.mapTabEl.click(); eq(state(), ['true', 'false', '0', '-1'], 'a click selects too');
-});
-
-test('P8 research tab: description, usage warning with 122, no start button, model inside the box bottom-left and the send key inside bottom-right', () => {
-  const f = heroFixture(); const c = f.panel; c.researchTabEl.click();
-  assert.equal(c.researchDescEl.hidden, false); assert.match(c.researchDescEl.text, /Enter a claim you want to check/);
-  const warn = find(c.researchPanelEl, i => hasClass(i, 'vam-map-chat-argument-usage'));
-  assert.match(warn.text, /122 AI calls/, 'usage shows 122'); assert.match(warn.text, /^⚠ /);
-  assert.equal(findAll(c.bodyEl, i => i.tag === 'button' && /Start research/.test(i.text ?? '')).length, 0, 'no start-research button');
-  const box = c.inputEl.parent; assert.equal(c.modelEl.parent.parent, box); assert.ok(hasClass(c.modelEl.parent, 'vam-map-chat-foot')); assert.equal(c.sendEl.parent, box);
-  assert.ok(box.children.indexOf(c.inputEl) < box.children.indexOf(c.modelEl.parent) && box.children.indexOf(c.modelEl.parent) < box.children.indexOf(c.sendEl), 'field, foot with the model, send key');
-  assert.equal(c.sendEl.tag, 'button'); assert.equal(c.sendEl.attrs['aria-label'], 'Start research'); c.mapTabEl.click(); assert.equal(c.sendEl.attrs['aria-label'], 'Send', 'the map tab keeps the ordinary label');
-});
-
-test('P8 suggestions: 3 distinct items from the 10-item pool, a new pick each time the tab opens, click fills the field and starts nothing, no line about randomness', () => {
-  const rolls = [0.99, 0.5, 0.1, 0.3, 0.7, 0.2, 0, 0, 0, 0, 0, 0, 0, 0]; let at = 0;
-  const f = heroFixture({ random: () => rolls[at++ % rolls.length] }); const c = f.panel;
-  c.researchTabEl.click();
-  const first = suggestionButtons(c).map(b => b.text);
-  assert.equal(first.length, 3); assert.equal(new Set(first).size, 3, 'distinct'); assert.ok(first.every(x => SUGGESTIONS.includes(x)), 'from the pool');
-  c.mapTabEl.click(); c.researchTabEl.click();
-  const second = suggestionButtons(c).map(b => b.text);
-  assert.equal(second.length, 3); assert.equal(new Set(second).size, 3); assert.notDeepEqual(second, first, 'picked again on the next opening');
-  suggestionButtons(c)[1].click();
-  assert.equal(c.draft, second[1], 'click fills the field'); assert.deepEqual(f.started, [], 'and does not start'); assert.equal(f.page.doc.activeElement, c.inputEl, 'the keyboard goes to the field');
-  const all = visibleText(c.researchPanelEl) + c.researchDescEl.text;
-  assert.doesNotMatch(all, /random|隨機/i);
-});
-
-test('P8 Enter: blank, whitespace or IME composition starts nothing; text starts once with the trimmed claim; Shift+Enter does not; the send key works too', () => {
-  const f = heroFixture(); const c = f.panel; c.researchTabEl.click(); const input = c.inputEl;
-  input.value = ''; key(input, { key: 'Enter' }); assert.deepEqual(f.started, [], 'blank');
-  input.value = '  \n\t '; key(input, { key: 'Enter' }); c.sendEl.click(); assert.deepEqual(f.started, [], 'whitespace, also by the send key');
-  input.value = 'Coffee is good'; key(input, { key: 'Enter', isComposing: true }); assert.deepEqual(f.started, [], 'IME key event');
-  input.fire('compositionstart'); key(input, { key: 'Enter' }); assert.deepEqual(f.started, [], 'composing'); input.fire('compositionend');
-  key(input, { key: 'Enter', shiftKey: true }); assert.deepEqual(f.started, [], 'Shift+Enter breaks the line');
-  assert.equal(f.calls.send, 0, 'the research tab never sends a chat turn');
-  input.value = '  Coffee is good \n'; assert.equal(key(input, { key: 'Enter' }), true); assert.deepEqual(f.started, ['Coffee is good']);
-  input.value = 'Again'; c.sendEl.click(); assert.deepEqual(f.started, ['Coffee is good', 'Again']);
-});
-
-test('P8: on the mind map tab Enter sends the chat turn as before and starts no research; the draft stays when the tab changes', () => {
-  const f = heroFixture(); const c = f.panel; const input = c.inputEl; input.value = 'Plan my trip';
-  key(input, { key: 'Enter' }); assert.equal(f.calls.send, 1); assert.deepEqual(f.started, []);
-  c.researchTabEl.click(); assert.equal(c.draft, 'Plan my trip', 'draft kept across tabs');
-});
-
-test('P8: a host without startArgumentResearch shows no tabs and no research panel; the opening screen is as before', () => {
-  const f = panelFixture({ createEmptyMap: () => {} }); f.panel.mount(f.overlay, 'hero');
-  assert.equal(f.panel.tabsEl.hidden, true); assert.equal(f.panel.researchPanelEl.hidden, true); assert.equal(f.panel.heroActionsEl.hidden, false); assert.equal(f.panel.heroTitleEl.hidden, false);
-  f.panel.inputEl.value = 'x'; key(f.panel.inputEl, { key: 'Enter' }); assert.equal(f.calls.send, 1);
-});
-
 const exampleButtons = chat => {
   const input = chat.inputEl; input.setSelectionRange = (a, b) => { input.selectionStart = a; input.selectionEnd = b; };
   return findAll(chat.examplesEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-example'));
@@ -3748,7 +3673,7 @@ const exampleButtons = chat => {
 test('Book entry 12: the opening screen shows two examples under the field (owner 2026-11-23), the picture one first, then the book one, both marked new (owner 2026-11-24); a click fills the field and selects the blank', () => {
   const f = heroFixture(); const c = f.panel; const buttons = exampleButtons(c);
   assert.equal(buttons.length, 4, 'four examples (owner 2026-12-02 added the atomic one, 2026-12-03 the bottom-up one)');
-  assert.equal(c.examplesEl.parent, c.heroActionsEl, 'in the mind map tab panel, below the composer'); assert.equal(c.examplesEl.attrs.role, 'group'); assert.equal(c.examplesEl.attrs['aria-label'], 'Examples');
+  assert.equal(c.examplesEl.parent, c.heroActionsEl, 'in the opening screen\'s actions, below the composer'); assert.equal(c.examplesEl.attrs.role, 'group'); assert.equal(c.examplesEl.attrs['aria-label'], 'Examples');
   assert.ok(hasClass(buttons[0], 'is-new')); assert.match(visibleText(buttons[0]), /Start from a picture.*New/);
   assert.equal(find(buttons[0], i => i.text === '🖼').attrs['aria-hidden'], 'true', 'the picture icon is not read out');
   assert.ok(hasClass(buttons[1], 'is-new'), 'the book one is marked new too'); assert.match(visibleText(buttons[1]), /picture book.*New/i);
@@ -3772,7 +3697,6 @@ test('Book entry 12: the opening screen shows two examples under the field (owne
   buttons[3].click(); assert.match(c.inputEl.value, /from the bottom up.*one overall conclusion/);
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), 'topic');
   assert.equal(c.bookFlow.bookIntent, false, 'the bottom-up example is not the book flow'); assert.equal(f.calls.send, 0, 'it does not send either');
-  c.researchTabEl.click(); assert.equal(c.heroActionsEl.hidden, true, 'the research tab has its own suggestions');
 });
 test('Book entry 12: the examples are in Traditional Chinese: both with the new tag, the picture one with the owner\'s sentence, the book one with the 「主題」 blank', () => {
   const f = heroFixture(); f.setLanguage('zh-TW'); f.panel.relabel(); const c = f.panel; const buttons = exampleButtons(c);
@@ -3864,13 +3788,6 @@ test('Upgrade offers: a reply that waits on its plan card shows them only once t
   assert.deepEqual(choices().filter(b => !b.disabled).map(b => b.text), ['only type'], 'an open question of the same reply keeps its place');
   const g = heroFixture(); g.panel.begin('build'); g.panel.finish('ok', [{ status: 'done', text: 'Done: x' }]); g.panel.attachUpgrades(ups);
   assert.equal(findAll(g.panel.logEl, i => hasClass(i, 'vam-map-chat-choice')).length, 0, 'no sender: no offer');
-});
-
-integrationTest('P9a counterexample: the map chat cannot start a hypothesis research run, however the message is worded', async () => {
-  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint();
-  const runs = []; h.plugin.argumentRuns = { isRunning: () => false, start: (...a) => { runs.push(['start', ...a]); return Promise.resolve(); }, resume: (...a) => { runs.push(['resume', ...a]); return Promise.resolve(); }, stop: (...a) => { runs.push(['stop', ...a]); } };
-  for (const text of ['幫我做假設研究', 'run hypothesis research on: is coffee healthy?']) { h.type(text); await h.view.chatControl.sendMapChat(); }
-  eq(runs, [], 'no run was started, resumed or stopped by a chat message'); assert.ok(h.control.requests.length >= 1, 'the messages went to the chat as ordinary requests');
 });
 
 integrationTest('45 ui: the button turns the opening screen into this map\'s empty canvas: no name box, no new file, no AI request', async () => {
@@ -11337,8 +11254,8 @@ integrationTest('book plan chat: a view that just switched to a plan-review map 
 integrationTest('book plan chat: while the chief editor writes the plan the book run is blocked, and free again after (also when the write fails)', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
   const seen = [];
-  // The harness plugin has no argument-map runs or batches; the other two reasons to block are off.
-  h.view.plugin.argumentRuns ??= { isRunning: () => false }; h.view.plugin.expansionBatches ??= new Map();
+  // The harness plugin has no batches; the other two reasons to block are off.
+  h.view.plugin.expansionBatches ??= new Map();
   h.view.bookPlanChatDeps = () => ({ readMap: async () => { seen.push(h.view.bookPipelineBlocked()); throw new Error('boom'); } });
   assert.equal(h.view.bookPipelineBlocked(), false);
   await assert.rejects(h.view.chatWriter.ports.applyBookPlanEdit({ kind: 'edit_book_plan', changes: [] }, { bookPlan: { runId: 'run-1', unlocked: [], prompts: {} } }), /boom/);
@@ -11407,7 +11324,7 @@ integrationTest('book plan chat: Apply of a thread change and a structure change
 
 integrationTest('book plan chat: a structure apply is not blocked by its own chat turn (the runner asks bookPipelineBlocked at call time), and another entry still is', async () => {
   const { h, chat } = await planReviewHarness();
-  h.view.plugin.argumentRuns ??= { isRunning: () => false }; h.view.plugin.expansionBatches ??= new Map();
+  h.view.plugin.expansionBatches ??= new Map();
   const seen = [];
   h.plugin.editBookStructureAtReview = async (path, ops) => { seen.push(h.view.bookPipelineBlocked()); return { applied: ops.map(op => op.id), refused: [], affected: 1 }; };
   h.control.reply = async () => ({ reply: 'Rename b.', actions: [{ kind: 'edit_book_structure', items: [{ kind: 'rename', nodeId: h.ids.b, title: 'Renamed B' }] }], rejected: [] });
@@ -11423,7 +11340,7 @@ integrationTest('book plan chat: a structure apply is not blocked by its own cha
 
 integrationTest('book plan chat: the runner gets only the ops the card showed as applicable, the opening line is the runner\'s own count, and the card\'s refusal is still said', async () => {
   const { h, chat } = await planReviewHarness();
-  h.view.plugin.argumentRuns ??= { isRunning: () => false }; h.view.plugin.expansionBatches ??= new Map();
+  h.view.plugin.expansionBatches ??= new Map();
   const sent = [];
   h.plugin.editBookStructureAtReview = async (path, ops, expect, opening) => { sent.push({ ops, line: typeof opening === 'function' ? opening(3) : opening }); return { applied: ops.map(op => op.id), refused: [], affected: 3 }; };
   // b has a plan with covers and no hand edit; c has no covers at all (the card treats it as locked, the runner alone would not).
@@ -11443,7 +11360,7 @@ integrationTest('book plan chat: the runner gets only the ops the card showed as
 
 integrationTest('book plan chat: while the chat-started re-plan runs the bar shows planning, not the plan review with 方向對 (the apply returns early; the bar reads the saved run)', async () => {
   const { h, chat } = await planReviewHarness();
-  h.view.plugin.argumentRuns ??= { isRunning: () => false }; h.view.plugin.expansionBatches ??= new Map();
+  h.view.plugin.expansionBatches ??= new Map();
   h.plugin.getBookPipelineProgress = () => undefined;
   // What the runner does at its setup: the run goes to planning in Map.md, then the call returns while the cards are planned in the background.
   h.plugin.editBookStructureAtReview = async (path, ops) => {

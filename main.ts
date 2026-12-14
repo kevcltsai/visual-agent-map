@@ -184,10 +184,8 @@ import { ModelDiscovery, type ModelDiscoveryState } from "./core/model-discovery
 import { ShallowExpansionCoordinator, type ExpansionBatchState } from "./experiences/visual-map/expansion-batch";
 import { ResearchProgressStore } from "./experiences/visual-map/research-progress";
 import { TopicRuns } from "./experiences/visual-map/topic-run";
-import { ArgumentRuns, topicKindOfNote } from "./experiences/visual-map/argument-run";
 import { inertHtmlText } from "./core/argument-map/source-proof";
 import { createPageFetch } from "./experiences/visual-map/page-transport";
-import { askArgumentStep, providerArgumentRunner } from "./core/steps/argument-map/runner";
 import type { ResearchObserver } from "./ai/research-observer";
 import { AiTaskService } from "./core/ai-task-service";
 import { mermaidSyntaxCheck } from "./ai/mermaid-safety";
@@ -341,45 +339,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   });
   readonly expansionBatches = new Map<string, ExpansionBatchState>();
   readonly expansionCoordinator = new ShallowExpansionCoordinator(this.activeTasks, this.expansionBatches);
-  /**
-   * Hypothesis research runner, keyed by map path. Started by sending from the opening screen's "Hypothesis research"
-   * tab (the map view, `startArgumentFromTab`); the map chat cannot start it. Also reachable from
-   * `app.plugins.plugins[id].argumentRuns` over CDP. Ports are lazy getters, so `repo` may be built later.
-   */
-  readonly argumentRuns = new ArgumentRuns({
-    mutate: work => this.mutate(work),
-    readMap: path => this.repo.readMap(path),
-    updateMap: (path, change) => this.repo.updateMap(path, change),
-    createNote: (input, map, mapPath) =>
-      this.repo.createNote(input.title, this.currentModelChoice().model, map, mapPath, "workspace", {
-        summary: input.summary,
-        detail: input.detail,
-        topicKind: topicKindOfNote(input.kind)
-      }),
-    readNote: async path => {
-      const note = await this.repo.readNote(path);
-      return { title: note.title, summary: note.summary };
-    },
-    updateNote: (path, patch) => this.repo.updateNoteGuarded(path, patch, { rejectAiCard: true }),
-    askModel: (context, model, reasoning, signal) => this.askModel(context, model, reasoning, signal),
-    runStep: (step, request, signal) => askArgumentStep(step, request, providerArgumentRunner(this.aiCalls), signal),
-    // The page transport: https only, redirects by hand with every hop checked, private addresses refused, Stop closes the connection.
-    fetch: (request, signal) => createPageFetch({ signal })(request),
-    parseHtml: html => inertHtmlText(html),
-    now: () => new Date().toISOString(),
-    newId: () => crypto.randomUUID(),
-    config: () => ({
-      ...this.currentModelChoice(),
-      language: selectionOutputLanguage(this.settings.language, "")
-    }),
-    begin: path => this.topicRuns.begin(path, "research"),
-    clearUndo: path => {
-      for (const view of this.views()) if (view.mapPath === path) view.historyTravel.clearUndoHistory();
-    },
-    log: line => this.logs.appendLog("info", line),
-    t: (key, ...values) => t(key, ...values),
-    confirmUsage: () => this.confirmAiUsage(this.currentModelChoice().model, async () => {})
-  });
   /**
    * Picture-book pipeline runner, keyed by map path. Entries: {@link startBookPipeline} and friends (the screen and the
    * commands call those). The map's open view supplies the author call and the image probe; without one they fail.
@@ -1199,7 +1158,6 @@ export default class VisualAgentMapPlugin extends Plugin {
       // The annotation call may search the web, never required: the AI decides.
       run: (prepared, model, signal) =>
         this.runConfirmedMarkdownContextAi(prepared, model, signal, undefined, false, false, () => undefined),
-      isManagedNote: notePath => this.repo.isArgumentManagedNote(notePath),
       refindPicture: (notePath, line, direction, signal) =>
         this.bookNoteView.refindPictureForAnnotation(notePath, line, direction, signal)
     }));
@@ -2330,7 +2288,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     // Shared Living Node runs and trials stop with the plugin.
     livingCoordinator(this).unload();
     this.topicRuns.dispose();
-    this.argumentRuns.dispose();
     this.bookPipelineRuns.dispose();
     this.bookCallouts.dispose();
     this.bookHandEdits.dispose();

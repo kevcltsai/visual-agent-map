@@ -51,8 +51,6 @@ import {
 import {
   PICTURE_SLOTS,
   ADAPTIVE_DETAIL_STRUCTURE,
-  ARGUMENT_EVIDENCE_CONTEXT_RULE,
-  ARGUMENT_EVIDENCE_CONTRACT,
   AI_DECIDED_SECTIONS,
   AI_FOLLOWED_SECTIONS,
   customDetailCallout,
@@ -471,20 +469,7 @@ export function assembleTaskPrompt(
     )
   );
   if (context.searchOnly) add(fixed(inLanguage(SEARCH_ONLY, language), "search-only"));
-  // The argument-map evidence research answers in its own structured form; every other request keeps the standard contract.
-  const jsonContract =
-    context.responseContract === "argument-evidence"
-      ? inLanguage(ARGUMENT_EVIDENCE_CONTRACT, language).replace("<<needs>>", () =>
-          JSON.stringify(
-            (context.argumentEvidenceNeeds ?? []).map(({ id, text, context: scope }) =>
-              scope ? { id, text, context: scope } : { id, text }
-            )
-          )
-        ) +
-        ((context.argumentEvidenceNeeds ?? []).some(need => need.context)
-          ? "\n\n" + inLanguage(ARGUMENT_EVIDENCE_CONTEXT_RULE, language)
-          : "")
-      : inLanguage(JSON_CONTRACT, language);
+  const jsonContract = inLanguage(JSON_CONTRACT, language);
   add(fixed(withProviderOutput(jsonContract, provider, language), "json-contract"));
   // Research editor: the figures this card owns are reported in an optional `figures` array (the schema carries the field only then).
   const figureNames = context.planFigureNames ?? [];

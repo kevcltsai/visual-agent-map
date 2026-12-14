@@ -24,7 +24,6 @@ export interface InspectorSectionsHost {
   relationLines(): RelationLines;
   relationEditor(): RelationEditor;
   uiParts(): UiParts;
-  argumentVerdictOf(id: string): HypothesisLeaning | undefined;
   topicProperties(): TopicProperties;
 }
 
@@ -132,8 +131,7 @@ export class InspectorSections {
       }
       if (currentKind === "hypothesis" && (part === "all" || part === "strength")) {
         const current = this.notes.get(node.id)?.hypothesisStrength ?? "none",
-          currentLeaning =
-            this.host.argumentVerdictOf(node.id) ?? this.notes.get(node.id)?.hypothesisLeaning ?? "undecided";
+          currentLeaning = this.notes.get(node.id)?.hypothesisLeaning ?? "undecided";
         body.createEl("strong", {
           text: t("ui.hypothesis_leaning"),
           cls: "vam-topic-tree-heading vam-section-heading"

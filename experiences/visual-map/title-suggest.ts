@@ -132,7 +132,7 @@ export class TitleSuggest {
     }
     return rows;
   }
-  /** A card the AI may not rewrite (AI lock, an argument-flow card, an AI card) never shows or takes a title suggestion. */
+  /** A card the AI may not rewrite (AI lock, an AI card) never shows or takes a title suggestion. */
   titleSuggestionLocked(node: MapNode, note: Note): boolean {
     return isAiCard(note) || !!this.runAvailability.aiLockReason("write", [node.id]);
   }

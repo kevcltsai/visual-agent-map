@@ -464,7 +464,7 @@ export class ResearchAllControl {
   treeProofKey(): string {
     return `tree-proof:${this.session.path}`;
   }
-  /** A root that runs 全部研究's question flow: an issue tree, or a final question (it rests on the other trees' roots). A map without the two kinds (argument map, AIM, book) keeps that one flow. */
+  /** A root that runs 全部研究's question flow: an issue tree, or a final question (it rests on the other trees' roots). A map without the two kinds (AIM, book) keeps that one flow. */
   isQuestionRootId(id: string): boolean {
     if (!this.zonesAllowed()) return true;
     return (
@@ -472,13 +472,8 @@ export class ResearchAllControl {
       (treeKindOf(this.session.map.nodes, id) === "analysis" || this.cardContext.isFinalQuestionId(id))
     );
   }
-  /** Question and knowledge trees get an area only on an ordinary mind map (not an argument map, AIM or a book). */
+  /** Question and knowledge trees get an area only on an ordinary mind map (not AIM or a book). */
   zonesAllowed(): boolean {
-    return (
-      !!this.session.map &&
-      this.session.map.argumentMap === undefined &&
-      !this.session.map.aim &&
-      !this.runAvailability.hasBookPipeline()
-    );
+    return !!this.session.map && !this.session.map.aim && !this.runAvailability.hasBookPipeline();
   }
 }

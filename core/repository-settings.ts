@@ -16,8 +16,6 @@ export const MAX_AUTO_CALLS_CHOICES = [100, 300, 600, 1000] as const;
 export const READING_SCALES = [0.9, 1, 1.15, 1.3] as const;
 
 export interface Settings {
-  /** Hidden developer switch (edit data.json only, no settings UI): off hides every way to start or resume hypothesis research. Old argument maps still open. */
-  experimentalArgumentMap: boolean;
   /** Models of the picture-book pipeline's three roles (model ids as in `cliModel`). */
   bookPlanModel: string;
   bookWriteModel: string;
@@ -145,7 +143,6 @@ export const DEFAULT_SETTINGS: Settings = {
   mapChatRecords: false,
   autoTidyOnFold: false,
   livingEditorDrafts: {},
-  experimentalArgumentMap: false,
   bookPlanModel: BOOK_PLAN_MODEL,
   bookWriteModel: BOOK_WRITE_MODEL,
   bookImageModel: BOOK_IMAGE_MODEL,

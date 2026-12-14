@@ -28,20 +28,11 @@ import {
   treeEdgePathData,
   type RelationBox
 } from "./relation-geometry";
-import { readArgumentMap } from "../../core/argument-map/model";
 import { analysisRoles, childIndex, parentIdsForNode, type MapNode } from "../../map-model";
 import { layoutOf, type LayoutKind } from "../../map-layout";
 import { t } from "../../i18n";
 
 type CardBox = RelationBox;
-
-/** The arrowhead of an argument map's tree edge: a small triangle on the parent's right edge, its point toward the parent (mockup `.tip`). */
-function argumentTipPath(x: number, y: number): SVGPathElement {
-  const tip = createSvg("path");
-  tip.setAttribute("d", `M ${x + 1} ${y} L ${x + 8} ${y - 5} L ${x + 8} ${y + 5} Z`);
-  tip.addClass("vam-argument-tip");
-  return tip;
-}
 
 /** Numbers the arrowhead `<marker>` ids: two map tabs share one document, so an id must belong to one view. */
 let relationMarkerSequence = 0;
@@ -257,18 +248,6 @@ export class EdgeLayer {
     const lines: SVGPathElement[] = [];
     const boxFor = edgeBoxReader(boxOf);
     const shown = this.host.canvasNodes();
-    // An argument map's tree edges end in an arrowhead on the parent's right edge (one per parent, none for the proposition
-    // and the eliminated group); every other map draws none.
-    const argumentRead = this.map.argumentMap === undefined ? null : readArgumentMap(this.map);
-    const tipSkip =
-      argumentRead?.kind === "usable"
-        ? new Set(
-            [argumentRead.data.roles.proposition, argumentRead.data.roles.eliminated].filter(
-              (id): id is string => id !== undefined
-            )
-          )
-        : null;
-    const tipped = new Set<string>();
     let promptArrow = false;
     let analysisArrow = false;
     const analysisOf = analysisRoles(allNodes);
@@ -367,12 +346,6 @@ export class EdgeLayer {
           promptArrow = true;
         }
         lines.push(path);
-        if (tipSkip && direction === "right" && parentId === node.parentId && !afterText && !tipSkip.has(parentId)) {
-          if (!tipped.has(parentId)) {
-            tipped.add(parentId);
-            lines.push(argumentTipPath(a.x + a.width, a.y + a.height / 2));
-          }
-        }
         this.mapCanvas.edgeEls.set(`${sourceId}\u0000${node.id}`, path);
       }
     }

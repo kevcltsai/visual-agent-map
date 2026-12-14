@@ -96,7 +96,7 @@ export function recordBusyReasons(vault, { now = Date.now() } = {}) {
 // the calls of one job (a book, a batch, a chat continuation: its phase `plan` waits for the owner and is not running work). A list an older
 // installed build does not have counts as empty.
 export const runningWorkExpression = `(()=>{const p=app.plugins.plugins["visual-agent-map"];if(!p)return [];if(!p.activeTasks)return ["unknown"];
-const lists={activeTasks:p.activeTasks,running:p.running,chartJobs:p.chartJobs,quickExpandPending:p.quickExpandPending,bookPipelineDrives:p.bookPipelineRuns?.drives,bookPipelineNotes:p.bookPipelineRuns?.notesJobs,bookNotesApply:p.bookNotesApply?.jobs,bookRefind:p.bookRefindSlot?.jobs,argumentDrives:p.argumentRuns?.drives,livingRuns:p.livingNodes?.runs,livingBackground:p.livingNodes?.background,annotations:p.markdownAnnotations?.runs};
+const lists={activeTasks:p.activeTasks,running:p.running,chartJobs:p.chartJobs,quickExpandPending:p.quickExpandPending,bookPipelineDrives:p.bookPipelineRuns?.drives,bookPipelineNotes:p.bookPipelineRuns?.notesJobs,bookNotesApply:p.bookNotesApply?.jobs,bookRefind:p.bookRefindSlot?.jobs,livingRuns:p.livingNodes?.runs,livingBackground:p.livingNodes?.background,annotations:p.markdownAnnotations?.runs};
 const busy=Object.keys(lists).filter(name=>lists[name]?.size>0);
 if([...(p.expansionBatches?.values()??[])].some(batch=>batch.status==="running"))busy.push("expansionBatches");
 const views=app.workspace.getLeavesOfType("visual-agent-map-view").map(leaf=>leaf.view);

@@ -8,7 +8,6 @@ import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
 import { bookCardLock, type PipelinePhase, readBookPipeline } from "../../core/book-pipeline/model";
 import { styleMayRepairCounts, type ResearchCallBasis } from "../../core/research-calls";
-import { managedNodeIds } from "../../core/argument-map/model";
 import { aiLockBlock, type AiLockOp, type AiLockReason } from "../../core/ai-lock";
 import type { ModelChoices } from "./research-fields";
 import { aiModeOptions, type AiModeOptions } from "./ai-mode";
@@ -82,15 +81,7 @@ export class RunAvailability {
     fresh?: ReadonlyMap<string, Note>,
     options?: { to?: string | null }
   ): AiLockReason | null {
-    // The flow's own nodes (argument map roles, hypotheses, needs) are locked for every AI entry; none on other maps.
-    const managed = this.map?.argumentMap === undefined ? null : managedNodeIds(this.map);
-    return aiLockBlock(
-      op,
-      ids,
-      this.map,
-      id => managed?.has(id) === true || (fresh?.get(id) ?? this.notes.get(id))?.aiLocked === true,
-      options
-    );
+    return aiLockBlock(op, ids, this.map, id => (fresh?.get(id) ?? this.notes.get(id))?.aiLocked === true, options);
   }
   /**
    * Why the AI may not merge these topics (AI lock), or null: the sources leave the map (their subtree, their parent's

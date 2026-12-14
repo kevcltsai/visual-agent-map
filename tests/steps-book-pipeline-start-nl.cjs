@@ -380,7 +380,7 @@ test('book kinds: the cost line and the automatic limit use the chosen kind (mor
   pickKind(modal, 2);
   assert.equal(tokensOf(estimateText(modal)), shownTokens('atlas'));
   const atlas = tokensOf(estimateText(modal));
-  assert.ok(figures > atlas && atlas > tokensOf(plain), 'a 圖解書 chapter adds 4 calls (compose, re-ask and a check after each), a 圖集 chapter 3');
+  assert.ok(figures > atlas && atlas > tokensOf(plain), 'a 圖解書 chapter adds 5 calls (compose, re-ask, a check after each and of the drawn charts), a 圖集 chapter 3');
   pickKind(modal, 0);
   assert.equal(estimateText(modal), plain, 'back to the same line');
   assert.equal(limitBox(modal).attrs.placeholder, plainLimit);

@@ -28,6 +28,7 @@ import {
   latestSlotsRecord,
   residualMarkerLines,
   scanSlotMarkers,
+  stripImageLines,
   verifyFill
 } from "../../core/book-pipeline/image-slots";
 import type { BookPipelinePorts, BookRunConfig, PipelineCard } from "./book-pipeline-run";
@@ -54,7 +55,6 @@ import {
   needsRendering
 } from "../../core/book-pipeline/commons-search";
 import { type AdmissionContext, isBudgetExhausted } from "../../core/admission";
-import { isDiagramKind } from "../../core/steps/book-pipeline/find-images";
 import { programStamp } from "../../core/book-pipeline/body-integrity";
 import { askWords, wordHits } from "../../core/book-pipeline/file-fit";
 import { COVER_INDEX, captionIsFileName, coverAsSlot, coverFolderName } from "../../core/book-pipeline/cover";
@@ -62,6 +62,10 @@ import { type ExitCheck, bodyImageUrls } from "../../core/book-pipeline/body-saf
 import { imageKey } from "../../core/book-pipeline/image-dedupe";
 import { PictureClaims } from "../../core/book-pipeline/picture-claims";
 import { addPictureSources, replaceResearchRecord } from "../../core/book-pipeline/note-sections";
+import { type FigureVerdict } from "../../core/steps/book-pipeline/check-figures";
+import { splitDraft } from "../../core/steps/book-pipeline/compose-figures";
+import { stripFigureFences } from "../../core/book-pipeline/figure-spec";
+import { chapterBody } from "../../core/book-pipeline/note-sections";
 import { unescapeMarkdownText } from "../../core/book-pipeline/text";
 import { bookKindProfile } from "../../core/book-pipeline/book-kind";
 import { untilAborted } from "../../core/abort";
@@ -192,7 +196,7 @@ export class ChapterPictures {
     reserved?: AtlasReservation,
     /**
      * A figure book's figures, already drawn and checked: these slots are not searched. A map at all (even an empty one) means the compose ran for
-     * this chapter: the fill then draws no diagram for it, and a diagram position no accepted block took goes with its marker (counted as missing).
+     * this chapter: the other slots are searched and drawn as usual, but a chart drawn for one is written only after the proof model's check.
      */
     composed?: ReadonlyMap<number, SlotDiagram>
   ): Promise<PictureFailure | undefined> {
@@ -232,12 +236,12 @@ export class ChapterPictures {
       found = await this.searcher.searchPictures(
         this.job(),
         first,
-        reserved ? [] : composed ? slots.filter(slot => !composed.has(slot.index) && !isDiagramKind(slot.kind)) : slots,
+        reserved ? [] : composed ? slots.filter(slot => !composed.has(slot.index)) : slots,
         marked,
         coverSlot,
         exclude,
         taken,
-        { phone: figuresKind, ...(composed ? { draw: false } : {}) }
+        { phone: figuresKind }
       );
       if (composed) for (const [index, diagram] of composed) found.drawnDiagrams.set(index, diagram);
       if (reserved) {
@@ -301,25 +305,34 @@ export class ChapterPictures {
     // never asks twice, so the estimate holds); a slot
     // that gets nothing either way is dropped with its marker by the fill (no empty frame). Neither outcome is an issue.
     try {
-      const lacking =
-        diagramStats.asked || composed
-          ? []
-          : slots.filter(slot => {
-              const outcome = outcomes.get(slot.index);
-              return (
-                marked.has(slot.index) &&
-                !commonsCut.has(slot.index) &&
-                !drawnDiagrams.has(slot.index) &&
-                !!outcome &&
-                "reasonCode" in outcome &&
-                outcome.reasonCode === "not_found"
-              );
-            });
+      const lacking = diagramStats.asked
+        ? []
+        : slots.filter(slot => {
+            const outcome = outcomes.get(slot.index);
+            return (
+              marked.has(slot.index) &&
+              !commonsCut.has(slot.index) &&
+              !drawnDiagrams.has(slot.index) &&
+              !!outcome &&
+              "reasonCode" in outcome &&
+              outcome.reasonCode === "not_found"
+            );
+          });
       for (const [index, diagram] of await this.searcher.drawFallbackDiagrams(this.job(), first, lacking, figuresKind))
         drawnDiagrams.set(index, diagram);
     } catch (error) {
       if (isBudgetExhausted(error)) return { kind: "budget" };
       throw error;
+    }
+    // In a composed chapter every figure is checked by the proof model: a chart drawn here must pass the same check or it is not written
+    // (a figure the check refused must not come back through the drawing).
+    if (composed) {
+      try {
+        await this.keepSupportedDiagrams(first, drawnDiagrams, composed);
+      } catch (error) {
+        if (isBudgetExhausted(error)) return { kind: "budget" };
+        throw error;
+      }
     }
     // A slot still not found whose chart passed the checks is filled by the chart (the guarded write refuses a card edited meanwhile).
     for (const [index, diagram] of drawnDiagrams) {
@@ -526,6 +539,52 @@ export class ChapterPictures {
       release();
       throw error;
     }
+  }
+
+  /**
+   * The proof model's check of the charts drawn for a composed chapter's leftover positions (the compose step's own blocks were checked
+   * there): each against the draft section its marker stands in. Only a single "supported" verdict keeps a chart; no check port or a
+   * failed call keeps none. A budget or Stop error is thrown.
+   */
+  private async keepSupportedDiagrams(
+    first: PipelineCard,
+    drawn: Map<number, SlotDiagram>,
+    composed: ReadonlyMap<number, SlotDiagram>
+  ): Promise<void> {
+    const open = [...drawn].filter(([index]) => !composed.has(index));
+    if (!open.length) return;
+    const drive = this.job();
+    const signal = drive.controller.signal;
+    const body = chapterBody(first.detail);
+    const sections = splitDraft(body);
+    const blocks = open.map(([index, diagram], at) => {
+      const section = sections.find(item => new RegExp(`〔圖位\\s*${index}(?!\\d)`).test(item.raw));
+      return {
+        id: at + 1,
+        draft: stripFigureFences(stripImageLines(section?.raw ?? body)).replace(/〔圖位[^〕]*〕/g, ""),
+        title: diagram.title,
+        body: diagram.mermaid,
+        ...(diagram.fence ? { fence: diagram.fence } : {}),
+        text: ""
+      };
+    });
+    let verdicts: FigureVerdict[] = [];
+    try {
+      if (this.ports.checkFigures)
+        verdicts = await untilAborted(
+          signal,
+          this.ports.checkFigures(
+            { ...bookStepBase(drive, drive.config.proofModel), chapter: first.title, mustKeep: [], blocks },
+            { signal, admission: drive.admission }
+          )
+        );
+    } catch (error) {
+      if (isBudgetExhausted(error) || signal.aborted) throw error;
+    }
+    open.forEach(([index], at) => {
+      const named = verdicts.filter(verdict => verdict.id === at + 1);
+      if (named.length !== 1 || !named[0].supported) drawn.delete(index);
+    });
   }
 
   /** An old Prompt has no picture plan: nothing is searched or recorded; a marker line the author left anyway is deleted (the card's own pictures stay). */

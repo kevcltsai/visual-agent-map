@@ -101,6 +101,11 @@ export function claudeOutputSchema(schema: unknown): unknown {
   return outputSchemaFor(body, true);
 }
 
+// Replaces the CLI's coding-agent system prompt on calls without web tools; with them, Sonnet research got shorter and
+// cited fewer pages without it. It must not forbid tools: the structured reply is itself a tool call.
+const SYSTEM_PROMPT =
+  "Complete the task in the user message. All necessary context is in the request. Follow the output format the task and output schema ask for.";
+
 export function claudeTaskArgs(
   model: string,
   effort: string,
@@ -129,6 +134,7 @@ export function claudeTaskArgs(
     "--mcp-config",
     JSON.stringify({ mcpServers: {} }),
     "--no-session-persistence",
+    ...(webSearch ? [] : ["--system-prompt", SYSTEM_PROMPT]),
     // dontAsk denies every tool that is not pre-approved; --tools alone only makes them available.
     ...(webSearch ? ["--allowedTools", webTools] : []),
     "--tools",

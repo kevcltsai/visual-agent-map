@@ -108,6 +108,10 @@ test('Claude CLI uses the local structured-output interface with tools restricte
   assert.equal(searchOnlyArgs[searchOnlyArgs.indexOf('--allowedTools') + 1], 'WebSearch');
   assert.doesNotMatch(searchOnlyArgs.join(' '), /WebFetch/);
   assert.equal(claudeTaskArgs('opus', 'high', schema, false, false)[claudeTaskArgs('opus', 'high', schema, false, false).indexOf('--tools') + 1], '', 'no web at all stays no tools');
+  // Without its own system prompt the CLI sends its coding-agent one. Web calls keep it: without it Sonnet research got shorter with fewer sources.
+  assert.ok(localArgs.includes('--system-prompt'));
+  assert.ok(!webArgs.includes('--system-prompt'));
+  assert.ok(!searchOnlyArgs.includes('--system-prompt'));
   const runtime = new ClaudeCodeCliRuntime({ executable: '/usr/local/bin/claude', cwd: '/plugin', env: {}, spawn });
   const raw = await runtime.runTask('VAM prompt', 'sonnet', 'medium', schema, { searchBudget: 0 });
   assert.equal(cwd, '/plugin'); assert.equal(prompt, 'VAM prompt');

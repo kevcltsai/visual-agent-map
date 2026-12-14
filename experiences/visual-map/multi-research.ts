@@ -122,6 +122,8 @@ export class MultiResearch {
       userWords?: readonly string[];
       session?: ResearchPlanSession;
       outline?: readonly PlanNode[];
+      /** 全部研究 on knowledge trees with 「先做企劃再查」 on: the tree a batch outside the fast flow is proofread against. */
+      proofTree?: readonly PlanNode[];
       /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
       chartOwner?: AbortSignal;
     }
@@ -171,6 +173,8 @@ export class MultiResearch {
       userWords?: readonly string[];
       session?: ResearchPlanSession;
       outline?: readonly PlanNode[];
+      /** 全部研究 on knowledge trees with 「先做企劃再查」 on: the tree a batch outside the fast flow is proofread against. */
+      proofTree?: readonly PlanNode[];
       /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
       chartOwner?: AbortSignal;
     }
@@ -471,6 +475,15 @@ export class MultiResearch {
                 }
                 await fillSingles(alone, planSignal);
                 startFlow(planSignal);
+                const proofTree = plan?.proofTree;
+                if (flow || !proofTree) return;
+                const base = this.cardContext.planRequestBase(
+                  models.includes(current.model) ? current.model : models[0],
+                  languageSource
+                );
+                const ports = crossOf(base.model);
+                if (ports)
+                  checks = new KnowledgeChecks(batchIds, { tree: proofTree, titleOf, base, signal: planSignal }, ports);
               },
               ...(session || nodes.length >= 2
                 ? {

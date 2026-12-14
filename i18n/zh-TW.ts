@@ -2100,7 +2100,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.ai_exchanges": "AI 往返紀錄",
   "ui.add_diagrams_after_research": "研究後加入圖表",
   "ui.add_diagrams_after_research_desc":
-    "開啟時，筆記或 AIM 結論寫好後，AI 可加入最多三張 Mermaid 圖表。關閉後不執行圖表步驟。未通過驗證的圖表不會加入。",
+    "開啟時，寫好的筆記或 AIM 結論如果還沒有 Mermaid 圖表，AI 可加入最多三張。關閉後不執行圖表步驟。未通過驗證的圖表不會加入。",
   "ui.record_ai_exchanges": "記錄 AI 往返內容",
   "ui.when_enabled_the_20_most_recent_full_requests_and_raw_replie":
     "開啟後，最近 1,000 次完整請求與原始回覆會保存在此 Vault 的外掛資料夾，可能包含私人筆記。可從偵錯日誌查看並清除。",
@@ -2493,8 +2493,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.proof_unverified_0": "{0} 處沒有查證到",
   "ui.proof_unreadable_0": "{0} 個來源沒有核對到",
   "ui.proof_unchanged_0": "{0} 處疑似問題沒有更動",
-  "ui.proof_no_sources": "沒有可核對的來源，只檢查前後矛盾與通順",
-  "ui.proof_batch_no_sources_0": "{0} 張沒有可核對的來源，只檢查前後矛盾與通順",
+  "ui.proof_no_sources": "沒有可核對的來源，所以沒有校對",
+  "ui.proof_batch_no_sources_0": "{0} 張沒有可核對的來源，沒有校對",
   "ui.proof_skipped_0": "未校對（{0}），筆記已保留",
   "ui.proof_unfixed_0": "校對發現問題，但沒有修正（{0}），筆記已保留",
   "ui.proof_batch_skipped_0": "{0} 張未校對，筆記已保留",

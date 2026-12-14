@@ -2098,7 +2098,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.ai_exchanges": "AI 往返记录",
   "ui.add_diagrams_after_research": "研究后加入图表",
   "ui.add_diagrams_after_research_desc":
-    "打开时，笔记或 AIM 结论写好后，AI 可加入最多三张 Mermaid 图表。关闭后不运行图表步骤。未通过验证的图表不会加入。",
+    "打开时，写好的笔记或 AIM 结论如果还没有 Mermaid 图表，AI 可加入最多三张。关闭后不运行图表步骤。未通过验证的图表不会加入。",
   "ui.record_ai_exchanges": "记录 AI 往返内容",
   "ui.when_enabled_the_20_most_recent_full_requests_and_raw_replie":
     "打开后，最近 1,000 次完整请求与原始回复会保存在此 Vault 的插件文件夹，可能包含私人笔记。可从调试日志查看并清除。",
@@ -2492,8 +2492,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.proof_unverified_0": "{0} 处没有查证到",
   "ui.proof_unreadable_0": "{0} 个来源没有核对到",
   "ui.proof_unchanged_0": "{0} 处疑似问题没有更改",
-  "ui.proof_no_sources": "没有可核对的来源，只检查前后矛盾与通顺",
-  "ui.proof_batch_no_sources_0": "{0} 张没有可核对的来源，只检查前后矛盾与通顺",
+  "ui.proof_no_sources": "没有可核对的来源，所以没有校对",
+  "ui.proof_batch_no_sources_0": "{0} 张没有可核对的来源，没有校对",
   "ui.proof_skipped_0": "未校对（{0}），笔记已保留",
   "ui.proof_unfixed_0": "校对发现问题，但没有修正（{0}），笔记已保留",
   "ui.proof_batch_skipped_0": "{0} 张未校对，笔记已保留",

@@ -2229,7 +2229,7 @@ export const en = {
   "ui.ai_exchanges": "AI exchanges",
   "ui.add_diagrams_after_research": "Add diagrams after research",
   "ui.add_diagrams_after_research_desc":
-    "When on, after a note or an AIM conclusion is written, the AI may add up to three Mermaid diagrams to it. When off, no diagram step runs. Diagrams that fail validation are never added.",
+    "When on, after a note or an AIM conclusion is written without a Mermaid diagram, the AI may add up to three to it. When off, no diagram step runs. Diagrams that fail validation are never added.",
   "ui.record_ai_exchanges": "Record AI exchanges",
   "ui.when_enabled_the_20_most_recent_full_requests_and_raw_replie":
     "When enabled, the 1,000 most recent full requests and raw replies are saved in this Vault's plugin folder. They may contain private notes. View and clear them in the debug log.",
@@ -2658,9 +2658,8 @@ export const en = {
   "ui.proof_unverified_0": "{0} not verified",
   "ui.proof_unreadable_0": "{0} sources were not checked",
   "ui.proof_unchanged_0": "{0} possible problems left unchanged",
-  "ui.proof_no_sources": "no source to check against, so only contradictions and fluency were checked",
-  "ui.proof_batch_no_sources_0":
-    "{0} cards had no source to check against, so only contradictions and fluency were checked",
+  "ui.proof_no_sources": "no source to check against, so it was not proofread",
+  "ui.proof_batch_no_sources_0": "{0} cards had no source to check against and were not proofread",
   "ui.proof_skipped_0": "Not proofread ({0}); the note is kept",
   "ui.proof_unfixed_0": "Proofread found problems but did not fix them ({0}); the note is kept",
   "ui.proof_batch_skipped_0": "{0} cards were not proofread; the notes are kept",

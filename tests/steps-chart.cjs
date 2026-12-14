@@ -410,3 +410,10 @@ test('askModel: a mermaid block the parser rejects is written as text; the rest 
   assert.equal(kept.detail, plain.detail);
   assert.equal(warns.length, 1);
 });
+
+test('a note whose writing already drew a diagram gets no chart call', async () => {
+  const { calls, service, base } = fixture([chartReply()], { parses: async () => true });
+  const detail = `${NOTE}\n\n\`\`\`mermaid\n${TIMELINE}\n\`\`\``;
+  assert.equal(await service.chartDetail({ input: base, detail, model: 'claude:sonnet' }), detail);
+  assert.equal(calls.length, 0);
+});

@@ -1189,6 +1189,16 @@ test('again: the third failed fix keeps the problems open as fix_failed (listed 
   assert.deepEqual([c2.aiProof.a.done, c2.aiProof.a.incomplete, c2.aiProof.a.again], [true, true, undefined]);
 });
 
+test('again: a fix that wrote nothing lists each problem once with the new reason, however often "fix again" is pressed', () => {
+  let cur = doneBook([itemOf('1', 'still_present', 'one'), itemOf('2', 'unfixable', 'two'), itemOf('3', 'not_fixed', 'three')]);
+  for (const reason of ['fix_quote_missing', 'fix_unchanged']) {
+    const f = begin(reopen(cur, 'a', 'k').state, { nodeId: 'a', rerun: true }, 'k', 'fix');
+    cur = machine.applyAiFix(f.state, f.token, { applied: 0, appliedIds: [], refused: { 1: reason } }).state;
+    assert.deepEqual(plain(cur.aiProof.a.open.map(i => [i.id, i.reason])), [['2', 'unfixable'], ['1', reason], ['3', 'not_fixed']]);
+    assert.deepEqual([cur.aiProof.a.done, cur.aiProof.a.again, cur.aiProof.a.pending], [true, undefined, undefined]);
+  }
+});
+
 test('again: fixAgainPlan on a 20-chapter book (39 open items, 13 still present, some excluded): the numbers the confirm card shows; incomplete and unfinished slots do not count', () => {
   const order = Array.from({ length: 20 }, (_, i) => `c${i}`);
   const base = machine.newBookPipeline({ runId: 'run-20', order, now: NOW });

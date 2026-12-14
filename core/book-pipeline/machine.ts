@@ -490,7 +490,7 @@ const withOpen = (
   pending: readonly AiProofPending[],
   reasonOf: (id: string) => string
 ): AiProofOpen[] => [
-  ...open,
+  ...open.filter(item => AI_AGAIN_EXCLUDED.includes(item.reason) || !pending.some(tried => tried.id === item.id)),
   ...pending.map(item => ({
     id: item.id,
     ...(item.chapter ? { chapter: item.chapter } : {}),

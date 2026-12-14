@@ -4,7 +4,6 @@ import { FALLBACK_MODEL } from "../ai/model-resolution";
 import type { PromptPreset } from "../ai/prompt-presets";
 import type { StyleKind } from "../ai/note-style-recipe";
 import type { DetailTemplate } from "../ai/detail-templates";
-import type { LivingEditorDraft } from "./living-editor-drafts";
 import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
 
 /** Minutes offered for the AI task time limit; 3 is the default. */
@@ -25,8 +24,6 @@ export interface Settings {
   mapChatRecords: boolean;
   /** Layout menu switch: folding or unfolding a card re-arranges the whole map and centres on that card (off by default). */
   autoTidyOnFold: boolean;
-  /** Unsaved Living Node editor drafts by `mapId|nodeId` (core/living-editor-drafts); offered back on reopen, never written to a note. */
-  livingEditorDrafts: Record<string, LivingEditorDraft>;
   detailTemplates: DetailTemplate[];
   defaultDetailTemplateId?: string;
   /** Workspace default note style: `style:<file name>`, an old template id, or a built-in style id. Absent = defaultDetailTemplateId. */
@@ -142,7 +139,6 @@ export const DEFAULT_SETTINGS: Settings = {
   planThenSearch: false,
   mapChatRecords: false,
   autoTidyOnFold: false,
-  livingEditorDrafts: {},
   bookPlanModel: BOOK_PLAN_MODEL,
   bookWriteModel: BOOK_WRITE_MODEL,
   bookImageModel: BOOK_IMAGE_MODEL,

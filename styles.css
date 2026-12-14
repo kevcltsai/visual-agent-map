@@ -2217,52 +2217,17 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-social-video-frame { width: 100%; height: 100%; border: 0; }
 .vam-social-video-note { display: block; color: var(--text-faint); font-size: var(--font-ui-smaller); margin-top: 4px; }
 
-/* AI cards and "Run all": the star, question line and state glyph on a card, the setup window, the toolbar button, grey arrowed lines */
-.vam-view .vam-ai-star { display: inline-flex; vertical-align: -2px; margin-inline-end: 5px; color: var(--text-faint); }
-.vam-view .vam-ai-star svg { width: 13px; height: 13px; }
-.vam-view .vam-ai-glyph { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; width: 12px; height: 12px; margin-inline-start: 6px; box-sizing: border-box; }
-.vam-view .vam-ai-glyph-pending { width: 9px; height: 9px; border: 1.5px solid var(--text-muted); border-radius: 50%; }
-.vam-view .vam-ai-glyph-stale { width: 10px; height: 10px; border: 1.5px solid var(--color-orange); border-radius: 50%; }
-.vam-view .vam-ai-glyph-stale::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--color-orange); }
-.vam-view .vam-ai-glyph-running { width: 10px; height: 10px; border: 1.5px solid color-mix(in srgb, var(--interactive-accent) 25%, transparent); border-top-color: var(--interactive-accent); border-radius: 50%; animation: vam-ai-spin .9s linear infinite; }
-.vam-view .vam-ai-glyph-failed { color: var(--color-red); font-size: 13px; line-height: 1; font-weight: 700; }
-.vam-view .vam-ai-glyph-failed::before { content: "\00d7"; }
-@keyframes vam-ai-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .vam-view .vam-ai-glyph-running { animation: none; } }
-.vam-view .vam-ai-question { margin: 3px 0 0; color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vam-view .vam-ai-question.is-clickable { cursor: pointer; }
+/* "Research all": the toolbar button. The lock label on a locked card. */
 .vam-view .vam-card-ai-lock-label { margin-left: var(--vam-space-1); font-size: var(--font-ui-smaller); color: var(--vam-muted); }
-.vam-view .vam-card-ai-lock.is-hover-only { opacity: 0; }
-.vam-view .vam-node.is-selected .vam-card-ai-lock.is-hover-only, .vam-view .vam-node:focus-within .vam-card-ai-lock.is-hover-only, .vam-view .vam-card-ai-lock.is-hover-only:focus-visible { opacity: 1; }
-.vam-ai-card-pop { gap: 10px; top: 12px; bottom: auto; left: auto; right: 12px; }
-/* The editor sits on the half of the canvas away from its card. */
-.vam-ai-card-pop.is-left { left: 12px; right: auto; }
-.vam-ai-card-pop-title { font-weight: var(--font-semibold); overflow-wrap: anywhere; }
-.vam-ai-card-pop-name { width: 100%; }
-.vam-ai-card-pop-question { width: 100%; resize: vertical; }
-.vam-ai-card-pop-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.vam-ai-card-pop-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 0 4px 0 8px; border-radius: 999px; background: var(--background-modifier-hover); font-size: var(--font-ui-smaller); }
-.vam-ai-card-pop-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vam-ai-card-pop-chip-x { padding: 0 4px; min-height: 0; height: auto; border: 0; box-shadow: none; background: transparent; color: var(--text-muted); cursor: pointer; }
-.vam-ai-card-pop-add { padding: 0 8px; min-height: 0; height: auto; border: 0; box-shadow: none; background: transparent; color: var(--text-muted); font-size: var(--font-ui-smaller); cursor: pointer; }
-.vam-ai-card-pop-keep { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.vam-ai-card-pop-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
-.vam-ai-card-pop-foot > button { max-width: 100%; white-space: normal; }
-.vam-view .vam-run-all, .vam-view .vam-research-all { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 0; box-shadow: none; background: transparent; color: var(--text-normal); font-size: var(--font-ui-smaller); cursor: pointer; }
-.vam-view .vam-run-all:hover:not(:disabled), .vam-view .vam-research-all:hover { background: var(--background-modifier-hover); }
-.vam-view .vam-run-all:disabled { color: var(--text-faint); cursor: default; }
-.vam-view .vam-run-all.is-running, .vam-view .vam-research-all.is-running { background: color-mix(in srgb, var(--interactive-accent) 14%, transparent); color: var(--interactive-accent); font-variant-numeric: tabular-nums; }
+.vam-view .vam-research-all { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 0; box-shadow: none; background: transparent; color: var(--text-normal); font-size: var(--font-ui-smaller); cursor: pointer; }
+.vam-view .vam-research-all:hover { background: var(--background-modifier-hover); }
+.vam-view .vam-research-all.is-running { background: color-mix(in srgb, var(--interactive-accent) 14%, transparent); color: var(--interactive-accent); font-variant-numeric: tabular-nums; }
 .vam-view .vam-run-all-icon svg { width: 13px; height: 13px; }
-.vam-view .vam-run-all-ring { width: 14px; height: 14px; transform: rotate(-90deg); }
-.vam-view .vam-run-all-track, .vam-view .vam-run-all-arc { fill: none; stroke-width: 3; }
-.vam-view .vam-run-all-track { stroke: color-mix(in srgb, var(--interactive-accent) 25%, transparent); }
-.vam-view .vam-run-all-arc { stroke: var(--interactive-accent); stroke-linecap: round; }
 .vam-edge.vam-edge-prompt { stroke: var(--text-faint); stroke-width: 1.2; }
 /* D2-4: a selected AI card shows what it depends on. Run = an AI dependency (accent, heavier); read = an ordinary card it reads (dashed, muted). An overlay joins a pair that has no tree line drawn; semantic lines are never marked. */
 .vam-edges .vam-edge-dep-overlay { fill: none; pointer-events: none; }
 .vam-edges .vam-edge.is-dep-run, .vam-edges .vam-edge-dep-overlay.is-dep-run { stroke: var(--interactive-accent); stroke-width: 3; opacity: 1; }
 .vam-edges .vam-edge.is-dep-read, .vam-edges .vam-edge-dep-overlay.is-dep-read { stroke: var(--text-muted); stroke-width: 2; stroke-dasharray: 4 4; opacity: 1; }
-.vam-prompt-arrow { fill: var(--text-faint); stroke: none; }
 /* Question and knowledge trees: an area behind each tree with its name at the top left (drawn under the lines and the cards, ignores the pointer). The name grows as the map zooms out so it can still be read. The tag, count and kind-label rules below are no longer used by the map; they stay only because the share viewer's stylesheet is cut from this file and its output is held byte-identical. */
 .vam-tree-zones { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .vam-tree-zone rect { fill: color-mix(in srgb, var(--text-muted) 14%, var(--background-primary)); }
@@ -2289,24 +2254,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-living-reader-outline button { text-align: start; white-space: normal; height: auto; }
 .vam-living-reader-content { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
 
-.vam-living-editor { position: absolute; z-index: 6; width: min(420px, calc(100% - 24px)); max-height: calc(100% - 24px); display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 20px; gap: 12px; overflow-y: auto; background: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); box-shadow: var(--shadow-s); }
-.vam-living-editor-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.vam-living-editor .vam-ai-card-pop-question { flex: 0 0 auto; min-height: 120px; height: 160px; resize: vertical; }
-.vam-living-editor .vam-ai-card-pop-foot { gap: 8px; flex-wrap: wrap; justify-content: flex-start; }
-.vam-living-editor .vam-ai-card-pop-foot button.mod-cta { background: color-mix(in srgb, var(--interactive-accent) 75%, black); color: var(--text-on-accent); }
-.vam-living-editor .vam-ai-card-pop-foot button.mod-cta:hover { background: color-mix(in srgb, var(--interactive-accent-hover, var(--interactive-accent)) 75%, black); color: var(--text-on-accent); }
-.vam-living-editor-status { font-size: var(--font-ui-small); color: var(--text-muted); }
-.vam-living-editor-close-choices { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.vam-living-editor-close-choices[hidden] { display: none; }
-.vam-view .vam-ai-reason { margin: 2px 0 0; color: var(--text-error); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.vam-living-editor-failure { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--text-error); border-radius: var(--radius-s); background: color-mix(in srgb, var(--text-error) 10%, var(--background-primary)); display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
-.vam-living-editor-failure[hidden] { display: none; }
-.vam-living-editor-failure-title { color: var(--text-error); font-weight: var(--font-semibold); }
-.vam-living-editor-failure-reason { overflow-wrap: anywhere; }
-.vam-living-editor-failure-note { color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.vam-ai-card-pop-chip.is-replaced { flex-wrap: wrap; border-color: var(--text-error); }
-.vam-ai-card-pop-chip-warn { color: var(--text-error); font-size: var(--font-ui-smaller); }
-.vam-ai-card-pop-chip-confirm { font-size: var(--font-ui-smaller); }
 .vam-outline-handle { flex: 0 0 14px; cursor: grab; color: var(--text-faint); font-size: var(--font-ui-smaller); line-height: 1; text-align: center; user-select: none; }
 .vam-outline-row:hover .vam-outline-handle { color: var(--text-muted); }
 .vam-outline-row.is-dragging { opacity: 0.5; }
@@ -2326,9 +2273,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-card-edge .vam-card-edge-button:hover { background: var(--vam-accent); color: var(--vam-surface); }
 .vam-card-edge .vam-card-edge-button:focus-visible { outline: 2px solid var(--vam-focus); outline-offset: 2px; }
 .vam-card-edge .vam-card-edge-ai { border-style: dashed; }
-.vam-empty-add-ai { padding: 0 var(--vam-space-3); border-radius: var(--vam-radius-control); border: 1px dashed var(--vam-accent); background: var(--vam-surface); color: var(--vam-accent); cursor: pointer; }
-.vam-empty-add-ai:hover { background: var(--vam-accent); color: var(--vam-surface); }
-.vam-empty-add-ai:focus-visible { outline: 2px solid var(--vam-focus); outline-offset: 2px; }
 .vam-map-chat-resume-close:focus-visible, .vam-map-chat-resume-locate:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .vam-map-chat-resume, .vam-map-chat-impact { padding: 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); font-size: var(--font-ui-smaller); }
 .vam-map-chat-resume[hidden], .vam-map-chat-impact[hidden] { display: none; }

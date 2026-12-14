@@ -13,7 +13,6 @@ import type { MapSession } from "./session/map-session";
 import type { MapDocument, MapNode } from "../../map-model";
 import type { Note } from "../../repository";
 import { INTEGRATION_DEPTHS, integrationCalls, subtreeStats, type IntegrationDepth } from "./subtree-plan";
-import type { AiCardEditor } from "./ai-card-editor";
 import {
   TopicChatWindow,
   type TopicChatChoice,
@@ -34,7 +33,6 @@ export interface TopicChatWindowHost {
   cardContext(): CardTaskContext;
   cardRuns(): CardRuns;
   mapCanvas(): MapCanvas;
-  aiCards(): AiCardEditor;
   mapSourcesControl(): MapSourcesControl | undefined;
   closed(): boolean;
   notesLoading(): boolean;
@@ -71,9 +69,6 @@ export class TopicChatWindows {
   }
   private get mapCanvas(): MapCanvas {
     return this.host.mapCanvas();
-  }
-  private get aiCards(): AiCardEditor {
-    return this.host.aiCards();
   }
   private get mapSourcesControl(): MapSourcesControl | undefined {
     return this.host.mapSourcesControl();
@@ -178,8 +173,7 @@ export class TopicChatWindows {
         const controls =
           this.contentEl?.querySelector?.<HTMLElement>(".vam-zoom-controls")?.getBoundingClientRect?.() ?? null;
         // The open AI card editor sits in the same overlay: the chat keeps clear of where it really is.
-        const avoid = this.aiCards.current?.win.el.getBoundingClientRect?.() ?? null;
-        return { card: card.getBoundingClientRect(), area: overlay.getBoundingClientRect(), controls, avoid };
+        return { card: card.getBoundingClientRect(), area: overlay.getBoundingClientRect(), controls };
       },
       session: () => entry.session,
       subscribe: changed => {

@@ -30,12 +30,7 @@ import {
   type LivingKnowledge,
   type LivingRecord
 } from "./living-node-changes";
-import {
-  livingChartsCleared,
-  livingChartsMark,
-  livingSummaryIsAiWritten,
-  livingSummaryMark
-} from "./living-node-freshness";
+import { livingChartsCleared, livingSummaryIsAiWritten, livingSummaryMark } from "./living-node-freshness";
 import { livingModelView } from "./living-node-retrieval";
 import { canCommitLivingCandidate, type LivingCandidateIdentity, type LivingCommitCheck } from "./living-node-state";
 
@@ -355,18 +350,6 @@ const outsideTextSlots = (markdown: string, change: (part: string) => string): s
     .map((part, index) => (index % 2 ? part : change(part)))
     .join("");
 
-/** The note keeps the English heading; a view shows the localized label. Output and AI latest texts never match. */
-const relabel = (markdown: string, label: string): string =>
-  outsideTextSlots(markdown, part => part.replace(/^### AI latest$/m, () => "### " + label));
-
-/** Only the heading inside the managed region is relabeled; the same line elsewhere in the note is the owner's. */
-export function localizeAiLatestHeading(markdown: string, label: string): string {
-  const start = markdown.indexOf(BEGIN);
-  const end = markdown.indexOf(END);
-  if (start < 0 || end < start) return markdown;
-  return markdown.slice(0, start) + relabel(markdown.slice(start, end), label) + markdown.slice(end);
-}
-
 export interface LivingReaderLabels {
   aiLatest: string;
   /** A source line: `link` is a ready Markdown link or plain title. */
@@ -461,11 +444,6 @@ function localizeFields(part: string, labels: LivingReaderLabels): string {
         return line;
       }
     });
-}
-
-export function renderLivingPreview(knowledge: LivingKnowledge, aiLatestLabel?: string): string {
-  const text = renderRegion(knowledge).slice(BEGIN.length, -END.length).trim();
-  return aiLatestLabel ? relabel(text, aiLatestLabel) : text;
 }
 
 /** Share committed knowledge and verified public evidence only. No internal IDs,
@@ -910,40 +888,4 @@ export async function commitLivingMarkdown(port: LivingMarkdownPort, request: Li
     }
   }
   return outcome;
-}
-
-/**
- * The note after the background chart step: the AI-owned output of a just-committed card replaced by `output` (the same
- * text with diagrams added), with the stamps a commit writes moved along (region hash, ownership index, successful
- * knowledge, a new fence generation), so the card stays AI-owned and valid. A summary that is the old output keeps
- * following later commits. Throws when the card is not exactly as its last commit left it.
- */
-export function livingChartedContent(content: string, output: string): string {
-  // The region's own markers are never stored inside a text: they would break or forge the managed region.
-  if (output.includes("<!-- vam-living-node")) throw new Error("invalid-text");
-  const fm = frontmatter(content);
-  if (!readAiCard(fm) || readAiLocked(fm)) throw new Error("target-unavailable");
-  const fence = readLivingFence(fm);
-  const { region, knowledge, legacy } = readLivingData(content);
-  if (
-    !region ||
-    legacy ||
-    knowledge.output.owner !== "ai" ||
-    !knowledge.output.text.trim() ||
-    fm["living-node-success-knowledge"] !== knowledge.revision
-  )
-    throw new Error("stale-base");
-  const next = { ...knowledge, output: { ...knowledge.output, text: output } };
-  const managed = renderRegion(next);
-  const replaced = content.slice(0, region.start) + managed + content.slice(region.end);
-  const summary = summaryOf(content).current;
-  const keepSummary = !!summary && summary === knowledge.output.text.trim();
-  return setFrontmatterKeys(replaced, {
-    ...livingChartsMark(knowledge.output.text, output),
-    [HASH_KEY]: livingSnapshotRevision(managed),
-    [OWNERSHIP_KEY]: ownership(next),
-    ...(keepSummary ? livingSummaryMark(summary) : {}),
-    [LIVING_GENERATION_KEY]: fence.generation + 1,
-    "living-node-success-knowledge": livingSnapshotRevision(managed)
-  });
 }

@@ -24,14 +24,7 @@ export const LIVING_READER_VIEW = "vam-living-node-reader";
 
 export class LivingReaderView extends ItemView {
   private file?: TFile;
-  /** An unsaved new card: the file only anchors links; it is not the card, so the official tab stays empty. */
-  private draft = false;
-  private owner?: string;
-  private preview = "";
-  private warnings: readonly string[] = [];
-  private changes?: LivingChangeSummary;
-  private tab: "official" | "trial" = "trial";
-  private invalid = false;
+  private tab: "official" | "trial" = "official";
   private generation = 0;
   private rendered?: Component;
 
@@ -55,46 +48,16 @@ export class LivingReaderView extends ItemView {
     return "book-open";
   }
 
-  owns(owner: string): boolean {
-    return this.owner === owner;
-  }
-
-  async show(
-    file: TFile,
-    preview: string,
-    owner: string,
-    warnings: readonly string[] = [],
-    invalid = false,
-    changes?: LivingChangeSummary,
-    draft = false
-  ): Promise<void> {
-    this.draft = draft;
+  /** The formal content of a Living card: the right pane's reading of an AI card. */
+  async showOfficial(file: TFile): Promise<void> {
     this.file = file;
-    this.owner = owner;
-    this.preview = preview;
-    this.warnings = [...warnings];
-    this.invalid = invalid;
-    this.changes = changes;
-    this.tab = "trial";
-    await this.paint();
-  }
-
-  /** The formal content of a Living card with no trial: the right pane's normal reading of an AI card. */
-  async showOfficial(file: TFile, owner?: string): Promise<void> {
-    this.draft = false;
-    this.file = file;
-    this.owner = owner;
-    this.preview = "";
-    this.warnings = [];
-    this.invalid = false;
-    this.changes = undefined;
     this.tab = "official";
     await this.paint();
   }
 
   /** workspace.json keeps which card the reader shows, so a restart reopens it with content instead of blank. */
   getState(): Record<string, unknown> {
-    return this.file && !this.draft ? { file: this.file.path } : {};
+    return this.file ? { file: this.file.path } : {};
   }
 
   /** A restored reader shows its card's formal content; without a card it stays empty and is closed at layout ready. */
@@ -119,21 +82,11 @@ export class LivingReaderView extends ItemView {
     if (this.file) void this.paint();
   }
 
-  markInvalid(owner: string): void {
-    if (!this.owns(owner)) return;
-    this.invalid = true;
-    void this.paint();
-  }
-
   async onClose(): Promise<void> {
     this.generation++;
     this.rendered?.unload();
     this.rendered = undefined;
     this.file = undefined;
-    this.owner = undefined;
-    this.preview = "";
-    this.warnings = [];
-    this.changes = undefined;
   }
 
   private paintChanges(host: HTMLElement, changes: LivingChangeSummary | undefined): void {
@@ -221,27 +174,15 @@ export class LivingReaderView extends ItemView {
         void this.paint();
       });
     }
-    if (!this.draft) {
-      // Hand edits happen in the native editor; this is the visible, keyboard-reachable way there.
-      const edit = host.createEl("button", { text: t("ui.living_node_open_in_editor"), attr: { type: "button" } });
-      edit.addEventListener(
-        "click",
-        () => void (this.openInEditor ? this.openInEditor(file) : this.leaf.openFile(file))
-      );
-    }
-    if (this.tab === "trial") {
-      host.createDiv({
-        cls: "vam-living-reader-banner",
-        text: t(this.invalid ? "ui.living_node_trial_invalid" : "ui.living_node_trial_unsaved")
-      });
-      for (const warning of this.warnings)
-        host.createDiv({ cls: "vam-living-reader-banner", text: warning, attr: { role: "status" } });
-      if (this.changes) this.paintChanges(host, this.changes);
-    }
+    // Hand edits happen in the native editor; this is the visible, keyboard-reachable way there.
+    const edit = host.createEl("button", { text: t("ui.living_node_open_in_editor"), attr: { type: "button" } });
+    edit.addEventListener("click", () => void (this.openInEditor ? this.openInEditor(file) : this.leaf.openFile(file)));
+    if (this.tab === "trial")
+      host.createDiv({ cls: "vam-living-reader-banner", text: t("ui.living_node_trial_unsaved") });
     let raw = "";
     if (this.tab === "official") {
       try {
-        if (!this.draft) raw = await this.app.vault.read(file);
+        raw = await this.app.vault.read(file);
       } catch {
         // The content block below reports the missing note.
       }
@@ -251,7 +192,7 @@ export class LivingReaderView extends ItemView {
     const outline = host.createDiv("vam-living-reader-outline");
     const content = host.createDiv("vam-living-reader-content");
     try {
-      let markdown = this.preview;
+      let markdown = "";
       if (this.tab === "official") {
         const body = withoutPlanRegions(raw).replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
         markdown = decodeCalloutSections(body);

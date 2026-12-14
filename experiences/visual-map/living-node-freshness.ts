@@ -44,13 +44,6 @@ export const livingSummaryMark = (summary: string): Record<string, string> => ({
 /** Writer mark for a new output: it is all AI text, so no diagram in it is the chart step's any more. */
 export const livingChartsCleared = (): Record<string, null> => ({ [CHART_BLOCKS_KEY]: null });
 
-/** Writer mark for the chart step: the mermaid blocks in `after` that `before` did not have. */
-export function livingChartsMark(before: string, after: string): Record<string, string[] | null> {
-  const had = new Set((before.match(MERMAID_BLOCK) ?? []).map(chartBlockHash));
-  const added = [...new Set((after.match(MERMAID_BLOCK) ?? []).map(chartBlockHash))].filter(item => !had.has(item));
-  return { [CHART_BLOCKS_KEY]: added.length ? added : null };
-}
-
 /**
  * A card's own note as material for its own input revision. The latest summary a commit wrote from this card's own output
  * (D1-x9), or the reply's own card-face summary, is not new user material: it must not make the card stale again. The

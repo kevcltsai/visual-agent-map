@@ -36,10 +36,7 @@ import { KnowledgeIndex } from "./experiences/visual-map/knowledge-retrieval";
 import { probeBookImage, VisualAgentMapView, VIEW_TYPE } from "./experiences/visual-map/view";
 import { CARD_COMMANDS, commandTitleKey } from "./experiences/visual-map/card-actions";
 import { NodeDetailsSidebar, type PaneIntent } from "./experiences/visual-map/node-details-sidebar";
-import type { SidePanelRoom } from "./experiences/visual-map/living-editor-room";
 import { LIVING_READER_VIEW, LivingReaderView } from "./experiences/visual-map/living-node-reader";
-import type { LivingChangeSummary } from "./experiences/visual-map/living-node-changes";
-import { livingCoordinator } from "./experiences/visual-map/living-node-runtime";
 import { LivingIdentityStore, setLivingIdentityStore } from "./experiences/visual-map/living-node-sources";
 import { plainFailure } from "./ai/plain-error";
 import { actionNotice, errorNotice } from "./experiences/visual-map/note-style-picker";
@@ -290,8 +287,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Map views with a pan or zoom not yet written (waiting for the debounce or queued); unload sends them at once. */
   readonly viewportsPending = new Set<{ flushViewportOnUnload(): void }>();
   readonly researchProgress = new ResearchProgressStore();
-  /** Living Node rounds; read by the install guard (scripts/owner-idle.mjs) so a reload never cuts one off. */
-  readonly livingNodes = livingCoordinator(this);
   /** Owns the background chart queue. Every port is read on use: tests and onload replace these objects after construction. */
   readonly topicRuns = new TopicRuns({
     aiTasks: () => this.aiTasks,
@@ -892,12 +887,9 @@ export default class VisualAgentMapPlugin extends Plugin {
   );
   private outlineSourceView: VisualAgentMapView | null = null;
   private settingTab!: VisualAgentMapSettingTab;
-  /** The side-panel room of the open AI editor: the right pane unfolds the right panel for a trial through it. */
-  private sidePanelRoom: SidePanelRoom | null = null;
   private readonly nodeDetailsSidebar = new NodeDetailsSidebar(
     () => this.app,
-    leaf => this.styleNodeLeaf(leaf),
-    () => this.sidePanelRoom
+    leaf => this.styleNodeLeaf(leaf)
   );
   private ribbonIcon: HTMLElement | null = null;
   private localizedCommands: { command: Command; key: TranslationKey }[] = [];
@@ -2285,8 +2277,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   onunload(): void {
     this.releaseReadingSize();
     // Background diagram jobs stop before the repository does, so none can apply a result after the vault is released.
-    // Shared Living Node runs and trials stop with the plugin.
-    livingCoordinator(this).unload();
     this.topicRuns.dispose();
     this.bookPipelineRuns.dispose();
     this.bookCallouts.dispose();
@@ -2604,30 +2594,9 @@ export default class VisualAgentMapPlugin extends Plugin {
       }).catch(error => console.error("Visual Agent Map external rename reconciliation", error));
     }, 500);
   }
-  /** The open AI editor's side-panel room (null: closed; a room passed with null is cleared only if it is still the one). */
-  useSidePanelRoom(room: SidePanelRoom | null, closing?: SidePanelRoom): void {
-    if (room || !closing || this.sidePanelRoom === closing) this.sidePanelRoom = room;
-  }
   /** The node-details sidebar counts as open only while its pane is actually visible. */
   detailsShown(): boolean {
     return this.nodeDetailsSidebar.detailsShown();
-  }
-  showLivingTrial(
-    file: TFile,
-    markdown: string,
-    owner: string,
-    isCurrent: () => boolean,
-    warnings: readonly string[] = [],
-    changes?: LivingChangeSummary,
-    draft = false
-  ): Promise<boolean> {
-    return this.nodeDetailsSidebar.showLivingTrial(file, markdown, owner, isCurrent, warnings, changes, draft);
-  }
-  invalidateLivingTrial(owner: string): void {
-    this.nodeDetailsSidebar.invalidateLivingTrial(owner);
-  }
-  restoreLivingOfficial(file: TFile | undefined, owner: string, release = false, aiCard?: boolean): Promise<void> {
-    return this.nodeDetailsSidebar.restoreLivingOfficial(file, owner, release, aiCard);
   }
   /** An outline row click: moves the map to the topic and opens its note beside it. */
   async revealFromOutline(path: string): Promise<void> {
@@ -2651,8 +2620,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     if (failed) new Notice(failed);
   }
-  openDetails(file: TFile, owner?: string, intent?: PaneIntent, aiCard?: boolean): Promise<void> {
-    return this.nodeDetailsSidebar.openDetails(file, owner, intent, aiCard);
+  openDetails(file: TFile, intent?: PaneIntent, aiCard?: boolean): Promise<void> {
+    return this.nodeDetailsSidebar.openDetails(file, intent, aiCard);
   } /** Whether this plugin instance is running, queued or batching an AI task for the note. A `running` note that is not busy was left by a reload. */
   isNoteTaskBusy(path: string): boolean {
     if (this.running.has(path) || this.activeTasks.has(path) || this.quickExpandPending.has(path)) return true;

@@ -175,8 +175,8 @@ test('14: the OPML/FreeMind file export tells about titles only first, only when
 
 // ---- 9 (handoff): references are not in nodes, so nothing that walks the nodes sees them --------------------------------
 
-test('references stay out of layout, in-map search, Living Node and Run All: none of them reads knowledgeRefs', () => {
-  const walkers = ['map-layout.ts', 'map-layout-text.ts', 'map-graph.ts', 'experiences/visual-map/map-search.ts', 'experiences/visual-map/living-node-coordinator.ts', 'experiences/visual-map/living-node-provider.ts'];
+test('references stay out of layout, in-map search and Living Node reads: none of them reads knowledgeRefs', () => {
+  const walkers = ['map-layout.ts', 'map-layout-text.ts', 'map-graph.ts', 'experiences/visual-map/map-search.ts', 'experiences/visual-map/living-node-runtime.ts'];
   for (const file of walkers) assert.equal(/knowledgeRefs|knowledge-refs/.test(read(file)), false, file);
   const consumers = fs.readdirSync(path.join(root, 'experiences/visual-map')).filter(name => /^(map-chat|living-node|run-all|topic-run|topic-synthesis|research-charts|research-guard|research-proof|research-image|research-write|argument-run)/.test(name) && name.endsWith('.ts'));
   assert.ok(consumers.length > 3);

@@ -9,7 +9,6 @@ import { type MapDocument, type MapNode, clone } from "../../map-model";
 import { type History } from "../../map-history";
 import { type Note } from "../../repository";
 import { t } from "../../i18n";
-import { aiCardsHidden, isAiCard } from "./prompt-run";
 import { setIcon } from "obsidian";
 
 /** The AI lock button of each locked card, so a repaint replaces it instead of adding a second. */
@@ -134,30 +133,29 @@ export class AiLockControl {
       delete card.dataset.aiLocked;
     }
     const locked = this.notes.get(node.id)?.aiLocked === true;
-    // An AI card carries the lock button always (shown on hover or focus); any other card only while it is locked.
-    const aiCard = !aiCardsHidden() && isAiCard(this.notes.get(node.id));
-    if (!this.map || (!locked && !aiCard)) return;
-    if (locked) card.dataset.aiLocked = "true";
-    const button = header.createEl("button", { cls: `vam-card-ai-lock${locked ? "" : " is-hover-only"}` });
+    // The lock button shows only while the card is locked.
+    if (!this.map || !locked) return;
+    card.dataset.aiLocked = "true";
+    const button = header.createEl("button", { cls: "vam-card-ai-lock" });
     cardAiLockButtons.set(card, button);
     button.type = "button";
     setIcon(button, "lock");
     // Locked says so in words next to the icon, never by a dimmed card alone (V3.3 P1.2).
-    if (locked) button.createSpan({ cls: "vam-card-ai-lock-label", text: t("ui.card_state_locked") });
+    button.createSpan({ cls: "vam-card-ai-lock-label", text: t("ui.card_state_locked") });
     button.tabIndex = -1;
-    const name = t(locked ? "ui.ai_unlock_card" : "ui.ai_lock_card");
+    const name = t("ui.ai_unlock_card");
     button.setAttr("aria-label", name);
     button.setAttr("title", name);
-    button.setAttr("aria-pressed", String(locked));
+    button.setAttr("aria-pressed", "true");
     button.addEventListener("pointerdown", event => event.stopPropagation());
     button.addEventListener("dblclick", event => event.stopPropagation());
     button.addEventListener("click", event => {
       event.stopPropagation();
       event.preventDefault();
-      this.mapQueue.enqueue(() => this.setAiLock([node], !locked));
+      this.mapQueue.enqueue(() => this.setAiLock([node], false));
     });
     const named = this.cardMarks.cardName(card);
-    if (locked && named && !named.includes(t("ui.ai_locked_state")))
+    if (named && !named.includes(t("ui.ai_locked_state")))
       this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", named, t("ui.ai_locked_state")));
   }
 }

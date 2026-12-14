@@ -252,52 +252,6 @@ export function livingModelView(base: LivingKnowledge) {
   return { revision: base.revision, records: base.records, output: base.output, aiLatest: base.aiLatest };
 }
 
-/** The model's view of the store: all records when they fit, else the projection with a disclosed omitted boundary. */
-export function livingKnowledgeText(base: LivingKnowledge, projection: LivingProjection): string {
-  if (!projection.omitted.length) return JSON.stringify(livingModelView(base));
-  const times = projection.omitted.flatMap(record =>
-    eventMillis(record) === undefined ? [] : [record.eventTime as string]
-  );
-  times.sort((a, b) => Date.parse(a) - Date.parse(b));
-  return JSON.stringify({
-    revision: base.revision,
-    records: base.records.filter(record => projection.shown.has(record.id)),
-    omitted: {
-      count: projection.omitted.length,
-      ...(times.length ? { oldest: times[0], newest: times[times.length - 1] } : {})
-    },
-    output: base.output,
-    aiLatest: base.aiLatest
-  });
-}
-
-/** The provider prompt for one run, or the thrown reason it cannot be built within the one budget. */
-export function buildLivingPrompt(input: LivingPromptInput & { base: LivingKnowledge }): {
-  prompt: string;
-  omitted: Set<string>;
-} {
-  const whole = renderLivingPrompt(
-    input,
-    JSON.stringify({
-      revision: input.base.revision,
-      records: input.base.records,
-      output: input.base.output,
-      aiLatest: input.base.aiLatest
-    })
-  );
-  if (whole.length <= LIVING_PROMPT_BUDGET) return { prompt: whole, omitted: new Set() };
-  const shell = renderLivingPrompt(input, "").length + knowledgeOverhead(input.base);
-  const selectors = parseLivingSelectors(
-    input.prompt,
-    input.base.records.map(record => record.id)
-  );
-  const projection = projectLivingRecords(input.base, selectors, LIVING_PROMPT_BUDGET - shell);
-  return {
-    prompt: renderLivingPrompt(input, livingKnowledgeText(input.base, projection)),
-    omitted: new Set(projection.omitted.map(record => record.id))
-  };
-}
-
 export interface LivingContextDocument {
   size: number;
   optional: boolean;

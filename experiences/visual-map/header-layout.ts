@@ -82,16 +82,6 @@ export class HeaderLayout {
       action: () => void this.host.bookStart().startBookPipelineFromUi()
     });
     items.push({ title: t("ui.export_or_share_map"), icon: "share-2", action: () => this.host.openExportMenu(event) });
-    const runAll = header.querySelector<HTMLButtonElement>(".vam-run-all");
-    if (runAll) {
-      const running = runAll.hasClass("is-running");
-      items.push({
-        title: t(running ? "ui.ai_run_all_stop" : "ui.ai_run_all"),
-        icon: running ? "square" : "play",
-        disabled: runAll.disabled,
-        action: () => runAll.click()
-      });
-    }
     // 全部研究 hides with the header: its choices go straight into ⋯ (no second menu).
     if (header.querySelector(".vam-research-all"))
       for (const entry of researchAllMenu(

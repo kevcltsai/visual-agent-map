@@ -1,3 +1,4 @@
+import type { LivingValidity } from "./living-node-freshness";
 import { planLivingNodes, type LivingNodePlanNode } from "./living-node-plan";
 import { isAiCard } from "./prompt-run";
 import {
@@ -117,4 +118,11 @@ export function introducesLivingCycle(
     }
   }
   return false;
+}
+
+/** What an open map knows of its saved AI cards from the last local read: each card's validity and what it depends on. */
+export interface LivingMapState {
+  livingValidity: Map<string, LivingValidity>;
+  /** Absent while unknown. */
+  livingGraph: LivingDependencyGraph | undefined;
 }

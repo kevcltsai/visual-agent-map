@@ -503,8 +503,8 @@ test('21: the card "+" and the toolbar "+ Topic" open a type list (six types and
   h.view.cardMenu.openAddMenu({}, leaf);
   const menu = menus[0];
   assert.equal(menu.shown, true); assert.equal(menu.selected, 0, 'Enter takes the first row');
-  assert.equal(menu.items.length, 8, 'six types, the AI card, then the text block');
-  assert.equal(menu.items.at(-2).title, 'AI card');
+  assert.equal(menu.items.length, 7, 'six types, then the text block');
+  assert.ok(!menu.items.some(i => i.title === 'AI card'));
   assert.equal(menu.items[0].title, 'Topic'); assert.equal(menu.items.at(-1).title, 'Add text');
   assert.equal(h.modals.filter(m => m.constructor.name === 'NameModal').length, 0);
   assert.equal(h.map().nodes.length, 4, 'nothing is made before a pick');

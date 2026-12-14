@@ -4,8 +4,6 @@ import { researchSwitchItems, type ResearchSwitchItem } from "./web-switch";
 import { setIcon } from "obsidian";
 import type { MapDocument } from "../../map-model";
 import { type CardTaskContext } from "./card-task-context";
-import { type LivingRunControl } from "./living-run";
-import { aiCardsHidden, hasAiCard } from "./prompt-run";
 import { researchAllMenu, type ResearchAllRuns } from "./research-all";
 import { type ResearchAllControl } from "./research-all-control";
 import { type RunAvailability } from "./run-availability";
@@ -19,7 +17,6 @@ import { openTreePicker, pickableTrees, pickedFirst } from "./tree-picker";
 export interface ResearchBarHost {
   plugin(): VisualAgentMapPlugin;
   session(): MapSession;
-  livingRun(): LivingRunControl;
   treeProof(): TreeProofControl;
   researchAll(): ResearchAllControl;
   researchAllRuns(): ResearchAllRuns;
@@ -39,61 +36,8 @@ export class ResearchBar {
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
-  /** The toolbar's ghost 「▶ 全部執行」: disabled without an AI card; while it runs a progress ring and "n / N", a press stops it. */
-  renderRunAllButton(parent: HTMLElement): void {
-    if (aiCardsHidden()) return;
-    const state = this.host.livingRun().shownPromptBatch();
-    const button = parent.createEl("button", { cls: "vam-run-all", attr: { type: "button" } });
-    if (state) {
-      // Cards of a round run side by side, so n is the cards already finished, not "the one working now".
-      const done = Math.min(state.finished, state.total);
-      const known = !!state.planned && state.total > 0;
-      const ring = createSvg("svg");
-      ring.setAttribute("viewBox", "0 0 20 20");
-      ring.addClass("vam-run-all-ring");
-      const track = createSvg("circle");
-      track.setAttribute("cx", "10");
-      track.setAttribute("cy", "10");
-      track.setAttribute("r", "8");
-      track.addClass("vam-run-all-track");
-      const arc = createSvg("circle");
-      arc.setAttribute("cx", "10");
-      arc.setAttribute("cy", "10");
-      arc.setAttribute("r", "8");
-      arc.setAttribute("pathLength", "100");
-      arc.setAttribute("stroke-dasharray", `${known ? Math.round((state.finished / state.total) * 100) : 0} 100`);
-      arc.addClass("vam-run-all-arc");
-      ring.appendChild(track);
-      ring.appendChild(arc);
-      button.appendChild(ring);
-      // "n / N" only once the round is planned and has cards to process.
-      if (known) button.createSpan({ cls: "vam-run-all-count", text: `${done} / ${state.total}` });
-      button.addClass("is-running");
-      button.setAttr("aria-label", t("ui.ai_run_all_stop"));
-      button.setAttr("title", t("ui.ai_run_all_stop"));
-      button.addEventListener("click", () => this.host.livingRun().stopPromptBatch());
-      return;
-    }
-    setIcon(button.createSpan("vam-run-all-icon"), "play");
-    button.createSpan({ text: t("ui.ai_run_all") });
-    const hasCard =
-      !!this.map &&
-      !this.host.notesLoading() &&
-      hasAiCard(this.map.nodes, id => this.host.livingRun().promptNoteOf(id));
-    if (!this.host.livingRun().canRunPrompts()) {
-      button.disabled = true;
-      button.setAttr("aria-disabled", "true");
-      if (!hasCard && !this.host.notesLoading()) {
-        button.setAttr("title", t("ui.ai_run_all_empty"));
-        button.setAttr("aria-label", t("ui.ai_run_all_empty"));
-      }
-      return;
-    }
-    button.setAttr("aria-label", t("ui.ai_run_all"));
-    button.addEventListener("click", () => this.host.whenEditing(() => this.host.livingRun().startPromptRun()));
-  }
   /**
-   * The toolbar's 「⚗ 全部研究」 beside 全部執行 (owner 2026-12-03, moved out of ⋯): it starts the run at once (no web choice: the AI
+   * The toolbar's 「⚗ 全部研究」 (owner 2026-12-03, moved out of ⋯): it starts the run at once (no web choice: the AI
    * decides); while it runs it is 「■ 停止全部研究」.
    */
   renderResearchAllButton(parent: HTMLElement): void {

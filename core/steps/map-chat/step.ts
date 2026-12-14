@@ -14,7 +14,6 @@ import { languageVariables } from "../_shared/fragments";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { ANCHOR_LIMIT, ANCHOR_RELATION_LIMIT, NOTE_LIMIT } from "../../../experiences/visual-map/canvas-items";
 import type { MapChatContext, MapChatImageScope, MapChatRelation } from "../../map-chat-context";
-import { aiCardsHidden } from "../../ai-cards-hidden";
 import { changesBrief, parseChange, type PlanEditChange } from "../book-pipeline/plan-edit";
 import type { ChatStructureItem } from "../../book-pipeline/structure-edit";
 import {
@@ -40,8 +39,6 @@ import steerTemplate from "./steer.en.md";
 import templateEn from "./prompt.en.md";
 import templateZh from "./prompt.zh.md";
 import { contextSections } from "./context-sections";
-import hiddenAiCardsEn from "./ai-cards-hidden.en.md";
-import hiddenAiCardsZh from "./ai-cards-hidden.zh.md";
 import conciseEn from "./style.concise.en.md";
 import conciseZh from "./style.concise.zh.md";
 import finalQuestionEn from "./final-question.en.md";
@@ -79,7 +76,6 @@ export const MAP_CHAT_ACTION_KINDS = [
   "edit_book_plan",
   "edit_book_thread",
   "place_image",
-  "configure_ai_card",
   "move_anchor"
 ] as const;
 export type MapChatActionKind = (typeof MAP_CHAT_ACTION_KINDS)[number];
@@ -98,15 +94,7 @@ const BOOK_PLAN_BUSY_KINDS: ReadonlySet<string> = new Set([
 ]);
 /** At most this many structure items in one reply (the whole-book plan's own cap). */
 const BOOK_STRUCTURE_ITEM_LIMIT = 6;
-export const MAP_RUN_ACTIONS = [
-  "research_standard",
-  "expand",
-  "synthesize",
-  "merge",
-  "find_images",
-  "run_living_card",
-  "run_living_all"
-] as const;
+export const MAP_RUN_ACTIONS = ["research_standard", "expand", "synthesize", "merge", "find_images"] as const;
 export type MapRunAction = (typeof MAP_RUN_ACTIONS)[number];
 /** Research modes a reply may name; "" (not named) is read as the map's remembered mode by the view. */
 export const MAP_CHAT_RESEARCH_MODES = ["quick", "standard"] as const;
@@ -116,9 +104,8 @@ const LEGACY_RESEARCH_DEPTHS = ["fast", "normal", "deep"] as const;
 export const MAP_CHAT_MAX_ACTIONS = 100;
 /** Prefix of a temporary id a reply gives to an anchor it places itself; `ref: "p1"` on `add_anchor` is named `anchor:p1` by later `link_anchor`s. */
 export const MAP_CHAT_ANCHOR_PREFIX = "anchor:";
-/** Actions that make, set up or run an AI card: not offered while the feature is hidden. */
-const isAiCardKind = (kind: string): boolean => kind === "configure_ai_card";
-const isAiCardRun = (action: string): boolean => action === "run_living_card" || action === "run_living_all";
+/** A kind a reply may still name (an AI card setup): always refused as a bad value, never offered. */
+const RETIRED_KIND = "configure_ai_card";
 /** Prefix of a temporary id a reply gives to a card it creates itself; `ref: "n1"` is named `new:n1` by later actions. */
 export const MAP_CHAT_NEW_PREFIX = "new:";
 const REF_FORMAT = /^[A-Za-z0-9_-]{1,40}$/;
@@ -145,8 +132,6 @@ export type MapChatAction =
       parentId: string;
       title: string;
       summary: string;
-      /** New AI card, configured before the card becomes visible; empty/absent means ordinary. */
-      livingPrompt?: string;
       ref?: string;
       topicKind?: TopicKind;
       leaning?: HypothesisLeaning;
@@ -156,7 +141,6 @@ export type MapChatAction =
       /** The selected annotated picture this card stands for (its image root); the first such card of a reply only. */
       imageId?: string;
     }
-  | { kind: "configure_ai_card"; nodeId: string; content: string }
   | { kind: "rename_topic"; nodeId: string; title: string }
   | { kind: "update_summary"; nodeId: string; summary: string }
   | { kind: "edit_topic_note"; nodeId: string; detail: string }
@@ -427,7 +411,7 @@ export const MAP_CHAT_SCHEMA = {
         properties: {
           kind: {
             type: "string",
-            enum: MAP_CHAT_ACTION_KINDS.filter(kind => !(aiCardsHidden() && isAiCardKind(kind)))
+            enum: [...MAP_CHAT_ACTION_KINDS]
           },
           nodeId: STRING,
           ref: STRING,
@@ -446,7 +430,7 @@ export const MAP_CHAT_SCHEMA = {
           branch: { type: "boolean" },
           action: {
             type: "string",
-            enum: [...MAP_RUN_ACTIONS.filter(action => !(aiCardsHidden() && isAiCardRun(action))), ""]
+            enum: [...MAP_RUN_ACTIONS, ""]
           },
           direction: STRING,
           mode: { type: "string", enum: [...MAP_CHAT_RESEARCH_MODES, ""] },
@@ -794,6 +778,7 @@ export function parseMapChat(
         return ids.map(id => resolve(id, true));
       };
       const kind = item.kind;
+      if (kind === RETIRED_KIND) throw new Dropped("bad_value");
       if (typeof kind !== "string" || !(MAP_CHAT_ACTION_KINDS as readonly string[]).includes(kind))
         throw new Dropped("unknown_kind");
       if (context.noEditableMap && !created && kind !== "create_map" && kind !== "open_map")
@@ -816,17 +801,8 @@ export function parseMapChat(
       };
       switch (kind as MapChatActionKind) {
         case "add_child": {
-          // Plain `content` means "create an AI card" only where that can be true; anywhere else it is ignored (pre-Living-Node behaviour).
-          const rawPrompt = text("content", false);
-          const livingPrompt =
-            !aiCardsHidden() &&
-            rawPrompt &&
-            !context.bookPlan &&
-            !context.aim &&
-            rawPrompt.length <= 8_000 &&
-            !text("summary", false)
-              ? rawPrompt
-              : "";
+          // Plain `content` is ignored; one that is not text still drops the action.
+          text("content", false);
           if (book) {
             // Under a chapter or the book (an existing card); a `new:` parent is not possible here. `note` is the reason.
             const parentId = node("parentId");
@@ -865,7 +841,6 @@ export function parseMapChat(
             text("imageId", false) === shown.id &&
             !shown.topicId &&
             !context.aim &&
-            !livingPrompt &&
             !parentId.startsWith(MAP_CHAT_NEW_PREFIX) &&
             !actions.some(action => action.kind === "add_child" && action.imageId)
               ? shown.id
@@ -875,7 +850,6 @@ export function parseMapChat(
             parentId,
             title,
             summary: linkSources(text("summary", false), context.sourcePaths),
-            ...(livingPrompt ? { livingPrompt } : {}),
             ...(ref ? { ref } : {}),
             ...(keepType ? { topicKind: typed as TopicKind } : {}),
             ...(keepType && lean ? { leaning: lean } : {}),
@@ -886,28 +860,6 @@ export function parseMapChat(
           if (ref) {
             refs.add(ref);
             parents[`${MAP_CHAT_NEW_PREFIX}${ref}`] = parentId || null;
-          }
-          break;
-        }
-        case "configure_ai_card": {
-          if (aiCardsHidden() || context.bookPlan || context.aim) throw new Dropped("bad_value");
-          const content = text("content");
-          if (content.length > 8_000) throw new Dropped("bad_value");
-          const nodeId = node("nodeId", true);
-          if (nodeId.startsWith(MAP_CHAT_NEW_PREFIX)) {
-            // Compatibility with the previous protocol's adjacent two-action creation.
-            // Fold it before confirmation, never publish an ordinary card then configure it.
-            const previous = actions[actions.length - 1];
-            if (
-              previous?.kind !== "add_child" ||
-              previous.ref !== nodeId.slice(MAP_CHAT_NEW_PREFIX.length) ||
-              previous.livingPrompt ||
-              previous.summary
-            )
-              throw new Dropped("bad_ref");
-            previous.livingPrompt = content;
-          } else {
-            actions.push({ kind: "configure_ai_card", nodeId, content });
           }
           break;
         }
@@ -1033,13 +985,8 @@ export function parseMapChat(
         }
         case "run_map_action": {
           const action = text("action");
-          if (!(MAP_RUN_ACTIONS as readonly string[]).includes(action) || (aiCardsHidden() && isAiCardRun(action)))
-            throw new Dropped("bad_value");
+          if (!(MAP_RUN_ACTIONS as readonly string[]).includes(action)) throw new Dropped("bad_value");
           const nodeIds = list("nodeIds");
-          if (action === "run_living_card" && !nodeIds.length) throw new Dropped("missing_field");
-          if (action === "run_living_all" && nodeIds.length) throw new Dropped("bad_value");
-          if ((action === "run_living_card" || action === "run_living_all") && (context.bookPlan || context.aim))
-            throw new Dropped("bad_value");
           const title = text("title", false);
           if (action === "merge" && !title) throw new Dropped("missing_field");
           // find_images: one or more cards (an existing card or a `new:<ref>`); empty means every selected card (the view checks).
@@ -1448,10 +1395,7 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";
     const template = zh ? templateZh : templateEn;
-    const offered = aiCardsHidden()
-      ? template.replace(/^- configure_ai_card.*$/m, (zh ? hiddenAiCardsZh : hiddenAiCardsEn).trim())
-      : template;
-    return renderTemplate(offered, {
+    return renderTemplate(template, {
       styleInstruction: zh ? conciseZh : conciseEn,
       ...contextSections(request.context, zh),
       finalQuestionRule: request.context.hasFinalQuestion

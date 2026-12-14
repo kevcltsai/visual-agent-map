@@ -2,7 +2,7 @@ import type { Menu } from "obsidian";
 import type { TranslationKey } from "../../i18n";
 import type { MapNode } from "../../map-model";
 import { MAP_KEYBOARD_SHORTCUTS } from "../../ui/modals/keyboard-shortcuts-modal";
-import { aiCardsHidden, isAiCard, type PromptNoteRef } from "./prompt-run";
+import { isAiCard, type PromptNoteRef } from "./prompt-run";
 import type { MapCommandAction } from "./view";
 
 /**
@@ -12,18 +12,12 @@ import type { MapCommandAction } from "./view";
  * it (B05–B07); the other entries move onto it one by one (B08–B10).
  */
 export type CardActionId =
-  | "stop-run-all"
   | "add-topic"
-  | "ai-root"
   | "add-child"
   | "edge-add-topic"
-  | "edge-ai-card"
   | "add-sibling"
   | "research"
   | "style"
-  | "run-stop"
-  | "ai-lock"
-  | "ai-settings"
   | "toggle-collapse"
   | "focus-branch"
   | "leave-focus"
@@ -31,8 +25,6 @@ export type CardActionId =
   | "rename"
   | "add-summary-field"
   | "card-settings"
-  | "run-card"
-  | "ai-card"
   | "select-subtopics"
   | "summary-add"
   | "tidy-branch"
@@ -67,7 +59,7 @@ export type CardActionId =
  */
 export type CardSurface = "toolbar" | "more" | "context" | "command" | "key" | "edge" | "canvas";
 /** What an action acts on: an ordinary card, an AI card, a topic selection, the map itself, or one canvas image (P5.3). */
-export type CardScope = "card" | "ai-card" | "multi" | "map" | "image";
+export type CardScope = "card" | "multi" | "map" | "image";
 /** An unavailable action's reason; `reasonArgs` fill its {0}, {1}… (the locked cards of a selection, P1.9). */
 export type CardAvailability =
   { ok: true } | { ok: false; reasonKey: TranslationKey; reasonArgs?: readonly (string | number)[] };
@@ -84,26 +76,18 @@ export const CARD_ACTION_REASONS = {
 
 /** The view methods an action runs through (VisualAgentMapView.cardActionContext supplies them). */
 export interface CardActionHost {
-  /** Stops the round working on `node` (the Run all batch of this view without one); other rounds go on. */
-  stopRunAll(node?: MapNode): void;
   addTopic(): void;
   addChild(node: MapNode): void;
   /** The edge entry's add: one topic per click (addTopicFromEdge's pending flag). */
   addTopicFromEdge(node: MapNode): void;
-  /** The AI card setup (openAiCardPopover) for a new AI card under `parent`, or a root when null; saving makes the card. */
-  setupAiCard(parent: MapNode | null): void;
   addSibling(node: MapNode): void;
   research(node: MapNode, opener?: HTMLElement): void;
   /** The Style popover (style-popover.ts) under the card's toolbar Style button (`opener`). */
   openStyle(node: MapNode, opener?: HTMLElement): void;
-  /** Stops every AI run on the card (CardRuns.stop), as its header Stop does. */
-  stopAi(node: MapNode): void;
   rename(node: MapNode): void;
   openNote(node: MapNode, newTab: boolean): void;
   addSummaryField(node: MapNode): void;
   cardSettings(node: MapNode): void;
-  runCard(node: MapNode): void;
-  editAiCard(node: MapNode): void;
   selectSubtopics(node: MapNode): void;
   addSummary(ids: readonly string[]): void;
   /** Tidy this branch (V3.3 A10): the card's branch laid out again at once (runTidy). */
@@ -181,15 +165,11 @@ export interface CardActionContext {
   stylesEditable: boolean;
   /** The map is an old AIM map (map.aim): its cards keep no custom size. */
   aimMap: boolean;
-  /** The AI works on this card now (aiStatusOf "running": a batch, a single run, research, a merge…). */
-  aiRunning(id: string): boolean;
   /** The card is a chapter of this map's picture book (chapterRewrite.addMenu has rows). */
   bookMenu(): boolean;
   /** Why the selection cannot be merged (mergeCheck), or null. */
   mergeBlock(): TranslationKey | null;
   multiResearchRunning(): boolean;
-  /** Run all is working on this card now (the batch runs and its entry for the card is running). */
-  runAllWorking(id: string): boolean;
   host: CardActionHost;
 }
 /** What one click adds to the context: the button (focus returns to it), Cmd/Ctrl, the menu to fill, the Alt+arrow direction. */
@@ -284,67 +264,6 @@ const inAnalysisTree = (ctx: CardActionContext): boolean => !!ctx.node && !!ctx.
 
 export const CARD_ACTIONS: readonly CardAction[] = [
   {
-    id: "stop-run-all",
-    titleKey: "ui.card_tool_stop",
-    icon: "square",
-    scope: ["ai-card"],
-    surfaces: ["toolbar"],
-    order: 5,
-    group: 1,
-    // paintPromptState (V3.3 A5): first in the AI card's toolbar while Run all works on it; not while picking topics or
-    // presenting. A plain button (no whenEditing), so loading and the locks do not stop it. The right-click never has it.
-    applies: ctx => !!ctx.node && ctx.runAllWorking(ctx.node.id),
-    available: ctx => gate(ctx, ["presentation", "multiSelect"]),
-    run: ctx => ctx.host.stopRunAll(card(ctx))
-  },
-  {
-    id: "run-stop",
-    titleKey: "ui.card_tool_run",
-    titleFor: ctx => (ctx.node && ctx.aiRunning(ctx.node.id) ? "ui.card_tool_stop" : "ui.card_tool_run"),
-    icon: "play",
-    iconFor: ctx => (ctx.node && ctx.aiRunning(ctx.node.id) ? "square" : "play"),
-    scope: ["ai-card"],
-    surfaces: ["toolbar"],
-    order: 6,
-    group: 1,
-    // B08: the AI card's first button, Run (startPromptRun, as Run card) or, while the AI works on the card, Stop. Run all's
-    // Stop (above) takes the place while the batch works on it. Stop is a plain button like Run all's: no whenEditing.
-    applies: ctx => !!ctx.node && !ctx.runAllWorking(ctx.node.id),
-    available: ctx =>
-      ctx.aiRunning(card(ctx).id)
-        ? gate(ctx, ["presentation", "multiSelect"])
-        : then(gate(ctx, [...CARD, "bookAi"]), () =>
-            ctx.note(card(ctx).id)?.aiLocked ? off(CARD_ACTION_REASONS.aiLock) : OK
-          ),
-    run: ctx => (ctx.aiRunning(card(ctx).id) ? ctx.host.stopAi(card(ctx)) : ctx.host.runCard(card(ctx)))
-  },
-  {
-    id: "ai-lock",
-    titleKey: "ui.card_tool_lock",
-    titleFor: ctx => (ctx.node && ctx.note(ctx.node.id)?.aiLocked ? "ui.card_tool_locked" : "ui.card_tool_lock"),
-    icon: "lock",
-    scope: ["ai-card"],
-    surfaces: ["toolbar"],
-    order: 7,
-    group: 1,
-    // B08: a toggle (aria-pressed); locking first stops the AI on the card (setAiLock).
-    applies: ctx => !!ctx.node && !!ctx.note(ctx.node.id),
-    available: ctx => gate(ctx, CARD),
-    run: ctx => ctx.host.setAiLock([card(ctx)], ctx.note(card(ctx).id)?.aiLocked !== true)
-  },
-  {
-    id: "ai-settings",
-    titleKey: "ui.card_tool_ai_settings",
-    icon: "settings",
-    scope: ["ai-card"],
-    surfaces: ["toolbar"],
-    order: 8,
-    group: 1,
-    // B08: the AI card setup (openAiCardPopover), as Edit AI card; an AI-locked card says so there.
-    available: ctx => gate(ctx, [...CARD, "bookAi"]),
-    run: ctx => ctx.host.editAiCard(card(ctx))
-  },
-  {
     id: "add-topic",
     titleKey: "ui.command_map_add_topic",
     icon: "plus",
@@ -356,26 +275,11 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     run: ctx => ctx.host.addTopic()
   },
   {
-    id: "ai-root",
-    titleKey: "ui.empty_add_ai_root",
-    ariaLabelKey: "ui.empty_add_ai_root_label",
-    icon: "sparkles",
-    scope: ["map"],
-    surfaces: ["canvas"],
-    order: 15,
-    group: 1,
-    // fillEmptyMap (V3.3 A7): beside "Add first topic" on a managed map; drawn while cardTextEditable and no AI lock, clicked
-    // through whenEditing.
-    applies: ctx => ctx.emptyCanvas && ctx.managedMap,
-    available: ctx => gate(ctx, [...CARD, "bookAi"]),
-    run: ctx => ctx.host.setupAiCard(null)
-  },
-  {
     id: "edge-add-topic",
     titleKey: "ui.card_edge_add",
     ariaLabelKey: "ui.card_edge_add_label",
     icon: "plus",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["edge"],
     order: 20,
     group: 1,
@@ -385,27 +289,15 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     run: ctx => ctx.host.addTopicFromEdge(card(ctx))
   },
   {
-    id: "edge-ai-card",
-    titleKey: "ui.card_edge_ai",
-    ariaLabelKey: "ui.card_edge_ai_label",
-    icon: "sparkles",
-    scope: ["card", "ai-card"],
-    surfaces: ["edge"],
-    order: 25,
-    group: 1,
-    // paintCardEdgeEntries (V3.3 A7): after "+ Topic card" under the same gates, and not under the picture-book AI lock.
-    applies: ctx => !!ctx.node && !!ctx.note(ctx.node.id) && ctx.managedMap,
-    available: ctx => gate(ctx, [...CARD, "bookAi", "bookStructure"]),
-    run: ctx => ctx.host.setupAiCard(card(ctx))
-  },
-  {
     id: "research",
     titleKey: "ui.ai_explore",
     icon: "sparkles",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["toolbar", "context", "command"],
     order: 30,
     group: 2,
+    // A saved AI card has no research.
+    applies: ctx => !(ctx.node && isAiCard(ctx.note(ctx.node.id))),
     // openTopicChat refuses an AI-locked card with a notice; the menus say so up front.
     available: ctx =>
       then(gate(ctx, [...CARD, "bookAi"]), () =>
@@ -418,7 +310,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     titleKey: "ui.card_menu_style",
     titles: { toolbar: "ui.topic_style" },
     icon: "paintbrush",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["toolbar", "context"],
     order: 35,
     group: 2,
@@ -433,7 +325,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     titleKey: "ui.card_menu_open_note",
     titles: { toolbar: "ui.card_tool_note" },
     icon: "file-text",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["toolbar", "context", "command"],
     order: 40,
     group: 2,
@@ -449,7 +341,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     titleKey: "ui.shortcut_rename",
     icon: "pencil",
     shortcut: "ui.shortcut_rename",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["command", "key"],
     order: 50,
     group: 2,
@@ -461,7 +353,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     id: "card-settings",
     titleKey: "ui.card_settings_menu",
     icon: "settings-2",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["more", "context"],
     order: 60,
     group: 3,
@@ -472,7 +364,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     id: "focus-branch",
     titleKey: "ui.focus_branch",
     icon: "focus",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["more", "context", "command"],
     order: 65,
     group: 3,
@@ -498,7 +390,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     id: "add-summary-field",
     titleKey: "ui.card_tool_add_summary",
     icon: "text",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     // B08: out of the toolbar, into the ⋯ and the right-click menu (mockup §4).
     surfaces: ["more", "context"],
     order: 70,
@@ -511,7 +403,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     id: "select-subtopics",
     titleKey: "ui.select_subtopics",
     icon: "list-checks",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["more"],
     order: 80,
     group: 3,
@@ -523,7 +415,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     id: "summary-add",
     titleKey: "ui.summary_add",
     icon: "brackets",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["more"],
     order: 90,
     group: 3,
@@ -535,7 +427,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     id: "tidy-branch",
     titleKey: "ui.tidy_branch",
     icon: "workflow",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["more"],
     order: 95,
     group: 3,
@@ -547,7 +439,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     id: "note-style",
     titleKey: "ui.note_style_menu",
     icon: "palette",
-    scope: ["card", "ai-card", "multi"],
+    scope: ["card", "multi"],
     surfaces: ["more", "context"],
     order: 100,
     group: 3,
@@ -560,38 +452,10 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     }
   },
   {
-    id: "run-card",
-    titleKey: "ui.living_node_run_card",
-    icon: "play",
-    scope: ["ai-card"],
-    surfaces: ["more", "context"],
-    order: 110,
-    group: 3,
-    available: ctx =>
-      then(gate(ctx, [...CARD, "bookAi"]), () =>
-        ctx.note(card(ctx).id)?.aiLocked ? off(CARD_ACTION_REASONS.aiLock) : OK
-      ),
-    run: ctx => ctx.host.runCard(card(ctx))
-  },
-  {
-    id: "ai-card",
-    titleKey: "ui.ai_card_set",
-    titleFor: ctx => (ctx.node && isAiCard(ctx.note(ctx.node.id)) ? "ui.ai_card_edit" : "ui.ai_card_set"),
-    icon: "star",
-    scope: ["card", "ai-card"],
-    surfaces: ["more", "context"],
-    order: 120,
-    group: 3,
-    // An ordinary note card; the picture-book lock is the gate below.
-    applies: ctx => !!ctx.node && !inAnalysisTree(ctx) && !!ctx.note(ctx.node.id),
-    available: ctx => gate(ctx, [...CARD, "bookAi"]),
-    run: ctx => ctx.host.editAiCard(card(ctx))
-  },
-  {
     id: "book",
     titleKey: "ui.book_card_menu",
     icon: "book-open",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["context"],
     order: 130,
     group: 3,
@@ -606,7 +470,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     titleKey: "ui.card_menu_add_child",
     icon: "plus",
     shortcut: "ui.shortcut_add_subtopic",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     // B08: off the toolbar (the edge "+ Topic card" and Cmd+Enter replace it); kept in the ⋯ and the right-click menu.
     surfaces: ["more", "context", "command", "key"],
     order: 140,
@@ -619,7 +483,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     titleKey: "ui.card_menu_add_sibling",
     icon: "list-plus",
     shortcut: "ui.shortcut_add_sibling",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["context", "command", "key"],
     order: 150,
     group: 4,
@@ -632,7 +496,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     id: "add-other",
     titleKey: "ui.card_tool_add_other",
     icon: "plus",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["more"],
     order: 160,
     group: 4,
@@ -646,7 +510,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     id: "knowledge-ref-copy",
     titleKey: "ui.knowledge_ref_copy",
     icon: "link",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["context"],
     order: 163,
     group: 4,
@@ -659,7 +523,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     id: "knowledge-ref-paste",
     titleKey: "ui.knowledge_ref_paste",
     icon: "clipboard-paste",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["context"],
     order: 166,
     group: 4,
@@ -671,7 +535,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     id: "impact",
     titleKey: "ui.card_menu_impact",
     icon: "git-fork",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["context"],
     order: 168,
     group: 4,
@@ -686,7 +550,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     icon: "chevrons-down-up",
     iconFor: ctx => (ctx.node?.collapsed ? "chevrons-up-down" : "chevrons-down-up"),
     shortcut: "ui.shortcut_toggle_collapse",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["context", "command", "key"],
     order: 170,
     group: 5,
@@ -699,7 +563,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     titleKey: "ui.remove_from_map",
     icon: "trash-2",
     shortcut: "ui.shortcut_remove",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["context", "key"],
     order: 180,
     group: 5,
@@ -716,7 +580,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     titleKey: "ui.shortcut_reorder_sibling",
     icon: "arrow-up-down",
     shortcut: "ui.shortcut_reorder_sibling",
-    scope: ["card", "ai-card"],
+    scope: ["card"],
     surfaces: ["key"],
     order: 190,
     group: 5,
@@ -947,13 +811,9 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   }
 ];
 
-/**
- * The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI explore | Style | Note", the AI card's "Run or Stop |
- * Lock | AI explore | Settings | Note" (Run all's Stop takes Run's place) and the selection bar. ⋯ follows on a card.
- */
-export const CARD_TOOLBAR: Readonly<Record<"card" | "ai-card" | "multi", readonly CardActionId[]>> = {
+/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI explore | Style | Note" and the selection bar. ⋯ follows on a card. */
+export const CARD_TOOLBAR: Readonly<Record<"card" | "multi", readonly CardActionId[]>> = {
   card: ["research", "style", "open-note"],
-  "ai-card": ["stop-run-all", "run-stop", "ai-lock", "research", "ai-settings", "open-note"],
   multi: ["merge", "multi-research", "batch-color", "batch-size", "move-to", "finish-selection"]
 };
 
@@ -973,18 +833,10 @@ export const CARD_COMMANDS: readonly { commandId: string; mapAction: MapCommandA
   { commandId: "map-keyboard-shortcuts", mapAction: "shortcuts", action: "shortcuts" }
 ];
 
-/** The actions that make or set up an AI card from an ordinary card or the empty canvas. */
-const AI_CARD_ENTRIES: readonly CardActionId[] = ["ai-root", "edge-ai-card", "ai-card"];
-
-/** Hidden AI cards: no entry above, and on a saved AI card no research (it only answers "use Run card", which is hidden). */
-const hiddenWithAiCards = (id: CardActionId, ctx: CardActionContext): boolean =>
-  aiCardsHidden() &&
-  (AI_CARD_ENTRIES.includes(id) || (id === "research" && !!ctx.node && isAiCard(ctx.note(ctx.node.id))));
-
-/** What the context is about: one canvas image, one card (ordinary or AI), a selection, or the map. */
+/** What the context is about: one canvas image, one card, a selection, or the map. */
 export function cardActionKind(ctx: CardActionContext): CardScope {
   if (ctx.image) return "image";
-  if (ctx.node) return !aiCardsHidden() && isAiCard(ctx.note(ctx.node.id)) ? "ai-card" : "card";
+  if (ctx.node) return "card";
   return ctx.ids.length ? "multi" : "map";
 }
 
@@ -998,11 +850,11 @@ export function actionsFor(
   const toolbar = surface === "toolbar" && kind !== "map" && kind !== "image" ? CARD_TOOLBAR[kind] : null;
   // A card's ⋯ and right-click follow the rules below (B06, B07); everything else reads the action's own surfaces.
   const rule =
-    kind === "card" || kind === "ai-card"
+    kind === "card"
       ? surface === "more"
-        ? ruleMoreSet(kind)
+        ? ruleMoreSet()
         : surface === "context"
-          ? ruleContextSet(kind).filter((id): id is CardActionId => id !== "separator")
+          ? ruleContextSet().filter((id): id is CardActionId => id !== "separator")
           : null
       : null;
   const offered = (
@@ -1015,7 +867,7 @@ export function actionsFor(
             (action.scope.includes(kind) || (kind !== "image" && action.scope.includes("map"))) &&
             (!toolbar || toolbar.includes(action.id))
         )
-  ).filter(action => !hiddenWithAiCards(action.id, ctx) && (action.applies?.(ctx) ?? true));
+  ).filter(action => action.applies?.(ctx) ?? true);
   if (toolbar) offered.sort((a, b) => toolbar.indexOf(a.id) - toolbar.indexOf(b.id));
   return offered.map(action => ({ action, availability: action.available(ctx) }));
 }
@@ -1035,21 +887,16 @@ export function shortcutKeysFor(action: CardAction): readonly string[] | undefin
 }
 
 /** The card ⋯ (B06): the card's menu actions minus its toolbar set, in order. */
-export function ruleMoreSet(kind: "card" | "ai-card"): CardActionId[] {
+export function ruleMoreSet(): CardActionId[] {
   return CARD_ACTIONS.filter(
     action =>
-      action.scope.includes(kind) &&
+      action.scope.includes("card") &&
       (action.surfaces.includes("more") || action.surfaces.includes("context")) &&
-      !CARD_TOOLBAR[kind].includes(action.id)
+      !CARD_TOOLBAR.card.includes(action.id)
   ).map(action => action.id);
 }
 
-/**
- * Toolbar actions the right-click menu never repeats: Run all's Stop belongs to the running card's toolbar only; the AI
- * card's Run, Lock and Settings are Run card, the card settings' AI lock and Edit AI card there.
- */
-export const TOOLBAR_ONLY: readonly CardActionId[] = ["stop-run-all", "run-stop", "ai-lock", "ai-settings"];
-/** The card right-click (B07): the toolbar set (minus TOOLBAR_ONLY), a separator, then the ⋯ set. */
-export function ruleContextSet(kind: "card" | "ai-card"): (CardActionId | "separator")[] {
-  return [...CARD_TOOLBAR[kind].filter(id => !TOOLBAR_ONLY.includes(id)), "separator", ...ruleMoreSet(kind)];
+/** The card right-click (B07): the toolbar set, a separator, then the ⋯ set. */
+export function ruleContextSet(): (CardActionId | "separator")[] {
+  return [...CARD_TOOLBAR.card, "separator", ...ruleMoreSet()];
 }

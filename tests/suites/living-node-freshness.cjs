@@ -8,6 +8,8 @@ const OUTPUT = 'Result: the answer';
 // What a card's frontmatter holds after the writer's marks.
 const note = keys => ({ 'ai-card': true, ...keys });
 const asJson = value => JSON.parse(JSON.stringify(value));
+// The mark saved notes carry for diagrams an earlier chart step added: the hash of each block.
+const chartMark = (...blocks) => ({ 'living-node-chart-blocks': blocks.map(block => require('node:crypto').createHash('sha256').update(block.trim()).digest('hex')) });
 
 S.test('freshness: a summary the AI wrote is not the card\'s own material; one the user wrote is', () => {
   const written = note(F.livingSummaryMark('  AI summary \n'));
@@ -22,7 +24,7 @@ S.test('freshness: a summary the AI wrote is not the card\'s own material; one t
 
 S.test('freshness: the diagrams the chart step added do not change what a card reads as', () => {
   const charted = OUTPUT + '\n\n' + CHART;
-  const marked = note(F.livingChartsMark(OUTPUT, charted));
+  const marked = note(chartMark(CHART));
   // The card's own summary that is its output, before the chart step, still matches the charted output.
   assert.equal(F.livingSelfMaterial({ summary: OUTPUT }, marked, charted).summary, '');
   const view = { revision: 'r1', records: [], output: { text: OUTPUT } };
@@ -33,11 +35,7 @@ S.test('freshness: the diagrams the chart step added do not change what a card r
   assert.notEqual(F.livingSourceRevisionText(note({}), 'own edited', view), before);
 });
 
-S.test('freshness: chart marks list only the added diagrams; a new output clears them', () => {
-  assert.deepEqual(asJson(F.livingChartsMark(OUTPUT, OUTPUT)), { 'living-node-chart-blocks': null });
-  const mark = F.livingChartsMark(OUTPUT + '\n' + CHART, OUTPUT + '\n' + CHART + '\n' + CHART.replace('B', 'C'));
-  assert.equal(mark['living-node-chart-blocks'].length, 1);
-  assert.match(mark['living-node-chart-blocks'][0], /^[0-9a-f]{64}$/);
+S.test('freshness: a new output clears the chart marks', () => {
   assert.deepEqual(asJson(F.livingChartsCleared()), { 'living-node-chart-blocks': null });
 });
 

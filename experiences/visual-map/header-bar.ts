@@ -127,8 +127,6 @@ export class HeaderBar {
     bookButton.setAttr("title", t("ui.book_button_title"));
     bookButton.addEventListener("click", () => void this.bookStart.startBookPipelineFromUi());
     this.mapExport.addExportButton(headerActions).addClass("vam-header-wide");
-    this.researchBar.renderRunAllButton(headerActions);
-    headerActions.querySelector(".vam-run-all")?.addClass("vam-header-wide");
     this.researchBar.renderResearchAllButton(headerActions);
     this.uiParts
       .iconButton(headerActions, "more-vertical", t("ui.more_mind_map_actions"), event =>

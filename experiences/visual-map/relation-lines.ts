@@ -407,11 +407,11 @@ export class RelationLines {
     }
     return out;
   }
-  /** The arrowhead of a Prompt line, drawn at the line's start (the parent's end) and turned to point at the parent, in neutral grey. */
-  promptArrowMarker(kind: "prompt" | "analysis" = "prompt"): SVGMarkerElement {
+  /** The arrowhead of an analysis line, drawn at the line's start (the parent's end) and turned to point at the parent. */
+  analysisArrowMarker(): SVGMarkerElement {
     const marker = createSvg("marker"),
       arrow = createSvg("path");
-    marker.setAttribute("id", `${this.relationMarkerId}-${kind}`);
+    marker.setAttribute("id", `${this.relationMarkerId}-analysis`);
     marker.setAttribute("viewBox", "0 0 10 10");
     marker.setAttribute("refX", "10");
     marker.setAttribute("refY", "5");
@@ -420,7 +420,7 @@ export class RelationLines {
     marker.setAttribute("markerUnits", "userSpaceOnUse");
     marker.setAttribute("orient", "auto-start-reverse");
     arrow.setAttribute("d", "M 0 0 L 10 5 L 0 10 z");
-    arrow.addClass(kind === "analysis" ? "vam-analysis-arrow" : "vam-prompt-arrow");
+    arrow.addClass("vam-analysis-arrow");
     marker.appendChild(arrow);
     return marker;
   }

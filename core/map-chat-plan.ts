@@ -65,7 +65,6 @@ export type MapChatPlanReason =
   | "call_budget"
   | "auto_apply_confirm"
   | "book_plan_edit"
-  | "living_node_confirm"
   | "rollup_rewrite"
   | "move_anchor_confirm";
 
@@ -74,7 +73,7 @@ export type MapChatImageMode = "preview" | "direct";
 
 /**
  * An action that stores a model-written final-question brief (the note's prompt). The brief is text the model may have taken from
- * untrusted input, so it is gated at least as strictly as `livingPrompt`: it skips the plan only in the first round of a reply to the
+ * untrusted input: it skips the plan only in the first round of a reply to the
  * user's own typed message, when no image, file, card text, web, other-map or AI-found text was read, and never under auto-apply.
  */
 export const carriesBrief = (action: MapChatAction): boolean =>
@@ -145,7 +144,7 @@ const isImageSafe = (action: MapChatAction): boolean => IMAGE_SAFE_KINDS.has(act
 export const isChainSafe = (action: MapChatAction): boolean =>
   action.kind === "run_map_action"
     ? CHAIN_SAFE_RUN.has(action.action)
-    : carriesBrief(action) || (action.kind === "add_child" && action.livingPrompt)
+    : carriesBrief(action)
       ? false
       : CHAIN_SAFE.has(action.kind);
 
@@ -285,15 +284,6 @@ export function estimateChatCalls(
     else if (action.kind === "run_map_action") {
       if (action.nodeIds.length) selection = action.nodeIds.length;
       switch (action.action) {
-        case "run_living_card":
-        case "run_living_all":
-          // Dependency planning happens at execution. The whole map is an upper
-          // bound, including new cards created by this reply.
-          calls += Math.max(
-            action.nodeIds.length,
-            Object.keys(context.parents ?? {}).length + actions.filter(item => item.kind === "add_child").length
-          );
-          break;
         case "research_standard": {
           // The worst case of a researched card; this action's own "images this time" words win over the setting.
           const cards = targetCount(action.nodeIds, selection);
@@ -432,16 +422,6 @@ export function planFor(
   if (!auto && research > 0 && research + (options.chain?.researchSoFar ?? 0) >= MAP_CHAT_PLAN_RESEARCH_LIMIT)
     reasons.push("many_research");
   if (createsMap) reasons.push("new_map");
-  if (
-    actions.some(
-      action =>
-        action.kind === "configure_ai_card" ||
-        (action.kind === "add_child" && !!action.livingPrompt) ||
-        (action.kind === "run_map_action" &&
-          (action.action === "run_living_card" || action.action === "run_living_all"))
-    )
-  )
-    reasons.push("living_node_confirm");
   if (
     actions.some(
       action =>

@@ -563,11 +563,11 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
   assert.deepEqual(await probeRunningWork('/v', failing('No Obsidian main window on DevTools port 1.'), () => true), []);
   // The names the probe reads exist in the plugin source: a rename must not silently turn the guard off.
   const source = name => readFileSync(join(root, name), 'utf8');
-  for (const name of ['activeTasks', 'running', 'chartJobs', 'quickExpandPending', 'expansionBatches', 'writing', 'bookPipelineRuns', 'bookNotesApply', 'bookRefindSlot', 'livingNodes', 'markdownAnnotations']) {
+  for (const name of ['activeTasks', 'running', 'chartJobs', 'quickExpandPending', 'expansionBatches', 'writing', 'bookPipelineRuns', 'bookNotesApply', 'bookRefindSlot', 'markdownAnnotations']) {
     assert.ok(runningWorkExpression.includes(`p.${name}`));
     assert.match(source('main.ts'), new RegExp(`^  (private |readonly |get )*${name}\\b`, 'm'), name);
   }
-  for (const [file, name] of [['book-pipeline-run', 'drives'], ['book-note-jobs', 'notesJobs'], ['book-pipeline-notes-apply', 'jobs'], ['book-pipeline-refind-slot', 'jobs'], ['living-node-coordinator', 'runs'], ['living-node-coordinator', 'background'], ['research-all', 'runs'], ['../markdown-context/annotations/controller', 'runs']])
+  for (const [file, name] of [['book-pipeline-run', 'drives'], ['book-note-jobs', 'notesJobs'], ['book-pipeline-notes-apply', 'jobs'], ['book-pipeline-refind-slot', 'jobs'], ['research-all', 'runs'], ['../markdown-context/annotations/controller', 'runs']])
     assert.match(source(`experiences/visual-map/${file}.ts`), new RegExp(`private readonly ${name} = new (Map|Set)`), `${file}.${name}`);
   // The probe reads the notes jobs through the run.
   assert.match(source('experiences/visual-map/book-pipeline-run.ts'), /^  get notesJobs\(\)/m);

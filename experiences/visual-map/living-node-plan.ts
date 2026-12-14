@@ -78,10 +78,6 @@ function cycleAffected(nodes: readonly LivingNodePlanNode[]): Set<string> {
   return new Set(topology(edges).unresolved);
 }
 
-export function hasLivingNodeCycle(nodes: readonly LivingNodePlanNode[]): boolean {
-  return cycleAffected(nodes).size > 0;
-}
-
 /**
  * Plan the reachable candidates for Run Card, or every unlocked AI card for Run All; a locked AI card is a skipped target either way.
  * Ordinary cards stop execution edges. A lock freezes just that card, not independently targeted descendants.
@@ -159,9 +155,4 @@ export function planLivingNodes(nodes: readonly LivingNodePlanNode[], requested?
         .map(id => [id, [...(edges.get(id) ?? []), ...(frozenByCard.get(id) ?? [])]])
     )
   };
-}
-
-/** Evaluate after upstream settlement so a successful no-op can clear derived staleness. */
-export function shouldRunLivingNode(forced: boolean, validity: "none" | "valid" | "stale"): boolean {
-  return forced || validity !== "valid";
 }

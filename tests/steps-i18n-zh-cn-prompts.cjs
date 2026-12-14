@@ -138,7 +138,7 @@ test('zh-CN prompt snapshots differ from zh-TW only on language names (one posit
   assert.ok(total > 0, 'the snapshots parameterise at least one language name');
 });
 
-test('zh-CN prompt snapshots: exactly 116 lines carry a research.* text that differs from zh-TW (the dictionary-sourced instructions)', () => {
+test('zh-CN prompt snapshots: exactly 114 lines carry a research.* text that differs from zh-TW (the dictionary-sourced instructions)', () => {
   const simplified = RESEARCH_KEYS.filter(key => zhCN[key] !== zhTW[key]).map(key => zhCN[key]);
   assert.ok(simplified.length > 0, 'some research.* texts are Simplified');
   const lines = bases.flatMap(base => fs.readFileSync(path.join(directory, cnFile(base)), 'utf8').split('\n').filter(line => simplified.some(text => line.includes(text))));
@@ -155,10 +155,11 @@ test('zh-CN prompt snapshots: exactly 116 lines carry a research.* text that dif
   // + the zh-CN snapshot service.task-lookup (fast multi-card research: writing from a look-up), one line = 118.
   // + the zh-CN snapshot service.task-knowledge-brief (tree kinds: the shared outline of a knowledge tree), one line = 119.
   // - the three zh-CN snapshots view.{guided,guided-empty-direction,synthesis-directions} (removed with the old subtopic and direction steps), one line each = 116.
-  assert.equal(lines.length, 116);
+  // - the two zh-CN argument map snapshots (removed with the argument map) = 114.
+  assert.equal(lines.length, 114);
 });
 
-test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 114 output-language sentences and 104 clauses, none in zh-TW', () => {
+test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 112 output-language sentences and 102 clauses, none in zh-TW', () => {
   const total = { rules: 0, clauses: 0 };
   for (const file of fs.readdirSync(directory).filter(name => /\.zh-CN(\.\d+)?\.txt$/.test(name))) {
     const found = stripVerbatim(fs.readFileSync(path.join(directory, file), 'utf8'));
@@ -184,5 +185,6 @@ test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 114 out
   // The zh-CN snapshot service.task-lookup (fast multi-card research) adds 1 sentence and 1 clause: 116 and 104.
   // The zh-CN snapshot service.task-knowledge-brief (tree kinds) adds 1 sentence and 1 clause: 117 and 105.
   // The removed view.{guided,guided-empty-direction,synthesis-directions} zh-CN snapshots take 3 sentences and 1 clause: 114 and 104.
-  assert.deepEqual(total, { rules: 114, clauses: 104 });
+  // The removed argument map snapshots take 2 sentences and 2 clauses: 112 and 102.
+  assert.deepEqual(total, { rules: 112, clauses: 102 });
 });

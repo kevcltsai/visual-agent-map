@@ -768,29 +768,6 @@ test('bookStructureCard: refusals the rules already predict (locked, over the ca
   assert.equal(bookStructureCard(structure([]), undefined), undefined);
 });
 
-test('Living Node chat: configured creation never falls back to ordinary addNode on a refusal', async () => {
-  const w = world();
-  const action = { kind: 'add_child', parentId: 'a', title: 'Tracker', summary: '', ref: 'tracker', livingPrompt: 'Track news' };
-  w.ports.createLivingNode = async (parent, request, rebuild, current, allowSource) => {
-    assert.equal(parent.id, 'a');
-    assert.equal(request.livingPrompt, 'Track news');
-    assert.equal(current(), true);
-    assert.equal(allowSource('b.md'), true);
-    assert.equal(allowSource('.obsidian/private.md'), false);
-    assert.equal(allowSource('private.md'), false);
-    return undefined;
-  };
-  const refused = await apply(w, action);
-  assert.equal(refused.outcome.status, 'skipped');
-  assert.deepEqual(w.only('addNode'), []);
-  assert.deepEqual(refused.run.created, []);
-  w.ports.createLivingNode = async () => node('configured', 'a');
-  const done = await apply(w, action);
-  assert.equal(done.outcome.status, 'done');
-  assert.equal(done.run.refs.get('tracker'), 'configured');
-  assert.deepEqual(w.only('addNode'), []);
-});
-
 // ---- the shared AI write gate (V3.3 #02) ----
 
 test('AI write gate (chat): a lock that lands after the lock check is still refused at the write, nothing written', async () => {
@@ -1056,22 +1033,6 @@ test('chat media guard: edit_md_file keeps the user text around the edit byte-id
   assert.equal(await edit(raw, 'teh', 'the'), raw.replace('teh', 'the'));
   // A reference definition the edit adds for a picture the file already has is cut, so the user's own picture loads nothing new.
   assert.equal(await edit('Ref ![a][r]\n\nend', 'end', `[r]: ${EVIL}`), `Ref ![a][r]\n\n[r]\\: ${EVIL}`);
-});
-
-test('chat media guard: the Prompt of an AI card made from chat is cut of a picture nobody gave (add_child with content, and the folded add + configure)', async () => {
-  const GIVEN = 'https://given.example/g.png';
-  for (const livingPrompt of [`Track news ![x](${EVIL}) ![k](${GIVEN}) ![v](attachments/a.png)`, `==![a](x==.png)\n\n[a]: ${EVIL}`]) {
-    const w = world();
-    const seen = [];
-    w.ports.createLivingNode = async (parent, request) => { seen.push(request.livingPrompt); return node('made', 'a'); };
-    const baseline = w.baseline({ givenMedia: new Set([GIVEN]) });
-    const { outcome } = await apply(w, { kind: 'add_child', parentId: 'a', title: 'Tracker', summary: '', ref: 't', livingPrompt }, baseline);
-    assert.equal(outcome.status, 'done');
-    assert.equal(seen.length, 1);
-    assert.equal(/(^|[^\\])!\[x\]\(https:\/\/evil/.test(seen[0]), false, 'the picture nobody gave is written as text');
-    assert.equal(seen[0].includes(`]: ${EVIL}`), false, 'no definition');
-    if (livingPrompt.startsWith('Track')) assert.equal(seen[0], `Track news ${ESC}x](${EVIL}) ![k](${GIVEN}) ![v](attachments/a.png)`);
-  }
 });
 
 test('chat title: a title the model wrote loses `![` and tag starts; a typed name is left to the view', () => {

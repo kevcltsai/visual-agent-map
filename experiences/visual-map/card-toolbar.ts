@@ -23,10 +23,7 @@ export const cardToolbars = new WeakMap<HTMLElement, HTMLElement>();
 const CARD_TOOL_CLASSES: Partial<Record<CardActionId, string>> = {
   research: "vam-ai-explore",
   style: "vam-card-tool-style",
-  "open-note": "vam-detail-button",
-  "run-stop": "vam-card-tool-run",
-  "ai-lock": "vam-card-tool-ai-lock",
-  "ai-settings": "vam-card-tool-ai-settings"
+  "open-note": "vam-detail-button"
 };
 
 /** What a card's toolbar needs from the map view. */
@@ -61,11 +58,11 @@ export class CardToolbar {
   }
   /**
    * The selected card's toolbar, from the card action list (card-actions.ts CARD_TOOLBAR, B08): an ordinary card "AI explore |
-   * Style | Note | ⋯", an AI card "Run or Stop | Lock | AI explore | Settings | Note | ⋯". A button the moment refuses for
+   * Style | Note | ⋯". A button the moment refuses for
    * loading or a picture-book lock is not drawn (read-only leaves Note alone); another refusal says why on click. Every
    * button has a text label.
    */
-  paintCardToolbar(tools: HTMLElement, node: MapNode): CardActionContext {
+  paintCardToolbar(tools: HTMLElement, node: MapNode): void {
     const ctx = { ...this.host.cardActionContext(node), surface: "toolbar" as const };
     for (const entry of actionsFor("toolbar", ctx))
       this.paintCardTool(tools, node, ctx, entry.action, entry.availability);
@@ -75,7 +72,6 @@ export class CardToolbar {
     more.addClass("vam-card-tool", "vam-card-tool-more");
     more.setAttr("aria-label", t("ui.card_tool_more"));
     more.setAttr("aria-haspopup", "menu");
-    return ctx;
   }
   /** One toolbar button for `action`, or nothing when it is not drawn now; returns the button. */
   private paintCardTool(
@@ -84,18 +80,16 @@ export class CardToolbar {
     ctx: CardActionContext,
     action: CardAction,
     availability: CardAvailability
-  ): HTMLButtonElement | null {
-    const stop = action.id === "stop-run-all" || (action.id === "run-stop" && ctx.aiRunning(node.id));
-    // A Stop shows only when it works; Note only reads. Neither goes through whenEditing.
-    const plain = stop || action.id === "open-note";
+  ): void {
+    // Note only reads, so it does not go through whenEditing.
+    const plain = action.id === "open-note";
     if (
       !availability.ok &&
-      (stop ||
-        availability.reasonKey === CARD_ACTION_REASONS.readOnly ||
+      (availability.reasonKey === CARD_ACTION_REASONS.readOnly ||
         availability.reasonKey === CARD_ACTION_REASONS.bookLock)
     )
-      return null;
-    const cls = stop ? "vam-card-tool-stop" : CARD_TOOL_CLASSES[action.id];
+      return;
+    const cls = CARD_TOOL_CLASSES[action.id];
     const button = this.uiParts.button(tools, t(titleKeyFor(action, "toolbar", ctx)), () => {});
     button.addClass("vam-card-tool", cls ?? `vam-card-tool-${action.id}`);
     const run = (event: MouseEvent): void => {
@@ -107,26 +101,6 @@ export class CardToolbar {
     button.addEventListener("click", event => (plain ? run(event) : this.host.whenEditing(() => run(event))));
     if (action.id === "open-note") button.setAttr("aria-label", t("ui.card_tool_note_label"));
     if (action.id === "style") button.setAttr("aria-haspopup", "dialog");
-    if (action.id === "ai-lock") button.setAttr("aria-pressed", String(ctx.note(node.id)?.aiLocked === true));
-    return button;
-  }
-  /**
-   * The AI card's first toolbar button again (Run, its Stop, or Run all's Stop) after its state changed: the old one goes,
-   * the new one comes first. Not while picking topics (no toolbar) or before the toolbar is drawn.
-   */
-  repaintRunTool(tools: HTMLElement, node: MapNode, painted?: CardActionContext): void {
-    for (const child of Array.from(tools.children))
-      if (child.classList.contains("vam-card-tool-run") || child.classList.contains("vam-card-tool-stop"))
-        child.remove();
-    if (this.selection.state.multiSelectMode) return;
-    const ctx = { ...(painted ?? this.host.cardActionContext(node)), surface: "toolbar" as const };
-    const first = actionsFor("toolbar", ctx).filter(
-      entry => entry.action.id === "stop-run-all" || entry.action.id === "run-stop"
-    );
-    for (const entry of first.reverse()) {
-      const button = this.paintCardTool(tools, node, ctx, entry.action, entry.availability);
-      if (button) tools.prepend(button);
-    }
   }
   /** Fits the row for a pointer entering the card without moving the canvas: hovering is not navigating. */
   alignCardToolsOnHover(card: HTMLElement): void {

@@ -1,16 +1,15 @@
 // V3.3 B08: the card toolbar from the action list (card-actions.ts CARD_TOOLBAR), the Style button wired to style-popover.ts
 // and its write gates, and the entries that left the toolbar (Add subtopic, Add summary) kept in the card ⋯ and right-click.
-// Harness copied from tests/steps-prompt-run.cjs (real view + repository, provider stubbed).
+// Real view + repository.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 const { core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, attachTopicRuns, until } = S;
 const { element, findAll } = dom;
-const contentLanguage = S.load('core/content-language.ts');
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
 
-async function harness(spec, { confirm = true } = {}) {
+async function harness(spec) {
   const { repo, app, contents } = fixture('en');
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
@@ -29,19 +28,13 @@ async function harness(spec, { confirm = true } = {}) {
     if (opt.locked) await repo.writeAiLocked(created.path, true);
   }
   await repo.saveMap(MAP, mapDoc);
-  const notices = [], menus = [], modals = [], calls = [], usage = [];
-  let gate = null;
+  const notices = [], menus = [];
   const host = withExpansionCoordinator({
     repo, settings: { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', cliReasoning: 'low' }, running: new Set(), logs: { appendLog() {} },
     pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, expansionBatches: new Map(),
     recordFailure: (_l, e) => String(e?.message ?? e), views: () => [], mutate: async work => work(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    openDetails: async () => {}, invalidateLivingTrial() {}, restoreLivingOfficial: async () => {}, showLivingTrial: async () => {},
-    confirmAiUsage: async (model, run) => { usage.push(model); if (!confirm) return false; await run(); return true; },
-    askModel: async (_c, _m, _r, signal, _x, accepted) => {
-      accepted?.();
-      if (gate) await new Promise((resolve, reject) => { gate.push(resolve); signal?.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }))); });
-      return { summary: 's', detail: 'd', visualReferences: [], suggestions: [] };
-    }
+    openDetails: async () => {},
+    askModel: async () => { throw new Error('no model call in these tests'); }
   });
   repo.settings = host.settings;
   class Menu {
@@ -50,7 +43,7 @@ async function harness(spec, { confirm = true } = {}) {
     addSeparator() { this.items.push({ separator: true }); return this; } showAtMouseEvent() { return this; } showAtPosition() { return this; }
   }
   const Modal = dom.makeModal();
-  const { VisualAgentMapView, setLivingIdentityStore: setViewIdentityStore, livingCoordinator: viewCoordinator } = S.load('tests/support-view-identity-entry.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices), Modal, Menu } }, { createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: dom.createSvg, createEl: (tag, value) => element(tag, value), createSpan: value => element('span', typeof value === 'string' ? { cls: value } : value), requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
+  const { VisualAgentMapView } = S.load('tests/support-view-identity-entry.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices), Modal, Menu } }, { createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: dom.createSvg, createEl: (tag, value) => element(tag, value), createSpan: value => element('span', typeof value === 'string' ? { cls: value } : value), requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
@@ -61,64 +54,9 @@ async function harness(spec, { confirm = true } = {}) {
   view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
   view.mapCanvas.viewportEl.clientWidth = 800; view.mapCanvas.viewportEl.clientHeight = 600;
   await hydrate();
-  // Exercise the production execution path through the real Repository. Only the provider transport is stubbed.
-  const plan = { fail: new Set(), errors: new Map(), reply: new Map(), hang: new Set(), pause: new Set(), waiters: [], go() { this.waiters.splice(0).forEach(resolve => resolve()); } };
-  view.cardContext.readMapSourceGroups = async () => [];
-  host.aiCalls = { run: async (prepared, options, finish) => {
-    const input = prepared.input;
-    const key = JSON.parse(input.context).documents[0].title;
-    calls.push({ key, input, options });
-    if (plan.hang.has(key)) await new Promise(resolve => options.signal.addEventListener('abort', resolve, { once: true }));
-    if (options.signal.aborted) throw new Error('stopped');
-    if (plan.pause.has(key)) await new Promise(resolve => plan.waiters.push(resolve));
-    if (plan.fail.has(key)) throw new Error('provider failed: ' + key);
-    if (plan.errors.has(key)) throw plan.errors.get(key);
-    if (plan.reply.has(key)) return finish(plan.reply.get(key), { signal: options.signal, parsed() {} });
-    const text = 'Result: ' + key;
-    const operations = input.base.output.text === text ? [] : [{ kind: 'output', text, evidence: [] }];
-    return finish(JSON.stringify({ baseRevision: input.base.revision, requiresWeb: false, operations }), { signal: options.signal, parsed() {} });
-  } };
-  const { inspectLivingValidity } = S.load('experiences/visual-map/living-node-runtime.ts', { obsidian });
-  view.mapWrite.hydrate = async () => {
-    await hydrate();
-    view.livingRun.livingValidity = await inspectLivingValidity({
-      app, repo, calls: host.aiCalls, mapPath: MAP, viewSession: 'test-validity',
-      signal: new AbortController().signal, current: () => true,
-      language: () => 'English', mapSources: async () => []
-    });
-  };
-  // A second view of the same map on the same plugin (another pane or window).
-  const otherView = async () => {
-    const v = new VisualAgentMapView({ app }, attachTopicRuns(host));
-    v.chatHighlight.armHighlightFade = () => {};
-    Object.assign(v, { path: MAP, map: mapDoc, contentEl: element('div'), render() {}, ancestorContext: async () => '', focusNode() {}, openDetails() {} });
-  Object.assign(v.mapCanvas ??= {}, { stageEl: element('div') });
-    v.noteRecord.queueCharts = () => {};
-    v.mapCanvas.viewportEl = view.mapCanvas.viewportEl;
-    v.cardContext.readMapSourceGroups = async () => [];
-    v.mapWrite.hydrate = async () => { v.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-    await v.mapWrite.hydrate();
-    return v;
-  };
-  // The round on its own, against a coordinator this test owns: used to hold a trial lease on a card.
-  const runtime = S.load('experiences/visual-map/living-node-runtime.ts', { obsidian });
-  const roundPort = () => {
-    const seen = { settled: new Map(), boundary: undefined, failures: [] };
-    const port = {
-      app, repo, calls: host.aiCalls, coordinator: runtime.livingCoordinator(host), mapPath: MAP, viewSession: 'round-test',
-      signal: new AbortController().signal, current: () => true, busy: () => false, language: (live, note) => contentLanguage.cardOutputLanguage(live, 'en', note.title), mapSources: async () => [],
-      confirm: async (_model, work) => { await work(); return true; },
-      onStart() {}, onRunning() {}, onSettled: (id, result) => seen.settled.set(id, result), onFailure: id => seen.failures.push(id),
-      onTrialBoundary: boundary => { seen.boundary = boundary; }
-    };
-    return { port, seen, run: requested => runtime.runLivingRound(port, requested) };
-  };
   const raw = key => contents.get(byKey.get(key).path);
   const node = key => byKey.get(key);
-  const status = key => view.livingRun.promptRuns.get(MAP)?.get(node(key).id)?.status;
-  const done = () => until(() => view.livingRun.promptBatch?.outcome);
-  const runAll = async () => { view.livingRun.startPromptRun(); };
-  return { hold: () => (gate = []), repo, app, contents, view, host, calls, notices, menus, modals, usage, plan, raw, node, status, done, runAll, hydrate, mapDoc, byKey, otherView, roundPort, runtime, setViewIdentityStore, viewCoordinator };
+  return { repo, contents, view, menus, raw, node };
 }
 
 const buttons = tools => findAll(tools, i => i.tag === 'button');
@@ -148,18 +86,10 @@ test('B08 toolbar: an ordinary card shows AI explore | Style | Note | More, with
   assert.ok(!buttons(tools).some(b => has(b, 'vam-add-child-tool') || has(b, 'vam-card-tool-add-summary')));
 });
 
-test('B08 toolbar: an AI card shows Run | Lock | AI explore | Settings | Note | More; running swaps Run for a red Stop; locked is pressed and says Locked', async () => {
-  const h = await harness([['idle', null], ['busy', null], ['locked', null, { locked: true }]]);
-  assert.deepEqual(kinds(paint(h, 'idle')), ['vam-card-tool-run', 'vam-card-tool-ai-lock', 'vam-ai-explore', 'vam-card-tool-ai-settings', 'vam-detail-button', 'vam-card-tool-more']);
-  const lock = buttons(paint(h, 'idle')).find(b => has(b, 'vam-card-tool-ai-lock'));
-  assert.equal(lock.attrs['aria-pressed'], 'false');
-  h.view.livingRun.promptRuns.set(MAP, new Map([[h.node('busy').id, { status: 'running' }]]));
-  const busy = kinds(paint(h, 'busy'));
-  assert.equal(busy[0], 'vam-card-tool-stop', 'running: Stop comes first');
-  assert.ok(!busy.includes('vam-card-tool-run'), 'running: no Run');
-  const locked = buttons(paint(h, 'locked')).find(b => has(b, 'vam-card-tool-ai-lock'));
-  assert.equal(locked.attrs['aria-pressed'], 'true');
-  assert.equal(locked.text, 'Locked');
+test('B08 toolbar: a saved AI card shows the ordinary toolbar without AI explore', async () => {
+  const h = await harness([['idle', null], ['locked', null, { locked: true }]]);
+  for (const key of ['idle', 'locked'])
+    assert.deepEqual(kinds(paint(h, key)), ['vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more'], key);
 });
 
 test('B08 toolbar: read-only (notes still loading) leaves only Note and ⋯ (its rows greyed, decision #35) on an ordinary and an AI card', async () => {
@@ -231,7 +161,7 @@ test('B08 style popover: "whole branch" with only the subtopic merging refuses t
   assert.equal(h.raw('kid'), before.kid, 'the merging subtopic stays as it was');
 });
 
-test('B08 render: an ordinary card builds one action context and never looks the selection up for references; an AI card reuses its toolbar context for the Run button', async () => {
+test('B08 render: an ordinary card builds one action context and never looks the selection up for references; a saved AI card is built the same way', async () => {
   const h = await harness([['a', null, { noAi: true }], ['b', null]]);
   h.view.cardMarks.labelCard = () => {};
   const count = { ctx: 0, outline: 0 };
@@ -242,8 +172,8 @@ test('B08 render: an ordinary card builds one action context and never looks the
   assert.deepEqual(count, { ctx: 1, outline: 0 }, 'ordinary card');
   count.ctx = 0; count.outline = 0;
   h.view.renderNode(h.node('b'));
-  assert.deepEqual(count, { ctx: 1, outline: 0 }, 'AI card: the Run button is drawn from the toolbar context');
-  assert.ok(findAll(h.view.mapCanvas.cardEls.get(h.node('b').id), i => has(i, 'vam-card-tool-run')).length === 1, 'the AI card still has its Run');
+  assert.deepEqual(count, { ctx: 1, outline: 0 }, 'saved AI card');
+  assert.equal(findAll(h.view.mapCanvas.cardEls.get(h.node('b').id), i => has(i, 'vam-card-tool-run')).length, 0, 'no Run');
 });
 
 test('B08 toolbar: Add subtopic and Add summary left the toolbar and are in both the card ⋯ and its right-click menu', async () => {
@@ -278,12 +208,12 @@ test('B08 style popover: "apply to the whole branch" styles the card and its sub
   assert.equal(h.view.history.canUndo, false, 'the branch change was one step');
 });
 
-test('B08 toolbar (B19b-x, decision #62: the structure lock covers parent and order only): Style stays under the picture-book structure lock; the AI lock hides AI explore, Run and Settings', async () => {
-  const h = await harness([['a', null, { noAi: true }], ['b', null]]);
+test('B08 toolbar (B19b-x, decision #62: the structure lock covers parent and order only): Style stays under the picture-book structure lock; the AI lock hides AI explore', async () => {
+  const h = await harness([['a', null, { noAi: true }]]);
   h.view.runAvailability.bookLock = () => ({ ai: false, structure: true });
   assert.deepEqual(kinds(paint(h, 'a')), ['vam-ai-explore', 'vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
   h.view.runAvailability.bookLock = () => ({ ai: true, structure: false });
-  assert.deepEqual(kinds(paint(h, 'b')), ['vam-card-tool-ai-lock', 'vam-detail-button', 'vam-card-tool-more']);
+  assert.deepEqual(kinds(paint(h, 'a')), ['vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
 });
 
 test('B19b-x style popover under both picture-book locks: every choice writes (colour only topic-color, the rest only topic-style, the whole branch too); Map.md unchanged', async () => {

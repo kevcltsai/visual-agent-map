@@ -191,48 +191,7 @@ test('persona-03: a synthesis topic is a conclusion and derives from every sourc
     assert.ok(links.some(r => r.kind === 'derives_from' && r.from === made.id && r.to === source.id), `links back to ${source.id}`);
 });
 
-test('Living Node creation: configured note is published in one undo step and redo retains the saved prompt', async () => {
-  const h = await harness();
-  let saved;
-  const node = await h.view.topicCreate.createNode(h.root, 'Research', true, false, 'topic', false, {}, undefined, {
-    prompt: 'Research this topic',
-    current: () => true,
-    onSaved: result => { saved = result; }
-  });
-  assert.ok(saved);
-  assert.equal((await h.repo.readNote(node.path)).aiCard, true);
-  assert.match((await h.repo.readNote(node.path)).prompt, /Research this topic/);
-  assert.equal((await h.repo.readMap(MAP)).nodes.length, 2);
-  await h.view.historyTravel.travel(false);
-  assert.equal((await h.repo.readMap(MAP)).nodes.length, 1);
-  assert.equal(h.view.history.canUndo, false);
-  await h.view.historyTravel.travel(true);
-  assert.equal((await h.repo.readMap(MAP)).nodes.length, 2);
-  assert.equal((await h.repo.readNote(node.path)).aiCard, true);
-  assert.match((await h.repo.readNote(node.path)).prompt, /Research this topic/);
-});
-
-test('Living Node creation: invalidated session before map publication rolls back the provisional note', async () => {
-  const h = await harness();
-  let current = true, saved = false;
-  const save = h.view.plugin.repo.saveMap;
-  h.view.plugin.repo.saveMap = async (...args) => {
-    current = false;
-    return save(...args);
-  };
-  await assert.rejects(h.view.topicCreate.createNode(h.root, 'Cancelled research', true, false, 'topic', false, {}, undefined, {
-    prompt: 'Research this topic',
-    current: () => current,
-    onSaved: () => { saved = true; }
-  }));
-  assert.equal(saved, false);
-  assert.equal((await h.repo.readMap(MAP)).nodes.length, 1);
-  assert.equal(h.view.history.canUndo, false);
-  assert.equal(h.trashed.length, 1);
-  assert.match(h.trashed[0], /Cancelled research/);
-});
-
-test('Living Node creation: failed map publication must not trash a provisionally configured note edited by the user', async () => {
+test('Card creation: failed map publication must not trash a provisional note edited by the user', async () => {
   const h = await harness();
   const save = h.view.plugin.repo.saveMap;
   h.view.plugin.repo.saveMap = async (...args) => {
@@ -241,11 +200,7 @@ test('Living Node creation: failed map publication must not trash a provisionall
     throw new Error('injected publication failure');
   };
   try {
-    await assert.rejects(h.view.topicCreate.createNode(h.root, 'Edited research', true, false, 'topic', false, {}, undefined, {
-      prompt: 'Research this topic',
-      current: () => true,
-      onSaved: () => assert.fail('failed creation is not published')
-    }), /injected publication failure/);
+    await assert.rejects(h.view.topicCreate.createNode(h.root, 'Edited research', true, false, 'topic'), /injected publication failure/);
   } finally {
     h.view.plugin.repo.saveMap = save;
   }

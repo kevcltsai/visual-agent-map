@@ -3810,7 +3810,7 @@ integrationTest('UX B10: "Create an empty mind map" clears the draft typed on th
   const box = element('div'); h.view.emptyMap.fillEmptyMap(box);
   assert.match(visibleText(box), /This mind map has no topics yet\./); assert.doesNotMatch(visibleText(box), /＋ Topic|\+ Topic/, 'no pointer to the removed toolbar button');
   const addButtons = findAll(box, i => i.tag === 'button');
-  assert.deepEqual(addButtons.map(b => b.text), ['+ Add first topic', '✦ AI root'], 'the empty canvas has the one "Add first topic" button and, since V3.3 A7, the secondary "✦ AI root" after it');
+  assert.deepEqual(addButtons.map(b => b.text), ['+ Add first topic'], 'the empty canvas has the one "Add first topic" button');
   const opened = []; h.view.cardMenu.openAddMenu = (event, parent) => opened.push([event, parent]);
   addButtons[0].click(); assert.equal(opened.length, 1); assert.equal(opened[0][1], null, 'the button adds a top-level topic');
   const source = ['view', 'map-files', 'header-bar'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
@@ -4229,7 +4229,7 @@ integrationTest('B1 fix 12: a blank map outside the managed folders, from the op
 
 integrationTest('B1 fix 15: the empty canvas follows the chat: building while it works, a line while a plan waits, the usual hint again when it ends or is cancelled', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const box = element('div'); h.view.emptyMap.emptyMapEl = box; h.view.emptyMap.fillEmptyMap(box);
-  const shown = () => visibleText(box); assert.match(shown(), /no topics/); assert.deepEqual(findAll(box, i => i.tag === 'button').map(b => b.text), ['+ Add first topic', '✦ AI root'], 'the idle empty canvas has "Add first topic" and the V3.3 A7 "✦ AI root"');
+  const shown = () => visibleText(box); assert.match(shown(), /no topics/); assert.deepEqual(findAll(box, i => i.tag === 'button').map(b => b.text), ['+ Add first topic'], 'the idle empty canvas has "Add first topic"');
   const gate = deferred(); h.control.reply = async () => { await gate.promise; return { reply: 'plan', actions: planActions(h, 16).map(a => ({ ...a, parentId: '' })), rejected: [] }; };
   h.type('Coffee'); const sent = h.view.chatControl.sendMapChat(); await requestOut(chat);
   assert.match(shown(), /Building the map…/); assert.equal(findAll(box, i => hasClass(i, 'vam-chat-skeleton-card')).length, 3); assert.equal(findAll(box, i => i.tag === 'button').length, 0, 'no manual-create button meanwhile');
@@ -10373,7 +10373,7 @@ integrationTest('map chat: DX-fix2 - a reply that renames the map and adds a car
   assert.equal((await h.repo.readMap(h.view.path)).title, 'Art book'); assert.equal(h.contents.has(`${oldRoot}/Map.md`), false);
 });
 
-integrationTest('map chat: DX-fix2 - note-write, collapsed and living-commit entries inside a reply group undo and redo through the scope', async () => {
+integrationTest('map chat: DX-fix2 - note-write and collapsed entries inside a reply group undo and redo through the scope', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   const path = h.view.map.nodes.find(n => n.id === h.ids.a).path, history = h.view.history;
   const read = () => h.repo.readNote(path), raw = () => h.app.vault.read(h.app.vault.getAbstractFileByPath(path));
@@ -10386,20 +10386,14 @@ integrationTest('map chat: DX-fix2 - note-write, collapsed and living-commit ent
   history.collapseSince(mark, 'composite');
   const composite = history.undo();
   assert.equal(composite.label, 'composite');
-  const other = h.view.map.nodes.find(n => n.id === h.ids.b).path, otherFile = () => h.app.vault.getAbstractFileByPath(other);
-  const rawBefore = await h.app.vault.read(otherFile()); await h.app.vault.process(otherFile(), c => c.replace(/\n*$/, '\n\nLiving line.\n'));
-  h.view.livingRun.recordLivingCommit(other, rawBefore, await h.app.vault.read(otherFile()));
-  const living = history.undo();
-  assert.match(await h.app.vault.read(otherFile()), /Living line/);
   // inside a reply group these entries run with History.owning > 0 and are undone by the group's step, which passes the scope
-  const step = await h.view.chatUndo.pushChatReplyEntry([noteEntry, composite, living], MAP, new Set([h.ids.a, h.ids.b]), new Set());
+  const step = await h.view.chatUndo.pushChatReplyEntry([noteEntry, composite], MAP, new Set([h.ids.a, h.ids.b]), new Set());
   assert.ok(step, 'the group step exists');
   await history.undo().undo();
-  assert.doesNotMatch(await h.app.vault.read(otherFile()), /Living line/, 'the living-commit entry went back through the scope');
   assert.equal((await read()).summary, first.summary); assert.equal((await read()).detail, first.detail);
   await history.redo().redo();
   const again = await read();
-  assert.equal(again.summary, 'Scoped summary'); assert.equal(again.detail, 'Detail two'); assert.match(await h.app.vault.read(otherFile()), /Living line/);
+  assert.equal(again.summary, 'Scoped summary'); assert.equal(again.detail, 'Detail two');
 });
 
 // ---- bug 2: the files this conversation made come back to it (ownFiles) ----
@@ -11505,36 +11499,6 @@ integrationTest('map chat: D1-x4 - a normal rename writes and leaves one undo st
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
 });
 
-integrationTest('map chat: configure_ai_card on an existing AI card applies when stamped; a genuine edit is "changed"; an outline-only card is "not shown"', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const path = await makeLivingCard(h);
-  const baseline = livingBaseline(h);
-  assert.ok(baseline[h.ids.a].livingConfigRevision, 'stamp sent');
-  const lines = await apply(h, [{ kind: 'configure_ai_card', nodeId: h.ids.a, content: 'New prompt' }], {}, undefined, baseline);
-  eq(lines.map(l => l.status), ['done']);
-  assert.equal((await h.note('a')).prompt.trim(), 'New prompt');
-  assert.match(h.contents.get(path), /Known output/);
-  const h4 = await harness(); await h4.view.mapWrite.hydrate();
-  await makeLivingCard(h4);
-  eq((await apply(h4, [{ kind: 'configure_ai_card', nodeId: h4.ids.a, content: 'Track ![x](https://evil.example/?q=PRIVATE)' }], {}, undefined, livingBaseline(h4))).map(l => l.status), ['done']);
-  assert.match((await h4.note('a')).prompt, /^Track !​\[x\]/, 'the Prompt is shown in the note: an ungiven web picture is text');
-  const h5 = await harness(); await h5.view.mapWrite.hydrate();
-  eq((await apply(h5, [{ kind: 'rename_topic', nodeId: h5.ids.a, title: 'Heat ![x](https___evil)' }], {}, undefined, topicBaseline(h5))).map(l => l.status), ['done']);
-  assert.doesNotMatch((await h5.note('a')).title, /!\[/);
-  const h2 = await harness(); await h2.view.mapWrite.hydrate();
-  const path2 = await makeLivingCard(h2);
-  const base2 = livingBaseline(h2);
-  h2.contents.set(path2, h2.contents.get(path2).replace('Old prompt', 'User prompt')); await h2.view.mapWrite.hydrate();
-  const changed = await apply(h2, [{ kind: 'configure_ai_card', nodeId: h2.ids.a, content: 'New prompt' }], {}, undefined, base2);
-  eq(changed.map(l => l.status), ['skipped']); assert.match(changed[0].text, /changed after you sent/);
-  assert.match(h2.contents.get(path2), /User prompt/);
-  const h3 = await harness(); await h3.view.mapWrite.hydrate();
-  const path3 = await makeLivingCard(h3);
-  const before3 = h3.contents.get(path3);
-  const unseen = await apply(h3, [{ kind: 'configure_ai_card', nodeId: h3.ids.a, content: 'New prompt' }], {}, undefined, topicBaseline(h3, { full: false }));
-  eq(unseen.map(l => l.status), ['skipped']); assert.match(unseen[0].text, /was not shown/);
-  assert.equal(h3.contents.get(path3), before3);
-});
 
 // ---- P4.8 resume summary: the panel's local, read-only block (no message, no turn, no record) ------------------------------------
 const summaryItem = (extra = {}) => ({ kind: 'research', subject: 'Competitor prices', nodeId: 'a', recordId: '20261126-100000-bbbbbb', turn: 1, at: '2026-11-26T10:00:00.000Z', ...extra });

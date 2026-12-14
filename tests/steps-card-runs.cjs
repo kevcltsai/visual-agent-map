@@ -58,8 +58,7 @@ const KINDS = {
   synthesisHere: f => synthesis(f),
   synthesisElsewhere: f => synthesis(f, { mapPath: 'Other/Map.md' }),
   synthesisSource: f => { f.runs.synthesis.syntheses(f.view).selection = { state: 'running', mapPath: f.view.path, sources: [{ id: f.topic.id }] }; },
-  merge: f => { f.view.mergeFlow.mergeDrafts.isMerging = id => id === f.topic.id; },
-  prompt: f => f.view.livingRun.promptRuns.set(f.view.path, new Map([[f.topic.id, { status: 'running' }]]))
+  merge: f => { f.view.mergeFlow.mergeDrafts.isMerging = id => id === f.topic.id; }
 };
 
 const painted = f => {
@@ -72,30 +71,28 @@ const QUESTIONS = {
   write: f => f.view.cardRuns.holds(f.topic, 'write'),
   merge: f => f.view.cardRuns.holds(f.topic, 'merge'),
   chat: f => f.view.cardRuns.holds(f.topic, 'chat'),
-  aiCard: f => f.view.cardRuns.holds(f.topic, 'aiCard'),
   paint: f => all(painted(f), item => /(^| )vam-node( |$)/.test(item.cls ?? ''))[0]?.dataset.status === 'running',
   stopButton: f => all(painted(f), item => item.tag === 'button' && item.cls?.includes('vam-node-stop')).length > 0,
   synthesize: async f => (await f.view.chatCombine.chatSynthesize([f.topic.id], 'x').catch(() => ({}))).status === 'skipped'
 };
 
-// Columns: write, merge, chat, aiCard, paint, stopButton, synthesize.
+// Columns: write, merge, chat, paint, stopButton, synthesize.
 const TABLE = {
-  none: '.......',
-  run: 'xxxxx.x',
-  task: 'xx....x',
-  'run+task': 'xxxxxxx',
-  expand: 'xxxxxx.',
-  starting: 'x.xxxx.',
-  progress: 'x..x...',
-  chart: 'x......',
-  batchOwn: 'x....x.',
-  batchQueue: '.x.....',
-  batchCurrent: '.x.....',
-  synthesisHere: '..x..xx',
-  synthesisElsewhere: '..x...x',
-  synthesisSource: '.x.....',
-  merge: 'xx.xx..',
-  prompt: '...x...'
+  none: '......',
+  run: 'xxxx.x',
+  task: 'xx...x',
+  'run+task': 'xxxxxx',
+  expand: 'xxxxx.',
+  starting: 'x.xxx.',
+  progress: 'x.....',
+  chart: 'x.....',
+  batchOwn: 'x...x.',
+  batchQueue: '.x....',
+  batchCurrent: '.x....',
+  synthesisHere: '..x.xx',
+  synthesisElsewhere: '..x..x',
+  synthesisSource: '.x....',
+  merge: 'xx.x..'
 };
 
 test('which AI work holds a card, per question', async () => {

@@ -92,13 +92,13 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 5732],
+  ['experiences/visual-map/view.ts', 5576],
   // ---
   ['experiences/visual-map/book-pipeline-run.ts', 3307],
   // ---
   ['experiences/visual-map/map-chat.ts', 2789],
   // ---
-  ['main.ts', 2897],
+  ['main.ts', 2866],
   // ---
   ['repository.ts', 3199],
   // ---
@@ -222,7 +222,6 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['chat-plan-overlay', 'PlanPreviewHost'],
     ['chat-write-gate', 'ChatWriteGateHost'],
     ['chat-write-batch', 'ChatWriteBatchHost'],
-    ['ai-card-editor', 'AiCardEditorHost'],
     ['outline-import-run', 'OutlineImportRunHost'],
     ['outline-ai-draft', 'OutlineAiDraftHost'],
     ['map-search-control', 'MapSearchHost'],
@@ -302,7 +301,6 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['card-keys', 'CardKeysHost'],
     ['cover-editor', 'CoverEditorHost'],
     ['card-toolbar', 'CardToolbarHost'],
-    ['prompt-state', 'PromptStateHost'],
     ['card-fit', 'CardFitHost'],
     ['topic-removal', 'TopicRemovalHost'],
     ['card-text-edit', 'CardTextEditHost'],
@@ -317,7 +315,6 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['image-menu', 'ImageMenuHost'],
     ['text-menu', 'TextMenuHost'],
     ['inspector-sections', 'InspectorSectionsHost'],
-    ['living-run', 'LivingRunHost'],
     ['topic-chat-request', 'TopicChatRequestHost'],
     ['topic-chat-work', 'TopicChatWorkHost'],
     ['book-bar', 'BookBarHost'],

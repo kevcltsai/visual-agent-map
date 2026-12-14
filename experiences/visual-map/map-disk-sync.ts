@@ -1,6 +1,5 @@
 import { type MapSession } from "./session/map-session";
 import { type MapQueue } from "./map-queue";
-import { type LivingRunControl } from "./living-run";
 import { type BookChapterReview } from "./book-chapter-review";
 import { type CrossMapPaste } from "./cross-map-paste";
 import { type MapWrite } from "./map-write";
@@ -24,7 +23,6 @@ export interface MapDiskSyncHost {
   mapWrite(): MapWrite;
   mapCanvas(): MapCanvas;
   canvasHold(): CanvasHold;
-  livingRun(): LivingRunControl;
   cardMarks(): CardMarks;
   edgeLayer(): EdgeLayer;
   render(): void;
@@ -72,9 +70,6 @@ export class MapDiskSync {
   }
   private get canvasHold(): CanvasHold {
     return this.host.canvasHold();
-  }
-  private get livingRun(): LivingRunControl {
-    return this.host.livingRun();
   }
   private get cardMarks(): CardMarks {
     return this.host.cardMarks();
@@ -169,7 +164,6 @@ export class MapDiskSync {
       if ((!editing || structureChanged) && !this.canvasHold.dragging) this.render();
       else {
         // Cards are refreshed without redrawing the edges each time (a redraw reads every card's layout); once at the end.
-        this.livingRun.aiStatusMemo.clear();
         const nodes = this.map.nodes;
         this.cardMarks.withPaintMarks(() => {
           for (const node of nodes) this.refreshCard(node, false, false);

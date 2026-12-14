@@ -50,8 +50,8 @@ function captureRequests(reply = () => '') {
 }
 
 /**
- * Throws when a dispatched request (or an array of them) could reach the web: the same flags the Living Node forbidden-web
- * dispatch sets (living-node-provider.ts: webSearch false, textOnly true, searchBudget 0, optionalWebSearch false), and no web tool in allowedTools.
+ * Throws when a dispatched request (or an array of them) could reach the web: the flags of a no-web
+ * dispatch (webSearch false, textOnly true, searchBudget 0, optionalWebSearch false), and no web tool in allowedTools.
  */
 function assertNoWeb(args) {
   const assert = require('node:assert/strict');

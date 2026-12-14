@@ -43,31 +43,6 @@ test('change summary: nothing changed reports nothing, with no invented items', 
   assert.deepEqual(plain(summarizeLivingChanges(base, knowledge([record('a')]))), none);
 });
 
-test('change summary: the reader shows 本次變化 in the trial tab for first run, changes and no change', async () => {
-  const S = require('./support.cjs');
-  const { element, findAll } = require('./support-dom.cjs');
-  const view = require('./support-replay.cjs').loadSource(`
-export { LivingReaderView } from "./experiences/visual-map/living-node-reader";
-export { setUiLanguage } from "./i18n";
-`, { obsidian: { ...S.obsidian, Component: class { load() {} unload() {} }, ItemView: class { constructor() { this.contentEl = element('div'); this.app = { vault: { read: async () => '' } }; } }, MarkdownRenderer: { render: async () => {} } } });
-  view.setUiLanguage('zh-TW');
-  try {
-    const shown = async changes => {
-      const reader = new view.LivingReaderView({});
-      await reader.show({ path: 'a.md' }, 'preview', 'owner', [], false, changes);
-      return findAll(reader.contentEl, () => true).map(i => i.text).filter(Boolean);
-    };
-    const first = await shown({ ...none, firstRun: true });
-    assert.ok(first.includes('本次變化') && first.includes('第一次執行，沒有可比基準。'));
-    const none_ = await shown(none);
-    assert.ok(none_.includes('本次沒有變化。'));
-    const some = await shown({ ...none, added: ['a', 'b'], corrected: ['c'], outputUpdated: true });
-    assert.ok(some.includes('新增：2') && some.includes('修正：1') && some.includes('目前結果已更新。'));
-    assert.equal(some.includes('本次沒有變化。') || some.includes('第一次執行，沒有可比基準。'), false);
-    assert.equal((await shown(undefined)).includes('本次變化'), false);
-  } finally { view.setUiLanguage('en'); }
-});
-
 test('last change: the formal tab shows the stored changes, "no changes" for a later no-change run, and no baseline without the key', async () => {
   const S = require('./support.cjs');
   const { element, findAll } = require('./support-dom.cjs');
@@ -82,9 +57,7 @@ export { setUiLanguage } from "./i18n";
     const shown = async content => {
       const reader = new view.LivingReaderView({});
       reader.note = content;
-      await reader.show({ path: 'a.md' }, 'preview', 'owner');
-      reader.tab = 'official';
-      await reader.paint();
+      await reader.showOfficial({ path: 'a.md' });
       return findAll(reader.contentEl, () => true).map(i => i.text).filter(Boolean);
     };
     const withKey = await shown(note('living-node-last-change: ' + JSON.stringify(JSON.stringify(key)) + '\n'));

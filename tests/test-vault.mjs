@@ -1096,16 +1096,45 @@ test('test Obsidian runs from a background-only copy with a mock keychain', { sk
   mkdirSync(join(source, 'Contents', 'MacOS'), { recursive: true });
   copyFileSync('/usr/bin/true', join(source, 'Contents', 'MacOS', 'Obsidian'));
   writeFileSync(join(source, 'Contents', 'Info.plist'), '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>md.obsidian</string><key>CFBundleExecutable</key><string>Obsidian</string><key>CFBundleVersion</key><string>1.2.3</string></dict></plist>');
+  mkdirSync(join(source, 'Contents', 'Resources'));
+  const asar = join(source, 'Contents', 'Resources', 'app.asar');
+  const other = '{"name":"obsidian"}', mainText = 'started.push("original main");';
+  const header = Buffer.from(JSON.stringify({ files: { 'main.js': { size: mainText.length, offset: '0', integrity: {} }, 'package.json': { size: other.length, offset: String(mainText.length) } } }));
+  const padded = Math.ceil(header.length / 4) * 4, head = Buffer.alloc(16 + padded);
+  [4, 8 + padded, 4 + padded, header.length].forEach((value, index) => head.writeUInt32LE(value, index * 4));
+  header.copy(head, 16);
+  writeFileSync(asar, Buffer.concat([head, Buffer.from(mainText + other)]));
   const copies = join(folder, 'copies');
   const app = ensureTestApp(source, copies);
-  assert.equal(app, join(copies, 'Obsidian-1.2.3.app'));
+  assert.equal(app, join(copies, 'Obsidian-1.2.3-hidden.app'));
+  const readAsar = name => {
+    const b = readFileSync(join(app, 'Contents', 'Resources', 'app.asar')), entry = JSON.parse(b.subarray(16, 16 + b.readUInt32LE(12))).files[name];
+    const start = 8 + b.readUInt32LE(4) + Number(entry.offset);
+    return b.subarray(start, start + entry.size).toString();
+  };
+  assert.equal(readAsar('package.json'), other, 'the other files of the archive are unchanged');
+  // Runs the patched main.js against a fake Electron and returns what happened to a window created afterwards.
+  const openWindow = userData => {
+    const started = [], calls = [], handlers = {};
+    const electron = { app: { getPath: () => userData, on: (name, handler) => { handlers[name] = handler; } } };
+    new Function('require', 'started', 'setInterval', 'clearInterval', readAsar('main.js'))(name => name === 'electron' ? electron : process.getBuiltinModule(name), started, () => 1, () => {});
+    assert.deepEqual(started, ['original main']);
+    handlers['browser-window-created']?.({}, { isDestroyed: () => false, setOpacity: value => calls.push(value), setIgnoreMouseEvents: value => calls.push(value), once() {} });
+    return calls;
+  };
+  assert.deepEqual(openWindow(`${sessionVaultPrefix}no-such-vault/.vam-app`), [0, true], 'a session vault window is transparent and click-through from creation');
+  assert.deepEqual(openWindow('/Users/someone/vaults/vam-e2e-current/.vam-app'), [], "the owner's vault stays visible");
+  const watched = mkdtempSync(`${sessionVaultPrefix}hide-test-`);
+  t.after(() => rmSync(watched, { recursive: true, force: true }));
+  writeFileSync(join(watched, 'allow-focus'), '');
+  assert.deepEqual(openWindow(watched), [1, false], 'allow-focus shows the windows');
   const read = key => execFileSync('plutil', ['-extract', key, 'raw', join(app, 'Contents', 'Info.plist')], { encoding: 'utf8' }).trim();
   assert.equal(read('CFBundleIdentifier'), testAppBundleId);
   assert.equal(read('LSBackgroundOnly'), 'true');
   assert.match(readFileSync(join(source, 'Contents', 'Info.plist'), 'utf8'), /<string>md\.obsidian<\/string>/, 'the installed Obsidian is never changed');
   execFileSync('codesign', ['-v', app]);
   assert.equal(ensureTestApp(source, copies), app, 'an existing copy for the same build is reused');
-  assert.deepEqual(readdirSync(copies), ['Obsidian-1.2.3.app'], 'no staging folder is left behind');
+  assert.deepEqual(readdirSync(copies), ['Obsidian-1.2.3-hidden.app'], 'no staging folder is left behind');
   const args = launchArgs(app, '/private/tmp/vam-e2e-x/.vam-app');
   assert.equal(args[args.indexOf('-a') + 1], app);
   assert.ok(args.includes('--use-mock-keychain') && args.includes('--password-store=basic'));

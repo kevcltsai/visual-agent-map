@@ -126,4 +126,20 @@ export class ChatImprove {
   improveResult: { prompt: string; added: string } | { error: string } | null = null;
   /** The result the box was built for: it is built again only for a new one (a repaint keeps the keyboard on its keys). */
   private improveBoxFor: object | null = null;
+  /** The view is closing: the request in work ends, nothing is painted. */
+  dispose(): void {
+    this.improveRun?.abort();
+    this.improveRun = null;
+  }
+  /** The suggestion's box, above the message box. */
+  buildBox(form: HTMLElement): void {
+    this.improveBoxEl = form.createDiv({ cls: "vam-map-chat-improve-box", attr: { role: "region" } });
+    this.improveBoxEl.hidden = true;
+  }
+  /** The key beside Send. */
+  buildKey(box: HTMLElement): void {
+    this.improveEl = box.createEl("button", { cls: "vam-map-chat-improve", attr: { type: "button" } });
+    this.improveEl.hidden = true;
+    this.improveEl.addEventListener("click", () => this.improvePressed());
+  }
 }

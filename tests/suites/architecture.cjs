@@ -92,15 +92,15 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 6024],
+  ['experiences/visual-map/view.ts', 5905],
   // ---
-  ['experiences/visual-map/book-pipeline-run.ts', 3378],
+  ['experiences/visual-map/book-pipeline-run.ts', 3307],
   // ---
-  ['experiences/visual-map/map-chat.ts', 3323],
+  ['experiences/visual-map/map-chat.ts', 2971],
   // ---
-  ['main.ts', 2970],
+  ['main.ts', 2956],
   // ---
-  ['repository.ts', 3256],
+  ['repository.ts', 3217],
   // ---
   ['experiences/visual-map/topic-run.ts', 1672],
   // ---
@@ -112,9 +112,9 @@ const OVERSIZED = new Map([
   // ---
   ['experiences/visual-map/book-pipeline-ui.ts', 1692],
   // ---
-  ['core/book-pipeline/note-sections.ts', 1563],
+  ['core/book-pipeline/note-sections.ts', 1550],
   // ---
-  ['core/book-pipeline/machine.ts', 1546],
+  ['core/book-pipeline/machine.ts', 1517],
   // ---
   ['experiences/sharing/ebook/main.ts', 1516]
 ]);
@@ -197,9 +197,7 @@ function stronglyConnected(graph) {
 }
 
 const PINNED_CYCLE_MEMBERS = [
-  'layouts/push.ts', 'map-layout.ts',
-  'core/book-pipeline/book-notes.ts', 'core/book-pipeline/cover.ts', 'core/book-pipeline/image-slots.ts', 'core/book-pipeline/length-plan.ts',
-  'core/book-pipeline/model.ts', 'core/book-pipeline/note-sections.ts', 'core/book-pipeline/plan-text.ts', 'core/book-pipeline/settings.ts'
+  'layouts/push.ts', 'map-layout.ts'
 ];
 
 test('architecture: no new runtime import cycle, and no file joins a pinned one', () => {

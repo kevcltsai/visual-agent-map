@@ -68,7 +68,7 @@ async function harness({ collapse = true } = {}) {
     for (const n of visible()) { view.renderNode(n); }
     for (const [id, card] of view.mapCanvas.cardEls) { card.focus = () => { doc.activeElement = card; }; card.contains = other => other === card; card.nodeId = id; }
   };
-  view.render = () => { renders++; const restore = view.holdMapSearch(); build(); restore(); };
+  view.render = () => { renders++; const restore = view.mapFind.holdMapSearch(); build(); restore(); };
   await reload(); build();
   const ids2 = ids;
   const card = key => view.mapCanvas.cardEls.get(ids2[key]);
@@ -367,7 +367,7 @@ test('34: the close button closes like Esc, and switching maps or closing the vi
 test('34: wiring in view.ts: render() restores the search after painting; the search is reset in openMap and onClose; renderNode is untouched', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
   const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('private renderNode('));
-  assert.match(paint, /const restoreSearch = this\.holdMapSearch\(\);/);
+  assert.match(paint, /const restoreSearch = this\.mapFind\.holdMapSearch\(\);/);
   assert.ok(paint.trimEnd().endsWith('restoreSearch();\n  }'), 'called at the very end of the paint');
   assert.match(source.slice(source.indexOf('async onClose()'), source.indexOf('async onClose()') + 800), /closeMapSearch\(false\)/);
   assert.match(source.slice(source.indexOf('private async openMapInMutation'), source.indexOf('private async openMapInMutation') + 1000), /closeMapSearch\(false\)/);

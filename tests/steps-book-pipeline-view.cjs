@@ -1394,7 +1394,6 @@ async function gateRig({ phase, stages = {}, trialNotes = [], planReview = false
   const h = await harness({ book: true, phase, stages });
   h.view.map.bookPipeline = bookData({ phase, status: 'running', order: [h.ids.root, h.ids.a, h.ids.b], trial: [h.ids.root, h.ids.a, h.ids.b], ...(planReview ? { planReview: true } : {}) });
   h.plugin.getBookPipelineProgress = () => progress({ phase, active: false, total: 3, counts: { pending: 0, planned: 0, written: 0, checked: 3, 'needs-review': 0 } });
-  h.plugin.finishBookRun = async p => { h.entries.push(['finish', p]); };
   h.plugin.startBookTrial = async p => { h.entries.push(['trial', p]); };
   h.plugin.backBookToPlan = async p => { h.entries.push(['back', p]); };
   const vault = h.view.app.vault;

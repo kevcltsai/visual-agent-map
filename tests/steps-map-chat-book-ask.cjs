@@ -25,7 +25,7 @@ function panel({ chapters = false, host = {} } = {}) {
   const p = Object.create(MapChatPanel.prototype);
   const sent = [];
   Object.assign(p, {
-    built: true, messages: [], openings: [], chips: [], bookIntent: false, busy: false, applying: false, rows: new WeakMap(), stage: null,
+    built: true, messages: [], openings: [], chips: [], busy: false, applying: false, rows: new WeakMap(), stage: null,
     inputEl: { value: '' }, savedTurnCount: 0, chainRound: 1, chainMax: 8,
     host: { startBook() {}, hasChapters: () => chapters, send: () => sent.push(p.inputEl.value), stateChanged() {}, ...host }
   });
@@ -33,7 +33,7 @@ function panel({ chapters = false, host = {} } = {}) {
     p[name] = () => {};
   Object.assign(p, { replyModelLabel: () => '', clockNow: () => 0, currentModelLabel: () => '', spokenTurn: () => '', liveEl: { setText() {} }, runSettings: { switchOff() {} } });
   p.sent = sent;
-  p.paintScope = { reset() {} };
+  p.paintScope = { reset() {}, cancel() {} };
   return p;
 }
 const ask = (p, text = BOOK, retry = false) => p.askBookFirst(text, retry);
@@ -89,13 +89,13 @@ test('item 1: pressing the button sends the original message once, with the answ
   ask(p);
   const turn = p.bookAskTurn;
   p.inputEl.value = '';
-  assert.equal(p.submitBookAsk(turn, { reader: '上班族', minutes: 30 }), true);
+  assert.equal(p.bookFlow.submitBookAsk(turn, { reader: '上班族', minutes: 30 }), true);
   assert.deepEqual(p.sent, [BOOK], 'the host was asked to send the original text once');
   assert.deepEqual(JSON.parse(JSON.stringify(p.bookAnswer)), { reader: '上班族', minutes: 30 });
   assert.equal(p.messages.length, 0, 'the question and its echo of the message are gone');
   assert.equal(p.bookAskTurn, null);
   // A second press (double click) finds no question.
-  assert.equal(p.submitBookAsk(turn, { reader: 'x', minutes: 10 }), false);
+  assert.equal(p.bookFlow.submitBookAsk(turn, { reader: 'x', minutes: 10 }), false);
   assert.equal(p.sent.length, 1);
   assert.equal(p.bookAnswer.reader, '上班族');
 });
@@ -105,13 +105,13 @@ test('item 1: text typed meanwhile comes back after the send; a refused send kee
   ask(p);
   p.inputEl.value = 'typed later';
   p.host.send = () => { p.sent.push(p.inputEl.value); p.inputEl.value = ''; };
-  p.submitBookAsk(p.bookAskTurn, { reader: '', minutes: 60 });
+  p.bookFlow.submitBookAsk(p.bookAskTurn, { reader: '', minutes: 60 });
   assert.deepEqual(p.sent, [BOOK]);
   assert.equal(p.inputEl.value, 'typed later');
   const refused = panel();
   ask(refused);
   refused.inputEl.value = 'typed later';
-  refused.submitBookAsk(refused.bookAskTurn, { reader: '', minutes: 60 });
+  refused.bookFlow.submitBookAsk(refused.bookAskTurn, { reader: '', minutes: 60 });
   assert.equal(refused.inputEl.value, `${BOOK}\ntyped later`);
 });
 
@@ -133,20 +133,20 @@ test('item 4: busy chat keeps the button waiting; reset and a map switch drop th
   ask(p);
   const turn = p.bookAskTurn;
   p.busy = true;
-  assert.equal(p.submitBookAsk(turn, { reader: '', minutes: 60 }), false, 'busy: nothing sent, the question stays');
+  assert.equal(p.bookFlow.submitBookAsk(turn, { reader: '', minutes: 60 }), false, 'busy: nothing sent, the question stays');
   assert.equal(p.sent.length, 0);
   assert.equal(p.bookAskTurn, turn);
   p.busy = false;
   p.bookAnswer = { reader: 'a', minutes: 30 };
-  p.bookIntent = true;
+  p.bookFlow.bookIntent = true;
   assert.deepEqual(JSON.parse(JSON.stringify(p.bookLengthAnswer)), { reader: 'a', minutes: 30 });
-  p.bookIntent = false;
+  p.bookFlow.bookIntent = false;
   assert.equal(p.bookLengthAnswer, null, 'only while a book is asked for');
   p.reset();
   assert.equal(p.bookAnswer, null);
   assert.equal(p.bookAskTurn, null);
   assert.equal(p.messages.length, 0);
-  assert.equal(p.submitBookAsk(turn, { reader: '', minutes: 60 }), false, 'a stale button does nothing after the switch');
+  assert.equal(p.bookFlow.submitBookAsk(turn, { reader: '', minutes: 60 }), false, 'a stale button does nothing after the switch');
   assert.equal(p.sent.length, 0);
 });
 

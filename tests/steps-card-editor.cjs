@@ -223,37 +223,8 @@ test('position: written with frame and size in one write; top removes the key; i
   assert.equal(cover.resolveCoverWithFrame({ frontmatter: { 'topic-cover-position': 'up' }, embeds: [{ link: 'a.png' }] }, resolve).position, 'top');
 });
 
-// Content 250 wide, picture 2:1 (height = D / 2), text: 600 / width lines of 20 px (narrower text wraps taller).
-const pictureOf = D => D / 2;
-const textOf = width => Math.ceil(600 / width) * 20;
-test('layout math: top is today\'s layout — picture D wide and centred over full-width text', () => {
-  const at = layout.coverCardLayout('top', 250, 1, pictureOf, textOf);
-  nearBox(at.picture, { x: 0, y: 8, width: 250, height: 125 }, 'picture');
-  nearBox(at.text, { x: 0, y: 133, width: 250, height: 60 }, 'text');
-  near(at.height, 193, 'height');
-  nearBox(layout.coverCardLayout('top', 250, 0.4, pictureOf, textOf).picture, { x: 75, width: 100, height: 50 }, 'k 40% centred');
-});
-
-test('layout math: bottom puts the picture under the text', () => {
-  const at = layout.coverCardLayout('bottom', 250, 0.6, pictureOf, textOf);
-  nearBox(at.text, { x: 0, y: 0, width: 250, height: 60 }, 'text');
-  nearBox(at.picture, { x: 50, y: 68, width: 150, height: 75 }, 'picture');
-  near(at.height, 143, 'height');
-});
-
-test('layout math: left and right put a D-wide picture column beside text that takes the rest; height is the taller', () => {
-  const left = layout.coverCardLayout('left', 250, 0.45, pictureOf, textOf);
-  // D = 112.5, text width = 250 - 112.5 - 10 = 127.5 -> 5 lines = 100 px; picture 56.25 px.
-  nearBox(left.picture, { x: 0, y: 8, width: 112.5, height: 56.25 }, 'left picture');
-  nearBox(left.text, { x: 122.5, y: 8, width: 127.5, height: 100 }, 'left text');
-  near(left.height, 108, 'the text is taller');
-  const right = layout.coverCardLayout('right', 250, 0.45, pictureOf, textOf);
-  nearBox(right.picture, { x: 137.5, width: 112.5 }, 'right picture');
-  nearBox(right.text, { x: 0, width: 127.5 }, 'right text');
-  const tall = layout.coverCardLayout('left', 250, 0.45, D => D * 1.5, () => 20);
-  near(tall.height, 8 + 112.5 * 1.5, 'the picture is taller');
-  assert.equal(layout.COVER_SIDE_GAP, 10);
-  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles.css'), 'utf8'), /\.vam-card-side \{ display: flex; gap: 10px;/, 'the stylesheet uses the same gap');
+test('the stylesheet puts the side layout\'s gap between the picture and the text', () => {
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles.css'), 'utf8'), /\.vam-card-side \{ display: flex; gap: 10px;/);
 });
 
 // arrangeCover on a stand-in card: header, cover, title, summary, error, "+", fade.

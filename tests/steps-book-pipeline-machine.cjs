@@ -57,7 +57,7 @@ test('transitions: global plan, every card plan, gate 1, confirm, write, proof, 
   assert.equal(state.phase, 'gate2');
   assert.deepEqual(actionsOf(state, stages), { actions: [{ type: 'advance_phase' }] }, 'the final gate passes by itself');
   assert.equal(machine.advancePhase(state, stages, NOW).phase, 'done');
-  state = machine.finishRun(state, NOW);
+  state = machine.advancePhase(state, stages, NOW);
   assert.equal(state.phase, 'done');
   assert.deepEqual(actionsOf(state, stages), { actions: [], hold: 'done' });
 });
@@ -287,7 +287,6 @@ async function drive(w, { opens = 'saved' } = {}) {
   for (let guard = 0; guard < 200; guard++) {
     const { actions, hold } = machine.nextActions(store.state, w.stages);
     if (hold === 'gate1') { await store.commit(state => ({ state: machine.confirmGate1(state, NOW), accepted: true })); continue; }
-    if (hold === 'gate2') { await store.commit(state => ({ state: machine.finishRun(state, NOW), accepted: true })); continue; }
     if (hold) return hold;
     for (const action of actions) {
       if (action.type === 'advance_phase') { await store.commit(state => ({ state: machine.advancePhase(state, w.stages, NOW), accepted: true })); continue; }
@@ -561,35 +560,6 @@ test('trial: the whole-book plan must be done first, and a one-card or three-car
   state = machine.confirmGate1(state, NOW);
   assert.deepEqual(actionsOf(state, stages).actions, [{ type: 'advance_phase' }]);
   assert.equal(machine.advancePhase(state, stages, NOW).phase, 'gate2');
-});
-
-test('retryTrial: back to planning with only the trial cards reset (stage cleared first, attempts, automatic redo, revision); a no-op outside gate 1 or without a trial', () => {
-  const order = ['a', 'b', 'c', 'd'];
-  let state = succeed(trialRun(order), 'global');
-  const stages = { a: 'checked', b: 'needs-review', c: 'checked', d: undefined };
-  state.attempts.a = { plan: 1, write: 3, proof: 1 };
-  state.autoFixes = { a: 1, d: 1 };
-  state.revisions.a = 2;
-  state.phase = 'gate1';
-  const before = plain(state);
-  const retried = machine.retryTrial(state, NOW);
-  assert.deepEqual(plain(state), before, 'the input is left alone');
-  assert.equal(retried.phase, 'planning');
-  assert.deepEqual(plain(retried.pendingReset), ['a', 'b', 'c']);
-  assert.deepEqual(plain(retried.attempts.a), { plan: 0, write: 0, proof: 0 });
-  assert.equal(retried.autoFixes.a, undefined);
-  assert.equal(retried.autoFixes.d, 1, 'a card outside the trial keeps its own');
-  assert.equal(machine.cardRevision(retried, 'a'), 3, 'a result still in flight can no longer commit');
-  assert.equal(retried.globalPlanned, true, 'the whole-book plan stays');
-  assert.deepEqual(actionsOf(retried, stages).actions.map(a => `${a.type}:${a.nodeId}`), ['reset_stage:a', 'reset_stage:b', 'reset_stage:c']);
-  const cleared = { a: undefined, b: undefined, c: undefined, d: 'planned' };
-  let next = retried;
-  for (const id of ['a', 'b', 'c']) next = machine.applyReset(next, id);
-  assert.deepEqual(actionsOf(next, cleared).actions.map(a => `${a.type}:${a.nodeId}`), ['card_plan:a', 'card_plan:b', 'card_plan:c'], 'the card outside the trial keeps its plan');
-  assert.equal(machine.retryTrial(succeed(trialRun(order), 'global'), NOW).phase, 'planning', 'not at gate 1: no-op');
-  const old = fresh(); old.phase = 'gate1';
-  assert.equal(machine.retryTrial(old, NOW), old, 'an older run has no trial to retry');
-  assert.equal(machine.retryTrial(machine.stopRun(state), NOW).phase, 'gate1', 'a stopped run is not retried');
 });
 
 test('trial: the one automatic redo is allowed for a trial card while planning, not for another card, and the use is kept', () => {
@@ -1039,12 +1009,11 @@ test('undoStructure: a no-op for a stopped run, outside gate 1 and without a str
   assert.equal(machine.undoStructure(none, ['s1'], 'x', ['a']), none);
 });
 
-test('structureEdit is carried unchanged by backToPlan, retryTrial and acceptMapChange', () => {
+test('structureEdit is carried unchanged by backToPlan and acceptMapChange', () => {
   const trial = () => { const s = editState(); delete s.planReview; return s; };
   const keep = state => plain(state.structureEdit);
   const edit = keep(editState());
   assert.deepEqual(keep(machine.backToPlan(trial(), NOW)), edit);
-  assert.deepEqual(keep(machine.retryTrial(trial(), NOW)), edit);
   const paused = machine.pauseForMap(trial(), { added: [], missing: ['a'] });
   const accepted = machine.acceptMapChange(paused, ['b', 'c', 'd'], 'later');
   assert.deepEqual(keep(accepted), edit);

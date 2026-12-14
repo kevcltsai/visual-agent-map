@@ -12,16 +12,12 @@ import {
   type ExchangeRejection
 } from "./outline-exchange";
 import type { OutlineImportRequest } from "./outline-import-modal";
+import { errorMessage } from "../../core/error-message";
 
 /**
  * File side of OPML / FreeMind exchange: choosing a file and handing it to the parser, and writing an export next to
  * its map. The parser (outline-exchange.ts) owns every limit and the DOCTYPE refusal; this file only reports them.
  */
-
-const messageOf = (error: unknown): string => {
-  const message = (error as { message?: unknown } | null)?.message;
-  return typeof message === "string" ? message : String(error);
-};
 
 /** The reason a file was refused, in words the person can act on. */
 export function exchangeRefusal(reason: ExchangeRejection, line?: number): string {
@@ -71,7 +67,7 @@ export async function importExchangeFile(
   try {
     await host.importOutline({ nodes: parsed.nodes, source: { file: file.name }, shallowResearch: false });
   } catch (error) {
-    new Notice(messageOf(error));
+    new Notice(errorMessage(error));
     return false;
   }
   new Notice(t("ui.exchange_import_safety"));
@@ -84,7 +80,7 @@ export function chooseAndImportExchange(host: ExchangeImportHost): void {
   const input = createEl("input", { type: "file", attr: { accept: ".opml,.mm,.xml" } });
   input.addEventListener("change", () => {
     const file = input.files?.[0];
-    if (file) void importExchangeFile(host, file).catch(error => new Notice(messageOf(error)));
+    if (file) void importExchangeFile(host, file).catch(error => new Notice(errorMessage(error)));
   });
   input.click();
 }
@@ -142,7 +138,7 @@ export async function exportMapExchange(
       return path;
     } catch (error) {
       // Lost a race, or a case-insensitive disk already holds the name: try the next one.
-      if (/exist/i.test(messageOf(error))) continue;
+      if (/exist/i.test(errorMessage(error))) continue;
       throw error;
     }
   }
@@ -160,7 +156,7 @@ export async function exportMapWithNotice(
     new Notice(t("ui.exchange_exported", path));
     return path;
   } catch (error) {
-    new Notice(t("ui.exchange_export_failed", messageOf(error)));
+    new Notice(t("ui.exchange_export_failed", errorMessage(error)));
     return null;
   }
 }

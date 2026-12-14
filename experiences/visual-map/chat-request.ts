@@ -14,7 +14,7 @@ import {
   turnAdmission
 } from "./knowledge-retrieval";
 import { runCardRank } from "../../core/card-rank-service";
-import { estimateCondenseCalls } from "../../core/source-gateway";
+import { condenseRequest, estimateCondenseCalls } from "../../core/source-gateway";
 import { t, type ContentLanguage } from "../../i18n";
 import { type Editor, Notice, TFile } from "obsidian";
 import { livingNoteForModel } from "./living-node-markdown";
@@ -343,20 +343,7 @@ export class ChatRequest {
         // Condensing is not reserved call by call here: this turn's budget counts its worst case.
         this.chatTurn.chatTurnCalls = estimateCondenseCalls(groups);
         return this.plugin.aiTasks.condenseReferences(
-          {
-            title: this.map?.title ?? "",
-            summary: "",
-            rules: "",
-            detail: "",
-            task: "",
-            ancestors: "",
-            referenceGroups: groups,
-            mode: "task",
-            researchMode: "local",
-            researchDepth: "fast",
-            visualMode: "off",
-            ...this.cardContext.usageMapField()
-          },
+          condenseRequest(this.map?.title ?? "", groups, this.cardContext.usageMapField()),
           used.model,
           used.reasoning,
           signal

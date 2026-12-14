@@ -280,4 +280,22 @@ export class ChatChips {
   private refsExpanded = false;
   /** Something is selected, attached or read: the field asks how to continue instead of what to do. */
   hasContext = false;
+  /** The note the user took off may come back on the chip. */
+  showNoteAgain(): void {
+    this.dismissedNote = null;
+  }
+  /** A new conversation: no references, and the visible note counts again. */
+  reset(): void {
+    this.chips = [];
+    this.dismissedNote = null;
+    this.noteChip = null;
+  }
+  /** The row of references, inside the message box. */
+  build(box: HTMLElement): void {
+    this.chipsEl = box.createDiv({
+      cls: "vam-map-chat-chips",
+      attr: { role: "group", "aria-label": t("ui.map_chat_references") }
+    });
+    this.chipsEl.hidden = true;
+  }
 }

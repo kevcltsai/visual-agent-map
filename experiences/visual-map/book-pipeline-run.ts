@@ -70,7 +70,6 @@ import {
   cardRevision,
   confirmGate1,
   gateWaitsForPerson,
-  finishRun,
   invalidateStaleAiChapters,
   isCurrent,
   newBookPipeline,
@@ -83,7 +82,6 @@ import {
   resetCard,
   resumeRun,
   retryGlobalPlan,
-  retryTrial,
   startTrial,
   backToPlan,
   stopRun,
@@ -899,75 +897,6 @@ export class BookPipelineRuns {
         });
         if (!moved) throw new BookPipelineRunError("not_gate1");
         this.progress.log(drive, "gate1", "-", "write", "confirmed");
-      },
-      true
-    );
-  }
-
-  /**
-   * The owner accepted gate 2: the run is done. Only at gate 2; a run that is already done answers as if nothing happened (a second
-   * press is harmless), any other phase is refused. Cards are not touched.
-   */
-  async finishRun(mapPath: string): Promise<void> {
-    return this.gateEnter("finishRun", mapPath, async drive => {
-      const data = await this.openSaved(drive, mapPath, { allowDone: true });
-      if (data.phase === "done") return;
-      if (data.phase !== "gate2") throw new BookPipelineRunError("not_gate");
-      // The map's cards differ from the book's chapters: the run pauses as "map changed" (the bar offers replan / keep / stop) instead of finishing.
-      const change = mapDifference(data, this.mapIds(await this.ports.readMap(mapPath)));
-      if (change.added.length || change.missing.length) {
-        await drive.store.commit(state => ({ state: pauseForMap(state, change), accepted: true }));
-        this.progress.log(
-          drive,
-          "map_changed",
-          "-",
-          "proof",
-          `added:${change.added.length},missing:${change.missing.length}`
-        );
-        return;
-      }
-      let refusal: BookRunRefusal | undefined;
-      await drive.store.commit(state => {
-        const running = resumeRun(state);
-        if (!running) {
-          refusal = "budget";
-          return { state, accepted: true };
-        }
-        const next = finishRun(running, this.ports.now());
-        if (next.phase === state.phase) refusal = "not_gate";
-        return { state: refusal ? state : next, accepted: true };
-      });
-      if (refusal) throw new BookPipelineRunError(refusal);
-      await this.recordActualLength(drive);
-      this.progress.log(drive, "gate2", "-", "proof", "finished");
-    });
-  }
-
-  /**
-   * Gate 1 of a run with a trial: the owner changed the settings or models and wants the trial cards again. The run goes back to
-   * planning, only the trial cards start over (stage, attempts, automatic redo, their own pictures are free to use again), and the
-   * drive runs them through plan, write, pictures and proofread to gate 1 again. Refused (not_gate1) at any other phase or for a run
-   * without a trial.
-   */
-  async retryTrial(mapPath: string): Promise<void> {
-    return this.gateEnter(
-      "retryTrial",
-      mapPath,
-      async drive => {
-        await this.openSaved(drive, mapPath);
-        let moved = false;
-        await drive.store.commit(state => {
-          const next = retryTrial(resumeRun(state) ?? state, this.ports.now());
-          moved = next.phase !== state.phase;
-          return { state: moved ? next : state, accepted: true };
-        });
-        if (!moved) throw new BookPipelineRunError("not_gate1");
-        for (const id of drive.store.state.trial ?? []) {
-          const own = drive.cards.get(id);
-          const current = own ? await this.ports.readCard(own.path).catch(() => undefined) : undefined;
-          if (current) drive.pictures.claims.releaseCard(current);
-        }
-        this.progress.log(drive, "gate1", "-", "plan", "trial_retry");
       },
       true
     );

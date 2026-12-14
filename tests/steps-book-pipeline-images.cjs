@@ -388,34 +388,19 @@ test('quality run: a write blocked by the exit check releases the claimed work, 
 
 const embedded = async (r, n) => { const out = []; for (let i = 0; i < n; i++) out.push(...figures((await r.note(i)).detail)); return out; };
 
-test('sections: chapterBody drops the picture section; setImageSection puts it before Sources, replaces an old one and removes on null', () => {
-  const { chapterBody, setImageSection } = S.load('core/book-pipeline/note-sections.ts');
-  const base = 'Text.\n\n### 來源\n- s\n\n### 研究備註\n\n> note';
-  const withImg = setImageSection(base, '![A](https://e.com/a.jpg)\nA', 'zh-TW');
-  assert.equal(withImg, 'Text.\n\n### 圖像\n\n![A](https://e.com/a.jpg)\nA\n\n### 來源\n- s\n\n### 研究備註\n\n> note');
-  assert.equal(chapterBody(withImg), 'Text.');
-  const again = setImageSection(withImg, '![B](https://e.com/b.jpg)\nB', 'zh-TW');
-  assert.equal((again.match(/### 圖像/g) ?? []).length, 1); assert.ok(!/e\.com\/a/.test(again));
-  assert.equal(setImageSection(withImg, null, 'zh-TW'), 'Text.\n\n### 來源\n- s\n\n### 研究備註\n\n> note');
-  assert.equal(setImageSection('Text.', '![A](https://e.com/a.jpg)\nA', 'en'), 'Text.\n\n### Images\n\n![A](https://e.com/a.jpg)\nA\n');
+test('sections: chapterBody drops the picture section in the system form', () => {
+  const { chapterBody } = S.load('core/book-pipeline/note-sections.ts');
+  assert.equal(chapterBody('Text.\n\n### 圖像\n\n![A](https://e.com/a.jpg)\nA\n\n### 來源\n- s\n\n### 研究備註\n\n> note'), 'Text.');
   assert.equal(chapterBody('Text.\n\n### Images\n\n![A](https://e.com/a.jpg)\nA\n'), 'Text.');
 });
 
-test('sections: the author\'s own "## 圖像" / "### 圖像" text and its Sources are kept; only the system form is replaced or stripped', () => {
-  const { chapterBody, setImageSection } = S.load('core/book-pipeline/note-sections.ts');
+test('sections: the author\'s own "## 圖像" / "### 圖像" text is kept; only the system form is stripped', () => {
+  const { chapterBody } = S.load('core/book-pipeline/note-sections.ts');
   for (const h of ['## 圖像', '### 圖像', '### Images']) {
     const authored = `開頭。\n\n${h}\n\n宗教圖像在這一章很重要。\n\n### 來源\n- s`;
-    const out = setImageSection(authored, '![A](https://e.com/a.jpg)\nA', 'zh-TW');
-    assert.ok(out.includes('宗教圖像在這一章很重要。') && out.includes('### 來源\n- s'), h);
-    assert.equal(setImageSection(authored, null, 'zh-TW'), authored);
     assert.ok(chapterBody(authored).includes('宗教圖像在這一章很重要。'), h);
   }
-  const img = '開頭。\n\n## 圖像\n\n正文\n\n### 來源\n- s';
-  let n = img;
-  for (let i = 0; i < 3; i++) n = setImageSection(n, `![A${i}](https://e.com/a${i}.jpg)\nA${i}`, 'zh-TW');
-  assert.equal((n.match(/^### 圖像/gm) ?? []).length, 1);
-  assert.ok(n.includes('## 圖像\n\n正文') && n.includes('### 來源\n- s') && !n.includes('a0.jpg'));
-  assert.equal(chapterBody(n), '開頭。\n\n## 圖像\n\n正文');
+  assert.equal(chapterBody('開頭。\n\n## 圖像\n\n正文\n\n### 圖像\n\n![A2](https://e.com/a2.jpg)\nA2\n\n### 來源\n- s'), '開頭。\n\n## 圖像\n\n正文');
 });
 
 test('images: addresses to an inner network or with credentials / odd ports are refused, public ones pass (body images too)', () => {

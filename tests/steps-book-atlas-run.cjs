@@ -725,19 +725,17 @@ test('exit: the short-chapter flag after a cancel at the fill: the plan stays th
   assert.deepEqual(worksIn((await r.note(1)).detail), []);
 });
 
-test('exit: refind, describeSlots and the slot gate take the extra rate_limited entries of M5 (record entries beyond the plan)', async () => {
+test('exit: refind and describeSlots take the extra rate_limited entries of M5 (record entries beyond the plan)', async () => {
   const r = await atlasRig({ wants: { ChapA: [1, 2, 3], ChapB: [] }, ports: { fetchCommons: async () => ({ status: 429, text: '' }) } });
   await run(r);
   const note = await r.note(1);
   assert.match(note.pipelineIssue, /images:limited/);
-  const { latestSlotsRecord, describeSlots, slotGate } = S.load('core/book-pipeline/image-slots.ts');
+  const { latestSlotsRecord, describeSlots } = S.load('core/book-pipeline/image-slots.ts');
   const rec = latestSlotsRecord(note.detail);
   assert.ok(rec, 'a record exists');
   const slots = parseImageSlots(note.prompt);
   assert.ok(rec.slots.concat(rec.missing ?? []).some(m => m.index > slots.length), 'the record has entries beyond the plan');
   assert.equal(describeSlots(slots, rec, urlsIn(note.detail)).length, slots.length, 'describeSlots reads the plan slots only');
-  const gate = slotGate([{ planned: slots.length, record: rec }]);
-  assert.ok(gate.markerShare <= 1 && gate.marked <= gate.slots, `the marker share stays within 1: ${JSON.stringify(gate)}`);
 });
 
 // Second review, N3: an owner count of 1 or 2 keeps the chapter an atlas (the fewest usable is 1).

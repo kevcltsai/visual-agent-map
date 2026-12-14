@@ -13,7 +13,6 @@ import {
 } from "../../ai/section-aliases";
 import { NOTE_LANGUAGES, translate, translateNote, type ContentLanguage } from "../../i18n";
 import type { BookRole } from "./model";
-import { isBookPlanTitle } from "./plan-text";
 import {
   headingNamesChapter,
   isProcessNoteSentence,
@@ -25,6 +24,11 @@ import { demoteHeadings } from "./text";
 import { findProofModels, findProofRecord, PROOF_STATUSES, type ProofItemResult, type ProofResult } from "./proof";
 
 export const BOOK_PLAN_HEADING = "全書企劃";
+/** The book plan's title in either language: the stored label of the callout or heading. */
+export const BOOK_PLAN_TITLE = { zh: BOOK_PLAN_HEADING, en: "Book plan" } as const;
+/** Whether a callout or heading title is the book plan's (either language). */
+export const isBookPlanTitle = (title: string): boolean =>
+  title.trim() === BOOK_PLAN_TITLE.zh || title.trim() === BOOK_PLAN_TITLE.en;
 const DEFAULT_RESEARCH_HEADING = "研究備註";
 const HEADING = /^[ \t]{0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/;
 const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})/;
@@ -793,23 +797,6 @@ function withImageBlock(lines: string[], block: string): string {
 }
 
 /**
- * A Detail with its picture section replaced by `section` (the lines after a `### 圖像` / `### Images` heading; null: removed).
- * The section sits between the chapter text and its first Sources section (else the first Open questions, Research notes or
- * Update log section, else the end). Every other line stays as it is.
- */
-export function setImageSection(detail: string, section: string | null, language: string): string {
-  let lines = detail.split("\n");
-  for (;;) {
-    const old = findImageSection(lines);
-    if (!old) break;
-    lines = [...lines.slice(0, old.at), ...lines.slice(old.end)];
-  }
-  if (section === null) return lines.join("\n");
-  const heading = /^zh/i.test(language) ? IMAGES_HEADING.zh : IMAGES_HEADING.en;
-  return withImageBlock(lines, `### ${heading}\n\n${section.trim()}`);
-}
-
-/**
  * The sources of the placed pictures added to the card's Sources section as list entries (a new section when the card has none), each
  * page address once: an entry whose address the section already holds is skipped, so a repeated fill never doubles a line. The author's
  * own source lines stay as they are. Entries are built by the caller from escaped text.
@@ -849,7 +836,7 @@ export function addPictureSources(
 
 /**
  * A rewritten Detail that lost the picture section the card had: the old section (heading and lines exactly as they were) is put
- * back where {@link setImageSection} would put it. A rewrite that has a picture section of its own, or an old Detail without one
+ * back before the Sources (else Open questions, Research notes or Update log) section. A rewrite that has a picture section of its own, or an old Detail without one
  * in the system's form, is returned as it is.
  */
 export function carryImageSection(oldDetail: string, newDetail: string): string {

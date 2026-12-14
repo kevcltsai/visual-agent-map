@@ -14,7 +14,7 @@ import { instructionLanguageOf, t } from "../../i18n";
 import { Notice } from "obsidian";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import { knowledgeBrief } from "../../core/steps/task/fragments";
-import { sharedSourceFindings, withMapSources } from "../../core/source-gateway";
+import { condenseRequest, sharedSourceFindings, withMapSources } from "../../core/source-gateway";
 import { MapSession } from "./session/map-session";
 import { type MapNode } from "../../map-model";
 import { buildKnowledgeOutline, type PlanNode } from "./subtree-plan";
@@ -684,20 +684,7 @@ export class MultiResearch {
       groups,
       sharedCondense: sharedSourceFindings(childCount, condenseSignal =>
         this.plugin.aiTasks.condenseReferences(
-          {
-            title: this.session.map?.title ?? "",
-            summary: "",
-            rules: "",
-            detail: "",
-            task: "",
-            ancestors: "",
-            referenceGroups: groups,
-            mode: "task",
-            researchMode: "local",
-            researchDepth: "fast",
-            visualMode: "off",
-            ...this.cardContext.usageMapField()
-          },
+          condenseRequest(this.session.map?.title ?? "", groups, this.cardContext.usageMapField()),
           model,
           undefined,
           condenseSignal

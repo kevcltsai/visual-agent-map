@@ -324,11 +324,3 @@ export function undoApplied(
   }
   return { text: runEdits(raw, run).text, restored: run.length, skipped };
 }
-
-/** `text` with the wrappers of the given notes (all when none given) removed and their annotated text kept. */
-export function stripNotes(text: string, numbers?: readonly number[]): string {
-  const run = findNotes(text)
-    .filter(f => !numbers || numbers.includes(f.n))
-    .map((f): Edit => ({ from: f.from, to: f.to, insert: f.selected }));
-  return runEdits(text, run).text;
-}

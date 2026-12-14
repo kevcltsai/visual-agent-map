@@ -302,82 +302,6 @@ test('card shows a Format not met badge with the issues as tooltip', () => {
   assert.equal(render([]), undefined);
 });
 
-integrationTest('draft review renders the draft, edits on demand and keeps the dialog open when saving fails', async () => {
-  const element = (tag, options = {}) => ({
-    tag, text: options.text, value: options.text ?? '', cls: options.cls ?? '', attr: options.attr ?? {}, children: [], hidden: false,
-    createDiv(value) { const child = element('div', typeof value === 'string' ? { cls: value } : value); this.children.push(child); return child; },
-    createEl(name, value) { const child = element(name, value); this.children.push(child); return child; },
-    createSpan(value) { const child = element('span', value); this.children.push(child); return child; },
-    addClass(name) { this.cls = `${this.cls} ${name}`.trim(); }, removeClass(name) { this.cls = this.cls.split(' ').filter(item => item !== name).join(' '); }, setText(value) { this.text = value; }, setAttr(name, value) { this.attr[name] = value; },
-    addEventListener(name, handler) { if (name === 'click') this.click = handler; }, empty() { this.children = []; this.rendered = undefined; }, focus() { this.focused = true; }
-  });
-  const find = (root, predicate) => predicate(root) ? root : root.children.map(child => find(child, predicate)).find(Boolean);
-  class Modal { constructor() { this.modalEl = element('modal'); this.titleEl = element('title'); this.contentEl = element('content'); } close() { this.closed = true; this.onClose?.(); } }
-  class Component { load() { this.loaded = true; } unload() { this.loaded = false; } addChild(child) { return child; } removeChild() {} }
-  const MarkdownRenderer = { render: async (_app, markdown, el) => { el.rendered = markdown; } };
-  const { DraftReviewModal } = load('experiences/visual-map/modals.ts', { obsidian: { ...obsidian, Modal, Component, MarkdownRenderer, setIcon: () => {} } });
-  const saved = []; let failNext = true;
-  const modal = new DraftReviewModal({}, 'New summary', '## Result\n\n- **one**', { intro: 'Confirming replaces the summary and details of “Parent”.', currentSummary: 'Old summary', confirmLabel: 'Confirm update to parent topic' }, async (summary, detail) => {
-    if (failNext) { failNext = false; throw new Error('The topic changed'); }
-    saved.push([summary, detail]);
-  });
-  modal.onOpen();
-  assert.ok(find(modal.contentEl, item => item.text === 'Confirming replaces the summary and details of “Parent”.'));
-  assert.ok(find(modal.contentEl, item => item.text === 'Old summary'));
-  const previews = [];
-  (function collect(item) { if (item.cls.includes('vam-draft-preview')) previews.push(item); item.children.forEach(collect); })(modal.contentEl);
-  assert.deepEqual(previews.map(item => item.rendered), ['New summary', '## Result\n\n- **one**']);
-  const inputs = [];
-  (function collect(item) { if (item.tag === 'textarea') inputs.push(item); item.children.forEach(collect); })(modal.contentEl);
-  assert.deepEqual(inputs.map(item => item.hidden), [true, true]);
-  const toggle = find(modal.contentEl, item => item.cls.includes('vam-draft-toggle'));
-  assert.equal(toggle.text, 'Edit');
-  toggle.click();
-  assert.equal(toggle.text, 'Preview'); assert.equal(toggle.attr['aria-pressed'], 'true');
-  assert.deepEqual(inputs.map(item => item.hidden), [false, false]); assert.equal(inputs[0].focused, true);
-  inputs[1].value = '## Edited';
-  toggle.click();
-  assert.equal(previews[1].rendered, '## Edited');
-  // Actions sit in a fixed bar below the scrolling content, not inside it.
-  const actions = find(modal.modalEl, item => item.cls === 'vam-next-actions');
-  assert.ok(modal.modalEl.cls.includes('vam-review-modal')); assert.equal(find(modal.contentEl, item => item.cls === 'vam-next-actions'), undefined);
-  const actionButtons = actions.children.filter(item => item.tag === 'button');
-  assert.deepEqual(actionButtons.map(item => item.text), ['Cancel', 'Confirm update to parent topic']);
-  const confirm = actionButtons[1];
-  assert.ok(confirm.cls.includes('mod-cta'));
-  confirm.click(); await new Promise(resolve => setTimeout(resolve, 0));
-  assert.notEqual(modal.closed, true); assert.equal(confirm.disabled, false);
-  assert.ok(find(actions, item => item.cls.includes('vam-next-status') && /The topic changed/.test(item.text ?? '')));
-  confirm.click(); await new Promise(resolve => setTimeout(resolve, 0));
-  assert.deepEqual(saved, [['New summary', '## Edited']]); assert.equal(modal.closed, true);
-});
-integrationTest('draft review asks once more before discarding the AI draft', async () => {
-  const element = (tag, options = {}) => ({
-    tag, text: options.text, value: options.text ?? '', cls: options.cls ?? '', attr: options.attr ?? {}, children: [], hidden: false,
-    createDiv(value) { const child = element('div', typeof value === 'string' ? { cls: value } : value); this.children.push(child); return child; },
-    createEl(name, value) { const child = element(name, value); this.children.push(child); return child; },
-    createSpan(value) { const child = element('span', value); this.children.push(child); return child; },
-    addClass(name) { this.cls = `${this.cls} ${name}`.trim(); }, removeClass(name) { this.cls = this.cls.split(' ').filter(item => item !== name).join(' '); }, setText(value) { this.text = value; }, setAttr(name, value) { this.attr[name] = value; },
-    addEventListener(name, handler) { if (name === 'click') this.click = handler; }, empty() { this.children = []; }, focus() {}
-  });
-  const find = (root, predicate) => predicate(root) ? root : root.children.map(child => find(child, predicate)).find(Boolean);
-  class Modal { constructor() { this.modalEl = element('modal'); this.titleEl = element('title'); this.contentEl = element('content'); } close() { this.closed = true; this.onClose?.(); } }
-  class Component { load() {} unload() {} addChild(child) { return child; } removeChild() {} }
-  const { DraftReviewModal } = load('experiences/visual-map/modals.ts', { obsidian: { ...obsidian, Modal, Component, MarkdownRenderer: { render: async () => {} }, setIcon: () => {} } });
-  let discarded = 0;
-  const modal = new DraftReviewModal({}, 'S', 'D', { intro: 'Intro', confirmLabel: 'Confirm update to parent topic' }, () => {}, () => { discarded++; });
-  modal.onOpen();
-  const actions = find(modal.modalEl, item => item.cls === 'vam-next-actions');
-  assert.deepEqual(actions.children.filter(item => item.tag === 'button').map(item => item.text), ['Discard', 'Cancel', 'Confirm update to parent topic']);
-  const discard = actions.children.find(item => item.tag === 'button');
-  assert.ok(discard.cls.includes('vam-discard')); assert.ok(!discard.cls.includes('mod-warning'));
-  discard.click();
-  assert.equal(discarded, 0); assert.notEqual(modal.closed, true);
-  assert.equal(discard.text, 'Discard draft?'); assert.ok(discard.cls.includes('mod-warning'));
-  assert.match(find(actions, item => item.cls.includes('vam-next-status')).text, /cannot be recovered/);
-  discard.click();
-  assert.equal(discarded, 1); assert.equal(modal.closed, true);
-});
 integrationTest('proposal list groups children, links parent and child checks and keeps errors in the dialog', () => {
   const element = (tag, options = {}) => ({
     tag, type: options.type, text: options.text, value: options.value ?? options.text ?? '', cls: options.cls ?? '', attr: options.attr ?? {}, children: [], hidden: false, disabled: false, checked: false,
@@ -456,7 +380,7 @@ integrationTest('merge dialog (the shared synthesis dialog) names the topic afte
   assert.equal(next.disabled, false); assert.equal(status.text, '');
   next.click(); await tick();
   assert.equal(calls[0].direction, null); assert.equal(calls[0].options.synthesisTitle, 'Cooking water');
-});integrationTest('review dialogs: duplicate parents list each proposal once, discard waits for a running save, and a failed render shows plain text', async () => {
+});integrationTest('review dialogs: duplicate parents list each proposal once', async () => {
   const element = (tag, options = {}) => ({
     tag, type: options.type, text: options.text, value: options.value ?? options.text ?? '', cls: options.cls ?? '', attr: options.attr ?? {}, children: [], hidden: false, disabled: false, checked: false,
     createDiv(value) { const child = element('div', typeof value === 'string' ? { cls: value } : value); this.children.push(child); return child; },
@@ -469,8 +393,7 @@ integrationTest('merge dialog (the shared synthesis dialog) names the topic afte
   const find = (root, predicate) => all(root, predicate)[0];
   class Modal { constructor() { this.modalEl = element('modal'); this.titleEl = element('title'); this.contentEl = element('content'); } close() { this.closed = true; this.onClose?.(); } }
   class Component { load() {} unload() {} addChild(child) { return child; } removeChild() {} }
-  const MarkdownRenderer = { render: async () => { throw new Error('render failed'); } };
-  const { ChildProposalModal, DraftReviewModal } = load('experiences/visual-map/modals.ts', { obsidian: { ...obsidian, Modal, Component, MarkdownRenderer, setIcon: () => {} } });
+  const { ChildProposalModal } = load('experiences/visual-map/modals.ts', { obsidian: { ...obsidian, Modal, Component, setIcon: () => {} } });
   const proposals = new ChildProposalModal({}, [
     { title: 'Heat', task: '', contribution: '', parentTitle: '' },
     { title: 'Heat', task: '', contribution: '', parentTitle: '' },
@@ -478,19 +401,6 @@ integrationTest('merge dialog (the shared synthesis dialog) names the topic afte
   ], () => {});
   proposals.onOpen();
   assert.equal(all(proposals.contentEl, item => item.cls.split(' ').includes('vam-proposal')).length, 3);
-  let finishSave, discarded = 0;
-  const draft = new DraftReviewModal({}, 'S', '## D', { intro: 'Intro', confirmLabel: 'Confirm' }, () => new Promise(resolve => { finishSave = resolve; }), () => { discarded++; });
-  draft.onOpen(); await new Promise(resolve => setTimeout(resolve, 0));
-  const previews = all(draft.contentEl, item => item.cls.includes('vam-draft-preview'));
-  assert.deepEqual(previews.map(item => item.text), ['S', '## D']);
-  const buttons = all(draft.modalEl, item => item.tag === 'button' && item.cls !== 'vam-draft-toggle');
-  const [discard, cancel, confirm] = buttons;
-  confirm.click();
-  assert.equal(cancel.disabled, true);
-  discard.click(); discard.click();
-  assert.equal(discarded, 0, 'discard does nothing while the save runs');
-  finishSave(); await new Promise(resolve => setTimeout(resolve, 0));
-  assert.equal(draft.closed, true);
 });
 integrationTest('structure panel: choosing a parent moves the topic at once and says where it went; there is no Apply, and Remove stays apart (decision 40)', () => {
   const element = (tag, options = {}) => ({
@@ -1370,7 +1280,7 @@ integrationTest('header title ▾ menu: switch, then rename and duplicate, then 
   view.mapFiles.openNewMindMapModal = () => ran.push('new');
   view.cardTextEdit.startMapTitleEdit = () => ran.push('rename');
   view.mapFiles.duplicateCurrentMap = () => ran.push('duplicate');
-  view.deleteCurrentMap = () => ran.push('delete');
+  view.mapFile.confirmDelete = () => ran.push('delete');
   view.path = 'Agent Workspace/Mind Maps/Trip/Map.md';
   const button = { getBoundingClientRect: () => ({ left: 4, bottom: 40, top: 10, right: 90 }) };
   view.mapFiles.openMapTitleMenu({ currentTarget: button, clientX: 0, clientY: 0 });
@@ -1413,7 +1323,7 @@ integrationTest('UI wording: short research (subtopic research), not shallow res
   const source = require('../support.cjs').i18nSource();
   const values = [...source.matchAll(/^  "((?:ui|notice|modal|settings)\.[^"]+)": "((?:[^"\\]|\\.)*)"/gm)];
   assert.deepEqual(values.filter(([, , text]) => /淺研究|shallow research|檢查整合草稿/i.test(text)).map(([, key]) => key), []);
-  assert.equal(translate('zh-TW', 'ui.review_synthesis_draft'), '檢閱整合草稿'); assert.equal(translate('zh-TW', 'ui.review_the_synthesis_draft'), '請檢閱整合草稿。');
+  assert.equal(translate('zh-TW', 'ui.review_the_synthesis_draft'), '請檢閱整合草稿。');
   assert.equal(translate('zh-TW', 'ui.shallow_research_counts', 1, 3), '簡短研究：完成 1／3'); assert.equal(translate('en', 'ui.shallow_research_counts', 1, 3), 'Short research: 1 of 3 done');
 });
 test('applyCollapseLevel: collapse all, expand all and expand to level N set the collapsed flag on branches only', () => {
@@ -3505,7 +3415,7 @@ integrationTest('hypothesis-evidence: relation rows read "A relation B" with thi
   assert.ok(tools.every(b => b.cls.includes('clickable-icon')));
   // Tester F3 (decision 38): after a change the panel is repainted, so closing the editor focuses the new row's edit button, or "Add relation…" once the relation is gone.
   {
-    const fx = heFixture({ relations: [{ kind: 'supports', from: 'fact', to: 'hyp' }] }); const opened = []; fx.view.openRelationEditor = (link, onChanged, onClosed) => opened.push({ link, onChanged, onClosed });
+    const fx = heFixture({ relations: [{ kind: 'supports', from: 'fact', to: 'hyp' }] }); const opened = []; fx.view.relationEditor.openRelationEditor = (link, onChanged, onClosed) => opened.push({ link, onChanged, onClosed });
     const p = dom.element('panel'); fx.view.inspectorSections.renderHypothesisSection(p, fx.view.map.nodes.find(n => n.id === 'fact'));
     const focusedOf = root => { const all = dom.findAll(root, c => c.tag === 'button'); return all.filter(b => b.focused || b.focusCount); };
     dom.find(p, c => c.dataset?.icon === 'pencil').click(); assert.equal(typeof opened[0].onClosed, 'function', 'the row passes a focus-return callback');
@@ -4204,7 +4114,7 @@ function coverDragHarness() {
   viewport.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600 }); viewport.clientWidth = 800; viewport.clientHeight = 600;
   Object.assign(view, { selection: { state: { multiSelectMode: false } }, map: { viewport: { x: 0, y: 0, zoom: 1 } }, calls: [] });
   Object.assign(view.mapCanvas ??= {}, { viewportEl: viewport });
-  view.relationsEnabled = () => true;
+  view.cardContext.relationsEnabled = () => true;
   view.imageDrop.attachCardImages = (n, files) => { view.calls.push(['card', files.length]); return Promise.resolve(); };
   view.imageDrop.queueCanvasImages = (files) => { view.calls.push(['canvas', files.length]); };
   view.mapQueue.enqueue = work => work();
@@ -4442,7 +4352,7 @@ integrationTest('C5: the map commands apply only to an active map view (topic on
   view.layoutControls.toggleCollapsed = node => calls.push(['collapse', node.id]);
   view.mapCamera.fit = () => calls.push(['fit']);
   view.mapCamera.zoomBy = factor => calls.push(['zoom', factor]);
-  view.openMapSearch = () => calls.push(['search']);
+  view.mapFind.openMapSearch = () => calls.push(['search']);
   view.openKeyboardShortcuts = () => calls.push(['keys']);
   view.branchFocusView.enterBranchFocus = id => calls.push(['focus', id]);
   view.mapCanvas.viewportEl = view.mapCanvas.viewportEl ?? dom.element('div');

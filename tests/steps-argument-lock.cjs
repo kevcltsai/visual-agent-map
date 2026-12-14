@@ -336,7 +336,7 @@ async function verdictHarness() {
   const h = await harness();
   await h.repo.updateNote(h.nodes[H].path, {});
   await h.repo.writeTopicKind(h.nodes[H].path, 'hypothesis');
-  Object.assign(h.view, { history: { push() {} }, relationsEnabled: () => true }); Object.assign(h.view.mapWrite ??= {}, { refreshAfterSavedChange: async () => {} });
+  Object.assign(h.view, { history: { push() {} } }); h.view.cardContext.relationsEnabled = () => true; Object.assign(h.view.mapWrite ??= {}, { refreshAfterSavedChange: async () => {} });
   h.view.cardContext.isHypothesis = () => true;
   return h;
 }
@@ -372,7 +372,7 @@ test('verdict: with every need found the user value wins over the AI value; no v
   assert.equal(saved.userVerdict, 'refuted');
   assert.equal(model.isVerified(saved), false);
   const plain = await harness(undefined, {}, false);
-  Object.assign(plain.view, { history: { push() {} }, relationsEnabled: () => true }); Object.assign(plain.view.mapWrite ??= {}, { refreshAfterSavedChange: async () => {} });
+  Object.assign(plain.view, { history: { push() {} } }); plain.view.cardContext.relationsEnabled = () => true; Object.assign(plain.view.mapWrite ??= {}, { refreshAfterSavedChange: async () => {} });
   plain.view.cardContext.isHypothesis = () => true;
   await plain.view.topicProperties.changeHypothesisLeaning(plain.nodes[H], 'supported');
   assert.equal(core.parseMap(plain.contents.get(MAP)).argumentMap, undefined);

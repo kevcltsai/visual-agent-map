@@ -702,10 +702,6 @@ test('four-sided inset: a number is the top only; Show all keeps the lowest card
   assert.equal(focus.x, 300 + (1000 - 300) / 2 - 140);
   assert.equal(focus.y, 58 + (600 - 58 - 68) / 2 - 80);
   assert.deepEqual({ ...inset.focusViewport({ x: 0, y: 0, zoom: 1 }, { x: 140, y: 80 }, size, 58) }, { zoom: 1, x: 500 - 140, y: 58 + (600 - 58) / 2 - 80 }, 'a number keeps the old centring');
-  const wide = { minX: 0, minY: 0, maxX: 9000, maxY: 300 };
-  assert.equal(inset.fitIsClamped(wide, size, 58), inset.fitIsClamped(wide, size, { top: 58, right: 0, bottom: 0, left: 0 }));
-  assert.equal(inset.fitIsClamped({ minX: 0, minY: 0, maxX: 2500, maxY: 300 }, size, { top: 0, right: 0, bottom: 0, left: 300 }), true, 'a left panel narrows the fit width');
-  assert.equal(inset.fitIsClamped({ minX: 0, minY: 0, maxX: 2500, maxY: 300 }, size, 0), false);
 });
 
 test('Show all measures the zoom bar and the overlay chat panel; a docked panel and a missing bar add nothing', () => {

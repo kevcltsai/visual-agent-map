@@ -7,12 +7,7 @@ import type {
   StructureSuggestion,
   StructureSuggestionKind
 } from "../../core/structure-review-service";
-
-/** The message of any thrown value; errors may come from another realm, so no instanceof check. */
-const messageOf = (error: unknown): string => {
-  const message = (error as { message?: unknown } | null)?.message;
-  return typeof message === "string" ? message : String(error);
-};
+import { errorMessage } from "../../core/error-message";
 
 /** What the review window needs from the open map. Nothing on the map changes until `apply` is called. */
 export interface StructureReviewHost {
@@ -137,7 +132,7 @@ export class StructureReviewModal extends Modal {
         })
         .catch(error => {
           if (this.closed) return;
-          ready(controller.signal.aborted ? t("ui.structure_review_cancelled") : messageOf(error));
+          ready(controller.signal.aborted ? t("ui.structure_review_cancelled") : errorMessage(error));
         })
         .finally(() => {
           if (this.controller === controller) this.controller = undefined;
@@ -277,7 +272,7 @@ export class StructureReviewModal extends Modal {
               message = applied ? t("ui.structure_review_applied_note") : "";
             })
             .catch(error => {
-              message = messageOf(error);
+              message = errorMessage(error);
             })
             .finally(() => {
               busy = false;
@@ -299,7 +294,7 @@ export class StructureReviewModal extends Modal {
               message = t("ui.title_suggestion_kept_note");
             })
             .catch(error => {
-              message = messageOf(error);
+              message = errorMessage(error);
             })
             .finally(() => {
               busy = false;

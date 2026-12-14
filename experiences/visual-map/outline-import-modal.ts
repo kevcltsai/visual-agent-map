@@ -10,7 +10,7 @@ import {
 import type { TaskOptions } from "./modals";
 import { modelField, styleChoiceField, type FieldLinks, type ModelChoices } from "./research-fields";
 import { actionStatus, armDiscard, modalActions } from "../../ui/modals/action-bar";
-import type { PromptPresetsHost } from "../../ui/modals/prompt-presets-modal";
+import type { Settings } from "../../repository";
 import {
   createPreset,
   deletePreset,
@@ -20,12 +20,12 @@ import {
   updatePreset,
   type PromptPreset
 } from "../../ai/prompt-presets";
+import { errorMessage } from "../../core/error-message";
 
-/** The message of any thrown value; errors may come from another realm, so no instanceof check. */
-const messageOf = (error: unknown): string => {
-  const message = (error as { message?: unknown } | null)?.message;
-  return typeof message === "string" ? message : String(error);
-};
+interface PromptPresetsHost {
+  settings: Settings;
+  saveSettings(): Promise<void>;
+}
 
 /** Where the imported outline goes; omitted means a new mind map. */
 export type OutlinePlacement = { kind: "new" } | { kind: "tree" } | { kind: "under"; parentId: string };
@@ -458,7 +458,7 @@ export class OutlineImportModal extends Modal {
         })
         .catch(error => {
           if (this.detached || this.generation !== controller) return;
-          status.setText(controller.signal.aborted ? t("ui.outline_ai_stopped") : messageOf(error));
+          status.setText(controller.signal.aborted ? t("ui.outline_ai_stopped") : errorMessage(error));
         })
         .finally(() => {
           if (this.detached || this.generation !== controller) return;
@@ -541,7 +541,7 @@ export class OutlineImportModal extends Modal {
       // The dialog stays open with the outline; the reason sits next to the button.
       this.submitting = false;
       this.refresh();
-      this.status.setText(messageOf(error));
+      this.status.setText(errorMessage(error));
     }
   }
 }

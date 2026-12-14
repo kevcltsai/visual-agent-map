@@ -10,6 +10,7 @@
  *  - {@link pointsRange} tells how many planned points a card of that ceiling can carry.
  * A run without a length plan (saved before it existed) keeps the per-chapter range and 3-6 points.
  */
+import { READING_MINUTES_MAX, READING_MINUTES_MIN, clampReadingMinutes } from "./model";
 import { lengthRange } from "./settings";
 import type { StructureNode } from "./structure-edit";
 
@@ -24,8 +25,7 @@ export type ReadingUnit = "字" | "words";
  */
 export const READING_SPEED: Readonly<Record<ReadingUnit, number>> = { 字: 250, words: 230 };
 
-export const READING_MINUTES_MIN = 10;
-export const READING_MINUTES_MAX = 600;
+export { READING_MINUTES_MAX, READING_MINUTES_MIN, clampReadingMinutes };
 export const DEFAULT_READING_MINUTES = 60;
 
 /** A card (chapter or section) that carries text is not worth keeping below this ceiling; the usual card aims at {@link cardTarget}. */
@@ -46,11 +46,6 @@ export const WEIGHT_DEFAULT = 2;
 /** The unit of the book's language: English reads in words, everything else in 字 (the same rule as the per-card length setting). */
 export const unitForLanguage = (language: string | undefined): ReadingUnit =>
   /^en/i.test(language ?? "") ? "words" : "字";
-
-/** A typed or told number of minutes, rounded and held to the range. */
-export function clampReadingMinutes(value: number): number {
-  return Math.min(READING_MINUTES_MAX, Math.max(READING_MINUTES_MIN, Math.round(value)));
-}
 
 /** The whole book's ceiling in the unit. */
 export const lengthTotal = (minutes: number, unit: ReadingUnit): number => Math.round(minutes * READING_SPEED[unit]);

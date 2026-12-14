@@ -1,7 +1,6 @@
 /**
- * The whole-book consistency check (one call per run, after every chapter is written and proofread): what it is asked about, how
- * long the chapter texts it sends may be, and what a finding means for one chapter. Pure. The call itself is the step
- * `core/steps/book-pipeline/consistency.ts`; the state it keeps (`BookPipelineData.consistency`) is gated by the machine.
+ * The whole-book consistency check: what it was asked about, how long the chapter texts may be, and what a finding means for one
+ * chapter. Pure. Nothing asks for a new check any more; the state older runs saved (`BookPipelineData.consistency`) is still read.
  */
 import { effectiveOrder, type BookPipelineData, type ConsistencyFinding } from "./model";
 

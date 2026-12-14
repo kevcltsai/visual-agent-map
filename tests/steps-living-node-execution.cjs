@@ -19,23 +19,6 @@ test('state: input revisions include full content revisions, model, language and
   ]) assert.notEqual(state.livingInputRevision(changed), revision);
   assert.equal(state.livingInputRevision(input({ reads: [a.reads[0], a.reads[0]] })), revision);
   assert.equal(state.livingConfigRevision(' p ', ['b', 'a', 'a']), state.livingConfigRevision('p', ['a', 'b']));
-  assert.notEqual(state.livingKnowledgeRevision('same summary\nnew detail', []), state.livingKnowledgeRevision('same summary\nold detail', []));
-});
-
-test('state: success, failure, stale and no-change diagnostics are independent', () => {
-  const first = state.livingSuccess({ latestOutcome: 'never' }, 't1', input(), 'k1');
-  const failed = state.livingAttempt(first, 't2', 'failed');
-  assert.equal(failed.latestOutcome, 'failed');
-  assert.equal(failed.lastSuccessfulCheck, 't1');
-  assert.equal(state.livingValidity(failed.lastSuccessfulInput, input(), 'k1', false), 'valid');
-  assert.equal(state.livingValidity(failed.lastSuccessfulInput, input(), 'k1', true), 'stale');
-  assert.equal(state.livingValidity(failed.lastSuccessfulInput, input(), 'k2', false), 'stale');
-  assert.equal(state.livingValidity(undefined, input(), 'k1', false), 'none');
-  const unchanged = state.livingSuccess(failed, 't3', input(), 'k1');
-  assert.equal(unchanged.lastSuccessfulCheck, 't3');
-  assert.equal(unchanged.lastAttempt, 't3');
-  assert.equal(unchanged.lastContentChange, 't1');
-  assert.equal(state.livingSuccess(unchanged, 't4', input(), 'k2').lastContentChange, 't4');
 });
 
 test('state: reject stale, cross-card, cross-view, replay, locked, cancelled and unready commits', () => {

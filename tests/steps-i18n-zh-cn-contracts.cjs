@@ -48,10 +48,8 @@ test('frontmatter format issues are written in the note language, never the inte
 test('the outline topic placeholder follows the instruction language, so zh-CN matches the zh preset text', () => {
   const presets = load('ai/prompt-presets.ts');
   const { OUTLINE_TOPIC_PLACEHOLDERS } = load('core/steps/outline-generate/step.ts', { obsidian });
-  assert.equal(presets.OUTLINE_TOPIC_PLACEHOLDER['zh-CN'], presets.OUTLINE_TOPIC_PLACEHOLDER['zh-TW']);
-  for (const { id } of i18n.LANGUAGES) assert.ok(OUTLINE_TOPIC_PLACEHOLDERS.includes(presets.OUTLINE_TOPIC_PLACEHOLDER[id]), `${id}: a placeholder the outline generator recognises`);
   const [outline] = presets.builtinPresets('zh-CN', 'outline');
-  assert.ok(outline.text.includes(presets.OUTLINE_TOPIC_PLACEHOLDER['zh-CN']), 'the built-in zh-CN outline preset contains its placeholder');
+  assert.ok(outline.text.includes(OUTLINE_TOPIC_PLACEHOLDERS[0]), 'the built-in zh-CN outline preset contains its placeholder');
   assert.equal(outline.text, presets.builtinPresets('zh-TW', 'outline')[0].text, 'the preset text is the zh one');
 });
 

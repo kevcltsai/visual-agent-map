@@ -9,11 +9,11 @@ import {
   t,
   type ContentLanguage
 } from "../../i18n";
-import { App, Component, MarkdownRenderer, Modal, Notice, Setting, TFile } from "obsidian";
+import { App, Modal, Notice, Setting, TFile } from "obsidian";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import type { ResearchSteer } from "../../ai/research-observer";
 import { DebugLogModal } from "../../ui/modals/debug-log-modal";
-import { actionStatus, armDiscard, modalActions } from "../../ui/modals/action-bar";
+import { armDiscard, modalActions } from "../../ui/modals/action-bar";
 
 export { armDiscard };
 import { clone, type MapDocument, parseMap, serializeMap } from "../../map-model";
@@ -921,164 +921,6 @@ export function renderProposalList(
 /** A fixed action bar below the scrolling content, shared by the review dialogs. */
 function reviewActions(modal: Modal): HTMLDivElement {
   return modalActions(modal);
-}
-export interface DraftReview {
-  /** What confirming does, e.g. which topic's summary and details it replaces. */
-  intro: string;
-  /** The topic's summary today, shown for comparison when the draft replaces it. */
-  currentSummary?: string;
-  confirmLabel: string;
-  sourcePath?: string;
-  /** Dialog title; defaults to the synthesis draft title. */
-  title?: string;
-}
-/**
- * Reviews an AI draft inside any dialog: rendered by default, editable on demand, and clear about what it changes.
- * The host passes the content area and a fixed action bar, and closes itself through `close`.
- */
-export class DraftReviewView {
-  private renderer = new Component();
-  private disarm?: () => void;
-  private intro?: HTMLElement;
-  constructor(
-    private app: App,
-    private summary: string,
-    private detail: string,
-    private review: DraftReview,
-    private confirm: (summary: string, detail: string) => void | Promise<void>,
-    private discard: (() => void) | undefined,
-    private close: () => void
-  ) {}
-  /** Starts on the draft itself: a stray Enter from whatever opened the dialog must not switch to editing. */
-  focus(): void {
-    this.intro?.focus();
-  }
-  mount(content: HTMLElement, actions: HTMLElement): void {
-    this.renderer.load();
-    const intro = content.createEl("p", { cls: "vam-draft-intro", text: this.review.intro });
-    this.intro = intro;
-    if (this.review.currentSummary?.trim()) {
-      const current = content.createEl("details", { cls: "vam-draft-current" });
-      current.createEl("summary", { text: t("ui.current_summary") });
-      current.createEl("p", { text: this.review.currentSummary });
-    }
-    const toolbar = content.createDiv("vam-draft-toolbar");
-    toolbar.createEl("strong", { text: t("ui.ai_draft") });
-    const toggle = toolbar.createEl("button", { text: t("ui.edit_draft"), cls: "vam-draft-toggle" });
-    toggle.setAttr("aria-pressed", "false");
-    const section = (label: string, value: string, rows: number) => {
-      const wrap = content.createDiv("vam-draft-section");
-      wrap.createEl("h4", { text: label });
-      const preview = wrap.createDiv("vam-draft-preview markdown-rendered");
-      const input = wrap.createEl("textarea", { cls: "vam-task-input", text: value });
-      input.rows = rows;
-      input.hidden = true;
-      input.setAttr("aria-label", label);
-      return { preview, input };
-    };
-    const summary = section(t("ui.draft_summary"), this.summary, 4);
-    const detail = section(t("ui.draft_detail"), this.detail, 16);
-    // Each render gets its own child component and a generation, so a slow earlier render never lands twice.
-    const generations = new WeakMap<HTMLElement, { count: number; child?: Component }>();
-    const show = (target: HTMLElement, markdown: string): void => {
-      const state = generations.get(target) ?? { count: 0 };
-      const generation = ++state.count;
-      if (state.child) this.renderer.removeChild(state.child);
-      const child = this.renderer.addChild(new Component());
-      state.child = child;
-      generations.set(target, state);
-      target.empty();
-      const fallback = (): void => {
-        if (state.count !== generation) return;
-        target.empty();
-        target.setText(markdown);
-      };
-      try {
-        void MarkdownRenderer.render(this.app, markdown, target, this.review.sourcePath ?? "", child).catch(fallback);
-      } catch {
-        fallback();
-      }
-    };
-    let editing = false;
-    const setEditing = (value: boolean): void => {
-      editing = value;
-      toggle.setText(t(value ? "ui.preview_draft" : "ui.edit_draft"));
-      toggle.setAttr("aria-pressed", String(value));
-      for (const part of [summary, detail]) {
-        part.preview.hidden = value;
-        part.input.hidden = !value;
-      }
-      if (value) summary.input.focus();
-      else {
-        show(summary.preview, summary.input.value);
-        show(detail.preview, detail.input.value);
-      }
-    };
-    toggle.addEventListener("click", () => setEditing(!editing));
-    setEditing(false);
-    intro.tabIndex = -1;
-    intro.focus();
-    // Next to the buttons, so a save error or the discard warning is seen even when the draft is scrolled.
-    const status = actionStatus(actions);
-    if (this.discard) {
-      // Discarding loses the AI's work, so it sits apart and asks once more before acting.
-      const discard = actions.createEl("button", { text: t("ui.discard_synthesis"), cls: "vam-discard" });
-      this.disarm = armDiscard(
-        discard,
-        status,
-        () => {
-          this.discard?.();
-          this.close();
-        },
-        () => confirm.disabled
-      );
-    }
-    const cancelButton = actions.createEl("button", { text: t("ui.cancel") });
-    cancelButton.addEventListener("click", () => this.close());
-    const confirm = actions.createEl("button", { text: this.review.confirmLabel, cls: "mod-cta" });
-    confirm.addEventListener("click", () => {
-      confirm.disabled = true;
-      cancelButton.disabled = true;
-      void Promise.resolve(this.confirm(summary.input.value, detail.input.value)).then(
-        () => this.close(),
-        error => {
-          status.setText(error instanceof Error ? error.message : String(error));
-          confirm.disabled = false;
-          cancelButton.disabled = false;
-        }
-      );
-    });
-  }
-  dispose(): void {
-    this.disarm?.();
-    this.renderer.unload();
-  }
-}
-/** The draft review as a dialog of its own: used when a finished draft is opened from its node badge or selection bar. */
-export class DraftReviewModal extends Modal {
-  private view: DraftReviewView;
-  private title?: string;
-  constructor(
-    app: App,
-    summary: string,
-    detail: string,
-    review: DraftReview,
-    confirm: (summary: string, detail: string) => void | Promise<void>,
-    discard?: () => void
-  ) {
-    super(app);
-    this.title = review.title;
-    this.view = new DraftReviewView(app, summary, detail, review, confirm, discard, () => this.close());
-  }
-  onOpen(): void {
-    this.modalEl.addClass("vam-draft-modal");
-    this.titleEl.setText(this.title ?? t("ui.review_synthesis_draft"));
-    this.view.mount(this.contentEl, reviewActions(this));
-  }
-  onClose(): void {
-    this.view.dispose();
-    this.contentEl.empty();
-  }
 }
 export class ChildProposalModal extends Modal {
   constructor(

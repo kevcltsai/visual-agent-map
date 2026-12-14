@@ -72,7 +72,7 @@ async function harness() {
     for (const [id, card] of view.mapCanvas.cardEls) { card.focus = () => { doc.activeElement = card; }; card.contains = other => other === card; card.nodeId = id; }
   };
   let renders = 0;
-  view.render = () => { renders++; const restore = view.holdMapSearch(); build(); view.presentationSession.applyPresentationMarks(); restore(); };
+  view.render = () => { renders++; const restore = view.mapFind.holdMapSearch(); build(); view.presentationSession.applyPresentationMarks(); restore(); };
   await reload(); build();
   const card = key => view.mapCanvas.cardEls.get(ids[key]);
   const spied = [];
@@ -341,7 +341,7 @@ test('42: wiring in view.ts: capture keydown, toolbar button, hover guard, paint
   const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('private renderNode('));
   assert.match(paint, /this\.presentationSession\.applyPresentationMarks\(\);\s*restoreSearch\(\);/);
   // Start presentation lives in the header ⋯ menu, offered only when the map can present.
-  const more = source.slice(source.indexOf('private openMapActions('), source.indexOf('private renameMapTo('));
+  const more = source.slice(source.indexOf('private openMapActions('), source.indexOf('private mapFileHost('));
   assert.match(more, /if \(this\.presentationSession\.canPresent\(\)\)\s*add\(t\("ui\.presentation_start"\), "presentation", \(\) => this\.presentationSession\.startPresentation\(\)\)/);
   const card = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'hover-card.ts'), 'utf8');
   const hover = card.slice(card.indexOf('  showHoverCard(card'), card.indexOf('  showHoverCard(card') + 300);

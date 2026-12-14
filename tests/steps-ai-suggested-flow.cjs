@@ -197,7 +197,7 @@ for (const [name, detail] of Object.entries(notes)) {
 test('flow: the path table, entries that resolve the style without a note read get the general sections, and a note read gets decide or follow', async () => {
   const h = await harness();
   // Merge into a target, AI merge, outline import, selection synthesis and contribution call mapStyle: no note, general sections.
-  const mapStyle = await h.view.mapStyle('en', { kind: 'topic' });
+  const mapStyle = await h.view.cardContext.mapStyle('en', { kind: 'topic' });
   assert.equal(mapStyle.aiSections.mode, 'no-note');
   assert.equal('aiSections' in mapStyle.contextFields, false);
   assert.deepEqual(plain(mapStyle.template.sections.map(section => section.name)), plain(standardTemplate('en').sections.map(section => section.name)));

@@ -70,7 +70,6 @@ for (const [name, tail] of Object.entries(corrupt)) for (const flag of [true, fa
     await check(() => f.repo.updateNoteRawGuarded(path, () => 'replaced', { rejectAiCard: true }));
     await check(() => f.repo.updateNoteRawGuarded(path, c => c.replace('living-node-outcome: "ok"', 'living-node-outcome: "failed"')));
     await check(() => f.repo.updateNoteRawGuarded(path, c => c.replace('# Title', '# Changed')));
-    await check(() => f.repo.clearPrompt(path));
     const candidate = { executionId: 'e9', cardId: 'card', mapId: 'map', baseRevision: livingSnapshotRevision(before), inputRevision: 'i', viewSession: 'v' };
     await assert.rejects(() => commitLivingMarkdown({ updateNoteRawGuarded: (p, t, o) => f.repo.updateNoteRawGuarded(p, t, o) }, {
       path, expectedContent: before, candidate, baseGeneration: livingGeneration(before), base: { revision: 'empty', records: [], suppressed: [], output: { text: '', owner: 'ai', evidence: [] } },

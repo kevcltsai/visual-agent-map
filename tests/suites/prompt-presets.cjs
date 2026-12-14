@@ -3,6 +3,7 @@ const { test, load, core, plain, map, tree, Repository, DEFAULT_SETTINGS } = req
 const presets = load('ai/prompt-presets.ts');
 const { toneBlock } = load('core/steps/_shared/fragments.ts');
 const { taskPrompt } = load('core/steps/task/render.ts');
+const { OUTLINE_TOPIC_PLACEHOLDERS } = load('core/outline-generation-service.ts', { obsidian: require('../support.cjs').obsidian });
 const base = { title: 'T', summary: 'S', rules: 'R', detail: 'D', task: 'Do X', ancestors: 'A', mode: 'task', researchMode: 'research', researchDepth: 'normal', visualMode: 'auto' };
 const custom = [{ id: 'mine', kind: 'tone', name: 'Mine', text: 'Tone: be brief.' }, { id: 'tree2', kind: 'outline', name: 'Tree 2', text: 'Outline {x}' }];
 
@@ -13,7 +14,7 @@ test('built-in presets: seven tones plus the knowledge-tree outline, localized, 
     assert.ok(tones.every(item => item.name && item.text && !item.text.endsWith('\n')));
     const [outline] = presets.builtinPresets(language, 'outline');
     assert.equal(outline.id, 'knowledge-tree');
-    assert.ok(outline.text.includes(presets.OUTLINE_TOPIC_PLACEHOLDER[language]));
+    assert.ok(outline.text.includes(OUTLINE_TOPIC_PLACEHOLDERS[language === 'en' ? 1 : 0]));
   }
   assert.deepEqual(plain(presets.builtinPresets('zh-TW', 'tone').map(item => item.name)), ['白話說明', '敘事', '圖文書', '重點摘要', '實用指南', '專業', 'AI 建議']);
   assert.ok(presets.builtinPresets('zh-TW', 'outline')[0].text.startsWith('# VAM Knowledge Tree Generator'));
@@ -71,11 +72,6 @@ test('preset CRUD helpers are pure; built-ins are immutable', () => {
   assert.deepEqual(plain(created.created), { id: 'custom-tone-1', kind: 'tone', name: 'New', text: 'T' });
   assert.equal(presets.createPreset(custom, { kind: 'tone', name: '  ', text: 'T' }).presets.length, 2);
   assert.equal(presets.createPreset(created.presets, { kind: 'tone', name: 'Again', text: '' }).created.id, 'custom-tone-2');
-  const copy = presets.duplicatePreset(custom, 'academic', 'en');
-  assert.equal(copy.created.kind, 'tone'); assert.equal(copy.created.name, 'Professional copy');
-  assert.equal(copy.created.text, presets.builtinPresets('en', 'tone').find(item => item.id === 'academic').text);
-  assert.equal(presets.duplicatePreset(custom, 'mine', 'zh-TW').created.name, 'Mine 副本');
-  assert.equal(presets.duplicatePreset(custom, 'nope', 'en').created, undefined);
   assert.deepEqual(plain(presets.updatePreset(custom, 'mine', { name: 'Renamed', text: 'New text' })[0]), { id: 'mine', kind: 'tone', name: 'Renamed', text: 'New text' });
   assert.deepEqual(plain(presets.updatePreset(custom, 'academic', { name: 'Hacked' })), start);
   assert.deepEqual(plain(presets.updatePreset(custom, 'mine', { name: ' ' })), start);
@@ -128,10 +124,4 @@ test('note style: the settings and dialog strings that remain read in both langu
   const { translate } = load('i18n.ts');
   assert.equal(translate('zh-TW', 'ui.note_style'), '筆記風格'); assert.equal(translate('en', 'ui.note_style'), 'Note style');
   assert.equal(translate('zh-TW', 'ui.note_style_each_topic'), '各議題自己的設定'); /* was ui.note_style_keep_each (key removed, D3) */
-});
-test('06 P4: the settings tone-presets row is gone (replaces "tone settings row: the description points at the tone line of a note style file")', () => {
-  const { obsidian } = require('../support.cjs');
-  const mod = load('ui/modals/prompt-presets-modal.ts', { obsidian: { ...obsidian, Modal: class { open() {} } } });
-  assert.equal(mod.renderTonePresetsSetting, undefined);
-  assert.equal(typeof mod.PromptPresetsModal, 'function');
 });

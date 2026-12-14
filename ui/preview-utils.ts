@@ -1,4 +1,3 @@
-import { t } from "../i18n";
 interface PreviewMetrics {
   min: number;
   max: number;
@@ -141,41 +140,6 @@ export function shrinkHoverPreview(
   const height = Math.min(preview.height, Math.max(belowRoom, aboveRoom));
   if (width < MIN_SHRUNK_PREVIEW_WIDTH || height < MIN_SHRUNK_PREVIEW_HEIGHT) return null;
   return { left, top: belowRoom >= aboveRoom ? below : above - height, width, height };
-}
-
-export function markdownImages(markdown: string, limit = 4): { alt: string; url: string }[] {
-  const images: { alt: string; url: string }[] = [];
-  for (const match of markdown.matchAll(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/gi)) {
-    images.push({ alt: match[1] || t("note.visual_reference"), url: match[2] });
-    if (images.length >= limit) break;
-  }
-  return images;
-}
-
-export function firstMarkdownImage(markdown: string): { alt: string; url: string } | null {
-  return markdownImages(markdown, 1)[0] ?? null;
-}
-
-export function firstMarkdownTable(markdown: string): string[][] {
-  const lines = markdown.split(/\r?\n/);
-  for (let i = 0; i < lines.length - 1; i++) {
-    if (!/^\s*\|.+\|\s*$/.test(lines[i]) || !/^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) continue;
-    const rows: string[][] = [];
-    for (let j = i; j < lines.length && /^\s*\|.+\|\s*$/.test(lines[j]); j++) {
-      if (j === i + 1) continue;
-      rows.push(
-        lines[j]
-          .trim()
-          .slice(1, -1)
-          .split("|")
-          .map(cell => cell.trim())
-          .filter(Boolean)
-      );
-      if (rows.length >= 4) break;
-    }
-    return rows.filter(row => row.length);
-  }
-  return [];
 }
 
 /**

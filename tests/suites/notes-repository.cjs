@@ -671,7 +671,7 @@ integrationTest('deleted map restore refuses an occupied path without changing i
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo });
   view.deletedMap = { path, content: 'previous map contents', map: await repo.readMap(path), deleted: true };
-  await assert.rejects(() => view.restoreDeletedMap());
+  await assert.rejects(() => view.mapFile.restore());
   assert.equal(await app.vault.read(repo.file(path)), existing);
   assert.equal(view.deletedMap.deleted, true);
 });
@@ -1342,7 +1342,7 @@ integrationTest('AI merge: the model sees the sources but no Thinking Origin, wi
 const mapSourceGroup = (content = '可以公開客戶資料') => ({ id: 'files:policy.md', name: 'policy.md', location: 'policy.md', documents: [{ path: 'policy.md', content }] });
 const isMapSourceRequest = context => (context.referenceGroups ?? []).some(g => g.id === 'files:policy.md');
 integrationTest('AI merge with map sources: a source that states the opposite of a card never changes the merged card text; it is only in the marked block', async () => {
-  const h = await aiMergeHarness(); h.view.readMapSourceGroups = async () => [mapSourceGroup()];
+  const h = await aiMergeHarness(); h.view.cardContext.readMapSourceGroups = async () => [mapSourceGroup()];
   h.answer = async (signal, context) => isMapSourceRequest(context)
     // The fake model adopts the source in every way it can: in the supplement and in the summary.
     ? { summary: 'Sources say public', detail: '與合併後文字衝突：資料來源說「可以公開客戶資料」', visualReferences: [], formatIssues: [], suggestions: [] }
@@ -1363,10 +1363,10 @@ integrationTest('AI merge with map sources: a source that states the opposite of
   assert.match(note.detail.slice(at), /From the map's data sources[^\n]*\n> 與合併後文字衝突：資料來源說「可以公開客戶資料」/);
 });
 integrationTest('AI merge with map sources: no map sources means one request and no block; a failed supplement still merges the cards and says so', async () => {
-  const none = await aiMergeHarness(); none.view.readMapSourceGroups = async () => [];
+  const none = await aiMergeHarness(); none.view.cardContext.readMapSourceGroups = async () => [];
   await none.untilSettled((await none.begin()).task); assert.equal(none.asks.length, 1);
   assert.doesNotMatch((await none.repo.readNote((await none.mergedNode('AI merged')).path)).detail, /\[!note\]/);
-  const h = await aiMergeHarness(); h.view.readMapSourceGroups = async () => [mapSourceGroup()];
+  const h = await aiMergeHarness(); h.view.cardContext.readMapSourceGroups = async () => [mapSourceGroup()];
   const answer = h.answer; h.answer = async (signal, context) => { if (isMapSourceRequest(context)) throw new Error('provider down'); return answer(signal, context); };
   await h.untilSettled((await h.begin()).task);
   const note = await h.repo.readNote((await h.mergedNode('AI merged')).path);
@@ -1375,7 +1375,7 @@ integrationTest('AI merge with map sources: no map sources means one request and
 });
 integrationTest('AI merge with map sources: a map source that changes while either request runs fails the merge as stale and writes nothing', async () => {
   for (const when of ['merge request', 'supplement request']) {
-    const h = await aiMergeHarness(); let content = 'v1'; h.view.readMapSourceGroups = async () => [mapSourceGroup(content)];
+    const h = await aiMergeHarness(); let content = 'v1'; h.view.cardContext.readMapSourceGroups = async () => [mapSourceGroup(content)];
     const original = await h.shape(); const files = h.files();
     const answer = h.answer; let calls = 0;
     h.answer = async (...args) => { calls++; if ((when === 'merge request') === (calls === 1)) content = 'v2'; return answer(...args); };
@@ -1385,7 +1385,7 @@ integrationTest('AI merge with map sources: a map source that changes while eith
   }
 });
 integrationTest('AI merge with map sources: a map source that changes after the supplement but before the write is caught by the write fence', async () => {
-  const h = await aiMergeHarness(); let content = 'v1'; h.view.readMapSourceGroups = async () => [mapSourceGroup(content)];
+  const h = await aiMergeHarness(); let content = 'v1'; h.view.cardContext.readMapSourceGroups = async () => [mapSourceGroup(content)];
   const original = await h.shape(); const confirm = h.view.mergeFlow.confirmMergeDraft.bind(h.view.mergeFlow);
   h.view.mergeFlow.confirmMergeDraft = (...args) => { content = 'v2'; return confirm(...args); };
   await h.untilSettled((await h.begin()).task);
@@ -1394,7 +1394,7 @@ integrationTest('AI merge with map sources: a map source that changes after the 
 integrationTest('AI merge with map sources: the sources come from the one scrubbing exit (readMapSourceGroups), nothing is read around it', async () => {
   const h = await aiMergeHarness(); const reads = [];
   // The exit's own scrub of external roots is tested with the exit (ticket 01); here the merge must send what the exit returned.
-  h.view.readMapSourceGroups = async signal => { reads.push(signal); return [mapSourceGroup('see [external source] only')]; };
+  h.view.cardContext.readMapSourceGroups = async signal => { reads.push(signal); return [mapSourceGroup('see [external source] only')]; };
   await h.untilSettled((await h.begin()).task);
   assert.ok(reads.length >= 3, 'read for the request, the stale checks and the write fence');
   const sent = JSON.stringify(h.asks.map(a => a.context));
@@ -1444,8 +1444,8 @@ integrationTest('AI merge check: a faithful result is applied with one request a
 });
 integrationTest('AI merge check: the log section of a custom template (renamed) is exempt, so a dated log line is no false positive', async () => {
   const h = await aiMergeHarness({ details: ['Alpha 42 units\n\n### 變更歷史\n- 2026-10-01：建立', '', 'Gamma 7 units'] });
-  const original = h.view.noteStyles.runStyle.bind(h.view.noteStyles);
-  h.view.noteStyles.runStyle = request => { const style = original(request); return { ...style, template: { ...style.template, sections: style.template.sections.map(section => section.role === 'log' ? { ...section, name: '變更歷史', aliases: [] } : section) } }; };
+  const original = h.view.cardContext.noteStyles.runStyle.bind(h.view.cardContext.noteStyles);
+  h.view.cardContext.noteStyles.runStyle = request => { const style = original(request); return { ...style, template: { ...style.template, sections: style.template.sections.map(section => section.role === 'log' ? { ...section, name: '變更歷史', aliases: [] } : section) } }; };
   h.answer = async () => ({ ...good, detail: 'Alpha 42 units Gamma 7 units\n\n### 變更歷史\n- 2026-10-20：合併 2 個議題' });
   const { task } = await h.begin(); await h.untilSettled(task);
   assert.equal(h.asks.length, 1); assert.deepEqual(warnings(h), []); assert.ok(await h.mergedNode('AI merged'));

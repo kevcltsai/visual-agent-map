@@ -7,6 +7,7 @@ import { sanitizeModelTitle } from "../../title-safety";
 import languageEn from "./language.en.md";
 import languageZh from "./language.zh.md";
 import template from "./prompt.md";
+import { clip } from "../../clip";
 
 /** What the AI may suggest (the schema and the parser take only these four). */
 export type AiStructureSuggestionKind = "strengthen" | "reduce" | "move" | "merge";
@@ -110,12 +111,6 @@ export const STRUCTURE_REVIEW_SCHEMA = {
     }
   },
   required: ["suggestions"]
-};
-
-const clip = (value: string, limit: number): string => {
-  const text = value.replace(/\s+/g, " ").trim();
-  const characters = [...text];
-  return characters.length > limit ? `${characters.slice(0, limit - 1).join("")}…` : text;
 };
 
 /**

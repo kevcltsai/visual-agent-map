@@ -740,15 +740,8 @@ export class MapChatChainRunner {
     });
   }
   /** What the chain waited for is over (or the 30 minutes are). A late or repeated call, for a chain that has moved on, changes nothing. */
-  private settleChainWait(
-    run: ChatChainRun,
-    end: MapChatWaitEnd,
-    waited: ChatWorkTopic[],
-    placedImageId: string | null = null
-  ): void {
-    if (this.current !== run || run.state.phase !== "waiting") return;
-    if (run.timer !== null) window.clearTimeout(run.timer);
-    run.timer = null;
+  /** The window of this chain, while its map and its turn are still there; else the chain ends here ("map_changed") and null. */
+  private chainPanel(run: ChatChainRun): ChatChainPanel | null {
     const chat = this.ports.panel();
     if (
       this.ports.closed() ||
@@ -758,8 +751,21 @@ export class MapChatChainRunner {
       (run.turn !== null && !chat.hasTurn(run.turn))
     ) {
       this.interruptChain(run, "map_changed");
-      return;
+      return null;
     }
+    return chat;
+  }
+  private settleChainWait(
+    run: ChatChainRun,
+    end: MapChatWaitEnd,
+    waited: ChatWorkTopic[],
+    placedImageId: string | null = null
+  ): void {
+    if (this.current !== run || run.state.phase !== "waiting") return;
+    if (run.timer !== null) window.clearTimeout(run.timer);
+    run.timer = null;
+    const chat = this.chainPanel(run);
+    if (!chat) return;
     chat.setChainWaiting(null);
     run.waitShown = false;
     // Only an id this chain's own wait handed over, and only for the round that follows at once.
@@ -790,17 +796,8 @@ export class MapChatChainRunner {
    * work was not aborted, the view still shows the map. Whatever ends the chain aborts the work (`endChatChain`).
    */
   private startRollup(run: ChatChainRun): void {
-    const chat = this.ports.panel();
-    if (
-      this.ports.closed() ||
-      !chat ||
-      this.ports.path() !== run.anchor.path ||
-      this.ports.map()?.id !== run.anchor.id ||
-      (run.turn !== null && !chat.hasTurn(run.turn))
-    ) {
-      this.interruptChain(run, "map_changed");
-      return;
-    }
+    const chat = this.chainPanel(run);
+    if (!chat) return;
     const changed = new Set(run.researched);
     run.researched.clear();
     run.briefChanged.clear();
@@ -899,17 +896,8 @@ export class MapChatChainRunner {
     if (this.current !== run || run.state.phase !== "waiting" || !run.state.rollingFrom) return;
     if (run.timer !== null) window.clearTimeout(run.timer);
     run.timer = null;
-    const chat = this.ports.panel();
-    if (
-      this.ports.closed() ||
-      !chat ||
-      this.ports.path() !== run.anchor.path ||
-      this.ports.map()?.id !== run.anchor.id ||
-      (run.turn !== null && !chat.hasTurn(run.turn))
-    ) {
-      this.interruptChain(run, "map_changed");
-      return;
-    }
+    const chat = this.chainPanel(run);
+    if (!chat) return;
     chat.setChainWaiting(null);
     run.waitShown = false;
     const step = finishRollup(run.state, { ...end, open: !!this.ports.finalOpen?.(finals) });
@@ -921,17 +909,8 @@ export class MapChatChainRunner {
     // Used up whatever happens below: a round that is not sent never leaves the picture for a later one.
     const placed = run.attachImageId;
     run.attachImageId = undefined;
-    const chat = this.ports.panel();
-    if (
-      this.ports.closed() ||
-      !chat ||
-      this.ports.path() !== run.anchor.path ||
-      this.ports.map()?.id !== run.anchor.id ||
-      (run.turn !== null && !chat.hasTurn(run.turn))
-    ) {
-      this.interruptChain(run, "map_changed");
-      return;
-    }
+    const chat = this.chainPanel(run);
+    if (!chat) return;
     if (chat.isBusy || this.ports.applying()) {
       this.interruptChain(run, "user_took_over");
       return;

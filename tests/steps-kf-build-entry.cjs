@@ -223,7 +223,7 @@ function fakeView(over = {}) {
   const view = {
     closed: false, path: 'M.vam', map: MAP, notes, selection: { state: { selected: null } },
     mapQueue: new (load('experiences/visual-map/map-queue.ts', { obsidian }).MapQueue)({ session: () => view, closed: () => view.closed }),
-    usageMapField() { return { usageMapPath: this.path }; },
+    cardContext: { usageMapField: () => ({ usageMapPath: 'M.vam' }) },
     plugin: {
       settings: { language: 'en' }, currentModelChoice: () => ({ model: 'claude:haiku', reasoning: 'low' }),
       repo: { readNote: async path => { calls.read.push(path); return { title: path.toUpperCase(), summary: 's ' + path, prompt: '' }; } },

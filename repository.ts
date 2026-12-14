@@ -844,21 +844,6 @@ export class Repository {
     });
   }
 
-  /**
-   * What "follow the default" resolves to for a topic: a root follows the workspace model, a child follows its upper
-   * topic (nearest manual ancestor, else the workspace model; `overridden` tells which).
-   */
-  async followDefaultModel(
-    path: string,
-    map?: MapDocument
-  ): Promise<{ source: Exclude<ModelSource, "manual">; model: string; overridden: boolean }> {
-    const node = map?.nodes.find(item => item.path === path);
-    if (!node?.parentId) return { source: "workspace", model: this.settings.cliModel, overridden: false };
-    const effective = await this.effectiveModel(path, undefined, "inherited", map);
-    // `overridden` is true only when a manual ancestor supplies the model; the menu then says "upper topic", not "current model".
-    return { source: "inherited", model: effective.model, overridden: effective.overridden };
-  }
-
   /** True when `path` is a card note an argument map owns (found through the map in its topic folder); an unreadable map names nothing. */
   async isArgumentManagedNote(path: string): Promise<boolean> {
     for (const file of await this.mapFiles()) {
@@ -1244,14 +1229,6 @@ export class Repository {
     if (patch.lastError !== undefined) values["last-error"] = patch.lastError || null;
     else if (patch.status === "completed") values["last-error"] = null;
     return setFrontmatterKeys(content, values);
-  }
-
-  /** The text with its plan regions taken out, `change` applied to the rest, and the regions put back unchanged. */
-  private keepingPlan(content: string, change: (body: string) => string): string {
-    const { body, regions } = takePlanRegions(content);
-    if (!regions.length) return change(content);
-    const next = change(body);
-    return next === body ? content : putPlanRegions(next, regions);
   }
 
   /**
@@ -1978,13 +1955,6 @@ export class Repository {
     );
   }
 
-  /** Removes the Prompt section (an AI card whose question was cleared); other sections and `updated` are left as they are. */
-  async clearPrompt(path: string): Promise<void> {
-    await this.app.vault.process(this.file(path), content =>
-      this.keepingPlan(content, body => removeSection(body, "Prompt"))
-    );
-  }
-
   /**
    * Sets `ai-update-mode: fresh` (the AI card rewrites its note) or removes the key (keeps the old text, new on top). No other
    * key changes and `updated` is not bumped.
@@ -2546,15 +2516,6 @@ export class Repository {
         await this.setLifecycle(node.path, map.id, map.id, "active");
     await this.rebuildDerivedData();
     return target;
-  }
-
-  async assignedNotePaths(exceptMapId?: string): Promise<Set<string>> {
-    const assigned = new Set<string>();
-    for (const { map } of await this.readableMaps()) {
-      if (map.id === exceptMapId) continue;
-      for (const node of map.nodes) assigned.add(node.path);
-    }
-    return assigned;
   }
 
   async collectionFiles(mapPath: string, collection: TopicCollection): Promise<TFile[]> {

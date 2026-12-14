@@ -231,7 +231,7 @@ test('built-in outline presets put the topic into their placeholder in both lang
     const [preset] = presets.builtinPresets(language, 'outline');
     const text = outline.applyTopicToPreset(preset.text, 'Sleep', language);
     assert.ok(text.includes('"Sleep"'), language);
-    assert.equal(text.includes(presets.OUTLINE_TOPIC_PLACEHOLDER[language]), false, `${language}: no placeholder left`);
+    assert.equal(text.includes(outline.OUTLINE_TOPIC_PLACEHOLDERS[language === 'en' ? 1 : 0]), false, `${language}: no placeholder left`);
   }
 });
 

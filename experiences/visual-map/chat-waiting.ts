@@ -96,4 +96,10 @@ export class ChatChainWait {
   /** When the wait began (the seconds count from there) and the two texts that change. */
   private chainWaitingSince = 0;
   private chainWaitingEls: { label: HTMLElement; elapsed: HTMLElement } | null = null;
+  /** Nothing is waited for any more (no repaint: the caller paints). */
+  reset(): void {
+    this.chainWaitingState = null;
+    this.chainWaitingLeft = "";
+    this.stopWaitTimer();
+  }
 }

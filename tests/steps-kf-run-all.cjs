@@ -76,7 +76,7 @@ async function makeView({ repo, app, contents, mapDoc, MAP }) {
   view.mapCanvas.viewportEl.clientWidth = 800; view.mapCanvas.viewportEl.clientHeight = 600;
   await hydrate();
   const plan = { fail: new Set(), reply: new Map() };
-  view.readMapSourceGroups = async () => [];
+  view.cardContext.readMapSourceGroups = async () => [];
   host.aiCalls = { run: async (prepared, options, finish) => {
     const input = prepared.input;
     const key = JSON.parse(input.context).documents[0].title;

@@ -63,7 +63,7 @@ async function harness(spec, { confirm = true } = {}) {
   await hydrate();
   // Exercise the production execution path through the real Repository. Only the provider transport is stubbed.
   const plan = { fail: new Set(), errors: new Map(), reply: new Map(), hang: new Set(), pause: new Set(), waiters: [], go() { this.waiters.splice(0).forEach(resolve => resolve()); } };
-  view.readMapSourceGroups = async () => [];
+  view.cardContext.readMapSourceGroups = async () => [];
   host.aiCalls = { run: async (prepared, options, finish) => {
     const input = prepared.input;
     const key = JSON.parse(input.context).documents[0].title;
@@ -95,7 +95,7 @@ async function harness(spec, { confirm = true } = {}) {
   Object.assign(v.mapCanvas ??= {}, { stageEl: element('div') });
     v.noteRecord.queueCharts = () => {};
     v.mapCanvas.viewportEl = view.mapCanvas.viewportEl;
-    v.readMapSourceGroups = async () => [];
+    v.cardContext.readMapSourceGroups = async () => [];
     v.mapWrite.hydrate = async () => { v.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
     await v.mapWrite.hydrate();
     return v;

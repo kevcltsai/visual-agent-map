@@ -17,7 +17,7 @@ const outcome = h => JSON.parse(JSON.stringify(h.log.done[0].image));
 const brokenPicture = 'https://dead.example.org/gone.png';
 
 const READ = 'https://e.org/a';
-async function harness({ proof = false, detail = `${SENTENCE}${proof ? ` [a](${READ})` : ''}\n\nThe guild met every spring.`, search, probe, timeoutMs = 60_000, noPort = false, parentTitle = 'Medieval Towns', title = 'Tower' } = {}) {
+async function harness({ slots, proof = false, detail = `${SENTENCE}${proof ? ` [a](${READ})` : ''}\n\nThe guild met every spring.`, search, probe, timeoutMs = 60_000, noPort = false, parentTitle = 'Medieval Towns', title = 'Tower' } = {}) {
   const { repo, app, contents, files } = fixture('en');
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
@@ -38,7 +38,7 @@ async function harness({ proof = false, detail = `${SENTENCE}${proof ? ` [a](${R
     researchProgress: { begin: (_p, id) => log.stages.push(['begin', id]), newAttempt() {}, stage: (_p, id, stage) => log.stages.push(['stage', stage]), end: (_p, id) => log.stages.push(['end', id]), preview() {}, markSlow() {} },
     askModel: async (_context, _model, _reasoning, _signal, _exchange, accepted) => {
       log.order.push('write'); accepted?.();
-      return { summary: 'SUMMARYMARK from the model', detail, visualReferences: [], suggestions: [], sourceUrls: proof ? [READ] : [] };
+      return { summary: 'SUMMARYMARK from the model', detail, ...(slots ? { pictureSlots: slots } : {}), visualReferences: [], suggestions: [], sourceUrls: proof ? [READ] : [] };
     }
   });
   if (!noPort) host.imagePorts = {
@@ -283,7 +283,7 @@ test('order after the write: proofread, then the picture search, then the charts
 });
 
 const OLD = '### Core conclusions\n\nOld sentence one.\n\nOld sentence two.';
-test('top: the old text stays byte-identical and the picture goes after it', async () => {
+test('top: the old text stays byte-identical and the picture goes after the text, before the update log', async () => {
   let h, before;
   h = await harness({ detail: `### Core conclusions\n\n${SENTENCE}`, search: async () => { before = (await h.note()).detail; return [PICTURE]; } });
   await h.repo.updateNote(h.node.path, { detail: OLD });
@@ -292,8 +292,25 @@ test('top: the old text stays byte-identical and the picture goes after it', asy
   assert.ok(note.detail.includes(EMBED));
   assert.ok(note.detail.includes('Old sentence one.\n\nOld sentence two.'), 'the old text is whole');
   assert.ok(note.detail.indexOf('Old sentence two.') < note.detail.indexOf(EMBED), 'the picture follows the old text');
-  assert.ok(note.detail.startsWith(before), 'everything the write left is byte-identical, the picture only follows');
+  const at = note.detail.indexOf(EMBED), log = note.detail.indexOf('### Update log');
+  assert.ok(log < 0 || at < log, 'never under the update log');
+  assert.equal(note.detail.replace(`${EMBED}\n\n[Tower view](<${PICTURE.source}>)\n\n`, '').replace(`\n\n${EMBED}\n\n[Tower view](<${PICTURE.source}>)`, ''), before, 'everything the write left is unchanged, the picture is only added');
   assert.deepEqual(outcome(h), { added: true });
+});
+
+test('picture slots: one search for all of them, each picture after its paragraph', async () => {
+  const slots = [{ section: 'History', after: 'The guild met', want: 'guild hall' }, { section: 'Height', after: '', want: 'tower section drawing' }];
+  const second = { title: 'Drawing', url: 'https://img.example.org/drawing.jpg', source: 'https://example.org/drawing', slot: 2 };
+  const h = await harness({ slots, detail: `### History\n\n${SENTENCE}\n\nThe guild met every spring.\n\n### Height\n\nIt is tall.`, search: async () => [second, { ...PICTURE, slot: 1 }] });
+  await h.run();
+  assert.equal(h.log.search.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.log.search[0].run.slots)), slots);
+  const { detail } = await h.note();
+  const order = ['The guild met every spring.', EMBED, '### Height', 'It is tall.', '![Drawing]'].map(text => detail.indexOf(text));
+  assert.ok(order.every((at, i) => at >= 0 && (!i || order[i - 1] < at)), detail);
+  assert.deepEqual(outcome(h), { added: true, count: 2 });
+  setUiLanguage('zh-TW');
+  assert.equal(researchImageLine([outcome(h)]), '找圖：加了 2 張圖');
 });
 
 test('completion lines of the picture search, single and batch, zh-TW and en', () => {

@@ -4,7 +4,14 @@ import DetailDescription from "./schema-detail-description.md";
 import { renderTemplate } from "../../step-runner";
 import { inLanguage } from "../_shared/fragments";
 import { PREVIEW_DESCRIPTION, PREVIEW_FINDINGS_DESCRIPTION, PREVIEW_KNOWN_DESCRIPTION } from "./fragments";
-import { mapTreeWanted, outlineWanted, previewCoversExistingNote, wantsNotePreview } from "./prompt-policy";
+import {
+  mapTreeWanted,
+  outlineWanted,
+  pictureSlotsWanted,
+  previewCoversExistingNote,
+  wantsNotePreview
+} from "./prompt-policy";
+import { MAX_PICTURE_SLOTS } from "../../picture-slots";
 import baseResponseSchema from "../../../response-schema.json";
 import { instructionLanguageOf, languagePromptName, translate, type ContentLanguage } from "../../../i18n";
 
@@ -17,6 +24,8 @@ export interface TaskResponseShape {
   planFigureNames?: string[];
   /** The reply carries `treeProposals` (a card research with the map tree). */
   treeProposals?: true;
+  /** The reply carries `pictureSlots`: where the note's pictures belong. */
+  pictureSlots?: true;
 }
 
 /** The optional `figures` list of a card that owns plan figures, limited to the owned names. */
@@ -53,6 +62,18 @@ const TREE_PROPOSALS_SCHEMA = {
       reason: { type: "string" }
     },
     required: ["kind", "ref", "toRef", "titles", "reason"]
+  }
+};
+
+/** Where the note's pictures belong; every field is required so strict schema modes accept it. */
+const PICTURE_SLOTS_SCHEMA = {
+  type: "array",
+  maxItems: MAX_PICTURE_SLOTS,
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: { section: { type: "string" }, after: { type: "string" }, want: { type: "string" } },
+    required: ["section", "after", "want"]
   }
 };
 
@@ -176,7 +197,8 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
   const preview = wantsNotePreview(context);
   // Research editor: the figures this card owns.
   const names = [...new Set(context.planFigureNames ?? [])];
-  if (!tree && !preview && !context.titleCheck && !names.length) return { schema: responseSchema };
+  const pictures = pictureSlotsWanted(context);
+  if (!tree && !preview && !pictures && !context.titleCheck && !names.length) return { schema: responseSchema };
   return {
     schema: {
       ...responseSchema,
@@ -185,6 +207,7 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
         ...responseSchema.properties,
         ...(preview ? { preview: previewSchema(context, language) } : {}),
         ...(tree ? { treeProposals: TREE_PROPOSALS_SCHEMA } : {}),
+        ...(pictures ? { pictureSlots: PICTURE_SLOTS_SCHEMA } : {}),
         // Optional (not in `required`): Claude may leave it out; strict Codex output makes it required and nullable.
         ...(context.titleCheck
           ? {
@@ -202,10 +225,12 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
         ...(planned ? ["outline"] : []),
         ...responseSchema.required,
         ...(preview ? ["preview"] : []),
-        ...(tree ? ["treeProposals"] : [])
+        ...(tree ? ["treeProposals"] : []),
+        ...(pictures ? ["pictureSlots"] : [])
       ]
     },
     ...(tree ? { treeProposals: true } : {}),
+    ...(pictures ? { pictureSlots: true } : {}),
     ...(names.length ? { planFigureNames: names } : {})
   };
 }

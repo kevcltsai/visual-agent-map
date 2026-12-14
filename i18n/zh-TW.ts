@@ -2510,6 +2510,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_image_undo": "研究找圖",
   "ui.image_prefix_0": "找圖：{0}",
   "ui.image_added": "加了 1 張圖",
+  "ui.image_added_count_0": "加了 {0} 張圖",
   "ui.image_none": "沒有找到合適的圖",
   "ui.image_skipped_0": "沒有找圖（{0}），筆記已保留",
   "ui.image_batch_added_0": "{0} 張加了圖",

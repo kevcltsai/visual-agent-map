@@ -1,4 +1,5 @@
 import { attachmentPath } from "../visual-map/attachment-store";
+import type { PictureSlot } from "../../core/picture-slots";
 import { t } from "../../i18n";
 import { MarkdownView, requestUrl, TFile } from "obsidian";
 import { effectiveReasoningLevel } from "../../ai/task-policy";
@@ -14,6 +15,8 @@ export interface ImageSearchRun {
   admission?: AdmissionContext;
   timeoutMs?: number;
   usageMapPath?: string;
+  /** A researched note's picture slots, searched for in the one call. */
+  slots?: readonly PictureSlot[];
 }
 
 /** What the selected-Markdown model call needs from the plugin, besides the one AI caller. */

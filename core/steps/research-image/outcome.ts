@@ -5,8 +5,10 @@ export type ImageSkipReason =
   "none" | "no_title" | "probe_failed" | "failed" | "timeout" | "stopped" | "budget" | "edited" | "locked" | "gone";
 
 export interface ResearchImageOutcome {
-  /** One picture was put at the end of the Detail. */
+  /** At least one picture was put into the Detail. */
   added: boolean;
+  /** How many pictures were added, when more than one. */
+  count?: number;
   /** Set when no picture was added. */
   skipped?: ImageSkipReason;
 }

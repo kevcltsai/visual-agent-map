@@ -4,6 +4,7 @@ import { cleanImageTitle, researchImageQuery } from "./chat-image-finder";
 import { allowedUrl } from "../../core/argument-map/source-proof";
 import type { TaskContext } from "../../ai/types";
 import type { DetailTemplate } from "../../ai/detail-templates";
+import { MAX_PICTURE_SLOTS, placePictures, type PictureSlot } from "../../core/picture-slots";
 import { dedupeImageEmbeds, imageKey, imageKeysIn, pictureLinksIn } from "../../core/image-keys";
 import { type Note } from "../../repository";
 import type { MapDocument } from "../../map-model";
@@ -15,7 +16,13 @@ export interface ImagePorts {
     query: string,
     model: string,
     signal: AbortSignal,
-    run: { admission: TaskContext["admission"]; timeoutMs: number; usageMapPath?: string }
+    run: {
+      admission: TaskContext["admission"];
+      timeoutMs: number;
+      usageMapPath?: string;
+      /** Search for these pictures in the one call. */
+      slots?: readonly PictureSlot[];
+    }
   ): Promise<ImageCandidate[]>;
   /** Keeps the pictures that really load. */
   probe(found: ImageCandidate[], signal: AbortSignal): Promise<ImageCandidate[]>;
@@ -48,7 +55,8 @@ export class ResearchImage {
   /**
    * The one picture search of a researched card that ended without a picture, callable on its own for any card (`saved` is the note as
    * it is on disk now): the query is the parent card's title and this card's title, nothing else; one search through the existing image
-   * search, the first picture that really loads is put at the end of the Detail as its own undo step. It never fails the research: whatever
+   * search, the first picture that really loads is put at the end of the text (before the sources) as its own undo step. With `slots`
+   * the one search also carries what each picture shows, and each goes after its paragraph. It never fails the research: whatever
    * goes wrong leaves the note as it is and is the `skipped` reason. Stop and the time limit end it, and a late reply is dropped.
    * The search is not in the mutation queue; only the write is.
    */
@@ -61,6 +69,8 @@ export class ResearchImage {
     controller: AbortController;
     ports: ImagePorts;
     admission: TaskContext["admission"];
+    /** Where the writer wants its pictures; without them one picture is searched for by the titles. */
+    slots?: readonly PictureSlot[];
     /** Called with the note as it is after the picture was written. */
     written?: (after: Note) => void;
   }): Promise<ResearchImageOutcome | undefined> {
@@ -73,7 +83,9 @@ export class ResearchImage {
       if (own.signal.aborted) throw new Error("aborted");
       // A note with a picture that loads (a local one needs no check) gets no search and no line. A dead picture stays as it is.
       const pictures = this.picturesIn(saved.detail, path);
-      if (pictures.local) return undefined;
+      // With slots the note's own pictures only take up room; without them one working picture means no search.
+      let room = input.slots?.length ? MAX_PICTURE_SLOTS - (pictures.local ? 1 : 0) : 1;
+      if (pictures.local && !input.slots?.length) return undefined;
       if (pictures.web.length) {
         let alive: ImageCandidate[] | undefined;
         // An address the model or a page wrote is requested only when it is https and passes the page fetch's check; at most six.
@@ -91,12 +103,15 @@ export class ResearchImage {
         } catch (error) {
           if (own.signal.aborted) throw error;
         }
-        if (alive?.length) return undefined;
+        if (input.slots?.length) room -= alive?.length ?? pictures.web.length;
+        else if (alive?.length) return undefined;
+        if (room <= 0) return undefined;
         // The check itself could not run, or not every picture was checked: the picture may be fine, so no second one is added.
         if (
-          !alive ||
-          probed.length < pictures.web.length ||
-          (typeof navigator !== "undefined" && navigator.onLine === false)
+          !input.slots?.length &&
+          (!alive ||
+            probed.length < pictures.web.length ||
+            (typeof navigator !== "undefined" && navigator.onLine === false))
         ) {
           outcome.skipped = "probe_failed";
           return outcome;
@@ -121,39 +136,44 @@ export class ResearchImage {
         ports.search(query, input.model, own.signal, {
           admission: input.admission,
           timeoutMs: limit + 2000,
-          usageMapPath: options.usageMapPath
+          usageMapPath: options.usageMapPath,
+          slots: input.slots?.length ? input.slots.slice(0, room) : undefined
         })
       );
       const loadable = (await watch(ports.probe(found, own.signal))).filter(item => item.url.startsWith("https://"));
       const seen = imageKeysIn(saved.detail);
-      const picked = loadable.find(item => !seen.has(imageKey(noteImageLink(item.url))));
-      if (!picked) {
+      const slots = input.slots?.slice(0, room);
+      // The first picture of each slot that the note does not have yet; without slots, the first one of the search.
+      const picked: Array<{ slot?: PictureSlot; markdown: string }> = [];
+      for (let number = 1; number <= (slots?.length || 1); number++) {
+        const item = loadable.find(
+          found => (!slots || found.slot === number) && !seen.has(imageKey(noteImageLink(found.url)))
+        );
+        if (!item) continue;
+        // The title is a whitelist (see cleanImageTitle).
+        const markdown = dedupeImageEmbeds(
+          imageMarkdown({ ...item, title: cleanImageTitle(item.title) || cleanImageTitle(saved.title) }),
+          { seen }
+        );
+        seen.add(imageKey(noteImageLink(item.url)));
+        picked.push({ slot: slots?.[number - 1], markdown });
+      }
+      if (!picked.length) {
         outcome.skipped = "none";
         return outcome;
       }
-      // The title is a whitelist (see cleanImageTitle); the old Detail stays byte for byte, the picture goes after it.
-      const addition = dedupeImageEmbeds(
-        imageMarkdown({ ...picked, title: cleanImageTitle(picked.title) || cleanImageTitle(saved.title) }),
-        { seen }
-      );
-      const gap = saved.detail.endsWith("\n\n") || !saved.detail ? "" : saved.detail.endsWith("\n") ? "\n" : "\n\n";
+      // The old text stays as it was; only paragraphs are added.
+      const detail = placePictures(saved.detail, picked, input.template);
       const wrote = await this.host
         .guard()
-        .write(
-          path,
-          saved,
-          { detail: `${saved.detail}${gap}${addition}` },
-          input,
-          own.signal,
-          why,
-          options.onImageWritten
-        );
+        .write(path, saved, { detail }, input, own.signal, why, options.onImageWritten);
       if (typeof wrote === "string") {
         outcome.skipped = wrote === "refused" || wrote === "bad_reply" || wrote === "too_long" ? "failed" : wrote;
         return outcome;
       }
       input.written?.(wrote);
       outcome.added = true;
+      if (picked.length > 1) outcome.count = picked.length;
       return outcome;
     } catch (error) {
       outcome.skipped = why(error);

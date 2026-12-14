@@ -1338,7 +1338,7 @@ export class TopicRuns {
       !options.pipeline &&
       imagePorts &&
       context.visualMode === "on" &&
-      !this.image.picturesIn(written.detail, path).local
+      (result.pictureSlots?.length || !this.image.picturesIn(written.detail, path).local)
     ) {
       const imageId = this.guard.nextProgressId("image");
       const shown = this.ports.progress();
@@ -1354,6 +1354,7 @@ export class TopicRuns {
           controller,
           ports: imagePorts,
           admission: context.admission,
+          slots: result.pictureSlots,
           written: after => {
             written = after;
           }

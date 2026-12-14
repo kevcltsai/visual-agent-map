@@ -176,6 +176,7 @@ import { prepareStep, type PreparedStep } from "./core/step-runner";
 import type { ImageCandidate } from "./core/image-candidates";
 import { loadableImages } from "./ui/image-candidates";
 import { imageSearchStep } from "./core/steps/image-search/step";
+import { pictureSearchStep } from "./core/steps/research-image/slots-step";
 import { AiCalls } from "./core/ai-calls";
 import type { AiRuntimeId } from "./core/ai-runtime";
 import { AiRuntimeService } from "./core/ai-runtime-service";
@@ -2743,7 +2744,9 @@ export default class VisualAgentMapPlugin extends Plugin {
     signal: AbortSignal,
     run?: ImageSearchRun
   ): Promise<ImageCandidate[]> {
-    const prepared = prepareStep(imageSearchStep, { query });
+    const prepared = run?.slots?.length
+      ? prepareStep(pictureSearchStep, { query, slots: run.slots })
+      : prepareStep(imageSearchStep, { query });
     return prepared.parse(
       await this.runMarkdownContextAi(prepared, model, signal, undefined, true, false, undefined, run)
     );

@@ -1,0 +1,22 @@
+import { renderTemplate, type StepDefinition } from "../../step-runner";
+import { type ImageCandidate } from "../../image-candidates";
+import { MAX_PICTURE_SLOTS, type PictureSlot } from "../../picture-slots";
+import { parseImageCandidates } from "../image-search/step";
+import template from "./prompt.md";
+
+export interface PictureSearchInput {
+  query: string;
+  slots: readonly PictureSlot[];
+}
+
+/** One search for all the pictures a researched note asked for; each candidate says which picture it is for. */
+export const pictureSearchStep: StepDefinition<PictureSearchInput, ImageCandidate[]> = {
+  id: "research-image.slots",
+  version: 1,
+  render: ({ query, slots }) =>
+    renderTemplate(template, {
+      query: JSON.stringify(query),
+      slots: JSON.stringify(slots.map((slot, i) => ({ slot: i + 1, want: slot.want })))
+    }),
+  parse: raw => parseImageCandidates(raw, MAX_PICTURE_SLOTS * 3)
+};

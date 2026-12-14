@@ -2509,6 +2509,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_image_undo": "研究找图",
   "ui.image_prefix_0": "找图：{0}",
   "ui.image_added": "加了 1 张图",
+  "ui.image_added_count_0": "加了 {0} 张图",
   "ui.image_none": "没有找到合适的图",
   "ui.image_skipped_0": "没有找图（{0}），笔记已保留",
   "ui.image_batch_added_0": "{0} 张加了图",

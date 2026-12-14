@@ -147,6 +147,8 @@ import VideoOnZH from "./video-on.zh.md";
 import VideoOnEN from "./video-on.en.md";
 import VisualPreserveZH from "./visual-preserve.zh.md";
 import VisualPreserveEN from "./visual-preserve.en.md";
+import PictureSlotsZH from "./picture-slots.zh.md";
+import PictureSlotsEN from "./picture-slots.en.md";
 
 /** Prompt text of the general task step and its visual guidance; Markdown files next to this module. */
 const text = (template: string): string => renderTemplate(template, {});
@@ -263,6 +265,7 @@ export const VIDEO_ON: FragmentPair = pair(VideoOnZH, VideoOnEN);
 export const VISUAL_NONE: FragmentPair = pair(VisualNoneZH, VisualNoneEN);
 export const VISUAL_ON: FragmentPair = pair(VisualOnZH, VisualOnEN);
 export const VISUAL_PRESERVE: FragmentPair = pair(VisualPreserveZH, VisualPreserveEN);
+export const PICTURE_SLOTS: FragmentPair = pair(PictureSlotsZH, PictureSlotsEN);
 
 /** The six standard Detail headings are interface text, so the caller builds them; this fills the structure sentence. */
 export function detailStructure(language: ContentLanguage, headings: string): string {

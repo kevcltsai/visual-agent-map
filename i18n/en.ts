@@ -4356,7 +4356,8 @@ export const en = {
   "ui.research_switches_scope": "Applies to all research",
   "ui.research_switch_needs_web_0": "{0} (needs the web)",
   "ui.research_switch_on_0": "{0}: on",
-  "ui.research_switch_off_0": "{0}: off"
+  "ui.research_switch_off_0": "{0}: off",
+  "ui.plan_then_search": "Plan, then look up"
 } as const;
 
 export type TranslationKey = keyof typeof en;

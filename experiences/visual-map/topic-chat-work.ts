@@ -1,5 +1,6 @@
 import { t, type ContentLanguage } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
+import { planBatchTrees } from "../../core/research-plan";
 import { type Note } from "../../repository";
 import { bottomUpOrder, quickOrder, subtreeStats, unresearchedLeaves, type IntegrationDepth } from "./subtree-plan";
 import type { ResearchSteer } from "../../ai/research-observer";
@@ -263,7 +264,18 @@ export class TopicChatWork {
         failure: t("ui.research_plan_two_blocks_0", this.cardContext.describeForReview(twoBlocks)?.title ?? twoBlocks),
         media
       };
-    const stored = (await this.topicIntegration.storedBriefsFor([node], async () => language, signal)).get(node.id);
+    let stored: { text: string; figureNames: readonly string[] } | undefined;
+    if (this.runAvailability.modeOptions().switches.plan) {
+      try {
+        stored = await this.planOne(node, language, signal);
+      } catch (error) {
+        this.planBlocks.noticePlanFailure(error, signal);
+        return { failure: this.plugin.recordFailure("research-plan", error), media };
+      }
+      // The usage notice was declined: nothing is asked.
+      if (!stored) return { media };
+    } else
+      stored = (await this.topicIntegration.storedBriefsFor([node], async () => language, signal, "omit")).get(node.id);
     const runStyle = await this.cardContext.detailTemplateFor(node, undefined, undefined, language);
     const handle = await this.runAgent(
       node,
@@ -296,5 +308,37 @@ export class TopicChatWork {
     launched?.();
     if (handle) await handle.finished;
     return { result, failure, media };
+  }
+  /** 「先做企劃再查」 for a card researched alone: its points from the stored plan, or from one planning call. */
+  private async planOne(
+    node: MapNode,
+    language: ContentLanguage,
+    signal: AbortSignal
+  ): Promise<{ text: string; figureNames: readonly string[] } | undefined> {
+    const stored = await this.topicIntegration.storedBriefsFor([node], async () => language, signal, "each");
+    if (stored.has(node.id)) return stored.get(node.id);
+    const model = this.runAvailability.currentModelId();
+    let planned: { text: string; figureNames: readonly string[] } | undefined;
+    await this.plugin.confirmAiUsage(model, async () => {
+      const session = await planBatchTrees(
+        this.plugin.researchPlan,
+        {
+          nodes: this.cardContext.subtreePlanNodes(),
+          describe: id => this.cardContext.describeForReview(id),
+          modes: new Map([[node.id, "research" as const]]),
+          requirements: "",
+          userWords: [],
+          pointByPoint: true,
+          base: this.cardContext.planRequestBase(model, this.cardContext.batchLanguageSource()),
+          blocks: this.planBlocks.planBlockPorts(signal)
+        },
+        signal
+      );
+      this.planBlocks.noticePlanUnsaved(session);
+      const titleOf = (id: string): string => this.cardContext.describeForReview(id)?.title ?? id;
+      planned = { text: session.brief(node.id, titleOf, language), figureNames: session.figureNamesOf(node.id) };
+      session.end();
+    });
+    return planned;
   }
 }

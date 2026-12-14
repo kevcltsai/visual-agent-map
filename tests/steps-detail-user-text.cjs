@@ -259,6 +259,7 @@ for (const item of [ROUTES[0], ROUTES[2]]) for (const mode of ['merge', 'top', '
     const results = [];
     for (const marked of [true, false]) {
       const h = await keepHarness({ detail: '', style: { updateMode: mode === 'top' ? 'top' : 'merge' } }), node = item.target(h);
+      h.view.plugin.settings.planThenSearch = false;
       h.kidReply = () => h.reply;
       h.reply = reply('AI-ONE');
       await h.repo.updateNote(h.kids[1].path, { summary: 'K', detail: 'K' });

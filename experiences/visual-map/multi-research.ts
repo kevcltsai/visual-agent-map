@@ -319,6 +319,7 @@ export class MultiResearch {
         const singles = new Map<string, { text: string; figureNames: readonly string[] }>();
         // 「先做企劃再查」 of this run: off, only the division of labour of two or more cards is planned.
         const pointByPoint = (): boolean => !!choicesFor().switches?.plan;
+        const tooFew = (): boolean => nodes.length < (pointByPoint() ? 1 : 2);
         const fillSingles = async (ids: readonly string[], planSignal: AbortSignal): Promise<void> => {
           const found = await this.topicIntegration.storedBriefsFor(
             nodes.filter(node => ids.includes(node.id)),
@@ -432,7 +433,7 @@ export class MultiResearch {
               prepare: async (planSignal: AbortSignal): Promise<void> => {
                 if (session) return fillSingles(unplanned(), planSignal).then(() => startFlow(planSignal));
                 await stopOnTwoBlocks(planSignal);
-                if (nodes.length < (pointByPoint() ? 1 : 2)) return fillSingles(batchIds, planSignal);
+                if (tooFew()) return fillSingles(batchIds, planSignal);
                 // The map changed since the batch began (the usage notice was open): no plan, so no card runs unplanned.
                 if (this.closed || this.session.path !== batchMap.path || this.session.map?.id !== batchMap.id)
                   throw Object.assign(new Error(t("ui.research_plan_map_changed")), { code: "stopped" });

@@ -369,3 +369,8 @@ test('video prompt: on asks for 1-2 opened YouTube videos, off refuses new ones,
     assert.doesNotMatch(guide({ videoMode: 'on', mode: 'merge' }, language), /Look for 1–2|請尋找 1–2/, `merge (${language})`);
   }
 });
+
+test('restoreDroppedMedia: what comes back goes before the sources, else before the update log', () => {
+  const r = restoreDroppedMedia('intro 2\n\n## 來源\n\n- a\n\n## 更新紀錄\n\n- new\n', oldNote);
+  assert.equal(r.detail, `intro 2\n\n![](${WU(A)})\n\n![pic](${IMG})\n\n## 來源\n\n- a\n\n## 更新紀錄\n\n- new\n`);
+});

@@ -1068,7 +1068,8 @@ test('B3 web flags: the chat request is text only with no search budget; the pic
   assert.match(rendered, /do not inspect files, use tools or search the web/);
   const main = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'main.ts'), 'utf8');
   const start = main.indexOf('async searchImages('); const end = main.indexOf('private runConfirmedMarkdownContextAi', start); assert.ok(end > start, 'the end anchor follows the start anchor'); const body = main.slice(start, end);
-  assert.ok(start > 0 && /prepareStep\(imageSearchStep, \{ query \}\)/.test(body));
+  assert.ok(start > 0 && /prepareImageSearch\(query, run\?\.slots\)/.test(body));
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'core', 'steps', 'research-image', 'slots-step.ts'), 'utf8'), /: prepareStep\(imageSearchStep, \{ query \}\)/);
   assert.ok(body.includes('this.runMarkdownContextAi(prepared, model, signal, undefined, true, false, undefined, run)'), 'web search on, no image generation or optional web, admission and usage by `run`; the usage notice was asked by the caller, so not twice');
   assert.ok(!/runConfirmedMarkdownContextAi/.test(body));
   const module_ = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'markdown-context', 'markdown-context-ai.ts'), 'utf8');

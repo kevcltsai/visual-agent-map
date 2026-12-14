@@ -53,3 +53,8 @@ test('the slots are asked only when a picture search can follow and no document 
   for (const off of [{ visualMode: 'off' }, { researchMode: 'local' }, { searchOnly: true }, { sourceContext: 'my file' }, { mode: 'merge' }])
     assert.equal(pictureSlotsWanted({ ...context, ...off }), false, JSON.stringify(off));
 });
+test('a body section whose name only starts like the sources heading is not the end of the text', () => {
+  const { placePictures } = S.load('core/picture-slots.ts');
+  const out = placePictures('## 來源與演變\n\nbody\n\n## 來源\n\n- a', [{ markdown: 'PIC' }]);
+  assert.equal(out, '## 來源與演變\n\nbody\n\nPIC\n\n## 來源\n\n- a');
+});

@@ -38,7 +38,12 @@ export function parsePictureSlots(value: unknown): PictureSlot[] {
 /** Text as compared between the reply's quote and the saved note: Markdown marks, punctuation width and spacing apart. */
 const plain = (text: string): string => text.replace(/[\s#*_=`~>[\]()-]/g, "").toLowerCase();
 
-const TAIL_HEADING = /^(來源|来源|參考資料|参考资料|sources?|references|更新紀錄|更新记录|update log)/;
+/** The heading is that word alone, maybe with a note after it: a body section named 來源與演變 is not the sources. */
+const TAIL_HEADING =
+  /^(?:資料來源|资料来源|來源|来源|參考資料|参考资料|sources?|references|更新紀錄|更新记录|update log)\s*(?:[（(：:].*)?$/i;
+
+/** Whether a heading (its text without the `#`) starts the sources or the update log: pictures go before it. */
+export const isTailHeading = (text: string): boolean => TAIL_HEADING.test(text.replace(/\*/g, "").trim());
 
 interface Block {
   start: number;
@@ -107,9 +112,7 @@ export function placePictures(
       .flatMap(sectionKeys)
       .map(plain)
   );
-  const tail = blocks.find(
-    block => block.level && (TAIL_HEADING.test(block.text.toLowerCase()) || tailNames.has(plain(block.text)))
-  );
+  const tail = blocks.find(block => block.level && (isTailHeading(block.text) || tailNames.has(plain(block.text))));
   const inserts = new Map<number, string[]>();
   for (const { slot, markdown } of pictures) {
     const at = (slot && slotLine(blocks, slot)) ?? tail?.start ?? lines.length;

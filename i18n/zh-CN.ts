@@ -341,9 +341,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.multi_research_searches_0": "已联网搜索 {0} 次。",
   "ui.research_media_on": "开",
   "ui.research_media_off": "关",
-  "ui.research_media_settings": "设置",
+  "ui.research_media_settings": "研究开关",
   "ui.research_media_chat": "这次对话要求",
   "ui.research_media_line_0_1_2_3": "找图：{0}（{1}）・找视频：{2}（{3}）",
+  "ui.research_media_web_off": "联网研究已关闭：不找图片、不找视频。",
   "ui.multi_research_stopped": "研究已停止：成功 {0}／{1}，{2} 个失败，{3} 个跳过。",
   "ui.outline_import_partial": "创建了 {0}／{1} 个议题：{2}",
   "ui.outline_ai_generate": "AI 生成大纲",
@@ -2402,6 +2403,8 @@ export const zhCN: Record<TranslationKey, string> = {
     "这次研究必须联网。议题目前的 Detail 没有来源，或写着“尚未查证”时，要先搜索才能停止，并引用查到的来源。不得以“本次未进行外部搜索”之类的说明就结束；要么搜索，要么明确说明无法连上网络。",
   "research.web_judgement":
     "是否联网由你自己判断。答案取决于会变动或具体的事实（数字、日期、价格、人名、产品、近期事件，或用户说“最新”“今年”“今天”）时要搜索；只有不随时间变的概念，或纯改写、重新整理已给的文字，才可以不查。不确定就查。需要最新事实的议题，不得以“本次未进行外部搜索”之类的说明就结束：要么搜索，要么明确说明无法连上网络。",
+  "research.web_forced":
+    "回答之前一定要先联网搜索，即使你认为已经知道答案；使用查到的内容并引用来源。不得以“本次未进行外部搜索”之类的说明就结束：要么搜索，要么明确说明无法连上网络。",
   "ui.essential_context_exceeds_budget":
     "这个议题的根议题与路径太长，无法放进同一次请求。请缩小范围（缩短标题或选较浅的议题）；程序未省略任何内容，也未发出请求。",
   "ui.source_context_exceeds_budget": "来源脉络超过本次任务预算。请减少来源内容；程序未省略任何内容。",
@@ -2909,11 +2912,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_group_quality": "质量、时间与用量",
   "ui.settings_quality_all_on": "全部开",
   "ui.settings_quality_all_off": "全部关",
-  "ui.settings_find_images_desc":
-    "每次研究都会上网找图放进笔记；没有图的卡片最多多一次 AI 调用再找一次。关闭就不找。对话里的要求可以只改变这一次。",
-  "ui.settings_find_images_cost": "搜索变多、时间较长",
   "ui.settings_quality_note":
-    "“全部开／全部关”会一起切换找图、找视频、图表、新子议题简要研究和写内容的推理等级；模型、画树与地图对话的推理等级、时间上限和调用次数上限按你的选择，不受影响。",
+    "“全部开／全部关”会一起切换新子议题简要研究和写内容的推理等级；模型、画树与心智图对话的推理等级、时间上限和调用次数上限照你的选择，不受影响。联网研究、找图、找视频、图表在心智图上“全部研究”旁的箭头切换。",
   "ui.settings_tree_model_name": "画树与地图对话：模型",
   "ui.settings_tree_model_desc": "展开、AI 探索、生成大纲和地图对话都用这个。快速（自动）会用你当前供应商的快速模型。",
   "ui.settings_tree_model_auto": "快速（自动）",
@@ -2922,9 +2922,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_model_cost": "越强的模型质量越好、用量越多",
   "ui.settings_ai_task_timeout_cost": "调高让长任务做完，但等得更久",
   "ui.settings_find_videos_name": "研究时找视频",
-  "ui.settings_find_videos_desc":
-    "每次研究都会上网找能帮助理解的 YouTube 视频放进笔记，只放真的打开过、能播放的视频；关闭就不找。对话里的要求可以只改变这一次。",
-  "ui.settings_find_videos_cost": "搜索变多、时间较长",
   "ui.settings_auto_short_research_name": "新增子议题后自动做简要研究",
   "ui.settings_auto_short_research_desc":
     "展开议题或导入大纲后，逐一替新议题做一次简短研究。这是那些对话框里勾选框的起始值，单次仍可更改。",
@@ -2939,11 +2936,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_book_write_cost": "用量最大：每章都要写",
   "ui.settings_book_image_cost": "每章都要上网搜索；“研究时找图”关闭时不执行",
   "ui.settings_book_proof_cost": "每章再读一遍，用量大",
-  "ui.settings_diagrams_cost": "每篇多一次 AI 调用",
   "ui.settings_reasoning_cost": "越高越慢、用量越多",
-  "ui.map_chat_find_images_status_on": "找图：开",
-  "ui.map_chat_find_images_status_off": "找图：关",
-  "ui.map_chat_find_images_open_settings": "在设置里改",
   "ui.settings_group_notes": "笔记",
   "ui.settings_group_map": "心智图",
   "ui.settings_group_advanced": "高级",
@@ -3171,7 +3164,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_record_stale": "已失效：重新打开后不能应用，需要的话请再说一次。",
   "ui.map_chat_record_stale_short": "已失效",
   "ui.map_chat_records_delete_failed_0": "有 {0} 段对话无法删除。",
-  "ui.settings_diagrams_desc": "写完后最多加三张 Mermaid 图。",
   "ui.settings_preview_size_desc": "鼠标移到议题时，预览卡的大小。",
   "ui.settings_map_folder_desc_0": "在 {0}/ 下面。改名会连同既有文件一起搬。",
   "ui.settings_advanced_name": "高级与疑难排解",
@@ -3184,6 +3176,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_rebuild_name": "重建 VAM 数据",
   "ui.settings_rebuild_desc": "重新扫描并重建索引，不覆写原文。",
   "ui.settings_reconnect_desc": "找到后经你确认才重新连接。",
+  "ui.settings_web_research_name": "联网研究",
   "ui.topic_chat_label_0": "议题对话：{0}",
   "ui.topic_chat_title": "议题探索",
   "ui.topic_chat_scope_text": "目前议题与其子树",
@@ -4079,5 +4072,12 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.tree_proof_tag_checking": "校对中",
   "ui.tree_proof_tag_checked": "已校对",
   "ui.tree_proof_tag_outdated": "可能过时",
-  "ui.research_all_use_proof": "这些树的卡片都已经研究过了。要让上下对齐，请用“全部校对”。"
+  "ui.research_all_again": "全部重新研究",
+  "ui.research_all_again_pick_title": "全部重新研究：选哪棵树",
+  "ui.research_needs_web": "需要联网研究。请先打开“联网研究”。",
+  "ui.research_web_none": "这次没有查到网络资料。",
+  "ui.research_switches_scope": "应用到所有研究",
+  "ui.research_switch_needs_web_0": "{0}（需要联网）",
+  "ui.research_switch_on_0": "{0}：开",
+  "ui.research_switch_off_0": "{0}：关"
 };

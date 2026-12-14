@@ -7,6 +7,7 @@ import type VisualAgentMapPlugin from "../../main";
 import type { MapNode } from "../../map-model";
 import type { BookChapterReview } from "./book-chapter-review";
 import { bookRerunMenuReason, chapterPagesOf, chapterPagesPlan } from "./book-pipeline-rerun";
+import { refusedWithoutWeb } from "./web-switch";
 import type { BookBarActions } from "./book-pipeline-ui";
 import type { MapSession } from "./session/map-session";
 import { keepSubmenuBeside } from "./submenu-beside";
@@ -17,7 +18,7 @@ export interface BookChapterRewriteHost {
   app: App;
   plugin: Pick<
     VisualAgentMapPlugin,
-    "repo" | "getBookPipelineProgress" | "stopBookPipeline" | "rewriteBookChapterPages"
+    "repo" | "settings" | "getBookPipelineProgress" | "stopBookPipeline" | "rewriteBookChapterPages"
   >;
   session: MapSession;
   review: BookChapterReview;
@@ -279,7 +280,7 @@ export class BookChapterRewrite {
   /** The rerun both entries share. The same "same result" mark as the panel's button: the old one goes first, a new one only if nothing changed. */
   rerun(node: MapNode): void {
     const path = this.host.session.path;
-    if (!path) return;
+    if (!path || refusedWithoutWeb(this.host.plugin.settings ?? {})) return;
     void this.host.entry(async () => {
       // A chapter the reader's hand has been on is not overwritten without a question (decision G): the bar asks once, bound to this text.
       const file = this.host.app.vault.getAbstractFileByPath(node.path);

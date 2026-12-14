@@ -235,10 +235,12 @@ export class ResearchRun {
         outputLanguage,
         researchMode: choices.researchMode,
         researchDepth: choices.researchDepth,
-        visualMode: choices.visualMode,
-        ...(choices.videoMode ? { videoMode: choices.videoMode } : {}),
+        // With the web switched off nothing is looked for, whatever a one-time word asked.
+        visualMode: choices.switches?.web === false ? "off" : choices.visualMode,
+        ...(choices.videoMode ? { videoMode: choices.switches?.web === false ? "off" : choices.videoMode } : {}),
         mapAiMode: choices.mapAiMode,
         ...(choices.searchOptional ? { searchOptional: true } : {}),
+        ...(choices.switches ? { switches: choices.switches } : {}),
         // Every research entry: depth "fast" adds no charts; "normal" and "deep" follow the diagrams setting (chartEligible).
         addCharts: charts && choices.researchDepth !== "fast",
         // A whole rewrite the user asked for: this run replaces the note (backup first) instead of the style's update mode.

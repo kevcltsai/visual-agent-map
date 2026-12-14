@@ -1,6 +1,7 @@
 import { App, Modal } from "obsidian";
 import { t } from "../../i18n";
 import type { ResearchDepth, ResearchMode } from "../../ai/types";
+import type { AiModeOptions } from "./ai-mode";
 import { modelField, styleChoiceField, type FieldLinks, type ModelChoices } from "./research-fields";
 import { modalActions } from "../../ui/modals/action-bar";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
@@ -11,6 +12,8 @@ export interface MultiResearchRequest {
    * dialog, 全部研究 and "retry with another provider" leave them out, so every topic runs on the quality settings
    * (depth, images, videos, charts) with the web available.
    */
+  /** 全部研究 only: the switches as the whole run started with them, so a change while it runs waits for the next one. */
+  settled?: AiModeOptions;
   researchMode?: ResearchMode;
   researchDepth?: ResearchDepth;
   /** Search for image references (an override; only meaningful with web search). */

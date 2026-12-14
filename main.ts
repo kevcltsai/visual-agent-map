@@ -193,6 +193,7 @@ import { AiTaskService } from "./core/ai-task-service";
 import { mermaidSyntaxCheck } from "./ai/mermaid-safety";
 import { localizedResponseSchema } from "./core/steps/task/schemas";
 import { OutlineGenerationService, providerOutlineRunner } from "./core/outline-generation-service";
+import { youtubePlayable } from "./experiences/visual-map/video-playable";
 import { AnalysisDraftService, providerAnalysisDraftRunner } from "./core/analysis-draft-service";
 import { StructureReviewService, providerStructureReviewRunner } from "./core/structure-review-service";
 import { ResearchPlanService, providerResearchFigures, providerResearchPlanRunner } from "./core/research-plan-service";
@@ -880,6 +881,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     exchanges: () => this.exchanges,
     usage: () => this.usage,
     diagramsEnabled: () => this.settings.addDiagramsAfterResearch,
+    webAllowed: () => this.settings.webResearch !== false,
     codexRuntime: (directory: string, local: boolean) => this.runtime(directory, local),
     claudeRuntime: (directory: string) => this.claudeCli(directory),
     mermaidSyntax: this.mermaidSyntax,
@@ -893,22 +895,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         arrayBuffer: response.arrayBuffer
       };
     },
-    // YouTube oEmbed: only the video address goes to youtube.com. 401/403/404 = private, embedding off or deleted; anything else cannot be told.
-    videoPlayable: async (id: string, signal?: AbortSignal): Promise<boolean | null> => {
-      if (signal?.aborted) return null;
-      try {
-        const url = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}&format=json`;
-        const response = await Promise.race([
-          requestUrl({ url, method: "GET", throw: false }),
-          new Promise<null>(resolve => window.setTimeout(() => resolve(null), 5000))
-        ]);
-        if (!response) return null;
-        if (response.status === 401 || response.status === 403 || response.status === 404) return false;
-        return response.status === 200 ? true : null;
-      } catch {
-        return null;
-      }
-    },
+    videoPlayable: youtubePlayable,
     mermaidParses: async (code: string): Promise<boolean> => {
       // The same mermaid Obsidian renders with; a missing or failing parser refuses the diagram rather than trusting it.
       try {
@@ -921,7 +908,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
   };
   readonly aiTasks = new AiTaskService(this.aiTaskOptions);
-  readonly outlineGeneration = new OutlineGenerationService(providerOutlineRunner(this.aiCalls));
+  readonly outlineGeneration = new OutlineGenerationService(providerOutlineRunner(this.aiCalls, this.aiTaskOptions));
   readonly analysisDraft = new AnalysisDraftService(providerAnalysisDraftRunner(this.aiCalls));
   readonly structureReview = new StructureReviewService(providerStructureReviewRunner(this.aiCalls));
   readonly researchPlan = new ResearchPlanService(providerResearchPlanRunner(this.aiCalls));
@@ -2766,9 +2753,9 @@ export default class VisualAgentMapPlugin extends Plugin {
       model,
       signal,
       image,
-      webSearch,
+      webSearch && this.settings.webResearch !== false,
       generateImage,
-      optionalWeb
+      this.settings.webResearch === false ? undefined : optionalWeb
     );
   }
   private runMarkdownContextAi<Input, Output>(

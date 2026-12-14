@@ -10,7 +10,7 @@ export interface ChatSettingsMenuHost {
   activeElement(): Element | null;
   closePlus(refocus: boolean): void;
   closeHeadMenu(refocus: boolean): void;
-  runSettings: Pick<MapChatRunSettings, "build" | "keys" | "renderFindImages">;
+  runSettings: Pick<MapChatRunSettings, "build" | "keys" | "renderSwitches">;
 }
 
 /** The ⚙ execution settings popover. */
@@ -76,7 +76,7 @@ export class ChatSettingsMenu {
     this.settingsOpen = true;
     this.settingsMenuEl.hidden = false;
     this.settingsEl.setAttr("aria-expanded", "true");
-    this.host.runSettings.renderFindImages(); // the setting can change in the settings tab while the panel stays open
+    this.host.runSettings.renderSwitches(); // the setting can change in the settings tab while the panel stays open
     const doc = this.host.ownerDocument();
     const outside = (event: Event): void => {
       const target = event.target as Node | null;

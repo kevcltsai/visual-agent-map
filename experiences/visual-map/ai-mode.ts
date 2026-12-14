@@ -1,4 +1,4 @@
-import type { MapAiMode, ResearchDepth, ResearchMode, VideoMode, VisualMode } from "../../ai/types";
+import type { MapAiMode, ResearchDepth, ResearchMode, ResearchSwitches, VideoMode, VisualMode } from "../../ai/types";
 
 export type { MapAiMode };
 
@@ -13,23 +13,32 @@ export interface AiModeOptions {
   visualMode: VisualMode;
   videoMode: VideoMode;
   mapAiMode: MapAiMode;
-  /** The web is available, never required: the AI decides whether to search. */
+  /** A research that finds nothing on the web is kept, never failed or retried. */
   searchOptional: true;
+  /** The web and chart switches as this run started with them. */
+  switches: ResearchSwitches;
 }
-
 /**
- * Everything the task context needs for a research, expansion or brief research. The user has no web or mode choice any
- * (D-2026-12-02): the web is always available and the AI decides. Every research entry is standard depth (`depth`, "normal"
- * when none is given; only the overview of a newly expanded card passes "fast"), and looks for images
- * (`findImages`) and videos (`findVideos`) as the "find images/videos when researching" settings say: "on" or "off", never the AI's own call.
+ * Everything the task context needs for a research, expansion or brief research. The user has no mode choice; the four
+ * research switches decide. Web on (`web`): the research searches. Web off: a local "quick" run from the model's own
+ * knowledge, with no images or videos. Every research entry is standard depth (`depth`, "normal" when none is given; only the
+ * overview of a newly expanded card passes "fast"), and looks for images (`findImages`) and videos (`findVideos`) as the
+ * switches say: "on" or "off", never the AI's own call.
  */
-export function aiModeOptions(findImages = true, findVideos = true, depth: ResearchDepth = "normal"): AiModeOptions {
+export function aiModeOptions(
+  findImages = true,
+  findVideos = true,
+  depth: ResearchDepth = "normal",
+  web = true,
+  charts = true
+): AiModeOptions {
   return {
-    researchMode: "research",
+    researchMode: web ? "research" : "local",
     researchDepth: depth,
-    visualMode: findImages ? "on" : "off",
-    videoMode: findVideos ? "on" : "off",
-    mapAiMode: "standard",
-    searchOptional: true
+    visualMode: web && findImages ? "on" : "off",
+    videoMode: web && findVideos ? "on" : "off",
+    mapAiMode: web ? "standard" : "quick",
+    searchOptional: true,
+    switches: { web, charts }
   };
 }

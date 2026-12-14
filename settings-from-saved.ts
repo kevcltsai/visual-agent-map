@@ -137,6 +137,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     mapChatWidth: normalizeMapChatWidth(saved?.mapChatWidth),
     mapChatOpen: normalizeMapChatOpen(saved?.mapChatOpen),
     mapChatImageMode: normalizeMapChatImageMode(saved?.mapChatImageMode),
+    webResearch: saved?.webResearch !== false,
     mapChatFindImages: saved?.mapChatFindImages !== false,
     findVideos: saved?.findVideos !== false,
     mapChatRecords: saved?.mapChatRecords === true,

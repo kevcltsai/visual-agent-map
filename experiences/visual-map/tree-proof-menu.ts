@@ -37,16 +37,38 @@ export class TreeProofMenu {
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
-  /** The arrow beside 全部研究: a menu with 全部校對 (it can be pressed with nothing changed). */
-  openTreeProofMenu(event: MouseEvent, anchor: HTMLElement): void {
+  /**
+   * The arrow beside 全部研究: 全部重新研究 and 全部校對 where the trees get areas and nothing runs (both can be pressed with
+   * nothing changed), then the four research switches, which apply to every research from the next one. Without an `event`
+   * it opens under `anchor` by itself; `roots` are trees picked already, which 全部重新研究 then takes without asking again.
+   */
+  openTreeProofMenu(event: MouseEvent | undefined, anchor: HTMLElement, roots?: readonly string[]): void {
     const menu = this.host.newMenu();
-    menu.addItem(item =>
-      item
-        .setTitle(this.host.treeProof().treeProofLabel())
-        .setIcon("check-check")
-        .onClick(() => this.host.researchBar().pressResearchAll(anchor, true))
-    );
-    menu.showAtMouseEvent(event);
+    const researchAll = this.host.researchBar().researchAllRunning();
+    if (this.host.researchBar().proofOffered() && !researchAll) {
+      menu.addItem(item =>
+        item
+          .setTitle(t("ui.research_all_again"))
+          .setIcon("refresh-cw")
+          .onClick(() => this.host.researchBar().pressResearchAll(anchor, false, true, roots))
+      );
+      menu.addItem(item =>
+        item
+          .setTitle(this.host.treeProof().treeProofLabel())
+          .setIcon("check-check")
+          .onClick(() => this.host.researchBar().pressResearchAll(anchor, true))
+      );
+      menu.addSeparator();
+    }
+    menu.addItem(item => item.setTitle(t("ui.research_switches_scope")).setDisabled(true));
+    for (const entry of this.host.researchBar().switchItems())
+      menu.addItem(item => {
+        item.setTitle(entry.title).setIcon(entry.icon).setChecked(entry.checked).onClick(entry.toggle);
+        if (entry.disabled) item.setDisabled(true);
+      });
+    if (event) return void menu.showAtMouseEvent(event);
+    const box = anchor.getBoundingClientRect?.();
+    menu.showAtPosition({ x: box?.left ?? 0, y: box?.bottom ?? 0 });
   }
   /** 全部校對 of the picked trees, then its result list beside the map. */
   async startTreeProof(roots?: readonly string[]): Promise<void> {

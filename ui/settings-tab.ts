@@ -1106,51 +1106,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
             }
           },
           {
-            name: t("ui.map_chat_find_images_label"),
-            render: setting => {
-              setting
-                .setName(t("ui.map_chat_find_images_label"))
-                .setDesc(t("ui.settings_find_images_desc"))
-                .addToggle(toggle =>
-                  toggle.setValue(this.plugin.settings.mapChatFindImages).onChange(async value => {
-                    this.plugin.settings.mapChatFindImages = value;
-                    await this.plugin.saveSettings();
-                  })
-                );
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_find_images_cost") });
-            }
-          },
-          {
-            name: t("ui.settings_find_videos_name"),
-            render: setting => {
-              setting
-                .setName(t("ui.settings_find_videos_name"))
-                .setDesc(t("ui.settings_find_videos_desc"))
-                .addToggle(toggle =>
-                  toggle.setValue(this.plugin.settings.findVideos).onChange(async value => {
-                    this.plugin.settings.findVideos = value;
-                    await this.plugin.saveSettings();
-                  })
-                );
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_find_videos_cost") });
-            }
-          },
-          {
-            name: t("ui.add_diagrams_after_research"),
-            render: setting => {
-              setting
-                .setName(t("ui.add_diagrams_after_research"))
-                .setDesc(t("ui.settings_diagrams_desc"))
-                .addToggle(toggle =>
-                  toggle.setValue(this.plugin.settings.addDiagramsAfterResearch).onChange(async value => {
-                    this.plugin.settings.addDiagramsAfterResearch = value;
-                    await this.plugin.saveSettings();
-                  })
-                );
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_diagrams_cost") });
-            }
-          },
-          {
             name: t("ui.settings_quality_note_style_note"),
             render: (setting: Setting) => setting.setName(t("ui.settings_quality_note_style_note"))
           },
@@ -1313,14 +1268,10 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
       }
     };
   }
-  /** "All on" / "All off" of the quality, time and usage group: find images, find videos, diagrams, short research of new subtopics and reasoning level together; model, time limit and call limit stay. */
+  /** "All on" / "All off" of the quality, time and usage group: short research of new subtopics and reasoning level together; model, time limit, call limit and the research switches on the map stay. */
   async setQualityPreset(on: boolean): Promise<void> {
-    this.plugin.settings.mapChatFindImages = on;
-    this.plugin.settings.findVideos = on;
-    this.plugin.settings.addDiagramsAfterResearch = on;
     this.plugin.settings.cliReasoning = on ? "high" : "low";
     this.plugin.settings.autoShortResearch = on;
-    this.plugin.rereadAllViews();
     await this.plugin.saveSettings();
     this.updateKeepingFocus();
   }

@@ -1,4 +1,5 @@
 import { t, type TranslationKey } from "../../i18n";
+import type { ResearchSwitchItem } from "./web-switch";
 import type { ImageCandidate } from "../../core/image-candidates";
 import { type MapChatBasis, type ReplyBasis } from "../../core/map-chat-basis";
 import { MAP_CHAT_TURN_CHAR_LIMIT, type MapChatContinuationInput } from "../../core/map-chat-context";
@@ -589,10 +590,8 @@ export interface MapChatHost {
   imageMode?(): "preview" | "direct";
   /** The user switched it; the view remembers it at once. */
   setImageMode?(mode: "preview" | "direct"): void;
-  /** "Find images while researching" (a plugin setting, on by default). Absent together with `openFindImagesSettings`: no status line. */
-  findImages?(): boolean;
-  /** The user pressed "change it in settings": open the plugin settings page that holds the switch. */
-  openFindImagesSettings?(): void;
+  /** The four research switches (web, images, videos, charts), read on every paint; the same settings as everywhere. Absent: no rows. */
+  researchSwitches?(): ResearchSwitchItem[];
   /** "Complete my prompt": one AI call on the current model that rewrites `draft` into a fuller instruction. Absent: no key. */
   improvePrompt?(draft: string, signal: AbortSignal): Promise<{ prompt: string; added: string } | null>;
   /** "Apply this conversation automatically" is on (the view owns it; it is never saved). Absent together with `setAutoApply`: no switch. */

@@ -30,11 +30,11 @@ const NOTE = { title: 'Topic', prompt: 'MY PROMPT', detail: '## 概述\n內容',
 const NODE = { id: 'a', path: 'a.md', parentId: null, title: 'Topic' };
 const MAP = { id: 'map1', title: 'Topic map', nodes: [NODE], aiMode: 'standard', outputLanguage: 'en' };
 
-function fixture(findImages = true, findVideos = true, researchDepth = 'normal') {
+function fixture(findImages = true, findVideos = true, researchDepth = 'normal', webResearch = true) {
   const calls = [];
   const view = Object.assign(Object.create(VisualAgentMapView.prototype), {
     plugin: {
-      settings: { language: 'zh-TW', cliModel: 'm', mapChatFindImages: findImages, findVideos, researchDepth },
+      settings: { language: 'zh-TW', cliModel: 'm', mapChatFindImages: findImages, findVideos, researchDepth, webResearch, addDiagramsAfterResearch: true },
       repo: { readNote: async () => NOTE, readPlanBlock: async () => ({ kind: 'none' }) },
       topicRuns: { isBusy: () => false },
       confirmAiUsage: async (_model, run) => { await run(); return true; }
@@ -61,14 +61,14 @@ function fixture(findImages = true, findVideos = true, researchDepth = 'normal')
 }
 
 // Every entry resolves to the settings its single-card run is started with.
-const ENTRIES = (findImages = true, findVideos = true, depth = 'normal') => ({
+const ENTRIES = (findImages = true, findVideos = true, depth = 'normal', web = true) => ({
   'topic chat / AI 探索': async () => {
-    const { view, calls } = fixture(findImages, findVideos, depth);
+    const { view, calls } = fixture(findImages, findVideos, depth, web);
     await view.topicChatWork.runTopicChatResearch(NODE, NOTE, 'en', '', new AbortController().signal);
     return calls[0];
   },
   'batch card (research all / multi-select / chat / retry)': async () => {
-    const { view, calls } = fixture(findImages, findVideos, depth);
+    const { view, calls } = fixture(findImages, findVideos, depth, web);
     await view.researchRun.researchChild(
       NODE,
       new AbortController().signal,
@@ -113,6 +113,27 @@ test(`every research entry sends the card note prompt, the map sources, the same
     for (const name of names)
       assert.deepEqual(results[name][key], results[names[0]][key], `${name}: unlisted difference in ${key}`);
   }
+});
+
+test('every research entry goes offline when the web switch is off, whatever images and videos say', async () => {
+  for (const [name, build] of Object.entries(ENTRIES(true, true, 'normal', false))) {
+    const options = await build();
+    assert.equal(options.researchMode, 'local', `${name}: researchMode`);
+    assert.equal(options.mapAiMode, 'quick', `${name}: mapAiMode`);
+    assert.equal(options.visualMode, 'off', `${name}: visualMode`);
+    assert.equal(options.videoMode, 'off', `${name}: videoMode`);
+    assert.equal(options.switches.web, false, `${name}: the run keeps the switch it started with`);
+  }
+});
+
+test('web switch off: a one-time 「要找圖／要找影片」 does not look for anything', async () => {
+  const { view, calls } = fixture(true, true, 'normal', false);
+  await view.researchRun.researchChild(
+    NODE, new AbortController().signal, () => {},
+    { referenceGroups: MAP_GROUPS, ...view.runAvailability.modeOptions(), visualMode: 'on', videoMode: 'on' }, true
+  );
+  assert.equal(calls[0].visualMode, 'off');
+  assert.equal(calls[0].videoMode, 'off');
 });
 
 test('request level: the multi-select dialog and "retry with another provider" carry the map sources and the batch they came from', async () => {

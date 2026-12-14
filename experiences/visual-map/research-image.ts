@@ -146,8 +146,11 @@ export class ResearchImage {
       // The first picture of each slot that the note does not have yet; without slots, the first one of the search.
       const picked: Array<{ slot?: PictureSlot; markdown: string }> = [];
       for (let number = 1; number <= (slots?.length || 1); number++) {
+        // With one slot, a candidate that lost its number can only be for it.
         const item = loadable.find(
-          found => (!slots || found.slot === number) && !seen.has(imageKey(noteImageLink(found.url)))
+          found =>
+            (!slots || (found.slot ?? (slots.length === 1 ? 1 : 0)) === number) &&
+            !seen.has(imageKey(noteImageLink(found.url)))
         );
         if (!item) continue;
         // The title is a whitelist (see cleanImageTitle).
@@ -157,6 +160,17 @@ export class ResearchImage {
         );
         seen.add(imageKey(noteImageLink(item.url)));
         picked.push({ slot: slots?.[number - 1], markdown });
+      }
+      // Several slots and no number to tell them apart: one picture still goes into the note, at the end of the text.
+      if (!picked.length && slots) {
+        const item = loadable.find(found => found.slot === undefined && !seen.has(imageKey(noteImageLink(found.url))));
+        if (item)
+          picked.push({
+            markdown: dedupeImageEmbeds(
+              imageMarkdown({ ...item, title: cleanImageTitle(item.title) || cleanImageTitle(saved.title) }),
+              { seen }
+            )
+          });
       }
       if (!picked.length) {
         outcome.skipped = "none";

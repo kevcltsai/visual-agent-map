@@ -313,6 +313,21 @@ test('picture slots: one search for all of them, each picture after its paragrap
   assert.equal(researchImageLine([outcome(h)]), '找圖：加了 2 張圖');
 });
 
+test('picture slots: a reply that leaves out the slot number still lands, in the only slot or before the sources', async () => {
+  const one = [{ section: 'History', after: 'The guild met', want: 'guild hall' }];
+  const detail = `### History\n\n${SENTENCE}\n\nThe guild met every spring.\n\n### Height\n\nIt is tall.`;
+  const h = await harness({ slots: one, detail, search: async () => [PICTURE] });
+  await h.run();
+  let saved = (await h.note()).detail;
+  assert.ok(saved.indexOf('The guild met every spring.') < saved.indexOf(EMBED) && saved.indexOf(EMBED) < saved.indexOf('### Height'), saved);
+  const two = [...one, { section: 'Height', after: '', want: 'tower section drawing' }];
+  const h2 = await harness({ slots: two, detail, search: async () => [PICTURE] });
+  await h2.run();
+  saved = (await h2.note()).detail;
+  assert.ok(saved.indexOf('It is tall.') < saved.indexOf(EMBED), 'which slot is unknown, so it goes at the end of the text');
+  assert.deepEqual(outcome(h2), { added: true });
+});
+
 test('completion lines of the picture search, single and batch, zh-TW and en', () => {
   const add = { added: true }, none = { added: false, skipped: 'none' }, skip = reason => ({ added: false, skipped: reason });
   setUiLanguage('zh-TW');

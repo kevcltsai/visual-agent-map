@@ -239,28 +239,7 @@ test('merge drafts: a failed repair request keeps the first draft and still writ
   assert.deepEqual(w.failed, [task]);
 });
 
-test('merge drafts (V3.3 #04): the chat turn\'s attachments join the map sources in the supplement request only; none of either asks once', async () => {
-  const mapGroup = { id: 'map-source', name: 'Map sources', location: '', documents: [{ path: 'S.md', content: 's' }] };
-  const turnGroup = { id: 'chat-references', name: 'Chat references', location: '', documents: [{ path: 'N.md', content: 'n' }] };
-  for (const [mapGroups, referenceGroups, expected] of [[[mapGroup], [turnGroup], [mapGroup, turnGroup]], [[], [turnGroup], [turnGroup]], [[mapGroup], undefined, [mapGroup]], [[], [], null]]) {
-    const w = world({ mapGroups });
-    const task = { ...newTask('map.md'), ...(referenceGroups ? { referenceGroups } : {}) };
-    w.drafts.start(task, () => {});
-    await flush();
-    w.asks[0].resolve(RESULT);
-    await flush();
-    assert.deepEqual(plain(w.asks[0].context.referenceGroups), [{ documents: [] }], 'the merged text is written from the cards only');
-    if (expected) {
-      assert.equal(w.asks.length, 2);
-      assert.deepEqual(plain(w.asks[1].context.referenceGroups), expected);
-      w.asks[1].resolve({ ...RESULT, detail: 'supplement' });
-    } else assert.equal(w.asks.length, 1, 'no sources and no attachments: no supplement request');
-    await task.run;
-    assert.equal(w.writes.length, 1);
-  }
-});
-
-test('merge drafts: the merge request and its repair ask for a preview, the supplement request does not', async () => {
+test('merge drafts: map sources add no request; the merge request and its repair ask for a preview', async () => {
   const mapGroup = { id: 'map-source', name: 'Map sources', location: '', documents: [{ path: 'S.md', content: 's' }] };
   let calls = 0;
   const w = world({ mapGroups: [mapGroup], check: () => (calls++ === 0 ? FAILING : { ok: true, missing: [], added: [] }) });
@@ -270,12 +249,10 @@ test('merge drafts: the merge request and its repair ask for a preview, the supp
   w.asks[0].resolve(RESULT);
   await flush();
   w.asks[1].resolve({ ...RESULT, preview: 'repaired preview' });
-  await flush();
-  w.asks[2].resolve({ ...RESULT, detail: 'supplement' });
   await task.run;
-  assert.equal(w.asks.length, 3, 'merge, one repair, one supplement: no extra call');
+  assert.equal(w.asks.length, 2, 'merge and one repair: no supplement request');
+  assert.deepEqual(plain(w.asks[0].context.referenceGroups), [{ documents: [] }], 'the merged text is written from the cards only');
   assert.equal(w.asks[0].context.notePreview, true, 'the merge request asks for a preview');
   assert.equal(w.asks[1].context.notePreview, true, 'the repair keeps it: its result replaces the draft');
-  assert.equal(w.asks[2].context.notePreview, undefined, 'the supplement request does not');
   assert.equal(w.writes[0][1].preview, 'repaired preview');
 });

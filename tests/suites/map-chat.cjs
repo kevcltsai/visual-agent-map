@@ -9892,29 +9892,29 @@ async function envelopeTurn(kind, { chip = true } = {}) {
   h.view.mergeFlow.checkMergeResult = async () => ({ ok: true, missing: [], added: [] });
   h.view.mergeFlow.writeMergeDraft = async () => {};
   await send('merge a and b', { action: 'merge', nodeIds: [h.ids.a, h.ids.b], title: 'Both' });
-  await withTimeout(until(() => asks.length === 2), 4000);
-  return { groups: asks[1].referenceGroups, cards: asks[0].referenceGroups };
+  await withTimeout(until(() => asks.length === 1), 4000);
+  return { groups: [], cards: asks[0].referenceGroups };
 }
 const envelopeShape = groups => groups.map(group => [group.id, group.documents.map(d => d.path)]);
-integrationTest('chat envelope (#04): research, expand, integrate and merge started by the chat send the same groups: the map sources and this turn\'s attachment', async () => {
+integrationTest('chat envelope (#04): research, expand and integrate started by the chat send the same groups: the map sources and this turn\'s attachment; merge sends its cards only', async () => {
   const research = await envelopeTurn('research');
   eq(envelopeShape(research.groups), [['map-source', ['Sources/m.md']], ['chat-references', ['Notes/Research.md']]]);
   for (const groups of research.all) eq(plain(groups), plain(research.groups), 'every topic of the batch: the same groups');
   const synthesize = await envelopeTurn('synthesize');
   eq(plain(synthesize.groups), plain(research.groups), 'integrate: the same groups as research');
   const merge = await envelopeTurn('merge');
-  eq(plain(merge.groups), plain(research.groups), 'merge: the supplement request gets the same groups as research');
   assert.ok(!merge.cards.some(group => group.id === 'chat-references' || group.id === 'map-source'), 'the merged text itself is written from the cards only');
   const expand = await envelopeTurn('expand');
   for (const text of ['Map source fact.', 'Sleep needs darkness.']) assert.ok(expand.material.includes(text), `expand: the outline request carries "${text}"`);
-  for (const { groups, material } of [research, synthesize, merge, expand]) {
+  for (const { groups, material } of [research, synthesize, expand]) {
     const sent = material ?? JSON.stringify(groups);
     assert.ok(!sent.includes('LINKSECRET'), 'a note the attachment links to is not sent');
     assert.ok(!sent.includes('Other note about naps'), 'the previous turn\'s attachment is not sent');
   }
 });
 integrationTest('chat envelope (#04): with no attachment every downstream task sends the map sources only, as before', async () => {
-  for (const kind of ['research', 'synthesize', 'merge']) eq(plain((await envelopeTurn(kind, { chip: false })).groups), [ENVELOPE_MAP], kind);
+  for (const kind of ['research', 'synthesize']) eq(plain((await envelopeTurn(kind, { chip: false })).groups), [ENVELOPE_MAP], kind);
+  eq(plain((await envelopeTurn('merge', { chip: false })).groups), [], 'merge sends its cards only');
   const expand = await envelopeTurn('expand', { chip: false });
   assert.ok(expand.material.includes('Map source fact.')); assert.ok(!expand.material.includes('Sleep needs darkness'));
 });

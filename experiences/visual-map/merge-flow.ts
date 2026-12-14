@@ -1,3 +1,4 @@
+import type { DetailTemplate } from "../../ai/detail-templates";
 import { type MergeDraftPorts, MergeDrafts, type ChatReplyStep, type MergeTask } from "./merge-drafts";
 import { MergeDraftModal } from "./merge-draft-modal";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
@@ -13,7 +14,6 @@ import {
   checkMergePreservation,
   withoutPlainCounts,
   findingList,
-  withSourceSupplement,
   type MergeCheckResult
 } from "../../core/steps/task/merge-check";
 import { mergeGoalTask } from "./steps/fragments";
@@ -99,7 +99,6 @@ export interface MergeHost {
       strength: "strong",
       options: { origin: boolean }
     ): Promise<ReferenceGroup>;
-    readMapSourceGroups(signal: AbortSignal): Promise<ReferenceGroup[]>;
   };
 }
 
@@ -128,7 +127,7 @@ export class MergeFlow {
       progress: task => {
         return this.host.paint.progress(task);
       },
-      snapshot: (sources, signal) => this.mergeSourceSnapshot(sources, signal),
+      snapshot: sources => this.mergeSourceSnapshot(sources),
       ask: (context, model, reasoning, signal, observer) =>
         // Each request is its own attempt of one entry: the repair request clears the first request's preview.
         this.plugin.askModel(context, model, reasoning, signal, undefined, undefined, undefined, observer),
@@ -289,7 +288,6 @@ export class MergeFlow {
       replyStep?: ChatReplyStep;
       appearance?: TopicAppearanceChange;
       failedLine?: (text: string) => void;
-      referenceGroups?: ReferenceGroup[];
       /** The chat's stop signal: aborting it also stops the merge once it runs (the dialog stops through its own Stop). */
       stopWith?: AbortSignal;
     } = {}
@@ -341,7 +339,6 @@ export class MergeFlow {
         ...(options.replyStep ? { replyStep: options.replyStep } : {}),
         ...(options.appearance ? { appearance: options.appearance } : {}),
         ...(options.failedLine ? { failedLine: options.failedLine } : {}),
-        ...(options.referenceGroups?.length ? { referenceGroups: options.referenceGroups } : {}),
         sources: snapshot.sources,
         parentId: snapshot.parentId,
         targetId: snapshot.targetId ?? null,
@@ -476,8 +473,7 @@ export class MergeFlow {
       {
         ...(task.keepTitle ? { keepTitle: true } : {}),
         ...(task.appearance ? { appearance: task.appearance } : {}),
-        // The chat's merge keeps what it was started with: the turn's sources, the reply step and the failure line.
-        ...(task.referenceGroups?.length ? { referenceGroups: task.referenceGroups } : {}),
+        // The chat's merge keeps what it was started with: the reply step and the failure line.
         ...(task.replyStep ? { replyStep: task.replyStep } : {}),
         ...(task.failedLine ? { failedLine: task.failedLine } : {})
       }
@@ -515,17 +511,12 @@ export class MergeFlow {
       }
     ).open();
   }
-  /** The merged cards as one reference group, and the map's data sources, with the key that tells whether either changed. */
+  /** The merged cards as one reference group, with the key that tells whether they changed. */
   private async mergeSourceSnapshot(
-    sources: { id: string; path: string }[],
-    signal: AbortSignal
-  ): Promise<{ group: ReferenceGroup; mapGroups: ReferenceGroup[]; content: string }> {
+    sources: { id: string; path: string }[]
+  ): Promise<{ group: ReferenceGroup; content: string }> {
     const group = await this.host.sources.topicReferenceGroup(sources, "strong", { origin: false });
-    const mapGroups = await this.host.sources.readMapSourceGroups(signal);
-    const content = mapGroups.length
-      ? `${documentsSnapshot(group.documents)}\n${JSON.stringify(mapGroups.map(item => item.documents))}`
-      : documentsSnapshot(group.documents);
-    return { group, mapGroups, content };
+    return { group, content: documentsSnapshot(group.documents) };
   }
   /** Compares the merged summary and Detail with what the sources hold (numbers, links, embeds; no invented numbers). */
   private async checkMergeResult(task: MergeTask, result: AiResult): Promise<MergeCheckResult> {
@@ -574,7 +565,6 @@ export class MergeFlow {
           visualReferences: draft.visualReferences,
           formatIssues: draft.formatIssues,
           sourceContent: task.sourceContent,
-          supplement: task.supplementFailed ? null : (task.supplement ?? ""),
           task
         },
         task.appearance
@@ -596,8 +586,6 @@ export class MergeFlow {
       visualReferences: AiResult["visualReferences"];
       formatIssues: AiResult["formatIssues"];
       sourceContent: string;
-      /** The data-source block: its text, "" for none, null when the request failed. */
-      supplement?: string | null;
       task: MergeTask;
     },
     /** What the chat reply asked for the merged card (colour, markers, styles); written on top of what the sources share. */
@@ -659,7 +647,7 @@ export class MergeFlow {
       if (!content) return;
       let latest = "";
       try {
-        latest = (await this.mergeSourceSnapshot(sources, new AbortController().signal)).content;
+        latest = (await this.mergeSourceSnapshot(sources)).content;
       } catch {
         /* An unreadable source is a changed source. */
         latest = "\u0000unreadable";
@@ -866,7 +854,6 @@ export class MergeFlow {
           preview?: string;
           visualReferences: AiResult["visualReferences"];
           formatIssues: AiResult["formatIssues"];
-          supplement?: string | null;
           task: MergeTask;
         }
       | undefined,
@@ -959,20 +946,9 @@ export class MergeFlow {
     if (!content) this.mergeDoneNotice(name || sourceNotes[0].title, mergeStep);
     await this.finishMerge(target.id);
   }
-  /** The merged Detail as it is written: links guarded, sections in order, the data-source block, no repeated image. */
-  private mergedText(
-    content: { detail: string; supplement?: string | null },
-    template: Parameters<typeof withSourceSupplement>[2],
-    language: ContentLanguage
-  ): string {
-    return dedupeImageEmbeds(
-      withSourceSupplement(
-        canonicalDetail(guardInlineHtmlLinks(content.detail), noteLanguageOf(language), template),
-        content.supplement,
-        template,
-        noteLanguageOf(language)
-      )
-    );
+  /** The merged Detail as it is written: links guarded, sections in order, no repeated image. */
+  private mergedText(content: { detail: string }, template: DetailTemplate, language: ContentLanguage): string {
+    return dedupeImageEmbeds(canonicalDetail(guardInlineHtmlLinks(content.detail), noteLanguageOf(language), template));
   }
   /** A merge by hand says it is done and offers the undo while it is still the newest step. */
   private mergeDoneNotice(title: string, mergeStep: TransactionEntry): void {

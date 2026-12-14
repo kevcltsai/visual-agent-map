@@ -594,8 +594,7 @@ export class VisualAgentMapView extends ItemView {
       },
       sources: {
         topicReferenceGroup: (sources, strength, options) =>
-          this.cardContext.topicReferenceGroup(sources, strength, options),
-        readMapSourceGroups: signal => this.cardContext.readMapSourceGroups(signal)
+          this.cardContext.topicReferenceGroup(sources, strength, options)
       }
     }));
   }

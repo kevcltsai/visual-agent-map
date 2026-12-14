@@ -223,3 +223,13 @@ test('too long is an advisory hint (owner decision 2026-12-04), and so is an old
   assert.match(text, /### .*分享前/);
   assert.match(text, /- Sleeping Well：字數高於上限（僅供參考）/);
 });
+
+test('a finished chapter lists an unmet structure or whole-book point as one hint; a missing planned point stays must-fix only', () => {
+  const of = issue => plain(oi.advisoryReasonsOf(issue));
+  assert.deepEqual(of('structure unmet: V1 image_3 images:drawn'), ['diagram_fallback', 'structure_unmet']);
+  assert.deepEqual(of('images unmet: images:off:1 C2'), ['image_mismatch', 'structure_unmet']);
+  assert.deepEqual(of('structure unmet: P1 C1'), []);
+  assert.deepEqual(of('image notice: image_1'), []);
+  assert.equal(oi.severityOf({ source: 'chapter', reason: 'structure_unmet' }), 'advisory');
+  assert.equal(oi.needsReviewMustReasonOf('structure unmet: P1'), 'structure_unmet');
+});

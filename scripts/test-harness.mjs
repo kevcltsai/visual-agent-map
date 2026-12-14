@@ -287,9 +287,28 @@ export async function reloadRunningPlugin(vault, connect = connectCdp) {
 // The copy is an APFS clone kept per Obsidian build; a re-signed copy cannot read the owner's keychain, so it is launched with a mock
 // keychain (otherwise macOS asks the owner for the login keychain password).
 export const testAppBundleId = "md.obsidian.vamtest";
+// Never being the front app is not enough: macOS still draws a new window above every app but the active one. So the copy makes
+// each window of a session vault fully transparent and click-through as it is created, before it is first shown. Rendering, CDP input and
+// screenshots are unaffected. The owner's vault is launched from the same copy and stays visible; `allow-focus` in the profile shows the windows.
+export const hideWindowsCode = () => `{const{app}=require("electron"),shown=require("node:path").join(app.getPath("userData"),"allow-focus");if(app.getPath("userData").startsWith(${JSON.stringify(sessionVaultPrefix)}))app.on("browser-window-created",(event,win)=>{const apply=()=>{if(win.isDestroyed())return;const show=require("node:fs").existsSync(shown);win.setOpacity(show?1:0);win.setIgnoreMouseEvents(!show)};apply();const timer=setInterval(apply,500);win.once("closed",()=>clearInterval(timer))})}\n`;
+// Puts `code` in front of main.js inside an asar archive: the new main.js goes to the end, so no other file moves.
+// Obsidian's build does not enforce asar integrity; the copy is re-signed afterwards.
+export function prependToAsarMain(file, code) {
+  const archive = readFileSync(file), dataStart = 8 + archive.readUInt32LE(4);
+  const header = JSON.parse(archive.subarray(16, 16 + archive.readUInt32LE(12)));
+  const entry = header.files["main.js"], start = dataStart + Number(entry.offset);
+  const main = Buffer.concat([Buffer.from(code), archive.subarray(start, start + entry.size)]);
+  entry.offset = String(archive.length - dataStart);
+  entry.size = main.length;
+  delete entry.integrity;
+  const text = Buffer.from(JSON.stringify(header)), padded = Math.ceil(text.length / 4) * 4, head = Buffer.alloc(16 + padded);
+  [4, 8 + padded, 4 + padded, text.length].forEach((value, index) => head.writeUInt32LE(value, index * 4));
+  text.copy(head, 16);
+  writeFileSync(file, Buffer.concat([head, archive.subarray(dataStart), main]));
+}
 export function ensureTestApp(source = obsidianApp, directory = join(homedir(), "Library", "Caches", "vam-test-obsidian")) {
   const build = execFileSync("plutil", ["-extract", "CFBundleVersion", "raw", join(source, "Contents", "Info.plist")], { encoding: "utf8" }).trim();
-  const target = join(directory, `Obsidian-${build}.app`);
+  const target = join(directory, `Obsidian-${build}-hidden.app`);
   if (existsSync(target)) return target;
   mkdirSync(directory, { recursive: true });
   const staging = mkdtempSync(join(directory, ".staging-"));
@@ -299,6 +318,7 @@ export function ensureTestApp(source = obsidianApp, directory = join(homedir(), 
     const plist = join(app, "Contents", "Info.plist");
     execFileSync("plutil", ["-replace", "CFBundleIdentifier", "-string", testAppBundleId, plist]);
     execFileSync("plutil", ["-replace", "LSBackgroundOnly", "-bool", "YES", plist]);
+    prependToAsarMain(join(app, "Contents", "Resources", "app.asar"), hideWindowsCode());
     execFileSync("codesign", ["--force", "--deep", "-s", "-", app], { stdio: "ignore" });
     // Another harness may have finished the same copy first: its rename wins and this one is dropped.
     try { renameSync(app, target); } catch (error) { if (!existsSync(target)) throw error; }

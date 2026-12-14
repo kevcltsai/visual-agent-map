@@ -208,7 +208,7 @@ function researchAllView({ running = false } = {}) {
   view.researchAllRuns = { isRunning: () => state.running };
   view.runAvailability.researchAllKey = () => 'research-all:a.md';
   view.treeProof.proofRuns = { isRunning: () => false }; view.researchAll.treeProofKey = () => 'tree-proof:a.md';
-  view.researchAll.startResearchAll = async (...args) => { state.started.push(args.filter(a => a !== undefined).length); };
+  view.researchAll.startResearchAll = async (...args) => { state.started.push(args.filter(a => a !== undefined && a !== false).length); };
   view.researchAll.stopResearchAll = () => { state.stopped++; };
   view.uiParts.showMenuUnder = (menu, event) => { state.shown.push({ menu, event }); };
   const menu = menuOf(view);
@@ -253,10 +253,10 @@ test('narrow header ⋯: the one Research all entry comes straight after Run all
     view.mapFind.openMapSearch = () => {}; view.startBookPipelineFromUi = () => {}; view.mapExport.openExportMenu = () => {};
     return [...view.headerLayout.narrowHeaderItems(header, {})].map(i => i.title);
   };
-  assert.deepEqual(items(), [en('ui.command_map_search'), en('ui.redo'), en('ui.book_button'), en('ui.export_or_share_map'), en('ui.research_all'), en('ui.tree_proof_all'), ...SWITCHES()]);
+  assert.deepEqual(items(), [en('ui.command_map_search'), en('ui.redo'), en('ui.book_button'), en('ui.export_or_share_map'), en('ui.research_all'), en('ui.tree_proof_all'), en('ui.research_all_again'), ...SWITCHES()]);
   assert.deepEqual(items({ running: true }).slice(-6, -4), [en('ui.research_all_stop'), en('ui.tree_proof_all')]);
   const { view, state, header } = researchAllView();
-  const list = view.headerLayout.narrowHeaderItems(header, {}); list.at(-6).action(); assert.deepEqual(state.started, [0]);
+  const list = view.headerLayout.narrowHeaderItems(header, {}); list.at(-7).action(); assert.deepEqual(state.started, [0]);
   const stop = researchAllView({ running: true }); stop.view.headerLayout.narrowHeaderItems(stop.header, {}).at(-6).action(); assert.equal(stop.state.stopped, 1);
   const bare = harness(); bare.researchAllRuns = { isRunning: () => false }; bare.runAvailability.researchAllKey = () => 'k';
   assert.ok(!bare.headerLayout.narrowHeaderItems(dom.element('div'), {}).some(i => i.title === en('ui.research_all')), 'no button in the header (no map): no entry');

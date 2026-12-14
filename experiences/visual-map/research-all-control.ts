@@ -14,6 +14,7 @@ import { type ReferenceGroup } from "../../ai/reference-materials";
 import {
   planResearchAll,
   splitResearchAll,
+  asUnresearched,
   hasResearchedBasis,
   joinChains,
   joinKnowledge,
@@ -101,8 +102,12 @@ export class ResearchAllControl {
   private render(): void {
     this.host.render();
   }
-  /** 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last. */
-  async startResearchAll(roots?: readonly string[]): Promise<void> {
+  /**
+   * 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last.
+   * `again` (全部重新研究): every card of the trees, researched or not, each note rewritten whole.
+   * Resolves true when nothing was left to research on trees that get areas: the caller offers 全部重新研究.
+   */
+  async startResearchAll(roots?: readonly string[], again = false): Promise<boolean | void> {
     if (!this.session.map || this.closed) return;
     if (this.proofRuns.isRunning(this.treeProofKey())) {
       new Notice(t("ui.research_all_blocked_by_proof"));
@@ -122,11 +127,12 @@ export class ResearchAllControl {
     const live = (): boolean => !this.closed && this.session.path === mapPath && this.session.map?.id === mapId;
     // The research switches of this whole run: a change while it runs applies from the next one.
     const settled = this.runAvailability.modeOptions();
+    let nothingLeft = false;
     // Older notes the planned parents' integrations read as summaries only.
     let summaryOnly = 0;
     // Two flows: the question trees keep the chain below; every card of a knowledge tree is written at once from one outline.
     const split = splitResearchAll(
-      this.cardContext.subtreePlanNodes(),
+      again ? asUnresearched(this.cardContext.subtreePlanNodes()) : this.cardContext.subtreePlanNodes(),
       this.cardContext.basisRelations(),
       id => this.isQuestionRootId(id),
       roots
@@ -167,7 +173,7 @@ export class ResearchAllControl {
               {
                 requirements: "",
                 settled,
-                ...(split.knowledgeIds.length >= 2 ? { rewrite: true } : {}),
+                ...(again || split.knowledgeIds.length >= 2 ? { rewrite: true } : {}),
                 ...(referenceGroups.length ? { referenceGroups } : {})
               },
               undefined,
@@ -199,20 +205,21 @@ export class ResearchAllControl {
         // ended however the run ends.
         let session: ResearchPlanSession | undefined;
         // Two or more cards in the run replace their old text, leaves and parents alike (see runMultiResearch).
-        let rewrite = false;
+        let rewrite = again;
         // Two plan blocks in any card of the run (research or integrate) or in its root stop it before any planning or AI call.
         const preflight = async (
           cards: { research: string[]; integrate: string[] },
           planSignal: AbortSignal
         ): Promise<ResearchAllPlanOutcome> => {
           const ids = [...cards.research, ...cards.integrate];
-          rewrite = ids.length >= 2;
+          rewrite = again || ids.length >= 2;
           return (await this.planBlocks.twoBlocksStop(ids, planSignal))
             ? { kind: "failed", cards: ids.length }
             : { kind: "planned" };
         };
         const ports: ResearchAllPorts = {
           roots: chainRoots,
+          again,
           preflight,
           plan: async (cards, planSignal) => {
             let outcome: ResearchAllPlanOutcome = { kind: "planned" };
@@ -423,17 +430,14 @@ export class ResearchAllControl {
       );
       // Leaves are confirmed by the batch itself (once per model); a plan with parents only, or both flows at once, asks for the current model here.
       if (!split.knowledgeIds.length && !split.questionRoots.length) {
-        // Trees that are all researched have nothing to research: the way on is 全部校對.
+        // Trees that are all researched have nothing left to research: where the trees get areas the arrow menu opens.
         const treeAsked = pickableTrees(
           this.cardContext.subtreePlanNodes(),
           id => this.isQuestionRootId(id),
           id => this.cardContext.isFinalQuestionId(id)
         ).some(tree => !roots || roots.includes(tree.rootId));
-        new Notice(
-          treeAsked && this.zonesAllowed()
-            ? t("ui.research_all_use_proof")
-            : t("ui.research_all_finished_0_1_2", 0, 0, 0)
-        );
+        if (treeAsked && this.zonesAllowed()) nothingLeft = true;
+        else new Notice(t("ui.research_all_finished_0_1_2", 0, 0, 0));
       } else if (plan.leafIds.length && !split.knowledgeIds.length) await run();
       else await this.plugin.confirmAiUsage(this.runAvailability.currentModelId(), run);
     } catch (error) {
@@ -442,6 +446,7 @@ export class ResearchAllControl {
       this.researchAllRuns.end(key, controller);
       if (!this.closed) this.render();
     }
+    return nothingLeft && live();
   }
   /** Stops 全部研究 on this map: the chain's controller, and its own leaf batch through the coordinator (processes killed, nothing written after). */
   stopResearchAll(): void {

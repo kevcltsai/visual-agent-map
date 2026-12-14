@@ -140,9 +140,10 @@ export class ResearchBar {
   }
   /**
    * 全部研究 pressed: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. `proof`: the same
-   * steps for 全部校對 (it is not offered where the trees get no areas).
+   * steps for 全部校對 (it is not offered where the trees get no areas); `again`: for 全部重新研究, which takes `chosen`
+   * trees without asking. A press that finds every card researched opens the arrow menu, with 全部重新研究 for those trees.
    */
-  pressResearchAll(anchor: HTMLElement, proof = false): void {
+  pressResearchAll(anchor: HTMLElement, proof = false, again = false, chosen?: readonly string[]): void {
     if (!this.map || (proof && (!this.host.researchAll().zonesAllowed() || this.host.treeProof().treeProofBlocked())))
       return;
     const menu = this.host.treeProofMenu();
@@ -153,7 +154,18 @@ export class ResearchBar {
       id => this.host.cardContext().isFinalQuestionId(id)
     );
     const start = (roots?: readonly string[]): void =>
-      void (proof ? menu.startTreeProof(roots) : this.host.researchAll().startResearchAll(roots));
+      void (proof
+        ? menu.startTreeProof(roots)
+        : this.host
+            .researchAll()
+            .startResearchAll(roots, again)
+            .then(nothingLeft => {
+              if (!nothingLeft) return;
+              // The toolbar was drawn again: the menu hangs under the button that is there now.
+              const under = this.researchAllButtons().find(el => el.getBoundingClientRect?.().width) ?? anchor;
+              menu.openTreeProofMenu(undefined, under, roots);
+            }));
+    if (chosen) return start(chosen);
     if (trees.length < 2) {
       start();
       return;
@@ -167,7 +179,9 @@ export class ResearchBar {
       multiSelected.size ? multiSelected : selected ? [selected] : []
     );
     const pop = openTreePicker(host, anchor, {
-      title: t(proof ? "ui.tree_proof_pick_title" : "ui.research_all_pick_title"),
+      title: t(
+        proof ? "ui.tree_proof_pick_title" : again ? "ui.research_all_again_pick_title" : "ui.research_all_pick_title"
+      ),
       buttonText: t(proof ? "ui.tree_proof_pick_start" : "ui.research_all_pick_start"),
       trees,
       picked,
@@ -206,7 +220,7 @@ export class ResearchBar {
       this.host.researchAllRuns().isRunning(this.host.runAvailability().researchAllKey())
     );
   }
-  /** 全部校對 is offered only where the trees get areas. */
+  /** 全部校對 and 全部重新研究 are offered only where the trees get areas. */
   proofOffered(): boolean {
     return this.host.researchAll().zonesAllowed();
   }

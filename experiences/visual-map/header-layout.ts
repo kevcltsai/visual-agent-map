@@ -126,6 +126,19 @@ export class HeaderLayout {
             .researchBar()
             .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, true)
       });
+    if (
+      header.querySelector(".vam-research-all") &&
+      this.host.researchAll().zonesAllowed() &&
+      !this.host.researchBar().researchAllRunning()
+    )
+      items.push({
+        title: t("ui.research_all_again"),
+        icon: "refresh-cw",
+        action: () =>
+          this.host
+            .researchBar()
+            .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, false, true)
+      });
     // The research switches, which a wide header has under the arrow beside 全部研究.
     if (header.querySelector(".vam-research-all"))
       for (const entry of this.host.researchBar().switchItems())

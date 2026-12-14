@@ -87,7 +87,7 @@ test('entry: the narrow menu offers 全部校對 (with 0 changes too), and not o
   };
   assert.deepEqual(menuIcons(), ['globe', 'image', 'video', 'chart-column']);
   delete h.view.map.argumentMap;
-  assert.deepEqual(menuIcons(), ['check-check', 'globe', 'image', 'video', 'chart-column']);
+  assert.deepEqual(menuIcons(), ['refresh-cw', 'check-check', 'globe', 'image', 'video', 'chart-column']);
   const narrow = h.view.headerLayout.narrowHeaderItems(header, undefined).map(item => item.icon);
   for (const icon of ['globe', 'image', 'video', 'chart-column']) assert.ok(narrow.includes(icon), `narrow ⋯: ${icon}`);
 });
@@ -316,12 +316,12 @@ test('a card queued for research counts as busy', async () => {
   assert.ok(!h.requests.some(request => titles(request).includes('Rent')));
 });
 
-test('全部研究 on trees that are all researched points to 全部校對', async () => {
+test('全部研究 on trees that are all researched says nothing was left, with no notice', async () => {
   const h = await tree();
   for (const node of h.view.map.nodes) delete node.treeKind;
   const start = notices.length;
-  await h.view.researchAll.startResearchAll();
-  assert.deepEqual(noticesFrom(start), ['Every card of these trees is already researched. Use "Proofread all" to check them against each other.']);
+  assert.equal(await h.view.researchAll.startResearchAll(), true);
+  assert.deepEqual(noticesFrom(start), []);
 });
 
 /** The runner's result of a run, taken as the view hands it to the panel. */

@@ -14,6 +14,7 @@
 
 ### Fixes
 
+- Stop on Research all now also stops the diagrams still being added to the cards that run wrote; the written notes stay.
 - A card whose note was deleted outside Obsidian is no longer pointed at a backup copy of that note; it shows the note as missing, and putting the file back restores it.
 - The book's AI proofreading no longer writes the name of a source (a website or an article) into the text when it corrects a sentence; sources stay as footnote numbers.
 - The hover preview now holds a more detailed conclusion written together with the research, synthesis or merge; existing cards change at their next run, and previews you edited are kept.

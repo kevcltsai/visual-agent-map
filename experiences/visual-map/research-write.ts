@@ -32,6 +32,8 @@ export interface QueuedCharts {
   /** "top": the diagrams may only be applied when `preserve` accepts the diagrammed text. */
   updateMode?: UpdateMode;
   preserve?: (charted: string) => boolean;
+  /** The run whose Stop also stops this chart step (research all); none: only Stop on the card, a newer run or unload do. */
+  owner?: AbortSignal;
 }
 
 /** What the chart step needs to keep a "top" write-back's old text: the diagrammed text must still hold it, byte for byte. */

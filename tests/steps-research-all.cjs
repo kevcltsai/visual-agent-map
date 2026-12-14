@@ -250,7 +250,7 @@ test('stop: kills the leaf batch under its own research-all key, never the multi
   assert.match(availability, /researchAllLeafKey\(after = false\): string \{\s*return `research-all-leaves\$\{after \? "-after" : ""\}:\$\{this\.path\}`;/);
   assert.notEqual('research-all-leaves:m.md', 'multi-research:m.md');
   // The leaf batch passes its key; the batch takes it instead of the multi-research key, so a user's batch (own key) keeps running.
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8'), /ids,\s*this\.runAvailability\.researchAllLeafKey\(after\),\s*session \? \{ session \} : undefined\s*\);/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8'), /ids,\s*this\.runAvailability\.researchAllLeafKey\(after\),\s*\{ \.\.\.\(session \? \{ session \} : \{\}\), chartOwner: controller\.signal \}\s*\);/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8'), /const key = batchKey \?\? this\.runAvailability\.multiResearchKey\(\);/);
 });
 
@@ -375,7 +375,7 @@ test('a lock that appears after the plan still skips the card on the existing pe
 test('wiring: research all ends its plan session however the chain ends, and hands the same session to the leaf batch', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
   assert.match(view, /try \{\s*return await runResearchAll\(ports, controller\.signal\);\s*\} finally \{\s*session\?\.end\(\);\s*\}/);
-  assert.match(view, /session \? \{ session \} : undefined/);
+  assert.match(view, /\.\.\.\(session \? \{ session \} : \{\}\), chartOwner: controller\.signal/);
 });
 
 // 研究總編輯 round 2 (G2).

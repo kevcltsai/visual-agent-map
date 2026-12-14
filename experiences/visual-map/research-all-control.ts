@@ -186,7 +186,7 @@ export class ResearchAllControl {
               undefined,
               split.knowledgeIds,
               this.runAvailability.researchAllKnowledgeKey(),
-              { outline }
+              { outline, chartOwner: controller.signal }
             );
           })
         : Promise.resolve({ kind: "not_started" });
@@ -287,7 +287,7 @@ export class ResearchAllControl {
                   undefined,
                   ids,
                   this.runAvailability.researchAllLeafKey(after),
-                  session ? { session } : undefined
+                  { ...(session ? { session } : {}), chartOwner: controller.signal }
                 );
               });
               for (const id of settledIds(outcome)) writtenIds.add(id);

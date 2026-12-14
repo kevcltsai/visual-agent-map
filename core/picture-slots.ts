@@ -12,16 +12,9 @@ export const MAX_PICTURE_SLOTS = 3;
 export const PICTURE_WANT_MAX = 60;
 
 const line = (value: unknown, max: number): string =>
-  typeof value === "string"
-    ? [
-        ...value
-          .replace(/\S*(?::\/\/|www\.|@)\S*/g, " ")
-          .replace(/\s+/g, " ")
-          .trim()
-      ]
-        .slice(0, max)
-        .join("")
-    : "";
+  typeof value === "string" ? [...value.replace(/\s+/g, " ").trim()].slice(0, max).join("") : "";
+const noAddress = (value: unknown): unknown =>
+  typeof value === "string" ? value.replace(/\S*(?::\/\/|www\.|@)\S*/g, " ") : value;
 
 export function parsePictureSlots(value: unknown): PictureSlot[] {
   if (!Array.isArray(value)) return [];
@@ -29,7 +22,7 @@ export function parsePictureSlots(value: unknown): PictureSlot[] {
     .map((item: Record<string, unknown> | null) => ({
       section: line(item?.section, 120),
       after: line(item?.after, 60),
-      want: line(item?.want, PICTURE_WANT_MAX)
+      want: line(noAddress(item?.want), PICTURE_WANT_MAX)
     }))
     .filter(slot => slot.want)
     .slice(0, MAX_PICTURE_SLOTS);
@@ -43,7 +36,7 @@ const TAIL_HEADING =
   /^(?:資料來源|资料来源|來源|来源|參考資料|参考资料|sources?|references|更新紀錄|更新记录|update log)\s*(?:[（(：:].*)?$/i;
 
 /** Whether a heading (its text without the `#`) starts the sources or the update log: pictures go before it. */
-export const isTailHeading = (text: string): boolean => TAIL_HEADING.test(text.replace(/\*/g, "").trim());
+export const isTailHeading = (text: string): boolean => TAIL_HEADING.test(text.replace(/^[^\p{L}]+|\*/gu, "").trim());
 
 interface Block {
   start: number;
@@ -53,7 +46,12 @@ interface Block {
   text: string;
 }
 
-/** Runs of non-blank lines; a heading and a whole code fence are each one block. `end` is the line after the block. */
+const LIST_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/;
+
+/**
+ * Runs of non-blank lines; a heading and a whole code fence are each one block, and a list with its indented paragraphs is one
+ * block across blank lines. `end` is the line after the block.
+ */
 function blocksOf(lines: readonly string[]): Block[] {
   const blocks: Block[] = [];
   let open: Block | undefined;
@@ -61,8 +59,10 @@ function blocksOf(lines: readonly string[]): Block[] {
   lines.forEach((raw, i) => {
     const mark = /^[ \t>]*(`{3,}|~{3,})/.exec(raw)?.[1];
     const heading = !fence && /^(#{1,6})[ \t]+(.*)$/.exec(raw);
-    if (!fence && !raw.trim()) open = undefined;
-    else if (heading) {
+    if (!fence && !raw.trim()) {
+      const next = lines.slice(i + 1).find(later => later.trim()) ?? "";
+      if (!open || !(/^[ \t]/.test(next) || (LIST_ITEM.test(open.text) && LIST_ITEM.test(next)))) open = undefined;
+    } else if (heading) {
       blocks.push({ start: i, end: i + 1, level: heading[1].length, text: heading[2].trim() });
       open = undefined;
     } else if (open) {
@@ -104,7 +104,9 @@ export function placePictures(
   pictures: ReadonlyArray<{ slot?: PictureSlot; markdown: string }>,
   template?: DetailTemplate
 ): string {
-  const lines = detail.split("\n");
+  const eol = detail.includes("\r\n") ? "\r\n" : "\n";
+  const text = detail.replace(/\r\n/g, "\n");
+  const lines = text.split("\n");
   const blocks = blocksOf(lines);
   const tailNames = new Set(
     (template?.sections ?? [])
@@ -118,7 +120,7 @@ export function placePictures(
     const at = (slot && slotLine(blocks, slot)) ?? tail?.start ?? lines.length;
     inserts.set(at, [...(inserts.get(at) ?? []), markdown]);
   }
-  let out = detail;
+  let out = text;
   // From the bottom up, so the line numbers above stay right.
   for (const at of [...inserts.keys()].sort((a, b) => b - a)) {
     const all = out.split("\n");
@@ -126,5 +128,5 @@ export function placePictures(
     const rest = all.slice(at).join("\n").replace(/^\n+/, "");
     out = [head, ...inserts.get(at)!, rest].filter(Boolean).join("\n\n");
   }
-  return out;
+  return out.replace(/\n/g, eol);
 }

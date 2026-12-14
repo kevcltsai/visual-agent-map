@@ -58,3 +58,20 @@ test('a body section whose name only starts like the sources heading is not the 
   const out = placePictures('## 來源與演變\n\nbody\n\n## 來源\n\n- a', [{ markdown: 'PIC' }]);
   assert.equal(out, '## 來源與演變\n\nbody\n\nPIC\n\n## 來源\n\n- a');
 });
+test('a picture never splits a list item from its continuation or the list from its next item', () => {
+  const { placePictures } = S.load('core/picture-slots.ts');
+  const list = '1. first item\n\n   more of first item\n\n2. second';
+  assert.equal(placePictures(`### A\n\n${list}\n\ntail`, [{ slot: { section: 'A', after: 'first item', want: 'x' }, markdown: 'PIC' }]), `### A\n\n${list}\n\nPIC\n\ntail`);
+});
+test('the quoted paragraph is matched as written; only the searched words lose addresses', () => {
+  const { parsePictureSlots } = S.load('core/picture-slots.ts');
+  const [slot] = parsePictureSlots([{ section: 'A', after: '詳見https://x.com的說明，接著', want: '看 https://x.com/a 圖' }]);
+  assert.equal(slot.after, '詳見https://x.com的說明，接著');
+  assert.equal(slot.want, '看 圖');
+});
+test('CRLF notes and numbered or marked headings are still the end of the text', () => {
+  const { placePictures } = S.load('core/picture-slots.ts');
+  assert.equal(placePictures('## A\r\nintro\r\n\r\n## Sources\r\n- s\r\n', [{ markdown: 'PIC' }]), '## A\r\nintro\r\n\r\nPIC\r\n\r\n## Sources\r\n- s\r\n');
+  for (const heading of ['## 2. 更新紀錄', '## 📝 Update log'])
+    assert.equal(placePictures(`intro\n\n${heading}\n\n- new`, [{ markdown: 'PIC' }]), `intro\n\nPIC\n\n${heading}\n\n- new`);
+});

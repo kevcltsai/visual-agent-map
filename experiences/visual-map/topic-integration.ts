@@ -173,7 +173,8 @@ export class TopicIntegration {
   private async storedBriefOf(
     node: MapNode,
     language: ContentLanguage,
-    signal: AbortSignal
+    signal: AbortSignal,
+    points?: "each" | "omit"
   ): Promise<{ text: string; figureNames: readonly string[] } | "ambiguous" | undefined> {
     const tree = this.host.cards().subtreePlanNodes();
     const rootId = [...groupByRoot(tree, [node.id]).keys()][0] ?? node.id;
@@ -196,7 +197,8 @@ export class TopicIntegration {
       titleOf: id =>
         describeCard(this.map, this.notes, id)?.title ?? this.map?.nodes.find(item => item.id === id)?.path ?? id,
       language,
-      inTree: id => inTree.has(id)
+      inTree: id => inTree.has(id),
+      ...(points ? { points } : {})
     });
     if (found.kind === "ambiguous") return "ambiguous";
     return found.kind === "brief" ? { text: found.text, figureNames: found.figureNames } : undefined;
@@ -208,11 +210,13 @@ export class TopicIntegration {
   async storedBriefsFor(
     nodes: readonly MapNode[],
     languageOf: (node: MapNode) => Promise<ContentLanguage>,
-    signal: AbortSignal
+    signal: AbortSignal,
+    /** Research calls pass the 「先做企劃再查」 switch; an integration keeps the points as they are. */
+    points?: "each" | "omit"
   ): Promise<Map<string, { text: string; figureNames: readonly string[] }>> {
     const briefs = new Map<string, { text: string; figureNames: readonly string[] }>();
     for (const node of nodes) {
-      const found = await this.storedBriefOf(node, await languageOf(node), signal);
+      const found = await this.storedBriefOf(node, await languageOf(node), signal, points);
       if (found === "ambiguous") throw Object.assign(new Error("ambiguous"), { code: "ambiguous", detail: node.id });
       if (found) briefs.set(node.id, found);
     }

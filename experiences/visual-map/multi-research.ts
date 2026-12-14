@@ -122,6 +122,8 @@ export class MultiResearch {
       userWords?: readonly string[];
       session?: ResearchPlanSession;
       outline?: readonly PlanNode[];
+      /** 全部研究 on knowledge trees with 「先做企劃再查」 on: the tree a batch outside the fast flow is proofread against. */
+      proofTree?: readonly PlanNode[];
       /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
       chartOwner?: AbortSignal;
     }
@@ -171,6 +173,8 @@ export class MultiResearch {
       userWords?: readonly string[];
       session?: ResearchPlanSession;
       outline?: readonly PlanNode[];
+      /** 全部研究 on knowledge trees with 「先做企劃再查」 on: the tree a batch outside the fast flow is proofread against. */
+      proofTree?: readonly PlanNode[];
       /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
       chartOwner?: AbortSignal;
     }
@@ -313,6 +317,9 @@ export class MultiResearch {
         const batchIds = nodes.map(node => node.id);
         // A card alone in its tree is never planned: it follows the plan stored in its notes (decided per tree, not per batch).
         const singles = new Map<string, { text: string; figureNames: readonly string[] }>();
+        // 「先做企劃再查」 of this run: off, only the division of labour of two or more cards is planned.
+        const pointByPoint = (): boolean => !!choicesFor().switches?.plan;
+        const tooFew = (): boolean => nodes.length < (pointByPoint() ? 1 : 2);
         const fillSingles = async (ids: readonly string[], planSignal: AbortSignal): Promise<void> => {
           const found = await this.topicIntegration.storedBriefsFor(
             nodes.filter(node => ids.includes(node.id)),
@@ -322,7 +329,8 @@ export class MultiResearch {
                 languageSource,
                 await this.plugin.repo.readNote(node.path, this.session.map ?? undefined)
               ),
-            planSignal
+            planSignal,
+            pointByPoint() ? "each" : "omit"
           );
           for (const [id, brief] of found) singles.set(id, brief);
         };
@@ -357,6 +365,8 @@ export class MultiResearch {
           const ports = this.plugin.topicRuns.stagePorts();
           if (
             !ports ||
+            // The look-ups of the flow are the point-by-point research: only with the switch on.
+            !pointByPoint() ||
             !rewrite ||
             !session ||
             nodes.length < 2 ||
@@ -423,26 +433,35 @@ export class MultiResearch {
               prepare: async (planSignal: AbortSignal): Promise<void> => {
                 if (session) return fillSingles(unplanned(), planSignal).then(() => startFlow(planSignal));
                 await stopOnTwoBlocks(planSignal);
-                if (nodes.length < 2) return fillSingles(batchIds, planSignal);
+                if (tooFew()) return fillSingles(batchIds, planSignal);
                 // The map changed since the batch began (the usage notice was open): no plan, so no card runs unplanned.
                 if (this.closed || this.session.path !== batchMap.path || this.session.map?.id !== batchMap.id)
                   throw Object.assign(new Error(t("ui.research_plan_map_changed")), { code: "stopped" });
                 this.planningBatches.add(key);
                 if (!this.closed) this.render();
-                const alone = aloneIds();
+                // A card alone with a stored plan follows it; with 「先做企劃再查」 on, one without is planned.
+                await fillSingles(aloneIds(), planSignal);
+                const alone = aloneIds().filter(id => !pointByPoint() || singles.has(id));
                 try {
                   const tree = this.cardContext.subtreePlanNodes();
                   const modelId = request.model ?? (models.includes(current.model) ? current.model : models[0]);
+                  const modes = new Map([
+                    ...batchPlanModes(
+                      tree,
+                      batchIds,
+                      new Set(tree.filter(item => item.researched).map(item => item.id))
+                    ),
+                    // A card alone in its tree is researched itself, whatever is already written below it.
+                    ...aloneIds().map(id => [id, "research" as const] as const)
+                  ]);
+                  for (const id of alone) modes.delete(id);
                   session = await planBatchTrees(
                     this.plugin.researchPlan,
                     {
                       nodes: tree,
                       describe: id => this.cardContext.describeForReview(id),
-                      modes: batchPlanModes(
-                        tree,
-                        batchIds,
-                        new Set(tree.filter(item => item.researched).map(item => item.id))
-                      ),
+                      modes,
+                      pointByPoint: pointByPoint(),
                       requirements: request.requirements,
                       userWords: plan?.userWords ?? [],
                       base: this.cardContext.planRequestBase(modelId, languageSource),
@@ -458,8 +477,16 @@ export class MultiResearch {
                   this.planningBatches.delete(key);
                   if (!this.closed) this.render();
                 }
-                await fillSingles(alone, planSignal);
                 startFlow(planSignal);
+                const proofTree = plan?.proofTree;
+                if (flow || !proofTree) return;
+                const base = this.cardContext.planRequestBase(
+                  models.includes(current.model) ? current.model : models[0],
+                  languageSource
+                );
+                const ports = crossOf(base.model);
+                if (ports)
+                  checks = new KnowledgeChecks(batchIds, { tree: proofTree, titleOf, base, signal: planSignal }, ports);
               },
               ...(session || nodes.length >= 2
                 ? {

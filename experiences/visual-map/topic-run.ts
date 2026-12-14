@@ -1336,14 +1336,13 @@ export class TopicRuns {
         shown?.end(path, proofId);
       }
     }
-    // The picture search: only when the setting is on for this run (a "no images" this time makes it off), the book never, and
-    // only when the saved note has no working picture. One search, no retry; every depth, Brief included.
+    // One picture search, never for the book: setting on for this run, and picture slots or no working picture in the note.
     const imagePorts = this.ports.image?.();
     if (
       !options.pipeline &&
       imagePorts &&
       context.visualMode === "on" &&
-      !this.image.picturesIn(written.detail, path).local
+      (result.pictureSlots?.length || !this.image.picturesIn(written.detail, path).local)
     ) {
       const imageId = this.guard.nextProgressId("image");
       const shown = this.ports.progress();
@@ -1359,6 +1358,7 @@ export class TopicRuns {
           controller,
           ports: imagePorts,
           admission: context.admission,
+          slots: result.pictureSlots,
           written: after => {
             written = after;
           }

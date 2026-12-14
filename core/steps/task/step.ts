@@ -18,6 +18,8 @@ export interface TaskStepInput {
   planFigureNames?: readonly string[];
   /** Card research with the map tree: the reply may carry `treeProposals`. */
   treeProposals?: boolean;
+  /** A research that asked where its pictures belong: the reply may carry `pictureSlots`. */
+  pictureSlots?: boolean;
   /** Selects provider-specific output instructions; Codex prompts stay as they were. Absent: Codex. */
   provider?: AiProviderId;
 }
@@ -48,7 +50,8 @@ export function createTaskStep(id: string, schema: unknown): StepDefinition<Task
         input.language,
         input.argumentEvidenceNeedIds,
         input.treeProposals,
-        input.planFigureNames
+        input.planFigureNames,
+        input.pictureSlots
       )
   };
 }

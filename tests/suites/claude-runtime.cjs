@@ -108,9 +108,16 @@ test('Claude CLI uses the local structured-output interface with tools restricte
   assert.equal(searchOnlyArgs[searchOnlyArgs.indexOf('--allowedTools') + 1], 'WebSearch');
   assert.doesNotMatch(searchOnlyArgs.join(' '), /WebFetch/);
   assert.equal(claudeTaskArgs('opus', 'high', schema, false, false)[claudeTaskArgs('opus', 'high', schema, false, false).indexOf('--tools') + 1], '', 'no web at all stays no tools');
+  // Only map chat asks for its own system prompt: elsewhere the CLI's default gave longer Sonnet writing and more cited pages.
+  assert.ok(!localArgs.includes('--system-prompt'));
+  assert.ok(!webArgs.includes('--system-prompt'));
+  assert.ok(claudeTaskArgs('sonnet', 'low', schema, false, true, true).includes('--system-prompt'));
   const runtime = new ClaudeCodeCliRuntime({ executable: '/usr/local/bin/claude', cwd: '/plugin', env: {}, spawn });
   const raw = await runtime.runTask('VAM prompt', 'sonnet', 'medium', schema, { searchBudget: 0 });
   assert.equal(cwd, '/plugin'); assert.equal(prompt, 'VAM prompt');
+  assert.ok(!args.includes('--system-prompt'));
+  await runtime.runTask('VAM prompt', 'sonnet', 'medium', schema, { searchBudget: 0, ownSystemPrompt: true });
+  assert.ok(args.includes('--system-prompt'), 'the control reaches the command');
   assert.equal(args[args.indexOf('--model') + 1], 'sonnet');
   assert.deepEqual(JSON.parse(raw), result.structured_output);
   assert.deepEqual(JSON.parse(claudeStructuredOutput(JSON.stringify([{ type: 'system', subtype: 'init' }, result]))), result.structured_output);

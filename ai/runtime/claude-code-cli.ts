@@ -59,6 +59,8 @@ export interface ClaudeTaskControls {
   onSteer?: (steer: (text: string) => Promise<void>) => void;
   timeoutMs?: number;
   timeoutMessage?: string;
+  /** Send VAM's short system prompt in place of the CLI's coding-agent one. */
+  ownSystemPrompt?: boolean;
   /** Isolated research, and standard research of normal or deep depth: fail the task unless at least one web search or page fetch actually returned. */
   webSearchOnly?: boolean;
   /** With `webSearchOnly`: the web is offered but not required, so a reply without any retrieval is still accepted (as on Codex). */
@@ -101,12 +103,18 @@ export function claudeOutputSchema(schema: unknown): unknown {
   return outputSchemaFor(body, true);
 }
 
+// Replaces the CLI's coding-agent system prompt for callers that ask (map chat). Not for research or writing: without the
+// default, Sonnet's text got shorter and cited fewer pages. It must not forbid tools: the structured reply is a tool call.
+const SYSTEM_PROMPT =
+  "Complete the task in the user message. All necessary context is in the request. Follow the output format the task and output schema ask for.";
+
 export function claudeTaskArgs(
   model: string,
   effort: string,
   schema: unknown,
   webSearch: boolean,
-  webFetch = true
+  webFetch = true,
+  ownSystemPrompt = false
 ): string[] {
   // Search only (no page fetching) when a caller cannot trust the text it sends, so a page URL cannot carry that text out.
   const webTools = webFetch ? "WebSearch,WebFetch" : "WebSearch";
@@ -129,6 +137,7 @@ export function claudeTaskArgs(
     "--mcp-config",
     JSON.stringify({ mcpServers: {} }),
     "--no-session-persistence",
+    ...(ownSystemPrompt ? ["--system-prompt", SYSTEM_PROMPT] : []),
     // dontAsk denies every tool that is not pre-approved; --tools alone only makes them available.
     ...(webSearch ? ["--allowedTools", webTools] : []),
     "--tools",
@@ -146,9 +155,10 @@ export function claudeWarmArgs(
   effort: string,
   schema: unknown,
   webSearch: boolean,
-  webFetch = true
+  webFetch = true,
+  ownSystemPrompt = false
 ): string[] {
-  const args = claudeTaskArgs(model, effort, schema, webSearch, webFetch);
+  const args = claudeTaskArgs(model, effort, schema, webSearch, webFetch, ownSystemPrompt);
   args[args.indexOf("json")] = "stream-json";
   args.push("--include-partial-messages", "--input-format", "stream-json");
   return args;
@@ -412,7 +422,7 @@ export class ClaudeCodeCliRuntime {
     }
     const webSearch = controls.webSearch ?? (controls.searchBudget ?? 0) > 0;
     const webFetch = controls.webFetch !== false;
-    let args = claudeTaskArgs(model, effort, outputSchema, webSearch, webFetch);
+    let args = claudeTaskArgs(model, effort, outputSchema, webSearch, webFetch, controls.ownSystemPrompt);
     // An image travels as a content block, which only the stream-json input format can carry.
     const image = controls.imageDataUrl ? claudeImageSource(controls.imageDataUrl) : null;
     const observed = !!outputSchema && controls.stream === true && !image && !fallback && !this.streamUnsupported;
@@ -437,7 +447,9 @@ export class ClaudeCodeCliRuntime {
     // A process pre-started for exactly this command only needs the prompt; a different pre-started process stays for its own run.
     const pool = this.options.warmPool;
     const warmArgs =
-      (pool || steerable) && observed ? claudeWarmArgs(model, effort, outputSchema, webSearch, webFetch) : null;
+      (pool || steerable) && observed
+        ? claudeWarmArgs(model, effort, outputSchema, webSearch, webFetch, controls.ownSystemPrompt)
+        : null;
     const prepare = (prespawned: boolean): void => {
       // The warm command is also used by a cold steerable observed call.
       if (warmArgs && (prespawned || steerable)) args = warmArgs;

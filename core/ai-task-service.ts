@@ -433,7 +433,8 @@ export class AiTaskService {
       providerLabel: provider === "claude" ? "Claude Code" : "Codex App Server",
       argumentEvidenceNeedIds: shape.argumentEvidenceNeedIds,
       planFigureNames: shape.planFigureNames,
-      treeProposals: shape.treeProposals
+      treeProposals: shape.treeProposals,
+      pictureSlots: shape.pictureSlots
     });
 
     console.debug("Visual Agent Map AI metrics", prepared.metrics);

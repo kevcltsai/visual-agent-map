@@ -60,6 +60,23 @@ export function mapTreeWanted(context: TaskContext): boolean {
   );
 }
 
+/**
+ * A research whose note may get a picture search afterwards asks where its pictures belong. Never with the user's documents
+ * in the request: the slot's words go into a web search.
+ */
+export function pictureSlotsWanted(context: TaskContext): boolean {
+  return (
+    context.visualMode === "on" &&
+    context.researchMode !== "local" &&
+    (context.mode ?? "task") === "task" &&
+    !context.searchOnly &&
+    !context.sourceContext?.trim() &&
+    !context.responseContract &&
+    !context.countRepair &&
+    !context.intermediateDetail
+  );
+}
+
 /** The outline-first step of a card research: standard and deep depth, with the map tree. */
 export function outlineWanted(context: TaskContext): boolean {
   return mapTreeWanted(context) && context.researchDepth !== "fast";

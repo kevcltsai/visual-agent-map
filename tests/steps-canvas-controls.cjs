@@ -245,8 +245,8 @@ test('toolbar Research all: while it runs the button reads "Stop research all" w
   const ended = researchAllView({ running: true }); ended.state.running = false; ended.button.click();
   assert.equal(ended.state.stopped, 0, 'drawn running, ended by the press: it starts'); assert.deepEqual(ended.state.started, [0]);
 });
-// The four research switches, which a wide header has under the arrow beside 全部研究.
-const SWITCHES = () => ['ui.settings_web_research_name', 'ui.map_chat_find_images_label', 'ui.settings_find_videos_name', 'ui.add_diagrams_after_research'].map(key => en(key));
+// The five research switches, which a wide header has under the arrow beside 全部研究.
+const SWITCHES = () => ['ui.settings_web_research_name', 'ui.map_chat_find_images_label', 'ui.settings_find_videos_name', 'ui.add_diagrams_after_research', 'ui.plan_then_search'].map(key => en(key));
 test('narrow header ⋯: the one Research all entry comes straight after Run all (no second menu); stop while running', () => {
   const items = opts => {
     const { view, header } = researchAllView(opts);
@@ -254,10 +254,10 @@ test('narrow header ⋯: the one Research all entry comes straight after Run all
     return [...view.headerLayout.narrowHeaderItems(header, {})].map(i => i.title);
   };
   assert.deepEqual(items(), [en('ui.command_map_search'), en('ui.redo'), en('ui.book_button'), en('ui.export_or_share_map'), en('ui.research_all'), en('ui.tree_proof_all'), en('ui.research_all_again'), ...SWITCHES()]);
-  assert.deepEqual(items({ running: true }).slice(-6, -4), [en('ui.research_all_stop'), en('ui.tree_proof_all')]);
+  assert.deepEqual(items({ running: true }).slice(-7, -5), [en('ui.research_all_stop'), en('ui.tree_proof_all')]);
   const { view, state, header } = researchAllView();
-  const list = view.headerLayout.narrowHeaderItems(header, {}); list.at(-7).action(); assert.deepEqual(state.started, [0]);
-  const stop = researchAllView({ running: true }); stop.view.headerLayout.narrowHeaderItems(stop.header, {}).at(-6).action(); assert.equal(stop.state.stopped, 1);
+  const list = view.headerLayout.narrowHeaderItems(header, {}); list.at(-8).action(); assert.deepEqual(state.started, [0]);
+  const stop = researchAllView({ running: true }); stop.view.headerLayout.narrowHeaderItems(stop.header, {}).at(-7).action(); assert.equal(stop.state.stopped, 1);
   const bare = harness(); bare.researchAllRuns = { isRunning: () => false }; bare.runAvailability.researchAllKey = () => 'k';
   assert.ok(!bare.headerLayout.narrowHeaderItems(dom.element('div'), {}).some(i => i.title === en('ui.research_all')), 'no button in the header (no map): no entry');
 });

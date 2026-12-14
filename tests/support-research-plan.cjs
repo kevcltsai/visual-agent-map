@@ -36,7 +36,7 @@ async function harness({ children = 2, extraTree = false, plan, ask, language = 
     return made;
   } };
   const host = withExpansionCoordinator({
-    repo, settings: { ...DEFAULT_SETTINGS, language, cliModel: 'gpt-6-luna', cliReasoning: 'low' }, running: new Set(),
+    repo, settings: { ...DEFAULT_SETTINGS, planThenSearch: true, language, cliModel: 'gpt-6-luna', cliReasoning: 'low' }, running: new Set(),
     pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {},
     recordFailure: (_label, error) => String(error?.message ?? error), views: () => [],
     mutate: async work => work(),

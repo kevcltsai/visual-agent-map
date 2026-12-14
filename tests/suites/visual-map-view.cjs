@@ -1738,14 +1738,16 @@ integrationTest('merge dialog offers AI only when a selected card has Detail, an
 });
 
 // ---- AI mode Quick / Standard ----------------------------------------------------------------------------------------
-test('ai-mode helpers: the stored map value is still sanitized; the options are always research with the web available and optional (requirement change D-2026-12-02)', () => {
+test('ai-mode helpers: the stored map value is still sanitized; the options follow the four research switches (requirement change D-2026-12-14)', () => {
   const mode = load('experiences/visual-map/ai-mode.ts');
   assert.equal(mode.isMapAiMode('quick'), true); assert.equal(mode.isMapAiMode('standard'), true);
   for (const bad of ['deep', 'Quick', '', 123, null, undefined, {}]) assert.equal(mode.isMapAiMode(bad), false, String(bad));
   const opts = (...args) => plain(mode.aiModeOptions(...args));
-  assert.deepEqual(opts(), { researchMode: 'research', researchDepth: 'normal', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard', searchOptional: true });
+  const on = { web: true, charts: true };
+  assert.deepEqual(opts(), { researchMode: 'research', researchDepth: 'normal', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard', searchOptional: true, switches: on });
+  assert.deepEqual(opts(true, true, 'normal', false, false), { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', videoMode: 'off', mapAiMode: 'quick', searchOptional: true, switches: { web: false, charts: false } });
   assert.equal(opts(false).visualMode, 'off', 'the find-images setting off'); assert.equal(opts(true, false).videoMode, 'off', 'the find-videos setting off');
-  assert.deepEqual(opts(true, true, 'fast'), { researchMode: 'research', researchDepth: 'fast', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard', searchOptional: true });
+  assert.deepEqual(opts(true, true, 'fast'), { researchMode: 'research', researchDepth: 'fast', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard', searchOptional: true, switches: on });
   assert.equal(opts(true, true, 'deep').researchDepth, 'deep');
   for (const removed of ['noteAiMode', 'researchModeOf', 'hasKnowledgeGapMarker', 'DEFAULT_MAP_AI_MODE']) assert.equal(mode[removed], undefined, `${removed} is gone`);
 });
@@ -4934,12 +4936,12 @@ integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow a
   width = 380; fx.view.onResize();
   assert.equal(fx.header.hasClass('is-header-narrow'), true, '380px is narrow');
   more.click(); const narrow = menus.at(-1);
-  assert.deepEqual(narrow.items.slice(0, 9).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Run all', 'Research all', 'Proofread all', 'Reader']);
+  assert.deepEqual(narrow.items.slice(0, 14).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Run all', 'Research all', 'Proofread all', 'Re-research all', 'Web research', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research', 'Reader']);
   assert.equal(narrow.items[5].disabled, true, 'run all is greyed out like its button (no AI card)');
-  assert.equal(narrow.separators[0], 9, 'a separator after the moved tools');
+  assert.equal(narrow.separators[0], 14, 'a separator after the moved tools');
   assert.equal(narrow.items[2].disabled, true, 'redo is greyed out with nothing to redo');
-  assert.deepEqual(narrow.items.slice(9).map(i => i.title), wide, 'then the usual entries');
-  narrow.items[8].click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
+  assert.deepEqual(narrow.items.slice(14).map(i => i.title), wide, 'then the usual entries');
+  narrow.items[13].click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
   let searched = 0; fx.view.mapFind.openMapSearch = () => searched++; narrow.items[1].click(); assert.equal(searched, 1);
   narrow.items[0].click(); assert.equal(fx.view.mapSourcesControl.mapSourcesOpen, true, 'the sources entry opens the panel');
   width = 0; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), true, 'a hidden pane (width 0) keeps its state');

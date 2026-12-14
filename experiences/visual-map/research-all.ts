@@ -41,6 +41,11 @@ export function planResearchAll(
   return { leafIds, parentIds: orderByBasis(parentIds, id => basisIds(nodes, relations, id)) };
 }
 
+/** The same cards, none of them researched: what 全部重新研究 plans from. */
+export function asUnresearched(nodes: readonly PlanNode[]): PlanNode[] {
+  return nodes.map(node => ({ ...node, researched: false }));
+}
+
 export interface ResearchAllSplit {
   /** Cards of the knowledge trees to research, each tree's shallow cards first. */
   knowledgeIds: string[];
@@ -140,6 +145,8 @@ export interface ResearchAllPorts {
   nodes(): PlanNode[];
   /** Only these roots run (a choice of trees, or the question trees of a mixed map); absent: every root. */
   roots?: readonly string[];
+  /** 全部重新研究: cards already researched are planned as if they were not. */
+  again?: boolean;
   /** The map's card links; absent: none. */
   relations?(): BasisLink[];
   /** Whether this card is the map's final question (the only childless root the plan rewrites). */
@@ -220,7 +227,7 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
   const result: ResearchAllResult = { done: 0, skipped: 0, failed: 0, stopped: false, notStarted: false };
   const halted = (): boolean => signal.aborted || !ports.live();
   const plan = planResearchAll(
-    ports.nodes(),
+    ports.again ? asUnresearched(ports.nodes()) : ports.nodes(),
     ports.relations?.() ?? [],
     id => ports.isFinalQuestion?.(id) ?? false,
     ports.roots

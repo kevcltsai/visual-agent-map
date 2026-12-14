@@ -1,4 +1,6 @@
 import { t } from "../../i18n";
+import type VisualAgentMapPlugin from "../../main";
+import { researchSwitchItems, type ResearchSwitchItem } from "./web-switch";
 import { setIcon } from "obsidian";
 import type { MapDocument } from "../../map-model";
 import { type CardTaskContext } from "./card-task-context";
@@ -15,6 +17,7 @@ import { openTreePicker, pickableTrees, pickedFirst } from "./tree-picker";
 
 /** What the toolbar's run buttons need from the map view. */
 export interface ResearchBarHost {
+  plugin(): VisualAgentMapPlugin;
   session(): MapSession;
   livingRun(): LivingRunControl;
   treeProof(): TreeProofControl;
@@ -111,8 +114,8 @@ export class ResearchBar {
     button.setAttr("aria-label", label);
     button.setAttr("title", label);
     if (running) button.addClass("is-running");
-    if (!running && this.host.researchAll().zonesAllowed()) {
-      // The arrow beside it opens 全部校對 (with the number of cards the user changed).
+    {
+      // The arrow beside it opens the research switches, and 全部校對 (with the number of cards the user changed) where it applies.
       const more = this.host.iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event =>
         this.host.treeProofMenu().openTreeProofMenu(event, more)
       );
@@ -137,9 +140,10 @@ export class ResearchBar {
   }
   /**
    * 全部研究 pressed: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. `proof`: the same
-   * steps for 全部校對 (it is not offered where the trees get no areas).
+   * steps for 全部校對 (it is not offered where the trees get no areas); `again`: for 全部重新研究, which takes `chosen`
+   * trees without asking. A press that finds every card researched opens the arrow menu, with 全部重新研究 for those trees.
    */
-  pressResearchAll(anchor: HTMLElement, proof = false): void {
+  pressResearchAll(anchor: HTMLElement, proof = false, again = false, chosen?: readonly string[]): void {
     if (!this.map || (proof && (!this.host.researchAll().zonesAllowed() || this.host.treeProof().treeProofBlocked())))
       return;
     const menu = this.host.treeProofMenu();
@@ -150,7 +154,18 @@ export class ResearchBar {
       id => this.host.cardContext().isFinalQuestionId(id)
     );
     const start = (roots?: readonly string[]): void =>
-      void (proof ? menu.startTreeProof(roots) : this.host.researchAll().startResearchAll(roots));
+      void (proof
+        ? menu.startTreeProof(roots)
+        : this.host
+            .researchAll()
+            .startResearchAll(roots, again)
+            .then(nothingLeft => {
+              if (!nothingLeft) return;
+              // The toolbar was drawn again: the menu hangs under the button that is there now.
+              const under = this.researchAllButtons().find(el => el.getBoundingClientRect?.().width) ?? anchor;
+              menu.openTreeProofMenu(undefined, under, roots);
+            }));
+    if (chosen) return start(chosen);
     if (trees.length < 2) {
       start();
       return;
@@ -164,7 +179,9 @@ export class ResearchBar {
       multiSelected.size ? multiSelected : selected ? [selected] : []
     );
     const pop = openTreePicker(host, anchor, {
-      title: t(proof ? "ui.tree_proof_pick_title" : "ui.research_all_pick_title"),
+      title: t(
+        proof ? "ui.tree_proof_pick_title" : again ? "ui.research_all_again_pick_title" : "ui.research_all_pick_title"
+      ),
       buttonText: t(proof ? "ui.tree_proof_pick_start" : "ui.research_all_pick_start"),
       trees,
       picked,
@@ -195,6 +212,20 @@ export class ResearchBar {
     menu.treePicker = { mapId, pop, picked: new Set(picked) };
     menu.markPickedZones();
     menu.placeTreePicker();
+  }
+  /** A 全部研究 or 全部校對 run is on for this map. */
+  researchAllRunning(): boolean {
+    return (
+      this.host.treeProof().proofRuns.isRunning(this.host.researchAll().treeProofKey()) ||
+      this.host.researchAllRuns().isRunning(this.host.runAvailability().researchAllKey())
+    );
+  }
+  /** 全部校對 and 全部重新研究 are offered only where the trees get areas. */
+  proofOffered(): boolean {
+    return this.host.researchAll().zonesAllowed();
+  }
+  switchItems(): ResearchSwitchItem[] {
+    return researchSwitchItems(this.host.plugin());
   }
   /** The toolbar's 全部研究 button and ⋯ (a click on them is not "outside" the picker). */
   researchAllButtons(): HTMLElement[] {

@@ -10,15 +10,18 @@ const { element, find, findAll } = require('./support-dom.cjs');
 const { MapChatRunSettings } = S.load('experiences/visual-map/map-chat-run-settings.ts', { obsidian: S.obsidian });
 const steps = { steps: [{ name: 'A', status: 'done' }, { name: 'B', status: 'current' }], round: 2, calls: 2, maxCalls: 300 };
 const byClass = (root, name) => find(root, i => i.hasClass(name));
+const SWITCHES = Array(4).fill('vam-map-chat-switch');
 
 function rows({ hero = false } = {}) {
-  const state = { auto: false, mode: 'preview', image: { id: 'i' }, sets: [], opened: 0 };
+  const state = { auto: false, mode: 'preview', image: { id: 'i' }, sets: [], on: { web: true, images: true, videos: true, charts: true } };
   const settings = new MapChatRunSettings({
     host: {
       autoApply: () => state.auto,
       setAutoApply: on => { state.sets.push(on); state.auto = on; },
-      findImages: () => true,
-      openFindImagesSettings: () => { state.opened++; },
+      researchSwitches: () => ['web', 'images', 'videos', 'charts'].map(key => ({
+        key, title: key, icon: 'x', checked: state.on[key], disabled: !state.on.web && (key === 'images' || key === 'videos'),
+        toggle: () => { state.on[key] = !state.on[key]; }
+      })),
       image: () => state.image,
       imageMode: () => state.mode,
       setImageMode: mode => { state.mode = mode; }
@@ -38,12 +41,22 @@ const names = keys => S.plain(keys.map(key => key.cls.split(' ')[0]));
 
 test('run settings: the keys follow what is on screen, in reading order', () => {
   const f = rows();
-  assert.deepEqual(names(f.settings.keys()), ['vam-map-chat-image-mode-button', 'vam-map-chat-image-mode-button', 'vam-map-chat-image-mode-button', 'vam-map-chat-image-mode-button', 'vam-map-chat-find-images-link']);
+  assert.deepEqual(names(f.settings.keys()), ['vam-map-chat-image-mode-button', 'vam-map-chat-image-mode-button', 'vam-map-chat-image-mode-button', 'vam-map-chat-image-mode-button', ...SWITCHES]);
   findAll(byClass(f.menu, 'vam-map-chat-auto-apply-group'), i => i.tag === 'button')[1].click();
   assert.deepEqual(f.state.sets, [true]);
   assert.equal(f.label.hidden, false);
   f.settings.setFlow(steps);
-  assert.deepEqual(names(f.settings.keys()).slice(2), ['vam-map-chat-auto-apply-more', 'vam-map-chat-image-mode-button', 'vam-map-chat-image-mode-button', 'vam-map-chat-flow-head', 'vam-map-chat-find-images-link']);
+  assert.deepEqual(names(f.settings.keys()).slice(2), ['vam-map-chat-auto-apply-more', 'vam-map-chat-image-mode-button', 'vam-map-chat-image-mode-button', 'vam-map-chat-flow-head', ...SWITCHES]);
+});
+
+test('run settings: a switch key turns its setting over; web off greys out images and videos and keeps their values', () => {
+  const f = rows();
+  const buttons = () => findAll(byClass(f.menu, 'vam-map-chat-switches'), i => i.tag === 'button');
+  buttons()[0].click();
+  assert.equal(f.state.on.web, false);
+  assert.deepEqual(buttons().map(button => !!button.disabled), [false, true, true, false]);
+  assert.equal(f.state.on.images, true);
+  assert.equal(names(f.settings.keys()).filter(name => name === 'vam-map-chat-switch').length, 2);
 });
 
 test('run settings: switching off drops the flow, closes the warning and tells the host only when it was on', () => {
@@ -71,7 +84,7 @@ test('run settings: switching off drops the flow, closes the warning and tells t
 test('run settings: the opening screen has no switch, and the module writes no markup from strings', () => {
   const f = rows({ hero: true });
   assert.equal(byClass(f.menu, 'vam-map-chat-auto-apply').hidden, true);
-  assert.equal(byClass(f.menu, 'vam-map-chat-find-images').hidden, false);
+  assert.equal(byClass(f.menu, 'vam-map-chat-switches').hidden, false);
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat-run-settings.ts'), 'utf8');
   assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML|MarkdownRenderer/);
 });

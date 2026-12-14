@@ -24,7 +24,7 @@ import {
   type VideoMode,
   type VisualMode
 } from "../../repository";
-import type { ReasoningLevel, Suggestion } from "../../ai/types";
+import type { ReasoningLevel, ResearchSwitches, Suggestion } from "../../ai/types";
 import { type OutlineNode } from "./outline-import";
 import { FOLLOW_DEFAULT_MODEL } from "../../core/model-discovery";
 import { styleChoiceField } from "./research-fields";
@@ -50,6 +50,7 @@ export interface TaskOptions {
   visualMode: VisualMode;
   /** Standard research only: ask for (on) or refuse (off) new YouTube videos; absent adds no instruction. */
   videoMode?: VideoMode;
+  switches?: ResearchSwitches;
   shallowResearch?: boolean;
   /** The run's AI mode; always the web mode for a research, expansion or brief research. Absent for a run that has no mode (a synthesis, the map chat). */
   mapAiMode?: MapAiMode;

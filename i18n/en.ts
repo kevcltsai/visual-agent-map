@@ -366,9 +366,10 @@ export const en = {
   "ui.multi_research_searches_0": "Web searches made: {0}.",
   "ui.research_media_on": "on",
   "ui.research_media_off": "off",
-  "ui.research_media_settings": "settings",
+  "ui.research_media_settings": "research switches",
   "ui.research_media_chat": "this chat request",
   "ui.research_media_line_0_1_2_3": "Find images: {0} ({1}) · Find videos: {2} ({3})",
+  "ui.research_media_web_off": "Web research is off: no images or videos were looked for.",
   "ui.multi_research_stopped": "Research stopped: {0} of {1} succeeded, {2} failed, {3} skipped.",
   "ui.outline_import_partial": "Created {0} of {1} topics: {2}",
   "ui.outline_ai_generate": "Generate an outline with AI",
@@ -2562,6 +2563,8 @@ export const en = {
     'This research must use the web. If the topic\'s current Detail cites no source, or says it is not verified yet, search before you stop and cite what you found. Do not finish with a note such as "no external search was done": either search, or say plainly that the web could not be reached.',
   "research.web_judgement":
     'Decide yourself whether to search the web. Search when the answer depends on facts that change or are specific (numbers, dates, prices, names, products, recent events, or the user says latest, this year or today). Skip the search only for timeless concepts or for pure rewriting or reorganising of the given text. When unsure, search. Do not finish with a note such as "no external search was done" for a topic that needs current facts: search, or say plainly that the web could not be reached.',
+  "research.web_forced":
+    'Search the web before you answer, even if you think you already know the answer; use what you find and cite it. Do not finish with a note such as "no external search was done": either search, or say plainly that the web could not be reached.',
   "ui.essential_context_exceeds_budget":
     "The root and path of this topic are too long for one request. Narrow the scope (shorter titles or a shallower topic); nothing was cut and nothing was sent.",
   "ui.source_context_exceeds_budget":
@@ -3096,11 +3099,8 @@ export const en = {
   "ui.settings_group_quality": "Quality, time and usage",
   "ui.settings_quality_all_on": "All on",
   "ui.settings_quality_all_off": "All off",
-  "ui.settings_find_images_desc":
-    "Every research looks for pictures on the web and puts them in the notes. A card that still has no picture costs at most one extra AI call to look again. Off means none. A chat request can change this for one run only.",
-  "ui.settings_find_images_cost": "More searches, takes longer",
   "ui.settings_quality_note":
-    "All on / All off switch images, videos, diagrams, short research of new subtopics, and the reasoning level for writing content. The models, the reasoning level for drawing the tree and map chat, the time limit and the call limit stay as you set them.",
+    '"All on / All off" switches the short research of new subtopics and the reasoning level for writing together. Models, the reasoning level for trees and map chat, the time limit and the call limit stay as you chose. Web research, images, videos and charts are switched on the map, with the arrow beside "Research all".',
   "ui.settings_tree_model_name": "Drawing the tree and map chat: model",
   "ui.settings_tree_model_desc":
     "Expanding, AI explore, outlines and the map chat use this one. Fast (automatic) uses the fast model of your current provider.",
@@ -3110,9 +3110,6 @@ export const en = {
   "ui.settings_model_cost": "A stronger model gives better quality and uses more",
   "ui.settings_ai_task_timeout_cost": "Higher lets long tasks finish but you wait longer",
   "ui.settings_find_videos_name": "Find videos while researching",
-  "ui.settings_find_videos_desc":
-    "Every research looks for helpful YouTube videos on the web and puts them in the notes; only videos that were really opened and can play stay. Off means none. A chat request can change this for one run only.",
-  "ui.settings_find_videos_cost": "More searches, takes longer",
   "ui.settings_auto_short_research_name": "Short research for new subtopics",
   "ui.settings_auto_short_research_desc":
     "After you expand a topic or import an outline, research each new topic once, briefly. This is the starting choice of the box in those windows; you can still change it for one run.",
@@ -3128,11 +3125,7 @@ export const en = {
   "ui.settings_book_write_cost": "Biggest share of usage: writes every chapter",
   "ui.settings_book_image_cost": "Searches the web per chapter; skipped when Find images is off",
   "ui.settings_book_proof_cost": "Reads every chapter again, so it uses a lot",
-  "ui.settings_diagrams_cost": "One extra AI call per note",
   "ui.settings_reasoning_cost": "Higher is slower and uses more",
-  "ui.map_chat_find_images_status_on": "Find images: On",
-  "ui.map_chat_find_images_status_off": "Find images: Off",
-  "ui.map_chat_find_images_open_settings": "Change in settings",
   "ui.settings_group_notes": "Notes",
   "ui.settings_group_map": "Map",
   "ui.settings_group_advanced": "Advanced",
@@ -3371,7 +3364,6 @@ export const en = {
     "No longer valid: this cannot be applied after reopening. Ask again if you still need it.",
   "ui.map_chat_record_stale_short": "No longer valid",
   "ui.map_chat_records_delete_failed_0": "Some conversations could not be deleted ({0}).",
-  "ui.settings_diagrams_desc": "Adds up to three Mermaid diagrams after writing.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a topic.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced and troubleshooting",
@@ -3385,6 +3377,7 @@ export const en = {
   "ui.settings_rebuild_name": "Rebuild VAM data",
   "ui.settings_rebuild_desc": "Rescans and rebuilds the index; originals are not overwritten.",
   "ui.settings_reconnect_desc": "Reconnects only after you confirm.",
+  "ui.settings_web_research_name": "Web research",
   "ui.topic_chat_label_0": "Topic chat: {0}",
   "ui.topic_chat_title": "Topic exploration",
   "ui.topic_chat_scope_text": "This topic and its subtree",
@@ -4355,8 +4348,14 @@ export const en = {
   "ui.tree_proof_tag_checking": "Proofreading",
   "ui.tree_proof_tag_checked": "Proofread",
   "ui.tree_proof_tag_outdated": "May be out of date",
-  "ui.research_all_use_proof":
-    'Every card of these trees is already researched. Use "Proofread all" to check them against each other.'
+  "ui.research_all_again": "Re-research all",
+  "ui.research_all_again_pick_title": "Re-research all: which trees",
+  "ui.research_needs_web": "This needs web research. Turn “Web research” on first.",
+  "ui.research_web_none": "No web material was found this time.",
+  "ui.research_switches_scope": "Applies to all research",
+  "ui.research_switch_needs_web_0": "{0} (needs the web)",
+  "ui.research_switch_on_0": "{0}: on",
+  "ui.research_switch_off_0": "{0}: off"
 } as const;
 
 export type TranslationKey = keyof typeof en;

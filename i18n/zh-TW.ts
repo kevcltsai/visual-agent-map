@@ -341,9 +341,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.multi_research_searches_0": "已上網搜尋 {0} 次。",
   "ui.research_media_on": "開",
   "ui.research_media_off": "關",
-  "ui.research_media_settings": "設定",
+  "ui.research_media_settings": "研究開關",
   "ui.research_media_chat": "這次對話要求",
   "ui.research_media_line_0_1_2_3": "找圖：{0}（{1}）・找影片：{2}（{3}）",
+  "ui.research_media_web_off": "上網研究已關閉：不找圖片、不找影片。",
   "ui.multi_research_stopped": "研究已停止：成功 {0}／{1}，{2} 個失敗，{3} 個跳過。",
   "ui.outline_import_partial": "建立了 {0}／{1} 個議題：{2}",
   "ui.outline_ai_generate": "AI 生成大綱",
@@ -2403,6 +2404,8 @@ export const zhTW: Record<TranslationKey, string> = {
     "這次研究必須上網。議題目前的 Detail 沒有來源，或寫著「尚未查證」時，要先搜尋才能停止，並引用查到的來源。不得以「本次未進行外部搜尋」之類的說明就結束；要嘛搜尋，要嘛明確說明無法連上網路。",
   "research.web_judgement":
     "是否上網由你自己判斷。答案取決於會變動或具體的事實（數字、日期、價格、人名、產品、近期事件，或使用者說「最新」「今年」「今天」）時要搜尋；只有不隨時間變的概念，或純改寫、重新整理已給的文字，才可以不查。不確定就查。需要最新事實的議題，不得以「本次未進行外部搜尋」之類的說明就結束：要嘛搜尋，要嘛明確說明無法連上網路。",
+  "research.web_forced":
+    "回答之前一定要先上網搜尋，即使你認為已經知道答案；使用查到的內容並引用來源。不得以「本次未進行外部搜尋」之類的說明就結束：要嘛搜尋，要嘛明確說明無法連上網路。",
   "ui.essential_context_exceeds_budget":
     "這個議題的根議題與路徑太長，無法放進同一次請求。請縮小範圍（縮短標題或選較淺的議題）；程式未省略任何內容，也未送出請求。",
   "ui.source_context_exceeds_budget": "來源脈絡超過本次任務預算。請減少來源內容；程式未省略任何內容。",
@@ -2909,11 +2912,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_group_quality": "品質、時間與用量",
   "ui.settings_quality_all_on": "全部開",
   "ui.settings_quality_all_off": "全部關",
-  "ui.settings_find_images_desc":
-    "每次研究都會上網找圖放進筆記；沒有圖的卡片最多多一次 AI 呼叫再找一次。關閉就不找。對話裡的要求可以只改變這一次。",
-  "ui.settings_find_images_cost": "搜尋變多、時間較長",
   "ui.settings_quality_note":
-    "「全部開／全部關」會一起切換找圖、找影片、圖表、新子議題簡要研究和寫內容的推理等級；模型、畫樹與心智圖對話的推理等級、時間上限和呼叫次數上限照你的選擇，不受影響。",
+    "「全部開／全部關」會一起切換新子議題簡要研究和寫內容的推理等級；模型、畫樹與心智圖對話的推理等級、時間上限和呼叫次數上限照你的選擇，不受影響。上網研究、找圖、找影片、圖表在心智圖上「全部研究」旁的箭頭切換。",
   "ui.settings_tree_model_name": "畫樹與心智圖對話：模型",
   "ui.settings_tree_model_desc":
     "展開、AI 探索、產生大綱和心智圖對話都用這個。快速（自動）會用你目前供應商的快速模型。",
@@ -2923,9 +2923,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_model_cost": "越強的模型品質越好、用量越多",
   "ui.settings_ai_task_timeout_cost": "調高讓長任務做完，但等得更久",
   "ui.settings_find_videos_name": "研究時找影片",
-  "ui.settings_find_videos_desc":
-    "每次研究都會上網找能幫助理解的 YouTube 影片放進筆記，只放真的打開過、能播放的影片；關閉就不找。對話裡的要求可以只改變這一次。",
-  "ui.settings_find_videos_cost": "搜尋變多、時間較長",
   "ui.settings_auto_short_research_name": "新增子議題後自動做簡要研究",
   "ui.settings_auto_short_research_desc":
     "展開議題或匯入大綱後，逐一替新議題做一次簡短研究。這是那些對話框裡勾選框的起始值，單次仍可更改。",
@@ -2941,11 +2938,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_book_write_cost": "用量最大：每章都要寫",
   "ui.settings_book_image_cost": "每章都要上網搜尋；「研究時找圖」關閉時不執行",
   "ui.settings_book_proof_cost": "每章再讀一遍，用量大",
-  "ui.settings_diagrams_cost": "每篇多一次 AI 呼叫",
   "ui.settings_reasoning_cost": "越高越慢、用量越多",
-  "ui.map_chat_find_images_status_on": "找圖：開",
-  "ui.map_chat_find_images_status_off": "找圖：關",
-  "ui.map_chat_find_images_open_settings": "在設定裡改",
   "ui.settings_group_notes": "筆記",
   "ui.settings_group_map": "心智圖",
   "ui.settings_group_advanced": "進階",
@@ -3173,7 +3166,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_record_stale": "已失效：重新開啟後不能套用，需要的話請再說一次。",
   "ui.map_chat_record_stale_short": "已失效",
   "ui.map_chat_records_delete_failed_0": "有 {0} 段對話無法刪除。",
-  "ui.settings_diagrams_desc": "寫完後最多加三張 Mermaid 圖。",
   "ui.settings_preview_size_desc": "滑鼠移到議題時，預覽卡的大小。",
   "ui.settings_map_folder_desc_0": "在 {0}/ 底下。改名會連同既有檔案一起搬。",
   "ui.settings_advanced_name": "進階與疑難排解",
@@ -3186,6 +3178,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_rebuild_name": "重建 VAM 資料",
   "ui.settings_rebuild_desc": "重新掃描並重建索引，不覆寫原文。",
   "ui.settings_reconnect_desc": "找到後經你確認才重新連結。",
+  "ui.settings_web_research_name": "上網研究",
   "ui.topic_chat_label_0": "議題對話：{0}",
   "ui.topic_chat_title": "議題探索",
   "ui.topic_chat_scope_text": "目前議題與其子樹",
@@ -4082,5 +4075,12 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.tree_proof_tag_checking": "校對中",
   "ui.tree_proof_tag_checked": "已校對",
   "ui.tree_proof_tag_outdated": "可能過時",
-  "ui.research_all_use_proof": "這些樹的卡片都已經研究過了。要讓上下對齊，請用「全部校對」。"
+  "ui.research_all_again": "全部重新研究",
+  "ui.research_all_again_pick_title": "全部重新研究：選哪棵樹",
+  "ui.research_needs_web": "需要上網研究。請先打開「上網研究」。",
+  "ui.research_web_none": "這次沒有查到網路資料。",
+  "ui.research_switches_scope": "套用到所有研究",
+  "ui.research_switch_needs_web_0": "{0}（需要上網）",
+  "ui.research_switch_on_0": "{0}：開",
+  "ui.research_switch_off_0": "{0}：關"
 };

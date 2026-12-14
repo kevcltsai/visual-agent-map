@@ -21,9 +21,10 @@ import type { TopicChatRequest } from "./topic-chat-request";
 
 /** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
 export function researchMediaLine(
-  choices: Pick<TaskOptions, "visualMode" | "videoMode">,
+  choices: Pick<TaskOptions, "visualMode" | "videoMode" | "switches">,
   byChat: { images: boolean; videos: boolean }
 ): string {
+  if (choices.switches?.web === false) return t("ui.research_media_web_off");
   const part = (mode: string | undefined, chat: boolean): string[] => [
     t(mode === "on" ? "ui.research_media_on" : "ui.research_media_off"),
     t(chat ? "ui.research_media_chat" : "ui.research_media_settings")

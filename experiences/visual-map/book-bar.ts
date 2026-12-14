@@ -3,6 +3,7 @@ import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/o
 import { bookReadingOrder } from "./presentation-order";
 import { t } from "../../i18n";
 import { MapSession } from "./session/map-session";
+import { refusedWithoutWeb } from "./web-switch";
 import {
   effectiveOrder,
   isV2Book,
@@ -44,6 +45,11 @@ export class BookBar {
   constructor(private readonly host: BookBarHost) {}
   private get session(): MapSession {
     return this.host.session();
+  }
+  /** Book writing needs the web: with the research switch off it says so and does not resume. */
+  private resumeBook(path: string, options?: { addTokens: number }): void {
+    if (refusedWithoutWeb(this.plugin.settings ?? {})) return;
+    void this.bookEntry(() => this.plugin.resumeBookPipeline(path, options));
   }
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
@@ -197,7 +203,7 @@ export class BookBar {
     renderBookBar(toolbar, state, {
       stop: () => void this.bookEntry(() => this.plugin.stopBookPipeline(path, { saved: true })),
       showSettings: () => void this.host.showBookSettings(),
-      resume: () => void this.bookEntry(() => this.plugin.resumeBookPipeline(path)),
+      resume: () => this.resumeBook(path),
       restart: () => void this.host.startBookPipelineFromUi({ restart: true }),
       mapChanged: {
         replan: () => void this.host.startBookPipelineFromUi({ restart: true }),
@@ -227,7 +233,7 @@ export class BookBar {
           if (!this.closed) this.render();
         }
       },
-      addBudget: extra => void this.bookEntry(() => this.plugin.resumeBookPipeline(path, { addTokens: extra })),
+      addBudget: extra => this.resumeBook(path, { addTokens: extra }),
       confirmGate1: () => void this.bookEntry(() => this.plugin.confirmBookGate1(path)),
       startTrial: () => void this.bookEntry(() => this.plugin.startBookTrial(path)),
       backToPlan: () => void this.bookEntry(() => this.plugin.backBookToPlan(path)),

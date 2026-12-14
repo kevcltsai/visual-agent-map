@@ -5,7 +5,7 @@ import { t } from "../../i18n";
 import { Notice, type App } from "obsidian";
 import { randomUUID } from "node:crypto";
 import { cardOutputLanguage } from "../../core/content-language";
-import type { TaskContext } from "../../ai/types";
+import type { ResearchSwitches, TaskContext } from "../../ai/types";
 import {
   isAiCard,
   type AiCardStatus,
@@ -400,7 +400,10 @@ export class LivingRunControl {
     current
   }: LivingRoundJob & { busyKey: string; current: () => boolean }): LivingRoundPort {
     let warnedOptionalSources = false;
+    const { webResearch, addDiagramsAfterResearch } = this.plugin.settings;
+    const switches = { web: webResearch !== false, charts: addDiagramsAfterResearch !== false };
     return {
+      webAllowed: switches.web,
       app: this.app,
       repo: this.plugin.repo,
       calls: this.plugin.aiCalls,
@@ -449,13 +452,14 @@ export class LivingRunControl {
       onCommit: (path, before, after) => {
         if (this.path === mapPath) this.recordLivingCommit(path, before, after);
       },
-      onCharts: job => this.chartJob(job, { map, mapPath, mapId, coordinator, run, session })
+      onCharts: job => this.chartJob(job, { map, mapPath, mapId, coordinator, run, session }, switches)
     };
   }
   /** Adds the diagrams of a card the round just wrote, in the background. */
   private chartJob(
     job: Parameters<NonNullable<LivingRoundPort["onCharts"]>>[0],
-    { map, mapPath, mapId, coordinator, run, session }: LivingRoundJob
+    { map, mapPath, mapId, coordinator, run, session }: LivingRoundJob,
+    switches: ResearchSwitches
   ): void {
     const context: TaskContext = {
       title: job.title,
@@ -466,6 +470,7 @@ export class LivingRunControl {
       ancestors: "",
       mode: "task",
       addCharts: true,
+      switches,
       outputLanguage: cardOutputLanguage(map, this.plugin.settings.language, job.title),
       usageMapPath: mapPath
     };

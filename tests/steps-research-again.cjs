@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const dom = require('./support-dom.cjs');
-const { fast, raHarness, poll: until, settled, notices } = require('./support-research-plan.cjs');
+const { fast, raHarness, answer, poll: until, settled, notices } = require('./support-research-plan.cjs');
 
 const AGAIN = 'Re-research all';
 const running = h => h.view.researchBar.researchAllRunning();
@@ -151,4 +151,13 @@ test('not offered while a run is on, nor on a map without tree areas; the narrow
   openArrow(h);
   assert.equal(pick(opened[1], AGAIN), undefined);
   assert.equal(narrow().includes(AGAIN), false);
+});
+
+test('a card whose call fails keeps its old note; the others are rewritten', async () => {
+  const h = await tree({ ask: entry => { if (entry.title === 'Kid1') throw new Error('broke'); return answer(entry); } });
+  const before = (await h.note(h.kids[0])).detail;
+  await h.view.researchAll.startResearchAll(undefined, true);
+  await ended(h);
+  assert.equal((await h.note(h.kids[0])).detail, before);
+  assert.notEqual((await h.note(h.kids[1])).detail, before);
 });

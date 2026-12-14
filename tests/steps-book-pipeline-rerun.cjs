@@ -320,7 +320,7 @@ test('etaSeconds: absent until five cards of the phase finished (and while not d
   assert.equal(samples.length, 8, 'the whole-book plan, then seven cards');
   assert.deepEqual(samples.slice(0, 5).map(s => s.etaSeconds), [undefined, undefined, undefined, undefined, undefined]);
   assert.equal(samples[5].counts.planned, 5); assert.equal(samples[5].counts.pending, 2);
-  assert.equal(samples[5].etaSeconds, 24, '60 s average x 2 left / 5 at once');
+  assert.equal(samples[5].etaSeconds, 15, '60 s average x 2 left / 8 at once');
   assert.equal(samples[7].etaSeconds, 0, 'nothing left');
   assert.equal(r.runs.getProgress(r.mapPath).etaSeconds, undefined, 'a stopped drive shows no estimate');
 });

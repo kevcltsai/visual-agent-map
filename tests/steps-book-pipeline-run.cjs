@@ -3623,23 +3623,25 @@ test('fix5 an entry line that only paraphrases the removed chapter (no exact tit
 
 test('plan wiring: a material\'s home id is shown by the owning card\'s title in the root plan and in the card plans; a card plan carries the previous card\'s planned opening and ending once that card is planned', async () => {
   const seen = [];
-  const r = await rig({ titles: ['SecretRootTitle', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6'] });
+  // One card more than the pool after the root and the pool's first round, so the last one starts after its previous card is planned.
+  const last = BOOK_POOL + 1;
+  const r = await rig({ titles: ['SecretRootTitle', ...Array.from({ length: last }, (_, i) => `T${i + 1}`)] });
   const g = r.script.global, c = r.script.card;
   const homeId = r.nodes[1].id;
   const indexOf = id => r.nodes.findIndex(n => n.id === id);
   r.script.global = (request, n) => ({ ...g(request, n), materials: [{ name: 'Barter scene', use: 'opens', home: homeId }, { name: 'Shell', use: 'u', home: '' }] });
-  // The first five cards are planned at once; the later ones finish first, so card 6 starts after card 5 (its previous card) is planned.
+  // The first BOOK_POOL cards are planned at once; the later ones finish first, so the last card starts after its previous card is planned.
   r.script.card = async (request, n) => {
     seen.push(request);
     const at = indexOf(request.card.id);
-    if (at < 5) await new Promise(resolve => setTimeout(resolve, (5 - at) * 30));
+    if (at < BOOK_POOL) await new Promise(resolve => setTimeout(resolve, (BOOK_POOL - at) * 30));
     return { ...c(request, n), entry: `場景：${at} 的開場`, handoff: `問句：${at} 之後呢` };
   };
   await finish(r);
   assert.ok(/歸屬[：:]T1/.test(r.raw(0)), 'the root plan shows the owning card\'s title');
-  const forSix = seen.find(request => request.card.id === r.nodes[6].id);
-  assert.deepEqual(JSON.parse(JSON.stringify(forSix.materials)).map(m => [m.name, m.home]), [['Barter scene', 'T1'], ['Shell', undefined]]);
-  assert.deepEqual(JSON.parse(JSON.stringify(forSix.previousStyle)), { entry: '場景：5 的開場', handoff: '問句：5 之後呢' }, 'the previous card\'s opening and ending ride with the request');
+  const forLast = seen.find(request => request.card.id === r.nodes[last].id);
+  assert.deepEqual(JSON.parse(JSON.stringify(forLast.materials)).map(m => [m.name, m.home]), [['Barter scene', 'T1'], ['Shell', undefined]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(forLast.previousStyle)), { entry: `場景：${last - 1} 的開場`, handoff: `問句：${last - 1} 之後呢` }, 'the previous card\'s opening and ending ride with the request');
   assert.equal(seen.find(request => request.card.id === r.nodes[0].id).previousStyle, undefined, 'the preface has no previous card');
 });
 

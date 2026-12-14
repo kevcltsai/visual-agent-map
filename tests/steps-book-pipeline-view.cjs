@@ -864,25 +864,26 @@ test('start card: the estimate counts every step of a chapter (plan, write and i
   assert.equal(start.bookStartEstimate(15, 3, undefined, 5_000_000).mayExceed, true, 'a typed limit below the estimate warns');
   assert.equal(start.bookStartEstimate(15, 3, undefined, 305 * 35_000).mayExceed, false);
   assert.equal(start.bookStartEstimate(20, 99).calls, start.bookStartEstimate(20, 20).calls, 'a trial cannot be larger than the book');
-  // Time: the 20 s plan, the trial round and three rounds of five, each card plan + 2 x (write + author check) + 1 search + the AI
+  // Time: the 20 s plan, the trial round and two rounds of eight, each card plan + 2 x (write + author check) + 1 search + the AI
   // proofread (1 check + 2 x (fix as a write + check); an assumption, not measured), then the whole-book AI proofread the same way.
   const owner = { plan: 'claude:opus', write: 'claude:sonnet', images: 'claude:haiku', proof: 'claude:sonnet' };
   const aiProof = 19 + 2 * (63 + 19);
   const perCard = 20 + 2 * (63 + 19) + 55 + 3 * 55 + aiProof; // 3 picture looks timed like a picture call
-  assert.equal(start.bookStartEstimate(15, 3, owner).seconds, 20 + 20 + 4 * perCard + aiProof);
-  assert.equal(start.bookStartEstimate(15, 3).seconds, 20 + 20 + 4 * perCard + aiProof, 'no models: the measured ones');
+  assert.equal(start.bookStartEstimate(15, 3, owner).seconds, 20 + 20 + 3 * perCard + aiProof);
+  assert.equal(start.bookStartEstimate(15, 3).seconds, 20 + 20 + 3 * perCard + aiProof, 'no models: the measured ones');
   // Another model scales its step: Sonnet for pictures doubles the picture time.
   assert.equal(start.bookStartEstimate(1, 3, { ...owner, images: 'claude:sonnet' }).seconds, 20 + 20 + 2 * (63 + 19) + 110 + 3 * 110 + aiProof);
   assert.equal(JSON.stringify(start.bookStartEstimate(0, 3)), JSON.stringify({ cards: 0, calls: 2, tokens: 70_000, limit: 10_000_000, mayExceed: false, ownerLimit: false, seconds: 20 }));
   // The chief editor's one pass over the plans (three cards or more) is timed like one plan call; below three cards it adds nothing (two cards: none).
   assert.equal(start.bookStartEstimate(3, 3, owner).seconds - start.bookStartEstimate(2, 2, owner).seconds, 20, 'a third card adds the plan edit (same rounds) and nothing else');
-  // Rounds: the trial in rounds of five, then the rest in rounds of five (BOOK_POOL = 5).
-  assert.equal(start.bookStartEstimate(10, 4, owner).seconds, 20 + 20 + (1 + 2) * perCard + aiProof, '4 trial cards: 1 round; 6 more: 2 rounds');
+  // Rounds: the trial in rounds of eight, then the rest in rounds of eight (BOOK_POOL = 8).
+  assert.equal(start.bookStartEstimate(10, 4, owner).seconds, 20 + 20 + (1 + 1) * perCard + aiProof, '4 trial cards: 1 round; 6 more: 1 round');
   assert.equal(start.bookStartEstimate(10, 10, owner).seconds, 20 + 20 + 2 * perCard + aiProof, '10 trial cards: 2 rounds');
+  assert.equal(start.bookStartEstimate(17, 8, owner).seconds, 20 + 20 + (1 + 2) * perCard + aiProof, '8 trial cards: 1 round; 9 more: 2 rounds');
   lang('zh-TW');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 43 分鐘 · 約 1,068 萬 token（已含重試）');
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 33 分鐘 · 約 1,068 萬 token（已含重試）');
   lang('en');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 43 minutes · about 10.7M tokens (retries included)");
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 33 minutes · about 10.7M tokens (retries included)");
   lang('zh-TW');
 });
 

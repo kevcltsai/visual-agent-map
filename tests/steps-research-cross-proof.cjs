@@ -345,6 +345,7 @@ test('research all: the parent is written with the lower cards, and the cross pr
 
 test('research all on knowledge trees: the cards of each tree, written at the same time without a plan, are compared once, and the fix goes in', async () => {
   const h = await batch({ make: raHarness, knowledge: true, extraTree: true, children: 3, reply: input => (input.cards.some(card => card.title === 'Kid2') ? says(['Kid2', OLD, NEW])(input) : { issues: [] }) });
+  h.view.plugin.settings.planThenSearch = false;
   await h.view.researchAll.startResearchAll();
   await poll(() => h.host.expansionBatches.get(`research-all-knowledge:${h.view.path}`)?.status === 'completed', 'the batch ends');
   assert.equal(h.planCalls.length, 0);

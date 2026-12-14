@@ -32,6 +32,7 @@ async function card({ own, language = 'en', style = 'general', direct = false, d
   await h.repo.updateNote(h.kids[1].path, { summary: 'K', detail: 'K' });
   await h.repo.updateNote(node.path, { summary: 'HAND-S', detail });
   h.view.map.outputLanguage = language;
+  h.view.plugin.settings.planThenSearch = planned;
   let answer = '';
   const fake = h.host.askModel;
   h.host.askModel = async (context, ...rest) => {

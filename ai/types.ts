@@ -1,3 +1,4 @@
+import type { PictureSlot } from "../core/picture-slots";
 import type { CountIssue, DetailTemplate } from "./detail-templates";
 import type { ContentLanguage } from "../i18n";
 import type { ReferenceGroup } from "./reference-types";
@@ -118,6 +119,8 @@ export interface PlanFigureReport {
 export interface ResearchSwitches {
   web: boolean;
   charts: boolean;
+  /** 「先做企劃再查」 is on for this run; absent: off. */
+  plan?: boolean;
 }
 export interface TaskContext {
   title: string;
@@ -269,6 +272,8 @@ export interface AiResult {
   visualReferences: VisualReference[];
   /** Card research with the map tree only: the reply's proposals, as written (0-3, well-formed items only). */
   treeProposals?: TreeProposalDraft[];
+  /** Research that asked for them: where the note's pictures belong, searched for after the write. */
+  pictureSlots?: PictureSlot[];
   /** The reply's optional longer preview (only when the request asked for it and it is non-empty text); absent otherwise. */
   preview?: string;
   /**

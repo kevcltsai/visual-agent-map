@@ -1,5 +1,7 @@
 /** One web image the model offered: its https image link, a title, and the https page it came from. */
 export interface ImageCandidate {
+  /** A picture-slot search: which picture this is for (1-based). */
+  slot?: number;
   title: string;
   url: string;
   source: string;

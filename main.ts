@@ -172,10 +172,10 @@ import { providerShareTranslateRunner, ShareTranslateService } from "./experienc
 import { groupRibbonIcons } from "./ui/ribbon-group";
 import { CodexAppServerRuntime, type CodexWebSearchEvent } from "./ai/runtime/codex-app-server";
 import { ClaudeCodeCliRuntime } from "./ai/runtime/claude-code-cli";
-import { prepareStep, type PreparedStep } from "./core/step-runner";
+import { type PreparedStep } from "./core/step-runner";
 import type { ImageCandidate } from "./core/image-candidates";
 import { loadableImages } from "./ui/image-candidates";
-import { imageSearchStep } from "./core/steps/image-search/step";
+import { prepareImageSearch } from "./core/steps/research-image/slots-step";
 import { AiCalls } from "./core/ai-calls";
 import type { AiRuntimeId } from "./core/ai-runtime";
 import { AiRuntimeService } from "./core/ai-runtime-service";
@@ -2727,7 +2727,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     signal: AbortSignal,
     run?: ImageSearchRun
   ): Promise<ImageCandidate[]> {
-    const prepared = prepareStep(imageSearchStep, { query });
+    const prepared = prepareImageSearch(query, run?.slots);
     return prepared.parse(
       await this.runMarkdownContextAi(prepared, model, signal, undefined, true, false, undefined, run)
     );

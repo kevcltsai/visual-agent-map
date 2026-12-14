@@ -71,7 +71,7 @@ function callClaude(p, prompt, schema, model) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "map-chat-eval-"));
   return new Promise(resolve => {
     const started = Date.now();
-    const child = spawn("claude", p.cli.claudeTaskArgs(model, "low", schema, false), { cwd });
+    const child = spawn("claude", p.cli.claudeTaskArgs(model, "low", schema, false, true, true), { cwd });
     let out = "";
     let err = "";
     const timer = setTimeout(() => child.kill("SIGKILL"), 3 * 60 * 1000);

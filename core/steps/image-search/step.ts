@@ -15,8 +15,8 @@ export const imageSearchStep: StepDefinition<ImageSearchInput, ImageCandidate[]>
   parse: raw => parseImageCandidates(raw)
 };
 
-/** Keeps https image links (no credentials, no private or local address) with an https source page, without duplicates, at most six. */
-export function parseImageCandidates(raw: string): ImageCandidate[] {
+/** Keeps https image links (no credentials, no private or local address) with an https source page, without duplicates, at most `max`. */
+export function parseImageCandidates(raw: string, max = 6): ImageCandidate[] {
   const start = raw.indexOf("{"),
     end = raw.lastIndexOf("}");
   if (start < 0 || end < start) return [];
@@ -42,11 +42,16 @@ export function parseImageCandidates(raw: string): ImageCandidate[] {
         typeof item.title === "string" && item.title.trim()
           ? item.title.trim()
           : url.pathname.split("/").pop() || url.hostname;
-      found.push({ title, url: wikimediaThumbnail(url.href), source: source.href });
+      found.push({
+        title,
+        url: wikimediaThumbnail(url.href),
+        source: source.href,
+        ...(typeof item.slot === "number" ? { slot: item.slot } : {})
+      });
     } catch {
       /* Not a URL. */
     }
-    if (found.length === 6) break;
+    if (found.length === max) break;
   }
   return found;
 }

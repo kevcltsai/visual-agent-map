@@ -85,11 +85,11 @@ test('entry: the narrow menu offers 全部校對 (with 0 changes too), and not o
     h.view.treeProofMenu.openTreeProofMenu({}, dom.element('button'));
     return icons;
   };
-  assert.deepEqual(menuIcons(), ['globe', 'image', 'video', 'chart-column']);
+  assert.deepEqual(menuIcons(), ['globe', 'image', 'video', 'chart-column', 'list']);
   delete h.view.map.argumentMap;
-  assert.deepEqual(menuIcons(), ['refresh-cw', 'check-check', 'globe', 'image', 'video', 'chart-column']);
+  assert.deepEqual(menuIcons(), ['refresh-cw', 'check-check', 'globe', 'image', 'video', 'chart-column', 'list']);
   const narrow = h.view.headerLayout.narrowHeaderItems(header, undefined).map(item => item.icon);
-  for (const icon of ['globe', 'image', 'video', 'chart-column']) assert.ok(narrow.includes(icon), `narrow ⋯: ${icon}`);
+  for (const icon of ['globe', 'image', 'video', 'chart-column', 'list']) assert.ok(narrow.includes(icon), `narrow ⋯: ${icon}`);
 });
 
 test('entry: the number of changed cards is in the title', async () => {

@@ -524,6 +524,7 @@ const KEY_K = h => `research-all-knowledge:${h.view.path}`;
 
 test('P3-1/2: a knowledge tree of 12 cards: all start before any is written, with no plan or figures, each with the same outline', async () => {
   const h = await knowledge();
+  h.view.plugin.settings.planThenSearch = false;
   const run = h.view.researchAll.startResearchAll();
   await until(() => h.write.hit.length === 12);
   assert.equal(h.planCalls.length, 0);
@@ -783,15 +784,14 @@ test('R2 M7: undo of an integration brings back the card\'s old aligned-to with 
   assert.equal(await aligned(), afterRun, 'redo puts the new aligned-to back');
 });
 
-test('web switch off: the fast order runs with no look-up, the figures are still settled and every note is written from no looked-up material', async () => {
-  const h = await fast({ ask: entry => ({ ...answer(entry), detail: `NEW-${entry.title}\n\nSettled: 77.` }) });
+test('web switch off: 「先做企劃再查」 is greyed and counts as off, so no look-up flow runs and every card is still written', async () => {
+  const h = await fast();
   h.view.plugin.settings.webResearch = false;
   await h.start(); await h.finished();
   assert.equal(h.looks.length, 0, 'no look-up call');
   assert.equal(h.state().succeeded, 3);
   assert.equal(h.asks.length, 3, 'each card is written once');
   assert.ok(h.asks.every(item => !item.lookup));
-  assert.match(h.asks.find(item => item.title === 'Kid1').planBrief, /Fig1 — 77/);
   for (const node of [h.root, ...h.kids]) assert.match(await h.raw(node), /NEW-/);
 });
 

@@ -260,6 +260,7 @@ test('D1: two plan blocks in the card or its root: 0 AI calls, no note changed, 
 test('D1: a single card with nothing stored sends the request it sent before the feature', async () => {
   const run = async off => {
     const h = await harness({ plan: goodPlan, ask: reportFig1 });
+    h.view.plugin.settings.planThenSearch = false;
     if (off) h.view.topicIntegration.storedBriefOf = async () => undefined;
     h.select([h.kids[0].id]);
     await startRaw(h);
@@ -286,6 +287,7 @@ test('D2: the map chat researching one card follows the stored plan; two blocks 
   assert.deepEqual(await blocksOf(h), before);
   // Nothing stored: no plan fields in the request.
   const bare = await harness({ plan: goodPlan, ask: reportFig1 });
+  bare.view.plugin.settings.planThenSearch = false;
   const bareNode = bare.view.map.nodes.find(item => item.id === bare.kids[0].id);
   await bare.view.topicChatWork.runTopicChatResearch(bareNode, await bare.repo.readNote(bareNode.path), 'en', 'do it', new AbortController().signal);
   assert.equal(bare.asks.at(-1).planBrief, undefined);
@@ -400,6 +402,7 @@ test('B1: one lone card plus a whole tree: the lone card follows its stored plan
 
 test('B1: a lone card with nothing stored in a mixed batch sends the request it sent before the feature', async () => {
   const h = await harness({ extraTree: true, plan: goodPlan, ask: reportFig1 });
+  h.view.plugin.settings.planThenSearch = false;
   h.select([h.root.id, ...h.kids.map(k => k.id), h.otherKid.id]);
   await startRaw(h);
   await h.finished();
@@ -566,6 +569,7 @@ for (const entry of ENTRIES) for (const where of ['card', 'root']) {
 
 test('R8-1: nothing stored: the lone integrate request carries no brief and keeps research all\'s fresh mode', async () => {
   const h = await loneIntegrate();
+  h.view.plugin.settings.planThenSearch = false;
   await h.view.researchAll.startResearchAll();
   const ask = h.asks.find(a => a.title === 'Other');
   assert.equal(ask.planBrief, undefined);

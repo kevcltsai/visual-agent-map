@@ -49,6 +49,7 @@ import {
   withProviderOutput
 } from "../_shared/fragments";
 import {
+  PICTURE_SLOTS,
   ADAPTIVE_DETAIL_STRUCTURE,
   ARGUMENT_EVIDENCE_CONTEXT_RULE,
   ARGUMENT_EVIDENCE_CONTRACT,
@@ -98,6 +99,7 @@ import {
 import {
   isQuickTask,
   mapTreeWanted,
+  pictureSlotsWanted,
   outlineWanted,
   quickGuidance,
   readerFacingDetail,
@@ -561,6 +563,7 @@ export function assembleTaskPrompt(
   if (mapTreeWanted(context)) add(fixed(inLanguage(MAP_TREE_RULE, language), "map-tree-rule"));
   if (outlineWanted(context)) add(fixed(inLanguage(RESEARCH_OUTLINE, language), "research-outline"));
   for (const guidance of visualGuidance(context, language)) add(fixed(guidance, "visual-guidance"));
+  if (pictureSlotsWanted(context)) add(fixed(inLanguage(PICTURE_SLOTS, language), "picture-slots"));
   if (context.planBrief) add(fixed(inLanguage(PLAN_BRIEF_RULES, language), "plan-brief-rules"));
   if (context.today) add(fixed(`Today's date: ${context.today}.`, "today"));
   add(input(`${inLanguage(LABEL_TOPIC, language)}:\n${context.title}`, "topic"));

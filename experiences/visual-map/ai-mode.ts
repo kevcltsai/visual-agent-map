@@ -30,7 +30,8 @@ export function aiModeOptions(
   findVideos = true,
   depth: ResearchDepth = "normal",
   web = true,
-  charts = true
+  charts = true,
+  plan = false
 ): AiModeOptions {
   return {
     researchMode: web ? "research" : "local",
@@ -39,6 +40,6 @@ export function aiModeOptions(
     videoMode: web && findVideos ? "on" : "off",
     mapAiMode: web ? "standard" : "quick",
     searchOptional: true,
-    switches: { web, charts }
+    switches: { web, charts, ...(web && plan ? { plan: true } : {}) }
   };
 }

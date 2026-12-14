@@ -2655,6 +2655,7 @@ export const en = {
   "ui.research_image_undo": "Research picture",
   "ui.image_prefix_0": "Picture search: {0}",
   "ui.image_added": "1 picture added",
+  "ui.image_added_count_0": "{0} pictures added",
   "ui.image_none": "no suitable picture was found",
   "ui.image_skipped_0": "Not searched ({0}); the note is kept",
   "ui.image_batch_added_0": "{0} cards got a picture",
@@ -4325,7 +4326,8 @@ export const en = {
   "ui.research_switches_scope": "Applies to all research",
   "ui.research_switch_needs_web_0": "{0} (needs the web)",
   "ui.research_switch_on_0": "{0}: on",
-  "ui.research_switch_off_0": "{0}: off"
+  "ui.research_switch_off_0": "{0}: off",
+  "ui.plan_then_search": "Plan, then look up"
 } as const;
 
 export type TranslationKey = keyof typeof en;

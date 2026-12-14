@@ -140,6 +140,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     webResearch: saved?.webResearch !== false,
     mapChatFindImages: saved?.mapChatFindImages !== false,
     findVideos: saved?.findVideos !== false,
+    planThenSearch: saved?.planThenSearch === true,
     mapChatRecords: saved?.mapChatRecords === true,
     autoTidyOnFold: saved?.autoTidyOnFold === true,
     livingEditorDrafts: normalizeEditorDrafts(saved?.livingEditorDrafts),

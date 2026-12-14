@@ -1,7 +1,7 @@
-import { renderTemplate, type StepDefinition } from "../../step-runner";
+import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { type ImageCandidate } from "../../image-candidates";
 import { MAX_PICTURE_SLOTS, type PictureSlot } from "../../picture-slots";
-import { parseImageCandidates } from "../image-search/step";
+import { imageSearchStep, parseImageCandidates } from "../image-search/step";
 import template from "./prompt.md";
 
 export interface PictureSearchInput {
@@ -20,3 +20,7 @@ export const pictureSearchStep: StepDefinition<PictureSearchInput, ImageCandidat
     }),
   parse: raw => parseImageCandidates(raw, MAX_PICTURE_SLOTS * 3)
 };
+
+/** The prepared image search: by the note's picture slots when it has them, else by the query alone. */
+export const prepareImageSearch = (query: string, slots?: readonly PictureSlot[]) =>
+  slots?.length ? prepareStep(pictureSearchStep, { query, slots }) : prepareStep(imageSearchStep, { query });

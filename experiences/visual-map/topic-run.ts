@@ -1331,8 +1331,7 @@ export class TopicRuns {
         shown?.end(path, proofId);
       }
     }
-    // The picture search: only when the setting is on for this run (a "no images" this time makes it off), the book never, and
-    // only when the saved note has no working picture. One search, no retry; every depth, Brief included.
+    // One picture search, never for the book: setting on for this run, and picture slots or no working picture in the note.
     const imagePorts = this.ports.image?.();
     if (
       !options.pipeline &&

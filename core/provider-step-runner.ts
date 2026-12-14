@@ -54,6 +54,8 @@ export function providerStepRunner<
     lastMessageOnly?: boolean;
     /** The web is available but never required: web-only tool sandbox for Claude and Codex, no retrieval needed, not text-only. */
     web?: boolean | (() => boolean);
+    /** Claude only: VAM's short system prompt in place of the CLI's default one; not used while the web is on. */
+    ownSystemPrompt?: boolean;
   }
 ): ProviderStepRunner<Request, Output> {
   return (request, signal, prepared, onStructuredJson, hooks) => {
@@ -78,6 +80,7 @@ export function providerStepRunner<
             ? { webSearch: true, webSearchOnly: true, optionalWebSearch: true, webFetch: false }
             : { textOnly: true }),
           searchBudget: 0,
+          ...(config.ownSystemPrompt && !web ? { ownSystemPrompt: true } : {}),
           ...(request.imageDataUrl ? { imageDataUrl: request.imageDataUrl } : {}),
           ...(config.stream ? { stream: true } : {}),
           ...(config.lastMessageOnly ? { resolveLast: true } : {}),

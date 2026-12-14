@@ -480,6 +480,11 @@ export function beginAiStep(
     }
   };
 }
+const squash = (text: string): string => text.replace(/\s+/g, "");
+type Spot = { quote: string; chapter?: number };
+/** The same passage of the same chapter: ids are renumbered by every check, so problems are matched by this. */
+const sameSpot = (a: Spot, b: Spot): boolean =>
+  squash(a.quote) === squash(b.quote) && (a.chapter ?? 1) === (b.chapter ?? 1);
 const withOpen = (
   open: readonly AiProofOpen[],
   pending: readonly AiProofPending[],
@@ -504,13 +509,11 @@ export function keptForLocked(
   slot: AiProofState | undefined,
   keep: (item: { chapter?: number; quote: string }) => boolean
 ): AiProofOpen[] {
-  const squash = (text: string): string => text.replace(/\s+/g, "");
   const kept: AiProofOpen[] = [];
   const items = [...(slot?.open ?? []), ...(slot?.pending ?? []).map(item => ({ ...item, reason: "ai_locked" }))];
   for (const item of items) {
     if (!keep(item)) continue;
-    if (kept.some(old => squash(old.quote) === squash(item.quote) && (old.chapter ?? 1) === (item.chapter ?? 1)))
-      continue;
+    if (kept.some(old => sameSpot(old, item))) continue;
     kept.push({
       id: item.id.startsWith("locked-") ? item.id : `locked-${item.id}`,
       ...(item.chapter ? { chapter: item.chapter } : {}),
@@ -545,12 +548,10 @@ export function applyAiProof(
   if (result.pending.length && slot.round < MAX_AI_FIX_ROUNDS) {
     slot.step = "fix";
     // Ids are renumbered by every check: an earlier refusal follows its quote to the new id, and is dropped when no new problem has it.
-    const same = (a: AiProofPending, b: AiProofPending): boolean =>
-      a.quote.replace(/\s+/g, "") === b.quote.replace(/\s+/g, "") && (a.chapter ?? 1) === (b.chapter ?? 1);
     const carried: Record<string, string> = {};
     for (const [oldId, reason] of Object.entries(found.refused ?? {})) {
       const old = (found.pending ?? []).find(target => target.id === oldId);
-      const now = old ? result.pending.find(item => same(item, old)) : undefined;
+      const now = old ? result.pending.find(item => sameSpot(item, old)) : undefined;
       if (now) carried[now.id] = reason;
     }
     if (Object.keys(carried).length) slot.refused = carried;
@@ -561,15 +562,10 @@ export function applyAiProof(
     slot.done = true;
     // Ids are renumbered by every check, so an item is matched to the last fix round's targets by its quote: a match keeps that
     // target's blocked reason (or is still present); one the earlier rounds never saw (first found in this last check) was not fixed in time.
-    const squash = (text: string): string => text.replace(/\s+/g, "");
     const prior = found.pending ?? [];
     const fresh = withOpen(result.open, result.pending, id => {
       const item = result.pending.find(entry => entry.id === id);
-      const before = item
-        ? prior.find(
-            target => squash(target.quote) === squash(item.quote) && (target.chapter ?? 1) === (item.chapter ?? 1)
-          )
-        : undefined;
+      const before = item ? prior.find(target => sameSpot(target, item)) : undefined;
       // A quote that is (part of) text a fix round wrote: the fix was applied and the problem is still there.
       const quote = item ? squash(item.quote) : "";
       // A short replacement (a year, a name) inside a longer quote of something else proves nothing: that direction needs a sentence.
@@ -585,10 +581,8 @@ export function applyAiProof(
     });
     if (found.again) {
       // One more round over a finished proofread: the problems no edit can fix were never sent, so they stay (in front); the new check's duplicates of them are dropped.
-      const squash = (text: string): string => text.replace(/\s+/g, "");
       const kept = found.open.filter(item => AI_AGAIN_EXCLUDED.includes(item.reason));
-      const seen = (item: AiProofOpen): boolean =>
-        kept.some(old => squash(old.quote) === squash(item.quote) && (old.chapter ?? 1) === (item.chapter ?? 1));
+      const seen = (item: AiProofOpen): boolean => kept.some(old => sameSpot(old, item));
       slot.open = [...kept, ...fresh.filter(item => !seen(item))];
       delete slot.again;
     } else slot.open = fresh;
@@ -699,14 +693,9 @@ export function applyAiFailure(data: BookPipelineData, token: AiToken): Committe
       delete slot.locked;
     } else if (slot.again) {
       // The problems are already listed (one more round over a finished proofread): the ones this round tried are marked, not listed twice.
-      const squash = (text: string): string => text.replace(/\s+/g, "");
       const tried = slot.pending ?? [];
       slot.open = slot.open.map(item =>
-        tried.some(
-          target => squash(target.quote) === squash(item.quote) && (target.chapter ?? 1) === (item.chapter ?? 1)
-        )
-          ? { ...item, reason: "fix_failed" }
-          : item
+        tried.some(target => sameSpot(target, item)) ? { ...item, reason: "fix_failed" } : item
       );
     } else slot.open = withOpen(slot.open, slot.pending ?? [], () => "fix_failed");
     delete slot.pending;

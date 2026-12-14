@@ -182,7 +182,7 @@ export class ChapterPictures {
   private readonly early = new Map<string, { slots: ImageSlot[]; search: Promise<FoundImages | undefined> }>();
 
   /**
-   * Starts the chapter's finder call beside the author: every planned slot and the cover (which slots end up with a marker is not known
+   * Starts the chapter's finder call beside the author (not for an atlas, found earlier): every planned slot and the cover (which slots end up with a marker is not known
    * yet; the fill uses only those). One call per chapter write: a repeated write of the same plan reuses it.
    */
   startSearch(nodeId: string, path: string, slots: ImageSlot[]): void {

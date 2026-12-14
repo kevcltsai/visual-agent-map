@@ -134,7 +134,8 @@ export class ResearchAllControl {
     const split = splitResearchAll(
       again ? asUnresearched(this.cardContext.subtreePlanNodes()) : this.cardContext.subtreePlanNodes(),
       this.cardContext.basisRelations(),
-      id => this.isQuestionRootId(id),
+      // With 「先做企劃再查」 on, a knowledge tree is planned and written like a question tree.
+      id => !!settled.switches?.plan || this.isQuestionRootId(id),
       roots
     );
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
@@ -229,7 +230,7 @@ export class ResearchAllControl {
               const ids = [...cards.research, ...cards.integrate];
               const stopped = await preflight(cards, planSignal);
               if (stopped.kind === "failed") {
-                outcome = { kind: "failed", cards: plannedCardCount(tree, ids) };
+                outcome = { kind: "failed", cards: plannedCardCount(tree, ids, settled.switches?.plan ? 1 : 2) };
                 return;
               }
               try {
@@ -245,6 +246,7 @@ export class ResearchAllControl {
                     ),
                     requirements: "",
                     userWords: [],
+                    pointByPoint: !!settled.switches?.plan,
                     base: this.cardContext.planRequestBase(
                       this.runAvailability.currentModelId(),
                       this.cardContext.batchLanguageSource()
@@ -260,7 +262,7 @@ export class ResearchAllControl {
                 outcome =
                   code === "stopped" || planSignal.aborted
                     ? { kind: "stopped" }
-                    : { kind: "failed", cards: plannedCardCount(tree, ids) };
+                    : { kind: "failed", cards: plannedCardCount(tree, ids, settled.switches?.plan ? 1 : 2) };
               }
             });
             return confirmed ? outcome : { kind: "not_started" };

@@ -157,13 +157,15 @@ export class RunAvailability {
   }
   /** What every research entry sends: the four research switches (the only place they are read for a run); the depth is always standard. */
   modeOptions(): AiModeOptions {
-    const { webResearch, mapChatFindImages, findVideos, addDiagramsAfterResearch } = this.plugin.settings;
+    const { webResearch, mapChatFindImages, findVideos, addDiagramsAfterResearch, planThenSearch } =
+      this.plugin.settings;
     return aiModeOptions(
       mapChatFindImages,
       findVideos,
       "normal",
       webResearch !== false,
-      addDiagramsAfterResearch !== false
+      addDiagramsAfterResearch !== false,
+      planThenSearch === true
     );
   }
   /** True when this map carries a usable `bookPipeline` (memoized per map object: the cards ask once each). */

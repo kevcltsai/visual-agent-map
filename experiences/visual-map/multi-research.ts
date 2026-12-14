@@ -313,6 +313,8 @@ export class MultiResearch {
         const batchIds = nodes.map(node => node.id);
         // A card alone in its tree is never planned: it follows the plan stored in its notes (decided per tree, not per batch).
         const singles = new Map<string, { text: string; figureNames: readonly string[] }>();
+        // 「先做企劃再查」 of this run: off, only the division of labour of two or more cards is planned.
+        const pointByPoint = (): boolean => !!choicesFor().switches?.plan;
         const fillSingles = async (ids: readonly string[], planSignal: AbortSignal): Promise<void> => {
           const found = await this.topicIntegration.storedBriefsFor(
             nodes.filter(node => ids.includes(node.id)),
@@ -322,7 +324,8 @@ export class MultiResearch {
                 languageSource,
                 await this.plugin.repo.readNote(node.path, this.session.map ?? undefined)
               ),
-            planSignal
+            planSignal,
+            pointByPoint() ? "each" : "omit"
           );
           for (const [id, brief] of found) singles.set(id, brief);
         };
@@ -357,6 +360,8 @@ export class MultiResearch {
           const ports = this.plugin.topicRuns.stagePorts();
           if (
             !ports ||
+            // The look-ups of the flow are the point-by-point research: only with the switch on.
+            !pointByPoint() ||
             !rewrite ||
             !session ||
             nodes.length < 2 ||
@@ -423,13 +428,14 @@ export class MultiResearch {
               prepare: async (planSignal: AbortSignal): Promise<void> => {
                 if (session) return fillSingles(unplanned(), planSignal).then(() => startFlow(planSignal));
                 await stopOnTwoBlocks(planSignal);
-                if (nodes.length < 2) return fillSingles(batchIds, planSignal);
+                const fewest = pointByPoint() ? 1 : 2;
+                if (nodes.length < fewest) return fillSingles(batchIds, planSignal);
                 // The map changed since the batch began (the usage notice was open): no plan, so no card runs unplanned.
                 if (this.closed || this.session.path !== batchMap.path || this.session.map?.id !== batchMap.id)
                   throw Object.assign(new Error(t("ui.research_plan_map_changed")), { code: "stopped" });
                 this.planningBatches.add(key);
                 if (!this.closed) this.render();
-                const alone = aloneIds();
+                const alone = pointByPoint() ? [] : aloneIds();
                 try {
                   const tree = this.cardContext.subtreePlanNodes();
                   const modelId = request.model ?? (models.includes(current.model) ? current.model : models[0]);
@@ -438,11 +444,16 @@ export class MultiResearch {
                     {
                       nodes: tree,
                       describe: id => this.cardContext.describeForReview(id),
-                      modes: batchPlanModes(
-                        tree,
-                        batchIds,
-                        new Set(tree.filter(item => item.researched).map(item => item.id))
-                      ),
+                      // A card alone in its tree is researched itself, whatever is already written below it.
+                      modes: new Map([
+                        ...batchPlanModes(
+                          tree,
+                          batchIds,
+                          new Set(tree.filter(item => item.researched).map(item => item.id))
+                        ),
+                        ...aloneIds().map(id => [id, "research" as const] as const)
+                      ]),
+                      pointByPoint: pointByPoint(),
                       requirements: request.requirements,
                       userWords: plan?.userWords ?? [],
                       base: this.cardContext.planRequestBase(modelId, languageSource),

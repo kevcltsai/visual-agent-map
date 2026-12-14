@@ -4078,5 +4078,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_switches_scope": "应用到所有研究",
   "ui.research_switch_needs_web_0": "{0}（需要联网）",
   "ui.research_switch_on_0": "{0}：开",
-  "ui.research_switch_off_0": "{0}：关"
+  "ui.research_switch_off_0": "{0}：关",
+  "ui.plan_then_search": "先做企划再查"
 };

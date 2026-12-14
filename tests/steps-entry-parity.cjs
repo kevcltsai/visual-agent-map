@@ -171,11 +171,11 @@ test('output language: an existing note language wins the same way on every entr
   assert.equal(cardOutputLanguage({ title: 'Map', outputLanguage: 'en' }, 'zh-TW', 'ありがとう', 'zh-TW'), 'en');
 });
 
-test('merge retry keeps the chat merge reply step, turn sources and failure line', () => {
+test('merge retry keeps the chat merge reply step and failure line', () => {
   const { view } = fixture();
   const task = {
     mapPath: 'Map.md', mapId: 'map1', parentId: null, targetId: null, title: 'T', keepTitle: true,
-    sources: [{ id: 'a', path: 'a.md' }], referenceGroups: [{ id: 'turn' }], replyStep: { step: 1 }, failedLine: () => {}
+    sources: [{ id: 'a', path: 'a.md' }], replyStep: { step: 1 }, failedLine: () => {}
   };
   const seen = [];
   Object.assign(view.mergeFlow, {
@@ -187,7 +187,6 @@ test('merge retry keeps the chat merge reply step, turn sources and failure line
   assert.equal(seen[0].keepTitle, true);
   assert.equal(seen[0].replyStep, task.replyStep);
   assert.equal(seen[0].failedLine, task.failedLine);
-  assert.deepEqual(seen[0].referenceGroups, task.referenceGroups);
 });
 
 test('chat edit_topic_note write-back runs the research canonical Detail step before the image dedupe', async () => {

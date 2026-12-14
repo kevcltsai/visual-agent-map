@@ -19,6 +19,7 @@ export const nodeTestFiles = [
   "tests/book-harness.mjs",
   "tests/perf-baseline.mjs",
   "tests/chat-timeline.mjs",
+  "tests/i18n-set.mjs",
   "tests/prompt-snapshots.cjs",
   "tests/card-status-consistent.cjs",
   "tests/replay.cjs",

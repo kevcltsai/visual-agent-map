@@ -118,6 +118,8 @@ export interface PlanFigureReport {
 export interface ResearchSwitches {
   web: boolean;
   charts: boolean;
+  /** 「先做企劃再查」 is on for this run; absent: off. */
+  plan?: boolean;
 }
 export interface TaskContext {
   title: string;

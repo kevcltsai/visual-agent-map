@@ -9,7 +9,7 @@ export function refusedWithoutWeb(settings: { webResearch?: boolean }): boolean 
 }
 
 export interface ResearchSwitchItem {
-  key: "web" | "images" | "videos" | "charts";
+  key: "web" | "images" | "videos" | "charts" | "plan";
   /** The name, with 「需要上網」 when the web switch greys it out. */
   title: string;
   icon: string;
@@ -19,7 +19,7 @@ export interface ResearchSwitchItem {
   toggle: () => void;
 }
 
-/** The four research switches for the menu beside 全部研究, a narrow ⋯ and the chat's ⚙: one setting each, shared with the settings page. */
+/** The five research switches for the menu beside 全部研究, a narrow ⋯ and the chat's ⚙: one setting each, shared with the settings page. */
 export function researchSwitchItems(
   plugin: {
     settings: {
@@ -27,6 +27,7 @@ export function researchSwitchItems(
       mapChatFindImages: boolean;
       findVideos: boolean;
       addDiagramsAfterResearch: boolean;
+      planThenSearch: boolean;
     };
     saveSettings(): Promise<void>;
   },
@@ -34,7 +35,7 @@ export function researchSwitchItems(
 ): ResearchSwitchItem[] {
   const row = (
     key: ResearchSwitchItem["key"],
-    setting: "webResearch" | "mapChatFindImages" | "findVideos" | "addDiagramsAfterResearch",
+    setting: "webResearch" | "mapChatFindImages" | "findVideos" | "addDiagramsAfterResearch" | "planThenSearch",
     title: string,
     icon: string,
     needsWeb = false
@@ -57,6 +58,7 @@ export function researchSwitchItems(
     row("web", "webResearch", t("ui.settings_web_research_name"), "globe"),
     row("images", "mapChatFindImages", t("ui.map_chat_find_images_label"), "image", true),
     row("videos", "findVideos", t("ui.settings_find_videos_name"), "video", true),
-    row("charts", "addDiagramsAfterResearch", t("ui.add_diagrams_after_research"), "chart-column")
+    row("charts", "addDiagramsAfterResearch", t("ui.add_diagrams_after_research"), "chart-column"),
+    row("plan", "planThenSearch", t("ui.plan_then_search"), "list", true)
   ];
 }

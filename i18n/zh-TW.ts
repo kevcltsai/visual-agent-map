@@ -4082,5 +4082,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_switches_scope": "套用到所有研究",
   "ui.research_switch_needs_web_0": "{0}（需要上網）",
   "ui.research_switch_on_0": "{0}：開",
-  "ui.research_switch_off_0": "{0}：關"
+  "ui.research_switch_off_0": "{0}：關",
+  "ui.plan_then_search": "先做企劃再查"
 };

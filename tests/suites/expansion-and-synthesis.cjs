@@ -3552,3 +3552,36 @@ integrationTest('expanded subtopics get the overview whatever the default depth,
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
   assert.deepEqual(depths, ['fast']);
 });
+test('a card whose note is saved gives its slot to the next card while it goes on; dependants and finish still wait for its end', async () => {
+  const { ShallowExpansionCoordinator } = load('experiences/visual-map/expansion-batch.ts');
+  const states = new Map(), coordinator = new ShallowExpansionCoordinator(new Map(), states);
+  const ids = Array.from({ length: 14 }, (_, index) => `c${index}`);
+  const release = new Map(), save = new Map();
+  let finished = false;
+  await coordinator.start('batch', ids.map(id => node(id)), async (child, _signal, accepted, saved) => {
+    accepted(); save.set(child.id, saved);
+    await new Promise(resolve => release.set(child.id, resolve));
+  }, () => {}, undefined, {
+    after: child => (child.id === 'c13' ? ['c0.md'] : []),
+    finish: async () => { finished = true; }
+  });
+  await until(() => release.size === 12);
+  save.get('c0')();
+  save.get('c1')();
+  await until(() => release.has('c12'));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(release.has('c13'), false, 'a dependant waits for the whole card, not only its saved note');
+  assert.equal(states.get('batch').completed, 0, 'a saved card still being proofread is not done');
+  assert.ok(states.get('batch').runningPaths.includes('c0.md'));
+  release.get('c0')();
+  await until(() => release.has('c13'));
+  for (const id of ids) if (id !== 'c0' && id !== 'c1') release.get(id)();
+  await until(() => states.get('batch').completed === 13);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(finished, false, 'the batch end waits for the cards still running after their slot');
+  assert.equal(states.get('batch').status, 'running');
+  release.get('c1')();
+  await until(() => states.get('batch').status === 'completed');
+  assert.equal(finished, true);
+  assert.equal(states.get('batch').succeeded, 14);
+});

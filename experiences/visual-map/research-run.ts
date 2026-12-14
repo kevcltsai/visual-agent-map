@@ -6,6 +6,7 @@ import { type AiResult, type TaskContext } from "../../ai/types";
 import { type RunStyle } from "../../ai/note-style-store";
 import { type ResearchSteer } from "../../ai/research-observer";
 import { researchTopicTask } from "./steps/fragments";
+import { researchContext } from "./ai-mode";
 import { type AgentTaskHandle, type RunOnceModel, type TaskOptions } from "./modals";
 import { type ResearchStart } from "./topic-run";
 import { type CardWatch } from "./research-flow";
@@ -233,16 +234,13 @@ export class ResearchRun {
         ...(choices.sharedReferenceCondense ? { sharedReferenceCondense: choices.sharedReferenceCondense } : {}),
         signal: batchSignal,
         outputLanguage,
-        researchMode: choices.researchMode,
-        researchDepth: choices.researchDepth,
         // With the web switched off nothing is looked for, whatever a one-time word asked.
-        visualMode: choices.switches?.web === false ? "off" : choices.visualMode,
-        ...(choices.videoMode ? { videoMode: choices.switches?.web === false ? "off" : choices.videoMode } : {}),
-        mapAiMode: choices.mapAiMode,
-        ...(choices.searchOptional ? { searchOptional: true } : {}),
-        ...(choices.switches ? { switches: choices.switches } : {}),
-        // Every research entry: depth "fast" adds no charts; "normal" and "deep" follow the diagrams setting (chartEligible).
-        addCharts: charts && choices.researchDepth !== "fast",
+        ...researchContext(
+          choices.switches?.web === false
+            ? { ...choices, visualMode: "off", videoMode: choices.videoMode && "off" }
+            : choices,
+          charts
+        ),
         // A whole rewrite the user asked for: this run replaces the note (backup first) instead of the style's update mode.
         ...(choices.updateMode
           ? { updateMode: choices.updateMode }

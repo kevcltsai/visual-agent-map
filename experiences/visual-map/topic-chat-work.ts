@@ -7,6 +7,7 @@ import type { ResearchSteer } from "../../ai/research-observer";
 import type { AiResult, TaskContext } from "../../ai/types";
 import type { RunStyle } from "../../ai/note-style-store";
 import { researchTopicTask } from "./steps/fragments";
+import { researchContext } from "./ai-mode";
 import type { TopicChatSteers } from "./topic-chat-steer";
 import type { TopicChatEntry } from "./topic-chat-run";
 import { tallyResearch, type ResearchWebTally } from "./chat-research-run";
@@ -252,10 +253,12 @@ export class TopicChatWork {
   ): Promise<{ result?: AiResult; failure?: string; media: string }> {
     let result: AiResult | undefined;
     let failure: string | undefined;
-    const media = researchMediaLine(
-      { ...this.runAvailability.modeOptions(), ...once },
-      { images: once.visualMode !== undefined, videos: once.videoMode !== undefined }
-    );
+    // The switches of this run, read once: a change while it prepares applies from the next one.
+    const run = { ...this.runAvailability.modeOptions(), ...once };
+    const media = researchMediaLine(run, {
+      images: once.visualMode !== undefined,
+      videos: once.videoMode !== undefined
+    });
     const referenceGroups = await this.cardContext.readMapSourceGroups(signal);
     // A card researched alone follows the plan stored in its notes; two plan blocks stop it before any AI call.
     const twoBlocks = await this.planBlocks.twoBlocksStop([node.id], signal);
@@ -265,7 +268,7 @@ export class TopicChatWork {
         media
       };
     let stored: { text: string; figureNames: readonly string[] } | undefined;
-    if (this.runAvailability.modeOptions().switches.plan) {
+    if (run.switches.plan) {
       try {
         stored = await this.planOne(node, language, signal);
       } catch (error) {
@@ -294,10 +297,7 @@ export class TopicChatWork {
         signal,
         outputLanguage: language,
         rules: "",
-        ...this.runAvailability.modeOptions(),
-        ...once,
-        // Depth "fast" adds no charts; "normal" and "deep" follow the diagrams setting (chartEligible).
-        addCharts: charts && this.runAvailability.modeOptions().researchDepth !== "fast",
+        ...researchContext(run, charts),
         ...(stored ? { planBrief: stored.text } : {}),
         ...(stored?.figureNames.length ? { planFigureNames: [...stored.figureNames] } : {})
       },

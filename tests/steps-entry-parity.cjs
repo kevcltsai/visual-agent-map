@@ -253,17 +253,21 @@ test('every research entry in the view builds its mode settings through modeOpti
   const inside = calls.filter(at => / modeOptions\(\): AiModeOptions/.test(src.slice(Math.max(0, at - 260), at)));
   assert.equal(calls.length, inside.length, 'aiModeOptions is only called inside modeOptions');
   assert.equal(inside.length, 1);
-  const uses = [...src.matchAll(/this\.(runAvailability\.)?modeOptions\(/g)].length;
-  // topic chat, outline import (into a map), expand new subtopics, batch choices, chat builder.
-  assert.ok(uses >= 5, `modeOptions is used by every research entry (found ${uses})`);
+  // topic chat, outline import (into a map), expand new subtopics, batch choices, chat builder, research all.
+  for (const file of ['topic-chat-work.ts', 'outline-import-run.ts', 'child-suggestions.ts', 'multi-research.ts', 'chat-research-run.ts', 'research-all-control.ts'])
+    assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', file), 'utf8'), /runAvailability\.modeOptions\(/, `${file} takes its switches from modeOptions`);
   // The setting is read in one place only.
   assert.equal([...src.matchAll(/settings\.researchDepth|researchDepth \} = this\.plugin\.settings/g)].length, 0, 'no research depth setting is read');
   const tab = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'ui/settings-tab.ts'), 'utf8');
   assert.equal(/researchDepth|settings_research_depth/.test(tab), false, 'the settings page has no research depth row');
   assert.match(tab, /settings_auto_short_research_name/, 'the automatic brief research of new subtopics stays');
-  // The brief research of new subtopics asks for charts like every research; the depth rule in researchChild turns them off for "fast".
+  // The brief research of new subtopics asks for charts like every research; the depth rule in researchContext turns them off for "fast".
   assert.match(src, /\{ \.\.\.pendingOptions, sharedReferenceCondense: sources\.sharedCondense \},\s*true,/, 'brief research passes charts true');
-  assert.equal([...src.matchAll(/researchDepth !== "fast"/g)].length, 2, 'researchChild and the topic chat apply the depth rule');
+  // researchChild and the topic chat build their request through researchContext, which holds the depth rule.
+  assert.equal([...src.matchAll(/\.\.\.researchContext\(/g)].length, 2, 'researchChild and the topic chat');
+  const { researchContext } = S.load('experiences/visual-map/ai-mode.ts');
+  for (const [depth, charts] of [['fast', false], ['normal', true]])
+    assert.equal(researchContext(aiModeOptions(true, true, depth), true).addCharts, charts, depth);
 });
 
 test('chat one-time words: imagesOff, videos and videosOff become imagesOff, videosRequired and videosOff on every request; nothing is saved', () => {
@@ -337,7 +341,7 @@ test('topic chat one-time words behave like the map chat: images/imagesOff/video
   assert.match(body, /action\.images \? \{ visualMode: "on" as const \} : action\.imagesOff \? \{ visualMode: "off" as const \}/);
   assert.match(body, /action\.videos \? \{ videoMode: "on" as const \} : action\.videosOff \? \{ videoMode: "off" as const \}/);
   // The override is spread after the settings (so it wins) and never written to settings.
-  assert.match(src, /\.\.\.this\.runAvailability\.modeOptions\(\),\s*\.\.\.once,/);
+  assert.match(src, /\.\.\.this\.runAvailability\.modeOptions\(\),\s*\.\.\.once\b/);
   assert.doesNotMatch(body, /settings\.(mapChatFindImages|findVideos)\s*=/);
   // The map chat batch applies the same words with the same precedence (required wins over off).
   assert.match(src, /request\.imagesOff && !request\.imagesRequired \? \{ visualMode: "off" as const \}/);

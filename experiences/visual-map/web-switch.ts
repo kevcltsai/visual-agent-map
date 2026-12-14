@@ -1,5 +1,6 @@
 import { Notice } from "obsidian";
 import { t } from "../../i18n";
+import type { ResearchSettings } from "./ai-mode";
 
 /** For the features that cannot work without the web (book writing, argument research): switched off, they say so and do nothing. */
 export function refusedWithoutWeb(settings: { webResearch?: boolean }): boolean {
@@ -22,20 +23,14 @@ export interface ResearchSwitchItem {
 /** The five research switches for the menu beside 全部研究, a narrow ⋯ and the chat's ⚙: one setting each, shared with the settings page. */
 export function researchSwitchItems(
   plugin: {
-    settings: {
-      webResearch: boolean;
-      mapChatFindImages: boolean;
-      findVideos: boolean;
-      addDiagramsAfterResearch: boolean;
-      planThenSearch: boolean;
-    };
+    settings: ResearchSettings;
     saveSettings(): Promise<void>;
   },
   changed?: () => void
 ): ResearchSwitchItem[] {
   const row = (
     key: ResearchSwitchItem["key"],
-    setting: "webResearch" | "mapChatFindImages" | "findVideos" | "addDiagramsAfterResearch" | "planThenSearch",
+    setting: keyof ResearchSettings,
     title: string,
     icon: string,
     needsWeb = false

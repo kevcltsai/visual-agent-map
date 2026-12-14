@@ -367,7 +367,7 @@ const { VisualAgentMapView } = replay.load(
   { window: { setTimeout, clearTimeout }, CSS: { escape: s => s }, createDiv: o => dom.element('div', o), createEl: (tag, o) => dom.element(tag, o) }
 );
 const NOTE = 'Topics/m.md';
-const { History } = S.load('map-model.ts');
+const { History } = S.load('map-history.ts');
 const realHistory = () => { const history = new History(); Object.defineProperty(history, 'entries', { get: () => history.past }); return history; };
 async function harness(text, { cache = { frontmatter: {}, embeds: [{ link: 'img/a.png' }] }, nodes = [] } = {}) {
   const { repo, app, contents } = S.fixture('en', { linkIndex: true });

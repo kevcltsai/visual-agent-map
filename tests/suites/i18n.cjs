@@ -218,7 +218,7 @@ test('all user-facing translations use stable semantic keys', () => {
   const keys = extract(english);
   for (const [id, source] of dictionaryFiles) assert.deepEqual([...extract(source)].sort(), [...keys].sort(), `${id} must define exactly the same semantic keys as en`);
   const tsFiles = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? tsFiles(`${dir}/${entry.name}`) : entry.name.endsWith('.ts') ? [`${dir}/${entry.name}`] : []);
-  const sourceFiles = ['main.ts', 'map-model.ts', ...runtimeMessageFiles.filter(file => !file.startsWith('ui/') && file !== 'main.ts'), ...tsFiles('ui'), ...tsFiles('experiences')];
+  const sourceFiles = ['main.ts', 'map-model.ts', 'map-history.ts', ...runtimeMessageFiles.filter(file => !file.startsWith('ui/') && file !== 'main.ts'), ...tsFiles('ui'), ...tsFiles('experiences')];
   const missing = [];
   let checked = 0;
   for (const file of sourceFiles) {

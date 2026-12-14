@@ -1,5 +1,5 @@
 import { researchGuidance } from "../../../ai/task-policy";
-import type { TaskContext } from "../../../ai/types";
+import type { BlockChoice, StyleSelection, TaskContext } from "../../../ai/types";
 import { visualGuidance } from "../../../ai/visual-guidance";
 import {
   detailStructurePrompt,
@@ -145,29 +145,6 @@ export interface AssembledPrompt {
 /** A block the assembler could not read: which one (and the file it came from, when known) and what is wrong, with its line. */
 export type BlockIssue = NoteStyleIssue & { category: "template"; id: string; fileName?: string };
 
-/** One chosen block. `body` is an inline text for a block outside the registry (a tone text from an old style file). */
-export interface BlockChoice {
-  readonly id: string;
-  readonly body?: string;
-  /** The file the body was read from, named in an issue when the body cannot be read. */
-  readonly fileName?: string;
-}
-export interface StyleSelection {
-  /**
-   * `body` is the sections text when the choice is not the unchanged built-in (a format rules zone in it is not read). `adaptive`: the detail has no fixed sections, the plugin's adaptive structure text stands in for the
-   * sections.
-   */
-  readonly template: BlockChoice & {
-    readonly adaptive?: boolean;
-  };
-  /** Academic rigor (the empty tone) is the default. */
-  readonly tone: BlockChoice;
-  /**
-   * The format rules: a built-in id (standard, lean, rich), or a `body` (a format rules file, blank lines at both ends
-   * removed; an empty body adds no format text). Absent is the standard format.
-   */
-  readonly format?: BlockChoice;
-}
 export interface AssembleOptions {
   /** Test injection: block bodies by `category/id` (a template's body is its whole text); the real path uses the built-in registry only. */
   readonly blocks?: Readonly<Record<string, (language: ContentLanguage) => string>>;

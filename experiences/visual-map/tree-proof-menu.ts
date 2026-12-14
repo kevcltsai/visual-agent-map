@@ -1,13 +1,7 @@
 import { t } from "../../i18n";
 import type { Menu } from "obsidian";
-import {
-  joinCardUndo,
-  reverseCardUndo,
-  runCardUndo,
-  type CardUndoItem,
-  type MapDocument,
-  type MapNode
-} from "../../map-model";
+import { type MapDocument, type MapNode } from "../../map-model";
+import { joinCardUndo, reverseCardUndo, runCardUndo, type CardUndoItem } from "../../map-history";
 import { type MapCanvas } from "./map-canvas";
 import { type MapWrite } from "./map-write";
 import { errorNotice } from "./note-style-picker";

@@ -13,7 +13,7 @@ const { VisualAgentMapView } = load(
   { obsidian: { ...S.obsidian, Component: class {}, MarkdownRenderChild: class {}, Notice: NoticeClass } },
   { activeDocument: { activeElement: null }, window: { setTimeout, clearTimeout, createFragment: dom.createFragment }, CSS: { escape: s => s }, createDiv: o => dom.element('div', o), createEl: (tag, o) => dom.element(tag, o), createFragment: dom.createFragment }
 );
-const { History } = load('map-model.ts');
+const { History } = load('map-history.ts');
 const { TopicSelection } = load('experiences/visual-map/topic-selection.ts');
 const { MAP_KEYBOARD_SHORTCUTS } = load('ui/modals/keyboard-shortcuts-modal.ts', { obsidian: S.obsidian });
 const { translate } = load('i18n.ts');

@@ -85,7 +85,7 @@ const { VisualAgentMapView } = load(
   { obsidian: { ...S.obsidian, Component: class {}, MarkdownRenderChild: class {}, Notice: NoticeClass } },
   { activeDocument: { activeElement: null }, window: { setTimeout, clearTimeout, createFragment: dom.createFragment }, CSS: { escape: s => s }, createDiv: o => dom.element('div', o), createEl: (tag, o) => dom.element(tag, o), createFragment: dom.createFragment }
 );
-const { History } = load('map-model.ts');
+const { History } = load('map-history.ts');
 const lastNotice = () => NoticeClass.all.at(-1);
 const noticeText = n => String(n.message);
 function tidyHarness({ direction = 'right', messy = true, path = 'a.md' } = {}) {

@@ -1,4 +1,4 @@
-import type { VisualReference } from "../repository";
+import type { VisualReference } from "./types";
 import {
   NOTE_LANGUAGES,
   noteLanguageOf,

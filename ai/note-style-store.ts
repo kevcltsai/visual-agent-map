@@ -1,10 +1,6 @@
 import { noteLanguageOf, translate, type ContentLanguage, type TranslationKey, type UiLanguage } from "../i18n";
-import {
-  toneChoiceFromText,
-  type BlockChoice,
-  type BlockIssue,
-  type StyleSelection
-} from "../core/steps/task/assemble";
+import { toneChoiceFromText, type BlockIssue } from "../core/steps/task/assemble";
+import type { BlockChoice, StyleSelection } from "./types";
 import {
   builtinBlockNames,
   builtinBlockText,

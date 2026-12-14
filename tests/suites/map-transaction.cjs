@@ -479,7 +479,7 @@ integrationTest('map transaction: M7 a create undo whose Map.md write fails puts
 });
 
 integrationTest('map transaction: M8 History keeps working with transaction entries: discardSince drops them, collapseSince runs newest first then oldest first', async () => {
-  const { History } = load('map-model.ts');
+  const { History } = load('map-history.ts');
   let h = await harness();
   const history = new History();
   history.push(await park(h, [h.notes[2]]).commit());

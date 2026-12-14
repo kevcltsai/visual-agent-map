@@ -7,7 +7,8 @@ import { Notice } from "obsidian";
 import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
 import { type ModelChoice } from "../../ai/model-resolution";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
-import { clone, descendants, History, type MapDocument, type MapNode, retargetRelationsToTopic } from "../../map-model";
+import { clone, descendants, type MapDocument, type MapNode, retargetRelationsToTopic } from "../../map-model";
+import { History } from "../../map-history";
 import {
   checkMergePreservation,
   withoutPlainCounts,

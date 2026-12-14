@@ -20,21 +20,27 @@ function methodBody(source, signature) {
 
 function assertLockedBeforeRunAndApply() {
   const source = controller();
+  const locked = methodBody(source, 'private async locked(');
+  assert.ok(locked.indexOf('this.managed(') >= 0 && locked.indexOf('this.textRefusal(') >= 0, 'locked() = managed card + note text');
+  assert.ok(methodBody(source, 'private async managed(').includes('isManagedNote'), 'managed() asks isManagedNote');
   const text = methodBody(source, 'private textRefusal(');
   for (const part of ['noteTextAiLocked(', 'livingEditorRefusal(', 'ui.ai_locked_notice'])
     assert.ok(text.includes(part), `textRefusal() checks ${part}`);
   const run = methodBody(source, 'private async runNote(');
-  const lock = run.indexOf('this.textRefusal(');
-  assert.ok(lock >= 0, 'runNote asks textRefusal()');
+  const lock = run.indexOf('this.locked(');
+  assert.ok(lock >= 0, 'runNote asks locked()');
   assert.ok(run.indexOf('this.runs.set(') < run.indexOf('await '), 'runNote takes its run slot before any await');
-  assert.ok(lock < run.indexOf('this.options.run('), 'runNote asks textRefusal() before the AI call');
-  assert.ok(lock < run.indexOf('prepareStep('), 'runNote asks textRefusal() before the prompt is built');
+  assert.ok(lock < run.indexOf('this.options.run('), 'runNote asks locked() before the AI call');
+  assert.ok(lock < run.indexOf('prepareStep('), 'runNote asks locked() before the prompt is built');
   assert.match(run.slice(lock, run.indexOf('this.options.run(')), /new Notice\(refusal\)[\s\S]*return;/, 'a refusal shows a notice and stops');
   const apply = methodBody(source, 'private async apply(');
+  const managed = apply.indexOf('this.managed(');
+  assert.ok(managed >= 0, 'apply asks managed() again');
+  assert.match(apply.slice(managed, managed + 200), /signal\.aborted\) return;[\s\S]*markAll\("locked"\)/, 'stop during the check writes nothing; a managed card is marked locked');
   // Editing view: the note text is checked right before the dispatch.
   const dispatch = apply.indexOf('cm.dispatch(');
   const editorCheck = apply.indexOf('this.textRefusal(doc)');
-  assert.ok(editorCheck >= 0 && editorCheck < dispatch, 'apply checks the editor text before it dispatches the edit');
+  assert.ok(managed < editorCheck && editorCheck < dispatch, 'apply checks the editor text before it dispatches the edit');
   assert.match(apply.slice(editorCheck, editorCheck + 80), /markAll\("locked"\)/, 'a note locked meanwhile is marked locked');
   // Reading view only: the file text is checked inside vault.process, before the plan is made.
   const process = apply.indexOf('this.app.vault.process(');

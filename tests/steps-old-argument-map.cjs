@@ -61,7 +61,11 @@ test('an old argument map opens as an ordinary map: every card, nothing written 
   await view.mapWrite.hydrate();
   assert.deepEqual([...view.map.nodes.map(node => node.id)].sort(), Object.values(h.ids).sort(), 'every card is on the map');
   assert.equal(view.notes.size, CARDS.length, 'every card has its note');
-  assert.ok([...view.notes.values()].every(note => !note.aiLocked), 'no card is locked against the AI');
+  assert.deepEqual(
+    [...view.notes].filter(([, note]) => note.aiLocked).map(([id]) => id).sort(),
+    Object.entries(h.ids).map(([, id]) => id).sort(),
+    'the cards the old map owned stay locked against the AI'
+  );
   assert.deepEqual(notesOf(h.contents), before, 'opening changes no file');
 });
 
@@ -83,4 +87,9 @@ test('an old data.json that still has experimentalArgumentMap loads', () => {
   const { settingsFromSaved } = support.load('settings-from-saved.ts');
   const loaded = settingsFromSaved({ experimentalArgumentMap: true, language: 'en' });
   assert.equal(loaded.language, 'en');
+});
+
+test('unsent AI card prompts in data.json survive a load', () => {
+  const { settingsFromSaved } = support.load('settings-from-saved.ts');
+  assert.deepEqual(support.plain(settingsFromSaved({ livingEditorDrafts: { a: 'half typed' } }).livingEditorDrafts), { a: 'half typed' });
 });

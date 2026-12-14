@@ -79,3 +79,27 @@ export function aiLockedError(): Error {
 export function isAiLockedError(error: unknown): boolean {
   return error instanceof Error && error.name === "AiLockedError";
 }
+
+/**
+ * The cards a map of the removed argument-map feature owned (its `argumentMap` key): they stay locked for every AI entry,
+ * whatever their frontmatter says. Empty for every other map.
+ */
+export function managedNodeIds(map: { argumentMap?: unknown } | null | undefined): Set<string> {
+  const ids = new Set<string>();
+  const isRec = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+  const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRec) : []);
+  const add = (value: unknown) => {
+    if (typeof value === "string") ids.add(value);
+  };
+  const raw = map?.argumentMap;
+  if (!isRec(raw)) return ids;
+  if (isRec(raw.roles)) Object.values(raw.roles).forEach(add);
+  const situation = isRec(raw.situation) ? raw.situation : {};
+  [...records(situation.data), ...records(situation.facets)].forEach(item => add(item.id));
+  if (isRec(situation.assumptions)) add(situation.assumptions.id);
+  for (const hypothesis of records(raw.hypotheses)) {
+    add(hypothesis.id);
+    records(hypothesis.needs).forEach(need => add(need.id));
+  }
+  return ids;
+}

@@ -672,14 +672,20 @@ test('ai proof: nothing fixable ends the chapter at once; unfixable items are ke
   const f = begin(state, { nodeId: 'b' }, 'k0', 'fix');
   state = machine.applyAiFix(f.state, f.token, { applied: 0, refused: { P1: 'fix_refused_picture' } }).state;
   assert.equal(machine.cardRevision(state, 'b'), 0, 'nothing written: the revision does not move');
-  for (let n = 0; n < 2; n++) {
-    const r = begin(state, { nodeId: 'b' }, 'k0', 'proof');
-    state = machine.applyAiProof(r.state, r.token, { checked: 1, pending: [pending()], open: [] }).state;
-    if (state.aiProof.b.done) break;
-    const g = begin(state, { nodeId: 'b' }, 'k0', 'fix');
-    state = machine.applyAiFix(g.state, g.token, { applied: 0 }).state;
-  }
+  assert.equal(state.aiProof.b.done, true, 'nothing written: no re-check');
   assert.equal(state.aiProof.b.open[0].reason, 'fix_refused_picture');
+});
+
+test('ai proof: a fix that wrote nothing ends the proofread (the same text is not checked again); the targets stay open', () => {
+  const { state: start } = checkedRun();
+  const p = begin(start, { nodeId: 'a' }, 'k0', 'proof');
+  const found = machine.applyAiProof(p.state, p.token, { checked: 1, pending: [pending()], open: [] }).state;
+  const f = begin(found, { nodeId: 'a' }, 'k0', 'fix');
+  const state = machine.applyAiFix(f.state, f.token, { applied: 0 }).state;
+  assert.equal(state.aiProof.a.done, true);
+  assert.equal(state.aiProof.a.pending, undefined);
+  assert.deepEqual(plain(state.aiProof.a.open.map(item => [item.id, item.reason])), [['P1', 'not_fixed']]);
+  assert.equal(machine.beginAiStep(state, { nodeId: 'a' }, 'k0', 'proof'), null);
 });
 
 test('ai proof: three failed checks end it as incomplete (never solved); three failed fixes leave the problems open as fix_failed and open no further round', () => {
@@ -846,7 +852,8 @@ test('R1 B2: ids renumbered between rounds: the reason follows the quote, a stal
   const p0 = begin(start, { nodeId: 'a' }, 'k0', 'proof');
   let state = machine.applyAiProof(p0.state, p0.token, { checked: 1, pending: [pq('P1', 'qa')], open: [] }).state;
   const f0 = begin(state, { nodeId: 'a' }, 'k0', 'fix');
-  state = machine.applyAiFix(f0.state, f0.token, { applied: 0, refused: { P1: 'fix_refused_picture' } }).state;
+  // (another place was written, so the proofread goes on to a re-check)
+  state = machine.applyAiFix(f0.state, f0.token, { applied: 1, appliedIds: [], refused: { P1: 'fix_refused_picture' } }).state;
   const p1 = begin(state, { nodeId: 'a' }, 'k0', 'proof');
   // qa is gone; a different problem now carries the id P1
   state = machine.applyAiProof(p1.state, p1.token, { checked: 1, pending: [pq('P1', 'qb')], open: [] }).state;
@@ -882,6 +889,7 @@ test('R3 M-R3-2: a target the model skipped (nothing written, nothing refused) a
     if (state.aiProof.a.done) break;
     const f = begin(state, { nodeId: 'a' }, 'k0', 'fix');
     state = machine.applyAiFix(f.state, f.token, { applied: 0, appliedIds: [] }).state;
+    if (state.aiProof.a.done) break;
   }
   assert.deepEqual(plain(state.aiProof.a.open.map(item => [item.quote, item.reason])), [['qs', 'not_fixed']]);
 });
@@ -895,7 +903,7 @@ test('R1 B2: ids renumbered: a refused problem reported again under another id k
     state = machine.applyAiProof(p.state, p.token, { checked: 2, pending: [pq(round === 2 ? 'Z5' : 'P1', 'qa')], open: [] }).state;
     if (state.aiProof.a.done) break;
     const f = begin(state, { nodeId: 'a' }, key, 'fix');
-    state = machine.applyAiFix(f.state, f.token, { applied: 0, refused: { P1: 'fix_refused_picture' } }).state;
+    state = machine.applyAiFix(f.state, f.token, { applied: 1, appliedIds: [], refused: { P1: 'fix_refused_picture' } }).state;
   }
   assert.deepEqual(plain(state.aiProof.a.open.map(item => [item.id, item.reason])), [['Z5', 'fix_refused_picture']]);
 });
@@ -1126,7 +1134,7 @@ test('again: a book slot reopens, begins in phase done (the rerun bypass without
   assert.equal(machine.beginAiStep(r.state, {}, 'bk', 'fix'), null, 'without rerun a book fix still cannot start in phase done');
   const f = begin(r.state, { rerun: true }, 'bk', 'fix');
   assert.equal(f.token.nodeId, undefined);
-  const mid = machine.applyAiFix(f.state, f.token, { applied: 0, refused: { B1: 'fix_quote_missing' } }).state;
+  const mid = machine.applyAiFix(f.state, f.token, { applied: 1, appliedIds: [], refused: { B1: 'fix_quote_missing' } }).state;
   const p = begin(mid, { rerun: true }, 'bk', 'proof');
   const end = machine.applyAiProof(p.state, p.token, { checked: 1, pending: [], open: [] }).state;
   assert.deepEqual([end.bookProof.done, end.bookProof.again, end.bookProof.open.length], [true, undefined, 0]);

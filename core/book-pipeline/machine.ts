@@ -646,6 +646,13 @@ export function applyAiFix(
   for (const id of result.appliedIds ?? []) delete slot.refused?.[id];
   // `pending` stays: the next check reads it as the earlier findings (`priorOf`); the next `applyAiProof` replaces it.
   if (!Object.keys(slot.refused ?? {}).length) delete slot.refused;
+  // Nothing was written, so a re-check would read the same text again: the proofread ends here and the problems stay open.
+  if (result.applied === 0) {
+    slot.done = true;
+    slot.open = withOpen(found.open, found.pending ?? [], id => slot.refused?.[id] ?? "not_fixed");
+    delete slot.pending;
+    delete slot.again;
+  }
   // What this call changed, as described: every target of the call that was not blocked (each is applied or refused).
   const blocked = result.refused ?? {};
   const written = result.appliedIds ? new Set(result.appliedIds) : undefined;

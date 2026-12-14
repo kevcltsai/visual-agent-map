@@ -4102,7 +4102,7 @@ test('worst-case calls: every chapter redoes once, uses every AI round and nothi
       // The first proof of every card is unmet (the one automatic redo), the later ones are met.
       proof: async request => { const first = !seen.has(request.title); seen.add(request.title); return { items: request.checklist.map(c => ({ id: c.id, type: c.type, status: first ? 'unmet' : 'met', note: 'x', sources: [] })), aggregate: first ? 'needs-review' : 'checked' }; },
       aiProof: async request => ({ checks: [problem(request)], prior: [], dropped: {} }),
-      aiFix: async request => [{ id: 'P1', quote: request.chapters[0].text.slice(0, 11), replacement: request.chapters[0].text.slice(0, 11) }],
+      aiFix: async request => { const [target] = request.targets; const quote = request.chapters.find(c => c.number === (target.chapter ?? 1)).text.slice(0, 11).split('\n').pop(); return [{ id: target.id, quote, replacement: `${quote}甲` }]; },
       aiBookProof: async request => ({ checks: [bookProblem(request, 1, 1)], prior: [], dropped: {} })
     }, { titles });
     await finishAi(r);
@@ -4140,7 +4140,7 @@ test('worst-case calls with picture search: every step uses its whole allowance 
       },
       proof: async request => { const first = !seen.has(request.title); seen.add(request.title); return { items: request.checklist.map(c => ({ id: c.id, type: c.type, status: first ? 'unmet' : 'met', note: 'x', sources: [] })), aggregate: first ? 'needs-review' : 'checked' }; },
       aiProof: async request => ({ checks: [problem(request)], prior: [], dropped: {} }),
-      aiFix: async request => [{ id: 'P1', quote: request.chapters[0].text.slice(0, 11), replacement: request.chapters[0].text.slice(0, 11) }],
+      aiFix: async request => { const [target] = request.targets; const quote = request.chapters.find(c => c.number === (target.chapter ?? 1)).text.slice(0, 11).split('\n').pop(); return [{ id: target.id, quote, replacement: `${quote}甲` }]; },
       aiBookProof: async request => ({ checks: [bookProblem(request, 1, 1)], prior: [], dropped: {} })
     }, {
       titles,
@@ -4293,8 +4293,9 @@ test('R2 combo N1: the fix was written but the re-check still finds the (new) se
 test('R2 combo M-a: a refusal from an earlier round is not carried to a problem that reuses its id', async () => {
   const v = pageVault(); let fixes = 0;
   const r = await aiRig({
-    aiProof: async request => ({ checks: request.title === 'SecretTitleA' ? [fixes === 0 ? probOf(request) : probOf(request, 'P1', 12, 20)] : [okCheck(request)], prior: [], dropped: {} }),
-    aiFix: async request => { fixes++; return fixes === 1 ? [{ id: 'P1', quote: 'not in the text', replacement: 'x' }] : []; }
+    aiProof: async request => ({ checks: request.title === 'SecretTitleA' ? (fixes === 0 ? [probOf(request), probOf(request, 'P2', 17, 23)] : [probOf(request, 'P1', 12, 20)]) : [okCheck(request)], prior: [], dropped: {} }),
+    // Round one: P1 is refused and P2 is written (so there is a re-check); round two writes nothing.
+    aiFix: async request => { fixes++; const quote = request.chapters[0].text.slice(17, 23); return fixes === 1 ? [{ id: 'P1', quote: 'not in the text', replacement: 'x' }, { id: 'P2', quote, replacement: `${quote}甲` }] : []; }
   }, { ports: { writeOpenIssues: v.port } });
   await finishAi(r);
   same(await invariantsOf(r, v, { refusedQuotes: [] }), []);

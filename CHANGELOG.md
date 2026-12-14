@@ -9,10 +9,12 @@
 - New "Proofread all" beside Research all: it reads the whole tree, fixes cards that no longer agree with each other, lists every change before and after, and can be undone as one step. It never adds or deletes cards.
 - When you change a card, the cards that rest on it are marked yellow. Updating a card no longer rewrites the answered cards above it by itself.
 - After an issue tree is researched, cards that use a figure from another card get a line to it.
+- Diagrams are added much sooner when many cards are researched at once.
 - The Research depth setting is gone: every research outlines, writes and proofreads. Only the automatic overview of new subtopics stays brief.
 
 ### Fixes
 
+- Stop on Research all now also stops the diagrams still being added to the cards that run wrote; the written notes stay.
 - A card whose note was deleted outside Obsidian is no longer pointed at a backup copy of that note; it shows the note as missing, and putting the file back restores it.
 - The book's AI proofreading no longer writes the name of a source (a website or an article) into the text when it corrects a sentence; sources stay as footnote numbers.
 - The hover preview now holds a more detailed conclusion written together with the research, synthesis or merge; existing cards change at their next run, and previews you edited are kept.

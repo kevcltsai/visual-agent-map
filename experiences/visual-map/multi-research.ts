@@ -118,7 +118,13 @@ export class MultiResearch {
     /** The coordinator key of the batch; undefined is this map's multi-research key (every caller but 全部研究). */
     batchKey?: string,
     /** The conversation's words for the research plan, and a plan already made for this batch (research all): then this batch plans nothing and never ends the session. */
-    plan?: { userWords?: readonly string[]; session?: ResearchPlanSession; outline?: readonly PlanNode[] }
+    plan?: {
+      userWords?: readonly string[];
+      session?: ResearchPlanSession;
+      outline?: readonly PlanNode[];
+      /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
+      chartOwner?: AbortSignal;
+    }
   ): Promise<void> {
     let told = false;
     const tell = (outcome: ChatResearchOutcome): void => {
@@ -161,7 +167,13 @@ export class MultiResearch {
     onTopic?: (topic: ChatWorkTopic) => void,
     explicitIds?: readonly string[],
     batchKey?: string,
-    plan?: { userWords?: readonly string[]; session?: ResearchPlanSession; outline?: readonly PlanNode[] }
+    plan?: {
+      userWords?: readonly string[];
+      session?: ResearchPlanSession;
+      outline?: readonly PlanNode[];
+      /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
+      chartOwner?: AbortSignal;
+    }
   ): Promise<void> {
     const wanted = explicitIds ?? [...this.selection.state.multiSelected];
     if (!this.session.map || !wanted.length) return;
@@ -568,7 +580,8 @@ export class MultiResearch {
                         ? { brief: singles.get(child.id)!.text, figureNames: singles.get(child.id)!.figureNames }
                         : undefined,
                     inFlow ? flow!.research(child.id, outputLanguage, presentBrief) : undefined,
-                    (flow ?? checks)?.watch(child.id)
+                    (flow ?? checks)?.watch(child.id),
+                    plan?.chartOwner
                   );
               } catch (error) {
                 session?.settle(child.id, batchSignal.aborted ? "stopped" : "failed");

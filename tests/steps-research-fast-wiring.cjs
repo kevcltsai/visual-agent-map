@@ -610,6 +610,34 @@ test('P3-4: stop ends both batches and the waiting question tree never starts', 
   assert.equal(h.host.expansionBatches.get(KEY_K(h)).status, 'stopped');
 });
 
+// The real background chart queue behind the view double; every chart step hangs until it is stopped.
+const realCharts = h => {
+  h.host.aiTasks = { chartEligible: () => true, chartDetail: ({ signal }) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })), { once: true })), failExchange() {} };
+  h.host.addChartsAfterWrite = job => h.host.topicRuns.charts.addChartsAfterWrite(job);
+  h.host.abortChartJobs = path => h.host.topicRuns.charts.abortCharts(path);
+  delete h.view.noteRecord.queueCharts;
+  return h.host.topicRuns.charts.chartJobs;
+};
+
+test('research all Stop also aborts the chart steps of the cards this run wrote, running and queued, and no other chart step', async () => {
+  const h = await knowledge({ children: 15 });
+  const jobs = realCharts(h);
+  h.host.addChartsAfterWrite({ path: 'Elsewhere/other.md', context: { title: 'other' }, detail: 'body', model: 'claude:sonnet', apply: async () => true });
+  const run = h.view.researchAll.startResearchAll();
+  await until(() => h.write.hit.length === 12);
+  // 12 cards go on at once: letting them write frees the slots, so the rest arrive and the chart steps pile up past the cap.
+  for (const name of [...h.write.hit].slice(0, 12)) h.write.open(name);
+  await until(() => jobs.size === 13 && h.write.hit.length > 12, 'the chart steps of 12 cards, one of them queued behind the other run\'s');
+  assert.equal(h.host.topicRuns.charts.chartQueue.length, 1);
+  const own = [...jobs].filter(([path]) => path !== 'Elsewhere/other.md').map(([, controller]) => controller);
+  h.view.researchAll.stopResearchAll();
+  await run; await settled();
+  assert.deepEqual([...jobs.keys()], ['Elsewhere/other.md']);
+  assert.ok(own.every(controller => controller.signal.aborted));
+  assert.equal(jobs.get('Elsewhere/other.md').signal.aborted, false);
+  assert.equal(h.host.topicRuns.charts.chartQueue.length, 0);
+});
+
 test('P3-5: one card fails, the others are written; pressing again writes only that one', async () => {
   let broken = true;
   const h = await knowledge({ children: 3, holds: [], ask: entry => { if (entry.title === 'Kid2' && broken) throw new Error('boom'); return answer(entry); } });

@@ -146,6 +146,7 @@ export class NoteWriteRecord {
     template?: DetailTemplate;
     updateMode?: UpdateMode;
     preserve?: (charted: string) => boolean;
+    owner?: AbortSignal;
   }): void {
     const path = job.path;
     // AI lock: no diagrams are asked for a locked topic, and a result that lands after a lock is not written.
@@ -158,6 +159,7 @@ export class NoteWriteRecord {
       detail: job.detail,
       countIssues: job.formatIssues,
       model: job.model,
+      owner: job.owner,
       apply: async charted => {
         if (this.plugin.topicRuns.isBusy(path)) return false;
         const { note: latest, content: expectedContent } = await this.plugin.repo.readNoteSnapshot(path, map);

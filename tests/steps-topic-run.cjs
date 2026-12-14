@@ -151,36 +151,39 @@ test('a new chart job on the same topic aborts the old one', async () => {
   runs.charts.abortCharts();
 });
 
-test('at most 3 chart jobs run at once; the rest wait first in first out', async () => {
+// Enough jobs for every slot and two more.
+const chartNames = Array.from({ length: 14 }, (_, index) => String(index + 1));
+
+test('at most 12 chart jobs run at once; the rest wait first in first out', async () => {
   const started = [];
   const { runs, gate } = chartRuns({ chart: (request, g) => { started.push(request.detail); return hold(request, g); } });
-  for (const n of ['1', '2', '3', '4', '5']) runs.charts.addChartsAfterWrite(job(n + '.md', { detail: n }));
+  for (const n of chartNames) runs.charts.addChartsAfterWrite(job(n + '.md', { detail: n }));
   await delay(5);
-  assert.deepEqual(started, ['1', '2', '3']); assert.equal(runs.charts.chartJobs.size, 5);
+  assert.deepEqual(started, chartNames.slice(0, 12)); assert.equal(runs.charts.chartJobs.size, 14);
   gate[0](); await delay(5);
-  assert.deepEqual(started, ['1', '2', '3', '4']);
+  assert.deepEqual(started, chartNames.slice(0, 13));
   gate[1](); await delay(5);
-  assert.deepEqual(started, ['1', '2', '3', '4', '5']);
+  assert.deepEqual(started, chartNames);
   runs.charts.abortCharts();
 });
 
 test('a queued job that is aborted never starts and does not take a slot', async () => {
   const started = [];
   const { runs, gate } = chartRuns({ chart: (request, g) => { started.push(request.detail); return hold(request, g); } });
-  for (const n of ['1', '2', '3', '4', '5']) runs.charts.addChartsAfterWrite(job(n + '.md', { detail: n }));
-  runs.charts.abortCharts('4.md');
+  for (const n of chartNames) runs.charts.addChartsAfterWrite(job(n + '.md', { detail: n }));
+  runs.charts.abortCharts('13.md');
   gate[0](); await delay(5);
-  assert.deepEqual(started, ['1', '2', '3', '5']);
+  assert.deepEqual(started, [...chartNames.slice(0, 12), '14']);
   runs.charts.abortCharts();
 });
 
 test('an aborted running job frees its slot only when it settles', async () => {
   const started = [];
   const { runs } = chartRuns({ chart: (request, g) => { started.push(request.detail); return hold(request, g); } });
-  for (const n of ['1', '2', '3', '4']) runs.charts.addChartsAfterWrite(job(n + '.md', { detail: n }));
+  for (const n of chartNames.slice(0, 13)) runs.charts.addChartsAfterWrite(job(n + '.md', { detail: n }));
   runs.charts.abortCharts('1.md');
   await delay(5);
-  assert.deepEqual(started, ['1', '2', '3', '4']);
+  assert.deepEqual(started, chartNames.slice(0, 13));
   runs.charts.abortCharts();
 });
 

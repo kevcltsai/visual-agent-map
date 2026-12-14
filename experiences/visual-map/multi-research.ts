@@ -432,8 +432,7 @@ export class MultiResearch {
               prepare: async (planSignal: AbortSignal): Promise<void> => {
                 if (session) return fillSingles(unplanned(), planSignal).then(() => startFlow(planSignal));
                 await stopOnTwoBlocks(planSignal);
-                const fewest = pointByPoint() ? 1 : 2;
-                if (nodes.length < fewest) return fillSingles(batchIds, planSignal);
+                if (nodes.length < (pointByPoint() ? 1 : 2)) return fillSingles(batchIds, planSignal);
                 // The map changed since the batch began (the usage notice was open): no plan, so no card runs unplanned.
                 if (this.closed || this.session.path !== batchMap.path || this.session.map?.id !== batchMap.id)
                   throw Object.assign(new Error(t("ui.research_plan_map_changed")), { code: "stopped" });

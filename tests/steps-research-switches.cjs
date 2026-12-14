@@ -110,3 +110,9 @@ test('features that need the web say so and do nothing with the switch off', () 
   assert.equal(refusedWithoutWeb({ webResearch: true }), false);
   assert.equal(refusedWithoutWeb({ webResearch: false }), true);
 });
+
+test('switch off: a request with no research mode set gets no web tool either', async () => {
+  const { call } = await run(context({ researchDepth: 'normal', visualMode: 'auto' }), { webAllowed: () => false });
+  assert.equal(call.controls.webSearch, false);
+  assert.ok(!call.controls.webSearchOnly);
+});

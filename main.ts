@@ -185,7 +185,6 @@ import { ShallowExpansionCoordinator, type ExpansionBatchState } from "./experie
 import { ResearchProgressStore } from "./experiences/visual-map/research-progress";
 import { TopicRuns } from "./experiences/visual-map/topic-run";
 import { ArgumentRuns, topicKindOfNote } from "./experiences/visual-map/argument-run";
-import { refusedWithoutWeb } from "./experiences/visual-map/web-switch";
 import { inertHtmlText } from "./core/argument-map/source-proof";
 import { createPageFetch } from "./experiences/visual-map/page-transport";
 import { askArgumentStep, providerArgumentRunner } from "./core/steps/argument-map/runner";
@@ -194,6 +193,7 @@ import { AiTaskService } from "./core/ai-task-service";
 import { mermaidSyntaxCheck } from "./ai/mermaid-safety";
 import { localizedResponseSchema } from "./core/steps/task/schemas";
 import { OutlineGenerationService, providerOutlineRunner } from "./core/outline-generation-service";
+import { youtubePlayable } from "./experiences/visual-map/video-playable";
 import { AnalysisDraftService, providerAnalysisDraftRunner } from "./core/analysis-draft-service";
 import { StructureReviewService, providerStructureReviewRunner } from "./core/structure-review-service";
 import { ResearchPlanService, providerResearchFigures, providerResearchPlanRunner } from "./core/research-plan-service";
@@ -895,22 +895,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         arrayBuffer: response.arrayBuffer
       };
     },
-    // YouTube oEmbed: only the video address goes to youtube.com. 401/403/404 = private, embedding off or deleted; anything else cannot be told.
-    videoPlayable: async (id: string, signal?: AbortSignal): Promise<boolean | null> => {
-      if (signal?.aborted) return null;
-      try {
-        const url = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}&format=json`;
-        const response = await Promise.race([
-          requestUrl({ url, method: "GET", throw: false }),
-          new Promise<null>(resolve => window.setTimeout(() => resolve(null), 5000))
-        ]);
-        if (!response) return null;
-        if (response.status === 401 || response.status === 403 || response.status === 404) return false;
-        return response.status === 200 ? true : null;
-      } catch {
-        return null;
-      }
-    },
+    videoPlayable: youtubePlayable,
     mermaidParses: async (code: string): Promise<boolean> => {
       // The same mermaid Obsidian renders with; a missing or failing parser refuses the diagram rather than trusting it.
       try {
@@ -923,9 +908,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
   };
   readonly aiTasks = new AiTaskService(this.aiTaskOptions);
-  readonly outlineGeneration = new OutlineGenerationService(
-    providerOutlineRunner(this.aiCalls, () => this.settings.webResearch !== false)
-  );
+  readonly outlineGeneration = new OutlineGenerationService(providerOutlineRunner(this.aiCalls, this.aiTaskOptions));
   readonly analysisDraft = new AnalysisDraftService(providerAnalysisDraftRunner(this.aiCalls));
   readonly structureReview = new StructureReviewService(providerStructureReviewRunner(this.aiCalls));
   readonly researchPlan = new ResearchPlanService(providerResearchPlanRunner(this.aiCalls));
@@ -1050,7 +1033,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** The "rerun this chapter" button in a chapter note: the open map view of that book does the rerun; none open, the reader is told to open it. */
   rerunBookChapterFromNote(notePath: string): void {
-    if (refusedWithoutWeb(this.settings)) return;
     let why: string | undefined;
     for (const view of this.views()) {
       const result = view.rerunBookChapterFromNote(notePath);
@@ -2247,7 +2229,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** Picture-book pipeline entries (the screen and the commands call these; refusals are thrown as BookPipelineRunError). */
   startBookPipeline(mapPath: string, options: { restart?: boolean } = {}): Promise<void> {
-    if (refusedWithoutWeb(this.settings)) return Promise.resolve();
     return this.bookPipelineRuns.start(mapPath, options);
   }
   /** Gives up a v2 book: drops its v2 `bookPipeline` key and moves the sidecar into the map's Archive folder (giveUpV2Book). */
@@ -2296,7 +2277,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     return this.bookPipelineRuns.fixAgain(mapPath);
   }
   resumeBookPipeline(mapPath: string, options: { addTokens?: number } = {}): Promise<void> {
-    if (refusedWithoutWeb(this.settings)) return Promise.resolve();
     return this.bookPipelineRuns.resume(mapPath, options);
   }
   keepBookMap(mapPath: string): Promise<void> {
@@ -2768,16 +2748,14 @@ export default class VisualAgentMapPlugin extends Plugin {
     generateImage = false,
     optionalWeb?: (event: CodexWebSearchEvent) => void
   ): Promise<string> {
-    // The research switch covers every AI action that could use the web: off, the note AI gets no web tool either.
-    const web = this.settings.webResearch !== false;
     return this.markdownAi.runConfirmedMarkdownContextAi(
       prepared,
       model,
       signal,
       image,
-      web && webSearch,
+      webSearch && this.settings.webResearch !== false,
       generateImage,
-      web ? optionalWeb : undefined
+      this.settings.webResearch === false ? undefined : optionalWeb
     );
   }
   private runMarkdownContextAi<Input, Output>(

@@ -3,7 +3,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, fixture, topicNote, obsidian } = require('./support.cjs');
 
-const { TopicRuns, treeFoundFrom } = load('experiences/visual-map/topic-run.ts', { obsidian });
+const { TopicRuns } = load('experiences/visual-map/topic-run.ts', { obsidian });
+const { treeFoundFrom } = load('core/steps/tree-proof/step.ts', { obsidian });
 const { lookupText } = load('core/steps/research-lookup/step.ts');
 const { BookStepError, OVER_BUDGET_MESSAGE, isBookStepError } = load('core/steps/book-pipeline/base.ts');
 const proofRun = load('experiences/visual-map/tree-proof-run.ts');

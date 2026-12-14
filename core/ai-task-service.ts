@@ -1061,11 +1061,12 @@ export class AiTaskService {
    * local quick run with no images or videos. On, a research without switches of its own is told to search too.
    */
   private webSwitched(context: TaskContext): TaskContext {
-    if (context.researchMode === "local" || context.researchMode === undefined) return context;
+    // No mode set counts as web-capable: execute() gives a web tool to everything that is not "local".
+    if (context.researchMode === "local") return context;
     const web = context.switches?.web ?? this.options.webAllowed?.();
     if (web === false)
       return { ...context, researchMode: "local", mapAiMode: "quick", visualMode: "off", videoMode: "off" };
-    if (context.switches || web === undefined) return context;
+    if (context.switches || web === undefined || context.researchMode === undefined) return context;
     return { ...context, switches: { web: true, charts: this.diagramsOn() } };
   }
 

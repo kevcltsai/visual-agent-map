@@ -1010,7 +1010,7 @@ export { setUiLanguage, instructionLanguageOf } from "./i18n";
   }
   m.setUiLanguage('en');
 });
-integrationTest('A local (no web) task reaches the providers without any web tool; a research, expansion or brief research has the web available but never forced (D-2026-12-02)', async () => {
+integrationTest('A local (no web) task reaches the providers without any web tool; a research, expansion or brief research is told to search while the web switch is on (D-2026-12-14)', async () => {
   const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
   const make = () => {
     const { default: Plugin } = load('main.ts', { obsidian });
@@ -1034,7 +1034,7 @@ integrationTest('A local (no web) task reaches the providers without any web too
     const s = make(); await s.plugin.askModel(research(), model, 'low');
     assert.equal(s.calls[0].options.webSearch, true, `${model}: research keeps the web`);
     assert.equal(s.calls[0].options.webSearchOnly, true, `${model}: research keeps the web-only sandbox`); assert.equal(s.calls[0].options.optionalWebSearch, true, `${model}: research is not forced to search`);
-    assert.ok(s.calls[0].prompt.includes(load('i18n.ts').translate('en', 'research.web_judgement')) || s.calls[0].prompt.includes(load('i18n.ts').translate('zh-TW', 'research.web_judgement')));
+    assert.ok(s.calls[0].prompt.includes(load('i18n.ts').translate('en', 'research.web_forced')) || s.calls[0].prompt.includes(load('i18n.ts').translate('zh-TW', 'research.web_forced')));
   }
   // D-2026-12-02: a subtopic research (the short overview) may use the web but is not forced to.
   for (const model of ['claude:sonnet', 'gpt-test']) {

@@ -354,3 +354,41 @@ export function applyTreeEdit(
   });
   return note ? { note } : { reason: "refused" };
 }
+
+/**
+ * What a look-up's text holds, as the tree proofread reads it: the facts whose page was opened (with the opened address), the
+ * leads (not opened, no address) and the lines not found. The text is made by `lookupText` from the web events, so a fact is
+ * `opened` only where an event shows it. The facts of one call are shared by its questions: they are on the first one.
+ */
+export function treeFoundFrom(text: string, about: ReadonlyArray<{ card: string; question: string }>): TreeFound[] {
+  const facts: LookupFact[] = [];
+  const notFound: string[] = [];
+  const split = (line: string): [string, string, string] | null => {
+    const match = /^- (.*?): (.*?)(?: \(([^()]*)\))?$/.exec(line);
+    return match ? [match[1], match[2], match[3] ?? ""] : null;
+  };
+  for (const section of text.split("\n\n")) {
+    const [heading, ...lines] = section.split("\n");
+    if (/事實|Checked facts/.test(heading)) {
+      for (const line of lines) {
+        const link = /^(- .*) \[(.*)\]\(<(.+)>\)$/.exec(line);
+        const parts = link && split(link[1]);
+        if (link && parts)
+          facts.push({ fact: parts[0], value: parts[1], date: parts[2], url: link[3], title: link[2], opened: true });
+      }
+    } else if (/線索|Leads/.test(heading)) {
+      for (const line of lines) {
+        const parts = split(line);
+        if (parts) facts.push({ fact: parts[0], value: parts[1], date: parts[2], url: "", title: "", opened: false });
+      }
+    } else if (/沒查到|Not found/.test(heading)) {
+      for (const line of lines) if (line.startsWith("- ")) notFound.push(line.slice(2));
+    }
+  }
+  return about.map((item, index) => ({
+    card: item.card,
+    question: item.question,
+    facts: index === 0 ? facts : [],
+    notFound: index === 0 ? notFound : []
+  }));
+}

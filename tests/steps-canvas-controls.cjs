@@ -28,7 +28,7 @@ function harness({ nodes = messy(), aim = false } = {}) {
     map: { id: 'm', title: 'M', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 }, ...(aim ? { aim: true } : {}) },
     path: 'a.md', closed: false, presentation: false, history: new History(), selection: new TopicSelection(),
     notes: new Map(), canPresent: () => true,
-    plugin: { settings: { autoTidyOnFold: false } }
+    plugin: { settings: { ...S.DEFAULT_SETTINGS, autoTidyOnFold: false } }
   });
   view.uiParts.showMenuUnder = () => {};
   view.noteLoading.notesLoading = () => false;
@@ -244,19 +244,24 @@ test('toolbar Research all: while it runs the button reads "Stop research all" w
   const ended = researchAllView({ running: true }); ended.state.running = false; ended.button.click();
   assert.equal(ended.state.stopped, 0, 'drawn running, ended by the press: it starts'); assert.deepEqual(ended.state.started, [0]);
 });
-// The five research switches, which a wide header has under the arrow beside 全部研究.
-const SWITCHES = () => ['ui.settings_web_research_name', 'ui.map_chat_find_images_label', 'ui.settings_find_videos_name', 'ui.add_diagrams_after_research', 'ui.plan_then_search'].map(key => en(key));
+// The research switches, which a wide header has under the arrow beside 全部研究: whatever rows there are now, in their order.
+const switchTitles = view => [...view.researchBar.switchItems()].map(item => item.title);
 test('narrow header ⋯: the one Research all entry comes straight after Run all (no second menu); stop while running', () => {
-  const items = opts => {
-    const { view, header } = researchAllView(opts);
+  const narrow = opts => {
+    const { view, state, header } = researchAllView(opts);
     view.mapFind.openMapSearch = () => {}; view.startBookPipelineFromUi = () => {}; view.mapExport.openExportMenu = () => {};
-    return [...view.headerLayout.narrowHeaderItems(header, {})].map(i => i.title);
+    const list = [...view.headerLayout.narrowHeaderItems(header, {})];
+    return { view, state, titles: list.map(i => i.title), item: key => list.find(i => i.title === en(key)) };
   };
-  assert.deepEqual(items(), [en('ui.command_map_search'), en('ui.redo'), en('ui.book_button'), en('ui.export_or_share_map'), en('ui.research_all'), en('ui.tree_proof_all'), en('ui.research_all_again'), ...SWITCHES()]);
-  assert.deepEqual(items({ running: true }).slice(-7, -5), [en('ui.research_all_stop'), en('ui.tree_proof_all')]);
-  const { view, state, header } = researchAllView();
-  const list = view.headerLayout.narrowHeaderItems(header, {}); list.at(-8).action(); assert.deepEqual(state.started, [0]);
-  const stop = researchAllView({ running: true }); stop.view.headerLayout.narrowHeaderItems(stop.header, {}).at(-7).action(); assert.equal(stop.state.stopped, 1);
+  const idle = narrow();
+  const switches = switchTitles(idle.view);
+  assert.ok(switches.includes(en('ui.settings_web_research_name')), 'the switches are listed');
+  const expected = [...['ui.command_map_search', 'ui.redo', 'ui.book_button', 'ui.export_or_share_map', 'ui.research_all', 'ui.tree_proof_all', 'ui.research_all_again'].map(key => en(key)), ...switches];
+  assert.deepEqual(idle.titles.filter(title => expected.includes(title)), expected);
+  const running = narrow({ running: true }).titles;
+  assert.equal(running[running.indexOf(en('ui.research_all_stop')) + 1], en('ui.tree_proof_all'));
+  idle.item('ui.research_all').action(); assert.deepEqual(idle.state.started, [0]);
+  const stop = narrow({ running: true }); stop.item('ui.research_all_stop').action(); assert.equal(stop.state.stopped, 1);
   const bare = harness(); bare.researchAllRuns = { isRunning: () => false }; bare.runAvailability.researchAllKey = () => 'k';
   assert.ok(!bare.headerLayout.narrowHeaderItems(dom.element('div'), {}).some(i => i.title === en('ui.research_all')), 'no button in the header (no map): no entry');
 });

@@ -610,6 +610,34 @@ test('P3-4: stop ends both batches and the waiting question tree never starts', 
   assert.equal(h.host.expansionBatches.get(KEY_K(h)).status, 'stopped');
 });
 
+// The real background chart queue behind the view double; every chart step hangs until it is stopped.
+const realCharts = h => {
+  h.host.aiTasks = { chartEligible: () => true, chartDetail: ({ signal }) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })), { once: true })), failExchange() {} };
+  h.host.addChartsAfterWrite = job => h.host.topicRuns.charts.addChartsAfterWrite(job);
+  h.host.abortChartJobs = path => h.host.topicRuns.charts.abortCharts(path);
+  delete h.view.noteRecord.queueCharts;
+  return h.host.topicRuns.charts.chartJobs;
+};
+
+test('research all Stop also aborts the chart steps of the cards this run wrote, running and queued, and no other chart step', async () => {
+  const h = await knowledge({ children: 15 });
+  const jobs = realCharts(h);
+  h.host.addChartsAfterWrite({ path: 'Elsewhere/other.md', context: { title: 'other' }, detail: 'body', model: 'claude:sonnet', apply: async () => true });
+  const run = h.view.researchAll.startResearchAll();
+  await until(() => h.write.hit.length === 12);
+  // 12 cards go on at once: letting them write frees the slots, so the rest arrive and the chart steps pile up past the cap.
+  for (const name of [...h.write.hit].slice(0, 12)) h.write.open(name);
+  await until(() => jobs.size === 13 && h.write.hit.length > 12, 'the chart steps of 12 cards, one of them queued behind the other run\'s');
+  assert.equal(h.host.topicRuns.charts.chartQueue.length, 1);
+  const own = [...jobs].filter(([path]) => path !== 'Elsewhere/other.md').map(([, controller]) => controller);
+  h.view.researchAll.stopResearchAll();
+  await run; await settled();
+  assert.deepEqual([...jobs.keys()], ['Elsewhere/other.md']);
+  assert.ok(own.every(controller => controller.signal.aborted));
+  assert.equal(jobs.get('Elsewhere/other.md').signal.aborted, false);
+  assert.equal(h.host.topicRuns.charts.chartQueue.length, 0);
+});
+
 test('P3-5: one card fails, the others are written; pressing again writes only that one', async () => {
   let broken = true;
   const h = await knowledge({ children: 3, holds: [], ask: entry => { if (entry.title === 'Kid2' && broken) throw new Error('boom'); return answer(entry); } });
@@ -753,4 +781,29 @@ test('R2 M7: undo of an integration brings back the card\'s old aligned-to with 
   assert.ok(h.view.edgeLayer.shownChanges().affected.has(h.root.id) || h.view.edgeLayer.shownChanges().changed.has(h.root.id), 'the card that is behind shows a mark again');
   await h.view.history.redo().redo(); await hydrate();
   assert.equal(await aligned(), afterRun, 'redo puts the new aligned-to back');
+});
+
+test('web switch off: the fast order runs with no look-up, the figures are still settled and every note is written from no looked-up material', async () => {
+  const h = await fast({ ask: entry => ({ ...answer(entry), detail: `NEW-${entry.title}\n\nSettled: 77.` }) });
+  h.view.plugin.settings.webResearch = false;
+  await h.start(); await h.finished();
+  assert.equal(h.looks.length, 0, 'no look-up call');
+  assert.equal(h.state().succeeded, 3);
+  assert.equal(h.asks.length, 3, 'each card is written once');
+  assert.ok(h.asks.every(item => !item.lookup));
+  assert.match(h.asks.find(item => item.title === 'Kid1').planBrief, /Fig1 — 77/);
+  for (const node of [h.root, ...h.kids]) assert.match(await h.raw(node), /NEW-/);
+});
+
+test('web switch turned off while 全部研究 runs: the whole run keeps searching; the change is for the next one', async () => {
+  const h = await fast({ make: raHarness, children: 4, holds: ['look'] });
+  const [kid1, kid2, kid3, kid4] = h.kids;
+  kid2.parentId = kid1.id; kid4.parentId = kid3.id;
+  const run = h.view.researchAll.startResearchAll();
+  await until(() => h.looks.length === 2);
+  h.view.plugin.settings.webResearch = false;
+  h.look.open(); await run; await raFinished(h);
+  assert.equal(h.looks.length, 2);
+  assert.equal(h.asks.length, 5);
+  assert.ok(h.asks.every(item => !!item.lookup), 'every card is still written from the look-ups');
 });

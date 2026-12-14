@@ -118,7 +118,13 @@ export class MultiResearch {
     /** The coordinator key of the batch; undefined is this map's multi-research key (every caller but 全部研究). */
     batchKey?: string,
     /** The conversation's words for the research plan, and a plan already made for this batch (research all): then this batch plans nothing and never ends the session. */
-    plan?: { userWords?: readonly string[]; session?: ResearchPlanSession; outline?: readonly PlanNode[] }
+    plan?: {
+      userWords?: readonly string[];
+      session?: ResearchPlanSession;
+      outline?: readonly PlanNode[];
+      /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
+      chartOwner?: AbortSignal;
+    }
   ): Promise<void> {
     let told = false;
     const tell = (outcome: ChatResearchOutcome): void => {
@@ -161,7 +167,13 @@ export class MultiResearch {
     onTopic?: (topic: ChatWorkTopic) => void,
     explicitIds?: readonly string[],
     batchKey?: string,
-    plan?: { userWords?: readonly string[]; session?: ResearchPlanSession; outline?: readonly PlanNode[] }
+    plan?: {
+      userWords?: readonly string[];
+      session?: ResearchPlanSession;
+      outline?: readonly PlanNode[];
+      /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
+      chartOwner?: AbortSignal;
+    }
   ): Promise<void> {
     const wanted = explicitIds ?? [...this.selection.state.multiSelected];
     if (!this.session.map || !wanted.length) return;
@@ -257,7 +269,7 @@ export class MultiResearch {
         // The dialog, 全部研究 and "retry with another provider" take the quality settings; only the map chat adds its
         // "this time" words (images, videos, depth), which win for this batch and are never saved.
         const choicesFor = (): TaskOptions => ({
-          ...this.runAvailability.modeOptions(),
+          ...(request.settled ?? this.runAvailability.modeOptions()),
           ...(request.researchDepth ? { researchDepth: request.researchDepth } : {}),
           ...(request.imagesRequired ? { visualMode: "on" as const } : {}),
           ...(request.imagesOff && !request.imagesRequired ? { visualMode: "off" as const } : {}),
@@ -350,8 +362,7 @@ export class MultiResearch {
             nodes.length < 2 ||
             // A card of the flow holds a slot while it waits for the others' look-ups: every card needs one.
             nodes.length > MAX_BATCH_CONCURRENCY ||
-            sources.groups.some(group => group.documents.length) ||
-            choicesFor().researchMode !== "research"
+            sources.groups.some(group => group.documents.length)
           )
             return;
           const base = this.cardContext.planRequestBase(
@@ -568,7 +579,8 @@ export class MultiResearch {
                         ? { brief: singles.get(child.id)!.text, figureNames: singles.get(child.id)!.figureNames }
                         : undefined,
                     inFlow ? flow!.research(child.id, outputLanguage, presentBrief) : undefined,
-                    (flow ?? checks)?.watch(child.id)
+                    (flow ?? checks)?.watch(child.id),
+                    plan?.chartOwner
                   );
               } catch (error) {
                 session?.settle(child.id, batchSignal.aborted ? "stopped" : "failed");

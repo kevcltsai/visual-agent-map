@@ -3995,6 +3995,7 @@ export class VisualAgentMapView extends ItemView {
   private researchBarState?: ResearchBar;
   private get researchBar(): ResearchBar {
     return (this.researchBarState ??= new ResearchBar({
+      plugin: () => this.plugin,
       session: () => this.session,
       livingRun: () => this.livingRun,
       treeProof: () => this.treeProof,
@@ -4615,8 +4616,7 @@ export class VisualAgentMapView extends ItemView {
         this.plugin.settings.mapChatImageMode = mode;
         void this.plugin.saveSettings();
       },
-      findImages: () => this.plugin.settings.mapChatFindImages,
-      openFindImagesSettings: () => this.plugin.openSettingsTab(),
+      researchSwitches: () => this.researchBar.switchItems(),
       improvePrompt: (draft, signal) => this.chatControl.improveChatPrompt(draft, signal),
       replyUndoState: token => this.chatUndo.chatReplyUndoState(token as TransactionEntry),
       undoReply: token => this.chatUndo.undoChatReply(token as TransactionEntry),

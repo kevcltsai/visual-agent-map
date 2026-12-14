@@ -422,34 +422,7 @@ test('AI-03 keyboard: arrows/Home/End move over the reachable controls and wrap,
   plusBtn(f).click(); assert.equal(setMenu(f).hidden, true, 'one popover at a time'); assert.equal(plusMenu(f).hidden, false);
   f.panel.dispose(); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0);
 });
-// ---- owner 2026-12-03: "Find images while researching" in ⚙, and "Complete my prompt" beside Send ----
-const findImagesHost = (start = true, extra = {}) => { const s = { on: start, opens: 0 }; return { s, hooks: { findImages: () => s.on, openFindImagesSettings: () => { s.opens++; }, ...extra } }; };
-const findRow = f => find(setMenu(f), i => hasClass(i, 'vam-map-chat-find-images'));
-test('find images: ⚙ shows a status line (not a switch) after the auto-apply switch; its link opens the settings once; its key comes last in settingsKeys', () => {
-  const { s, hooks } = findImagesHost(true); const f = autoHost(hooks);
-  setBtn(f).click(); const row = findRow(f);
-  assert.equal(row.hidden, false); assert.match(visibleText(row), /Find images: On/); assert.match(visibleText(row), /Change in settings/);
-  const kids = setMenu(f).children; const at = kids.indexOf(row); assert.equal(kids[at - 1].tag, 'hr', 'a separator above it'); assert.equal(kids[at - 1].hidden, false, 'shown: the auto-apply switch is above');
-  assert.ok(at > kids.indexOf(find(setMenu(f), i => hasClass(i, 'vam-map-chat-auto-apply'))), 'after the auto-apply switch');
-  const buttons = findAll(row, i => i.tag === 'button'); assert.equal(buttons.length, 1, 'one link, no On/Off switch');
-  buttons[0].click(); assert.equal(s.opens, 1);
-  const keys = f.panel.settingsPopover.settingsKeys(); assert.ok(keys.at(-1) === buttons[0], 'after the keys of auto-apply'); assert.equal(keys.length, 3);
-  const none = autoHost(); setBtn(none).click(); assert.equal(findRow(none).hidden, true, 'a host without the hooks has no row'); assert.equal(none.panel.settingsPopover.settingsKeys().length, 2);
-});
-test('find images: the status line says Off when the setting is off; the opening screen has no auto-apply switch but has the row, without the separator', () => {
-  const { s, hooks } = findImagesHost(false); const f = heroFixture({ autoApply: () => false, setAutoApply: () => {}, ...hooks });
-  setBtn(f).click();
-  assert.equal(find(setMenu(f), i => hasClass(i, 'vam-map-chat-auto-apply')).hidden, true, 'no auto-apply switch on the opening screen');
-  const row = findRow(f); assert.equal(row.hidden, false); assert.match(visibleText(row), /Find images: Off/); const kids = setMenu(f).children; assert.equal(kids[kids.indexOf(row) - 1].hidden, true, 'no separator above the only row');
-  const [link] = findAll(row, i => i.tag === 'button'); const keys = f.panel.settingsPopover.settingsKeys(); assert.ok(keys.length === 1 && keys[0] === link, 'only its link');
-  link.click(); assert.equal(s.opens, 1);
-});
-test('find images: the status line reads the current setting each time ⚙ opens', () => {
-  const { s, hooks } = findImagesHost(true); const f = autoHost(hooks);
-  setBtn(f).click(); assert.match(visibleText(findRow(f)), /Find images: On/);
-  setBtn(f).click(); s.on = false; setBtn(f).click(); assert.match(visibleText(findRow(f)), /Find images: Off/, 'changed in settings while the panel stayed open');
-  setBtn(f).click(); s.on = true; setBtn(f).click(); assert.match(visibleText(findRow(f)), /Find images: On/);
-});
+// ---- "Complete my prompt" beside Send (owner 2026-12-03); the research switches in ⚙ are tested in steps-map-chat-run-settings.cjs ----
 const improveHost = () => {
   const asks = [];
   const improvePrompt = (draft, signal) => new Promise((resolve, reject) => { const call = { draft, signal, resolve, reject }; asks.push(call); signal.addEventListener('abort', () => { call.aborted = true; }); });

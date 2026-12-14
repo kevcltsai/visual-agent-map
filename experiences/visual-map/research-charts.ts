@@ -2,7 +2,7 @@ import type { AiResult, TaskContext } from "../../ai/types";
 import { t } from "../../i18n";
 
 /** Chart steps that may run at once; further jobs wait in a first-in-first-out queue. */
-export const CHART_JOB_LIMIT = 3;
+export const CHART_JOB_LIMIT = 12;
 
 /** The part of the AI task service the chart step uses. */
 export interface ChartTasks {
@@ -33,6 +33,8 @@ export interface ChartJob {
   countIssues?: AiResult["formatIssues"];
   model: string;
   apply: (detail: string) => Promise<boolean>;
+  /** Aborting it aborts this job, running or queued. */
+  owner?: AbortSignal;
 }
 
 /** What the background chart step needs from the run registry: the AI task service, the progress store, the mutation queue and a wake-up for runs waiting on a note. */
@@ -93,11 +95,19 @@ export class ResearchCharts {
    */
   addChartsAfterWrite(job: ChartJob): void {
     // After unload the repository is released: no chart job may start.
-    if (this.host.repository()?.isDisposed?.()) return;
+    if (this.host.repository()?.isDisposed?.() || job.owner?.aborted) return;
     if (!this.host.aiTasks().chartEligible(job.context) || !job.detail.trim()) return;
     this.abortCharts(job.path);
     const controller = new AbortController();
     this.charts.set(job.path, controller);
+    job.owner?.addEventListener(
+      "abort",
+      () => {
+        // A newer job on this note is not this run's.
+        if (this.charts.get(job.path) === controller) this.abortCharts(job.path);
+      },
+      { once: true }
+    );
     const progressId = `charts-${++this.chartProgressSeq}`;
     this.chartProgressIds.set(job.path, progressId);
     this.host.progress().begin(job.path, progressId, Date.now(), job.model);

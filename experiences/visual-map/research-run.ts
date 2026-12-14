@@ -197,7 +197,9 @@ export class ResearchRun {
     /** A card of the fast flow: its brief comes with its stages. */
     staged?: ResearchStart["staged"],
     /** A planned batch with a cross proofread: it hears the saved note and starts the charts. */
-    watch?: CardWatch
+    watch?: CardWatch,
+    /** 全部研究: its Stop also stops the chart step of this card. */
+    chartOwner?: AbortSignal
   ): Promise<"written" | undefined> {
     const note = await this.plugin.repo.readNote(child.path, this.session.map ?? undefined);
     const outputLanguage = choices.outputLanguage ?? this.cardContext.batchCardLanguage(languageSource, note);
@@ -233,10 +235,12 @@ export class ResearchRun {
         outputLanguage,
         researchMode: choices.researchMode,
         researchDepth: choices.researchDepth,
-        visualMode: choices.visualMode,
-        ...(choices.videoMode ? { videoMode: choices.videoMode } : {}),
+        // With the web switched off nothing is looked for, whatever a one-time word asked.
+        visualMode: choices.switches?.web === false ? "off" : choices.visualMode,
+        ...(choices.videoMode ? { videoMode: choices.switches?.web === false ? "off" : choices.videoMode } : {}),
         mapAiMode: choices.mapAiMode,
         ...(choices.searchOptional ? { searchOptional: true } : {}),
+        ...(choices.switches ? { switches: choices.switches } : {}),
         // Every research entry: depth "fast" adds no charts; "normal" and "deep" follow the diagrams setting (chartEligible).
         addCharts: charts && choices.researchDepth !== "fast",
         // A whole rewrite the user asked for: this run replaces the note (backup first) instead of the style's update mode.
@@ -262,7 +266,8 @@ export class ResearchRun {
       book?.pipeline,
       staged,
       watch,
-      !!plan
+      !!plan,
+      chartOwner
     );
     if (!started || !handle) throw new Error(failure ?? t("ui.shallow_research_did_not_start"));
     await handle.finished;
@@ -286,7 +291,8 @@ export class ResearchRun {
     pipeline?: ResearchStart["pipeline"],
     staged?: ResearchStart["staged"],
     watch?: CardWatch,
-    sendAgain = false
+    sendAgain = false,
+    chartOwner?: AbortSignal
   ): Promise<AgentTaskHandle | null> {
     // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
     let shown: PlanNode[] = [];
@@ -329,12 +335,14 @@ export class ResearchRun {
         this.noteRecord.recordNoteWrite(node.path, before, after, t("ui.research_image_undo"));
         watch?.changed(after);
       },
-      queueCharts: job =>
-        watch
+      queueCharts: queued => {
+        const job = { ...queued, owner: chartOwner };
+        return watch
           ? watch.holdCharts((saved, signal) =>
               this.noteRecord.startHeldCharts({ ...job, saved, detail: saved.detail }, signal)
             )
-          : this.noteRecord.queueCharts(job)
+          : this.noteRecord.queueCharts(job);
+      }
     });
   }
 }

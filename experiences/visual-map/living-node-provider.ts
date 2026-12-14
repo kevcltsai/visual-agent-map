@@ -36,6 +36,8 @@ import {
 } from "./steps/fragments";
 
 export interface LivingProviderInput extends ModelChoice {
+  /** The "web research" switch is off: no search, whatever the card's text asks. */
+  webOff?: boolean;
   prompt: string;
   language: string;
   base: LivingKnowledge;
@@ -369,7 +371,7 @@ function withoutCitations(parsed: unknown, drop: ReadonlySet<string>): unknown {
 }
 
 export async function generateLivingProposal(calls: AiCalls, input: LivingProviderInput, signal: AbortSignal) {
-  const policy = livingWebPolicy(input.prompt);
+  const policy = input.webOff ? "forbidden" : livingWebPolicy(input.prompt);
   const events: unknown[] = [];
   // What the run actually did on the web, stamped when each event arrived (never taken from model text).
   const activity: { url?: string; query?: string; at: string }[] = [];

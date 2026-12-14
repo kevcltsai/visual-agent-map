@@ -115,6 +115,10 @@ export interface PlanFigureReport {
   value: string;
   note: string;
 }
+export interface ResearchSwitches {
+  web: boolean;
+  charts: boolean;
+}
 export interface TaskContext {
   title: string;
   summary: string;
@@ -244,6 +248,8 @@ export interface TaskContext {
   noContentLog?: boolean;
   /** Trusted: a research call that may search but is not failed when it made no web retrieval (the picture-book's in-place fix of a chapter it already researched); never serialized. */
   searchOptional?: boolean;
+  /** Trusted: the research switches as they were when this run started; absent: the service reads the settings. `web` also means the run must search. Never serialized. */
+  switches?: ResearchSwitches;
   /** Trusted: the local date (YYYY-MM-DD) the prompt states; the service fills it from the machine's clock when absent; never serialized. */
   today?: string;
   /** Trusted: a picture-book research call's source-check mode ("summary": urls a web search returned are vouched; "open": urls the call did not open are dropped); absent = the unchanged marking; never serialized. */

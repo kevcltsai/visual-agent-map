@@ -155,10 +155,16 @@ export class RunAvailability {
       return false;
     }
   }
-  /** What every research entry sends: the find-images and find-videos settings (the only place they are read); the depth is always standard. */
+  /** What every research entry sends: the four research switches (the only place they are read for a run); the depth is always standard. */
   modeOptions(): AiModeOptions {
-    const { mapChatFindImages, findVideos } = this.plugin.settings;
-    return aiModeOptions(mapChatFindImages, findVideos);
+    const { webResearch, mapChatFindImages, findVideos, addDiagramsAfterResearch } = this.plugin.settings;
+    return aiModeOptions(
+      mapChatFindImages,
+      findVideos,
+      "normal",
+      webResearch !== false,
+      addDiagramsAfterResearch !== false
+    );
   }
   /** True when this map carries a usable `bookPipeline` (memoized per map object: the cards ask once each). */
   hasBookPipeline(): boolean {

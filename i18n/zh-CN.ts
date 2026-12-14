@@ -341,7 +341,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.multi_research_searches_0": "已联网搜索 {0} 次。",
   "ui.research_media_on": "开",
   "ui.research_media_off": "关",
-  "ui.research_media_settings": "设置",
+  "ui.research_media_settings": "研究开关",
   "ui.research_media_chat": "这次对话要求",
   "ui.research_media_line_0_1_2_3": "找图：{0}（{1}）・找视频：{2}（{3}）",
   "ui.research_media_web_off": "联网研究已关闭：不找图片、不找视频。",

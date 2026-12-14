@@ -366,7 +366,7 @@ export const en = {
   "ui.multi_research_searches_0": "Web searches made: {0}.",
   "ui.research_media_on": "on",
   "ui.research_media_off": "off",
-  "ui.research_media_settings": "settings",
+  "ui.research_media_settings": "research switches",
   "ui.research_media_chat": "this chat request",
   "ui.research_media_line_0_1_2_3": "Find images: {0} ({1}) · Find videos: {2} ({3})",
   "ui.research_media_web_off": "Web research is off: no images or videos were looked for.",

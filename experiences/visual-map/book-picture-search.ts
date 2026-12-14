@@ -191,28 +191,59 @@ export class PictureSearcher {
     want: readonly ImageSlot[],
     phone = false
   ): Promise<Map<number, SlotDiagram>> {
-    const drawn = new Map<number, SlotDiagram>();
-    if (!want.length || !this.ports.drawDiagrams || !(this.ports.diagramsOn?.() ?? true)) return drawn;
+    if (!want.length || !this.ports.drawDiagrams || !(this.ports.diagramsOn?.() ?? true)) return new Map();
+    return (await this.drawDiagramsFor(drive, first, want, phone)).drawn;
+  }
+
+  /** The one diagram call for `want` and the checks every chart or figure it returns must pass; `rejected` counts the refused ones by code. */
+  private async drawDiagramsFor(
+    drive: PictureJob,
+    first: PipelineCard,
+    want: readonly ImageSlot[],
+    phone: boolean
+  ): Promise<{ drawn: Map<number, SlotDiagram>; rejected: Record<string, number> }> {
     const signal = drive.controller.signal;
     const language = drive.config.language;
+    const drawn = new Map<number, SlotDiagram>();
+    const rejected: Record<string, number> = {};
+    const refuse = (code: string): void => {
+      rejected[code] = (rejected[code] ?? 0) + 1;
+    };
     const { drafts, checkText } = await this.requestDiagrams(drive, first, want);
     for (const draft of drafts) {
       const slot = want.find(item => item.index === draft.slot);
-      if (!slot || draft.mermaid === undefined) continue;
-      const checked = checkDiagram(draft, checkText);
-      if (!checked.ok) continue;
-      if (phone && !checkMermaidPhoneLimits(checked.mermaid).ok) continue;
+      if (!slot) continue;
       const title = diagramTitle(draft.title, slot.explains, language);
+      if (draft.mermaid === undefined) {
+        const figure = checkFigureDraft(draft, checkText);
+        if (!figure.ok) {
+          refuse(figure.code);
+          continue;
+        }
+        const parsed = phone ? parseFigure(draft.figure) : undefined;
+        const lines = ["```vam-figure", figure.body, "```", "", diagramCaption(title, language)].join("\n");
+        if (this.exitCheck(lines, new Set())) refuse("unsafe");
+        else if (parsed?.ok && !checkFigurePhoneLimits(parsed.spec).ok) refuse("phone_limit");
+        else drawn.set(slot.index, { title, mermaid: figure.body, fence: "vam-figure" });
+        continue;
+      }
+      const checked = checkDiagram(draft, checkText);
+      if (!checked.ok) {
+        refuse(checked.code);
+        continue;
+      }
       const lines = ["```mermaid", checked.mermaid, "```", "", diagramCaption(title, language)].join("\n");
-      if (this.exitCheck(lines, new Set())) continue;
-      if (
+      // The fill's exit check refuses a whole chapter for one such line, so a chart it would refuse is dropped alone here.
+      if (this.exitCheck(lines, new Set())) refuse("unsafe");
+      else if (
         this.ports.mermaidSyntax &&
         (await untilAborted(signal, this.ports.mermaidSyntax(checked.mermaid))) === "invalid"
       )
-        continue;
-      drawn.set(slot.index, { title, mermaid: checked.mermaid });
+        refuse("syntax");
+      else if (phone && !checkMermaidPhoneLimits(checked.mermaid).ok) refuse("phone_limit");
+      else drawn.set(slot.index, { title, mermaid: checked.mermaid });
     }
-    return drawn;
+    return { drawn, rejected };
   }
 
   /**
@@ -596,53 +627,9 @@ export class PictureSearcher {
       });
       if (want.length) {
         diagramStats.asked = want.length;
-        const { drafts, checkText } = await this.requestDiagrams(drive, first, want);
-        for (const draft of drafts) {
-          const slot = want.find(item => item.index === draft.slot);
-          if (!slot) continue;
-          if (draft.mermaid === undefined) {
-            const figure = checkFigureDraft(draft, checkText);
-            let figureCode: string | undefined = figure.ok ? undefined : figure.code;
-            if (figure.ok && options.phone) {
-              const parsed = parseFigure(draft.figure);
-              if (parsed.ok && !checkFigurePhoneLimits(parsed.spec).ok) figureCode = "phone_limit";
-            }
-            const figureTitle = diagramTitle(draft.title, slot.explains, language);
-            if (
-              figure.ok &&
-              this.exitCheck(
-                ["```vam-figure", figure.body, "```", "", diagramCaption(figureTitle, language)].join("\n"),
-                new Set()
-              )
-            )
-              figureCode = "unsafe";
-            if (figureCode || !figure.ok) {
-              diagramStats.rejected[figureCode ?? "unsafe"] = (diagramStats.rejected[figureCode ?? "unsafe"] ?? 0) + 1;
-              continue;
-            }
-            drawnDiagrams.set(slot.index, { title: figureTitle, mermaid: figure.body, fence: "vam-figure" });
-            continue;
-          }
-          const checked = checkDiagram(draft, checkText);
-          let code: string | undefined = checked.ok ? undefined : checked.code;
-          if (checked.ok && options.phone && !checkMermaidPhoneLimits(checked.mermaid).ok) code = "phone_limit";
-          let title = "";
-          if (checked.ok) {
-            title = diagramTitle(draft.title, slot.explains, language);
-            const lines = ["```mermaid", checked.mermaid, "```", "", diagramCaption(title, language)].join("\n");
-            // The fill's exit check refuses a whole chapter for one such line, so a chart it would refuse is dropped alone here.
-            if (this.exitCheck(lines, new Set())) code = "unsafe";
-            else if (this.ports.mermaidSyntax) {
-              const verdict = await untilAborted(signal, this.ports.mermaidSyntax(checked.mermaid));
-              if (verdict === "invalid") code = "syntax";
-            }
-          }
-          if (code || !checked.ok) {
-            diagramStats.rejected[code ?? "unsafe"] = (diagramStats.rejected[code ?? "unsafe"] ?? 0) + 1;
-            continue;
-          }
-          drawnDiagrams.set(slot.index, { title, mermaid: checked.mermaid });
-        }
+        const made = await this.drawDiagramsFor(drive, first, want, !!options.phone);
+        for (const [index, diagram] of made.drawn) drawnDiagrams.set(index, diagram);
+        diagramStats.rejected = made.rejected;
         diagramStats.drawn = drawnDiagrams.size;
       }
     }

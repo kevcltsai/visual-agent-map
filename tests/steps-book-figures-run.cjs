@@ -1217,6 +1217,23 @@ test('phone limits run: the drawing fallback of a 圖解書 chapter the compose 
   assert.match(other, /mindmap/);
 });
 
+test('the drawing fallback (a photo position nothing was found for) places a structured figure too, under the same checks as the search step and the proof model\'s check', async () => {
+  // Only a photo position: the search step draws diagram positions only, so the drawing here is the fill's fallback.
+  const slotsOver = [{ index: 1, kind: 'painting', explains: 'the wheel', anchor: 'after paragraph 1', search: 's1' }];
+  const fallback = async (kind, figure, extra = {}) => {
+    const r = await figRig({ kind, slotsOver, compose: () => [], ...extra, ports: { drawDiagrams: async () => [{ slot: 1, title: '錨定', figure }] } });
+    await run(r);
+    return { r, drawn: ((await detailA(r)).match(/```vam-figure/g) ?? []).length };
+  };
+  for (const kind of ['figures', null]) assert.equal((await fallback(kind, FIG_BAR1)).drawn, 1, `kind ${kind}`);
+  const invented = { type: 'bar', unit: '%', groups: [{ label: '女性', values: [{ value: '99' }] }, { label: '男性', values: [{ value: '1' }] }] };
+  assert.equal((await fallback('figures', invented)).drawn, 0, 'numbers the chapter does not have');
+  assert.equal((await fallback('figures', LONG_BAR)).drawn, 0, 'phone limits');
+  const refused = await fallback('figures', FIG_BAR1, { check: request => request.blocks.map(b => ({ ...okVerdict(b.id), supported: false })) });
+  assert.equal(refused.r.checkCalls.length, 1);
+  assert.equal(refused.drawn, 0, 'the proof model refused it');
+});
+
 // ---- the positions no accepted block took: searched like any other, and a drawn chart is written only after the proof model's check ------
 const SWAP = { type: 'bar', unit: '%', groups: [{ label: '轉盤 10', values: [{ value: '45' }] }, { label: '轉盤 65', values: [{ value: '25' }] }] };
 const hasSwap = d => d.includes('轉盤 10","values":[{"value":"45"');

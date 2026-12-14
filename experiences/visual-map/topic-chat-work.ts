@@ -315,6 +315,8 @@ export class TopicChatWork {
     language: ContentLanguage,
     signal: AbortSignal
   ): Promise<{ text: string; figureNames: readonly string[] } | undefined> {
+    const stored = await this.topicIntegration.storedBriefsFor([node], async () => language, signal, "each");
+    if (stored.has(node.id)) return stored.get(node.id);
     const model = this.runAvailability.currentModelId();
     let planned: { text: string; figureNames: readonly string[] } | undefined;
     await this.plugin.confirmAiUsage(model, async () => {

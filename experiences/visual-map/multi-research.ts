@@ -439,24 +439,28 @@ export class MultiResearch {
                   throw Object.assign(new Error(t("ui.research_plan_map_changed")), { code: "stopped" });
                 this.planningBatches.add(key);
                 if (!this.closed) this.render();
-                const alone = pointByPoint() ? [] : aloneIds();
+                // A card alone with a stored plan follows it; with 「先做企劃再查」 on, one without is planned.
+                await fillSingles(aloneIds(), planSignal);
+                const alone = aloneIds().filter(id => !pointByPoint() || singles.has(id));
                 try {
                   const tree = this.cardContext.subtreePlanNodes();
                   const modelId = request.model ?? (models.includes(current.model) ? current.model : models[0]);
+                  const modes = new Map([
+                    ...batchPlanModes(
+                      tree,
+                      batchIds,
+                      new Set(tree.filter(item => item.researched).map(item => item.id))
+                    ),
+                    // A card alone in its tree is researched itself, whatever is already written below it.
+                    ...aloneIds().map(id => [id, "research" as const] as const)
+                  ]);
+                  for (const id of alone) modes.delete(id);
                   session = await planBatchTrees(
                     this.plugin.researchPlan,
                     {
                       nodes: tree,
                       describe: id => this.cardContext.describeForReview(id),
-                      // A card alone in its tree is researched itself, whatever is already written below it.
-                      modes: new Map([
-                        ...batchPlanModes(
-                          tree,
-                          batchIds,
-                          new Set(tree.filter(item => item.researched).map(item => item.id))
-                        ),
-                        ...aloneIds().map(id => [id, "research" as const] as const)
-                      ]),
+                      modes,
                       pointByPoint: pointByPoint(),
                       requirements: request.requirements,
                       userWords: plan?.userWords ?? [],
@@ -473,7 +477,6 @@ export class MultiResearch {
                   this.planningBatches.delete(key);
                   if (!this.closed) this.render();
                 }
-                await fillSingles(alone, planSignal);
                 startFlow(planSignal);
                 const proofTree = plan?.proofTree;
                 if (flow || !proofTree) return;

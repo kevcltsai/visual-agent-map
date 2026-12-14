@@ -82,3 +82,17 @@ test('research all on a knowledge tree with the switch on leaves a card that is 
   assert.ok(!h.asks.some(entry => entry.title === 'Kid1'), 'the researched card is not written again');
   assert.ok(!h.looks.some(entry => entry.title === 'Kid1'));
 });
+
+test('with the switch on, a card researched alone again follows its stored plan instead of planning twice', async () => {
+  const h = await fast({ children: 2 });
+  await h.start();
+  await h.finished();
+  const planned = h.planCalls.length;
+  h.view.notes.get(h.kids[0].id).status = 'idea';
+  h.asks.length = 0;
+  h.select([h.kids[0].id]);
+  await startRaw(h);
+  await h.finished();
+  assert.equal(h.planCalls.length, planned);
+  assert.deepEqual(h.asks.map(entry => entry.title), ['Kid1']);
+});

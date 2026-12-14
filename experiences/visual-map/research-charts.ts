@@ -2,7 +2,7 @@ import type { AiResult, TaskContext } from "../../ai/types";
 import { t } from "../../i18n";
 
 /** Chart steps that may run at once; further jobs wait in a first-in-first-out queue. */
-export const CHART_JOB_LIMIT = 3;
+export const CHART_JOB_LIMIT = 12;
 
 /** The part of the AI task service the chart step uses. */
 export interface ChartTasks {

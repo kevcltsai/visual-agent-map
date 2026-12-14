@@ -1,4 +1,4 @@
-// S2: the plugin owns the background chart jobs: cap of 3, one per path, aborted on Stop paths, unload and runtime reset.
+// S2: the plugin owns the background chart jobs: cap of 12, one per path, aborted on Stop paths, unload and runtime reset.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./support.cjs');
@@ -19,6 +19,8 @@ function newPlugin({ chart } = {}) {
   };
   return { plugin, failed };
 }
+// With A.md these take every slot, so D.md after them is queued.
+const FILL = Array.from({ length: 11 }, (_, index) => `fill${index}.md`);
 const job = (path, extra = {}) => ({ path, context: { title: path }, detail: 'body', model: 'claude:sonnet', apply: async () => true, ...extra });
 
 test('a chart job applies the charted detail through the mutation queue and leaves the map when done', async () => {
@@ -68,23 +70,25 @@ test('unload aborts chart jobs before the repository is disposed', () => {
   assert.deepEqual(order, ['abort', 'dispose']);
 });
 
-test('at most 3 jobs run at once; later jobs queue first-in-first-out and start when a slot frees; a new job on the same path replaces the old one', async () => {
+test('at most 12 jobs run at once; later jobs queue first-in-first-out and start when a slot frees; a new job on the same path replaces the old one', async () => {
   const gates = new Map(), started = [], applied = [];
   const { plugin } = newPlugin({ chart: request => { started.push(request.input.title); return new Promise(resolve => gates.set(request.input.title, () => resolve(request.detail + '\n\nCHART'))); } });
-  for (const p of ['A.md', 'B.md', 'C.md', 'D.md', 'E.md']) plugin.addChartsAfterWrite(job(p, { apply: async () => { applied.push(p); return true; } }));
-  assert.deepEqual(started, ['A.md', 'B.md', 'C.md'], 'only three run');
-  assert.deepEqual([...plugin.chartJobs.keys()], ['A.md', 'B.md', 'C.md', 'D.md', 'E.md'], 'the queued ones are tracked too');
-  gates.get('B.md')();
+  const paths = Array.from({ length: 14 }, (_, index) => `${index}.md`);
+  for (const p of paths) plugin.addChartsAfterWrite(job(p, { apply: async () => { applied.push(p); return true; } }));
+  assert.deepEqual(started, paths.slice(0, 12), 'only twelve run');
+  assert.deepEqual([...plugin.chartJobs.keys()], paths, 'the queued ones are tracked too');
+  gates.get('1.md')();
   await delay(10);
-  assert.deepEqual(started, ['A.md', 'B.md', 'C.md', 'D.md'], 'the 4th starts when a slot frees, before the 5th');
-  assert.deepEqual(applied, ['B.md']);
-  gates.get('A.md')(); gates.get('C.md')(); gates.get('D.md')(); await delay(10); gates.get('E.md')(); await delay(10);
-  assert.deepEqual(applied.slice().sort(), ['A.md', 'B.md', 'C.md', 'D.md', 'E.md']); assert.equal(plugin.chartJobs.size, 0);
+  assert.deepEqual(started, paths.slice(0, 13), 'the 13th starts when a slot frees, before the 14th');
+  assert.deepEqual(applied, ['1.md']);
+  for (const p of paths.slice(0, 13)) if (p !== '1.md') gates.get(p)();
+  await delay(10); gates.get('13.md')(); await delay(10);
+  assert.deepEqual(applied.slice().sort(), paths.slice().sort()); assert.equal(plugin.chartJobs.size, 0);
   // Same path: the old job (running or queued) is aborted by the new one.
   const { plugin: other } = newPlugin({ chart: () => new Promise(() => {}) });
-  for (const p of ['A.md', 'B.md', 'C.md', 'D.md']) other.addChartsAfterWrite(job(p));
+  for (const p of ['A.md', ...FILL, 'D.md']) other.addChartsAfterWrite(job(p));
   const queued = other.chartJobs.get('D.md'); other.addChartsAfterWrite(job('D.md'));
-  assert.equal(queued.signal.aborted, true); assert.equal(other.chartJobs.size, 4);
+  assert.equal(queued.signal.aborted, true); assert.equal(other.chartJobs.size, 13);
   const running = other.chartJobs.get('A.md'); other.addChartsAfterWrite(job('A.md'));
   assert.equal(running.signal.aborted, true);
 });
@@ -94,7 +98,7 @@ test('queued jobs are aborted by Stop on their path, unload and reset, and never
     const started = [];
     const { plugin } = newPlugin({ chart: request => { started.push(request.input.title); return new Promise((_resolve, reject) => request.signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })))); } });
     let applied = 0;
-    for (const p of ['A.md', 'B.md', 'C.md', 'D.md']) plugin.addChartsAfterWrite(job(p, { apply: async () => { applied++; return true; } }));
+    for (const p of ['A.md', ...FILL, 'D.md']) plugin.addChartsAfterWrite(job(p, { apply: async () => { applied++; return true; } }));
     const queued = plugin.chartJobs.get('D.md');
     abort(plugin);
     await delay(10);

@@ -181,12 +181,9 @@ test('entry multi research: managed topics are skipped, the free one reaches the
 });
 
 // ---- expand ----------------------------------------------------------------------------------------------------------
-test('entry expand: proposing subtopics, creating them, quick explore and chat expand are refused on a managed topic', async () => {
+test('entry expand: creating suggested subtopics, quick explore and chat expand are refused on a managed topic', async () => {
   const h = await harness();
   const p = h.nodes[H];
-  const failures = [];
-  await h.view.childSuggestions.proposeChildren(p, { ...synthesis, shallowResearch: false }, '', () => assert.fail('no suggestions'), m => failures.push(m));
-  assert.match(failures.join('\n'), LOCKED_NOTICE);
   const mapBefore = h.contents.get(MAP), count = h.view.map.nodes.length;
   await assert.rejects(h.view.childSuggestions.createChildBatch(p, [{ title: 'Child', task: 't', contribution: '' }]), LOCKED_NOTICE);
   assert.equal(h.view.map.nodes.length, count);
@@ -213,10 +210,6 @@ test('entry consolidate: integrating into a managed parent is refused before the
   await h.view.topicIntegration.integrateChildren(p, synthesis, '', undefined, m => failures.push(m));
   assert.equal(h.calls.length, 0);
   assert.equal(h.raw(p), before);
-  assert.match(failures.join('\n'), LOCKED_NOTICE);
-  failures.length = 0;
-  await h.view.topicIntegration.proposeIntegrationDirections(p, synthesis, () => assert.fail('no directions'), m => failures.push(m));
-  assert.equal(h.calls.length, 0);
   assert.match(failures.join('\n'), LOCKED_NOTICE);
 });
 
@@ -246,16 +239,10 @@ test('entry merge: an AI merge with a managed source is refused before the AI an
 });
 
 // ---- structure suggestion ---------------------------------------------------------------------------------------------
-test('entry structure suggestion: suggestions touching managed topics are dropped; applying one refuses', async () => {
+test('entry structure suggestion: applying one to a managed topic refuses', async () => {
   const h = await harness();
-  const [a, f] = [h.nodes[H], h.nodes[F]];
+  const a = h.nodes[H];
   const basis = { targetTitle: '', targetParentId: null };
-  const result = { suggestions: [
-    { kind: 'strengthen', targetId: a.id, basis }, { kind: 'move', targetId: f.id, newParentId: a.id, basis }, { kind: 'reduce', targetId: f.id, basis }
-  ], rejected: [] };
-  const { kept, skipped } = h.view.reviewControl.dropAiLockedSuggestions(result);
-  assert.equal(skipped, 2);
-  assert.deepEqual(kept.suggestions.map(s => s.kind), ['reduce']);
   const count = h.view.map.nodes.length;
   await assert.rejects(h.view.reviewControl.applyStructureSuggestion({ kind: 'strengthen', targetId: a.id, basis }, 'New', () => null), LOCKED_NOTICE);
   assert.equal(h.view.map.nodes.length, count);

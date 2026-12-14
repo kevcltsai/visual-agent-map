@@ -302,7 +302,6 @@ test('N5 hasRunningWork: false when idle, true for each kind of work', () => {
     startingTasks: v => { v.cardRuns.startingTasks.set('k', new AbortController()); },
     startingExpand: v => { v.cardRuns.startingExpand.add('k'); },
     mergeTasks: v => { v.mergeFlow.mergeDrafts.tasks.set('k', { controller: new AbortController() }); },
-    structureReviewTask: v => { v.reviewControl.structureReviewTask = { controller: new AbortController() }; },
     outlineDraftTask: v => { v.outlineAi.task = { controller: new AbortController() }; },
     topicRunsBusy: v => { v.map.nodes.push({ id: 'n', path: 'Maps/A/Notes/n.md' }); v.plugin.topicRuns.isBusy = p => p === 'Maps/A/Notes/n.md'; },
     expansionRunning: v => { v.map.nodes.push({ id: 'n', path: 'Maps/A/Notes/n.md' }); v.plugin.expansionCoordinator.isRunning = p => p === 'Maps/A/Notes/n.md'; },
@@ -398,39 +397,37 @@ async function realWorld({ blank = false, focusNewTab = true } = {}) {
   source.view.map = blank ? null : await repo.readMap(sourcePath);
   source.view.render = () => source.view.events.push('render');
   source.view.events = []; source.view.mapCamera.fit = () => source.view.events.push('fit'); source.view.mapCamera.focusNode = n => source.view.events.push(`focus:${n.id}`);
-  source.view.researchRun.startShallowResearch = async () => { source.view.events.push('research'); };
   return { w, repo, source };
 }
 
-each('B2 outline import with a map open: the new map opens in a new tab; fit and the shallow research land on it', async ({ focusNewTab }) => {
+each('B2 outline import with a map open: the new map opens in a new tab; fit lands on it', async ({ focusNewTab }) => {
   const { w, source } = await realWorld({ focusNewTab });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: false });
   await settle();
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.deepEqual(source.calls.openInPlace, []);
   const target = w.newViews[0];
   assert.notEqual(target, source.view);
-  assert.ok(target.events.includes('fit'), JSON.stringify(target.events)); assert.ok(target.events.includes('research'), JSON.stringify(target.events));
+  assert.ok(target.events.includes('fit'), JSON.stringify(target.events));
   assert.deepEqual(source.view.events, []);
 });
 
 test('B2 outline import from the blank screen stays in the same tab', async () => {
   const { w, source } = await realWorld({ blank: true });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: false });
   await settle();
   assert.deepEqual(w.getLeafCalls, []); assert.equal(source.calls.openInPlace.length, 1);
-  assert.ok(source.view.events.includes('research'));
 });
 
-each('F4 outline import: a new tab whose map did not open starts no research', async ({ focusNewTab }) => {
+each('F4 outline import: a new tab whose map did not open is not fitted', async ({ focusNewTab }) => {
   const { w, source } = await realWorld({ focusNewTab });
   const ran = [];
-  w.plugin.openMapInNewTab = async () => ({ path: 'Maps/Other/Map.md', closed: false, mapCamera: { fit() { ran.push('fit'); } }, researchRun: { startShallowResearch: async () => { ran.push('research'); } } });
+  w.plugin.openMapInNewTab = async () => ({ path: 'Maps/Other/Map.md', closed: false, mapCamera: { fit() { ran.push('fit'); } } });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: false });
   await settle();
-  assert.deepEqual(ran, [], 'nothing runs on a view that is not showing the new map'); assert.ok(!source.view.events.includes('research'));
+  assert.deepEqual(ran, [], 'nothing runs on a view that is not showing the new map');
 });
 
 // ---- A tab that is not shown (a background tab, or a new tab with focusNewTab off): it paints like any other, measures and saves nothing, and finishes when shown.

@@ -79,9 +79,9 @@ test('startTaskProgress takes the task model and every call site passes the mode
   // The two wiring lines that hand the method to the modules are set aside; their call sites are read below.
   const wiring = '    startProgress: (path, model) => this.startProgress(path, model),\n';
   const runModule = read('experiences/visual-map/topic-run.ts');
-  assert.equal(runModule.split(wiring).length, 3);
-  const moduleSites = [...(runModule.replaceAll(wiring, '') + read('experiences/visual-map/integrate-directions.ts') + read('experiences/visual-map/integrate-children.ts')).matchAll(/this\.(?:host\.)?startProgress\(([^;]*)\);/g)].map(m => m[1]);
-  assert.equal(moduleSites.length, 3);
+  assert.equal(runModule.split(wiring).length, 2);
+  const moduleSites = [...(runModule.replaceAll(wiring, '') + read('experiences/visual-map/integrate-children.ts')).matchAll(/this\.(?:host\.)?startProgress\(([^;]*)\);/g)].map(m => m[1]);
+  assert.equal(moduleSites.length, 2);
   for (const site of moduleSites) assert.match(site, /^path, used\.model(, styleLabel, true)?$/, site);
   const progress = view();
   const store = new ResearchProgressStore(clock);

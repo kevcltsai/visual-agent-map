@@ -4,7 +4,7 @@ const { nodeFsAdapter } = require('../support-fs-adapter.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { test, integrationTest, load, core, node, map, plain, withExpansionCoordinator, obsidian, DEFAULT_SETTINGS, fixture, topicNote, deferred, until } = require('../support.cjs');
+const { test, integrationTest, load, core, node, map, plain, withExpansionCoordinator, obsidian, DEFAULT_SETTINGS, fixture, createIntegratedNode, topicNote, deferred, until } = require('../support.cjs');
 test('a running expansion batch cannot be overwritten for the same parent', async () => {
   const { ShallowExpansionCoordinator } = load('experiences/visual-map/expansion-batch.ts');
   const active = new Map(), states = new Map(), coordinator = new ShallowExpansionCoordinator(active, states);
@@ -422,22 +422,6 @@ integrationTest('duplicate first-level proposal names cannot misplace grandchild
   ]), /First-level topic names must be unique/);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 1);
 });
-test('ambiguous original AI proposal names are rejected before editing', () => {
-  const notices = []; let opened = 0;
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } }, Modal: class { open() { opened++; } } } });
-  const suggestions = [
-    { title: 'Same', task: '', contribution: '', parentTitle: '' },
-    { title: 'Same', task: '', contribution: '', parentTitle: '' },
-    { title: 'Child', task: '', contribution: '', parentTitle: 'Same' }
-  ];
-  const plugin = { repo: { readNote: async () => ({}) }, pendingSuggestions: new Map([['parent.md', suggestions]]), pendingResearchOptions: new Map([['parent.md', { researchDepth: 'fast' }]]) };
-  const view = new VisualAgentMapView({ app: {} }, attachTopicRuns(plugin));
-  view.openChildSuggestions({ id: 'parent', path: 'parent.md' }, suggestions);
-  assert.equal(opened, 0);
-  assert.match(notices[0], /duplicate first-level names/);
-  assert.equal(plugin.pendingSuggestions.has('parent.md'), false);
-  assert.equal(plugin.pendingResearchOptions.has('parent.md'), false);
-});
 integrationTest('structural two-level child creation stores shallow-research settings without dispatching', async () => {
   const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'a');
   const mapPath = 'Agent Workspace/Topics/map-a/Map.md';
@@ -592,251 +576,100 @@ integrationTest('accepted shallow research is parallel, detached from modal clos
   assert.equal(plugin.expansionBatches.get(parent.path).status, 'stopped');
   assert.equal(plugin.activeTasks.has(parent.path), false);
 });
-integrationTest('guided AI wait leaves map mutations free and creates the reviewed subtopics at the latest parent position', async () => {
+// The panel that reviews stored subtopic suggestions; `create` confirms it and returns the status line, or '' once it closed.
+function reviewPanel(view, node) {
+  const dom = require('../support-dom.cjs'), panel = dom.element('div');
+  let closed = false;
+  view.childSuggestions.renderPendingProposals(panel, node, { title: 'Parent' }, () => { closed = true; });
+  const button = dom.find(panel, item => item.tag === 'button' && item.cls === 'mod-cta');
+  return { async create(shallow = false) {
+    dom.find(panel, item => item.type === 'checkbox' && item.parent.cls.includes('vam-next-toggle')).checked = shallow;
+    button.click();
+    await until(() => closed || !button.disabled);
+    return closed ? '' : dom.find(panel, item => item.cls.includes('vam-next-status')).text;
+  } };
+}
+integrationTest('reviewed subtopics are created at the parent position of the moment they are confirmed', async () => {
   const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
   const mapPath = 'Agent Workspace/Topics/map-a/Map.md', mapDoc = map([parent]); mapDoc.id = 'map-a';
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
-  let resolveModel, tail = Promise.resolve();
-  const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, recordFailure: (_context, error) => error.message,
-    askModel: () => new Promise(resolve => { resolveModel = resolve; }), mutate(work) { const job = tail.then(work); tail = job.catch(() => {}); return job; } });
+  const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), pendingSuggestions: new Map([[parent.path, [{ title: 'Child', task: 'Explore', contribution: '', parentTitle: '' }]]]), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (_context, error) => error.message });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.mapCamera.focusNode = () => {};
-  const options = { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: false };
-  let create;
-  const job = view.childSuggestions.proposeChildren(parent, options, '', (items, run) => { create = () => run(items); }, message => assert.fail(message));
-  await new Promise(resolve => setTimeout(resolve, 0)); assert.equal(plugin.quickExpandPending.has(parent.path), true);
-  let moved = false;
-  const change = plugin.mutate(async () => { await view.mapWrite.mapChange(map => { map.nodes[0].x = 500; }, false); moved = true; });
-  const progressed = await Promise.race([change.then(() => true), new Promise(resolve => setTimeout(() => resolve(false), 100))]);
-  resolveModel({ summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Child', task: 'Explore', contribution: '', parentTitle: '' }] });
-  await job;
-  assert.equal(progressed, true); assert.equal(moved, true);
-  assert.equal(plugin.quickExpandPending.size, 0);
-  await create();
+  const panel = reviewPanel(view, parent);
+  await view.mapWrite.mapChange(map => { map.nodes[0].x = 500; }, false);
+  assert.equal(await panel.create(), '');
   const saved = await repo.readMap(mapPath); assert.equal(saved.nodes.length, 2); assert.equal(saved.nodes[1].x, 860);
-});
-integrationTest('accepted guided expansion closes its modal but still offers a deferred provider result', async () => {
-  const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
-  const mapPath = 'Agent Workspace/Topics/map-a/Map.md', mapDoc = map([parent]); mapDoc.id = 'map-a';
-  await app.vault.create(mapPath, core.serializeMap(mapDoc));
-  const pending = deferred(), modalController = new AbortController(); let accepted = false, offered;
-  const plugin = withExpansionCoordinator({
-    repo, settings: { ...DEFAULT_SETTINGS, language: 'en' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(),
-    rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (_context, error) => error.message,
-    askModel: (_context, _model, _reasoning, _signal, _exchange, onAccepted) => { onAccepted?.(); return pending.promise; }
-  });
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.mapCamera.focusNode = () => {};
-  const options = { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: false, signal: modalController.signal };
-  const job = view.childSuggestions.proposeChildren(parent, options, '', items => { offered = items; }, message => assert.fail(message), () => { accepted = true; modalController.abort(); });
-  await until(() => accepted);
-  assert.equal(modalController.signal.aborted, true);
-  assert.ok(plugin.running.has(parent.path));
-  assert.ok(plugin.activeTasks.has(parent.path));
-  assert.equal(plugin.activeTasks.get(parent.path).signal.aborted, false);
-  pending.resolve({ summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Accepted child', task: 'Explore this', contribution: '', parentTitle: '' }] });
-  await job;
-  assert.equal(JSON.stringify(offered.map(item => item.title)), JSON.stringify(['Accepted child']));
-  assert.equal(plugin.pendingSuggestions.get(parent.path).length, 1, 'kept as pending proposals');
-  assert.equal(plugin.activeTasks.has(parent.path), false);
-  assert.equal(plugin.quickExpandPending.has(parent.path), false);
 });
 integrationTest('stopping shallow research on reviewed subtopics before child acceptance keeps the created topics without a failure', async () => {
   const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
   const mapPath = 'Agent Workspace/Topics/map-a/Map.md', mapDoc = map([parent]); mapDoc.id = 'map-a';
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const failures = [], plugin = withExpansionCoordinator({
-    repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(),
-    rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (context, error) => { failures.push(`${context}: ${error.message}`); return error.message; },
-    askModel: async (_context, _model, _reasoning, _signal, _exchange, accepted) => {
-      accepted?.();
-      return { summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Accepted child', task: 'Explore this', contribution: '', parentTitle: '' }] };
-    }
+    repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map([[parent.path, [{ title: 'Accepted child', task: 'Explore this', contribution: '', parentTitle: '' }]]]), pendingResearchOptions: new Map(),
+    rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (context, error) => { failures.push(`${context}: ${error.message}`); return error.message; }
   });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.mapCamera.focusNode = () => {};
-  let childSignal, failure = '', create;
+  let childSignal;
   researchSeam(view).run = async (_child, _done, failed, options) => {
     childSignal = options.signal;
     return new Promise(resolve => childSignal.addEventListener('abort', () => resolve(null), { once: true }));
   };
-  await view.childSuggestions.proposeChildren(parent, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: true }, '', (items, run) => { create = () => run(items); }, message => { failure = message; });
-  const job = create();
+  const job = reviewPanel(view, parent).create(true);
   await until(() => childSignal);
   plugin.expansionCoordinator.stop(parent.path);
   // The review's Create reports the stop; it is not recorded as an expansion or research failure.
-  await assert.rejects(job, /stopped before launch/);
+  assert.match(await job, /stopped before launch/);
   const saved = await repo.readMap(mapPath);
   assert.equal(saved.nodes.length, 2);
   assert.equal((await repo.readNote(saved.nodes[1].path)).title, 'Accepted child');
   assert.equal(childSignal.aborted, true);
   assert.equal(plugin.expansionBatches.get(parent.path).status, 'stopped');
   assert.equal(plugin.expansionBatches.get(parent.path).failures.length, 0);
-  assert.equal(plugin.quickExpandPending.has(parent.path), false);
   assert.deepEqual(failures, []);
-  assert.equal(failure, '');
 });
-integrationTest('guided expansion keeps a genuine provider failure visible after a stopped shallow research batch', async () => {
+integrationTest('reviewed subtopics are refused when their parent was removed while the review was open', async () => {
   const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
   const mapPath = 'Agent Workspace/Topics/map-a/Map.md', mapDoc = map([parent]); mapDoc.id = 'map-a';
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
-  let attempts = 0;
-  const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (_context, error) => error.message,
-    askModel: async (_context, _model, _reasoning, _signal, _exchange, accepted) => {
-      attempts++;
-      if (attempts === 1) {
-        accepted?.();
-        return { summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Stopped child', task: 'Explore this', contribution: '', parentTitle: '' }] };
-      }
-      throw new Error('provider unavailable');
-    } });
+  const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), pendingSuggestions: new Map([[parent.path, [{ title: 'Child', task: 'Explore', contribution: '', parentTitle: '' }]]]), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (_context, failure) => failure.message });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.mapCamera.focusNode = () => {};
-  let childSignal, create;
-  researchSeam(view).run = async (_child, _done, _failed, options) => { childSignal = options.signal; return new Promise(resolve => childSignal.addEventListener('abort', () => resolve(null), { once: true })); };
-  await view.childSuggestions.proposeChildren(parent, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: true }, '', (items, run) => { create = () => run(items); }, message => assert.fail(message));
-  const research = create();
-  await until(() => childSignal);
-  plugin.expansionCoordinator.stop(parent.path);
-  await assert.rejects(research, /stopped before launch/);
-  assert.equal(plugin.expansionBatches.get(parent.path).status, 'stopped');
-  let failure = '';
-  await view.childSuggestions.proposeChildren(parent, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: false }, '', () => assert.fail('nothing to offer'), message => { failure = message; });
-  assert.equal(failure, 'provider unavailable', 'the earlier stopped batch does not hide a new failure');
-});
-integrationTest('Map Stop before accepted decomposition ignores a late answer without offering or creating children', async () => {
-  const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
-  const mapPath = 'Agent Workspace/Topics/map-a/Map.md', mapDoc = map([parent]); mapDoc.id = 'map-a';
-  await app.vault.create(mapPath, core.serializeMap(mapDoc));
-  let resolveModel, accepted = false, recorded = [];
-  const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (context, error) => { recorded.push(`${context}: ${error.message}`); return error.message; },
-    askModel: (_context, _model, _reasoning, _signal, _exchange, onAccepted) => { onAccepted?.(); accepted = true; return new Promise(resolve => { resolveModel = resolve; }); } });
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.mapCamera.focusNode = () => {};
-  const job = view.childSuggestions.proposeChildren(parent, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: true }, '', () => assert.fail('late answer offered'), message => assert.fail(message));
-  await until(() => accepted && plugin.activeTasks.has(parent.path));
-  plugin.activeTasks.get(parent.path).abort();
-  resolveModel({ summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Late child', task: 'Explore this', contribution: '', parentTitle: '' }] });
-  await job;
-  assert.equal((await repo.readMap(mapPath)).nodes.length, 1);
-  assert.equal(plugin.pendingSuggestions.has(parent.path), false);
-  assert.equal(plugin.quickExpandPending.has(parent.path), false);
-  assert.equal(plugin.activeTasks.has(parent.path), false);
-  assert.deepEqual(recorded, []);
-});
-integrationTest('Map Stop during accepted decomposition treats provider AbortError and cancellation rejection as cancellation', async () => {
-  for (const makeError of [
-    () => { const error = new Error('aborted'); error.name = 'AbortError'; return error; },
-    () => new Error('AI task cancelled')
-  ]) {
-    const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
-    const mapPath = 'Agent Workspace/Topics/map-a/Map.md', mapDoc = map([parent]); mapDoc.id = 'map-a';
-    await app.vault.create(mapPath, core.serializeMap(mapDoc));
-    let accepted = false, failed = [], providerSignal;
-    const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (context, error) => { failed.push(`${context}: ${error.message}`); return error.message; },
-      askModel: (_context, _model, _reasoning, signal, _exchange, onAccepted) => {
-        providerSignal = signal;
-        onAccepted?.(); accepted = true;
-        return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(makeError()), { once: true }));
-      } });
-    const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-    const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.mapCamera.focusNode = () => {};
-    let failedCallback = '';
-    const job = view.childSuggestions.proposeChildren(parent, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: true }, '', () => assert.fail('cancelled answer offered'), message => { failedCallback = message; });
-    await until(() => accepted && plugin.activeTasks.has(parent.path));
-    assert.equal(plugin.activeTasks.get(parent.path).signal.aborted, false);
-    plugin.activeTasks.get(parent.path).abort();
-    await job;
-    assert.equal(providerSignal.aborted, true);
-    assert.equal((await repo.readMap(mapPath)).nodes.length, 1);
-    assert.equal(plugin.pendingSuggestions.has(parent.path), false);
-    assert.equal(failedCallback, '');
-    assert.deepEqual(failed, []);
-    assert.equal(plugin.activeTasks.has(parent.path), false);
-    assert.equal(plugin.running.has(parent.path), false);
-    assert.equal(plugin.quickExpandPending.has(parent.path), false);
-  }
-});
-integrationTest('guided expansion lets a terminal render exception after Stop reach its caller', async () => {
-  const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
-  const mapPath = 'Agent Workspace/Topics/map-a/Map.md', mapDoc = map([parent]); mapDoc.id = 'map-a';
-  await app.vault.create(mapPath, core.serializeMap(mapDoc));
-  let accepted = false, providerSignal, terminalRenderFailed = false;
-  const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (_context, error) => error.message,
-    askModel: (_context, _model, _reasoning, signal, _exchange, onAccepted) => {
-      providerSignal = signal;
-      onAccepted?.(); accepted = true;
-      return new Promise((_resolve, reject) => signal.addEventListener('abort', () => { const error = new Error('cancelled'); error.name = 'AbortError'; reject(error); }, { once: true }));
-    } });
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.mapWrite.hydrate = async () => {}; view.mapCamera.focusNode = () => {};
-  view.render = () => { if (providerSignal?.aborted && !terminalRenderFailed) { terminalRenderFailed = true; throw new Error('terminal render failure'); } };
-  let failure = '';
-  const job = view.childSuggestions.proposeChildren(parent, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: false }, '', () => assert.fail('cancelled answer offered'), message => { failure = message; });
-  await until(() => accepted && plugin.activeTasks.has(parent.path));
-  plugin.activeTasks.get(parent.path).abort();
-  await assert.rejects(job, /terminal render failure/);
-  assert.equal(terminalRenderFailed, true);
-  assert.equal(failure, '', 'a cancellation is not reported as a failure');
-  assert.equal(plugin.activeTasks.has(parent.path), false);
-  assert.equal(plugin.running.has(parent.path), false);
-});
-integrationTest('reviewed subtopics are refused when their parent was removed while AI was running', async () => {
-  const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
-  const mapPath = 'Agent Workspace/Topics/map-a/Map.md', mapDoc = map([parent]); mapDoc.id = 'map-a';
-  await app.vault.create(mapPath, core.serializeMap(mapDoc));
-  let resolveModel, tail = Promise.resolve();
-  const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, recordFailure: (_context, failure) => failure.message,
-    askModel: () => new Promise(resolve => { resolveModel = resolve; }), mutate(work) { const job = tail.then(work); tail = job.catch(() => {}); return job; } });
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.mapCamera.focusNode = () => {};
-  const options = { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: false };
-  let create;
-  const job = view.childSuggestions.proposeChildren(parent, options, '', (items, run) => { create = () => run(items); }, message => assert.fail(message));
-  await new Promise(resolve => setTimeout(resolve, 0));
-  await plugin.mutate(() => view.mapWrite.mapChange(map => { map.nodes = []; }));
-  resolveModel({ summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Stale child', task: 'Explore', contribution: '', parentTitle: '' }] });
-  await job;
-  await assert.rejects(create(), /map or parent topic changed/);
+  const panel = reviewPanel(view, parent);
+  await view.mapWrite.mapChange(map => { map.nodes = []; });
+  assert.match(await panel.create(), /topic changed/i);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 0);
-  assert.equal(plugin.quickExpandPending.size, 0);
 });
-integrationTest('pending proposals use this run\'s shallow research choice and serialize creation', async () => {
+integrationTest('pending proposals use the stored research choice and serialize creation', async () => {
   const suggestions = [{ title: 'Existing', task: 'Research', contribution: '', parentTitle: '' }];
-  let queued = 0, insideMutation = false, create, used;
-  const plugin = withExpansionCoordinator({ repo: { readNote: async () => ({}) }, pendingSuggestions: new Map([['parent.md', suggestions]]), pendingResearchOptions: new Map(), mutate: async work => { queued++; insideMutation = true; try { return await work(); } finally { insideMutation = false; } } });
+  const stored = { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [{ name: 'Reference map', documents: [{ path: 'map/topic.md', content: 'private source' }] }] };
+  let queued = 0, insideMutation = false, used, startedResearch;
+  const plugin = withExpansionCoordinator({ repo: { readNote: async () => ({}) }, settings: { ...DEFAULT_SETTINGS }, pendingSuggestions: new Map([['parent.md', suggestions]]), pendingResearchOptions: new Map([['parent.md', stored]]), mutate: async work => { queued++; insideMutation = true; try { return await work(); } finally { insideMutation = false; } } });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app: {} }, attachTopicRuns(plugin));
-  view.render = () => {};
-  let startedResearch;
+  const parent = { id: 'parent', path: 'parent.md' };
+  view.map = map([parent]); view.render = () => {};
   view.childSuggestions.createChildBatch = async (_parent, _items, options) => { used = options; return [node('created')]; };
   view.researchRun.startShallowResearch = async (_parent, children, options) => { assert.equal(insideMutation, false); startedResearch = { children, options, queued }; };
-  const options = { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [{ name: 'Reference map', documents: [{ path: 'map/topic.md', content: 'private source' }] }], shallowResearch: true };
-  await view.childSuggestions.proposeChildren({ id: 'parent', path: 'parent.md' }, options, '', (_items, confirm) => { create = confirm; }, message => assert.fail(message));
-  const storedChoices = plugin.pendingResearchOptions.get('parent.md');
-  assert.equal(storedChoices.researchMode, 'local'); assert.equal(storedChoices.researchDepth, 'fast'); assert.equal(storedChoices.visualMode, 'off');
-  assert.deepEqual(storedChoices.referenceGroups, options.referenceGroups, 'the sources chosen in the dialog are kept for the children'); assert.equal(storedChoices.signal, undefined); assert.equal(storedChoices.onProgress, undefined);
-  await create(suggestions);
-  assert.equal(queued, 1); assert.equal(used.researchMode, 'local'); assert.equal(used.researchDepth, 'fast'); assert.equal(used.visualMode, 'off'); assert.deepEqual(used.referenceGroups, options.referenceGroups); assert.notEqual(used, options); assert.equal(plugin.pendingSuggestions.has('parent.md'), false);
-  assert.equal(startedResearch.queued, 1); assert.equal(startedResearch.children.length, 1); assert.deepEqual(startedResearch.options.referenceGroups, options.referenceGroups);
-  plugin.pendingSuggestions.set('parent.md', suggestions); plugin.pendingResearchOptions.set('parent.md', options);
-  await view.childSuggestions.proposeChildren({ id: 'parent', path: 'parent.md' }, { ...options, shallowResearch: false }, '', () => {}, message => assert.fail(message));
-  assert.equal(plugin.pendingResearchOptions.has('parent.md'), false);
+  assert.equal(await reviewPanel(view, parent).create(true), '');
+  assert.equal(queued, 1); assert.equal(used.researchMode, 'local'); assert.equal(used.researchDepth, 'fast'); assert.equal(used.visualMode, 'off'); assert.deepEqual(used.referenceGroups, stored.referenceGroups); assert.equal(used.shallowResearch, true); assert.notEqual(used, stored);
+  assert.equal(plugin.pendingSuggestions.has('parent.md'), false); assert.equal(plugin.pendingResearchOptions.has('parent.md'), false);
+  assert.equal(startedResearch.queued, 1); assert.equal(startedResearch.children.length, 1); assert.deepEqual(startedResearch.options.referenceGroups, stored.referenceGroups);
 });
 integrationTest('two views cannot create the same pending proposals twice', async () => {
   const suggestions = [{ title: 'Child', task: 'Research', contribution: '', parentTitle: '' }];
   let tail = Promise.resolve(), created = 0;
-  const plugin = withExpansionCoordinator({ repo: { readNote: async () => ({}) }, pendingSuggestions: new Map([['parent.md', suggestions]]), pendingResearchOptions: new Map(), mutate(work) { const job = tail.then(work); tail = job.catch(() => {}); return job; } });
+  const plugin = withExpansionCoordinator({ repo: { readNote: async () => ({}) }, settings: { ...DEFAULT_SETTINGS }, pendingSuggestions: new Map([['parent.md', suggestions]]), pendingResearchOptions: new Map(), mutate(work) { const job = tail.then(work); tail = job.catch(() => {}); return job; } });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const first = new VisualAgentMapView({ app: {} }, attachTopicRuns(plugin)), second = new VisualAgentMapView({ app: {} }, attachTopicRuns(plugin));
-  for (const view of [first, second]) { view.render = () => {}; view.childSuggestions.createChildBatch = async () => { created++; return []; }; }
-  let acceptFirst, acceptSecond;
-  await first.childSuggestions.proposeChildren({ id: 'parent', path: 'parent.md' }, undefined, '', (_items, accept) => { acceptFirst = accept; });
-  await second.childSuggestions.proposeChildren({ id: 'parent', path: 'parent.md' }, undefined, '', (_items, accept) => { acceptSecond = accept; });
-  const outcomes = await Promise.allSettled([acceptFirst(suggestions), acceptSecond(suggestions)]);
+  const parent = { id: 'parent', path: 'parent.md' };
+  for (const view of [first, second]) { view.map = map([parent]); view.render = () => {}; view.childSuggestions.createChildBatch = async () => { created++; return []; }; }
+  const panels = [reviewPanel(first, parent), reviewPanel(second, parent)];
+  const outcomes = await Promise.all(panels.map(panel => panel.create()));
   assert.equal(created, 1);
-  assert.deepEqual(outcomes.map(outcome => outcome.status), ['fulfilled', 'rejected']);
-  assert.match(outcomes[1].reason.message, /Expansion suggestions changed/);
+  assert.equal(outcomes[0], '');
+  assert.match(outcomes[1], /Expansion suggestions changed/);
 });
 integrationTest('partial child creation invalidates the proposal so retry cannot duplicate nodes', async () => {
   const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
@@ -844,20 +677,19 @@ integrationTest('partial child creation invalidates the proposal so retry cannot
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [parent], viewport: { x: 0, y: 0, zoom: 1 } };
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const suggestions = [{ title: 'First', task: 'A', contribution: '', parentTitle: '' }, { title: 'Second', task: 'B', contribution: '', parentTitle: '' }];
-  let queued = 0, changes = 0, create, persisted = [];
+  let queued = 0, changes = 0, persisted = [];
   const pendingSuggestions = new Map([[parent.path, suggestions]]);
   pendingSuggestions.flush = async () => { persisted = JSON.parse(JSON.stringify([...pendingSuggestions])); };
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, pendingSuggestions, pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => { queued++; return work(); } });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.mapCamera.focusNode = () => {};
   view.mapWrite.noteChange = async () => { if (++changes === 2) throw new Error('injected note write failure'); };
-  await view.childSuggestions.proposeChildren(parent, undefined, '', (_items, confirm) => { create = confirm; }, message => assert.fail(message));
-  await assert.rejects(create(suggestions), /Some subtopics were created/);
+  assert.match(await reviewPanel(view, parent).create(), /Some subtopics were created/);
   assert.equal(queued, 1); assert.equal(plugin.pendingSuggestions.has(parent.path), false);
   assert.deepEqual(persisted, []);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 3);
 });
-integrationTest('synthesis directions and draft are separate steps; only confirmed draft updates the parent', async () => {
+integrationTest('only the confirmed synthesis draft updates the parent', async () => {
   const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
   const mapPath = 'Agent Workspace/Topics/map-a/Map.md';
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [parent], viewport: { x: 0, y: 0, zoom: 1 } };
@@ -865,16 +697,14 @@ integrationTest('synthesis directions and draft are separate steps; only confirm
   const child = await repo.createNote('Child', 'model-a', mapDoc, mapPath, 'workspace'); child.parentId = parent.id; mapDoc.nodes.push(child); await repo.saveMap(mapPath, mapDoc);
   await repo.updateNote(parent.path, { rules: 'Legacy sentinel' });
   const contexts = [];
-  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), askModel: async context => { contexts.push(context); return contexts.length === 1 ? { summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Common ground', task: 'Find shared constraints', contribution: 'A shared view', parentTitle: '' }] } : { summary: 'Draft summary', detail: 'Draft detail', visualReferences: [], suggestions: [] }; } };
+  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), askModel: async context => { contexts.push(context); return { summary: 'Draft summary', detail: 'Draft detail', visualReferences: [], suggestions: [] }; } };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   let choose, save;
   const options = { requirements: 'Only compare cost', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [{ id: 'picked', name: 'Picked', location: '/refs', documents: [{ path: '/refs/selected.md', content: 'Selected note content', external: true }] }] };
   choose = direction => view.topicIntegration.integrateChildren(parent, options, direction, (_result, commit) => { save = commit; }, message => assert.fail(message));
-  await view.topicIntegration.proposeIntegrationDirections(parent, options, items => { assert.equal(items[0].title, 'Common ground'); }, message => assert.fail(message));
-  assert.equal(contexts.length, 1); assert.equal(contexts[0].referenceGroups.flatMap(group => group.documents).some(document => document.path === '/refs/selected.md'), true); assert.notEqual((await repo.readNote(parent.path)).summary, 'Draft summary');
   await choose('Find shared constraints');
-  assert.equal(contexts[1].task, 'Find shared constraints\n\nOnly compare cost');
+  assert.equal(contexts.length, 1); assert.equal(contexts[0].task, 'Find shared constraints\n\nOnly compare cost');
   for (const context of contexts) { assert.equal(context.rules, ''); assert.match(context.task, /Only compare cost/); assert.ok(context.referenceGroups.flatMap(group => group.documents).some(document => document.path === '/refs/selected.md')); assert.doesNotMatch(JSON.stringify(context), /Legacy sentinel/); } assert.notEqual((await repo.readNote(parent.path)).summary, 'Draft summary');
   await save('Edited summary', 'Edited detail');
   const saved = await repo.readNote(parent.path);
@@ -936,14 +766,13 @@ integrationTest('synthesis content is explicit for one, three and four children,
     const before = new Map(contents);
     const contexts = [];
     const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), recordFailure: (_label, error) => error.message,
-      askModel: async context => { contexts.push(context); return contexts.length === 1 ? { suggestions: [{ title: 'Direction', task: 'Compare evidence', contribution: '' }] } : { summary: 'Draft', detail: 'Draft', visualReferences: [], suggestions: [] }; } };
+      askModel: async context => { contexts.push(context); return { summary: 'Draft', detail: 'Draft', visualReferences: [], suggestions: [] }; } };
     const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.map = map([parent, ...children, grandchild, unrelated]); view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
     let draft, save;
     const options = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', requirements: 'Respect the budget', referenceGroups: [selected], ...(choice ? { synthesisContent: choice } : {}) };
     draft = direction => view.topicIntegration.integrateChildren(parent, options, direction, (_result, commit) => { save = commit; }, message => assert.fail(message));
-    await view.topicIntegration.proposeIntegrationDirections(parent, options, () => {}, message => assert.fail(message));
     await draft('Compare evidence');
-    assert.equal(typeof save, 'function'); assert.equal(contexts.length, 2);
+    assert.equal(typeof save, 'function'); assert.equal(contexts.length, 1);
     for (const context of contexts) {
       assert.equal(context.rules, ''); assert.match(context.task, /Respect the budget/);
       const docs = context.referenceGroups.flatMap(group => group.documents);
@@ -988,7 +817,7 @@ integrationTest('multi-select synthesis honors content choice and leaves unselec
       throw new Error('Stop before any write');
     } };
     const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.map = map([a, b, excluded]); view.render = () => {};
-    await assert.rejects(view.selectionSynthesis.createIntegratedNode('Draft', [a, b], 'Compare', '', { synthesisContent: choice, requirements: 'This run only', referenceGroups: [extra] }), /Stop before any write/);
+    await assert.rejects(createIntegratedNode(view, 'Draft', [a, b], 'Compare', { synthesisContent: choice, requirements: 'This run only', referenceGroups: [extra] }), /Stop before any write/);
     assert.deepEqual(new Map(contents), before);
   }
 });
@@ -1012,115 +841,33 @@ integrationTest('explicit full Markdown wins over overlapping automatic summarie
   const options = { synthesisContent: 'summary', referenceGroups: [extra], researchMode: 'local', researchDepth: 'normal', visualMode: 'off' };
   let draft;
   draft = direction => view.topicIntegration.integrateChildren(parent, options, direction, () => {}, message => assert.fail(message));
-  await view.topicIntegration.proposeIntegrationDirections(parent, options, () => {}, message => assert.fail(message));
   await draft('Compare');
   view.integratedNode.saveIntegratedNode = async () => {};
-  await view.selectionSynthesis.createIntegratedNode('Combined', [a, b], 'Compare', '', options);
-  assert.equal(calls, 3);
+  await createIntegratedNode(view, 'Combined', [a, b], 'Compare', options);
+  assert.equal(calls, 2);
   assert.equal(await app.vault.read(repo.file(a.path)), full);
 });
 integrationTest('synthesis can use selected notes when a topic has no children', async () => {
   const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
   const contexts = [];
-  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), recordFailure: (_context, error) => error.message, askModel: async context => { contexts.push(context); return contexts.length === 1 ? { summary: '', detail: '', suggestions: [{ title: 'Shared view', task: 'Combine notes', contribution: '' }] } : { summary: 'Combined', detail: 'Combined detail', suggestions: [] }; } };
+  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), recordFailure: (_context, error) => error.message, askModel: async context => { contexts.push(context); return { summary: 'Combined', detail: 'Combined detail', suggestions: [] }; } };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.map = map([parent]); view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   const empty = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
   let failure = '';
-  await view.topicIntegration.proposeIntegrationDirections(parent, empty, () => assert.fail('missing sources'), message => { failure = message; });
+  await view.topicIntegration.integrateChildren(parent, empty, '', () => assert.fail('missing sources'), message => { failure = message; });
   assert.match(failure, /Nothing to synthesize yet/);
   assert.equal(contexts.length, 0);
-  await view.topicIntegration.proposeIntegrationDirections(parent, { ...empty, referenceGroups: [{ id: 'empty', name: 'Empty', location: '', documents: [] }] }, () => assert.fail('empty source'), message => { failure = message; });
+  await view.topicIntegration.integrateChildren(parent, { ...empty, referenceGroups: [{ id: 'empty', name: 'Empty', location: '', documents: [] }] }, '', () => assert.fail('empty source'), message => { failure = message; });
   assert.match(failure, /Nothing to synthesize yet/);
   assert.equal(contexts.length, 0);
-  let draft, save;
+  let save;
   const selectedGroup = { id: 'selected', name: 'Selected', location: '/refs', documents: [{ path: '/refs/selected.md', content: 'Selected note content', external: true }] };
   const groupOptions = { ...empty, referenceGroups: [selectedGroup] };
-  draft = direction => view.topicIntegration.integrateChildren(parent, groupOptions, direction, (_result, commit) => { save = commit; }, message => assert.fail(message));
-  await view.topicIntegration.proposeIntegrationDirections(parent, groupOptions, () => {}, message => assert.fail(message));
+  await view.topicIntegration.integrateChildren(parent, groupOptions, 'Combine notes', (_result, commit) => { save = commit; }, message => assert.fail(message));
   assert.ok(contexts[0].referenceGroups.flatMap(group => group.documents).some(document => document.path === '/refs/selected.md'));
-  await draft('Combine notes');
-  assert.ok(contexts[1].referenceGroups.flatMap(group => group.documents).some(document => document.path === '/refs/selected.md'));
   await save('Combined', 'Combined detail');
   assert.equal((await repo.readNote(parent.path)).summary, 'Combined');
-});
-integrationTest('decomposition accepts 1 to 7 proposals and does not write nodes before confirmation', async () => {
-  const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
-  const mapPath = 'Agent Workspace/Topics/map-a/Map.md';
-  const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [parent], viewport: { x: 0, y: 0, zoom: 1 } };
-  await app.vault.create(mapPath, core.serializeMap(mapDoc));
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), askModel: async () => ({ summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Only one', task: '', contribution: '' }, { title: 'Only two', task: '', contribution: '' }] }) });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.openChildSuggestions = () => {};
-  await view.childSuggestions.proposeChildren(parent);
-  assert.equal(plugin.pendingSuggestions.get(parent.path).length, 2);
-  plugin.pendingSuggestions.clear();
-  assert.equal((await repo.readMap(mapPath)).nodes.length, 1);
-  plugin.askModel = async () => ({ summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Only one', task: '', contribution: '' }] });
-  await view.childSuggestions.proposeChildren(parent);
-  assert.equal(plugin.pendingSuggestions.get(parent.path).length, 1);
-  plugin.pendingSuggestions.clear();
-  plugin.askModel = async () => ({ summary: '', detail: '', visualReferences: [], suggestions: Array.from({ length: 8 }, (_, index) => ({ title: `Suggestion ${index + 1}`, task: '', contribution: '' })) });
-  await view.childSuggestions.proposeChildren(parent);
-  assert.equal(plugin.pendingSuggestions.get(parent.path).length, 7);
-  assert.equal((await repo.readMap(mapPath)).nodes.length, 1);
-});
-integrationTest('English expansion uses English-generated task instructions', async () => {
-  const { repo, app } = fixture('en'), parent = await topicNote(repo, 'Parent', 'model-a');
-  const mapPath = 'Agent Workspace/Topics/map-a/Map.md';
-  const mapDoc = { id: 'map-a', title: 'Map', version: 1, nodes: [parent], viewport: { x: 0, y: 0, zoom: 1 } };
-  await app.vault.create(mapPath, core.serializeMap(mapDoc, 'en'));
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  let task = '';
-  const plugin = withExpansionCoordinator({ recordFailure: (_label, error) => String(error), repo, settings: { ...DEFAULT_SETTINGS, language: 'en' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), askModel: async context => { task = context.task; return { summary: '', detail: '', visualReferences: [], suggestions: Array.from({ length: 3 }, (_, index) => ({ title: `Idea ${index}`, task: 'Research', contribution: '' })) }; } });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.openChildSuggestions = () => {}; view.cardContext.ancestorContext = async () => '';
-  await view.childSuggestions.proposeChildren(parent);
-  assert.match(task, /Existing direct subtopics/);
-  assert.doesNotMatch(task, /[一-龥]/);
-});
-integrationTest('decomposition receives existing child topics to avoid duplicate proposals', async () => {
-  const { repo, app } = fixture(), parent = await topicNote(repo, 'Travel', 'model-a');
-  await repo.updateNote(parent.path, { researchMode: 'local' });
-  const mapPath = 'Agent Workspace/Topics/map-a/Map.md';
-  const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [parent], viewport: { x: 0, y: 0, zoom: 1 } };
-  await app.vault.create(mapPath, core.serializeMap(mapDoc));
-  const child = await repo.createNote('交通', 'model-a', mapDoc, mapPath, 'workspace');
-  child.parentId = parent.id; mapDoc.nodes.push(child); await repo.saveMap(mapPath, mapDoc);
-  let captured;
-  const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), askModel: async context => { captured = context; return { summary: 'No split', detail: '', visualReferences: [], suggestions: [] }; } });
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.notes.set(child.id, await repo.readNote(child.path)); view.render = () => {}; view.mapWrite.hydrate = async () => {};
-  await view.childSuggestions.proposeChildren(parent);
-  assert.match(captured.task, /Existing direct subtopics/);
-  assert.match(captured.task, /交通/);
-  assert.match(captured.task, /do not pad the count/);
-  assert.equal(captured.researchMode, 'research');
-  assert.equal(captured.referenceGroups, undefined);
-  assert.equal(plugin.pendingSuggestions.size, 0);
-});
-integrationTest('guided proposals support zero, one, two and seven, saving selected edits and rejecting a switched map', async () => {
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  for (const count of [0, 1, 2, 7]) {
-    const { repo, app } = fixture('en');
-    const path = await repo.createMap('Guided'), doc = await repo.readMap(path);
-    const parent = await repo.createNote('Parent', 'model-a', doc, path, 'workspace'); doc.nodes.push(parent); await repo.saveMap(path, doc);
-    const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), mutate: async work => work(), rebuildDerivedData: async () => {}, askModel: async () => ({ summary: '', detail: 'No useful split', suggestions: Array.from({length: count}, (_, i) => ({title: 'Child ' + i, task: 'Explore', contribution: ''})) }) });
-    const view = new VisualAgentMapView({app}, attachTopicRuns(plugin)); Object.assign(view, {path, map: doc, contentEl: {querySelector: () => null}, render() {}, focusNode() {}}); Object.assign(view.mapWrite ??= {}, { async hydrate() {} });
-    let offered, confirm, failure, renderedPending;
-    view.render = () => { renderedPending = plugin.pendingSuggestions.size; };
-    await view.childSuggestions.proposeChildren(parent, {}, '', (items, create) => { offered = items; confirm = create; }, message => { failure = message; });
-    assert.equal((await repo.readMap(path)).nodes.length, 1);
-    if (!count) { assert.equal(failure, 'No useful split'); continue; }
-    assert.equal(offered.length, count);
-    view.map = { ...doc, id: 'other', nodes: [] }; view.path = 'Other/Map.md';
-    await assert.rejects(confirm(offered), /changed/);
-    assert.equal((await repo.readMap(path)).nodes.length, 1);
-    view.map = doc; view.path = path;
-    await confirm([{...offered[0], title: 'Edited choice'}]);
-    const reopened = await repo.readMap(path); assert.equal(reopened.nodes.length, 2);
-    assert.equal((await repo.readNote(reopened.nodes[1].path)).title, 'Edited choice');
-    assert.equal(plugin.pendingSuggestions.size, 0); assert.equal(renderedPending, 0);
-  }
 });
 async function backgroundSynthesisFixture(askModel) {
   const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
@@ -1134,9 +881,8 @@ async function backgroundSynthesisFixture(askModel) {
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
-  const directionsResult = { summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Common ground', task: 'Find shared constraints', contribution: 'A shared view', parentTitle: '' }] };
   const draftResult = { summary: 'Draft summary', detail: 'Draft detail', visualReferences: [], suggestions: [] };
-  return { repo, parent, plugin, view, contexts, options, directionsResult, draftResult };
+  return { repo, parent, plugin, view, contexts, options, draftResult };
 }
 // Integrating the whole subtree (P1): the update mode default and the outline the root's prompt carries.
 async function subtreeFixture(parentStyle, ask) {
@@ -1237,7 +983,7 @@ integrationTest('a card with no subtopics but a cited card is integrated; with n
   map.topicRelations = [];
   assert.equal(f.view.cardContext.basisNodes(f.parent.id).length, 0);
 });
-integrationTest('a final question with no subtopics and no direction still proposes directions from the other trees; an ordinary childless card is refused', async () => {
+integrationTest('a final question with no subtopics and no direction still integrates from the other trees; an ordinary childless card is refused', async () => {
   const f = await citedFixture();
   const map = f.view.map;
   map.nodes = map.nodes.filter(item => item.parentId !== f.parent.id);
@@ -1245,14 +991,14 @@ integrationTest('a final question with no subtopics and no direction still propo
   const reload = async () => { f.view.notes = new Map(await Promise.all(map.nodes.map(async item => [item.id, await f.repo.readNote(item.path)]))); };
   await reload();
   let failure = '';
-  await f.view.topicIntegration.proposeIntegrationDirections(f.parent, f.options(), () => {}, m => { failure = m; });
+  await f.view.topicIntegration.integrateChildren(f.parent, f.options(), '', () => {}, m => { failure = m; });
   assert.match(failure, /Nothing to synthesize yet|choose another/i, 'an ordinary childless card is refused');
   assert.equal(f.contexts.length, 0);
   await f.repo.updateNote(f.parent.path, { prompt: 'Which one?' });
   await reload();
   f.view.notes.get(f.parent.id).topicKind = 'conclusion';
   failure = '';
-  await f.view.topicIntegration.proposeIntegrationDirections(f.parent, f.options(), () => {}, m => { failure = m; });
+  await f.view.topicIntegration.integrateChildren(f.parent, f.options(), '', () => {}, m => { failure = m; });
   assert.doesNotMatch(failure, /Nothing to synthesize yet/, 'not the refusal');
   assert.ok(f.contexts.length >= 1, 'the model was asked');
   assert.ok(f.contexts[0].referenceGroups.flatMap(group => group.documents.map(doc => doc.path)).includes(f.cited.path));
@@ -1371,21 +1117,18 @@ integrationTest('fresh integration whose file cannot be read for the backup call
   assert.deepEqual(failures, [load('i18n.ts').t('ui.writeback_backup_failed')]);
   assert.equal((await f.repo.readNote(f.parent.path)).detail, 'Existing knowledge');
 });
-integrationTest('closing the modal after dispatch does not abort background synthesis; directions then draft then save', async () => {
+integrationTest('closing the modal after dispatch does not abort background synthesis, which then saves', async () => {
   const gate = deferred(); let seenSignal;
-  const f = await backgroundSynthesisFixture(async (call, signal, onAccepted) => { seenSignal = signal; onAccepted(); await gate.promise; return call === 1 ? f.directionsResult : f.draftResult; });
+  const f = await backgroundSynthesisFixture(async (call, signal, onAccepted) => { seenSignal = signal; onAccepted(); await gate.promise; return f.draftResult; });
   const modalController = new AbortController(); let acceptedCalls = 0, failures = [];
-  const started = f.view.synthesisDialog.startSynthesis(f.parent, { ...f.options(), signal: modalController.signal }, null, message => failures.push(message), () => { acceptedCalls++; modalController.abort(); });
+  const started = f.view.synthesisDialog.startSynthesis(f.parent, { ...f.options(), signal: modalController.signal }, 'Find shared constraints', message => failures.push(message), () => { acceptedCalls++; modalController.abort(); });
   await until(() => acceptedCalls === 1);
   assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path).state, 'running'); assert.equal(f.plugin.activeTasks.has(f.parent.path), true);
   assert.equal(seenSignal.aborted, false, 'closing the modal must not abort the background task');
   gate.resolve(); await started;
-  const task = f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path);
-  assert.equal(task.state, 'directions'); assert.equal(task.directions[0].title, 'Common ground'); assert.equal(f.plugin.activeTasks.size, 0); assert.equal(f.plugin.running.size, 0); assert.deepEqual(failures, []);
-  assert.equal((await f.repo.readNote(f.parent.path)).summary, 'Existing conclusion');
-  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => failures.push(message), () => {});
+  assert.equal(f.plugin.activeTasks.size, 0); assert.equal(f.plugin.running.size, 0); assert.deepEqual(failures, []);
   // No draft review step: the AI result is written as soon as it passes the fences.
-  assert.equal(f.contexts[1].task, 'Find shared constraints'); assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.has(f.parent.path), false);
+  assert.equal(f.contexts[0].task, 'Find shared constraints'); assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.has(f.parent.path), false);
   const saved = await f.repo.readNote(f.parent.path);
   assert.equal(saved.summary, 'Draft summary'); assert.match(saved.detail, /Draft detail/); assert.equal(saved.status, 'completed'); assert.deepEqual(failures, []);
 });
@@ -1404,9 +1147,8 @@ integrationTest('an integration refused as overloaded waits to be sent again ins
   assert.deepEqual([note.summary, f.plugin.running.size], ['Existing conclusion', 0]);
 });
 integrationTest('direct synthesis write: Undo restores the parent note verbatim, Redo rewrites it, and a later edit blocks Undo', async () => {
-  const f = await backgroundSynthesisFixture(async call => call === 1 ? f.directionsResult : f.draftResult);
+  const f = await backgroundSynthesisFixture(async () => f.draftResult);
   const before = await f.repo.readNote(f.parent.path);
-  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
   await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => assert.fail(message), () => {});
   assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.has(f.parent.path), false);
   assert.equal((await f.repo.readNote(f.parent.path)).summary, 'Draft summary');
@@ -1420,11 +1162,10 @@ integrationTest('direct synthesis write: Undo restores the parent note verbatim,
   assert.equal((await f.repo.readNote(f.parent.path)).summary, 'Edited after the write');
 });
 integrationTest('direct synthesis write: Undo is verbatim when the parent already carried format issues', async () => {
-  const f = await backgroundSynthesisFixture(async call => call === 1 ? f.directionsResult : { ...f.draftResult, formatIssues: [{ section: 'Examples', mode: 'exact', n: 3, actual: 1 }] });
+  const f = await backgroundSynthesisFixture(async () => ({ ...f.draftResult, formatIssues: [{ section: 'Examples', mode: 'exact', n: 3, actual: 1 }] }));
   await f.repo.updateNote(f.parent.path, { detailFormatIssues: ['Old: needs exactly 2, has 0'] });
   const before = await f.repo.readNote(f.parent.path);
   assert.deepEqual(plain(before.detailFormatIssues), ['Old: needs exactly 2, has 0']);
-  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
   await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => assert.fail(message), () => {});
   assert.notDeepEqual(plain((await f.repo.readNote(f.parent.path)).detailFormatIssues), plain(before.detailFormatIssues));
   await f.view.history.undo().undo();
@@ -1432,14 +1173,12 @@ integrationTest('direct synthesis write: Undo is verbatim when the parent alread
 });
 integrationTest('a note without title/summary keys is normalized when synthesis starts (status write), not by the content write; Undo restores every recorded field', async () => {
   const gate = deferred();
-  const f = await backgroundSynthesisFixture(async (call, _signal, onAccepted) => { onAccepted(); if (call === 2) await gate.promise; return call === 1 ? f.directionsResult : f.draftResult; });
+  const f = await backgroundSynthesisFixture(async (_call, _signal, onAccepted) => { onAccepted(); await gate.promise; return f.draftResult; });
   const vault = f.repo.app.vault, file = f.repo.file(f.parent.path);
   // A note whose frontmatter has no title or summary key (hand-made or imported).
   await vault.process(file, text => text.replace(/^title: .*\n/m, '').replace(/^summary: .*\n/m, ''));
   const head = text => text.split('\n---')[0];
   assert.doesNotMatch(head(await vault.read(file)), /^title:|^summary:/m);
-  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
-  assert.doesNotMatch(head(await vault.read(file)), /^title:/m, 'the directions step does not write the note');
   let accepted = 0;
   const drafting = f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => assert.fail(message), () => accepted++);
   await until(() => accepted === 1);
@@ -1464,7 +1203,7 @@ integrationTest('multi-select synthesis: Stop while the sources are re-read afte
   const controller = new AbortController();
   const original = view.cardContext.topicReferenceGroup.bind(view.cardContext); let reads = 0;
   view.cardContext.topicReferenceGroup = async (...args) => { const group = await original(...args); if (++reads === 2) controller.abort(); return group; };
-  await view.selectionSynthesis.createIntegratedNode('Combined', [a, b], 'Compare', '', { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] }, { controller });
+  await createIntegratedNode(view, 'Combined', [a, b], 'Compare', { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] }, { controller });
   assert.equal(reads, 2);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 2, 'no topic was created');
   assert.equal(view.history.undoEntry, undefined);
@@ -1473,7 +1212,7 @@ integrationTest('multi-select synthesis: Stop while the sources are re-read afte
 integrationTest('Stop on the node cancels background synthesis and preserves the topic', async () => {
   const f = await backgroundSynthesisFixture((_call, signal, onAccepted) => new Promise((_resolve, reject) => { onAccepted(); signal.addEventListener('abort', () => { const error = new Error('cancelled'); error.name = 'AbortError'; reject(error); }, { once: true }); }));
   let accepted = 0; const failures = [];
-  const started = f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => accepted++);
+  const started = f.view.synthesisDialog.startSynthesis(f.parent, f.options(), '', message => failures.push(message), () => accepted++);
   await until(() => accepted === 1);
   f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path).controller.abort(); await started;
   const task = f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path);
@@ -1483,21 +1222,18 @@ integrationTest('Stop on the node cancels background synthesis and preserves the
 });
 integrationTest('a second synthesis start on a busy topic is refused without a second AI call', async () => {
   const gate = deferred();
-  const f = await backgroundSynthesisFixture(async (call, _signal, onAccepted) => { onAccepted(); await gate.promise; return call === 1 ? f.directionsResult : f.draftResult; });
+  const f = await backgroundSynthesisFixture(async (_call, _signal, onAccepted) => { onAccepted(); await gate.promise; return f.draftResult; });
   let accepted = 0; const failures = [];
-  const first = f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => accepted++);
+  const first = f.view.synthesisDialog.startSynthesis(f.parent, f.options(), '', message => failures.push(message), () => accepted++);
   await until(() => accepted === 1);
-  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => assert.fail('second start must not be accepted'));
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), '', message => failures.push(message), () => assert.fail('second start must not be accepted'));
   assert.equal(failures.length, 1); assert.equal(f.contexts.length, 1);
   gate.resolve(); await first;
-  assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path).state, 'directions');
-  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => assert.fail('pending directions must be handled first'));
-  assert.equal(failures.length, 2); assert.equal(f.contexts.length, 1);
+  assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.has(f.parent.path), false);
 });
 integrationTest('a parent topic edited while the draft AI call is pending refuses the save and keeps the content', async () => {
   const gate = deferred();
-  const f = await backgroundSynthesisFixture(async (call, _signal, onAccepted) => { onAccepted(); if (call === 2) await gate.promise; return call === 1 ? f.directionsResult : f.draftResult; });
-  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
+  const f = await backgroundSynthesisFixture(async (_call, _signal, onAccepted) => { onAccepted(); await gate.promise; return f.draftResult; });
   let accepted = 0;
   const drafting = f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', () => {}, () => accepted++);
   await until(() => accepted === 1);
@@ -1510,7 +1246,7 @@ integrationTest('a parent topic edited while the draft AI call is pending refuse
 integrationTest('aborting before dispatch acceptance leaves a cancelled synthesis on the node and no running state', async () => {
   const f = await backgroundSynthesisFixture((_call, signal) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { const error = new Error('cancelled'); error.name = 'AbortError'; reject(error); }, { once: true }); }));
   const modalController = new AbortController(); const failures = [];
-  const started = f.view.synthesisDialog.startSynthesis(f.parent, { ...f.options(), signal: modalController.signal }, null, message => failures.push(message), () => assert.fail('must not be accepted'));
+  const started = f.view.synthesisDialog.startSynthesis(f.parent, { ...f.options(), signal: modalController.signal }, '', message => failures.push(message), () => assert.fail('must not be accepted'));
   await until(() => f.contexts.length === 1);
   modalController.abort(); await started;
   assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path).state, 'cancelled'); assert.equal(f.plugin.activeTasks.size, 0); assert.equal(f.plugin.running.size, 0); assert.equal(failures.length, 1);
@@ -1520,11 +1256,11 @@ integrationTest('aborting before dispatch acceptance leaves a cancelled synthesi
 integrationTest('a provider failure before acceptance keeps a failed synthesis with its message on the node', async () => {
   const f = await backgroundSynthesisFixture(async () => { throw new Error('Codex is not signed in'); });
   const failures = [];
-  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => assert.fail('must not be accepted'));
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), '', message => failures.push(message), () => assert.fail('must not be accepted'));
   const task = f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path);
   assert.equal(task.state, 'failed'); assert.match(task.progress, /Codex is not signed in/); assert.equal(failures.length, 1);
   assert.equal(f.plugin.activeTasks.size, 0); assert.equal(f.plugin.running.size, 0);
-  assert.equal((await f.repo.readNote(f.parent.path)).status, 'completed');
+  const after = await f.repo.readNote(f.parent.path); assert.deepEqual([after.status, after.summary, after.detail], ['error', 'Existing conclusion', 'Existing knowledge']);
 });
 async function multiResearchHarness(titles, overrides = {}) {
   const { repo, app } = fixture(overrides.language ?? 'en'), notices = [], runs = [], finish = new Map(), opened = [];
@@ -1960,7 +1696,7 @@ integrationTest('FB1 F1: one runAgent, one synthesis and one integration each ra
   assert.equal(blockNotices(h.notices).length, 1, 'runAgent');
   assert.match(String(h.notices[0]), /line 3/);
   h.notices.length = 0;
-  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await createIntegratedNode(h.view, 'Combined', [h.topic, other], 'Compare');
   assert.equal(blockNotices(h.notices).length, 1, 'one integration (start and write-back together)');
   h.notices.length = 0;
   const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace'); child.parentId = h.topic.id; h.doc.nodes.push(child); await h.repo.saveMap(h.mapPath, h.doc);
@@ -2104,15 +1840,12 @@ integrationTest('an explicit choice is used by that run only and its reply still
   assert.match(note.detail, /^### Alpha/);
 });
 integrationTest('synthesis, integrated topics and contributions save with the template of the topic type style (was: the map template; grilling Q5/Q15)', async () => {
-  const reply = (_context, call) => call === 1
-    ? { summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Angle', task: 'Compare them', contribution: '', parentTitle: '' }] }
-    : { summary: 'Synth', detail: '### Second part\n\nTwo\n\n### First part\n\nOne', visualReferences: [], suggestions: [] };
+  const reply = () => ({ summary: 'Synth', detail: '### Second part\n\nTwo\n\n### First part\n\nOne', visualReferences: [], suggestions: [] });
   const h = await templateHarness({ language: 'en', settings: { workspaceFolder: 'WS', noteStylesFolder: 'WS/S', noteStyleByKind: { topic: 'file:Custom' } }, mapTemplate: 'Y', reply });
   await installStyleFiles(h.plugin, { 'WS/S/Styles/Custom.md': '---\nstructure: Custom\n---\n', 'WS/S/Structures/Custom.md': '## First part\nA\n\n## Second part\nB\n\n## Refs\nC\n' });
   const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace'); child.parentId = h.topic.id; h.doc.nodes.push(child); await h.repo.saveMap(h.mapPath, h.doc);
   await h.repo.updateNote(h.topic.path, { status: 'completed' });
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
-  await h.view.synthesisDialog.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
   await h.view.synthesisDialog.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
   assert.equal(h.contexts.at(-1).detailTemplate.id, 'file:Custom');
   assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).topics.has(h.topic.path), false, 'written directly');
@@ -2120,7 +1853,7 @@ integrationTest('synthesis, integrated topics and contributions save with the te
   assert.ok(parent.detail.indexOf('### First part') < parent.detail.indexOf('### Second part'), parent.detail);
   assert.ok(!/### Core conclusions/.test(parent.detail), parent.detail);
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
-  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await createIntegratedNode(h.view, 'Combined', [h.topic, other], 'Compare');
   assert.equal(h.contexts.at(-1).detailTemplate.id, 'file:Custom');
   const saved = await h.repo.readMap(h.mapPath);
   const integrated = await h.repo.readNote(saved.nodes.at(-1).path);
@@ -2168,34 +1901,27 @@ integrationTest('tone: a dialog style choice brings its own voice for that run o
   await until(() => !h.plugin.running.size);
   assert.equal('toneText' in h.contexts.at(-1), false, 'no choice: the next run is back on the topic type voice');
 });
-integrationTest('tone: expansion, synthesis directions, draft and integrated topics all pass toneText of the topic type voice (was: the map tone; grilling Q5/Q15)', async () => {
+integrationTest('tone: synthesis draft and integrated topics all pass toneText of the topic type voice (was: the map tone; grilling Q5/Q15)', async () => {
   const tones = toneTexts('en');
-  const reply = (_context, call) => call === 1
-    ? { summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Angle', task: 'Compare them', contribution: '', parentTitle: '' }] }
-    : { summary: 'Synth', detail: '### Core conclusions\n\nTwo', visualReferences: [], suggestions: [] };
+  const reply = () => ({ summary: 'Synth', detail: '### Core conclusions\n\nTwo', visualReferences: [], suggestions: [] });
   const h = await templateHarness({ language: 'en', reply, settings: voicedSettings });
   await installVoiced(h.plugin, 'summary');
   h.doc.toneId = 'plain';
   const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace'); child.parentId = h.topic.id; h.doc.nodes.push(child); await h.repo.saveMap(h.mapPath, h.doc);
   await h.repo.updateNote(h.topic.path, { status: 'completed' });
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
-  await h.view.synthesisDialog.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
-  assert.equal(h.contexts.at(-1).mode, 'synthesize');
-  assert.equal(h.contexts.at(-1).toneText, tones.summary, 'synthesis directions');
   await h.view.synthesisDialog.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
+  assert.equal(h.contexts.at(-1).mode, 'synthesize');
   assert.equal(h.contexts.at(-1).toneText, tones.summary, 'synthesis draft');
-  await h.view.childSuggestions.proposeChildren(h.topic, options(), '', () => {}, () => {}, () => {});
-  assert.equal(h.contexts.at(-1).mode, 'decompose');
-  assert.equal(h.contexts.at(-1).toneText, tones.summary, 'expand');
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
-  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await createIntegratedNode(h.view, 'Combined', [h.topic, other], 'Compare');
   assert.equal(h.contexts.at(-1).toneText, tones.summary, 'multi-select integration uses the topic type voice, not the map tone');
   delete h.plugin.settings.noteStyleByKind.topic;
-  await h.view.selectionSynthesis.createIntegratedNode('Plain', [h.topic, other], 'Compare', '');
+  await createIntegratedNode(h.view, 'Plain', [h.topic, other], 'Compare');
   assert.equal('toneText' in h.contexts.at(-1), false);
 });
-integrationTest('W1: all four synthesize call sites ask for direct reference delivery; plain research does not', async () => {
-  const reply = (_context, call) => call === 1 || call === 3
+integrationTest('W1: all three synthesize call sites ask for direct reference delivery; plain research does not', async () => {
+  const reply = (_context, call) => call === 2
     ? { summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Angle', task: 'Compare them', contribution: '', parentTitle: '' }] }
     : { summary: 'Synth', detail: '### Core conclusions\n\nTwo', visualReferences: [], suggestions: [] };
   const h = await templateHarness({ language: 'en', reply });
@@ -2203,30 +1929,24 @@ integrationTest('W1: all four synthesize call sites ask for direct reference del
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
   await h.repo.updateNote(h.topic.path, { status: 'completed' });
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
-  await h.view.synthesisDialog.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
-  assert.equal(h.contexts.at(-1).mode, 'synthesize'); assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'child synthesis directions');
   await h.view.synthesisDialog.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
-  assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'child synthesis draft');
+  assert.equal(h.contexts.at(-1).mode, 'synthesize'); assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'child synthesis draft');
   await h.view.selectionSynthesis.startSelectionSynthesis([h.topic, other], options(), null, message => assert.fail(message), () => {});
   assert.equal(h.contexts.at(-1).mode, 'synthesize'); assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'multi-select directions');
   h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection = null;
-  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await createIntegratedNode(h.view, 'Combined', [h.topic, other], 'Compare');
   assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'multi-select draft');
   await h.view.researchRun.researchChild(h.topic, new AbortController().signal, () => {}, options());
   await until(() => !h.plugin.running.size);
   assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'research sends sources that fit one request as written');
 });
 const countedTemplate = () => ({ id: 'K', name: 'Counted', sections: [templateSection('k0', 'Main'), templateSection('k1', 'Examples', { count: { mode: 'exact', n: 3 } })] });
-// Synthesis: call 1 proposes an angle, call 2 drafts; the draft is then saved (optionally edited) through the real save path.
+// Synthesis: the draft is saved through the real save path.
 async function synthesisWithIssues({ settings, mapTemplate, draft }) {
-  const reply = (_context, call) => call === 1
-    ? { summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Angle', task: 'Compare them', contribution: '', parentTitle: '' }] }
-    : draft;
-  const h = await templateHarness({ language: 'en', settings, mapTemplate, reply });
+  const h = await templateHarness({ language: 'en', settings, mapTemplate, reply: () => draft });
   const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace'); child.parentId = h.topic.id; h.doc.nodes.push(child); await h.repo.saveMap(h.mapPath, h.doc);
   await h.repo.updateNote(h.topic.path, { status: 'completed', detailFormatIssues: ['Old: needs exactly 2, has 0'] });
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
-  await h.view.synthesisDialog.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
   await h.view.synthesisDialog.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
   return h;
 }
@@ -2242,7 +1962,7 @@ integrationTest('synthesis stores the result format issues and clears the old ma
 integrationTest('integrated topic stores the result format issues', async () => {
   const h = await templateHarness({ language: 'en', settings: { detailTemplates: [countedTemplate()] }, mapTemplate: 'K', reply: () => unmetDraft });
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
-  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await createIntegratedNode(h.view, 'Combined', [h.topic, other], 'Compare');
   const saved = await h.repo.readMap(h.mapPath);
   const integrated = await h.repo.readNote(saved.nodes.at(-1).path);
   assert.equal(integrated.title, 'Combined');
@@ -2250,20 +1970,15 @@ integrationTest('integrated topic stores the result format issues', async () => 
 });
 const partsTemplate = () => ({ id: 'X', name: 'Parts', sections: [templateSection('x0', 'First part'), templateSection('x1', 'Second part')] });
 const contributedSuggestion = title => ({ title, task: `Look at ${title}`, contribution: '### Second part\n\nB\n\n### First part\n\nA', parentTitle: '' });
-integrationTest('expand without shallow research: the chosen style shapes contributions for this batch only and is recorded on no new child (was: recorded on the new children; Q18, C5, #44)', async () => {
-  const reply = () => ({ summary: '', detail: '', visualReferences: [], suggestions: [contributedSuggestion('One'), contributedSuggestion('Two'), contributedSuggestion('Three')] });
-  const h = await templateHarness({ language: 'en', settings: { workspaceFolder: 'WS', noteStylesFolder: 'WS/S' }, reply });
+integrationTest('subtopics created without shallow research: the chosen style shapes contributions for this batch only and is recorded on no new child (was: recorded on the new children; Q18, C5, #44)', async () => {
+  const h = await templateHarness({ language: 'en', settings: { workspaceFolder: 'WS', noteStylesFolder: 'WS/S' } });
   await installStyleFiles(h.plugin, { 'WS/S/Styles/X.md': '---\nstructure: X\n---\n', 'WS/S/Structures/X.md': '## First part\nA\n\n## Second part\nB\n' });
-  const options = { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: false, noteStyle: 'file:X' };
-  let create;
-  await h.view.childSuggestions.proposeChildren(h.topic, options, '', (items, run) => { create = () => run(items.slice(0, 1)); }, message => assert.fail(message));
-  assert.ok(create, 'suggestions were presented');
-  await create();
+  await h.view.childSuggestions.createChildBatch(h.topic, [contributedSuggestion('One')], undefined, undefined, 'file:X');
   const saved = await h.repo.readMap(h.mapPath);
   const child = await h.repo.readNote(saved.nodes.find(node => node.parentId === h.topic.id).path);
   assert.equal(child.detailTemplateId, undefined, 'no child records the chosen style'); assert.equal(child.noteStyle, undefined); assert.equal(child.toneId, undefined);
   assert.match(child.detail, /^### First part\n\nA\n\n### Second part\n\nB$/);
-  assert.equal(h.contexts.length, 1, 'no research ran');
+  assert.equal(h.contexts.length, 0, 'no research ran');
 });
 integrationTest('opening the selection synthesis dialog for a topic with a deleted template neither notifies nor rewrites the note (the label is the topic type\'s structure, not the map template; grilling Q5/Q15)', async () => {
   const opened = [], notices = [];
@@ -2539,7 +2254,6 @@ integrationTest('S2: child synthesis and multi-topic synthesis queue the chart s
   const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace'); child.parentId = h.topic.id; h.doc.nodes.push(child); await h.repo.saveMap(h.mapPath, h.doc);
   await h.repo.updateNote(h.topic.path, { status: 'completed' });
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
-  await h.view.synthesisDialog.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
   await h.view.synthesisDialog.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
   assert.deepEqual(plain(h.chartAborts), [h.topic.path], 'the synthesis start aborts that path\'s chart job');
   assert.equal(h.chartJobs.length, 1);
@@ -2549,7 +2263,7 @@ integrationTest('S2: child synthesis and multi-topic synthesis queue the chart s
   assert.equal(await h.chartJobs[0].apply(parentDetail + CHART_BLOCK), true);
   assert.match((await h.repo.readNote(h.topic.path)).detail, /```mermaid/);
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
-  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await createIntegratedNode(h.view, 'Combined', [h.topic, other], 'Compare');
   assert.equal(h.chartJobs.length, 2);
   const saved = await h.repo.readMap(h.mapPath), integrated = saved.nodes.at(-1);
   assert.equal(h.chartJobs[1].path, integrated.path); assert.equal(h.chartJobs[1].context.mode, 'synthesize');
@@ -2791,15 +2505,13 @@ integrationTest('W2a: child synthesis shows stage and preview on the topic, writ
     assert.ok(observer, 'the synthesis request is observed');
     observer.onAttempt('a1', 1); observer.onStage('a1', 'writing'); observer.onPreview('a1', { summary: 'Unsaved synthesis', detail: 'partial detail' });
     seen.push({ calls, entry: JSON.parse(JSON.stringify(store.get(harness.topic.path))), note: await harness.repo.readNote(harness.topic.path) });
-    return calls === 1 ? DIRECTIONS : SYNTH;
+    return SYNTH;
   });
   const before = await h.topicState();
-  await h.view.synthesisDialog.startSynthesis(h.topic, h.options(), null, message => assert.fail(message), () => {});
-  assert.equal(seen[0].entry.stage, 'writing'); assert.equal(seen[0].entry.preview.summary, 'Unsaved synthesis');
-  assert.equal(h.store.get(h.topic.path), undefined, 'directions: entry gone');
   await h.view.synthesisDialog.startSynthesis(h.topic, h.options(), 'Compare them', message => assert.fail(message), () => {});
-  assert.equal(seen[1].entry.preview.summary, 'Unsaved synthesis'); assert.equal(seen[1].note.summary, (JSON.parse(before))[0], 'the note is not written before the result');
-  assert.equal(seen[1].note.detail, (JSON.parse(before))[1]);
+  assert.equal(seen[0].entry.stage, 'writing');
+  assert.equal(seen[0].entry.preview.summary, 'Unsaved synthesis'); assert.equal(seen[0].note.summary, (JSON.parse(before))[0], 'the note is not written before the result');
+  assert.equal(seen[0].note.detail, (JSON.parse(before))[1]);
   assert.equal(h.store.get(h.topic.path), undefined, 'draft: entry gone');
   assert.equal(h.atWrite.every(write => write.topic === undefined), true, 'the preview ended before every write started');
   assert.match((await h.repo.readNote(h.topic.path)).summary, /Synth summary/);
@@ -2822,7 +2534,7 @@ integrationTest('W2a: Stop, a stale topic and a failed request all clear the syn
   }
 });
 integrationTest('W2a: a chart step that takes over the topic entry after the write keeps it, and a closed view still ends the synthesis entry', async () => {
-  const charts = await synthesisProgressHarness(async ({ calls }) => (calls === 1 ? DIRECTIONS : SYNTH));
+  const charts = await synthesisProgressHarness(async () => SYNTH);
   charts.plugin.addChartsAfterWrite = job => { charts.store.begin(job.path, 'charts-1', Date.now()); charts.store.stage(job.path, 'charts-1', 'charts', Date.now()); };
   await charts.view.synthesisDialog.startSynthesis(charts.topic, charts.options(), 'Compare them', message => assert.fail(message), () => {});
   assert.equal(charts.store.get(charts.topic.path).stage, 'charts', 'ending the synthesis entry does not remove the chart stage');
@@ -2831,9 +2543,9 @@ integrationTest('W2a: a chart step that takes over the topic entry after the wri
   assert.equal(closed.store.get(closed.topic.path), undefined);
 });
 integrationTest('W2a: an existing entry on the topic (a chart step still running) is left alone and the request still runs unobserved', async () => {
-  const h = await synthesisProgressHarness(async ({ observer, calls }) => { assert.equal(observer, undefined); return calls === 1 ? DIRECTIONS : SYNTH; });
+  const h = await synthesisProgressHarness(async ({ observer }) => { assert.equal(observer, undefined); return SYNTH; });
   h.store.begin(h.topic.path, 'charts-9', Date.now()); h.store.stage(h.topic.path, 'charts-9', 'charts', Date.now());
-  await h.view.synthesisDialog.startSynthesis(h.topic, h.options(), null, message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, h.options(), '', message => assert.fail(message), () => {});
   assert.equal(h.store.get(h.topic.path).stage, 'charts');
 });
 integrationTest('W2b: multi-select synthesis (directions and draft) uses a task key, writes nothing before success and ends the entry before the write', async () => {
@@ -2864,7 +2576,7 @@ integrationTest('W2b: multi-select synthesis Stop and a failed request clear the
     });
     const nodesBefore = await h.mapShape();
     const warn = console.error; console.error = () => {};
-    try { await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, h.other], 'Compare', '').catch(() => {}); } finally { console.error = warn; }
+    try { await createIntegratedNode(h.view, 'Combined', [h.topic, h.other], 'Compare').catch(() => {}); } finally { console.error = warn; }
     assert.equal(h.store.get(h.key), undefined, `${scenario}: cleared`);
     assert.equal(await h.mapShape(), nodesBefore, `${scenario}: no topic added`);
   }
@@ -3041,7 +2753,7 @@ integrationTest('R1: researchChild asks for charts by depth: fast gets no chart 
 const earlierSources = ['https://one.example/a', 'https://two.example/b?x=1', 'https://three.example/c', 'https://four.example/d', 'https://five.example/e', 'https://six.example/f'];
 const earlierDetail = `Earlier finding [one](${earlierSources[0]}) and [two](${earlierSources[1]})[^1].\n\n### Evidence and sources\n\n${earlierSources.slice(2).map((url, i) => `- [Source ${i + 3}](${url})`).join('\n')}\n\n[^1]: [[Child Note]]`;
 async function keepSourcesFixture(childText = 'Child finding.') {
-  const f = await backgroundSynthesisFixture(async call => call === 1 ? f.directionsResult : f.draftResult);
+  const f = await backgroundSynthesisFixture(async () => f.draftResult);
   f.draftResult = { summary: 'Draft summary', detail: 'Draft detail citing only [the child](https://child.example/z).', visualReferences: [], suggestions: [] };
   // An explicit note style: the merge update (carry-forward) is the style's own choice; the unset default integrates as a whole rewrite.
   await f.repo.updateNote(f.parent.path, { noteStyle: 'builtin:general', detail: earlierDetail, summary: 'Old summary https://summary.example/s', newFindings: 'Working [finding](https://finding.example/w)' });
@@ -3049,14 +2761,14 @@ async function keepSourcesFixture(childText = 'Child finding.') {
   await f.repo.updateNote(child.path, { status: 'completed', summary: 'Child summary', detail: childText });
   return f;
 }
-const synthesize = async f => { await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, m => assert.fail(m), () => {}); await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', m => assert.fail(m), () => {}); };
+const synthesize = async f => { await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', m => assert.fail(m), () => {}); };
 const fileUrls = text => new Set([...text.matchAll(/https?:\/\/[^\s<>"'`)\]]+/g)].map(match => match[0]));
 integrationTest('synthesis keeps every earlier source link in the parent note file, with no extra AI call', async () => {
   const f = await keepSourcesFixture();
   const before = await f.repo.readNote(f.parent.path);
   const beforeUrls = fileUrls(JSON.stringify([before.summary, before.detail, before.newFindings]));
   await synthesize(f);
-  assert.equal(f.contexts.length, 2, 'directions + synthesis only');
+  assert.equal(f.contexts.length, 1, 'the synthesis call only');
   const saved = await f.repo.readNote(f.parent.path);
   const file = await f.repo.app.vault.adapter.read(f.parent.path);
   for (const url of beforeUrls) assert.ok(file.includes(url), `lost ${url}`);
@@ -3124,7 +2836,7 @@ integrationTest('synthesis carry-forward: the saved detail minus the carried blo
   await synthesize(f);
   const carried = (await f.repo.readNote(f.parent.path)).detail;
   assert.match(carried, /#### Sources from earlier research/);
-  const g = await backgroundSynthesisFixture(async call => call === 1 ? g.directionsResult : g.draftResult);
+  const g = await backgroundSynthesisFixture(async () => g.draftResult);
   g.draftResult = f.draftResult;
   await g.repo.updateNote(g.parent.path, { noteStyle: 'builtin:general' });
   await synthesize(g);
@@ -3150,9 +2862,8 @@ integrationTest('synthesis carry-forward: URLs in a legacy separate Visual Refer
 const { capturingRuntime, makeService } = require('../support-replay.cjs');
 async function findingsFixture(findings, language = 'en') {
   const f = await backgroundSynthesisFixture(async () => assert.fail('replaced below'));
-  const directions = JSON.stringify({ summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Common ground', task: 'Find shared constraints', contribution: 'A shared view', parentTitle: '' }] });
   const draft = JSON.stringify({ summary: 'Draft summary', detail: 'Draft detail', visualReferences: [], suggestions: [] });
-  f.runtime = capturingRuntime([directions, draft]);
+  f.runtime = capturingRuntime([draft]);
   const service = makeService(f.runtime, { language });
   f.plugin.askModel = (context, _model, _reasoning, signal, _exchange, onAccepted) => service.askModel(context, 'gpt-6-luna', 'low', signal, undefined, onAccepted);
   await f.repo.updateNote(f.parent.path, { newFindings: findings });
@@ -3160,10 +2871,10 @@ async function findingsFixture(findings, language = 'en') {
   await f.repo.updateNote(child.path, { status: 'completed', summary: 'Child summary', detail: 'Child finding.' });
   return f;
 }
-integrationTest('B8: directions and synthesis prompts carry the parent Working Findings under their label', async () => {
+integrationTest('B8: the synthesis prompt carries the parent Working Findings under their label', async () => {
   const f = await findingsFixture('PARENT_WORKING_FINDING_TEXT');
   await synthesize(f);
-  assert.equal(f.runtime.calls.length, 2);
+  assert.equal(f.runtime.calls.length, 1);
   for (const call of f.runtime.calls) assert.match(call.prompt, /Older findings to consolidate:\nPARENT_WORKING_FINDING_TEXT/);
   assert.equal((await f.repo.readNote(f.parent.path)).newFindings, '', 'the findings the model saw are folded into the rewrite and cleared');
 });
@@ -3177,15 +2888,14 @@ integrationTest('B8: Working Findings the context budget cut off are kept on sav
   // 192001 = the 48_000-token SOURCE_CONTEXT_TOKEN_BUDGET * 4 chars per token + 1; exported from ai/context-builder.ts.
   const f = await findingsFixture('KEPT_FINDING_START ' + 'x'.repeat(192001));
   await synthesize(f);
-  assert.equal(f.runtime.calls.length, 2);
-  assert.ok(!f.runtime.calls[1].prompt.includes('x'.repeat(192001)), 'the findings were cut');
+  assert.equal(f.runtime.calls.length, 1);
+  assert.ok(!f.runtime.calls[0].prompt.includes('x'.repeat(192001)), 'the findings were cut');
   const saved = await f.repo.readNote(f.parent.path);
   assert.equal(saved.summary, 'Draft summary');
   assert.match(saved.newFindings, /^KEPT_FINDING_START x+$/);
 });
 integrationTest('B8: Working Findings edited while the synthesis runs make the save refuse and are not cleared', async () => {
   const f = await findingsFixture('Original finding');
-  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, m => assert.fail(m), () => {});
   const failures = []; let save;
   await f.view.topicIntegration.integrateChildren(f.parent, f.options(), 'Find shared constraints', (_result, commit) => { save = commit; }, m => failures.push(m));
   await f.repo.updateNote(f.parent.path, { newFindings: 'Edited by the user meanwhile' });
@@ -3301,7 +3011,7 @@ integrationTest('a topic added by hand or by an expansion without subtopic resea
 integrationTest('map transaction C5: synthesis topic undo parks the note, and redo after an unrecorded Map.md write refuses and keeps it', async () => {
   const h = await templateHarness({ language: 'en' });
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
-  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await createIntegratedNode(h.view, 'Combined', [h.topic, other], 'Compare');
   const integrated = h.view.map.nodes.at(-1);
   assert.equal((await h.repo.readNote(integrated.path)).title, 'Combined');
   assert.equal(h.view.history.undoEntry.label, 'Create synthesis topic');
@@ -3432,14 +3142,12 @@ test('live sources on the card: searches then pages, three lines at most, gone o
 
 // Four-level preview: the synthesis writes carry the AI preview only with the AI's own text.
 const SYN_PREVIEW = '整合後的收斂內容，比摘要詳細。\n\n| 項目 | 值 |\n| --- | --- |\n| a | 1 |';
-integrationTest('direct synthesis with a preview: the draft request asks for it (the directions request does not), it is written with the Detail, and undo and redo restore it', async () => {
-  const f = await backgroundSynthesisFixture(async call => call === 1 ? f.directionsResult : f.draftResult);
+integrationTest('direct synthesis with a preview: the draft request asks for it, it is written with the Detail, and undo and redo restore it', async () => {
+  const f = await backgroundSynthesisFixture(async () => f.draftResult);
   f.draftResult.preview = SYN_PREVIEW;
-  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
   await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => assert.fail(message), () => {});
-  assert.equal(f.contexts.length, 2, 'two calls as before');
-  assert.equal(f.contexts[0].notePreview, undefined, 'the directions request does not ask');
-  assert.equal(f.contexts[1].notePreview, true, 'the draft request asks');
+  assert.equal(f.contexts.length, 1, 'one call');
+  assert.equal(f.contexts[0].notePreview, true, 'the draft request asks');
   const written = await f.repo.readNote(f.parent.path);
   assert.equal(written.summary, 'Draft summary'); assert.equal(written.preview, SYN_PREVIEW); assert.match(written.previewAutoHash, /^v1:/);
   await f.view.history.undo().undo();
@@ -3464,7 +3172,7 @@ integrationTest('synthesis draft review: an edited summary or draft carries no A
 integrationTest('multi-select synthesis with a preview: the draft request asks for it, saveIntegratedNode stores it with the new note, and undo and redo follow', async () => {
   const h = await templateHarness({ language: 'en', reply: () => ({ summary: 'Synth', detail: '### Core conclusions\n\nTwo', visualReferences: [], suggestions: [], preview: SYN_PREVIEW }) });
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
-  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await createIntegratedNode(h.view, 'Combined', [h.topic, other], 'Compare');
   assert.ok(h.contexts.length >= 1 && h.contexts.every(context => context.notePreview === true), 'every call of the integration draft asks for a preview');
   const made = h.view.map.nodes.find(node => ![h.topic.id, other.id].includes(node.id));
   assert.ok(made, 'the synthesis topic is saved');

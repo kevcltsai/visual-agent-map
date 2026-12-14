@@ -11,13 +11,12 @@ import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-mater
 import { type ResearchAllParentOutcome } from "./research-all";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { History } from "../../map-history";
-import { synthesisDirectionsTask, synthesisGoalTask } from "./steps/fragments";
+import { synthesisGoalTask } from "./steps/fragments";
 import { type Note } from "../../repository";
 import { plannedUpdateMode } from "../../core/detail-ai-hash";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import { type WritebackHooks, type QueuedCharts } from "./topic-run";
 import { buildSubtreeOutline, subtreeOutlineText } from "./subtree-plan";
-import type { Suggestion } from "../../ai/types";
 import { groupByRoot, singleCardBrief, type ResearchPlanSession, type CardOutcome } from "../../core/research-plan";
 import { childContribution } from "../../core/integration-content";
 import { TaskOptions, type SynthesisObserver } from "./modals";
@@ -104,7 +103,7 @@ export interface TopicIntegrationHost {
   startSynthesis(
     node: MapNode,
     options: TaskOptions,
-    direction: string | null,
+    direction: string,
     failed: (message: string) => void,
     accepted: () => void,
     observer?: SynthesisObserver & { onWritten?: () => void }
@@ -281,73 +280,6 @@ export class TopicIntegration {
     if (planned) session?.settle(id, done.outcome === "written" ? "written" : "failed");
     if (live()) await this.host.hydrate();
     return done.outcome;
-  }
-  async proposeIntegrationDirections(
-    node: MapNode,
-    options: TaskOptions,
-    found: (items: Suggestion[]) => void,
-    failed: (message: string) => void,
-    accepted?: () => void
-  ): Promise<void> {
-    if (!this.map) {
-      failed(t("ui.no_mind_map_is_available"));
-      return;
-    }
-    const children = this.host.cards().basisNodes(node.id);
-    await this.plugin.topicRuns.start(node.path, "integrateDirection", {
-      map: () => this.map ?? undefined,
-      runOnce: options.runOnce,
-      signal: options.signal,
-      precheck: () =>
-        !children.length && !options.referenceGroups?.some(group => group.documents.length)
-          ? t("ui.choose_another_note_source_first")
-          : undefined,
-      onStarted: () => this.host.render(),
-      buildContext: async note => {
-        const childSources = await this.host
-          .cards()
-          .topicReferenceGroup(children, options?.synthesisContent === "summary" ? "summary" : "strong");
-        const selectedSources = options.referenceGroups ?? [];
-        if (!children.length && !selectedSources.some(group => group.documents.length))
-          return t("ui.the_selected_sources_contain_no_markdown_content_to_synthesi");
-        // Task text, placeholders and ancestor labels follow the output note language, as in the other task paths.
-        const promptLanguage = options.outputLanguage ?? this.plugin.settings.language;
-        const task = synthesisDirectionsTask(promptLanguage);
-        return withThinkingOrigin(
-          {
-            title: note.title,
-            summary: summaryForPrompt(note.summary, promptLanguage),
-            rules: "",
-            detail: note.detail,
-            task: [task, options?.requirements].filter(Boolean).join("\n\n"),
-            ancestors: await this.host.cards().ancestorContext(node, promptLanguage),
-            ancestorPath: await this.host.cards().ancestorPathContext(node),
-            userTexts: this.host.cards().userTextContext(node.id),
-            ...this.host.cards().summaryDirections(node.id),
-            workingFindings: note.newFindings,
-            referenceGroups: [...selectedSources, childSources],
-            // Within budget the sources go in as written (one request); only over-budget sources are extracted first.
-            referenceDelivery: "direct",
-            onProgress: options.onProgress,
-            outputLanguage: options.outputLanguage,
-            ...(await this.host.cards().proposalTone(note, options)),
-            mode: "synthesize",
-            ...this.host.cards().usageMapField(),
-            researchMode: options.researchMode,
-            researchDepth: options.researchDepth,
-            visualMode: "off"
-          },
-          note
-        );
-      },
-      accepted,
-      found,
-      failed,
-      onSettled: async () => {
-        await this.host.hydrate();
-        this.host.render();
-      }
-    });
   }
   /**
    * Integrates a card from its subtree through the synthesis task, as research all and a planned batch do. `written` only when a

@@ -38,7 +38,7 @@ export interface ChatCombineHost {
   startSynthesis(
     node: MapNode,
     options: TaskOptions,
-    direction: string | null,
+    direction: string,
     failed: (message: string) => void,
     accepted: () => void
   ): Promise<void>;

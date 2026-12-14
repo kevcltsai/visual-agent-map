@@ -25,8 +25,6 @@ export const en = {
   "ui.integration_running": "Integrating selected topics…",
   "ui.background_view": "View",
   "ui.background_review": "Review",
-  "ui.structure_review_ready_0": "Structure review finished: {0} suggestions.",
-  "ui.structure_review_view_0": "View {0} suggestions",
   "ui.outline_ai_ready": "The AI outline is ready.",
   "ui.outline_ai_bar_ready": "Outline ready",
   "ui.background_research_done_0": "Research finished: {0}",
@@ -565,9 +563,6 @@ export const en = {
     "Its real location is inside this vault; use Search and add above instead",
   "ui.map_sources_external_reject_duplicate": "This folder is already added",
   "ui.additional_requirements": "Additional requirements (optional)",
-  "ui.ai_subtopic_proposals": "AI subtopic proposals",
-  "ui.select_subtopics_to_create_you_can_edit_their_names_and_task":
-    "Select subtopics to create. You can edit their names and tasks first.",
   "ui.contribution_to_the_parent_topic": "Contribution to the parent topic",
   "ui.confirm_topic_synthesis": "Confirm topic synthesis",
   "ui.source_topics": "Source topics",
@@ -1220,7 +1215,6 @@ export const en = {
   "ui.ai_locked_state": "Locked from AI",
   "ui.ai_locked_skipped_0": "{0} locked topics skipped",
   "ui.ai_locked_outline_skipped_0": "Topic is locked; AI will not change it. {0} outline topics were not added.",
-  "ui.ai_locked_suggestions_skipped_0": "{0} suggestions touch locked topics and were skipped",
   "ui.ai_unlock_selected": "Unlock for AI",
   "ui.ai_locked_some_0_1": "{0} of {1} locked",
   "ui.card_action_off_notes_loading": "Notes are still loading",
@@ -1554,20 +1548,8 @@ export const en = {
   "ui.title_suggestion_kept_note": "Kept the title. Undo reverts this change.",
   "ui.proposal_merge_into_0": "Into: {0}",
   "ui.proposal_add_under_0": "Under: {0}",
-  "ui.structure_review_map": "Review the whole map",
-  "ui.structure_review_branch": "Review this branch",
-  "ui.structure_review_intro":
-    "AI reads only the topic titles, summaries and status, never the full notes, and suggests what to add, move, merge or remove. Nothing changes until you apply a suggestion; each one is a single undo step.",
-  "ui.structure_review_start": "Start review",
-  "ui.structure_review_running": "AI is reviewing the structure…",
-  "ui.structure_review_cancelled": "Review cancelled. Nothing was changed.",
-  "ui.structure_review_none": "AI has no structure suggestions for this part of the map.",
-  "ui.structure_review_rejected_0":
-    "{0} suggestions could not be used (an unknown card, the root, a loop, a duplicate or no change) and were left out.",
-  "ui.structure_review_apply_hint": "Suggested cards are marked on the map. Apply the ones you want, one at a time.",
   "ui.structure_review_apply": "Apply",
   "ui.structure_review_applied": "Applied",
-  "ui.structure_review_apply_named": "Apply: {0}",
   "ui.structure_review_applied_named": "Applied: {0}",
   "ui.structure_review_applied_note": "Applied. Undo reverts this change.",
   "ui.structure_review_title_required": "Enter a name for the new topic first.",
@@ -1576,13 +1558,10 @@ export const en = {
     "This suggestion is out of date: the card was renamed or moved after the review.",
   "ui.structure_review_stale_content":
     "This suggestion is out of date: a card it refers to was changed after the review. Nothing was applied.",
-  "ui.structure_review_stale_structure":
-    "This suggestion no longer fits the map: applying it now would create a loop or change nothing.",
   "ui.structure_review_merge_title": "Merge “{0}” into “{1}”",
   "ui.structure_review_merge_desc":
     "The subtopics of “{0}” move under “{1}”, then “{0}” leaves the map and its note moves to this map's Unassigned folder. Undo restores it.",
   "ui.structure_review_merge_confirm": "Merge and remove “{0}”",
-  "ui.structure_review_not_started": "The structure review did not start.",
   "ui.map_chat_open": "Open AI chat",
   "ui.map_chat_close": "Close AI chat",
   "ui.map_chat_title": "Ask AI",
@@ -2288,8 +2267,6 @@ export const en = {
     "The AI result was not saved: this card was edited while AI was working, and saving would overwrite that edit. Your map was not changed. Run it again; it uses 1 more AI call.",
   "ui.select_the_parent_topic_before_its_child": "Select the parent topic before its child.",
   "ui.first_level_topic_names_must_be_unique": "First-level topic names must be unique.",
-  "ui.ai_proposed_duplicate_first_level_names_generate_the_proposa":
-    "AI proposed duplicate first-level names. Generate the proposals again.",
   "ui.specify_an_expansion_direction_or_ask_ai_to_suggest_one_prev":
     "Specify an expansion direction or ask AI to suggest one. Preview before creating nodes.",
   "ui.choose_synthesis_direction": "Choose synthesis direction",
@@ -2794,9 +2771,6 @@ export const en = {
   "error.outline_generate_missing_summary":
     "The AI outline has {0} heading(s) without a summary; every heading needs one.",
   "error.outline_generate_too_many": "The AI outline has {0} headings; the limit is {1}.",
-  "error.structure_review_empty": "There is nothing to review: the selected branch has no cards.",
-  "error.structure_review_over_budget": "The map is too large to review at once; review a smaller branch.",
-  "error.structure_review_stopped": "Structure review stopped.",
   "error.structure_review_invalid": "The AI structure review could not be used: {0}",
   "error.structure_review_too_many": "The AI returned {0} suggestions; the limit is {1}.",
   "error.plain_failed_0": "{0}.",
@@ -2818,7 +2792,6 @@ export const en = {
   "error.plain_card_context": "This card's AI step did not finish",
   "error.plain_chat_context": "The AI chat did not finish",
   "error.plain_outline_context": "The outline draft did not finish",
-  "error.plain_review_context": "The structure review did not finish",
   "ui.technical_details": "Technical details",
   "ui.copy_technical_details": "Copy technical details",
   // Share viewer (shipped inside the exported HTML file)

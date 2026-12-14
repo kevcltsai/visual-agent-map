@@ -458,8 +458,7 @@ export async function createOutlineMap(
   nodes: OutlineNode[],
   source: OutlineSource,
   now = new Date(),
-  template?: DetailTemplate,
-  manualModel = false
+  template?: DetailTemplate
 ): Promise<OutlineCreateResult> {
   const language = repository.settings.language;
   const detailTemplate = template ?? standardTemplate(noteLanguageOf(language));
@@ -474,16 +473,7 @@ export async function createOutlineMap(
   }
   const snapshot = JSON.stringify({ ...map, viewport: null });
   const rootDetail = outlineRootDetail(language, detailTemplate, source, now);
-  const { created, failure } = await createOutlineNotes(
-    repository,
-    map,
-    mapPath,
-    model,
-    nodes,
-    rootDetail,
-    null,
-    manualModel
-  );
+  const { created, failure } = await createOutlineNotes(repository, map, mapPath, model, nodes, rootDetail, null);
   map.nodes = arrangeMap(created);
   try {
     await repository.saveMap(mapPath, map, {

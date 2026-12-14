@@ -4,13 +4,12 @@ import { t, translateNote, type ContentLanguage } from "../../i18n";
 import { Notice, TFile } from "obsidian";
 import { sourceRevision, type ReferenceGroup } from "../../ai/reference-materials";
 import { livingNoteForModel } from "./living-node-markdown";
-import { type ModelChoice } from "../../ai/model-resolution";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { History } from "../../map-history";
 import { synthesisDirectionsTask } from "./steps/fragments";
 import { type SelectionSynthesisTask } from "./topic-synthesis";
 import { errorNotice } from "./note-style-picker";
-import type { AiResult, Suggestion, TaskContext } from "../../ai/types";
+import type { AiResult, TaskContext } from "../../ai/types";
 import { TaskOptions, type SynthesisObserver } from "./modals";
 import type { App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
@@ -40,7 +39,6 @@ export interface SelectionSynthesisHost {
     title: string,
     sources: MapNode[],
     goal: string,
-    rules: string,
     model: string,
     result: AiResult,
     language: ContentLanguage,
@@ -92,52 +90,6 @@ export class SelectionSynthesisRun {
       return;
     }
     this.host.openSelectionSynthesis(task?.state === "directions" ? task : null);
-  }
-  /** Thin entry for one synthesis draft (kept from before the run module): the work runs through startSelectionSynthesis and TopicRuns; a failure is thrown to the caller. */
-  async createIntegratedNode(
-    title: string,
-    sources: MapNode[],
-    goal: string,
-    _rules: string,
-    options?: TaskOptions,
-    flow?: {
-      observer?: SynthesisObserver;
-      accepted?: () => void;
-      controller?: AbortController;
-      directions?: Suggestion[];
-      model?: ModelChoice;
-    }
-  ): Promise<void> {
-    if (!this.map || sources.length < 2) return;
-    let failure: unknown;
-    let failed = false;
-    // This call's own sink (not a view field), so a second call that is refused cannot clear it.
-    const errorSink = (error: unknown): void => {
-      failure = error;
-      failed = true;
-    };
-    await this.startSelectionSynthesis(
-      sources,
-      {
-        researchMode: "local",
-        researchDepth: "normal",
-        visualMode: "off",
-        ...options,
-        synthesisTitle: title,
-        signal: flow?.controller?.signal ?? options?.signal
-      },
-      goal,
-      message => {
-        if (!failed) {
-          failure = new Error(message);
-          failed = true;
-        }
-      },
-      () => flow?.accepted?.(),
-      flow?.observer,
-      errorSink
-    );
-    if (failed) throw failure;
   }
   /**
    * One step of multi-select synthesis: the AI's suggested directions (`direction === null`), then the draft. Both
@@ -268,7 +220,6 @@ export class SelectionSynthesisRun {
           task.title,
           sources,
           direction ?? "",
-          "",
           model,
           result,
           language,

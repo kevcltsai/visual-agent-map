@@ -191,40 +191,23 @@ test('P5b: research on a related topic carries anchorContext; the child topic do
   assert.ok(!('anchorContext' in h.contexts[1]), 'a child topic does not inherit the parent anchors');
 });
 
-test('P5b: a topic with no anchor relation sends no anchorContext key (not an empty paragraph), in research and in expand', async () => {
+test('P5b: a topic with no anchor relation sends no anchorContext key (not an empty paragraph), in research', async () => {
   const h = await harness([image({ anchors: [anchor('a1', 'x')] })]);
   await h.view.researchRun.runAgent(h.nodes[0], undefined, undefined, { task: 'go', ...research });
   await until(() => h.contexts.length === 1);
   assert.ok(!('anchorContext' in h.contexts[0]));
-  await until(() => !h.host.running.has(h.nodes[0].path));
-  await h.view.childSuggestions.proposeChildren(h.nodes[1], research, '', () => {}, message => assert.fail(message));
-  assert.equal(h.contexts[1]?.mode, 'decompose');
-  assert.ok(!('anchorContext' in h.contexts[1]));
   const bare = await harness(undefined);
   await bare.view.researchRun.runAgent(bare.nodes[0], undefined, undefined, { task: 'go', ...research });
   await until(() => bare.contexts.length === 1);
   assert.ok(!('anchorContext' in bare.contexts[0]));
 });
 
-test('P5b: expand (proposeChildren) carries anchorContext in the content language', async () => {
-  const h = await harness([]);
-  h.view.map.canvasItems = [imageFor(h.nodes[0].id)];
-  await h.view.childSuggestions.proposeChildren(h.nodes[0], research, '', () => {}, message => assert.fail(message));
-  assert.equal(h.contexts.length, 1);
-  assert.equal(h.contexts[0].mode, 'decompose');
-  assert.match(h.contexts[0].anchorContext, /"Heavy marbling"/);
-  assert.equal(h.contexts[0].anchorContext, ac.anchorContextFor(h.view.map.canvasItems, h.nodes[0].id, id => (id === h.nodes[0].id ? 'Ribeye' : ''), 'en'));
-});
-
 test('P5b: integration and synthesis do not carry anchorContext', async () => {
   const h = await harness([]);
   h.view.map.canvasItems = [imageFor(h.nodes[0].id)];
-  await h.view.synthesisDialog.startSynthesis(h.nodes[0], research, null, message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.nodes[0], research, '', message => assert.fail(message), () => {});
   assert.ok(h.contexts.length >= 1);
   for (const context of h.contexts) assert.ok(!('anchorContext' in context), context.mode);
-  const before = h.contexts.length;
-  await h.view.topicIntegration.proposeIntegrationDirections(h.nodes[0], research, () => {}, message => assert.fail(message));
-  for (const context of h.contexts.slice(before)) assert.ok(!('anchorContext' in context), context.mode);
 });
 
 test('P5b: the run module passes the hook result with the output language and drops an empty one', async () => {

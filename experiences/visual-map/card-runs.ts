@@ -15,7 +15,6 @@ export type CardRunKind =
   | "mapBatch" // queued in, or current in, the map's multi-card batch
   | "synthesis" // its topic synthesis is running (on any map)
   | "synthesisHere" // ... on the open map
-  | "directions" // its synthesis waits for a direction
   | "synthesisSource" // a source of the running selection synthesis
   | "merge" // an AI merge holds it
   | "prompt"; // an AI card run of this view
@@ -32,7 +31,7 @@ const QUESTIONS = {
   /** The card is drawn as running. */
   paint: ["merge", "run", "expand", "starting"],
   /** Map chat may not start a synthesis on it. */
-  synthesize: ["run", "task", "synthesis", "directions"]
+  synthesize: ["run", "task", "synthesis"]
 } as const satisfies Record<string, readonly CardRunKind[]>;
 
 export type CardRunQuestion = keyof typeof QUESTIONS;
@@ -102,7 +101,6 @@ export class CardRuns {
           return task?.state === "running" && task.mapPath === host.mapPath();
         }
       },
-      directions: { holds: card => synthesis(card.path)?.state === "directions" },
       synthesisSource: {
         holds: card => {
           const task = runs().synthesis.syntheses(host.owner()).selection;

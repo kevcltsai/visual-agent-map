@@ -302,7 +302,7 @@ test('card shows a Format not met badge with the issues as tooltip', () => {
   assert.equal(render([]), undefined);
 });
 
-integrationTest('proposal list groups children, links parent and child checks and keeps errors in the dialog', () => {
+integrationTest('proposal list groups children, links parent and child checks and reports name errors instead of returning a selection', () => {
   const element = (tag, options = {}) => ({
     tag, type: options.type, text: options.text, value: options.value ?? options.text ?? '', cls: options.cls ?? '', attr: options.attr ?? {}, children: [], hidden: false, disabled: false, checked: false,
     createDiv(value) { const child = element('div', typeof value === 'string' ? { cls: value } : value); this.children.push(child); return child; },
@@ -313,18 +313,16 @@ integrationTest('proposal list groups children, links parent and child checks an
   });
   const all = (root, predicate) => [...(predicate(root) ? [root] : []), ...root.children.flatMap(child => all(child, predicate))];
   const find = (root, predicate) => all(root, predicate)[0];
-  class Modal { constructor() { this.modalEl = element('modal'); this.titleEl = element('title'); this.contentEl = element('content'); } close() { this.closed = true; } }
-  const { ChildProposalModal } = load('experiences/visual-map/modals.ts', { obsidian: { ...obsidian, Modal, setIcon: () => {} } });
-  let submitted;
-  const modal = new ChildProposalModal({}, [
+  const { renderProposalList } = load('experiences/visual-map/modals.ts', { obsidian: { ...obsidian, setIcon: () => {} } });
+  const content = element('content'); let selectedCount;
+  const list = renderProposalList(content, [
     { title: 'Heat', task: 'T1', contribution: '', parentTitle: '' },
     { title: 'Dry it', task: 'T3', contribution: '', parentTitle: 'Water' },
     { title: 'Water', task: 'T2', contribution: '', parentTitle: '' }
-  ], items => { submitted = items; });
-  modal.onOpen();
+  ], value => { selectedCount = value; });
   // requirement change D-2026-12-02: the proposal has no web label any more (the AI decides about the web).
-  assert.equal(find(modal.contentEl, item => item.cls === 'vam-hint' && item.text === 'No web check'), undefined, 'no web label on a proposal');
-  const rows = all(modal.contentEl, item => item.cls.split(' ').includes('vam-proposal'));
+  assert.equal(find(content, item => item.cls === 'vam-hint' && item.text === 'No web check'), undefined, 'no web label on a proposal');
+  const rows = all(content, item => item.cls.split(' ').includes('vam-proposal'));
   const names = rows.map(row => find(row, item => item.tag === 'input' && item.type === 'text').value);
   assert.deepEqual(names, ['Heat', 'Water', 'Dry it']);
   assert.deepEqual(rows.map(row => row.cls.includes('is-child')), [false, false, true]);
@@ -332,26 +330,21 @@ integrationTest('proposal list groups children, links parent and child checks an
   const body = find(rows[0], item => item.cls === 'vam-proposal-body'); const more = find(rows[0], item => item.cls === 'vam-proposal-more');
   assert.equal(body.hidden, true); more.click(); assert.equal(body.hidden, false); assert.equal(more.attr['aria-expanded'], 'true');
   const checks = rows.map(row => find(row, item => item.type === 'checkbox'));
-  const create = find(modal.modalEl, item => item.tag === 'button' && item.cls.includes('mod-cta'));
-  const count = find(modal.contentEl, item => item.cls === 'vam-proposal-count');
-  assert.equal(create.text, 'Create subtopics (3)'); assert.equal(count.text, '3 of 3 selected');
+  const count = find(content, item => item.cls === 'vam-proposal-count');
+  assert.equal(list.count(), 3); assert.equal(count.text, '3 of 3 selected');
   checks[1].checked = false; checks[1].change();
   assert.equal(checks[2].checked, false, 'unchecking a parent unchecks its children');
-  assert.equal(create.text, 'Create subtopics (1)');
+  assert.equal(selectedCount, 1);
   checks[2].checked = true; checks[2].change();
   assert.equal(checks[1].checked, true, 'checking a child checks its parent');
-  const toggleAll = find(modal.contentEl, item => item.cls === 'vam-proposal-all');
+  const toggleAll = find(content, item => item.cls === 'vam-proposal-all');
   assert.equal(toggleAll.text, 'Select none'); toggleAll.click();
-  assert.deepEqual(checks.map(check => check.checked), [false, false, false]); assert.equal(create.disabled, true); assert.equal(toggleAll.text, 'Select all');
+  assert.deepEqual(checks.map(check => check.checked), [false, false, false]); assert.equal(selectedCount, 0); assert.equal(toggleAll.text, 'Select all');
   toggleAll.click();
   const waterName = find(rows[1], item => item.type === 'text'); waterName.value = 'Heat';
-  create.click();
-  assert.equal(modal.closed, undefined); assert.equal(submitted, undefined);
-  assert.match(find(modal.modalEl, item => item.cls.includes('vam-next-status')).text, /must be unique/);
+  assert.match(list.selected(), /must be unique/);
   waterName.value = 'Moisture';
-  create.click();
-  assert.equal(modal.closed, true);
-  assert.equal(JSON.stringify(submitted.map(item => [item.title, item.parentTitle])), JSON.stringify([['Heat', ''], ['Moisture', ''], ['Dry it', 'Moisture']]));
+  assert.equal(JSON.stringify(list.selected().map(item => [item.title, item.parentTitle])), JSON.stringify([['Heat', ''], ['Moisture', ''], ['Dry it', 'Moisture']]));
 });
 integrationTest('merge dialog (the shared synthesis dialog) names the topic after its sources and explains a blocked first step', async () => {
   const { element, find, button, tick } = dom;
@@ -393,14 +386,14 @@ integrationTest('merge dialog (the shared synthesis dialog) names the topic afte
   const find = (root, predicate) => all(root, predicate)[0];
   class Modal { constructor() { this.modalEl = element('modal'); this.titleEl = element('title'); this.contentEl = element('content'); } close() { this.closed = true; this.onClose?.(); } }
   class Component { load() {} unload() {} addChild(child) { return child; } removeChild() {} }
-  const { ChildProposalModal } = load('experiences/visual-map/modals.ts', { obsidian: { ...obsidian, Modal, Component, setIcon: () => {} } });
-  const proposals = new ChildProposalModal({}, [
+  const { renderProposalList } = load('experiences/visual-map/modals.ts', { obsidian: { ...obsidian, Modal, Component, setIcon: () => {} } });
+  const content = element('content');
+  renderProposalList(content, [
     { title: 'Heat', task: '', contribution: '', parentTitle: '' },
     { title: 'Heat', task: '', contribution: '', parentTitle: '' },
     { title: 'Pan', task: '', contribution: '', parentTitle: 'Heat' }
   ], () => {});
-  proposals.onOpen();
-  assert.equal(all(proposals.contentEl, item => item.cls.split(' ').includes('vam-proposal')).length, 3);
+  assert.equal(all(content, item => item.cls.split(' ').includes('vam-proposal')).length, 3);
 });
 integrationTest('structure panel: choosing a parent moves the topic at once and says where it went; there is no Apply, and Remove stays apart (decision 40)', () => {
   const element = (tag, options = {}) => ({

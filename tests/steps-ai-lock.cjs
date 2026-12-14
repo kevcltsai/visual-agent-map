@@ -364,10 +364,6 @@ test('04 integrate: integrating into a locked parent is refused before the AI an
   assert.equal(h.calls.length, 0, 'provider calls: 0');
   assert.equal(h.raw(h.p), before);
   assert.match(failures.join('\n'), LOCKED_NOTICE);
-  failures.length = 0;
-  await h.view.topicIntegration.proposeIntegrationDirections(h.p, synthesis, () => assert.fail('no directions'), message => failures.push(message));
-  assert.equal(h.calls.length, 0, 'the synthesis directions are refused too');
-  assert.match(failures.join('\n'), LOCKED_NOTICE);
 });
 
 test('04 integrate: locked children are read as sources; the unlocked parent is written', async () => {
@@ -597,17 +593,7 @@ test('05 merge: the map chat merge of a locked topic is skipped and writes nothi
   assert.ok(h.view.map.nodes.some(node => node.id === a.id));
 });
 
-// ---- ticket 06: expand, grade by goal, structure suggestions, AI outline import -------------------------------------
-test('06 expand: proposing subtopics for a locked topic is refused before the AI', async () => {
-  const h = await harness(['P']);
-  const [p] = h.nodes;
-  await h.view.aiLockControl.setAiLock([p], true);
-  const failures = [];
-  await h.view.childSuggestions.proposeChildren(p, { ...synthesis, shallowResearch: false }, '', () => assert.fail('no suggestions'), message => failures.push(message));
-  assert.equal(h.calls.length, 0, 'provider calls: 0');
-  assert.match(failures.join('\n'), LOCKED_NOTICE);
-});
-
+// ---- ticket 06: expand, grade by goal, tree proposals, AI outline import -------------------------------------
 test('06 expand: creating suggested subtopics under a parent locked meanwhile writes nothing', async () => {
   const h = await harness(['P']);
   const [p] = h.nodes;
@@ -643,18 +629,10 @@ test('06 outline: an AI outline under a locked topic is refused and says how man
   assert.equal(h.view.map.nodes.length, count + 2, 'a user outline is the user\'s own edit');
 });
 
-test('06 structure: suggestions touching a locked topic are dropped and counted; applying one refuses at write time', async () => {
+test('06 structure: applying a suggestion to a topic locked meanwhile refuses at write time', async () => {
   const h = await harness(['A', 'B', 'C']);
-  const [a, b, c] = h.nodes;
-  await h.view.aiLockControl.setAiLock([a], true);
+  const c = h.nodes[2];
   const basis = { targetTitle: '', targetParentId: null };
-  const result = { suggestions: [
-    { kind: 'strengthen', targetId: a.id, basis }, { kind: 'move', targetId: b.id, newParentId: a.id, basis },
-    { kind: 'reduce', targetId: c.id, basis }, { kind: 'merge', targetId: b.id, mergeIntoId: c.id, basis }
-  ], rejected: [] };
-  const { kept, skipped } = h.view.reviewControl.dropAiLockedSuggestions(result);
-  assert.equal(skipped, 2);
-  assert.deepEqual(kept.suggestions.map(s => s.kind), ['reduce', 'merge']);
   await h.repo.writeAiLocked(c.path, true); // locked after the review
   const count = h.view.map.nodes.length;
   await assert.rejects(h.view.reviewControl.applyStructureSuggestion({ kind: 'strengthen', targetId: c.id, basis }, 'New', () => null), LOCKED_NOTICE);
@@ -662,7 +640,7 @@ test('06 structure: suggestions touching a locked topic are dropped and counted;
 });
 
 test('V3.3 #02 structure: a card changed on disk after the review abandons the suggestion with a notice; nothing is written', async () => {
-  const { structureContentVersion } = S.load('core/structure-review-service.ts');
+  const { structureContentVersion } = S.load('core/steps/structure-review/step.ts');
   const h = await harness(['A', 'B']);
   const [a, b] = h.nodes;
   const basis = { targetTitle: '', targetParentId: null };
@@ -933,68 +911,8 @@ test('fix M2a: annotations controller source: apply re-checks the lock before th
   assert.deepEqual(JSON.parse(JSON.stringify([edited.changes, edited.failed])), [[], [{ id: 'a1', failure: 'changed' }]], 'a target edited meanwhile is not written');
 });
 
-test('fix M2b: child-topic suggestions: a topic locked while the AI proposes stores and offers nothing', async () => {
-  const h = await harness(['P']);
-  const [p] = h.nodes;
-  const gate = h.hold();
-  const failures = [], offered = [];
-  const reply = { summary: 's', detail: 'd', visualReferences: [], suggestions: [{ title: 'Child', task: 't', contribution: '' }] };
-  h.host.askModel = async (_c, _m, _r, _s, _e, accepted) => { accepted?.(); await new Promise(resolve => gate.push(resolve)); return reply; };
-  const run = h.host.topicRuns.start(p.path, 'proposeChildren', { map: h.view.map, buildContext: async () => ({ title: 'P' }), offer: items => offered.push(items), failed: message => failures.push(message) });
-  await until(() => gate.length === 1);
-  await h.repo.writeAiLocked(p.path, true);
-  gate[0]();
-  await run;
-  assert.equal(offered.length, 0, 'nothing offered');
-  assert.equal(h.host.pendingSuggestions.has(p.path), false, 'nothing stored');
-  assert.ok(failures.some(message => LOCKED_NOTICE.test(message)));
-});
-
-// ---- review count: the options entry hands the review list every pending suggestion ---------------------------------
-const reviewOpts = { ...synthesis, shallowResearch: false };
+// ---- a stored suggestion row, as the review list gets it -------------------------------------------------------------
 const sug = (title, parentTitle) => ({ title, task: `do ${title}`, contribution: '', ...(parentTitle === undefined ? {} : { parentTitle }) });
-
-test('review count: the options entry gets every pending row, orphans included (button N = list N)', async () => {
-  const h = await harness(['P']);
-  const [p] = h.nodes;
-  h.host.pendingSuggestions.set(p.path, [sug('X', 'Ghost'), sug('Y', 'P')]);
-  const found = [];
-  await h.view.childSuggestions.proposeChildren(p, reviewOpts, '', items => found.push(items), message => assert.fail(message));
-  assert.equal(found.length, 1);
-  assert.equal(found[0].length, 2, 'both rows reach the list');
-  assert.equal(h.calls.length, 0, 'no AI call');
-});
-
-test('review count: a real parent and child both reach the list with parentTitle kept', async () => {
-  const h = await harness(['P']);
-  const [p] = h.nodes;
-  h.host.pendingSuggestions.set(p.path, [sug('Parent', ''), sug('Child', 'Parent')]);
-  const found = [];
-  await h.view.childSuggestions.proposeChildren(p, reviewOpts, '', items => found.push(items), message => assert.fail(message));
-  assert.deepEqual(found[0].map(item => [item.title, item.parentTitle]), [['Parent', ''], ['Child', 'Parent']]);
-});
-
-test('review count: without pending the options entry still calls the AI and opens no empty list', async () => {
-  const h = await harness(['P']);
-  const [p] = h.nodes;
-  let opened = 0;
-  await h.view.childSuggestions.proposeChildren(p, reviewOpts, '', () => { opened++; }, () => {});
-  assert.equal(h.calls.length, 1, 'AI called once');
-  assert.equal(opened, 0, 'no list opened');
-});
-
-test('review count: creating an orphan row builds it under the current topic and clears pending', async () => {
-  const h = await harness(['P']);
-  const [p] = h.nodes;
-  h.host.pendingSuggestions.set(p.path, [sug('X', 'Ghost'), sug('Y', 'P')]);
-  let found, create;
-  await h.view.childSuggestions.proposeChildren(p, reviewOpts, '', (items, run) => { found = items; create = run; }, message => assert.fail(message));
-  await create(found.map(item => ({ ...item, parentTitle: '' }))); // renderProposalList makes orphan / self-parent rows first-level
-  const kidNodes = h.view.map.nodes.filter(node => node.parentId === p.id);
-  const kids = (await Promise.all(kidNodes.map(node => h.repo.readNote(node.path, h.view.map)))).map(note => note.title).sort();
-  assert.deepEqual(kids, ['X', 'Y']);
-  assert.equal(h.host.pendingSuggestions.has(p.path), false, 'pending cleared');
-});
 
 // UI audit bugfix-2 P2: the suggestions dialog refuses creating subtopics under a locked topic and says how to proceed; its button keeps the focus.
 test('P2: creating suggested subtopics under a locked topic says how to proceed and keeps the focus on the button', async () => {

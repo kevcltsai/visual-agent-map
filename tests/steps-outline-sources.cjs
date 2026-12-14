@@ -177,9 +177,8 @@ test('view: the dialog expand entry and the import window both pass the request 
   const chatExpand = expandSrc.slice(expandSrc.indexOf('async chatExpand('), expandSrc.indexOf('launchChatTask('));
   assert.ok(chatExpand.includes('this.outlineAi.quickOutline(parent)'), 'chat and map-chat expand both run through quickOutline');
   assert.ok(!/shallowResearch:\s*true/.test(chatExpand), 'chat expand never asks for shallow research');
-  assert.ok(chatExpand.includes('researchMode: "local"'));
   const ai = fs.readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/outline-ai-draft.ts'), 'utf8');
-  const quick = ai.slice(ai.indexOf('quickOutline(node: MapNode)'), ai.indexOf('create: (nodes, options)'));
+  const quick = ai.slice(ai.indexOf('quickOutline(node: MapNode)'), ai.indexOf('create: nodes =>'));
   assert.ok(quick.includes('await this.host.withSources('), 'expand reads the sources');
   const generator = ai.slice(ai.indexOf('outlineGenerator(initialTopic'), ai.indexOf('private reopenOutlineDraft('));
   assert.ok(generator.includes('await this.host.withSources('), 'import AI generation reads the sources');

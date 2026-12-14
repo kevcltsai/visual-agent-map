@@ -1379,7 +1379,6 @@ integrationTest('map chat: expand splits by content (no 15-topic or 2-level cut:
   const requests = [];
   const modalsBefore = (h.control.modals ?? []).length;
   h.plugin.outlineGeneration = { generate: async (request, signal) => { requests.push({ request, aborted: signal.aborted }); await h.plugin.mutate(async () => {}); return { markdown: outline, nodes: outlineApi.parseOutline(outline).nodes }; } };
-  h.view.openChildSuggestions = () => assert.fail('the review window must not open'); h.view.childSuggestions.proposeChildren = () => assert.fail('the guided proposal path is not used');
   const before = (await h.saved()).length;
   const lines = await withTimeout(apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: 'sleep hygiene' }]));
   eq(lines.map(l => l.status), ['done']);

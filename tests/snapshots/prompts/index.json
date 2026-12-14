@@ -2736,21 +2736,6 @@
       "language": "zh-TW",
       "schema": true
     },
-    "structure-review.en": {
-      "builder": "core/structure-review-service.ts buildStructureReviewPrompt",
-      "language": "en",
-      "schema": true
-    },
-    "structure-review.zh": {
-      "builder": "core/structure-review-service.ts buildStructureReviewPrompt",
-      "language": "zh-TW",
-      "schema": true
-    },
-    "structure-review.zh-CN": {
-      "builder": "core/structure-review-service.ts buildStructureReviewPrompt",
-      "language": "zh-CN",
-      "schema": true
-    },
     "task-steer.en": {
       "builder": "core/steps/task-steer/steer.ts renderTaskSteer",
       "language": "en",
@@ -2786,36 +2771,6 @@
       "language": "zh-CN",
       "schema": true
     },
-    "view.guided-empty-direction.en": {
-      "builder": "VisualAgentMapView guided-empty-direction TaskContext through AiTaskService",
-      "language": "en",
-      "schema": true
-    },
-    "view.guided-empty-direction.zh": {
-      "builder": "VisualAgentMapView guided-empty-direction TaskContext through AiTaskService",
-      "language": "zh-TW",
-      "schema": true
-    },
-    "view.guided-empty-direction.zh-CN": {
-      "builder": "VisualAgentMapView guided-empty-direction TaskContext through AiTaskService",
-      "language": "zh-CN",
-      "schema": true
-    },
-    "view.guided.en": {
-      "builder": "VisualAgentMapView guided TaskContext through AiTaskService",
-      "language": "en",
-      "schema": true
-    },
-    "view.guided.zh": {
-      "builder": "VisualAgentMapView guided TaskContext through AiTaskService",
-      "language": "zh-TW",
-      "schema": true
-    },
-    "view.guided.zh-CN": {
-      "builder": "VisualAgentMapView guided TaskContext through AiTaskService",
-      "language": "zh-CN",
-      "schema": true
-    },
     "view.merge-draft.en": {
       "builder": "VisualAgentMapView merge-draft TaskContext through AiTaskService",
       "language": "en",
@@ -2843,21 +2798,6 @@
     },
     "view.merge-repair.zh-CN": {
       "builder": "VisualAgentMapView merge-repair TaskContext through AiTaskService",
-      "language": "zh-CN",
-      "schema": true
-    },
-    "view.synthesis-directions.en": {
-      "builder": "VisualAgentMapView synthesis-directions TaskContext through AiTaskService",
-      "language": "en",
-      "schema": true
-    },
-    "view.synthesis-directions.zh": {
-      "builder": "VisualAgentMapView synthesis-directions TaskContext through AiTaskService",
-      "language": "zh-TW",
-      "schema": true
-    },
-    "view.synthesis-directions.zh-CN": {
-      "builder": "VisualAgentMapView synthesis-directions TaskContext through AiTaskService",
       "language": "zh-CN",
       "schema": true
     },

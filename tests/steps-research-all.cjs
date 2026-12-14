@@ -384,7 +384,7 @@ test('wiring (R2-3, M-c): a planned parent of research all is written in the car
   // The integrate port hands research all's plan run to integrateOne, which the chat roll-up shares (it passes none).
   const module = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/topic-integration.ts'), 'utf8');
   const from = module.indexOf('async integrateOne(');
-  const integrate = module.slice(from, module.indexOf('async proposeIntegrationDirections(', from));
+  const integrate = module.slice(from, module.indexOf('async integrateSubtree(', from));
   assert.match(integrate, /outputLanguage = this\.host\.cards\(\)\.batchCardLanguage\(languageSource, note\);\s*this\.settleUnran\(session, id\);\s*planBrief = session\.brief\(/);
   assert.match(integrate, /planBrief,\s*outputLanguage,\s*scope:/);
   const multiResearch = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8');

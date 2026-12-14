@@ -734,7 +734,6 @@ integrationTest('topic chat integration: a written result reaches the window eve
 
 integrationTest('topic chat counterexample 4: expand makes the subtopics at once - no dialog, no proposal step, one undo step, one sentence with the titles', async () => {
   const h = await harness();
-  h.view.childSuggestions.proposeChildren = () => assert.fail('the guided proposal path is not used'); h.view.openChildSuggestions = () => assert.fail('no review window');
   h.plugin.outlineGeneration = { generate: async () => outlineOf('# Body\n## Light\n## Noise\n## Heat') };
   const before = (await h.saved()).length; const steps = h.view.history.past.length;
   const host = h.host('a');
@@ -1329,16 +1328,13 @@ integrationTest('topic chat integration: the integration is written into the par
   await h.repo.updateNote(rootNote.path, { status: 'completed', summary: 'Existing conclusion', detail: 'Existing knowledge' });
   await h.view.mapWrite.hydrate();
   const before = await h.repo.readNote(rootNote.path);
-  let call = 0;
   h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
   h.plugin.askModel = async (_context, _model, _reasoning, _signal, _onExchange, onAccepted) => {
-    onAccepted?.(); call++;
-    return call === 1 ? { summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Common ground', task: 'Find shared constraints', contribution: 'A shared view', parentTitle: '' }] }
-      : { summary: 'Draft summary', detail: 'Draft detail', visualReferences: [], suggestions: [] };
+    onAccepted?.();
+    return { summary: 'Draft summary', detail: 'Draft detail', visualReferences: [], suggestions: [] };
   };
   const options = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
   const fail = message => assert.fail(message);
-  await h.view.synthesisDialog.startSynthesis(h.node('root'), options, null, fail, () => {});
   await h.view.synthesisDialog.startSynthesis(h.node('root'), options, 'Find shared constraints', fail, () => {});
   assert.equal((await h.repo.readNote(rootNote.path)).summary, 'Draft summary', 'the result is written into the parent');
   const undo = h.Notice.all.flatMap(n => n.actions).find(b => b.text === t('ui.undo'));
@@ -1935,9 +1931,9 @@ integrationTest('topic chat steer: startSynthesis hands the steer to the run of 
   const h = await harness(); const seen = []; const steer = { bind() {}, live() {} };
   h.plugin.topicRuns.start = async (_path, kind, options) => { seen.push([kind, options.steer]); return null; };
   const node = h.node('root'); const path = node.path;
-  h.view.plugin.topicRuns.synthesis.syntheses(h.view).topics.set(path, { mapPath: h.view.path, mapId: h.view.map.id, state: 'directions', step: 'directions', controller: new AbortController(), progress: '', options: { requirements: 'r' }, directions: [{ id: 'd' }], direction: '' });
-  await h.view.synthesisDialog.startSynthesis(node, { steer, continuesDirections: true, onProgress() {} }, 'go', () => {}, () => {});
-  assert.deepEqual(seen.map(x => x[0]), ['integrateChildren']); assert.equal(seen[0][1], steer, 'a task kept from the first step still gets the steer');
+  h.view.plugin.topicRuns.synthesis.syntheses(h.view).topics.set(path, { mapPath: h.view.path, mapId: h.view.map.id, state: 'failed', controller: new AbortController(), progress: '', options: { requirements: 'r' }, direction: '' });
+  await h.view.synthesisDialog.startSynthesis(node, { steer, onProgress() {} }, 'go', () => {}, () => {});
+  assert.deepEqual(seen.map(x => x[0]), ['integrateChildren']); assert.equal(seen[0][1], steer, 'a retry over a kept task still gets the steer');
   assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).topics.get(path).options.steer, undefined);
   h.view.plugin.topicRuns.synthesis.syntheses(h.view).topics.delete(path);
   await h.view.synthesisDialog.startSynthesis(node, { steer, onProgress() {} }, 'go', () => {}, () => {});

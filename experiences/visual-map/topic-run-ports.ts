@@ -138,8 +138,6 @@ export interface TopicRunPorts {
     runOnce: RunOnceModel | null,
     current?: ModelChoice
   ): ReturnType<RunRepository["resolveTopicModel"]>;
-  /** The tree model (drawing the tree and chatting): what a proposal of subtopics runs on unless the topic has its own model or a run-once choice. Read on use. */
-  treeModel(): ModelChoice;
   /** Every open view except `origin` forgets its undo history (the note was changed by an AI run). */
   clearOtherHistory(origin: unknown): void;
   /** Every open view reloads and redraws after a run settles. */
@@ -157,8 +155,7 @@ export interface TopicRunPorts {
   pendingSuggestions(): Map<string, Suggestion[]>;
 }
 
-export type TopicRunKind =
-  "research" | "proposeChildren" | "integrateDirection" | "integrateChildren" | "synthesizeSelection";
+export type TopicRunKind = "research" | "proposeChildren" | "integrateChildren" | "synthesizeSelection";
 
 export interface TopicRunHandle {
   readonly path: string;

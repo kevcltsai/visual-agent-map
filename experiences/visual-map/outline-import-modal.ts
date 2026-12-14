@@ -7,7 +7,6 @@ import {
   type OutlineNode,
   type OutlineSource
 } from "./outline-import";
-import type { TaskOptions } from "./modals";
 import { modelField, styleChoiceField, type FieldLinks, type ModelChoices } from "./research-fields";
 import { actionStatus, armDiscard, modalActions } from "../../ui/modals/action-bar";
 import type { Settings } from "../../repository";
@@ -45,16 +44,6 @@ export interface OutlineImportRequest {
   /** Runs inside the write queue just before the topics are added; throwing refuses the import (a tree proposal's locks and staleness). */
   guard?: () => void;
   shallowResearch: boolean;
-  /**
-   * The research choices for the shallow research (quick explore passes its dialog's); without them it searches the
-   * web with no reference groups, no images, the workspace language and tone, and no extra requirements.
-   */
-  researchOptions?: Pick<TaskOptions, "referenceGroups" | "outputLanguage" | "requirements" | "noteStyle">;
-  /**
-   * The outline has no root of its own (quick explore drops the topic it was generated for): every created topic is
-   * researched under the "under" parent, even when the outline has a single top heading.
-   */
-  researchEveryTopic?: boolean;
   /** Model for the new topics and their shallow research; undefined uses the workspace default. */
   model?: string;
   /**

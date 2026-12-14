@@ -906,13 +906,19 @@ test('T4 images: a full or a failed search makes one call', async () => {
   assert.equal(stageOf(b.raw(0)), 'checked');
 });
 
+// The proofread's one must-fix item is a planned point left out (P1): facts are the independent AI proofread's. These cards name no
+// planned points, so the script adds the item itself: it is the trigger of the automatic redo these tests are about.
+const missingPoint = (request, unmet) => {
+  const list = [...request.checklist.filter(c => c.id !== 'P1'), { id: 'P1', type: 'structure', text: 'planned headings' }];
+  return evaluateProof(list.map(c => ({ id: c.id, status: c.id === 'P1' && unmet ? 'unmet' : 'met', note: c.id === 'P1' && unmet ? 'judged' : 'ok' })), list);
+};
 test('T4 images: the automatic redo of a card edits it in place: its placed picture stays and no new search runs', async () => {
   const checklist = [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'fact', text: 'a date' }];
   let proofs = 0;
   const r = await picRig({ checklist, slots: 1,
     text: (title, input) => input.requirements !== undefined ? `@@replace\n正文一。${title}\n@@with\n正文一（更正）。${title}` : `正文一。${title}\n\n${mk(1)}\n\n正文二。`,
     finder: () => found({ 1: [cand(1)] }),
-    proof: async request => evaluateProof(request.checklist.map(c => ({ id: c.id, status: c.type === 'fact' && !/FillerChapter/.test(request.body) && ++proofs === 1 ? 'unmet' : 'met', note: 'n', sources: c.type === 'fact' ? ['https://example.org/p'] : [] })), request.checklist, ['https://example.org/p']) });
+    proof: async request => missingPoint(request, !/FillerChapter/.test(request.body) && ++proofs === 1) });
   await run(r);
   assert.equal(r.calls.length, 1, 'only the first round searched');
   const detail = (await r.note(0)).detail;

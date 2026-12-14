@@ -957,7 +957,13 @@ test('atlas: the arrange call gets each shown picture\'s own title and file name
 });
 
 const REDO_CHECKS = [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'fact', text: 'a date' }];
-const verdict = (request, factStatus) => evaluateProof(request.checklist.map(c => ({ id: c.id, status: c.type === 'fact' ? factStatus : 'met', note: c.type === 'fact' ? 'judged' : 'ok', sources: c.type === 'fact' ? ['https://example.org/p'] : [] })), request.checklist, ['https://example.org/p']);
+// The proofread's one must-fix item is a planned point left out (P1): facts are the independent AI proofread's. These cards name no
+// planned points, so the script adds the item itself: it is the trigger of the automatic redo these tests are about.
+const missingPoint = (request, unmet) => {
+  const list = [...request.checklist.filter(c => c.id !== 'P1'), { id: 'P1', type: 'structure', text: 'planned headings' }];
+  return evaluateProof(list.map(c => ({ id: c.id, status: c.id === 'P1' && unmet ? 'unmet' : 'met', note: c.id === 'P1' && unmet ? 'judged' : 'ok' })), list);
+};
+const verdict = (request, factStatus) => missingPoint(request, factStatus === 'unmet');
 const withText = (title, one) => `正文一。${title}\n\n${one.slots.map(s => `${mk(s.index, s.explains)}\n\n這張圖${s.index}的說明文字，寫得夠長。`).join('\n\n')}\n\n結尾。\n\n### 來源\n- https://example.com/a\n`;
 /** An atlas whose ChapA fails its fact point once; the author's in-place correction is `answer`. */
 function atlasRedoRun(answer) {

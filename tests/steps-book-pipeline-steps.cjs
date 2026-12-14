@@ -423,7 +423,7 @@ test('prose checks: the V1 note quotes the offending sentences and every note is
   const r1 = judged.items.find(item => item.id === 'R1');
   assert.equal(r1.status, 'unmet');
   assert.equal(r1.note, '導讀章只做導覽，每個後續章節最多預告一兩句；這些章節預告過多：〈土壤與容器準備〉〈播種與育苗〉');
-  assert.equal(judged.aggregate, 'needs-review');
+  assert.equal(judged.aggregate, 'checked', 'a notice, not a redo');
   // One or two sentences each is a guide; a body chapter is not checked for previews.
   assert.equal(prose.applyProseChecks(result, intro.split('\n')[0], others, { role: 'intro', title: '家庭菜園入門' }), result);
   assert.equal(prose.applyProseChecks(result, intro, others, { role: 'body', title: '家庭菜園入門' }), result);
@@ -533,10 +533,10 @@ test('proof record: the key has five parts, a second append is skipped, and a re
   assert.equal(proof.findProofRecord('<!-- book-proof:v1 {broken} -->', key), undefined);
   assert.equal(proof.appendProofRecord('', key, result).text.startsWith('校對（已校）'), true);
   // v6fix2: 「已校」 only when nothing is left unresolved (length, pictures); the label of a stored record follows the chapter as it is now.
-  assert.match(proof.composeProofRecord(key, result, undefined, undefined, true), /^校對（有問題要你看）/);
-  assert.match(proof.composeProofRecord(key, result, undefined, undefined, false), /^校對（已校）/);
-  assert.match(proof.composeProofRecord(key, { ...result, aggregate: 'needs-review' }, undefined, undefined, true), /^校對（需人看）/);
-  const open = proof.composeProofRecord(key, result, undefined, undefined, true);
+  assert.match(proof.composeProofRecord(key, result, undefined, true), /^校對（有問題要你看）/);
+  assert.match(proof.composeProofRecord(key, result, undefined, false), /^校對（已校）/);
+  assert.match(proof.composeProofRecord(key, { ...result, aggregate: 'needs-review' }, undefined, true), /^校對（需人看）/);
+  const open = proof.composeProofRecord(key, result, undefined, true);
   assert.match(proof.relabelProofRecord(`x\n> ${open}`, false), /> 校對（已校）/);
   assert.match(proof.relabelProofRecord(proof.composeProofRecord(key, result), true), /^校對（有問題要你看）/);
   assert.equal(proof.relabelProofRecord('> 校對（需人看）', true), '> 校對（需人看）');
@@ -938,16 +938,14 @@ test('apply-notes: lines, list marks and blank lines are kept', () => {
   assert.throws(() => run('   '), /empty|non-empty/);
 });
 
-test('verdict reducer: any unmet point (some structure points included) or an empty chapter is needs-review (also for a stored checked result); all met stays checked', () => {
-  const r = (...statuses) => ({ aggregate: 'checked', items: statuses.map(([type, status], i) => ({ type, status, id: `C${i + 1}` })) });
-  assert.equal(proof.proofVerdict(r(['structure', 'unmet'], ['structure', 'unmet'], ['fact', 'met'])), 'needs-review');
-  assert.equal(proof.proofVerdict(r(['structure', 'unmet'], ['structure', 'met'], ['fact', 'met'])), 'needs-review');
-  assert.equal(proof.proofVerdict(r(['structure', 'met'], ['structure', 'met'], ['fact', 'met'])), 'checked');
-  assert.equal(proof.proofVerdict(r(['structure', 'met'], ['fact', 'met']), true), 'needs-review');
-  assert.equal(proof.proofVerdict(r(['structure', 'met'], ['fact', 'unmet'])), 'needs-review');
-  assert.equal(proof.proofVerdict({ ...r(['structure', 'met']), aggregate: 'needs-review' }), 'needs-review');
-  const all = proof.evaluateProof([item('C1', 'unmet'), item('C2', 'met', ['https://example.org/a'])], checklist, ['https://example.org/a']);
-  assert.equal(all.aggregate, 'needs-review', 'a new proof goes through the same reducer');
+test('verdict reducer: a missing planned point, a false fact of a stored record or an empty chapter is needs-review; every other unmet point is a notice', () => {
+  const r = (...items) => ({ aggregate: 'checked', items: items.map(([id, type, status]) => ({ id, type, status })) });
+  assert.equal(proof.proofVerdict(r(['C1', 'structure', 'unmet'], ['V1', 'structure', 'unmet'], ['N1', 'structure', 'unmet'], ['R1', 'structure', 'unmet'])), 'checked');
+  assert.equal(proof.proofVerdict(r(['C1', 'structure', 'met'], ['P1', 'structure', 'unmet'])), 'needs-review');
+  assert.equal(proof.proofVerdict(r(['C1', 'fact', 'unmet'])), 'needs-review');
+  assert.equal(proof.proofVerdict(r(['C1', 'structure', 'met']), true), 'needs-review');
+  assert.equal(proof.proofVerdict({ ...r(['C1', 'structure', 'met']), aggregate: 'needs-review' }), 'needs-review');
+  assert.equal(proof.evaluateProof([item('C1', 'unmet'), item('C2')], checklist).aggregate, 'checked', 'a new proof goes through the same reducer');
 });
 
 // ---- T10c: child cards in the card plan, chapter titles in the global plan (Bug4) ----
@@ -1368,7 +1366,7 @@ test('T3 R1: a chapter page with a ### heading that names one of its own section
   assert.equal(r1(page, { language: 'zh-TW', sections }).note, '章頁只做導讀，不為小節另開標題；請移除這些以小節名開的標題，每個小節最多一句帶過：〈光的來源〉');
   assert.equal(r1(page, { language: 'zh-CN', sections }).note, r1(page, { language: 'zh-TW', sections }).note, 'zh-CN interface writes notes in the note language');
   assert.match(r1(page, { language: 'en', sections }).note, /^The chapter page is a guide only/);
-  assert.equal(prose.applyProseChecks(result, page, titles, { language: 'zh-TW', sections }).aggregate, 'needs-review');
+  assert.equal(prose.applyProseChecks(result, page, titles, { language: 'zh-TW', sections }).aggregate, 'checked', 'a notice, not a redo');
   assert.equal(prose.applyProseChecks(result, page, titles, { language: 'zh-TW' }), result, 'a section (no sections given) is not affected');
   assert.equal(prose.applyProseChecks(result, '本章談感知，光的來源與眼睛的構造各有一節。\n\n### 結語\n\n完。', titles, { language: 'zh-TW', sections }), result, 'a sentence naming a section and an unrelated heading are fine');
   assert.deepEqual(plain(prose.sectionHeadingHits(page, sections)), ['光的來源']);

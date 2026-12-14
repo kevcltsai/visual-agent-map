@@ -791,21 +791,6 @@ test('start is refused while a conversation holds the map, and a busy map refuse
   await q.runs.stop(q.mapPath); hold.resolve(); await running;
 });
 
-test('a proof that opened pages but verified no fact keeps the judged structure items in the research notes and is checked with an advisory notice (not needs-review, not a failure)', async () => {
-  const facts = [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'fact', text: 'a date' }];
-  const r = await rig({ script: {
-    card: request => ({ covers: 'c', entry: 'e', handoff: 'h', previous: 'p', next: 'n', checklist: facts }),
-    proof: async request => evaluateProof(request.checklist.map(c => ({ id: c.id, status: 'met', note: 'judged ' + c.id, sources: [] })), request.checklist, ['https://example.org/p']) } });
-  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
-  const raw = r.raw(1);
-  assert.equal(stageOf(raw), 'checked');
-  assert.equal(r.stat.proof.length, r.nodes.length, 'no proofread retry and no automatic redo for unverified facts');
-  assert.equal((await r.note(1)).pipelineIssue, 'source notice: facts_unverified');
-  assert.ok(!/校對失敗/.test(raw));
-  assert.match(raw, /C1 達成：judged C1/);
-  assert.equal((raw.match(/book-proof:v1/g) ?? []).length, 1, 'the result is recorded once');
-});
-
 test('a whole-book plan that fails three times stops the run with a neutral code the map file keeps; retry (resume) runs it again from zero attempts', async () => {
   let broken = true;
   const r = await rig({ script: { global: (request, n) => { if (broken) throw new Error('nope SecretBody'); return { thread: 'one thread', cards: [], materials: [], decisions: {} }; } } });
@@ -1440,7 +1425,11 @@ test('B2 run: an author who keeps the old `### 研究備註` section loses no te
 const FACTS = [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'fact', text: 'a date' }];
 const factCard = { card: () => ({ covers: 'c', entry: 'e', handoff: 'h', previous: 'p', next: 'n', points: ['point a', 'point b', 'point c'], checklist: FACTS }) };
 // The proofread's one must-fix item is the planned points (P1): `status` is what it says of them.
-const verdictOf = (request, status, note = 'judged') => evaluateProof(request.checklist.map(c => ({ id: c.id, status: c.id === 'P1' ? status : 'met', note: c.id === 'P1' ? note : 'ok' })), request.checklist);
+const verdictOf = (request, status, note = 'judged') => {
+  // The preface names no planned points: the item is added, so a script can fail any card.
+  const list = [...request.checklist.filter(c => c.id !== 'P1'), { id: 'P1', type: 'structure', text: 'planned headings' }];
+  return evaluateProof(list.map(c => ({ id: c.id, status: c.id === 'P1' ? status : 'met', note: c.id === 'P1' ? note : 'ok' })), list);
+};
 const writeAs = (r, seen) => async input => { seen.push([input.nodeId, input.instruction]); await input.admission.reserve(); const note = await r.repo.readNote(input.path); const out = await r.repo.updateNoteGuarded(input.path, { detail: input.requirements !== undefined ? fixOf(bodyOf(note.title)) : bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; };
 
 test('T4 autofix: an unmet fact is redone once by the author alone, after the card own first round; the reason goes to the author, never the plan or the proofread; the second verdict ends it', async () => {
@@ -2759,7 +2748,7 @@ test('proof: the proofread gets the whole-book points and the chapter list (titl
   const r = await rig({ script: { ...factCard, proof: async request => { requests.push(request); return unjudged(request, request.body.includes(TITLES[1]) && requests.filter(q => q.body.includes(TITLES[1])).length === 1 ? { P1: 'unmet' } : {}); }, author: input => writeAs(r, seen)(input) } });
   await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
   const first = requests[0];
-  assert.equal(first.checklist.slice(-4).map(c => c.id).join(), 'N1,V1,R1,P1');
+  assert.equal(requests.find(q => q.body.includes(TITLES[1])).checklist.slice(-4).map(c => c.id).join(), 'N1,V1,R1,P1');
   assert.equal(first.chapters.map(c => c.title).join(), TITLES.join());
   assert.ok(first.chapters.every(c => c.covers === 'c'), 'each chapter\'s covers line from its Prompt');
   const redo = seen.filter(([, instruction]) => instruction !== undefined);
@@ -2768,14 +2757,14 @@ test('proof: the proofread gets the whole-book points and the chapter list (titl
   assert.equal(stageOf(r.raw(1)), 'checked', 'the re-proof passed');
 });
 
-test('T10a proof: a mixed fact and structure failure puts both in the one auto-fix request; a plan structure point or a whole-book hint alone is only a notice: checked, no auto-fix, named in the issue', async () => {
+test('T10a proof: a missing planned point puts every unmet point in the one auto-fix request; a plan structure point or a whole-book hint alone is only a notice: checked, no auto-fix, named in the issue', async () => {
   const seen = [];
   let first = true;
-  const r = await rig({ script: { ...factCard, proof: async request => { const out = first && request.body.includes(TITLES[1]) ? unjudged(request, { C1: 'unmet', C2: 'unmet', P1: 'unmet' }) : unjudged(request, {}); if (request.body.includes(TITLES[1])) first = false; return out; }, author: input => writeAs(r, seen)(input) } });
+  const r = await rig({ script: { ...factCard, proof: async request => { const out = first && request.body.includes(TITLES[1]) ? unjudged(request, { C1: 'unmet', P1: 'unmet' }) : unjudged(request, {}); if (request.body.includes(TITLES[1])) first = false; return out; }, author: input => writeAs(r, seen)(input) } });
   await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
   const redo = seen.filter(([, instruction]) => instruction !== undefined);
   assert.equal(redo.length, 1);
-  assert.match(redo[0][1], /fact check/); assert.match(redo[0][1], /a date/);
+  assert.match(redo[0][1], /Add only the planned points that are missing/);
   assert.match(redo[0][1], /structure points/); assert.match(redo[0][1], /has a beginning/);
   const three = [{ id: 'C1', type: 'structure', text: 'a' }, { id: 'C2', type: 'structure', text: 'b' }, { id: 'C3', type: 'fact', text: 'd' }];
   const p = await rig({ script: { card: () => ({ covers: 'c', entry: 'e', handoff: 'h', previous: 'p', next: 'n', checklist: three }), proof: async request => unjudged(request, { C1: 'unmet', V1: 'unmet' }) } });
@@ -2818,7 +2807,7 @@ test('T10c length: a chapter over the range is only a hint (owner decision 2026-
   assert.equal(seen.filter(([id, instruction]) => id === r.nodes[1].id && instruction !== undefined).length, 0);
 });
 
-test('T10c length: a chapter far below the number is complete (checked, no redo, no issue, one author call); a failed fact and an over-long chapter together keep both in the issue and in the one instruction', async () => {
+test('T10c length: a chapter far below the number is complete (checked, no redo, no issue, one author call); a missing point and an over-long chapter together keep both in the issue and in the one instruction', async () => {
   const under = [];
   const a = await lenRig();
   a.script.author = lengthAuthor(a, under, 10, 10);
@@ -2833,9 +2822,9 @@ test('T10c length: a chapter far below the number is complete (checked, no redo,
   await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
   const redo = seen.filter(([id, instruction]) => id === r.nodes[1].id && instruction !== undefined);
   assert.equal(redo.length, 1);
-  assert.match(redo[0][1], /fact check/); assert.match(redo[0][1], /shorten/);
+  assert.match(redo[0][1], /Add only the planned points that are missing/); assert.match(redo[0][1], /shorten/);
   assert.equal(stageOf(r.raw(1)), 'needs-review');
-  assert.match((await r.note(1)).pipelineIssue, /^proof unmet: P1 length:over:\d+:100-200:字:v\d+$/, 'length does not lower the fact failure, and sits beside it');
+  assert.match((await r.note(1)).pipelineIssue, /^proof unmet: P1 length:over:\d+:100-200:字:v\d+$/, 'length does not lower the failure, and sits beside it');
 });
 
 test('R trial fix: a trial chapter still unmet after its one redo gets no second fix round (not at the trial gate, not after the owner\'s OK); the log names why the author is called', async () => {
@@ -2877,7 +2866,7 @@ test('W trial (live v6 〈土壤〉): the reasons a trial chapter had survive to
   assert.equal((await r.state()).phase, 'done');
   assert.equal(seen.filter(([at, instruction]) => at === id && instruction !== undefined).length >= 1, true, 'the fix round ran and failed');
   const issue = (await r.note(1)).pipelineIssue;
-  assert.match(issue, /^write failed: author_failed \+ /); assert.match(issue, /C2/); assert.doesNotMatch(issue, /length:/, 'a short chapter adds no length reason');
+  assert.match(issue, /^write failed: author_failed \+ /); assert.match(issue, /P1/); assert.doesNotMatch(issue, /length:/, 'a short chapter adds no length reason');
   assert.equal(stageOf(r.raw(1)), 'needs-review');
   const problems = (await boxReasons(r, 1)).map(p => p.text).join(' / ');
   assert.match(problems, /writing call failed/, problems); assert.match(problems, /WRONGDATE/, problems); assert.doesNotMatch(problems, /shorter than/, problems);
@@ -3051,13 +3040,13 @@ test('fix in place: a redo whose blocks would drop a placed picture or cut the c
   }
 });
 
-test('fix in place: mixed reasons (a fact, research voice and too long) ask for change blocks in one request; @@replace blocks fix the lines and shorten', async () => {
+test('fix in place: mixed reasons (a missing point, research voice and too long) ask for change blocks in one request; @@replace blocks fix the lines and shorten', async () => {
   const long = `澆水段落${'好'.repeat(60)}`;
   // The shorter passage keeps the chapter at the minimum (after the fix round the minimum itself holds; see the strict length test).
   const shorter = `澆水段落，早晚各一次${'好'.repeat(20)}。`;
-  const { r, fix, detail } = await v1Rig(['@@replace', V1_LINE, '@@with', '常見的做法有兩種。', '@@replace', long, '@@with', shorter].join('\n'), { V1: 'unmet', C2: 'unmet', P1: 'unmet' });
+  const { r, fix, detail } = await v1Rig(['@@replace', V1_LINE, '@@with', '常見的做法有兩種。', '@@replace', long, '@@with', shorter].join('\n'), { V1: 'unmet', P1: 'unmet' });
   assert.ok(fix);
-  assert.match(fix.instruction, /failed the fact check on these points \(JSON strings; correct each with a @@replace block/);
+  assert.match(fix.instruction, /Add only the planned points that are missing/);
   assert.match(fix.instruction, /note V1/);
   assert.doesNotMatch(fix.instruction, /rewrite the chapter/);
   assert.match(fix.requirements, /^Correction/);
@@ -4709,7 +4698,7 @@ test('early redo: a card whose first round ended starts its automatic redo while
   assert.ok([...gates.keys()].some(k => k.includes('T2')), 'T2 search is held');
   const redo = live.seen.filter(([id, instruction]) => id === r.nodes[1].id && instruction !== undefined);
   assert.equal(redo.length, 1, 'T1 redo author call started before T2\'s pictures were released');
-  assert.match(redo[0][1], /"a date \/ WRONGDATE"/);
+  assert.match(redo[0][1], /WRONGDATE/);
   assert.equal((await r.state()).autoFixes[r.nodes[1].id], 1);
   for (let i = 0; i < 400 && r.runs.isRunning(r.mapPath); i++) { open(gates); await tick(); }
   await running;

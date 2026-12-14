@@ -308,31 +308,6 @@ test('the owner editing the card after the last read: the rerun result is discar
 
 const factChecklist = [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'fact', text: 'names a date' }];
 const factCard = () => ({ covers: 'c', entry: 'e', handoff: 'h', previous: 'p', next: 'n', checklist: factChecklist });
-const rawItems = request => request.checklist.map(c => ({ id: c.id, status: 'met', note: `judged ${c.id}`, sources: [] }));
-
-test('a proofread that opened pages but could verify no fact item is not retried: judged items kept, checked with an advisory "facts unverified" notice in the notes and the issue', async () => {
-  const r = await rig({ script: { card: factCard, proof: async request => evaluateProof(rawItems(request), request.checklist, ['https://example.org/p']) } });
-  await toGate2(r);
-  assert.equal(r.stat.proof.length, 4, 'one proofread per card and no rewrite: unverified facts are an advisory notice, the chapter is checked (owner decision 2026-12-04)');
-  for (let i = 0; i < 4; i++) {
-    assert.equal(stageOf(r.raw(i)), 'checked');
-    assert.equal((await r.note(i)).pipelineIssue, 'source notice: facts_unverified');
-    const detail = (await r.note(i)).detail;
-    assert.match(detail, /校對（事實項目皆待查）/); assert.match(detail, /C1 達成：judged C1/); assert.match(detail, /C2 待查/);
-    assert.ok(!/校對失敗/.test(detail)); assert.equal((detail.match(/book-proof:v1/g) ?? []).length, 1);
-  }
-  assert.equal((await r.state()).phase, 'gate2');
-  const stored = findStoredProof((await r.note(1)).detail, proofKey({ runId: 'run-1', nodeId: r.nodes[1].id, revision: cardRevision(await r.state(), r.nodes[1].id), body: withoutResearchNotes((await r.note(1)).detail), checklist: parseChecklist((await r.note(1)).prompt) }));
-  assert.equal(stored?.factsUnverified, true, 'the stored result keeps the flag, so a resume reuses it');
-});
-
-test('a proofread that opened no page at all is still a failure: retried three times, then needs-review', async () => {
-  const r = await rig({ script: { card: factCard, proof: async request => { try { return evaluateProof(rawItems(request), request.checklist, []); } catch (error) { Object.setPrototypeOf(error, Object.getPrototypeOf(BookPipelineRunError.prototype)); throw error; } } } }); // evaluateProof is loaded in its own realm: an Error of another realm would be re-wrapped by untilAborted (never in production, one realm)
-  await toGate2(r);
-  assert.equal(r.stat.proof.length, 12, 'three attempts for each of the four cards');
-  for (let i = 0; i < 4; i++) { assert.equal(stageOf(r.raw(i)), 'needs-review'); assert.equal((await r.note(i)).pipelineIssue, 'proof failed: no_open_page'); }
-  assert.match((await r.note(1)).detail, /校對失敗（原因：no_open_page/);
-});
 
 test('etaSeconds: absent until five cards of the phase finished (and while not driving); then average wall time x cards left / pool', async () => {
   const clock = { t: Date.parse('2026-11-17T00:00:00.000Z') };

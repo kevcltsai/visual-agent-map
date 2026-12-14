@@ -1268,6 +1268,19 @@ test('leftover: a stop between the compose write and the fill, then a reopen: th
   assert.ok(!hasSwap(d)); assert.equal(fences(d), 1);
 });
 
+test('early search: the finder call starts while the author is writing, asks for every planned slot, and is the only one for the chapter', async () => {
+  const hold = defer();
+  const seen = [];
+  const r = await figRig({ finder: async q => { seen.push({ chapter: q.chapter, slots: q.slots.map(s => s.index), again: q.again }); return found({}); }, author: async (input, n, rig) => { if (/ChapA/.test(rig.holderTitle ?? '') || input.path === rig.nodes[1].path) await hold.promise; return writeAuthor(rig, title => title === 'ChapA' ? figDraft({ photo: true }) : '另一章的正文。')(input); } });
+  await goWith(r);
+  assert.deepEqual(seen.map(x => x.slots), [[1, 2, 3]], 'asked before the author finished');
+  hold.resolve();
+  while (r.runs.isRunning(r.mapPath)) await tick();
+  await settle();
+  assert.equal(seen.filter(x => /ChapA/.test(x.chapter)).length, 1);
+  assert.ok(seen.every(x => !x.again), 'no second search');
+});
+
 test('N2: compose-figures units: a link definition keeps its section out; a footnote takes its unindented lines with it; a heading is written back as it stood', () => {
   const ids = draft => [...compose.composableSections(compose.splitDraft(draft))];
   assert.deepEqual(ids('### A\n見[x][tk]\n### B\nb\n[tk]: https://e.org/t "T"'), [0], 'a link definition');

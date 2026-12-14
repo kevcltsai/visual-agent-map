@@ -14,6 +14,7 @@ import {
   removeCoverCredit
 } from "../../core/book-pipeline/cover-block";
 import { workKey } from "../../core/book-pipeline/image-quality";
+import type { FoundImages } from "../../core/steps/book-pipeline/find-images";
 import {
   type FillResult,
   type ImageSlot,
@@ -177,6 +178,35 @@ export class ChapterPictures {
     return { atlas };
   }
 
+  /** The finder calls started while their chapter is being written, by card id; the fill takes them. A budget or Stop error is kept for it. */
+  private readonly early = new Map<
+    string,
+    { slots: ImageSlot[]; search: Promise<{ found?: FoundImages; error?: unknown }> }
+  >();
+
+  /**
+   * Starts the chapter's finder call beside the author: every planned slot and the cover (which slots end up with a marker is not known
+   * yet; the fill uses only those). One call per chapter write: a repeated write of the same plan reuses it.
+   */
+  startSearch(nodeId: string, path: string, slots: ImageSlot[]): void {
+    const held = this.early.get(nodeId);
+    if (held && sameSlots(held.slots, slots)) return;
+    const search = (async (): Promise<{ found?: FoundImages; error?: unknown }> => {
+      try {
+        const first = await this.ports.readCard(path);
+        const coverPlan = parseCardCover(first.prompt);
+        const asked =
+          coverPlan && coverOwnership(first.raw) !== "owner" ? [...slots, coverAsSlot(coverPlan)] : [...slots];
+        if (!asked.length) return {};
+        const exclude = [...new Set([...this.claims.images, ...(await this.otherPictureKeys(path))])];
+        return { found: await this.searcher.find(this.job(), first, asked, exclude) };
+      } catch (error) {
+        return { error };
+      }
+    })();
+    this.early.set(nodeId, { slots: [...slots], search });
+  }
+
   /**
    * The picture slots of one written card. No picture plan in the Prompt (`slots` undefined, #12): no search, no record, only a stray
    * marker line is deleted. With a plan: scan the markers, one search call for the slots that have a marker (an optional gain: a
@@ -230,6 +260,15 @@ export class ChapterPictures {
     // A work key another chapter of this run claimed is taken; this chapter's own (a rerun) is not.
     const taken = (key: string): boolean => !own.has(key) && this.claims.taken(key, nodeId, others);
     let unfitPlaced = 0;
+    const held = this.early.get(nodeId);
+    this.early.delete(nodeId);
+    const early =
+      held && !reserved
+        ? held.search.then(result => {
+            if (result.error !== undefined) throw result.error;
+            return result.found;
+          })
+        : undefined;
     let found: PictureSearch;
     try {
       // An atlas chapter's pictures are already found: only its cover is searched now.
@@ -241,7 +280,7 @@ export class ChapterPictures {
         coverSlot,
         exclude,
         taken,
-        { phone: figuresKind }
+        { phone: figuresKind, ...(early ? { early } : {}) }
       );
       if (composed) for (const [index, diagram] of composed) found.drawnDiagrams.set(index, diagram);
       if (reserved) {

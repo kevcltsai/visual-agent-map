@@ -147,6 +147,40 @@ export class PictureSearcher {
   ) {}
 
   /**
+   * The finder call for `list`. It needs only the card's title and summary and the plan's slots, so it may be started before the chapter
+   * is written. A failed or timed-out call is an optional gain lost (undefined), never a failure of the chapter; a budget or Stop error
+   * is thrown.
+   */
+  async find(
+    drive: PictureJob,
+    first: PipelineCard,
+    list: ImageSlot[],
+    exclude: readonly string[],
+    again = false
+  ): Promise<FoundImages | undefined> {
+    if (!list.length || !this.ports.findImages) return undefined;
+    const signal = drive.controller.signal;
+    try {
+      return await untilAborted(
+        signal,
+        this.ports.findImages(
+          {
+            ...bookStepBase(drive, drive.config.imageModel),
+            chapter: imageSearchText(first),
+            slots: list.map(({ index, kind, explains }) => ({ index, kind, explains })),
+            exclude: [...exclude],
+            ...(again ? { again: true } : {})
+          },
+          { signal, admission: drive.admission }
+        )
+      );
+    } catch (error) {
+      if (isBudgetExhausted(error) || signal.aborted) throw error;
+      return undefined;
+    }
+  }
+
+  /**
    * The fill's picture fallback: one diagram call for the slots that found no picture (the same call, checks and limits as the diagram
    * step of {@link searchPictures}, which only asks for diagram-kind slots). A failed or declined call draws nothing; a budget or Stop
    * error is thrown.
@@ -214,10 +248,10 @@ export class PictureSearcher {
   }
 
   /**
-   * The picture search of one chapter's slots (the fill's, and a refind's of one slot): the finder search (a second one for the slots
-   * still lacking), the fit test of its Commons files, the probes, the look at its other pictures, the program's Commons search and the
+   * The picture search of one chapter's slots (the fill's, and a refind's of one slot): one finder search, the fit test of its Commons files, the probes, the look at its other pictures, the program's Commons search and the
    * last resort, then the diagram call (off with `draw: false`). Nothing is claimed or written here; a budget or Stop error is thrown.
-   * `again` sends the first finder search as a repeat (a refind asks for another picture than the one shown).
+   * `again` sends the finder search as a repeat (a refind asks for another picture than the one shown). `early` is that search already
+   * started by {@link findEarly}: no second finder call is made.
    */
   async searchPictures(
     drive: PictureJob,
@@ -227,7 +261,7 @@ export class PictureSearcher {
     coverSlot: ImageSlot | undefined,
     exclude: string[],
     taken: (key: string) => boolean,
-    options: { again?: boolean; draw?: boolean; phone?: boolean } = {}
+    options: { again?: boolean; draw?: boolean; phone?: boolean; early?: Promise<FoundImages | undefined> } = {}
   ): Promise<PictureSearch> {
     const signal = drive.controller.signal;
     const language = drive.config.language;
@@ -244,41 +278,7 @@ export class PictureSearcher {
             )
           }
         : from;
-    // One search call for `list`; a failed or timed-out call is an optional gain lost (undefined), never a failure of the chapter.
-    const search = async (
-      list: ImageSlot[],
-      again: boolean,
-      avoid: readonly string[]
-    ): Promise<FoundImages | undefined> => {
-      if (!list.length || !this.ports.findImages) return undefined;
-      searchesAsked++;
-      finderAsked++;
-      try {
-        const answer = await untilAborted(
-          signal,
-          this.ports.findImages(
-            {
-              ...bookStepBase(drive, drive.config.imageModel),
-              chapter: imageSearchText(first),
-              slots: list.map(({ index, kind, explains }) => ({ index, kind, explains })),
-              exclude: [...avoid],
-              ...(again ? { again: true } : {})
-            },
-            { signal, admission: drive.admission }
-          )
-        );
-        if (answer) {
-          searchesAnswered++;
-          finderAnswered++;
-        }
-        return answer;
-      } catch (error) {
-        if (isBudgetExhausted(error)) throw error;
-        if (signal.aborted) throw error;
-        return undefined;
-      }
-    };
-    // Probe each distinct safe address once (the first PROBE_PER_CHAPTER in slot order, the limit covers both searches); the gate limits how many run at once.
+    // Probe each distinct safe address once (the first PROBE_PER_CHAPTER in slot order, the limit covers the finder's and Commons' candidates); the gate limits how many run at once.
     // A small Wikimedia thumbnail is tried as its 1280px picture, then the original file, then as given; the first that loads is the candidate's address.
     const probes = new Map<string, Promise<string | undefined>>();
     const loadedHref = new Map<string, string | undefined>();
@@ -402,7 +402,7 @@ export class PictureSearcher {
       }
       return { ...from, bySlot };
     };
-    // Each loadable non-Commons body candidate (at most LOOKS_PER_CHAPTER a chapter, over both searches) is downloaded by the program (never saved)
+    // Each loadable non-Commons body candidate (at most LOOKS_PER_CHAPTER a chapter) is downloaded by the program (never saved)
     // and looked at by one AI call: it fits (its caption becomes what the call saw) or it is held back like an unfit Commons file. A picture that
     // cannot be fetched is dropped without a call; a call that fails leaves the candidate unlooked. Beyond the limit a candidate stays unchecked.
     const lookedAt = new Set<string>();
@@ -501,31 +501,24 @@ export class PictureSearcher {
         perSlot.set(slot.index, kept);
       }
     };
-    const round1 = await search(asked, options.again ?? false, exclude);
+    let round1: FoundImages | undefined;
+    if (asked.length && this.ports.findImages) {
+      searchesAsked++;
+      finderAsked++;
+      round1 = await untilAborted(
+        signal,
+        options.early ?? this.find(drive, first, asked, exclude, options.again ?? false)
+      );
+      if (round1) {
+        searchesAnswered++;
+        finderAnswered++;
+      }
+    }
     rounds.push(round1);
     keepHints(round1);
     const fit1 = await fitFound(round1);
     for (const [index, list] of await probeFound(asked, coverOnly(fit1))) perSlot.set(index, list);
     await lookRound();
-    // A second search (once) for the slots the first one left without a usable picture: another direction, the tried addresses excluded.
-    if (round1) {
-      const provisional = choosePictures(slots, perSlot, taken, language);
-      const lacking = wanted.filter(slot => !("figure" in (provisional.get(slot.index) ?? {})));
-      const tried = [
-        ...new Set([
-          ...[...perSlot.values()].flatMap(list => list.map(item => imageKey(item.candidate.imageUrl))),
-          ...[...heldUnfit.values()].flatMap(list => list.map(item => imageKey(item.url)))
-        ])
-      ];
-      const second = await search(lacking, true, [...tried, ...exclude]);
-      rounds.push(second);
-      keepHints(second);
-      if (second) {
-        for (const [index, list] of await probeFound(lacking, await fitFound(second)))
-          perSlot.set(index, [...(perSlot.get(index) ?? []), ...list]);
-        await lookRound();
-      }
-    }
     // The program's own search (no model call) for the slots still without a usable picture: Wikimedia Commons, bounded per slot and
     // per chapter; its candidates are probed, deduped and chosen like the finder's.
     if (this.ports.fetchCommons) {

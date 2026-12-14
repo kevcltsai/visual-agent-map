@@ -7,7 +7,7 @@ import { bookKindOf, bookKindProfile, type BookKind } from "./book-kind";
 /** Pictures of at most this many non-Wikimedia candidates are looked at per chapter (one AI call each). */
 export const LOOKS_PER_CHAPTER = 3;
 /** The first write of a chapter is followed by up to two picture searches (the second only when the first finds too little). */
-export const BOOK_IMAGE_SEARCHES = 2;
+export const BOOK_IMAGE_SEARCHES = 1;
 /** Each picture search may be asked once more when its captions come back in another language. */
 export const BOOK_IMAGE_CALLS_PER_SEARCH = 2;
 

@@ -4936,7 +4936,7 @@ integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow a
   width = 380; fx.view.onResize();
   assert.equal(fx.header.hasClass('is-header-narrow'), true, '380px is narrow');
   more.click(); const narrow = menus.at(-1);
-  assert.deepEqual(narrow.items.slice(0, 14).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Run all', 'Research all', 'Proofread all', 'Re-research all', 'Web research', 'Find images', 'Find videos while researching', 'Add diagrams after research', 'Reader']);
+  assert.deepEqual(narrow.items.slice(0, 14).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Run all', 'Research all', 'Proofread all', 'Re-research all', 'Web research', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research', 'Reader']);
   assert.equal(narrow.items[5].disabled, true, 'run all is greyed out like its button (no AI card)');
   assert.equal(narrow.separators[0], 14, 'a separator after the moved tools');
   assert.equal(narrow.items[2].disabled, true, 'redo is greyed out with nothing to redo');

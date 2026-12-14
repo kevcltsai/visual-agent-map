@@ -73,3 +73,12 @@ test('research all on a knowledge tree: on plans it and looks every lower card u
     assert.equal(h.looks.length > 0, on, `look-ups, switch ${on}`);
   }
 });
+
+test('research all on a knowledge tree with the switch on leaves a card that is already researched alone', async () => {
+  const h = await fast({ make: raHarness, knowledge: true, children: 3 });
+  h.view.notes.get(h.kids[0].id).status = 'completed';
+  await h.view.researchAll.startResearchAll();
+  assert.ok(h.asks.length > 0);
+  assert.ok(!h.asks.some(entry => entry.title === 'Kid1'), 'the researched card is not written again');
+  assert.ok(!h.looks.some(entry => entry.title === 'Kid1'));
+});

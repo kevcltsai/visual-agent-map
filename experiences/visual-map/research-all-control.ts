@@ -134,8 +134,7 @@ export class ResearchAllControl {
     const split = splitResearchAll(
       again ? asUnresearched(this.cardContext.subtreePlanNodes()) : this.cardContext.subtreePlanNodes(),
       this.cardContext.basisRelations(),
-      // With 「先做企劃再查」 on, a knowledge tree is planned and written like a question tree.
-      id => !!settled.switches?.plan || this.isQuestionRootId(id),
+      id => this.isQuestionRootId(id),
       roots
     );
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
@@ -196,7 +195,10 @@ export class ResearchAllControl {
               undefined,
               split.knowledgeIds,
               this.runAvailability.researchAllKnowledgeKey(),
-              { outline, chartOwner: controller.signal }
+              // With 「先做企劃再查」 on, these cards are planned and looked up like any batch; the outline still proofreads them.
+              settled.switches?.plan
+                ? { proofTree: outline, chartOwner: controller.signal }
+                : { outline, chartOwner: controller.signal }
             );
           })
         : Promise.resolve({ kind: "not_started" });

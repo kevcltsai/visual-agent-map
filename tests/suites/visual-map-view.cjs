@@ -4936,12 +4936,12 @@ integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow a
   width = 380; fx.view.onResize();
   assert.equal(fx.header.hasClass('is-header-narrow'), true, '380px is narrow');
   more.click(); const narrow = menus.at(-1);
-  assert.deepEqual(narrow.items.slice(0, 13).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Run all', 'Research all', 'Proofread all', 'Web research', 'Find images', 'Find videos while researching', 'Add diagrams after research', 'Reader']);
+  assert.deepEqual(narrow.items.slice(0, 14).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Run all', 'Research all', 'Proofread all', 'Re-research all', 'Web research', 'Find images', 'Find videos while researching', 'Add diagrams after research', 'Reader']);
   assert.equal(narrow.items[5].disabled, true, 'run all is greyed out like its button (no AI card)');
-  assert.equal(narrow.separators[0], 13, 'a separator after the moved tools');
+  assert.equal(narrow.separators[0], 14, 'a separator after the moved tools');
   assert.equal(narrow.items[2].disabled, true, 'redo is greyed out with nothing to redo');
-  assert.deepEqual(narrow.items.slice(13).map(i => i.title), wide, 'then the usual entries');
-  narrow.items[12].click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
+  assert.deepEqual(narrow.items.slice(14).map(i => i.title), wide, 'then the usual entries');
+  narrow.items[13].click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
   let searched = 0; fx.view.mapFind.openMapSearch = () => searched++; narrow.items[1].click(); assert.equal(searched, 1);
   narrow.items[0].click(); assert.equal(fx.view.mapSourcesControl.mapSourcesOpen, true, 'the sources entry opens the panel');
   width = 0; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), true, 'a hidden pane (width 0) keeps its state');

@@ -49,6 +49,7 @@ const LABELS = {
     orCut: (url: string) => `（若網址後面的中文其實是句子，網址是 ${url}）`,
     question: "要回答的問題：",
     point: "要點：",
+    each: "要點逐一上網查證，打開來源頁核對；查不到的寫明查不到。",
     ask: "額外要求：",
     own: "這篇筆記涵蓋的數字：",
     ownSettled: "這篇筆記涵蓋的數字（已定案的值照用，不得重算或改寫；沒有值的自行依本文研究）：",
@@ -83,6 +84,7 @@ const LABELS = {
     orCut: (url: string) => ` (if the Chinese text after the address is really a sentence, the address is ${url})`,
     question: "Question to answer:",
     point: "Point to cover:",
+    each: "Look up each point on the web and check it on the source page; say which ones you could not find.",
     ask: "Extra request:",
     own: "Figures covered in this note:",
     ownSettled:
@@ -262,6 +264,8 @@ export interface CardBriefInput {
    * (never settled, or withdrawn because its owner was not written with it) stays a plain name. Absent: the brief is unchanged.
    */
   settled?: ReadonlyMap<string, SettledReport>;
+  /** 「先做企劃再查」 for a researched card: "each" asks for every point to be looked up, "omit" leaves the points out. */
+  points?: "each" | "omit";
 }
 
 /**
@@ -293,7 +297,8 @@ export function buildCardBrief(input: CardBriefInput): string {
   ]);
   section(label.card, [
     ...(card.question ? [`${label.question}${cleanPlanField(card.question)}`] : []),
-    ...card.points.map(point => `${label.point}${cleanPlanField(point)}`),
+    ...(input.points === "omit" ? [] : card.points).map(point => `${label.point}${cleanPlanField(point)}`),
+    ...(input.points === "each" && card.points.length ? [label.each] : []),
     ...(card.ask ? [`${label.ask}${cleanPlanField(card.ask)}`] : [])
   ]);
   section(
@@ -398,6 +403,8 @@ export class ResearchPlanSession {
   private readonly cards = new Map<string, SessionTree>();
   private readonly outcomes = new Map<string, CardOutcome>();
   private ended = false;
+  /** 「先做企劃再查」 as the run started; absent: every brief holds its points as they are. */
+  pointByPoint?: boolean;
   /** The cards whose plan block could not be saved this run (the plan still holds for the run). */
   readonly unsaved: string[] = [];
   /** Each stored setting this run's plan wanted to give another value: what it wanted, what was stored, what the run uses. */
@@ -494,8 +501,14 @@ export class ResearchPlanSession {
       language,
       links: planLinks(tree.requirements ?? ""),
       outsideSummaries: tree.outsideSummaries,
-      ...(settled ? { settled } : {})
+      ...(settled ? { settled } : {}),
+      ...this.pointsOf(tree.modes.get(id), !!settled)
     });
+  }
+  /** A card that only combines the cards below searches nothing; a card of the fast flow already has its look-up. */
+  private pointsOf(mode: PlanMode | undefined, looked: boolean): { points?: "each" | "omit" } {
+    if (this.pointByPoint === undefined || mode !== "research") return {};
+    return this.pointByPoint ? (looked ? {} : { points: "each" }) : { points: "omit" };
   }
   /** Records what a card reported after its note was written; names the card does not own are dropped. */
   report(id: string, figures: ReadonlyArray<{ name: string; value: string; note: string }> | undefined): void {
@@ -558,9 +571,9 @@ export function groupByRoot(nodes: readonly TreeNode[], ids: readonly string[]):
 }
 
 /** How many of these cards a plan covers: those in a tree with two or more of them. */
-export function plannedCardCount(nodes: readonly TreeNode[], ids: readonly string[]): number {
+export function plannedCardCount(nodes: readonly TreeNode[], ids: readonly string[], fewest = 2): number {
   let count = 0;
-  for (const group of groupByRoot(nodes, ids).values()) if (group.length >= 2) count += group.length;
+  for (const group of groupByRoot(nodes, ids).values()) if (group.length >= fewest) count += group.length;
   return count;
 }
 
@@ -583,6 +596,8 @@ export interface PlanTreesInput {
   base: Pick<ResearchPlanRequest, "usageMapPath" | "language" | "contentLanguage" | "model" | "reasoning">;
   /** With ports a stored plan is read, reused or completed, and a new plan is added to the blocks; without, nothing is stored. */
   blocks?: PlanBlockPorts;
+  /** 「先做企劃再查」: on, a tree with one batch card is planned too; off, the briefs of researched cards hold no points. */
+  pointByPoint?: boolean;
 }
 
 const sameLines = (a: readonly string[], b: readonly string[]): boolean =>
@@ -605,6 +620,7 @@ export async function planBatchTrees(
 ): Promise<ResearchPlanSession> {
   const groups = groupByRoot(input.nodes, [...input.modes.keys()]);
   const session = new ResearchPlanSession();
+  session.pointByPoint = input.pointByPoint;
   const ports = input.blocks;
   const language = noteLanguageOf(input.base.contentLanguage ?? input.base.language);
   const notSaved = new Set<PlanSetting>();
@@ -617,7 +633,7 @@ export async function planBatchTrees(
       reads: Map<string, PlanBlockRead>;
     }> = [];
     for (const [rootId, ids] of groups) {
-      if (ids.length < 2) continue;
+      if (ids.length < (input.pointByPoint ? 1 : 2)) continue;
       const modes = new Map(ids.map(id => [id, input.modes.get(id) as PlanMode]));
       const planNodes = buildResearchPlanNodes(input.nodes, input.describe, modes, rootId);
       const reads = new Map<string, PlanBlockRead>();
@@ -782,6 +798,7 @@ export function singleCardBrief(input: {
   language: ContentLanguage;
   /** Whether a card is in the card's tree; a figure whose owner is not is left out. Defaults to every card. */
   inTree?: (id: string) => boolean;
+  points?: "each" | "omit";
 }): SingleCardBrief {
   const isRoot = input.cardId === input.rootId;
   const rootRead = isRoot ? input.own : input.root;
@@ -816,7 +833,8 @@ export function singleCardBrief(input: {
     titleOf: input.titleOf,
     prerequisites: [],
     reported: new Map(),
-    language: input.language
+    language: input.language,
+    ...(input.points ? { points: input.points } : {})
   });
   return text
     ? {

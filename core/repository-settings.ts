@@ -78,6 +78,8 @@ export interface Settings {
   mapChatFindImages: boolean;
   /** The settings page switch "Find videos while researching": a Standard research asks for 1–2 YouTube videos it opened; off drops new video embeds. On by default. */
   findVideos: boolean;
+  /** 「先做企劃再查」: every research lists each card's points first and looks them up one by one. Off by default. */
+  planThenSearch: boolean;
   /** The reasoning level of the content model (the key keeps its first name). */
   cliReasoning: ReasoningLevel;
   /** The reasoning level of the tree and chat model. Default low. */
@@ -139,6 +141,7 @@ export const DEFAULT_SETTINGS: Settings = {
   webResearch: true,
   mapChatFindImages: true,
   findVideos: true,
+  planThenSearch: false,
   mapChatRecords: false,
   autoTidyOnFold: false,
   livingEditorDrafts: {},

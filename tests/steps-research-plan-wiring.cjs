@@ -337,6 +337,7 @@ test('a retry of two cards plans again with the original requirements and the ke
 
 test('two trees plan once each; a tree with one card is left unplanned', async () => {
   const h = await harness({ extraTree: true, plan: goodPlan });
+  h.view.plugin.settings.planThenSearch = false;
   h.select([h.root.id, h.kids[0].id, h.kids[1].id, h.otherKid.id]);
   await startRaw(h);
   await h.finished();
@@ -422,6 +423,7 @@ test('research all: closing the view while the plan is made: no research', async
 
 test('research all: a tree with one card is not planned and runs as before; a second tree with several is planned', async () => {
   const h = await raHarness({ children: 2, extraTree: true, plan: goodPlan, ask: reportFig1 });
+  h.view.plugin.settings.planThenSearch = false;
   try {
     // OtherKid is researched already: its parent is the only card of that tree (one integrating parent).
     h.view.notes.get(h.otherKid.id).status = 'completed';

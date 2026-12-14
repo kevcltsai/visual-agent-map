@@ -195,7 +195,10 @@ export class ResearchAllControl {
               undefined,
               split.knowledgeIds,
               this.runAvailability.researchAllKnowledgeKey(),
-              { outline, chartOwner: controller.signal }
+              // With 「先做企劃再查」 on, these cards are planned and looked up like any batch; the outline still proofreads them.
+              settled.switches?.plan
+                ? { proofTree: outline, chartOwner: controller.signal }
+                : { outline, chartOwner: controller.signal }
             );
           })
         : Promise.resolve({ kind: "not_started" });
@@ -229,7 +232,7 @@ export class ResearchAllControl {
               const ids = [...cards.research, ...cards.integrate];
               const stopped = await preflight(cards, planSignal);
               if (stopped.kind === "failed") {
-                outcome = { kind: "failed", cards: plannedCardCount(tree, ids) };
+                outcome = { kind: "failed", cards: plannedCardCount(tree, ids, settled.switches?.plan ? 1 : 2) };
                 return;
               }
               try {
@@ -245,6 +248,7 @@ export class ResearchAllControl {
                     ),
                     requirements: "",
                     userWords: [],
+                    pointByPoint: !!settled.switches?.plan,
                     base: this.cardContext.planRequestBase(
                       this.runAvailability.currentModelId(),
                       this.cardContext.batchLanguageSource()
@@ -260,7 +264,7 @@ export class ResearchAllControl {
                 outcome =
                   code === "stopped" || planSignal.aborted
                     ? { kind: "stopped" }
-                    : { kind: "failed", cards: plannedCardCount(tree, ids) };
+                    : { kind: "failed", cards: plannedCardCount(tree, ids, settled.switches?.plan ? 1 : 2) };
               }
             });
             return confirmed ? outcome : { kind: "not_started" };

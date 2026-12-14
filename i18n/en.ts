@@ -2679,6 +2679,7 @@ export const en = {
   "ui.research_image_undo": "Research picture",
   "ui.image_prefix_0": "Picture search: {0}",
   "ui.image_added": "1 picture added",
+  "ui.image_added_count_0": "{0} pictures added",
   "ui.image_none": "no suitable picture was found",
   "ui.image_skipped_0": "Not searched ({0}); the note is kept",
   "ui.image_batch_added_0": "{0} cards got a picture",

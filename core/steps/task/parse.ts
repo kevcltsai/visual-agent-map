@@ -1,4 +1,5 @@
 import { neutralizeUnsafeMermaid } from "../../../ai/mermaid-safety";
+import { parsePictureSlots } from "../../picture-slots";
 import { truncateSummary } from "../../../ai/result-utils";
 import { wikimediaThumbnail, wikimediaThumbnails } from "../../image-candidates";
 import type {
@@ -263,7 +264,8 @@ export function parseAiResult(
   language: ContentLanguage,
   argumentEvidenceNeedIds?: readonly string[],
   treeProposals = false,
-  planFigureNames?: readonly string[]
+  planFigureNames?: readonly string[],
+  pictureSlots = false
 ): AiResult {
   const cleaned = raw
     .replace(/^```(?:json)?\s*/i, "")
@@ -279,6 +281,7 @@ export function parseAiResult(
     figures?: unknown;
     treeProposals?: unknown;
     titleSuggestion?: unknown;
+    pictureSlots?: unknown;
   } = JSON.parse(extractJsonObject(cleaned)) as {
     summary?: unknown;
     detail?: unknown;
@@ -289,6 +292,7 @@ export function parseAiResult(
     figures?: unknown;
     treeProposals?: unknown;
     titleSuggestion?: unknown;
+    pictureSlots?: unknown;
   };
   if (typeof parsed.summary !== "string" || typeof parsed.detail !== "string")
     throw new Error(t("error.ai_reply_missing_summary_0", label));
@@ -332,6 +336,7 @@ export function parseAiResult(
     : [];
   const proposals = treeProposals ? parseTreeProposals(parsed.treeProposals) : [];
   const titleSuggestion = readTitleSuggestionReply(parsed.titleSuggestion);
+  const slots = pictureSlots ? parsePictureSlots(parsed.pictureSlots) : [];
   const result: AiResult = {
     summary: wikimediaThumbnails(truncateSummary(parsed.summary)),
     // Checked before anything is written: an unsafe mermaid block is kept as plain code, never rendered.
@@ -340,6 +345,7 @@ export function parseAiResult(
     visualReferences,
     ...(treeProposals && proposals.length ? { treeProposals: proposals } : {}),
     ...(titleSuggestion ? { titleSuggestion } : {}),
+    ...(slots.length ? { pictureSlots: slots } : {}),
     // Optional: only non-empty text counts; absent, null, empty or any other type is no preview, never an error.
     ...previewResult(parsed.preview),
     ...(argumentEvidenceNeedIds

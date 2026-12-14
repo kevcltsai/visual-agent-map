@@ -52,7 +52,8 @@ export function researchImageLine(outcomes: readonly ResearchImageOutcome[]): st
   if (!outcomes.length) return undefined;
   if (outcomes.length === 1) {
     const [one] = outcomes;
-    if (one.added) return t("ui.image_prefix_0", t("ui.image_added"));
+    if (one.added)
+      return t("ui.image_prefix_0", one.count ? t("ui.image_added_count_0", one.count) : t("ui.image_added"));
     if (!one.skipped || one.skipped === "none") return t("ui.image_prefix_0", t("ui.image_none"));
     return t("ui.image_skipped_0", t(`ui.image_reason_${one.skipped}`));
   }

@@ -6,6 +6,8 @@
  * are left alone, and so is everything inside a code fence.
  */
 
+import { isTailHeading } from "./picture-slots";
+
 const YOUTUBE_HOSTS: ReadonlySet<string> = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"]);
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 /** `![alt](url)` or `![alt](<url> "title")`: the url is one run without spaces (or an angle-bracket one). */
@@ -201,7 +203,7 @@ export async function dropUnplayableVideos(
   return keepOpenedVideoEmbeds(detail, good);
 }
 
-const UPDATE_LOG_HEADING = /^(#{1,6})[ \t]+.*(?:更新紀錄|更新记录|Update log)/i;
+const HEADING = /^#{1,6}[ \t]+(.*)$/;
 const MD_LINK = /(?<!!)\[([^\]\n]*)\]\(\s*(?:<([^>\n]*)>|([^\s)]*))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/;
 const HTML_LINK = /<a\b[^>]*>[\s\S]*?<\/a\s*>/i;
 const watchUrl = (id: string): string => `https://www.youtube.com/watch?v=${id}`;
@@ -251,8 +253,8 @@ function mediaOf(text: string): { videos: Map<string, string>; images: Array<{ a
 /**
  * Research rewrites a note and may drop its videos and pictures. Puts back what the old note had and `detail` lost: a YouTube link
  * (`[t](url)` or `<a href>`) turns back into the embed, an embed with no trace is added again, and an image whose url is nowhere in
- * `detail` is added again. Added lines go in their own paragraphs before the update log, or at the end. `detail` is returned
- * unchanged when nothing is missing.
+ * `detail` is added again. Added lines go in their own paragraphs before the sources or the update log, or at the end. `detail`
+ * is returned unchanged when nothing is missing.
  */
 export function restoreDroppedMedia(
   detail: string,
@@ -312,7 +314,7 @@ export function restoreDroppedMedia(
     if (fence) {
       if (mark && mark[0] === fence[0] && mark.length >= fence.length) fence = null;
     } else if (mark) fence = mark;
-    else if (UPDATE_LOG_HEADING.test(line)) {
+    else if (isTailHeading(HEADING.exec(line)?.[1] ?? "")) {
       at = offset;
       break;
     }

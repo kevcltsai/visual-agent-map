@@ -58,6 +58,13 @@ test('visual references of a new write: a repeated image keeps the reference tit
   assert.ok(written.includes('https://s.example/latte'), `the source text stays: ${written}`);
   assert.equal((written.match(/!\[Latte art\]/g) || []).length, 0, written);
   assert.ok(written.includes(`\`\`\`md\n![x](${ORIGINAL})\n\`\`\``), 'image syntax in a fence unchanged');
+  // The model-facing lines (purpose, palette, formula) do not stay next to a title whose picture is already above.
+  const full = visualReferencesMarkdown([{ title: 'Latte art', imageUrl: ORIGINAL, sourceUrl: 'https://s.example/latte', description: 'About latte', palette: ['purple', 'white'], formula: 'a = b' }], 'en');
+  const p = await support.topicNote(repo, 'Spec lines');
+  await repo.updateNote(p.path, { detail: `### Core conclusions\n\n![Latte](<${THUMB}>)`, visualReferences: full }, { newVisualReferences: true });
+  const kept = (await repo.readNote(p.path)).detail;
+  assert.ok(kept.includes('**Latte art**') && kept.includes('Source: https://s.example/latte'), kept);
+  assert.doesNotMatch(kept, /Purpose|About latte|Palette|purple|Reusable formula|a = b/, kept);
   // Without the option (not a new AI write) the old rule stays: an exact repeat leaves the whole block out.
   const m = await support.topicNote(repo, 'Old rule');
   const exact = `### Core conclusions\n\n![Latte](${ORIGINAL})`;

@@ -1,7 +1,7 @@
 import { t } from "../../i18n";
 import { normalizeReasoningLevel, type Settings } from "../../repository";
-import { resolveTaskModel, resolveTreeModel, type ModelChoice } from "../../ai/model-resolution";
-import { CLAUDE_MODEL_CHOICES } from "../../ai/providers/provider";
+import { resolveMediaModel, resolveTaskModel, resolveTreeModel, type ModelChoice } from "../../ai/model-resolution";
+import { CLAUDE_MODEL_CHOICES, providerForModel } from "../../ai/providers/provider";
 import type { AiRuntimeService } from "../../core/ai-runtime-service";
 import type { ModelDiscovery, ModelDiscoveryState } from "../../core/model-discovery";
 
@@ -112,4 +112,21 @@ export async function setUsageNoticeSeen(plugin: ModelChoicePlugin, model: strin
   if (plugin.aiRuntime.runtimeFor(model).capabilities.id === "claude") plugin.settings.claudeUsageNoticeSeen = true;
   else plugin.settings.codexUsageNoticeSeen = true;
   await plugin.saveSettings();
+}
+
+/** The model of a web look-up or picture search: its own setting unless the topic or the run chose a model by hand. */
+export function mediaModelFor(
+  settings: Pick<Settings, "cliModel" | "researchModel" | "imageSearchModel">,
+  task: "research" | "image",
+  used: { model: string; chosen?: boolean }
+): string {
+  return resolveMediaModel({
+    task,
+    requested: used.model,
+    chosen: used.chosen === true,
+    content: settings.cliModel,
+    setting: task === "research" ? settings.researchModel : settings.imageSearchModel,
+    provider: providerForModel(settings.cliModel),
+    providerOf: providerForModel
+  });
 }

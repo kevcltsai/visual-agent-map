@@ -55,6 +55,7 @@ import type { UpdateMode } from "../../ai/note-style-recipe";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument, MapNode } from "../../map-model";
 import type { ModelChoice } from "../../ai/model-resolution";
+import { mediaModelFor } from "./model-choices";
 import type { AgentTaskHandle, RunOnceModel, SynthesisObserver, TaskOptions } from "./modals";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { formatIssuesPatch, summaryForPrompt } from "./note-write-helpers";
@@ -322,7 +323,7 @@ export interface SelectionSynthesisStart {
 
 interface ResearchPrelude {
   note: Note;
-  used: { model: string; reasoning?: ReasoningLevel };
+  used: { model: string; reasoning?: ReasoningLevel; chosen?: boolean };
   context: TaskContext;
   styleLabel: string | undefined;
   /** The tree refs (n1 → card id) of the map tree the prompt carries; absent when it carries none. */
@@ -335,7 +336,7 @@ interface ResearchJob {
   readonly options: ResearchStart;
   readonly repo: RunRepository;
   readonly note: Note;
-  readonly used: { model: string; reasoning?: ReasoningLevel };
+  readonly used: { model: string; reasoning?: ReasoningLevel; chosen?: boolean };
   readonly treeRefs?: Record<string, string>;
   readonly controller: AbortController;
   /** The request as it stands: the fast flow adds what it settled, and the later steps read it. */
@@ -613,7 +614,7 @@ export class TopicRuns {
         language: input.language,
         ...(input.usageMapPath ? { usageMapPath: input.usageMapPath } : {})
       },
-      input.model,
+      mediaModelFor(this.ports.settings(), "research", { model: input.model }),
       input.reasoning,
       signal,
       () => undefined,
@@ -632,8 +633,11 @@ export class TopicRuns {
     const repo = this.ports.repository()!;
     const note = await repo.readNote(path, options.map);
     const used = options.runOnce?.model.trim()
-      ? await this.ports.resolveModel(path, options.map, options.runOnce)
-      : { model: note.model, reasoning: note.reasoning };
+      ? {
+          ...(await this.ports.resolveModel(path, options.map, options.runOnce)),
+          chosen: options.runOnce.followsCurrent !== true
+        }
+      : { model: note.model, reasoning: note.reasoning, chosen: Boolean(note.modelOverride) };
     if (!(overrides.task ?? note.prompt)) {
       const message = t("ui.enter_a_question_or_task_for_ai_first");
       if (options.failed) options.failed(message);
@@ -913,7 +917,7 @@ export class TopicRuns {
               pictures: job.context.visualMode === "on",
               videos: job.context.videoMode === "on"
             },
-            used.model,
+            mediaModelFor(this.ports.settings(), "research", used),
             used.reasoning,
             lookSignal,
             job.markAccepted,
@@ -1199,7 +1203,7 @@ export class TopicRuns {
         result.image = await this.image.findImage({
           path,
           saved: written,
-          model: used.model,
+          model: mediaModelFor(this.ports.settings(), "image", used),
           template: writeContext.detailTemplate,
           options,
           controller,

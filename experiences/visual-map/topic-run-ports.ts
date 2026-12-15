@@ -126,7 +126,14 @@ export interface TopicRunPorts {
     onWebSearchEvent?: undefined,
     observer?: ResearchObserver
   ): Promise<AiResult>;
-  settings(): { language: UiLanguage; webResearch?: boolean; aiExchangeLoggingEnabled?: boolean };
+  settings(): {
+    language: UiLanguage;
+    webResearch?: boolean;
+    aiExchangeLoggingEnabled?: boolean;
+    cliModel: string;
+    researchModel: string;
+    imageSearchModel: string;
+  };
   exchanges(): RunExchanges | null | undefined;
   recordFailure(context: string, error: unknown): string;
   /** The note style of a topic when the caller gave none (the entry that has the map and notices passes its own). */

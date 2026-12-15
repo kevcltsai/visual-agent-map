@@ -59,3 +59,32 @@ export function resolveTreeModel(input: TreeModelInput): ModelChoice {
     ? { model: fast, reasoning: input.reasoning }
     : { model: input.content.model, reasoning: "low" };
 }
+
+/** The automatic model of each media task per provider (null: the content model): a mid-size model on Claude for both (a live comparison found Haiku brought back fewer pictures); the fast model on Codex for pictures. */
+export const AUTO_MEDIA_MODELS: Record<"research" | "image", Record<AiProviderId, string | null>> = {
+  research: { claude: "claude:sonnet", codex: null },
+  image: { claude: "claude:sonnet", codex: FALLBACK_MODEL }
+};
+
+/**
+ * The model of the web look-up or picture search. A model the topic or the run chose by hand is kept; otherwise the task's own
+ * setting, when it is a model of the content model's provider (never another service: its usage notice was not asked); otherwise
+ * the automatic model of that provider.
+ */
+export function resolveMediaModel(input: {
+  task: "research" | "image";
+  /** The model the caller was going to use. */
+  requested: string;
+  /** Whether `requested` was chosen by hand for the topic or the run. */
+  chosen: boolean;
+  content: string;
+  setting: string;
+  provider: AiProviderId;
+  /** The provider of a model id. */
+  providerOf: (model: string) => AiProviderId;
+}): string {
+  if (input.chosen) return input.requested;
+  const own = input.setting.trim();
+  if (own && input.providerOf(own) === input.provider) return own;
+  return AUTO_MEDIA_MODELS[input.task][input.provider] || input.content;
+}

@@ -3175,6 +3175,13 @@ export const en = {
   "ui.settings_rebuild_desc": "Rescans and rebuilds the index; originals are not overwritten.",
   "ui.settings_reconnect_desc": "Reconnects only after you confirm.",
   "ui.settings_web_research_name": "Web research",
+  "ui.settings_media_model_auto": "Automatic",
+  "ui.settings_research_model_name": "Web look-up and videos: model",
+  "ui.settings_research_model_desc":
+    "The model that searches the web and finds videos. Automatic uses Sonnet on Claude and the content model on Codex. Only models of your content model's provider are used.",
+  "ui.settings_image_search_model_name": "Picture search: model",
+  "ui.settings_image_search_model_desc":
+    "The model that searches the web for pictures. Automatic uses Sonnet on Claude and the fast model on Codex. Only models of your content model's provider are used.",
   "ui.topic_chat_label_0": "Topic chat: {0}",
   "ui.topic_chat_title": "Topic exploration",
   "ui.topic_chat_scope_text": "This topic and its subtree",

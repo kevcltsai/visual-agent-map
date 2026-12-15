@@ -86,7 +86,7 @@ test('setting on and a writing call with no images: one image search runs and it
   assert.equal(note.status, 'completed');
   assert.deepEqual(h.log.charts[0].at, ['write', 'image'], 'charts are queued after the picture');
   assert.ok(h.log.charts[0].job.detail.includes(EMBED) && h.log.charts[0].job.saved.detail.includes(EMBED));
-  assert.equal(h.log.search[0].model, 'gpt-6-luna', 'the research model');
+  assert.equal(h.log.search[0].model, 'gpt-5.6-luna', 'the picture search runs on its own automatic model (the fast Codex model), not the content model');
   assert.deepEqual(h.log.stages.filter(([kind]) => kind === 'stage').map(([, stage]) => stage), ['image']);
 });
 

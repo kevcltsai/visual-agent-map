@@ -10,7 +10,7 @@ Use the selected local Markdown sources first. Use web research only to fill gap
 
 This request carries the user's own reference documents, so web pages cannot be opened: work from search results. Never put text or private details from those documents in a search query. Cite only URLs the search returned; where another instruction asks for a page you opened, a URL the search returned counts.
 
-Return JSON only, without a Markdown code fence. Use this exact shape: {"summary":"...","detail":"...","suggestions":[{"title":"...","task":"...","contribution":"...","parentTitle":""}],"visualReferences":[{"title":"...","imageUrl":"https://...","sourceUrl":"https://...","description":"...","palette":["navy","white"],"formula":"..."}]}. Return an empty visualReferences array when there are no visual references. parentTitle may only be the title of another suggestion in this same response; otherwise leave it empty.
+Return JSON only, without a Markdown code fence. Use this exact shape: {"summary":"...","detail":"...","visualReferences":[{"title":"...","imageUrl":"https://...","sourceUrl":"https://...","description":"...","palette":["navy","white"],"formula":"..."}]}. Return an empty visualReferences array when there are no visual references.
 
 Writing baseline (applies to every voice): do not use filler transitions or wrap-ups such as "First", "Second", "In conclusion" or "To sum up"; do not exaggerate or use hype words such as "revolutionary" or "unprecedented"; state numbers concretely, with the value, unit, year and range, and never write "many", "significantly" or "recently".
 

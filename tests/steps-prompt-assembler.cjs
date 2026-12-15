@@ -53,7 +53,7 @@ export { generalTaskPrompt, assembledTaskPrompt } from "./core/steps/task/render
 export { JSON_CONTRACT, GENERAL_TASK } from "./core/steps/task/fragments";
 export { ROLE, SOURCE_SAFETY, withProviderOutput, inLanguage, toneBlock, OBSIDIAN_FORMAT } from "./core/steps/_shared/fragments";
 export { builtinTemplateText } from "./core/blocks/builtin";
-export { chartsWanted } from "./core/steps/task/assemble";
+export { chartsWanted, jsonContractFor } from "./core/steps/task/assemble";
 export { parseTemplateBlock, splitTemplateZones, trimFormatBody } from "./core/blocks/template-block";
 export { detailStructurePrompt, standardTemplate, textbookTemplate } from "./ai/detail-templates";
 export { detailStructure, customDetailStructure, customDetailRule } from "./core/steps/task/fragments";
@@ -166,7 +166,7 @@ test('counter 5: the fixed parts are present and equal their fragments', () => {
       const fixed = id => segments.find(s => s.source.kind === 'fixed' && s.source.id === id);
       assert.equal(fixed('role').text, m.inLanguage(m.ROLE, language));
       assert.equal(fixed('source-safety').text, m.inLanguage(m.SOURCE_SAFETY, language));
-      assert.equal(fixed('json-contract').text, m.withProviderOutput(m.inLanguage(m.JSON_CONTRACT, language), provider, language));
+      assert.equal(fixed('json-contract').text, m.withProviderOutput(m.jsonContractFor(context, true, language), provider, language));
       assert.equal(fixed('json-contract').text.includes('StructuredOutput'), provider === 'claude');
       assert.equal(fixed('step').text, m.inLanguage(m.GENERAL_TASK, language));
       assert.ok(fixed('step').text.includes(language === 'en' ? '160' : '80'));

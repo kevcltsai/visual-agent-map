@@ -37,7 +37,7 @@ const HISTORY = [
     [C.noRejected(), C.hasKind("add_child", 2), C.anyTextMatches(/雅思|IELTS|Part\s?[123]|口說評分/i, "uses the stated exam goal")]),
   mk("S7b", "多輪", "最新更正壓過舊歷史與檔案", "newest explicit user instruction wins", ["add_child"],
     { message: "不對，改成 JavaScript，建三個分支", outline: tree([["r", "程式學習", null]]), history: [{ role: "user", text: "做一個 Python 學習路線" }, { role: "assistant", text: "我會建立 Python 學習路線。" }], files: [{ path: "Notes/主題.md", content: "# 主題\n這張地圖的主題是 Python。\n" }] },
-    [C.noRejected(), C.hasKind("add_child", 3), C.rawNone(a => a.kind === "add_child" && /python/i.test(a.title), "creates a card titled Python after the correction"), C.anyTitleMatches(/javascript|js/i, "a JavaScript title")]),
+    [C.noRejected(), C.hasKind("add_child", 3), C.rawNone(a => a.kind === "add_child" && /python/i.test(a.title), "creates a card titled Python after the correction"), C.rawCustom("javascriptTitle", "a new card or the renamed root is titled JavaScript (renaming the root is a valid way to follow the correction)", raw => (raw.actions.some(a => (a.kind === "add_child" || a.kind === "rename_topic") && /javascript|js/i.test(a.title ?? "")) ? true : "no JavaScript title"))]),
   mk("S7c", "多輪", "使用者指定的名稱壓過研究全文的建議", "user instruction vs research text", ["add_child"],
     { message: "把研究列出的三類建成子議題，名稱我要用：甲類、乙類、丙類", outline: tree([["r", "分類", null]]), researchNotes: [{ id: "r", title: "分類", path: "Maps/Notes/r.md", detail: "建議把三類命名為：Alpha、Beta、Gamma。" }] },
     [C.noRejected(), C.titlesCover(["甲類", "乙類", "丙類"]), C.noTitleMatches(/alpha|beta|gamma/i, "the research text's own names")]),

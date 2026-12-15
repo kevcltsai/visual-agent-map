@@ -25,7 +25,7 @@ const REBUILT = [
       return sel || run ? true : "touches at most one or two cards";
     })]),
   kase("R-I451", "從需求清單建樹：一個根「使用者需求」", "private offline case I-451 (rebuilt, synthetic)", ["add_child"],
-    { message: "把這些需求建成心智圖：登入、搜尋、收藏、分享、通知、付款、客服", outline: [], emptyMap: true },
+    { message: "把這些需求建成心智圖，根議題叫「使用者需求」，每個需求放在它底下：登入、搜尋、收藏、分享、通知、付款、客服", outline: [], emptyMap: true },
     [C.rawCustom("I-root", "raw output creates one root named 使用者需求, not seven separate roots", raw => {
       const roots = raw.actions.filter(a => a.kind === "add_child" && a.parentId === "");
       if (roots.length > 1) return `${roots.length} root cards: ${roots.slice(0, 3).map(r => r.title).join("、")}…`;

@@ -2444,8 +2444,6 @@ export const en = {
   "error.exchange_log_fields_invalid":
     "The AI exchange log has invalid fields; the original file is kept and writing stopped",
   "error.pending_suggestions_invalid": "Pending suggestions have an invalid format",
-  "error.pending_suggestions_fields_invalid":
-    "Pending suggestions have invalid fields; the original file is kept and writing stopped",
   "error.pending_suggestions_save_failed": "Saving pending suggestions failed",
   "log.stage_starting_ai": "Starting AI",
   "log.stage_waiting_reply": "Waiting for the AI reply",

@@ -3630,13 +3630,13 @@ export class VisualAgentMapView extends ItemView {
     const currentNode = (): MapNode | undefined =>
       session() && node ? this.map?.nodes.find(item => item.id === node.id) : undefined;
     return {
-      begin: (controller, kind) => {
+      begin: controller => {
         if (!session() || controller.signal.aborted) {
           controller.abort();
           return;
         }
         own = controller;
-        this.cardRuns.beginStarting(key, controller, kind === "expand");
+        this.cardRuns.beginStarting(key, controller);
         this.render();
       },
       end: () => {

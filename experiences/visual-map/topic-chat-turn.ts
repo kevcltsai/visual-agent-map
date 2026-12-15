@@ -193,7 +193,7 @@ export class TopicChatTurns {
         return;
       }
       began = true;
-      hooks.begin(controller, kind === "research" ? "research" : undefined);
+      hooks.begin(controller);
       const job: TopicChatJob = {
         entry,
         node,

@@ -109,7 +109,7 @@ export interface SynthesisObserver {
  * `end` hands over to the view's own task state (accepted) or clears it (the run ended without being accepted).
  */
 export interface BackgroundHooks {
-  begin: (controller: AbortController, kind?: "research" | "expand") => void;
+  begin: (controller: AbortController) => void;
   end: () => void;
   /** A result finished while the dialog is closed and has no task state of its own to announce it. */
   completed?: () => void;

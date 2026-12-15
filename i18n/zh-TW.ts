@@ -2299,7 +2299,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "error.exchange_log_invalid": "AI 往返紀錄格式錯誤",
   "error.exchange_log_fields_invalid": "AI 往返紀錄欄位格式錯誤；保留原檔並停止寫入",
   "error.pending_suggestions_invalid": "待確認建議格式錯誤",
-  "error.pending_suggestions_fields_invalid": "待確認建議欄位格式錯誤；保留原檔並停止寫入",
   "error.pending_suggestions_save_failed": "待確認建議儲存失敗",
   "log.stage_starting_ai": "啟動 AI",
   "log.stage_waiting_reply": "等待 AI 回覆",

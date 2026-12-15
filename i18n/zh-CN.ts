@@ -2299,7 +2299,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "error.exchange_log_invalid": "AI 往返记录格式错误",
   "error.exchange_log_fields_invalid": "AI 往返记录字段格式错误；保留原档并停止写入",
   "error.pending_suggestions_invalid": "待确认建议格式错误",
-  "error.pending_suggestions_fields_invalid": "待确认建议字段格式错误；保留原档并停止写入",
   "error.pending_suggestions_save_failed": "待确认建议保存失败",
   "log.stage_starting_ai": "启动 AI",
   "log.stage_waiting_reply": "等待 AI 回复",

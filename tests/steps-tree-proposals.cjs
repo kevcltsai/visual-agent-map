@@ -123,7 +123,7 @@ function memoryAdapter(files = {}) {
 }
 const good = { kind: 'move', targetId: 'a', reason: 'r', newParentId: 'b', basis: { targetTitle: 'A', targetParentId: 'root' } };
 
-test('store: a bad entry is skipped, the good ones load and later saves still work; the old store stays strict', async () => {
+test('store: a bad entry is skipped, the good ones load and later saves still work', async () => {
   const errors = [];
   const files = { 'p.json': JSON.stringify([['m1', [good, { kind: 'move' }, 5, { ...good, basis: null }]], ['m2', [{ nope: 1 }]], 'junk', ['m3', [{ ...good, kind: 'split', titles: ['X', 'Y'] }]]]) };
   const adapter = memoryAdapter(files);
@@ -133,8 +133,6 @@ test('store: a bad entry is skipped, the good ones load and later saves still wo
   assert.deepEqual([...store.keys()], ['m1', 'm3']); assert.equal(store.get('m1').length, 1);
   store.set('m4', [good]); await store.flush();
   assert.deepEqual(JSON.parse(files['p.json']).map(([key]) => key), ['m1', 'm3', 'm4']);
-  const strict = new PendingSuggestions(memoryAdapter({ 'q.json': JSON.stringify([['m', [{ bad: 1 }]]]) }), 'q.json', e => errors.push(e));
-  await strict.load(); assert.equal(errors.length, 1);
 });
 
 // ---- the run keeps proposals only for a written result ----

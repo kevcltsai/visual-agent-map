@@ -979,7 +979,7 @@ integrationTest('persisted JSON validates all exchange fields and optional sugge
     log.begin({ ...valid, id: 'new' }); await log.flush(); assert.equal(fs.readFileSync(file, 'utf8'), text);
     const proposals = path.join(directory, 'suggestions.json');
     fs.writeFileSync(proposals, JSON.stringify([['topic.md', [{ title: 'A', task: 'B', contribution: 'C' }, { title: 'A', task: 'B', contribution: 'C', parentTitle: 12 }]]]));
-    const pending = new PendingSuggestions(nodeFsAdapter, proposals, error => errors.push(error)); await pending.load();
+    const pending = new PendingSuggestions(nodeFsAdapter, proposals, error => errors.push(error), () => true); await pending.load();
     assert.equal(pending.size, 0); const original = fs.readFileSync(proposals, 'utf8');
     pending.set('new.md', [{ title: 'New', task: '', contribution: '' }]); await assert.rejects(pending.flush());
     assert.equal(fs.readFileSync(proposals, 'utf8'), original);

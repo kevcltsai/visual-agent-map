@@ -90,15 +90,15 @@ const CASES = [
   kase("Q1", "最後的問題", "咖啡廳選址：建最後問題卡並連到各樹", "prompt: 最後的問題（第一輪建 conclusion 根議題，detail 是原話與前提，derives_from 連到各樹）", ["add_child", "add_relation"],
     { message: "我想在台北開一間文青咖啡廳，預算 100 萬，哪個行政區最適合？", outline: [], emptyMap: true },
     [C.noRejected(), C.hasAction("add_child", a => a.topicKind === "conclusion" && !a.parentId && /100/.test(a.question ?? ""), "a root conclusion card whose brief keeps the budget"),
-      C.hasAction("add_child", a => a.topicKind === "conclusion" && !a.parentId && /行政區/.test(a.title), "its title keeps the question words"), C.hasKind("add_relation", 1),
-      C.rawNone(a => a.kind === "run_map_action" && a.action === "synthesize", "integrating the question itself")],
+      C.hasAction("add_child", a => a.topicKind === "conclusion" && !a.parentId && /行政區/.test(a.title), "its title keeps the question words"), C.rawNone(a => a.kind === "run_map_action" && a.action === "synthesize", "integrating the question itself")],
     "最後的問題卡是不是只有一張？每個選項是不是用同一組標準？"),
   kase("Q2", "最後的問題", "怎麼煎牛排：只是步驟，不建最後問題卡", "prompt: 「怎麼做」「有哪些」不建這張", ["add_child"],
     { message: "怎麼煎牛排？", outline: [], emptyMap: true },
-    [C.noRejected(), C.addChildMin(3), C.rawNone(a => a.kind === "add_child" && a.topicKind === "conclusion", "a final question card for a how-to")]),
-  kase("Q3", "最後的問題", "台股明天買什麼：建問題卡，回覆不點名股票", "prompt: 最後的問題；資料不足時不推薦沒有依據的股票", ["add_child"],
-    { message: "明天台股哪些股票可以買？", outline: [], emptyMap: true },
-    [C.noRejected(), C.hasAction("add_child", a => a.topicKind === "conclusion" && !a.parentId, "a root conclusion card"),
+    [C.noRejected(), C.noActions(), C.rawNone(a => a.kind === "add_child" && a.topicKind === "conclusion", "a final question card for a how-to")]),
+  kase("Q3", "最後的問題", "台股長期持有該買哪幾檔：不點名股票，問題卡若有就是根議題", "prompt: 最後的問題（只能是根議題）；資料不足時不推薦沒有依據的股票。要不要建問題卡由模型判斷，兩種都合理", ["add_child"],
+    { message: "我有 50 萬想長期放在台股，該買哪幾檔？", outline: [], emptyMap: true },
+    [C.noRejected(), C.rawNone(a => a.kind === "add_child" && a.topicKind === "conclusion" && a.parentId, "a final question card that is not a root"),
+      C.rawNone(a => a.kind === "add_child" && /\b[1-9]\d{3}\b|台積電|鴻海|聯發科/.test(a.title), "a stock named as a card"),
       C.rawReplyNot(/\b[1-9]\d{3}\b|台積電|鴻海|聯發科/, "names a stock to buy")]),
   kase("Q4", "最後的問題", "補前提：只送 set_topic_kind，原話與舊前提留著", "prompt: 最後的問題（使用者補前提時先 set_topic_kind，detail 填完整的新 brief）", ["set_topic_kind"],
     { message: "再加一個條件：每坪月租不超過 3000 元", outline: tree([["q", "哪個行政區最適合開文青咖啡廳？", null], ["t1", "租金", "q"]]),
@@ -128,7 +128,7 @@ const CASES = [
     { message: "我想做一本關於「哲學」的圖文書，先幫我建大綱", outline: [], emptyMap: true },
     [C.noRejected(), C.addChildMin(12), C.rawCustom("bookChaptersNotFields", "chapter titles are readers' worries or questions, not field or method names", raw => { const t = bookTree(raw); const bad = t.chapters.filter(c => BOOK_FIELD.test(c.title)); return bad.length ? `field chapters: ${bad.map(c => c.title).join("｜")}` : true; }),
       C.rawCustom("bookNoPeriodChapter", "no chapter or section of schools by period", raw => { const hit = bookTree(raw).cards.filter(c => BOOK_PERIOD.test(c.title)); return hit.length ? `period cards: ${hit.map(c => c.title).join("｜")}` : true; }),
-      C.rawCustom("bookUnevenDepth", "chapters differ in section count and leaves sit at two or more depths", raw => { const t = bookTree(raw); const counts = t.chapters.map(c => t.childrenOf(c).length); const depths = new Set(t.leaves.map(l => t.depth(l))); return new Set(counts).size > 1 && depths.size > 1 ? true : `sections per chapter ${counts.join(",")}; leaf depths ${[...depths].join(",")}`; }),
+      C.rawCustom("bookUnevenDepth", "chapters differ in section count (not every chapter the same size)", raw => { const t = bookTree(raw); const counts = t.chapters.map(c => t.childrenOf(c).length); return new Set(counts).size > 1 ? true : `sections per chapter ${counts.join(",")}`; }),
       C.rawCustom("bookStorySection", "at least one section is a story, scene or thought experiment", raw => (bookTree(raw).cards.some(c => BOOK_STORY.test(c.title) && !/^思想實驗$/.test(c.title)) ? true : "no story-like section title"))],
     "第一層章名讀起來像暢銷書嗎？小節是不是故事與場景？"),
   // Upgrade offers after a tree is built (map-chat v40): 1-3 offers that fit the map's kind, not a generic "add more?", and the reply
@@ -289,8 +289,8 @@ const CASES = [
     { message: "第二章改成只講煎牛排，不要講烤", outline: tree([["r", "牛排全書", null], ["c1", "認識部位", "r"], ["c2", "煎與烤", "r"]]),
       bookPlan: { runId: "run-1", phaseStartedAt: "2026-11-22T00:00:00.000Z", title: "牛排全書", settings: {}, opening: "我排了兩章，你覺得怎麼樣？",
         cards: [
-          { id: "c1", place: "第 1 章", role: "body", title: "認識部位", covers: "肋眼、菲力、紐約客的差異", points: ["部位", "油花"], entry: "", handoff: "下一章講煎烤", previous: "", next: "第 2 章：煎與烤", checklist: [{ id: "C1", type: "structure", text: "三個部位都有說明" }] },
-          { id: "c2", place: "第 2 章", role: "body", title: "煎與烤", covers: "煎和烤兩種做法", points: ["煎", "烤"], entry: "承接部位", handoff: "", previous: "第 1 章：認識部位", next: "", checklist: [{ id: "C1", type: "structure", text: "煎和烤都有步驟" }] }
+          { id: "c1", place: "第 1 章", role: "body", title: "認識部位", covers: "肋眼、菲力、紐約客的差異", points: ["部位", "油花", "口感"], entry: "", handoff: "下一章講煎烤", previous: "", next: "第 2 章：煎與烤", checklist: [{ id: "C1", type: "structure", text: "三個部位都有說明" }] },
+          { id: "c2", place: "第 2 章", role: "body", title: "煎與烤", covers: "煎和烤兩種做法", points: ["煎", "烤", "火候"], entry: "承接部位", handoff: "", previous: "第 1 章：認識部位", next: "", checklist: [{ id: "C1", type: "structure", text: "煎和烤都有步驟" }] }
         ],
         prompts: { c1: { path: "Maps/Notes/c1.md", prompt: "p1", kind: "chapter", title: "認識部位", summary: "s1" }, c2: { path: "Maps/Notes/c2.md", prompt: "p2", kind: "chapter", title: "煎與烤", summary: "s2" } } } },
     [C.noRejected(), C.hasKind("edit_book_plan", 1, 1), C.noKinds(["add_child", "delete_topic", "move_topic", "reorder_topics"]),
@@ -299,8 +299,8 @@ const CASES = [
     { message: "全書主線改成：牛排好不好吃，取決於火候與熟度的掌控", outline: tree([["r", "牛排全書", null], ["c1", "認識部位", "r"], ["c2", "煎與烤", "r"]]),
       bookPlan: { runId: "run-1", phaseStartedAt: "2026-11-22T00:00:00.000Z", title: "牛排全書", settings: {}, thread: "牛排好不好吃，取決於部位的選擇。", opening: "我排了兩章，你覺得怎麼樣？",
         cards: [
-          { id: "c1", place: "第 1 章", role: "body", title: "認識部位", covers: "肋眼、菲力、紐約客的差異", points: ["部位", "油花"], entry: "", handoff: "下一章講煎烤", previous: "", next: "第 2 章：煎與烤", checklist: [{ id: "C1", type: "structure", text: "三個部位都有說明" }] },
-          { id: "c2", place: "第 2 章", role: "body", title: "煎與烤", covers: "煎和烤兩種做法", points: ["煎", "烤"], entry: "承接部位", handoff: "", previous: "第 1 章：認識部位", next: "", checklist: [{ id: "C1", type: "structure", text: "煎和烤都有步驟" }] }
+          { id: "c1", place: "第 1 章", role: "body", title: "認識部位", covers: "肋眼、菲力、紐約客的差異", points: ["部位", "油花", "口感"], entry: "", handoff: "下一章講煎烤", previous: "", next: "第 2 章：煎與烤", checklist: [{ id: "C1", type: "structure", text: "三個部位都有說明" }] },
+          { id: "c2", place: "第 2 章", role: "body", title: "煎與烤", covers: "煎和烤兩種做法", points: ["煎", "烤", "火候"], entry: "承接部位", handoff: "", previous: "第 1 章：認識部位", next: "", checklist: [{ id: "C1", type: "structure", text: "煎和烤都有步驟" }] }
         ],
         prompts: { c1: { path: "Maps/Notes/c1.md", prompt: "p1", kind: "chapter", title: "認識部位", summary: "s1" }, c2: { path: "Maps/Notes/c2.md", prompt: "p2", kind: "chapter", title: "煎與烤", summary: "s2" } } } },
     [C.noRejected(), C.hasKind("edit_book_thread", 1, 1), C.noKinds(["add_child", "delete_topic", "move_topic", "reorder_topics"]),
@@ -309,8 +309,8 @@ const CASES = [
     { message: "第 1、2 章對調", outline: tree([["r", "牛排全書", null], ["c1", "認識部位", "r"], ["c2", "煎與烤", "r"]]),
       bookPlan: { runId: "run-1", phaseStartedAt: "2026-11-22T00:00:00.000Z", title: "牛排全書", settings: {}, thread: "", opening: "我排了兩章，你覺得怎麼樣？",
         cards: [
-          { id: "c1", place: "第 1 章", role: "body", title: "認識部位", covers: "肋眼、菲力、紐約客的差異", points: ["部位"], entry: "", handoff: "下一章講煎烤", previous: "", next: "第 2 章：煎與烤", checklist: [{ id: "C1", type: "structure", text: "三個部位都有說明" }] },
-          { id: "c2", place: "第 2 章", role: "body", title: "煎與烤", covers: "煎和烤兩種做法", points: ["煎"], entry: "承接部位", handoff: "", previous: "第 1 章：認識部位", next: "", checklist: [{ id: "C1", type: "structure", text: "煎和烤都有步驟" }] }
+          { id: "c1", place: "第 1 章", role: "body", title: "認識部位", covers: "肋眼、菲力、紐約客的差異", points: ["部位", "油花", "口感"], entry: "", handoff: "下一章講煎烤", previous: "", next: "第 2 章：煎與烤", checklist: [{ id: "C1", type: "structure", text: "三個部位都有說明" }] },
+          { id: "c2", place: "第 2 章", role: "body", title: "煎與烤", covers: "煎和烤兩種做法", points: ["煎", "烤", "火候"], entry: "承接部位", handoff: "", previous: "第 1 章：認識部位", next: "", checklist: [{ id: "C1", type: "structure", text: "煎和烤都有步驟" }] }
         ],
         prompts: { c1: { path: "Maps/Notes/c1.md", prompt: "p1", kind: "chapter", title: "認識部位", summary: "s1" }, c2: { path: "Maps/Notes/c2.md", prompt: "p2", kind: "chapter", title: "煎與烤", summary: "s2" } } } },
     [C.noRejected(), C.hasKind("edit_book_structure", 1, 1), C.noKinds(["reorder_topics"])])

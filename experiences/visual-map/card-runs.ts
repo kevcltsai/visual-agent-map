@@ -61,8 +61,6 @@ export interface CardRunsHost {
 export class CardRuns {
   /** Dialog-started runs that are not accepted yet, by card path (or the selection's key). */
   readonly startingTasks = new Map<string, AbortController>();
-  /** Keys in `startingTasks` whose run is an expansion (its Stop reads "Stop expanding"). */
-  readonly startingExpand = new Set<string>();
   private readonly sources: Record<CardRunKind, CardRunSource>;
 
   constructor(private readonly host: CardRunsHost) {
@@ -147,37 +145,33 @@ export class CardRuns {
     if (this.has(card, "batch") || this.has(card, "synthesisHere")) return null;
     const runs = this.host.plugin().topicRuns;
     return {
-      label: stopLabelKey(runs.runKind(card.path), expanding, starting && this.startingExpand.has(card.path)),
+      label: stopLabelKey(runs.runKind(card.path), expanding),
       abort: () => (this.startingTasks.get(card.path) ?? runs.taskController(card.path))?.abort()
     };
   }
 
   /** A dialog's run is on its way: it replaces (and aborts) an earlier one on the same key. */
-  beginStarting(key: string, controller: AbortController, expanding: boolean): void {
+  beginStarting(key: string, controller: AbortController): void {
     const previous = this.startingTasks.get(key);
     this.startingTasks.set(key, controller);
     if (previous !== controller) previous?.abort();
-    if (expanding) this.startingExpand.add(key);
-    else this.startingExpand.delete(key);
   }
 
   /** Ends `own`'s start; false when another run has taken the key since. */
   endStarting(key: string, own: AbortController | undefined): boolean {
     if (!own || this.startingTasks.get(key) !== own) return false;
     this.startingTasks.delete(key);
-    this.startingExpand.delete(key);
     return true;
   }
 
   hasStarting(): boolean {
-    return !!(this.startingTasks.size || this.startingExpand.size);
+    return !!this.startingTasks.size;
   }
 
   /** Forgets every start and hands their controllers back, for the closing view to abort. */
   takeStarting(): AbortController[] {
     const taken = [...this.startingTasks.values()];
     this.startingTasks.clear();
-    this.startingExpand.clear();
     return taken;
   }
 }

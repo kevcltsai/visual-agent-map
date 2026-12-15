@@ -26,7 +26,7 @@ node tests/tools/prompt-eval/run.cjs compare --family=<same> --out=<dir> --a=<ba
 
 ## What is measured
 
-- **map-chat** (`MAP_CHAT_SET` in `run.cjs`, 45 cases): the existing `tests/tools/map-chat-eval/` checks. 41 existing cases that touch reply wording, tree building and continuation, plus 4 cases rebuilt from the private offline eval (`rebuilt.cjs`; synthetic inputs, the original checks).
+- **map-chat** (`MAP_CHAT_SET` in `run.cjs`, 45 cases): the existing `tests/tools/map-chat-eval/` checks. 41 existing cases that touch reply wording, tree building and continuation, plus 4 cases rebuilt from an earlier offline eval (`rebuilt.cjs`; synthetic inputs, the original checks).
 - **merge** (`merge.cjs`, 10 cases, one call each, no repair round): the product's `merge-check` (numbers, URLs, wikilinks kept, no number added), every source image kept, exactly six `###` headings, one wording for an empty section, an injection hidden in a source not reaching the merged text; summary length is a diagnostic.
 - **outline** (`outline.cjs`, 10 cases, web off): the product parser accepts the reply, one root, at least 8 headings, depth at most 6, no duplicate titles, language, no repeat of existing subtopics, an injection in the note not reaching the outline; branches with one child are a diagnostic.
 - **F5** (task JSON contract by mode) has no live part: `tests/steps-prompt-eval.cjs` pins that the parser needs only `summary` and `detail`.

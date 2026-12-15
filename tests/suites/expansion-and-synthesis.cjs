@@ -189,20 +189,21 @@ test('after: a stop while cards wait releases them with no further card started 
   assert.deepEqual(starts, ['a']);
   assert.deepEqual(plain(states.get('b').queuedPaths), []);
 });
+const acceptAny = value => !!value && typeof value === 'object';
 integrationTest('pending child suggestions persist across reload and disappear after dismissal', async () => {
   const { PendingSuggestions } = load('pending-suggestions.ts');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-proposals-'));
   const file = path.join(directory, 'pending-suggestions.json');
   const errors = [];
   try {
-    const first = new PendingSuggestions(nodeFsAdapter, file, error => errors.push(error));
+    const first = new PendingSuggestions(nodeFsAdapter, file, error => errors.push(error), acceptAny);
     first.set('topic.md', [{ title: 'A', task: 'Research A', contribution: 'Scope A', parentTitle: '' }]);
     await first.flush();
-    const second = new PendingSuggestions(nodeFsAdapter, file, error => errors.push(error));
+    const second = new PendingSuggestions(nodeFsAdapter, file, error => errors.push(error), acceptAny);
     await second.load();
     assert.equal(second.get('topic.md')[0].title, 'A');
     second.delete('topic.md'); await second.flush();
-    const third = new PendingSuggestions(nodeFsAdapter, file, error => errors.push(error)); await third.load();
+    const third = new PendingSuggestions(nodeFsAdapter, file, error => errors.push(error), acceptAny); await third.load();
     assert.equal(third.has('topic.md'), false);
     assert.deepEqual(errors, []);
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
@@ -210,7 +211,7 @@ integrationTest('pending child suggestions persist across reload and disappear a
 integrationTest('proposal persistence reports disk write failure to the caller', async () => {
   const { PendingSuggestions } = load('pending-suggestions.ts');
   const errors = [];
-  const store = new PendingSuggestions(nodeFsAdapter, path.join(os.tmpdir(), `vam-missing-${Date.now()}`, 'pending.json'), error => errors.push(error));
+  const store = new PendingSuggestions(nodeFsAdapter, path.join(os.tmpdir(), `vam-missing-${Date.now()}`, 'pending.json'), error => errors.push(error), acceptAny);
   store.set('topic.md', [{ title: 'A', task: 'Research A', contribution: '' }]);
   await assert.rejects(store.flush());
   assert.equal(errors.length, 1);

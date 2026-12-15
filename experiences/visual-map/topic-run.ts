@@ -82,10 +82,9 @@ import { TopicWaits } from "./topic-waits";
 /** The i18n key of the Stop button on a card: expanding (proposing subtopics) is not research. */
 export function stopLabelKey(
   kind: TopicRunKind | undefined,
-  quickExpandPending: boolean,
-  startingExpand = false
+  quickExpandPending: boolean
 ): "ui.stop_expand" | "ui.stop_research" {
-  return startingExpand || quickExpandPending || kind === "expand" ? "ui.stop_expand" : "ui.stop_research";
+  return quickExpandPending || kind === "expand" ? "ui.stop_expand" : "ui.stop_research";
 }
 
 /** What a research run needs from the entry that starts it (the view); every function is optional where a run can go on without it. */

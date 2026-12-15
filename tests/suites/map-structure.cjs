@@ -519,18 +519,16 @@ integrationTest('background registration: replacing and leaving the map release 
   const old = h.view.backgroundHooks(node.path, node);
   const next = h.view.backgroundHooks(node.path, node);
   const a = new AbortController(), b = new AbortController(), late = new AbortController();
-  old.begin(a, 'research');
-  next.begin(b, 'expand');
+  old.begin(a);
+  next.begin(b);
   assert.equal(a.signal.aborted, true);
   old.end();
   assert.equal(h.view.cardRuns.startingTasks.get(node.path), b);
-  assert.equal(h.view.cardRuns.startingExpand.has(node.path), true);
   h.view.mapQueue.dropMapBackground();
   assert.equal(b.signal.aborted, true);
-  next.begin(late, 'research');
+  next.begin(late);
   assert.equal(late.signal.aborted, true);
   assert.equal(h.view.cardRuns.startingTasks.size, 0);
-  assert.equal(h.view.cardRuns.startingExpand.size, 0);
 });
 
 integrationTest('background progress: an old observer cannot claim or remove a replacement progress entry', async () => {

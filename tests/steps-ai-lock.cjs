@@ -229,6 +229,20 @@ test('the topic chat does not research the final-question card (the program inte
   assert.notEqual((await h.repo.readNote(q.path)).summary, 'AI summary');
 });
 
+test('the topic chat still researches an ordinary card while a final-question card exists', async () => {
+  const h = await harness(['Q', 'B']);
+  const [q, b] = h.nodes;
+  await h.repo.writeTopicKind(q.path, 'conclusion');
+  await h.repo.updateNote(q.path, { prompt: 'What should we do?' });
+  await h.view.mapWrite.hydrate();
+  assert.equal(h.view.cardContext.isFinalQuestionId(b.id), false, 'fixture: B is an ordinary card');
+  const entry = h.view.topicChatRequest.topicChatEntry(b);
+  await h.view.topicChatWindows.submitTopicChatNow(entry, b, 'research', 'dig in');
+  await until(() => h.calls.length > 0);
+  assert.deepEqual(h.calls.map(call => call.title), ['B'], 'the research reached the provider');
+  assert.notEqual(entry.session.turns.at(-1).text, t('ui.topic_chat_final_question_no_research'));
+});
+
 test('a user edit of a locked topic is still written', async () => {
   const h = await harness(['A']);
   const [a] = h.nodes;

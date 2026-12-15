@@ -6,7 +6,7 @@ const { TopicRuns, stopLabelKey } = load('experiences/visual-map/topic-run.ts', 
 const dicts = [['en', load('i18n/en.ts').en], ['zh-TW', load('i18n/zh-TW.ts').zhTW], ['zh-CN', load('i18n/zh-CN.ts').zhCN]];
 
 test('stopLabelKey: expansion gets its own label, research keeps the old one', () => {
-  assert.equal(stopLabelKey('proposeChildren', false), 'ui.stop_expand');
+  assert.equal(stopLabelKey('expand', false), 'ui.stop_expand');
   assert.equal(stopLabelKey(undefined, true), 'ui.stop_expand');
   assert.equal(stopLabelKey('research', false), 'ui.stop_research');
   assert.equal(stopLabelKey(undefined, false), 'ui.stop_research');
@@ -14,8 +14,8 @@ test('stopLabelKey: expansion gets its own label, research keeps the old one', (
 
 test('TopicRuns.runKind follows begin and release', () => {
   const runs = new TopicRuns({ running: () => new Set(), activeTasks: () => new Map() });
-  const handle = runs.begin('a.md', 'proposeChildren');
-  assert.equal(runs.runKind('a.md'), 'proposeChildren');
+  const handle = runs.begin('a.md', 'expand');
+  assert.equal(runs.runKind('a.md'), 'expand');
   handle.release();
   assert.equal(runs.runKind('a.md'), undefined);
 });
@@ -65,9 +65,9 @@ test('rendered card: dialog-started research keeps Stop research', () => {
   hooks.begin(new AbortController());
   assert.deepEqual(stopButtons(view, topic), ['Stop research']);
 });
-test('rendered card: proposeChildren run and quick-expand pending both show Stop expanding', () => {
+test('rendered card: expand run and quick-expand pending both show Stop expanding', () => {
   const { view, topic, plugin } = cardView();
-  const handle = plugin.topicRuns.begin(topic.path, 'proposeChildren');
+  const handle = plugin.topicRuns.begin(topic.path, 'expand');
   plugin.topicRuns.controllers?.get?.(topic.path);
   view.cardRuns.startingTasks.set(topic.path, new AbortController());
   assert.deepEqual(stopButtons(view, topic), ['Stop expanding']);

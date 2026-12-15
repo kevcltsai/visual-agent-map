@@ -155,7 +155,7 @@ export interface TopicRunPorts {
   pendingSuggestions(): Map<string, Suggestion[]>;
 }
 
-export type TopicRunKind = "research" | "proposeChildren" | "integrateChildren" | "synthesizeSelection";
+export type TopicRunKind = "research" | "expand" | "integrateChildren" | "synthesizeSelection";
 
 export interface TopicRunHandle {
   readonly path: string;

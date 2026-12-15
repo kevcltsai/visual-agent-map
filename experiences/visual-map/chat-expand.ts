@@ -90,7 +90,7 @@ export class ChatExpander {
     }
     if (signal?.aborted) return { status: "stopped" };
     // The topic runs own the busy mark: refused when the topic has a run, and waiting integrations wake on release.
-    const run = this.plugin.topicRuns.begin(parent.path, "proposeChildren");
+    const run = this.plugin.topicRuns.begin(parent.path, "expand");
     if (!run) {
       new Notice(t("ui.ai_running_ai"));
       return { status: "failed", reason: t("ui.ai_running_ai") };

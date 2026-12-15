@@ -56,7 +56,7 @@ export class OutlineAiDraft {
   private starting: AbortController | null = null;
   /** The AI outline generation that hid the import window, with the window's inputs so it can be reopened. */
   task: OutlineDraftTask | null = null;
-  /** The summaries of each parent's latest quick outline (by heading path below its root), used when the reviewed list is created. */
+  /** The summaries of each parent's latest quick outline (by heading path below its root), used when the outline is created. */
   private summaries = new Map<string, OutlineSummaryBank>();
 
   constructor(private readonly host: OutlineAiDraftHost) {}
@@ -206,7 +206,7 @@ export class OutlineAiDraft {
       task.summaries
     );
   }
-  /** Quick explore in the Next Step dialog: the same generator, reviewed in the dialog, then added under the topic. */
+  /** Quick outline for an expand from a chat: the same generator; its result is written under the topic with no review window (its only caller is `chatExpand`). */
   quickOutline(node: MapNode): QuickOutline {
     const session = this.host.captureSession();
     const current = (): boolean => session() && !!this.host.session.map?.nodes.some(item => item.id === node.id);

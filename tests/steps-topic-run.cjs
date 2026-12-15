@@ -21,7 +21,7 @@ test('begin registers a run: isRunning, a live signal and the running set', () =
 test('registering the same topic twice is refused with null and the first run is untouched', () => {
   const runs = fresh();
   const first = runs.begin('A.md', 'research');
-  assert.equal(runs.begin('A.md', 'proposeChildren'), null);
+  assert.equal(runs.begin('A.md', 'expand'), null);
   assert.equal(first.signal.aborted, false); assert.equal(runs.isRunning('A.md'), true);
 });
 

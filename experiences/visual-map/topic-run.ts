@@ -85,7 +85,7 @@ export function stopLabelKey(
   quickExpandPending: boolean,
   startingExpand = false
 ): "ui.stop_expand" | "ui.stop_research" {
-  return startingExpand || quickExpandPending || kind === "proposeChildren" ? "ui.stop_expand" : "ui.stop_research";
+  return startingExpand || quickExpandPending || kind === "expand" ? "ui.stop_expand" : "ui.stop_research";
 }
 
 /** What a research run needs from the entry that starts it (the view); every function is optional where a run can go on without it. */

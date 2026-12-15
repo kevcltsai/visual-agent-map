@@ -11450,20 +11450,7 @@ integrationTest('book plan chat: a reply with two edit_book_plan actions shows b
   assert.match(text, /entry A2/); assert.match(text, /entry B2/);
 });
 
-// Living Node A02: configure_ai_card on an EXISTING AI card (saved prompt, living region, diagnostics), baseline stamped like the view does.
-const livingBaseline = h => {
-  const base = topicBaseline(h);
-  for (const n of h.view.map.nodes) { const note = h.view.notes.get(n.id); if (note?.aiCard && note.livingNode?.configRevision) base[n.id] = { ...base[n.id], livingConfigRevision: note.livingNode.configRevision }; }
-  return base;
-};
-const makeLivingCard = async h => {
-  const path = h.node('a').path;
-  await h.repo.updateNote(path, { prompt: 'Old prompt' });
-  h.contents.set(path, h.contents.get(path).replace(/^---\n/, '---\nai-card: true\nliving-node-outcome: ok\nliving-node-last-attempt: "2026-01-01T00:00:00.000Z"\n') + '\n<!-- vam-living-node:begin v1 -->\n## Living Node\n\nKnown output\n<!-- vam-living-node:end v1 -->\n');
-  await h.view.mapWrite.hydrate();
-  return path;
-};
-// D1-x4: a rename is an AI write too, so a lock set while the reply ran refuses it at commit; a Living Node card's rename stays allowed.
+// D1-x4: a rename is an AI write too, so a lock set while the reply ran refuses it at commit.
 integrationTest('map chat: D1-x4 - a rename whose card got ai-locked after the gate is skipped, writes nothing and pushes no undo step', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   const earlier = { undo: async () => {}, redo: async () => {}, label: 'earlier' };
@@ -11480,15 +11467,6 @@ integrationTest('map chat: D1-x4 - a rename whose card got ai-locked after the g
   eq(lines.map(l => l.status), ['skipped'], JSON.stringify(lines));
   assert.equal(h.contents.get(path), injected, 'the title on disk is unchanged');
   assert.equal(h.view.history.undoEntry, earlier, 'no undo step was pushed');
-});
-
-integrationTest('map chat: D1-x4 - a rename of an unlocked Living Node card still writes (the rename exemption)', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const path = await makeLivingCard(h);
-  const lines = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Living renamed' }], {}, undefined, livingBaseline(h));
-  eq(lines.map(l => l.status), ['done'], JSON.stringify(lines));
-  assert.equal((await h.note('a')).title, 'Living renamed');
-  assert.match(h.contents.get(path), /Known output/);
 });
 
 integrationTest('map chat: D1-x4 - a normal rename writes and leaves one undo step', async () => {

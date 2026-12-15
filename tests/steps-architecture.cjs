@@ -233,7 +233,8 @@ const EXCHANGE_WRITE = /exchanges(?:\(\))?\??\.(?:begin|sent|received|parsed|com
 const ACTIVE_TASKS_SET = /\bactiveTasks\s*\.\s*set\(/g;
 const PROVIDER_FOR_MODEL_ALLOWED = [
   { file: 'ai/providers/provider.ts', count: 2, reason: 'definition and providerModelId' },
-  { file: 'core/ai-runtime-service.ts', count: 2, reason: 'import and aiRuntimeForModel' }
+  { file: 'core/ai-runtime-service.ts', count: 2, reason: 'import and aiRuntimeForModel' },
+  { file: 'experiences/visual-map/model-choices.ts', count: 2, reason: 'import and mediaModelFor: the provider of the content setting picks the automatic web look-up and picture search model (settings only, no runtime call)' }
 ];
 const CLAUDE_PREFIX_ALLOWED = [{ file: 'ai/providers/provider.ts', count: 1, reason: 'the one place that knows the claude: model prefix' }];
 const ENTRY_END_ALLOWED = [

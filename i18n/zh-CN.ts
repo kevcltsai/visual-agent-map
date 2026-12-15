@@ -2994,7 +2994,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_rebuild_name": "重建 VAM 数据",
   "ui.settings_rebuild_desc": "重新扫描并重建索引，不覆写原文。",
   "ui.settings_reconnect_desc": "找到后经你确认才重新连接。",
-  "ui.settings_web_research_name": "联网研究",
+  "ui.settings_web_research_name": "联网研究不依赖模型知识",
   "ui.settings_media_model_auto": "自动",
   "ui.settings_research_model_name": "上网与找视频：模型",
   "ui.settings_research_model_desc":

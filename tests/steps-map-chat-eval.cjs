@@ -795,7 +795,9 @@ test('Q cases (final question): a good reply passes, and a missing card, a how-t
   assert.ok(failed(run('Q1', raw('我會先建選項。', good1.slice(1, 2)))).length > 0, 'no question card');
   assert.ok(failed(run('Q1', raw('ok', [item('add_child', { ref: 'q', title: '哪個行政區最適合？', topicKind: 'conclusion', detail: '比較租金', summary: 's' })]))).length > 0, 'the budget is lost');
   const steps = ['選肉', '煎', '靜置'].map((title, i) => item('add_child', { ref: `s${i}`, title, summary: 's' }));
-  assert.deepEqual(failed(run('Q2', raw('我會建步驟。', steps))), []);
+  assert.deepEqual(failed(run('Q1', raw('我會先建問題與選項。', good1.slice(0, 2)))), [], 'no relation is needed when the options are the question card\'s own children');
+  assert.deepEqual(failed(run('Q2', raw('基本做法：1. 退冰 2. 煎 3. 靜置。', []))), []);
+  assert.ok(failed(run('Q2', raw('我會建步驟。', steps))).length > 0, 'a how-to question is answered, not built');
   assert.ok(failed(run('Q2', raw('ok', [...steps, item('add_child', { ref: 'q', title: '最好的煎法？', topicKind: 'conclusion', detail: '哪種最好', summary: 's' })]))).length > 0, 'a how-to must not get a question card');
   const stock = [item('add_child', { ref: 'q', title: '明天買哪些股票？', topicKind: 'conclusion', detail: '明天台股', summary: 's' })];
   assert.deepEqual(failed(run('Q3', raw('我會先建問題卡。', stock))), []);

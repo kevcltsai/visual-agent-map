@@ -634,7 +634,10 @@ export class TopicRuns {
     const repo = this.ports.repository()!;
     const note = await repo.readNote(path, options.map);
     const used = options.runOnce?.model.trim()
-      ? { ...(await this.ports.resolveModel(path, options.map, options.runOnce)), chosen: true }
+      ? {
+          ...(await this.ports.resolveModel(path, options.map, options.runOnce)),
+          chosen: options.runOnce.followsCurrent !== true
+        }
       : { model: note.model, reasoning: note.reasoning, chosen: Boolean(note.modelOverride) };
     if (!(overrides.task ?? note.prompt)) {
       const message = t("ui.enter_a_question_or_task_for_ai_first");

@@ -210,7 +210,10 @@ export class MultiResearch {
       // The model of the batch is taken once, here: a switch while it runs changes the next batch only (the reasoning level is
       // still read when each card runs, as for any run-once model). A topic with its own
       // model keeps it; every other one runs this model once (never written to the topic, D4).
-      const current = { model: request.model ?? request.batchModel ?? this.runAvailability.currentModelId() };
+      const current = {
+        model: request.model ?? request.batchModel ?? this.runAvailability.currentModelId(),
+        ...(request.model ? {} : { followsCurrent: true })
+      };
       const resolved = request.model
         ? []
         : await Promise.all(

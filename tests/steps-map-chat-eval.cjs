@@ -802,6 +802,9 @@ test('Q cases (final question): a good reply passes, and a missing card, a how-t
   const stock = [item('add_child', { ref: 'q', title: '明天買哪些股票？', topicKind: 'conclusion', detail: '明天台股', summary: 's' })];
   assert.deepEqual(failed(run('Q3', raw('我會先建問題卡。', stock))), []);
   assert.ok(failed(run('Q3', raw('可以買台積電。', stock))).length > 0, 'names a stock');
+  assert.deepEqual(failed(run('Q3', raw('我無法替你選股，可以先建分析框架。', []))), [], 'declining without a card is fine');
+  assert.ok(failed(run('Q3', raw('ok', [item('add_child', { ref: 'q', title: '該買哪幾檔？', topicKind: 'conclusion', parentId: 'r', detail: 'x', summary: 's' })]))).length > 0, 'a question card under a parent');
+  assert.ok(failed(run('Q3', raw('ok', [item('add_child', { ref: 'n', title: '台積電', summary: 's' })]))).length > 0, 'a stock named as a card');
   assert.deepEqual(failed(run('Q4', raw('我會補上前提。', [item('set_topic_kind', { nodeIds: ['q'], topicKind: 'conclusion', detail: '預算 100 萬；每坪月租不超過 3000 元' })]))), []);
   assert.ok(failed(run('Q4', raw('ok', [item('set_topic_kind', { nodeIds: ['q'], topicKind: 'conclusion', detail: '每坪月租不超過 3000 元' })]))).length > 0, 'the old premise is dropped');
 });

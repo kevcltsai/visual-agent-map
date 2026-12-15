@@ -1188,3 +1188,18 @@ test('top: old pictures put back into the reply are not written a second time; t
   assert.equal(count(result.detail, 'https://img.example/b.png'), 1);
   assert.ok(result.detail.includes('新結論'));
 });
+
+test('a plain link to the same address is not the picture: a new or old embed is still written', () => {
+  const VIDEO = '![示範](<https://www.youtube.com/watch?v=abcdefghijk>)';
+  const asLink = '- [影片來源](<https://youtu.be/abcdefghijk>)\n- [圖甲檔案](<https://img.example/a.png>)';
+  const old = section(names.core, `舊結論\n\n${asLink}`);
+  // top: the reply brings pictures the old note only links to.
+  const top = rewrite('top', old, section(names.core, `新結論\n\n${PIC_A}\n\n${VIDEO}`), { restore: false });
+  assert.equal(count(top.detail, PIC_A), 1, 'picture');
+  assert.equal(count(top.detail, VIDEO), 1, 'video');
+  // fresh: pictures moved out of the old log are not dropped because the new sources link to their address.
+  const logged = `${section(names.core, '舊結論')}\n\n${section(names.log, `2026-12-13　舊紀錄\n\n${PIC_A}\n\n${VIDEO}`)}`;
+  const fresh = rewrite('fresh', logged, `${section(names.core, '新結論')}\n\n${section(names.sources, asLink)}`, { restore: false });
+  assert.equal(count(fresh.detail, PIC_A), 1, 'picture kept');
+  assert.equal(count(fresh.detail, VIDEO), 1, 'video kept');
+});

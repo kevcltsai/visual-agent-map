@@ -736,8 +736,23 @@ interface Picture {
 
 const addressIn = (pattern: RegExp, line: string): string | undefined => pattern.exec(line)?.[1].replace(/^<|>$/g, "");
 
-/** Whether `text` already has this address; a video counts under any of its spellings. */
-const shows = (text: string, url: string): boolean => text.includes(youtubeVideoId(url) ?? url);
+/** Every picture or video written in a line, wherever it stands; the group is its address. */
+const EMBEDS = /!\[[^\]]*\]\(\s*(<[^<>]*>|(?:[^\s()]|\([^\s()]*\))+)/g;
+
+/** Whether `text` already embeds this address (a plain link to it does not show it); a video counts under any spelling. */
+function shows(text: string, url: string): boolean {
+  const lines = text.split("\n");
+  const code = fencedLines(lines);
+  const wanted = youtubeVideoId(url) ?? url;
+  return lines.some(
+    (line, at) =>
+      !code[at] &&
+      [...line.matchAll(EMBEDS)].some(found => {
+        const address = found[1].replace(/^<|>$/g, "");
+        return (youtubeVideoId(address) ?? address) === wanted;
+      })
+  );
+}
 
 function splitPictures(lines: string[]): { text: string[]; pictures: Picture[] } {
   const code = fencedLines(lines);

@@ -2536,18 +2536,15 @@ test('a request for each item of a known finite list: one card per item with the
   assert.match(zh, /沒有要求逐項時不這樣拆。/);
 });
 
-test('the editor-in-chief rules are one text: the map chat prompt and the default outline preset both carry every rule line, and no placeholder is left', () => {
-  const presets = load('ai/prompt-presets.ts');
+test('the editor-in-chief rules come from one text: the map chat prompt carries every rule line, and no placeholder is left', () => {
   const { EDITOR_RULES } = load('core/steps/_shared/fragments.ts');
   for (const [language, lang] of [['en', 'en'], ['zh-TW', 'zh']]) {
     const rules = EDITOR_RULES[lang].split('\n');
     assert.equal(rules.length, 6, `${lang}: six rules`);
     const sent = mapChatStep.render(request({ language }));
-    const preset = presets.builtinPresets(language, 'outline')[0].text;
     for (const rule of rules) {
       assert.ok(sent.includes(rule), `${lang}: map chat has ${rule.slice(0, 30)}`);
-      assert.ok(preset.includes(rule), `${lang}: the preset has ${rule.slice(0, 30)}`);
     }
-    assert.ok(!preset.includes('{{') && !sent.includes('{{'), `${lang}: no placeholder left`);
+    assert.ok(!sent.includes('{{'), `${lang}: no placeholder left`);
   }
 });

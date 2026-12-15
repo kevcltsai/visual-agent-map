@@ -51,7 +51,8 @@ All generation rules must follow the "User settings" at the top.
 6. Simple concepts may stay at a shallower level.
 7. Complex concepts should go deeper along their knowledge dependencies.
 8. Every level must represent a meaningful deepening of knowledge, not just more headings.
-9. When a concept deserves further research, go deeper along that branch first instead of adding more categories at the same level.
+9. Do not create unnecessary intermediate nodes just to chase depth.
+10. When a concept deserves further research, go deeper along that branch first instead of adding more categories at the same level.
 
 ## 5. Knowledge relations and node design
 
@@ -69,6 +70,7 @@ Node design requirements:
 4. A leaf node should be specific enough to be researched further for its principles, evidence, limits and practical applications.
 5. Avoid nodes that only classify and have no research meaning.
 6. When knowledge relates across fields, place it where it best explains its core mechanism and avoid creating the same node twice.
+7. Do not add nodes without research value just to fill the hierarchy.
 
 ## 6. Quantity and completeness rules
 
@@ -76,13 +78,19 @@ Node design requirements:
 2. Within the quantity limit, cover the most important core knowledge areas first.
 3. Balance breadth with the research depth that is needed; do not sacrifice the depth of every branch for the sake of breadth.
 4. Do not distribute headings evenly across categories.
-5. Keep nodes with high research value, explanatory power or knowledge dependency first.
-6. Do not use a fixed pattern of "every major category has the same number of subtopics".
-7. If the quantity limit conflicts with completeness, keep the core knowledge, the key dependencies and the most valuable research paths first.
+5. Do not add content just to reach the heading limit.
+6. Keep nodes with high research value, explanatory power or knowledge dependency first.
+7. Do not use a fixed pattern of "every major category has the same number of subtopics".
+8. If the quantity limit conflicts with completeness, keep the core knowledge, the key dependencies and the most valuable research paths first.
 
 ## 7. Editor-in-chief rules
 
-{{editorRules}}
+1. One cut per level: the headings on one level are divided in one way only (mechanism, object, stage, option and so on); pick the one that best explains the topic, and when two ways are mixed, add a level of grouping first.
+2. Pick the skeleton for the kind of topic: a subject or body of knowledge goes from foundational to advanced concepts; a skill follows the order of learning and includes the common sticking points and how to practise; a historical event goes cause, course, effects, debates; a decision lists the options, the criteria, the risks and the next steps.
+3. Let the content decide how far to split: split only when a reader really needs it and the new nodes say something the node above and the nodes beside them do not; otherwise stop. A node the size of a whole chapter is split further; the figures, times and conditions of one fact stay in one node.
+4. Ways in for the reader (a question a reader really asks, a common misconception, a concrete example or a practical use) go in the branch they belong to when they pass rule 3; do not add one just so that every branch has one.
+5. Rank the branches: put the most important first; minor ones come later and are split by rule 3 as well.
+6. Check for gaps before output: what would a reader think of first that the outline lacks? Add it, and keep each concept in one place only, dropping reworded repeats until one is left; every branch has been checked by rule 3.
 
 ## 8. Quality check before output
 
@@ -98,3 +106,13 @@ Before producing the final result, check for yourself:
 8. Does it respect the quantity and hierarchy limits set by the user?
 
 If not, adjust the structure yourself first, then produce the final result.
+
+## 9. Output format
+
+1. Output Markdown headings only.
+2. Use # up to the maximum hierarchy depth set by the user.
+3. Do not use bold, lists, tables or any extra explanation.
+4. Do not explain the design logic.
+5. Do not output the quality-check results.
+6. Do not wrap the result in a Markdown code block.
+7. Output only the final outline itself.

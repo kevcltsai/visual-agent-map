@@ -13,7 +13,6 @@ import AcademicZH from "./prompt-presets/academic.zh.md";
 import AcademicEN from "./prompt-presets/academic.en.md";
 import AutoZH from "./prompt-presets/auto.zh.md";
 import AutoEN from "./prompt-presets/auto.en.md";
-import { EDITOR_RULES } from "../core/steps/_shared/fragments";
 import KnowledgeTreeZH from "./prompt-presets/knowledge-tree.zh.md";
 import KnowledgeTreeEN from "./prompt-presets/knowledge-tree.en.md";
 
@@ -33,10 +32,6 @@ export interface PromptPreset {
 /** The tone used when a map or topic names none: today's behaviour, adds nothing to prompts. */
 export const DEFAULT_TONE_ID = "academic";
 export const AUTO_TONE_ID = "auto";
-/** The preset text with the shared editor-in-chief rules put in (one text with the map chat prompt). */
-function withEditorRules(preset: string, language: "zh" | "en"): string {
-  return preset.replace("{{editorRules}}", () => EDITOR_RULES[language]);
-}
 export const DEFAULT_OUTLINE_PRESET_ID = "knowledge-tree";
 const strip = (text: string): string => (text.endsWith("\n") ? text.slice(0, -1) : text);
 
@@ -77,8 +72,8 @@ const BUILTINS: readonly BuiltinDefinition[] = [
     id: DEFAULT_OUTLINE_PRESET_ID,
     kind: "outline",
     nameKey: "ui.preset_name_knowledge_tree",
-    zh: withEditorRules(KnowledgeTreeZH, "zh"),
-    en: withEditorRules(KnowledgeTreeEN, "en")
+    zh: KnowledgeTreeZH,
+    en: KnowledgeTreeEN
   }
 ];
 

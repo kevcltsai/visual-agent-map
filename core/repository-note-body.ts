@@ -422,7 +422,14 @@ export function detailWithVisualReferences(
     if (!image) continue;
     const repeated = keepText ? imageKeysIn(current).has(imageKey(image[1])) : current.includes(`](${image[1]})`);
     if (repeated && !keepText) continue;
-    const written = repeated ? dedupeImageEmbeds(reference, { seen: [imageKey(image[1])] }) : reference;
+    // The image is already in the Detail: only the title and the source line stay. The purpose, palette and formula lines
+    // describe the picture to the model and read as stray body text once the picture is not under them.
+    const written = repeated
+      ? dedupeImageEmbeds(reference, { seen: [imageKey(image[1])] })
+          .split("\n")
+          .filter((line, index, lines) => !line.trim() || index === 0 || line === lines.find(text => /:\/\//.test(text)))
+          .join("\n")
+      : reference;
     const block = written.replace(/^### (.+)$/gm, "**$1**").trim();
     const title = block.match(/^\*\*(.+)\*\*/)?.[1];
     const paragraphs = current.split("\n\n");

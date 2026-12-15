@@ -534,12 +534,6 @@ export interface MapChatHost {
   bookReady?(): { ok: true } | { ok: false; reason: "root" | "empty" | "exists" };
   /** A picked upgrade offer: `text` is sent as the user's next message. Absent: no offer is shown. */
   sendUpgrade?(text: string): void;
-  /** The opening screen's "Hypothesis research" tab: sending a non-blank claim there starts the research directly. Absent: no tabs. */
-  startArgumentResearch?(claim: string): void;
-  /** The most AI calls one research can make, for the usage warning of the research tab. */
-  argumentCalls?(): number;
-  /** The random source of the suggested claims (tests); Math.random when absent. */
-  random?(): number;
   /** The clock the stage seconds are counted on (tests); the real time when absent. */
   now?(): number;
   /** Resolves a `[[link]]` target to the vault path of the note it names, or null. */

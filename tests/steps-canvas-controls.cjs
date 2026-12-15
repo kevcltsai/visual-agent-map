@@ -32,7 +32,6 @@ function harness({ nodes = messy(), aim = false } = {}) {
   });
   view.uiParts.showMenuUnder = () => {};
   view.noteLoading.notesLoading = () => false;
-  view.argumentBar.argumentLive = () => false;
   view.writes = 0; view.queue = []; view.selectionCalls = 0;
   view.mapQueue.enqueue = work => { view.queue.push(work()); };
   view.historyTravel.travel = async () => {};

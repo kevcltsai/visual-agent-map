@@ -47,21 +47,20 @@ test('wiring: onunload disposes the runner (start refused afterwards)', async ()
 });
 
 test('blocked: true while a conversation chain runs or a multi-research batch is running, false otherwise', () => {
-  const make = (over = {}) => ({ path: 'M.vam', bookBar: {}, runAvailability: { multiResearchKey: () => 'multi-research:M.vam' }, chatChainRunner: { current: null }, plugin: { expansionBatches: new Map(), argumentRuns: { isRunning: () => false } }, ...over });
+  const make = (over = {}) => ({ path: 'M.vam', bookBar: {}, runAvailability: { multiResearchKey: () => 'multi-research:M.vam' }, chatChainRunner: { current: null }, plugin: { expansionBatches: new Map() }, ...over });
   const blocked = view => startOf(view).bookPipelineBlocked();
   assert.equal(blocked(make()), false);
   assert.equal(blocked(make({ chatChainRunner: { current: {} } })), true);
   assert.equal(blocked(make({ bookBar: { bookPlanApplying: true } })), true, 'the chief editor writing the plan blocks "direction is right"');
   assert.equal(blocked(make({ plugin: { expansionBatches: new Map([['multi-research:M.vam', { status: 'running' }]]) } })), true);
-  assert.equal(blocked(make({ plugin: { expansionBatches: new Map([['multi-research:M.vam', { status: 'done' }]]) , argumentRuns: { isRunning: () => false } } })), false);
-  assert.equal(blocked(make({ plugin: { expansionBatches: new Map(), argumentRuns: { isRunning: path => path === 'M.vam' } } })), true, 'an argument-map run blocks');
+  assert.equal(blocked(make({ plugin: { expansionBatches: new Map([['multi-research:M.vam', { status: 'done' }]]) } })), false);
 });
 
 test('switching maps leaves (unsubscribes from) the old map\'s run (source-level), and an author call with no view of the map is cancelled and stops that map, never a failure', async () => {
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const open = source.indexOf('private async openMapInMutation(');
   const head = source.slice(open, open + 1200);
-  assert.match(head, /if \(path !== this\.path\) \{\s*this\.aiCards\.close\(\);\s*this\.treeProofMenu\.treePicker\?\.pop\.close\(\);\s*this\.livingRun\.leavePromptBatches\(\);\s*\/\/[^\n]*\n\s*if \(this\.path\) void this\.plugin\.bookPipelineRuns\?\.stop\(this\.path\)/);
+  assert.match(head, /if \(path !== this\.path\) \{\s*this\.treeProofMenu\.treePicker\?\.pop\.close\(\);\s*\/\/[^\n]*\n\s*if \(this\.path\) void this\.plugin\.bookPipelineRuns\?\.stop\(this\.path\)/);
   const plugin = new Plugin({}, { id: 'vam', version: '0.0.0' });
   plugin.views = () => [{ mapPath: 'Other.vam' }];
   const stops = [];

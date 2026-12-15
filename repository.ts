@@ -1,3 +1,4 @@
+import { managedNodeIds } from "./core/ai-lock";
 import { sourceRevision } from "./ai/reference-materials";
 import { parentPath, baseName } from "./core/repository-paths";
 import {
@@ -163,7 +164,6 @@ import {
   type MapSource
 } from "./experiences/visual-map/map-sources";
 import { upgradeLegacyAimText } from "./core/legacy-names";
-import { managedNodeIds } from "./core/argument-map/model";
 import { isNoteBackupPath } from "./core/blocks/block-files";
 import {
   bookSettingsFrontmatter,
@@ -843,8 +843,7 @@ export class Repository {
       current
     });
   }
-
-  /** True when `path` is a card note an argument map owns (found through the map in its topic folder); an unreadable map names nothing. */
+  /** True when `path` is a card note an old argument map owns (found through the map in its topic folder); an unreadable map names nothing. */
   async isArgumentManagedNote(path: string): Promise<boolean> {
     for (const file of await this.mapFiles()) {
       if (!path.startsWith(`${this.topicRoot(file.path)}/`)) continue;
@@ -1005,6 +1004,7 @@ export class Repository {
       ...(readAiLocked(fm) || managedNodeIds(map).has(this.nodeAtPath(path, map, ctx)?.id ?? "")
         ? { aiLocked: true as const }
         : {}),
+
       ...(readAiCard(fm) ? { aiCard: true as const } : {}),
       ...(readAiRun(fm) ? { aiRun: readAiRun(fm) } : {}),
       ...(readAiUpdateMode(fm) ? { aiUpdateMode: readAiUpdateMode(fm) } : {}),

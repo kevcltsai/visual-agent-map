@@ -558,35 +558,6 @@ function suppressionVerdict(index: SuppressionIndex, candidate: LivingRecord): s
   return undefined;
 }
 
-/** An append that existing suppression would reject. The provider drops these locally and counts them. */
-export function livingAppendSuppressed(base: Pick<LivingKnowledge, "suppressed">, raw: unknown): boolean {
-  try {
-    const op = object(raw);
-    if (op.kind !== "append") return false;
-    const index = suppressionIndex(base);
-    if (index.ids.has(id(op.id))) return true;
-    return !!suppressionVerdict(index, {
-      id: id(op.id),
-      subject: string(op.subject, 500),
-      scope: string(op.scope, 500),
-      granularity: string(op.granularity, 100),
-      eventTime: op.eventTime === null ? null : string(op.eventTime, 100),
-      claim: typeof op.claim === "string" ? op.claim : "",
-      evidence: [],
-      validity: "active",
-      owner: "ai",
-      history: []
-    });
-  } catch {
-    return false;
-  }
-}
-
-/** Legacy ID-only entries, listed for diagnostics. */
-export function livingLegacySuppressionIds(base: Pick<LivingKnowledge, "suppressed">): string[] {
-  return base.suppressed.filter(value => !parseLivingSuppressionV2(value) && !parseLivingEventTombstone(value));
-}
-
 /** No file I/O and no arbitrary Markdown rewriting: a bad operation rejects the entire proposal. */
 export function applyLivingChanges(base: LivingKnowledge, raw: unknown, context: LivingChangeContext) {
   const proposal = object(raw);

@@ -302,8 +302,7 @@ export class BookStart {
     return (
       (!!this.chatChainRunner?.current && !this.bookBar.bookStructureOwn) ||
       this.bookBar.bookPlanApplying ||
-      this.plugin.expansionBatches.get(this.runAvailability.multiResearchKey())?.status === "running" ||
-      (!!this.path && this.plugin.argumentRuns.isRunning(this.path))
+      this.plugin.expansionBatches.get(this.runAvailability.multiResearchKey())?.status === "running"
     );
   }
   /** The picture-book author step: one card's single-card research (rewrite, no charts), mapped to the runner's outcomes. */

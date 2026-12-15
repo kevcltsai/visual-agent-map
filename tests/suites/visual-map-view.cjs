@@ -1125,7 +1125,7 @@ integrationTest('topic outline: switching to another map tab re-syncs the outlin
   state.views = []; plugin.releaseOutline(a);
   assert.equal(outlined.map, null, 'no map left: the outline empties');
 });
-integrationTest('card toolbar: a selected card shows labelled AI explore, Style, Note and ⋯ buttons (an AI card Run, Lock, AI explore, Settings, Note, ⋯; read-only only Note and ⋯); no Add, no hover icon row, no + circle, no select-mode tools (the title is edited in place, so no Rename)', () => {
+integrationTest('card toolbar: a selected card shows labelled AI explore, Style, Note and ⋯ buttons (a saved AI card too; read-only only Note and ⋯); no Add, no hover icon row, no + circle, no select-mode tools (the title is edited in place, so no Rename)', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   // The tools float over the card's top edge, hidden until focus or selection (no longer hover), and take no space.
   assert.match(css, /^\.vam-node > \.vam-node-tools \{ position: absolute;[^}]*bottom: calc\(100% - 6px\);[^}]*opacity: 0; visibility: hidden;[^}]*width: max-content;/m);
@@ -1158,17 +1158,14 @@ integrationTest('card toolbar: a selected card shows labelled AI explore, Style,
   // Select mode: no toolbar at all.
   assert.deepEqual(names(toolsOf(({ view }) => { view.selection.toggleMultiSelect(); })), [], 'select mode');
   assert.deepEqual(names(toolsOf(({ view }) => { view.selection.toggleMultiSelect(); }, 'b')), [], 'select mode, leaf');
-  // B08: an AI card (idle, its own lock on), and read-only while the notes load.
-  const aiCard = (more = () => {}) => ({ view }) => { Object.assign(view.notes.get('a'), { aiCard: true, prompt: 'Look into it' }); more(view); };
-  assert.deepEqual(names(toolsOf(aiCard())), ['Run', 'Lock', 'AI explore', 'Settings', 'Note', '⋯'], 'AI card, idle');
-  // Running (Stop takes Run's place) needs the header chips this double cannot draw: steps-card-toolbar covers it.
-  const locked = toolsOf(aiCard(view => { view.notes.get('a').aiLocked = true; }));
-  assert.deepEqual(names(locked), ['Run', 'Locked', 'AI explore', 'Settings', 'Note', '⋯'], 'AI card, locked');
-  assert.equal(locked[1].attrs['aria-pressed'], 'true', 'the lock shows pressed');
+  // B08: a saved AI card is drawn as an ordinary card (locked or not), and read-only while the notes load.
+  const aiCard = locked => ({ view }) => { Object.assign(view.notes.get('a'), { aiCard: true, prompt: 'Look into it', aiLocked: locked }); };
+  // No research on it (that only answered "use Run card").
+  assert.deepEqual(names(toolsOf(aiCard(false))), ['Style', 'Note', '⋯'], 'AI card');
+  assert.deepEqual(names(toolsOf(aiCard(true))), ['Style', 'Note', '⋯'], 'AI card, locked');
   assert.deepEqual(names(toolsOf(({ view }) => { view.noteLoading.noteLoad = { pending: true }; })), ['Note', '⋯'], 'read-only: Note and ⋯ (its rows greyed, decision #35)');
   const { translate } = load('i18n.ts');
   assert.deepEqual(['ui.ai_explore', 'ui.topic_style', 'ui.card_tool_note', 'ui.card_tool_more'].map(key => translate('zh-TW', key)), ['AI 探索', '樣式', '筆記', '更多卡片動作']);
-  assert.deepEqual(['ui.card_tool_run', 'ui.card_tool_lock', 'ui.card_tool_ai_settings', 'ui.card_tool_stop'].map(key => translate('zh-TW', key)), ['執行', '鎖定', '設定', '停止']);
 });
 integrationTest('status pill: researched and unresearched topics show none (no success label on the card face, DELIVERY_V3_3 7 P1.2), other states keep theirs and screen readers still hear the status ones show none, other states keep theirs and screen readers still hear the status', () => {
   const pills = (status, setup) => {
@@ -1871,7 +1868,7 @@ integrationTest('hypothesis-evidence: switching the type is one undoable step; u
   await view.topicProperties.changeTopicKind(view.map.nodes[1], 'topic');
   assert.equal(pushed.length, 2, 'choosing the current type does nothing');
 });
-integrationTest('V3.3 P1.2: type, AI card, colour, cover and size changes keep the note body byte for byte and leave unrelated frontmatter lines alone', async () => {
+integrationTest('V3.3 P1.2: type, colour, cover and size changes keep the note body byte for byte and leave unrelated frontmatter lines alone', async () => {
   const { fixture, DEFAULT_SETTINGS: settings } = require('../support.cjs');
   const { begin } = load('experiences/visual-map/map-transaction.ts', { obsidian });
   const crypto = require('node:crypto');
@@ -1889,8 +1886,6 @@ integrationTest('V3.3 P1.2: type, AI card, colour, cover and size changes keep t
   contents.set(created.path, contents.get(created.path).replace(/^---\r?\n/, '---\nowner-field: keep me\n') + human);
   const split = text => { const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text); return { fm: m ? m[1].split(/\r?\n/) : [], body: m ? text.slice(m[0].length) : text }; };
   const sha = text => crypto.createHash('sha256').update(text).digest('hex');
-  // The AI step adds only its Prompt callout (and its own frontmatter keys); everything else stays byte for byte.
-  const withoutPrompt = body => body.replace(/^> \[!info\]- Prompt\n(?:>.*\n)*\n?/m, '');
   const { view } = heFixture({ topics: [created] });
   const deps = { repo, rebuildDerivedData: async () => {}, onApplied() {}, checkConflict: async () => {} };
   view.path = MAP; view.app = repo.app; view.plugin.repo = repo; view.plugin.mutate = work => work(); view.map = await repo.readMap(MAP); view.notes = new Map();
@@ -1903,25 +1898,21 @@ integrationTest('V3.3 P1.2: type, AI card, colour, cover and size changes keep t
   const start = split(contents.get(created.path));
   const ownerLine = start.fm.find(line => line.startsWith('owner-field'));
   assert.equal(ownerLine, 'owner-field: keep me');
-  const keepsBody = (label, strip = body => body) => {
+  const keepsBody = label => {
     const now = split(contents.get(created.path));
-    assert.equal(sha(strip(now.body)), sha(strip(start.body)), `${label}: the body is unchanged`);
+    assert.equal(sha(now.body), sha(start.body), `${label}: the body is unchanged`);
     assert.ok(now.body.includes(human.trim()), `${label}: the owner's text is still there`);
     assert.ok(now.fm.includes(ownerLine), `${label}: the owner's frontmatter line is untouched`);
   };
   await view.topicProperties.changeTopicKind(card(), 'evidence');
   assert.ok(split(contents.get(created.path)).fm.some(line => /^topic-kind:\s*"?evidence/.test(line)));
   keepsBody('type');
-  const aiSaved = await view.aiCards.save(card(), null, undefined, { question: 'What changed?', sources: [] }, undefined, undefined, () => true);
-  assert.ok(aiSaved, 'the AI card was saved');
-  assert.ok(contents.get(created.path).includes('What changed?'), 'the question was written');
-  keepsBody('AI card', withoutPrompt);
   await view.topicProperties.changeTopicColor(card(), 'red');
   assert.ok(split(contents.get(created.path)).fm.some(line => /^topic-color:\s*"?red/.test(line)));
-  keepsBody('colour', withoutPrompt);
+  keepsBody('colour');
   await view.cardCoverLayer.changeTopicCover(card());
   assert.ok(split(contents.get(created.path)).fm.some(line => /^topic-cover:\s*"?none/.test(line)));
-  keepsBody('cover', withoutPrompt);
+  keepsBody('cover');
   const noteBytes = contents.get(created.path), mapBytes = contents.get(MAP);
   await view.cardResize.resizeCard(card().id, { width: 360 });
   assert.equal(contents.get(created.path), noteBytes, 'size: the note is not written at all');
@@ -4892,9 +4883,9 @@ const b17Header = ({ popout = false, collapsed = true, nodes = 1 } = {}) => {
   const reader = () => dom.find(header, c => c.tag === 'button' && (c.cls ?? '').includes('vam-reader-toggle'));
   return { ...fx, calls, rightSplit, header, order, reader, layoutHandlers };
 };
-integrationTest('B17 header: data sources, search, undo, redo, book, share, run all, research all (owner 2026-12-03), ⋯, then the reader toggle; the canvas toolbar no longer has the sources button', () => {
+integrationTest('B17 header: data sources, search, undo, redo, book, share, research all (owner 2026-12-03), ⋯, then the reader toggle; the canvas toolbar no longer has the sources button', () => {
   const fx = b17Header();
-  assert.deepEqual(fx.order(), ['sources', 'search', 'undo-2', 'redo-2', 'book', 'share', 'run-all', 'research-all', 'research-all-more', 'more-vertical', 'panel-right']);
+  assert.deepEqual(fx.order(), ['sources', 'search', 'undo-2', 'redo-2', 'book', 'share', 'research-all', 'research-all-more', 'more-vertical', 'panel-right']);
   const search = dom.find(fx.header, c => c.tag === 'button' && c.dataset.icon === 'search');
   assert.equal(search.attrs['aria-label'], 'Search this map');
   let searched = 0; fx.view.mapFind.openMapSearch = () => searched++;
@@ -4929,12 +4920,11 @@ integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow a
   width = 380; fx.view.onResize();
   assert.equal(fx.header.hasClass('is-header-narrow'), true, '380px is narrow');
   more.click(); const narrow = menus.at(-1);
-  assert.deepEqual(narrow.items.slice(0, 15).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Run all', 'Research all', 'Proofread all', 'Re-research all', 'Web research', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research', 'Plan, then look up', 'Reader']);
-  assert.equal(narrow.items[5].disabled, true, 'run all is greyed out like its button (no AI card)');
-  assert.equal(narrow.separators[0], 15, 'a separator after the moved tools');
+  assert.deepEqual(narrow.items.slice(0, 14).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Research all', 'Proofread all', 'Re-research all', 'Web research', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research', 'Plan, then look up', 'Reader']);
+  assert.equal(narrow.separators[0], 14, 'a separator after the moved tools');
   assert.equal(narrow.items[2].disabled, true, 'redo is greyed out with nothing to redo');
-  assert.deepEqual(narrow.items.slice(15).map(i => i.title), wide, 'then the usual entries');
-  narrow.items[14].click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
+  assert.deepEqual(narrow.items.slice(14).map(i => i.title), wide, 'then the usual entries');
+  narrow.items[13].click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
   let searched = 0; fx.view.mapFind.openMapSearch = () => searched++; narrow.items[1].click(); assert.equal(searched, 1);
   narrow.items[0].click(); assert.equal(fx.view.mapSourcesControl.mapSourcesOpen, true, 'the sources entry opens the panel');
   width = 0; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), true, 'a hidden pane (width 0) keeps its state');
@@ -4965,81 +4955,6 @@ test('map sources: the removed task-dialog picker, its styles and its dead keys 
   const zh = fs.readFileSync(path.join(root, 'i18n/zh-TW.ts'), 'utf8');
   assert.match(zh, /"ui\.map_sources_title": "這張心智圖的資料來源"/); assert.match(zh, /"ui\.map_sources_unreadable_description_0": "\{0\} 份讀不到"/);
   assert.equal(/"ui\.map_sources_[^"]*": "[^"]*地圖/.test(zh), false);
-});
-integrationTest('Living Node A29: chained undo and redo across two runs work with moving fence keys; an external edit mid-chain refuses the next undo', async () => {
-  const { fixture } = require('../support.cjs');
-  const { commitLivingMarkdown, livingGeneration, livingSnapshotRevision, readLivingMarkdown } = load('experiences/visual-map/living-node-markdown.ts', { obsidian });
-  const f = fixture('en');
-  const path = 'card.md';
-  const initial = '---\nagent-map-id: map\ntopic-id: map\nnode-id: card\nai-card: true\n---\n# Card\n\n## Detail\n\nManual notes.\n';
-  await f.app.vault.create(path, initial);
-  const { view } = heFixture();
-  view.plugin.repo = f.repo; view.closed = false;
-  const pushed = []; view.history = { push: entry => pushed.push(entry) }; view.historyTravel.updateHistoryButtons = () => {};
-  const ctx = { at: 't1', evidence: [{ id: 'e1', source: 'https://example.com', retrievedAt: 't1' }] };
-  const run = async (id, text) => {
-    const before = f.contents.get(path);
-    const candidate = { executionId: id, cardId: 'card', mapId: 'map', baseRevision: livingSnapshotRevision(before), inputRevision: 'i', viewSession: 'v' };
-    const base = readLivingMarkdown(before);
-    return commitLivingMarkdown(f.repo, {
-      path, expectedContent: before, candidate, base, baseGeneration: livingGeneration(before),
-      proposal: { baseRevision: base.revision, operations: [{ kind: 'output', text, evidence: ['e1'] }] }, context: ctx, signal: new AbortController().signal,
-      isCurrent: () => true, inspect: async () => ({ ...candidate, locked: false, aborted: false, dependenciesReady: true, alreadyCommitted: false }),
-      onCommit: (p, b, a) => view.livingRun.recordLivingCommit(p, b, a)
-    });
-  };
-  const bare = content => content.replace(/living-node-generation: \d+\n/, '').replace(/living-node-receipts:\n(  - ".*"\n)+/, '');
-  const state = () => f.contents.get(path);
-  assert.equal(await run('e1', 'First'), 'written'); const s1 = state();
-  assert.equal(await run('e2', 'Second'), 'written'); const s2 = state();
-  assert.equal(pushed.length, 2);
-  const gens = [livingGeneration(s2)];
-  await pushed[1].undo(); assert.equal(bare(state()), bare(s1)); gens.push(livingGeneration(state()));
-  await pushed[0].undo(); assert.equal(bare(state()), initial); gens.push(livingGeneration(state()));
-  await pushed[0].redo(); assert.equal(bare(state()), bare(s1)); gens.push(livingGeneration(state()));
-  await pushed[1].redo(); assert.equal(bare(state()), bare(s2)); gens.push(livingGeneration(state()));
-  assert.deepEqual(gens, [2, 3, 4, 5, 6], 'generation strictly increases');
-  await pushed[1].undo();
-  const edited = state() + '\nOwner typed mid-chain.\n';
-  await f.app.vault.process(f.files.get(path), () => edited);
-  await assert.rejects(() => pushed[0].undo());
-  assert.equal(state(), edited);
-});
-integrationTest('Living Node A29: a committed run is one undo step; undo and redo restore the knowledge under a new generation and refuse after a later external edit', async () => {
-  const { fixture } = require('../support.cjs');
-  const { commitLivingMarkdown, livingGeneration, livingSnapshotRevision, readLivingMarkdown } = load('experiences/visual-map/living-node-markdown.ts', { obsidian });
-  const f = fixture('en');
-  const path = 'card.md';
-  const initial = '---\nagent-map-id: map\ntopic-id: map\nnode-id: card\nai-card: true\n---\n# Card\n\n## Detail\n\nManual notes.\n';
-  await f.app.vault.create(path, initial);
-  const { view } = heFixture();
-  view.plugin.repo = f.repo; view.closed = false;
-  const pushed = []; view.history = { push: entry => pushed.push(entry) }; view.historyTravel.updateHistoryButtons = () => {};
-  const candidate = { executionId: 'e1', cardId: 'card', mapId: 'map', baseRevision: livingSnapshotRevision(initial), inputRevision: 'i', viewSession: 'v' };
-  const ctx = { at: 't1', evidence: [{ id: 'e1', source: 'https://example.com', retrievedAt: 't1' }] };
-  const commit = (before, base, id, text) => commitLivingMarkdown(f.repo, {
-    path, expectedContent: before, candidate: { ...candidate, executionId: id, baseRevision: livingSnapshotRevision(before) }, base, baseGeneration: livingGeneration(before),
-    proposal: { baseRevision: base.revision, operations: [{ kind: 'output', text, evidence: ['e1'] }] }, context: ctx, signal: new AbortController().signal,
-    isCurrent: () => true, inspect: async () => ({ ...candidate, executionId: id, locked: false, aborted: false, dependenciesReady: true, alreadyCommitted: false }),
-    onCommit: (p, before, after) => view.livingRun.recordLivingCommit(p, before, after)
-  });
-  assert.equal(await commit(initial, readLivingMarkdown(initial), 'e1', 'First'), 'written');
-  const first = f.contents.get(path);
-  assert.equal(pushed.length, 1);
-  await pushed[0].undo();
-  const withoutFence = content => content.replace(/living-node-generation: \d+\n/, '').replace(/living-node-receipts:\n(  - ".*"\n)+/, '');
-  assert.equal(withoutFence(f.contents.get(path)), initial, 'undo restores the original knowledge and metadata; only the replay fence moves on');
-  assert.equal(livingGeneration(f.contents.get(path)), 2, 'undo is a new generation, not the old one');
-  assert.ok(f.contents.get(path).includes('"e1"'), 'undo keeps the receipt of the run it undid');
-  assert.equal(readLivingMarkdown(f.contents.get(path)).revision, 'empty');
-  await pushed[0].redo();
-  assert.equal(withoutFence(f.contents.get(path)), withoutFence(first), 'redo restores the committed knowledge and metadata');
-  assert.equal(livingGeneration(f.contents.get(path)), 3, 'redo is yet another generation');
-  // A later external edit must not be overwritten by undo.
-  const edited = f.contents.get(path) + '\nOwner typed after the run.\n';
-  await f.app.vault.process(f.files.get(path), () => edited);
-  await assert.rejects(() => pushed[0].undo());
-  assert.equal(f.contents.get(path), edited);
 });
 function batchProbe() {
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });

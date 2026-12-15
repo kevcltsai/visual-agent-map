@@ -16,8 +16,7 @@ export type CardRunKind =
   | "synthesis" // its topic synthesis is running (on any map)
   | "synthesisHere" // ... on the open map
   | "synthesisSource" // a source of the running selection synthesis
-  | "merge" // an AI merge holds it
-  | "prompt"; // an AI card run of this view
+  | "merge"; // an AI merge holds it
 
 const QUESTIONS = {
   /** The AI may not rewrite the note now (title suggestion, aligned-to write). */
@@ -26,8 +25,6 @@ const QUESTIONS = {
   merge: ["run", "expand", "task", "mapBatch", "synthesisSource", "merge"],
   /** The topic chat may not send for it. */
   chat: ["run", "expand", "starting", "synthesis"],
-  /** An AI card shows as running. */
-  aiCard: ["prompt", "merge", "run", "expand", "starting", "progress"],
   /** The card is drawn as running. */
   paint: ["merge", "run", "expand", "starting"],
   /** Map chat may not start a synthesis on it. */
@@ -59,7 +56,6 @@ export interface CardRunsHost {
   mapPath(): string;
   mapBatchKey(): string;
   isMerging(nodeId: string, except?: unknown): boolean;
-  promptRunning(nodeId: string): boolean;
 }
 
 export class CardRuns {
@@ -122,8 +118,7 @@ export class CardRuns {
           );
         }
       },
-      merge: { holds: (card, except) => host.isMerging(card.id, except) },
-      prompt: { holds: card => host.promptRunning(card.id) }
+      merge: { holds: (card, except) => host.isMerging(card.id, except) }
     };
   }
 

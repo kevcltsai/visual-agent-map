@@ -2,14 +2,12 @@ import { cardOutputLanguage } from "../../core/content-language";
 import { pruneSummaries } from "./canvas-items";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
-import { LivingRunControl } from "./living-run";
-import { RunAvailability } from "./run-availability";
 import { begin as beginTransaction, type AttachmentPath, type NewCard, type Transaction } from "./map-transaction";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
 import { Notice, type App } from "obsidian";
 import { inspectLivingValidity, validateLivingStructure } from "./living-node-runtime";
-import { type LivingDependencyGraph } from "./living-node-map";
+import { type LivingDependencyGraph, type LivingMapState } from "./living-node-map";
 import { type MapSource } from "./map-sources";
 import { MapSourcesControl } from "./map-sources-control";
 import { createNoteReadContext } from "../../core/note-read-context";
@@ -28,8 +26,7 @@ export interface MapWriteHost {
   treeAlignment(): TreeAlignment;
   mapSourcesControl(): MapSourcesControl;
   cardContext(): CardTaskContext;
-  livingRun(): LivingRunControl;
-  runAvailability(): RunAvailability;
+  livingState(): LivingMapState;
   app(): App;
   closed(): boolean;
   branchFocus(): { viewport: MapDocument["viewport"] } | null;
@@ -58,11 +55,8 @@ export class MapWrite {
   private get cardContext(): CardTaskContext {
     return this.host.cardContext();
   }
-  private get livingRun(): LivingRunControl {
-    return this.host.livingRun();
-  }
-  private get runAvailability(): RunAvailability {
-    return this.host.runAvailability();
+  private get livingState(): LivingMapState {
+    return this.host.livingState();
   }
   private get app(): App {
     return this.host.app();
@@ -164,17 +158,15 @@ export class MapWrite {
     this.session.useNotes(loaded);
     this.treeAlignment.takeAlignBaseline(map);
     this.mapSourcesControl?.loadForMap(sources);
-    this.livingRun.livingValidity.clear();
-    this.livingRun.livingGraph = undefined;
-    if (map && path && [...loaded.values()].some(isAiCard) && !this.runAvailability.promptRunning()) {
+    this.livingState.livingValidity.clear();
+    this.livingState.livingGraph = undefined;
+    if (map && path && [...loaded.values()].some(isAiCard)) {
       try {
         let graph: LivingDependencyGraph | undefined;
         const validity = await inspectLivingValidity({
           app: this.app,
           repo: this.plugin.repo,
-          calls: this.plugin.aiCalls,
           mapPath: path,
-          viewSession: "validity",
           signal: new AbortController().signal,
           current: alive,
           noteReads: ctx,
@@ -183,8 +175,8 @@ export class MapWrite {
           onDependencies: dependencies => (graph = dependencies)
         });
         if (alive()) {
-          this.livingRun.livingValidity = validity;
-          this.livingRun.livingGraph = graph;
+          this.livingState.livingValidity = validity;
+          this.livingState.livingGraph = graph;
         }
       } catch {
         // Unknown validity never pretends to be a fresh result.
@@ -284,7 +276,7 @@ export class MapWrite {
             this.adoptSavedMap(snapshot);
             this.render();
           },
-          structureChanged: () => (this.livingRun.livingGraph = undefined),
+          structureChanged: () => (this.livingState.livingGraph = undefined),
           changed: () => this.render()
         }
       );
@@ -331,7 +323,7 @@ export class MapWrite {
     // stale and highlights nothing until the next hydrate brings it back.
     const planned = (map: MapDocument): string =>
       JSON.stringify(map.nodes.map(node => [node.id, node.path, node.parentId]).sort());
-    if (planned(before) !== planned(after)) this.livingRun.livingGraph = undefined;
+    if (planned(before) !== planned(after)) this.livingState.livingGraph = undefined;
     try {
       // Only this map's notes can change: its folder plus every card path before and after (a card kept elsewhere, a
       // card taken off). Rebuilding the whole vault made each add or move wait on every note (500+ ms on a large vault).

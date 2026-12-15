@@ -310,7 +310,7 @@ export class ChatReplyLoop {
           });
           continue;
         }
-        const staging = !!stage && action.kind === "add_child" && !action.livingPrompt;
+        const staging = !!stage && action.kind === "add_child";
         if (!staging) await this.chatReplyBatch.settleStaged(reply);
         if (action.kind === "rename_map" || action.kind === "create_map") {
           movedRoot = (await this.switchMap({ reply, action, index, label, autoChain, own })) ?? movedRoot;

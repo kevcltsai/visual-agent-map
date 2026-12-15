@@ -49,7 +49,6 @@ const ALLOWED = {
   'core/repository-workspace-move.ts': { reason: 'workspace move rewrites, not AI', calls: {'vault.process': 1} },
   'experiences/markdown-context/annotations/controller.ts': { reason: 'editor-side AI writer (reading view only); textRefusal (ai-locked + livingEditorRefusal) runs on the same text inside the process callback, asserted in support-annotation-guards.cjs', calls: {'vault.process': 1} },
   'experiences/markdown-context/image-translate-action.ts': { reason: 'editor-side AI writer; livingEditorRefusal runs before the write', calls: {'vault.process': 1} },
-  'experiences/visual-map/argument-run.ts': { reason: 'AI writer through a port; main.ts wires updateNote to updateNoteGuarded with rejectAiCard (asserted below)', calls: {'updateNote': 2} },
   'experiences/visual-map/book-pipeline-run.ts': { reason: 'AI writer through ports; main.ts and view.ts wrap them with rejectAiCard (asserted below); writePipelineFields/Role are pipeline metadata', calls: {'updateNoteGuarded': 3, 'updateNoteRawGuarded': 5, 'writePipelineFields': 7, 'writePipelineRole': 1} },
   'experiences/visual-map/book-note-jobs.ts': { reason: 'the run\'s notes slot, over the same wrapped ports; writePipelineFields is pipeline metadata (the neighbour seam line)', calls: {'writePipelineFields': 1} },
   'experiences/visual-map/book-chapter-pictures.ts': { reason: 'the picture fill writes through the same wrapped ports as the run', calls: {'updateNoteGuarded': 1} },
@@ -59,9 +58,7 @@ const ALLOWED = {
   'experiences/visual-map/book-chapter-rewrite.ts': { reason: 'owner picks a chapter role from the card menu, not AI', calls: {'writeBookRoleChoice': 1} },
   'experiences/visual-map/chat-action-writer.ts': { reason: 'chat actions; map-chat-guard refuses Living Node notes first (living_node_protected) and the view port passes rejectAiCard on content', calls: {'noteChange': 2, 'vault.process': 2, 'writeTopicAppearance': 1, 'writeTopicKind': 1, 'writeHypothesisLeaning': 1, 'writeHypothesisStrength': 1} },
   'experiences/visual-map/cross-map-paste.ts': { reason: 'owner paste of a cut between maps: after a failed commit, puts back the exact text of the notes the rollback restored in value; no AI writer', calls: {'vault.process': 1} },
-  'experiences/visual-map/living-node-charts.ts': { reason: 'chart step write of a committed card: same-bytes guard plus its own lease, like the formal commit', calls: {'updateNoteRawGuarded': 1} },
   'experiences/visual-map/living-node-markdown.ts': { reason: 'formal-commit port type and its own commit write', calls: {'updateNoteRawGuarded': 2} },
-  'experiences/visual-map/living-node-runtime.ts': { reason: 'runtime config save and diagnostic stamp', calls: {'updateNoteRawGuarded': 1, 'updateNoteGuarded': 1} },
   'experiences/visual-map/map-sources-control.ts': { reason: 'owner map-source edit, not AI', calls: {'writeMapSources': 1} },
   'experiences/visual-map/map-transaction.ts': { reason: 'map structure transaction, not AI content', calls: {'vault.process': 2} },
   'experiences/visual-map/math-repair.ts': { reason: 'owner-triggered math repair, not AI', calls: {'vault.process': 1} },
@@ -70,7 +67,6 @@ const ALLOWED = {
   'experiences/visual-map/topic-properties.ts': { reason: 'owner UI actions on a topic\'s own metadata: type, hypothesis verdict, markers, colour, styles and note style', calls: {'writeHypothesisStrength': 1, 'writeHypothesisLeaning': 1, 'writeTopicKind': 1, 'writeTopicMarkers': 1, 'writeTopicColor': 1, 'writeTopicStyle': 1, 'writeNoteStyle': 1} },
   'experiences/visual-map/text-menu.ts': { reason: 'owner action: promoting a text block writes its text as the new card\'s summary (moved with promoteTextNode from view.ts); not AI', calls: {'noteChange': 1} },
   'experiences/visual-map/topic-run.ts': { reason: 'status stamps; content writes carry writeOptions with newVisualReferences (asserted below)', calls: {'updateNote': 3} },
-  'experiences/visual-map/ai-card-editor.ts': { reason: 'owner UI action: turning an AI card back into a card she writes herself', calls: {'writeAiCard': 1} },
   'experiences/visual-map/merge-flow.ts': { reason: 'owner-started merge: the new or target card takes its sources\' appearance, lock and book merge stamp; the merged text goes through flagged writes', calls: {'vault.process': 4, 'writeAiLocked': 2, 'writeTopicAppearance': 3} },
   'experiences/visual-map/tree-alignment.ts': { reason: 'the aligned-to mark, a key-only write: the repository refuses an AI or locked card, and the live call checks authorize behind the open map', calls: {'writeAlignedTo': 3} },
   'experiences/visual-map/child-suggestions.ts': { reason: 'the contribution written to each subtopic the owner chose to create', calls: {'noteChange': 1} },
@@ -81,7 +77,6 @@ const ALLOWED = {
   'experiences/visual-map/ai-lock-control.ts': { reason: 'owner UI action: the AI lock switch itself', calls: {'writeAiLocked': 1} },
   'experiences/visual-map/image-drop.ts': { reason: 'owner UI action: a picture she drops or pastes on a card, appended to its User Notes with the cover', calls: {'vault.process': 1} },
   'experiences/visual-map/map-write.ts': { reason: 'the noteChange definition and its undo and redo, which put back the owner\'s own change', calls: {'noteChange': 1, 'updateNote': 2} },
-  'experiences/visual-map/living-run.ts': { reason: 'owner UI action: undo restore of a card run, not AI', calls: {'updateNoteRawGuarded': 1} },
   'experiences/visual-map/card-cover-layer.ts': { reason: 'owner UI actions: the card cover switch and the "Edit card" dialog (cover frontmatter, title and summary); no AI writer', calls: {'vault.process': 2, 'updateNote': 1} },
   'experiences/visual-map/chat-image-writes.ts': { reason: 'chat picture cover (checked on its own bytes, refused for a Living Node inside the write); the picture text goes through changeNote, which the view binds to noteChange with the flag', calls: {'vault.process': 1} },
   'experiences/visual-map/book-start.ts': { reason: 'owner UI action: the start card\'s root settings, source check, token limit, reading time and kind of book (owner settings, not AI)', calls: {'writeBookSettings': 1, 'writeBookSourceCheck': 1, 'writeBookTokenLimit': 1, 'writeBookReadingMinutes': 1, 'writeBookKind': 1} },
@@ -119,7 +114,6 @@ test('living node writer guard: shared writer options and the AI ports keep thei
     assert.match(source, /updateNoteGuarded\(path, patch, \{ \.\.\.options, rejectAiCard: true \}\)/, name);
     assert.match(source, /updateNoteRawGuarded\(path, transform, \{ \.\.\.options, rejectAiCard: true \}\)/, name);
   }
-  assert.match(read('main.ts'), /updateNoteGuarded\(path, patch, \{ rejectAiCard: true \}\)/, 'argument-run port');
   assert.match(read('experiences/visual-map/chat-image-writes.ts'), /this\.host\.changeNote\(again\.node, \{ detail:/, 'chat picture placement writes through changeNote');
   assert.match(read('experiences/visual-map/view.ts'), /changeNote: \(node, patch, sink\) => this\.mapWrite\.noteChange\(node, patch, sink, true\)/, 'which passes rejectAiCard');
 });

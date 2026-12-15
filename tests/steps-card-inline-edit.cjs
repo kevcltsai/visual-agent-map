@@ -634,20 +634,17 @@ test('P2: switching to a map open in another pane brings that pane forward once 
   assert.deepEqual(shown, [leaf]);
 });
 
-// A fresh full render (renderNode, the path a title edit takes) paints an AI card's face; refreshCard alone is not enough.
-test('AI card face on a fresh full render: star, question line and glyph; a locked card shows no glyph', async () => {
+test('a saved AI card on a fresh full render is drawn as an ordinary card; a locked one still shows its lock', async () => {
   const h = await harness();
   const path = key => h.view.map.nodes.find(n => n.id === h.ids[key]).path;
   await h.repo.updateNote(path('leaf'), { prompt: 'Why is the sky blue?\nsecond line' }); await h.repo.writeAiCard(path('leaf'), true);
   await h.repo.updateNote(path('branch'), { prompt: 'Locked?' }); await h.repo.writeAiCard(path('branch'), true); await h.repo.writeAiLocked(path('branch'), true);
   await h.view.mapWrite.hydrate(); h.build();
-  const title = key => part(h, key, 'vam-card-title');
-  assert.equal(h.card('leaf').dataset.aiCard, 'true');
-  assert.ok(findAll(title('leaf'), i => i.classes.has('vam-ai-star')).length === 1, 'star');
-  assert.equal(findAll(title('leaf'), i => i.classes.has('vam-ai-glyph')).length, 1, 'glyph');
-  assert.equal(title('leaf').afterEls?.[0]?.text, 'Why is the sky blue?', 'question line');
-  assert.equal(findAll(title('branch'), i => i.classes.has('vam-ai-star')).length, 1, 'locked: star');
-  assert.equal(findAll(title('branch'), i => i.classes.has('vam-ai-glyph')).length, 0, 'locked: no glyph');
+  for (const key of ['leaf', 'branch']) {
+    assert.equal(h.card(key).dataset.aiCard, undefined, key);
+    assert.equal(findAll(h.card(key), i => i.classes.has('vam-ai-star') || i.classes.has('vam-ai-glyph')).length, 0, key);
+    assert.equal(part(h, key, 'vam-card-title').afterEls?.[0], undefined, `${key}: no question line`);
+  }
   assert.ok(findAll(h.card('branch'), i => [...i.classes].some(c => /lock/.test(c))).length > 0, 'locked: lock shown');
 });
 // The selected card's toolbar and the slim right-click menu (mind-map simplification, 2026-11-27).
@@ -680,9 +677,9 @@ test('More lists card settings, the summary bracket, note style and the other to
   const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
   const more = key => menuTitles(h, m => { h.view.uiParts.newMenu = () => m; h.view.cardMenu.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, node(key)); });
   const leaf = more('leaf');
-  // B06 (mockup §4): settings, Add summary (B08: off the toolbar; an empty summary), summary bracket, note style, AI card |
+  // B06 (mockup §4): settings, Add summary (B08: off the toolbar; an empty summary), summary bracket, note style |
   // the new topics, Add subtopic included (B08: off the toolbar) | remove.
-  assert.deepEqual(leaf.map(i => i.title), ['Card settings…', 'Add summary', 'Add summary bracket', 'Note style…', 'Make it an AI card', '—', 'Add subtopic', 'Add sibling topic', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Remove from map']);
+  assert.deepEqual(leaf.map(i => i.title), ['Card settings…', 'Add summary', 'Add summary bracket', 'Note style…', '—', 'Add subtopic', 'Add sibling topic', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Remove from map']);
   assert.ok(leaf.find(i => i.title === 'Add another type').sub.list.length >= 6, 'the topic types are in the submenu');
   assert.deepEqual(more('branch').map(i => i.title).slice(0, 5), ['Card settings…', 'Focus on this branch', 'Add summary', 'Select subtopics', 'Add summary bracket']);
 });
@@ -696,7 +693,7 @@ test('right-click on one card: the toolbar actions, then the ⋯ list in its ord
   }).map(i => i.title);
   const leaf = contextMenu('leaf');
   // B07: the toolbar's actions (B08: AI explore, Style…, Open note), a separator, then the ⋯ list as it is (Copy as reference: F01).
-  assert.deepEqual(leaf, ['AI explore', 'Style…', 'Open note', '—', 'Card settings…', 'Add summary', 'Add summary bracket', 'Note style…', 'Make it an AI card', '—', 'Add subtopic', 'Add sibling topic', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Remove from map']);
+  assert.deepEqual(leaf, ['AI explore', 'Style…', 'Open note', '—', 'Card settings…', 'Add summary', 'Add summary bracket', 'Note style…', '—', 'Add subtopic', 'Add sibling topic', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Remove from map']);
   for (const gone of ['Research this card', 'This card', 'Select subtopics', 'Picture book', 'Collapse subtopics']) assert.ok(!leaf.includes(gone), `${gone} is not in a leaf card's menu`);
   assert.ok(contextMenu('branch').includes('Collapse subtopics'), 'a card with subtopics offers Collapse');
   node('branch').collapsed = true;

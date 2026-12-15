@@ -64,19 +64,18 @@ export interface MapDocument {
   /** Free images and boundary frames drawn on the canvas. Absent when there are none. */
   canvasItems?: CanvasItem[];
   /**
-   * Hypothesis-research (argument map) state, written only by that flow. parseMap and serializeMap carry it through untouched,
-   * whatever its content, so a key this version cannot read (`v` other than 1, an unknown enum, a role pointing to a missing node)
-   * is saved back exactly as it was; core/argument-map/model.ts `readArgumentMap` decides whether it is usable. Absent on every other map.
+   * State of the removed hypothesis-research feature, still in maps it wrote. Nothing reads it; parseMap and serializeMap carry it
+   * through untouched, so it is saved back exactly as it was.
    */
   argumentMap?: unknown;
   /**
-   * Picture-book pipeline state, written only by that flow. Carried through parse and serialize untouched, like `argumentMap`:
+   * Picture-book pipeline state, written only by that flow. Carried through parse and serialize untouched, like the other carried keys:
    * a key this version cannot read is saved back exactly as it was; core/book-pipeline/model.ts `readBookPipeline` decides
    * whether it is usable. Absent on every other map.
    */
   bookPipeline?: unknown;
   /**
-   * Cross-map read-only references (P4.3). Carried through parse and serialize untouched, like `argumentMap`: an entry this
+   * Cross-map read-only references (P4.3). Carried through parse and serialize untouched, like the other carried keys: an entry this
    * version cannot read is saved back exactly as it was; experiences/visual-map/knowledge-refs.ts `readKnowledgeRefs` decides
    * which entries are usable. Absent on every map that has none (the key is removed with the last entry).
    */

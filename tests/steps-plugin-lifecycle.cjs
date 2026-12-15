@@ -97,7 +97,7 @@ test('app quit (window beforeunload, no onunload) stops every running AI call so
 // ---- P3.9 F09 (living-node §5.2, §8.3, §8.4; A32): loading never starts AI or writes; unload rejects a late result ----
 // One bundle for the plugin and the Living Node runtime, so the round shares the plugin's coordinator (module WeakMap).
 const lifecycle = S.load('main.ts', { obsidian: S.obsidian }, {}, { entryPoints: [], stdin: {
-  contents: "export { default } from './main'; export { livingCoordinator, runLivingRound } from './experiences/visual-map/living-node-runtime';",
+  contents: "export { default } from './main';",
   resolveDir: S.root, loader: 'ts', sourcefile: 'plugin-lifecycle-entry.ts' } });
 const STALE_CARD = '---\nagent-map-node: true\nagent-map-id: map\ntopic-id: map\nnode-id: card\nai-card: true\nliving-node-outcome: failed\nliving-node-reason: failed\n---\n# card\n\n## Prompt\n\nResearch card again\n\n## Detail\n\nManual card\n';
 // Counts every AI entry: the AI task service, the provider runtimes it builds, and the runtime service.
@@ -218,58 +218,4 @@ test('DX-orphan startup (unmigrated vault, note already listed in the file list)
   assert.ok((await t.f.repo.readMap(t.mapPath)).nodes.some(node => node.id === t.orphan.id), 'the orphan is listed');
   assert.match(t.f.contents.get(t.orphan.path), /agent-map-id: /, 'its map id survived the startup rebuild');
   t.bare.onunload();
-});
-
-test('P3.9 unload: a Living result that arrives after unload, and unload itself, make no vault create, modify or delete', async () => {
-  const f = S.fixture();
-  const mapDoc = S.map([S.node('card')]);
-  await f.app.vault.create('card.md', STALE_CARD.replace('Research card again', 'Research card'));
-  f.repo.readMap = async () => mapDoc;
-  // The plugin and the round come from the same bundle, so `plugin.onunload()` closes the round's own coordinator.
-  const plugin = new lifecycle.default();
-  plugin.app = f.app;
-  plugin.logs = { appendLog() {} };
-  plugin.repo = f.repo;
-  const coordinator = lifecycle.livingCoordinator(plugin);
-  const run = coordinator.beginRun('Map.md');
-  const writes = [];
-  let recording = false;
-  for (const name of ['create', 'createFolder', 'createBinary', 'modify', 'modifyBinary', 'append', 'process', 'rename', 'delete', 'trash']) {
-    const original = f.app.vault[name];
-    f.app.vault[name] = async (...args) => { if (recording) writes.push([name, args[0]?.path ?? args[0]]); return original?.apply(f.app.vault, args); };
-  }
-  const trashFile = f.app.fileManager?.trashFile;
-  f.app.fileManager = { ...f.app.fileManager, trashFile: async (...args) => { if (recording) writes.push(['trashFile', args[0]?.path]); return trashFile?.apply(f.app.fileManager, args); } };
-  const before = f.contents.get('card.md');
-  const reply = S.deferred(), dispatched = S.deferred();
-  let late;
-  const port = {
-    // The view's shape (view.ts runPrompts) minus its repo-disposed check: only the coordinator can stop this round.
-    app: f.app, repo: f.repo, mapPath: 'Map.md', viewSession: 'view', signal: run.signal,
-    coordinator, current: () => !run.signal.aborted, busy: () => false, language: () => 'English',
-    mapSources: async () => [], confirm: async (_model, run) => { await run(); return true; },
-    onStart() {}, onRunning() {}, onSettled() {}, onFailure() {},
-    calls: { run: async (prepared, options, finish) => {
-      dispatched.resolve();
-      await reply.promise;
-      late = finish(JSON.stringify({ baseRevision: prepared.input.base.revision, requiresWeb: false, operations: [{ kind: 'output', text: 'Late result', evidence: [] }] }), { signal: options.signal, parsed() {} });
-      return late;
-    } }
-  };
-  const round = lifecycle.runLivingRound(port).catch(error => error);
-  await dispatched.promise;
-  recording = true;
-  plugin.onunload();
-  assert.deepEqual(writes, [], 'unload itself writes nothing');
-  assert.ok(run.signal.aborted, 'unload cancels the formal run');
-  assert.equal(coordinator.beginRun('Other.md'), undefined, 'the coordinator is closed');
-  assert.equal(coordinator.acquire('other', 'view', ['Other.md'], false), undefined, 'no lease after unload');
-  reply.resolve();
-  const results = await round;
-  assert.equal(typeof results?.get, 'function', `the round settles: ${results}`);
-  assert.equal(results.get('card'), 'cancelled', 'a round stopped by unload reports cancelled (§5.2), not a failure');
-  await late?.catch?.(() => {});
-  await delay(20);
-  assert.deepEqual(writes, [], 'the late result writes nothing');
-  assert.equal(f.contents.get('card.md'), before, 'the card keeps its bytes');
 });

@@ -192,7 +192,7 @@ export class CardResize {
       applyCardSize(next, change);
       card.style.width = next.width ? `${next.width}px` : "";
       if (this.inlineSummary?.id !== id) card.style.height = next.height ? `${next.height}px` : "";
-      this.host.cardFit().fitKindShapeBody(card, this.cardContext.shapeKindOf(id));
+      this.host.cardFit().fitKindShapeBody(card, this.cardContext.topicKindOf(id));
       if (card.offsetHeight > before) grew.add(id);
     }
     return grew;

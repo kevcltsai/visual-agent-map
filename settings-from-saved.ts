@@ -14,7 +14,6 @@ import {
   resolveMapFolders,
   type Settings
 } from "./core/repository-settings";
-import { normalizeEditorDrafts } from "./core/living-editor-drafts";
 import { initialUiLanguage } from "./i18n";
 import { clampPreviewScale, legacyPreviewScale } from "./ui/preview-utils";
 
@@ -113,6 +112,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
       ? { noteStyleRecipe: normalizeNoteStyleRecipeMarker(saved?.noteStyleRecipe) }
       : {}),
     ...(Array.isArray(saved?.livingSourceIdentity) ? { livingSourceIdentity: saved.livingSourceIdentity } : {}),
+    ...(saved?.livingEditorDrafts !== undefined ? { livingEditorDrafts: saved.livingEditorDrafts } : {}),
     ...(typeof saved?.noteStylesFolder === "string" && saved.noteStylesFolder
       ? { noteStylesFolder: saved.noteStylesFolder }
       : {}),
@@ -143,8 +143,6 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     planThenSearch: saved?.planThenSearch === true,
     mapChatRecords: saved?.mapChatRecords === true,
     autoTidyOnFold: saved?.autoTidyOnFold === true,
-    livingEditorDrafts: normalizeEditorDrafts(saved?.livingEditorDrafts),
-    experimentalArgumentMap: saved?.experimentalArgumentMap === true,
     bookPlanModel: savedModel(saved?.bookPlanModel, DEFAULT_SETTINGS.bookPlanModel),
     bookWriteModel,
     bookImageModel: savedModel(saved?.bookImageModel, DEFAULT_SETTINGS.bookImageModel),

@@ -7,7 +7,7 @@ import { type CardTaskContext } from "./card-task-context";
 import { type EdgeLayer } from "./edge-layer";
 import { type CanvasHold } from "./canvas-hold";
 import { type CardCoverLayer } from "./card-cover-layer";
-import { type LivingRunControl } from "./living-run";
+import { type LivingMapState } from "./living-node-map";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note, isPlaceholder } from "../../repository";
 import { type NoteWriteRecord, TASK_PROGRESS_PREFIX } from "./note-write-record";
@@ -32,7 +32,7 @@ export interface ResearchPaintHost {
   edgeLayer(): EdgeLayer;
   canvasHold(): CanvasHold;
   cardCoverLayer(): CardCoverLayer;
-  livingRun(): LivingRunControl;
+  livingState(): LivingMapState;
 }
 
 /** Running research on the cards already drawn: the stage chip, the searches and the streaming summary, and the header's meter. */
@@ -80,8 +80,8 @@ export class ResearchPaint {
   private get cardCoverLayer(): CardCoverLayer {
     return this.host.cardCoverLayer();
   }
-  private get livingRun(): LivingRunControl {
-    return this.host.livingRun();
+  private get livingState(): LivingMapState {
+    return this.host.livingState();
   }
   researchRenderTimer: number | null = null;
   onResearchProgress(path: string): void {
@@ -192,7 +192,7 @@ export class ResearchPaint {
     if (!this.cardShowsSources(progress, this.notes.get(node.id))) {
       if (!list) return;
       list.remove();
-      this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+      this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
       return;
     }
     if (!list) {
@@ -203,7 +203,7 @@ export class ResearchPaint {
       (card.querySelector(".vam-ai-question") ?? title).after(list);
     }
     this.hoverPreview.fillCardSources(list, progress);
-    this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+    this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
   }
   private paintCardPreview(path: string): void {
     const node = this.map?.nodes.find(item => item.path === path);
@@ -225,7 +225,7 @@ export class ResearchPaint {
         summary.querySelector<HTMLElement>(".vam-card-preview-text")?.setText(text);
         summary.title = text;
       }
-      this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+      this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
       return;
     }
     this.paintPreviewLabel(card, false);
@@ -237,7 +237,7 @@ export class ResearchPaint {
       summary.setText(note.summary);
       summary.title = note.summary;
     }
-    this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+    this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
   }
   /** The header's grey "Preview · not saved yet" label while a card streams an unsaved summary (V3.3 P1.2). */
   paintPreviewLabel(card: HTMLElement, on: boolean): void {
@@ -261,7 +261,7 @@ export class ResearchPaint {
       return (
         !!note &&
         isAiCard(note) &&
-        livingShownValidity(this.livingRun.livingValidity.get(node.id), note.livingNode?.damaged) === "valid"
+        livingShownValidity(this.livingState.livingValidity.get(node.id), note.livingNode?.damaged) === "valid"
       );
     }).length;
   }

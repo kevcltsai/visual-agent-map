@@ -6,7 +6,6 @@ import { type MapChatHost } from "./map-chat-types";
 export interface ChatImproveHost {
   built(): boolean;
   working(): boolean;
-  researchMode(): boolean;
   el(): HTMLElement;
   inputEl(): HTMLTextAreaElement;
   /** The host's improver, or undefined when this host has none. */
@@ -25,10 +24,7 @@ export class ChatImprove {
     if (!this.host.built() || !this.improveEl) return;
     const busy = !!this.improveRun;
     const show =
-      !!this.host.improver() &&
-      !this.host.working() &&
-      !this.host.researchMode() &&
-      (busy || this.host.inputEl().value.trim().length > 0);
+      !!this.host.improver() && !this.host.working() && (busy || this.host.inputEl().value.trim().length > 0);
     this.improveEl.hidden = !show;
     this.improveEl.toggleClass("is-hidden", !show);
     // The foot (+, model, ⚙) leaves room for the key.
@@ -44,7 +40,7 @@ export class ChatImprove {
   private renderImproveBox(): void {
     const box = this.improveBoxEl;
     const result = this.improveResult;
-    const shown = !!result && !this.host.researchMode();
+    const shown = !!result;
     box.hidden = !shown;
     box.toggleClass("is-hidden", !shown);
     if (this.improveBoxFor === result) return;

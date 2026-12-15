@@ -66,16 +66,11 @@ export function chatActionLabel(
   const models = (ids: readonly string[]): string => chatModelSuffix(map, chatTargetModels(map, targets(ids)));
   switch (action.kind) {
     case "add_child": {
-      // Include the complete executable configuration in the confirmation, not merely the card title.
       const label = action.parentId
         ? t("ui.map_chat_do_add_child_0", action.title)
         : t("ui.map_chat_do_add_root_0", action.title);
-      if (action.livingPrompt)
-        return label + "\n" + t("ui.living_node_chat_configure_0", action.title) + "\n" + action.livingPrompt;
       return action.question ? label + "\n" + action.question : label;
     }
-    case "configure_ai_card":
-      return t("ui.living_node_chat_configure_0", title(action.nodeId)) + "\n" + action.content;
     case "rename_topic":
       return t("ui.map_chat_do_rename_0", action.title);
     case "update_summary":
@@ -160,10 +155,6 @@ export function chatActionLabel(
         : t("ui.map_chat_do_appearance_many_0", action.nodeIds.length);
     case "run_map_action":
       switch (action.action) {
-        case "run_living_card":
-          return t("ui.living_node_run_card") + ": " + action.nodeIds.map(title).join(", ");
-        case "run_living_all":
-          return t("ui.ai_run_all");
         case "research_standard":
           return t("ui.map_chat_do_research") + models(action.nodeIds);
         case "expand":

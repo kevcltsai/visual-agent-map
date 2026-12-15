@@ -99,10 +99,6 @@ import PreviewKnownDescriptionZH from "./schema-preview-known-description.zh.md"
 import PreviewKnownDescriptionEN from "./schema-preview-known-description.en.md";
 import PreviewFindingsDescriptionZH from "./schema-preview-findings-description.zh.md";
 import PreviewFindingsDescriptionEN from "./schema-preview-findings-description.en.md";
-import ArgumentEvidenceZH from "./argument-evidence.zh.md";
-import ArgumentEvidenceEN from "./argument-evidence.en.md";
-import ArgumentEvidenceContextZH from "./argument-evidence-context.zh.md";
-import ArgumentEvidenceContextEN from "./argument-evidence-context.en.md";
 import LabelDetailFreshZH from "./label-detail-fresh.zh.md";
 import LabelDetailFreshEN from "./label-detail-fresh.en.md";
 import IntegrationRuleZH from "./integration-rule.zh.md";
@@ -219,10 +215,6 @@ export const PREVIEW_FINDINGS_DESCRIPTION: FragmentPair = pair(
   PreviewFindingsDescriptionZH,
   PreviewFindingsDescriptionEN
 );
-/** The argument-map evidence research reply contract; a template with a `<<needs>>` placeholder (see assemble.ts). */
-export const ARGUMENT_EVIDENCE_CONTRACT: FragmentPair = pair(ArgumentEvidenceZH, ArgumentEvidenceEN);
-/** One sentence appended after the needs, only when a need carries a context (period and definitions). */
-export const ARGUMENT_EVIDENCE_CONTEXT_RULE: FragmentPair = pair(ArgumentEvidenceContextZH, ArgumentEvidenceContextEN);
 export const LABEL_DETAIL: FragmentPair = pair(LabelDetailZH, LabelDetailEN);
 export const LABEL_FINDINGS: FragmentPair = pair(LabelFindingsZH, LabelFindingsEN);
 /** A template, not text: {@link outputLanguage} fills its `{{language}}` and `{{headingRule}}` placeholders. */

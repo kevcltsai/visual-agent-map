@@ -33,8 +33,6 @@ import {
 import { placeNewMember, ringMembers, type Rect as RingRect } from "./image-ring";
 import { imageRootBar, imageRootIndex } from "./image-root";
 import { branchDirectionResolver } from "./tree-edge-rules";
-import { readArgumentMap } from "../../core/argument-map/model";
-import { arrangeArgumentMap } from "../../core/argument-map/layout";
 import { ringTreeIds } from "../../map-layout-text";
 import { TEXT_AUTO_WIDTH_MAX } from "./canvas-items";
 import { TEXT_WIDTH_MIN } from "./canvas-items";
@@ -304,22 +302,13 @@ export class MapLayout {
       settleMoving: true
     }).nodes;
   }
-  /** True when new, unfolded or grown cards are placed locally (right, left, balanced, down, up); radial, timeline, fishbone and argument maps lay the whole map out (decision #18). */
+  /** True when new, unfolded or grown cards are placed locally (right, left, balanced, down, up); radial, timeline and fishbone maps lay the whole map out (decision #18). */
   placesLocally(map: MapDocument): boolean {
-    if (readArgumentMap(map).kind === "usable") return false;
     const kind = layoutOf(map).direction;
     return kind !== "radial" && kind !== "timeline" && kind !== "fishbone";
   }
   /** Arranges the whole map; text nodes under shown topics go with it. Without text nodes it is `arrangeMap`. */
   arrangeAll(map: MapDocument, options: { reset?: boolean } = {}): void {
-    // An argument map is arranged by its roles and stances (always to the right); any other map takes the ordinary path below.
-    const argument = readArgumentMap(map);
-    if (argument.kind === "usable") {
-      map.nodes = arrangeArgumentMap(map.nodes, argument.data, this.cardHeightOf, {
-        hidden: supersededAimNodeIds(map)
-      });
-      return;
-    }
     // Pictures with a ring of topics keep their cards out of the arrangement and solve the ring after it.
     const out = arrangeMapWithRings(
       map.nodes,

@@ -89,7 +89,6 @@ export class ChatWriteGate {
       if (node) paths.push(node.path);
     };
     switch (action.kind) {
-      case "configure_ai_card":
       case "rename_topic":
       case "update_summary":
       case "edit_topic_note":

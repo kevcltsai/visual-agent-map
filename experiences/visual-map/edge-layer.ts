@@ -4,7 +4,7 @@ import type { TextNodeLayer } from "./text-node-layer";
 import type { RelationLines } from "./relation-lines";
 import type { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import type { CardMarks } from "./card-marks";
-import type { LivingRunControl } from "./living-run";
+import type { LivingMapState } from "./living-node-map";
 import type { TopicSelection } from "./topic-selection";
 import type { ResearchAllControl } from "./research-all-control";
 import type { RunAvailability } from "./run-availability";
@@ -15,7 +15,6 @@ import { findAnnotatedImage, type AnnotatedImageItem, type TextItem } from "./ca
 import { imageRootBar, imageRoots } from "./image-root";
 import { ringMembers } from "./image-ring";
 import { livingHighlight } from "./living-node-map";
-import { isPromptEdge } from "./prompt-run";
 import { relationPairKey } from "./relation-editor";
 import { branchDirectionResolver, edgeBoxReader, lineKind, treeDepthResolver } from "./tree-edge-rules";
 import { ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTree } from "./tree-zones";
@@ -28,20 +27,11 @@ import {
   treeEdgePathData,
   type RelationBox
 } from "./relation-geometry";
-import { readArgumentMap } from "../../core/argument-map/model";
 import { analysisRoles, childIndex, parentIdsForNode, type MapNode } from "../../map-model";
 import { layoutOf, type LayoutKind } from "../../map-layout";
 import { t } from "../../i18n";
 
 type CardBox = RelationBox;
-
-/** The arrowhead of an argument map's tree edge: a small triangle on the parent's right edge, its point toward the parent (mockup `.tip`). */
-function argumentTipPath(x: number, y: number): SVGPathElement {
-  const tip = createSvg("path");
-  tip.setAttribute("d", `M ${x + 1} ${y} L ${x + 8} ${y - 5} L ${x + 8} ${y + 5} Z`);
-  tip.addClass("vam-argument-tip");
-  return tip;
-}
 
 /** Numbers the arrowhead `<marker>` ids: two map tabs share one document, so an id must belong to one view. */
 let relationMarkerSequence = 0;
@@ -55,7 +45,7 @@ export interface EdgeLayerHost {
   relationLines(): RelationLines;
   knowledgeRefLayer(): KnowledgeRefLayer;
   cardMarks(): CardMarks;
-  livingRun(): LivingRunControl;
+  livingState(): LivingMapState;
   selection(): TopicSelection;
   researchAll(): ResearchAllControl;
   runAvailability(): RunAvailability;
@@ -89,8 +79,8 @@ export class EdgeLayer {
   private get cardMarks(): CardMarks {
     return this.host.cardMarks();
   }
-  private get livingRun(): LivingRunControl {
-    return this.host.livingRun();
+  private get livingState(): LivingMapState {
+    return this.host.livingState();
   }
   private get selection(): TopicSelection {
     return this.host.selection();
@@ -257,19 +247,6 @@ export class EdgeLayer {
     const lines: SVGPathElement[] = [];
     const boxFor = edgeBoxReader(boxOf);
     const shown = this.host.canvasNodes();
-    // An argument map's tree edges end in an arrowhead on the parent's right edge (one per parent, none for the proposition
-    // and the eliminated group); every other map draws none.
-    const argumentRead = this.map.argumentMap === undefined ? null : readArgumentMap(this.map);
-    const tipSkip =
-      argumentRead?.kind === "usable"
-        ? new Set(
-            [argumentRead.data.roles.proposition, argumentRead.data.roles.eliminated].filter(
-              (id): id is string => id !== undefined
-            )
-          )
-        : null;
-    const tipped = new Set<string>();
-    let promptArrow = false;
     let analysisArrow = false;
     const analysisOf = analysisRoles(allNodes);
     // Pictures with a root topic: the root's lines start and end at the box of bar and picture; a part with an anchor line has
@@ -354,25 +331,7 @@ export class EdgeLayer {
           path.setAttribute("marker-start", `url(#${this.relationMarkerId}-analysis)`);
           analysisArrow = true;
         }
-        // A line from an AI card to a child carries data upward: a thin grey line with an arrow at the parent's end.
-        if (
-          !analysisEdge &&
-          !this.map.aim &&
-          !afterText &&
-          parentId === node.parentId &&
-          isPromptEdge(id => this.livingRun.promptNoteOf(id), parentId)
-        ) {
-          path.addClass("vam-edge-prompt");
-          path.setAttribute("marker-start", `url(#${this.relationMarkerId}-prompt)`);
-          promptArrow = true;
-        }
         lines.push(path);
-        if (tipSkip && direction === "right" && parentId === node.parentId && !afterText && !tipSkip.has(parentId)) {
-          if (!tipped.has(parentId)) {
-            tipped.add(parentId);
-            lines.push(argumentTipPath(a.x + a.width, a.y + a.height / 2));
-          }
-        }
         this.mapCanvas.edgeEls.set(`${sourceId}\u0000${node.id}`, path);
       }
     }
@@ -447,10 +406,9 @@ export class EdgeLayer {
         else this.spineEls.delete(node.id);
       }
     }
-    if (promptArrow || analysisArrow) {
+    if (analysisArrow) {
       const defs = createSvg("defs");
-      if (promptArrow) defs.appendChild(this.relationLines.promptArrowMarker());
-      if (analysisArrow) defs.appendChild(this.relationLines.promptArrowMarker("analysis"));
+      defs.appendChild(this.relationLines.analysisArrowMarker());
       this.mapCanvas.edgesEl.appendChild(defs);
     }
     for (const line of lines) this.mapCanvas.edgesEl.appendChild(line);
@@ -470,9 +428,9 @@ export class EdgeLayer {
     this.depMarks = [];
     this.clearDependencyOverlays();
     const selected = this.selection.state.selected;
-    if (!this.mapCanvas.edgesEl || !this.map || this.map.aim || !this.livingRun.livingGraph || !selected) return;
+    if (!this.mapCanvas.edgesEl || !this.map || this.map.aim || !this.livingState.livingGraph || !selected) return;
     if (this.selection.state.multiSelected.size > 1) return;
-    const { run, read } = livingHighlight(this.livingRun.livingGraph, selected);
+    const { run, read } = livingHighlight(this.livingState.livingGraph, selected);
     const mark = (pairs: [string, string][], cls: string): void => {
       for (const [consumer, dep] of pairs) {
         const key = `${consumer}\u0000${dep}`;

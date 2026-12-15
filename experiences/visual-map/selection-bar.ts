@@ -5,7 +5,6 @@ import { type MapLayout } from "./map-layout";
 import { type TopicProperties } from "./topic-properties";
 import { type BookStart } from "./book-start";
 import { type UiParts } from "./ui-parts";
-import { type CardTaskContext } from "./card-task-context";
 import { type CardActionContext, actionsFor, titleKeyFor } from "./card-actions";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
@@ -23,7 +22,6 @@ export interface SelectionBarHost {
   topicProperties(): TopicProperties;
   bookStart(): BookStart;
   uiParts(): UiParts;
-  cardContext(): CardTaskContext;
   selectionBarEl(): HTMLElement | null;
   cardActionContext(ids: string[]): CardActionContext;
 }
@@ -54,9 +52,6 @@ export class SelectionBar {
   }
   private get uiParts(): UiParts {
     return this.host.uiParts();
-  }
-  private get cardContext(): CardTaskContext {
-    return this.host.cardContext();
   }
   private get selectionBarEl(): HTMLElement | null {
     return this.host.selectionBarEl();
@@ -231,9 +226,7 @@ export class SelectionBar {
     const entries = actionsFor("more", context).filter(entry => !this.bookStart.offForBook(entry.availability));
     const lockable = [...this.selection.state.multiSelected]
       .map(id => this.map?.nodes.find(node => node.id === id))
-      .filter(
-        (node): node is MapNode => !!node && !this.cardContext.isArgumentCard(node.id) && !!this.notes.get(node.id)
-      );
+      .filter((node): node is MapNode => !!node && !!this.notes.get(node.id));
     const locked = lockable.filter(node => this.notes.get(node.id)?.aiLocked === true).length;
     entries.forEach(({ action, availability }, index) => {
       if (index && entries[index - 1].action.group !== action.group) menu.addSeparator();

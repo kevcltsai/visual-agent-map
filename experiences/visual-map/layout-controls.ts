@@ -34,7 +34,6 @@ export interface LayoutControlsHost {
   noteLoading(): NoteLoading;
   uiParts(): UiParts;
   presentation(): PresentationState | null;
-  argumentLive(map?: MapDocument | null): boolean;
   travel(redo: boolean): Promise<void>;
   updateHistoryButtons(): void;
   flushChatRender(): void;
@@ -71,9 +70,6 @@ export class LayoutControls {
   }
   private get presentation(): PresentationState | null {
     return this.host.presentation();
-  }
-  private argumentLive(map?: MapDocument | null): boolean {
-    return this.host.argumentLive(map);
   }
   private travel(redo: boolean): Promise<void> {
     return this.host.travel(redo);
@@ -146,7 +142,7 @@ export class LayoutControls {
    */
   private setLayout(patch: { direction?: LayoutKind; spacing?: LayoutSpacing }): void {
     this.mapQueue.enqueue(async () => {
-      if (!this.map || this.argumentLive()) return;
+      if (!this.map) return;
       const before = layoutOf(this.map);
       const direction = patch.direction ?? before.direction;
       const spacing = patch.spacing ?? before.spacing ?? "standard";
@@ -202,8 +198,8 @@ export class LayoutControls {
         })
     );
     menu.addSeparator();
-    // An AIM map always grows to the right, and so does an argument map.
-    if (this.map && !this.map.aim && !this.argumentLive()) {
+    // An AIM map always grows to the right.
+    if (this.map && !this.map.aim) {
       const current = layoutOf(this.map);
       const directions: { direction: LayoutKind; title: string; icon: string }[] = [
         { direction: "right", title: t("ui.layout_direction_right"), icon: "arrow-right" },
@@ -330,7 +326,7 @@ export class LayoutControls {
   /** The directions this branch may take of its own: those the parse keeps (never the one opposite its parent's). */
   branchLayoutChoices(node: MapNode): BranchDirection[] {
     const map = this.map;
-    if (!map || this.argumentLive(map) || !node.parentId) return [];
+    if (!map || !node.parentId) return [];
     const mapDirection = layoutOf(map).direction;
     if (!allowsBranchLayout(mapDirection)) return [];
     // Offer only what `cleanBranchLayouts` keeps: a value it would delete on parse must never be written.
@@ -345,7 +341,7 @@ export class LayoutControls {
   }
   /** One undo step: sets or clears this branch's own arrangement (null follows the map), then re-arranges. */
   private async changeBranchLayout(node: MapNode, direction: BranchDirection | null): Promise<void> {
-    if (!this.map || this.argumentLive()) return;
+    if (!this.map) return;
     const latest = this.map.nodes.find(item => item.id === node.id);
     if (!latest) return;
     if (direction && !this.branchLayoutChoices(latest).includes(direction)) return;

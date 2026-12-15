@@ -59,14 +59,11 @@ function ctxFor(target, state, extra = {}) {
     note: id => notes[id],
     isMerging: () => state === 'merging',
     titles: list => list.map(id => id.toUpperCase()).join(', '),
-    isArgumentCard: () => false,
     summaryFieldOffered: () => true,
     stylesEditable: true,
-    aiRunning: () => false,
     bookMenu: () => true,
     mergeBlock: () => null,
     multiResearchRunning: () => false,
-    runAllWorking: () => false,
     host: recorder().host,
     ...extra
   };
@@ -103,32 +100,17 @@ const TABLE = [
   // B08: Style (each popover choice also goes through mergeUnlocked). B19b-x (decision #62): the structure lock covers parent
   // and order only, so Style stays under both picture-book locks.
   ['style', 'toolbar', 'a', 'ok ro ok ok pr ms ok ok'],
-  // B08: the AI card's Run (as Run card), Lock and Settings (as Edit AI card).
-  ['run-stop', 'toolbar', 'ai', 'ok ro ok al pr ms bk ok'],
-  ['ai-lock', 'toolbar', 'ai', 'ok ro ok ok pr ms ok ok'],
-  ['ai-settings', 'toolbar', 'ai', 'ok ro ok ok pr ms bk ok'],
   // B08: Add subtopic left the toolbar (the edge "+ Topic card" and Cmd+Enter replace it); the right-click keeps it.
   ['add-child', 'context', 'a', 'ok ro ok ok pr ms ok bk'],
   // Note: a plain button since V3.3 A5 (no whenEditing): it works while loading and presenting.
   ['open-note', 'toolbar', 'a', 'ok ok ok ok ok ms ok ok'],
-  // Run all's Stop (paintPromptState, V3.3 A5): on the AI card Run all is working on; hidden while picking topics or presenting.
-  ['stop-run-all', 'toolbar', 'ai', 'ok ok ok ok pr ms ok ok', { runAllWorking: id => id === 'ai' }],
-  // B08: the AI card's own Stop while the AI works on it, a plain button like Run all's.
-  ['run-stop', 'toolbar', 'ai', 'ok ok ok ok pr ms ok ok', { aiRunning: id => id === 'ai' }],
   ['add-summary-field', 'more', 'a', 'ok ro ok ok pr ms ok ok'], // B08: out of the toolbar into ⋯ (summaryFieldOffered)
   // Edge "+ Topic card" (paintCardEdgeEntries, V3.3 A6): drawn while cardTextEditable (not loading, presenting or picking) and
   // !bookLock.structure; the click goes through whenEditing. It reads neither merging nor the AI locks.
   ['edge-add-topic', 'edge', 'a', 'ok ro ok ok pr ms ok bk'],
   ['edge-add-topic', 'edge', 'ai', 'ok ro ok ok pr ms ok bk'],
-  // Edge "✦ AI card" (V3.3 A7): the edge's gates plus !bookLock().ai; the click goes through whenEditing.
-  ['edge-ai-card', 'edge', 'a', 'ok ro ok ok pr ms bk bk'],
-  ['edge-ai-card', 'edge', 'ai', 'ok ro ok ok pr ms bk bk'],
-  // Empty canvas "✦ AI root" (fillEmptyMap, V3.3 A7): cardTextEditable && !bookLock().ai && a managed map; whenEditing.
-  ['ai-root', 'canvas', null, 'ok ro ok ok pr ms bk ok', { emptyCanvas: true }],
   // ⋯ (openCardMoreMenu): returns while presenting; opened from the toolbar (no selection mode); whenEditing; canEditSummary.
   ['card-settings', 'more', 'a', 'ok ro ok ok pr ms ok bk'],
-  ['run-card', 'more', 'ai', 'ok ro ok al pr ms bk ok'], // isAiCard && !aiLocked && !bookLock.ai
-  ['ai-card', 'more', 'a', 'ok ro ok ok pr ms bk ok'], // canSetAiCard: !bookLock.ai
   ['select-subtopics', 'more', 'a', 'ok ro ok ok pr ms ok bk'],
   ['summary-add', 'more', 'a', 'ok ro ok ok pr ms ok ok'], // canEditSummary
   ['tidy-branch', 'more', 'a', 'ok ro ok ok pr ms ok ok'], // canEditSummary and subtopics (A10)
@@ -141,8 +123,6 @@ const TABLE = [
   ['toggle-collapse', 'context', 'a', 'ok ro ok ok pr ms ok ok'],
   ['open-note', 'context', 'a', 'ok ro ok ok pr ms ok ok'],
   ['card-settings', 'context', 'a', 'ok ro ok ok pr ms ok bk'],
-  ['run-card', 'context', 'ai', 'ok ro ok al pr ms bk ok'],
-  ['ai-card', 'context', 'a', 'ok ro ok ok pr ms bk ok'],
   ['book', 'context', 'a', 'ok ro ok ok pr ms ok ok'], // addBookMenu (its rows keep their own reasons)
   // F01: shown only where references may change and not on a merging card (applies); the card gates otherwise.
   ['knowledge-ref-copy', 'context', 'a', 'ok ro ok ok pr ms ok ok', { knowledgeRefs: { editable: true, copied: false } }],
@@ -194,20 +174,13 @@ test('card actions: available matches every current entry under each context', (
   }
 });
 
-// P3.2: Run Card / Stop belong to a real AI card only (`ai-card` plus a non-empty Prompt). The ordinary card, AI lock and picture-book
-// lock rows are in the table above; a Prompt without `ai-card` and an `ai-card` with a blank Prompt are not AI cards.
-test('card actions: a Prompt-only card and an AI card with a blank Prompt never offer run-stop or run-card on any surface', () => {
-  const surfaces = ['toolbar', 'more', 'context', 'command', 'key', 'edge', 'canvas'];
-  for (const id of ['p', 'e'])
-    for (const state of CONTEXTS)
-      for (const surface of surfaces) {
-        const offered = actionsFor(surface, ctxFor(id, state)).map(entry => entry.action.id);
-        assert.ok(!offered.includes('run-stop') && !offered.includes('run-card'), `${id} (${state}) on ${surface}: ${offered}`);
-      }
-  assert.notEqual(cardActionKind(ctxFor('p', 'normal')), 'ai-card');
-  assert.notEqual(cardActionKind(ctxFor('e', 'normal')), 'ai-card');
-  assert.equal(cardActionKind(ctxFor('ai', 'normal')), 'ai-card', 'control: a real AI card still is one');
-  assert.ok(actionsFor('more', ctxFor('ai', 'normal')).some(entry => entry.action.id === 'run-card'), 'control: it offers Run Card');
+// A saved AI card (`ai-card` plus a non-empty Prompt) is drawn and offered as an ordinary card, without research.
+test('card actions: a saved AI card is offered as an ordinary card, without AI explore on any surface', () => {
+  assert.equal(cardActionKind(ctxFor('ai', 'normal')), 'card');
+  for (const surface of ['toolbar', 'context', 'command'])
+    assert.ok(!actionsFor(surface, ctxFor('ai', 'normal')).some(entry => entry.action.id === 'research'), surface);
+  // Controls: an ordinary card, a Prompt-only card and an `ai-card` with a blank Prompt have it.
+  for (const id of ['a', 'p', 'e']) assert.ok(actionsFor('toolbar', ctxFor(id, 'normal')).some(entry => entry.action.id === 'research'), id);
 });
 
 test('card actions: the table covers every action, and every unavailable answer has a reason in all three languages', () => {
@@ -276,12 +249,6 @@ test('card actions: what a card offers follows the card, as the entries decide i
   assert.equal(titleKeyFor(action('toggle-collapse'), 'context', ctxFor('a', 'normal')), 'ui.card_menu_expand');
   nodes[0].collapsed = false;
   assert.equal(titleKeyFor(action('toggle-collapse'), 'context', ctxFor('a', 'normal')), 'ui.card_menu_collapse');
-  // Run card only on an AI card; the AI card entry says Edit there and Make it an AI card elsewhere; an argument card has neither.
-  assert.ok(!ids('more', ctxFor('a', 'normal')).includes('run-card'));
-  assert.equal(cardActionKind(ctxFor('ai', 'normal')), 'ai-card');
-  assert.equal(titleKeyFor(action('ai-card'), 'more', ctxFor('ai', 'normal')), 'ui.ai_card_edit');
-  assert.equal(titleKeyFor(action('ai-card'), 'more', ctxFor('a', 'normal')), 'ui.ai_card_set');
-  assert.ok(!ids('more', ctxFor('a', 'normal', { isArgumentCard: () => true })).includes('ai-card'));
   // Add summary only on an empty summary; the book row only when the card is a chapter.
   assert.ok(!ids('more', ctxFor('a', 'normal', { summaryFieldOffered: () => false })).includes('add-summary-field'));
   assert.ok(!ids('context', ctxFor('a', 'normal', { bookMenu: () => false })).includes('book'));
@@ -297,7 +264,7 @@ test('card actions: what a card offers follows the card, as the entries decide i
   // Lock from AI: the label follows the selection (all locked → Unlock); a selection with no lockable topic still lists it (B09), off, with the reason.
   assert.equal(titleKeyFor(action('ai-lock-selected'), 'more', ctxFor(['a', 'd'], 'aiLocked')), 'ui.ai_unlock_selected');
   assert.equal(titleKeyFor(action('ai-lock-selected'), 'more', ctxFor(['a', 'd'], 'normal')), 'ui.ai_lock_toggle');
-  eq(availability('ai-lock-selected', 'more', ctxFor(['a', 'd'], 'normal', { isArgumentCard: () => true })), { ok: false, reasonKey: 'ui.card_action_off_no_lockable' });
+  eq(availability('ai-lock-selected', 'more', ctxFor(['a', 'd'], 'normal', { note: () => undefined })), { ok: false, reasonKey: 'ui.card_action_off_no_lockable' });
   eq(availability('ai-lock-selected', 'more', ctxFor(['a', 'd'], 'normal')), { ok: true });
   assert.equal(titleKeyFor(action('synthesize'), 'more', ctxFor(['a', 'd'], 'normal')), 'ui.synthesize_0_topics');
   assert.equal(titleKeyFor(action('synthesize'), 'more', ctxFor(['a'], 'normal')), 'ui.synthesize');
@@ -314,30 +281,22 @@ test('card actions: order, groups and the toolbar sets reproduce the entries of 
   assert.equal(new Set(CARD_ACTIONS.map(item => item.id)).size, CARD_ACTIONS.length);
   // paintCardToolbar (B08, mockup §4): AI explore, Style, Note (then ⋯).
   eq(ids('toolbar', ctxFor('a', 'normal')), ['research', 'style', 'open-note']);
-  // The AI card: Run (Stop while running; Run all's Stop while the batch works on it), Lock, AI explore, Settings, Note.
-  eq(CARD_TOOLBAR['ai-card'], ['stop-run-all', 'run-stop', 'ai-lock', 'research', 'ai-settings', 'open-note']);
-  eq(ids('toolbar', ctxFor('ai', 'normal')), ['run-stop', 'ai-lock', 'research', 'ai-settings', 'open-note']);
-  eq(ids('toolbar', ctxFor('ai', 'normal', { runAllWorking: id => id === 'ai' })), ['stop-run-all', 'ai-lock', 'research', 'ai-settings', 'open-note']);
-  // openCardMoreMenu (B06, ticket 06 and mockup §4): settings, focus this branch (B13), add summary (B08), select subtopics, summary bracket, tidy this branch (A10), note style, run, AI card, book |
-  // add subtopic (B08: off the toolbar), add sibling, add another type | fold, remove. An AI card has Style here (not on its toolbar).
+  // openCardMoreMenu (B06, ticket 06 and mockup §4): settings, focus this branch (B13), add summary (B08), select subtopics, summary bracket, tidy this branch (A10), note style, book |
+  // add subtopic (B08: off the toolbar), add sibling, add another type | fold, remove.
   const grouped = (surface, ctx) => actionsFor(surface, ctx).map(entry => `${entry.action.group}:${entry.action.id}`);
-  eq(grouped('more', ctxFor('ai', 'normal')), ['2:style', '3:card-settings', '3:add-summary-field', '3:summary-add', '3:note-style', '3:run-card', '3:ai-card', '3:book', '4:add-child', '4:add-sibling', '4:add-other', '4:impact', '5:remove']);
-  eq(grouped('more', ctxFor('a', 'normal')), ['3:card-settings', '3:focus-branch', '3:add-summary-field', '3:select-subtopics', '3:summary-add', '3:tidy-branch', '3:note-style', '3:ai-card', '3:book', '4:add-child', '4:add-sibling', '4:add-other', '4:impact', '5:toggle-collapse', '5:remove']);
+  eq(grouped('more', ctxFor('a', 'normal')), ['3:card-settings', '3:focus-branch', '3:add-summary-field', '3:select-subtopics', '3:summary-add', '3:tidy-branch', '3:note-style', '3:book', '4:add-child', '4:add-sibling', '4:add-other', '4:impact', '5:toggle-collapse', '5:remove']);
   // addCardMenuActions (B07): the toolbar's actions in its order, then the ⋯ list in its order (the view puts a separator between them).
   eq(ids('context', ctxFor('a', 'normal')), [...CARD_TOOLBAR.card, ...ids('more', ctxFor('a', 'normal'))]);
-  eq(ids('context', ctxFor('ai', 'normal')), ['research', 'open-note', ...ids('more', ctxFor('ai', 'normal'))]);
+  eq(ids('context', ctxFor('ai', 'normal')), ['style', 'open-note', ...ids('more', ctxFor('ai', 'normal'))]);
   assert.equal(action('add-other').group, 4, 'the ⋯ list puts a separator before Add another type');
   // renderSelectionBar (canvas controls cleanup P3): Merge, Research | Color, Size, Move to | (⋯) Done; openSelectionMoreMenu: Synthesize … AI lock | Remove (warning, last).
   eq(ids('toolbar', ctxFor(['a', 'd'], 'normal')), ['merge', 'multi-research', 'batch-color', 'batch-size', 'move-to', 'finish-selection']);
   eq(ids('toolbar', ctxFor(['a', 'd'], 'normal', { aimMap: true })), ['merge', 'multi-research', 'batch-color', 'move-to', 'finish-selection'], 'B19c: an old AIM map has no card size');
   eq(actionsFor('more', ctxFor(['a', 'd'], 'normal')).map(entry => `${entry.action.group}:${entry.action.id}`), ['1:synthesize', '1:copy-to', '1:add-frame', '1:summary-add-selected', '1:ai-lock-selected', '2:remove-selected']);
   // The rules B06/B07 move to: ⋯ = the card's menu actions minus the toolbar set; right-click = toolbar, separator, ⋯.
-  for (const kind of ['card', 'ai-card']) {
-    const more = ruleMoreSet(kind);
-    assert.ok(more.every(id => !CARD_TOOLBAR[kind].includes(id)));
-    eq(ruleContextSet(kind), [...CARD_TOOLBAR[kind].filter(id => !TOOLBAR_ONLY.includes(id)), 'separator', ...more]);
-  }
-  assert.ok(ruleMoreSet('ai-card').includes('run-card') && !ruleMoreSet('card').includes('run-card'));
+  const more = ruleMoreSet();
+  assert.ok(more.every(id => !CARD_TOOLBAR.card.includes(id)));
+  eq(ruleContextSet(), [...CARD_TOOLBAR.card, 'separator', ...more]);
 });
 
 test('card actions: the eleven palette commands keep their ids, B13 adds Focus on this branch, and all take the card action list names', () => {
@@ -409,11 +368,7 @@ test('card actions: run hands each action to the view method its entry calls now
   eq(run('toggle-collapse', 'a', 'command'), [['toggleCollapse', 'a', true]]);
   eq(run('add-summary-field', 'a', 'more'), [['addSummaryField', 'a']]);
   eq(run('style', 'a', 'toolbar', { opener: 'button' }), [['openStyle', 'a', 'button']]);
-  eq(run('run-stop', 'ai', 'toolbar'), [['runCard', 'ai']]);
-  eq(run('ai-settings', 'ai', 'toolbar'), [['editAiCard', 'ai']]);
   eq(run('card-settings', 'a', 'more'), [['cardSettings', 'a']]);
-  eq(run('run-card', 'ai', 'more'), [['runCard', 'ai']]);
-  eq(run('ai-card', 'a', 'more'), [['editAiCard', 'a']]);
   eq(run('select-subtopics', 'a', 'more'), [['selectSubtopics', 'a']]);
   eq(run('summary-add', 'a', 'more'), [['addSummary', ['a']]]);
   eq(run('tidy-branch', 'a', 'more'), [['tidyBranch', 'a']]);
@@ -456,7 +411,7 @@ test('card actions: B13 focus this branch (card) and leave focus (map) as enterB
   assert.ok(!ids('context', ctxFor('b', 'normal')).includes('focus-branch'), 'a leaf has no branch');
   assert.ok(!ids('context', ctxFor('a', 'normal', { branchFocused: true })).includes('focus-branch'), 'hidden while focused');
   for (const surface of ['toolbar', 'key', 'edge', 'canvas']) assert.ok(!ids(surface, ctxFor('a', 'normal')).includes('focus-branch'), surface);
-  assert.ok(ruleMoreSet('card').includes('focus-branch') && ruleContextSet('card').includes('focus-branch'));
+  assert.ok(ruleMoreSet().includes('focus-branch') && ruleContextSet().includes('focus-branch'));
   // The palette's entry (main.ts registers CARD_COMMANDS) runs the same action, named as the list names it.
   eq(CARD_COMMANDS.filter(entry => entry.action === 'focus-branch').map(entry => [entry.commandId, entry.mapAction]), [['map-focus-branch', 'focus-branch']]);
   assert.equal(commandTitleKey('focus-branch'), 'ui.focus_branch');
@@ -515,14 +470,13 @@ test('card actions: the view builds the context next to mapCommand; the palette,
   assert.equal(count(body('addCardActions')), 1, 'addCardActions');
   const bar = fs.readFileSync(path.join(root, 'experiences/visual-map/selection-bar.ts'), 'utf8');
   assert.equal(count(bar), 2, 'B09: the bar and its ⋯');
-  // B08: the card toolbar and its first button's repaint (paintPromptState).
+  // B08: the card toolbar.
   assert.equal(count(body('paintCardToolbar')), 1, 'paintCardToolbar');
-  assert.equal(count(body('repaintRunTool')), 1, 'repaintRunTool');
   const keyNav = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/keyboard-nav.ts'), 'utf8');
   assert.equal(count(keyNav.slice(keyNav.indexOf('  cardKeyAction('), keyNav.indexOf('\n  }\n', keyNav.indexOf('  cardKeyAction(')))), 1, 'B10: the map keys (cardKeyAction)');
   assert.equal(count(body('async changeSelectionColor')), 1, 'B19b: the batch colour write rechecks the Color gates');
   assert.equal(count(body('async changeSelectionSize')), 1, 'B19c: the batch size write rechecks the Size gates');
-  assert.equal(count(view + bar) + count(keyNav), 9, 'B08 toolbar and repaint, B10 key entry, B19b batch colour write, B19c batch size write; no other entry reads the registry yet');
+  assert.equal(count(view + bar) + count(keyNav), 8, 'B08 toolbar, B10 key entry, B19b batch colour write, B19c batch size write; no other entry reads the registry yet');
   assert.equal((view.match(/CARD_ACTIONS/g) ?? []).length, 0);
   assert.match(body('openCardMoreMenu'), /this\.addCardActions\(menu, "more", node\)/);
   assert.match(body('addCardMenuActions'), /this\.addCardActions\(menu, "context", node,/);
@@ -538,7 +492,7 @@ test('card actions: Image exploration (P5.3) is the image right-click\'s only ac
   for (const surface of ['toolbar', 'more', 'command', 'key', 'edge', 'canvas']) eq(ids(surface, ctxFor(null, 'normal', plainImage)), [], surface);
   for (const target of ['a', 'ai', ['a', 'd'], null])
     for (const surface of ['toolbar', 'more', 'context', 'command', 'key']) assert.ok(!ids(surface, ctxFor(target, 'normal')).includes('image-explore'), `${surface} ${target}`);
-  assert.ok(!ruleMoreSet('card').includes('image-explore') && !ruleContextSet('ai-card').includes('image-explore'));
+  assert.ok(!ruleMoreSet().includes('image-explore') && !ruleContextSet().includes('image-explore'));
   // A plain image's row ends in "…" (it asks first); an annotated image's does not.
   const explore = action('image-explore');
   assert.equal(titleKeyFor(explore, 'context', ctxFor(null, 'normal', plainImage)), 'ui.image_explore_ask');
@@ -555,16 +509,16 @@ test('card actions: Image exploration (P5.3) is the image right-click\'s only ac
 
 test('card actions: the edge "+ Topic card" (V3.3 A6) as paintCardEdgeEntries and addTopicFromEdge have it', () => {
   const ids = (surface, ctx) => actionsFor(surface, ctx).map(entry => entry.action.id);
-  // Drawn on a card with a note (ordinary or AI) on a managed map; the edge's first entry (A7's ✦ AI card follows it).
-  eq(ids('edge', ctxFor('a', 'normal')), ['edge-add-topic', 'edge-ai-card']);
-  eq(ids('edge', ctxFor('ai', 'normal')), ['edge-add-topic', 'edge-ai-card']);
+  // Drawn on a card with a note on a managed map.
+  eq(ids('edge', ctxFor('a', 'normal')), ['edge-add-topic']);
+  eq(ids('edge', ctxFor('ai', 'normal')), ['edge-add-topic']);
   eq(ids('edge', ctxFor('a', 'normal', { note: () => undefined })), []);
   eq(ids('edge', ctxFor('a', 'normal', { managedMap: false })), []);
   // Never on a selection or the map, and no other surface offers it.
   eq(ids('edge', ctxFor(['a', 'd'], 'normal')), []);
   eq(ids('edge', ctxFor(null, 'normal')), []);
   for (const surface of ['toolbar', 'more', 'context', 'command', 'key']) assert.ok(!ids(surface, ctxFor('a', 'normal')).includes('edge-add-topic'), surface);
-  assert.ok(!ruleMoreSet('card').includes('edge-add-topic') && !ruleContextSet('card').includes('edge-add-topic'));
+  assert.ok(!ruleMoreSet().includes('edge-add-topic') && !ruleContextSet().includes('edge-add-topic'));
   // Names as the entry draws them, in all three languages.
   const edge = action('edge-add-topic');
   assert.equal(titleKeyFor(edge, 'edge', ctxFor('a', 'normal')), 'ui.card_edge_add');
@@ -582,94 +536,20 @@ test('card actions: the edge "+ Topic card" (V3.3 A6) as paintCardEdgeEntries an
   assert.match(read('experiences/visual-map/topic-create.ts'), /\n  addTopicFromEdge\(node: MapNode\): void \{\s*if \(this\.edgeAddPending \|\| this\.cardTextEdit\.inlineName\?\.created\) return;\s*this\.whenEditing\(/);
 });
 
-test('card actions: Run all Stop (V3.3 A5) only on the AI card Run all is working on, and never in the right-click', () => {
-  const ids = (surface, ctx) => actionsFor(surface, ctx).map(entry => entry.action.id);
-  const working = { runAllWorking: id => id === 'ai' };
-  // Not running in Run all (its own run has its Stop in the header): no toolbar Stop.
-  assert.ok(!ids('toolbar', ctxFor('ai', 'normal')).includes('stop-run-all'));
-  // An ordinary card never has it, even if asked.
-  assert.ok(!ids('toolbar', ctxFor('a', 'normal', { runAllWorking: () => true })).includes('stop-run-all'));
-  for (const surface of ['more', 'context', 'command', 'key', 'edge']) assert.ok(!ids(surface, ctxFor('ai', 'normal', working)).includes('stop-run-all'), surface);
-  assert.ok(!ruleContextSet('ai-card').includes('stop-run-all') && !ruleMoreSet('ai-card').includes('stop-run-all'));
-  assert.equal(titleKeyFor(action('stop-run-all'), 'toolbar', ctxFor('ai', 'normal', working)), 'ui.card_tool_stop');
-  const { calls, host } = recorder();
-  action('stop-run-all').run({ ...ctxFor('ai', 'normal', working), host, surface: 'toolbar' });
-  eq(calls.map(call => [call[0], call[1]?.id]), [['stopRunAll', 'ai']], 'the Stop names its card, so only that round stops');
-  // B08: the toolbar draws it from the list; paintPromptState repaints the first button; a Stop and Note skip whenEditing.
-  const view = ['card-toolbar.ts', 'prompt-state.ts'].map(name => read(`experiences/visual-map/${name}`)).join('\n');
-  assert.match(view, /const tools = cardToolbars\.get\(card\);\s*if \(tools\) this\.cardToolbar\.repaintRunTool\(tools, node, toolbarContext\);/);
-  assert.match(view, /const plain = stop \|\| action\.id === "open-note";/);
-});
-
-test('card actions: B08 the AI card Run turns into its Stop while the AI works on it; Lock says Locked and toggles', () => {
-  const running = { aiRunning: id => id === 'ai' };
-  assert.equal(titleKeyFor(action('run-stop'), 'toolbar', ctxFor('ai', 'normal')), 'ui.card_tool_run');
-  assert.equal(titleKeyFor(action('run-stop'), 'toolbar', ctxFor('ai', 'normal', running)), 'ui.card_tool_stop');
-  const { calls, host } = recorder();
-  action('run-stop').run({ ...ctxFor('ai', 'normal', running), host, surface: 'toolbar' });
-  eq(calls.map(([name, node]) => [name, node.id]), [['stopAi', 'ai']]);
-  // Run card and Edit AI card stay in the ⋯ and right-click; the toolbar-only buttons never repeat there.
-  for (const id of ['run-stop', 'ai-lock', 'ai-settings']) assert.ok(!ruleContextSet('ai-card').includes(id) && !ruleMoreSet('ai-card').includes(id), id);
-  assert.equal(titleKeyFor(action('ai-lock'), 'toolbar', ctxFor('ai', 'normal')), 'ui.card_tool_lock');
-  assert.equal(titleKeyFor(action('ai-lock'), 'toolbar', ctxFor('ai', 'aiLocked')), 'ui.card_tool_locked');
-  const lock = recorder();
-  action('ai-lock').run({ ...ctxFor('ai', 'aiLocked'), host: lock.host, surface: 'toolbar' });
-  eq(lock.calls.map(([name, nodes, locked]) => [name, nodes.map(node => node.id), locked]), [['setAiLock', ['ai'], false]]);
-  for (const key of ['ui.card_tool_run', 'ui.card_tool_lock', 'ui.card_tool_locked', 'ui.card_tool_ai_settings', 'ui.card_menu_style'])
-    for (const dictionary of [en, zhTW, zhCN]) assert.ok(dictionary[key]?.trim(), key);
-});
-
-test('card actions: the A7 AI entries, edge "✦ AI card" and empty-canvas "✦ AI root", as the view draws and runs them', () => {
-  const ids = (surface, ctx) => actionsFor(surface, ctx).map(entry => entry.action.id);
-  // The edge lists + Topic card, then ✦ AI card; neither without a note or off a managed map.
-  eq(ids('edge', ctxFor('a', 'normal')), ['edge-add-topic', 'edge-ai-card']);
-  eq(ids('edge', ctxFor('a', 'normal', { managedMap: false })), []);
-  eq(ids('edge', ctxFor('a', 'normal', { note: () => undefined })), []);
-  // The AI root only on the idle empty canvas of a managed map, and nowhere else.
-  eq(ids('canvas', ctxFor(null, 'normal', { emptyCanvas: true })), ['ai-root']);
-  eq(ids('canvas', ctxFor(null, 'normal')), []);
-  eq(ids('canvas', ctxFor(null, 'normal', { emptyCanvas: true, managedMap: false })), []);
-  for (const surface of ['toolbar', 'more', 'context', 'command', 'key', 'edge'])
-    assert.ok(!ids(surface, ctxFor(null, 'normal', { emptyCanvas: true })).includes('ai-root'), surface);
-  for (const surface of ['toolbar', 'more', 'context', 'command', 'key', 'canvas'])
-    assert.ok(!ids(surface, ctxFor('a', 'normal')).includes('edge-ai-card'), surface);
-  assert.ok(!ruleContextSet('card').includes('edge-ai-card') && !ruleMoreSet('card').includes('edge-ai-card'));
-  // Names and aria-labels in all three languages.
-  for (const [id, title, aria] of [['edge-ai-card', 'ui.card_edge_ai', 'ui.card_edge_ai_label'], ['ai-root', 'ui.empty_add_ai_root', 'ui.empty_add_ai_root_label']]) {
-    const item = action(id);
-    assert.equal(item.titleKey, title);
-    assert.equal(item.ariaLabelKey, aria);
-    for (const dictionary of [en, zhTW, zhCN]) for (const key of [title, aria]) assert.ok(dictionary[key]?.trim(), `${key}`);
-  }
-  // Both open the AI card setup: under the card, or as a root.
-  const run = (id, target, surface, extra) => {
-    const { calls, host } = recorder();
-    action(id).run({ ...ctxFor(target, 'normal', extra), host, surface });
-    return calls.map(([name, node]) => [name, node ? node.id : node]);
-  };
-  eq(run('edge-ai-card', 'a', 'edge'), [['setupAiCard', 'a']]);
-  eq(run('ai-root', null, 'canvas', { emptyCanvas: true }), [['setupAiCard', null]]);
-  // The source gates the registry mirrors.
-  const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /if \(!aiCardsHidden\(\) && !this\.runAvailability\.bookLock\(\)\.ai\)\s*entries\.push\(\{\s*kind: "ai",[\s\S]{0,160}onClick: \(\) => this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, node\)\)/);
-  assert.match(read('experiences/visual-map/empty-map.ts'), /if \(\s*!aiCardsHidden\(\) &&\s*this\.cardTextEdit\.cardTextEditable\(\) &&\s*!this\.runAvailability\.bookLock\(\)\.ai &&\s*isManagedMapPath\(this\.plugin\.settings, this\.path\)\s*\) \{\s*const ai = box\.createEl\("button", \{ cls: "vam-empty-add-ai"[\s\S]{0,200}this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, null\)\)/);
-});
-
 // Analysis trees (v3 M1-M4): the conclusion and its evidence leave out five entries; Top-down cards keep every one.
-test('analysis tree menus: M1 every card hides summary-add, note-style, ai-card and add-other; M2 only the conclusion hides add-sibling', () => {
+test('analysis tree menus: M1 every card hides summary-add, note-style and add-other; M2 only the conclusion hides add-sibling', () => {
   const ids = (surface, ctx) => actionsFor(surface, ctx).map(entry => entry.action.id);
   const roleOf = role => ({ analysisRole: () => role });
   for (const role of ['root', 'member']) {
     for (const target of ['a', 'b', 'p']) {
       const more = ids('more', ctxFor(target, 'normal', roleOf(role))), context = ids('context', ctxFor(target, 'normal', roleOf(role)));
-      for (const id of ['summary-add', 'note-style', 'ai-card', 'add-other']) assert.ok(!more.includes(id) && !context.includes(id), `${role} ${target} has no ${id}`);
+      for (const id of ['summary-add', 'note-style', 'add-other']) assert.ok(!more.includes(id) && !context.includes(id), `${role} ${target} has no ${id}`);
     }
   }
   assert.ok(!ids('context', ctxFor('a', 'normal', roleOf('root'))).includes('add-sibling'));
   assert.ok(ids('context', ctxFor('b', 'normal', roleOf('member'))).includes('add-sibling'));
-  // The rest stays: a card still adds a child, and an AI card keeps its run entry.
+  // The rest stays: a card still adds a child.
   assert.ok(ids('more', ctxFor('a', 'normal', roleOf('root'))).includes('add-child'));
-  assert.ok(ids('more', ctxFor('ai', 'normal', roleOf('member'))).includes('run-card'));
 });
 
 test('analysis tree menus: M4 a Top-down card (null or no role) keeps every entry, in the same order', () => {
@@ -680,48 +560,27 @@ test('analysis tree menus: M4 a Top-down card (null or no role) keeps every entr
     before[surface][target] = plain;
     eq(ids(surface, ctxFor(target, 'normal', { analysisRole: () => null })), plain, `${target} ${surface}`);
   }
-  for (const id of ['summary-add', 'note-style', 'ai-card', 'add-other']) assert.ok(before.more.b.includes(id) || before.context.b.includes(id), `${id} stays on a Top-down card`);
+  for (const id of ['summary-add', 'note-style', 'add-other']) assert.ok(before.more.b.includes(id) || before.context.b.includes(id), `${id} stays on a Top-down card`);
   assert.ok(before.context.b.includes('add-sibling') && before.context.a.includes('add-sibling'));
   // Snapshot of the lists before analysis trees existed.
-  eq(before.more.a, ['card-settings', 'focus-branch', 'add-summary-field', 'select-subtopics', 'summary-add', 'tidy-branch', 'note-style', 'ai-card', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'toggle-collapse', 'remove']);
-  eq(before.context.b, ['research', 'style', 'open-note', 'card-settings', 'add-summary-field', 'summary-add', 'note-style', 'ai-card', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'remove']);
+  eq(before.more.a, ['card-settings', 'focus-branch', 'add-summary-field', 'select-subtopics', 'summary-add', 'tidy-branch', 'note-style', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'toggle-collapse', 'remove']);
+  eq(before.context.b, ['research', 'style', 'open-note', 'card-settings', 'add-summary-field', 'summary-add', 'note-style', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'remove']);
 });
 
-test('hidden AI cards (the shipped build): no entry to make, set up or run one, and a saved AI card is offered as an ordinary card', () => {
-  const hidden = S.load('experiences/visual-map/card-actions.ts', { obsidian }, {}, { define: { __VAM_HIDE_AI_CARDS__: 'true' } });
-  const entries = ['ai-root', 'edge-ai-card', 'ai-card', 'run-card', 'run-stop', 'ai-lock', 'ai-settings', 'stop-run-all'];
-  assert.equal(hidden.cardActionKind(ctxFor('ai', 'normal')), 'card');
-  for (const surface of ['toolbar', 'context', 'command'])
-    assert.ok(!hidden.actionsFor(surface, ctxFor('ai', 'normal')).some(entry => entry.action.id === 'research'), surface);
-  assert.ok(hidden.actionsFor('toolbar', ctxFor('a', 'normal')).some(entry => entry.action.id === 'research'));
-  for (const target of ['a', 'ai', null])
-    for (const surface of ['toolbar', 'more', 'context', 'edge', 'canvas', 'command']) {
-      const ids = hidden.actionsFor(surface, ctxFor(target, 'normal', { emptyCanvas: target === null })).map(entry => entry.action.id);
-      assert.deepEqual(entries.filter(id => ids.includes(id)), [], `${surface} ${target}`);
-    }
-  assert.equal(S.load('experiences/visual-map/prompt-run.ts', {}, {}, { define: { __VAM_HIDE_AI_CARDS__: 'true' } }).isPromptEdge(() => ({ prompt: 'p', aiCard: true }), 'a'), false);
-});
-
-test('hidden AI cards: map chat is not offered AI card actions and drops them from a reply', () => {
-  const load = define => S.load('core/steps/map-chat/step.ts', { obsidian }, {}, define);
-  const hidden = load({ define: { __VAM_HIDE_AI_CARDS__: 'true' } });
-  const shown = load({});
-  const enums = step => JSON.stringify(step.MAP_CHAT_SCHEMA.properties.actions.items.properties);
-  for (const name of ['configure_ai_card', 'run_living_card', 'run_living_all']) {
-    assert.ok(enums(shown).includes(name), `control: ${name}`);
-    assert.ok(!enums(hidden).includes(name), name);
-  }
+test('map chat is not offered AI card actions and drops them from a reply', () => {
+  const step = S.load('core/steps/map-chat/step.ts', { obsidian });
+  const enums = JSON.stringify(step.MAP_CHAT_SCHEMA.properties.actions.items.properties);
+  for (const name of ['configure_ai_card', 'run_living_card', 'run_living_all']) assert.ok(!enums.includes(name), name);
   for (const language of ['en', 'zh-TW']) {
-    const request = { message: 'hi', language, context: { json: '{}' } };
-    assert.match(shown.mapChatStep.render(request), /configure_ai_card/);
-    assert.doesNotMatch(hidden.mapChatStep.render(request), /configure_ai_card|run_living/);
-    assert.match(hidden.mapChatStep.render(request), language === 'en' ? /AI cards are not available/ : /AI 卡功能目前不提供/);
+    const rendered = step.mapChatStep.render({ message: 'hi', language, context: { json: '{}' } });
+    assert.doesNotMatch(rendered, /configure_ai_card|run_living/);
+    assert.match(rendered, language === 'en' ? /AI cards are not available/ : /AI 卡功能目前不提供/);
   }
   const reply = JSON.stringify({ reply: 'ok', actions: [
     { kind: 'add_child', parentId: '', title: 'T', content: 'research this' },
     { kind: 'configure_ai_card', nodeId: 'x', content: 'p' },
     { kind: 'run_map_action', action: 'run_living_all', nodeIds: [] }
   ] });
-  const parsed = hidden.mapChatStep.parse(reply, { message: 'hi', language: 'en', context: { json: '{}', ids: ['x'], parents: {}, sourcePaths: [] } });
+  const parsed = step.mapChatStep.parse(reply, { message: 'hi', language: 'en', context: { json: '{}', ids: ['x'], parents: {}, sourcePaths: [] } });
   assert.deepEqual(JSON.parse(JSON.stringify(parsed.actions.map(item => [item.kind, 'livingPrompt' in item]))), [['add_child', false]]);
 });

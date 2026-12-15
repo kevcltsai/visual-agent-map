@@ -544,7 +544,7 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
   assert.deepEqual(await busy({}), ['unknown']);
   for (const [extra, name] of [[{ activeTasks: one }, 'activeTasks'], [{ running: one }, 'running'], [{ chartJobs: one }, 'chartJobs'], [{ quickExpandPending: one }, 'quickExpandPending'],
     [{ bookPipelineRuns: { drives: one } }, 'bookPipelineDrives'], [{ bookPipelineRuns: { notesJobs: one } }, 'bookPipelineNotes'], [{ bookNotesApply: { jobs: one } }, 'bookNotesApply'],
-    [{ bookRefindSlot: { jobs: one } }, 'bookRefind'], [{ argumentRuns: { drives: one } }, 'argumentDrives'], [{ livingNodes: { runs: one } }, 'livingRuns'], [{ livingNodes: { background: one } }, 'livingBackground'], [{ markdownAnnotations: { runs: one } }, 'annotations'], [{ expansionBatches: new Map([['a', { status: 'running' }]]) }, 'expansionBatches'], [{ writing: 1 }, 'writing']])
+    [{ bookRefindSlot: { jobs: one } }, 'bookRefind'], [{ livingNodes: { runs: one } }, 'livingRuns'], [{ livingNodes: { background: one } }, 'livingBackground'], [{ markdownAnnotations: { runs: one } }, 'annotations'], [{ expansionBatches: new Map([['a', { status: 'running' }]]) }, 'expansionBatches'], [{ writing: 1 }, 'writing']])
     assert.deepEqual(await busy(plugin(extra)), [name]);
   // A chat continuation runs between its rounds and while it waits for research; one that waits on a plan does not refuse.
   const chain = phase => ({ chatChainRunner: { current: { state: { phase } } } });
@@ -563,11 +563,11 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
   assert.deepEqual(await probeRunningWork('/v', failing('No Obsidian main window on DevTools port 1.'), () => true), []);
   // The names the probe reads exist in the plugin source: a rename must not silently turn the guard off.
   const source = name => readFileSync(join(root, name), 'utf8');
-  for (const name of ['activeTasks', 'running', 'chartJobs', 'quickExpandPending', 'expansionBatches', 'writing', 'bookPipelineRuns', 'bookNotesApply', 'bookRefindSlot', 'argumentRuns', 'livingNodes', 'markdownAnnotations']) {
+  for (const name of ['activeTasks', 'running', 'chartJobs', 'quickExpandPending', 'expansionBatches', 'writing', 'bookPipelineRuns', 'bookNotesApply', 'bookRefindSlot', 'markdownAnnotations']) {
     assert.ok(runningWorkExpression.includes(`p.${name}`));
     assert.match(source('main.ts'), new RegExp(`^  (private |readonly |get )*${name}\\b`, 'm'), name);
   }
-  for (const [file, name] of [['book-pipeline-run', 'drives'], ['book-note-jobs', 'notesJobs'], ['book-pipeline-notes-apply', 'jobs'], ['book-pipeline-refind-slot', 'jobs'], ['argument-run', 'drives'], ['living-node-coordinator', 'runs'], ['living-node-coordinator', 'background'], ['research-all', 'runs'], ['../markdown-context/annotations/controller', 'runs']])
+  for (const [file, name] of [['book-pipeline-run', 'drives'], ['book-note-jobs', 'notesJobs'], ['book-pipeline-notes-apply', 'jobs'], ['book-pipeline-refind-slot', 'jobs'], ['research-all', 'runs'], ['../markdown-context/annotations/controller', 'runs']])
     assert.match(source(`experiences/visual-map/${file}.ts`), new RegExp(`private readonly ${name} = new (Map|Set)`), `${file}.${name}`);
   // The probe reads the notes jobs through the run.
   assert.match(source('experiences/visual-map/book-pipeline-run.ts'), /^  get notesJobs\(\)/m);
@@ -1052,7 +1052,7 @@ test('session reload CDP guard really executes: only an idle correct instance is
       running: empty(), activeTasks: empty(), chartJobs: empty(), quickExpandPending: empty(),
       expansionBatches: empty(), pendingSuggestions: empty(), pendingResearchOptions: empty(), externalReconcilePaths: empty(),
       bookPipelineRuns: { drives: empty(), gateWaiting: empty(), notesJobs: empty() },
-      argumentRuns: { drives: empty() }, bookNotesApply: { jobs: empty() },
+      bookNotesApply: { jobs: empty() },
       coffeeManager: { engines: empty(), deletingIds: empty() }
     };
     const calls = [], plugins = { enabledPlugins: new Set([id]), plugins: { [id]: plugin } };

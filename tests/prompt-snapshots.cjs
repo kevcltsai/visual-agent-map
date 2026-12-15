@@ -80,9 +80,6 @@ test('collect snapshots: AiTaskService general task prompt', async () => {
     await recordContext(`service.task-ai-decided.${tag}`, 'AiTaskService instructions: mode task, AI suggested style, first research (the AI decides the sections)', language, { ...ctx, detail: '', aiSections: 'decide' });
     await recordContext(`service.task-ai-followed.${tag}`, 'AiTaskService instructions: mode task, AI suggested style, later research (the sections of the note are kept)', language, { ...ctx, aiSections: 'follow', detailTemplate: loadModule('ai/detail-sections.ts').templateFromDetail(['Summary', 'Why it works', 'Pitfalls', 'Sources', 'Update log'].map(name => `### ${name}\nBody.`).join('\n\n'), loadModule('i18n.ts').noteLanguageOf(language)).template });
     await recordContext(`service.default-adaptive.${tag}`, 'AiTaskService instructions: no mode, adaptive detail, no sources', language, { ...ctx, mode: undefined, detailFormat: 'adaptive', sourceContext: undefined, workingFindings: undefined, detail: '', rules: '', ancestors: '' });
-    // Argument map (hypothesis research P4): the evidence research reply contract on the existing task.run path; the standard JSON contract line is replaced, nothing else.
-    await recordContext(`service.argument-evidence.${tag}`, 'AiTaskService instructions: mode task, web research, argument-evidence response contract (two needs)', language, { ...ctx, detail: '', rules: '', ancestors: '', workingFindings: undefined, sourceContext: undefined, responseContract: 'argument-evidence', argumentEvidenceNeeds: [{ id: 'n1', text: language === 'en' ? 'Monthly junior hiring counts' : '每月初階職缺數' }, { id: 'n2', text: 'Unemployment rate 2024' }] });
-    await recordContext(`service.argument-evidence-context.${tag}`, 'AiTaskService instructions: argument-evidence contract, one need carries a scope context (period and definitions)', language, { ...ctx, detail: '', rules: '', ancestors: '', workingFindings: undefined, sourceContext: undefined, responseContract: 'argument-evidence', argumentEvidenceNeeds: [{ id: 'n1', text: language === 'en' ? 'Monthly junior hiring counts' : '每月初階職缺數', context: language === 'en' ? 'Age band: ages 16 to 24; Period: 2023 to 2024' : '年齡層：16 至 24 歲；期間：2023 至 2024 年' }, { id: 'n2', text: 'Unemployment rate 2024' }] });
     await recordContext(`service.reference-groups.${tag}`, 'AiTaskService reference extraction then task', language, { ...ctx, sourceContext: undefined, referenceGroups: [{ id: 'g1', name: 'Group', location: '/refs', documents: [{ path: '/refs/a.md', content: 'Reference body A' }] }] });
     // Note style recipe T4 F1: the reference extraction pass that runs before a top or fresh task follows the update mode (no absorb-or-replace text, no old-Detail label in fresh).
     for (const updateMode of ['top', 'fresh']) {
@@ -307,43 +304,6 @@ test('collect snapshots: chart step (chart.add@1)', () => {
   for (const [language, tag] of LANGUAGES) {
     const detail = language === 'en' ? 'Larvae hatch in 3 days.\n\n```mermaid\nflowchart TD\nA["Egg"] --> B["Larva"]\n```\n\nThe pupa stage lasts 5 days.' : '幼蟲 3 天孵化。\n\n```mermaid\nflowchart TD\nA["卵"] --> B["幼蟲"]\n```\n\n蛹期持續 5 天。';
     record(`chart.add.${tag}`, 'core/steps/chart/step.ts chartStep (one existing diagram, two remaining)', language, chartStep.render({ title: 'Topic T', detail, language, existingCount: 1, existingTypes: ['flowchart'], remaining: 2 }), chartStep.schema);
-  }
-  // Argument map (hypothesis research): the six steps that never browse. Fixed inputs; no existing snapshot is touched.
-  const argumentSteps = support.load('core/steps/argument-map/runner.ts', { obsidian: support.obsidian });
-  const argumentDatum = (id, stance) => ({ id, need: `Need of ${id}`, claim: `Claim of ${id}`, quote: `Quote of ${id} reports 9.2 percent`, url: `https://stats.example.org/${id}`, stance });
-  const argumentEvidence = (id, stance) => ({ id, claim: `Claim of ${id}`, quote: `Quote of ${id} reports 9.2 percent`, url: `https://example.org/${id}`, stance });
-  const argumentBase = { model: 'm', reasoning: 'low' };
-  const argumentProposition = 'Youth unemployment rose';
-  const argumentData = [argumentDatum('d1', 'supports'), argumentDatum('d2', 'opposes')];
-  const judgeFacets = [
-    { id: 'f1', title: 'Level of the rate', criterion: 'Supports when the rate is above the overall rate; refutes when it is not', baseline: 'the overall rate', data: [{ ...argumentDatum('d1', 'supports') }, { ...argumentDatum('d2', 'opposes') }] },
-    { id: 'f2', title: 'Direction of change', criterion: 'Supports when the rate rose; refutes when it fell', data: [{ ...argumentDatum('d3', 'uncertain'), fixedStance: 'irrelevant' }, { ...argumentDatum('d4', 'supports'), priorStance: 'irrelevant' }] },
-    { id: 'f3', title: 'Who is counted', criterion: 'Supports when the agency counts the group', data: [], notFoundNeeds: ['Share of part-time workers in the count'] }
-  ];
-  for (const [language, tag] of LANGUAGES) {
-    const request = { ...argumentBase, language, proposition: argumentProposition };
-    const steps = [
-      ['situation-gate', 'situationGateStep', { ...request, data: argumentData }],
-      ['hypotheses', 'hypothesesStep', { ...request, data: argumentData, count: 3, existing: ['Earlier hypothesis title'] }],
-      ['needs', 'needsStep', { ...request, hypothesis: { title: 'Hiring slowed', statement: 'Firms hired fewer juniors', round: 1 }, data: [argumentData[0]], existing: [{ text: 'Monthly junior hiring counts', state: 'found' }], max: 2 }],
-      ['verdict', 'verdictStep', { ...argumentBase, language, hypothesis: 'Firms hired fewer juniors', input: { hypothesisId: 'h1', round: 1, evidence: [argumentEvidence('n1', 'supports'), argumentEvidence('n2', 'uncertain')] } }],
-      ['conclusion', 'conclusionStep', { ...request, input: { hypotheses: [{ id: 'h1', round: 1, evidence: [argumentEvidence('n1', 'supports')] }, { id: 'h2', round: 1, evidence: [argumentEvidence('n2', 'supports')] }, { id: 'h3', round: 2, evidence: [argumentEvidence('n3', 'supports')] }] }, statements: { h1: 'Hiring slowed', h2: 'Entry jobs automated', h3: 'Wages stalled' } }],
-      ['conclusion-fact', 'conclusionFactStep', { ...request, outcome: 'partial', facets: [{ id: 'f1', title: 'Level of the rate', verdict: 'supports', summary: 'The rate is above the overall rate.', reason: 'The data agree.', data: [{ claim: argumentEvidence('n1', 'supports').claim, quote: argumentEvidence('n1', 'supports').quote, url: argumentEvidence('n1', 'supports').url, stance: 'supports' }] }, { id: 'f2', title: 'Direction of change', verdict: 'refutes', summary: 'The rate fell.', reason: 'The newer data show a fall.', data: [] }] }]
-    ];
-    // V1 boost: the facet judge, facet hypotheses and facet plan steps (new snapshots only)
-    for (const [name, key, input] of [
-      ['facet-judge', 'facetJudgeStep', { ...request, round: 1, facets: judgeFacets }],
-      ['facet-judge-round2', 'facetJudgeStep', { ...request, round: 2, facets: judgeFacets.slice(1, 2) }],
-      ['facet-hypotheses', 'facetHypothesesStep', { ...request, data: argumentData.map(d => ({ ...d, propStance: 'supports' })), count: 3, existing: [], causalQuestions: ['Did automation drive the rise?'] }],
-      ['facet-plan', 'facetPlanStep', request],
-      ['quick-causal', 'quickCausalStep', request],
-      ['facet-plan-preset', 'facetPlanStep', { ...request, presetAssumptions: [{ label: 'Age band', value: 'ages 25 to 34 in 2018 to 2019', reason: 'edited by the owner' }] }],
-      ['facet-judge-assumptions', 'facetJudgeStep', { ...request, round: 1, facets: judgeFacets, assumptions: [{ label: 'Age band', value: 'ages 16 to 24 in 2023 to 2024', reason: 'young people' }] }],
-      ['facet-verdict', 'facetVerdictStep', { ...argumentBase, language, hypothesis: 'Firms hired fewer juniors', input: { hypothesisId: 'h1', round: 1, evidence: [argumentEvidence('n1', 'supports'), argumentEvidence('n2', 'uncertain')] } }]
-    ]) record(`argument-map-${name}.${tag}`, `core/steps/argument-map/${name.startsWith('facet-judge') ? 'facet-judge' : name === 'facet-verdict' ? 'verdict' : name === 'facet-hypotheses' ? 'facet-hypotheses' : name === 'quick-causal' ? 'quick-causal' : 'facet-plan'}.ts ${key}`, language, argumentSteps[key].render(input), argumentSteps[key].schema);
-    for (const [name, key, input] of steps) record(`argument-map-${name}.${tag}`, `core/steps/argument-map/${name === 'situation-gate' ? 'gate' : name}.ts ${key}`, language, argumentSteps[key].render(input), argumentSteps[key].schema);
-    // P2-8: the corrective-retry variant of the facet plan (the reason line is the only difference)
-    record(`argument-map-facet-plan-retry.${tag}`, 'core/steps/argument-map/runner.ts withRetryReason(facetPlanStep)', language, argumentSteps.withRetryReason(argumentSteps.facetPlanStep, 'The reply uses the number 9, which the request does not have').render(request), argumentSteps.facetPlanStep.schema);
   }
   // Picture-book pipeline (02b): the whole-book plan, one card's brief and the proofread. Fixed inputs; no existing snapshot is touched.
   const bookGlobal = support.load('core/steps/book-pipeline/global-plan.ts', { obsidian: support.obsidian });

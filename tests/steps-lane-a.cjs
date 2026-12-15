@@ -154,7 +154,7 @@ test('D-2026-12-02: a searchOptional research prompt carries the search judgemen
   assert.match(translate('zh-TW', 'research.web_judgement'), /數字、日期、價格、人名、產品、近期事件/); assert.match(translate('zh-TW', 'research.web_judgement'), /不確定就查/); assert.match(translate('zh-CN', 'research.web_judgement'), /不确定就查/);
 });
 
-test('D-2026-12-02 counterexample: a research that must search (no searchOptional: argument-map evidence, picture-book author) keeps the must-use-web sentence, not the judgement rule', () => {
+test('D-2026-12-02 counterexample: a research that must search (no searchOptional: picture-book author) keeps the must-use-web sentence, not the judgement rule', () => {
   for (const language of ['en', 'zh-TW', 'zh-CN']) {
     const required = translate(language, 'research.web_required'); const judged = translate(language, 'research.web_judgement');
     assert.notEqual(required, 'research.web_required', 'the key exists'); assert.notEqual(required, judged);

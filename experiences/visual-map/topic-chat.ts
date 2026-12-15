@@ -69,8 +69,6 @@ export interface TopicChatHost {
     card: TopicChatRect;
     area: TopicChatRect;
     controls?: TopicChatRect | null;
-    /** The open AI card editor, which this window keeps clear of. */
-    avoid?: TopicChatRect | null;
   } | null;
   session(): TopicChatSession;
   /** Calls `changed` whenever the session changes; returns the unsubscribe function. */
@@ -291,18 +289,13 @@ export class TopicChatWindow {
     const anchor = this.host.anchor();
     if (!anchor) return;
     const { card, area, controls } = anchor;
-    const avoid =
-      anchor.avoid && anchor.avoid.right > anchor.avoid.left && anchor.avoid.bottom > anchor.avoid.top
-        ? anchor.avoid
-        : null;
     const areaWidth = area.right - area.left;
     const areaHeight = area.bottom - area.top;
     if (!(areaWidth > 0)) return;
     const bottom = (): void => {
       this.el.addClass("is-bottom");
-      // The bottom placement keeps its 8px margins; a taller window gives the room back from its log, and stays under the editor.
-      let room = areaHeight - 16;
-      if (avoid && avoid.bottom > area.top) room = Math.min(room, area.bottom - 8 - (avoid.bottom + GAP));
+      // The bottom placement keeps its 8px margins; a taller window gives the room back from its log.
+      const room = areaHeight - 16;
       // Side placement leaves an inline left/top; clearing them lets `.is-bottom` give the 8px margins.
       this.el.setCssProps({
         left: "",
@@ -315,7 +308,7 @@ export class TopicChatWindow {
       return;
     }
     const width = this.el.offsetWidth || WIDTH_FALLBACK;
-    const place = (wanted: number): { left: number; top: number; floor: number; hit: boolean } => {
+    const place = (wanted: number): { left: number; top: number; floor: number } => {
       const left = Math.max(0, Math.min(wanted, areaWidth - width));
       let top = card.top - area.top;
       let floor = areaHeight;
@@ -326,26 +319,12 @@ export class TopicChatWindow {
       // The window never grows past the space it has: only its log gives way (it scrolls), so the input and buttons stay reachable.
       const height = floor > 0 ? Math.min(this.el.offsetHeight || 0, floor) : this.el.offsetHeight || 0;
       if (floor > 0) top = Math.max(0, Math.min(top, floor - height));
-      const hit =
-        !!avoid &&
-        area.left + left < avoid.right &&
-        area.left + left + width > avoid.left &&
-        area.top + top < avoid.bottom &&
-        area.top + top + height > avoid.top;
-      return { left, top, floor, hit };
+      return { left, top, floor };
     };
     const right = card.right - area.left + GAP;
     const leftSide = card.left - area.left - width - GAP;
     const sides = right + width > areaWidth ? [leftSide, right] : [right, leftSide];
-    let chosen = place(sides[0]);
-    if (chosen.hit) {
-      const other = place(sides[1]);
-      if (!other.hit) chosen = other;
-    }
-    if (chosen.hit) {
-      bottom();
-      return;
-    }
+    const chosen = place(sides[0]);
     this.el.removeClass("is-bottom");
     this.el.setCssProps({
       left: `${chosen.left}px`,

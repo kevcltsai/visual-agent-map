@@ -18,8 +18,6 @@ import { instructionLanguageOf, languagePromptName, translate, type ContentLangu
 /** How a task context is answered: the response schema sent to the model and the flags its parser needs. */
 export interface TaskResponseShape {
   schema: unknown;
-  /** Argument-evidence contract: the need ids the reply may cite (from the request, never from the reply). */
-  argumentEvidenceNeedIds?: string[];
   /** The figure names the reply may report (the request's `planFigureNames`); absent when the card owns none. */
   planFigureNames?: string[];
   /** The reply carries `treeProposals` (a card research with the map tree). */
@@ -77,56 +75,6 @@ const PICTURE_SLOTS_SCHEMA = {
   }
 };
 
-/** Reply schema of the argument-evidence contract: the usual summary and detail plus one entry per answered need. */
-function argumentEvidenceSchema(responseSchema: typeof baseResponseSchema, needIds: readonly string[]): unknown {
-  return {
-    ...responseSchema,
-    properties: {
-      ...responseSchema.properties,
-      argumentEvidence: {
-        type: "array",
-        minItems: 1,
-        maxItems: needIds.length,
-        items: {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            need: { type: "string", enum: [...needIds] },
-            status: { type: "string", enum: ["found", "not_found"] },
-            stance: { type: "string", enum: ["supports", "contradicts", "uncertain"] },
-            claim: { type: "string" },
-            quote: { type: "string", maxLength: 200 },
-            url: { type: "string" },
-            // Optional: not in `required`; a malformed value is dropped by the parser, never refused.
-            figure: {
-              type: "object",
-              additionalProperties: false,
-              properties: { number: { type: "string" }, period: { type: "string" }, unit: { type: "string" } },
-              required: ["number", "period", "unit"]
-            },
-            note: { type: "string", maxLength: 200 },
-            // Decision #64: optional in the schema; a missing tier is treated as `other` by the caller, an unknown one is refused by the parser.
-            tier: { type: "string", enum: ["primary", "other"] },
-            second: {
-              type: "object",
-              additionalProperties: false,
-              properties: {
-                url: { type: "string" },
-                quote: { type: "string", maxLength: 200 },
-                claim: { type: "string" },
-                agrees: { type: "boolean" }
-              },
-              required: ["url", "quote", "claim", "agrees"]
-            }
-          },
-          required: ["need", "status", "stance", "claim", "quote", "url"]
-        }
-      }
-    },
-    required: [...responseSchema.required, "argumentEvidence"]
-  };
-}
-
 /**
  * The response schema with its two prose field descriptions written for the output language. The descriptions are part of
  * what the model reads, so the fixed Chinese wording in `response-schema.json` pulled English and other runs into Chinese.
@@ -175,20 +123,6 @@ function previewSchema(context: TaskContext, language: ContentLanguage): unknown
 
 export function taskResponseShape(context: TaskContext, language: ContentLanguage): TaskResponseShape {
   const responseSchema = localizedResponseSchema(language);
-  if (context.responseContract === "argument-evidence") {
-    const needIds = (context.argumentEvidenceNeeds ?? []).map(need => need.id);
-    if (
-      !needIds.length ||
-      new Set(needIds).size !== needIds.length ||
-      needIds.some(id => !id) ||
-      context.researchMode !== "research"
-    )
-      throw new Error("The argument-evidence contract needs distinct need ids and a plain research request.");
-    return {
-      schema: argumentEvidenceSchema(responseSchema, needIds),
-      argumentEvidenceNeedIds: needIds
-    };
-  }
   // A card research with the map tree may propose map changes; at standard and deep it writes its plan first (the program ignores the outline).
   const tree = mapTreeWanted(context);
   const planned = tree && outlineWanted(context);

@@ -10,22 +10,18 @@ import { type MapCanvas } from "./map-canvas";
 import { type KeyboardNav } from "./keyboard-nav";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type TopicKind, type HypothesisLeaning, type HypothesisStrength } from "../../note-values";
-import { type LivingConfigSave, saveLivingConfig } from "./living-node-runtime";
 import { isManagedMapPath, type ModelSource, type NewNoteInitial } from "../../repository";
-import { Notice, type TFile, type App } from "obsidian";
+import { Notice } from "obsidian";
 import { t } from "../../i18n";
 import { uniqueDefaultName } from "../../core/default-names";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import { treeTextNodes } from "./canvas-items";
 import { DEFAULT_CARD_HEIGHT, LAYOUT_GAP } from "../../map-layout";
-import { isTransactionError } from "./map-transaction";
-import { isLinked } from "./attachment-store";
 import { fitViewport } from "./viewport-inset";
 import type VisualAgentMapPlugin from "../../main";
 
 export interface TopicCreateHost {
   session(): MapSession;
-  app(): App;
   plugin(): VisualAgentMapPlugin;
   cardTextEdit(): CardTextEdit;
   cardContext(): CardTaskContext;
@@ -36,7 +32,6 @@ export interface TopicCreateHost {
   mapCamera(): MapCamera;
   mapCanvas(): MapCanvas;
   keyboardNav(): KeyboardNav;
-  render(): void;
   whenEditing(action: () => void): void;
 }
 
@@ -88,12 +83,6 @@ export class TopicCreate {
   private get keyboardNav(): KeyboardNav {
     return this.host.keyboardNav();
   }
-  private get app(): App {
-    return this.host.app();
-  }
-  private render(): void {
-    this.host.render();
-  }
   private whenEditing(action: () => void): void {
     this.host.whenEditing(action);
   }
@@ -140,12 +129,6 @@ export class TopicCreate {
     hypothesisStart: { leaning?: HypothesisLeaning; strength?: HypothesisStrength } = {},
     /** The text block (on `parentNode`) the new topic follows: it is laid out after the block and drawn with its line from it. */
     afterTextId?: string,
-    livingConfig?: {
-      prompt: string;
-      current: () => boolean;
-      allowSource?: (path: string) => boolean;
-      onSaved: (saved: LivingConfigSave) => void;
-    },
     /** A titled card's finished summary: it is part of the note when the note is made (never a second write). */
     start: {
       summary?: string;
@@ -154,18 +137,16 @@ export class TopicCreate {
       /** True once the reply this card belongs to gave up: the write goes no further. */ refused?: () => boolean;
     } = {}
   ): Promise<MapNode | undefined> {
-    if (!this.map || (livingConfig && !livingConfig.current())) return undefined;
-    const creationMapPath = this.path;
-    const creationMapId = this.map.id;
+    if (!this.map) return undefined;
     const typed = kind !== "topic" && this.cardContext.relationsEnabled();
     // Saved coordinates come from the node in the map, not from the caller's copy.
     const parent = (parentNode && this.map.nodes.find(item => item.id === parentNode.id)) || parentNode;
     // No name given (the "+", the toolbar, the keys): the card appears with a default name and its title opens for typing.
     const interactive = suggestedTitle === undefined;
     // One resolution: a manual ancestor's model is inherited, otherwise the current model.
-    // A card given its title has no note until the map transaction that lists it makes one; one named in its field (and a
-    // Living card, which is configured first) is a note at once.
-    const deferred = !livingConfig && !interactive;
+    // A card given its title has no note until the map transaction that lists it makes one; one named in its field is a note
+    // at once.
+    const deferred = !interactive;
     // A card still waiting for its note has no file to resolve from: the model comes from its nearest card that has one.
     const waiting = new Set(this.session.staging?.cards.map(card => card.node.path));
     let modelParent = parent;
@@ -182,7 +163,6 @@ export class TopicCreate {
       model = (await this.plugin.repo.resolveTopicModel(modelParent.path, this.map ?? undefined)).model;
       this.session.staging?.models.set(modelParent.path, model);
     }
-    if (livingConfig && !livingConfig.current()) return undefined;
     if (!isManagedMapPath(this.plugin.settings, this.path)) {
       new Notice(t("ui.legacy_map_view_only"));
       return undefined;
@@ -227,45 +207,13 @@ export class TopicCreate {
     node.x = parent ? parent.x + 340 : 80;
     node.y = parent?.y ?? 80;
     const repo = this.plugin.repo;
-    let provisionalFile: TFile | undefined;
-    let provisionalText: string | undefined;
-    let configured: LivingConfigSave | undefined;
-    let configurationGraph: string | undefined;
-    const previousSelection = this.selection.state.selected;
-    const graph = (map: MapDocument): string =>
-      JSON.stringify(map.nodes.map(item => [item.id, item.path, item.parentId]));
     try {
-      if (livingConfig) {
-        // Configure the new note before publishing its card. The ordinary creation
-        // transaction then owns one history entry; redo restores the configured note.
-        provisionalFile = repo.file(node.path);
-        provisionalText = await this.app.vault.read(provisionalFile);
-        if (!livingConfig.current()) throw new Error("changed-target");
-        const disk = await repo.readMap(creationMapPath);
-        if (disk.id !== creationMapId || (parent && !disk.nodes.some(item => item.id === parent.id)))
-          throw new Error("changed-target-identity");
-        configurationGraph = graph(disk);
-        configured = await saveLivingConfig(
-          this.app,
-          repo,
-          { ...disk, nodes: [...disk.nodes, node] },
-          node.id,
-          livingConfig.prompt,
-          undefined,
-          undefined,
-          livingConfig.current,
-          livingConfig.allowSource
-        );
-        provisionalText = configured.after;
-        if (!livingConfig.current()) throw new Error("changed-target");
-      }
       if (!this.map) throw new Error("changed-target");
       const shownMap = { ...this.map, nodes: [...this.map.nodes, node] };
       const preparedNote =
         preview !== undefined
           ? await repo.noteFromContent(node.path, preview, shownMap)
           : await repo.readNote(node.path, shownMap);
-      if (livingConfig && !livingConfig.current()) throw new Error("changed-target");
       this.notes.set(node.id, preparedNote);
       // A batch card (focus false) leaves the selection to its caller.
       if (focus) this.selection.setSelected(node.id);
@@ -284,8 +232,6 @@ export class TopicCreate {
       }
       await this.mapWrite.mapChangeSnapshots(
         map => {
-          if (livingConfig && (map.id !== creationMapId || graph(map) !== configurationGraph))
-            throw new Error("changed-target-identity");
           const owner = parent ? map.nodes.find(n => n.id === parent.id) : undefined;
           // The parent is gone from the map being written (another write took it): the card would not read back.
           if (parent && !owner) throw new Error("changed-target");
@@ -328,61 +274,18 @@ export class TopicCreate {
                 LAYOUT_GAP;
           }
         },
-        livingConfig ? false : rebuildDerivedData,
+        rebuildDerivedData,
         deferred ? [] : [node.path],
         undefined,
-        livingConfig?.current,
+        undefined,
         deferred ? [{ node, title, model, modelSource, initial }] : []
       );
-      if (livingConfig && configured) {
-        livingConfig.onSaved(configured);
-        // Derived data is recoverable and is not part of the authoritative commit.
-        try {
-          if (rebuildDerivedData) await this.plugin.rebuildDerivedData();
-          if (livingConfig.current()) await this.mapWrite.refreshAfterSavedChange();
-        } catch {
-          if (livingConfig.current()) new Notice(t("ui.change_saved_refresh_failed"));
-        }
-        if (!livingConfig.current()) return node;
-      }
       // The step that made the topic (pushed by the change above): Esc in its name field takes it back.
       if (this.cardTextEdit.inlineName?.id === node.id)
         this.cardTextEdit.inlineName.createdStep = this.history.undoEntry;
     } catch (error) {
       if (this.cardTextEdit.inlineName?.id === node.id) this.cardTextEdit.inlineName = null;
       if (deferred) this.notes.delete(node.id);
-      if (
-        livingConfig &&
-        provisionalFile &&
-        provisionalText !== undefined &&
-        !isTransactionError(error, "rollback-failed")
-      ) {
-        try {
-          const disk = await repo.readMap(creationMapPath);
-          // Never remove a published note, a replacement, or a note edited since creation.
-          if (
-            disk.id === creationMapId &&
-            !disk.nodes.some(item => item.id === node.id || item.path === node.path) &&
-            this.app.vault.getAbstractFileByPath(node.path) === provisionalFile &&
-            (await this.app.vault.read(provisionalFile)) === provisionalText &&
-            provisionalFile.path === node.path &&
-            !isLinked(this.app, node.path)
-          ) {
-            await this.app.fileManager.trashFile(provisionalFile);
-          }
-          if (
-            this.path === creationMapPath &&
-            this.map?.id === creationMapId &&
-            !disk.nodes.some(item => item.id === node.id)
-          ) {
-            this.notes.delete(node.id);
-            if (this.selection.state.selected === node.id) this.selection.setSelected(previousSelection);
-            this.render();
-          }
-        } catch (cleanupError) {
-          throw new AggregateError([error, cleanupError], "Living Node creation rollback failed");
-        }
-      }
       throw error;
     }
     if (!focus) return this.map?.nodes.find(n => n.id === node.id) ?? node;

@@ -16,9 +16,7 @@ type AiMarkdownTarget =
    */
   | { kind: "task-detail"; seenImages?: Iterable<string>; compose?: (guarded: string) => string }
   /** guard (frontmatter, inserted range [at, at + insertedLength)) -> dedupe (file, inserted range [at, length - tail)). */
-  | { kind: "chat-file-edit"; at: number; insertedLength: number; tail: number }
-  /** neutralize. */
-  | { kind: "argument-detail" };
+  | { kind: "chat-file-edit"; at: number; insertedLength: number; tail: number };
 
 type CheckedAiMarkdownTarget =
   /**
@@ -49,8 +47,6 @@ export function intakeAiMarkdown(text: string, target: AiMarkdownTarget): string
       });
       return dedupeImageEmbeds(guarded, { file: true, range: { start: target.at, end: guarded.length - target.tail } });
     }
-    case "argument-detail":
-      return neutralizeUnsafeMermaid(text);
   }
 }
 

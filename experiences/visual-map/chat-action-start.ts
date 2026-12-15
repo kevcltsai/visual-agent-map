@@ -1,11 +1,9 @@
 import { skipped, type ChatOutcome } from "./chat-action-writer";
-import { t } from "../../i18n";
 import { type MapDocument } from "../../map-model";
 import { type TopicAppearanceChange } from "../../repository";
 import { MapChatPanel } from "./map-chat";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatRoundWork } from "./map-chat-chain-run";
-import { isAiCard, type PromptOutcome } from "./prompt-run";
 import { newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
 import type { MapSession } from "./session/map-session";
 import type { RunAvailability } from "./run-availability";
@@ -14,25 +12,6 @@ import type { ChatExpander } from "./chat-expand";
 import type { ChatCombine } from "./chat-combine";
 import type { ChatImagesStart } from "./chat-images-start";
 import type { ChatResearchRun } from "./chat-research-run";
-import type { LivingRunControl } from "./living-run";
-
-/** The last count of a Run All / Run Card round: only the classes that happened; "done" is changed + no-change only. */
-export function livingRunSummary(outcome: PromptOutcome): string {
-  const parts = [
-    outcome.done &&
-      (outcome.noChange
-        ? t("ui.ai_run_summary_done_0_1", outcome.done, outcome.noChange)
-        : t("ui.ai_run_summary_done_0", outcome.done)),
-    outcome.failed && t("ui.ai_run_summary_failed_0", outcome.failed),
-    outcome.blocked && t("ui.ai_run_summary_blocked_0", outcome.blocked),
-    outcome.cancelled && t("ui.ai_run_summary_cancelled_0", outcome.cancelled),
-    outcome.skipped && t("ui.ai_run_summary_skipped_0", outcome.skipped),
-    outcome.reused && t("ui.ai_run_summary_reused_0", outcome.reused)
-  ].filter((part): part is string => !!part);
-  if (!parts.length) return "";
-  const list = parts.join(t("ui.ai_run_summary_separator"));
-  return t(outcome.stopped ? "ui.ai_run_summary_stopped_0" : "ui.ai_run_summary_finished_0", list);
-}
 
 /** What starting a chat reply's card actions needs from the map view. */
 export interface ChatActionStartHost {
@@ -46,7 +25,6 @@ export interface ChatActionStartHost {
   chat(): MapChatPanel | null;
   notesLoading(): boolean;
   presentation(): object | null;
-  livingRun(): LivingRunControl;
   canSelectTopics(): boolean;
 }
 
@@ -121,9 +99,6 @@ export class ChatActionStart {
     if ((writesTargets || (action.action === "synthesize" && lockIds.length === 1)) && (await lockedOnly(lockIds)))
       return skipped("ui.ai_locked_notice");
     switch (action.action) {
-      case "run_living_card":
-      case "run_living_all":
-        return this.runLiving(map, action, targets, work);
       case "research_standard": {
         // A picture book was asked for: this turn builds the outline only; the sources are looked up when the book is written.
         if (this.chat?.bookOutline) return skipped("ui.map_chat_skip_book_outline");
@@ -143,40 +118,5 @@ export class ChatActionStart {
           continuation
         );
     }
-  }
-  /** The chat's "run card" and "run all" actions: the same planner and confirmation as the buttons. */
-  private async runLiving(
-    map: MapDocument,
-    action: Extract<MapChatAction, { kind: "run_map_action" }>,
-    targets: string[],
-    work: ChatRoundWork | undefined
-  ): Promise<ChatOutcome> {
-    if (work?.controller.signal.aborted) return skipped("ui.map_chat_skip_stopped");
-    if (this.runAvailability.promptRunning()) return skipped("ui.prompt_run_already");
-    if (this.host.notesLoading() || this.runAvailability.bookLock().ai || this.host.presentation())
-      return skipped("ui.map_chat_skip_unavailable");
-    const fresh = await this.runAvailability.freshNotesOf(
-      action.action === "run_living_all" ? map.nodes.map(node => node.id) : targets
-    );
-    if (this.map?.id !== map.id || work?.controller.signal.aborted) return skipped("ui.map_chat_skip_map_changed");
-    const ids = action.action === "run_living_all" ? [...fresh.keys()] : targets;
-    if (
-      action.action === "run_living_card" &&
-      (ids.length !== action.nodeIds.length || ids.some(id => !isAiCard(fresh.get(id))))
-    )
-      return skipped("ui.map_chat_skip_unavailable");
-    if (action.action === "run_living_card" && ids.some(id => fresh.get(id)?.aiLocked))
-      return skipped("ui.ai_locked_notice");
-    if (!ids.some(id => isAiCard(fresh.get(id)) && !fresh.get(id)?.aiLocked)) return skipped("ui.prompt_run_nothing");
-    // Formal Run Card / Run All use the identical planner and per-model usage confirmation.
-    if (this.runAvailability.promptRunning()) return skipped("ui.prompt_run_already");
-    const outcome = await this.host
-      .livingRun()
-      .runLivingBatch(action.action === "run_living_all" ? undefined : ids, work?.controller.signal);
-    if (!outcome || outcome.stopped) return skipped("ui.map_chat_skip_stopped");
-    if (outcome.failed || outcome.blocked) return { status: "failed", reason: livingRunSummary(outcome) };
-    if (outcome.done) return { status: "done" };
-    // Every card was already current: nothing ran, so it is not "done".
-    return skipped(outcome.reused ? "ui.map_chat_skip_living_current" : "ui.prompt_run_nothing");
   }
 }

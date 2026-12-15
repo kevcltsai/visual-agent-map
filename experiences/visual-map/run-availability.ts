@@ -8,8 +8,7 @@ import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
 import { bookCardLock, type PipelinePhase, readBookPipeline } from "../../core/book-pipeline/model";
 import { styleMayRepairCounts, type ResearchCallBasis } from "../../core/research-calls";
-import { managedNodeIds } from "../../core/argument-map/model";
-import { aiLockBlock, type AiLockOp, type AiLockReason } from "../../core/ai-lock";
+import { aiLockBlock, type AiLockOp, type AiLockReason, managedNodeIds } from "../../core/ai-lock";
 import type { ModelChoices } from "./research-fields";
 import { aiModeOptions, type AiModeOptions } from "./ai-mode";
 import { TaskOptions } from "./modals";
@@ -17,7 +16,6 @@ import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
 import type { CardTaskContext } from "./card-task-context";
 import type { MergeFlow } from "./merge-flow";
-import type { LivingRunControl } from "./living-run";
 
 /** What deciding whether AI may run, and on which model, needs from the map view. */
 export interface RunAvailabilityHost {
@@ -26,7 +24,6 @@ export interface RunAvailabilityHost {
   cards(): CardTaskContext;
   mergeFlow(): MergeFlow;
   researchAllRuns(): ResearchAllRuns;
-  livingRun(): LivingRunControl;
 }
 
 /** Whether a card or the map may run AI now, what holds it (locks, merges, book run, running batches) and which model runs. */
@@ -44,9 +41,6 @@ export class RunAvailability {
   }
   private get notes(): Map<string, Note> {
     return this.host.session().notes;
-  }
-  private get livingRun(): LivingRunControl {
-    return this.host.livingRun();
   }
   modelChoices(): ModelChoices {
     return {
@@ -82,7 +76,7 @@ export class RunAvailability {
     fresh?: ReadonlyMap<string, Note>,
     options?: { to?: string | null }
   ): AiLockReason | null {
-    // The flow's own nodes (argument map roles, hypotheses, needs) are locked for every AI entry; none on other maps.
+    // The cards of an old argument map stay locked for every AI entry; none on other maps.
     const managed = this.map?.argumentMap === undefined ? null : managedNodeIds(this.map);
     return aiLockBlock(
       op,
@@ -233,12 +227,6 @@ export class RunAvailability {
     return (
       this.host.researchAllRuns().isRunning(this.researchAllKey()) ||
       [this.multiResearchKey(), ...this.researchAllBatchKeys()].some(key => batches.get(key)?.status === "running")
-    );
-  }
-  promptRunning(): boolean {
-    return (
-      (!!this.livingRun.promptBatch && !this.livingRun.promptBatch.outcome) ||
-      [...this.livingRun.livingBatches.keys()].some(state => !state.outcome)
     );
   }
   currentModelId(): string {

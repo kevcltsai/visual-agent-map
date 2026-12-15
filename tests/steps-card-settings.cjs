@@ -198,10 +198,8 @@ test('B11: card settings and expansion suggestions do not open while presenting 
   assert.equal(opened.length, 1);
 });
 
-test('B11: with colour and style gone from card settings, an AI card still reaches the Style popover from its ⋯ and right-click', () => {
-  const { ruleMoreSet, ruleContextSet, CARD_TOOLBAR } = load('experiences/visual-map/card-actions.ts', { obsidian });
-  assert.equal(CARD_TOOLBAR['ai-card'].includes('style'), false, 'no Style on the AI card toolbar');
-  assert.ok(ruleMoreSet('ai-card').includes('style'), 'Style… is in the AI card ⋯');
-  assert.ok(ruleContextSet('ai-card').includes('style'), 'and in its right-click menu');
-  assert.ok(CARD_TOOLBAR.card.includes('style'), 'an ordinary card has Style on its toolbar');
+test('B11: with colour and style gone from card settings, a card reaches the Style popover from its toolbar and right-click', () => {
+  const { ruleContextSet, CARD_TOOLBAR } = load('experiences/visual-map/card-actions.ts', { obsidian });
+  assert.ok(CARD_TOOLBAR.card.includes('style'), 'Style is on the card toolbar');
+  assert.ok(ruleContextSet().includes('style'), 'and in its right-click menu');
 });

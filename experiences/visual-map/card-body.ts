@@ -5,7 +5,6 @@ import { type HoverCard } from "./hover-card";
 import { type ResearchProgress } from "./research-progress";
 import { type bookCardView } from "./book-pipeline-ui";
 import { type CardMarks } from "./card-marks";
-import { type ArgumentBar, argumentEnabled, requestArgumentResume } from "./argument-bar";
 import { type MapLayout } from "./map-layout";
 import { type CardPaintPass } from "./card-paint-pass";
 import { type CardTextEdit } from "./card-text-edit";
@@ -14,17 +13,13 @@ import { type RunAvailability } from "./run-availability";
 import { type TopicLinks } from "./topic-links";
 import { type MapNode } from "../../map-model";
 import { type Note, isPlaceholder } from "../../repository";
-import { renderArgumentKind, renderArgumentCardBody } from "./argument-card";
 import { t } from "../../i18n";
 import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import { TOPIC_KIND_SHAPES } from "./topic-kind-shape";
-import type VisualAgentMapPlugin from "../../main";
 
 export interface CardBodyHost {
   session(): MapSession;
-  plugin(): VisualAgentMapPlugin;
   cardMarks(): CardMarks;
-  argumentBar(): ArgumentBar;
   cardContext(): CardTaskContext;
   researchAll(): ResearchAllControl;
   mapLayout(): MapLayout;
@@ -34,13 +29,11 @@ export interface CardBodyHost {
   researchPaint(): ResearchPaint;
   runAvailability(): RunAvailability;
   topicLinks(): TopicLinks;
-  rerunFromDefinitions(nodeId: string): Promise<unknown>;
 }
 
 /** What one paint of the card already worked out. */
 export interface CardBodyPaint {
   kind: ReturnType<CardTaskContext["topicKindOf"]>;
-  argumentView: ReturnType<ArgumentBar["argumentCardView"]>;
   research: ResearchProgress | undefined;
   loading: boolean;
   bookCard: ReturnType<typeof bookCardView>;
@@ -49,17 +42,8 @@ export interface CardBodyPaint {
 /** The kind a card is and the text under its title. */
 export class CardBody {
   constructor(private readonly host: CardBodyHost) {}
-  private get path(): string {
-    return this.host.session().path;
-  }
-  private get plugin(): VisualAgentMapPlugin {
-    return this.host.plugin();
-  }
   private get cardMarks(): CardMarks {
     return this.host.cardMarks();
-  }
-  private get argumentBar(): ArgumentBar {
-    return this.host.argumentBar();
   }
   private get cardContext(): CardTaskContext {
     return this.host.cardContext();
@@ -88,28 +72,16 @@ export class CardBody {
   private get topicLinks(): TopicLinks {
     return this.host.topicLinks();
   }
-  private rerunFromDefinitions(nodeId: string): Promise<unknown> {
-    return this.host.rerunFromDefinitions(nodeId);
-  }
   paintKind(
     card: HTMLElement,
     header: HTMLElement,
     node: MapNode,
     note: Note | undefined,
     kind: CardBodyPaint["kind"],
-    argumentView: CardBodyPaint["argumentView"],
     analysisRole: unknown
   ): void {
     // A hypothesis: quiet "Hypothesis · strength" tag; every non-ordinary type sets `data-topic-kind` and is named in the card's accessible name.
-    if (argumentView) {
-      // The flow's cards carry their own role and kind line, not a type tag, so no type shape or colour rule matches them.
-      card.dataset.argumentRole = argumentView.role;
-      renderArgumentKind(header, argumentView);
-      this.cardMarks.labelCard(
-        card,
-        t("ui.topic_card_label_0_1", this.argumentBar.argumentTitleOf(argumentView, note), argumentView.label)
-      );
-    } else if (kind !== "topic") {
+    if (kind !== "topic") {
       card.dataset.topicKind = kind;
       const strength = this.cardContext.hypothesisStrengthOf(node.id),
         leaning = this.cardContext.hypothesisLeaningOf(node.id);
@@ -133,22 +105,12 @@ export class CardBody {
     }
   }
   paintBody(card: HTMLElement, node: MapNode, note: Note | undefined, paint: CardBodyPaint): void {
-    const { kind, argumentView, research, loading, bookCard } = paint;
+    const { kind, research, loading, bookCard } = paint;
     // An unresearched topic's placeholder summary repeats its status, so the frontier card stays quiet.
     // While a run streams its answer, the unsaved summary preview takes the place of the stored summary.
     // The summary text (and, for a card with none, the faint "add a summary" line) opens its field on a plain click.
     const textEditable = !!note && this.cardTextEdit.cardTextEditable();
-    if (argumentView)
-      renderArgumentCardBody(
-        card,
-        argumentEnabled(this.plugin) ? argumentView : { ...argumentView, action: undefined, resume: undefined },
-        () => void this.rerunFromDefinitions(node.id),
-        button => {
-          this.argumentBar.argumentBarPressed = { path: this.path, action: "resume" };
-          requestArgumentResume(this.plugin, this.path, button, () => (this.argumentBar.argumentBarPressed = null));
-        }
-      );
-    else if (textEditable && this.cardTextEdit.inlineSummary?.id === node.id)
+    if (textEditable && this.cardTextEdit.inlineSummary?.id === node.id)
       this.cardTextEdit.paintCardSummaryEdit(card, node);
     else if (research?.preview?.summary) {
       this.hoverPreview.fillCardPreview(
@@ -194,7 +156,6 @@ export class CardBody {
       card.createEl("p", { cls: "vam-card-book-issue", text: bookCard.issueText });
     // Shown (by the stylesheet) only while the card is selected.
     if (
-      !argumentView &&
       textEditable &&
       !research?.preview?.summary &&
       this.cardTextEdit.inlineSummary?.id !== node.id &&

@@ -12,7 +12,7 @@ import { type TopicSelection } from "./topic-selection";
 import type VisualAgentMapPlugin from "../../main";
 import { t, type TranslationKey } from "../../i18n";
 import { type App, Notice, TFile } from "obsidian";
-import { livingCoordinator, validateLivingStructure, livingCrossCut } from "./living-node-runtime";
+import { validateLivingStructure, livingCrossCut } from "./living-node-runtime";
 import { type Action, type MapSession } from "./session/map-session";
 import {
   clone,
@@ -544,12 +544,7 @@ export class CrossMapPaste {
     const problem = cutSourceProblem(sourceMap, record, found);
     if (problem === "gone") return refuse("ui.clipboard_cut_missing", true);
     if (problem === "changed" || !found) return refuse("ui.clipboard_cut_cross_changed");
-    if (
-      found.branch.some(
-        node => this.plugin.topicRuns.isBusy(node.path) || livingCoordinator(this.plugin).busy(node.path)
-      )
-    )
-      return refuse("ui.merge_locked");
+    if (found.branch.some(node => this.plugin.topicRuns.isBusy(node.path))) return refuse("ui.merge_locked");
     return found;
   }
   /** Move original notes as one cross-map transaction, so Undo/Redo can restore
@@ -667,8 +662,7 @@ export class CrossMapPaste {
         this.beginCrossTransaction(from, async () => {
           const sourceMap = await repo.readMap(from);
           assertSource(sourceMap);
-          if (branch.some(node => plugin.topicRuns.isBusy(node.path) || livingCoordinator(plugin).busy(node.path)))
-            throw new Error(t("ui.merge_locked"));
+          if (branch.some(node => plugin.topicRuns.isBusy(node.path))) throw new Error(t("ui.merge_locked"));
           const destination = await repo.readMap(into);
           if (destinationId && destination.id !== destinationId) throw new Error("changed-target-identity");
           const checked = await livingCrossCut(this.app, repo, sourceMap, destination, removed, destinationParentId);

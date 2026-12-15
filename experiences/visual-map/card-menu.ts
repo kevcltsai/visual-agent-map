@@ -17,7 +17,6 @@ import {
 import { type MapQueue } from "./map-queue";
 import { type NoteLoading } from "./note-loading";
 import { type PresentationState } from "./presentation-mode";
-import { aiCardsHidden } from "./prompt-run";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { keepSubmenuBeside } from "./submenu-beside";
@@ -48,7 +47,6 @@ export interface CardMenuHost {
     hypothesisStart?: Record<string, never>,
     afterTextId?: string
   ): Promise<void>;
-  openAiCardPopover(node: MapNode | null, parent: MapNode | null, afterTextId?: string): void;
   cardActionContext(node: MapNode | null): CardActionContext;
   whenEditing(action: () => void): void;
 }
@@ -101,17 +99,6 @@ export class CardMenu {
           )
       );
     menu.addSeparator();
-    if (!aiCardsHidden() && !this.host.runAvailability().bookLock().ai)
-      menu.addItem(item => {
-        item
-          .setTitle(t("ui.ai_card"))
-          .setIcon("star")
-          .onClick(() => this.host.whenEditing(() => this.host.openAiCardPopover(null, parent, afterTextId)));
-        (item as unknown as { dom?: HTMLElement }).dom?.createSpan?.({
-          cls: "vam-menu-hint",
-          text: t("ui.ai_card_hint")
-        });
-      });
     // Text after a text block is not offered: only topics follow a block.
     if (this.host.canvasItemEdits().canEditText() && !afterTextId)
       menu.addItem(item =>
@@ -152,7 +139,7 @@ export class CardMenu {
       "image" in node ? { ...this.host.cardActionContext(null), image: node.image } : this.host.cardActionContext(node);
     const ctx = { ...contextNow(), surface };
     const kind = cardActionKind(ctx);
-    const toolbar: readonly CardActionId[] = kind === "card" || kind === "ai-card" ? CARD_TOOLBAR[kind] : [];
+    const toolbar: readonly CardActionId[] = kind === "card" ? CARD_TOOLBAR[kind] : [];
     let section: number | "toolbar" | null = null;
     for (const { action, availability } of actionsFor(surface, ctx)) {
       if (skip.includes(action.id)) continue;

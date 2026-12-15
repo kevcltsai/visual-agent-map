@@ -314,29 +314,6 @@
       "equals": true
     },
     {
-      "eval": "(async()=>{const f=app.vault.getAbstractFileByPath('managed.md');if(f)await app.vault.delete(f);const n=await app.vault.create('managed.md',\"卡片文字。\\n\");const leaf=app.workspace.getLeaf(true);await leaf.openFile(n,{state:{mode:'source',source:false}});app.workspace.setActiveLeaf(leaf,{focus:true});await new Promise(r=>setTimeout(r,600));return true})()"
-    },
-    {
-      "eval": "(()=>{const v=app.workspace.activeLeaf.view;const d=v.editor.getValue();const a=d.indexOf(\"卡片文字\");v.editor.setSelection(v.editor.offsetToPos(a),v.editor.offsetToPos(a+4));v.editor.focus();app.commands.executeCommandById('visual-agent-map:markdown-selection-ai');return a})()"
-    },
-    {
-      "waitFor": ".vam-annotation-box"
-    },
-    {
-      "eval": "(()=>{const b=document.querySelector('.vam-annotation-box textarea');b.value=\"改寫\";b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return !document.querySelector('.vam-annotation-box')})()"
-    },
-    {
-      "eval": "(()=>{const c=app.plugins.plugins['visual-agent-map'].markdownAnnotations;window.__an.keepManaged=c.options.isManagedNote;c.options.isManagedNote=async()=>true;window.__an.hold=false;window.__an.n=window.__an.calls.length;app.workspace.activeLeaf.view.containerEl.querySelector('.vam-annotation-run').click();return true})()"
-    },
-    {
-      "sleep": 600
-    },
-    {
-      "assert": "B2 argument-managed note: no AI call, text unchanged",
-      "eval": "(()=>{const c=app.plugins.plugins['visual-agent-map'].markdownAnnotations;c.options.isManagedNote=window.__an.keepManaged;const d=app.workspace.activeLeaf.view.editor.getValue();return window.__an.calls.length===window.__an.n&&d==='卡片文字。\\n'?true:JSON.stringify({c:window.__an.calls.length-window.__an.n,d})})()",
-      "equals": true
-    },
-    {
       "eval": "(async()=>{const S=app.plugins.plugins['visual-agent-map'].annotationStore;for(const n of ['sw1.md','sw2.md']){const f=app.vault.getAbstractFileByPath(n);if(f)await app.vault.delete(f)}const a=await app.vault.create('sw1.md','甲句子在這。\\n乙句子在那。\\n');const b=await app.vault.create('sw2.md','完全不同的內容。\\n');S.set('sw1.md',[{id:'s1',from:0,to:3,text:'甲句子',prefix:'',suffix:'在這。',instruction:'x'},{id:'s2',from:7,to:10,text:'乙句子',prefix:'。\\n',suffix:'在那。',instruction:'y',failure:'changed'}]);const leaf=app.workspace.getLeaf(true);await leaf.openFile(a,{state:{mode:'source',source:false}});app.workspace.setActiveLeaf(leaf,{focus:true});await new Promise(r=>setTimeout(r,600));await leaf.openFile(b,{state:{mode:'source',source:false}});await new Promise(r=>setTimeout(r,600));await leaf.openFile(a,{state:{mode:'source',source:false}});await new Promise(r=>setTimeout(r,800));return true})()"
     },
     {

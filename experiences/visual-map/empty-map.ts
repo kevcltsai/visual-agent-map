@@ -1,13 +1,9 @@
 import { type MapSession } from "./session/map-session";
 import { type MapChatPanel } from "./map-chat";
 import { type MapChatConversation } from "./map-chat-conversation";
-import { type CardTextEdit } from "./card-text-edit";
-import { type RunAvailability } from "./run-availability";
 import { type CardMenu } from "./card-menu";
-import { type MapNode, type MapDocument } from "../../map-model";
+import { type MapDocument } from "../../map-model";
 import { t } from "../../i18n";
-import { aiCardsHidden } from "./prompt-run";
-import { isManagedMapPath } from "../../repository";
 import type VisualAgentMapPlugin from "../../main";
 
 export interface EmptyMapHost {
@@ -16,11 +12,7 @@ export interface EmptyMapHost {
   plugin(): VisualAgentMapPlugin;
   chat(): MapChatPanel | null;
   mapChatConversation(): MapChatConversation;
-  cardTextEdit(): CardTextEdit;
-  runAvailability(): RunAvailability;
   cardMenu(): CardMenu;
-  whenEditing(action: () => void): void;
-  openAiCardPopover(node: MapNode | null, parent: MapNode | null): void;
 }
 
 /** The empty map's canvas: the first-topic buttons, or a line saying what the chat is doing with it. */
@@ -28,9 +20,6 @@ export class EmptyMap {
   constructor(private readonly host: EmptyMapHost) {}
   private get map(): MapDocument | null {
     return this.host.session().map;
-  }
-  private get path(): string {
-    return this.host.session().path;
   }
   private get closed(): boolean {
     return this.host.closed();
@@ -44,20 +33,8 @@ export class EmptyMap {
   private get mapChatConversation(): MapChatConversation {
     return this.host.mapChatConversation();
   }
-  private get cardTextEdit(): CardTextEdit {
-    return this.host.cardTextEdit();
-  }
-  private get runAvailability(): RunAvailability {
-    return this.host.runAvailability();
-  }
   private get cardMenu(): CardMenu {
     return this.host.cardMenu();
-  }
-  private whenEditing(action: () => void): void {
-    this.host.whenEditing(action);
-  }
-  private openAiCardPopover(node: MapNode | null, parent: MapNode | null): void {
-    this.host.openAiCardPopover(node, parent);
   }
   /** The hint on an empty canvas, which follows the chat while it builds a map. */
   emptyMapEl: HTMLElement | null = null;
@@ -100,20 +77,6 @@ export class EmptyMap {
     // The toolbar no longer adds topics, so the empty canvas carries the one button for it, in the top-left corner: a picture
     // placed in the middle of the canvas must stay uncovered.
     const add = box.createEl("button", { cls: "mod-cta vam-empty-add", text: t("ui.add_first_topic") });
-    // The AI root opens the AI card setup with no parent; the card is made only when it is saved (V3.3 A7).
-    if (
-      !aiCardsHidden() &&
-      this.cardTextEdit.cardTextEditable() &&
-      !this.runAvailability.bookLock().ai &&
-      isManagedMapPath(this.plugin.settings, this.path)
-    ) {
-      const ai = box.createEl("button", { cls: "vam-empty-add-ai", text: t("ui.empty_add_ai_root") });
-      ai.setAttr("aria-label", t("ui.empty_add_ai_root_label"));
-      ai.addEventListener("click", event => {
-        event.stopPropagation();
-        this.whenEditing(() => this.openAiCardPopover(null, null));
-      });
-    }
     box.createDiv({ text: t("ui.this_mind_map_has_no_topics_click_topic_to_create_the_first") });
     add.addEventListener("click", event => {
       event.stopPropagation();

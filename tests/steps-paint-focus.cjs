@@ -105,8 +105,6 @@ async function harness() {
   view.noteLoading.lockWhileLoading = () => { log.push('lockWhileLoading'); };
   view.cardFit.settleCardHeights = () => { log.push('settleCardHeights'); };
   // Spies call the real method and log it; a restorer it returns logs under its own name when it runs.
-  const bar = view.argumentBar, keep = bar.keepArgumentBarFocus.bind(bar);
-  bar.keepArgumentBarFocus = () => { log.push('keepArgumentBarFocus'); const restore = keep(); return () => { log.push('restoreArgument'); return restore(); }; };
   const find = view.mapFind, holdSearch = find.holdMapSearch.bind(find);
   find.holdMapSearch = () => { log.push('holdMapSearch'); const restore = holdSearch(); return () => { log.push('restoreSearch'); return restore(); }; };
   const canvas = view.mapCanvas, hold = canvas.holdMapFocus.bind(canvas);
@@ -150,9 +148,9 @@ test('P1 C1: paint runs its phases in this order (holds, empty, rebuild, restore
   h.log.length = 0;
   h.view.render();
   assert.deepEqual(h.log, [
-    'anchorDragCancel(false)', 'holdMapFocus', 'keepArgumentBarFocus', 'detachMapChat', 'detachTopicChat', 'holdMapSearch',
+    'anchorDragCancel(false)', 'holdMapFocus', 'detachMapChat', 'detachTopicChat', 'holdMapSearch',
     'contentEl.empty', 'cardFocus', 'setupPan', 'applyInitialViewport', 'transform', 'drawEdges',
-    'restoreArgument', 'restoreChat', 'remountTopicChat', 'keepMapFocus', 'focusInlineName', 'focusInlineSummary',
+    'restoreChat', 'remountTopicChat', 'keepMapFocus', 'focusInlineName', 'focusInlineSummary',
     'syncStatusBarClearance', 'applyPresentationMarks', 'restoreSearch', 'lockWhileLoading', 'settleCardHeights'
   ]);
 });

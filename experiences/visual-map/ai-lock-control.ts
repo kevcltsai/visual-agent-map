@@ -1,6 +1,5 @@
 import { type MapSession, type Action } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
-import { type CardTaskContext } from "./card-task-context";
 import { type CardRuns } from "./card-runs";
 import { type CardMarks } from "./card-marks";
 import { type MapQueue } from "./map-queue";
@@ -10,7 +9,6 @@ import { type MapDocument, type MapNode, clone } from "../../map-model";
 import { type History } from "../../map-history";
 import { type Note } from "../../repository";
 import { t } from "../../i18n";
-import { aiCardsHidden, isAiCard } from "./prompt-run";
 import { setIcon } from "obsidian";
 
 /** The AI lock button of each locked card, so a repaint replaces it instead of adding a second. */
@@ -18,7 +16,6 @@ const cardAiLockButtons = new WeakMap<HTMLElement, HTMLButtonElement>();
 
 export interface AiLockControlHost {
   session(): MapSession;
-  cardContext(): CardTaskContext;
   cardRuns(): CardRuns;
   cardMarks(): CardMarks;
   selection(): TopicSelection;
@@ -41,9 +38,6 @@ export class AiLockControl {
   }
   private get history(): History<Action> {
     return this.host.session().history;
-  }
-  private get cardContext(): CardTaskContext {
-    return this.host.cardContext();
   }
   private get cardRuns(): CardRuns {
     return this.host.cardRuns();
@@ -69,12 +63,8 @@ export class AiLockControl {
    */
   async setAiLock(nodes: readonly MapNode[], locked: boolean): Promise<void> {
     if (!this.map) return;
-    // The flow's managed cards are locked by the flow itself; the user's switch never touches them.
     const targets = nodes.filter(
-      node =>
-        !this.cardContext.isArgumentCard(node.id) &&
-        !!this.notes.get(node.id) &&
-        (this.notes.get(node.id)?.aiLocked === true) !== locked
+      node => !!this.notes.get(node.id) && (this.notes.get(node.id)?.aiLocked === true) !== locked
     );
     if (!targets.length) return;
     if (locked) for (const node of targets) this.cardRuns.stop(node.path);
@@ -95,15 +85,11 @@ export class AiLockControl {
   /** The AI lock switch of the topic panel: one `aria-pressed` button, pressed while the topic is locked. */
   /**
    * The AI lock of the card settings: a locked card says so in a pill beside the title (`heading`) with Unlock next to it;
-   * an unlocked card offers Lock inside "More" (`panel`). An argument card is locked by the research flow: pill only.
+   * an unlocked card offers Lock inside "More" (`panel`).
    */
   renderAiLockSection(panel: HTMLElement, node: MapNode, heading: HTMLElement): void {
     if (!this.map || this.selection.state.multiSelectMode) return;
     const pill = heading.createSpan({ cls: "vam-card-lock-pill", attr: { role: "status", "aria-live": "polite" } });
-    if (this.cardContext.isArgumentCard(node.id)) {
-      pill.createSpan({ text: t("ui.card_settings_locked_managed") });
-      return;
-    }
     const section = panel.createDiv("vam-inspector-section vam-ai-lock-section");
     // The metadata cache may lag behind the write, so the state after a click is tracked here.
     let locked = this.notes.get(node.id)?.aiLocked === true;
@@ -146,41 +132,30 @@ export class AiLockControl {
       cardAiLockButtons.delete(card);
       delete card.dataset.aiLocked;
     }
-    const managed = this.cardContext.isArgumentCard(node.id);
-    const locked = managed || this.notes.get(node.id)?.aiLocked === true;
-    // An AI card carries the lock button always (shown on hover or focus); any other card only while it is locked.
-    const aiCard = !aiCardsHidden() && !managed && isAiCard(this.notes.get(node.id));
-    if (!this.map || (!locked && !aiCard)) return;
-    if (locked) card.dataset.aiLocked = "true";
-    const button = header.createEl("button", { cls: `vam-card-ai-lock${locked ? "" : " is-hover-only"}` });
+    const locked = this.notes.get(node.id)?.aiLocked === true;
+    // The lock button shows only while the card is locked.
+    if (!this.map || !locked) return;
+    card.dataset.aiLocked = "true";
+    const button = header.createEl("button", { cls: "vam-card-ai-lock" });
     cardAiLockButtons.set(card, button);
     button.type = "button";
     setIcon(button, "lock");
     // Locked says so in words next to the icon, never by a dimmed card alone (V3.3 P1.2).
-    if (locked) button.createSpan({ cls: "vam-card-ai-lock-label", text: t("ui.card_state_locked") });
+    button.createSpan({ cls: "vam-card-ai-lock-label", text: t("ui.card_state_locked") });
     button.tabIndex = -1;
-    if (managed) {
-      // The argument flow owns this card: always locked, and the button offers nothing to unlock.
-      button.disabled = true;
-      button.setAttr("aria-disabled", "true");
-      button.setAttr("aria-pressed", "true");
-      button.setAttr("aria-label", t("ui.ai_lock_state_managed"));
-      button.setAttr("title", t("ui.ai_lock_state_managed"));
-    } else {
-      const name = t(locked ? "ui.ai_unlock_card" : "ui.ai_lock_card");
-      button.setAttr("aria-label", name);
-      button.setAttr("title", name);
-      button.setAttr("aria-pressed", String(locked));
-    }
+    const name = t("ui.ai_unlock_card");
+    button.setAttr("aria-label", name);
+    button.setAttr("title", name);
+    button.setAttr("aria-pressed", "true");
     button.addEventListener("pointerdown", event => event.stopPropagation());
     button.addEventListener("dblclick", event => event.stopPropagation());
     button.addEventListener("click", event => {
       event.stopPropagation();
       event.preventDefault();
-      this.mapQueue.enqueue(() => this.setAiLock([node], !locked));
+      this.mapQueue.enqueue(() => this.setAiLock([node], false));
     });
     const named = this.cardMarks.cardName(card);
-    if (locked && named && !named.includes(t("ui.ai_locked_state")))
+    if (named && !named.includes(t("ui.ai_locked_state")))
       this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", named, t("ui.ai_locked_state")));
   }
 }

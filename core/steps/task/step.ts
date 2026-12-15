@@ -12,8 +12,6 @@ export interface TaskStepInput {
   language: ContentLanguage;
   /** Provider label used in parse error messages, for example `Claude Code`. */
   providerLabel: string;
-  /** Argument-evidence contract: the need ids the reply may cite. Absent for every other request. */
-  argumentEvidenceNeedIds?: readonly string[];
   /** Research editor: the figure names the reply may report; every other name in `figures` is dropped. Absent for every other request. */
   planFigureNames?: readonly string[];
   /** Card research with the map tree: the reply may carry `treeProposals`. */
@@ -34,8 +32,7 @@ export function taskStepId(role?: TaskStepRole): string {
 }
 
 /**
- * One model task over a TaskContext. `render` is the regular task prompt. The schema depends on the context (the
- * argument-evidence contract), so the caller chooses it with `taskResponseShape` and builds the step for that request.
+ * One model task over a TaskContext. `render` is the regular task prompt. The schema depends on the context, so the caller chooses it with `taskResponseShape` and builds the step for that request.
  */
 export function createTaskStep(id: string, schema: unknown): StepDefinition<TaskStepInput, AiResult> {
   return {
@@ -48,7 +45,6 @@ export function createTaskStep(id: string, schema: unknown): StepDefinition<Task
         raw,
         input.providerLabel,
         input.language,
-        input.argumentEvidenceNeedIds,
         input.treeProposals,
         input.planFigureNames,
         input.pictureSlots

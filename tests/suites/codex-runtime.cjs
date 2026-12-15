@@ -389,7 +389,7 @@ integrationTest('a web-search-only turn accepts a directly opened page but rejec
   assert.equal(await run([{ id: 'open-1', type: 'webSearch', action: { type: 'openPage', url: 'https://obsidian.md/changelog/' } }]), 'answer');
   await assert.rejects(run([]), /did not perform web search|沒有實際執行網路搜尋/);
 });
-integrationTest('Codex forwards the opened page url in its web events (argument map source proof reads action.url)', async () => {
+integrationTest('Codex forwards the opened page url in its web events (the tool log reader reads action.url)', async () => {
   const { EventEmitter } = require('node:events');
   const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.kill = () => {};
   const emit = message => process.nextTick(() => child.stdout.emit('data', Buffer.from(`${JSON.stringify(message)}\n`)));

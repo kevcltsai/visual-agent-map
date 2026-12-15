@@ -4,7 +4,6 @@ import { FALLBACK_MODEL } from "../ai/model-resolution";
 import type { PromptPreset } from "../ai/prompt-presets";
 import type { StyleKind } from "../ai/note-style-recipe";
 import type { DetailTemplate } from "../ai/detail-templates";
-import type { LivingEditorDraft } from "./living-editor-drafts";
 import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
 
 /** Minutes offered for the AI task time limit; 3 is the default. */
@@ -16,8 +15,6 @@ export const MAX_AUTO_CALLS_CHOICES = [100, 300, 600, 1000] as const;
 export const READING_SCALES = [0.9, 1, 1.15, 1.3] as const;
 
 export interface Settings {
-  /** Hidden developer switch (edit data.json only, no settings UI): off hides every way to start or resume hypothesis research. Old argument maps still open. */
-  experimentalArgumentMap: boolean;
   /** Models of the picture-book pipeline's three roles (model ids as in `cliModel`). */
   bookPlanModel: string;
   bookWriteModel: string;
@@ -27,8 +24,6 @@ export interface Settings {
   mapChatRecords: boolean;
   /** Layout menu switch: folding or unfolding a card re-arranges the whole map and centres on that card (off by default). */
   autoTidyOnFold: boolean;
-  /** Unsaved Living Node editor drafts by `mapId|nodeId` (core/living-editor-drafts); offered back on reopen, never written to a note. */
-  livingEditorDrafts: Record<string, LivingEditorDraft>;
   detailTemplates: DetailTemplate[];
   defaultDetailTemplateId?: string;
   /** Workspace default note style: `style:<file name>`, an old template id, or a built-in style id. Absent = defaultDetailTemplateId. */
@@ -45,6 +40,8 @@ export interface Settings {
   };
   /** Persisted identity state of the notes AI cards reference (see experiences/visual-map/living-node-sources.ts). */
   livingSourceIdentity?: unknown[];
+  /** Unsent AI card prompts saved by the removed editor; carried through saves so they stay retrievable. */
+  livingEditorDrafts?: unknown;
   /** The note style folder; written when the user first creates it. Absent = `<workspace>/<localized name>`. */
   noteStylesFolder?: string;
   /** Old custom template id -> the style file it was exported to (with ".md"). */
@@ -144,8 +141,6 @@ export const DEFAULT_SETTINGS: Settings = {
   planThenSearch: false,
   mapChatRecords: false,
   autoTidyOnFold: false,
-  livingEditorDrafts: {},
-  experimentalArgumentMap: false,
   bookPlanModel: BOOK_PLAN_MODEL,
   bookWriteModel: BOOK_WRITE_MODEL,
   bookImageModel: BOOK_IMAGE_MODEL,

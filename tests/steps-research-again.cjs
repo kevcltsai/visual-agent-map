@@ -147,10 +147,6 @@ test('not offered while a run is on, nor on a map without tree areas; the narrow
   h.write.open();
   await run;
   await ended(h);
-  h.view.map.argumentMap = {};
-  openArrow(h);
-  assert.equal(pick(opened[1], AGAIN), undefined);
-  assert.equal(narrow().includes(AGAIN), false);
 });
 
 test('a card whose call fails keeps its old note; the others are rewritten', async () => {

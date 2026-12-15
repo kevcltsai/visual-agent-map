@@ -16,7 +16,6 @@ import { CARD_WIDTH, clampCardHeight, clampCardWidth } from "../../map-graph";
 import { type Note } from "../../repository";
 import { openTopicStyleChooser } from "./note-style-picker";
 import { type HypothesisLeaning, type HypothesisStrength, type TopicKind } from "../../note-values";
-import { readArgumentMap } from "../../core/argument-map/model";
 import { actionsFor, type CardActionContext } from "./card-actions";
 import { type BatchSizeChange } from "./batch-popover";
 
@@ -115,10 +114,6 @@ export class TopicProperties {
       .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeHypothesisLeaning(path, leaning))
       .editMap(this.path, map => {
         map.viewport = clone(viewport);
-        // On an argument map the same step records the user's verdict; `aiVerdict` stays the runner's.
-        const read = readArgumentMap(map);
-        const entry = read.kind === "usable" ? read.data.hypotheses.find(item => item.id === node.id) : undefined;
-        if (entry) entry.userVerdict = leaning;
       })
       .commit({ deferRebuild: true, label: t("ui.hypothesis_leaning") });
     this.history.push(entry);

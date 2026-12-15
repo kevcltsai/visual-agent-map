@@ -394,7 +394,7 @@ export function sessionDisableExpression(vault, runtimeVersion) {
     "const settled=await Promise.race([Promise.all([queue,p.ready]).then(()=>true),new Promise(resolve=>setTimeout(()=>resolve(false),0))]);" +
     "const empty=x=>x!=null&&typeof x.size==='number'&&x.size===0;" +
     "if(!settled||p.queue!==queue||p.writing!==0||p.pendingRenames!==null||p.externalReconcileTimer!==null||p.languageSwitchPending!==false||document.querySelector('.modal-container')||" +
-    "![p.running,p.activeTasks,p.chartJobs,p.quickExpandPending,p.expansionBatches,p.pendingSuggestions,p.pendingResearchOptions,p.externalReconcilePaths,p.bookPipelineRuns?.drives,p.bookPipelineRuns?.gateWaiting,p.bookPipelineRuns?.notesJobs,p.argumentRuns?.drives,p.bookNotesApply?.jobs,p.coffeeManager?.engines,p.coffeeManager?.deletingIds].every(empty))return {status:'busy'};" +
+    "![p.running,p.activeTasks,p.chartJobs,p.quickExpandPending,p.expansionBatches,p.pendingSuggestions,p.pendingResearchOptions,p.externalReconcilePaths,p.bookPipelineRuns?.drives,p.bookPipelineRuns?.gateWaiting,p.bookPipelineRuns?.notesJobs,p.bookNotesApply?.jobs,p.coffeeManager?.engines,p.coffeeManager?.deletingIds].every(empty))return {status:'busy'};" +
     "await app.plugins.disablePlugin(id);return {status:!app.plugins.plugins[id]?'disabled':'unknown'};})()";
 }
 function sessionEnableExpression(vault, enable) {

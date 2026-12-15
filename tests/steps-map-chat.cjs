@@ -143,7 +143,7 @@ const MAP_CHAT_OPTIONAL = ['rewrite', 'videos', 'videosOff'];
 test('schema lists exactly the kinds and run actions, and every property but the one-time optional ones is required', () => {
   const properties = MAP_CHAT_SCHEMA.properties.actions.items.properties;
   assert.deepEqual(plain(properties.kind.enum), plain(MAP_CHAT_ACTION_KINDS));
-  assert.equal(MAP_CHAT_ACTION_KINDS.length, 31);
+  assert.equal(MAP_CHAT_ACTION_KINDS.length, 30);
   assert.deepEqual(plain(properties.action.enum), [...plain(MAP_RUN_ACTIONS), '']);
   assert.deepEqual(plain(MAP_CHAT_SCHEMA.properties.actions.items.required).sort(), Object.keys(properties).filter(key => !MAP_CHAT_OPTIONAL.includes(key)).sort());
   // Codex strict output: every object in the schema Codex gets, top level included, lists all its properties as required (a missing one is a 400).
@@ -651,7 +651,7 @@ test('B1 limit: the 100th action is kept and the 101st is dropped as too_many', 
   assert.equal(hundred.actions.length, 100); assert.deepEqual(hundred.rejected, []);
   const more = parse(reply(...rows(101)));
   assert.equal(more.actions.length, 100); assert.deepEqual(more.rejected, [{ index: 100, code: 'too_many' }]);
-  assert.deepEqual(plain(MAP_CHAT_ACTION_KINDS.slice(-15, -8)), ['set_topic_kind', 'ask_topic_kind', 'add_relation', 'remove_relation', 'set_appearance', 'rename_map', 'reorder_topics']);
+  assert.deepEqual(plain(MAP_CHAT_ACTION_KINDS.slice(-14, -7)), ['set_topic_kind', 'ask_topic_kind', 'add_relation', 'remove_relation', 'set_appearance', 'rename_map', 'reorder_topics']);
 });
 test('B1 compat: a step version 2 reply (no ref key anywhere) still parses', () => {
   const old = key => ({ kind: key, nodeId: '', parentId: '', newParentId: '', title: '', summary: '', detail: '', path: '', find: '', replace: '', content: '', nodeIds: [], all: false, branch: false, action: '', goal: '', direction: '' });
@@ -735,7 +735,7 @@ test('B1 schema: ref is a required string property and the kinds list ends with 
   const properties = MAP_CHAT_SCHEMA.properties.actions.items.properties;
   assert.deepEqual(plain(properties.ref), { type: 'string' });
   assert.ok(MAP_CHAT_SCHEMA.properties.actions.items.required.includes('ref'));
-  assert.deepEqual(plain(properties.kind.enum).slice(10), ['create_map', 'open_map', 'collapse_topic', 'expand_topic', 'auto_layout', 'focus_topic', 'set_topic_kind', 'ask_topic_kind', 'add_relation', 'remove_relation', 'set_appearance', 'rename_map', 'reorder_topics', 'add_anchor', 'link_anchor', 'read_md_file', 'edit_book_plan', 'edit_book_thread', 'place_image', 'configure_ai_card', 'move_anchor']);
+  assert.deepEqual(plain(properties.kind.enum).slice(10), ['create_map', 'open_map', 'collapse_topic', 'expand_topic', 'auto_layout', 'focus_topic', 'set_topic_kind', 'ask_topic_kind', 'add_relation', 'remove_relation', 'set_appearance', 'rename_map', 'reorder_topics', 'add_anchor', 'link_anchor', 'read_md_file', 'edit_book_plan', 'edit_book_thread', 'place_image', 'move_anchor']);
 });
 test('B1 context: map titles (cleaned, at most 200) and the noEditableMap flag reach the model; the selection size is kept', () => {
   const titles = Array.from({ length: 260 }, (_, i) => `Map ${i}`);
@@ -989,7 +989,7 @@ test('B2 prompt: research options, "research only when asked", headless integrat
 });
 test('B2 structure tidy: no action kind or run action opens the structure-review window', () => {
   for (const name of [...MAP_CHAT_ACTION_KINDS, ...MAP_RUN_ACTIONS]) assert.doesNotMatch(name, /structure|review|suggest/i, name);
-  assert.deepEqual(plain(MAP_RUN_ACTIONS), ['research_standard', 'expand', 'synthesize', 'merge', 'find_images', 'run_living_card', 'run_living_all']);
+  assert.deepEqual(plain(MAP_RUN_ACTIONS), ['research_standard', 'expand', 'synthesize', 'merge', 'find_images']);
 });
 
 
@@ -1414,11 +1414,10 @@ test('final question: the prompt holds the creation rule without one and the wor
   assert.match(ask(withQ, 'en'), /"finalQuestions" is what this map has to answer/);
   assert.match(ask(context(), 'en'), /except for the final question/);
 });
-// ---- the final-question brief is gated as strictly as livingPrompt on every path that can apply without a click ----
+// ---- the final-question brief is gated on every path that can apply without a click ----
 const { carriesBrief } = load('core/map-chat-plan.ts');
 const addBrief = { kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion', question: 'Budget 1M' };
 const setBrief = { kind: 'set_topic_kind', nodeIds: ['a'], topicKind: 'conclusion', question: 'Budget 1M' };
-const addLiving = { kind: 'add_child', parentId: 'a', title: 'AI', summary: '', livingPrompt: 'Watch prices' };
 const reasonsOf = (actions, options) => plain(plan(actions, {}, options)?.reasons ?? null);
 test('final question: carriesBrief is true only for an add_child or set_topic_kind with a non-empty question', () => {
   assert.equal(carriesBrief(addBrief), true); assert.equal(carriesBrief(setBrief), true);
@@ -1442,9 +1441,8 @@ test('final question path: an image turn (both image modes) holds a brief for a 
   assert.equal(plan([{ ...addBrief, question: undefined }], {}, { imageAttached: true, imageMode: 'direct' }), null);
   assert.ok(reasonsOf([addBrief, { ...addBrief, question: undefined, title: 'x' }], { imageAttached: true, imageMode: 'direct' }).includes('image_other_actions'), 'one brief holds the whole reply');
 });
-test('final question path: auto-apply never applies a brief on its own, as with livingPrompt; a plain add_child is still applied', () => {
+test('final question path: auto-apply never applies a brief on its own; a plain add_child is still applied', () => {
   assert.ok(reasonsOf([addBrief], { autoApply: true }).length > 0); assert.ok(reasonsOf([setBrief], { autoApply: true }).length > 0);
-  assert.ok(reasonsOf([addLiving], { autoApply: true }).includes('living_node_confirm'), 'the model it follows');
   assert.equal(plan([{ ...addBrief, question: undefined }], {}, { autoApply: true }), null);
   assert.ok(reasonsOf([addBrief], { autoApply: true, imageAttached: true, imageMode: 'direct' }).length > 0, 'auto-apply with an image');
 });
@@ -2392,54 +2390,16 @@ test('book plan: edit_book_plan, edit_book_structure and edit_book_thread are al
   }
 });
 
-test('Living Node chat: explicit configuration of an existing or just-created card, never an unknown target or empty prompt', () => {
+test('AI card actions are retired: a setup or AI card run is refused, and add_child content is never kept as a prompt', () => {
   const result = parse(reply(
-    item('add_child', { title: 'Tracker', ref: 'tracker' }),
-    item('configure_ai_card', { nodeId: 'new:tracker', content: 'Track news' }),
+    item('add_child', { title: 'Tracker', ref: 'tracker', content: 'Track news' }),
     item('configure_ai_card', { nodeId: 'a', content: 'Track changes' }),
-    item('configure_ai_card', { nodeId: 'ghost', content: 'Invalid' }),
-    item('configure_ai_card', { nodeId: 'a', content: ' ' }),
-    item('run_map_action', { action: 'run_living_card', nodeIds: ['a', 'new:tracker'] }),
-    item('run_map_action', { action: 'run_living_all' }),
-    item('run_map_action', { action: 'run_living_card' }),
-    item('run_map_action', { action: 'run_living_all', nodeIds: ['a'] })
+    item('run_map_action', { action: 'run_living_card', nodeIds: ['a'] }),
+    item('run_map_action', { action: 'run_living_all' })
   ));
-  assert.deepEqual(result.actions.map(action => action.kind), ['add_child', 'configure_ai_card', 'run_map_action', 'run_map_action']);
-  assert.equal(result.actions[0].livingPrompt, 'Track news');
-  assert.equal(result.actions[1].content, 'Track changes');
-  assert.equal(result.rejected.length, 4);
-});
-
-test('Living Node chat: direct creation carries the complete prompt, not a second write', () => {
-  const result = parse(reply(
-    item('add_child', { title: 'AI tracker', ref: 'tracker', content: 'Track news' }),
-    item('add_child', { title: 'Ordinary', ref: 'ordinary' }),
-    item('add_child', { title: 'Has summary', content: 'Track news', summary: 'Pretend result' })
-  ));
-  assert.equal(result.actions.length, 3);
-  assert.equal(result.actions[0].livingPrompt, 'Track news');
-  assert.equal(result.actions[1].livingPrompt, undefined);
-  assert.equal(result.actions[2].livingPrompt, undefined);
-  assert.equal(result.rejected.length, 0);
-});
-
-test('Living Node chat: configuration and formal execution need a plan even under auto apply', () => {
-  const ctx = { parents: { a: null, b: 'a', c: 'b' }, selectedCount: 1 };
-  for (const [autoApply, changeRequested] of [[false, undefined], [true, undefined], [false, true], [true, true]]) {
-    const opts = { autoApply, ...(changeRequested === undefined ? {} : { changeRequested }) };
-    const creation = planFor([{ kind: 'add_child', parentId: 'a', title: 'Tracker', summary: '', livingPrompt: 'Track news' }], ctx, opts);
-    assert.ok(creation.reasons.includes('living_node_confirm'));
-    assert.equal(creation.estimatedCalls, 0);
-    const config = planFor([{ kind: 'configure_ai_card', nodeId: 'a', content: 'Track news' }], ctx, opts);
-    assert.ok(config.reasons.includes('living_node_confirm'));
-    assert.equal(config.estimatedCalls, 0);
-    const run = planFor([{ kind: 'run_map_action', action: 'run_living_card', nodeIds: ['a'] }], ctx, opts);
-    assert.ok(run.reasons.includes('living_node_confirm'));
-    assert.equal(run.estimatedCalls, 3, 'upper bound includes dependencies');
-    const all = planFor([{ kind: 'run_map_action', action: 'run_living_all', nodeIds: [] }], ctx, opts);
-    assert.ok(all.reasons.includes('living_node_confirm'));
-    assert.equal(all.estimatedCalls, 3);
-  }
+  assert.deepEqual(result.actions.map(action => action.kind), ['add_child']);
+  assert.equal('livingPrompt' in result.actions[0], false);
+  assert.equal(result.rejected.length, 3);
 });
 
 test('Living Node chat: raw edits and creates cannot introduce execution metadata or touch managed knowledge', () => {

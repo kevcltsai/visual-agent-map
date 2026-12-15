@@ -44,7 +44,6 @@
               "edit_book_plan",
               "edit_book_thread",
               "place_image",
-              "configure_ai_card",
               "move_anchor"
             ]
           },
@@ -104,8 +103,6 @@
               "synthesize",
               "merge",
               "find_images",
-              "run_living_card",
-              "run_living_all",
               ""
             ]
           },

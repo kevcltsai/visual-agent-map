@@ -51,7 +51,7 @@ test('mode options: web on searches; web off is a local quick run with no images
   assert.deepEqual({ ...off.switches }, { web: false, charts: true });
 });
 
-test('switch on: the research is told to search; no switch (argument-map style callers) keeps the old judgement wording', async () => {
+test('switch on: the research is told to search; no switch keeps the old judgement wording', async () => {
   const forced = await run(context({ ...aiModeOptions(false, false) }));
   const judged = await run(context({ researchMode: 'research', researchDepth: 'normal', visualMode: 'off', searchOptional: true }));
   assert.notEqual(forced.call.prompt, judged.call.prompt);

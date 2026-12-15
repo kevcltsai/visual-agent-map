@@ -115,9 +115,7 @@ async function world(vault) {
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {},
     recordFailure: (_l, e) => String(e?.message ?? e),
     // The plugin shell's own pane entries, unchanged: they forward to its NodeDetailsSidebar.
-    detailsShown: () => host.detailsShown(), openDetails: (...args) => host.openDetails(...args), useSidePanelRoom: (...args) => host.useSidePanelRoom(...args),
-    showLivingTrial: (...args) => host.showLivingTrial(...args), invalidateLivingTrial: owner => host.invalidateLivingTrial(owner),
-    restoreLivingOfficial: (...args) => host.restoreLivingOfficial(...args), closeStaleDetails: () => host.closeStaleDetails(),
+    detailsShown: () => host.detailsShown(), openDetails: (...args) => host.openDetails(...args), closeStaleDetails: () => host.closeStaleDetails(),
     mutate: async work => { await work(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
@@ -138,8 +136,7 @@ async function world(vault) {
     view.cardKeys.onCardClick({ target: { closest: () => null }, metaKey: false, ctrlKey: false }, stage.children.find(c => c.dataset.nodeId === ids[key]), node(key));
     await settle();
   };
-  const popover = () => view.aiCards.current?.win.el;
-  return { vault, app, host, view, node, file, settle, click, popover, ws: app.workspace };
+  return { vault, app, host, view, node, file, settle, click, ws: app.workspace };
 }
 
 /** What the right pane shows, read off the workspace. */
@@ -164,18 +161,13 @@ const pressOpenInEditor = async w => {
   button.click();
   await w.settle();
 };
-const openAiEditor = async w => { w.view.openAiCardPopover(w.node('A')); await w.settle(); };
-const closeAiEditor = async w => { if (w.popover()) { w.popover().keydown({ key: 'Escape' }); await w.settle(); } };
-
 /** The starting states. Each starts from a pane the user opened once (the 「筆記」 button), then card A selected. */
 const states = {
   reader: async w => {},
   'native editor': async w => { await pressOpenInEditor(w); },
-  'AI editor open': async w => { await openAiEditor(w); },
-  'AI editor over native editor': async w => { await pressOpenInEditor(w); await openAiEditor(w); },
   blank: async w => { await pressOpenInEditor(w); w.ws.closeActive(); await w.settle(); }
 };
-const entered = { reader: 'reader:A', 'native editor': 'editor:A', 'AI editor open': 'reader:A', 'AI editor over native editor': 'reader:A', blank: 'closed' };
+const entered = { reader: 'reader:A', 'native editor': 'editor:A', blank: 'closed' };
 
 const reopen = async w => {
   const saved = w.ws.serialize();
@@ -192,7 +184,6 @@ const events = {
   'select ordinary card': async w => { await w.click('P'); return w; },
   'Cmd+W': async w => { w.ws.closeActive(); await w.settle(); return w; },
   'leaf.detach()': async w => { w.ws.rightSplit.children.at(0)?.detach(); await w.settle(); return w; },
-  'close AI editor': async w => { await closeAiEditor(w); return w; },
   'reopen Obsidian': reopen
 };
 
@@ -200,11 +191,9 @@ const events = {
 // only when the user opened it for that card and selects that same card again (D1-x11b). A closed pane leaves no leaf,
 // and a pane the user closed (Cmd+W, detach; the blank state) stays closed when a card is selected (D1-x11d).
 const table = {
-  reader: ['reader:A', 'reader:B', 'native:P', 'closed', 'closed', 'reader:A', 'reader:A'],
-  'native editor': ['editor:A', 'reader:B', 'native:P', 'closed', 'closed', 'editor:A', 'editor:A'],
-  'AI editor open': ['reader:A', 'reader:B', 'native:P', 'closed', 'closed', 'reader:A', 'reader:A'],
-  'AI editor over native editor': ['reader:A', 'reader:B', 'native:P', 'closed', 'closed', 'reader:A', 'reader:A'],
-  blank: ['closed', 'closed', 'closed', 'closed', 'closed', 'closed', 'closed']
+  reader: ['reader:A', 'reader:B', 'native:P', 'closed', 'closed', 'reader:A'],
+  'native editor': ['editor:A', 'reader:B', 'native:P', 'closed', 'closed', 'editor:A'],
+  blank: ['closed', 'closed', 'closed', 'closed', 'closed', 'closed']
 };
 
 test('D1-x11c: every pane state × event lands on the reader for an AI card (state-transition table)', async () => {
@@ -224,13 +213,9 @@ test('D1-x11c: every pane state × event lands on the reader for an AI card (sta
       if (after.empty) failures.push(`${label}: ${after.empty} empty reader leaf left in the dock`);
       if (after.leaves > 1) failures.push(`${label}: ${after.leaves} pane leaves`);
       // Recovery: from wherever the pane landed, the next selections read normally again. A pane the user closed stays
-      // closed (D1-x11d), also when the AI editor was still open: closing it does not bring the pane back (D1 §23 I2).
-      const aiEditorOpen = !!w.popover();
-      await closeAiEditor(w);
+      // closed (D1-x11d).
       const userClosed = state === 'blank' || event === 'Cmd+W' || event === 'leaf.detach()';
       const followsSelection = !userClosed;
-      if (pane(w).shown === 'closed' && followsSelection) failures.push(`${label} → close AI editor: closed, expected the reader`);
-      if (pane(w).shown !== 'closed' && userClosed && aiEditorOpen) failures.push(`${label} → close AI editor: ${pane(w).shown}, expected the closed pane to stay closed`);
       if (followsSelection) {
         await w.click('B');
         if (pane(w).shown !== 'reader:B') failures.push(`${label} → select other AI card: ${pane(w).shown}, expected reader:B`);

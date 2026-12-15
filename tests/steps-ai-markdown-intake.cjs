@@ -6,7 +6,7 @@ const { loadSource } = require('./support-replay.cjs');
 // Every destination goes through the intake module; the expected values below are fixed literals (the 6f2e1aee outputs).
 const intake = loadSource(`export * from './ai/markdown-intake';`, { obsidian: {} });
 const imageKeys = loadSource(`export * from './core/image-keys';`, { obsidian: {} });
-const SYNC = new Set(['task-detail', 'chat-file-edit', 'argument-detail']);
+const SYNC = new Set(['task-detail', 'chat-file-edit']);
 async function run(kind, text, opts = {}) {
   if (SYNC.has(kind)) return intake.intakeAiMarkdown(text, { kind, ...opts });
   return intake.intakeAiMarkdownChecked(text, { kind }, opts.check);
@@ -53,14 +53,11 @@ const rows = [
   ['9 selection-insert: valid keeps mermaid', 'selection-insert', BADBLOCK, { check: valid }, BADBLOCK],
   ['9 selection-insert: invalid becomes text', 'selection-insert', BADBLOCK, { check: invalid }, '```text\nflowchart TD\n  A --> BAD\n```\n'],
   // 10 neutralize allow-list
-  ['10 argument-detail: click directive demotes block', 'argument-detail', '```mermaid\nflowchart TD\n  A --> B\n  click A "x"\n```\n', {}, '```text\nflowchart TD\n  A --> B\n  click A "x"\n```\n'],
-  ['10 argument-detail: br becomes space', 'argument-detail', '```mermaid\nflowchart TD\n  A[a<br>b] --> B\n```\n', {}, '```mermaid\nflowchart TD\n  A[a b] --> B\n```\n'],
   ['10 chat-topic-detail: callout mermaid handled', 'chat-topic-detail', '> ```mermaid\n> flowchart TD\n>   click A "x"\n> ```\n', {}, '> ```text\n> flowchart TD\n>   click A "x"\n> ```\n'],
   // 12 callout fence: guard rewrites a label inside a callout fence (current behavior locked, Finding F5)
   ['12 chat-topic-detail: guard rewrites callout mermaid label (block then demoted)', 'chat-topic-detail', '> ```mermaid\n> flowchart TD\n>   A[<sup>[s](<u>)</sup>]\n> ```\n', {}, '> ```text\n> flowchart TD\n>   A[<sup>[s](u)</sup>]\n> ```\n'],
   // no change cases
   ['plain text is unchanged (task-detail)', 'task-detail', 'plain\ntext\n', {}, 'plain\ntext\n'],
-  ['argument-detail: CRLF becomes LF (neutralize)', 'argument-detail', 'a\r\nb', {}, 'a\nb']
 ];
 
 for (const [name, kind, text, opts, expected] of rows) {
@@ -103,8 +100,7 @@ const idem = [
   ['chat-topic-detail', FENCE + '![a](u)\n![a](u)\n', {}],
   ['chat-topic-detail', BADBLOCK, { check: invalid }],
   ['chat-new-file', FRONT + '![x](u)\n', {}],
-  ['selection-insert', '```mermaid\nflowchart TD\n  click A "x"\n```\n', {}],
-  ['argument-detail', '```mermaid\nflowchart TD\n  A[a<br>b]\n  click A "x"\n```\n', {}]
+  ['selection-insert', '```mermaid\nflowchart TD\n  click A "x"\n```\n', {}]
 ];
 for (const [kind, text, opts] of idem)
   test(`intake: idempotent ${kind}${opts.check ? ' with check' : ''}`, async () => {

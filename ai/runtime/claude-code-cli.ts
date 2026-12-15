@@ -298,8 +298,8 @@ export class ClaudeWebActivity {
         typeof item.id === "string" &&
         (item.name === "WebSearch" || item.name === "WebFetch")
       ) {
-        // A WebFetch's requested URL is kept so the completed event says which page was opened (source proof, argument map).
-        // A WebSearch's query is kept the same way so the program records what was searched (argument map search log).
+        // A WebFetch's requested URL is kept so the completed event says which page was opened (source proof).
+        // A WebSearch's query is kept the same way so the program records what was searched (search log).
         const input = item.input as { url?: unknown; query?: unknown } | undefined;
         const requested = input?.url;
         const searched = input?.query;

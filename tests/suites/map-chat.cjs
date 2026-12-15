@@ -790,7 +790,8 @@ async function harness({ aim = false, document = false, empty = false, realRende
   return h;
 }
 // Every wait on the view is bounded: a mutate made from inside a mutate never returns, and must fail the test, not hang it.
-const withTimeout = (promise, ms = 1500) => { let timer; return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timed out (deadlock?)')), ms); })]).finally(() => clearTimeout(timer)); };
+// The message names the real time that passed and the caller, so a timeout seen once on a slow CI runner shows whether the runner was slow or the promise was stuck.
+const withTimeout = (promise, ms = 1500) => { let timer; const from = Date.now(); const caller = (new Error().stack.split('\n')[2] ?? '').trim(); return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out (deadlock?) after ${Date.now() - from} real ms of ${ms} allowed; started at ${caller}`)), ms); })]).finally(() => clearTimeout(timer)); };
 // The default baseline is a context sent right now with every card in full (selected), so only a real change since then is stale.
 const topicBaseline = (h, { full = true } = {}) => {
   const state = id => h.view.chatRequest.chatTopicState(id);

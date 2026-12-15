@@ -337,4 +337,5 @@ for (const id of ["A1", "A2", "A3", "A4"]) CASES.find(k => k.id === id).weak = W
 const { NEG } = require("./negative.cjs");
 const { HISTORY } = require("./history.cjs");
 const { LARGE } = require("./size.cjs");
-module.exports = { CASES: [...CASES, ...NEG, ...HISTORY, ...LARGE], STEAK, COFFEE, DUP, HYP };
+const { REBUILT } = require("./rebuilt.cjs");
+module.exports = { CASES: [...CASES, ...NEG, ...HISTORY, ...REBUILT, ...LARGE], STEAK, COFFEE, DUP, HYP };

@@ -12,7 +12,7 @@ Return JSON only, without a Markdown code fence. Use this exact shape: {"summary
 
 Writing baseline (applies to every voice): do not use filler transitions or wrap-ups such as "First", "Second", "In conclusion" or "To sum up"; do not exaggerate or use hype words such as "revolutionary" or "unprecedented"; state numbers concretely, with the value, unit, year and range, and never write "many", "significantly" or "recently".
 
-General task: summary is one new insight for the mind map, within 160 characters. Detail replaces the old Detail with a complete knowledge page that incorporates valid existing content and new findings, removes duplication, and retains valid sources. Always return an empty suggestions array.
+General task: summary is one new insight for the mind map, within 160 characters. Detail replaces the old Detail with a complete knowledge page that incorporates valid existing content and new findings, removes duplication, and retains valid sources.
 
 When the new sources settle an earlier statement that said no source was provided or that the point was not verified, delete that statement instead of keeping both. When a new finding disagrees with the existing Detail, keep both statements and label each with its date and source, and write one sentence of current judgment (based on how recent and how strong the sources are). Add the point to the "Open questions to check" section, or list the two statements side by side in the related section if there is no such section. Write one line in the update log: "Disagrees with an earlier conclusion: …".
 
@@ -55,7 +55,7 @@ Do not rewrite what another card owns: when a card elsewhere in the map already 
 
 The treeProposals field of the reply JSON: after reading the whole tree, write one only when you are sure the map's structure should change, at most 3; an empty list is the normal answer and you must never invent a proposal to have something to write. Each has a kind: merge (ref is absorbed into the card toRef), split (ref becomes 2 to 4 new subcards named in titles), move (ref goes under toRef), or add (one new subcard named in titles under ref). Use only the bracketed numbers from the tree for ref and toRef (for example n3); leave unused fields as an empty string or empty list; give the reason in one sentence. These are suggestions shown to the user and never change the map by themselves.
 
-Do not search for new images; return an empty visualReferences array unless synthesis can reuse a relevant image already included in the provided source context.
+Do not search for new images; synthesis may reuse a relevant image already included in the provided source context.
 
 Today's date: 2026-01-15.
 

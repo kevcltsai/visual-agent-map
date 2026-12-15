@@ -10,7 +10,7 @@ import {
   TEXTBOOK_TEMPLATE_ID,
   type DetailTemplate
 } from "../../../ai/detail-templates";
-import { noteLanguageOf, type ContentLanguage, type FollowAnchor } from "../../../i18n";
+import { instructionLanguageOf, noteLanguageOf, type ContentLanguage, type FollowAnchor } from "../../../i18n";
 import type { AiProviderId } from "../../../ai/providers/provider";
 import { normalizeStyleContent } from "../../../ai/note-style-file";
 import {
@@ -417,7 +417,7 @@ export function jsonContractFor(context: TaskContext, isGeneral: boolean, langua
       suggestions ? inLanguage(JSON_NOTE_PARENT, language) : ""
     ]
       .filter(Boolean)
-      .map(note => `${language === "en" ? " " : ""}${note.trim()}`)
+      .map(note => `${instructionLanguageOf(language) === "en" ? " " : ""}${note.trim()}`)
       .join("")
   });
 }

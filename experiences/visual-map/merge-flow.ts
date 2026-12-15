@@ -339,6 +339,7 @@ export class MergeFlow {
         ...(options.replyStep ? { replyStep: options.replyStep } : {}),
         ...(options.appearance ? { appearance: options.appearance } : {}),
         ...(options.failedLine ? { failedLine: options.failedLine } : {}),
+        ...(options.stopWith ? { stopWith: options.stopWith } : {}),
         sources: snapshot.sources,
         parentId: snapshot.parentId,
         targetId: snapshot.targetId ?? null,
@@ -475,7 +476,9 @@ export class MergeFlow {
         ...(task.appearance ? { appearance: task.appearance } : {}),
         // The chat's merge keeps what it was started with: the reply step and the failure line.
         ...(task.replyStep ? { replyStep: task.replyStep } : {}),
-        ...(task.failedLine ? { failedLine: task.failedLine } : {})
+        ...(task.failedLine ? { failedLine: task.failedLine } : {}),
+        // The chat's Stop still reaches the retried merge.
+        ...(task.stopWith ? { stopWith: task.stopWith } : {})
       }
     ).then(
       began => {

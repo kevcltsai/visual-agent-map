@@ -213,6 +213,22 @@ test('multi research leaves the final-question card out (the program integrates 
   assert.notEqual((await h.repo.readNote(q.path)).summary, 'AI summary');
 });
 
+test('the topic chat does not research the final-question card (the program integrates it last)', async () => {
+  const h = await harness(['Q', 'B']);
+  const [q] = h.nodes;
+  await h.repo.writeTopicKind(q.path, 'conclusion');
+  await h.repo.updateNote(q.path, { prompt: 'What should we do?' });
+  await h.view.mapWrite.hydrate();
+  assert.equal(h.view.cardContext.isFinalQuestionId(q.id), true, 'fixture: Q is the final question');
+  const entry = h.view.topicChatRequest.topicChatEntry(q);
+  const started = await h.view.topicChatWindows.submitTopicChatNow(entry, q, 'research', 'dig in');
+  assert.equal(started, true, 'the request is answered in the chat');
+  assert.deepEqual(h.calls, [], 'no provider call');
+  assert.equal(entry.session.turns.at(-1).text, t('ui.topic_chat_final_question_no_research'));
+  assert.equal((await h.repo.readNote(q.path)).prompt, 'What should we do?');
+  assert.notEqual((await h.repo.readNote(q.path)).summary, 'AI summary');
+});
+
 test('a user edit of a locked topic is still written', async () => {
   const h = await harness(['A']);
   const [a] = h.nodes;

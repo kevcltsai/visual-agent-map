@@ -3279,6 +3279,8 @@ export const en = {
   "ui.topic_chat_subtree_stopped_0_1": "Stopped. Finished {0} of {1}.",
   "ui.topic_chat_failed_subtree": "No subtopic could be integrated.",
   "ui.topic_chat_record_failed": "The topic chat record was not saved.",
+  "ui.topic_chat_final_question_no_research":
+    "This is the final question: it is answered by integrating the other topics, so it is not researched itself.",
   "ui.exchange_reason_invalid_line_0": "it is not a valid OPML or FreeMind outline (line {0})",
   "ui.exchange_import_safety": "Only titles and notes were imported; icons, links and styles are not brought in.",
   "ui.invalid_merged_json":

@@ -69,13 +69,15 @@ function runOrder(
 
 /**
  * Runs one card of a batch; `accepted` is called once its request was accepted. `saved` is called once its note is written:
- * the card gives up its slot to the next one and goes on (proofread, picture); it has ended only when the promise settles.
+ * the card gives up its slot to the next one and goes on (proofread, picture). `ready` is called once the text is final (saved and
+ * proofread, only pictures can still be added): the cards that wait for it go on. It has ended only when the promise settles.
  */
 export type CardRun = (
   child: MapNode,
   signal: AbortSignal,
   accepted: () => void,
-  saved: () => void
+  saved: () => void,
+  ready: () => void
 ) => Promise<void | "skipped" | "written">;
 
 export class ShallowExpansionCoordinator {
@@ -122,18 +124,22 @@ export class ShallowExpansionCoordinator {
       let dispatchAccepted = false;
       let queue = [...children];
       let waits = new Map<string, string[]>();
-      // Settles when a card has ended for good (done, failed, skipped, or never run); cards that wait for it hear it.
-      const ended = new Map<string, () => void>();
-      const endedPromise = new Map<string, Promise<void>>();
+      // Settles when a card's text is final, or it has ended for good (failed, skipped, never run); cards that wait for it hear it.
+      const release = new Map<string, () => void>();
+      const readyPromise = new Map<string, Promise<void>>();
       for (const child of children)
-        endedPromise.set(child.path, new Promise<void>(resolve => ended.set(child.path, resolve)));
+        readyPromise.set(child.path, new Promise<void>(resolve => release.set(child.path, resolve)));
       const aborted = new Promise<void>(resolve =>
         controller.signal.aborted
           ? resolve()
           : controller.signal.addEventListener("abort", () => resolve(), { once: true })
       );
       const runningPaths = new Set<string>();
-      const endedPaths = new Set<string>();
+      const readyPaths = new Set<string>();
+      const makeReady = (path: string): void => {
+        readyPaths.add(path);
+        release.get(path)?.();
+      };
       // The cards still behind their gate (`extras.gate`).
       const gates = new Map<string, Promise<void>>();
       const updateCurrent = (): void => {
@@ -156,7 +162,8 @@ export class ShallowExpansionCoordinator {
                 acceptFirst();
               }
             },
-            saved
+            saved,
+            () => makeReady(child.path)
           );
           if (!acceptedChild) throw new Error("Shallow research did not start.");
           if (outcome !== "skipped" && (outcome === "written" || !controller.signal.aborted)) state.succeeded++;
@@ -169,8 +176,7 @@ export class ShallowExpansionCoordinator {
         } finally {
           state.completed++;
           runningPaths.delete(child.path);
-          endedPaths.add(child.path);
-          ended.get(child.path)?.();
+          makeReady(child.path);
           updateCurrent();
         }
       };
@@ -181,10 +187,11 @@ export class ShallowExpansionCoordinator {
         while (queue.length && !controller.signal.aborted && state.status === "running") {
           // The first card with nothing left to wait for: a card that still waits never holds a slot.
           const ready = queue.findIndex(
-            child => !gates.has(child.path) && (waits.get(child.path) ?? []).every(path => endedPaths.has(path))
+            child => !gates.has(child.path) && (waits.get(child.path) ?? []).every(path => readyPaths.has(path))
           );
           if (ready < 0) {
-            await Promise.race([...[...runningPaths].map(path => endedPromise.get(path)), ...gates.values(), aborted]);
+            const pending = [...runningPaths].filter(path => !readyPaths.has(path)).map(path => readyPromise.get(path));
+            await Promise.race([...pending, ...gates.values(), aborted]);
             continue;
           }
           const [child] = queue.splice(ready, 1);
@@ -238,7 +245,7 @@ export class ShallowExpansionCoordinator {
           await extras?.finish?.();
         }
       } finally {
-        for (const settle of ended.values()) settle();
+        for (const settle of release.values()) settle();
         state.status = controller.signal.aborted ? "stopped" : "completed";
         state.currentPath = undefined;
         state.runningPaths = [];

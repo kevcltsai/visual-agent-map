@@ -73,6 +73,8 @@ export class ResearchImage {
     slots?: readonly PictureSlot[];
     /** Called with the note as it is after the picture was written. */
     written?: (after: Note) => void;
+    /** The picture is found; resolves when the note may be written. The time limit does not run meanwhile. */
+    beforeWrite?: (signal: AbortSignal) => Promise<void>;
   }): Promise<ResearchImageOutcome | undefined> {
     const { path, saved, options, controller, ports } = input;
     const outcome: ResearchImageOutcome = { added: false };
@@ -178,6 +180,8 @@ export class ResearchImage {
       }
       // The old text stays as it was; only paragraphs are added.
       const detail = placePictures(saved.detail, picked, input.template);
+      own.disarm();
+      await input.beforeWrite?.(own.signal);
       const wrote = await this.host
         .guard()
         .write(path, saved, { detail }, input, own.signal, why, options.onImageWritten);

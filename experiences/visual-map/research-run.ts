@@ -208,7 +208,9 @@ export class ResearchRun {
     /** 全部研究: its Stop also stops the chart step of this card. */
     chartOwner?: AbortSignal,
     /** The note is written; the card goes on with its proofread and picture. */
-    onSaved?: () => void
+    onSaved?: () => void,
+    /** The note is saved and proofread; only its picture search is left. */
+    onTextFinal?: (result: AiResult) => void
   ): Promise<"written" | undefined> {
     const note = await this.plugin.repo.readNote(child.path, this.session.map ?? undefined);
     const outputLanguage = choices.outputLanguage ?? this.cardContext.batchCardLanguage(languageSource, note);
@@ -274,7 +276,8 @@ export class ResearchRun {
       watch,
       !!plan,
       chartOwner,
-      onSaved
+      onSaved,
+      onTextFinal
     );
     if (!started || !handle) throw new Error(failure ?? t("ui.shallow_research_did_not_start"));
     await handle.finished;
@@ -300,7 +303,8 @@ export class ResearchRun {
     watch?: CardWatch,
     sendAgain = false,
     chartOwner?: AbortSignal,
-    onSaved?: () => void
+    onSaved?: () => void,
+    onTextFinal?: (result: AiResult) => void
   ): Promise<AgentTaskHandle | null> {
     // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
     let shown: PlanNode[] = [];
@@ -311,6 +315,7 @@ export class ResearchRun {
       ...(pipeline ? { pipeline } : {}),
       ...(staged ? { staged } : {}),
       ...(sendAgain ? { sendAgain } : {}),
+      ...(onTextFinal ? { textFinal: onTextFinal } : {}),
       origin: this.host.owner(),
       map: this.session.map ?? undefined,
       usageMapPath: this.session.path || undefined,

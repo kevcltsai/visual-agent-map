@@ -69,6 +69,8 @@ export function stopWindow(controller: Pick<AbortController, "signal">, limit: n
             ? "budget"
             : "failed";
     },
+    /** The call is over: what follows is no longer against the time limit; Stop still ends `signal`. */
+    disarm: (): void => window.clearTimeout(timer),
     end: (): void => {
       window.clearTimeout(timer);
       controller.signal.removeEventListener("abort", stop);

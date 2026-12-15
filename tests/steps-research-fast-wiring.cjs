@@ -463,7 +463,7 @@ test('whenIdle over a circle of three with a chart step and a slow card: only th
   assert.deepEqual(went, []);
   handles.slow.release(); await settled();
   assert.deepEqual(went, [], 'the chart step of a cited card is still waited for');
-  runs.charts.charts.delete('a'); runs.wakeIdleWaiters(); await settled();
+  runs.charts.charts.delete('a'); runs.waits.wake(); await settled();
   assert.deepEqual(went, ['c']);
   handles.c.release(); await settled();
   assert.deepEqual(went, ['c', 'b']);
@@ -496,7 +496,7 @@ test('whenIdle: the middle card of a circle of three is stopped: the first still
   assert.deepEqual(went, ['c', 'b'], 'a would change what c read');
   handles.c.release(); await a;
   handles.a.release();
-  assert.equal(runs.waitingFor.size + runs.wentAhead.size, 0);
+  assert.equal(runs.waits.waitingFor.size + runs.waits.wentAhead.size, 0);
 });
 
 test('waitForEnds: a card of the fast flow that was left out stays behind the run that went ahead when the card between them is stopped', async () => {
@@ -510,7 +510,7 @@ test('waitForEnds: a card of the fast flow that was left out stays behind the ru
   assert.deepEqual(went, [], 'it would change what the run ahead has read');
   handles.ahead.release(); await researched;
   handles.researched.release();
-  assert.equal(runs.waitingFor.size + runs.wentAhead.size, 0);
+  assert.equal(runs.waits.waitingFor.size + runs.waits.wentAhead.size, 0);
 });
 
 // Tree kinds P3: research all in two flows. A root with no mark is a knowledge tree: every card at once from one outline.

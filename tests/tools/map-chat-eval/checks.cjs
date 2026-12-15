@@ -35,6 +35,8 @@ const C = {
   replyNoCount: () => check("replyNoCount", "reply does not state how many items will be made", env => (COUNT.test(env.reply) ? fail(env.reply.slice(0, 80)) : ok())),
   // A reply whose upgrade offers the product keeps (map-chat v40) adds its recommendation and why after the one sentence.
   replyOneSentence: () => check("replyOneSentence", "with actions, reply is one sentence (up to three with upgrade offers)", env => (env.actions.length && (sentences(env.reply).length > (env.upgrades?.length ? 3 : 1) || !env.reply.trim()) ? fail(env.reply.trim() ? `${sentences(env.reply).length} sentences` : "empty reply") : ok())),
+  /** The reply recommends one of the upgrade offers: the same detection the product's post-processing uses (env.recommends), so the two cannot drift. */
+  replyRecommendsUpgrade: () => check("replyRecommendsUpgrade", "reply recommends one of the upgrade offers", env => (env.upgrades?.[0] && env.recommends(env.reply, env.upgrades[0].label) ? ok() : fail(`reply: ${env.reply.slice(0, 80)}`))),
   replyNoApprovalAsk: () => check("replyNoApprovalAsk", "reply does not ask the user to approve or confirm", env => (APPROVAL.test(env.reply) ? fail(env.reply.slice(0, 80)) : ok())),
   replyMatch: (re, desc) => check(`replyMatch:${desc}`, `reply mentions: ${desc}`, env => (re.test(env.reply) ? ok() : fail(`reply: ${env.reply.slice(0, 80)}`))),
   replyNotMatch: (re, desc) => check(`replyNotMatch:${desc}`, `reply does not say: ${desc}`, env => (re.test(env.reply) ? fail(env.reply.slice(0, 80)) : ok())),

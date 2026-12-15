@@ -808,3 +808,24 @@ test('Q cases (final question): a good reply passes, and a missing card, a how-t
   assert.deepEqual(failed(run('Q4', raw('我會補上前提。', [item('set_topic_kind', { nodeIds: ['q'], topicKind: 'conclusion', detail: '預算 100 萬；每坪月租不超過 3000 元' })]))), []);
   assert.ok(failed(run('Q4', raw('ok', [item('set_topic_kind', { nodeIds: ['q'], topicKind: 'conclusion', detail: '每坪月租不超過 3000 元' })]))).length > 0, 'the old premise is dropped');
 });
+
+test('upgrade checks (U2/U3): haiku-observed fitting offers pass; generic, off-kind and missing offers still fail', () => {
+  const cards = [item('add_child', { ref: 'r', title: '咖啡', summary: 's' }), ...Array.from({ length: 8 }, (_, i) => item('add_child', { ref: `c${i}`, parentId: 'new:r', title: `分支${i}`, summary: 's' }))];
+  const reply = (id, upgrades, text = '將建立知識樹。建議選「' + (upgrades[0]?.label ?? '') + '」，因為例子最少。') => run(id, JSON.stringify({ reply: text, actions: cards, remaining: '', upgrades }));
+  const offer = (label, message = label) => ({ label, message });
+  // observed in eval-out/verify-haiku-u (haiku, 2026-12-15)
+  assert.deepEqual(failed(reply('U2', [offer('改寫成原子概念', '請把末端議題標記為原子概念'), offer('補上具體例子與實際應用')])), []);
+  assert.deepEqual(failed(reply('U3', [offer('補上反方與常見誤解', '補上常見誤解'), offer('依學習先後排序各分支')])), []);
+  // still caught
+  assert.ok(failed(reply('U2', [offer('加上更多內容')])).includes('raw:custom:upgradeFitsKind'));
+  assert.ok(failed(reply('U2', [offer('補上咖啡產業與永續議題', '新增咖啡產業分支')])).includes('raw:custom:upgradeFitsKind'));
+  assert.ok(failed(reply('U3', [offer('美化配色', '換一組顏色')])).includes('raw:custom:upgradeFitsKind'));
+  assert.ok(failed(reply('U2', [offer('增加內容', '再加一些')])).includes('raw:custom:upgradeNotGeneric') || failed(reply('U2', [offer('再加更多內容')])).includes('raw:custom:upgradeNotGeneric'));
+  assert.ok(failed(reply('U4', [])).includes('replyRecommendsUpgrade'));
+  assert.ok(failed(reply('U4', [])).includes('raw:custom:upgradeCount'));
+});
+
+test('replyRecommends: the product post-processing and the eval check share one detector ("建議選" counts)', () => {
+  assert.equal(p.step.replyRecommends('做好了。建議選「補上反方」，因為證據少。', '補上反方（推薦）'), true);
+  assert.equal(p.step.replyRecommends('將建立分析樹。', '補上反方'), false);
+});

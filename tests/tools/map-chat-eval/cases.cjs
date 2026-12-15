@@ -58,7 +58,7 @@ function upgradeChecks(fits) {
     C.rawCustom("upgradeCount", "1 to 3 upgrade offers, each with a label and a message", raw => { const u = offers(raw); return u.length >= 1 && u.length <= 3 && u.every(o => o.label?.trim() && o.message?.trim()) ? true : `upgrades: ${JSON.stringify(raw.upgrades ?? null).slice(0, 120)}`; }),
     C.rawCustom("upgradeFitsKind", "every offer fits the map's kind", raw => { const bad = offers(raw).filter(o => !fits.test(`${o.label} ${o.message}`)); return offers(raw).length && !bad.length ? true : `off-kind: ${bad.map(o => o.label).join("｜") || "none offered"}`; }),
     C.rawCustom("upgradeNotGeneric", "no generic 'add more content' offer", raw => { const bad = offers(raw).filter(o => GENERIC.test(o.label.trim())); return bad.length ? `generic: ${bad.map(o => o.label).join("｜")}` : true; }),
-    C.replyMatch(/推薦|建議先|建議從|最值得/, "a recommendation")];
+    C.replyRecommendsUpgrade()];
 }
 /** A chapter that names a field, a method or the textbook opening anywhere in its title (形上學, 主要學派, 哲學思維, 什麼是哲學), even as a tag like "（倫理學）". */
 const BOOK_FIELD = /形上學|知識論|認識論|倫理學|邏輯|美學|政治哲學|心靈哲學|哲學史|學派|哲學思維|哲學方法|什麼是哲學|哲學是什麼|哲學的?(?:主要)?分支/;
@@ -136,9 +136,9 @@ const CASES = [
   kase("U1", "升級建議", "圖文書建樹後提升級方向", "prompt: 建樹第 8 點 upgrades", ["add_child"], { message: "我想做一本關於「哲學」的圖文書，先幫我建大綱", outline: [], emptyMap: true },
     upgradeChecks(/課本|教科書|深淺|制式|故事|銜接|章與章|章間|過渡|轉場|開場|鉤子|懸念|收尾|節奏/)),
   kase("U2", "升級建議", "Top-down 心智圖建樹後提升級方向", "prompt: 建樹第 8 點 upgrades", ["add_child"], { message: "幫我建一棵「咖啡」的知識心智圖", outline: [], emptyMap: true },
-    upgradeChecks(/太淺|深入|往下|展開|目錄|課本|讀者|問|誤解|例子|案例|應用|實作|入門/)),
+    upgradeChecks(/太淺|深入|往下|展開|目錄|課本|讀者|問|誤解|例子|案例|應用|實作|入門|原子概念/)),
   kase("U3", "升級建議", "拆到原子概念後提升級方向", "prompt: 建樹第 8 點 upgrades", ["add_child"], { message: "把「光合作用」拆成心智圖，一層一層往下拆，直到每個末端都是一個原子概念", outline: [], emptyMap: true },
-    upgradeChecks(/拆|原子|主張|名詞|標籤|先後|順序|前置|先備|學習路徑|依賴/)),
+    upgradeChecks(/拆|原子|主張|名詞|標籤|先後|順序|前置|先備|學習路徑|依賴|誤解/)),
   kase("U4", "升級建議", "決策分析樹建樹後提升級方向", "prompt: 建樹第 8 點 upgrades", ["add_child"], { message: "我在考慮要不要從工程師轉職當產品經理，幫我建一棵分析樹來判斷", outline: [], emptyMap: true },
     upgradeChecks(/反方|反面|反證|反對|證據|來源|日期|過時|數據|把握|信心|確定|風險|假設/)),
 

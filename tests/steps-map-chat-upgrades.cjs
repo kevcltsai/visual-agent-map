@@ -42,3 +42,37 @@ test('upgrades: the schema allows the field, and both prompts describe it', () =
     assert.match(text, /"upgrades"/, file);
   }
 });
+
+// The recommendation sentence is the program's, not the model's: a reply with upgrades and no recommendation gets one from upgrades[0].
+const { mapChatStep } = load('core/steps/map-chat/step.ts');
+const parseIn = (language, reply, upgrades) =>
+  plain(mapChatStep.parse(JSON.stringify({ reply, actions: [], remaining: '', ...(upgrades === undefined ? {} : { upgrades }) }), { language, context: ctx }));
+const two = [offer('補章節銜接', '幫每章結尾補一段'), offer('加反方證據', '補反方')];
+
+test('upgrades: a reply without a recommendation gets one sentence naming upgrades[0]', () => {
+  assert.equal(parseIn('zh-TW', '已建好。', two).reply, '已建好。建議先做「補章節銜接」。');
+  assert.equal(parseIn('zh-CN', '已建好。', two).reply, '已建好。建议先做“補章節銜接”。');
+  assert.equal(parseIn('en', 'Built.', [offer('Link chapters', 'x')]).reply, 'Built. I suggest starting with "Link chapters".');
+});
+
+test('upgrades: a reply that already recommends is left alone', () => {
+  assert.equal(parseIn('zh-TW', '已建好，推薦先補章節銜接。', two).reply, '已建好，推薦先補章節銜接。');
+  assert.equal(parseIn('en', 'Built. I recommend linking chapters first.', [offer('Link chapters', 'x')]).reply, 'Built. I recommend linking chapters first.');
+});
+
+test('upgrades: no upgrades, an empty list, or work left in "remaining" leaves the reply unchanged', () => {
+  assert.equal(parseIn('zh-TW', '已建好。').reply, '已建好。');
+  assert.equal(parseIn('zh-TW', '已建好。', []).reply, '已建好。');
+  assert.equal(plain(mapChatStep.parse(JSON.stringify({ reply: '先做這些。', actions: [], remaining: '再補', upgrades: two }), { language: 'zh-TW', context: ctx })).reply, '先做這些。');
+});
+
+test('upgrades: topic words and other phrasings do not decide it; unsupported languages and a missing full stop are handled', () => {
+  assert.equal(parseIn('zh-TW', '已建好推薦系統的樹。', two).reply, '已建好推薦系統的樹。建議先做「補章節銜接」。');
+  assert.equal(parseIn('en', 'I built the suggestions list.', [offer('Link chapters', 'x')]).reply, 'I built the suggestions list. I suggest starting with "Link chapters".');
+  assert.equal(parseIn('zh-TW', '已建好', two).reply, '已建好。建議先做「補章節銜接」。');
+  assert.equal(parseIn('zh-TW', '建議你先補章節銜接。', two).reply, '建議你先補章節銜接。');
+  assert.equal(parseIn('zh-TW', '先補章節銜接最有用。', two).reply, '先補章節銜接最有用。');
+  assert.equal(parseIn('zh-CN', '已建好。', [offer('补章节衔接', 'x')]).reply, '已建好。建议先做“补章节衔接”。');
+  assert.equal(parseIn('same-as-input', '已建好。', two).reply, '已建好。');
+  assert.equal(parseIn('ja', '作成しました。', two).reply, '作成しました。');
+});

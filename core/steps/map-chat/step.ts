@@ -8,7 +8,7 @@ import {
 } from "../../map-chat-comparison";
 import { estimateMapChatTokens } from "../../map-chat-tokens";
 import { IGNORE_EXTRA_FIELDS } from "../../../ai/runtime/output-schema";
-import { instructionLanguageOf, type ContentLanguage } from "../../../i18n";
+import { instructionLanguageOf, isUiLanguage, translate, type ContentLanguage } from "../../../i18n";
 import type { ReasoningLevel } from "../../../ai/types";
 import { EDITOR_RULES, inLanguage, languageVariables } from "../_shared/fragments";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
@@ -1424,5 +1424,30 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
     if (estimateMapChatTokens(prompt + JSON.stringify(MAP_CHAT_SCHEMA)) > MAP_CHAT_TOKEN_BUDGET)
       throw new MapChatError("over_budget", "Map chat context is too large");
   },
-  parse: (raw, request) => parseMapChat(raw, request.context)
+  parse: (raw, request) =>
+    withUpgradeRecommendation(parseMapChat(raw, request.context), request.contentLanguage ?? request.language)
 };
+
+/** Wording that recommends one offer (not any mention of "suggest" or "recommendation" in the topic): the reply already has its recommendation. */
+const RECOMMENDS =
+  /(推薦|推荐)(你)?(先|從|从|第|「|『|：|:)|建議(你)?(先|從|優先)|建议(你)?(先|从|优先)|最值得先|\bI (would |'d )?(recommend|suggest)\b|\brecommend(ed)? (starting|that you|the|you)\b|\bstart(ing)? with ["“]/i;
+/** The words of an offer's label without its marks, such as "（推薦）": a reply that names the offer already recommends it. */
+const labelCore = (label: string): string => label.replace(/[（(][^）)]*[）)]/g, "").replace(/[\s「」『』"“”]/g, "");
+/**
+ * The model cannot both keep a one-sentence reply and write a recommendation (they pull against each other), so the program writes it:
+ * a reply with upgrade offers and no recommendation gets one sentence naming the first offer (the prompt puts the recommended one first).
+ * Only in an interface language (the ones with a dictionary); an output-only language, or one that follows the input, keeps the reply.
+ */
+export function withUpgradeRecommendation(result: MapChatResult, language: ContentLanguage): MapChatResult {
+  const first = result.upgrades?.[0];
+  if (!first || !isUiLanguage(language)) return result;
+  const reply = result.reply.trimEnd();
+  const core = labelCore(first.label);
+  if (RECOMMENDS.test(reply) || (core && reply.replace(/[\s「」『』"“”]/g, "").includes(core))) return result;
+  const zh = instructionLanguageOf(language) === "zh";
+  const stop = /[。.!?！？…」』"”)）]$/.test(reply) ? "" : zh ? "。" : ".";
+  return {
+    ...result,
+    reply: `${reply}${stop}${zh ? "" : " "}${translate(language, "ui.map_chat_upgrade_recommend", first.label)}`
+  };
+}

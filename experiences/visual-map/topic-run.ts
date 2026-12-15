@@ -78,6 +78,7 @@ import { readBookPipeline } from "../../core/book-pipeline/model";
 import { titleSuggestionToStore } from "../../core/title-suggestion";
 import { SelectionSynthesis } from "./selection-synthesis-run";
 import { IntegrateChildren } from "./integrate-children";
+import { TopicWaits } from "./topic-waits";
 
 /** The i18n key of the Stop button on a card: expanding (proposing subtopics) is not research. */
 export function stopLabelKey(
@@ -119,6 +120,8 @@ export interface ResearchStart extends WritebackHooks {
   onStarted?: () => Promise<void>;
   /** The note before and after the write, for the starting view's undo. */
   onWritten?: (change: { before: Note; after: Note }) => void;
+  /** The note is saved and proofread: only the picture search and the charts are left. */
+  textFinal?: (result: AiResult) => void;
   /** The note before and after the proofread wrote (marks or fixes): its own undo step, after the one of `onWritten`. */
   onProofWritten?: (change: { before: Note; after: Note }) => void;
   /** The note before and after the picture search added its picture: its own undo step, after the one of `onProofWritten`. */
@@ -396,7 +399,13 @@ export class TopicRuns {
     progress: () => this.ports.progress(),
     mutate: () => this.ports.mutate(),
     repository: () => this.ports.repository(),
-    wakeIdleWaiters: () => this.wakeIdleWaiters()
+    wakeIdleWaiters: () => this.waits.wake()
+  });
+  /** Which runs wait for which topics, and which topic writes its picture after whom. */
+  private readonly waits = new TopicWaits({
+    running: path => this.running.has(path),
+    charting: path => this.charts.chartJobs.has(path),
+    disposed: () => this.disposed
   });
   /** What each open view has in flight for synthesis. */
   readonly synthesis = new TopicSyntheses();
@@ -446,84 +455,19 @@ export class TopicRuns {
         this.controllers.delete(path);
         this.kinds.delete(path);
         this.running.delete(path);
-        this.wentAhead.delete(path);
-        for (const ahead of this.wentAhead.values()) ahead.delete(path);
-        this.wakeIdleWaiters();
+        this.waits.released(path);
       }
     };
   }
 
-  /** Callers waiting in {@link whenIdle}; woken whenever a run or chart step ends. */
-  private readonly idleWaiters = new Set<() => void>();
-  private wakeIdleWaiters(): void {
-    for (const wake of [...this.idleWaiters]) wake();
+  /** See {@link TopicWaits.whenIdle}. */
+  whenIdle(paths: readonly string[], signal?: AbortSignal, waiter?: string): Promise<void> {
+    return this.waits.whenIdle(paths, signal, waiter);
   }
 
-  /**
-   * Resolves once none of the topics has a run or a background chart step in flight (or `signal` aborts). A run that
-   * reads other topics as its sources calls this first: a child's research writing back during the read-to-save
-   * window would otherwise look like an edit and fail the sources check, though the user touched nothing.
-   * `waiter` is the topic of the run that waits: a topic that itself waits for it (they cite each other) is not waited
-   * for, or neither would ever start. That one then waits for the waiter, also when a card between them is stopped.
-   */
-  async whenIdle(paths: readonly string[], signal?: AbortSignal, waiter?: string): Promise<void> {
-    const runs = (): string[] =>
-      [...paths, ...((waiter && this.wentAhead.get(waiter)) || [])].filter(
-        path => this.running.has(path) && !(waiter && this.waitsFor(path, waiter))
-      );
-    const charts = (): boolean => paths.some(path => this.charts.chartJobs.has(path));
-    try {
-      for (let left = runs(); (left.length || charts()) && !signal?.aborted && !this.disposed; left = runs()) {
-        // Runs only: a chart step waits for nothing, so it cannot be part of a circle.
-        if (waiter) this.waitingFor.set(waiter, left);
-        await new Promise<void>(resolve => {
-          const wake = (): void => {
-            this.idleWaiters.delete(wake);
-            signal?.removeEventListener("abort", wake);
-            resolve();
-          };
-          this.idleWaiters.add(wake);
-          signal?.addEventListener("abort", wake, { once: true });
-        });
-      }
-      // What still runs here was left out: it stays behind this run until the run ends.
-      if (waiter)
-        for (const path of paths)
-          if (this.running.has(path))
-            this.wentAhead.set(path, (this.wentAhead.get(path) ?? new Set<string>()).add(waiter));
-    } finally {
-      if (waiter) this.waitingFor.delete(waiter);
-    }
-  }
-
-  /**
-   * The topic waits for `ended`, the end of the other topics: none of them waits for it meanwhile. After that it still
-   * waits for the runs that went ahead of it.
-   */
-  async waitForEnds(
-    path: string,
-    others: readonly string[],
-    ended: Promise<unknown>,
-    signal: AbortSignal
-  ): Promise<void> {
-    this.waitingFor.set(path, others);
-    this.wakeIdleWaiters();
-    try {
-      await ended;
-      await this.whenIdle([], signal, path);
-    } finally {
-      if (this.waitingFor.get(path) === others) this.waitingFor.delete(path);
-    }
-  }
-
-  /** The topics each waiting run still waits for. */
-  private readonly waitingFor = new Map<string, readonly string[]>();
-  /** The runs that went on before a topic they cite, because it waited for them. */
-  private readonly wentAhead = new Map<string, Set<string>>();
-  private waitsFor(path: string, target: string, seen = new Set<string>()): boolean {
-    if (seen.has(path)) return false;
-    seen.add(path);
-    return (this.waitingFor.get(path) ?? []).some(next => next === target || this.waitsFor(next, target, seen));
+  /** See {@link TopicWaits.waitForEnds}. */
+  waitForEnds(path: string, others: readonly string[], ended: Promise<unknown>, signal: AbortSignal): Promise<void> {
+    return this.waits.waitForEnds(path, others, ended, signal);
   }
 
   /**
@@ -1247,6 +1191,8 @@ export class TopicRuns {
         shown?.end(path, proofId);
       }
     }
+    // The text is final: whoever waits for this topic's content may read it now, and the picture waits for them.
+    if (!controller.signal.aborted) options.textFinal?.(result);
     // One picture search, never for the book: setting on for this run, and picture slots or no working picture in the note.
     const imagePorts = this.ports.image?.();
     if (
@@ -1255,6 +1201,7 @@ export class TopicRuns {
       context.visualMode === "on" &&
       (result.pictureSlots?.length || !this.image.picturesIn(written.detail, path).local)
     ) {
+      this.waits.picturesOnly(path);
       const imageId = this.guard.nextProgressId("image");
       const shown = this.ports.progress();
       shown?.begin(path, imageId, Date.now(), used.model);
@@ -1270,6 +1217,7 @@ export class TopicRuns {
           ports: imagePorts,
           admission: context.admission,
           slots: result.pictureSlots,
+          beforeWrite: signal => this.waits.whenUnread(path, signal),
           written: after => {
             written = after;
           }

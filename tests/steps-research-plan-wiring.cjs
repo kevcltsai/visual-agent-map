@@ -1134,3 +1134,62 @@ test('H3: a Detail the real chart write re-formats is still the AI\'s; undo and 
   assert.deepEqual(synthModes(h), ['merge']);
   assert.equal((await rootDetail(h)).includes('AI text.'), false);
 });
+
+// A card's picture search can take minutes: what rests on the card goes on once its note is saved and proofread.
+const PIC = { title: 'Pic', url: 'https://img.example.org/kid1.jpg', source: 'https://example.org/kid1' };
+/** Kid1's picture search stays open until `release`; every other card finds nothing. */
+const holdKid1Picture = h => {
+  let release;
+  const held = new Promise(resolve => (release = resolve));
+  const searched = [];
+  h.host.imagePorts = {
+    search: async query => { searched.push(query); if (!query.includes('Kid1')) return []; await held; return [PIC]; },
+    probe: async found => found,
+    timeoutMs: () => 60_000
+  };
+  return { searched, release };
+};
+const startPictures = h => h.view.multiResearch.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: true }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+
+test('a dependant and the parent do not wait for a picture search; the picture is written after them', async () => {
+  const h = await harness({ plan: goodPlan, ask: reportFig1 });
+  const picture = holdKid1Picture(h);
+  h.select(allIds(h));
+  await startPictures(h);
+  await until(() => h.asks.some(e => e.title === 'Root'));
+  assert.match(h.asks.find(e => e.title === 'Kid2').planBrief, /42/, 'the dependant has the figure of the card whose picture is still searched for');
+  const rootPath = h.root.path;
+  await until(() => (h.contents.get(rootPath) ?? '').includes('\nD'));
+  assert.ok(!h.contents.get(h.kids[0].path).includes(PIC.url), 'no picture yet');
+  picture.release();
+  await h.finished();
+  assert.equal(h.state().succeeded, 3);
+  assert.equal(h.state().failures.length, 0);
+  assert.ok(h.contents.get(h.kids[0].path).includes(PIC.url), 'the picture still lands in its note');
+});
+
+test('a picture found while the parent is written waits for the parent: neither write is lost', async () => {
+  let finishRoot;
+  const rootAsked = new Promise(resolve => (finishRoot = resolve));
+  let picture;
+  const h = await harness({
+    plan: goodPlan,
+    ask: async entry => {
+      if (entry.title !== 'Root') return reportFig1(entry);
+      picture.release();
+      await rootAsked;
+      return { summary: 'ROOT', detail: 'ROOT-TEXT', visualReferences: [], suggestions: [] };
+    }
+  });
+  picture = holdKid1Picture(h);
+  h.select(allIds(h));
+  await startPictures(h);
+  await until(() => h.asks.some(e => e.title === 'Root'));
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.ok(!h.contents.get(h.kids[0].path).includes(PIC.url), 'held while the parent reads the note');
+  finishRoot();
+  await h.finished();
+  assert.equal(h.state().failures.length, 0);
+  assert.ok(h.contents.get(h.root.path).includes('ROOT-TEXT'), 'the parent is written');
+  assert.ok(h.contents.get(h.kids[0].path).includes(PIC.url), 'then the picture');
+});

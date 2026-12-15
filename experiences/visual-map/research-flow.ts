@@ -334,6 +334,11 @@ export class ResearchFlow {
       .catch(() => undefined);
   }
 
+  /** Its note is saved and proofread (only a picture search is left): the cards that wait for it go on. */
+  textFinal(id: string): void {
+    this.ends.get(id)?.resolve();
+  }
+
   /** The card's run is over: a card that was not saved with the settled figures lets the others go on without it. */
   end(id: string): void {
     this.stages.get(id)?.done(id, false);

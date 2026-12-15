@@ -510,9 +510,13 @@ export class MultiResearch {
           // However a card ends, the cards that wait for it hear it.
           const heard =
             (run: CardRun): CardRun =>
-            async (child, batchSignal, accepted, saved) => {
+            async (child, batchSignal, accepted, saved, ready) => {
+              const textFinal = (): void => {
+                flow?.textFinal(child.id);
+                ready();
+              };
               try {
-                return await run(child, batchSignal, accepted, saved);
+                return await run(child, batchSignal, accepted, saved, textFinal);
               } finally {
                 (flow ?? checks)?.end(child.id);
               }
@@ -520,7 +524,7 @@ export class MultiResearch {
           await this.plugin.expansionCoordinator.start(
             key,
             nodes,
-            heard(async (child, batchSignal, accepted, saved) => {
+            heard(async (child, batchSignal, accepted, saved, ready) => {
               if (busy(child)) {
                 skipped++;
                 session?.settle(child.id, "skipped");
@@ -608,7 +612,15 @@ export class MultiResearch {
                     inFlow ? flow!.research(child.id, outputLanguage, presentBrief) : undefined,
                     (flow ?? checks)?.watch(child.id),
                     plan?.chartOwner,
-                    saved
+                    saved,
+                    result => {
+                      // Its dependants start now: they need its figures and its outcome.
+                      if (planned) {
+                        session!.report(child.id, result.figures);
+                        session!.settle(child.id, "written");
+                      }
+                      ready();
+                    }
                   );
               } catch (error) {
                 session?.settle(child.id, batchSignal.aborted ? "stopped" : "failed");

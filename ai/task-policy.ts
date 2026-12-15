@@ -18,6 +18,8 @@ export function effectiveReasoningLevel(
 }
 
 export function researchGuidance(context: TaskContext, language: ContentLanguage = "zh-TW"): string {
+  // A merge only reorganizes its sources: the depth sentence ("provide the main evidence, limits and open questions") would ask it to add.
+  if (context.mode === "merge" && context.researchMode === "local") return translate(language, "research.local");
   const depth = translate(
     language,
     context.researchDepth === "fast"

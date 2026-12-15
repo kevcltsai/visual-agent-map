@@ -13,11 +13,20 @@ import {
 } from "../core/steps/task/fragments";
 import type { TaskContext } from "./types";
 
+/** Whether a reply of this task may carry `visualReferences`: a merge never does, a search-free task does only to pass sources' pictures on (synthesis). */
+export function mayReturnVisualReferences(context: TaskContext): boolean {
+  if (context.mode === "merge") return false;
+  const maySearch = context.researchMode !== "local" && context.mode !== "decompose" && context.visualMode !== "off";
+  return maySearch || context.mode === "synthesize";
+}
+
 export function visualGuidance(context: TaskContext, language: ContentLanguage): string[] {
   const synthesis = context.mode === "synthesize";
   const maySearch = context.researchMode !== "local" && context.mode !== "decompose" && context.visualMode !== "off";
-  const mayReuse = synthesis || context.mode === "merge";
+  const mayReuse = synthesis;
   const instructions: string[] = [];
+  // A merge keeps the sources' own images by its step text; the reuse and embed sentences below would say it again, differently.
+  if (context.mode === "merge") return [inLanguage(VISUAL_NONE, language)];
   if (!maySearch) {
     instructions.push(inLanguage(VISUAL_NONE, language));
     if (mayReuse) instructions.push(inLanguage(VISUAL_PRESERVE, language));

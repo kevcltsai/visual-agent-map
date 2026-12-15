@@ -1,6 +1,6 @@
 import { researchGuidance } from "../../../ai/task-policy";
 import type { BlockChoice, StyleSelection, TaskContext } from "../../../ai/types";
-import { visualGuidance } from "../../../ai/visual-guidance";
+import { mayReturnVisualReferences, visualGuidance } from "../../../ai/visual-guidance";
 import {
   detailStructurePrompt,
   isBuiltinTemplateId,
@@ -71,6 +71,8 @@ import {
   GENERAL_TASK_FRESH,
   GENERAL_TASK_TOP,
   JSON_CONTRACT,
+  JSON_NOTE_PARENT,
+  JSON_NOTE_VISUAL,
   JSON_PREVIEW,
   JSON_PREVIEW_TOP,
   LABEL_DETAIL,
@@ -398,6 +400,25 @@ function partsAskForCharts(
   return sections.includes(CHART_BLOCK) || format.includes(CHART_BLOCK);
 }
 
+const SUGGESTIONS_SHAPE = ',"suggestions":[{"title":"...","task":"...","contribution":"...","parentTitle":""}]';
+const VISUAL_SHAPE =
+  ',"visualReferences":[{"title":"...","imageUrl":"https://...","sourceUrl":"https://...","description":"...","palette":["navy","white"],"formula":"..."}]';
+/**
+ * The reply shape the task asks for. A field the mode never uses is left out (the parser needs only `summary` and `detail`):
+ * a general task has no suggestions, and a task that cannot return pictures has no visualReferences.
+ */
+export function jsonContractFor(context: TaskContext, isGeneral: boolean, language: ContentLanguage): string {
+  const suggestions = !isGeneral;
+  const visual = mayReturnVisualReferences(context);
+  return renderTemplate(inLanguage(JSON_CONTRACT, language), {
+    shape: `${suggestions ? SUGGESTIONS_SHAPE : ""}${visual ? VISUAL_SHAPE : ""}`,
+    notes: [visual ? inLanguage(JSON_NOTE_VISUAL, language) : "", suggestions ? inLanguage(JSON_NOTE_PARENT, language) : ""]
+      .filter(Boolean)
+      .map(note => `${language === "en" ? " " : ""}${note.trim()}`)
+      .join("")
+  });
+}
+
 type Piece = readonly [string, SegmentSource];
 const fixed = (text: string, id: string): Piece => [text, { kind: "fixed", id }];
 const input = (text: string, id: string): Piece => [text, { kind: "input", id }];
@@ -469,7 +490,7 @@ export function assembleTaskPrompt(
     )
   );
   if (context.searchOnly) add(fixed(inLanguage(SEARCH_ONLY, language), "search-only"));
-  const jsonContract = inLanguage(JSON_CONTRACT, language);
+  const jsonContract = jsonContractFor(context, isGeneral, language);
   add(fixed(withProviderOutput(jsonContract, provider, language), "json-contract"));
   // Research editor: the figures this card owns are reported in an optional `figures` array (the schema carries the field only then).
   const figureNames = context.planFigureNames ?? [];

@@ -63,7 +63,7 @@ export interface Settings {
   treeModel: string;
   /** The model of the web look-up (web search and videos); "" is automatic: Sonnet on Claude, the content model on Codex. */
   researchModel: string;
-  /** The model of the picture search; "" is automatic: the provider's fast model. */
+  /** The model of the picture search; "" is automatic: Sonnet on Claude, the fast model on Codex. */
   imageSearchModel: string;
   /** Width in pixels of the map AI chat's side window (280 to 560); remembered between sessions. */
   mapChatWidth: number;

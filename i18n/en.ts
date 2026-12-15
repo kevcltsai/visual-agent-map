@@ -3182,7 +3182,7 @@ export const en = {
     "The model that searches the web and finds videos. Automatic uses Sonnet on Claude and the content model on Codex. Only models of your content model's provider are used.",
   "ui.settings_image_search_model_name": "Picture search: model",
   "ui.settings_image_search_model_desc":
-    "The model that searches the web for pictures. Automatic uses the fast model of your provider. Only models of your content model's provider are used.",
+    "The model that searches the web for pictures. Automatic uses Sonnet on Claude and the fast model on Codex. Only models of your content model's provider are used.",
   "ui.topic_chat_label_0": "Topic chat: {0}",
   "ui.topic_chat_title": "Topic exploration",
   "ui.topic_chat_scope_text": "This topic and its subtree",

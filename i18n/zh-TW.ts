@@ -3003,7 +3003,7 @@ export const zhTW: Record<TranslationKey, string> = {
     "負責上網查資料和找影片的模型。自動：Claude 用 Sonnet，Codex 用寫內容模型。只會用和寫內容模型同一供應商的模型。",
   "ui.settings_image_search_model_name": "找圖：模型",
   "ui.settings_image_search_model_desc":
-    "負責上網找圖的模型。自動：用你目前供應商的快速模型。只會用和寫內容模型同一供應商的模型。",
+    "負責上網找圖的模型。自動：Claude 用 Sonnet，Codex 用快速模型。只會用和寫內容模型同一供應商的模型。",
   "ui.topic_chat_label_0": "議題對話：{0}",
   "ui.topic_chat_title": "議題探索",
   "ui.topic_chat_scope_text": "目前議題與其子樹",

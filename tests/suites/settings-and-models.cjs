@@ -792,9 +792,9 @@ test('resolveTreeModel: a chosen model runs with the tree reasoning; the content
 });
 
 const media = (extra = {}) => ({ task: 'research', requested: 'claude:opus', chosen: false, content: 'claude:opus', setting: '', provider: 'claude', providerOf: load('ai/providers/provider.ts').providerForModel, ...extra });
-test('resolveMediaModel: automatic gives Sonnet to the web look-up and Haiku to the picture search on Claude; on Codex the look-up keeps the content model and the search gets the fast model', () => {
+test('resolveMediaModel: automatic gives Sonnet to the web look-up and the picture search on Claude; on Codex the look-up keeps the content model and the search gets the fast model', () => {
   assert.equal(modelResolution.resolveMediaModel(media()), 'claude:sonnet');
-  assert.equal(modelResolution.resolveMediaModel(media({ task: 'image' })), 'claude:haiku');
+  assert.equal(modelResolution.resolveMediaModel(media({ task: 'image' })), 'claude:sonnet');
   const codex = { provider: 'codex', content: 'gpt-5.5', requested: 'gpt-5.5' };
   assert.equal(modelResolution.resolveMediaModel(media(codex)), 'gpt-5.5');
   assert.equal(modelResolution.resolveMediaModel(media({ ...codex, task: 'image' })), modelResolution.FALLBACK_MODEL);

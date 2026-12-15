@@ -60,10 +60,10 @@ export function resolveTreeModel(input: TreeModelInput): ModelChoice {
     : { model: input.content.model, reasoning: "low" };
 }
 
-/** The automatic model of each media task per provider (null: the content model): reading pages needs a mid-size model on Claude, finding pictures a fast one. */
+/** The automatic model of each media task per provider (null: the content model): a mid-size model on Claude for both (a live comparison found Haiku brought back fewer pictures); the fast model on Codex for pictures. */
 export const AUTO_MEDIA_MODELS: Record<"research" | "image", Record<AiProviderId, string | null>> = {
   research: { claude: "claude:sonnet", codex: null },
-  image: { claude: "claude:haiku", codex: FALLBACK_MODEL }
+  image: { claude: "claude:sonnet", codex: FALLBACK_MODEL }
 };
 
 /**

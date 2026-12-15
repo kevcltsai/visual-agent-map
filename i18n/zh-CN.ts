@@ -3001,7 +3001,7 @@ export const zhCN: Record<TranslationKey, string> = {
     "负责上网查资料和找视频的模型。自动：Claude 用 Sonnet，Codex 用写内容模型。只会用和写内容模型同一供应商的模型。",
   "ui.settings_image_search_model_name": "找图：模型",
   "ui.settings_image_search_model_desc":
-    "负责上网找图的模型。自动：用你当前供应商的快速模型。只会用和写内容模型同一供应商的模型。",
+    "负责上网找图的模型。自动：Claude 用 Sonnet，Codex 用快速模型。只会用和写内容模型同一供应商的模型。",
   "ui.topic_chat_label_0": "议题对话：{0}",
   "ui.topic_chat_title": "议题探索",
   "ui.topic_chat_scope_text": "目前议题与其子树",

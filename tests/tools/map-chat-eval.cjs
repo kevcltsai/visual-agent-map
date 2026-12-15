@@ -117,7 +117,7 @@ function rawLayer(raw) {
 function evaluateRun(p, kase, prepared, raw) {
   let env;
   try {
-    const parsed = p.step.parseMapChat(raw, prepared.context);
+    const parsed = p.step.mapChatStep.parse(raw, prepared.request);
     env = { reply: parsed.reply, actions: JSON.parse(JSON.stringify(parsed.actions)), rejected: parsed.rejected, remaining: parsed.remaining, upgrades: parsed.upgrades ?? [], input: kase.input, raw: rawLayer(raw) };
   } catch (error) {
     return { status: "parse_error", checks: kase.checks.map(c => ({ id: c.id, desc: c.desc, ok: false, note: `reply not valid: ${error.message}` })) };
@@ -208,7 +208,7 @@ async function playFlow(p, flow, ask) {
     if (!reply.raw) { turns.push({ say: turn.say, error: reply.error || "no reply", ...size, checks: [] }); break; }
     const run = evaluateRun(p, kase, prepared, reply.raw);
     if (run.status !== "ok") { turns.push({ say: turn.say, error: "reply not valid (the product rejects the whole reply)", raw: reply.raw, prompt: prepared.prompt, ...size, checks: run.checks }); break; }
-    const parsed = p.step.parseMapChat(reply.raw, prepared.context);
+    const parsed = p.step.mapChatStep.parse(reply.raw, prepared.request);
     const actions = JSON.parse(JSON.stringify(parsed.actions));
     const before = sim.state(), titlesBefore = sim.titles();
     sim.apply(actions);

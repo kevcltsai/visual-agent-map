@@ -1920,6 +1920,7 @@ export const en = {
   "ui.map_chat_book_ask_submit": "Build outline",
   "ui.map_chat_book_ask_label": "Questions before the outline",
   "ui.map_chat_upgrade_prompt": "Ways to take this map further:",
+  "ui.map_chat_upgrade_recommend": 'I suggest starting with "{0}".',
   "ui.map_chat_empty_log":
     "No messages yet. The AI can build or extend this map, research its topics, or rearrange it.",
   "ui.map_chat_canvas_building": "Building the map…",

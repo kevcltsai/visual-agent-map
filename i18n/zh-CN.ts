@@ -1811,6 +1811,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_book_ask_submit": "建大纲",
   "ui.map_chat_book_ask_label": "建大纲前的两个问题",
   "ui.map_chat_upgrade_prompt": "还可以这样升级这张图：",
+  "ui.map_chat_upgrade_recommend": "建议先做「{0}」。",
   "ui.map_chat_empty_log": "还没有对话。AI 可以建立或扩充这张地图、研究其中的议题，或重新整理布局。",
   "ui.map_chat_canvas_building": "正在建立地图…",
   "ui.map_chat_canvas_consent": "等待你确认使用额度。同意后才会开始建立地图。",

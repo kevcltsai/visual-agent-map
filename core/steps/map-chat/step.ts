@@ -8,7 +8,7 @@ import {
 } from "../../map-chat-comparison";
 import { estimateMapChatTokens } from "../../map-chat-tokens";
 import { IGNORE_EXTRA_FIELDS } from "../../../ai/runtime/output-schema";
-import { instructionLanguageOf, type ContentLanguage } from "../../../i18n";
+import { instructionLanguageOf, translate, type ContentLanguage } from "../../../i18n";
 import type { ReasoningLevel } from "../../../ai/types";
 import { EDITOR_RULES, inLanguage, languageVariables } from "../_shared/fragments";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
@@ -1424,5 +1424,20 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
     if (estimateMapChatTokens(prompt + JSON.stringify(MAP_CHAT_SCHEMA)) > MAP_CHAT_TOKEN_BUDGET)
       throw new MapChatError("over_budget", "Map chat context is too large");
   },
-  parse: (raw, request) => parseMapChat(raw, request.context)
+  parse: (raw, request) =>
+    withUpgradeRecommendation(parseMapChat(raw, request.context), request.contentLanguage ?? request.language)
 };
+
+/** A reply that already says which offer to start with: Chinese or English wording of a recommendation. */
+const RECOMMENDS = /推薦|推荐|建議先|建议先|建議從|建议从|最值得|recommend|suggest|start with|best next|most worth/i;
+/**
+ * The model cannot both keep a one-sentence reply and write a recommendation (they pull against each other), so the program writes it:
+ * a reply with upgrade offers and no recommendation gets one sentence naming the first offer (the prompt puts the recommended one first).
+ */
+export function withUpgradeRecommendation(result: MapChatResult, language: ContentLanguage): MapChatResult {
+  const first = result.upgrades?.[0];
+  if (!first || RECOMMENDS.test(result.reply)) return result;
+  const sentence = translate(language, "ui.map_chat_upgrade_recommend", first.label);
+  const glue = instructionLanguageOf(language) === "zh" ? "" : " ";
+  return { ...result, reply: `${result.reply.trimEnd()}${glue}${sentence}` };
+}

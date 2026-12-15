@@ -1812,6 +1812,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_book_ask_submit": "建大綱",
   "ui.map_chat_book_ask_label": "建大綱前的兩個問題",
   "ui.map_chat_upgrade_prompt": "還可以這樣升級這張圖：",
+  "ui.map_chat_upgrade_recommend": "建議先做「{0}」。",
   "ui.map_chat_empty_log": "還沒有對話。AI 可以建立或擴充這張心智圖、研究其中的議題，或重新整理版面。",
   "ui.map_chat_canvas_building": "正在建立心智圖…",
   "ui.map_chat_canvas_consent": "等待你確認使用額度。同意後才會開始建立心智圖。",

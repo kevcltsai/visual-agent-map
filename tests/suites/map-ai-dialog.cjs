@@ -222,7 +222,7 @@ async function synthesisHarness({ language = 'en' } = {}) {
   const MarkdownRenderer = { render: async (_app, markdown, el) => { el.rendered = markdown; } };
   const modelState = provider => ({ provider, status: 'ready', models: [] });
   let view;
-  const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS, language, cliModel: 'model-a' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), pendingSuggestions: new Map(), pendingResearchOptions: new Map(), quickExpandFailures: new Map(),
+  const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS, language, cliModel: 'model-a' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), quickExpandFailures: new Map(),
     rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, views: () => [view], recordFailure: (_label, error) => error.message,
     aiReadyForModel: async () => true, confirmAiUsage: async (_model, run) => { await run(); return true; }, saveSettings: async () => {}, availableModels: () => ['model-a'], modelLabel: model => model,
     modelDiscoveryState: modelState, subscribeModelDiscovery: () => () => {}, refreshModelDiscovery: async provider => modelState(provider),
@@ -271,19 +271,15 @@ integrationTest('selection synthesis: view close aborts a dialog run that is sti
   h.knobs.readGate.resolve(); h.knobs.readGate = null; await tick(); await tick();
   assert.equal(h.calls.length, 0);
 });
-integrationTest('synthesis: a research or expansion result reported by the view hook is one Notice whose button opens the right panel', async () => {
+integrationTest('synthesis: a research result reported by the view hook is one Notice whose button opens the details', async () => {
   const h = await synthesisHarness();
   const opened = [];
   h.view.openDetails = node => opened.push(['details', node.id]);
-  h.view.openNodePanel = (node, mode) => opened.push([mode, node.id]);
   const hooks = h.view.backgroundHooks(h.parent.path, h.parent);
-  hooks.completed('research');
+  hooks.completed();
   assert.equal(actionNotices(h).length, 1); assert.match(h.notices.at(-1), /Research finished: Parent/);
   assert.equal(actionNotices(h)[0].actions[0].text, 'View'); pressNotice(h, 'View');
-  h.plugin.pendingSuggestions.set(h.parent.path, [{ title: 'A', task: '', contribution: '' }, { title: 'B', task: '', contribution: '' }]);
-  hooks.completed('expand');
-  assert.equal(actionNotices(h).length, 2); pressNotice(h, 'View 2 expansion suggestions');
-  assert.deepEqual(opened, [['details', h.parent.id], ['proposals', h.parent.id]]);
+  assert.deepEqual(opened, [['details', h.parent.id]]);
 });
 integrationTest('research Notice (requirement change D-2026-12-02): every research result, also one with the knowledge-gap text, keeps the single View button (no Re-run)', async () => {
   const h = await synthesisHarness();

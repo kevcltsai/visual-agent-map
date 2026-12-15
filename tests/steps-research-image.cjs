@@ -32,7 +32,7 @@ async function harness({ slots, proof = false, detail = `${SENTENCE}${proof ? ` 
   const log = { order: [], search: [], probe: [], done: [], charts: [], stages: [], rawAtSearch: undefined, notices: [] };
   const host = withExpansionCoordinator({
     repo, settings: { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', cliReasoning: 'low', aiTaskTimeoutMinutes: 1 }, running: new Set(),
-    pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {},
+    rebuildDerivedData: async () => {},
     recordFailure: (_label, error) => String(error?.message ?? error), views: () => [], mutate: async work => work(),
     confirmAiUsage: async (_model, run) => { await run(); return true; },
     researchProgress: { begin: (_p, id) => log.stages.push(['begin', id]), newAttempt() {}, stage: (_p, id, stage) => log.stages.push(['stage', stage]), end: (_p, id) => log.stages.push(['end', id]), preview() {}, markSlow() {} },

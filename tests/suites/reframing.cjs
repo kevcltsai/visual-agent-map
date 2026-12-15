@@ -22,7 +22,7 @@ integrationTest('Root research uses Thinking Origin and preserves it across writ
   const mapPath='Agent Workspace/Topics/map-a/Map.md', doc={...map([n]),id:'map-a'};await app.vault.create(mapPath,core.serializeMap(doc));
   await repo.updateNote(n.path,{prompt:'Research',detail:'Initial context',thinkingOrigin:'Unverified analogy. Important conditions and alternatives.'});
   const {VisualAgentMapView}=load('main.ts',{obsidian});let view;const modes=[],languages=[];
-  const plugin=withExpansionCoordinator({repo,settings:{...DEFAULT_SETTINGS,language:'en'},running:new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {},activeTasks:new Map(),pendingSuggestions:new Map(),pendingResearchOptions:new Map(),mutate:work=>work(),views:()=>[view],askModel:async context=>{modes.push(context.mode);languages.push(context.outputLanguage);assert.match(context.sourceContext,/Important conditions/);assert.equal(context.rules,'');return {summary:'New understanding',detail:'Research findings',suggestions:[]};},rebuildDerivedData:async()=>{}});
+  const plugin=withExpansionCoordinator({repo,settings:{...DEFAULT_SETTINGS,language:'en'},running:new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {},activeTasks:new Map(),pendingResearchOptions:new Map(),mutate:work=>work(),views:()=>[view],askModel:async context=>{modes.push(context.mode);languages.push(context.outputLanguage);assert.match(context.sourceContext,/Important conditions/);assert.equal(context.rules,'');return {summary:'New understanding',detail:'Research findings',suggestions:[]};},rebuildDerivedData:async()=>{}});
   view=new VisualAgentMapView({app}, attachTopicRuns(plugin));view.path=mapPath;view.map=doc;view.render=()=>{};view.mapWrite.hydrate=async()=>{};view.contentEl={querySelector:()=>null};
   await view.researchRun.runAgent(n,undefined,undefined,{outputLanguage:'zh-TW'});await until(()=>!plugin.running.size);assert.match((await repo.readNote(n.path)).thinkingOrigin,/Important conditions/);
   assert.deepEqual(modes,['task']);assert.equal(languages[0],'zh-TW');
@@ -30,7 +30,7 @@ integrationTest('Root research uses Thinking Origin and preserves it across writ
 integrationTest('Editing Thinking Origin during root research fences stale results', async () => {
   const {repo,app}=fixture('en'),n=await topicNote(repo,'Editable source');await repo.updateNote(n.path,{prompt:'Research',detail:'Keep',thinkingOrigin:'Old source'});
   const {VisualAgentMapView}=load('main.ts',{obsidian});const pending=deferred();let view,accepted=false;
-  const plugin={repo,settings:{...DEFAULT_SETTINGS},running:new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {},activeTasks:new Map(),pendingSuggestions:new Map(),mutate:work=>work(),views:()=>[view],askModel:(_context,_model,_reasoning,_signal,_exchange,onAccepted)=>{onAccepted?.();accepted=true;return pending.promise;}};
+  const plugin={repo,settings:{...DEFAULT_SETTINGS},running:new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {},activeTasks:new Map(),mutate:work=>work(),views:()=>[view],askModel:(_context,_model,_reasoning,_signal,_exchange,onAccepted)=>{onAccepted?.();accepted=true;return pending.promise;}};
   view=new VisualAgentMapView({app}, attachTopicRuns(plugin));view.map=map([n]);view.render=()=>{};view.mapWrite.hydrate=async()=>{};
   const handle=await view.researchRun.runAgent(n);assert.ok(handle);assert.equal(accepted,true);await repo.updateNote(n.path,{thinkingOrigin:'User corrected source'});pending.resolve({summary:'Stale',detail:'Stale',suggestions:[]});await handle.finished;
   const note=await repo.readNote(n.path);assert.equal(note.detail,'Keep');assert.equal(note.thinkingOrigin,'User corrected source');
@@ -49,22 +49,4 @@ integrationTest('Text-only structured tasks disable tools on both provider adapt
 integrationTest('Oversized Thinking Origin is rejected before provider work without trimming', async () => {
   const {default:Plugin}=load('main.ts',{obsidian});const plugin=new Plugin();let calls=0;plugin.runtime=()=>{calls++;throw Error('must not run');};
   await assert.rejects(plugin.askModel({title:'Q',summary:'',detail:'',task:'Research',rules:'',ancestors:'',sourceContext:'x'.repeat(192001 /* SOURCE_CONTEXT_TOKEN_BUDGET (48_000) tokens * 4 chars + 1 */)},'m'),/budget|預算/i);assert.equal(calls,0);
-});
-integrationTest('Stored proposals fence Thinking Origin at confirmation, also after persisted reload', async () => {
-  const dom = require('../support-dom.cjs');
-  for(const stage of ['stored','reload']) {
-    const {repo,app}=fixture('en'), n=await topicNote(repo,'Guided origin');
-    await repo.updateNote(n.path,{thinkingOrigin:'Old analogy'});
-    const {originBaseline}=load('experiences/visual-map/note-write-helpers.ts',{obsidian});
-    const stored=[{title:'Proposal',task:'Explore',contribution:'Understanding',thinkingOriginBaseline:originBaseline('Old analogy')}];
-    const {VisualAgentMapView}=load('main.ts',{obsidian});
-    const plugin=withExpansionCoordinator({repo,settings:{...DEFAULT_SETTINGS,language:'en'},running:new Set(),pendingSuggestions:new Map([[n.path,stage==='reload'?JSON.parse(JSON.stringify(stored)):stored]]),pendingResearchOptions:new Map(),mutate:work=>work(),recordFailure:(_label,error)=>error.message});
-    const view=new VisualAgentMapView({app}, attachTopicRuns(plugin));view.map=map([n]);view.render=()=>{};view.mapWrite.hydrate=async()=>{};
-    const panel=dom.element('div');view.childSuggestions.renderPendingProposals(panel,n,{title:'Guided origin'},()=>assert.fail('outdated proposals created'));
-    await repo.updateNote(n.path,{thinkingOrigin:'Corrected source'});
-    const create=dom.find(panel,item=>item.tag==='button'&&item.cls==='mod-cta');create.click();
-    await until(()=>!create.disabled);
-    assert.match(dom.find(panel,item=>item.cls.includes('vam-next-status')).text,/changed/);
-    assert.equal(view.map.nodes.length,1);assert.equal(plugin.pendingSuggestions.size,0);
-  }
 });

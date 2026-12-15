@@ -78,7 +78,7 @@ async function harness(titles = ['A', 'B'], plugin = {}, modalBase = null) {
   const reply = { summary: 'AI summary', detail: 'AI detail', visualReferences: [], suggestions: [] };
   const host = withExpansionCoordinator({
     repo, settings: { ...DEFAULT_SETTINGS, language: 'zh-TW', cliModel: 'gpt-6-luna', cliReasoning: 'low' }, running: new Set(),
-    pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {},
+    rebuildDerivedData: async () => {},
     recordFailure: (_label, error) => String(error?.message ?? error), views: () => [],
     mutate: async work => work(),
     confirmAiUsage: async (_model, run) => { await run(); return true; },
@@ -658,15 +658,6 @@ test('05 merge: the map chat merge of a locked topic is skipped and writes nothi
 });
 
 // ---- ticket 06: expand, grade by goal, tree proposals, AI outline import -------------------------------------
-test('06 expand: creating suggested subtopics under a parent locked meanwhile writes nothing', async () => {
-  const h = await harness(['P']);
-  const [p] = h.nodes;
-  await h.repo.writeAiLocked(p.path, true); // locked after the proposal, before the batch write (the view has not seen it)
-  const mapBefore = h.contents.get(MAP), count = h.view.map.nodes.length;
-  await assert.rejects(h.view.childSuggestions.createChildBatch(p, [{ title: 'Child', task: 't', contribution: '' }]), LOCKED_NOTICE);
-  assert.equal(h.view.map.nodes.length, count);
-  assert.equal(h.contents.get(MAP), mapBefore);
-});
 
 test('06 expand: quick explore and the chat expand refuse a locked topic before the AI', async () => {
   const h = await harness(['P']);
@@ -979,26 +970,6 @@ test('fix M2a: annotations controller source: apply re-checks the lock before th
 const sug = (title, parentTitle) => ({ title, task: `do ${title}`, contribution: '', ...(parentTitle === undefined ? {} : { parentTitle }) });
 
 // UI audit bugfix-2 P2: the suggestions dialog refuses creating subtopics under a locked topic and says how to proceed; its button keeps the focus.
-test('P2: creating suggested subtopics under a locked topic says how to proceed and keeps the focus on the button', async () => {
-  const h = await harness(['P']);
-  const [p] = h.nodes;
-  await h.view.aiLockControl.setAiLock([p], true);
-  h.host.pendingSuggestions.set(p.path, [sug('X', ''), sug('Y', 'P')]);
-  const note = await h.repo.readNote(p.path, h.view.map);
-  const panel = dom.element('panel');
-  h.view.childSuggestions.renderPendingProposals(panel, p, note, () => {});
-  const create = dom.findAll(panel, el => el.tag === 'button' && /子議題|subtopic/i.test(el.text))[0];
-  assert.ok(create, 'the create button is drawn');
-  create.focus();
-  create.listeners.click[0]();
-  const status = () => dom.findAll(panel, el => el.cls.includes('vam-next-status'))[0];
-  await until(() => status()?.text);
-  assert.match(status().text, LOCKED_NOTICE, 'the reason');
-  assert.match(status().text, /解除 AI 鎖定|unlock AI/i, 'the next step');
-  assert.equal(create.disabled, false, 'the button is not disabled by the refusal');
-  assert.equal(dom.focusedNow(), create, 'the focus stays on the button');
-  assert.equal(h.view.map.nodes.length, 1, 'no subtopic is created');
-});
 
 // ---- topic busy state: the chat expand and the other busy readers -----------------------------------------------------
 test('busy: a synthesis waiting on a chat-expanded child wakes when the expand ends', async () => {

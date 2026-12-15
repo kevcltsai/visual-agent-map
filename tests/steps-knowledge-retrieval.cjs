@@ -328,7 +328,7 @@ async function harness({ detail = 'Starter and Team', locked = false, many = 0, 
   const notices = [];
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices), Modal: dom.makeModal(), setTooltip() {} } }, { createFragment: dom.createFragment, setTimeout, clearTimeout });
   const plugin = withExpansionCoordinator({
-    repo, settings, running: new Set(), logs: { appendLog() {} }, expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
+    repo, settings, running: new Set(), logs: { appendLog() {} }, expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     knowledgeIndex: new retrieval.KnowledgeIndex(() => repo.knowledgeRefIO()),
     ...(aiCalls ? { aiCalls } : {})
   });

@@ -30,7 +30,7 @@ async function build(children = 10, childSource = 'inherited') {
 }
 const viewOf = repo => {
   const { VisualAgentMapView } = load('main.ts', { obsidian });
-  const view = new VisualAgentMapView({ app: {} }, { repo, settings: repo.settings, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false });
+  const view = new VisualAgentMapView({ app: {} }, { repo, settings: repo.settings, expansionBatches: new Map(), detailsShown: () => false });
   view.hydrateFailedReportTargets = async () => {};
   return view;
 };

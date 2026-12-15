@@ -246,7 +246,7 @@ export class TopicChatTurns {
       failure === t("ui.ai_task_cancelled");
     if (result) {
       // The window is closed: the usual Notice tells it.
-      if (!this.topicChatRequest.topicChatOpenFor(entry)) hooks.completed?.("research");
+      if (!this.topicChatRequest.topicChatOpenFor(entry)) hooks.completed?.();
       this.settleTopicChat(
         entry,
         [

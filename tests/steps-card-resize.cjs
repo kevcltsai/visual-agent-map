@@ -125,7 +125,7 @@ const viewHarness = (width) => {
   const { VisualAgentMapView } = support.load('main.ts', { obsidian: support.obsidian });
   const nodes = [Object.assign(support.node('a', null), width ? { width } : {})];
   const doc = support.map(nodes);
-  const view = new VisualAgentMapView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
+  const view = new VisualAgentMapView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
   view.map = doc;
   const handlers = new Map(), attrs = {};
   const handle = { attrs, handlers, tabIndex: 0, focused: false,

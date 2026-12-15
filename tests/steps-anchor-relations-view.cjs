@@ -45,7 +45,7 @@ function harness({ relations = [], topicRelations, cards = ['root', 'a', 'b'], l
   if (layout) doc.layout = { direction: layout };
   doc.canvasItems = [{ ...IMG, anchors: anchors(), relations }];
   if (topicRelations) doc.topicRelations = topicRelations;
-  const view = new VisualAgentMapView({ app: { vault: { getAbstractFileByPath: () => null } } }, { settings: { ...support.DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
+  const view = new VisualAgentMapView({ app: { vault: { getAbstractFileByPath: () => null } } }, { settings: { ...support.DEFAULT_SETTINGS }, expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
   view.map = doc; view.path = 'm/Map.md';
   view.notes = new Map(nodes.map(n => [n.id, { title: `Title ${n.id}`, summary: '' }]));
   view.mapCanvas.viewportEl = element('div'); view.mapCanvas.viewportEl.computed = style({ '--background-primary': '#ffffff', '--text-normal': '#222222' });
@@ -522,7 +522,7 @@ async function real(items) {
   const { VisualAgentMapView } = loadMain('main.ts', { obsidian: { ...obsidian, AbstractInputSuggest: class { constructor(app, input) { this.inputEl = input; } close() {} }, Modal, Setting, Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment, createSvg });
   let pending = Promise.resolve();
   const plugin = withExpansionCoordinator({
-    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
+    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);

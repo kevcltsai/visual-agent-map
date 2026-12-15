@@ -19,7 +19,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   });
   const topic = node('parent');
   let detailsShown = false;
-  const view = new VisualAgentMapView({ app: {} }, { pendingSuggestions: new Map([['parent.md', [{ title: 'Idea', task: 'Investigate', contribution: '' }]]]), expansionBatches: new Map(), detailsShown: () => detailsShown, setOutlineActive() {}, settings: DEFAULT_SETTINGS });
+  const view = new VisualAgentMapView({ app: {} }, { expansionBatches: new Map(), detailsShown: () => detailsShown, setOutlineActive() {}, settings: DEFAULT_SETTINGS });
   view.mapCanvas.stageEl = element('stage'); view.map = map([topic]); view.path = `${DEFAULT_SETTINGS.topicsFolder}/m/Map.md`;
   view.notes = new Map([[topic.id, { title: 'Parent', summary: '', status: 'completed' }]]);
   view.render = () => {};
@@ -33,14 +33,13 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   const plus = buttons.find(button => button.text === '+ Topic card');
   plus.click({ stopPropagation() {} });
   assert.equal(added, 1, 'the edge + adds a child right away');
-  const badge = buttons.find(button => button.text === 'View 1 expansion suggestions');
-  badge.click({ stopPropagation() {} });
+  assert.equal(buttons.some(button => /expansion suggestions/.test(button.text ?? '')), false, 'no expansion-suggestions badge');
   buttons.find(button => button.text === 'AI explore').click({ stopPropagation() {} });
   view.uiParts.newMenu = () => { throw new Error('the Note button opens no menu'); };
   buttons.find(button => button.text === 'Note').click({ stopPropagation() {}, metaKey: false, ctrlKey: false });
   assert.deepEqual(details, [topic.id], 'the Note button opens the details');
   details.length = 0;
-  assert.deepEqual(opened, [[topic.id, 'proposals']]); assert.deepEqual(next, [topic.id]);
+  assert.deepEqual(next, [topic.id]);
   assert.equal(view.selection.state.selected, null);
   events.get('div:click')({ target: { closest: () => null }, metaKey: false, ctrlKey: false });
   assert.equal(view.selection.state.selected, topic.id); assert.equal(renders, 0, 'a click repaints the card in place instead of rendering'); assert.deepEqual(details, [], 'a click selects without opening the sidebar note');
@@ -85,7 +84,7 @@ integrationTest('map cards keep the generic map actions; no card exposes an AIM 
   });
   const topic = node('topic');
   const render = doc => {
-    const buttons = [], view = new VisualAgentMapView({ app: {} }, { pendingSuggestions: new Map([['topic.md', [{ title: 'Idea', task: 'Research', contribution: '' }]]]), expansionBatches: new Map() });
+    const buttons = [], view = new VisualAgentMapView({ app: {} }, { expansionBatches: new Map() });
     view.mapCanvas.stageEl = makeElement('stage', buttons); view.map = doc; view.notes = new Map([[topic.id, { title: 'Topic', summary: '', status: 'completed' }]]);
     view.renderNode(topic); return buttons;
   };
@@ -97,7 +96,7 @@ integrationTest('map cards keep the generic map actions; no card exposes an AIM 
   assert.ok(ordinaryButtons.some(button => button.text === 'Style'), 'and Style (B08)');
   assert.equal(ordinaryButtons.some(button => button.text === 'Add'), false, 'no toolbar Add (B08: the edge + and Cmd-Enter add)');
   const ordinaryResult = node('ordinary-synthesis'); ordinaryResult.aimKind = 'synthesis';
-  const ordinaryButtonsForResult = [], ordinaryResultView = new VisualAgentMapView({ app: {} }, { pendingSuggestions: new Map(), expansionBatches: new Map() });
+  const ordinaryButtonsForResult = [], ordinaryResultView = new VisualAgentMapView({ app: {} }, { expansionBatches: new Map() });
   ordinaryResultView.mapCanvas.stageEl = makeElement('stage', ordinaryButtonsForResult); ordinaryResultView.map = map([ordinaryResult]); ordinaryResultView.notes = new Map([[ordinaryResult.id, { title: 'Ordinary note', summary: '', status: 'completed' }]]);
   ordinaryResultView.renderNode(ordinaryResult);
   assert.equal(ordinaryButtonsForResult.some(button => button['aria-label'] === 'Generate another question from this research, keeping existing branches'), false, 'ordinary maps do not expose the AIM action');
@@ -115,7 +114,7 @@ integrationTest('a topic waiting in a research batch shows a scheduled frame and
   const all = (root, predicate) => [...(predicate(root) ? [root] : []), ...root.children.flatMap(child => all(child, predicate))];
   const topic = node('waiting');
   const queued = new Set(['waiting.md']);
-  const plugin = { repo: {}, settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, quickExpandPending: new Set(), pendingSuggestions: new Map(), expansionCoordinator: { isQueued: path => queued.has(path) } };
+  const plugin = { repo: {}, settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, quickExpandPending: new Set(), expansionCoordinator: { isQueued: path => queued.has(path) } };
   const view = new VisualAgentMapView({ app: {} }, plugin); view.mapCanvas.stageEl = element('stage'); view.map = map([topic]);
   view.notes = new Map([[topic.id, { title: 'Waiting topic', summary: '', status: 'idea' }]]);
   view.renderNode(topic);
@@ -288,7 +287,7 @@ test('card shows a Format not met badge with the issues as tooltip', () => {
   });
   const find = (item, predicate) => predicate(item) ? item : item.children.map(child => find(child, predicate)).find(Boolean);
   const topic = node('topic');
-  const plugin = { repo: {}, settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, quickExpandPending: new Set(), pendingSuggestions: new Map() };
+  const plugin = { repo: {}, settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, quickExpandPending: new Set(), };
   const render = issues => {
     const view = new VisualAgentMapView({ app: {} }, plugin); view.mapCanvas.stageEl = element('stage'); view.map = map([topic]);
     view.notes = new Map([[topic.id, { title: 'Topic', summary: '', status: 'completed', detailFormatIssues: issues }]]);
@@ -423,7 +422,7 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
   const { TopicMove } = load('experiences/visual-map/topic-move.ts', { obsidian: heObsidian });
   view.topicMove = new TopicMove(new Proxy({ session: () => view, render: () => view.render() }, { get: (own, name) => own[name] ?? (() => view[name]) }));
   const content = element('content'), host = element('modal');
-  VisualAgentMapView.prototype.renderInspector.call(view, content, nodes[2], 'structure', () => { closed++; }, host);
+  VisualAgentMapView.prototype.renderInspector.call(view, content, nodes[2], () => { closed++; }, host);
   assert.ok(find(content, item => item.text === 'Pan'));
   assert.equal(find(content, item => item.tag === 'button' && item.text === 'Remove parent link'), undefined);
   const actions = find(host, item => item.cls === 'vam-next-actions');
@@ -450,58 +449,6 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
   assert.deepEqual(changes, ['b', null]); assert.equal(status.text, 'Now a root topic.'); assert.equal(field.value, 'No parent (root topic)');
   buttons[0].click();
   assert.equal(closed, 1, 'Done closes the dialog'); assert.equal(removed, 0, 'and removes nothing');
-});
-integrationTest('expansion suggestions panel uses the shared list, treats the topic as first-level parent and asks before discarding', async () => {
-  const element = (tag, options = {}) => ({
-    tag, type: options.type, text: options.text, value: options.value ?? options.text ?? '', cls: options.cls ?? '', attr: options.attr ?? {}, children: [], hidden: false, disabled: false, checked: false,
-    get textContent() { return this.text; },
-    createDiv(value) { const child = element('div', typeof value === 'string' ? { cls: value } : value); this.children.push(child); return child; },
-    createEl(name, value) { const child = element(name, value); this.children.push(child); return child; },
-    createSpan(value) { const child = element('span', value); this.children.push(child); return child; },
-    addClass(name) { this.cls = `${this.cls} ${name}`.trim(); }, removeClass(name) { this.cls = this.cls.split(' ').filter(item => item !== name).join(' '); }, setText(value) { this.text = value; }, setAttr(name, value) { this.attr[name] = value; },
-    addEventListener(name, handler) { this[name] = handler; }
-  });
-  const all = (root, predicate) => [...(predicate(root) ? [root] : []), ...root.children.flatMap(child => all(child, predicate))];
-  const find = (root, predicate) => all(root, predicate)[0];
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const { ChildSuggestions } = load('experiences/visual-map/child-suggestions.ts', { obsidian });
-  const node = { id: 'p', path: 'P.md', parentId: null };
-  const suggestions = [{ title: 'Heat', task: '', contribution: '', parentTitle: 'Parent' }, { title: 'Pan', task: '', contribution: '', parentTitle: 'Heat' }];
-  const pendingSuggestions = new Map([['P.md', suggestions]]);
-  let created, closed = 0, rendered = 0;
-  const view = {
-    session: { map: { nodes: [node] } }, render() { rendered++; },
-    plugin: attachTopicRuns({ settings: { autoShortResearch: false }, pendingSuggestions, pendingResearchOptions: new Map(), expansionCoordinator: { isRunning: () => false }, mutate: async work => work() }),
-    assertSuggestionOrigin: async () => {}, createChildBatch: async (_parent, items) => { created = items; return []; }, researchRun: { startShallowResearch: async () => {} },
-    // The create button checks the addChild AI lock first (P2); this topic is unlocked, so the lock check returns no reason.
-    runAvailability: { freshNotesOf: async () => new Map(), aiLockReason: () => null }
-  };
-  const panel = element('panel'), host = element('modal');
-  ChildSuggestions.prototype.renderPendingProposals.call(view, panel, node, { title: 'Parent' }, () => { closed++; }, host);
-  const rows = all(panel, item => item.cls.split(' ').includes('vam-proposal'));
-  assert.deepEqual(rows.map(row => row.cls.includes('is-child')), [false, true]);
-  const actions = find(host, item => item.cls === 'vam-next-actions');
-  const [discard, close, create] = actions.children.filter(item => item.tag === 'button');
-  assert.equal(create.text, 'Create subtopics (2)'); assert.ok(discard.cls.includes('vam-discard')); assert.equal(close.text, 'Close');
-  discard.click();
-  assert.equal(pendingSuggestions.has('P.md'), true); assert.equal(discard.text, 'Discard draft?');
-  create.click(); await new Promise(resolve => setTimeout(resolve, 0));
-  assert.equal(JSON.stringify(created.map(item => [item.title, item.parentTitle])), JSON.stringify([['Heat', ''], ['Pan', 'Heat']]));
-  assert.equal(closed, 1);
-  pendingSuggestions.set('P.md', suggestions);
-  const again = element('panel'), host2 = element('modal');
-  ChildSuggestions.prototype.renderPendingProposals.call(view, again, node, { title: 'Parent' }, () => { closed++; }, host2);
-  const discard2 = find(host2, item => item.tag === 'button' && item.cls.includes('vam-discard'));
-  discard2.click(); discard2.click(); await new Promise(resolve => setTimeout(resolve, 0));
-  assert.equal(pendingSuggestions.has('P.md'), false); assert.equal(closed, 2);
-  // UX B11: with no suggestions the panel is not blank: one line says why, and "AI explore" (the step that makes them) is offered.
-  const explored = []; Object.assign(view, { whenEditing: run => run(), topicChatWindows: { openTopicChat: target => explored.push(target.id) } });
-  const none = element('panel'), host3 = element('modal');
-  ChildSuggestions.prototype.renderPendingProposals.call(view, none, node, { title: 'Parent' }, () => { closed++; }, host3);
-  assert.match(find(none, item => item.tag === 'p').text, /no expansion suggestions for this topic yet\. Choose “AI explore”/);
-  const [closeNone, explore] = find(host3, item => item.cls === 'vam-next-actions').children.filter(item => item.tag === 'button');
-  assert.equal(closeNone.text, 'Close'); assert.equal(explore.text, 'AI explore'); assert.ok(explore.cls.includes('mod-cta'));
-  explore.click(); assert.equal(closed, 3, 'the panel closes'); assert.deepEqual(explored, ['p'], 'and AI explore opens for this topic');
 });
 integrationTest('name dialog ignores Enter while composing, explains an empty name, and keeps buttons in the action bar', () => {
   const element = (tag, options = {}) => ({
@@ -670,7 +617,7 @@ const selectionView = (load, extra = {}, shim = obsidian) => {
   root.x = 0; a.x = 400; a.y = 0; b.x = 400; b.y = 200; c.x = 800;
   const doc = map([root, a, b, c]);
   const outline = [];
-  const plugin = { settings: { ...DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive: path => outline.push(path), ...extra };
+  const plugin = { settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), detailsShown: () => false, setOutlineActive: path => outline.push(path), ...extra };
   const view = new VisualAgentMapView({ app: {} }, plugin);
   const make = selectionDom();
   view.mapCanvas.stageEl = make('stage'); view.map = doc;
@@ -905,7 +852,7 @@ const viewportFixture = () => {
   const note = { title: 'T', summary: '', status: 'completed' };
   const repo = { isDisposed: () => false, topicFolder: (mapPath, collection) => `${mapPath.slice(0, mapPath.lastIndexOf('/'))}/${collection}`, coordinatesChangedOutside: async () => false, updateMap: async (_path, change) => { counts.updateMap++; change(doc); }, updateViewport(path, viewport) { return this.updateMap(path, m => { m.viewport = viewport; }); }, readMap: async () => { counts.readMap++; return JSON.parse(JSON.stringify(doc)); }, readMapMeta: async () => { counts.readMap++; return { map: JSON.parse(JSON.stringify(doc)), sources: [] }; }, readNote: async () => { counts.readNote++; return { ...note }; } };
   const plugin = Object.create(Plugin.prototype);
-  Object.assign(plugin, { queue: Promise.resolve(), writing: 0, syncSeq: 0, logs: { appendLog() {} }, repo, settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), pendingSuggestions: new Map(), syncOutline() {}, releaseOutline() {}, detailsShown: () => false, setOutlineActive() {} });
+  Object.assign(plugin, { queue: Promise.resolve(), writing: 0, syncSeq: 0, logs: { appendLog() {} }, repo, settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), syncOutline() {}, releaseOutline() {}, detailsShown: () => false, setOutlineActive() {} });
   const app = { vault: { getAbstractFileByPath: () => new obsidian.TFile('m/Map.md') } };
   repo.app = app;
   const view = new VisualAgentMapView({ app }, plugin);
@@ -1534,7 +1481,7 @@ integrationTest('AIM canvas treats superseded interim results as hidden (behavio
   const doc = map([q, r, s1, s2, c]);
   const res = (nodeId, kind) => ({ resultId: nodeId, runId: 'run', attemptId: 'a', nodeId, notePath: `${nodeId}.md`, version: 1, kind });
   doc.aim = { version: 1, branches: [{ id: 'b', questionNodeId: 'Q', parentBranchId: null, answerSnapshot: { selections: [], freeText: '' }, inputSnapshot: { topic: 't', conditions: {}, upstreamResults: [] }, createdAt: '2026-10-09T00:00:00.000Z', results: [res('S1', 'synthesis'), res('S2', 'synthesis'), res('C', 'conclusion')] }], runs: [], pendingCommits: [] };
-  const view = new VisualAgentMapView({ app: {} }, { pendingSuggestions: new Map(), expansionBatches: new Map() });
+  const view = new VisualAgentMapView({ app: {} }, { expansionBatches: new Map() });
   view.map = doc;
   assert.deepEqual(view.keyboardNav.canvasNodes().map(item => item.id), ['Q', 'R', 'C']);
   assert.equal(view.keyboardNav.keyboardNeighbor(r, 'ArrowRight').id, 'C', 'keyboard skips hidden nodes');
@@ -1753,7 +1700,7 @@ function heFixture(options = {}) {
   const { VisualAgentMapView } = options.shared ?? load('experiences/visual-map/view.ts', { obsidian: { ...heObsidian, Modal, Notice, Menu } }, { createSvg, CSS: { escape: v => String(v) }, requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {}, open: (...args) => { opened.push(args); } });
   const topics = options.topics ?? [node('fact'), node('hyp'), node('other')];
   const doc = { ...map(topics), ...(options.aim ? { aim: { mode: 'x' } } : {}), ...(options.relations ? { topicRelations: options.relations } : {}) };
-  const plugin = { pendingSuggestions: new Map(), expansionBatches: new Map(), logs: { appendLog: (level, message) => logs.push([level, message]) }, repo: { writeHypothesisStrength: async (path, strength) => undone.push([path, strength]) }, detailsShown: () => false, setOutlineActive() {}, settings: { ...DEFAULT_SETTINGS } };
+  const plugin = { expansionBatches: new Map(), logs: { appendLog: (level, message) => logs.push([level, message]) }, repo: { writeHypothesisStrength: async (path, strength) => undone.push([path, strength]) }, detailsShown: () => false, setOutlineActive() {}, settings: { ...DEFAULT_SETTINGS } };
   plugin.currentModelChoice = () => ({ model: plugin.settings.cliModel, reasoning: plugin.settings.cliReasoning });
   const view = new VisualAgentMapView({ app: {} }, plugin);
   view.app = { vault: { getAbstractFileByPath: () => null }, metadataCache: { getFileCache: () => null } }; view.path = 'Map.md'; view.map = doc;
@@ -3102,7 +3049,7 @@ const heDialog = (options = {}, index = 1) => {
   view.chatSources.referenceSourcePaths = () => [];
   const content = dom.element('content'), host = dom.element('modal');
   view.mapQueue.enqueue = work => work();
-  view.renderInspector(content, view.map.nodes[index], 'structure', () => {}, host);
+  view.renderInspector(content, view.map.nodes[index], () => {}, host);
   return { ...fixture, content, host, footer: dom.find(host, c => c.cls === 'vam-next-actions') };
 };
 const heCss = () => fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
@@ -3124,7 +3071,7 @@ const heBranchDialog = () => {
   const fx = heFixture({ topics: [node('fact'), { ...node('kid'), parentId: 'fact' }], notes: heNotes([['fact', {}], ['kid', {}]]) });
   fx.view.chatSources.referenceSourcePaths = () => []; fx.view.mapQueue.enqueue = work => work();
   const content = dom.element('content'), host = dom.element('modal');
-  fx.view.renderInspector(content, fx.view.map.nodes[0], 'structure', () => {}, host);
+  fx.view.renderInspector(content, fx.view.map.nodes[0], () => {}, host);
   return { ...fx, content, host };
 };
 integrationTest('card settings: titled "Card settings" with the card name as subtitle; no "More" fold (V3.3 P1.8): every field is in one flat list and only the relations fold, closed, behind "Relations (N)"', () => {
@@ -3165,7 +3112,7 @@ integrationTest('card dialog search: a card with a parent shows the branch layou
   fx.view.map.nodes.forEach(n => { n.parentId = null; }); fx.view.map.nodes[1].parentId = 'fact';
   fx.view.chatSources.referenceSourcePaths = () => []; fx.view.mapQueue.enqueue = work => work();
   const content = dom.element('content'), host = dom.element('modal');
-  fx.view.renderInspector(content, fx.view.map.nodes[1], 'structure', () => {}, host);
+  fx.view.renderInspector(content, fx.view.map.nodes[1], () => {}, host);
   const toggles = dom.findAll(content, c => (c.cls ?? '').includes('vam-disclosure-toggle'));
   assert.deepEqual(toggles.map(b => b.text), ['Relations (0)'], 'only the relations fold');
   const panel = content.children[0];
@@ -3183,7 +3130,7 @@ const csParentDialog = ({ parents = {}, locked = false } = {}) => {
   // The parent pick goes through moveBranches, which repaints the map after the write.
   const moves = []; view.mapWrite.mapChange = async () => { moves.push(1); }; view.render = () => {};
   const content = dom.element('content'), host = dom.element('modal');
-  view.renderInspector(content, view.map.nodes.find(n => n.id === 'c'), 'structure', () => {}, host);
+  view.renderInspector(content, view.map.nodes.find(n => n.id === 'c'), () => {}, host);
   const input = dom.byLabel(content, 'Parent topic'); const suggest = heSuggests.find(s => s.inputEl === input);
   const type = text => { input.value = text; input.fire('input'); return plain(suggest.getSuggestions(text)); };
   const status = dom.find(host, c => (c.cls ?? '').includes('vam-next-status'));
@@ -3691,7 +3638,7 @@ integrationTest('topic-color: card settings has no colour menu (the toolbar Styl
   const { view } = heFixture({ topics: [node('fact'), { ...node('kid'), parentId: 'fact' }], notes: heNotes([['fact', {}], ['kid', {}]]) });
   view.chatSources.referenceSourcePaths = () => [];
   const content = dom.element('content');
-  view.renderInspector(content, view.map.nodes[0], 'structure', () => {}, dom.element('modal'));
+  view.renderInspector(content, view.map.nodes[0], () => {}, dom.element('modal'));
   assert.equal(dom.find(content, c => c.attrs.role === 'radiogroup' && c.attrs['aria-label'] === 'Color'), undefined);
   assert.equal(dom.findAll(content, c => c.dataset?.topicColorSwatch).length, 0, 'no colour swatch');
 });
@@ -3806,7 +3753,7 @@ integrationTest('topic-style: card settings has no style menu (the toolbar Style
   const { view } = heFixture({ topics: [node('fact'), { ...node('kid'), parentId: 'fact' }], notes: heNotes([['fact', {}], ['kid', {}]]) });
   view.chatSources.referenceSourcePaths = () => [];
   const content = dom.element('content');
-  view.renderInspector(content, view.map.nodes[0], 'structure', () => {}, dom.element('modal'));
+  view.renderInspector(content, view.map.nodes[0], () => {}, dom.element('modal'));
   for (const text of ['Bold', 'Thick border', 'Thick line', 'Text size']) assert.equal(dom.find(content, c => c.text === text), undefined, text);
   assert.equal(dom.find(content, c => c.attrs.role === 'radiogroup' && c.attrs['aria-label'] === 'Text size'), undefined);
 });
@@ -4760,7 +4707,7 @@ function msViewFixture({ aim = false, nodes = 1, stored = [], items = [] } = {})
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, setTooltip() {} } }, { createSvg: tag => ({ tag, attrs: {}, children: [], setAttribute(n, v) { this.attrs[n] = v; }, appendChild(c) { this.children.push(c); } }) });
   const tree = msTree();
   const state = { stored: [...stored], writes: [], notices: [] };
-  const plugin = { settings: { ...DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), mutate: async work => work(),
+  const plugin = { settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), mutate: async work => work(),
     repo: { readMapSources: async () => state.stored.map(s => ({ ...s })), writeMapSources: async (p, next) => { state.writes.push([p, plain(next)]); state.stored = plain(next); }, mapSwitcherItems: async () => items } };
   const view = new VisualAgentMapView({ app: tree.app }, plugin);
   view.path = 'Current/Map.md'; view.map = map(Array.from({ length: nodes }, (_, i) => node(`n${i}`))); if (aim) view.map.aim = { runs: [] };

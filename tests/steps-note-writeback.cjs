@@ -545,7 +545,7 @@ async function wiring({ kind = 'hypothesis', detail = OLD, reply, language = 'zh
   const calls = { asks: [], jobs: [], exchanges: [], failed: [], composed: 0 };
   const host = S.withExpansionCoordinator({
     repo, settings: { ...S.DEFAULT_SETTINGS, language, cliModel: 'gpt-6-luna', cliReasoning: 'low', aiExchangeLoggingEnabled: true },
-    running: new Set(), pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, views: () => [],
+    running: new Set(), rebuildDerivedData: async () => {}, views: () => [],
     recordFailure: (_label, error) => String(error?.message ?? error), mutate: async work => work(),
     exchanges: { failed: (id, why) => calls.exchanges.push(['failed', id, why]), completed: id => calls.exchanges.push(['completed', id]), getEntries: () => [] },
     researchProgress: { get: () => undefined, begin() {}, newAttempt() {}, stage() {}, preview() {}, markSlow() {}, end() {} },

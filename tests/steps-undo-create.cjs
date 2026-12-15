@@ -28,7 +28,7 @@ async function harness() {
   class Modal extends Base { open() { super.open(); this.close(); } }
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment });
   const plugin = withExpansionCoordinator({
-    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false
+    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
@@ -65,18 +65,6 @@ test('D11a: undo of a created topic parks its note in Unassigned; redo restores 
   assert.deepEqual(h.orphans(), []);
 });
 
-test('D11a: every child of a createChildBatch undoes to Unassigned, none left in Notes', async () => {
-  const h = await harness();
-  const children = await h.view.childSuggestions.createChildBatch(h.root, [{ title: 'One', task: 'a' }, { title: 'Two', task: 'b' }, { title: 'Under one', task: 'c', parentTitle: 'One' }]);
-  assert.equal(children.length, 3); assert.equal(h.view.map.nodes.length, 4);
-  while (h.view.history.canUndo) await h.view.historyTravel.travel(false);
-  assert.equal(h.view.map.nodes.length, 1);
-  assert.deepEqual(h.orphans(), []);
-  assert.equal(h.notesIn('Unassigned').length, 3);
-  assert.equal(h.calls.file.length, 0);
-  while (h.view.history.canRedo) await h.view.historyTravel.travel(true);
-  assert.equal(h.view.map.nodes.length, 4); assert.equal(h.notesIn('Unassigned').length, 0);
-});
 
 test('D11a: after a map conflict resolved to the file, undo keeps the node added outside and parks only the new one', async () => {
   const h = await harness();

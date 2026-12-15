@@ -771,7 +771,6 @@ export class TopicRuns {
       return null;
     }
     const language = this.ports.settings().language;
-    this.pendingSuggestions.delete(path);
     // A diagram job still running for the previous result of this note must not land on the new run.
     this.charts.abortCharts(path);
     const activeTasks = this.ports.activeTasks();
@@ -1266,11 +1265,6 @@ export class TopicRuns {
     fail(this.ports.recordFailure(t("log.ai_task_failed"), error));
   }
 
-  /** The current store of suggestions awaiting a decision (onload swaps the plugin's for the persisted one). */
-  get pendingSuggestions(): Map<string, Suggestion[]> {
-    return this.ports.pendingSuggestions();
-  }
-
   /** The calls of the fast multi-card research; undefined on a host without them. */
   stagePorts(): StagePorts | undefined {
     return this.ports.stages?.();
@@ -1412,19 +1406,6 @@ export class TopicRuns {
   /** One step of multi-select synthesis for an owning view. */
   startSelectionSynthesis(owner: object, input: SelectionSynthesisStart): Promise<void> {
     return this.selection.startSelectionSynthesis(owner, input);
-  }
-
-  pending(path: string): Suggestion[] | undefined {
-    return this.pendingSuggestions.get(path);
-  }
-
-  dropPending(path: string): void {
-    this.pendingSuggestions.delete(path);
-  }
-
-  /** Persists the pending store when it is the persisted one (a plain Map has nothing to flush). */
-  async flushPending(): Promise<void> {
-    await (this.pendingSuggestions as { flush?: () => Promise<void> }).flush?.();
   }
 
   stop(path: string): void {

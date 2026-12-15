@@ -24,7 +24,6 @@ export interface CardRunFaceHost {
   /** Who the runner's synthesis state is kept for: the view this card is drawn in. */
   runOwner(): object;
   cardShowsSources(progress: ResearchProgress | undefined, note: Note | undefined): progress is ResearchProgress;
-  openNodePanel(node: MapNode, mode: "structure" | "proposals"): void;
   retrySynthesis(node: MapNode): void;
   discardSynthesis(node: MapNode): void;
 }
@@ -80,9 +79,6 @@ export class CardRunFace {
     note: Note | undefined
   ): progress is ResearchProgress {
     return this.host.cardShowsSources(progress, note);
-  }
-  private openNodePanel(node: MapNode, mode: "structure" | "proposals"): void {
-    this.host.openNodePanel(node, mode);
   }
   private retrySynthesis(node: MapNode): void {
     this.host.retrySynthesis(node);
@@ -182,11 +178,6 @@ export class CardRunFace {
       this.uiParts
         .button(header, t("ui.stop_adding_charts"), () => this.plugin.abortChartJobs(node.path))
         .addClass("vam-node-stop");
-    const pendingCount = this.plugin.topicRuns.pending(node.path)?.length ?? 0;
-    if (pendingCount && !this.selection.state.multiSelectMode)
-      this.uiParts
-        .button(tools, t("ui.view_0_expansion_suggestions", pendingCount), () => this.openNodePanel(node, "proposals"))
-        .addClass("vam-badge-new");
     // A research that failed with a provider error (quota, login, unavailable model) offers one retry on the other provider.
     if (
       note?.status === "error" &&

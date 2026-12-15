@@ -37,7 +37,7 @@ async function harness({ reply } = {}) {
   const asks = [], notices = [];
   let gate = null;
   const plugin = withExpansionCoordinator({
-    repo, settings, running: new Set(), pendingSuggestions: new Map(), pendingResearchOptions: new Map(),
+    repo, settings, running: new Set(),
     rebuildDerivedData: () => repo.rebuildDerivedData(), recordFailure: (_label, error) => String(error?.message ?? error), views: () => [],
     logs: { appendLog() {} }, mutate: async work => work(),
     confirmAiUsage: async (_model, run) => { await run(); return true; },

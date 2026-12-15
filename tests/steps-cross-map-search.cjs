@@ -229,7 +229,7 @@ async function harness({ busy = false, openLeaf = false } = {}) {
   const leafView = Object.create(VisualAgentMapView.prototype);
   leafView.revealPath = async p => { calls.revealed.push(['leaf', p]); return true; };
   const plugin = withExpansionCoordinator({
-    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
+    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     mutate: async work => { calls.mutate++; await work(); await view.mapWrite.hydrate(); },
     findMapLeaf: p => (openLeaf && p === OTHER ? { view: leafView } : undefined), showLeaf: async leaf => { calls.show.push(leaf); },
     openMapInNewTab: async p => { calls.newTab.push(p); const v = Object.create(VisualAgentMapView.prototype); v.revealPath = async n => { calls.revealed.push(['tab', n]); return true; }; return v; }

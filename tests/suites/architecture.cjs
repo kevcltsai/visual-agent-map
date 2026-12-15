@@ -327,7 +327,6 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['research-all-control', 'ResearchAllControlHost'],
     ['tree-proof-control', 'TreeProofControlHost'],
     ['card-cover-layer', 'CardCoverLayerHost'],
-    ['child-suggestions', 'ChildSuggestionsHost'],
     ['cross-map-paste', 'CrossMapPasteHost'],
     ['card-drag-lines', 'CardDragLinesHost'],
     ['map-export-control', 'MapExportHost'],

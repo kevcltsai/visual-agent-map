@@ -29,7 +29,7 @@ async function harness(spec) {
   class Modal extends Base { open() { opened.push(this); super.open(); this.close(); } }
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, AbstractInputSuggest: class { constructor(app, input) { this.inputEl = input; suggests.push(this); } close() {} }, Modal, Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment, createSvg: tag => ({ tag, attrs: {}, classes: [], children: [], setAttribute(n, v) { this.attrs[n] = v; }, addClass(n) { this.classes.push(n); }, appendChild(c) { this.children.push(c); } }) });
   const plugin = withExpansionCoordinator({
-    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false
+    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
@@ -43,7 +43,7 @@ async function harness(spec) {
   let closed = 0;
   const open = title => {
     const content = element('div'), host = element('div');
-    view.renderInspector(content, node(title), 'structure', () => { closed++; }, host);
+    view.renderInspector(content, node(title), () => { closed++; }, host);
     return { content, panel: content.children[0], host };
   };
   return { repo, app, contents, view, node, open, closed: () => closed };
@@ -185,8 +185,7 @@ test('B11: card settings and expansion suggestions do not open while presenting 
   ]) {
     set();
     opened.length = 0;
-    h.view.openNodePanel(h.node('B'), 'structure');
-    h.view.openNodePanel(h.node('B'), 'proposals');
+    h.view.openNodePanel(h.node('B'));
     assert.equal(opened.length, 0, `${name}: no dialog opens`);
     unset();
   }
@@ -194,7 +193,7 @@ test('B11: card settings and expansion suggestions do not open while presenting 
   assert.equal(h.contents.get(MAP), map, 'Map.md is untouched');
   // Editing again: the same call opens card settings.
   opened.length = 0;
-  h.view.openNodePanel(h.node('B'), 'structure');
+  h.view.openNodePanel(h.node('B'));
   assert.equal(opened.length, 1);
 });
 

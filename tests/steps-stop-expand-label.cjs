@@ -43,7 +43,7 @@ function stopButtons(view, topic) {
 function cardView() {
   const { VisualAgentMapView } = load('main.ts', { obsidian });
   const topic = node('goal');
-  const plugin = { repo: {}, settings: { ...DEFAULT_SETTINGS, language: 'en' }, expansionBatches: new Map(), running: new Set(), abortChartJobs() {}, addChartsAfterWrite() {}, quickExpandPending: new Set(), pendingSuggestions: new Map() };
+  const plugin = { repo: {}, settings: { ...DEFAULT_SETTINGS, language: 'en' }, expansionBatches: new Map(), running: new Set(), abortChartJobs() {}, addChartsAfterWrite() {}, quickExpandPending: new Set(), };
   const view = new VisualAgentMapView({ app: {} }, plugin);
   view.map = map([topic]); view.notes = new Map([[topic.id, { title: 'Goal', summary: '', status: 'idea' }]]); view.render = () => {};
   return { view, topic, plugin };

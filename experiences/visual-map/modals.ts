@@ -112,7 +112,7 @@ export interface BackgroundHooks {
   begin: (controller: AbortController, kind?: "research" | "expand") => void;
   end: () => void;
   /** A result finished while the dialog is closed and has no task state of its own to announce it. */
-  completed?: (kind: "research" | "expand") => void;
+  completed?: () => void;
 }
 /** The map's remembered output language and how to record a manual choice (D-2026-10-88). */
 export interface OutputLanguageMemory {
@@ -232,7 +232,6 @@ export function invalidMergedContentsText(error: unknown): string {
   return syntax ? t("ui.invalid_merged_json") : t("ui.invalid_merged_contents");
 }
 
-export class PartialChildBatchError extends Error {}
 export interface AgentTaskHandle {
   finished: Promise<void>;
 }

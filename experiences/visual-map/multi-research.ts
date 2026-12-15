@@ -179,7 +179,10 @@ export class MultiResearch {
       chartOwner?: AbortSignal;
     }
   ): Promise<void> {
-    const wanted = explicitIds ?? [...this.selection.state.multiSelected];
+    // The final question is worked out from what the research finds, never looked up itself (the program integrates it last).
+    const wanted = (explicitIds ?? [...this.selection.state.multiSelected]).filter(
+      id => !this.cardContext.isFinalQuestionId(id)
+    );
     if (!this.session.map || !wanted.length) return;
     // What the batch is about, fixed now: another map on this screen later must not change which cards wait for which, what they
     // are called, or which map a parent is written to.

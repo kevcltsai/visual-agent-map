@@ -61,8 +61,11 @@ export class ResearchStatus {
     return this.host.noteLoading();
   }
   openMultiResearch(retryBatchKey?: string): void {
-    if (!this.map || !this.selection.state.multiSelected.size) return;
-    const names = [...this.selection.state.multiSelected].flatMap(id => {
+    if (!this.map) return;
+    // The final question is integrated last, never researched itself: the dialog lists the other cards only.
+    const listed = [...this.selection.state.multiSelected].filter(id => !this.cardContext.isFinalQuestionId(id));
+    if (!listed.length) return;
+    const names = listed.flatMap(id => {
       const note = this.notes.get(id);
       return note ? [note.title] : [];
     });
@@ -72,13 +75,13 @@ export class ResearchStatus {
       // At most: every topic's worst case on the settings as they are now.
       researchBatchCalls(
         names.length,
-        names.length * researchCardCalls(this.runAvailability.researchCallBasis({}, this.selection.state.multiSelected))
+        names.length * researchCardCalls(this.runAvailability.researchCallBasis({}, new Set(listed)))
       ),
       this.runAvailability.modelChoices(),
       request =>
         void (async () => {
           // The dialog is closed while the map is written: keep the batch the dialog listed.
-          const ids = [...this.selection.state.multiSelected];
+          const ids = [...this.selection.state.multiSelected].filter(id => !this.cardContext.isFinalQuestionId(id));
           this.selection.replaceMulti(ids);
           // The map's own source files go in as for research all and the chat; a stop or a read failure gives none.
           let referenceGroups: ReferenceGroup[] = [];

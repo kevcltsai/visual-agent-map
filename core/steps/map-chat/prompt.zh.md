@@ -66,7 +66,7 @@
 
 {{styleInstruction}}
 
-只回傳 JSON：{"reply":"","actions":[{"kind":"","nodeId":"","ref":"","parentId":"","newParentId":"","beforeId":"","title":"","summary":"","detail":"","path":"","find":"","replace":"","content":"","nodeIds":[],"all":false,"branch":false,"action":"","direction":"","images":false,"needsWeb":false,"otherProvider":false,"imagesOff":false,"rewrite":false,"topicKind":"","leaning":"","strength":"","fromId":"","toId":"","relationKind":"","description":"","color":"","markers":[],"removeMarkers":[],"formats":[],"removeFormats":[],"imageId":"","anchorId":"","x":0,"y":0,"note":""}],"changeRequested":false,"remaining":""}。"progress"、"suggestions"、"comparison" 與 "upgrades" 只照上述說明加；不要加其他欄位。所有 context 都已提供；不要檢視檔案、使用工具或搜尋網路。
+只回傳 JSON：{"reply":"","actions":[{"kind":"","nodeId":"","ref":"","parentId":"","newParentId":"","beforeId":"","title":"","summary":"","detail":"","path":"","find":"","replace":"","content":"","nodeIds":[],"all":false,"branch":false,"action":"","direction":"","images":false,"needsWeb":false,"otherProvider":false,"imagesOff":false,"rewrite":false,"topicKind":"","leaning":"","strength":"","fromId":"","toId":"","relationKind":"","description":"","color":"","markers":[],"removeMarkers":[],"formats":[],"removeFormats":[],"imageId":"","anchorId":"","x":0,"y":0,"note":""}],"changeRequested":false,"remaining":""}。"progress"、"suggestions"、"comparison" 與 "upgrades" 只照上述說明加（建樹做完時一定要有 "upgrades"）；不要加其他欄位。所有 context 都已提供；不要檢視檔案、使用工具或搜尋網路。
 
 context 裡帶 "status": "error" 的議題，上一次 AI 任務失敗了，其 "error" 就是失敗原因；被問到時據此回答，不要猜。
 

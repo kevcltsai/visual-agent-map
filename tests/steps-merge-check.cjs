@@ -59,6 +59,9 @@ test('added numbers: the sum or difference of two source numbers is not invented
   assert.deepEqual(check(sources, ['營收 410 萬，成本 360 萬，差額 51 萬']).added, ['51'], 'an off-by-one figure is still caught');
   assert.deepEqual(check(sources, ['營收 410 萬，成本 360 萬，市占 4711']).added, ['4711'], 'an invented figure is still caught');
   assert.deepEqual(check(['A 12', 'B 7'], ['A 12，B 7，差 5']).added, ['5'], 'a derived figure below 10 is too often a coincidence and stays reported');
+  assert.deepEqual(check(['A 4000000000', 'B 360'], ['A 4000000000，B 360，合計 4000000361']).added, ['4000000361'], 'tolerance is absolute: a large number one off is still reported');
+  assert.deepEqual(check(['A 4000000000', 'B 360'], ['A 4000000000，B 360，合計 4000000360']), { ok: true, missing: [], added: [] });
+  assert.deepEqual(check(['A 12', 'B 12'], ['A 12，B 12，合計 24']).added, ['24'], 'one source number twice is not two different numbers');
   assert.deepEqual(check(['A 12'], ['A 12，另有 24']).added, ['24'], 'one source number alone allows no derived figure');
   assert.deepEqual(check(['A 12', 'B 30'], ['A 12，B 30，三倍 36']).added, ['36'], 'ratios and multiples are not allowed');
 });

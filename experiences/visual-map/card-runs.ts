@@ -165,7 +165,7 @@ export class CardRuns {
   }
 
   hasStarting(): boolean {
-    return !!this.startingTasks.size;
+    return this.startingTasks.size > 0;
   }
 
   /** Forgets every start and hands their controllers back, for the closing view to abort. */

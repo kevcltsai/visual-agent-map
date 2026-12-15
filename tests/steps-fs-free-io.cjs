@@ -5,7 +5,6 @@ const { load } = require('./support-replay.cjs');
 
 const { AiExchangeLog } = load('ai-exchange-log.ts');
 const { PendingSuggestions } = load('pending-suggestions.ts');
-const acceptAny = value => !!value && typeof value === 'object';
 const { AiRuntimeService, shellExecutableProbe } = load('core/ai-runtime-service.ts');
 
 /** In-memory DataAdapter slice; rename refuses an existing destination like Obsidian's. */
@@ -28,7 +27,7 @@ test('stores: a missing file loads empty without an error and without a read', a
   const errors = [], adapter = memoryAdapter();
   const log = new AiExchangeLog(adapter, 'plugins/vam/ai-exchanges.json', e => errors.push(e));
   await log.load();
-  const pending = new PendingSuggestions(adapter, 'plugins/vam/pending-suggestions.json', e => errors.push(e), acceptAny);
+  const pending = new PendingSuggestions(adapter, 'plugins/vam/pending-suggestions.json', e => errors.push(e), () => true);
   await pending.load();
   assert.equal(log.getEntries().length, 0); assert.equal(pending.size, 0);
   assert.deepEqual(errors, []); assert.equal(adapter.calls.some(c => c[0] === 'read'), false);
@@ -41,7 +40,7 @@ test('stores: invalid JSON reports one error and blocks later writes', async () 
   log.begin(exchange); await log.flush();
   assert.equal(adapter.files['a.json'], '{broken'); assert.equal(adapter.calls.some(c => c[0] === 'write'), false);
   errors.length = 1;
-  const pending = new PendingSuggestions(adapter, 'b.json', e => errors.push(e), acceptAny); await pending.load();
+  const pending = new PendingSuggestions(adapter, 'b.json', e => errors.push(e), () => true); await pending.load();
   assert.equal(errors.length, 2);
   pending.set('t.md', [suggestion]); await assert.rejects(pending.flush());
   assert.equal(adapter.files['b.json'], '{broken');
@@ -57,12 +56,12 @@ test('stores: a write goes to <path>.tmp, then replaces the existing file via re
   assert.equal(JSON.parse(adapter.files['dir/ai-exchanges.json'])[0].id, '1');
   assert.equal('dir/ai-exchanges.json.tmp' in adapter.files, false);
   adapter.calls.length = 0;
-  const pending = new PendingSuggestions(adapter, 'dir/pending-suggestions.json', e => { throw e; }, acceptAny);
+  const pending = new PendingSuggestions(adapter, 'dir/pending-suggestions.json', e => { throw e; }, () => true);
   pending.set('t.md', [suggestion]); await pending.flush();
   assert.deepEqual(adapter.calls.filter(c => c[0] !== 'exists').map(c => c.join(' ')), [
     'write dir/pending-suggestions.json.tmp', 'remove dir/pending-suggestions.json', 'rename dir/pending-suggestions.json.tmp dir/pending-suggestions.json'
   ]);
-  const reloaded = new PendingSuggestions(adapter, 'dir/pending-suggestions.json', e => { throw e; }, acceptAny); await reloaded.load();
+  const reloaded = new PendingSuggestions(adapter, 'dir/pending-suggestions.json', e => { throw e; }, () => true); await reloaded.load();
   assert.equal(reloaded.get('t.md')[0].title, 'A');
 });
 
@@ -167,12 +166,12 @@ test('stores: only <path>.tmp left by an interrupted write is recovered and kept
   log.begin({ ...exchange, id: '2' }); await log.flush();
   assert.deepEqual(JSON.parse(logAdapter.files['d/ai-exchanges.json']).map(e => e.id), ['1', '2']);
   const pendingAdapter = memoryAdapter({ 'd/p.json.tmp': JSON.stringify([['t.md', [suggestion]]]) });
-  const pending = new PendingSuggestions(pendingAdapter, 'd/p.json', e => errors.push(e), acceptAny); await pending.load();
+  const pending = new PendingSuggestions(pendingAdapter, 'd/p.json', e => errors.push(e), () => true); await pending.load();
   assert.equal(pending.get('t.md')[0].title, 'A');
   pending.set('u.md', [suggestion]); await pending.flush();
   assert.equal(JSON.parse(pendingAdapter.files['d/p.json']).length, 2);
   const broken = memoryAdapter({ 'd/p.json.tmp': '{broken' });
-  const blocked = new PendingSuggestions(broken, 'd/p.json', e => errors.push(e), acceptAny); await blocked.load();
+  const blocked = new PendingSuggestions(broken, 'd/p.json', e => errors.push(e), () => true); await blocked.load();
   blocked.set('t.md', [suggestion]); await assert.rejects(blocked.flush());
   assert.equal(errors.length >= 2, true);
 });

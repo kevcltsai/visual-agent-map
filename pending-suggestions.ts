@@ -3,8 +3,7 @@ import { t } from "./i18n";
 
 /**
  * Entries waiting for a decision, keyed by note path (or by map id for tree proposals) and saved to one file.
- * An entry that does not pass `accept` is skipped on load; the rest load and save. A file that is not a JSON list
- * stops all saving (the file is kept as it is).
+ * An entry that does not pass `accept` is skipped on load; the rest load and save.
  */
 export class PendingSuggestions<T> extends Map<string, T[]> {
   private writes: Promise<void> = Promise.resolve();

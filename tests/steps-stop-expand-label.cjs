@@ -53,6 +53,9 @@ test('rendered card: dialog-started research keeps Stop research', () => {
   const hooks = view.backgroundHooks(topic.path, topic);
   hooks.begin(new AbortController());
   assert.deepEqual(stopButtons(view, topic), ['Stop research']);
+  hooks.end();
+  hooks.begin(new AbortController());
+  assert.deepEqual(stopButtons(view, topic), ['Stop research']);
 });
 test('rendered card: expand run and quick-expand pending both show Stop expanding', () => {
   const { view, topic, plugin } = cardView();

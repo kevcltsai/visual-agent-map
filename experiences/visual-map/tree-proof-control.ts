@@ -16,8 +16,7 @@ import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import { type Note } from "../../repository";
 import { detailAiHash, summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
 import { errorNotice } from "./note-style-picker";
-import { type TreeProofPanel } from "./tree-proof-panel";
-import { runTreeProofs, type ProofCard, type TreeProofResult } from "./tree-proof-run";
+import { runTreeProofs, type ProofCard } from "./tree-proof-run";
 import type VisualAgentMapPlugin from "../../main";
 
 /** What 全部校對 needs from the map view. */
@@ -39,7 +38,7 @@ export interface TreeProofControlHost {
   owner(): object;
 }
 
-/** The words of the tags 全部校對 puts on the cards (答案已改變 is the result panel's own string). */
+/** The words of the tags 全部校對 puts on the cards . */
 export const PROOF_TAGS = {
   checking: "ui.tree_proof_tag_checking",
   checked: "ui.tree_proof_tag_checked",
@@ -47,22 +46,12 @@ export const PROOF_TAGS = {
   outdated: "ui.tree_proof_tag_outdated"
 } as const;
 
-/** 全部校對 on this map, in memory only: the progress, the tags on the cards and the result panel. */
+/** 全部校對 on this map, in memory only: the progress, and the tags on the cards. */
 export interface ProofState {
   path: string;
   done: number;
   total: number;
   tags: Map<string, keyof typeof PROOF_TAGS>;
-  panel: TreeProofPanel | null;
-}
-
-/** A finished run, for the view's result list. */
-export interface TreeProofOutcome {
-  state: ProofState;
-  result: TreeProofResult;
-  items: readonly CardUndoItem[];
-  step: ReturnType<typeof joinCardUndo> | null;
-  titleOf: (id: string) => string;
 }
 
 /** 全部校對 on this map: its menu label, the run over the picked trees, its stop and what it leaves on the cards. */
@@ -114,16 +103,14 @@ export class TreeProofControl {
     const count = this.treeAlignment.treeChanges().changed.size;
     return count ? t("ui.tree_proof_all_0", count) : t("ui.tree_proof_all");
   }
-  /** The stop button of 全部校對: what is written stays, nothing more is written; the result panel still opens. */
+  /** The stop button of 全部校對: what is written stays, nothing more is written. */
   stopTreeProof(): void {
     this.proofRuns.stop(this.researchAll.treeProofKey());
   }
-  /** Closing the view or another map: the run stops and its tags and panel are gone (the notes keep what was written). */
+  /** Closing the view or another map: the run stops and its tags are gone (the notes keep what was written). */
   leaveTreeProof(): void {
     this.stopTreeProof();
-    const proof = this.proof;
     this.proof = null;
-    proof?.panel?.close();
   }
   /** 全部研究 and 全部校對 never run on a map together; says so (and why) when one is on. */
   treeProofBlocked(): boolean {
@@ -142,7 +129,7 @@ export class TreeProofControl {
     return false;
   }
   /** 全部校對 of the picked trees (all of them when none is given): one proofread per family, one undo step for the whole run. */
-  async startTreeProof(roots?: readonly string[]): Promise<TreeProofOutcome | undefined> {
+  async startTreeProof(roots?: readonly string[]): Promise<void> {
     const map = this.session.map;
     if (!map || this.closed || !this.researchAll.zonesAllowed() || this.treeProofBlocked()) return;
     const key = this.researchAll.treeProofKey();
@@ -150,17 +137,16 @@ export class TreeProofControl {
     if (!controller) return;
     this.dropTreeProof();
     const path = this.session.path;
-    const state: ProofState = { path, done: 0, total: 0, tags: new Map(), panel: null };
+    const state: ProofState = { path, done: 0, total: 0, tags: new Map() };
     this.proof = state;
     const live = (): boolean =>
       !this.closed && this.proof === state && this.session.path === path && this.session.map?.id === map.id;
     this.render();
     let ran = false;
-    let outcome: TreeProofOutcome | undefined;
     try {
       await this.plugin.confirmAiUsage(this.runAvailability.currentModelId(), async () => {
         ran = true;
-        outcome = await this.runTreeProof({ map, roots, state, signal: controller.signal, live });
+        await this.runTreeProof({ map, roots, state, signal: controller.signal, live });
       });
     } catch (error) {
       errorNotice(error);
@@ -169,13 +155,10 @@ export class TreeProofControl {
       if (!ran && this.proof === state) this.proof = null;
       if (live() || (!ran && !this.closed && this.session.path === path)) this.render();
     }
-    return outcome;
   }
-  /** Removes the tags and the panel of the last 全部校對 (a new run, or the panel's close). */
+  /** Removes the tags of the last 全部校對 (a new run starts). */
   dropTreeProof(): void {
-    const proof = this.proof;
     this.proof = null;
-    proof?.panel?.close();
   }
   async runTreeProof(run: {
     map: MapDocument;
@@ -183,7 +166,7 @@ export class TreeProofControl {
     state: ProofState;
     signal: AbortSignal;
     live: () => boolean;
-  }): Promise<TreeProofOutcome | undefined> {
+  }): Promise<void> {
     const { map, roots, state, signal, live } = run;
     const repo = this.plugin.repo;
     const runs = this.plugin.topicRuns;
@@ -322,7 +305,7 @@ export class TreeProofControl {
       signal
     );
     if (!live()) return;
-    // A run that changed no sentence leaves only its aligned-to bookkeeping: no undo step (and no 全部復原) for that.
+    // A run that changed no sentence leaves only its aligned-to bookkeeping: no undo step for that.
     const items: CardUndoItem[] = (result.changed.length ? [...touched] : [])
       .flatMap(([id, list]) => list.map(entry => [id, entry] as const))
       .map(([id, entry]) => {
@@ -340,6 +323,5 @@ export class TreeProofControl {
     await this.mapWrite.hydrate();
     if (!live()) return;
     this.render();
-    return { state, result, items, step, titleOf };
   }
 }

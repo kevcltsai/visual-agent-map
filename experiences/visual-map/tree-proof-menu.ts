@@ -1,18 +1,14 @@
 import { t } from "../../i18n";
 import type { Menu } from "obsidian";
-import { type MapDocument, type MapNode } from "../../map-model";
-import { joinCardUndo, reverseCardUndo, runCardUndo, type CardUndoItem } from "../../map-history";
+import { type MapDocument } from "../../map-model";
 import { type MapCanvas } from "./map-canvas";
 import { type MapWrite } from "./map-write";
-import { errorNotice } from "./note-style-picker";
 import { type ResearchBar } from "./research-bar";
 import { type MapSession } from "./session/map-session";
 import { type TreePicker } from "./tree-picker";
-import { type ProofState, type TreeProofControl } from "./tree-proof-control";
-import { openTreeProofPanel } from "./tree-proof-panel";
-import { type TreeProofResult } from "./tree-proof-run";
+import { type TreeProofControl } from "./tree-proof-control";
 
-/** What 全部校對's menu, tree picker and result list need from the map view. */
+/** What 全部校對's menu and tree picker need from the map view. */
 export interface TreeProofMenuHost {
   session(): MapSession;
   treeProof(): TreeProofControl;
@@ -23,16 +19,12 @@ export interface TreeProofMenuHost {
   contentEl(): HTMLElement;
   render(): void;
   closed(): boolean;
-  focusNode(node: MapNode): void;
-  updateHistoryButtons(): void;
 }
 
-/** The tree picker under 全部研究, the arrow menu beside it and the result list 全部校對 leaves beside the map. */
+/** The tree picker under 全部研究, and the arrow menu beside it. */
 export class TreeProofMenu {
   /** The tree picker under 全部研究, with the roots ticked in it (their areas are marked). */
   treePicker: { mapId: string; pop: TreePicker; picked: ReadonlySet<string> } | null = null;
-  /** The control of the result panel that had the focus when a repaint took the panel out of the page. */
-  private proofHeld: HTMLElement | null = null;
   constructor(private readonly host: TreeProofMenuHost) {}
   private get map(): MapDocument | null {
     return this.host.session().map;
@@ -70,57 +62,9 @@ export class TreeProofMenu {
     const box = anchor.getBoundingClientRect?.();
     menu.showAtPosition({ x: box?.left ?? 0, y: box?.bottom ?? 0 });
   }
-  /** 全部校對 of the picked trees, then its result list beside the map. */
+  /** 全部校對 of the picked trees: the tags on the cards and the one undo step are its result. */
   async startTreeProof(roots?: readonly string[]): Promise<void> {
-    const done = await this.host.treeProof().startTreeProof(roots);
-    if (!done) return;
-    try {
-      this.showTreeProofResult(done.state, done.result, done.items, done.step, done.titleOf);
-    } catch (error) {
-      errorNotice(error);
-    }
-  }
-  /** The result list beside the map. 全部復原 takes the run's changes back as one step, which can itself be undone. */
-  private showTreeProofResult(
-    state: ProofState,
-    result: TreeProofResult,
-    items: readonly CardUndoItem[],
-    step: ReturnType<typeof joinCardUndo> | null,
-    titleOf: (id: string) => string
-  ): void {
-    const host = this.host.contentEl().querySelector?.<HTMLElement>(".vam-canvas-overlay") ?? this.host.contentEl();
-    // Where the focus was (a card of the map): it goes back there when the panel closes.
-    const returnTo = (host.ownerDocument?.activeElement as HTMLElement | null | undefined) ?? null;
-    state.panel = openTreeProofPanel(host, {
-      result,
-      titleOf,
-      onUndo: async () => {
-        const { done, skipped } = await runCardUndo(items);
-        if (step && done.length) {
-          this.host.session().history.remove(step);
-          this.host.session().history.pushSolo(joinCardUndo(done.map(reverseCardUndo), t("ui.tree_proof_all")));
-          this.host.updateHistoryButtons();
-        }
-        await this.host.mapWrite().hydrate();
-        this.host.render();
-        if (!done.length && items.length) throw new Error("nothing could be undone");
-        return [...new Set(skipped)];
-      },
-      onFocusCard: id => {
-        const node = this.map?.nodes.find(item => item.id === id);
-        if (node) this.host.focusNode(node);
-      },
-      onClose: () => {
-        if (this.host.treeProof().proof !== state) return;
-        this.host.treeProof().proof = null;
-        if (!this.host.closed()) this.host.render();
-        if (this.host.closed()) return;
-        if (returnTo && returnTo.isConnected !== false) returnTo.focus?.();
-        else this.host.mapCanvas().restoreMapFocus(this.host.mapCanvas().lastMapFocus);
-      }
-    });
-    state.panel.el.addClass("vam-tree-proof-overlay");
-    state.panel.el.focus();
+    await this.host.treeProof().startTreeProof(roots);
   }
   /** Puts the picker just under the visible one of the toolbar's 全部研究 button and ⋯, inside its host. */
   placeTreePicker(): void {
@@ -140,11 +84,7 @@ export class TreeProofMenu {
   }
   /** Before a repaint: takes the picker out of the page; returns the control inside it that held the focus. */
   detachTreePicker(): HTMLElement | null {
-    const panel = this.host.treeProof().proof?.panel;
     const active = this.host.contentEl()?.ownerDocument?.activeElement ?? null;
-    // The result panel holds the focus (Esc closes it): the focus goes back to it after the repaint.
-    this.proofHeld = panel && active && panel.el.contains(active) ? (active as HTMLElement) : null;
-    panel?.el.remove();
     const open = this.treePicker;
     if (!open) return null;
     const held = active && open.pop.el.contains(active) ? (active as HTMLElement) : null;
@@ -154,12 +94,6 @@ export class TreeProofMenu {
   /** After a repaint: puts the picker back under its button, or closes it when the map changed. */
   remountTreePicker(held: HTMLElement | null): void {
     const open = this.treePicker;
-    const panel = this.host.treeProof().proof?.panel;
-    if (panel) {
-      this.host.contentEl()?.querySelector?.<HTMLElement>(".vam-canvas-overlay")?.appendChild(panel.el);
-      this.proofHeld?.focus();
-    }
-    this.proofHeld = null;
     if (!open) return;
     const overlay = this.host.contentEl()?.querySelector?.<HTMLElement>(".vam-canvas-overlay");
     if (!this.map || this.map.id !== open.mapId || !overlay) {

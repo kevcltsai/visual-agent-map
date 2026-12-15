@@ -113,7 +113,7 @@ test('wiring: the button and the narrow ⋯ open the picker for two trees or mor
   assert.match(press, /trees\.length < 2/);
   assert.match(press, /pickedFirst\(/);
   assert.match(press, /openTreePicker\(/);
-  assert.match(press, /startResearchAll\(roots, again\)/);
+  assert.match(press, /startResearchAll\(roots, again, onlyNew\)/);
   const control = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
   assert.match(control, /async startResearchAll\(roots\?: readonly string\[\], again = false\)/);
   assert.match(control, /splitResearchAll\(\s*again \? asUnresearched\(this\.cardContext\.subtreePlanNodes\(\)\) : this\.cardContext\.subtreePlanNodes\(\),\s*this\.cardContext\.basisRelations\(\),\s*id => this\.isQuestionRootId\(id\),\s*roots\s*\)/);

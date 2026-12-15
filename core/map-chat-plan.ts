@@ -518,7 +518,7 @@ export function mapChoiceParts(maps: readonly { title: string; mapPath: string }
 
 /** What the chat hands to the multi-research for a research_standard action (the shape `startMultiResearch` takes). */
 export interface ChatResearchRequest {
-  /** The mode this research runs in: always Standard (the web is available, the AI decides; the model's `mode` is ignored). */
+  /** Recorded as Standard whatever the model's `mode` says. The run itself takes web on/off from the research switches in settings (`aiModeOptions`), so with the web switch off it still runs local. */
   mapAiMode: MapAiMode;
   researchMode: ResearchMode;
   researchDepth: ResearchDepth;

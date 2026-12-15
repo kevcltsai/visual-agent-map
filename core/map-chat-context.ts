@@ -416,6 +416,8 @@ export interface MapChatContext {
   aim: boolean;
   /** Present only under book intent (see {@link MapChatContextInput.bookOutline}): the prompt then adds the outline-only research rule. Not serialized. */
   bookOutline?: true;
+  /** Present only for an AIM map (no appearance, types or relations): the prompt then says so. Not serialized. */
+  aimMap?: true;
   /** Present only under book intent with an answer (see {@link MapChatContextInput.bookLength}): the prompt then adds the size sentence. Not serialized. */
   bookLength?: MapChatBookLength;
   /** Vault paths of the notes the user showed the chat (open note, attached files): a new card's plain-text mention of one becomes a wikilink. */
@@ -1110,6 +1112,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
     noEditableMap: !!input.noEditableMap,
     aim: !!input.aim,
     ...(input.bookOutline ? { bookOutline: true as const } : {}),
+    ...(input.aim ? { aimMap: true as const } : {}),
     ...(input.bookOutline && input.bookLength ? { bookLength: input.bookLength } : {}),
     sourcePaths: [...input.files.map(file => file.path), ...(input.activeFile ? [input.activeFile.path] : [])],
     parents: Object.fromEntries(input.outline.map(node => [node.id, node.parentId])),

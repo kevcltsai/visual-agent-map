@@ -55,6 +55,7 @@ import type { UpdateMode } from "../../ai/note-style-recipe";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument, MapNode } from "../../map-model";
 import type { ModelChoice } from "../../ai/model-resolution";
+import { mediaModelFor } from "./model-choices";
 import type { AgentTaskHandle, RunOnceModel, SynthesisObserver, TaskOptions } from "./modals";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { formatIssuesPatch, summaryForPrompt } from "./note-write-helpers";
@@ -614,7 +615,7 @@ export class TopicRuns {
         language: input.language,
         ...(input.usageMapPath ? { usageMapPath: input.usageMapPath } : {})
       },
-      input.model,
+      mediaModelFor(this.ports.settings(), "research", input.model),
       input.reasoning,
       signal,
       () => undefined,
@@ -914,7 +915,7 @@ export class TopicRuns {
               pictures: job.context.visualMode === "on",
               videos: job.context.videoMode === "on"
             },
-            used.model,
+            mediaModelFor(this.ports.settings(), "research", used.model),
             used.reasoning,
             lookSignal,
             job.markAccepted,
@@ -1200,7 +1201,7 @@ export class TopicRuns {
         result.image = await this.image.findImage({
           path,
           saved: written,
-          model: used.model,
+          model: mediaModelFor(this.ports.settings(), "image", used.model),
           template: writeContext.detailTemplate,
           options,
           controller,

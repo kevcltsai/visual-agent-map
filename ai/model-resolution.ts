@@ -60,9 +60,9 @@ export function resolveTreeModel(input: TreeModelInput): ModelChoice {
     : { model: input.content.model, reasoning: "low" };
 }
 
-/** The automatic model of each media task per provider: reading pages needs a mid-size model, finding pictures a fast one. */
-export const AUTO_MEDIA_MODELS: Record<"research" | "image", Record<AiProviderId, string>> = {
-  research: { claude: "claude:sonnet", codex: FALLBACK_MODEL },
+/** The automatic model of each media task per provider (null: the content model): reading pages needs a mid-size model on Claude, finding pictures a fast one. */
+export const AUTO_MEDIA_MODELS: Record<"research" | "image", Record<AiProviderId, string | null>> = {
+  research: { claude: "claude:sonnet", codex: null },
   image: { claude: "claude:haiku", codex: FALLBACK_MODEL }
 };
 
@@ -79,5 +79,5 @@ export function resolveMediaModel(input: {
   provider: AiProviderId;
 }): string {
   if (input.requested !== input.content) return input.requested;
-  return input.setting.trim() || AUTO_MEDIA_MODELS[input.task][input.provider];
+  return input.setting.trim() || AUTO_MEDIA_MODELS[input.task][input.provider] || input.content;
 }

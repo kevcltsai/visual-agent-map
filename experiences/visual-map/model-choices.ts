@@ -1,7 +1,7 @@
 import { t } from "../../i18n";
 import { normalizeReasoningLevel, type Settings } from "../../repository";
 import { resolveMediaModel, resolveTaskModel, resolveTreeModel, type ModelChoice } from "../../ai/model-resolution";
-import { CLAUDE_MODEL_CHOICES } from "../../ai/providers/provider";
+import { CLAUDE_MODEL_CHOICES, providerForModel } from "../../ai/providers/provider";
 import type { AiRuntimeService } from "../../core/ai-runtime-service";
 import type { ModelDiscovery, ModelDiscoveryState } from "../../core/model-discovery";
 
@@ -115,13 +115,16 @@ export async function setUsageNoticeSeen(plugin: ModelChoicePlugin, model: strin
 }
 
 /** The model of a web look-up or picture search: its own setting unless the caller chose a model by hand. */
-export function mediaModelFor(plugin: ModelChoicePlugin, task: "research" | "image", requested: string): string {
-  const content = plugin.settings.cliModel;
+export function mediaModelFor(
+  settings: Pick<Settings, "cliModel" | "researchModel" | "imageSearchModel">,
+  task: "research" | "image",
+  requested: string
+): string {
   return resolveMediaModel({
     task,
     requested,
-    content,
-    setting: task === "research" ? plugin.settings.researchModel : plugin.settings.imageSearchModel,
-    provider: plugin.aiRuntime.runtimeFor(content).capabilities.id
+    content: settings.cliModel,
+    setting: task === "research" ? settings.researchModel : settings.imageSearchModel,
+    provider: providerForModel(settings.cliModel)
   });
 }

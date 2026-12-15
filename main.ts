@@ -8,7 +8,6 @@ import {
   setUsageNoticeSeen,
   subscribeCurrentModel,
   subscribeTreeModel,
-  mediaModelFor,
   treeModelChoice,
   usageNoticePending
 } from "./experiences/visual-map/model-choices";
@@ -301,22 +300,13 @@ export default class VisualAgentMapPlugin extends Plugin {
       timeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000
     }),
     image: () => ({
-      search: (query, model, signal, run) => this.searchImages(query, mediaModelFor(this, "image", model), signal, run),
+      search: (query, model, signal, run) => this.searchImages(query, model, signal, run),
       probe: (found, signal) => loadableImages(found, signal),
       timeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000
     }),
     stages: () => ({
       lookUp: (request, model, reasoning, signal, accepted, observer) =>
-        this.aiTasks.lookUp(
-          request,
-          mediaModelFor(this, "research", model),
-          reasoning,
-          signal,
-          undefined,
-          accepted,
-          undefined,
-          observer
-        ),
+        this.aiTasks.lookUp(request, model, reasoning, signal, undefined, accepted, undefined, observer),
       settle: (request, signal) => this.researchFigures(request, signal)
     }),
     settings: () => this.settings,

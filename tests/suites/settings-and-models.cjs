@@ -795,7 +795,8 @@ const media = (extra = {}) => ({ task: 'research', requested: 'claude:opus', con
 test('resolveMediaModel: automatic gives Sonnet to the web look-up and Haiku to the picture search on Claude, the Codex default on Codex', () => {
   assert.equal(modelResolution.resolveMediaModel(media()), 'claude:sonnet');
   assert.equal(modelResolution.resolveMediaModel(media({ task: 'image' })), 'claude:haiku');
-  assert.equal(modelResolution.resolveMediaModel(media({ provider: 'codex', content: 'gpt-5.5', requested: 'gpt-5.5' })), modelResolution.FALLBACK_MODEL);
+  assert.equal(modelResolution.resolveMediaModel(media({ provider: 'codex', content: 'gpt-5.5', requested: 'gpt-5.5' })), 'gpt-5.5', 'the web look-up stays on the content model on Codex');
+  assert.equal(modelResolution.resolveMediaModel(media({ task: 'image', provider: 'codex', content: 'gpt-5.5', requested: 'gpt-5.5' })), modelResolution.FALLBACK_MODEL);
   assert.equal(modelResolution.resolveMediaModel(media({ setting: '   ' })), 'claude:sonnet', 'blank counts as automatic');
 });
 test('resolveMediaModel: a chosen setting wins over automatic, and a model chosen by hand for the run wins over both', () => {

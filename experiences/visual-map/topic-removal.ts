@@ -3,7 +3,6 @@ import { isTransactionError, type TransactionEntry } from "./map-transaction";
 import { backgroundResultNotice } from "../../ui/background-run";
 import { t } from "../../i18n";
 import { type App, type Notice, type TFile } from "obsidian";
-import { livingRemovalConsumers } from "./living-node-runtime";
 import { ChoiceModal } from "../../ui/modals/choice-modal";
 import { type Action } from "./session/map-session";
 import {
@@ -118,7 +117,6 @@ export class TopicRemoval {
     const before = clone(this.map),
       ids = branch ? new Set([node.id, ...descendants(before.nodes, node.id)]) : new Set([node.id]);
     if (!this.runAvailability.mergeUnlocked(adopterId ? [...ids, adopterId] : ids)) return;
-    const consumers = await livingRemovalConsumers(this.app, this.plugin.repo, before, ids);
     const removed = before.nodes.filter(item => ids.has(item.id)),
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned");
     const tx = this.mapWrite.beginMapTransaction();
@@ -155,7 +153,6 @@ export class TopicRemoval {
     this.history.push(entry);
     if (adopterId) this.mergeFlow.noticeDroppedCycles();
     await this.mapWrite.refreshAfterSavedChange();
-    this.crossMapPaste.noticeLivingRemoval(consumers);
     return entry;
   }
   /** A card and everything below it. */
@@ -298,7 +295,6 @@ export class TopicRemoval {
       for (const id of branchIds) ids.add(id);
     }
     if (!this.runAvailability.mergeUnlocked(ids)) return;
-    const consumers = await livingRemovalConsumers(this.app, this.plugin.repo, before, ids);
     const removed = before.nodes.filter(node => ids.has(node.id)),
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned"),
       viewport = clone(this.map.viewport);
@@ -330,7 +326,6 @@ export class TopicRemoval {
     this.selection.afterRemove();
     this.history.push(entry);
     await this.mapWrite.refreshAfterSavedChange();
-    this.crossMapPaste.noticeLivingRemoval(consumers);
   }
   async relinkMissingNode(node: MapNode, file: TFile): Promise<void> {
     if (!this.map) return;

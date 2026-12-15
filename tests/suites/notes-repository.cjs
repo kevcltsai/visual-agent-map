@@ -3150,18 +3150,6 @@ const detailLeadNote = async (lead) => {
   contents.set(n.path, text.replace(`## Detail\n\n${marker}`, `## Detail\n\n${lead}${marker}`));
   return { repo, contents, path: n.path };
 };
-integrationTest('Detail lead: a Living Node region between the Detail heading and the block stays one copy after a write, and the marker state is sound', async () => {
-  const { LIVING_NODE_BEGIN, LIVING_NODE_END, livingMarkerState } = load('core/living-node-region.ts', { obsidian });
-  const region = `${LIVING_NODE_BEGIN}\n> region body\n${LIVING_NODE_END}\n\n`;
-  const { repo, contents, path: p } = await detailLeadNote(region);
-  const note = await repo.readNote(p);
-  assert.equal(note.detailLead ?? '', '', 'the region is no part of the lead');
-  await repo.updateNote(p, { status: 'completed' });
-  const after = contents.get(p);
-  assert.equal(after.split(LIVING_NODE_BEGIN).length - 1, 1, 'the region appears once');
-  assert.equal(after.split(LIVING_NODE_END).length - 1, 1);
-  assert.notEqual(livingMarkerState(after), 'corrupt');
-});
 integrationTest('Detail lead: all text between the Detail heading and the block, including a ## subheading, is kept and read as the lead', async () => {
   const lead = 'A first line\n\n## Mine\n\nB second line\n';
   const { repo, contents, path: p } = await detailLeadNote(`${lead}`);

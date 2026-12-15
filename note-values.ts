@@ -2,28 +2,12 @@
 export const managedSectionValue = (value: string): string => value.trim();
 export const managedHeadingValue = (value: string): string => value.replace(/\n/g, " ").trim();
 
-/** The AI lock (`ai-locked: true`): only the boolean true locks; a missing or any other value reads as unlocked. */
+/**
+ * The AI lock (`ai-locked: true`): only the boolean true locks; a missing or any other value reads as unlocked.
+ * A note an earlier version made an AI card (`ai-card: true`) stays locked too: it is shown as an ordinary card and AI never writes it.
+ */
 export function readAiLocked(fm: Record<string, unknown>): boolean {
-  return fm["ai-locked"] === true;
-}
-/** The AI card flag (`ai-card: true`): only the boolean true sets it. */
-export function readAiCard(fm: Record<string, unknown>): boolean {
-  return fm["ai-card"] === true;
-}
-/** The last "run all" record of an AI card: `ai-run-at` (text), `ai-run-result` (ok, failed or blocked) and `ai-run-input` (text); absent unless the first two are valid. */
-export function readAiRun(
-  fm: Record<string, unknown>
-): { at: string; result: "ok" | "failed" | "blocked"; input?: string } | undefined {
-  const at = fm["ai-run-at"];
-  const result = fm["ai-run-result"];
-  if (typeof at !== "string" || !at) return undefined;
-  if (result !== "ok" && result !== "failed" && result !== "blocked") return undefined;
-  const input = fm["ai-run-input"];
-  return { at, result, ...(typeof input === "string" && input ? { input } : {}) };
-}
-/** An AI card's "keep old data" switch off (`ai-update-mode: fresh`); any other value keeps the old text (new on top). */
-export function readAiUpdateMode(fm: Record<string, unknown>): "fresh" | undefined {
-  return fm["ai-update-mode"] === "fresh" ? "fresh" : undefined;
+  return fm["ai-locked"] === true || fm["ai-card"] === true;
 }
 /**
  * The AI lock of a note given as text (an open editor's content): its frontmatter block is parsed with `parse` (Obsidian's
@@ -31,7 +15,7 @@ export function readAiUpdateMode(fm: Record<string, unknown>): "fresh" | undefin
  */
 export function noteTextAiLocked(text: string, parse: (yaml: string) => unknown): boolean {
   const block = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1];
-  if (block === undefined || !/ai-locked/.test(block)) return false;
+  if (block === undefined || !/ai-locked|ai-card/.test(block)) return false;
   try {
     const fm = parse(block);
     return !!fm && typeof fm === "object" && readAiLocked(fm as Record<string, unknown>);

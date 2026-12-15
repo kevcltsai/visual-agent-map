@@ -634,11 +634,11 @@ test('P2: switching to a map open in another pane brings that pane forward once 
   assert.deepEqual(shown, [leaf]);
 });
 
-test('a saved AI card on a fresh full render is drawn as an ordinary card; a locked one still shows its lock', async () => {
+test('a legacy AI card on a fresh full render is drawn as an ordinary card; a locked one still shows its lock', async () => {
   const h = await harness();
   const path = key => h.view.map.nodes.find(n => n.id === h.ids[key]).path;
-  await h.repo.updateNote(path('leaf'), { prompt: 'Why is the sky blue?\nsecond line' }); await h.repo.writeAiCard(path('leaf'), true);
-  await h.repo.updateNote(path('branch'), { prompt: 'Locked?' }); await h.repo.writeAiCard(path('branch'), true); await h.repo.writeAiLocked(path('branch'), true);
+  await h.repo.updateNote(path('leaf'), { prompt: 'Why is the sky blue?\nsecond line' }); const flag = key => h.contents.set(path(key), h.contents.get(path(key)).replace(/^---\r?\n/, '---\nai-card: true\n')); flag('leaf');
+  await h.repo.updateNote(path('branch'), { prompt: 'Locked?' }); flag('branch'); await h.repo.writeAiLocked(path('branch'), true);
   await h.view.mapWrite.hydrate(); h.build();
   for (const key of ['leaf', 'branch']) {
     assert.equal(h.card(key).dataset.aiCard, undefined, key);

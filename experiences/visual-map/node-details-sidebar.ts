@@ -1,6 +1,5 @@
 import { MarkdownView, View, type App, type TFile, type WorkspaceLeaf } from "obsidian";
 import { t } from "../../i18n";
-import { LIVING_READER_VIEW, LivingReaderView } from "./living-node-reader";
 
 /**
  * Why the pane is asked to show a card. Only `user` (the card's Note action, the outline, a source link) may unfold the right
@@ -17,7 +16,6 @@ export class NodeDetailsSidebar {
   private detailsLeaf: WorkspaceLeaf | null = null;
   private detailsPath: string | null = null;
   /** The card the user opened natively from the reader (「在編輯器開啟」): kept when that card is selected again. */
-  private nativePath: string | null = null;
   private revision = 0;
   private pending: Promise<void> = Promise.resolve();
 
@@ -36,11 +34,6 @@ export class NodeDetailsSidebar {
     private readonly styleLeaf: (leaf: WorkspaceLeaf) => void
   ) {}
 
-  /** A reader whose 「在編輯器開啟」 goes through this pane, so the native editor is known to be the user's. */
-  createReader(leaf: WorkspaceLeaf): LivingReaderView {
-    return new LivingReaderView(leaf, file => this.openInEditor(leaf, file));
-  }
-
   /** Whether the leaf is still in the workspace: a closed tab (Cmd+W, detach) is not, even if the object lingers. */
   private attached(leaf: WorkspaceLeaf): boolean {
     let found = false;
@@ -57,10 +50,9 @@ export class NodeDetailsSidebar {
       leaf.view instanceof MarkdownView &&
       !!leaf.view.file &&
       this.app().metadataCache.getFileCache(leaf.view.file)?.frontmatter?.["agent-map-node"] === true;
-    return [
-      ...workspace.getLeavesOfType(LIVING_READER_VIEW),
-      ...workspace.getLeavesOfType("markdown").filter(node)
-    ].filter(leaf => leaf.getRoot() === workspace.rightSplit);
+    return [...workspace.getLeavesOfType("markdown").filter(node)].filter(
+      leaf => leaf.getRoot() === workspace.rightSplit
+    );
   }
 
   /**
@@ -84,33 +76,19 @@ export class NodeDetailsSidebar {
     await this.app().workspace.revealLeaf(leaf);
   }
 
-  /** Shows the card in the pane. `aiCard` comes from the caller's model: the metadata cache can lag behind a write just made. */
-  openDetails(file: TFile, intent: PaneIntent = "user", aiCard?: boolean): Promise<void> {
+  /** Shows the card in the pane. */
+  openDetails(file: TFile, intent: PaneIntent = "user"): Promise<void> {
     if (intent === "follow" && !this.detailsShown()) return Promise.resolve();
     const revision = ++this.revision;
     return this.enqueue(async () => {
       if (revision !== this.revision) return;
-      await this.openOfficial(file, revision, intent, aiCard);
+      await this.openOfficial(file, revision, intent);
     });
   }
 
-  /** The reader's 「在編輯器開啟」: the card opens natively in the pane's leaf, as the user's own choice. */
-  openInEditor(leaf: WorkspaceLeaf, file: TFile): Promise<void> {
-    const revision = ++this.revision;
-    return this.enqueue(async () => {
-      if (revision !== this.revision) return;
-      this.detailsLeaf = leaf;
-      await leaf.openFile(file);
-      this.detailsPath = file.path;
-      this.nativePath = file.path;
-    });
-  }
-
-  /** Layout ready: a reader restored from workspace.json with no card (or a deleted one) closes instead of staying blank. */
+  /** Layout ready: the removed AI card reader, restored from workspace.json, is closed. */
   closeEmptyReaders(): void {
-    for (const leaf of this.app().workspace.getLeavesOfType(LIVING_READER_VIEW)) {
-      const path: unknown = (leaf.getViewState().state as { file?: unknown } | undefined)?.file;
-      if (typeof path === "string" && this.app().vault.getAbstractFileByPath(path)) continue;
+    for (const leaf of this.app().workspace.getLeavesOfType("vam-living-node-reader")) {
       leaf.detach();
       if (this.detailsLeaf === leaf) this.detailsLeaf = null;
     }
@@ -124,7 +102,6 @@ export class NodeDetailsSidebar {
   private forget(): void {
     this.detailsLeaf = null;
     this.detailsPath = null;
-    this.nativePath = null;
   }
 
   /** The pane's leaf: the current one, one already in the dock, or (when `create`) a new one. Null for a closed pane. */
@@ -133,9 +110,7 @@ export class NodeDetailsSidebar {
     const current = this.detailsLeaf;
     if (
       current &&
-      (!this.attached(current) ||
-        current.getRoot() !== workspace.rightSplit ||
-        !(current.view instanceof MarkdownView || current.view instanceof LivingReaderView))
+      (!this.attached(current) || current.getRoot() !== workspace.rightSplit || !(current.view instanceof MarkdownView))
     )
       // Its tab was closed or moved: what it showed is gone with it.
       this.forget();
@@ -151,29 +126,14 @@ export class NodeDetailsSidebar {
     return this.detailsLeaf;
   }
 
-  private async openOfficial(file: TFile, revision: number, intent: PaneIntent, aiCard?: boolean): Promise<void> {
+  private async openOfficial(file: TFile, revision: number, intent: PaneIntent): Promise<void> {
     // Only an explicit request opens a closed pane; a selection leaves it closed.
     const leaf = this.paneLeaf(intent === "user");
     if (!leaf) {
       if (intent === "user") throw new Error(t("ui.unable_to_open_the_right_details_sidebar"));
       return;
     }
-    const isAiCard = aiCard ?? this.app().metadataCache.getFileCache(file)?.frontmatter?.["ai-card"] === true;
-    const native = leaf.view instanceof MarkdownView && leaf.view.file?.path === file.path;
-    if (isAiCard && native && this.nativePath === file.path) {
-      // The user opened this card in the native editor (「在編輯器開啟」) and selected it again: keep it so cursor, focus
-      // and undo survive. Another card or a closed tab return to the reader.
-      return;
-    }
-    this.nativePath = null;
-    if (isAiCard) {
-      // An AI card is read through the reader, not as raw Markdown.
-      if (!(leaf.view instanceof LivingReaderView))
-        await leaf.setViewState({ type: LIVING_READER_VIEW, active: false });
-      if (revision !== this.revision || this.detailsLeaf !== leaf) return;
-      if (!(leaf.view instanceof LivingReaderView)) throw new Error(t("ui.unable_to_open_the_right_details_sidebar"));
-      await leaf.view.showOfficial(file);
-    } else await leaf.openFile(file);
+    await leaf.openFile(file);
     if (revision !== this.revision || this.detailsLeaf !== leaf) return;
     this.detailsPath = file.path;
     this.styleLeaf(leaf);
@@ -183,8 +143,7 @@ export class NodeDetailsSidebar {
   closeStaleDetails(): void {
     this.revision++;
     const closed =
-      this.detailsLeaf?.view instanceof LivingReaderView ||
-      (this.detailsLeaf?.view instanceof MarkdownView && this.detailsLeaf.view.file?.path === this.detailsPath);
+      this.detailsLeaf?.view instanceof MarkdownView && this.detailsLeaf.view.file?.path === this.detailsPath;
     if (closed) {
       this.detailsLeaf!.detach();
       this.app().workspace.trigger("file-open", null);

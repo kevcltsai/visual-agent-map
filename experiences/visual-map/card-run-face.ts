@@ -9,7 +9,6 @@ import { type ResearchProgress } from "./research-progress";
 import { type Note } from "../../repository";
 import { type MapNode, type MapDocument } from "../../map-model";
 import { t, topicStatusLabel } from "../../i18n";
-import { isAiCard } from "./prompt-run";
 import { cardFailure } from "../../ai/plain-error";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -115,10 +114,7 @@ export class CardRunFace {
                 : t("ui.note_missing");
     // An unresearched topic (idea, not running or queued) has nothing to say, so it earns no pill; researched, running,
     // queued, error and the rest do. Screen readers hear the status through the card label either way.
-    // An AI card says its state with one glyph by its name (paintPromptState), never a pill.
-    if (isAiCard(note)) {
-      /* nothing here */
-    } else if (research) {
+    if (research) {
       const chip = header.createSpan({ cls: "vam-status vam-status-running" });
       // Not a live region: this card is rebuilt on every render. Stage changes go through the view's announcer.
       const stageEl = chip.createSpan({ cls: "vam-research-stage", text: statusText });

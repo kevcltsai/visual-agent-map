@@ -1,3 +1,4 @@
+import { isLegacyAiCard, withLegacyRegionHeld } from "./core/legacy-ai-card";
 import { managedNodeIds } from "./core/ai-lock";
 import { sourceRevision } from "./ai/reference-materials";
 import { parentPath, baseName } from "./core/repository-paths";
@@ -60,19 +61,6 @@ import {
 } from "./core/repository-note-references";
 import { frontmatter, marker, setFrontmatterKeys } from "./core/repository-frontmatter";
 import {
-  hasLivingCommitMetadata,
-  livingRewriteIsReformatOnly,
-  livingNoteWithoutManaged,
-  isLivingNodeNote,
-  keepsLivingBodyAndMetadata,
-  livingConfigurationStamp,
-  livingMarkerState,
-  rebaseLivingNoteReferences,
-  remapLivingCopyCardReferences,
-  resetLivingCopyDiagnostics,
-  splitLivingNodeRegion
-} from "./core/living-node-region";
-import {
   putPlanRegions,
   readPlanLines,
   takePlanRegions,
@@ -81,13 +69,6 @@ import {
   writePlanLines,
   type PlanBlockRead
 } from "./core/research-plan-region";
-import { redactLivingShareText } from "./experiences/sharing/living-node-redaction";
-import {
-  livingDamageKind,
-  livingNoteForModel,
-  readLivingMarkdown,
-  renderLivingShareKnowledge
-} from "./experiences/visual-map/living-node-markdown";
 import { rebaseMapNotePaths, moveNotePath, writeMapContent, coordinatePrint } from "./core/repository-map-content";
 import { escapeRegExp } from "./core/escape-regexp";
 import { foldEntryName, linkAlias, safeName } from "./core/repository-names";
@@ -145,9 +126,6 @@ import { chainRebase, mentionsOldPath, rebasePathList, type RenamePair } from ".
 import {
   managedHeadingValue,
   readAiLocked,
-  readAiCard,
-  readAiRun,
-  readAiUpdateMode,
   readTopicKind,
   readHypothesisStrength,
   readHypothesisLeaning,
@@ -253,7 +231,7 @@ function readAlignedTo(value: unknown): Pick<Note, "alignedTo"> {
 
 /** Longest `last-error` stored in a note. */
 export const LAST_ERROR_LIMIT = 300;
-/** The shared AI writer gate refused the bytes being replaced (a Living Node, damaged markers): nothing was written. */
+/** The shared AI writer gate refused the bytes being replaced (a legacy AI card): nothing was written. */
 export class AiWriterRefusal extends Error {}
 /** The failure reason kept on a note: the raw error message, whitespace collapsed, cut to {@link LAST_ERROR_LIMIT}. */
 export function failureReason(error: unknown): string {
@@ -351,7 +329,6 @@ function guardWrites<T extends object>(
   recovery?: VaultWriteRecovery,
   recoveryErrors?: { conflict: () => Error; backup: () => Error; saveOpenEditors: (file: TFile) => Promise<void> },
   noteGuard?: () => NoteWriteGuard | undefined,
-  damagedMarkers?: () => Error,
   spared?: (change: unknown) => boolean
 ): T {
   return new Proxy(target, {
@@ -364,29 +341,6 @@ function guardWrites<T extends object>(
             // Only this one call may finish after dispose (the last viewport); nothing it sets off inherits that.
             const stopped = spared?.(args[1]) ? (): boolean => false : disposed;
             if (stopped()) return Promise.reject(new Error(message()));
-            if (
-              property === "process" &&
-              damagedMarkers &&
-              args[0] instanceof TFile &&
-              args[0].extension === "md" &&
-              typeof args[1] === "function"
-            ) {
-              // Damaged Living Node markers: only a write proven to keep the body and Living Node metadata may pass.
-              const change = args[1] as (content: string) => string;
-              args[1] = (current: string): string => {
-                if (livingMarkerState(current) !== "corrupt") return change(current);
-                let next: string;
-                try {
-                  next = change(current);
-                } catch (error) {
-                  throw error instanceof Error && error.message === "ambiguous-living-node-region"
-                    ? damagedMarkers()
-                    : error;
-                }
-                if (next === current || keepsLivingBodyAndMetadata(current, next, frontmatter)) return next;
-                throw damagedMarkers();
-              };
-            }
             if (property === "process" && args[0] instanceof TFile && typeof args[1] === "function") {
               const guard = noteGuard?.();
               if (guard) {
@@ -500,7 +454,6 @@ export class Repository {
         }
       }
     };
-    const damagedMarkers = (): Error => new Error(this.message("error.living_node_markers_damaged"));
     this.guardedApp = (noteGuard?: NoteWriteGuard): App =>
       new Proxy(app, {
         get(object, property) {
@@ -514,7 +467,6 @@ export class Repository {
               recovery,
               recoveryErrors,
               noteGuard ? () => noteGuard : undefined,
-              damagedMarkers,
               spared
             );
           if (property === "fileManager") return guardWrites(value as object, FILE_MANAGER_WRITES, stopped, message);
@@ -879,11 +831,7 @@ export class Repository {
   private readableNote(raw: string): { decoded: string; content: string } {
     // The stored research plan is not part of any section: it is taken out before anything is read.
     const decoded = decodeCalloutSections(upgradeLegacyAimText(withoutPlanRegions(raw)));
-    // A torn or duplicated region is cut out before sections are read, so it cannot leak into Detail or Prompt; a paired region already ends its section.
-    return {
-      decoded,
-      content: livingMarkerState(decoded) === "corrupt" ? livingNoteWithoutManaged(decoded) : decoded
-    };
+    return { decoded, content: decoded };
   }
 
   /** Parses already-read note content; `readNote` reads the file once and calls this. */
@@ -917,61 +865,7 @@ export class Repository {
       links = readTopicLinks(fm),
       color = readTopicColor(fm),
       style = readTopicStyle(fm);
-    let livingNode: Note["livingNode"];
-    if (
-      readAiCard(fm) ||
-      fm["living-node-region-hash"] !== undefined ||
-      fm["living-node-ownership"] !== undefined ||
-      hasLivingCommitMetadata(fm)
-    ) {
-      let knowledgeRevision = "empty";
-      let summary = "";
-      let shareSummary = "";
-      let damaged = false;
-      let damageKind: "rebuildable" | "unrecoverable" | undefined;
-      let shareMarkdown = "";
-      const base = (this.app.vault.adapter as { getBasePath?: () => unknown }).getBasePath?.();
-      const basePath = typeof base === "string" ? base : undefined;
-      try {
-        const knowledge = readLivingMarkdown(raw);
-        shareMarkdown = redactLivingShareText(renderLivingShareKnowledge(knowledge), basePath);
-        knowledgeRevision = knowledge.revision;
-        // The card face is the note's summary (the AI's own short summary, or the owner's); a card whose summary is
-        // still empty shows the first line of its output, as before.
-        const written = (section(content, "Current Summary") || text(fm.summary)).trim();
-        const firstLine =
-          (written && !isPlaceholder(written) ? written : knowledge.output.text)
-            .split(/\r?\n/)
-            .find(line => line.trim())
-            ?.trim() ?? "";
-        summary = firstLine.slice(0, 180);
-        shareSummary = redactLivingShareText(firstLine, basePath).slice(0, 180);
-      } catch {
-        damaged = true;
-        damageKind = livingDamageKind(raw) ?? "unrecoverable";
-      }
-      const value = fm["living-node-outcome"];
-      const outcome =
-        value === "ok" || value === "failed" || value === "blocked" || value === "cancelled" ? value : "never";
-      livingNode = {
-        summary,
-        shareSummary,
-        shareMarkdown,
-        configRevision: livingConfigurationStamp(section(content, "Prompt"), fm),
-        knowledgeRevision,
-        successfulKnowledgeRevision: text(fm["living-node-success-knowledge"]) || undefined,
-        lastAttempt: text(fm["living-node-last-attempt"]) || undefined,
-        lastSuccessfulCheck: text(fm["living-node-last-successful-check"]) || undefined,
-        lastContentChange: text(fm["living-node-last-content-change"]) || undefined,
-        outcome,
-        ...(text(fm["living-node-reason"]) ? { reason: text(fm["living-node-reason"]) } : {}),
-        ...(text(fm["living-node-reason-code"]) ? { reasonCode: text(fm["living-node-reason-code"]) } : {}),
-        damaged,
-        ...(damageKind ? { damageKind } : {})
-      };
-    }
     return {
-      ...(livingNode ? { livingNode } : {}),
       title: noteTitle(content, fm, basename),
       summary: section(content, "Current Summary") || text(fm.summary, placeholder(this.noteLanguage)),
       prompt: section(content, "Prompt"),
@@ -1004,10 +898,6 @@ export class Repository {
       ...(readAiLocked(fm) || managedNodeIds(map).has(this.nodeAtPath(path, map, ctx)?.id ?? "")
         ? { aiLocked: true as const }
         : {}),
-
-      ...(readAiCard(fm) ? { aiCard: true as const } : {}),
-      ...(readAiRun(fm) ? { aiRun: readAiRun(fm) } : {}),
-      ...(readAiUpdateMode(fm) ? { aiUpdateMode: readAiUpdateMode(fm) } : {}),
       ...readPipelineFields(fm),
       ...(Object.keys(bookSettings).length ? { bookSettings } : {}),
       ...(readBookSourceCheck(fm) === "open" ? { bookSourceCheck: "open" as const } : {}),
@@ -1075,7 +965,7 @@ export class Repository {
       expectedContent?: string;
       /** Unintegrated AI writer: refuse even a flag-only card, using the actual bytes at commit. */
       rejectAiCard?: boolean;
-      /** AI writer whose write is exempt from the Living Node refusal (a chat rename): refuse only a note locked at commit. */
+      /** AI writer whose write is exempt from the AI-card refusal (a chat rename): refuse only a note locked at commit. */
       rejectAiLock?: boolean;
       /** Gets the file text the callback was given (so a check can look at the text as it is now, not as the caller last read it). */
       authorize?: (current?: string) => boolean;
@@ -1167,7 +1057,7 @@ export class Repository {
   /**
    * The shared AI write gate on the bytes being replaced, for an AI writer only (a manual edit keeps the plain checks): the
    * caller's run still owns the write, the note is not `ai-locked` now, and it is still the text the caller read. The
-   * Living Node refusal stays in `admitAiWriter`, which throws its own message.
+   * The AI-card refusal stays in `admitAiWriter`, which throws its own message.
    */
   private aiWriteBlocked(content: string, expectedContent: string | undefined, owned: () => boolean): boolean {
     // Same order as before: the content check first, so `authorize` only runs on the text the caller read.
@@ -1183,14 +1073,10 @@ export class Repository {
 
   /**
    * The one admission check of every AI writer (formal-outside, trial adopt, chat, book, raw and late callbacks). It reads the
-   * bytes being replaced and keys on the Living Node markers and metadata, not only the ai-card flag, so a converted managed
-   * region or a flag-only card is covered. Damaged markers get their own message.
+   * bytes being replaced: a note an earlier version made an AI card (`ai-card: true`) is never written by AI.
    */
   private admitAiWriter(content: string): void {
-    const state = livingMarkerState(content);
-    if (state === "corrupt") throw new AiWriterRefusal(this.message("error.living_node_markers_damaged"));
-    if (isLivingNodeNote(content, frontmatter(content)))
-      throw new AiWriterRefusal(this.message("ui.living_node_use_run_card"));
+    if (isLegacyAiCard(content, frontmatter(content))) throw new AiWriterRefusal(this.message("ui.ai_locked_notice"));
   }
 
   /** Settle only the still-running managed note, without reverting a status the owner changed meanwhile. */
@@ -1219,18 +1105,6 @@ export class Repository {
     return wrote;
   }
 
-  /** Damaged markers: only a status/error change, written to the frontmatter alone, is possible; the body is never rewritten. */
-  private damagedMarkerPatch(content: string, patch: NotePatch): string {
-    const keys = Object.keys(patch).filter(key => patch[key as keyof NotePatch] !== undefined);
-    if (!keys.length || keys.some(key => key !== "status" && key !== "lastError"))
-      throw new Error(this.message("error.living_node_markers_damaged"));
-    const values: Record<string, string | null> = {};
-    if (patch.status !== undefined) values.status = patch.status;
-    if (patch.lastError !== undefined) values["last-error"] = patch.lastError || null;
-    else if (patch.status === "completed") values["last-error"] = null;
-    return setFrontmatterKeys(content, values);
-  }
-
   /**
    * `finalize` sees the text without the plan regions that the file already had (a book cleanup would turn their markers into
    * text); they are put back after. A region that first appears in the patched text is no exception: it goes through `finalize`.
@@ -1250,7 +1124,6 @@ export class Repository {
     patch: NotePatch,
     options: { contentLanguage?: NoteLanguage; detailTemplate?: DetailTemplate; newVisualReferences?: boolean }
   ): string {
-    if (livingMarkerState(content) === "corrupt") return this.damagedMarkerPatch(content, patch);
     // A plan marker inside a text field (AI or typed) would make a block of its own: it is cut out.
     const clean = Object.values(patch).some(
       value => typeof value === "string" && value.includes("visual-agent-map:plan:")
@@ -1262,8 +1135,10 @@ export class Repository {
           ])
         ) as NotePatch)
       : patch;
-    const { body, regions } = takePlanRegions(content);
-    return putPlanRegions(this.patchedNoteBody(path, regions.length ? body : content, clean, options), regions);
+    return withLegacyRegionHeld(content, held => {
+      const { body, regions } = takePlanRegions(held);
+      return putPlanRegions(this.patchedNoteBody(path, regions.length ? body : held, clean, options), regions);
+    });
   }
 
   private patchedNoteBody(
@@ -1318,22 +1193,7 @@ export class Repository {
       patch.sourcePaths.length ? (fm["source-notes"] = patch.sourcePaths) : delete fm["source-notes"];
     fm.updated = new Date().toISOString();
     const withoutFrontmatter = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
-    const separated = splitLivingNodeRegion(withoutFrontmatter);
-    // Text typed right after the region (before any `## ` heading) is no part of Detail on read, so a Detail write keeps it, after the region.
-    let trailing = "";
-    if (separated.region) {
-      const afterRegion = withoutFrontmatter.slice(
-        withoutFrontmatter.indexOf(separated.region) + separated.region.length
-      );
-      const nextHeading = afterRegion.search(/^## /m);
-      const candidate = nextHeading < 0 ? afterRegion : afterRegion.slice(0, nextHeading);
-      if (candidate.trim()) {
-        trailing = candidate.replace(/\s+$/, "");
-        separated.body =
-          separated.body.slice(0, separated.body.length - afterRegion.length) + afterRegion.slice(candidate.length);
-      }
-    }
-    let body = decodeCalloutSections(separated.body);
+    let body = decodeCalloutSections(withoutFrontmatter);
     // AIM notes carry their content language; every other note keeps following the interface language.
     const textLanguage = options.contentLanguage ?? noteContentLanguage(fm) ?? language;
     if (options.contentLanguage !== undefined && noteContentLanguage(fm) === undefined)
@@ -1432,8 +1292,7 @@ export class Repository {
       ),
       withoutFrontmatter
     );
-    const file = (): string =>
-      `---\n${keepFrontmatterFormatting(content, stringifyYaml(fm))}---\n${rendered}${separated.region ? `\n${separated.region}${trailing ? `${trailing}\n` : "\n"}` : ""}`;
+    const file = (): string => `---\n${keepFrontmatterFormatting(content, stringifyYaml(fm))}---\n${rendered}`;
     // Undo and redo put the field back as it was ("" = none).
     if (patch.detailAiHash !== undefined)
       patch.detailAiHash ? (fm[DETAIL_AI_HASH_KEY] = patch.detailAiHash) : delete fm[DETAIL_AI_HASH_KEY];
@@ -1597,13 +1456,6 @@ export class Repository {
     const source = await this.app.vault.read(this.file(sourcePath));
     const metadata = frontmatter(source);
     const sourceTitle = noteTitle(source, metadata, this.file(sourcePath).basename);
-    if (
-      readAiCard(metadata) ||
-      metadata["living-node-region-hash"] !== undefined ||
-      metadata["living-node-ownership"] !== undefined ||
-      hasLivingCommitMetadata(metadata)
-    )
-      resetLivingCopyDiagnostics(metadata);
     const suffixLanguage = textLanguageOf(sourceTitle, resolveMapTextLanguage(map, this.settings.language));
     const title = options.keepTitle
       ? sourceTitle
@@ -1624,7 +1476,6 @@ export class Repository {
   /**
    * Rewrites the body links of notes just copied for "Copy to…": each link is read from the source note's place and
    * written for the copy's place, following the copies of this run. Only copies are written.
-   * Living Node record bytes and ownership hashes are preserved; persisted card references are remapped separately.
    */
   async rewriteCopiedNoteLinks(
     pairs: Array<{ from: string; to: string }>
@@ -1634,56 +1485,22 @@ export class Repository {
         linkPath ? this.app.metadataCache.getFirstLinkpathDest(linkPath, fromPath)?.path : undefined,
       unverified: string[] = [];
     let rewritten = 0;
-    const copiedIds = new Map<string, string>();
-    const identities = new Map<string, { sourceMap: string; destinationMap: string; content: string }>();
-    for (const { from, to } of pairs) {
-      const source = frontmatter(await this.app.vault.read(this.file(from)));
-      const content = await this.app.vault.read(this.file(to));
-      const target = frontmatter(content);
-      const sourceMap = text(source["agent-map-id"], text(source["topic-id"]));
-      const destinationMap = text(target["agent-map-id"], text(target["topic-id"]));
-      const sourceId = text(source["node-id"]);
-      const targetId = text(target["node-id"]);
-      if (sourceMap && sourceId && targetId) {
-        const key = JSON.stringify([sourceMap, sourceId]);
-        if (copiedIds.has(key)) throw new Error("ambiguous-copied-card-identity");
-        copiedIds.set(key, targetId);
-      }
-      identities.set(to, { sourceMap, destinationMap, content });
-    }
     for (const { from, to } of pairs) {
       const file = this.file(to);
-      const identity = identities.get(to)!;
-      const { body, head } = splitFrontmatter(identity.content);
-      const region = splitLivingNodeRegion(body).region;
-      const rewrite = (part: string) => rewriteCopiedLinks(part, { sourcePath: from, newPath: to, copies, resolve });
-      const at = region ? body.indexOf(region) : body.length;
-      const before = rewrite(body.slice(0, at));
-      const after = rewrite(body.slice(at + region.length));
-      rewritten += before.rewritten + after.rewritten;
-      unverified.push(...before.unverified, ...after.unverified);
-      let next = head + before.text + region + after.text;
-      const refs = frontmatter(identity.content)["living-node-refs"];
-      if (Array.isArray(refs) && refs.every(value => typeof value === "string")) {
-        const remapped = remapLivingCopyCardReferences(refs, identity.sourceMap, identity.destinationMap, copiedIds);
-        // Resolve persisted external note references from the original path, not from the new card.
-        const updated = remapped.map(ref => {
-          if (!ref.startsWith("note:")) return ref;
-          const sourcePath = resolve(ref.slice(5), from);
-          if (!sourcePath) return "card:foreign:" + JSON.stringify([identity.sourceMap, ref]);
-          const targetPath = copies.get(sourcePath) ?? sourcePath;
-          return resolve(targetPath, to) === targetPath
-            ? "note:" + targetPath
-            : "card:foreign:" + JSON.stringify([identity.sourceMap, ref]);
-        });
-        if (JSON.stringify(updated) !== JSON.stringify(refs))
-          next = setFrontmatterKeys(next, { "living-node-refs": updated });
-      }
-      if (next === identity.content) continue;
-      // A change to a freshly created copy is a conflict, not permission to
-      // attach a new card whose stored identities still point to the originals.
-      await this.app.vault.process(file, content => {
-        if (content !== identity.content) throw new Error("changed-copied-note");
+      const content = await this.app.vault.read(file);
+      const { body, head } = splitFrontmatter(content);
+      let counted = { rewritten: 0, unverified: [] as string[] };
+      const text = withLegacyRegionHeld(body, held => {
+        const result = rewriteCopiedLinks(held, { sourcePath: from, newPath: to, copies, resolve });
+        counted = result;
+        return result.text;
+      });
+      rewritten += counted.rewritten;
+      unverified.push(...counted.unverified);
+      const next = head + text;
+      if (next === content) continue;
+      await this.app.vault.process(file, current => {
+        if (current !== content) throw new Error("changed-copied-note");
         return next;
       });
     }
@@ -1721,7 +1538,7 @@ export class Repository {
             title: note.title,
             summary: note.summary,
             detail: note.detail,
-            revision: sourceRevision(livingNoteForModel(content))
+            revision: sourceRevision(content)
           };
         } catch {
           return null;
@@ -1943,45 +1760,6 @@ export class Repository {
       return setFrontmatterKeys(content, { [ALIGNED_TO_KEY]: alignedTo.length ? [...alignedTo] : null });
     });
     return outcome;
-  }
-
-  /**
-   * Sets (`ai-card: true`) or removes the AI card flag (and `ai-update-mode`, which only an AI card has). No other key changes and `updated` is not bumped; a note already in the
-   * asked state is returned as it is, byte for byte.
-   */
-  async writeAiCard(path: string, on: boolean): Promise<void> {
-    await this.app.vault.process(this.file(path), content =>
-      readAiCard(frontmatter(content)) === on ? content : setFrontmatterKeys(content, { "ai-card": on ? true : null })
-    );
-  }
-
-  /**
-   * Sets `ai-update-mode: fresh` (the AI card rewrites its note) or removes the key (keeps the old text, new on top). No other
-   * key changes and `updated` is not bumped.
-   */
-  async writeAiUpdateMode(path: string, mode: "fresh" | "top"): Promise<void> {
-    await this.app.vault.process(this.file(path), content =>
-      (readAiUpdateMode(frontmatter(content)) ?? "top") === mode
-        ? content
-        : setFrontmatterKeys(content, { "ai-update-mode": mode === "fresh" ? "fresh" : null })
-    );
-  }
-
-  /**
-   * Records what "run all" did to an AI card: `ai-run-at`, `ai-run-result`, and `ai-run-input` (only when given: a failure or a
-   * held-back card keeps the input of its last success). `updated` is not bumped.
-   */
-  async writeAiRunStamp(
-    path: string,
-    stamp: { at: string; result: "ok" | "failed" | "blocked"; input?: string }
-  ): Promise<void> {
-    await this.app.vault.process(this.file(path), content =>
-      setFrontmatterKeys(content, {
-        "ai-run-at": stamp.at,
-        "ai-run-result": stamp.result,
-        ...(stamp.input !== undefined ? { "ai-run-input": stamp.input } : {})
-      })
-    );
   }
 
   /**
@@ -2621,7 +2399,6 @@ export class Repository {
    */
   async replaceSourcePaths(pairs: readonly RenamePair[]): Promise<void> {
     if (!pairs.some(([from, to]) => from !== to)) return;
-    const rebase = chainRebase(pairs);
     const failures: unknown[] = [];
     // Obsidian's update for an earlier rename of the same minutes may still be pending: its offsets shift with this write
     // too, so a rename right after one that was watched is watched as well (the "Always update" click comes once).
@@ -2636,8 +2413,7 @@ export class Repository {
         const cached = this.app.metadataCache.getFileCache(file)?.frontmatter;
         if (
           cached &&
-          ![cached["source-notes"], cached["reference-materials"]].some(list => mentionsOldPath(list, pairs)) &&
-          !rebaseLivingNoteReferences(cached["living-node-refs"], rebase)
+          ![cached["source-notes"], cached["reference-materials"]].some(list => mentionsOldPath(list, pairs))
         )
           continue;
         const raw = await this.app.vault.read(file);
@@ -2646,9 +2422,7 @@ export class Repository {
         const note = await this.parseNote(file.path, raw);
         const referencePaths = note.referencePaths && rebasePathList(note.referencePaths, pairs);
         const sourcePaths = rebasePathList(note.sourcePaths, pairs);
-        // The Living Node reference list is separate from the legacy citation lists.
-        const livingRefs = rebaseLivingNoteReferences(metadata["living-node-refs"], rebase);
-        if (!referencePaths && !sourcePaths && !livingRefs) continue;
+        if (!referencePaths && !sourcePaths) continue;
         await this.app.vault.process(file, content => {
           const fm = frontmatter(content);
           if (!marker(fm["agent-map-node"])) return content;
@@ -2660,8 +2434,7 @@ export class Repository {
           };
           const references = rebasePathList(paths("reference-materials"), pairs);
           const sources = rebasePathList(paths("source-notes"), pairs);
-          const living = rebaseLivingNoteReferences(fm["living-node-refs"], rebase);
-          if (!references && !sources && !living) return content;
+          if (!references && !sources) return content;
           const next =
             references || sources
               ? this.patchedNote(
@@ -2674,7 +2447,7 @@ export class Repository {
                   {}
                 )
               : content;
-          const written = living ? setFrontmatterKeys(next, { "living-node-refs": living }) : next;
+          const written = next;
           if (written !== content && mayUpdate)
             this.renameWatch.remember(file.path, written, watchedPairs, linkSpans(content, watchedPairs), content);
           return written;
@@ -2712,10 +2485,8 @@ export class Repository {
       const patch: NotePatch = {};
       if (references.some(path => rebase(path) !== path)) patch.referencePaths = references.map(rebase);
       if (sources.some(path => rebase(path) !== path)) patch.sourcePaths = sources.map(rebase);
-      const living = rebaseLivingNoteReferences(fm["living-node-refs"], rebase);
-      if (!Object.keys(patch).length && !living) return content;
-      const next = Object.keys(patch).length ? this.patchedNote(file.path, content, patch, {}) : content;
-      const text = living ? setFrontmatterKeys(next, { "living-node-refs": living }) : next;
+      if (!Object.keys(patch).length) return content;
+      const text = this.patchedNote(file.path, content, patch, {});
       recordPrior(content, text);
       return text;
     });
@@ -2857,10 +2628,9 @@ export class Repository {
       // so an edit made after this read is not replaced by stale text.
       const cached = await this.app.vault.cachedRead(file),
         derived = this.derivedNoteContent(file, cached, ownership, topics);
-      if (derived === null || derived === cached || livingRewriteIsReformatOnly(cached, derived, frontmatter)) continue;
+      if (derived === null || derived === cached) continue;
       await this.app.vault.process(file, content => {
         const next = this.derivedNoteContent(file, content, ownership, topics) ?? content;
-        if (livingRewriteIsReformatOnly(content, next, frontmatter)) return content;
         if (next !== content) this.watchRenameWrite(file.path, content, next);
         if (next !== content && typeof scope === "object") scope.onWrite?.(file.path, content, next);
         return next;
@@ -2880,11 +2650,27 @@ export class Repository {
     ownership: Map<string, { map: MapDocument; mapPath: string; node: MapNode }>,
     topics: Map<string, { map: MapDocument; mapPath: string }>
   ): string | null {
-    const { body, regions } = takePlanRegions(content);
-    if (!regions.length) return this.derivedBody(file, content, ownership, topics);
-    // The plan block stays where it is unless the rebuild changes the text around it.
-    const derived = this.derivedBody(file, body, ownership, topics);
-    return derived === null ? null : derived === body ? content : putPlanRegions(derived, regions);
+    let untouched = false;
+    const result = withLegacyRegionHeld(content, held => {
+      const { body, regions } = takePlanRegions(held);
+      if (!regions.length) {
+        const rebuilt = this.derivedBody(file, held, ownership, topics);
+        if (rebuilt === null) untouched = true;
+        return rebuilt ?? held;
+      }
+      // The plan block stays where it is unless the rebuild changes the text around it.
+      const derived = this.derivedBody(file, body, ownership, topics);
+      if (derived === null) untouched = true;
+      return derived === null ? held : derived === body ? held : putPlanRegions(derived, regions);
+    });
+    if (untouched) return null;
+    // A legacy AI card is never reformatted: a rebuild that changes only its front matter text is left out.
+    if (
+      isLegacyAiCard(content, frontmatter(content)) &&
+      splitFrontmatter(result).body === splitFrontmatter(content).body
+    )
+      return null;
+    return result;
   }
 
   private derivedBody(

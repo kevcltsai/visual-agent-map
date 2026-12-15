@@ -146,7 +146,7 @@ test('a write that is not exactly a link replacement is never touched', async ()
   assert.equal(isStaleLinkWrite('a [[X]] b', 'a [[Other]] b', pair, [[2, 7]]), false);
   assert.equal(isStaleLinkWrite('a XXXX b', 'a [[S1]] b', pair, [[2, 6]]), true);
   assert.equal(isStaleLinkWrite('a XXXX b', 'a [[S1]] b', pair, [[3, 6]]), false, 'a span that is not a recorded one');
-  assert.equal(structureIsHealthy('<!-- vam-living-node:begin v1 -->'), false);
+  assert.equal(structureIsHealthy('<!-- visual-agent-map:references:start -->'), false);
 });
 
 test('Do not update: nothing waits, a Run Card commit right after the rename succeeds', async () => {

@@ -37,7 +37,6 @@ export interface CanvasImageLayerHost {
   mapCanvas(): MapCanvas;
   mapLayout(): MapLayout;
   enqueue(work: () => Promise<void>): void;
-  syncDependencyHighlight(): void;
 }
 
 /** The free images on the canvas: drawing them, dragging and resizing one, and what moves along with a picture. */
@@ -244,7 +243,6 @@ export class CanvasImageLayer {
         rootLines?.update(0, 0);
         anchorLines?.update(from.w);
         ring?.update(0, 0);
-        if (ring) this.host.syncDependencyHighlight();
       };
       followPointerDrag(el, {
         move,

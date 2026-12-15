@@ -23,8 +23,7 @@ async function harness(spec) {
     byKey.set(key, created);
     const prompt = opt.prompt === undefined ? `Prompt ${key}` : opt.prompt;
     await repo.updateNote(created.path, { prompt });
-    if (!opt.noAi) await repo.writeAiCard(created.path, true);
-    if (opt.fresh) await repo.writeAiUpdateMode(created.path, 'fresh');
+    if (!opt.noAi) contents.set(created.path, contents.get(created.path).replace(/^---\r?\n/, '---\nai-card: true\n')); // a legacy AI card
     if (opt.locked) await repo.writeAiLocked(created.path, true);
   }
   await repo.saveMap(MAP, mapDoc);
@@ -43,7 +42,7 @@ async function harness(spec) {
     addSeparator() { this.items.push({ separator: true }); return this; } showAtMouseEvent() { return this; } showAtPosition() { return this; }
   }
   const Modal = dom.makeModal();
-  const { VisualAgentMapView } = S.load('tests/support-view-identity-entry.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices), Modal, Menu } }, { createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: dom.createSvg, createEl: (tag, value) => element(tag, value), createSpan: value => element('span', typeof value === 'string' ? { cls: value } : value), requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices), Modal, Menu } }, { createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: dom.createSvg, createEl: (tag, value) => element(tag, value), createSpan: value => element('span', typeof value === 'string' ? { cls: value } : value), requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
@@ -86,10 +85,10 @@ test('B08 toolbar: an ordinary card shows AI explore | Style | Note | More, with
   assert.ok(!buttons(tools).some(b => has(b, 'vam-add-child-tool') || has(b, 'vam-card-tool-add-summary')));
 });
 
-test('B08 toolbar: a saved AI card shows the ordinary toolbar without AI explore', async () => {
+test('B08 toolbar: a legacy AI card (locked, ordinary) shows the ordinary toolbar, AI explore included', async () => {
   const h = await harness([['idle', null], ['locked', null, { locked: true }]]);
   for (const key of ['idle', 'locked'])
-    assert.deepEqual(kinds(paint(h, key)), ['vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more'], key);
+    assert.deepEqual(kinds(paint(h, key)), ['vam-ai-explore', 'vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more'], key);
 });
 
 test('B08 toolbar: read-only (notes still loading) leaves only Note and ⋯ (its rows greyed, decision #35) on an ordinary and an AI card', async () => {
@@ -161,7 +160,7 @@ test('B08 style popover: "whole branch" with only the subtopic merging refuses t
   assert.equal(h.raw('kid'), before.kid, 'the merging subtopic stays as it was');
 });
 
-test('B08 render: an ordinary card builds one action context and never looks the selection up for references; a saved AI card is built the same way', async () => {
+test('B08 render: an ordinary card builds one action context and never looks the selection up for references; a legacy AI card is built the same way', async () => {
   const h = await harness([['a', null, { noAi: true }], ['b', null]]);
   h.view.cardMarks.labelCard = () => {};
   const count = { ctx: 0, outline: 0 };
@@ -172,7 +171,7 @@ test('B08 render: an ordinary card builds one action context and never looks the
   assert.deepEqual(count, { ctx: 1, outline: 0 }, 'ordinary card');
   count.ctx = 0; count.outline = 0;
   h.view.renderNode(h.node('b'));
-  assert.deepEqual(count, { ctx: 1, outline: 0 }, 'saved AI card');
+  assert.deepEqual(count, { ctx: 1, outline: 0 }, 'legacy AI card');
   assert.equal(findAll(h.view.mapCanvas.cardEls.get(h.node('b').id), i => has(i, 'vam-card-tool-run')).length, 0, 'no Run');
 });
 

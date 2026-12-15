@@ -36,14 +36,12 @@ import { KnowledgeIndex } from "./experiences/visual-map/knowledge-retrieval";
 import { probeBookImage, VisualAgentMapView, VIEW_TYPE } from "./experiences/visual-map/view";
 import { CARD_COMMANDS, commandTitleKey } from "./experiences/visual-map/card-actions";
 import { NodeDetailsSidebar, type PaneIntent } from "./experiences/visual-map/node-details-sidebar";
-import { LIVING_READER_VIEW, LivingReaderView } from "./experiences/visual-map/living-node-reader";
-import { LivingIdentityStore, setLivingIdentityStore } from "./experiences/visual-map/living-node-sources";
 import { plainFailure } from "./ai/plain-error";
 import { actionNotice, errorNotice } from "./experiences/visual-map/note-style-picker";
 import { planMathRepair, applyMathRepair } from "./experiences/visual-map/math-repair";
 import type { TaskOptions } from "./experiences/visual-map/modals";
 import { selectionOutputLanguage } from "./core/content-language";
-import { isLivingNodeNote } from "./core/living-node-region";
+import { isLegacyAiCard } from "./core/legacy-ai-card";
 import {
   BookPipelineRunError,
   BookPipelineRuns,
@@ -342,7 +340,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** The write coordinator of the chapter notes: the callouts, the reader's notes and (T6) the rewrite all go through it. */
   private readonly bookNoteWriter = createNoteWriter({
     openViews: path => this.openMarkdownViews(path),
-    canWrite: content => !isLivingNodeNote(content, frontmatter(content)),
+    canWrite: content => !isLegacyAiCard(content, frontmatter(content)),
     rawGuarded: (path, transform, options) => this.repo.updateNoteRawGuarded(path, transform, options),
     rerender: path =>
       rerenderReadingViewsWhenLoaded(
@@ -1317,7 +1315,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     });
     this.ready = initialize;
     this.registerView(VIEW_TYPE, leaf => new VisualAgentMapView(leaf, this));
-    this.registerView(LIVING_READER_VIEW, leaf => this.nodeDetailsSidebar.createReader(leaf));
     this.app.workspace.onLayoutReady(() => this.nodeDetailsSidebar.closeEmptyReaders());
     // A pane tab the user closed (Cmd+W, detach) is noticed when it goes.
     this.registerEvent(this.app.workspace.on("layout-change", () => this.nodeDetailsSidebar.layoutChanged()));
@@ -1512,62 +1509,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       void this.migrateNoteStyles().then(() => refreshNoteStyles(this));
     });
     this.registerVaultEvents();
-    this.registerLivingIdentity();
     this.registerAppExitStop();
-  }
-  /**
-   * Keeps the identity state of the notes AI cards reference. Vault events are reduced into it as they happen and it is
-   * saved with the settings; after a restart it is checked once against the files that are there. Events before the
-   * layout is ready (Obsidian's initial create events) are not changes and are ignored.
-   */
-  private registerLivingIdentity(): void {
-    let saving = false;
-    const store = new LivingIdentityStore(this.settings.livingSourceIdentity, () => {
-      if (saving) return;
-      saving = true;
-      void Promise.resolve().then(async () => {
-        saving = false;
-        this.settings.livingSourceIdentity = store.entries();
-        try {
-          await this.saveSettings();
-        } catch (error) {
-          this.logs.appendLog("warn", `living_identity_save_failed ${String(error)}`);
-        }
-      });
-    });
-    setLivingIdentityStore(this.app, store);
-    this.register(() => setLivingIdentityStore(this.app, undefined));
-    let ready = false;
-    const statOf = (path: string) => {
-      const file = this.app.vault.getAbstractFileByPath(path);
-      return file instanceof TFile ? { ctime: file.stat.ctime, size: file.stat.size } : undefined;
-    };
-    this.app.workspace.onLayoutReady(() => {
-      store.revalidate(statOf);
-      ready = true;
-    });
-    this.registerEvent(
-      this.app.vault.on("create", file => {
-        const stat = ready && file instanceof TFile ? statOf(file.path) : undefined;
-        if (stat) store.created(file.path, stat);
-      })
-    );
-    this.registerEvent(
-      this.app.vault.on("modify", file => {
-        const stat = ready && file instanceof TFile ? statOf(file.path) : undefined;
-        if (stat) store.modified(file.path, stat);
-      })
-    );
-    this.registerEvent(
-      this.app.vault.on("delete", file => {
-        if (ready && file instanceof TFile) store.deleted(file.path);
-      })
-    );
-    this.registerEvent(
-      this.app.vault.on("rename", (file, oldPath) => {
-        if (ready && file instanceof TFile) store.renamed(oldPath, file.path);
-      })
-    );
   }
   /** Quitting Obsidian does not call onunload: stop running AI calls here too, so no provider process outlives the app. */
   registerAppExitStop(): void {
@@ -2483,8 +2425,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   refreshLocalizedEntrypoints(): void {
     this.ribbonIcon?.setAttribute("aria-label", translate(this.settings.language, "ui.open_map"));
     this.markdownAnnotations?.refreshLanguage();
-    for (const leaf of this.app.workspace.getLeavesOfType(LIVING_READER_VIEW))
-      if (leaf.view instanceof LivingReaderView) leaf.view.refreshLanguage();
     for (const { command, key } of this.localizedCommands)
       command.name = `${this.manifest?.name ?? "Visual Agent Map"}: ${translate(this.settings.language, key)}`;
   }
@@ -2621,8 +2561,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     if (failed) new Notice(failed);
   }
-  openDetails(file: TFile, intent?: PaneIntent, aiCard?: boolean): Promise<void> {
-    return this.nodeDetailsSidebar.openDetails(file, intent, aiCard);
+  openDetails(file: TFile, intent?: PaneIntent): Promise<void> {
+    return this.nodeDetailsSidebar.openDetails(file, intent);
   } /** Whether this plugin instance is running, queued or batching an AI task for the note. A `running` note that is not busy was left by a reload. */
   isNoteTaskBusy(path: string): boolean {
     if (this.running.has(path) || this.activeTasks.has(path) || this.quickExpandPending.has(path)) return true;

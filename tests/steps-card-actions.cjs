@@ -40,7 +40,7 @@ const CONTEXTS = ['normal', 'readOnly', 'merging', 'aiLocked', 'presentation', '
 function ctxFor(target, state, extra = {}) {
   const single = typeof target === 'string' ? byId(target) : null;
   const ids = single ? [single.id] : Array.isArray(target) ? target : [];
-  const notes = { a: { prompt: '' }, b: { prompt: '' }, d: { prompt: '' }, ai: { prompt: 'go', aiCard: true }, p: { prompt: 'go' }, e: { prompt: '  ', aiCard: true } };
+  const notes = { a: { prompt: '' }, b: { prompt: '' }, d: { prompt: '' }, ai: { prompt: 'go' }, p: { prompt: 'go' }, e: { prompt: '  ' } };
   if (state === 'aiLocked') for (const id of ids) notes[id] = { ...notes[id], aiLocked: true };
   return {
     node: single,
@@ -174,15 +174,6 @@ test('card actions: available matches every current entry under each context', (
   }
 });
 
-// A saved AI card (`ai-card` plus a non-empty Prompt) is drawn and offered as an ordinary card, without research.
-test('card actions: a saved AI card is offered as an ordinary card, without AI explore on any surface', () => {
-  assert.equal(cardActionKind(ctxFor('ai', 'normal')), 'card');
-  for (const surface of ['toolbar', 'context', 'command'])
-    assert.ok(!actionsFor(surface, ctxFor('ai', 'normal')).some(entry => entry.action.id === 'research'), surface);
-  // Controls: an ordinary card, a Prompt-only card and an `ai-card` with a blank Prompt have it.
-  for (const id of ['a', 'p', 'e']) assert.ok(actionsFor('toolbar', ctxFor(id, 'normal')).some(entry => entry.action.id === 'research'), id);
-});
-
 test('card actions: the table covers every action, and every unavailable answer has a reason in all three languages', () => {
   const covered = new Set(TABLE.map(([id]) => id));
   eq(CARD_ACTIONS.map(item => item.id).filter(id => !covered.has(id)), []);
@@ -287,7 +278,7 @@ test('card actions: order, groups and the toolbar sets reproduce the entries of 
   eq(grouped('more', ctxFor('a', 'normal')), ['3:card-settings', '3:focus-branch', '3:add-summary-field', '3:select-subtopics', '3:summary-add', '3:tidy-branch', '3:note-style', '3:book', '4:add-child', '4:add-sibling', '4:add-other', '4:impact', '5:toggle-collapse', '5:remove']);
   // addCardMenuActions (B07): the toolbar's actions in its order, then the ⋯ list in its order (the view puts a separator between them).
   eq(ids('context', ctxFor('a', 'normal')), [...CARD_TOOLBAR.card, ...ids('more', ctxFor('a', 'normal'))]);
-  eq(ids('context', ctxFor('ai', 'normal')), ['style', 'open-note', ...ids('more', ctxFor('ai', 'normal'))]);
+  eq(ids('context', ctxFor('ai', 'normal')), [...CARD_TOOLBAR.card, ...ids('more', ctxFor('ai', 'normal'))]);
   assert.equal(action('add-other').group, 4, 'the ⋯ list puts a separator before Add another type');
   // renderSelectionBar (canvas controls cleanup P3): Merge, Research | Color, Size, Move to | (⋯) Done; openSelectionMoreMenu: Synthesize … AI lock | Remove (warning, last).
   eq(ids('toolbar', ctxFor(['a', 'd'], 'normal')), ['merge', 'multi-research', 'batch-color', 'batch-size', 'move-to', 'finish-selection']);

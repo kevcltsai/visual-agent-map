@@ -1,3 +1,4 @@
+import { LEGACY_REGION_BEGIN, LEGACY_REGION_END } from "./legacy-ai-card";
 import { isPlaceholder } from "./note-placeholder";
 import {
   isNoteLanguage,
@@ -16,7 +17,6 @@ import { contentHash } from "./content-hash";
 import { managedSectionValue } from "../note-values";
 import { dedupeImageEmbeds, imageKey, imageKeysIn } from "./image-keys";
 import { readCoverBlock, stripCoverBlock } from "./book-pipeline/cover-block";
-import { LIVING_NODE_BEGIN, LIVING_NODE_END, splitLivingNodeRegion } from "./living-node-region";
 
 export const REFERENCE_START = "<!-- visual-agent-map:references:start -->";
 export const REFERENCE_END = "<!-- visual-agent-map:references:end -->";
@@ -248,7 +248,7 @@ function sectionBounds(content: string, heading: NoteSection): { start: number; 
   const start = match.index + match[0].length;
   const next = /^## .+$/m.exec(content.slice(start));
   const reference = content.indexOf(REFERENCE_START, start);
-  const living = [LIVING_NODE_BEGIN, LIVING_NODE_END].map(mark => content.indexOf(mark, start)).filter(i => i >= 0);
+  const living = [LEGACY_REGION_BEGIN, LEGACY_REGION_END].map(mark => content.indexOf(mark, start)).filter(i => i >= 0);
   // A hidden work-record callout (`> [!vam-book]- ...`, the proofread result) after a section is no part of it: Preview and Prompt callouts were turned into `## ` sections before.
   const hidden = HIDDEN_AFTER.has(heading) ? /^> \[!vam-book\]/m.exec(content.slice(start)) : null;
   const candidates = [
@@ -260,14 +260,6 @@ function sectionBounds(content: string, heading: NoteSection): { start: number; 
   return { start, end: Math.min(...candidates) };
 }
 
-/** The note without its Living Node region (kept apart on every write); unchanged when the region is torn. */
-function withoutRegion(content: string): string {
-  try {
-    return splitLivingNodeRegion(content).body;
-  } catch {
-    return content;
-  }
-}
 const DETAIL_HEADING = new RegExp(`^## (?:${NOTE_HEADING_SETS.map(set => set.Detail).join("|")})[ \\t]*\\r?$`, "gm");
 /** The raw text from the Detail heading to the Detail block (outside the block `detail` reads), or null with no block. */
 function detailGap(content: string): { from: number; to: number } | null {
@@ -278,13 +270,13 @@ function detailGap(content: string): { from: number; to: number } | null {
 }
 /** What the owner typed between the Detail heading and the Detail block: empty when nothing is there. */
 export function detailLead(content: string): string {
-  const body = withoutRegion(content);
+  const body = content;
   const gap = detailGap(body);
   return gap ? body.slice(gap.from, gap.to).trim() : "";
 }
 /** A rebuilt note keeps the text the owner typed between the Detail heading and the Detail block, where it was. */
 export function keepDetailLead(rebuilt: string, original: string): string {
-  const body = withoutRegion(original);
+  const body = original;
   const gap = detailGap(body);
   const lead = gap ? body.slice(gap.from, gap.to) : "";
   const now = detailGap(rebuilt);

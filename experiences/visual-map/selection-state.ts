@@ -73,9 +73,6 @@ export class SelectionState {
   private get relationLines(): RelationLines {
     return this.host.relationLines();
   }
-  private get edgeLayer(): EdgeLayer {
-    return this.host.edgeLayer();
-  }
   private get app(): VisualAgentMapPlugin["app"] {
     return this.host.plugin().app;
   }
@@ -100,7 +97,6 @@ export class SelectionState {
     this.cardToolbar.syncToolsVisibility();
     this.chat?.refreshSelection();
     this.relationLines.syncRelationClasses();
-    this.edgeLayer.syncDependencyHighlight();
   }
   /**
    * Moves the selection without rebuilding the map: only the previous and next cards, the changed multi-select

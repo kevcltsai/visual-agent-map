@@ -1,7 +1,7 @@
+import { legacyNoteWithoutManaged } from "./legacy-ai-card";
 import { mediaGiven } from "../ai/markdown-neutralize";
 import { normalizeVaultPath } from "./map-chat-guard";
 import { contentHash } from "./content-hash";
-import { livingNoteWithoutManaged } from "./living-node-region";
 
 export { contentHash } from "./content-hash";
 import { estimateMapChatTokens } from "./map-chat-tokens";
@@ -96,7 +96,6 @@ export interface MapChatOutlineNode {
   styles?: TopicStyle[];
   /** The user locked this card against AI changes (AI lock); sent only when true. */
   aiLocked?: boolean;
-  aiCard?: boolean;
   /** Set only for a card whose last AI task failed. */
   status?: "error";
   /** Why it failed; only with `status: "error"`. */
@@ -112,9 +111,6 @@ export interface MapChatRelation {
   description?: string;
 }
 export interface MapChatTopicRef {
-  /** Saved configuration is exposed only for selected or referenced AI cards. */
-  livingPrompt?: string;
-  livingConfigRevision?: string;
   id: string;
   title: string;
   summary: string;
@@ -297,11 +293,6 @@ export const MAP_CHAT_UNRESEARCHED_LIMIT = 60;
 export interface MapChatContextInput {
   /** The user's message of this turn. Never sent in the context (it goes in the request): it only counts as typed words for `givenMedia`. */
   message?: string;
-  /**
-   * How a file's text is shown to the model (the Living Node model view lives outside core). Absent: a note's managed Living Node
-   * parts are simply removed. The content hash always stays that of the real file.
-   */
-  noteForModel?: (content: string) => string;
   mapTitle: string;
   /** Vault folder that holds this map (its topic root); a new file the user gives no location for goes under it. Omitted or empty sends none. */
   mapFolder?: string;
@@ -477,7 +468,6 @@ export interface MapChatTopicHash {
   detailHash?: string;
   /** For a final-question card: the hash of the prompt the model was shown as its brief (a rewrite of it must still find that prompt). */
   promptHash?: string;
-  livingConfigRevision?: string;
 }
 
 /** True when the file now differs from what was sent, or was never sent whole (no baseline = cannot judge, so stale). */
@@ -697,7 +687,7 @@ function givenMediaOf(input: MapChatContextInput): Set<string> {
     ],
     [
       ...input.outline.map(node => node.summary),
-      ...[...input.selected, ...input.references].flatMap(card => [card.summary, card.detail, card.livingPrompt]),
+      ...[...input.selected, ...input.references].flatMap(card => [card.summary, card.detail]),
       ...input.snippets.flatMap(snippet => [snippet.text, snippet.fileContent]),
       ...[...input.files, ...(input.ownFiles ?? []), ...(input.activeFile ? [input.activeFile] : [])].map(
         file => file.content
@@ -762,14 +752,11 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
         basis.read.push({ id: ref.id, path: ref.path, title: ref.title });
       }
     }
-    const withLivingPrompt =
-      withDetail && ref.livingPrompt !== undefined && ref.livingPrompt.length <= 8_000 && !!ref.livingConfigRevision;
     topicHashes[ref.id] = {
       title: ref.title,
       parentId: node?.parentId ?? null,
       summary: ref.summary,
-      ...(withDetail ? { detailHash: contentHash(ref.detail) } : {}),
-      ...(withLivingPrompt ? { livingConfigRevision: ref.livingConfigRevision } : {})
+      ...(withDetail ? { detailHash: contentHash(ref.detail) } : {})
     };
     return {
       id: ref.id,
@@ -777,7 +764,6 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
       summary: ref.summary,
       ...(withDetail ? { detail: ref.detail } : { detailOmitted: true }),
       path: ref.path,
-      ...(withLivingPrompt ? { aiCard: true, livingPrompt: ref.livingPrompt } : {}),
       ...errorFields(ref),
       ...(withLinks
         ? {
@@ -796,11 +782,8 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
     return key;
   };
   // A file cut to its beginning was not read whole: no content hash (it cannot be edited) and it is not a basis of new cards.
-  // Everything below sends the text with a Living Node note's managed parts removed (suppression holds, ownership index); the
-  // contentHash stays the hash of the real file, so an edit of such a note is refused against the baseline.
-  const noteText = input.noteForModel ?? livingNoteWithoutManaged;
   const files = input.files.map(file => {
-    const text = noteText(file.content);
+    const text = legacyNoteWithoutManaged(file.content);
     const sent = head(text, shrink.fileChars);
     if (sent.cut) {
       shortened = true;
@@ -821,7 +804,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
         const key = normalizeVaultPath(input.activeFile.path);
         const duplicate = key !== null && input.files.some(file => normalizeVaultPath(file.path) === key);
         if (duplicate) return { path: input.activeFile.path, sameAsListedFile: true };
-        const text = noteText(input.activeFile.content);
+        const text = legacyNoteWithoutManaged(input.activeFile.content);
         const sent = head(text, shrink.fileChars);
         if (sent.cut) {
           shortened = true;
@@ -861,7 +844,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
   for (const file of input.ownFiles ?? []) {
     const key = normalizeVaultPath(file.path);
     if (key === null) continue;
-    const text = noteText(file.content);
+    const text = legacyNoteWithoutManaged(file.content);
     const chars = text.length;
     // A requested file the read allowance cannot hold still gets the ordinary budget, so a read is not lost to the allowance alone.
     const fromRead = !!file.requested && chars <= readLeft;
@@ -1023,7 +1006,6 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
       ...kindFields(node, !!input.aim),
       ...appearanceFields(node, !!input.aim),
       ...(node.aiLocked ? { aiLocked: true } : {}),
-      ...(node.aiCard ? { aiCard: true } : {}),
       ...errorFields(node)
     })),
     ...(shrink.outlineSummaries ? {} : { outlineSummariesOmitted: true }),

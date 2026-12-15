@@ -110,7 +110,7 @@ export async function exportMapExchange(
   request: {
     mapPath: string;
     map: Pick<MapDocument, "title" | "nodes">;
-    notes: ReadonlyMap<string, { title: string; detail: string; livingNode?: { shareMarkdown?: string } }>;
+    notes: ReadonlyMap<string, { title: string; detail: string }>;
     format: ExchangeFormat;
     /** Reference lines (titles only) hung under their parent cards. */
     references?: ReferenceOutline;
@@ -120,7 +120,7 @@ export async function exportMapExchange(
   for (const [id, note] of request.notes)
     notes.set(id, {
       title: note.title,
-      body: [note.detail, note.livingNode?.shareMarkdown].filter(value => value?.trim()).join("\n\n")
+      body: note.detail
     });
   const refs = request.references;
   for (const [id, title] of refs?.titles ?? []) notes.set(id, { title, body: "" });

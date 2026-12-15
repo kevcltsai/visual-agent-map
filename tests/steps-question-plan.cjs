@@ -78,7 +78,6 @@ test('final question: conclusion, a prompt, no sources, not an AI card, not on a
   assert.equal(M.isFinalQuestion({ ...note, topicKind: 'topic' }, false), false);
   assert.equal(M.isFinalQuestion({ ...note, prompt: '  ' }, false), false);
   assert.equal(M.isFinalQuestion({ ...note, sourcePaths: ['S.md'] }, false), false, 'a multi-select integration card');
-  assert.equal(M.isFinalQuestion({ ...note, aiCard: true }, false), false);
   assert.equal(M.isFinalQuestion(undefined, false), false);
 });
 

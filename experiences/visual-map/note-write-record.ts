@@ -1,4 +1,4 @@
-import { isLivingNodeNote } from "../../core/living-node-region";
+import { isLegacyAiCard } from "../../core/legacy-ai-card";
 import { frontmatter } from "../../core/repository-frontmatter";
 import { MERGE_DONE_NOTICE_MS } from "./merge-flow";
 import { backgroundResultNotice } from "../../ui/background-run";
@@ -150,7 +150,7 @@ export class NoteWriteRecord {
   }): void {
     const path = job.path;
     // AI lock: no diagrams are asked for a locked topic, and a result that lands after a lock is not written.
-    if (job.saved.aiLocked || job.saved.aiCard) return;
+    if (job.saved.aiLocked) return;
     const snapshot = this.chartSnapshot(job.saved);
     const map = this.map ?? undefined;
     this.plugin.addChartsAfterWrite({
@@ -163,10 +163,10 @@ export class NoteWriteRecord {
       apply: async charted => {
         if (this.plugin.topicRuns.isBusy(path)) return false;
         const { note: latest, content: expectedContent } = await this.plugin.repo.readNoteSnapshot(path, map);
-        if (latest.aiLocked || latest.aiCard || this.chartSnapshot(latest) !== snapshot) return false;
-        // A Living Node note (a managed region kept after the flag was cleared, or its metadata) refuses this writer at
-        // commit; the write is guarded on these same bytes, so the refusal is a stale chart, not an error (living-node §5.4).
-        if (isLivingNodeNote(expectedContent, frontmatter(expectedContent))) return false;
+        if (latest.aiLocked || this.chartSnapshot(latest) !== snapshot) return false;
+        // A legacy AI card (a marked region kept after the flag was cleared, or its metadata) refuses this writer at
+        // commit; the write is guarded on these same bytes, so the refusal is a stale chart, not an error.
+        if (isLegacyAiCard(expectedContent, frontmatter(expectedContent))) return false;
         // "Add new findings on top": the diagrams may only touch the new text. The whole Detail is not normalized (that
         // would move the old text); the diagrammed text must still hold every old piece, or the diagrams are dropped.
         const top = job.updateMode === "top";

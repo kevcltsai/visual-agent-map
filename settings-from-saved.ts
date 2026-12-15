@@ -111,7 +111,6 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     ...(normalizeNoteStyleRecipeMarker(saved?.noteStyleRecipe)
       ? { noteStyleRecipe: normalizeNoteStyleRecipeMarker(saved?.noteStyleRecipe) }
       : {}),
-    ...(Array.isArray(saved?.livingSourceIdentity) ? { livingSourceIdentity: saved.livingSourceIdentity } : {}),
     ...(saved?.livingEditorDrafts !== undefined ? { livingEditorDrafts: saved.livingEditorDrafts } : {}),
     ...(typeof saved?.noteStylesFolder === "string" && saved.noteStylesFolder
       ? { noteStylesFolder: saved.noteStylesFolder }

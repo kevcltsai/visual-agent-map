@@ -4,7 +4,6 @@ import type { TextNodeLayer } from "./text-node-layer";
 import type { RelationLines } from "./relation-lines";
 import type { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import type { CardMarks } from "./card-marks";
-import type { LivingMapState } from "./living-node-map";
 import type { TopicSelection } from "./topic-selection";
 import type { ResearchAllControl } from "./research-all-control";
 import type { RunAvailability } from "./run-availability";
@@ -14,7 +13,6 @@ import type { MapSession } from "./session/map-session";
 import { findAnnotatedImage, type AnnotatedImageItem, type TextItem } from "./canvas-items";
 import { imageRootBar, imageRoots } from "./image-root";
 import { ringMembers } from "./image-ring";
-import { livingHighlight } from "./living-node-map";
 import { relationPairKey } from "./relation-editor";
 import { branchDirectionResolver, edgeBoxReader, lineKind, treeDepthResolver } from "./tree-edge-rules";
 import { ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTree } from "./tree-zones";
@@ -45,7 +43,6 @@ export interface EdgeLayerHost {
   relationLines(): RelationLines;
   knowledgeRefLayer(): KnowledgeRefLayer;
   cardMarks(): CardMarks;
-  livingState(): LivingMapState;
   selection(): TopicSelection;
   researchAll(): ResearchAllControl;
   runAvailability(): RunAvailability;
@@ -79,12 +76,6 @@ export class EdgeLayer {
   private get cardMarks(): CardMarks {
     return this.host.cardMarks();
   }
-  private get livingState(): LivingMapState {
-    return this.host.livingState();
-  }
-  private get selection(): TopicSelection {
-    return this.host.selection();
-  }
   private get researchAll(): ResearchAllControl {
     return this.host.researchAll();
   }
@@ -102,8 +93,6 @@ export class EdgeLayer {
   /** The spine of each fishbone head on screen, keyed by the head's node id; a drag recomputes it. */
   readonly spineEls = new Map<string, SVGPathElement>();
   /** The tree lines this view marked and the overlay lines it added for the selected card's dependencies. */
-  private depMarks: SVGPathElement[] = [];
-  private depOverlays: SVGPathElement[] = [];
   /** Ids of this view's two arrowheads (plain, and with a bar for "contradicts"); unique per view so two open maps never share (or lose) one. */
   readonly relationMarkerId = `vam-relation-arrow-${++relationMarkerSequence}`;
   /** Starts the layer of areas on a fresh stage, under the lines. */
@@ -415,50 +404,6 @@ export class EdgeLayer {
     this.drawTreeZones();
     this.relationLines.drawRelations(boxFor);
     this.relationLines.syncRelationClasses();
-    this.syncDependencyHighlight();
-  }
-  /**
-   * The selected AI card's dependencies, as the planner resolves them: an AI dependency gets the run style, an ordinary
-   * card it reads the read style, on the tree line between them. A pair with no tree line drawn (an explicit reference,
-   * or a tree line left out for a relation) gets an overlay line while selected. Semantic lines are never marked.
-   * Only the previous marks are undone, so a selection change costs the size of the highlight, not the map.
-   */
-  syncDependencyHighlight(): void {
-    for (const path of this.depMarks) path.removeClass("is-dep-run", "is-dep-read");
-    this.depMarks = [];
-    this.clearDependencyOverlays();
-    const selected = this.selection.state.selected;
-    if (!this.mapCanvas.edgesEl || !this.map || this.map.aim || !this.livingState.livingGraph || !selected) return;
-    if (this.selection.state.multiSelected.size > 1) return;
-    const { run, read } = livingHighlight(this.livingState.livingGraph, selected);
-    const mark = (pairs: [string, string][], cls: string): void => {
-      for (const [consumer, dep] of pairs) {
-        const key = `${consumer}\u0000${dep}`;
-        // A child that reads its parent shares the parent's tree line (keyed parent first).
-        const path = this.mapCanvas.edgeEls.get(key) ?? this.mapCanvas.edgeEls.get(`${dep}\u0000${consumer}`);
-        if (path) {
-          path.addClass(cls);
-          this.depMarks.push(path);
-          continue;
-        }
-        // Collapsed away: with one end hidden there is nothing to join.
-        const from = this.mapCanvas.cardEls.get(consumer);
-        const to = this.mapCanvas.cardEls.get(dep);
-        if (!from || !to) continue;
-        const overlay = createSvg("path");
-        overlay.setAttribute("d", relationPathData(boxOf(from), boxOf(to)));
-        overlay.setAttribute("data-dep", key);
-        overlay.addClass("vam-edge-dep-overlay", cls);
-        this.mapCanvas.edgesEl?.appendChild(overlay);
-        this.depOverlays.push(overlay);
-      }
-    };
-    mark(run, "is-dep-run");
-    mark(read, "is-dep-read");
-  }
-  clearDependencyOverlays(): void {
-    for (const overlay of this.depOverlays) overlay.remove();
-    this.depOverlays = [];
   }
   /** The dashed line from a picture to a part of its root that has no anchor: from the exact middle of the picture's lower edge (no dot to leave room for). */
   partLineData(line: AnchorLine, box: RelationBox): string {

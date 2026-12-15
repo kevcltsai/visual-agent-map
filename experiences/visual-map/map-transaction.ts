@@ -1,5 +1,4 @@
 import { t } from "../../i18n";
-import { livingRestoreSnapshot, livingWithoutFence } from "./living-node-markdown";
 import { clone, type MapDocument, type MapNode } from "../../map-model";
 import { pruneAfterText } from "./canvas-items";
 import { sameApartFromStamps } from "./cross-map-history";
@@ -58,8 +57,6 @@ export interface TransactionDeps {
    * throwing refuses the step with nothing written. The one place a caller can keep a set of notes read-only.
    */
   guardPath?: (path: string) => void;
-  /** Validate the final dependency graph before the first publication of an edit. A refusal uses normal transaction rollback. */
-  validateStructure?: (before: MapDocument, after: MapDocument) => Promise<void>;
   /** Called once per edited map after commit, undo and redo, with the map as now stored. */
   onApplied: (mapPath: string, map: MapDocument) => void | Promise<void>;
   /** Called for each edited map before anything is written; throwing cancels the whole transaction. */
@@ -292,15 +289,9 @@ interface NoteStep {
 }
 const readText = (repo: Pick<Repository, "app" | "file">, path: string): Promise<string> =>
   repo.app.vault.read(repo.file(path));
-const writeText = async (
-  repo: Pick<Repository, "app" | "file">,
-  path: string,
-  text: string,
-  carryFence?: (current: string, target: string) => string
-): Promise<void> => {
+const writeText = async (repo: Pick<Repository, "app" | "file">, path: string, text: string): Promise<void> => {
   await repo.app.vault.process(repo.file(path), current => {
-    const next = carryFence && livingWithoutFence(current) !== current ? carryFence(current, text) : text;
-    return current.startsWith("\uFEFF") && !next.startsWith("\uFEFF") ? "\uFEFF" + next : next;
+    return current.startsWith("\uFEFF") && !text.startsWith("\uFEFF") ? "\uFEFF" + text : text;
   });
 };
 
@@ -557,9 +548,6 @@ export function begin(deps: TransactionDeps): Transaction {
         }
         for (const step of notes.after) await step.apply(s);
         for (const item of maps) {
-          // The dependencies may have changed since this history entry was
-          // recorded. A replay must not publish a newly cyclic structure.
-          await deps.validateStructure?.(item.restore, item.write);
           await s.saveMap(item.mapPath, clone(item.write), {
             authorize: current => requireMapSnapshot(current, item.restore),
             preserveViewport: item.preserveViewport,
@@ -720,12 +708,7 @@ export function begin(deps: TransactionDeps): Transaction {
         if (!exists(at)) throw tagged(new Error(t("error.map_transaction_stale")), "stale");
         const expected = direction === "undo" ? note.afterExpected : note.beforeExpected;
         const current = await readText(repo, at);
-        // A Living run or its undo moves the note's replay-fence keys; any other difference still refuses.
-        if (
-          !sameHistoryText(current, expected) &&
-          !sameHistoryText(livingWithoutFence(current), livingWithoutFence(expected)) &&
-          !base.acceptsNoteHistory(repo.file(at), current)
-        )
+        if (!sameHistoryText(current, expected) && !base.acceptsNoteHistory(repo.file(at), current))
           throw noteConflict();
         snapshots.set(at, current);
       }
@@ -787,12 +770,11 @@ export function begin(deps: TransactionDeps): Transaction {
           restore = noteSnapshots.get(at)!;
         // Undo writes the original text after the moves (a move rewrites links in other notes); redo writes before them.
         // A rename-back puts the note at `note.path` first, but a failed step finds it at `at` again.
-        // The replay fence only moves forward: undo keeps the current fence, never the older one in the saved text.
         if (undoing)
           notes.after.push({
             path: at,
             restore,
-            apply: s => writeText(s, note.path, note.beforeText, livingRestoreSnapshot)
+            apply: s => writeText(s, note.path, note.beforeText)
           });
         else {
           notes.before.push({ path: note.path, restore, apply: s => note.write(note.path, attachment, s) });
@@ -1055,7 +1037,6 @@ export function begin(deps: TransactionDeps): Transaction {
             for (const item of edits) if (item.mapPath === mapPath) item.edit(after, resolve, attachment, made);
             // The same cleanup a read does, so the saved map is what a read would give back and the undo check does not go stale.
             pruneAfterText(after);
-            await deps.validateStructure?.(before, after);
             authorize();
             records.push({ mapPath, before, after });
             for (const path of relationNotePaths(before, after)) if (!refresh.includes(path)) refresh.push(path);

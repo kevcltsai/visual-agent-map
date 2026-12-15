@@ -11,7 +11,6 @@ import { MapSession } from "./session/map-session";
 import { type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
 import { type OutlineImportTarget } from "./outline-import-modal";
-import { isAiCard } from "./prompt-run";
 import { StructureReviewModal } from "./structure-review-modal";
 import { type StructureSuggestion } from "../../core/steps/structure-review/step";
 import { MapWrite } from "./map-write";
@@ -134,7 +133,7 @@ export class TitleSuggest {
   }
   /** A card the AI may not rewrite (AI lock, an AI card) never shows or takes a title suggestion. */
   titleSuggestionLocked(node: MapNode, note: Note): boolean {
-    return isAiCard(note) || !!this.runAvailability.aiLockReason("write", [node.id]);
+    return !!this.runAvailability.aiLockReason("write", [node.id]);
   }
   /** A run, chart step, merge or Research All on the card (or the map) holds it: a rename now could be overwritten or discard a result. */
   titleSuggestionBusy(node: MapNode): boolean {

@@ -2225,9 +2225,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-view .vam-run-all-icon svg { width: 13px; height: 13px; }
 .vam-edge.vam-edge-prompt { stroke: var(--text-faint); stroke-width: 1.2; }
 /* D2-4: a selected AI card shows what it depends on. Run = an AI dependency (accent, heavier); read = an ordinary card it reads (dashed, muted). An overlay joins a pair that has no tree line drawn; semantic lines are never marked. */
-.vam-edges .vam-edge-dep-overlay { fill: none; pointer-events: none; }
-.vam-edges .vam-edge.is-dep-run, .vam-edges .vam-edge-dep-overlay.is-dep-run { stroke: var(--interactive-accent); stroke-width: 3; opacity: 1; }
-.vam-edges .vam-edge.is-dep-read, .vam-edges .vam-edge-dep-overlay.is-dep-read { stroke: var(--text-muted); stroke-width: 2; stroke-dasharray: 4 4; opacity: 1; }
 /* Question and knowledge trees: an area behind each tree with its name at the top left (drawn under the lines and the cards, ignores the pointer). The name grows as the map zooms out so it can still be read. The tag, count and kind-label rules below are no longer used by the map; they stay only because the share viewer's stylesheet is cut from this file and its output is held byte-identical. */
 .vam-tree-zones { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .vam-tree-zone rect { fill: color-mix(in srgb, var(--text-muted) 14%, var(--background-primary)); }
@@ -2246,13 +2243,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-node .vam-tree-kind-label[data-tree-kind="analysis"] { background: color-mix(in srgb, var(--interactive-accent) 15%, var(--background-secondary)); border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border)); color: color-mix(in srgb, var(--interactive-accent) 45%, var(--text-normal)); }
 .vam-menu-hint { margin-inline-start: 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 
-.vam-living-reader { display: flex; flex-direction: column; min-height: 0; gap: 8px; padding: 12px; }
-.vam-living-reader-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-.vam-living-reader-tabs button[aria-selected="true"] { font-weight: var(--font-semibold); color: var(--text-accent); }
-.vam-living-reader-banner { color: var(--text-muted); font-size: var(--font-ui-small); }
-.vam-living-reader-outline { display: flex; flex-direction: column; max-height: 24%; overflow-y: auto; }
-.vam-living-reader-outline button { text-align: start; white-space: normal; height: auto; }
-.vam-living-reader-content { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
 
 .vam-outline-handle { flex: 0 0 14px; cursor: grab; color: var(--text-faint); font-size: var(--font-ui-smaller); line-height: 1; text-align: center; user-select: none; }
 .vam-outline-row:hover .vam-outline-handle { color: var(--text-muted); }

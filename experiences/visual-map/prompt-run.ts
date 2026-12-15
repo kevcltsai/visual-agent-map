@@ -12,12 +12,8 @@ export interface PromptNodeRef {
 /** What is read of a note; a note that is not loaded reads as `undefined`. */
 export interface PromptNoteRef {
   prompt: string;
-  aiCard?: boolean;
   aiLocked?: boolean;
 }
-
-export const isAiCard = (note: PromptNoteRef | undefined): boolean =>
-  !!note && note.aiCard === true && (note.prompt ?? "").trim() !== "";
 
 const SOURCE_LINE = /^[\s>]*(?:資料來源|资料来源|数据来源|sources?)\s*[:：]\s*(.*)$/i;
 /**

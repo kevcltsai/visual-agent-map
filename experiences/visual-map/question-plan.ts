@@ -16,21 +16,15 @@ export interface FinalQuestionNote {
   topicKind?: string;
   prompt: string;
   sourcePaths: readonly string[];
-  aiCard?: boolean;
 }
 
 /**
- * A final-question card: type conclusion, a question text in `prompt`, not an AI card, no source files (a multi-select integration
+ * A final-question card: type conclusion, a question text in `prompt`, no source files (a multi-select integration
  * card has them), and not on a picture-book map.
  */
 export function isFinalQuestion(note: FinalQuestionNote | undefined, bookMap: boolean): boolean {
   return (
-    !!note &&
-    !bookMap &&
-    !note.aiCard &&
-    note.topicKind === "conclusion" &&
-    note.prompt.trim() !== "" &&
-    note.sourcePaths.length === 0
+    !!note && !bookMap && note.topicKind === "conclusion" && note.prompt.trim() !== "" && note.sourcePaths.length === 0
   );
 }
 

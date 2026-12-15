@@ -166,8 +166,7 @@ export class MergeFlow {
       ids,
       nodes: this.map?.nodes ?? [],
       hasNote: id => this.host.notes().has(id),
-      busy: node => this.host.locks.held(node, except),
-      livingNode: node => this.host.notes().get(node.id)?.aiCard === true
+      busy: node => this.host.locks.held(node, except)
     });
   }
   /** Asks for the merged topic's name, then merges in the write queue (which checks everything again). */
@@ -305,10 +304,6 @@ export class MergeFlow {
       );
     };
     const fresh = await this.host.freshNotes();
-    if (snapshot.sources.some(source => fresh.get(source.id)?.aiCard === true)) {
-      new Notice(t("ui.merge_living_node_convert"));
-      return false;
-    }
     if (
       this.host.locks.reason(
         snapshot.sources.map(source => source.id),
@@ -623,11 +618,6 @@ export class MergeFlow {
       return;
     }
     const fresh = await this.host.freshNotes();
-    if (check.sources.some(source => fresh.get(source.id)?.aiCard === true)) {
-      if (content) throw new Error(t("ui.merge_living_node_convert"));
-      new Notice(t("ui.merge_living_node_convert"));
-      return;
-    }
     // The late-result fence of the AI merge: a topic locked while the AI ran stops the write.
     if (
       content &&
@@ -679,7 +669,6 @@ export class MergeFlow {
     let detail = "";
     const sourceNotes: Note[] = [];
     for (const source of sources) sourceNotes.push(await repo.readNote(source.path, before));
-    if (sourceNotes.some(note => note.aiCard === true)) throw new Error(t("ui.merge_living_node_convert"));
     if (!content)
       detail = mergedDetail(
         sources.map((_, index) => ({ title: sourceNotes[index].title, detail: sourceNotes[index].detail }))
@@ -872,7 +861,6 @@ export class MergeFlow {
       detailTemplate = (await this.host.style.load(language)).template;
     const sourceNotes: Note[] = [];
     for (const source of sources) sourceNotes.push(await repo.readNote(source.path, before));
-    if (sourceNotes.some(note => note.aiCard === true)) throw new Error(t("ui.merge_living_node_convert"));
     const name = title.trim(),
       sourcePaths = [...new Set([...sourceNotes[0].sourcePaths, ...children.map(child => child.path)])];
     let patch: NotePatch;

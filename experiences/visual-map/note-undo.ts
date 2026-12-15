@@ -7,7 +7,7 @@ import type { Note, NotePatch, Repository } from "../../repository";
 import type { Action } from "./session/map-session";
 
 /**
- * Every field an AI write can change. The rest of a Note is derived when it is read (preview, model, livingNode) or belongs
+ * Every field an AI write can change. The rest of a Note is derived when it is read (preview, model) or belongs
  * to the user (title, tags, look, lock), and an undo never touches it. A new AI-written field is added here, once.
  */
 const TRACKED: readonly (keyof Note)[] = [

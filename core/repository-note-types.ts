@@ -71,35 +71,6 @@ export interface Note extends PipelineFields {
   referencePaths?: string[];
   /** From `ai-locked: true` (see readAiLocked): AI may not change this topic or its relations. Absent = unlocked. */
   aiLocked?: true;
-  /** From `ai-card: true` (see readAiCard): with a non-empty Prompt the topic is an AI card. Absent = an ordinary card. */
-  aiCard?: true;
-  /** Read-only Living Node knowledge and attempt diagnostics derived from the authoritative note. */
-  livingNode?: {
-    summary: string;
-    /** The summary with private paths, secrets and embeds taken out: what leaves the app (share file); `summary` stays as the user wrote it. */
-    shareSummary?: string;
-    /** Readable committed knowledge only, excluding execution metadata and private evidence paths. */
-    shareMarkdown?: string;
-    /** Snapshot of the saved configuration, not the knowledge or run diagnostics. */
-    configRevision?: string;
-    knowledgeRevision: string;
-    successfulKnowledgeRevision?: string;
-    lastAttempt?: string;
-    lastSuccessfulCheck?: string;
-    lastContentChange?: string;
-    outcome: "never" | "ok" | "failed" | "blocked" | "cancelled";
-    /** Why the last run did not finish (a short code written with the outcome); cleared by the next success. */
-    reason?: string;
-    /** The exact rule behind `reason` (a bare code such as "unauthorized-evidence"), shown as the reason's detail. */
-    reasonCode?: string;
-    damaged: boolean;
-    /** Set with `damaged`: whether the managed region itself still decodes (index/metadata can be rebuilt) or not. */
-    damageKind?: "rebuildable" | "unrecoverable";
-  };
-  /** From `ai-run-at` / `ai-run-result` / `ai-run-input` (see readAiRun): what the last "run all" did to this card. Absent = never run. */
-  aiRun?: { at: string; result: "ok" | "failed" | "blocked"; input?: string };
-  /** From `ai-update-mode: fresh` (see readAiUpdateMode): an AI card that rewrites its note instead of keeping the old text. Absent = keeps it (new on top). */
-  aiUpdateMode?: "fresh";
   /** The root topic's `book-*` settings; absent when none is set. */
   bookSettings?: BookSettings;
   /** From root `book-source-check`; set only when "open" (absent = summary). */

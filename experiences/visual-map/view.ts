@@ -89,7 +89,6 @@ import { ChatExpander } from "./chat-expand";
 import { ChatCombine } from "./chat-combine";
 import { ChatImagesStart } from "./chat-images-start";
 import { ChatActionStart } from "./chat-action-start";
-import type { LivingMapState } from "./living-node-map";
 import { ChatResearchRun } from "./chat-research-run";
 import { TopicChatRequest } from "./topic-chat-request";
 import { ChatUndo } from "./chat-undo";
@@ -187,7 +186,6 @@ import { clampMapChatWidth } from "../../core/map-chat-layout";
 import { sessionFor } from "./clipboard-session";
 import { isEditableTarget } from "./editable-target";
 import { mapSignature } from "./layout-preview";
-import { isAiCard } from "./prompt-run";
 import {
   actionsFor,
   CARD_ACTION_REASONS,
@@ -665,7 +663,6 @@ export class VisualAgentMapView extends ItemView {
       treeAlignment: () => this.treeAlignment,
       mapSourcesControl: () => this.mapSourcesControl,
       cardContext: () => this.cardContext,
-      livingState: () => this.livingState,
       app: () => this.app,
       closed: () => this.closed,
       branchFocus: () => this.branchFocusView.branchFocus,
@@ -1479,8 +1476,7 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       edgeLayer: () => this.edgeLayer,
       canvasHold: () => this.canvasHold,
-      cardCoverLayer: () => this.cardCoverLayer,
-      livingState: () => this.livingState
+      cardCoverLayer: () => this.cardCoverLayer
     }));
   }
   private synthesisDialogState?: SynthesisDialog;
@@ -2134,8 +2130,7 @@ export class VisualAgentMapView extends ItemView {
       planPreview: () => this.planPreview,
       chatPicture: () => this.chatPicture,
       cardDragLines: () => this.cardDragLines,
-      enqueue: work => this.mapQueue.enqueue(work),
-      syncDependencyHighlight: () => this.edgeLayer.syncDependencyHighlight()
+      enqueue: work => this.mapQueue.enqueue(work)
     }));
   }
   private imageAnchorsState?: ImageAnchors;
@@ -2593,7 +2588,7 @@ export class VisualAgentMapView extends ItemView {
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
     void this.plugin
-      .openDetails(this.plugin.repo.file(node.path), intent, this.notes.get(node.id)?.aiCard)
+      .openDetails(this.plugin.repo.file(node.path), intent)
       .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
   }
   /**
@@ -3332,7 +3327,7 @@ export class VisualAgentMapView extends ItemView {
       errorDetails.push(...note.detailFormatIssues);
     }
     const technicalDetails: string[] = [];
-    if (note?.status === "error" && note.lastError && !isAiCard(note)) {
+    if (note?.status === "error" && note.lastError) {
       const failure = cardFailure(note.lastError);
       errorDetails.push(failure.text);
       if (failure.technical) technicalDetails.push(failure.technical);
@@ -3553,7 +3548,7 @@ export class VisualAgentMapView extends ItemView {
     const addLine = card.querySelector<HTMLElement>(".vam-card-summary-add");
     const typing = this.cardTextEdit.inlineSummary?.id === node.id;
     const editable = this.cardTextEdit.cardTextEditable();
-    if (isPlaceholder(note.livingNode?.summary || note.summary)) {
+    if (isPlaceholder(note.summary)) {
       summary?.remove();
       // The faint "add a summary" line takes the summary's place (and goes again once a summary exists).
       if (!addLine && !typing && editable && title) {
@@ -3567,8 +3562,8 @@ export class VisualAgentMapView extends ItemView {
         title.after(summary);
         this.cardCoverLayer.arrangeCardCover(card);
       }
-      summary?.setText(note.livingNode?.summary || note.summary);
-      summary?.setAttr("title", note.livingNode?.summary || note.summary);
+      summary?.setText(note.summary);
+      summary?.setAttr("title", note.summary);
       summary?.removeClass("is-preview");
       this.researchPaint.paintPreviewLabel(card, false);
       if (editable) summary?.addClass("is-inline-editable");
@@ -3588,7 +3583,7 @@ export class VisualAgentMapView extends ItemView {
       if (showsToResearch(this.cardContext.topicKindOf(node.id), note.status))
         this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", note.title, label));
       else this.cardMarks.labelCard(card, note.title);
-      if (note.status === "idea" || note.status === "completed" || isAiCard(note)) status?.remove();
+      if (note.status === "idea" || note.status === "completed") status?.remove();
       else if (status) {
         status.className = `vam-status vam-status-${note.status}`;
         status.setText(label);
@@ -4160,7 +4155,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   /** Each saved AI card's validity and dependencies, from the last hydrate (map-write.ts). */
-  private readonly livingState: LivingMapState = { livingValidity: new Map(), livingGraph: undefined };
   // ---- AI chat window -------------------------------------------------------------------------------------------
   /**
    * Puts the chat window into this repaint. Normally it is the first child of `workspace`, the window left of the canvas. On an
@@ -4745,7 +4739,6 @@ export class VisualAgentMapView extends ItemView {
             this.canvasHold.renderAfterDrag = false;
             if (!this.closed) this.canvasHold.holdCanvas(() => this.render())();
           }
-          this.edgeLayer.syncDependencyHighlight();
         }
       };
       const settle = (): void => {
@@ -4776,8 +4769,6 @@ export class VisualAgentMapView extends ItemView {
             this.canvasHold.renderAfterDrag = false;
             if (!this.closed) this.canvasHold.holdCanvas(() => this.render())();
           }
-          // A drop that puts the card back redraws no edges: the overlays come back here.
-          this.edgeLayer.syncDependencyHighlight();
         }
       };
       const drop = (e: PointerEvent, landed: { node: MapNode; invalid: boolean } | null): void =>
@@ -4825,7 +4816,6 @@ export class VisualAgentMapView extends ItemView {
       relationLines: () => this.relationLines,
       knowledgeRefLayer: () => this.knowledgeRefLayer,
       cardMarks: () => this.cardMarks,
-      livingState: () => this.livingState,
       selection: () => this.selection,
       researchAll: () => this.researchAll,
       runAvailability: () => this.runAvailability,

@@ -241,32 +241,15 @@ test('P4.6 (F06-x) two recombinations in a row: the new cards never overlap any 
   assert.deepEqual([farNow.x, farNow.y], [3000, 3000], 'an unaffected card does not move');
 });
 
-// F06-y: a Living Node note read as a source is cited by the revision of its model view (livingNoteForModel), the same way
+// F06-y: a note read as a source is cited by the revision of its model view (legacyNoteWithoutManaged), the same way
 // topicReferenceGroup reads it, so compareCitation over that view says "same" until the note's own content changes.
-const living = S.load('experiences/visual-map/living-node-markdown.ts', { obsidian });
-async function makeLiving(h, node, text) {
-  if (!/^ai-card: true$/m.test(h.contents.get(node.path))) await h.app.vault.process(h.app.vault.getAbstractFileByPath(node.path), c => c.replace(/\n---\n/, '\nai-card: true\n---\n'));
-  const before = h.contents.get(node.path);
-  const base = living.readLivingMarkdown(before);
-  const candidate = { executionId: 'x' + text, cardId: node.id, mapId: h.view.map.id, baseRevision: living.livingSnapshotRevision(before), inputRevision: 'i', viewSession: 'v' };
-  const result = await living.commitLivingMarkdown(h.repo, { path: node.path, expectedContent: before, candidate, base, baseGeneration: living.livingGeneration(before),
-    proposal: { baseRevision: base.revision, operations: [{ kind: 'output', text, evidence: ['e1'] }] },
-    context: { at: '2026-11-27T04:00:00+08:00', evidence: [{ id: 'e1', source: 'https://example.com', retrievedAt: 't1' }] },
-    signal: new AbortController().signal, isCurrent: () => true,
-    inspect: async () => ({ ...candidate, locked: false, aborted: false, dependenciesReady: true, alreadyCommitted: false }) });
-  assert.equal(result, 'written');
-}
-
-for (const kind of ['plain', 'living']) {
+const legacy = S.load('core/legacy-ai-card.ts', { obsidian });
+for (const kind of ['plain']) {
   test(`F06-y recombination citation of a ${kind} source: same while unchanged, changed after an edit`, async () => {
     const h = await harness();
     const [first] = h.nodes;
-    if (kind === 'living') {
-      await makeLiving(h, first, 'LIVING-OUTPUT');
-      assert.notEqual(living.livingNoteForModel(h.contents.get(first.path)), h.contents.get(first.path), 'the source is a Living Node note');
-    }
     await h.repo.rebuildDerivedData();
-    const read = () => living.livingNoteForModel(h.contents.get(first.path));
+    const read = () => legacy.legacyNoteWithoutManaged(h.contents.get(first.path));
     const beforeRun = read();
     await run(h);
     await until(() => h.view.map.nodes.length === 3);
@@ -277,8 +260,7 @@ for (const kind of ['plain', 'living']) {
     // The run itself adds derived Reference Links to a source, so "unchanged" is the note as it stood when it was read.
     assert.equal(refs.compareCitation(target, [{ path: first.path, content: beforeRun }]).status, 'same', 'unchanged source is not stale');
     const asModelSees = () => [{ path: first.path, content: read() }];
-    if (kind === 'living') await makeLiving(h, first, 'LIVING-OUTPUT-2');
-    else await h.repo.updateNote(first.path, { detail: 'EDITED DETAIL' });
+    await h.repo.updateNote(first.path, { detail: 'EDITED DETAIL' });
     assert.equal(refs.compareCitation(target, asModelSees()).status, 'changed', 'edited source is stale');
   });
 }

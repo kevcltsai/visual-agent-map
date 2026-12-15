@@ -2,7 +2,7 @@ import type { Menu } from "obsidian";
 import type { TranslationKey } from "../../i18n";
 import type { MapNode } from "../../map-model";
 import { MAP_KEYBOARD_SHORTCUTS } from "../../ui/modals/keyboard-shortcuts-modal";
-import { isAiCard, type PromptNoteRef } from "./prompt-run";
+import { type PromptNoteRef } from "./prompt-run";
 import type { MapCommandAction } from "./view";
 
 /**
@@ -296,8 +296,6 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     surfaces: ["toolbar", "context", "command"],
     order: 30,
     group: 2,
-    // A saved AI card has no research.
-    applies: ctx => !(ctx.node && isAiCard(ctx.note(ctx.node.id))),
     // openTopicChat refuses an AI-locked card with a notice; the menus say so up front.
     available: ctx =>
       then(gate(ctx, [...CARD, "bookAi"]), () =>

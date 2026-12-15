@@ -1,4 +1,3 @@
-import { cardOutputLanguage } from "../../core/content-language";
 import { pruneSummaries } from "./canvas-items";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
@@ -6,8 +5,6 @@ import { begin as beginTransaction, type AttachmentPath, type NewCard, type Tran
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
 import { Notice, type App } from "obsidian";
-import { inspectLivingValidity, validateLivingStructure } from "./living-node-runtime";
-import { type LivingDependencyGraph, type LivingMapState } from "./living-node-map";
 import { type MapSource } from "./map-sources";
 import { MapSourcesControl } from "./map-sources-control";
 import { createNoteReadContext } from "../../core/note-read-context";
@@ -16,7 +13,6 @@ import { type PendingCard } from "./session/staged-edit";
 import { clone, type MapDocument, type MapNode } from "../../map-model";
 import { History } from "../../map-history";
 import { type Note, type NotePatch, type Repository } from "../../repository";
-import { isAiCard } from "./prompt-run";
 import { MapConflictModal } from "./modals";
 
 /** What writing and reading the open map needs from the map view. */
@@ -26,7 +22,6 @@ export interface MapWriteHost {
   treeAlignment(): TreeAlignment;
   mapSourcesControl(): MapSourcesControl;
   cardContext(): CardTaskContext;
-  livingState(): LivingMapState;
   app(): App;
   closed(): boolean;
   branchFocus(): { viewport: MapDocument["viewport"] } | null;
@@ -51,12 +46,6 @@ export class MapWrite {
   }
   private get mapSourcesControl(): MapSourcesControl {
     return this.host.mapSourcesControl();
-  }
-  private get cardContext(): CardTaskContext {
-    return this.host.cardContext();
-  }
-  private get livingState(): LivingMapState {
-    return this.host.livingState();
   }
   private get app(): App {
     return this.host.app();
@@ -158,30 +147,6 @@ export class MapWrite {
     this.session.useNotes(loaded);
     this.treeAlignment.takeAlignBaseline(map);
     this.mapSourcesControl?.loadForMap(sources);
-    this.livingState.livingValidity.clear();
-    this.livingState.livingGraph = undefined;
-    if (map && path && [...loaded.values()].some(isAiCard)) {
-      try {
-        let graph: LivingDependencyGraph | undefined;
-        const validity = await inspectLivingValidity({
-          app: this.app,
-          repo: this.plugin.repo,
-          mapPath: path,
-          signal: new AbortController().signal,
-          current: alive,
-          noteReads: ctx,
-          language: (live, note) => cardOutputLanguage(live, this.plugin.settings.language, note.title),
-          mapSources: signal => this.cardContext.readLivingMapSourceReport(signal),
-          onDependencies: dependencies => (graph = dependencies)
-        });
-        if (alive()) {
-          this.livingState.livingValidity = validity;
-          this.livingState.livingGraph = graph;
-        }
-      } catch {
-        // Unknown validity never pretends to be a fresh result.
-      }
-    }
     return { failedPaths: Array.from(ctx.failedPaths) };
   }
   newCard(card: PendingCard, mapId: string, mapPath: string, parkFolder: string): NewCard {
@@ -276,7 +241,6 @@ export class MapWrite {
             this.adoptSavedMap(snapshot);
             this.render();
           },
-          structureChanged: () => (this.livingState.livingGraph = undefined),
           changed: () => this.render()
         }
       );
@@ -319,11 +283,6 @@ export class MapWrite {
     // The change is saved and in history; a failing rebuild is reported but leaves it there (Undo stays available).
     const ownership = (map: MapDocument): string =>
       JSON.stringify(map.nodes.map(node => [node.id, node.path, node.parentId]));
-    // The dependency graph comes from the cards, paths and parents (not their order or place); after a change to those it is
-    // stale and highlights nothing until the next hydrate brings it back.
-    const planned = (map: MapDocument): string =>
-      JSON.stringify(map.nodes.map(node => [node.id, node.path, node.parentId]).sort());
-    if (planned(before) !== planned(after)) this.livingState.livingGraph = undefined;
     try {
       // Only this map's notes can change: its folder plus every card path before and after (a card kept elsewhere, a
       // card taken off). Rebuilding the whole vault made each add or move wait on every note (500+ ms on a large vault).
@@ -346,7 +305,6 @@ export class MapWrite {
       rebuildDerivedData: scoped => this.plugin.rebuildDerivedData(scope, scoped),
       refreshNotes: (paths, scoped) => this.plugin.rebuildDerivedData(paths, scoped),
       guardPath: path => this.session.assertWritable(path),
-      validateStructure: (before, after) => validateLivingStructure(this.app, this.plugin.repo, before, after),
       onApplied: (mapPath, map) => {
         if (mapPath === this.path) this.adoptSavedMap(map);
       },

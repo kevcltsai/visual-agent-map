@@ -1125,7 +1125,7 @@ integrationTest('topic outline: switching to another map tab re-syncs the outlin
   state.views = []; plugin.releaseOutline(a);
   assert.equal(outlined.map, null, 'no map left: the outline empties');
 });
-integrationTest('card toolbar: a selected card shows labelled AI explore, Style, Note and ⋯ buttons (a saved AI card too; read-only only Note and ⋯); no Add, no hover icon row, no + circle, no select-mode tools (the title is edited in place, so no Rename)', () => {
+integrationTest('card toolbar: a selected card shows labelled AI explore, Style, Note and ⋯ buttons (a locked card too; read-only only Note and ⋯); no Add, no hover icon row, no + circle, no select-mode tools (the title is edited in place, so no Rename)', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   // The tools float over the card's top edge, hidden until focus or selection (no longer hover), and take no space.
   assert.match(css, /^\.vam-node > \.vam-node-tools \{ position: absolute;[^}]*bottom: calc\(100% - 6px\);[^}]*opacity: 0; visibility: hidden;[^}]*width: max-content;/m);
@@ -1158,11 +1158,8 @@ integrationTest('card toolbar: a selected card shows labelled AI explore, Style,
   // Select mode: no toolbar at all.
   assert.deepEqual(names(toolsOf(({ view }) => { view.selection.toggleMultiSelect(); })), [], 'select mode');
   assert.deepEqual(names(toolsOf(({ view }) => { view.selection.toggleMultiSelect(); }, 'b')), [], 'select mode, leaf');
-  // B08: a saved AI card is drawn as an ordinary card (locked or not), and read-only while the notes load.
-  const aiCard = locked => ({ view }) => { Object.assign(view.notes.get('a'), { aiCard: true, prompt: 'Look into it', aiLocked: locked }); };
-  // No research on it (that only answered "use Run card").
-  assert.deepEqual(names(toolsOf(aiCard(false))), ['Style', 'Note', '⋯'], 'AI card');
-  assert.deepEqual(names(toolsOf(aiCard(true))), ['Style', 'Note', '⋯'], 'AI card, locked');
+  // A legacy saved AI card is an ordinary locked card: it keeps the same buttons.
+  assert.deepEqual(names(toolsOf(({ view }) => { Object.assign(view.notes.get('a'), { aiLocked: true }); })), expected, 'locked card');
   assert.deepEqual(names(toolsOf(({ view }) => { view.noteLoading.noteLoad = { pending: true }; })), ['Note', '⋯'], 'read-only: Note and ⋯ (its rows greyed, decision #35)');
   const { translate } = load('i18n.ts');
   assert.deepEqual(['ui.ai_explore', 'ui.topic_style', 'ui.card_tool_note', 'ui.card_tool_more'].map(key => translate('zh-TW', key)), ['AI 探索', '樣式', '筆記', '更多卡片動作']);

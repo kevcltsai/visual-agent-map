@@ -258,7 +258,7 @@ test('a leftover note that the user turned into an AI card stops the resume as p
   await assert.rejects(commit.commitAnalysisTree(h.request(), h.ports), e => e instanceof commit.CommitPartialError);
   fault.restore();
   const [path] = allNotes(h);
-  await h.repo.writeAiCard(path, true);
+  h.contents.set(path, h.contents.get(path).replace(/^---\r?\n/, '---\nai-card: true\n')); // a legacy AI card flag
   const edited = h.contents.get(path);
   assert.match(edited, /ai-card/);
   await assert.rejects(commit.commitAnalysisTree(h.request(), h.ports), e => e instanceof commit.CommitPartialError && /changed after/.test(e.reason));

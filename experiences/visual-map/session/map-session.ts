@@ -61,8 +61,6 @@ export class MapSession {
       staging.mapId = snapshot.id;
       staging.historyAt = this.history.groupSize;
     }
-    const graph = (doc: MapDocument): string =>
-      JSON.stringify(doc.nodes.map(node => [node.id, node.path, node.parentId]).sort());
     try {
       change(map);
       hooks.tidy(map);
@@ -70,7 +68,6 @@ export class MapSession {
       hooks.restore(snapshot);
       throw error;
     }
-    if (graph(snapshot) !== graph(map)) hooks.structureChanged();
     staging.created.push(...made.created);
     staging.cards.push(...made.cards);
     hooks.changed();
@@ -106,8 +103,6 @@ export interface StageHooks {
   tidy(map: MapDocument): void;
   /** The change threw: the map goes back to `snapshot` (in place) and is repainted. */
   restore(snapshot: MapDocument): void;
-  /** Cards were added, removed or moved: graph-derived state is stale. */
-  structureChanged(): void;
   /** The map changed in memory: repaint. */
   changed(): void;
 }

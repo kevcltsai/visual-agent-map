@@ -46,7 +46,6 @@ export interface JudgeMapCard extends NoteText {
 export interface JudgeRead extends NoteText {
   locked: boolean;
   /** An AI card: read as a basis, never written. */
-  ai: boolean;
   detailBy?: "ai" | "user";
   summaryBy?: "ai" | "user";
 }
@@ -169,7 +168,7 @@ export function proofJudge(mapCards: readonly JudgeMapCard[], changedBefore: Rea
           detail: read.detail,
           changed: state.changed.has(member.id),
           locked: read.locked,
-          readonly: member.readonly || read.ai,
+          readonly: member.readonly,
           ...(userSummaries.has(member.id) && read.detailBy === "ai" && ownNumbers(read).length
             ? { userSummary: true }
             : {}),

@@ -1,4 +1,3 @@
-import { livingMarkerState } from "./living-node-region";
 import type { RenamePair } from "./rename-batch";
 
 const WINDOW_MS = 10 * 60 * 1000;
@@ -7,9 +6,8 @@ const BASES = 8;
 const REFERENCES_START = "visual-agent-map:references:start";
 const REFERENCES_END = "visual-agent-map:references:end";
 
-/** The Living Node markers are paired (or absent) and the references block markers come as a start and an end. */
+/** The references block markers come as a start and an end. */
 export function structureIsHealthy(content: string): boolean {
-  if (livingMarkerState(content) === "corrupt") return false;
   const count = (needle: string): number => content.split(needle).length - 1;
   return count(REFERENCES_START) === count(REFERENCES_END);
 }

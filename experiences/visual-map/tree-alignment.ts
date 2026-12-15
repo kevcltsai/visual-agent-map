@@ -14,7 +14,6 @@ import {
   topCards,
   treeCardsOf
 } from "./tree-changes";
-import { isAiCard } from "./prompt-run";
 import { type ResearchPlanSession } from "../../core/research-plan";
 import { supportLinesFor } from "./support-lines";
 import type { App } from "obsidian";
@@ -128,8 +127,6 @@ export class TreeAlignment {
     };
     const slot = `vam-align-baseline:${map.id}`;
     const fresh = baselineOf(cards);
-    // An AI card takes no `aligned-to`, so a mark that comes from its list could never go away.
-    for (const id of [...fresh.keys()]) if (isAiCard(this.notes.get(id))) fresh.delete(id);
     this.alignBaseline.of = fresh;
     try {
       const saved = savedBaseline(storage.loadLocalStorage?.(slot));
@@ -182,7 +179,7 @@ export class TreeAlignment {
     const map = this.map;
     const node = map?.nodes.find(item => item.id === id);
     const note = this.notes.get(id);
-    if (!map || !node || !note || isAiCard(note) || note.aiLocked || this.host.writeHeld(node)) return "skipped";
+    if (!map || !node || !note || note.aiLocked || this.host.writeHeld(node)) return "skipped";
     const outcome = await this.plugin.repo.writeAlignedTo(node.path, alignedTo, {
       authorize: () => !this.closed && this.map === map && !this.host.writeHeld(node)
     });
@@ -253,7 +250,7 @@ export class TreeAlignment {
         const note = notes.get(id);
         const aligned = fullAlignment(cards, id);
         const readable = cards.find(card => card.id === id)?.basisIds.every(basis => notes.has(basis));
-        if (node && note && readable && aligned.length && !isAiCard(note))
+        if (node && note && readable && aligned.length)
           await repo.writeAlignedTo(node.path, aligned, { authorize: () => !this.host.writeHeld(node) });
       }
     } catch {

@@ -3,7 +3,7 @@ import { type App, parseYaml, requestUrl, TFile } from "obsidian";
 import { errorMessage } from "../../core/error-message";
 import { imageMarkdown, type ImageCandidate } from "../../core/image-candidates";
 import { dedupeImageEmbeds, imageKeysIn } from "../../core/image-keys";
-import { livingEditorRefusal } from "../../core/living-node-region";
+import { legacyAiCardText } from "../../core/legacy-ai-card";
 import type { ImageLook } from "../../core/steps/image-suitability/step";
 import { t, type TranslationKey } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -330,9 +330,9 @@ export class ChatImageWrites {
     if (!node || !map || !alive() || !this.hasNoCover(node)) return null;
     // AI lock: a locked card gets no new file either.
     if ((await this.host.plugin.repo.readNote(node.path, map)).aiLocked) return null;
-    // A Living Node (or damaged markers) gets no embed: checked on the bytes first, and again inside the write below.
+    // A legacy AI card gets no embed: checked on the bytes first, and again inside the write below.
     const target = app.vault.getAbstractFileByPath(node.path);
-    if (!(target instanceof TFile) || livingEditorRefusal(await app.vault.read(target), parseYaml)) return null;
+    if (!(target instanceof TFile) || legacyAiCardText(await app.vault.read(target), parseYaml)) return null;
     // The map on screen now (a re-read during the awaits above replaces the object): its viewport is the one kept.
     const current = session.map;
     if (!current) return null;
@@ -346,7 +346,7 @@ export class ChatImageWrites {
         if (!(note instanceof TFile)) throw new Error(path);
         const link = attachment("image");
         await scoped.app.vault.process(note, content => {
-          if (livingEditorRefusal(content, parseYaml)) throw new Error(t("ui.living_node_use_run_card"));
+          if (legacyAiCardText(content, parseYaml)) throw new Error(t("ui.ai_locked_notice"));
           return withCover(appendImageEmbed(content, link), link);
         });
       })

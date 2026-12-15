@@ -4,6 +4,7 @@
 //   node tests/tools/prompt-eval/run.cjs plan                                     calls each family would make (0 calls)
 //   node tests/tools/prompt-eval/run.cjs run --family=merge|outline|map-chat --out=<dir outside the repo> --slug=<name>
 //        [--runs=2] [--max-calls=N] [--jobs=4] [--case=M01,M02]
+//   node tests/tools/prompt-eval/run.cjs reeval --family=merge|outline --out=<dir> --slug=<name>        judge stored replies again, 0 calls
 //   node tests/tools/prompt-eval/run.cjs compare --family=... --out=<dir> --a=<baseline slug> --b=<candidate slug>
 //
 // Rules (decisions A3, B1): haiku only; every call is counted against --max-calls (the run refuses before the first call when the plan
@@ -120,6 +121,28 @@ async function run() {
   console.log(`calls ${budget.used} (failed ${budget.failed}); wrote ${path.join(dir, `${family}-report.md`)}`);
 }
 
+/** Judges the stored replies again with the current checks. 0 calls: used after a check itself was corrected, so the baseline and the candidate are judged by the same code. */
+function reeval() {
+  const family = arg("family"), out = assertOutsideRepo(arg("out", "")), slug = arg("slug");
+  if (!families[family]) throw new Error("--family=merge|outline (map-chat checks run inside map-chat-eval)");
+  const file = path.join(out, slug, `${family}-results.json`);
+  const data = JSON.parse(fs.readFileSync(file, "utf8"));
+  const mod = families[family]();
+  data.results = data.results.map(r => {
+    if (!r.raw) return r;
+    const kase = mod.CASES.find(c => c.id === r.id);
+    const parsed = mod.parse(kase, r.raw);
+    const checks = parsed.error ? [{ id: "parses", desc: "the product parser accepts the reply", ok: false, note: parsed.error }] : [{ id: "parses", desc: "the product parser accepts the reply", ok: true }, ...mod.evaluate(kase, parsed.result)];
+    return { ...r, status: parsed.error ? "parse_error" : "ok", checks };
+  });
+  data.rejudgedAt = new Date().toISOString();
+  fs.writeFileSync(file, JSON.stringify(data, null, 1));
+  const budget = Object.assign(new Budget(0), { used: data.calls, failed: data.failedCalls, ms: data.callMs });
+  fs.writeFileSync(path.join(out, slug, `${family}-report.md`), report(family, slug, data.model, data.runs, data.results, budget));
+  fs.writeFileSync(path.join(out, slug, `${family}-gates.json`), JSON.stringify({ family, slug, runs: data.runs, gates: gatesOf(summarize(data.results)) }, null, 1));
+  console.log(`rejudged ${data.results.length} stored replies, 0 calls`);
+}
+
 function compare() {
   const family = arg("family"), out = assertOutsideRepo(arg("out", "")), [A, B] = [arg("a"), arg("b")];
   const read = (slug, file) => JSON.parse(fs.readFileSync(path.join(out, slug, file), "utf8"));
@@ -143,7 +166,7 @@ function plan() {
 }
 
 if (require.main === module) {
-  const go = { run, compare, plan }[command];
+  const go = { run, compare, plan, reeval }[command];
   if (!go) { console.error("usage: run.cjs plan|run|compare (see the header)"); process.exit(2); }
   Promise.resolve().then(go).catch(e => { console.error(e.message); process.exit(2); });
 }

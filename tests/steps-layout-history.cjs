@@ -38,7 +38,7 @@ async function harness(spec = [['Root', null, 80, 80]], heights = {}) {
   class Modal extends Base { open() { super.open(); this.close(); } }
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, AbstractInputSuggest: class { constructor(app, input) { this.inputEl = input; suggests.push(this); } close() {} }, Modal, Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment, createSvg: tag => ({ tag, attrs: {}, classes: [], children: [], setAttribute(n, v) { this.attrs[n] = v; }, addClass(n) { this.classes.push(n); }, appendChild(c) { this.children.push(c); } }) });
   const plugin = withExpansionCoordinator({
-    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false
+    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
@@ -183,7 +183,7 @@ test('FG20-07: This card > choosing a parent re-lays out the moved subtree at on
   const panel = element('div');
   h.view.runAvailability.mergeUnlocked = () => true;
   h.view.mapQueue.enqueue = fn => fn();
-  h.view.renderInspector(panel, h.node('L4'), 'structure');
+  h.view.renderInspector(panel, h.node('L4'));
   const field = dom.findAll(panel, i => i.tag === 'input' && i.attrs['aria-label'] === 'Parent topic')[0];
   const suggest = suggests.find(item => item.inputEl === field);
   field.value = 'R2'; field.fire('input');
@@ -207,7 +207,7 @@ test('FG20-07: choosing no parent makes the branch a new tree below everything a
   const panel = element('div');
   h.view.runAvailability.mergeUnlocked = () => true;
   h.view.mapQueue.enqueue = fn => fn();
-  h.view.renderInspector(panel, h.node('A'), 'structure');
+  h.view.renderInspector(panel, h.node('A'));
   const field = dom.findAll(panel, i => i.tag === 'input' && i.attrs['aria-label'] === 'Parent topic')[0];
   const suggest = suggests.find(item => item.inputEl === field);
   field.value = 'A'; field.fire('input');
@@ -221,57 +221,8 @@ test('FG20-07: choosing no parent makes the branch a new tree below everything a
   assert.equal(h.node('A').parentId, h.node('R1').id); assert.equal(h.node('A').x, 420);
 });
 
-test('FG20-10: five AI children are one undo step (notes parked, none orphaned) and one redo restores exactly', async () => {
-  const h = await harness();
-  await h.view.topicCreate.addNode(h.node('Root'), 'Mine');
-  const items = ['One', 'Two', 'Three', 'Four', 'Five'].map(title => ({ title, task: `do ${title}` }));
-  items.push({ title: 'Under one', task: 'c', parentTitle: 'One' });
-  const afterMine = h.positions();
-  const children = await h.view.childSuggestions.createChildBatch(h.node('Root'), items);
-  assert.equal(children.length, 6);
-  assert.equal(h.view.map.nodes.length, 8);
-  const full = h.positions();
-  const fullNotes = h.notesIn('Notes').sort();
-  await h.view.historyTravel.travel(false);
-  assert.equal(h.view.map.nodes.length, 2, 'the whole batch left the map in one undo; Mine and Root remain');
-  assert.ok(h.node('Mine'));
-  assert.equal(h.positions(), afterMine);
-  assert.deepEqual(h.orphans(), []);
-  assert.equal(h.notesIn('Unassigned').length, 6);
-  assert.equal(h.view.history.canUndo, true, 'Mine is its own earlier entry');
-  await h.view.historyTravel.travel(true);
-  assert.equal(h.positions(), full, 'redo restores ids, parents and coordinates exactly');
-  assert.deepEqual(h.notesIn('Notes').sort(), fullNotes);
-  assert.equal(h.notesIn('Unassigned').length, 0);
-  assert.equal(h.view.history.canRedo, false, 'a single redo');
-  assert.deepEqual(h.overlaps(), []);
-});
 
-test('FG20-10: a batch that fails part-way still groups what was created into one undo step', async () => {
-  const h = await harness();
-  const real = h.view.mapWrite.noteChange.bind(h.view.mapWrite);
-  let calls = 0;
-  h.view.mapWrite.noteChange = async (node, patch) => { if (++calls === 3) throw new Error('boom'); return real(node, patch); };
-  await assert.rejects(h.view.childSuggestions.createChildBatch(h.node('Root'), ['A', 'B', 'C', 'D'].map(title => ({ title, task: 't' }))), error => /boom/.test(error.message));
-  assert.ok(h.view.map.nodes.length >= 3, 'created cards stay');
-  await h.view.historyTravel.travel(false);
-  assert.equal(h.view.map.nodes.length, 1, 'one undo removes every card the batch created');
-  assert.equal(h.view.history.canUndo, false);
-  assert.deepEqual(h.orphans(), []);
-});
 
-test('FG20-10: history cleared during the batch (conflict window) skips the collapse and does not break anything', async () => {
-  const h = await harness();
-  const real = h.view.mapWrite.noteChange.bind(h.view.mapWrite);
-  let calls = 0;
-  h.view.mapWrite.noteChange = async (node, patch) => { if (++calls === 2) h.view.history.clear(); return real(node, patch); };
-  const children = await h.view.childSuggestions.createChildBatch(h.node('Root'), ['A', 'B', 'C'].map(title => ({ title, task: 't' })));
-  assert.equal(children.length, 3);
-  // only entries pushed after the clear remain, and they were not folded with the earlier ones
-  let steps = 0;
-  while (h.view.history.canUndo) { await h.view.historyTravel.travel(false); steps++; }
-  assert.ok(steps >= 2, `the surviving entries stay separate (${steps})`);
-});
 
 test('FG20-08: a new child goes after its siblings and clears a cousin tree below them (no new overlap)', async () => {
   const h = await harness([['A', null, 80, 80], ['A1', 'A', 440, 400], ['B', null, 80, 900], ['B1', 'B', 440, 604]], { A1: 180, B1: 180, A: 180, B: 180 });
@@ -280,27 +231,6 @@ test('FG20-08: a new child goes after its siblings and clears a cousin tree belo
   assert.ok(h.node('New').y >= 400 + 180 + GAP, 'after its sibling, not in the gap above it');
 });
 
-test('a child batch frames the parent and every new child without Show all, and addNode(focus=false) leaves the camera alone', async () => {
-  const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'a');
-  const mapPath = 'Agent Workspace/Topics/map-a/Map.md';
-  const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [parent], viewport: { x: 40, y: 40, zoom: 1 } };
-  await app.vault.create(mapPath, core.serializeMap(mapDoc));
-  const { VisualAgentMapView } = replay.load('main.ts', { obsidian: { ...obsidian, Component: class {}, MarkdownRenderChild: class {} } });
-  const view = new VisualAgentMapView({ app }, withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {}, mutate: async fn => fn() }));
-  let focused = 0;
-  Object.assign(view, { path: mapPath, map: mapDoc, render: () => {} }); Object.assign(view.mapCamera, { focusNode: () => { focused++; }, saveViewport: () => {}, canvasInset: () => 58 }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
-  Object.assign(view.mapCanvas ??= {}, { viewportEl: { clientWidth: 1000, clientHeight: 700 } });
-  const items = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map(title => ({ title, task: title, contribution: '' }));
-  await view.childSuggestions.createChildBatch(parent, items);
-  assert.equal(focused, 0, 'no per-child focus on the pre-layout position');
-  const { x, y, zoom } = view.map.viewport;
-  for (const node of view.map.nodes) {
-    const h = view.mapLayout.cardHeightOf(node.id) ?? 180;
-    assert.ok(node.x * zoom + x >= 0 && (node.x + 280) * zoom + x <= 1000, `${node.id} horizontally visible`);
-    assert.ok(node.y * zoom + y >= 58 && (node.y + h) * zoom + y <= 700, `${node.id} vertically visible below the toolbar`);
-  }
-  assert.ok(zoom <= 1);
-});
 
 
 test('after quick research the untouched batch cards are re-spaced against measured heights; a dragged card and siblings stay', async () => {

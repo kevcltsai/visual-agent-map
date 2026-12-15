@@ -147,7 +147,7 @@ function runs(answer, ask) {
     resolveTopicModel: async (p, _m, runOnce) => ({ model: runOnce.model })
   };
   const run = new TopicRuns({
-    running: () => new Set(), pendingSuggestions: () => new Map(), activeTasks: () => new Map(), repository: () => repo,
+    running: () => new Set(), activeTasks: () => new Map(), repository: () => repo,
     resolveModel: (...a) => repo.resolveTopicModel(...a), aiTasks: () => ({ chartEligible: () => false }), mutate: () => work => work(),
     askModel: ask ?? (async (_c, _m, _r, _s, onExchange, accepted) => { onExchange('ex'); accepted(); return answer; }),
     settings: () => ({ language: 'en', aiExchangeLoggingEnabled: false }), exchanges: () => null, recordFailure: (_l, e) => String(e?.message ?? e),

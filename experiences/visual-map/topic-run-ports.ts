@@ -2,7 +2,7 @@ import { type ProofPorts } from "./research-proof";
 import { type ImagePorts } from "./research-image";
 import { type ChartProgress, type ChartTasks } from "./research-charts";
 import { type ContentLanguage, type UiLanguage } from "../../i18n";
-import type { AiResult, ReasoningLevel, Suggestion, TaskContext } from "../../ai/types";
+import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import {
   type ResearchObserver,
@@ -152,7 +152,6 @@ export interface TopicRunPorts {
   stages?(): StagePorts | undefined;
   /** The plugin's own Set and Map, read on every use: tests and onload replace them. */
   running(): Set<string>;
-  pendingSuggestions(): Map<string, Suggestion[]>;
 }
 
 export type TopicRunKind = "research" | "expand" | "integrateChildren" | "synthesizeSelection";

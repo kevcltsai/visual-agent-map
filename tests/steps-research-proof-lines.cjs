@@ -106,7 +106,7 @@ async function harness({ script = {}, depth = 'normal' } = {}) {
   };
   const host = withExpansionCoordinator({
     repo, settings: { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', cliReasoning: 'low', aiTaskTimeoutMinutes: 1 }, running: new Set(),
-    pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, researchProgress: tracked,
+    rebuildDerivedData: async () => {}, researchProgress: tracked,
     recordFailure: (_label, error) => String(error?.message ?? error), views: () => [], mutate: async work => work(),
     confirmAiUsage: async (_model, run) => { await run(); return true; },
     askModel: async (_c, _m, _r, _s, _e, accepted) => { accepted?.(); return { summary: 'AI summary', detail: `${SENTENCE} [a](https://e.org/a)\n\nThe guild met every spring.`, visualReferences: [], suggestions: [], sourceUrls: ['https://e.org/a'] }; }

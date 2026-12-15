@@ -17,7 +17,7 @@ async function setup(extra = {}) {
   await repo.updateNote(node.path, { summary: 'The cost.', detail: DETAIL });
   const running = new Set(), activeTasks = new Map();
   const runs = new TopicRuns({
-    running: () => running, pendingSuggestions: () => new Map(), activeTasks: () => activeTasks, aiTasks: () => ({}),
+    running: () => running, activeTasks: () => activeTasks, aiTasks: () => ({}),
     clearOtherHistory() {}, refreshViews() {}, mutate: () => work => work(), progress: () => ({}), repository: () => repo, settings: () => ({ language: 'en' }), ...extra
   });
   const ctl = new AbortController();

@@ -20,7 +20,7 @@ function harness({ notes = [] } = {}) {
   const spec = [['root', null, 0, 0], ['a', 'root', 400, 0], ['b', 'root', 400, 200], ['c', 'a', 800, 0], ['d', 'root', 400, 400]];
   const nodes = spec.map(([id, parentId, x, y]) => Object.assign(support.node(id, parentId), { x, y }));
   const doc = support.map(nodes);
-  const view = new VisualAgentMapView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
+  const view = new VisualAgentMapView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
   view.map = doc; view.path = 'm/Map.md';
   const make = id => {
     const n = nodes.find(item => item.id === id);

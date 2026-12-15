@@ -17,7 +17,6 @@ import { uniqueDefaultName } from "../../core/default-names";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import { treeTextNodes } from "./canvas-items";
 import { DEFAULT_CARD_HEIGHT, LAYOUT_GAP } from "../../map-layout";
-import { fitViewport } from "./viewport-inset";
 import type VisualAgentMapPlugin from "../../main";
 
 export interface TopicCreateHost {
@@ -299,26 +298,5 @@ export class TopicCreate {
       this.keyboardNav.moveKeyboardFocus(placed);
     this.cardTextEdit.focusInlineName();
     return placed;
-  }
-  /** Camera on the parent and its new children (current zoom kept, or smaller if they do not fit), saved like a pan. */
-  frameBranch(ids: string[]): void {
-    if (!this.map || !this.mapCanvas.viewportEl || this.mapCamera.holdCamera(() => this.frameBranch(ids))) return;
-    const shown = this.map.nodes.filter(node => ids.includes(node.id));
-    if (!shown.length) return;
-    const roots = this.mapLayout.rootsOf(this.map);
-    const boxes = shown.map(n => this.mapLayout.topicBox(n, 180, this.map, roots));
-    const bounds = {
-      minX: Math.min(...boxes.map(b => b.x)),
-      maxX: Math.max(...boxes.map(b => b.x + b.w)),
-      minY: Math.min(...boxes.map(b => b.y)),
-      maxY: Math.max(...boxes.map(b => b.y + b.h))
-    };
-    this.map.viewport = fitViewport(
-      bounds,
-      { width: this.mapCanvas.viewportEl.clientWidth, height: this.mapCanvas.viewportEl.clientHeight },
-      this.mapCamera.canvasInset(),
-      Math.max(0.25, Math.min(1.2, this.map.viewport.zoom))
-    );
-    this.mapCamera.saveViewport();
   }
 }

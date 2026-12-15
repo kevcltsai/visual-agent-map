@@ -44,7 +44,6 @@ import { TitleSuggest } from "./title-suggest";
 import { ResearchRun } from "./research-run";
 import { MultiResearch } from "./multi-research";
 import { ResearchAllControl } from "./research-all-control";
-import { ChildSuggestions } from "./child-suggestions";
 import { TreeProofControl } from "./tree-proof-control";
 import { ResearchBar } from "./research-bar";
 import { TreeProofMenu } from "./tree-proof-menu";
@@ -1592,7 +1591,6 @@ export class VisualAgentMapView extends ItemView {
       uiParts: () => this.uiParts,
       runOwner: () => this,
       cardShowsSources: (progress, note) => this.researchPaint.cardShowsSources(progress, note),
-      openNodePanel: (node, mode) => this.openNodePanel(node, mode),
       retrySynthesis: node => this.synthesisDialog.retrySynthesis(node),
       discardSynthesis: node => this.synthesisDialog.discardSynthesis(node)
     }));
@@ -2630,7 +2628,7 @@ export class VisualAgentMapView extends ItemView {
       rename: card => this.cardTextEdit.startCardTitleEdit(card, { select: true }),
       openNote: (card, newTab) => (newTab ? this.cardMenu.openNoteInTab(card) : this.openDetails(card)),
       addSummaryField: card => this.cardTextEdit.startCardSummaryEdit(card, 0),
-      cardSettings: card => this.openNodePanel(card, "structure"),
+      cardSettings: card => this.openNodePanel(card),
       selectSubtopics: card => this.chatMapLinks.selectSubtopics(card),
       addSummary: ids => this.summaries.addSummaryOver(ids),
       tidyBranch: card => this.layoutControls.runTidy(card.id),
@@ -3646,29 +3644,18 @@ export class VisualAgentMapView extends ItemView {
         own = undefined;
         if (owned && session()) this.render();
       },
-      completed: kind => {
+      completed: () => {
         const current = currentNode();
         if (!current) return;
         const title = this.notes.get(current.id)?.title ?? current.path;
-        if (kind === "research") {
-          const view = {
-            label: t("ui.background_view"),
-            open: () => {
-              const current = currentNode();
-              if (current) this.openDetails(current);
-            }
-          };
-          backgroundResultNotice(t("ui.background_research_done_0", title), view);
-        } else {
-          const count = this.plugin.topicRuns.pending(current.path)?.length ?? 0;
-          backgroundResultNotice(t("ui.background_expand_ready_0", title), {
-            label: t("ui.view_0_expansion_suggestions", count),
-            open: () => {
-              const current = currentNode();
-              if (current) this.openNodePanel(current, "proposals");
-            }
-          });
-        }
+        const view = {
+          label: t("ui.background_view"),
+          open: () => {
+            const current = currentNode();
+            if (current) this.openDetails(current);
+          }
+        };
+        backgroundResultNotice(t("ui.background_research_done_0", title), view);
       }
     };
   }
@@ -3707,24 +3694,6 @@ export class VisualAgentMapView extends ItemView {
       startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
       hydrate: () => this.mapWrite.hydrate(),
       runAgent: (...args) => this.researchRun.runAgent(...args)
-    }));
-  }
-  private childSuggestionsState?: ChildSuggestions;
-  private get childSuggestions(): ChildSuggestions {
-    return (this.childSuggestionsState ??= new ChildSuggestions({
-      session: () => this.session,
-      plugin: () => this.plugin,
-      cardContext: () => this.cardContext,
-      runAvailability: () => this.runAvailability,
-      mapWrite: () => this.mapWrite,
-      mapLayout: () => this.mapLayout,
-      researchRun: () => this.researchRun,
-      topicChatWindows: () => this.topicChatWindows,
-      render: () => this.render(),
-      whenEditing: action => this.whenEditing(action),
-      addNode: (...args) => this.topicCreate.addNode(...args),
-      frameBranch: ids => this.topicCreate.frameBranch(ids),
-      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     }));
   }
   private treeProofState?: TreeProofControl;
@@ -3898,11 +3867,11 @@ export class VisualAgentMapView extends ItemView {
       followUp: (e, n, s) => this.topicChatWindows.submitTopicChatNow(e, n, "ask", "", s)
     };
   }
-  /** Card settings or expansion suggestions; not while presenting or loading notes, when the map is read-only (P1.2). */
-  private openNodePanel(node: MapNode, mode: "structure" | "proposals"): void {
+  /** Card settings; not while presenting or loading notes, when the map is read-only (P1.2). */
+  private openNodePanel(node: MapNode): void {
     if (this.presentationSession.presentation || this.noteLoading.notesLoading()) return;
     const render = (content: HTMLElement, close: () => void, host: HTMLElement): void =>
-      this.renderInspector(content, node, mode, close, host);
+      this.renderInspector(content, node, close, host);
     this.uiParts.openMapModal(
       new (class extends Modal {
         onOpen(): void {
@@ -3912,28 +3881,18 @@ export class VisualAgentMapView extends ItemView {
       })(this.app)
     );
   }
-  private renderInspector(
-    parent: HTMLElement,
-    node: MapNode,
-    mode: "structure" | "proposals" = "structure",
-    close?: () => void,
-    host?: HTMLElement
-  ): void {
+  private renderInspector(parent: HTMLElement, node: MapNode, close?: () => void, host?: HTMLElement): void {
     const panel = parent.createDiv("vam-topic-panel"),
       note = this.notes.get(node.id);
     const heading = panel.createDiv("vam-inspector-heading");
-    heading.createEl("strong", {
-      text: mode === "structure" ? t("ui.card_settings") : t("ui.expansion_suggestions")
-    });
+    heading.createEl("strong", { text: t("ui.card_settings") });
     // The card settings dialog is titled "Card settings" and the subtitle is just the card's name.
     if (note)
       panel.createEl("p", {
         cls: "vam-inspector-topic",
-        text: mode === "structure" ? note.title : t("ui.topic_0", note.title)
+        text: note.title
       });
-    if (note) {
-      if (mode === "proposals") this.childSuggestions.renderPendingProposals(panel, node, note, close, host);
-    } else if (mode === "structure") {
+    if (!note) {
       panel.createEl("p", { text: t("ui.this_node_s_note_is_missing_relink_an_unassigned_note_or_rem") });
       this.uiParts.button(panel, t("ui.relink_note"), () =>
         this.mapQueue.enqueue(async () => {
@@ -3947,7 +3906,6 @@ export class VisualAgentMapView extends ItemView {
         })
       );
     }
-    if (mode !== "structure") return;
     // Card settings (V3.3 P1.8): one flat list - a hypothesis's leaning and strength, the cover switch, type, parent,
     // source topics, markers, link, relations (folded), branch layout and AI lock. A locked card says so beside the title.
     // Colour and style live only in the card toolbar's Style popover.

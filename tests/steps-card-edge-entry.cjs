@@ -58,7 +58,7 @@ async function harness({ language = 'en' } = {}) {
     await lp.changeLanguage(language);
   }
   const plugin = withExpansionCoordinator({
-    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), relevanceGrades: new Map(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
+    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), relevanceGrades: new Map(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     recordFailure: (_l, e) => String(e?.message ?? e),
     mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });

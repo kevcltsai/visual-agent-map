@@ -535,7 +535,7 @@ test('owner install --wait-idle: re-checks while AI work runs, returns once it e
 });
 
 test('owner install guard: only running work in the open Obsidian refuses; a waiting plan, finished batches or no Obsidian pass', async () => {
-  const plugin = (extra = {}) => ({ activeTasks: new Map(), running: new Set(), writing: 0, expansionBatches: new Map([['a', { status: 'done' }]]), pendingSuggestions: new Map([['a', []]]), ...extra });
+  const plugin = (extra = {}) => ({ activeTasks: new Map(), running: new Set(), writing: 0, expansionBatches: new Map([['a', { status: 'done' }]]), ...extra });
   const connect = (p, view = {}) => async () => ({ evaluate: expression => vm.runInNewContext(expression, { app: { plugins: { plugins: p ? { 'visual-agent-map': p } : {} }, workspace: { getLeavesOfType: () => [{ view: {} }, { view }] } } }), close() {} });
   const busy = async (p, view) => [...(await probeRunningWork('/v', connect(p, view)))];
   const one = new Map([['a', {}]]);
@@ -1050,7 +1050,7 @@ test('session reload CDP guard really executes: only an idle correct instance is
       repo: {}, unloaded: false, queue: Promise.resolve(), ready: Promise.resolve(), writing: 0,
       pendingRenames: null, externalReconcileTimer: null, languageSwitchPending: false,
       running: empty(), activeTasks: empty(), chartJobs: empty(), quickExpandPending: empty(),
-      expansionBatches: empty(), pendingSuggestions: empty(), pendingResearchOptions: empty(), externalReconcilePaths: empty(),
+      expansionBatches: empty(), externalReconcilePaths: empty(),
       bookPipelineRuns: { drives: empty(), gateWaiting: empty(), notesJobs: empty() },
       bookNotesApply: { jobs: empty() },
       coffeeManager: { engines: empty(), deletingIds: empty() }

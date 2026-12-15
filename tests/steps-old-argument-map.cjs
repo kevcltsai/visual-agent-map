@@ -52,7 +52,7 @@ test('an old argument map opens as an ordinary map: every card, nothing written 
   const h = await oldVault();
   const before = notesOf(h.contents);
   const Plugin = support.load('main.ts', { obsidian: { ...support.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment, createSvg: dom.createSvg, requestAnimationFrame: () => 0 });
-  const plugin = support.withExpansionCoordinator({ repo: h.repo, settings: h.repo.settings, running: new Set(), logs: { appendLog() {} }, expansionBatches: new Map(), pendingSuggestions: new Map() });
+  const plugin = support.withExpansionCoordinator({ repo: h.repo, settings: h.repo.settings, running: new Set(), logs: { appendLog() {} }, expansionBatches: new Map(), });
   const view = new Plugin.VisualAgentMapView({ app: h.app }, plugin);
   Object.assign(view, { path: MAP, map: await h.repo.readMap(MAP), render() {}, refreshCard() {}, restoreCrossProxies() {}, hydrateFailedReportTargets: async () => {} });
   view.edgeLayer.drawEdges = () => {};

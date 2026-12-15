@@ -71,7 +71,7 @@ async function harness() {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal: Base, Notice: dom.makeNotice([]), setTooltip() {} } }, globalWin, { banner: { js: 'var createDiv = c => window.makeDiv(c);' } });
   const plugin = withExpansionCoordinator({
     availableModels: () => ['gpt-6-luna'], modelLabel: m => m, subscribeModelDiscovery: () => () => {}, refreshModelDiscovery: async () => {},
-    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
+    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     syncOutline() {}, mutate: async work => { await work(); }
   });
   const view = new VisualAgentMapView({ app, setViewState() {} }, plugin);

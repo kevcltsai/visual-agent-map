@@ -374,11 +374,6 @@ export class MapWrite {
     )
       return "discarded";
     const written = followsSummary ? await this.plugin.repo.readNote(node.path, this.map ?? undefined) : null;
-    if (patch.referencePaths !== undefined) {
-      this.plugin.topicRuns.dropPending(node.path);
-      this.plugin.pendingResearchOptions.delete(node.path);
-      await this.plugin.topicRuns.flushPending();
-    }
     if (
       [
         "title",

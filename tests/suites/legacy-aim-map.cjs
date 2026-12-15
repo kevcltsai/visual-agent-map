@@ -330,7 +330,7 @@ const aimDoc = () => {
 const svg = () => ({ ...element('svg'), setAttribute() {}, appendChild() {} });
 const viewOf = (doc, extra = {}) => {
   const { VisualAgentMapView } = loadHidden('main.ts', { obsidian }, { createSvg: svg });
-  const view = new VisualAgentMapView({ app: {} }, { repo: {}, settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), running: new Map(), quickExpandPending: new Set(), pendingSuggestions: new Map(), ...extra });
+  const view = new VisualAgentMapView({ app: {} }, { repo: {}, settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), running: new Map(), quickExpandPending: new Set(), ...extra });
   view.map = doc; view.path = 'Agent Workspace/AIM/Old/Map.md';
   return view;
 };
@@ -581,7 +581,7 @@ function paintedNotices(doc) {
   const dom = require('../support-dom.cjs');
   const stop = new Error('the paint ends here: only the header and its notice line are under test');
   const { VisualAgentMapView } = loadHidden('main.ts', { obsidian: { ...obsidian, Notice: class {} } }, { activeDocument: { activeElement: null }, createSvg: () => dom.element('svg'), CSS: { escape: value => value } });
-  const view = new VisualAgentMapView({ app: {} }, { repo: {}, settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), running: new Set(), quickExpandPending: new Set(), pendingSuggestions: new Map(), syncOutline() {}, detailsShown: () => false });
+  const view = new VisualAgentMapView({ app: {} }, { repo: {}, settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), running: new Set(), quickExpandPending: new Set(), syncOutline() {}, detailsShown: () => false });
   view.map = doc; view.path = 'Agent Workspace/AIM/Old/Map.md';
   view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed', detail: '' }]));
   view.contentEl = dom.element('div');

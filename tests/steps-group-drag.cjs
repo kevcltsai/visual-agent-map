@@ -22,7 +22,7 @@ function harness({ layout, notes = [] } = {}) {
   const nodes = spec.map(([id, parentId, x, y]) => Object.assign(support.node(id, parentId), { x, y }));
   const doc = support.map(nodes);
   if (layout) doc.layout = { direction: layout };
-  const view = new VisualAgentMapView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
+  const view = new VisualAgentMapView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
   view.map = doc; view.path = 'm/Map.md';
   const make = id => {
     const n = nodes.find(item => item.id === id);
@@ -266,7 +266,7 @@ const renderedCheckbox = () => {
     addEventListener(name, fn) { this.listeners.set(name, fn); }, removeEventListener(name) { this.listeners.delete(name); }, querySelector() { return null; }
   });
   const nodes = [support.node('a'), Object.assign(support.node('b'), { x: 400 })];
-  const view = new View({ app: {} }, support.attachTopicRuns({ running: new Set(), activeTasks: new Map(), pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} }));
+  const view = new View({ app: {} }, support.attachTopicRuns({ running: new Set(), activeTasks: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} }));
   view.mapCanvas.stageEl = element('stage'); view.map = support.map(nodes);
   view.notes = new Map(nodes.map(n => [n.id, { title: n.id, summary: '', status: 'completed' }]));
   view.render = () => {}; view.mapQueue.enqueue = work => work(); view.mapWrite.mapChange = async () => {};
@@ -299,7 +299,7 @@ test('a group drag grabbed at the checkbox keeps the card ticked; a plain checkb
 const idle = () => {};
 const noFrame = run => { run(); return 1; };
 const leakModule = support.load('main.ts', { obsidian: support.obsidian }, { setTimeout: noFrame, clearTimeout: idle, requestAnimationFrame: noFrame, cancelAnimationFrame: idle });
-const leakPlugin = { settings: { ...support.DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: idle, setOutlineActive: idle };
+const leakPlugin = { settings: { ...support.DEFAULT_SETTINGS }, expansionBatches: new Map(), detailsShown: idle, setOutlineActive: idle };
 const savedChanges = [];
 const keepChange = async change => { savedChanges.push(change); };
 const runNow = work => work();

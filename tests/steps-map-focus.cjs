@@ -36,7 +36,7 @@ async function harness() {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Menu, Notice: dom.makeNotice(notices), Setting, setTooltip() {} } }, globalWin);
   const plugin = withExpansionCoordinator({
     availableModels: () => ['gpt-6-luna'], modelLabel: model => model, subscribeModelDiscovery: () => () => {}, refreshModelDiscovery: async () => {},
-    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
+    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
@@ -241,7 +241,7 @@ test('08: a dialog that changed the map closes and the opener is gone: focus com
   // Changed data: the map repaints while the dialog has focus, then the dialog closes and Obsidian restores focus to the removed opener.
   let h = await harness();
   opener(h).focus();
-  h.view.openNodePanel(h.view.map.nodes[1], 'structure');
+  h.view.openNodePanel(h.view.map.nodes[1]);
   const panel = h.modals.at(-1), field = h.doc.body.add('div', { cls: 'modal' }).add('button', { text: 'Star' });
   field.focus();
   h.view.render();
@@ -253,14 +253,14 @@ test('08: a dialog that changed the map closes and the opener is gone: focus com
   // Cancel: nothing repainted, Obsidian focuses the opener, which is still there.
   h = await harness();
   const old = opener(h); old.focus();
-  h.view.openNodePanel(h.view.map.nodes[1], 'structure');
+  h.view.openNodePanel(h.view.map.nodes[1]);
   h.modals.at(-1).close(); old.focus();
   await timers(180);
   assert.equal(h.active(), old, 'cancel: focus stays on the opener');
   // Focus that moved to another leaf is not taken back.
   h = await harness();
   opener(h).focus();
-  h.view.openNodePanel(h.view.map.nodes[1], 'structure');
+  h.view.openNodePanel(h.view.map.nodes[1]);
   const sidebar = new El(h.doc, 'div', { tabindex: 0 }); sidebar.parent = h.doc.body; h.doc.body.children.push(sidebar);
   h.modals.at(-1).close(); sidebar.focus();
   await timers(180);

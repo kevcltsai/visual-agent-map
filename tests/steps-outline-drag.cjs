@@ -12,7 +12,7 @@ function mapView() {
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Notice } });
   const root = node('root'), a = node('a', 'root'), b = node('b', 'root'), c = node('c', 'a'), d = node('d', 'root');
   const doc = map([root, a, b, c, d]);
-  const plugin = { settings: { ...DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {}, mutate: work => work() };
+  const plugin = { settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {}, mutate: work => work() };
   const view = new VisualAgentMapView({ app: {} }, plugin);
   view.map = doc; view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
   view.mapQueue.enqueue = work => { void work(); };

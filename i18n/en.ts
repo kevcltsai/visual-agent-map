@@ -26,7 +26,6 @@ export const en = {
   "ui.outline_ai_ready": "The AI outline is ready.",
   "ui.outline_ai_bar_ready": "Outline ready",
   "ui.background_research_done_0": "Research finished: {0}",
-  "ui.background_expand_ready_0": "Subtopic suggestions are ready: {0}",
   "ui.background_synthesis_directions_ready": "Synthesis directions are ready.",
   "ui.integration_failed": "Integration failed. Your selected topics are preserved.",
   "ui.synthesis_saved_refresh_failed":
@@ -565,10 +564,6 @@ export const en = {
   "ui.confirm_topic_synthesis": "Confirm topic synthesis",
   "ui.source_topics": "Source topics",
   "ui.expand": "Expand",
-  "ui.expansion_suggestions": "Expansion suggestions",
-  "ui.expansion_suggestions_none":
-    "There are no expansion suggestions for this topic yet. Choose “AI explore” to have the AI suggest subtopics; you review them here before anything is created.",
-  "ui.expansion_suggestions_changed_open_them_again": "Expansion suggestions changed. Open them again.",
   "ui.suggest_the_most_useful_expansion_direction_or_follow_the_di":
     "Suggest the most useful expansion direction, or follow the direction I specify.",
   "ui.no_mind_map_is_available": "No mind map is available.",
@@ -1096,8 +1091,6 @@ export const en = {
   "ui.the_selected_sources_contain_no_markdown_content_to_synthesi":
     "The selected sources contain no Markdown content to synthesize.",
   "ui.select_at_least_one_subtopic": "Select at least one subtopic.",
-  "ui.some_subtopics_were_created_reopen_this_window_and_check_the":
-    "Some subtopics were created. Reopen this window and check the map before continuing.",
   "ui.review_the_synthesis_draft": "Review the synthesis draft.",
   "ui.choose_or_edit_a_synthesis_direction_then_get_a_draft":
     "Choose or edit a synthesis direction, then start the synthesis.",
@@ -1106,8 +1099,6 @@ export const en = {
   "ui.get_synthesis_draft": "Start synthesis",
   "ui.get_synthesis_suggestions_first": "Get synthesis suggestions first",
   "ui.ai_did_not_suggest_a_synthesis_direction_please_retry": "AI did not suggest a synthesis direction. Please retry.",
-  "ui.run_shallow_research_on_each_created_subtopic": "Run short research on each created subtopic",
-  "ui.subtopic_names_must_be_unique": "Subtopic names must be unique.",
   "ui.layout_direction_right": "Lay out to the right",
   "ui.layout_direction_left": "Lay out to the left",
   "ui.layout_direction_down": "Lay out downward",
@@ -1157,7 +1148,6 @@ export const en = {
     "Values marked ~ are estimates or incomplete subtotals; missing token counts are not included.",
   "ui.the_map_or_parent_topic_changed_while_ai_was_running_no_subt":
     "The map or parent topic changed while AI was running. No subtopics were created.",
-  "ui.creating_subtopics": "Creating subtopics…",
   "ui.this_mind_map_has_no_topics_click_topic_to_create_the_first": "This mind map has no topics yet.",
   "ui.add_first_topic": "+ Add first topic",
   "ui.note_missing": "Note missing",
@@ -1192,8 +1182,6 @@ export const en = {
   "ui.book_card_menu": "Picture book",
   "ui.ai_running_ai": "AI running…",
   "ui.ai_locked_notice": "Topic is locked; AI will not change it",
-  "ui.ai_locked_create_next_step":
-    "Topic is locked; AI will not change it. To create subtopics, first unlock AI on this card.",
   "ui.ai_lock": "AI lock",
   "ui.ai_lock_toggle": "Lock from AI",
   "ui.ai_lock_hint": "AI won't change this card or its subtopics; you still can.",
@@ -1367,13 +1355,11 @@ export const en = {
   "ui.multi_research_start_0": "Start research ({0})",
   "ui.prompt_run_not_written": "This topic did not write a result.",
   "ui.prompt_run_sources_group": "Prompt data sources",
-  "ui.topic_0": "Topic: {0}",
   "ui.moved_under_0": "Moved under “{0}”.",
   "ui.became_root_topic": "Now a root topic.",
   "ui.list_separator": ", ",
   "ui.synthesis_of_0": "Synthesis: {0}",
   "ui.synthesis_of_0_and_1_more": "Synthesis: {0} and others ({1} topics)",
-  "ui.create_0_subtopics": "Create subtopics ({0})",
   "ui.selected_0_of_1": "{0} of {1} selected",
   "ui.select_all": "Select all",
   "ui.select_none": "Select none",
@@ -2084,12 +2070,7 @@ export const en = {
   "ui.shallow_research_did_not_start": "Short research did not start.",
   "ui.shallow_research_progress": "Short research",
   "ui.shallow_research_stopped": "stopped",
-  "ui.view_0_expansion_suggestions": "View {0} expansion suggestions",
-  "ui.select_and_edit_suggestions_subtopics_are_created_only_after":
-    "Select and edit suggestions; subtopics are created only after confirmation.",
   "ui.research_task": "Research task",
-  "ui.discard_these_suggestions": "Discard these suggestions",
-  "ui.the_topic_changed_select_it_again": "The topic changed. Select it again.",
   "ui.codex_cli_path": "Codex CLI path",
   "ui.vam_uses_this_executable_to_start_codex_app_server": "VAM uses this executable to start codex app-server.",
   "ui.codex_app_server_status": "Codex App Server status",
@@ -2553,7 +2534,6 @@ export const en = {
   "log.exchange_log_save_failed_0": "Saving the AI exchange log failed: {0}",
   "log.store_replace_fallback_0":
     "Could not replace a data file in one step, so it was removed and renamed instead: {0}",
-  "log.pending_suggestions_save_failed_0": "Saving pending suggestions failed: {0}",
   "log.initialization_incomplete_0": "Initialization incomplete: {0}",
   "log.codex_recheck_failed": "Codex App Server recheck failed",
   "log.codex_not_ready_0": "Codex App Server is not ready yet: {0}",

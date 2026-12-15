@@ -37,6 +37,13 @@ export class TreeProofMenu {
   openTreeProofMenu(event: MouseEvent | undefined, anchor: HTMLElement, roots?: readonly string[]): void {
     const menu = this.host.newMenu();
     const researchAll = this.host.researchBar().researchAllRunning();
+    if (!researchAll)
+      menu.addItem(item =>
+        item
+          .setTitle(t("ui.research_all_only_new"))
+          .setIcon("flask-conical")
+          .onClick(() => this.host.researchBar().pressResearchAll(anchor, false, false, roots, true))
+      );
     if (this.host.researchBar().proofOffered() && !researchAll) {
       menu.addItem(item =>
         item
@@ -50,8 +57,8 @@ export class TreeProofMenu {
           .setIcon("check-check")
           .onClick(() => this.host.researchBar().pressResearchAll(anchor, true))
       );
-      menu.addSeparator();
     }
+    if (!researchAll) menu.addSeparator();
     menu.addItem(item => item.setTitle(t("ui.research_switches_scope")).setDisabled(true));
     for (const entry of this.host.researchBar().switchItems())
       menu.addItem(item => {

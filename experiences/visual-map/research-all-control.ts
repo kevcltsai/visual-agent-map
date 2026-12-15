@@ -105,9 +105,10 @@ export class ResearchAllControl {
   /**
    * 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last.
    * `again` (全部重新研究): every card of the trees, researched or not, each note rewritten whole.
+   * `onlyNew` (只研究未研究的卡片): researched cards are left alone, parents included.
    * Resolves true when nothing was left to research on trees that get areas: the caller offers 全部重新研究.
    */
-  async startResearchAll(roots?: readonly string[], again = false): Promise<boolean | void> {
+  async startResearchAll(roots?: readonly string[], again = false, onlyNew = false): Promise<boolean | void> {
     if (!this.session.map || this.closed) return;
     if (this.proofRuns.isRunning(this.treeProofKey())) {
       new Notice(t("ui.research_all_blocked_by_proof"));
@@ -223,6 +224,7 @@ export class ResearchAllControl {
         const ports: ResearchAllPorts = {
           roots: chainRoots,
           again,
+          onlyNew,
           preflight,
           plan: async (cards, planSignal) => {
             let outcome: ResearchAllPlanOutcome = { kind: "planned" };
@@ -430,7 +432,8 @@ export class ResearchAllControl {
         this.cardContext.subtreePlanNodes(),
         this.cardContext.basisRelations(),
         id => this.cardContext.isFinalQuestionId(id),
-        split.questionRoots
+        split.questionRoots,
+        onlyNew
       );
       // Leaves are confirmed by the batch itself (once per model); a plan with parents only, or both flows at once, asks for the current model here.
       if (!split.knowledgeIds.length && !split.questionRoots.length) {

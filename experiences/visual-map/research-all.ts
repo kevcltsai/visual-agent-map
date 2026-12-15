@@ -23,8 +23,11 @@ export function planResearchAll(
   relations: readonly BasisLink[] = [],
   isFinal: (id: string) => boolean = () => false,
   /** Only these roots (a choice of trees); absent: every root. */
-  roots?: readonly string[]
+  roots?: readonly string[],
+  /** 只研究未研究的卡片: a card that is researched already is not integrated again. */
+  onlyNew = false
 ): ResearchAllPlan {
+  const done = new Set(onlyNew ? nodes.filter(node => node.researched && !node.overview).map(node => node.id) : []);
   const leafIds: string[] = [];
   const parentIds: string[] = [];
   for (const root of nodes.filter(node => node.parentId === null && (!roots || roots.includes(node.id)))) {
@@ -36,7 +39,7 @@ export function planResearchAll(
     );
     const order = bottomUpOrder(nodes, root.id);
     if (!order.length && isFinal(root.id) && basisIds(nodes, relations, root.id).length) order.push(root.id);
-    parentIds.push(...order);
+    parentIds.push(...order.filter(id => !done.has(id)));
   }
   return { leafIds, parentIds: orderByBasis(parentIds, id => basisIds(nodes, relations, id)) };
 }
@@ -147,6 +150,8 @@ export interface ResearchAllPorts {
   roots?: readonly string[];
   /** 全部重新研究: cards already researched are planned as if they were not. */
   again?: boolean;
+  /** 只研究未研究的卡片: researched cards are left alone, parents included. */
+  onlyNew?: boolean;
   /** The map's card links; absent: none. */
   relations?(): BasisLink[];
   /** Whether this card is the map's final question (the only childless root the plan rewrites). */
@@ -230,7 +235,8 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
     ports.again ? asUnresearched(ports.nodes()) : ports.nodes(),
     ports.relations?.() ?? [],
     id => ports.isFinalQuestion?.(id) ?? false,
-    ports.roots
+    ports.roots,
+    ports.onlyNew
   );
   // Leaves that are AI-locked or busy are skipped and counted; the rest go through one batch.
   const readyLeaves: string[] = [];

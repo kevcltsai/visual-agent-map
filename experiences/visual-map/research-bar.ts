@@ -85,9 +85,15 @@ export class ResearchBar {
   /**
    * 全部研究 pressed: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. `proof`: the same
    * steps for 全部校對 (it is not offered where the trees get no areas); `again`: for 全部重新研究, which takes `chosen`
-   * trees without asking. A press that finds every card researched opens the arrow menu, with 全部重新研究 for those trees.
+   * trees without asking; `onlyNew`: 只研究未研究的卡片. A press that finds every card researched opens the arrow menu, with 全部重新研究 for those trees.
    */
-  pressResearchAll(anchor: HTMLElement, proof = false, again = false, chosen?: readonly string[]): void {
+  pressResearchAll(
+    anchor: HTMLElement,
+    proof = false,
+    again = false,
+    chosen?: readonly string[],
+    onlyNew = false
+  ): void {
     if (!this.map || (proof && (!this.host.researchAll().zonesAllowed() || this.host.treeProof().treeProofBlocked())))
       return;
     const menu = this.host.treeProofMenu();
@@ -102,7 +108,7 @@ export class ResearchBar {
         ? menu.startTreeProof(roots)
         : this.host
             .researchAll()
-            .startResearchAll(roots, again)
+            .startResearchAll(roots, again, onlyNew)
             .then(nothingLeft => {
               if (!nothingLeft) return;
               // The toolbar was drawn again: the menu hangs under the button that is there now.

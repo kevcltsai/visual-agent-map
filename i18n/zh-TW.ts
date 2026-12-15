@@ -3633,6 +3633,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.tree_proof_tag_outdated": "可能過時",
   "ui.research_all_again": "全部重新研究",
   "ui.research_all_again_pick_title": "全部重新研究：選哪棵樹",
+  "ui.research_all_only_new": "只研究還沒研究的卡片",
   "ui.research_needs_web": "需要上網研究。請先打開「上網研究」。",
   "ui.research_web_none": "這次沒有查到網路資料。",
   "ui.research_switches_scope": "套用到所有研究",

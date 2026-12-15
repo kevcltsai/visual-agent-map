@@ -3875,6 +3875,7 @@ export const en = {
   "ui.tree_proof_tag_outdated": "May be out of date",
   "ui.research_all_again": "Re-research all",
   "ui.research_all_again_pick_title": "Re-research all: which trees",
+  "ui.research_all_only_new": "Research unresearched cards only",
   "ui.research_needs_web": "This needs web research. Turn “Web research” on first.",
   "ui.research_web_none": "No web material was found this time.",
   "ui.research_switches_scope": "Applies to all research",

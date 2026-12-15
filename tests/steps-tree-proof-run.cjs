@@ -27,7 +27,7 @@ const NOT_YET = Symbol('not yet');
  * `reply(head, request, nth)` answers a call of the family of `head`; the request cards are the texts the call read.
  */
 function world(rows, reply = () => empty, opts = {}) {
-  const notes = new Map(rows.map(([id, , , detail, extra = {}]) => [id, { summary: id, detail, researched: true, locked: false, ai: false, ...extra }]));
+  const notes = new Map(rows.map(([id, , , detail, extra = {}]) => [id, { summary: id, detail, researched: true, locked: false, ...extra }]));
   const cards = rows.map(([id, parentId, sources = [], , extra = {}]) => ({
     id, parentId, title: id, kind: extra.kind ?? 'question', researched: extra.researched ?? true,
     summary: id, detail: rows.find(row => row[0] === id)[3], basisIds: [...rows.filter(row => row[1] === id).map(row => row[0]), ...sources]
@@ -174,18 +174,17 @@ test('a locked card is named and not written; the others of the family go on', a
   assert.equal(w.notes.get('R').detail, 'The total is 40萬 a month.');
 });
 
-test('a card of an AI kind, a relation source and an unresearched card are never written; a missing card is only listed', async () => {
+test('a card of a relation source and an unresearched card are never written; a missing card is only listed', async () => {
   const w = world([
     ['R', null, ['K'], 'The total is 40萬 a month.'],
-    ['a', 'R', [], 'Rent is 12萬 a month.', { ai: true }],
     ['u', 'R', [], 'Not researched yet.', { researched: false }],
     ['K', null, [], 'Seats: 55.', { kind: 'knowledge' }]
-  ], () => ({ edits: [edit('a', 'Rent is 12萬 a month.', 'Rent is 12萬 a month. More.'), edit('K', 'Seats: 55.', 'Seats: 55. More.'), edit('u', 'Not researched yet.', 'Not researched yet. More.')], missing: [{ topic: 'Insurance', why: 'cost without it' }, { topic: 'Insurance', why: 'again' }], lookup: [] }));
+  ], () => ({ edits: [edit('K', 'Seats: 55.', 'Seats: 55. More.'), edit('u', 'Not researched yet.', 'Not researched yet. More.')], missing: [{ topic: 'Insurance', why: 'cost without it' }, { topic: 'Insurance', why: 'again' }], lookup: [] }));
   const nodes = w.cards.length;
   const out = await go(w);
   assert.deepEqual(w.log.writes, []);
-  assert.deepEqual(plain(out.notChanged).sort((x, y) => (x.card < y.card ? -1 : 1)), [{ card: 'K', reason: 'readonly' }, { card: 'a', reason: 'readonly' }]);
-  assert.deepEqual(w.log.asked[0].cards.map(card => [card.id, card.readonly]), [['R', false], ['a', true], ['K', true]], 'the unresearched card is not in the call');
+  assert.deepEqual(plain(out.notChanged).sort((x, y) => (x.card < y.card ? -1 : 1)), [{ card: 'K', reason: 'readonly' }]);
+  assert.deepEqual(w.log.asked[0].cards.map(card => [card.id, card.readonly]), [['R', false], ['K', true]], 'the unresearched card is not in the call');
   assert.deepEqual(plain(out.missing), [{ card: 'R', topic: 'Insurance', why: 'cost without it' }]);
   assert.equal(w.cards.length, nodes);
 });

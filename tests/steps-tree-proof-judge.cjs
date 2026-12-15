@@ -10,7 +10,7 @@ const edit = (id, old, next, calc = [], answerChanged = false) => ({ id, old, ne
 /** `rows`: [id, parentId, detail, read extra]; the family is all of them, the first one the head. */
 function family(rows, { changedBefore = [], quote = true } = {}) {
   const map = rows.map(([id, parentId, detail]) => ({ id, parentId, title: id, kind: 'question', researched: true, summary: id, detail }));
-  const reads = new Map(rows.map(([id, , detail, extra = {}]) => [id, { summary: id, detail, locked: false, ai: false, ...extra }]));
+  const reads = new Map(rows.map(([id, , detail, extra = {}]) => [id, { summary: id, detail, locked: false, ...extra }]));
   const now = new Map(map.map(card => [card.id, { summary: card.summary, detail: card.detail }]));
   const judged = proofJudge(map, new Set(changedBefore)).family(
     rows.map(([id]) => ({ id, readonly: false })),
@@ -43,8 +43,8 @@ test('the cards are judged lower first, the head last; an accepted edit comes ba
   assert.equal(verdicts.card('R', f.now).write.answerChanged, true, 'the answer of a question tree');
 });
 
-test('a locked card is outdated, an AI card is never written, a wrong calculation is refused and leaves the head unaligned', () => {
-  const f = family([rows[0], [...rows[1], { locked: true }], [...rows[2], { ai: true }], rows[3]]);
+test('a locked card is outdated, a wrong calculation is refused and leaves the head unaligned', () => {
+  const f = family([rows[0], [...rows[1], { locked: true }], rows[2], rows[3]]);
   const verdicts = f.verdicts([
     edit('C', 'Cost is 30萬 a month.', 'Cost is 48萬 a month.'),
     edit('a', 'Rent is 12萬 a month.', 'Rent is 14萬 a month.'),
@@ -55,7 +55,6 @@ test('a locked card is outdated, an AI card is never written, a wrong calculatio
     return [plain(refused), outdated, unaligned, !!write];
   };
   assert.deepEqual(of('C'), [['locked'], true, false, false]);
-  assert.deepEqual(of('a'), [['readonly'], false, false, false]);
   assert.deepEqual(of('b'), [['calc'], false, true, false]);
 });
 
@@ -78,7 +77,7 @@ test('the call reads the cards the family cites, unless quoting is off', () => {
     ['X', null, 'X is 5萬.']
   ].map(([id, parentId, detail]) => ({ id, parentId, title: id, kind: 'question', researched: true, summary: id, detail }));
   const asked = quote => {
-    const reads = new Map(map.slice(0, 2).map(card => [card.id, { summary: card.summary, detail: card.detail, locked: false, ai: false }]));
+    const reads = new Map(map.slice(0, 2).map(card => [card.id, { summary: card.summary, detail: card.detail, locked: false }]));
     const judged = proofJudge(map, new Set()).family([{ id: 'R', readonly: false }, { id: 'C', readonly: false }], reads, {
       now: new Map(map.map(card => [card.id, card])), changed: new Set(), written: () => false, quote
     });

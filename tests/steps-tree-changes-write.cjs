@@ -279,7 +279,7 @@ test('painting: a changed card has the tag and the words in its name, an affecte
   const card = dom.element('div');
   card.querySelector = () => null;
   const make = card.createSpan.bind(card);
-  card.createSpan = value => { const span = make(value); Object.defineProperty(span, 'textContent', { get: () => span.text, set: v => { span.text = v; }, configurable: true }); return span; };
+  card.createSpan = value => { const span = make(value); span.createSpan = v => { const child = { cls: v.cls, text: v.text }; (span.children = span.children || []).push(child); return child; }; Object.defineProperty(span, 'textContent', { get: () => span.text, set: v => { span.text = v; }, configurable: true }); return span; };
   h.view.cardMarks.labelCard(card, 'Kid1');
   let shown = { changed: new Set([h.kids[0].id]), affected: new Set() };
   h.view.edgeLayer.shownChanges = () => shown;
@@ -290,6 +290,13 @@ test('painting: a changed card has the tag and the words in its name, an affecte
   assert.ok(name().startsWith('Kid1') && name().includes('Changed'));
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
   assert.equal(name().split('Changed').length, 2, 'not doubled');
+  shown = { changed: new Set([h.kids[0].id]), affected: new Set(), why: new Map([[h.kids[0].id, { kind: 'changed', own: false, unseenBy: [h.root.id], below: [], viaChanged: false }]]) };
+  h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
+  const pill = card.children.filter(c => /vam-change-tag/.test(c.cls)).pop();
+  const why = pill.children.find(c => /vam-change-why/.test(c.cls));
+  const title = h.view.session.notes.get(h.root.id).title;
+  assert.ok(why && why.text.includes(title) && /Synthesize/.test(why.text) && /Proofread all/.test(why.text), 'the mark says why and what to do next');
+  assert.ok(name().includes(title) && name().split('Changed').length === 2, 'the same words are in the accessible name, once');
   shown = { changed: new Set(), affected: new Set([h.kids[0].id]) };
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
   assert.equal(card.dataset.treeChange, 'affected');

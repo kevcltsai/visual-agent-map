@@ -553,6 +553,53 @@ test('05 merge: late fence: a source locked while the AI merges gets no merge wr
   assert.match(h.notices.join('\n'), LOCKED_NOTICE);
 });
 
+// A chat-started merge reports every failure on the reply (failedLine), not only a failed content check.
+test('05 merge: chat failure line: AI lock fence, changed source and AI error each reach failedLine', async () => {
+  const lines = [];
+  const startWith = async (h, gate) => {
+    const [a, b] = h.nodes;
+    assert.equal(await h.view.mergeFlow.startMergeDraft('M', snapshotOf(h, [a, b]), () => {}, signal(), { failedLine: text => lines.push(text) }), true);
+    if (gate) await until(() => gate.length === 1);
+    return h;
+  };
+  let h = await mergeHarness();
+  let gate = h.hold();
+  await startWith(h, gate);
+  await h.repo.writeAiLocked(h.nodes[0].path, true);
+  gate[0]();
+  await h.view.mergeFlow.mergeDrafts.tasks.get(MAP)?.run;
+  assert.deepEqual(lines, [t('ui.ai_locked_notice')], 'locked');
+  lines.length = 0;
+  h = await mergeHarness();
+  gate = h.hold();
+  await startWith(h, gate);
+  await h.repo.updateNote(h.nodes[1].path, { detail: 'Changed while the AI worked' });
+  gate[0]();
+  await h.view.mergeFlow.mergeDrafts.tasks.get(MAP)?.run;
+  assert.deepEqual(lines, [t('ui.merge_draft_stale')], 'source changed');
+  lines.length = 0;
+  h = await mergeHarness();
+  h.host.askModel = async () => { throw new Error('provider exploded'); };
+  await startWith(h, null);
+  await until(() => lines.length === 1);
+  assert.match(lines[0], /provider exploded/, 'AI error');
+});
+
+test('05 merge: Retry of a failed chat merge is stopped by the chat Stop', async () => {
+  const h = await mergeHarness();
+  const chatStop = new AbortController();
+  const [a, b] = h.nodes;
+  const failed = { mapPath: MAP, mapId: h.view.map.id, parentId: null, targetId: null, title: 'M', sources: [a, b].map(n => ({ id: n.id, path: n.path })), stopWith: chatStop.signal, failedLine: () => {} };
+  h.view.mergeFlow.mergeDrafts.failedDraft = failed;
+  const gate = h.hold();
+  h.view.mergeFlow.retryFailedMerge(failed, null);
+  await until(() => gate.length === 1);
+  const running = h.view.mergeFlow.mergeDrafts.tasks.get(MAP);
+  assert.ok(running, 'the retry runs');
+  chatStop.abort();
+  assert.equal(running.controller.signal.aborted, true, 'the chat Stop aborts the retried merge');
+});
+
 test('05 merge: a merge by hand (no AI) of locked topics still works', async () => {
   const h = await mergeHarness();
   const [a, b] = h.nodes;

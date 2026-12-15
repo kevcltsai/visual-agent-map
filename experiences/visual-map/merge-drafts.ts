@@ -57,6 +57,8 @@ export interface MergeTask {
   check?: MergeCheckResult;
   /** The chat reply that started this merge gets a result line when it fails (the chat's merge only). */
   failedLine?: (text: string) => void;
+  /** The chat's stop signal this merge was started with, kept so a Retry stays stoppable from that chat. */
+  stopWith?: AbortSignal;
   /** The request in flight (tests await it). */
   run?: Promise<void>;
 }
@@ -302,9 +304,13 @@ export class MergeDrafts {
       if (!this.ports.closed()) this.ports.changed();
       if (task.controller.signal.aborted || this.ports.closed() || this.tasks.has(task.mapPath)) return;
       const stale = error instanceof Error && error.message === t("ui.merge_draft_stale");
-      if (isAiLockedError(error)) this.ports.notice(t("ui.ai_locked_notice"));
-      else
-        this.ports.notice(stale ? t("ui.merge_draft_stale") : this.ports.recordFailure(t("log.merge_failed"), error));
+      const reason = isAiLockedError(error)
+        ? t("ui.ai_locked_notice")
+        : stale
+          ? t("ui.merge_draft_stale")
+          : this.ports.recordFailure(t("log.merge_failed"), error);
+      this.ports.notice(reason);
+      task.failedLine?.(reason);
     } finally {
       this.forget(task.mapPath, task);
       endProgress();

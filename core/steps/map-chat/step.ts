@@ -1428,16 +1428,26 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
     withUpgradeRecommendation(parseMapChat(raw, request.context), request.contentLanguage ?? request.language)
 };
 
-/** A reply that already says which offer to start with: Chinese or English wording of a recommendation. */
-const RECOMMENDS = /推薦|推荐|建議先|建议先|建議從|建议从|最值得|recommend|suggest|start with|best next|most worth/i;
+/** Wording that recommends one offer (not any mention of "suggest" or "recommendation" in the topic): the reply already has its recommendation. */
+const RECOMMENDS =
+  /(推薦|推荐)(你)?(先|從|从|第|「|『|：|:)|建議(你)?(先|從|優先)|建议(你)?(先|从|优先)|最值得先|\bI (would |'d )?(recommend|suggest)\b|\brecommend(ed)? (starting|that you|the|you)\b|\bstart(ing)? with ["“]/i;
+/** The words of an offer's label without its marks, such as "（推薦）": a reply that names the offer already recommends it. */
+const labelCore = (label: string): string => label.replace(/[（(][^）)]*[）)]/g, "").replace(/[\s「」『』"“”]/g, "");
 /**
  * The model cannot both keep a one-sentence reply and write a recommendation (they pull against each other), so the program writes it:
  * a reply with upgrade offers and no recommendation gets one sentence naming the first offer (the prompt puts the recommended one first).
+ * Only in the languages that have the sentence (zh-TW, zh-CN, en); any other output language, or one that follows the input, keeps the reply.
  */
 export function withUpgradeRecommendation(result: MapChatResult, language: ContentLanguage): MapChatResult {
   const first = result.upgrades?.[0];
-  if (!first || RECOMMENDS.test(result.reply)) return result;
-  const sentence = translate(language, "ui.map_chat_upgrade_recommend", first.label);
-  const glue = instructionLanguageOf(language) === "zh" ? "" : " ";
-  return { ...result, reply: `${result.reply.trimEnd()}${glue}${sentence}` };
+  if (!first || (language !== "zh-TW" && language !== "zh-CN" && language !== "en")) return result;
+  const reply = result.reply.trimEnd();
+  const core = labelCore(first.label);
+  if (RECOMMENDS.test(reply) || (core && reply.replace(/[\s「」『』"“”]/g, "").includes(core))) return result;
+  const zh = language !== "en";
+  const stop = /[。.!?！？…」』"”)）]$/.test(reply) ? "" : zh ? "。" : ".";
+  return {
+    ...result,
+    reply: `${reply}${stop}${zh ? "" : " "}${translate(language, "ui.map_chat_upgrade_recommend", first.label)}`
+  };
 }

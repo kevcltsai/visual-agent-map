@@ -65,3 +65,14 @@ test('upgrades: no upgrades, an empty list, or work left in "remaining" leaves t
   assert.equal(parseIn('zh-TW', '已建好。', []).reply, '已建好。');
   assert.equal(plain(mapChatStep.parse(JSON.stringify({ reply: '先做這些。', actions: [], remaining: '再補', upgrades: two }), { language: 'zh-TW', context: ctx })).reply, '先做這些。');
 });
+
+test('upgrades: topic words and other phrasings do not decide it; unsupported languages and a missing full stop are handled', () => {
+  assert.equal(parseIn('zh-TW', '已建好推薦系統的樹。', two).reply, '已建好推薦系統的樹。建議先做「補章節銜接」。');
+  assert.equal(parseIn('en', 'I built the suggestions list.', [offer('Link chapters', 'x')]).reply, 'I built the suggestions list. I suggest starting with "Link chapters".');
+  assert.equal(parseIn('zh-TW', '已建好', two).reply, '已建好。建議先做「補章節銜接」。');
+  assert.equal(parseIn('zh-TW', '建議你先補章節銜接。', two).reply, '建議你先補章節銜接。');
+  assert.equal(parseIn('zh-TW', '先補章節銜接最有用。', two).reply, '先補章節銜接最有用。');
+  assert.equal(parseIn('zh-CN', '已建好。', [offer('补章节衔接', 'x')]).reply, '已建好。建议先做「补章节衔接」。');
+  assert.equal(parseIn('follow-input', '已建好。', two).reply, '已建好。');
+  assert.equal(parseIn('ja', '作成しました。', two).reply, '作成しました。');
+});

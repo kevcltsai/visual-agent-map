@@ -253,15 +253,15 @@ test('the picture and book-plan sections are sent only with their context field,
   const section = (name, lang) => fs.readFileSync(path.join(__dirname, '..', 'core', 'steps', 'map-chat', `${name}.${lang}.md`), 'utf8').trim();
   for (const [language, lang] of [['en', 'en'], ['zh-TW', 'zh']]) {
     const plain = mapChatStep.render({ ...request(), language });
-    const image = section('selected-image', lang), plan = section('book-plan', lang), none = section('no-selected-image', lang);
-    assert.ok(!plain.includes(image) && !plain.includes(plan), `${language}: neither without its field`);
+    const image = section('selected-image', lang), plan = section('book-plan', lang), none = section('no-selected-image', lang), anchors = section('anchor-actions', lang);
+    assert.ok(!plain.includes(image) && !plain.includes(plan) && !plain.includes(anchors), `${language}: neither without its field`);
     // Without a selection the rule for that case (ask to click the picture first, no actions) is still sent, on its own.
     assert.ok(image.endsWith(none) && plain.includes(`\n\n${none}\n\n`), `${language}: the no-selection rule stays`);
     const withBoth = mapChatStep.render({ ...request({ context: { ...context(), selectedImage: { id: 'g1' }, bookPlan: { runId: 'r' } } }), language });
     assert.ok(withBoth.includes(`\n\n${image}\n\n`), `${language}: picture section as its own paragraph`);
     assert.ok(withBoth.includes(`\n\n${plan}\n\n`), `${language}: book-plan section as its own paragraph`);
     assert.ok(withBoth.indexOf(plan) < withBoth.indexOf(language === 'en' ? 'Context (JSON):' : 'Context（JSON）：'), `${language}: book plan before the context`);
-    assert.equal(withBoth.length - plain.length, image.length - none.length + plan.length + 2, `${language}: nothing else changes`);
+    assert.equal(withBoth.length - plain.length, image.length - none.length + plan.length + anchors.length + 3, `${language}: nothing else changes`);
   }
 });
 test('step policy refuses an empty message and an over-budget context', () => {
@@ -981,9 +981,9 @@ test('B2 plan counterexample: researching 9 cards the reply created needs no pla
 });
 test('B2 prompt: research options, "research only when asked", headless integration and the structure-tidy rules are in both languages', () => {
   const en = mapChatStep.render(request({ language: 'en' }));
-  for (const pattern of [/mode \(always an empty string/, /images \(research_standard only/, /extra requirements for the research/, /add research_standard when the user asked for research/, /"new:<ref>" in the nodeIds of research_standard/, /no dialog opens/, /multi-level outline expansion/, /use only move_topic, run_map_action with merge, rename_topic and delete_topic/, /Prefer merging and moving/, /"mode":"","images":false/]) assert.match(en, pattern, String(pattern));
+  for (const pattern of [/images \(research_standard only/, /extra requirements for the research/, /add research_standard when the user asked for research/, /"new:<ref>" in the nodeIds of research_standard/, /no dialog opens/, /multi-level outline expansion/, /use only move_topic, run_map_action with merge, rename_topic and delete_topic/, /Prefer merging and moving/, /"direction":"","images":false/]) assert.match(en, pattern, String(pattern));
   const zh = mapChatStep.render(request({ language: 'zh-TW' }));
-  for (const pattern of [/mode（一律留空字串/, /images（只用於 research_standard/, /使用者要求研究或查資料時加 research_standard/, /不會開對話框/, /多層大綱展開/, /只用 move_topic、run_map_action 的 merge、rename_topic 與 delete_topic/, /優先用合併與移動/, /"mode":"","images":false/]) assert.match(zh, pattern, String(pattern));
+  for (const pattern of [/images（只用於 research_standard/, /使用者要求研究或查資料時加 research_standard/, /不會開對話框/, /多層大綱展開/, /只用 move_topic、run_map_action 的 merge、rename_topic 與 delete_topic/, /優先用合併與移動/, /"direction":"","images":false/]) assert.match(zh, pattern, String(pattern));
   for (const text of [en, zh]) assert.doesNotMatch(text, /open the synthesis dialog|開啟選取議題的整合|開啟整合對話框/i);
   assert.doesNotMatch(en, /quick research|standard research/i, 'no web choice is offered (D-2026-12-02)'); assert.doesNotMatch(zh, /快速研究|標準研究/);
 });
@@ -1588,10 +1588,11 @@ test('chat 06: the schema has fromId, toId, relationKind and description as requ
   assert.match(en, /- add_relation: fromId \(card A\), toId \(card B\), relationKind/);
   assert.match(en, /- remove_relation: fromId, toId/);
   assert.match(en, /To reverse a relation or to change its kind, send remove_relation and then add_relation/);
-  assert.match(en, /do not send add_relation or remove_relation/);
+  assert.doesNotMatch(en, /do not send add_relation or remove_relation/, 'an ordinary map is not told what an AIM map lacks');
+  assert.match(mapChatStep.render({ message: 'hi', context: context({ aim: true }), language: 'en', model: 'm', reasoning: 'low' }), /do not send add_relation or remove_relation/);
   assert.match(zh, /- add_relation：fromId（議題 A）/);
   assert.match(zh, /要反轉方向或改種類時，對同兩張議題先送 remove_relation 再送 add_relation/);
-  assert.match(zh, /不要送 add_relation 或 remove_relation/);
+  assert.match(mapChatStep.render({ message: 'hi', context: context({ aim: true }), language: 'zh-TW', model: 'm', reasoning: 'low' }), /不要送 add_relation 或 remove_relation/);
   for (const text of [en, zh]) assert.ok(text.includes('"fromId":"","toId":"","relationKind":"","description":""'));
 });
 test('chat 06: a reply of step version 10 (no relation keys) still parses', () => {
@@ -1727,8 +1728,8 @@ test('chat 08: the schema lists the colours, markers and formats as enums, and b
   assert.deepEqual(plain(items.properties.formats.items.enum), ['bold', 'text-small', 'text-large', 'border-thick', 'line-thick']);
   const render = language => mapChatStep.render({ message: 'hi', context: context(), language, model: 'm', reasoning: 'low' });
   const en = render('en'), zh = render('zh-TW');
-  assert.match(en, /- set_appearance: nodeIds/); assert.match(en, /Markers: done, warning, star\./); assert.doesNotMatch(en, /priority|progress-|flag-/); assert.match(en, /do not send set_appearance/);
-  assert.match(zh, /- set_appearance：nodeIds/); assert.match(zh, /標記：done（完成）、warning（警告）、star（星號）。/); assert.doesNotMatch(zh, /priority|progress-|flag-/); assert.match(zh, /不要送 set_appearance/);
+  assert.match(en, /- set_appearance: nodeIds/); assert.match(en, /Markers: done, warning, star\./); assert.doesNotMatch(en, /priority|progress-|flag-/); assert.match(mapChatStep.render({ message: 'hi', context: context({ aim: true }), language: 'en', model: 'm', reasoning: 'low' }), /do not send set_appearance/);
+  assert.match(zh, /- set_appearance：nodeIds/); assert.match(zh, /標記：done（完成）、warning（警告）、star（星號）。/); assert.doesNotMatch(zh, /priority|progress-|flag-/); assert.match(mapChatStep.render({ message: 'hi', context: context({ aim: true }), language: 'zh-TW', model: 'm', reasoning: 'low' }), /不要送 set_appearance/);
 });
 
 // ---- result lines: notes are shown but not counted ----
@@ -2522,8 +2523,8 @@ test('tree rules 3-7: the content decides the split (no card count, no fixed flo
     assert.match(book, language === 'en' ? /The size of a book outline stays as it was: each of the first two or three chapters goes three levels below the root/ : /書的大綱大小照舊：排在最前面的兩三章都拆到根底下第三層/, language);
   }
   const en = mapChatStep.render(request());
-  assert.match(en, /merely related/); assert.match(en, /before and after, and its two sides stay on one card/);
-  assert.match(en, /Let the content decide how far to split, never a number of cards or levels/);
+  assert.match(en, /merely related/); assert.match(en, /before and after, and its two sides stay in one topic/);
+  assert.match(en, /Let the content decide how far to split\./); assert.match(en, /never a number of cards or levels decides/);
   assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /只是相關、拿掉也不影響看懂的不建/);
 });
 
@@ -2533,4 +2534,17 @@ test('a request for each item of a known finite list: one card per item with the
   assert.match(en, /When the user does not ask item by item, do not split this way\./);
   assert.match(zh, /你能可靠列出的有限清單.*這一輪就在那棵樹下每一項各建一張議題：一項都不少、不合併，摘要都寫同一組標準/);
   assert.match(zh, /沒有要求逐項時不這樣拆。/);
+});
+
+test('the editor-in-chief rules come from one text: the map chat prompt carries every rule line, and no placeholder is left', () => {
+  const { EDITOR_RULES } = load('core/steps/_shared/fragments.ts');
+  for (const [language, lang] of [['en', 'en'], ['zh-TW', 'zh']]) {
+    const rules = EDITOR_RULES[lang].split('\n');
+    assert.equal(rules.length, 6, `${lang}: six rules`);
+    const sent = mapChatStep.render(request({ language }));
+    for (const rule of rules) {
+      assert.ok(sent.includes(rule), `${lang}: map chat has ${rule.slice(0, 30)}`);
+    }
+    assert.ok(!sent.includes('{{'), `${lang}: no placeholder left`);
+  }
 });

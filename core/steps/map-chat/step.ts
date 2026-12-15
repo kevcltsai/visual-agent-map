@@ -10,7 +10,7 @@ import { estimateMapChatTokens } from "../../map-chat-tokens";
 import { IGNORE_EXTRA_FIELDS } from "../../../ai/runtime/output-schema";
 import { instructionLanguageOf, type ContentLanguage } from "../../../i18n";
 import type { ReasoningLevel } from "../../../ai/types";
-import { languageVariables } from "../_shared/fragments";
+import { EDITOR_RULES, inLanguage, languageVariables } from "../_shared/fragments";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { ANCHOR_LIMIT, ANCHOR_RELATION_LIMIT, NOTE_LIMIT } from "../../../experiences/visual-map/canvas-items";
 import type { MapChatContext, MapChatImageScope, MapChatRelation } from "../../map-chat-context";
@@ -1397,6 +1397,7 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
     const template = zh ? templateZh : templateEn;
     return renderTemplate(template, {
       styleInstruction: zh ? conciseZh : conciseEn,
+      editorRules: inLanguage(EDITOR_RULES, language).replace(/\n/g, " "),
       ...contextSections(request.context, zh),
       finalQuestionRule: request.context.hasFinalQuestion
         ? zh

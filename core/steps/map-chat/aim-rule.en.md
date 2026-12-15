@@ -1,0 +1,1 @@
+On an AIM map there is no appearance: do not send set_appearance. On an AIM map there are no types: do not send set_topic_kind, ask_topic_kind or topicKind. An AIM map has no relations either: do not send add_relation or remove_relation.

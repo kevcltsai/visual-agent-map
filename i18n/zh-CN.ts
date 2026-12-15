@@ -3082,6 +3082,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.topic_chat_subtree_stopped_0_1": "已停止，完成 {0}／{1}。",
   "ui.topic_chat_failed_subtree": "没有子议题整合成功。",
   "ui.topic_chat_record_failed": "议题对话记录没有存成功。",
+  "ui.topic_chat_final_question_no_research": "这是最终问题：它由整合其他议题得出，不另外研究。",
   "ui.exchange_reason_invalid_line_0": "不是有效的 OPML 或 FreeMind 大纲，第 {0} 行附近格式有误",
   "ui.exchange_import_safety": "只导入了标题和注解；图标、连线、样式不会带进来。",
   "ui.invalid_merged_json": "合并内容不是有效的 JSON：请检查引号、逗号与大括号是否成对，修正后再保存。",

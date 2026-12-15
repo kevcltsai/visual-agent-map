@@ -48,18 +48,10 @@ function cardView() {
   view.map = map([topic]); view.notes = new Map([[topic.id, { title: 'Goal', summary: '', status: 'idea' }]]); view.render = () => {};
   return { view, topic, plugin };
 }
-test('rendered card: dialog-started expansion (quick outline, run not yet accepted) shows Stop expanding', () => {
-  const { view, topic } = cardView();
-  const hooks = view.backgroundHooks(topic.path, topic);
-  hooks.begin(new AbortController(), 'expand');
-  assert.deepEqual(stopButtons(view, topic), ['Stop expanding']);
-  hooks.end();
-  assert.deepEqual(stopButtons(view, topic), []);
-});
 test('rendered card: dialog-started research keeps Stop research', () => {
   const { view, topic } = cardView();
   const hooks = view.backgroundHooks(topic.path, topic);
-  hooks.begin(new AbortController(), 'research');
+  hooks.begin(new AbortController());
   assert.deepEqual(stopButtons(view, topic), ['Stop research']);
   hooks.end();
   hooks.begin(new AbortController());

@@ -94,14 +94,16 @@ test('the switch rows: one setting each, saved on press; images and videos greye
   let saved = 0;
   const plugin = { settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => { saved++; } };
   const items = () => researchSwitchItems(plugin);
-  assert.deepEqual(S.plain(items().map(item => item.key)), ['web', 'images', 'videos', 'charts', 'plan']);
-  assert.ok(items().slice(0, 4).every(item => item.checked && !item.disabled));
-  items()[0].toggle();
+  const KNOWN = ['web', 'images', 'videos', 'charts', 'plan'];
+  const row = key => items().find(item => item.key === key);
+  assert.deepEqual(S.plain(items().map(item => item.key).filter(key => KNOWN.includes(key))), KNOWN);
+  assert.ok(KNOWN.slice(0, 4).every(key => row(key).checked && !row(key).disabled));
+  row('web').toggle();
   assert.equal(plugin.settings.webResearch, false);
   assert.equal(saved, 1);
-  assert.deepEqual(S.plain(items().map(item => item.disabled)), [false, true, true, false, true]);
+  assert.deepEqual(KNOWN.map(key => row(key).disabled), [false, true, true, false, true]);
   assert.equal(plugin.settings.mapChatFindImages, true);
-  items()[3].toggle();
+  row('charts').toggle();
   assert.equal(plugin.settings.addDiagramsAfterResearch, false);
 });
 

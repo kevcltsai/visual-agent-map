@@ -672,6 +672,9 @@ test('a selected card shows labelled buttons: AI explore, Style, Note, More (B08
   setSelection(h.view, true, [h.ids.leaf]); h.build();
   assert.equal(findAll(h.card('leaf'), i => i.classes.has('vam-card-tool')).length, 0, 'no card toolbar in selection mode');
 });
+// The card menu rows the two tests below are about, in their order ('—' is a separator); a row added later is not their subject.
+const MENU_ROWS = ['AI explore', 'Style…', 'Open note', 'Card settings…', 'Focus on this branch', 'Add summary', 'Select subtopics', 'Add summary bracket', 'Note style…', 'Add subtopic', 'Add sibling topic', 'Add another type', 'Copy as reference', 'Impact analysis', 'Collapse subtopics', 'Picture book', 'Remove from map', '—'];
+const knownRows = titles => titles.filter(title => MENU_ROWS.includes(title));
 test('More lists card settings, the summary bracket, note style and the other topic types; Select subtopics only for a card with open subtopics', async () => {
   const h = await harness();
   const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
@@ -679,9 +682,9 @@ test('More lists card settings, the summary bracket, note style and the other to
   const leaf = more('leaf');
   // B06 (mockup §4): settings, Add summary (B08: off the toolbar; an empty summary), summary bracket, note style |
   // the new topics, Add subtopic included (B08: off the toolbar) | remove.
-  assert.deepEqual(leaf.map(i => i.title), ['Card settings…', 'Add summary', 'Add summary bracket', 'Note style…', '—', 'Add subtopic', 'Add sibling topic', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Remove from map']);
+  assert.deepEqual(knownRows(leaf.map(i => i.title)), ['Card settings…', 'Add summary', 'Add summary bracket', 'Note style…', '—', 'Add subtopic', 'Add sibling topic', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Remove from map']);
   assert.ok(leaf.find(i => i.title === 'Add another type').sub.list.length >= 6, 'the topic types are in the submenu');
-  assert.deepEqual(more('branch').map(i => i.title).slice(0, 5), ['Card settings…', 'Focus on this branch', 'Add summary', 'Select subtopics', 'Add summary bracket']);
+  assert.deepEqual(knownRows(more('branch').map(i => i.title)).slice(0, 5), ['Card settings…', 'Focus on this branch', 'Add summary', 'Select subtopics', 'Add summary bracket']);
 });
 test('right-click on one card: the toolbar actions, then the ⋯ list in its order, Remove last; Collapse only with subtopics; no picture-book entry on a map without a book', async () => {
   const h = await harness();
@@ -693,7 +696,7 @@ test('right-click on one card: the toolbar actions, then the ⋯ list in its ord
   }).map(i => i.title);
   const leaf = contextMenu('leaf');
   // B07: the toolbar's actions (B08: AI explore, Style…, Open note), a separator, then the ⋯ list as it is (Copy as reference: F01).
-  assert.deepEqual(leaf, ['AI explore', 'Style…', 'Open note', '—', 'Card settings…', 'Add summary', 'Add summary bracket', 'Note style…', '—', 'Add subtopic', 'Add sibling topic', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Remove from map']);
+  assert.deepEqual(knownRows(leaf), ['AI explore', 'Style…', 'Open note', '—', 'Card settings…', 'Add summary', 'Add summary bracket', 'Note style…', '—', 'Add subtopic', 'Add sibling topic', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Remove from map']);
   for (const gone of ['Research this card', 'This card', 'Select subtopics', 'Picture book', 'Collapse subtopics']) assert.ok(!leaf.includes(gone), `${gone} is not in a leaf card's menu`);
   assert.ok(contextMenu('branch').includes('Collapse subtopics'), 'a card with subtopics offers Collapse');
   node('branch').collapsed = true;

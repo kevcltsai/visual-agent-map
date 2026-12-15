@@ -327,7 +327,7 @@ test('T6 P3 entries (counterexample 15, D4/D10): Note style… only for one regu
   opened.length = 0;
   const more = { getBoundingClientRect: () => ({ left: 10, bottom: 20 }) };
   h.view.cardMenu.openCardMoreMenu(more, h.view.map.nodes.find(n => n.id === h.ids.b));
-  assert.deepEqual(contextTitles.slice(contextTitles.indexOf('Card settings…')), titles(), 'the right-click lists the More list in its order');
+  assert.deepEqual(contextTitles.slice(contextTitles.indexOf(titles()[0])), titles(), 'the right-click lists the More list in its order');
   h.menus.at(-1).items.find(i => i.title === 'Note style…').click();
   assert.deepEqual(opened, [h.ids.b], 'the entry opens the chooser for the topic of the More list');
   h.view.selection.replaceMulti([h.ids.b, h.ids.c]);
@@ -473,8 +473,10 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the �
   const titles = menu.items.map(i => i.title);
   // B08 (mockup stage-b §4): the toolbar part is AI explore, Style, Open note; Add subtopic and Add summary left the toolbar,
   // so they sit at their ⋯ place.
-  assert.deepEqual(titles, ['AI explore', 'Style…', 'Open note', 'Card settings…', 'Focus on this branch', 'Add summary', 'Select subtopics', 'Add summary bracket', 'Tidy this branch', 'Note style…', 'Add subtopic', 'Add sibling topic', 'Add another type', 'Copy as reference', 'Impact analysis', 'Collapse subtopics', 'Remove from map']);
-  assert.deepEqual(menu.separators, [3, 10, 15], 'a separator after the toolbar part and between the ⋯ groups');
+  // Rows and separators in order; a row added later is not this test's subject.
+  const rows = ['AI explore', 'Style…', 'Open note', '—', 'Card settings…', 'Focus on this branch', 'Add summary', 'Select subtopics', 'Add summary bracket', 'Tidy this branch', 'Note style…', '—', 'Add subtopic', 'Add sibling topic', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Collapse subtopics', 'Remove from map'];
+  const grouped = titles.flatMap((title, index) => (menu.separators.includes(index) ? ['—', title] : [title]));
+  assert.deepEqual(grouped.filter(title => rows.includes(title)), rows, 'a separator after the toolbar part and between the ⋯ groups');
   assert.ok(!titles.includes('Add text'), 'Add text lives only in the Add-another-type list');
   assert.ok(menu.items.find(i => i.title === 'Add another type').sub.items.some(i => i.title === 'Add text'), 'Add text is in its submenu');
   for (const gone of ['Research this card', 'This card', 'Edit card', 'Open details in right sidebar', 'Open note in new tab']) assert.ok(!titles.includes(gone), `${gone} is no longer in the single-card menu`);

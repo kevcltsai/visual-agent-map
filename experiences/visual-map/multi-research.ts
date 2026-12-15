@@ -594,7 +594,7 @@ export class MultiResearch {
                       if (planned) session!.report(child.id, result.figures);
                       if (result.proof) (web.proof ??= []).push(result.proof);
                       if (result.image) (web.image ??= []).push(result.image);
-                      if (choices.researchMode !== "research" || result.retrievals === undefined) return;
+                      if (!choices.switches?.web || result.retrievals === undefined) return;
                       web.searches += result.retrievals;
                     },
                     gate,

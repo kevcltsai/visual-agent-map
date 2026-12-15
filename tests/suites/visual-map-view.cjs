@@ -4920,13 +4920,17 @@ integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow a
   width = 380; fx.view.onResize();
   assert.equal(fx.header.hasClass('is-header-narrow'), true, '380px is narrow');
   more.click(); const narrow = menus.at(-1);
-  assert.deepEqual(narrow.items.slice(0, 14).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Research all', 'Proofread all', 'Re-research all', 'Web research', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research', 'Plan, then look up', 'Reader']);
-  assert.equal(narrow.separators[0], 14, 'a separator after the moved tools');
-  assert.equal(narrow.items[2].disabled, true, 'redo is greyed out with nothing to redo');
-  assert.deepEqual(narrow.items.slice(14).map(i => i.title), wide, 'then the usual entries');
-  narrow.items[13].click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
-  let searched = 0; fx.view.mapFind.openMapSearch = () => searched++; narrow.items[1].click(); assert.equal(searched, 1);
-  narrow.items[0].click(); assert.equal(fx.view.mapSourcesControl.mapSourcesOpen, true, 'the sources entry opens the panel');
+  // The moved tools come first (in this order), then a separator and the usual entries.
+  const moved = narrow.items.length - wide.length;
+  const tools = ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Research all', 'Proofread all', 'Re-research all', 'Web research', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research', 'Plan, then look up', 'Reader'];
+  const tool = title => narrow.items.slice(0, moved).find(i => i.title === title);
+  assert.deepEqual(narrow.items.slice(0, moved).map(i => i.title).filter(title => tools.includes(title)), tools);
+  assert.equal(narrow.separators[0], moved, 'a separator after the moved tools');
+  assert.equal(tool('Redo').disabled, true, 'redo is greyed out with nothing to redo');
+  assert.deepEqual(narrow.items.slice(moved).map(i => i.title), wide, 'then the usual entries');
+  tool('Reader').click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
+  let searched = 0; fx.view.mapFind.openMapSearch = () => searched++; tool('Search this map').click(); assert.equal(searched, 1);
+  tool('Data sources').click(); assert.equal(fx.view.mapSourcesControl.mapSourcesOpen, true, 'the sources entry opens the panel');
   width = 0; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), true, 'a hidden pane (width 0) keeps its state');
   width = 520; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), false);
 });

@@ -10,7 +10,7 @@ import { bookCardLock, type PipelinePhase, readBookPipeline } from "../../core/b
 import { styleMayRepairCounts, type ResearchCallBasis } from "../../core/research-calls";
 import { aiLockBlock, type AiLockOp, type AiLockReason, managedNodeIds } from "../../core/ai-lock";
 import type { ModelChoices } from "./research-fields";
-import { aiModeOptions, type AiModeOptions } from "./ai-mode";
+import { aiModeOptions, researchArgs, type AiModeOptions } from "./ai-mode";
 import { TaskOptions } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
@@ -151,16 +151,7 @@ export class RunAvailability {
   }
   /** What every research entry sends: the four research switches (the only place they are read for a run); the depth is always standard. */
   modeOptions(): AiModeOptions {
-    const { webResearch, mapChatFindImages, findVideos, addDiagramsAfterResearch, planThenSearch } =
-      this.plugin.settings;
-    return aiModeOptions(
-      mapChatFindImages,
-      findVideos,
-      "normal",
-      webResearch !== false,
-      addDiagramsAfterResearch !== false,
-      planThenSearch === true
-    );
+    return aiModeOptions(...researchArgs(this.plugin.settings));
   }
   /** True when this map carries a usable `bookPipeline` (memoized per map object: the cards ask once each). */
   hasBookPipeline(): boolean {

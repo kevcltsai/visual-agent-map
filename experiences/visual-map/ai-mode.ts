@@ -1,4 +1,6 @@
 import type { MapAiMode, ResearchDepth, ResearchMode, ResearchSwitches, VideoMode, VisualMode } from "../../ai/types";
+import type { Settings } from "../../core/repository-settings";
+import type { TaskOptions } from "./modals";
 
 export type { MapAiMode };
 
@@ -7,6 +9,10 @@ export function isMapAiMode(value: unknown): value is MapAiMode {
   return value === "quick" || value === "standard";
 }
 
+/**
+ * The run-time spec of a research, built once per run by `aiModeOptions`. Whether it is online is `switches.web`; the other
+ * web-dependent fields are derived from it there.
+ */
 export interface AiModeOptions {
   researchMode: ResearchMode;
   researchDepth: ResearchDepth;
@@ -41,5 +47,42 @@ export function aiModeOptions(
     mapAiMode: web ? "standard" : "quick",
     searchOptional: true,
     switches: { web, charts, ...(web && plan ? { plan: true } : {}) }
+  };
+}
+
+/** The settings the research switches are stored in. */
+export type ResearchSettings = Pick<
+  Settings,
+  "webResearch" | "mapChatFindImages" | "findVideos" | "addDiagramsAfterResearch" | "planThenSearch"
+>;
+/** `aiModeOptions`' arguments as the settings are now. */
+export function researchArgs(settings: ResearchSettings): Parameters<typeof aiModeOptions> {
+  return [
+    settings.mapChatFindImages,
+    settings.findVideos,
+    "normal",
+    settings.webResearch !== false,
+    settings.addDiagramsAfterResearch !== false,
+    settings.planThenSearch === true
+  ];
+}
+/** The task context fields of one card's research, from its run's options. */
+export function researchContext(
+  run: Pick<
+    TaskOptions,
+    "researchMode" | "researchDepth" | "visualMode" | "videoMode" | "mapAiMode" | "searchOptional" | "switches"
+  >,
+  charts: boolean
+) {
+  return {
+    researchMode: run.researchMode,
+    researchDepth: run.researchDepth,
+    visualMode: run.visualMode,
+    ...(run.videoMode ? { videoMode: run.videoMode } : {}),
+    mapAiMode: run.mapAiMode,
+    ...(run.searchOptional ? { searchOptional: true } : {}),
+    ...(run.switches ? { switches: run.switches } : {}),
+    // Every research entry: depth "fast" adds no charts; "normal" and "deep" follow the diagrams setting (chartEligible).
+    addCharts: charts && run.researchDepth !== "fast"
   };
 }

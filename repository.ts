@@ -1,4 +1,4 @@
-import { isLegacyAiCard } from "./core/legacy-ai-card";
+import { isLegacyAiCard, withLegacyRegionHeld } from "./core/legacy-ai-card";
 import { managedNodeIds } from "./core/ai-lock";
 import { sourceRevision } from "./ai/reference-materials";
 import { parentPath, baseName } from "./core/repository-paths";
@@ -1135,8 +1135,10 @@ export class Repository {
           ])
         ) as NotePatch)
       : patch;
-    const { body, regions } = takePlanRegions(content);
-    return putPlanRegions(this.patchedNoteBody(path, regions.length ? body : content, clean, options), regions);
+    return withLegacyRegionHeld(content, held => {
+      const { body, regions } = takePlanRegions(held);
+      return putPlanRegions(this.patchedNoteBody(path, regions.length ? body : held, clean, options), regions);
+    });
   }
 
   private patchedNoteBody(
@@ -1487,10 +1489,15 @@ export class Repository {
       const file = this.file(to);
       const content = await this.app.vault.read(file);
       const { body, head } = splitFrontmatter(content);
-      const result = rewriteCopiedLinks(body, { sourcePath: from, newPath: to, copies, resolve });
-      rewritten += result.rewritten;
-      unverified.push(...result.unverified);
-      const next = head + result.text;
+      let counted = { rewritten: 0, unverified: [] as string[] };
+      const text = withLegacyRegionHeld(body, held => {
+        const result = rewriteCopiedLinks(held, { sourcePath: from, newPath: to, copies, resolve });
+        counted = result;
+        return result.text;
+      });
+      rewritten += counted.rewritten;
+      unverified.push(...counted.unverified);
+      const next = head + text;
       if (next === content) continue;
       await this.app.vault.process(file, current => {
         if (current !== content) throw new Error("changed-copied-note");
@@ -2643,11 +2650,27 @@ export class Repository {
     ownership: Map<string, { map: MapDocument; mapPath: string; node: MapNode }>,
     topics: Map<string, { map: MapDocument; mapPath: string }>
   ): string | null {
-    const { body, regions } = takePlanRegions(content);
-    if (!regions.length) return this.derivedBody(file, content, ownership, topics);
-    // The plan block stays where it is unless the rebuild changes the text around it.
-    const derived = this.derivedBody(file, body, ownership, topics);
-    return derived === null ? null : derived === body ? content : putPlanRegions(derived, regions);
+    let untouched = false;
+    const result = withLegacyRegionHeld(content, held => {
+      const { body, regions } = takePlanRegions(held);
+      if (!regions.length) {
+        const rebuilt = this.derivedBody(file, held, ownership, topics);
+        if (rebuilt === null) untouched = true;
+        return rebuilt ?? held;
+      }
+      // The plan block stays where it is unless the rebuild changes the text around it.
+      const derived = this.derivedBody(file, body, ownership, topics);
+      if (derived === null) untouched = true;
+      return derived === null ? held : derived === body ? held : putPlanRegions(derived, regions);
+    });
+    if (untouched) return null;
+    // A legacy AI card is never reformatted: a rebuild that changes only its front matter text is left out.
+    if (
+      isLegacyAiCard(content, frontmatter(content)) &&
+      splitFrontmatter(result).body === splitFrontmatter(content).body
+    )
+      return null;
+    return result;
   }
 
   private derivedBody(

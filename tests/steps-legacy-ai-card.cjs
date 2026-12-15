@@ -44,3 +44,28 @@ test('legacy markers: the managed parts are cut for a provider, other text and a
   assert.equal(L.legacyNoteWithoutManaged(plain), plain, 'a note with none of it is returned as it is');
   assert.equal(L.legacyAiCardText(text, y => ({ 'ai-card': true })), true);
 });
+
+test('a rebuild of derived data and an owner edit keep the legacy region byte for byte; a second pass changes nothing', async () => {
+  const h = await oldVault();
+  const region = REGION;
+  await h.repo.rebuildDerivedData();
+  const afterRebuild = h.contents.get(h.node.path);
+  assert.ok(afterRebuild.includes(region), 'the region is intact after a rebuild');
+  await h.repo.rebuildDerivedData();
+  assert.equal(h.contents.get(h.node.path), afterRebuild, 'idempotent');
+  await h.repo.updateNote(h.node.path, { summary: 'Edited by the owner' });
+  const edited = h.contents.get(h.node.path);
+  assert.ok(edited.includes(region), 'the region survives an ordinary edit');
+  assert.match(edited, /Edited by the owner/);
+  assert.equal(edited.split('vam-living-node:begin').length, 2, 'one region, not duplicated');
+});
+
+test('withLegacyRegionHeld: the region comes back untouched wherever the rewrite puts it, and is never lost', () => {
+  const L = support.load('core/legacy-ai-card.ts');
+  const text = 'A\n' + REGION + '\nB\n';
+  assert.equal(L.withLegacyRegionHeld(text, t => t), text);
+  assert.equal(L.withLegacyRegionHeld(text, t => t.toUpperCase().replace('<!-- VAM-LEGACY-REGION-HELD -->', '<!-- vam-legacy-region-held -->')), 'A\n' + REGION + '\nB\n'.toUpperCase());
+  assert.ok(L.withLegacyRegionHeld(text, () => 'gone\n').includes(REGION), 'a rewrite that drops the place still keeps the region');
+  const torn = 'x\n<!-- vam-living-node:begin v1 -->\ny\n';
+  assert.equal(L.withLegacyRegionHeld(torn, t => t + 'z'), torn + 'z', 'a torn pair is passed on as it is');
+});

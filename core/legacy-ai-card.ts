@@ -62,3 +62,26 @@ export function legacyNoteWithoutManaged(content: string): string {
   if (loneEnd >= 0) out = out.slice(loneEnd + LEGACY_REGION_END.length);
   return out;
 }
+
+const HELD = "<!-- vam-legacy-region-held -->";
+
+/**
+ * Runs a rewrite of a note's text with a legacy AI card's marked region set aside, so its bytes come back exactly as
+ * they were (a rewrite may move the place, never touch the region). A note without exactly one begin/end pair is passed
+ * on as it is: there is no region to set aside.
+ */
+export function withLegacyRegionHeld(content: string, rewrite: (text: string) => string): string {
+  const start = content.indexOf(LEGACY_REGION_BEGIN);
+  const end = content.indexOf(LEGACY_REGION_END);
+  const paired =
+    start >= 0 &&
+    end > start &&
+    content.indexOf(LEGACY_REGION_BEGIN, start + 1) < 0 &&
+    content.indexOf(LEGACY_REGION_END, end + 1) < 0 &&
+    !content.includes(HELD);
+  if (!paired) return rewrite(content);
+  const stop = end + LEGACY_REGION_END.length;
+  const region = content.slice(start, stop);
+  const result = rewrite(content.slice(0, start) + HELD + content.slice(stop));
+  return result.includes(HELD) ? result.replace(HELD, () => region) : `${result.replace(/\n*$/, "\n")}\n${region}\n`;
+}

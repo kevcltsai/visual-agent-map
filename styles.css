@@ -2417,6 +2417,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-kind-pic .is-line { left: 6px; height: 2px; width: 48px; background: var(--text-muted); }
 .vam-book-kind-pic .is-pic { background: color-mix(in srgb, var(--interactive-accent) 40%, var(--background-primary)); }
 .vam-book-kind-pic .is-join { left: 24px; top: 10px; width: 12px; height: 2px; background: var(--text-normal); }
+.vam-book-kind-preview { margin-top: 8px; }
+.vam-book-kind-preview-label { display: block; color: var(--text-muted); margin-bottom: 4px; }
+.vam-book-kind-frame { display: block; width: 100%; height: auto; border: 1px solid var(--background-modifier-border); border-radius: 6px; }
 .vam-book-kind-pic .is-l1 { top: 7px; }
 .vam-book-kind-pic .is-l2 { top: 14px; }
 .vam-book-kind-pic .is-l3 { top: 21px; width: 22px; }

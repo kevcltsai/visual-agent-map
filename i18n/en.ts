@@ -3349,6 +3349,7 @@ export const en = {
   "ui.book_kind_figures_desc": "Figures and short text explain together; you need both.",
   "ui.book_kind_atlas": "Picture sequence",
   "ui.book_kind_atlas_desc": "One picture opens one idea, and leaves you with a question.",
+  "ui.book_kind_preview_label": "Sample page (not your content)",
   "ui.book_start_fit_all_looking_chars_0_1":
     "The book has at most about {0} characters of text; the rest of the time is for looking. All {1} cards fit.",
   "ui.book_start_fit_all_looking_words_0_1":

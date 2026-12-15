@@ -8,6 +8,7 @@ import {
   setUsageNoticeSeen,
   subscribeCurrentModel,
   subscribeTreeModel,
+  mediaModelFor,
   treeModelChoice,
   usageNoticePending
 } from "./experiences/visual-map/model-choices";
@@ -144,7 +145,7 @@ import {
   type Settings
 } from "./repository";
 import { effectiveReasoningLevel } from "./ai/task-policy";
-import { type ModelChoice, resolveMediaModel } from "./ai/model-resolution";
+import { type ModelChoice } from "./ai/model-resolution";
 import type { AiResult, AiTaskKind, TaskContext } from "./ai/types";
 import { setMapChatAutoMaxCalls } from "./core/map-chat-chain";
 import { fitImageForInput } from "./ui/fit-image-input";
@@ -300,7 +301,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       timeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000
     }),
     image: () => ({
-      search: (query, model, signal, run) => this.searchImages(query, this.mediaModel("image", model), signal, run),
+      search: (query, model, signal, run) => this.searchImages(query, mediaModelFor(this, "image", model), signal, run),
       probe: (found, signal) => loadableImages(found, signal),
       timeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000
     }),
@@ -308,7 +309,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       lookUp: (request, model, reasoning, signal, accepted, observer) =>
         this.aiTasks.lookUp(
           request,
-          this.mediaModel("research", model),
+          mediaModelFor(this, "research", model),
           reasoning,
           signal,
           undefined,
@@ -1973,17 +1974,6 @@ export default class VisualAgentMapPlugin extends Plugin {
    * way every tree entry shares; research and the other content work use {@link currentModelChoice}. Automatic follows the content
    * model's provider; a Codex fast model missing from a ready model list is not used.
    */
-  /** The model of a web look-up or picture search: its own setting unless the caller chose a model by hand. */
-  private mediaModel(task: "research" | "image", requested: string): string {
-    const content = this.settings.cliModel;
-    return resolveMediaModel({
-      task,
-      requested,
-      content,
-      setting: task === "research" ? this.settings.researchModel : this.settings.imageSearchModel,
-      provider: this.aiRuntime.runtimeFor(content).capabilities.id
-    });
-  }
   treeModelChoice(): ModelChoice {
     return treeModelChoice(this);
   }

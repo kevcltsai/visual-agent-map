@@ -3161,6 +3161,30 @@ export const en = {
     "No longer valid: this cannot be applied after reopening. Ask again if you still need it.",
   "ui.map_chat_record_stale_short": "No longer valid",
   "ui.map_chat_records_delete_failed_0": "Some conversations could not be deleted ({0}).",
+  "ui.map_chat_default_upgrade_book_1_label": "Link the chapters",
+  "ui.map_chat_default_upgrade_book_1_message":
+    "Write a short bridge at the end of each chapter that leads into the next, so the chapters read as one continuous book.",
+  "ui.map_chat_default_upgrade_book_2_label": "Reduce the textbook feel",
+  "ui.map_chat_default_upgrade_book_2_message":
+    "Check which chapters read like a textbook or have a uniform depth, and rework them into a reader's question or a story.",
+  "ui.map_chat_default_upgrade_knowledge_1_label": "Add examples and misconceptions",
+  "ui.map_chat_default_upgrade_knowledge_1_message":
+    "Add one concrete example to each main branch and point out its common misconception.",
+  "ui.map_chat_default_upgrade_knowledge_2_label": "Fix the table-of-contents feel",
+  "ui.map_chat_default_upgrade_knowledge_2_message":
+    "Check which branches are only a table-of-contents style classification, and rework them into questions a reader would ask, then expand them.",
+  "ui.map_chat_default_upgrade_atomic_1_label": "Turn terms into claims",
+  "ui.map_chat_default_upgrade_atomic_1_message":
+    "Check which atomic ideas are only a term with no claim, and rewrite each into one claim that can be understood on its own.",
+  "ui.map_chat_default_upgrade_atomic_2_label": "Set the learning order",
+  "ui.map_chat_default_upgrade_atomic_2_message":
+    "Mark the learning order of these atomic ideas and the prerequisite each one needs.",
+  "ui.map_chat_default_upgrade_decision_1_label": "Add counter-evidence",
+  "ui.map_chat_default_upgrade_decision_1_message":
+    "Add counter-evidence to the analysis, and give every piece of evidence its source and date.",
+  "ui.map_chat_default_upgrade_decision_2_label": "State the confidence",
+  "ui.map_chat_default_upgrade_decision_2_message":
+    "State how confident the conclusion is, and which assumptions would change it if they turned out wrong.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a topic.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced and troubleshooting",

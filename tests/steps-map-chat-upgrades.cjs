@@ -76,3 +76,44 @@ test('upgrades: topic words and other phrasings do not decide it; unsupported la
   assert.equal(parseIn('same-as-input', '已建好。', two).reply, '已建好。');
   assert.equal(parseIn('ja', '作成しました。', two).reply, '作成しました。');
 });
+
+// Default upgrades: a finished new tree (no `remaining`, changes requested, a new root and at least five add_child) whose reply carries no
+// usable `upgrades` gets two offers from a fixed list chosen by the tree's kind, then the usual recommendation sentence.
+const tree = (n = 6) => [
+  { kind: 'add_child', parentId: '', ref: 'a', title: '根', summary: 's' },
+  ...Array.from({ length: n - 1 }, (_, i) => ({ kind: 'add_child', parentId: 'new:a', ref: `n${i}`, title: `子${i}`, summary: 's' }))
+];
+const built = (message, extra = {}, language = 'zh-TW') =>
+  plain(mapChatStep.parse(JSON.stringify({ reply: '將建一棵樹。', actions: tree(), remaining: '', changeRequested: true, ...extra }), { language, message, context: ctx }));
+
+test('default upgrades: missing, null or empty upgrades on a finished tree get two offers and the recommendation', () => {
+  for (const extra of [{}, { upgrades: null }, { upgrades: [] }, { upgrades: [offer('', '')] }]) {
+    const result = built('我在考慮要不要從工程師轉職當產品經理，幫我建一棵分析樹來判斷', extra);
+    assert.deepEqual(result.upgrades.map(u => u.label), ['補反方證據', '標明把握度'], JSON.stringify(extra));
+    assert.ok(result.upgrades.every(u => u.message.length > 0 && u.message.length <= 500));
+    assert.equal(result.reply, '將建一棵樹。建議先做「補反方證據」。');
+  }
+});
+
+test('default upgrades: the kind follows the request (book, atomic ideas, decision, otherwise a knowledge tree) and the language', () => {
+  assert.equal(built('我想做一本關於「哲學」的圖文書，先幫我建大綱').upgrades[0].label, '補章節銜接');
+  assert.equal(built('把「光合作用」拆成心智圖，直到每個末端都是一個原子概念').upgrades[0].label, '把名詞改成主張');
+  assert.equal(built('幫我建一棵「咖啡」的知識心智圖').upgrades[0].label, '補例子與誤解');
+  assert.equal(built('hello', {}, 'en').upgrades[0].label, 'Add examples and misconceptions');
+  assert.equal(built('should I switch jobs? build an analysis tree', {}, 'en').upgrades[0].label, 'Add counter-evidence');
+  assert.equal(built('幫我建咖啡的樹', {}, 'zh-CN').upgrades[0].label, '补例子与误解');
+});
+
+test('default upgrades: left alone when not a finished tree, when the model sent offers, or in an unsupported language', () => {
+  const run = (over, language = 'zh-TW', message = '幫我建咖啡的樹') =>
+    plain(mapChatStep.parse(JSON.stringify({ reply: '好。', actions: tree(), remaining: '', changeRequested: true, ...over }), { language, message, context: ctx }));
+  assert.equal(run({ remaining: '還有分支' }).upgrades, undefined);
+  assert.equal(run({ changeRequested: false }).upgrades, undefined);
+  assert.equal(run({ actions: tree(4) }).upgrades, undefined);
+  assert.equal(run({ actions: [] }).upgrades, undefined);
+  assert.equal(run({ actions: tree().map(a => ({ ...a, parentId: 'r' })) }).upgrades, undefined);
+  assert.deepEqual(run({ upgrades: two }).upgrades, two);
+  assert.equal(run({}, 'same-as-input').upgrades, undefined);
+  assert.equal(run({}, 'ja').upgrades, undefined);
+  assert.equal(run({}, 'same-as-input').reply, '好。');
+});

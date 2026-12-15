@@ -102,6 +102,11 @@ function callClaude(p, prompt, schema, model) {
   });
 }
 
+/** The raw layer with the offers the user sees (the model's, or the program's defaults when it sent none): the upgrade checks judge the product, not the model. */
+function withProductUpgrades(layer, upgrades) {
+  return layer && { ...layer, upgrades: upgrades ?? [] };
+}
+
 /** The model's own output before the parser drops anything: { actions, reply } or null when it is not even JSON. */
 function rawLayer(raw) {
   try {
@@ -118,7 +123,7 @@ function evaluateRun(p, kase, prepared, raw) {
   let env;
   try {
     const parsed = p.step.mapChatStep.parse(raw, prepared.request);
-    env = { reply: parsed.reply, actions: JSON.parse(JSON.stringify(parsed.actions)), rejected: parsed.rejected, remaining: parsed.remaining, upgrades: parsed.upgrades ?? [], recommends: p.step.replyRecommends, input: kase.input, raw: rawLayer(raw) };
+    env = { reply: parsed.reply, actions: JSON.parse(JSON.stringify(parsed.actions)), rejected: parsed.rejected, remaining: parsed.remaining, upgrades: parsed.upgrades ?? [], recommends: p.step.replyRecommends, input: kase.input, raw: withProductUpgrades(rawLayer(raw), parsed.upgrades) };
   } catch (error) {
     return { status: "parse_error", checks: kase.checks.map(c => ({ id: c.id, desc: c.desc, ok: false, note: `reply not valid: ${error.message}` })) };
   }

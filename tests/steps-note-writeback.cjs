@@ -1203,3 +1203,18 @@ test('a plain link to the same address is not the picture: a new or old embed is
   assert.equal(count(fresh.detail, PIC_A), 1, 'picture kept');
   assert.equal(count(fresh.detail, VIDEO), 1, 'video kept');
 });
+
+test('a picture already in the text keeps its source link over rewrite after rewrite', () => {
+  for (const mode of ['fresh', 'merge']) {
+    let detail = `${section(names.core, `舊結論\n\n${PIC_A}\n\n${LINK_A}`)}\n\n${section(names.log, '2026-12-13　舊紀錄')}`;
+    for (const round of [1, 2, 3]) {
+      detail = rewrite(mode, detail, newReply).detail;
+      assert.equal(count(detail, 'https://img.example/a.png'), 1, `${mode} ${round} picture`);
+      assert.ok(detail.includes(`${PIC_A}\n\n${LINK_A}`), `${mode} ${round} source link under it`);
+      assert.equal(count(detail, LINK_A), 1, `${mode} ${round} link once`);
+    }
+    // A picture the rewrite left out is not brought back by this.
+    const left = rewrite(mode, detail, newReply, { restore: false }).detail;
+    assert.equal(count(left, 'https://img.example/a.png'), 0, `${mode} left out`);
+  }
+});

@@ -849,7 +849,9 @@ export function composeWriteback(raw: WritebackInput): WritebackResult {
     const line = `${logMarker(oldLines)}${formatDate(input.now)}\u3000${translate(input.language, "note.writeback_fresh_replaced_0", input.backupPath ?? "")}`;
     detail = withLogLines(input.aiDetail, view, key, heading, input.language, () => [...oldLines, line]);
   }
-  detail = placeInText(detail, pictures, classify);
+  // A rewrite that puts a dropped picture back writes the picture only; its source link goes back under it here.
+  const linked = splitPictures(input.oldDetail.split("\n")).pictures.filter(it => it.link && shows(detail, it.url));
+  detail = placeInText(detail, [...linked, ...pictures], classify);
   return { ok: true, detail, record: { inserts: [], kept: [detail] } };
 }
 

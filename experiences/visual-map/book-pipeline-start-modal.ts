@@ -44,6 +44,7 @@ import {
 } from "../../core/book-pipeline/book-kind";
 import { syncModelSelect } from "../../core/model-discovery";
 import { BOOK_POOL } from "./book-pipeline-run";
+import { KIND_PREVIEW_IMAGES } from "./book-kind-previews";
 import { TOKENS_PER_WAN, bookTokensNumber } from "./book-tokens-text";
 
 /**
@@ -89,6 +90,16 @@ const KIND_DRAWING: Record<BookKind, readonly string[]> = {
   atlas: ["pic big", "line cap"]
 };
 
+/** A screenshot of a real finished book of each kind (fixed, no AI call, not the owner's map), so the kind can be judged before a book is made. */
+function renderKindPreview(parent: HTMLElement, kind: BookKind): void {
+  parent.empty();
+  parent.createEl("small", { text: t("ui.book_kind_preview_label"), cls: "vam-book-kind-preview-label" });
+  parent.createEl("img", {
+    cls: "vam-book-kind-frame",
+    attr: { src: KIND_PREVIEW_IMAGES[kind], alt: t("ui.book_kind_preview_label") }
+  });
+}
+
 /** The kind choice drawn by {@link renderKindChoice}. */
 export interface KindChoice {
   group: HTMLElement;
@@ -109,11 +120,13 @@ export function renderKindChoice(
   });
   group.createEl("strong", { text: t("ui.book_kind_label"), attr: { id: `${ids}-label` } });
   const list = group.createDiv({ cls: "vam-book-kind-list" });
+  const preview = group.createDiv({ cls: "vam-book-kind-preview" });
   const select = (kind: BookKind): void => {
     for (const [key, { radio, option }] of radios) {
       radio.checked = key === kind;
       option.toggleClass("is-on", radio.checked);
     }
+    renderKindPreview(preview, kind);
   };
   for (const kind of BOOK_KINDS) {
     const option = list.createEl("label", { cls: "vam-book-kind-option" });

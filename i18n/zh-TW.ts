@@ -3142,6 +3142,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_kind_figures_desc": "圖表和短文一起講，少了一邊就看不懂。",
   "ui.book_kind_atlas": "圖集",
   "ui.book_kind_atlas_desc": "一張圖帶出一個想法，最後留一個問題給你。",
+  "ui.book_kind_preview_label": "成品範例頁（不是你的內容）",
   "ui.book_start_fit_all_looking_chars_0_1": "全書文字最多約 {0} 字，其餘時間看圖。{1} 張卡都放得下。",
   "ui.book_start_fit_all_looking_words_0_1": "全書文字最多約 {0} 個英文字，其餘時間看圖。{1} 張卡都放得下。",
   "ui.book_start_fit_looking_chars_0_1_2":

@@ -2997,9 +2997,11 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_web_research_name": "联网研究",
   "ui.settings_media_model_auto": "自动",
   "ui.settings_research_model_name": "上网与找视频：模型",
-  "ui.settings_research_model_desc": "负责上网查资料和找视频的模型。自动：Claude 用 Sonnet，Codex 用写内容模型。",
+  "ui.settings_research_model_desc":
+    "负责上网查资料和找视频的模型。自动：Claude 用 Sonnet，Codex 用写内容模型。只会用和写内容模型同一供应商的模型。",
   "ui.settings_image_search_model_name": "找图：模型",
-  "ui.settings_image_search_model_desc": "负责上网找图的模型。自动：用你当前供应商的快速模型。",
+  "ui.settings_image_search_model_desc":
+    "负责上网找图的模型。自动：用你当前供应商的快速模型。只会用和写内容模型同一供应商的模型。",
   "ui.topic_chat_label_0": "议题对话：{0}",
   "ui.topic_chat_title": "议题探索",
   "ui.topic_chat_scope_text": "目前议题与其子树",

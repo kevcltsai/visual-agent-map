@@ -18,7 +18,7 @@ async function setup(extra = {}) {
   const running = new Set(), activeTasks = new Map();
   const runs = new TopicRuns({
     running: () => running, activeTasks: () => activeTasks, aiTasks: () => ({}),
-    clearOtherHistory() {}, refreshViews() {}, mutate: () => work => work(), progress: () => ({}), repository: () => repo, settings: () => ({ language: 'en' }), ...extra
+    clearOtherHistory() {}, refreshViews() {}, mutate: () => work => work(), progress: () => ({}), repository: () => repo, settings: () => ({ language: 'en', cliModel: 'm', researchModel: '', imageSearchModel: '' }), ...extra
   });
   const ctl = new AbortController();
   const read = async () => { const note = await repo.readNote(node.path); return { summary: note.summary, detail: note.detail }; };

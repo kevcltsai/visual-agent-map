@@ -114,17 +114,19 @@ export async function setUsageNoticeSeen(plugin: ModelChoicePlugin, model: strin
   await plugin.saveSettings();
 }
 
-/** The model of a web look-up or picture search: its own setting unless the caller chose a model by hand. */
+/** The model of a web look-up or picture search: its own setting unless the topic or the run chose a model by hand. */
 export function mediaModelFor(
   settings: Pick<Settings, "cliModel" | "researchModel" | "imageSearchModel">,
   task: "research" | "image",
-  requested: string
+  used: { model: string; chosen?: boolean }
 ): string {
   return resolveMediaModel({
     task,
-    requested,
+    requested: used.model,
+    chosen: used.chosen === true,
     content: settings.cliModel,
     setting: task === "research" ? settings.researchModel : settings.imageSearchModel,
-    provider: providerForModel(settings.cliModel)
+    provider: providerForModel(settings.cliModel),
+    providerOf: providerForModel
   });
 }

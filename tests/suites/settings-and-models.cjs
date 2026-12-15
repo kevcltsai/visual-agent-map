@@ -791,17 +791,23 @@ test('resolveTreeModel: a chosen model runs with the tree reasoning; the content
   assert.deepEqual(plain(modelResolution.resolveTreeModel(treeInput({ model: 'gpt-5.5', content: { model: 'claude:sonnet', reasoning: 'low' } }))), { model: 'gpt-5.5', reasoning: 'medium' }, 'a chosen model may be of the other provider');
 });
 
-const media = (extra = {}) => ({ task: 'research', requested: 'claude:opus', content: 'claude:opus', setting: '', provider: 'claude', ...extra });
-test('resolveMediaModel: automatic gives Sonnet to the web look-up and Haiku to the picture search on Claude, the Codex default on Codex', () => {
+const media = (extra = {}) => ({ task: 'research', requested: 'claude:opus', chosen: false, content: 'claude:opus', setting: '', provider: 'claude', providerOf: load('ai/providers/provider.ts').providerForModel, ...extra });
+test('resolveMediaModel: automatic gives Sonnet to the web look-up and Haiku to the picture search on Claude; on Codex the look-up keeps the content model and the search gets the fast model', () => {
   assert.equal(modelResolution.resolveMediaModel(media()), 'claude:sonnet');
   assert.equal(modelResolution.resolveMediaModel(media({ task: 'image' })), 'claude:haiku');
-  assert.equal(modelResolution.resolveMediaModel(media({ provider: 'codex', content: 'gpt-5.5', requested: 'gpt-5.5' })), 'gpt-5.5', 'the web look-up stays on the content model on Codex');
-  assert.equal(modelResolution.resolveMediaModel(media({ task: 'image', provider: 'codex', content: 'gpt-5.5', requested: 'gpt-5.5' })), modelResolution.FALLBACK_MODEL);
+  const codex = { provider: 'codex', content: 'gpt-5.5', requested: 'gpt-5.5' };
+  assert.equal(modelResolution.resolveMediaModel(media(codex)), 'gpt-5.5');
+  assert.equal(modelResolution.resolveMediaModel(media({ ...codex, task: 'image' })), modelResolution.FALLBACK_MODEL);
   assert.equal(modelResolution.resolveMediaModel(media({ setting: '   ' })), 'claude:sonnet', 'blank counts as automatic');
 });
-test('resolveMediaModel: a chosen setting wins over automatic, and a model chosen by hand for the run wins over both', () => {
+test('resolveMediaModel: a chosen setting wins over automatic; a model chosen by hand wins over both, even when it equals the content model', () => {
   assert.equal(modelResolution.resolveMediaModel(media({ setting: ' claude:haiku ' })), 'claude:haiku');
-  assert.equal(modelResolution.resolveMediaModel(media({ requested: 'claude:haiku', setting: 'claude:sonnet' })), 'claude:haiku');
+  assert.equal(modelResolution.resolveMediaModel(media({ requested: 'claude:haiku', chosen: true, setting: 'claude:sonnet' })), 'claude:haiku');
+  assert.equal(modelResolution.resolveMediaModel(media({ chosen: true, setting: 'claude:sonnet' })), 'claude:opus', 'a hand-picked model equal to the content model is still kept');
+});
+test('resolveMediaModel: a setting of another provider than the content model is ignored (its usage notice was never asked)', () => {
+  assert.equal(modelResolution.resolveMediaModel(media({ setting: 'gpt-5.5' })), 'claude:sonnet');
+  assert.equal(modelResolution.resolveMediaModel(media({ provider: 'codex', content: 'gpt-5.5', requested: 'gpt-5.5', setting: 'claude:haiku' })), 'gpt-5.5');
 });
 test('saved settings: the media model settings default to automatic, are trimmed, and ignore invalid values', () => {
   const { settingsFromSaved } = load('main.ts', { obsidian });

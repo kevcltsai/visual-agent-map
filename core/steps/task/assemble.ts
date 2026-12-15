@@ -412,7 +412,10 @@ export function jsonContractFor(context: TaskContext, isGeneral: boolean, langua
   const visual = mayReturnVisualReferences(context);
   return renderTemplate(inLanguage(JSON_CONTRACT, language), {
     shape: `${suggestions ? SUGGESTIONS_SHAPE : ""}${visual ? VISUAL_SHAPE : ""}`,
-    notes: [visual ? inLanguage(JSON_NOTE_VISUAL, language) : "", suggestions ? inLanguage(JSON_NOTE_PARENT, language) : ""]
+    notes: [
+      visual ? inLanguage(JSON_NOTE_VISUAL, language) : "",
+      suggestions ? inLanguage(JSON_NOTE_PARENT, language) : ""
+    ]
       .filter(Boolean)
       .map(note => `${language === "en" ? " " : ""}${note.trim()}`)
       .join("")

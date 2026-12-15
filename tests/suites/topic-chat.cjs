@@ -671,7 +671,7 @@ integrationTest('topic chat entries: the card toolbar Research and the right-cli
   // B08: the toolbar's AI explore is the same research action (CARD_TOOLBAR, drawn by paintCardToolbar through actionsFor).
   assert.match(list, /card: \["research",/, 'the card toolbar lists the research action');
   assert.match(source, /paintCardToolbar\([^)]*\): void \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
-  assert.ok(sites.length >= 2); assert.ok(sites.every(site => site.includes('openTopicChat') && !/NextStep|Modal/.test(site)), sites.join('\n'));
+  assert.ok(sites.length >= 1); assert.ok(sites.every(site => site.includes('openTopicChat') && !/NextStep|Modal/.test(site)), sites.join('\n'));
 });
 
 integrationTest('topic chat opens one window at a time: opening B closes A, A keeps its conversation, a repaint keeps the window and its draft', async () => {

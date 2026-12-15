@@ -427,7 +427,9 @@ export function detailWithVisualReferences(
     const written = repeated
       ? dedupeImageEmbeds(reference, { seen: [imageKey(image[1])] })
           .split("\n")
-          .filter((line, index, lines) => !line.trim() || index === 0 || line === lines.find(text => /:\/\//.test(text)))
+          .filter(
+            (line, index, lines) => !line.trim() || index === 0 || line === lines.find(text => /:\/\//.test(text))
+          )
           .join("\n")
       : reference;
     const block = written.replace(/^### (.+)$/gm, "**$1**").trim();

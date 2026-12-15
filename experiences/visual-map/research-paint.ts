@@ -7,15 +7,12 @@ import { type CardTaskContext } from "./card-task-context";
 import { type EdgeLayer } from "./edge-layer";
 import { type CanvasHold } from "./canvas-hold";
 import { type CardCoverLayer } from "./card-cover-layer";
-import { type LivingMapState } from "./living-node-map";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note, isPlaceholder } from "../../repository";
 import { type NoteWriteRecord, TASK_PROGRESS_PREFIX } from "./note-write-record";
 import { type HoverCard } from "./hover-card";
 import { t } from "../../i18n";
 import { type ResearchProgress } from "./research-progress";
-import { isAiCard } from "./prompt-run";
-import { livingShownValidity } from "./living-node-freshness";
 import type VisualAgentMapPlugin from "../../main";
 
 export interface ResearchPaintHost {
@@ -32,7 +29,6 @@ export interface ResearchPaintHost {
   edgeLayer(): EdgeLayer;
   canvasHold(): CanvasHold;
   cardCoverLayer(): CardCoverLayer;
-  livingState(): LivingMapState;
 }
 
 /** Running research on the cards already drawn: the stage chip, the searches and the streaming summary, and the header's meter. */
@@ -79,9 +75,6 @@ export class ResearchPaint {
   }
   private get cardCoverLayer(): CardCoverLayer {
     return this.host.cardCoverLayer();
-  }
-  private get livingState(): LivingMapState {
-    return this.host.livingState();
   }
   researchRenderTimer: number | null = null;
   onResearchProgress(path: string): void {
@@ -177,9 +170,7 @@ export class ResearchPaint {
       progress.stage !== "charts" &&
       !progress.preview?.summary &&
       !!(progress.sources?.length || (progress.stage === "searching" && progress.query)) &&
-      (!note ||
-        !(note.livingNode?.summary || note.summary).trim() ||
-        isPlaceholder(note.livingNode?.summary || note.summary))
+      (!note || !note.summary.trim() || isPlaceholder(note.summary))
     );
   }
   /** Adds, refreshes or removes a card's source list in place as its research reports searches and pages. */
@@ -253,17 +244,9 @@ export class ResearchPaint {
     if (check) check.after(label);
     else header.prepend(label);
   }
-  /** Researched topics, plus Living Node cards whose result is current and valid; a card that needs a rerun does not count. */
+  /** Researched topics. */
   private researchedCount(): number {
-    return (this.map?.nodes ?? []).filter(node => {
-      const note = this.notes.get(node.id);
-      if (note?.status === "completed") return true;
-      return (
-        !!note &&
-        isAiCard(note) &&
-        livingShownValidity(this.livingState.livingValidity.get(node.id), note.livingNode?.damaged) === "valid"
-      );
-    }).length;
+    return (this.map?.nodes ?? []).filter(node => this.notes.get(node.id)?.status === "completed").length;
   }
   renderResearchProgress(parent: HTMLElement): void {
     const nodes = this.map?.nodes ?? [];

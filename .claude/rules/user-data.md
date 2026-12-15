@@ -5,7 +5,7 @@ paths:
   - "core/repository-*.ts"
   - "ai/note-style-*.ts"
   - "experiences/markdown-context/**"
-  - "experiences/visual-map/{chat-action-writer,chat-image-writes,living-node-markdown,map-transaction,math-repair,book-open-issues-file}.ts"
+  - "experiences/visual-map/{chat-action-writer,chat-image-writes,map-transaction,math-repair,book-open-issues-file}.ts"
 ---
 
 # Writing the user's notes and stored data

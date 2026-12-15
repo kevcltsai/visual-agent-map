@@ -10,13 +10,12 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const same = { read: 'v1', now: 'v1' };
 const table = [
   ['owned, nothing else known: allowed', { owned: true }, []],
-  ['every fact clean: allowed', { owned: true, aiLocked: false, readOnly: false, identity: same, version: same }, []],
+  ['every fact clean: allowed', { owned: true, aiLocked: false, identity: same, version: same }, []],
   ['stopped, timed out or replaced run', { owned: false }, ['owner_changed']],
   ['locked at commit', { owned: true, aiLocked: true }, ['ai_locked']],
-  ['Living Node card for an unintegrated writer', { owned: true, readOnly: true }, ['read_only']],
   ['another note at the same path', { owned: true, identity: { read: 'map\ntopic-1', now: 'map\ntopic-2' } }, ['identity_changed']],
   ['content changed externally', { owned: true, version: { read: 'v1', now: 'v2' } }, ['stale']],
-  ['everything at once: listed in the fixed order', { owned: false, aiLocked: true, readOnly: true, identity: { read: 'a', now: 'b' }, version: { read: 'a', now: 'b' } }, ['owner_changed', 'ai_locked', 'read_only', 'identity_changed', 'stale']],
+  ['everything at once: listed in the fixed order', { owned: false, aiLocked: true, identity: { read: 'a', now: 'b' }, version: { read: 'a', now: 'b' } }, ['owner_changed', 'ai_locked', 'identity_changed', 'stale']],
   ['an absent stamp is not compared', { owned: true, identity: undefined, version: undefined }, []]
 ];
 

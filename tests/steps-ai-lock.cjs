@@ -410,26 +410,13 @@ test('04 charts: a chart result for a topic locked meanwhile is not written; loc
   assert.equal(jobs.length, 0, 'a locked topic gets no chart job at all');
 });
 
-// P3.9 F07 (living-node §5.4, §8.4; A19 late chart): a chart queued while the card was ordinary does not land once the
-// card became an AI card, whether by the flag alone or by a converted managed region whose flag was cleared.
-const { commitLivingMarkdown, livingSnapshotRevision, livingGeneration } = S.load('experiences/visual-map/living-node-markdown.ts', { obsidian: S.obsidian });
+// P3.9 F07 (A19 late chart): a chart queued while the card was ordinary does not land once the note became a legacy AI
+// card (`ai-card: true`, which now reads as locked), with or without the old managed region.
+const legacyFlag = (h, a, extra = '') => h.contents.set(a.path, h.raw(a).replace(/^---\r?\n/, '---\nai-card: true\n') + extra);
 for (const [name, becomeAi] of [
-  ['the `ai-card: true` flag alone', async (h, a) => { await h.repo.writeAiCard(a.path, true); }],
-  ['a converted managed Living Node region without the flag', async (h, a) => {
-    await h.repo.writeAiCard(a.path, true);
-    const expectedContent = h.raw(a);
-    const candidate = { executionId: 'p39-late-chart', cardId: a.id, mapId: h.view.map.id, baseRevision: livingSnapshotRevision(expectedContent), inputRevision: 'i1', viewSession: 'v1' };
-    assert.equal(await commitLivingMarkdown(h.repo, {
-      path: a.path, expectedContent, baseGeneration: livingGeneration(expectedContent), candidate, signal: new AbortController().signal, isCurrent: () => true,
-      base: { revision: 'empty', records: [], suppressed: [], output: { text: '', owner: 'ai', evidence: [] } },
-      proposal: { baseRevision: 'empty', operations: [{ kind: 'output', text: 'Living findings', evidence: ['e1'] }] },
-      context: { at: '2026-11-28T04:00:00+08:00', evidence: [{ id: 'e1', source: 'https://example.com', retrievedAt: 't1' }] },
-      inspect: async () => ({ ...candidate, locked: false, aborted: false, dependenciesReady: true, alreadyCommitted: false })
-    }), 'written');
-    await h.repo.writeAiCard(a.path, false);
-    assert.match(h.raw(a), /vam-living-node:begin/, 'the managed region stays after the flag is cleared');
-  }]
-]) test(`P3.9 late chart: a chart queued on an ordinary card is not written after it became AI through ${name}; the exchange is marked failed`, async () => {
+  ['the `ai-card: true` flag alone', async (h, a) => { legacyFlag(h, a); }],
+  ['the flag and an old managed region', async (h, a) => { legacyFlag(h, a, '\n<!-- vam-living-node:begin v1 -->\nold\n<!-- vam-living-node:end v1 -->\n'); }]
+]) test(`P3.9 late chart: a chart queued on an ordinary card is not written after it became a legacy AI card through ${name}; the exchange is marked failed`, async () => {
   const h = await harness(['A']);
   const [a] = h.nodes;
   const failed = [], release = [];
@@ -444,7 +431,7 @@ for (const [name, becomeAi] of [
   delete h.view.noteRecord.queueCharts; // the harness stubs it out; this test drives the real one
   await h.repo.updateNote(a.path, { detail: 'Written detail' });
   const saved = await h.repo.readNote(a.path);
-  assert.ok(!saved.aiCard, 'the card is ordinary when the chart is queued');
+  assert.ok(!saved.aiLocked, 'the card is ordinary when the chart is queued');
   h.view.noteRecord.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
   await until(() => release.length === 1);
   await becomeAi(h, a);
@@ -997,7 +984,7 @@ test('A5: a locked card says "Locked" in words next to the lock icon; an unlocke
   assert.equal(label()[0].text, t('ui.card_state_locked'));
   h.view.aiLockControl.paintAiLock(card, header, a);
   assert.equal(label().length, 1, 'a redraw keeps one label');
-  h.view.notes.set(a.id, { ...h.view.notes.get(a.id), aiLocked: false, aiCard: true, aiStatus: 'done' });
+  h.view.notes.set(a.id, { ...h.view.notes.get(a.id), aiLocked: false });
   h.view.aiLockControl.paintAiLock(card, header, a);
   assert.equal(label().length, 0, 'unlocked: no label');
 });
@@ -1164,7 +1151,7 @@ test('1-ii real wiring: the card Apply and Keep buttons write the note through t
 test('1-ii refuse: a card that became an AI card on disk after the view cached it refuses Apply and Keep on its bytes, writing nothing', async () => {
   const h = await suggestedHarness(['A']);
   const [a] = h.nodes;
-  await h.repo.writeAiCard(a.path, true); // an AI card on disk only: the view's cached note still says ordinary
+  h.contents.set(a.path, h.raw(a).replace(/^---\r?\n/, '---\nai-card: true\n')); // a legacy AI card on disk only: the view's cached note still says ordinary
   assert.equal(h.view.titleSuggest.titleSuggestionStale(h.rowOf(a)), null, 'the cached note does not show it');
   const before = JSON.stringify([...h.contents]);
   await assert.rejects(h.view.titleSuggest.resolveTitleSuggestion(h.rowOf(a), SUGGESTED.title));

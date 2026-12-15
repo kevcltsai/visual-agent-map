@@ -15,7 +15,7 @@ import {
   type Editor
 } from "obsidian";
 import { noteTextAiLocked } from "../../../note-values";
-import { livingEditorRefusal } from "../../../core/living-node-region";
+import { legacyAiCardText } from "../../../core/legacy-ai-card";
 import { prepareStep, type PreparedStep } from "../../../core/step-runner";
 import { mediaGiven } from "../../../ai/markdown-neutralize";
 import { intakeAiMarkdownChecked } from "../../../ai/markdown-intake";
@@ -686,11 +686,10 @@ export class MarkdownAnnotations extends Component {
     }
   }
 
-  /** Why AI may not write this note's text (AI lock, Living Node), or null. */
+  /** Why AI may not write this note's text (AI lock, a legacy AI card), or null. */
   private textRefusal(text: string): string | null {
     if (noteTextAiLocked(text, parseYaml)) return t("ui.ai_locked_notice");
-    const living = livingEditorRefusal(text, parseYaml);
-    if (living) return t(living === "damaged" ? "error.living_node_markers_damaged" : "ui.living_node_use_run_card");
+    if (legacyAiCardText(text, parseYaml)) return t("ui.ai_locked_notice");
     return null;
   }
 
@@ -800,7 +799,7 @@ export class MarkdownAnnotations extends Component {
       );
       this.update(path, list);
     };
-    // AI lock and Living Node admission again, on the text as it is now.
+    // AI lock and legacy AI card admission again, on the text as it is now.
     const managed = await this.managed(path);
     if (signal.aborted) return;
     if (managed) {

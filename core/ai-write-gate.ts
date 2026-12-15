@@ -9,8 +9,6 @@ export type AiWriteGateCode =
   | "owner_changed"
   /** The target carries `ai-locked` now (read at commit, not when the run started). */
   | "ai_locked"
-  /** The target is read-only for this writer (a Living Node card for an unintegrated AI writer). */
-  | "read_only"
   /** The target's identity (map id, topic id) is not the one the run read: another note now sits at that path. */
   | "identity_changed"
   /** The target's content is not the version the run read: it changed externally meanwhile. */
@@ -20,7 +18,6 @@ export type AiWriteGateCode =
 export const AI_WRITE_GATE_CODES: readonly AiWriteGateCode[] = [
   "owner_changed",
   "ai_locked",
-  "read_only",
   "identity_changed",
   "stale"
 ];
@@ -34,7 +31,6 @@ export interface AiWriteStamp {
 export interface AiWriteGateInput {
   owned: boolean;
   aiLocked?: boolean;
-  readOnly?: boolean;
   /** Compared only when given. */
   identity?: AiWriteStamp;
   /** Compared only when given. */
@@ -46,7 +42,6 @@ export function aiWriteGate(input: AiWriteGateInput): AiWriteGateCode[] {
   const blocked: AiWriteGateCode[] = [];
   if (!input.owned) blocked.push("owner_changed");
   if (input.aiLocked === true) blocked.push("ai_locked");
-  if (input.readOnly === true) blocked.push("read_only");
   if (input.identity && input.identity.read !== input.identity.now) blocked.push("identity_changed");
   if (input.version && input.version.read !== input.version.now) blocked.push("stale");
   return blocked;

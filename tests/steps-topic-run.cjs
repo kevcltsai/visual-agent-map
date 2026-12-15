@@ -1301,7 +1301,6 @@ const faults = {
   'source changed': { inject: h => { h.store.get('A.md').detail = 'Owner edit'; } },
   'another note at the path': { inject: h => { h.store.get('A.md').topicId = 'other-topic'; } },
   'locked meanwhile': { inject: h => { h.store.get('A.md').aiLocked = true; } },
-  'became a Living Node card': { inject: h => { h.store.get('A.md').aiCard = true; } },
   'provider failure': { inject: () => { throw new Error('provider 500'); } },
   'timeout': { inject: () => { throw new DOMException('The operation timed out.', 'TimeoutError'); } },
   'cancel': { inject: h => { h.runs.stop('A.md'); } },

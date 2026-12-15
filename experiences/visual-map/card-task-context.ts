@@ -9,7 +9,7 @@ import { summaryForPrompt } from "./note-write-helpers";
 import { noteLanguageOf, t, translateNote, type ContentLanguage } from "../../i18n";
 import { Notice, TFile } from "obsidian";
 import { sourceNodeId, sourceRevision, type ReferenceGroup } from "../../ai/reference-materials";
-import { livingNoteForModel } from "./living-node-markdown";
+import { legacyNoteWithoutManaged } from "../../core/legacy-ai-card";
 import { resolveMapSources } from "./map-sources";
 import {
   basisIds,
@@ -39,7 +39,6 @@ import { UNRESEARCHED_MARK, type PlanNode } from "./subtree-plan";
 import { actionNotice, styleIssueText } from "./note-style-picker";
 import type { ReasoningLevel } from "../../ai/types";
 import { type TopicKind, type HypothesisLeaning, type HypothesisStrength } from "../../note-values";
-import { isAiCard } from "./prompt-run";
 import type { ResearchPlanRequest } from "../../core/steps/research-plan/step";
 import { staleSourceNote, type CardOutcome } from "../../core/research-plan";
 import { childContribution } from "../../core/integration-content";
@@ -281,7 +280,7 @@ export class CardTaskContext {
     const files = await Promise.all(
       sources.map(async source => {
         const file = this.app.vault.getAbstractFileByPath(source.path);
-        return file instanceof TFile ? livingNoteForModel(await this.app.vault.read(file)) : undefined;
+        return file instanceof TFile ? legacyNoteWithoutManaged(await this.app.vault.read(file)) : undefined;
       })
     );
     const documents = sources.map((source, index) => {
@@ -493,7 +492,7 @@ export class CardTaskContext {
     return (
       !!map &&
       map.bookPipeline === undefined &&
-      isFinalQuestion(note && { ...note, aiCard: isAiCard(note) }, false) &&
+      isFinalQuestion(note, false) &&
       map.nodes.some(node => node.id === id && node.parentId === null)
     );
   }

@@ -3,7 +3,7 @@ import { backgroundResultNotice } from "../../ui/background-run";
 import { t, translateNote, type ContentLanguage } from "../../i18n";
 import { Notice, TFile } from "obsidian";
 import { sourceRevision, type ReferenceGroup } from "../../ai/reference-materials";
-import { livingNoteForModel } from "./living-node-markdown";
+import { legacyNoteWithoutManaged } from "../../core/legacy-ai-card";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { History } from "../../map-history";
 import { synthesisDirectionsTask } from "./steps/fragments";
@@ -295,7 +295,7 @@ export class SelectionSynthesisRun {
         return {
           ...document,
           nodeId: cited[index].id,
-          rev: sourceRevision(livingNoteForModel(await vault.read(file)))
+          rev: sourceRevision(legacyNoteWithoutManaged(await vault.read(file)))
         };
       })
     );

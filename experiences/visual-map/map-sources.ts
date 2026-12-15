@@ -8,7 +8,7 @@ import {
   type ReferenceGroup
 } from "../../ai/reference-materials";
 import type { MapDocument } from "../../map-model";
-import { livingNoteForModel } from "./living-node-markdown";
+import { legacyNoteWithoutManaged } from "../../core/legacy-ai-card";
 import { externalScrubRoots, readExternalSource, type ExternalScope, type ExternalSource } from "./external-sources";
 
 /**
@@ -101,7 +101,7 @@ function markdownFiles(folder: TFolder): TFile[] {
 const asDocument = (document: ReferenceDocument): ReferenceDocument => ({
   path: document.path,
   // A Living Node note read as an ordinary source reaches the provider as its model view only.
-  content: livingNoteForModel(document.content),
+  content: legacyNoteWithoutManaged(document.content),
   external: false,
   key: document.path
 });
@@ -200,7 +200,7 @@ export async function resolveMapSources(
       if (group)
         groups.push({
           ...group,
-          documents: group.documents.map(doc => ({ ...doc, content: livingNoteForModel(doc.content) }))
+          documents: group.documents.map(doc => ({ ...doc, content: legacyNoteWithoutManaged(doc.content) }))
         });
     } catch (error) {
       if (signal.aborted || (error instanceof Error && error.name === "AbortError")) throw aborted();

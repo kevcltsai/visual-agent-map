@@ -114,7 +114,7 @@ export class MapClipboard {
         const node = map.nodes.find(item => item.id === id);
         return {
           title: note?.title ?? node?.path.replace(/^.*\//, "").replace(/\.md$/, "") ?? "",
-          body: [note?.detail, note?.livingNode?.shareMarkdown].filter(value => value?.trim()).join("\n\n"),
+          body: note?.detail ?? "",
           kind: note?.topicKind ?? "topic",
           ...(note?.hypothesisStrength !== undefined ? { strength: note.hypothesisStrength } : {}),
           ...(note?.hypothesisLeaning !== undefined ? { leaning: note.hypothesisLeaning } : {})

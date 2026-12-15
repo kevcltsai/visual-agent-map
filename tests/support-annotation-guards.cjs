@@ -24,7 +24,7 @@ function assertLockedBeforeRunAndApply() {
   assert.ok(locked.indexOf('this.managed(') >= 0 && locked.indexOf('this.textRefusal(') >= 0, 'locked() = managed card + note text');
   assert.ok(methodBody(source, 'private async managed(').includes('isManagedNote'), 'managed() asks isManagedNote');
   const text = methodBody(source, 'private textRefusal(');
-  for (const part of ['noteTextAiLocked(', 'livingEditorRefusal(', 'ui.ai_locked_notice'])
+  for (const part of ['noteTextAiLocked(', 'legacyAiCardText(', 'ui.ai_locked_notice'])
     assert.ok(text.includes(part), `textRefusal() checks ${part}`);
   const run = methodBody(source, 'private async runNote(');
   const lock = run.indexOf('this.locked(');

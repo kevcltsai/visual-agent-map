@@ -41,7 +41,6 @@ import { ResearchImage } from "./research-image";
 import { ResearchCharts } from "./research-charts";
 import { treeFoundFrom, type TreeFound } from "../../core/steps/tree-proof/step";
 import { aiWriteGate } from "../../core/ai-write-gate";
-import { isAiCard } from "./prompt-run";
 import { noteLanguageOf, t, type ContentLanguage, instructionLanguageOf, type UiLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, Suggestion, TaskContext, TreeProposalDraft } from "../../ai/types";
 import { type DetailTemplate, standardTemplate } from "../../ai/detail-templates";
@@ -764,12 +763,6 @@ export class TopicRuns {
     }
     const { note, used, styleLabel, treeRefs } = prelude;
     let context = prelude.context;
-    if (isAiCard(note)) {
-      handle.release();
-      if (options.failed) options.failed(t("ui.living_node_use_run_card"));
-      else options.notify?.(t("ui.living_node_use_run_card"));
-      return null;
-    }
     // AI lock: a locked topic is refused before anything is written or any AI call is made.
     if (note.aiLocked) {
       handle.release();
@@ -976,7 +969,6 @@ export class TopicRuns {
     const blocked = aiWriteGate({
       owned: !controller.signal.aborted,
       aiLocked: latest.aiLocked === true,
-      readOnly: isAiCard(latest),
       identity: { read: noteIdentity(note), now: noteIdentity(latest) },
       version: { read: researchVersion(note, "running"), now: researchVersion(latest, latest.status) }
     });
@@ -990,7 +982,6 @@ export class TopicRuns {
           t(stale && !locked ? "log.stale_result_not_written" : "log.stopped_result_not_written")
         );
       if (locked) fail(t("ui.ai_locked_notice"));
-      else if (blocked.includes("read_only")) fail(t("ui.living_node_use_run_card"));
       else if (stale) {
         options.pipeline?.onDiscarded?.();
         fail(t("ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved"));

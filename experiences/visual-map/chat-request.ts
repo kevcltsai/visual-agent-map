@@ -17,7 +17,6 @@ import { runCardRank } from "../../core/card-rank-service";
 import { condenseRequest, estimateCondenseCalls } from "../../core/source-gateway";
 import { t, type ContentLanguage } from "../../i18n";
 import { type Editor, Notice, TFile } from "obsidian";
-import { livingNoteForModel } from "./living-node-markdown";
 import { type ModelChoice } from "../../ai/model-resolution";
 import { PLACEHOLDER_MAP_NAMES, isPlaceholderMapTitle } from "../../core/default-names";
 import { type MapDocument, type MapNode } from "../../map-model";
@@ -428,7 +427,6 @@ export class ChatRequest {
         markers: this.notes.get(node.id)?.markers,
         styles: this.notes.get(node.id)?.style,
         ...(this.notes.get(node.id)?.aiLocked ? { aiLocked: true } : {}),
-        ...(this.notes.get(node.id)?.aiCard ? { aiCard: true } : {}),
         ...this.failureOf(node.id, byId)
       };
     });
@@ -622,12 +620,6 @@ export class ChatRequest {
             title: titleOf(node),
             summary: summaryOf(id),
             detail: freshDetail.get(id) ?? this.notes.get(id)?.detail ?? "",
-            ...(this.notes.get(id)?.aiCard
-              ? {
-                  livingPrompt: this.notes.get(id)?.prompt,
-                  livingConfigRevision: this.notes.get(id)?.livingNode?.configRevision
-                }
-              : {}),
             path: node.path,
             ...this.failureOf(id, byId)
           }
@@ -671,7 +663,6 @@ export class ChatRequest {
     // The chief editor's turn: only while the plan waits for the author (gate1, plan review, running); everything else is as always.
     const bookPlan = await bookPlanChatInput(this.host.bookPlanChatDeps()).catch(() => undefined);
     const context = buildMapChatContext({
-      noteForModel: livingNoteForModel,
       message,
       mapTitle: map.title,
       mapFolder: this.plugin.repo.topicRoot(this.path),

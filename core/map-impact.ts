@@ -1,7 +1,7 @@
 // Impact analysis (P4.7): what a card touches in THIS map. Pure and read-only: it reads the lists it is given and writes
-// nothing; no provider, no model, no other map. "Direct" is what is wired to the card (relations, subtree, Living Node source
-// references, reference cards hung on it); "speculative" is only a text match (another card's title or summary names this card).
-export type ImpactDirectKind = "relation" | "descendant" | "living" | "reference";
+// nothing; no provider, no model, no other map. "Direct" is what is wired to the card (relations, subtree,
+// reference cards hung on it); "speculative" is only a text match (another card's title or summary names this card).
+export type ImpactDirectKind = "relation" | "descendant" | "reference";
 
 export interface ImpactCard {
   id: string;
@@ -25,8 +25,6 @@ export interface ImpactInput {
   targetId: string;
   cards: readonly ImpactCard[];
   relations: readonly ImpactRelation[];
-  /** Cards of this map whose Living Node sources point at the target (decided by the view, from this map's own notes). */
-  livingConsumerIds: readonly string[];
   refs: readonly ImpactRef[];
 }
 
@@ -55,7 +53,7 @@ export interface ImpactResult {
 
 export const IMPACT_LIST_LIMIT = 30;
 const MATCH_MIN = 2;
-const KIND_ORDER: readonly ImpactDirectKind[] = ["relation", "descendant", "living", "reference"];
+const KIND_ORDER: readonly ImpactDirectKind[] = ["relation", "descendant", "reference"];
 
 export function buildImpact(input: ImpactInput): ImpactResult {
   const { targetId } = input;
@@ -97,7 +95,6 @@ export function buildImpact(input: ImpactInput): ImpactResult {
       queue.push(child);
     }
   }
-  for (const id of input.livingConsumerIds) add(id, "living");
 
   const items: ImpactItem[] = [...direct].map(([id, kinds]) => ({
     section: "direct",

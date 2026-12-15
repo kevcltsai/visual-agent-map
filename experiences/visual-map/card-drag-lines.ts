@@ -151,8 +151,6 @@ export class CardDragLines {
     return {
       update: (dx, dy, width) => {
         live = resizing && width !== undefined ? { w: width, h: width * (resizing.h / resizing.w) } : null;
-        // Dependency overlays do not follow a drag; the next highlight pass draws them again.
-        this.edgeLayer.clearDependencyOverlays();
         zones(
           new Map([...base].map(([id, box]) => [id, { x: box.x + dx, y: box.y + dy, w: box.width, h: box.height }]))
         );
@@ -288,7 +286,6 @@ export class CardDragLines {
     const zones = this.dragZones();
     return {
       update: (x, y) => {
-        this.edgeLayer.clearDependencyOverlays();
         zones(new Map([[id, { x, y, w: size.width, h: size.height }]]));
         if (spineId && spineBoxes) this.edgeLayer.placeSpine(spineId, { id, box: { x, y, ...size } }, spineBoxes);
         for (const link of linked) {

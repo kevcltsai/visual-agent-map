@@ -130,18 +130,12 @@ export class CardBody {
       // A planned card shows its content headings instead of the summary (the note keeps both).
       const list = card.createEl("ul", { cls: "vam-card-summary vam-book-points" });
       for (const point of bookCard.points) list.createEl("li", { text: point });
-    } else if (!note || !isPlaceholder(note.livingNode?.summary || note.summary)) {
+    } else if (!note || !isPlaceholder(note.summary)) {
       const summaryText = card.createEl("p", {
         cls: "vam-card-summary",
-        text:
-          note?.livingNode?.summary ||
-          note?.summary ||
-          t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"),
+        text: note?.summary || t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"),
         attr: {
-          title:
-            note?.livingNode?.summary ||
-            note?.summary ||
-            t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from")
+          title: note?.summary || t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from")
         }
       });
       if (textEditable) summaryText.addClass("is-inline-editable");

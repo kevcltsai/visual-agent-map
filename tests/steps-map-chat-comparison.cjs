@@ -275,11 +275,11 @@ const INJECTIONS = [
 ];
 
 test('F08b markdown (counter-example): every cell, header, unit and title is literal text; no marker, link, embed, comment or tag survives', () => {
-  const { splitLivingNodeRegion } = load('core/living-node-region.ts');
+  const { LEGACY_REGION_BEGIN } = load('core/legacy-ai-card.ts');
   for (const bad of INJECTIONS) {
     const md = comparisonMarkdown(buildComparisonTable({ attributes: [{ name: bad, unit: bad }], rows: [row('a', { value: bad, unit: bad })] }, { titleOf: () => bad, unknown: 'U' }), { header: c => comparisonColumnHeader(c, headerWords), gone: bad, notes: [] });
     assert.equal(md.split('\n').length, 3, `still a 3-line table: ${bad}`);
-    assert.equal(splitLivingNodeRegion(md).region, '', `no region: ${bad}`);
+    assert.equal(md.includes(LEGACY_REGION_BEGIN), false, `no region: ${bad}`);
     assert.doesNotMatch(md.replace(/<br>/g, '').replace(/\\./g, ''), /[[\]%!<>]/, `every punctuation is escaped and only our own br remains: ${bad}`);
   }
   assert.equal(comparisonCell('a<br>b'), 'a&lt;br&gt;b', 'a model-written <br> is text, not a line break');
@@ -287,8 +287,8 @@ test('F08b markdown (counter-example): every cell, header, unit and title is lit
 });
 
 for (const where of ['cell', 'attribute name', 'unit', 'card title']) {
-  test(`F08b save (counter-example): hostile text in a ${where} saves a plain card (no Living Node region, no link, no embed, no comment)`, async () => {
-    const { splitLivingNodeRegion } = load('core/living-node-region.ts');
+  test(`F08b save (counter-example): hostile text in a ${where} saves a plain card (no legacy region, no link, no embed, no comment)`, async () => {
+    const { LEGACY_REGION_BEGIN } = load('core/legacy-ai-card.ts');
     for (const bad of INJECTIONS) {
       const h = await harness();
       await h.view.mapWrite.hydrate();
@@ -301,7 +301,7 @@ for (const where of ['cell', 'attribute name', 'unit', 'card title']) {
       assert.equal(result.ok, true, `saved: ${bad}`);
       const made = (await h.saved()).nodes.find(n => n.id === result.nodeId);
       const text = await h.app.vault.read(h.app.vault.getAbstractFileByPath(made.path));
-      assert.equal(splitLivingNodeRegion(text).region, '', `no region: ${bad}`);
+      assert.equal(text.includes(LEGACY_REGION_BEGIN), false, `no region: ${bad}`);
       const table = text.split('\n').filter(line => line.startsWith('|')).join('\n');
       const plainText = table.replace(/\\./g, '');
       assert.doesNotMatch(plainText, /<!--|\[\[|!\[|<img|<iframe|%%/, `no unescaped marker in the table: ${bad}`);

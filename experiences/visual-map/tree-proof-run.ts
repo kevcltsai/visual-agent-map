@@ -18,7 +18,6 @@ export interface ProofRead extends NoteText {
   researched: boolean;
   locked: boolean;
   /** An AI card: read as a basis, never written. */
-  ai: boolean;
   /** Whether the Detail is as the AI last wrote it or the user changed it since; absent: not known (an older note). */
   detailBy?: "ai" | "user";
   /** The same of the Summary. */

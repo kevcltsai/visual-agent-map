@@ -124,7 +124,7 @@ test('parser drops a move under itself or its own descendant, a bad run_map_acti
   assert.deepEqual(result.rejected.map(entry => entry.code), ['cycle', 'cycle', 'bad_value', 'bad_item', 'bad_item', 'bad_item', 'bad_value']);
 });
 test('parser select_topics all=true selects every card and run_map_action accepts the five actions', () => {
-  const result = parse(reply(item('select_topics', { all: true }), ...MAP_RUN_ACTIONS.map(action => item('run_map_action', { action, title: 'T', goal: 'G', ...(action === 'run_living_card' ? { nodeIds: ['a'] } : {}) }))));
+  const result = parse(reply(item('select_topics', { all: true }), ...MAP_RUN_ACTIONS.map(action => item('run_map_action', { action, title: 'T', goal: 'G' }))));
   assert.equal(result.rejected.length, 0);
   assert.deepEqual(result.actions[0], { kind: 'select_topics', nodeIds: ['r', 'a', 'a1', 'b'], all: true });
   assert.deepEqual(result.actions.slice(1).map(action => action.action), plain(MAP_RUN_ACTIONS));
@@ -2440,16 +2440,6 @@ test('Living Node chat: the guard reads YAML metadata through the injected parse
   assert.equal(code(create('x.md', '---\ntitle: x\n---\n# ok', { parseFrontmatter: parse })), 'ok');
   const broken = () => { throw new Error('bad yaml'); };
   assert.equal(code(create('x.md', '---\ntitle: x\n---\n# t', { parseFrontmatter: broken })), 'living_node_protected');
-});
-
-test('Living Node chat: the saved prompt baseline is only granted to a fully shown card', () => {
-  const selected = topic('a', { livingPrompt: 'Research X', livingConfigRevision: 'v1' });
-  const shown = context({ selected: [selected] });
-  assert.equal(shown.topicHashes.a.livingConfigRevision, 'v1');
-  assert.equal(JSON.parse(shown.json).selected[0].livingPrompt, 'Research X');
-  const hidden = context({ selected: [selected], detailBudget: 0 });
-  assert.equal(hidden.topicHashes.a.livingConfigRevision, undefined);
-  assert.equal(JSON.parse(hidden.json).selected[0].livingPrompt, undefined);
 });
 
 test('add_child with summary plus stray content stays an ordinary card and its new: child still attaches', () => {

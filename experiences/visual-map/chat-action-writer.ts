@@ -140,28 +140,7 @@ export function chatFailureReason(error: unknown): string {
   if (!/^[a-z0-9]+(-[a-z0-9]+)+$/.test(message)) return message;
   if (message === "batch-timeout") return t("ui.map_chat_fail_batch_timeout");
   if (CHANGED_CODES.has(message)) return t("ui.map_chat_fail_changed");
-  const key = livingSourceReason(message);
-  return key ? t(key) : t("ui.map_chat_fail_unknown");
-}
-/** The localized reason a change around a saved AI card was refused (a bare code), or null for one this does not know. */
-function livingSourceReason(code: string): TranslationKey | null {
-  switch (code) {
-    case "living-node-cycle":
-      return "ui.living_node_reason_cycle";
-    case "map-file-source":
-      return "ui.living_node_reason_map_file";
-    case "unauthorized-source":
-    case "missing-source":
-    case "invalid-source":
-      return "ui.living_node_reason_missing_source";
-    case "changed-target":
-    case "changed-target-identity":
-    case "changed-source-identity":
-    case "missing-target":
-      return "ui.living_node_save_reason_changed";
-    default:
-      return null;
-  }
+  return t("ui.map_chat_fail_unknown");
 }
 export const skipped = (key: TranslationKey): ChatOutcome => ({ status: "skipped", reason: t(key) });
 const GUARD_REASON: Record<MapChatGuardCode, TranslationKey> = {
@@ -177,7 +156,7 @@ const GUARD_REASON: Record<MapChatGuardCode, TranslationKey> = {
   exists: "ui.map_chat_guard_exists",
   no_baseline: "ui.map_chat_guard_no_baseline",
   map_source: "ui.map_chat_guard_map_source",
-  living_node_protected: "ui.living_node_use_run_card"
+  living_node_protected: "ui.ai_locked_notice"
 };
 export const guardSkipped = (code: MapChatGuardCode, editing = false): ChatOutcome =>
   skipped(editing && code === "reserved_frontmatter" ? "ui.map_chat_guard_identity_added" : GUARD_REASON[code]);
@@ -494,15 +473,10 @@ export class ChatActionWriter {
         const changed = await this.chatTopicStale(node.id, baseline.topicHashes, action.kind === "edit_topic_note");
         if (changed) return changed;
         // The shared AI write gate on the card as the vault has it now (the stale check above read it again): a lock set
-        // since the lock check is refused, and a Living Node card's content is read-only for the chat (its title is not).
+        // since the lock check is refused.
         const now = this.notes.get(node.id);
-        const blocked = aiWriteGate({
-          owned: true,
-          aiLocked: now?.aiLocked === true,
-          readOnly: action.kind !== "rename_topic" && now?.aiCard === true
-        });
+        const blocked = aiWriteGate({ owned: true, aiLocked: now?.aiLocked === true });
         if (blocked.includes("ai_locked")) return skipped("ui.ai_locked_notice");
-        if (blocked.includes("read_only")) return skipped("ui.living_node_use_run_card");
         run.notes?.add(node.id);
         const written = await this.ports.noteChange(
           node,
@@ -1006,7 +980,7 @@ export class ChatActionWriter {
     if (typed.some(node => this.ports.isMerging(node.id))) return skipped("ui.map_chat_skip_merge_locked");
     const kind = action.topicKind;
     // The model-written brief becomes the card's prompt, so it passes the gates of the other note writes, on the note as the
-    // vault has it now: not a data source, not an AI card (Living Node), not locked, and the prompt is still the one the model
+    // vault has it now: not a data source, not locked, and the prompt is still the one the model
     // was shown (a card this reply made has none to compare). A refusal is for the whole action: nothing of it is written.
     const written = new Map<string, { content: string }>();
     if (action.question && kind === "conclusion") {
@@ -1016,7 +990,6 @@ export class ChatActionWriter {
         const snapshot = await this.plugin.repo.readNoteSnapshot(node.path, this.map);
         if (!this.map) return skipped("ui.map_chat_skip_unavailable");
         if (snapshot.note.aiLocked) return skipped("ui.ai_locked_notice");
-        if (snapshot.note.aiCard === true) return skipped("ui.living_node_use_run_card");
         if (!run?.created.includes(node.id)) {
           const seen = baseline?.topicHashes[node.id]?.promptHash;
           if (seen === undefined) return skipped("ui.map_chat_skip_topic_not_seen");
@@ -1217,10 +1190,7 @@ export class ChatActionWriter {
       title: now.title,
       parentId: now.parentId,
       ...(seen.summary !== undefined ? { summary: now.summary } : {}),
-      ...(seen.detailHash !== undefined ? { detailHash: contentHash(now.detail) } : {}),
-      ...(seen.livingConfigRevision !== undefined && this.notes.get(id)?.livingNode?.configRevision
-        ? { livingConfigRevision: this.notes.get(id)!.livingNode!.configRevision }
-        : {})
+      ...(seen.detailHash !== undefined ? { detailHash: contentHash(now.detail) } : {})
     };
   }
   /** Writes `text` to the file, through its open editor when there is one, so the editor and the file stay one. */

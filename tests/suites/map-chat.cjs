@@ -11543,7 +11543,7 @@ test('P4.8 resume: a host without the summary has no entry; the words follow the
 });
 // ---- F09 impact analysis: a read-only block in the same window, shown by the view's card menu (no message, no turn, no record) ------
 const impactItem = (extra = {}) => ({ section: 'direct', kinds: ['relation'], nodeId: 'a', title: 'Topic A', ...extra });
-const impactResult = (extra = {}) => ({ state: 'items', targetId: 'a', targetTitle: 'Target', direct: [impactItem(), impactItem({ kinds: ['descendant', 'living'], nodeId: 'gone', title: 'Old' }), impactItem({ kinds: ['reference'], refId: 'r1', title: '' })], speculative: [impactItem({ section: 'speculative', kinds: [], nodeId: 'b', title: 'Topic B', matched: 'Target' })], hidden: { direct: 0, speculative: 0 }, ...extra });
+const impactResult = (extra = {}) => ({ state: 'items', targetId: 'a', targetTitle: 'Target', direct: [impactItem(), impactItem({ kinds: ['descendant'], nodeId: 'gone', title: 'Old' }), impactItem({ kinds: ['reference'], refId: 'r1', title: '' })], speculative: [impactItem({ section: 'speculative', kinds: [], nodeId: 'b', title: 'Topic B', matched: 'Target' })], hidden: { direct: 0, speculative: 0 }, ...extra });
 const impactBlock = f => find(f.panel.el, i => hasClass(i, 'vam-map-chat-impact'));
 test('F09 impact: the block opens the window, lists direct and guessed items apart with their reasons, and each located item has a Locate button', () => {
   const located = []; const f = panelFixture({ locateTopic: id => { located.push(id); return true; } });
@@ -11552,7 +11552,7 @@ test('F09 impact: the block opens the window, lists direct and guessed items apa
   assert.equal(impactBlock(f).hidden, false); assert.equal(f.panel.isOpen, true);
   const text = visibleText(impactBlock(f));
   assert.match(text, /Impact of “Target” \(read only\)/); assert.match(text, /Direct dependencies \(connected\) \(3\)/); assert.match(text, /May be affected \(guess\) \(1\)/);
-  assert.match(text, /Relation/); assert.match(text, /Subtopic · Living Node source/); assert.match(text, /“Reference card”/); assert.match(text, /Guess: the text mentions “Target”/);
+  assert.match(text, /Relation/); assert.match(text, /Subtopic/); assert.match(text, /“Reference card”/); assert.match(text, /Guess: the text mentions “Target”/);
   assert.match(text, /Cannot locate/, 'a card that is gone');
   const buttons = findAll(impactBlock(f), i => i.tag === 'button' && hasClass(i, 'vam-map-chat-impact-locate'));
   assert.equal(buttons.length, 3); buttons[2].click(); eq(located, ['b']);

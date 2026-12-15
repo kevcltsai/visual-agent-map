@@ -16,7 +16,6 @@ import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import { type Note } from "../../repository";
 import { detailAiHash, summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
 import { errorNotice } from "./note-style-picker";
-import { isAiCard } from "./prompt-run";
 import { type TreeProofPanel } from "./tree-proof-panel";
 import { runTreeProofs, type ProofCard, type TreeProofResult } from "./tree-proof-run";
 import type VisualAgentMapPlugin from "../../main";
@@ -243,7 +242,6 @@ export class TreeProofControl {
               detail: note.detail,
               researched: note.status !== "idea" && note.status !== "error",
               locked: note.aiLocked === true,
-              ai: isAiCard(note),
               detailBy: writtenBy(note.detailAiHash, detailAiHash(note.detail)),
               preview: note.preview,
               summaryBy: writtenBy(note.summaryAiHash, summaryAiHash(note.summary))
@@ -290,7 +288,7 @@ export class TreeProofControl {
           if (!node) return undefined;
           // A locked or AI head never takes aligned-to: that is expected, not a failure of the family.
           const own = this.session.notes.get(id);
-          if (own && (own.aiLocked || isAiCard(own))) return "skipped";
+          if (own && own.aiLocked) return "skipped";
           const before = await repo.readNote(node.path, map);
           // The view's own write (it skips a card another run holds); the run is told when the value did not go in.
           const outcome = await this.treeAlignment.writeAlignedTo(id, alignedTo);

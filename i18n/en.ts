@@ -1,8 +1,6 @@
 /** English dictionary: the source of every `TranslationKey` and the fallback for any language missing a key. */
 export const en = {
   "error.recovery_write_conflict": "The file changed before it could be saved. Reopen it and try again.",
-  "error.living_node_markers_damaged":
-    "The Living Node markers in this card are damaged (unpaired or duplicated), so VAM did not change the card. VAM did not repair anything; fix or remove the markers by hand.",
   "error.recovery_backup_failed": "Could not verify the recovery copy. The original file was not changed.",
   "log.recovery_snapshot_retained_0": "Recovery copy retained: {0}",
   "log.recovery_scan_failed": "Could not check for pending recovery copies.",
@@ -1047,8 +1045,6 @@ export const en = {
   "ui.merge_target_changed": "The merged topic was edited after the merge, so Undo or Redo was not applied.",
   "ui.merge_busy": "An AI task is running on a selected topic; merge after it finishes",
   "ui.merge_missing_note": "A selected topic's note is missing, so it cannot be merged",
-  "ui.merge_living_node_convert":
-    "Convert the AI cards to ordinary cards before merging them; their saved knowledge is kept.",
   "ui.merge_title_label": "Name of the merged topic",
   "ui.merge_ai_untitled": "(AI names the merged topic)",
   "ui.merge_confirm_desc":
@@ -1369,31 +1365,6 @@ export const en = {
   "ui.title_problem_fence": "A title cannot contain three backticks (```); they would turn the note into a code block.",
   "ui.title_problem_brackets": "A title cannot contain [[ or ]]; they would break the note's links.",
   "ui.multi_research_start_0": "Start research ({0})",
-  "ui.living_node_trial": "Trial",
-  "ui.living_node_official": "Official",
-  "ui.living_node_ai_latest": "AI latest",
-  "ui.living_node_trial_unsaved": "Trial · not saved",
-  "ui.living_node_changes_title": "This run's changes",
-  "ui.living_node_changes_first_run": "First run: there is no baseline to compare against.",
-  "ui.living_node_changes_no_baseline": "No baseline to compare against.",
-  "ui.living_node_changes_none": "No changes this time.",
-  "ui.living_node_changes_added_0": "Added: {0}",
-  "ui.living_node_changes_supplemented_0": "Supplemented with new evidence: {0}",
-  "ui.living_node_changes_corrected_0": "Corrected: {0}",
-  "ui.living_node_changes_disputed_0": "Marked disputed: {0}",
-  "ui.living_node_changes_invalidated_0": "Invalidated: {0}",
-  "ui.living_node_changes_output_updated": "The current result was updated.",
-  "ui.living_node_removed_source_0":
-    "Removed a source referenced by these AI cards: {0}. Their saved references need repair or Undo.",
-  "ui.living_node_open_in_editor": "Open in editor",
-  "ui.living_node_reason_missing_source": "A source note is missing or not allowed",
-  "ui.living_node_reason_map_file":
-    "A map file (Map.md) is VAM's own data and cannot be a source; remove it from the sources",
-  "ui.living_node_reason_cycle": "Cards refer to each other in a loop",
-  "ui.living_node_save_reason_changed": "This card was changed elsewhere; your draft is kept here",
-  "ui.living_node_source_line_0_1": "Source: {0} ({1})",
-  "ui.living_node_generated_0": "Generated: {0}",
-  "ui.living_node_use_run_card": "Use Run card to update this AI card.",
   "ui.prompt_run_not_written": "This topic did not write a result.",
   "ui.prompt_run_sources_group": "Prompt data sources",
   "ui.topic_0": "Topic: {0}",
@@ -3188,7 +3159,6 @@ export const en = {
   "ui.map_chat_impact_missing": "This card is no longer on the map.",
   "ui.map_chat_impact_kind_relation": "Relation",
   "ui.map_chat_impact_kind_descendant": "Subtopic",
-  "ui.map_chat_impact_kind_living": "Living Node source",
   "ui.map_chat_impact_kind_reference": "Reference card",
   "ui.map_chat_impact_reference_card": "Reference card",
   "ui.map_chat_impact_guess_0": "Guess: the text mentions “{0}”",

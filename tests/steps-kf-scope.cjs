@@ -41,14 +41,6 @@ test('snapshot reads only title and saved summary: no Prompt, detail, run diagno
   assert.ok(text.includes('Summary a21'));
 });
 
-test('an AI card result is not a fact: the title is kept and the summary withheld, disclosed on the entry', async () => {
-  const snapshot = await snap(vault({ a1: { aiCard: true, summary: 'RESULT TEXT' } }), 'A');
-  const entry = snapshot.entries.find(e => e.nodeId === 'a1');
-  assert.equal(entry.summary, '');
-  assert.equal(entry.summaryWithheld, 'ai-card-result');
-  assert.ok(!JSON.stringify(snapshot).includes('RESULT TEXT'));
-});
-
 test('KF09: an unauthorized node is never opened and is disclosed; an unreadable one is disclosed too', async () => {
   const v = vault();
   v.notes.set('Notes/a21.md', 'throw');

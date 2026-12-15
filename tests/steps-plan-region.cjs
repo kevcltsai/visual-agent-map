@@ -22,8 +22,6 @@ const INPUTS = {
   bom: '﻿' + SHELL,
   tail: SHELL + '\nUser words after everything\n',
   fenced: SHELL.replace('Body text', 'Body text\n\n```\nunclosed code'),
-  living: SHELL.replace('## Working Findings', '<!-- vam-living-node:begin v1 -->\n<!-- vam-living-node:end v1 -->\n\n## Working Findings'),
-  tornLiving: SHELL.replace('## Working Findings', '<!-- vam-living-node:begin v1 -->\n\n## Working Findings')
 };
 const OWNER = { map: { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } }, mapPath: 'Agent Workspace/Topics/map-a/Map.md', node: { id: 'id-one', path: 'Agent Workspace/Topics/map-a/Notes/Alpha.md', parentId: null, x: 0, y: 0, collapsed: false } };
 const PATH = OWNER.node.path;
@@ -146,42 +144,13 @@ const GOLDEN = {
   "finalize": "---\nagent-map-node: true\nnode-id: id-one\ntopic-id: map-a\ntopic-state: active\nagent-map-id: map-a\ntitle: Alpha\nsummary: F\npreview-initialized: true\nmodel: model-a\nmodel-source: workspace\nstatus: idea\ncssclasses:\n  - visual-agent-map-node\nupdated: STAMP\npreview-auto-hash: v1:0a7f3a8256e561\n---\n# Alpha\n\n## Current Summary\n\nF\n\n> [!info]- Preview\n> F\n\n## Detail\n\n<!-- visual-agent-map:detail:start -->\nCleaned\n\n```\nunclosed code\n<!-- visual-agent-map:detail:end -->\n\n> [!info]- Prompt\n> Ask?\n\n## Working Findings\n\nFound\n",
   "read": "{\"title\":\"Alpha\",\"summary\":\"Sum\",\"prompt\":\"Ask?\",\"rules\":\"\",\"detail\":\"Body text\\n\\n```\\nunclosed code\",\"newFindings\":\"Found\",\"status\":\"idea\"}"
  },
- "living": {
-  "patch:title": "---\nagent-map-node: true\nnode-id: id-one\ntopic-id: map-a\ntopic-state: active\nagent-map-id: map-a\ntitle: Beta\nsummary: Sum\npreview-initialized: true\nmodel: model-a\nmodel-source: workspace\nstatus: idea\ncssclasses:\n  - visual-agent-map-node\nupdated: STAMP\npreview-auto-hash: v1:00e3dc04ba481d\n---\n# Beta\n\n## Current Summary\n\nSum\n\n> [!info]- Preview\n> Sum\n\n## Detail\n\n<!-- visual-agent-map:detail:start -->\nBody text\n<!-- visual-agent-map:detail:end -->\n\n> [!info]- Prompt\n> Ask?\n\n## Working Findings\n\nFound\n\n<!-- vam-living-node:begin v1 -->\n<!-- vam-living-node:end v1 -->\n",
-  "patch:summary": "---\nagent-map-node: true\nnode-id: id-one\ntopic-id: map-a\ntopic-state: active\nagent-map-id: map-a\ntitle: Alpha\nsummary: New sum\npreview-initialized: true\nmodel: model-a\nmodel-source: workspace\nstatus: idea\ncssclasses:\n  - visual-agent-map-node\nupdated: STAMP\npreview-auto-hash: v1:0ab64e1694b852\n---\n# Alpha\n\n## Current Summary\n\nNew sum\n\n> [!info]- Preview\n> New sum\n\n## Detail\n\n<!-- visual-agent-map:detail:start -->\nBody text\n<!-- visual-agent-map:detail:end -->\n\n> [!info]- Prompt\n> Ask?\n\n## Working Findings\n\nFound\n\n<!-- vam-living-node:begin v1 -->\n<!-- vam-living-node:end v1 -->\n",
-  "patch:prompt": "---\nagent-map-node: true\nnode-id: id-one\ntopic-id: map-a\ntopic-state: active\nagent-map-id: map-a\ntitle: Alpha\nsummary: Sum\npreview-initialized: true\nmodel: model-a\nmodel-source: workspace\nstatus: idea\ncssclasses:\n  - visual-agent-map-node\nupdated: STAMP\npreview-auto-hash: v1:00e3dc04ba481d\n---\n# Alpha\n\n## Current Summary\n\nSum\n\n> [!info]- Preview\n> Sum\n\n## Detail\n\n<!-- visual-agent-map:detail:start -->\nBody text\n<!-- visual-agent-map:detail:end -->\n\n> [!info]- Prompt\n> New ask\n\n## Working Findings\n\nFound\n\n<!-- vam-living-node:begin v1 -->\n<!-- vam-living-node:end v1 -->\n",
-  "patch:clearedPrompt": "---\nagent-map-node: true\nnode-id: id-one\ntopic-id: map-a\ntopic-state: active\nagent-map-id: map-a\ntitle: Alpha\nsummary: Sum\npreview-initialized: true\nmodel: model-a\nmodel-source: workspace\nstatus: idea\ncssclasses:\n  - visual-agent-map-node\nupdated: STAMP\npreview-auto-hash: v1:00e3dc04ba481d\n---\n# Alpha\n\n## Current Summary\n\nSum\n\n> [!info]- Preview\n> Sum\n\n## Detail\n\n<!-- visual-agent-map:detail:start -->\nBody text\n<!-- visual-agent-map:detail:end -->\n\n## Working Findings\n\nFound\n\n<!-- vam-living-node:begin v1 -->\n<!-- vam-living-node:end v1 -->\n",
-  "patch:detail": "---\nagent-map-node: true\nnode-id: id-one\ntopic-id: map-a\ntopic-state: active\nagent-map-id: map-a\ntitle: Alpha\nsummary: Sum\npreview-initialized: true\nmodel: model-a\nmodel-source: workspace\nstatus: completed\ncssclasses:\n  - visual-agent-map-node\nupdated: STAMP\npreview-auto-hash: v1:00e3dc04ba481d\n---\n# Alpha\n\n## Current Summary\n\nSum\n\n> [!info]- Preview\n> Sum\n\n## Detail\n\n<!-- visual-agent-map:detail:start -->\nNew detail\n<!-- visual-agent-map:detail:end -->\n\n> [!info]- Prompt\n> Ask?\n\n## Working Findings\n\nFound\n\n<!-- vam-living-node:begin v1 -->\n<!-- vam-living-node:end v1 -->\n",
-  "patch:findings": "---\nagent-map-node: true\nnode-id: id-one\ntopic-id: map-a\ntopic-state: active\nagent-map-id: map-a\ntitle: Alpha\nsummary: Sum\npreview-initialized: true\nmodel: model-a\nmodel-source: workspace\nstatus: idea\ncssclasses:\n  - visual-agent-map-node\nupdated: STAMP\npreview-auto-hash: v1:00e3dc04ba481d\n---\n# Alpha\n\n## Current Summary\n\nSum\n\n> [!info]- Preview\n> Sum\n\n## Detail\n\n<!-- visual-agent-map:detail:start -->\nBody text\n<!-- visual-agent-map:detail:end -->\n\n> [!info]- Prompt\n> Ask?\n\n## Working Findings\n\nMore found\n\n<!-- vam-living-node:begin v1 -->\n<!-- vam-living-node:end v1 -->\n",
-  "patch:aiDetail": "---\nagent-map-node: true\nnode-id: id-one\ntopic-id: map-a\ntopic-state: active\nagent-map-id: map-a\ntitle: Alpha\nsummary: Sum\npreview-initialized: true\nmodel: model-a\nmodel-source: workspace\nstatus: idea\ncssclasses:\n  - visual-agent-map-node\nupdated: STAMP\npreview-auto-hash: v1:00e3dc04ba481d\ndetail-ai-hash: v1:1b75f25494c8db\n---\n# Alpha\n\n## Current Summary\n\nSum\n\n> [!info]- Preview\n> Sum\n\n## Detail\n\n<!-- visual-agent-map:detail:start -->\nAI detail\n<!-- visual-agent-map:detail:end -->\n\n> [!info]- Prompt\n> Ask?\n\n## Working Findings\n\nFound\n\n<!-- vam-living-node:begin v1 -->\n<!-- vam-living-node:end v1 -->\n",
-  "patch:status": "---\nagent-map-node: true\nnode-id: id-one\ntopic-id: map-a\ntopic-state: active\nagent-map-id: map-a\ntitle: Alpha\nsummary: Sum\npreview-initialized: true\nmodel: model-a\nmodel-source: workspace\nstatus: running\ncssclasses:\n  - visual-agent-map-node\nupdated: STAMP\npreview-auto-hash: v1:00e3dc04ba481d\n---\n# Alpha\n\n## Current Summary\n\nSum\n\n> [!info]- Preview\n> Sum\n\n## Detail\n\n<!-- visual-agent-map:detail:start -->\nBody text\n<!-- visual-agent-map:detail:end -->\n\n> [!info]- Prompt\n> Ask?\n\n## Working Findings\n\nFound\n\n<!-- vam-living-node:begin v1 -->\n<!-- vam-living-node:end v1 -->\n",
-  "derived": "---\nagent-map-node: true\nnode-id: id-one\ntopic-id: map-a\ntopic-state: active\nagent-map-id: map-a\ntitle: Alpha\nsummary: Sum\npreview-initialized: true\nmodel: model-a\nmodel-source: workspace\nstatus: idea\ncssclasses:\n  - visual-agent-map-node\nupdated: STAMP\npreview-auto-hash: v1:00e3dc04ba481d\nagent-map-references:\n  - \"Topic: [[Agent Workspace/Topics/map-a/Map|map-a]]\"\n  - \"Mind map: [[Agent Workspace/Topics/map-a/Map]]\"\n  - \"Parent topic: None\"\n  - \"Child topics: None\"\n---\n# Alpha\n\n## Current Summary\n\nSum\n\n> [!info]- Preview\n> Sum\n\n## Detail\n\n<!-- visual-agent-map:detail:start -->\nBody text\n<!-- visual-agent-map:detail:end -->\n\n> [!info]- Prompt\n> Ask?\n\n## Working Findings\n\nFound\n\n<!-- vam-living-node:begin v1 -->\n<!-- vam-living-node:end v1 -->\n\n<!-- visual-agent-map:references:start -->\n## Reference Links\n\n- Topic: [[Agent Workspace/Topics/map-a/Map|map-a]]\n- Mind map: [[Agent Workspace/Topics/map-a/Map]]\n<!-- visual-agent-map:references:end -->\n",
-  "derived-unowned": null,
-  "finalize": "---\nagent-map-node: true\nnode-id: id-one\ntopic-id: map-a\ntopic-state: active\nagent-map-id: map-a\ntitle: Alpha\nsummary: F\npreview-initialized: true\nmodel: model-a\nmodel-source: workspace\nstatus: idea\ncssclasses:\n  - visual-agent-map-node\nupdated: STAMP\npreview-auto-hash: v1:0a7f3a8256e561\n---\n# Alpha\n\n## Current Summary\n\nF\n\n> [!info]- Preview\n> F\n\n## Detail\n\n<!-- visual-agent-map:detail:start -->\nCleaned\n<!-- visual-agent-map:detail:end -->\n\n> [!info]- Prompt\n> Ask?\n\n## Working Findings\n\nFound\n\n<!-- vam-living-node:begin v1 -->\n<!-- vam-living-node:end v1 -->\n",
-  "read": "{\"title\":\"Alpha\",\"summary\":\"Sum\",\"prompt\":\"Ask?\",\"rules\":\"\",\"detail\":\"Body text\",\"newFindings\":\"Found\",\"status\":\"idea\"}"
- },
- "tornLiving": {
-  "patch:title": "ERR The Living Node markers in this card are damaged (unpaired or duplicated), so VAM did not change the card. VAM did not repair anything; fix or remove the markers by hand.",
-  "patch:summary": "ERR The Living Node markers in this card are damaged (unpaired or duplicated), so VAM did not change the card. VAM did not repair anything; fix or remove the markers by hand.",
-  "patch:prompt": "ERR The Living Node markers in this card are damaged (unpaired or duplicated), so VAM did not change the card. VAM did not repair anything; fix or remove the markers by hand.",
-  "patch:clearedPrompt": "ERR The Living Node markers in this card are damaged (unpaired or duplicated), so VAM did not change the card. VAM did not repair anything; fix or remove the markers by hand.",
-  "patch:detail": "ERR The Living Node markers in this card are damaged (unpaired or duplicated), so VAM did not change the card. VAM did not repair anything; fix or remove the markers by hand.",
-  "patch:findings": "ERR The Living Node markers in this card are damaged (unpaired or duplicated), so VAM did not change the card. VAM did not repair anything; fix or remove the markers by hand.",
-  "patch:aiDetail": "ERR The Living Node markers in this card are damaged (unpaired or duplicated), so VAM did not change the card. VAM did not repair anything; fix or remove the markers by hand.",
-  "patch:status": "---\nagent-map-node: true\nnode-id: id-one\ntopic-id: map-a\ntopic-state: active\nagent-map-id: map-a\ntitle: Alpha\nsummary: Sum\npreview-initialized: true\nmodel: model-a\nmodel-source: workspace\nstatus: \"running\"\ncssclasses:\n  - visual-agent-map-node\nupdated: STAMP\npreview-auto-hash: v1:00e3dc04ba481d\n---\n# Alpha\n\n## Current Summary\n\nSum\n\n> [!info]- Preview\n> Sum\n\n## Detail\n\n<!-- visual-agent-map:detail:start -->\nBody text\n<!-- visual-agent-map:detail:end -->\n\n> [!info]- Prompt\n> Ask?\n\n<!-- vam-living-node:begin v1 -->\n\n## Working Findings\n\nFound\n",
-  "derived": "---\nagent-map-node: true\nnode-id: id-one\ntopic-id: map-a\ntopic-state: active\nagent-map-id: map-a\ntitle: Alpha\nsummary: Sum\npreview-initialized: true\nmodel: model-a\nmodel-source: workspace\nstatus: idea\ncssclasses:\n  - visual-agent-map-node\nupdated: STAMP\npreview-auto-hash: v1:00e3dc04ba481d\nagent-map-references:\n  - \"Topic: [[Agent Workspace/Topics/map-a/Map|map-a]]\"\n  - \"Mind map: [[Agent Workspace/Topics/map-a/Map]]\"\n  - \"Parent topic: None\"\n  - \"Child topics: None\"\n---\n# Alpha\n\n## Current Summary\n\nSum\n\n> [!info]- Preview\n> Sum\n\n## Detail\n\n<!-- visual-agent-map:detail:start -->\nBody text\n<!-- visual-agent-map:detail:end -->\n\n> [!info]- Prompt\n> Ask?\n\n## Working Findings\n\nFound\n\n<!-- vam-living-node:begin v1 -->\n\n<!-- visual-agent-map:references:start -->\n## Reference Links\n\n- Topic: [[Agent Workspace/Topics/map-a/Map|map-a]]\n- Mind map: [[Agent Workspace/Topics/map-a/Map]]\n<!-- visual-agent-map:references:end -->\n",
-  "derived-unowned": null,
-  "finalize": "ERR The Living Node markers in this card are damaged (unpaired or duplicated), so VAM did not change the card. VAM did not repair anything; fix or remove the markers by hand.",
-  "read": "{\"title\":\"Alpha\",\"summary\":\"Sum\",\"prompt\":\"Ask?\",\"rules\":\"\",\"detail\":\"Body text\",\"newFindings\":\"\",\"status\":\"idea\"}"
- }
 };
 
 // ---- helpers -------------------------------------------------------------------------------------------------------------------
 const S = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 const region = S.load('core/research-plan-region.ts');
-const living = S.load('experiences/visual-map/living-node-markdown.ts', { obsidian: S.obsidian });
-const livingRegion = S.load('core/living-node-region.ts');
+const legacy = S.load('core/legacy-ai-card.ts');
 const detailHash = S.load('core/detail-ai-hash.ts');
 const book = S.load('core/book-pipeline/body-safety.ts');
 const SOURCE_NAMES = Object.keys(INPUTS);
@@ -204,7 +173,7 @@ for (const name of SOURCE_NAMES)
   });
 
 // ---- F1, F2, F5, F6: with a block, every operation changes nothing but what it always changed ------------------------------------
-for (const name of ['shell', 'legacy', 'refs', 'crlf', 'bom', 'tail', 'fenced', 'living']) {
+for (const name of ['shell', 'legacy', 'refs', 'crlf', 'bom', 'tail', 'fenced']) {
   const input = INPUTS[name];
   test(`F1/F2/F6 (${name}): without(write(note with block)) = write(note without block), and the block stays byte for byte`, async () => {
     const written = await run(withBlock(input));
@@ -378,10 +347,10 @@ test('updatePlanBlock: replaces the block lines in place and changes nothing els
   assert.equal(blocksOf(marked.contents.get(PATH)).length, 1, 'a marker in a line does not end the block');
 });
 
-test('updatePlanBlock: refuses an AI card and a stopped run, like the guarded raw write', async () => {
+test('updatePlanBlock: leaves a legacy AI card and a stopped run, like the guarded raw write', async () => {
   const card = withBlock(INPUTS.shell).replace('agent-map-node: true', 'agent-map-node: true\nai-card: true');
   const h = fresh(card);
-  await assert.rejects(h.repo.updatePlanBlock(PATH, lines => [...lines, '> more']));
+  assert.equal(await h.repo.updatePlanBlock(PATH, lines => [...lines, '> more']), 'discarded');
   assert.equal(h.contents.get(PATH), card);
   const stopped = fresh(withBlock(INPUTS.shell)), text = stopped.contents.get(PATH);
   assert.equal(await stopped.repo.updatePlanBlock(PATH, lines => [...lines, '> more'], { authorize: () => false }), 'discarded');
@@ -425,32 +394,17 @@ test('reader: readNote keeps the block out of Prompt, Rules, Findings and Detail
   }
 });
 
-test('living-node-region: livingNoteWithoutManaged and livingNoteForModel drop the block: map sources, chat, research sources, revisions, AI-card sources', () => {
+test('legacy-ai-card: legacyNoteWithoutManaged drops the block: map sources, chat, research sources, revisions', () => {
   const plain = INPUTS.shell, withPlan = withBlock(plain);
-  assert.equal(livingRegion.livingNoteWithoutManaged(withPlan), plain);
-  assert.equal(living.livingNoteForModel(withPlan), plain);
-  const body = '---\nagent-map-node: true\nai-card: true\n---\n# R\n\n## Detail\n\ntext\n\n' + ['<!-- vam-living-node:begin v1 -->', '', '## Living Node', '', '### Current output', '- Ownership: "ai"', '', '> an answer', '', '<!-- vam-living-node:end v1 -->'].join('\n') + '\n';
-  const livingWithPlan = body.replace('text\n', `text\n\n${BLOCK}\n`);
-  const view = living.livingNoteForModel(body);
-  assert.equal(living.livingNoteForModel(livingWithPlan), view.replace(/^/, ''), 'a Living note is read the same with or without the block');
-  assert.ok(!living.livingNoteForModel(livingWithPlan).includes('plan:') && !living.livingNoteForModel(livingWithPlan).includes('Research plan'));
+  assert.equal(legacy.legacyNoteWithoutManaged(withPlan), plain);
+  const body = '---\nagent-map-node: true\nai-card: true\n---\n# R\n\n## Detail\n\ntext\n\n' + ['<!-- vam-living-node:begin v1 -->', '', '## Living Node', '', '> an answer', '', '<!-- vam-living-node:end v1 -->'].join('\n') + '\n';
+  const legacyWithPlan = body.replace('text\n', `text\n\n${BLOCK}\n`);
+  assert.equal(legacy.legacyNoteWithoutManaged(legacyWithPlan), legacy.legacyNoteWithoutManaged(body), 'a legacy note is read the same with or without the block');
+  assert.ok(!legacy.legacyNoteWithoutManaged(legacyWithPlan).includes('plan:') && !legacy.legacyNoteWithoutManaged(legacyWithPlan).includes('Research plan'));
   const { sourceRevision } = S.load('ai/reference-materials.ts', { obsidian: S.obsidian });
-  assert.equal(sourceRevision(living.livingNoteForModel(withPlan)), sourceRevision(living.livingNoteForModel(plain)));
+  assert.equal(sourceRevision(legacy.legacyNoteWithoutManaged(withPlan)), sourceRevision(legacy.legacyNoteWithoutManaged(plain)));
   for (const torn of [`${withPlan}\n<!-- vam-living-node:begin v1 -->\nx`, `${withPlan}\n<!-- vam-living-node:end v1 -->\n`])
-    assert.ok(!livingRegion.livingNoteWithoutManaged(torn).includes('Research plan'));
-});
-
-test('reader: the Living reader\'s official tab shows no plan block', async () => {
-  const rendered = [];
-  const view = require('./support-replay.cjs').loadSource(`
-export { LivingReaderView } from "./experiences/visual-map/living-node-reader";
-export { setUiLanguage } from "./i18n";
-`, { obsidian: { ...S.obsidian, Component: class { load() {} unload() {} }, ItemView: class { constructor() { this.contentEl = dom.element('div'); this.app = { vault: { read: async () => INPUTS.shell + `\n${BLOCK}\n` } }; } }, MarkdownRenderer: { render: async (_app, text) => { rendered.push(text); } } } });
-  const reader = new view.LivingReaderView({});
-  await reader.showOfficial({ path: 'a.md' });
-  const shown = rendered.at(-1);
-  assert.ok(shown.includes('Body text'), shown);
-  assert.ok(!shown.includes('Research plan') && !shown.includes('plan:start') && !shown.includes('break even'), shown);
+    assert.ok(!legacy.legacyNoteWithoutManaged(torn).includes('Research plan'));
 });
 
 test('share exporter: a note embedded from outside the map is read without the plan block', async () => {

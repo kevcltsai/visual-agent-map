@@ -3,7 +3,6 @@ import type { RunProgressHandle, RunRepository, TopicRunPorts } from "./topic-ru
 import { noteIdentity } from "./research-guard";
 import { aiLockedError, isAiLockedError } from "../../core/ai-lock";
 import { aiWriteGate } from "../../core/ai-write-gate";
-import { isAiCard } from "./prompt-run";
 import { noteLanguageOf, t } from "../../i18n";
 import type { AiResult, ReasoningLevel } from "../../ai/types";
 import { checkCounts } from "../../ai/detail-templates";
@@ -53,10 +52,6 @@ export class IntegrateChildren {
     };
     const repo = this.host.repository()!;
     const note = await repo.readNote(path, options.map());
-    if (isAiCard(note)) {
-      fail(t("ui.living_node_use_run_card"));
-      return;
-    }
     // AI lock: a locked topic is refused before anything is written or any AI call is made.
     if (note.aiLocked) {
       fail(t("ui.ai_locked_notice"));
@@ -143,12 +138,10 @@ export class IntegrateChildren {
           const blocked = aiWriteGate({
             owned: true,
             aiLocked: latest.aiLocked === true,
-            readOnly: isAiCard(latest),
             identity: { read: noteIdentity(note), now: noteIdentity(latest) },
             version: { read: `${note.status}\n${snapshot}`, now: `${latest.status}\n${noteSnapshot(latest)}` }
           });
           if (blocked.includes("ai_locked")) throw aiLockedError();
-          if (blocked.includes("read_only")) throw new Error(t("ui.living_node_use_run_card"));
           if (blocked.length) throw changed();
           const mode: WritebackMode = prepared.updateMode ?? "merge";
           const noteLanguage = noteLanguageOf(outputLanguage);

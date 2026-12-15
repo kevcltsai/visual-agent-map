@@ -153,7 +153,7 @@ async function world() {
   const target = { id: 'ref-1', mapId: b.id, nodeId: orig.id, pathHint: bPath };
   return { ...data, aPath, bPath, b: await repo.readMap(bPath), a: await repo.readMap(aPath), orig, anchor, target, io: repo.knowledgeRefIO() };
 }
-const sourceRevisionOf = text => load('ai/reference-materials.ts', { obsidian }).sourceRevision(load('experiences/visual-map/living-node-markdown.ts', { obsidian }).livingNoteForModel(text));
+const sourceRevisionOf = text => load('ai/reference-materials.ts', { obsidian }).sourceRevision(text);
 const resolveOne = async (w, over = {}, options) => (await kr.resolveKnowledgeRefs([{ ...w.target, ...over }], w.io, options)).get('ref-1');
 const unavailable = (result, reason) => { assert.deepEqual(plain(result), { ok: false, reason }, `unavailable (${reason}) and carrying no content`); };
 

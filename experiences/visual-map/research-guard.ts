@@ -3,7 +3,6 @@ import { isBudgetExhausted } from "../../core/admission";
 import type { ProofSkipReason } from "../../core/steps/research-proof/outcome";
 import { OVER_BUDGET_MESSAGE } from "../../core/steps/book-pipeline/base";
 import { aiWriteGate } from "../../core/ai-write-gate";
-import { isAiCard } from "./prompt-run";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { type Note, type NotePatch } from "../../repository";
 import type { MapDocument } from "../../map-model";
@@ -150,7 +149,6 @@ export class ResearchGuard {
       const blocked = aiWriteGate({
         owned: !signal.aborted,
         aiLocked: now.aiLocked === true,
-        readOnly: isAiCard(now),
         identity: { read: noteIdentity(saved), now: noteIdentity(now) },
         version: { read: researchVersion(saved, saved.status), now: researchVersion(now, now.status) }
       });

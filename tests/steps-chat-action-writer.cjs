@@ -288,11 +288,11 @@ test('chat action writer: undo refuses newer live editor content even when the r
   assert.equal(w.files.get(path), 'hello there');
 });
 
-test('chat action writer: raw edits and creates hand the Repository YAML parser to the guard, so an escaped Living Node key is refused', async () => {
+test('chat action writer: raw edits and creates hand the Repository YAML parser to the guard, so an escaped legacy ai-card key is refused', async () => {
   // "ai-card" is the key ai-card to a YAML parser but not to the guard's line pattern; only the real parser sees it.
   const { ChatActionWriter: Parsing } = load('experiences/visual-map/chat-action-writer.ts', { obsidian: { parseYaml: obsidian.parseYaml } });
   const card = '---\n"ai\\u002dcard": true\n---\nhello world';
-  const refused = { status: 'skipped', reason: t('ui.living_node_use_run_card') };
+  const refused = { status: 'skipped', reason: t('ui.ai_locked_notice') };
   const w = world({ Writer: Parsing, files: { 'notes/x.md': card } });
   const baseline = w.baseline({ mdHashes: { 'notes/x.md': contentHash(card) } });
   assert.deepEqual((await apply(w, { kind: 'edit_md_file', path: 'notes/x.md', find: 'world', replace: 'there' }, baseline)).outcome, refused);
@@ -952,10 +952,6 @@ test('chat givenMedia: typed words and notes count, assistant turns and conversa
   const without = buildMapChatContext(input);
   assert.equal(context.json, without.json, 'the message does not enter the prompt JSON');
   assert.equal(context.json.includes('givenMedia'), false);
-  // A card's stored Prompt is note text: its bare address is not given, its live picture is.
-  const stored = buildMapChatContext({ ...baseInput, selected: [{ id: 'a', title: 'A', summary: '', detail: '', path: 'a.md', livingPrompt: `\\![x](${EVIL}) ![k](${LIVE})` }] });
-  assert.equal(stored.givenMedia.has(EVIL), false);
-  assert.equal(stored.givenMedia.has(LIVE), true);
 });
 
 test('chat givenMedia: an address only in condensed map sources is not given; the original documents count by their live pictures', () => {
@@ -1073,10 +1069,7 @@ test('chat action writer: a brief with a type change writes the brief and the ty
   assert.deepEqual(w.only('writeTopicKind'), [['writeTopicKind', 'a.md', 'conclusion']]);
   assert.equal(w.transactions.length, 1); assert.equal(w.only('guardedWrite').length, 1);
 });
-test('chat action writer: a brief is refused for an AI card, a locked card (disk or lock check) and a map source file, and nothing is written', async () => {
-  const living = briefWorld({ aiCard: true });
-  assert.deepEqual((await apply(living, setBrief, briefBaseline(living))).outcome, skippedOutcome('ui.living_node_use_run_card'));
-  nothingWritten(living);
+test('chat action writer: a brief is refused for a locked card (a legacy AI card reads as locked) (disk or lock check) and a map source file, and nothing is written', async () => {
   const lockedOnDisk = briefWorld({ aiLocked: true });
   assert.deepEqual((await apply(lockedOnDisk, setBrief, briefBaseline(lockedOnDisk))).outcome, skippedOutcome('ui.ai_locked_notice'));
   nothingWritten(lockedOnDisk);

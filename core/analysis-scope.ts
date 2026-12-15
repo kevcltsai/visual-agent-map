@@ -24,7 +24,6 @@ export interface ScopeMap {
 export interface ScopeNote {
   title: string;
   summary: string;
-  aiCard?: true;
 }
 
 export interface ScopeReader {
@@ -47,9 +46,7 @@ export interface ScopeEntry {
   parentId: string | null;
   path: string;
   title: string;
-  /** Empty for an AI card: its result is not a fact to build from (summaryWithheld says so). */
   summary: string;
-  summaryWithheld?: "ai-card-result";
   /** Hash of exactly the text read (title and summary). */
   revision: string;
 }
@@ -109,16 +106,14 @@ function subtree(map: ScopeMap, rootId: string): ScopeMapNode[] {
 }
 
 const entryOf = (node: ScopeMapNode, note: ScopeNote): ScopeEntry => {
-  const withheld = note.aiCard === true;
   const title = String(note.title ?? "");
-  const summary = withheld ? "" : String(note.summary ?? "");
+  const summary = String(note.summary ?? "");
   return {
     nodeId: node.id,
     parentId: node.parentId,
     path: node.path,
     title,
     summary,
-    ...(withheld ? { summaryWithheld: "ai-card-result" as const } : {}),
     revision: contentHash(JSON.stringify([title, summary]))
   };
 };

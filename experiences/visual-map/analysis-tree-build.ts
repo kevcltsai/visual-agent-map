@@ -34,7 +34,6 @@ import {
 } from "../../core/analysis-commit";
 import { addAnalysisTree, analysisTreeNode } from "../../core/analysis-commit-here";
 import { AnalysisDraftError } from "../../core/analysis-draft-service";
-import { isAiCard } from "./prompt-run";
 import type { App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -116,7 +115,7 @@ export class AnalysisTreeBuild {
     const readerFor = (map: MapDocument): ScopeReader => ({
       readNote: async path => {
         const note = await this.plugin.repo.readNote(path, map);
-        return { title: note.title, summary: note.summary, ...(isAiCard(note) ? { aiCard: true as const } : {}) };
+        return { title: note.title, summary: note.summary };
       }
     });
     const getMemo = (): AnalysisBuildMemo | null => this.analysisBuildMemo;

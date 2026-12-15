@@ -3,7 +3,6 @@
  * One level only: a note embed inside embedded content becomes a plain `[[link]]` (the cleaner then turns it into its
  * title), so embeds never nest or loop. Images and other file embeds inside the content stay as they are.
  */
-import { redactLivingShareText } from "./living-node-redaction";
 import { classifyShareTarget, markdownCodeRanges, normalizeNewlines, stripComments } from "./share-code";
 
 const FRONTMATTER = /^---[ \t]*\n[\s\S]*?\n(?:---|\.\.\.)[ \t]*(?:\n|$)/;
@@ -12,7 +11,7 @@ const BLOCK_ID = /(?:^|[ \t])\^([A-Za-z0-9-]+)[ \t]*$/;
 const sameHeading = (a: string, b: string): boolean =>
   a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
 
-/** Living Node notes outside the map have no authorized share projection in this export; render their link title only. */
+/** Legacy AI cards outside the map have no authorized share projection in this export; render their link title only. */
 export function isManagedShareEmbed(text: string): boolean {
   const normalized = normalizeNewlines(text).replace(/^\uFEFF/, "");
   if (/<!--\s*vam-living-node:/i.test(normalized)) return true;
@@ -20,10 +19,8 @@ export function isManagedShareEmbed(text: string): boolean {
   return header !== undefined && /\b(?:ai-card|living-node-[\w-]+)\b/i.test(header);
 }
 
-export function shareNoteMarkdown(note?: { detail?: string; livingNode?: { shareMarkdown?: string } }): string {
-  // Only the Living Node projection is redacted; every `![[` there becomes a plain link, also inside code (no fence in the joined text can change what is read), so a non-shared note is never read into the file.
-  const living = note?.livingNode?.shareMarkdown;
-  return [note?.detail, living && redactLivingShareText(living)].filter(value => value?.trim()).join("\n\n");
+export function shareNoteMarkdown(note?: { detail?: string }): string {
+  return note?.detail?.trim() ? note.detail : "";
 }
 
 export function stripFrontmatter(text: string): string {

@@ -3,7 +3,6 @@ import type { ReferenceGroup } from "../../ai/reference-materials";
 import type { MapChatFinalQuestion } from "../../core/map-chat-context";
 import type { CardRuns } from "./card-runs";
 import type { ChatChainRun } from "./map-chat-chain-run";
-import { isAiCard } from "./prompt-run";
 import { basisIds, rollupOrder, supportOf, type BasisLink } from "./question-plan";
 import type { MapSession } from "./session/map-session";
 import type { PlanNode } from "./subtree-plan";
@@ -159,9 +158,7 @@ export class ChatRollup {
           !out.includes(card) &&
           !card.startsWith(MAP_CHAT_NEW_PREFIX) &&
           !run.createdIds.has(card) &&
-          !run.rollupAllowed.has(card) &&
-          // An AI card is never integrated: listing it as a rewrite would promise what can not be written.
-          !isAiCard(this.host.session.notes.get(card))
+          !run.rollupAllowed.has(card)
         )
           out.push(card);
     }

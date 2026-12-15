@@ -8,11 +8,10 @@ import { type MapChatPanel } from "./map-chat";
 import { type MapChatConversation } from "./map-chat-conversation";
 import { type ChatReplyLoop } from "./chat-reply-loop";
 import { type Summaries } from "./summaries";
-import { type MapDocument, clone, type MapNode } from "../../map-model";
+import { type MapDocument, type MapNode } from "../../map-model";
 import { type CorpusCard } from "./cross-map-corpus";
 import { Notice } from "obsidian";
 import { t } from "../../i18n";
-import { livingRemovalConsumers } from "./living-node-runtime";
 import { errorMessage } from "../../core/error-message";
 import { visibleKnowledgeRefs } from "./knowledge-refs";
 import { buildImpact } from "../../core/map-impact";
@@ -132,27 +131,20 @@ export class ChatMapLinks {
     const map = this.map;
     const chat = this.chat;
     if (!map || !chat) return;
-    let livingConsumerIds: string[] = [];
-    try {
-      livingConsumerIds = await livingRemovalConsumers(this.app, this.plugin.repo, clone(map), new Set([id]));
-    } catch (error) {
-      this.plugin.logs.appendLog("error", `Impact analysis: ${errorMessage(error)}`);
-    }
-    if (this.map !== map || this.chat !== chat) return;
     const cards = map.nodes.map(node => {
       const note = this.notes.get(node.id);
       return {
         id: node.id,
         parentId: node.parentId ?? null,
         title: note?.title ?? "",
-        summary: note?.livingNode?.summary || note?.summary || ""
+        summary: note?.summary ?? ""
       };
     });
     const refs = visibleKnowledgeRefs(map).map(ref => {
       const found = this.knowledgeRefLayer.refResolved.get(ref.id);
       return { id: ref.id, parentId: ref.parentId, ...(found?.ok ? { title: found.title } : {}) };
     });
-    chat.showImpact(buildImpact({ targetId: id, cards, relations: map.topicRelations ?? [], livingConsumerIds, refs }));
+    chat.showImpact(buildImpact({ targetId: id, cards, relations: map.topicRelations ?? [], refs }));
   }
   insideChatMapFolder(key: string): boolean {
     const root = normalizeVaultPath(this.plugin.repo.topicRoot(this.path));

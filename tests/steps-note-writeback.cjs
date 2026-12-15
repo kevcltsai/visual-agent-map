@@ -128,6 +128,7 @@ test('merge prompt with no updateMode equals updateMode merge', () => {
 const W = loadSource(`
 export { composeWriteback, chartPreserves, verifyInserts, backupNote, formatDate } from "./ai/note-writeback";
 export { standardTemplate } from "./ai/detail-templates";
+export { restoreDroppedMedia } from "./core/video-embeds";
 export { parseNoteStyleFile } from "./ai/note-style-file";
 `);
 
@@ -1142,4 +1143,48 @@ test('callout titles: en output, code blocks, titled callouts and old Detail hea
   const mine = W.composeWriteback({ mode: 'merge', oldDetail: '### 核心結論\n\n> [!note]\n> mine\n\n### 更新紀錄\n\n2026-01-01　舊', aiDetail: calloutBody('> [!note]\n> mine\n\n> [!note]\n> new'), summary: '摘要', template: standard, language: 'zh-TW', now: NOW });
   assert.ok(mine.detail.includes('> [!note]\n> mine'), 'old header line kept');
   assert.ok(mine.detail.includes('> [!note]\n> new'), 'same bare header text as the old one is also left alone (identical line)');
+});
+
+// Pictures an earlier version put at the end of Detail, inside the update log (2026-12-15: rewrites showed them twice).
+const PIC_A = '![圖甲](<https://img.example/a.png>)';
+const LINK_A = '[圖甲](<https://example.com/a>)';
+const PIC_B = '![圖乙](<https://img.example/b.png>)';
+const stuck = [
+  `### ${names.core}`, '', '舊結論', '',
+  `### ${names.sources}`, '', '- [[舊來源]]', '',
+  `### ${names.log}`, '', '2026-12-13　舊紀錄', '', PIC_A, '', LINK_A, '', '自己寫的一行', PIC_B
+].join('\n');
+const rewrite = (mode, oldDetail, reply, { restore = true } = {}) =>
+  W.composeWriteback({ mode, oldDetail, aiDetail: restore ? W.restoreDroppedMedia(reply, oldDetail).detail : reply, summary: '摘要', template: standard, language: 'zh-TW', now: NOW, backupPath: 'B/x.md' });
+const newReply = `${section(names.core, '新結論')}\n\n${section(names.sources, '- [[新來源]]')}`;
+
+test('fresh and merge: a picture stuck in the update log ends up once, with its source link, before the sources', () => {
+  for (const mode of ['fresh', 'merge']) {
+    // A research run puts dropped pictures back first; an integration does not.
+    for (const restore of [true, false]) {
+      const result = rewrite(mode, stuck, newReply, { restore });
+      const label = `${mode} restore=${restore}`;
+      assert.equal(result.ok, true, label);
+      for (const once of [PIC_A, LINK_A, PIC_B]) assert.equal(count(result.detail, once), 1, `${label} ${once}`);
+      const sources = result.detail.indexOf(`### ${names.sources}`);
+      for (const before of [PIC_A, LINK_A, PIC_B]) assert.ok(result.detail.indexOf(before) < sources, `${label} ${before} before sources`);
+      assert.ok(result.detail.includes(`${PIC_A}\n\n${LINK_A}`), `${label} the link stays with its picture`);
+      const log = plain(logBody(result.detail));
+      assert.ok(log.includes('2026-12-13　舊紀錄') && log.includes('自己寫的一行'), `${label} text lines stay`);
+      assert.equal(log.filter(line => line.startsWith('![') || line === LINK_A).length, 0, `${label} no picture left in the log`);
+      // Rewritten again, it is still there once.
+      const again = rewrite(mode, result.detail, newReply, { restore });
+      if (restore) assert.equal(count(again.detail, 'https://img.example/a.png'), 1, `${label} again`);
+    }
+  }
+});
+
+test('top: old pictures put back into the reply are not written a second time; the old text stays byte for byte', () => {
+  const body = `${section(names.core, `舊結論\n\n${PIC_B}`)}\n\n${section(names.log, `2026-12-13　舊紀錄\n\n${PIC_A}`)}`;
+  const result = rewrite('top', body, section(names.core, '新結論'));
+  assert.equal(result.ok, true);
+  assert.equal(cutInserts(result), body);
+  assert.equal(count(result.detail, 'https://img.example/a.png'), 1);
+  assert.equal(count(result.detail, 'https://img.example/b.png'), 1);
+  assert.ok(result.detail.includes('新結論'));
 });

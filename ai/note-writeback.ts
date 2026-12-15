@@ -15,6 +15,7 @@ import { neutralizeAiMarkdown } from "./markdown-neutralize";
 import { withoutSourceIdentity } from "./result-utils";
 import { sectionLookup, standardTemplate, type DetailTemplate } from "./detail-templates";
 import { isResearchNotesHeading } from "./section-aliases";
+import { youtubeVideoId } from "../core/video-embeds";
 
 export type WritebackMode = "merge" | "top" | "fresh";
 
@@ -719,6 +720,92 @@ function withoutNothingNew(detail: string, classify: Classifier): string {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Pictures of the old note. Earlier versions wrote them at the end of Detail, inside the update log, and a rewrite that
+// puts dropped pictures back would then show them twice: the log holds record lines only, and each picture is written once.
+
+/** A picture or video alone on its line; the group is its address. */
+const PICTURE_LINE = /^\s*!\[[^\]]*\]\(\s*(<[^<>]*>|(?:[^\s()]|\([^\s()]*\))+)(?:\s+"[^"]*")?\s*\)\s*$/;
+/** A line that is only a link: under a picture it names where the picture is from. */
+const LINK_LINE = /^\s*\[[^\]]*\]\(\s*(<[^<>]*>|(?:[^\s()]|\([^\s()]*\))+)\s*\)\s*$/;
+
+interface Picture {
+  url: string;
+  image: string;
+  link?: { url: string; line: string };
+}
+
+const addressIn = (pattern: RegExp, line: string): string | undefined => pattern.exec(line)?.[1].replace(/^<|>$/g, "");
+
+/** Whether `text` already has this address; a video counts under any of its spellings. */
+const shows = (text: string, url: string): boolean => text.includes(youtubeVideoId(url) ?? url);
+
+function splitPictures(lines: string[]): { text: string[]; pictures: Picture[] } {
+  const code = fencedLines(lines);
+  const text: string[] = [];
+  const pictures: Picture[] = [];
+  for (let at = 0; at < lines.length; at++) {
+    const url = code[at] ? undefined : addressIn(PICTURE_LINE, lines[at]);
+    if (!url) {
+      text.push(lines[at]);
+      continue;
+    }
+    const picture: Picture = { url, image: lines[at].trim() };
+    let next = at + 1;
+    while (next < lines.length && !lines[next].trim()) next++;
+    const source = next < lines.length && !code[next] ? addressIn(LINK_LINE, lines[next]) : undefined;
+    if (source) {
+      picture.link = { url: source, line: lines[next].trim() };
+      at = next;
+    }
+    pictures.push(picture);
+  }
+  return { text, pictures };
+}
+
+/** Writes each picture into the text: where it already stands, else before the sources and the log. Its source link goes under it. */
+function placeInText(detail: string, pictures: Picture[], classify: Classifier): string {
+  for (const picture of pictures) {
+    const lines = detail.split("\n");
+    const code = fencedLines(lines);
+    const block = [picture.image];
+    if (picture.link && !detail.includes(picture.link.url)) block.push("", picture.link.line);
+    const there = lines.findIndex((line, at) => !code[at] && addressIn(PICTURE_LINE, line) === picture.url);
+    if (there >= 0) {
+      // As the note had it, with its source link.
+      lines.splice(there, 1, ...block);
+      detail = lines.join("\n");
+      continue;
+    }
+    if (shows(detail, picture.url)) continue;
+    const tail = scan(detail, classify).headings.find(
+      heading => heading.key === classify.sourcesKey || heading.key === classify.logKey
+    );
+    const at = tail ? tail.line : lines.length;
+    const head = lines.slice(0, at).join("\n").trimEnd();
+    const rest = lines.slice(at).join("\n");
+    detail = [head, block.join("\n"), rest].filter(Boolean).join("\n\n");
+  }
+  return detail;
+}
+
+/** top: the old text stays as it is, so a picture it already has is left out of the reply. */
+function withoutOldPictures(reply: string, old: string): string {
+  const lines = reply.split("\n");
+  const code = fencedLines(lines);
+  const gone = new Set<number>();
+  lines.forEach((line, at) => {
+    const url = code[at] ? undefined : addressIn(PICTURE_LINE, line);
+    if (!url || !shows(old, url)) return;
+    gone.add(at);
+    let next = at + 1;
+    while (next < lines.length && !lines[next].trim()) next++;
+    const source = next < lines.length && !code[next] ? addressIn(LINK_LINE, lines[next]) : undefined;
+    if (source && old.includes(source)) gone.add(next);
+  });
+  return gone.size ? lines.filter((_line, at) => !gone.has(at)).join("\n") : reply;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Entry point
 
 export function composeWriteback(raw: WritebackInput): WritebackResult {
@@ -726,23 +813,28 @@ export function composeWriteback(raw: WritebackInput): WritebackResult {
     ...raw,
     aiDetail: titleBareCallouts(raw.aiDetail, raw.language, bareCalloutLines(raw.oldDetail))
   };
-  if (input.mode === "top") return composeTop(input);
+  if (input.mode === "top")
+    return composeTop({ ...input, aiDetail: withoutOldPictures(input.aiDetail, input.oldDetail) });
   const classify = classifier(input.template, input.language);
   const key = classify.logKey;
   const heading = logHeadingName(input.template, input.language);
   if (input.planned) input.aiDetail = withoutNothingNew(input.aiDetail, classify);
   const view = scan(input.aiDetail, classify);
+  const oldLog = splitPictures(logLines(scan(input.oldDetail, classify), key));
+  const oldLines = oldLog.text;
+  const pictures = oldLog.pictures;
   let detail: string;
   if (input.mode === "merge") {
-    const oldLines = logLines(scan(input.oldDetail, classify), key);
-    detail = withLogLines(input.aiDetail, view, key, heading, input.language, existing =>
-      mergeLogLines(existing, oldLines, input.summary, input.now)
-    );
+    detail = withLogLines(input.aiDetail, view, key, heading, input.language, existing => {
+      const added = splitPictures(existing);
+      pictures.push(...added.pictures);
+      return mergeLogLines(added.text, oldLines, input.summary, input.now);
+    });
   } else {
-    const oldLines = logLines(scan(input.oldDetail, classify), key);
     const line = `${logMarker(oldLines)}${formatDate(input.now)}\u3000${translate(input.language, "note.writeback_fresh_replaced_0", input.backupPath ?? "")}`;
     detail = withLogLines(input.aiDetail, view, key, heading, input.language, () => [...oldLines, line]);
   }
+  detail = placeInText(detail, pictures, classify);
   return { ok: true, detail, record: { inserts: [], kept: [detail] } };
 }
 

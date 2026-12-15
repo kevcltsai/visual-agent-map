@@ -3744,9 +3744,7 @@ export class VisualAgentMapView extends ItemView {
       newMenu: () => this.uiParts.newMenu(),
       contentEl: () => this.contentEl,
       render: () => this.render(),
-      closed: () => this.closed,
-      focusNode: node => this.mapCamera.focusNode(node),
-      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
+      closed: () => this.closed
     }));
   }
   private researchAllState?: ResearchAllControl;

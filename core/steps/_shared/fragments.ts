@@ -122,9 +122,9 @@ export function languageVariables(
   return variables;
 }
 
-/** Claude only: return through the StructuredOutput tool at once, without a text draft first. Codex prompts never include it. */
-/** The editor-in-chief rules for building a tree: one text for the map chat prompt and the default outline preset. */
+/** The editor-in-chief rules for building a tree, used by the map chat prompt. */
 export const EDITOR_RULES: FragmentPair = pair(EditorRulesZH, EditorRulesEN);
+/** Claude only: return through the StructuredOutput tool at once, without a text draft first. Codex prompts never include it. */
 export const CLAUDE_STRUCTURED_OUTPUT: FragmentPair = pair(ClaudeStructuredOutputZH, ClaudeStructuredOutputEN);
 /** A response-contract block; Claude's carries the StructuredOutput instruction after it, Codex's is the contract unchanged. */
 export function withProviderOutput(contract: string, provider: "claude" | "codex", language: ContentLanguage): string {

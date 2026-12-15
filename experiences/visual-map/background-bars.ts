@@ -17,11 +17,9 @@ export interface BackgroundBarsHost {
   mergeFlow(): MergeFlow;
   researchStageClock(): ResearchStageClock;
   noteRecord(): NoteWriteRecord;
-  closed(): boolean;
-  render(): void;
 }
 
-/** The status bars under the toolbar for work that runs behind the map: structure review, proposals, AI drafts, titles and merge. */
+/** The status bars under the toolbar for work that runs behind the map: tree proposals, AI drafts, titles and merge. */
 export class BackgroundBars {
   constructor(private readonly host: BackgroundBarsHost) {}
   private get session(): MapSession {
@@ -52,35 +50,6 @@ export class BackgroundBars {
     return this.host.noteRecord();
   }
   renderBackgroundBars(parent: HTMLElement): void {
-    const review = this.reviewControl.structureReviewTask;
-    if (review && review.mapPath === this.path) {
-      const running = review.state === "running";
-      const count = review.result?.suggestions.length ?? 0;
-      renderBackgroundStatus(parent, {
-        title: t(review.scopeId ? "ui.structure_review_branch" : "ui.structure_review_map"),
-        value: running
-          ? t("ui.structure_review_running")
-          : review.state === "done"
-            ? t("ui.structure_review_ready_0", count)
-            : (review.message ?? ""),
-        running,
-        ...(running ? { onStop: () => this.reviewControl.stopStructureReview(review) } : {}),
-        ...(review.state === "done" && review.result
-          ? {
-              review: {
-                label: t("ui.structure_review_view_0", count),
-                open: () => this.reviewControl.reopenStructureReview(review)
-              }
-            }
-          : {}),
-        onDismiss: () => {
-          if (this.host.closed() || this.reviewControl.structureReviewTask !== review || review.mapPath !== this.path)
-            return;
-          this.reviewControl.structureReviewTask = null;
-          this.host.render();
-        }
-      });
-    }
     const proposals = this.reviewControl.treeProposalsOfMap().length;
     if (proposals)
       renderBackgroundStatus(parent, {

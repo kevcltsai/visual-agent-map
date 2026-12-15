@@ -38,7 +38,7 @@ export interface ChatCombineHost {
   startSynthesis(
     node: MapNode,
     options: TaskOptions,
-    direction: string | null,
+    direction: string,
     failed: (message: string) => void,
     accepted: () => void
   ): Promise<void>;
@@ -212,8 +212,6 @@ export class ChatCombine {
       const began = await this.mergeFlow.startMergeDraft(title, snapshot, () => {}, stop, {
         stopWith: stop,
         keepTitle: true,
-        // The same sources as a research this turn starts: this turn's attachments join the map's in the supplement request.
-        referenceGroups: this.chatTurn.chatTurnReferences,
         ...(this.chatTurn.chatReplyStep ? { replyStep: this.chatTurn.chatReplyStep } : {}),
         ...(held ? { appearance: held } : {}),
         failedLine: text => {

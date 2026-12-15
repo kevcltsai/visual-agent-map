@@ -68,7 +68,7 @@ function attachTopicRuns(plugin) {
     aiTasks: () => plugin.aiTasks ?? { chartEligible: () => false }, mutate: () => work => plugin.mutate ? plugin.mutate(work) : work(), progress: () => plugin.researchProgress,
     repository: () => plugin.repo, running: () => plugin.running ??= new Set(), pendingSuggestions: () => plugin.pendingSuggestions ??= new Map(), activeTasks: () => plugin.activeTasks ??= new Map(),
     askModel: (...args) => plugin.askModel(...args), proof: () => plugin.proofPorts, image: () => plugin.imagePorts, stages: () => plugin.stagePorts, settings: () => plugin.settings, exchanges: () => plugin.exchanges, recordFailure: (...args) => plugin.recordFailure(...args),
-    runStyle: ({ note, outputLanguage, rewrite }) => (plugin.noteStyles ??= new NoteStyleStoreClass({ settings: () => plugin.settings, port: {}, save: async () => {} })).runStyle({ topic: { style: note.noteStyle, template: note.detailTemplateId, tone: note.toneId }, kind: note.topicKind ?? 'topic', outputLanguage, detail: note.detail, ...(rewrite ? { rewrite } : {}) }), resolveModel: (path, map, runOnce, current) => plugin.repo.resolveTopicModel(path, map, runOnce, current), treeModel: () => plugin.treeModelChoice?.() ?? plugin.currentModelChoice?.() ?? { model: plugin.settings.cliModel, reasoning: plugin.settings.cliReasoning ?? 'low' },
+    runStyle: ({ note, outputLanguage, rewrite }) => (plugin.noteStyles ??= new NoteStyleStoreClass({ settings: () => plugin.settings, port: {}, save: async () => {} })).runStyle({ topic: { style: note.noteStyle, template: note.detailTemplateId, tone: note.toneId }, kind: note.topicKind ?? 'topic', outputLanguage, detail: note.detail, ...(rewrite ? { rewrite } : {}) }), resolveModel: (path, map, runOnce, current) => plugin.repo.resolveTopicModel(path, map, runOnce, current),
     clearOtherHistory: origin => { for (const view of plugin.views?.() ?? []) if (view !== origin) view.historyTravel.clearUndoHistory?.(); },
     refreshViews: () => { for (const view of plugin.views?.() ?? []) view.reloadAfterAiRun?.(); }
   });
@@ -162,4 +162,18 @@ const until = async predicate => { for (let i = 0; i < 100; i++) { if (predicate
 const languageIds = () => load('i18n/languages.ts').LANGUAGES.map(item => item.id);
 /** Dictionary text of the i18n facade plus every registered language file, for tests that scan translation keys and values. */
 const i18nSource = (language) => [language ? [] : ['i18n.ts', ...languageIds().map(id => `i18n/${id}.ts`)], language ? [`i18n/${language}.ts`] : []].flat().map(file => require('node:fs').readFileSync(path.join(root, file), 'utf8')).join('\n');
-module.exports = { loadHidden, startResearch, researchSeam, attachTopicRuns, i18nSource, languageIds, test, integrationTest, root, load, get core() { return core = loadCached('map-model.ts', core); }, get layout() { return layout = loadCached('map-layout.ts', layout); }, get logging() { return logging = loadCached('log-manager.ts', logging); }, node, map, plain, tree, withExpansionCoordinator, TFolder, TFile, obsidian, get Repository() { return repositoryModule().Repository; }, get DEFAULT_SETTINGS() { return repositoryModule().DEFAULT_SETTINGS; }, get normalizeReasoningLevel() { return repositoryModule().normalizeReasoningLevel; }, fixture, topicNote, deferred, until };
+/** One selection synthesis draft as the tests drive it: local research by default, and a failure is thrown to the caller. */
+async function createIntegratedNode(view, title, sources, goal, options, flow) {
+  let failure;
+  await view.selectionSynthesis.startSelectionSynthesis(
+    sources,
+    { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', ...options, synthesisTitle: title, signal: flow?.controller?.signal ?? options?.signal },
+    goal,
+    message => { failure ??= new Error(message); },
+    () => flow?.accepted?.(),
+    flow?.observer,
+    error => { failure = error; }
+  );
+  if (failure !== undefined) throw failure;
+}
+module.exports = { createIntegratedNode, loadHidden, startResearch, researchSeam, attachTopicRuns, i18nSource, languageIds, test, integrationTest, root, load, get core() { return core = loadCached('map-model.ts', core); }, get layout() { return layout = loadCached('map-layout.ts', layout); }, get logging() { return logging = loadCached('log-manager.ts', logging); }, node, map, plain, tree, withExpansionCoordinator, TFolder, TFile, obsidian, get Repository() { return repositoryModule().Repository; }, get DEFAULT_SETTINGS() { return repositoryModule().DEFAULT_SETTINGS; }, get normalizeReasoningLevel() { return repositoryModule().normalizeReasoningLevel; }, fixture, topicNote, deferred, until };

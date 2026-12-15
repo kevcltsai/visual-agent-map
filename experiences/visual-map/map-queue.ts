@@ -96,22 +96,18 @@ export class MapQueue {
   /** A rename or move keeps the open map's background work: the view-owned tasks follow the new path. */
   followTaskPaths(next: string): void {
     this.outlineAi.followPath(next);
-    if (this.reviewControl.structureReviewTask) this.reviewControl.structureReviewTask.mapPath = next;
   }
   /** Background AI work that belongs to the open map, not accepted plugin-owned topic runs. */
   dropMapBackground(): void {
     this.backgroundEpoch++;
     this.chatHighlight.clearChatHighlight();
-    const review = this.reviewControl.structureReviewTask;
     const reviewWindow = this.reviewControl.structureReviewWindow;
     const proposalsWindow = this.reviewControl.treeProposalsWindow;
-    this.reviewControl.structureReviewTask = null;
     this.reviewControl.structureReviewWindow = null;
     this.reviewControl.treeProposalsWindow = null;
     const starting = this.cardRuns.takeStarting();
     this.outlineAi.drop();
     for (const controller of starting) controller.abort();
-    review?.controller.abort();
     reviewWindow?.close();
     proposalsWindow?.close();
     this.reviewControl.highlightStructure([]);

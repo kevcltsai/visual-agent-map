@@ -9,7 +9,7 @@ import type { OutlineGenerateRequest } from "../../core/outline-generation-servi
 import { MapSession } from "./session/map-session";
 import { type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
-import { listPresets, resolvePreset } from "../../ai/prompt-presets";
+import { resolvePreset } from "../../ai/prompt-presets";
 import { applyOutlineSummaries, type OutlineSummaryBank, outlineSummaryBank, type OutlineNode } from "./outline-import";
 import {
   type OutlineDraftInputs,
@@ -215,7 +215,6 @@ export class OutlineAiDraft {
     };
     const settings = this.host.plugin.settings;
     return {
-      presets: listPresets(settings.promptPresets, "outline", settings.language).map(({ id, name }) => ({ id, name })),
       generate: async (request, signal, steer): Promise<OutlineNode[]> => {
         check(signal);
         const note = await this.host.plugin.repo.readNote(node.path, this.host.session.map ?? undefined);
@@ -249,27 +248,14 @@ export class OutlineAiDraft {
         this.summaries.set(node.id, outlineSummaryBank(result.nodes, true));
         return result.nodes;
       },
-      create: (nodes, options) => {
+      create: nodes => {
         check();
         return this.host.importOutline({
           nodes: applyOutlineSummaries(nodes, this.summaries.get(node.id) ?? new Map()),
           placement: { kind: "under", parentId: node.id },
           source: null,
           aiGenerated: true,
-          shallowResearch: !!options.shallowResearch,
-          researchEveryTopic: true,
-          // The research of the new topics is the short overview (the web is available, the AI decides).
-          ...(options.shallowResearch
-            ? {
-                researchOptions: {
-                  referenceGroups: options.referenceGroups ?? [],
-                  ...(options.outputLanguage ? { outputLanguage: options.outputLanguage } : {}),
-                  ...(options.noteStyle ? { noteStyle: options.noteStyle } : {}),
-                  ...(options.requirements ? { requirements: options.requirements } : {})
-                }
-              }
-            : {}),
-          ...(options.noteStyle ? { noteStyle: options.noteStyle } : {})
+          shallowResearch: false
         });
       }
     };

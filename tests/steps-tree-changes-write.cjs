@@ -263,7 +263,7 @@ test('view: writing aligned-to on a card does not make the result of a running A
 test('aligned-to stays out of exports, sharing, prompts and the AI layer', () => {
   const root = path.resolve(__dirname, '..');
   const files = dir => fs.readdirSync(path.join(root, dir), { recursive: true }).filter(f => /\.(ts|md)$/.test(f)).map(f => path.join(dir, f));
-  const list = [...files('experiences/sharing'), ...files('ai'), 'experiences/visual-map/map-export.ts', 'experiences/visual-map/map-export-run.ts', 'experiences/visual-map/topic-run.ts', ...['topic-run-ports', 'topic-synthesis', 'research-charts', 'research-guard', 'research-proof', 'research-image', 'research-write', 'selection-synthesis-run', 'integrate-directions', 'child-proposal', 'integrate-children'].map(name => `experiences/visual-map/${name}.ts`)];
+  const list = [...files('experiences/sharing'), ...files('ai'), 'experiences/visual-map/map-export.ts', 'experiences/visual-map/map-export-run.ts', 'experiences/visual-map/topic-run.ts', ...['topic-run-ports', 'topic-synthesis', 'research-charts', 'research-guard', 'research-proof', 'research-image', 'research-write', 'selection-synthesis-run', 'integrate-children'].map(name => `experiences/visual-map/${name}.ts`)];
   for (const file of list) {
     const src = fs.readFileSync(path.join(root, file), 'utf8');
     assert.ok(!/aligned-to|alignedTo/.test(src), file);

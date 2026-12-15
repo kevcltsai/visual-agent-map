@@ -37,7 +37,7 @@ export interface TopicChatTurnHost {
   startSynthesis(
     node: MapNode,
     options: TaskOptions,
-    direction: string | null,
+    direction: string,
     failed: (message: string) => void,
     accepted: () => void,
     observer?: SynthesisObserver & { onWritten?: () => void }

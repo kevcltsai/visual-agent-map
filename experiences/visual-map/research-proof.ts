@@ -266,11 +266,16 @@ export class ResearchProof {
           timeoutMs: limit
         })
       );
+      // Nothing cited was read: a proofreader could only smooth the wording, so no call is made.
+      if (!sources.some(source => source.status === "read")) {
+        outcome.unreadable = sources.length + citations.unplaced;
+        outcome.noSources = true;
+        return outcome;
+      }
       const proof = await watch(runNoteProof(aiCalls, { ...request, parts, sources, citations }, run()));
       outcome.unreadable = proof.unreadable;
       outcome.unverified = proof.unverified;
       outcome.unchanged = proof.problems;
-      outcome.noSources = !sources.some(source => source.status === "read");
       if (!proof.targets.length) return outcome;
       phase = "fix";
       const edits = await watch(runNoteFix(aiCalls, { ...request, parts, targets: proof.targets }, run()));

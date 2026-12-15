@@ -22,7 +22,7 @@ test('single card lines, zh-TW: every outcome', () => {
   assert.equal(line(o({ fixed: 2, unverified: 1, unreadable: 3 })), '校對：修正 2 處，1 處沒有查證到，3 個來源沒有核對到');
   assert.equal(line(o({ unverified: 1 })), '校對：1 處沒有查證到');
   assert.equal(line(o({ unreadable: 2 })), '校對：2 個來源沒有核對到');
-  assert.equal(line(o({ noSources: true })), '校對：沒有可核對的來源，只檢查前後矛盾與通順');
+  assert.equal(line(o({ noSources: true })), '校對：沒有可核對的來源，所以沒有校對');
   assert.equal(line(skip('proof', 'timeout')), '未校對（逾時），筆記已保留');
   assert.equal(line(skip('proof', 'stopped')), '未校對（已停止），筆記已保留');
   assert.equal(line(skip('fix', 'refused')), '校對發現問題，但沒有修正（修正沒有通過檢查），筆記已保留');
@@ -66,7 +66,7 @@ test('batch lines give counts, not a line per card; nothing for no proofread car
   assert.equal(researchProofLine([]), undefined);
   assert.equal(researchProofLine([o(), o(), o()]), '校對：沒有發現問題');
   assert.equal(researchProofLine([o({ fixed: 2, unverified: 1 }), o({ fixed: 1, unreadable: 2 }), o()]), '校對：修正 3 處，1 處沒有查證到，2 個來源沒有核對到');
-  assert.equal(researchProofLine([o({ noSources: true }), o({ noSources: true }), o()]), '校對：2 張沒有可核對的來源，只檢查前後矛盾與通順');
+  assert.equal(researchProofLine([o({ noSources: true }), o({ noSources: true }), o()]), '校對：2 張沒有可核對的來源，沒有校對');
   assert.equal(researchProofLine([skip('proof', 'timeout'), skip('proof', 'budget'), o({ fixed: 1 })]), '校對：修正 1 處，2 張未校對，筆記已保留');
   assert.equal(researchProofLine([skip('fix', 'refused', { fixed: 4, unchanged: 2 }), o()]), '校對：1 張發現問題但沒有修正，筆記已保留');
   assert.equal(researchProofLine([skip('proof', 'timeout'), skip('proof', 'failed')]).split('\n').length, 1);
@@ -109,9 +109,9 @@ async function harness({ script = {}, depth = 'normal' } = {}) {
     pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, researchProgress: tracked,
     recordFailure: (_label, error) => String(error?.message ?? error), views: () => [], mutate: async work => work(),
     confirmAiUsage: async (_model, run) => { await run(); return true; },
-    askModel: async (_c, _m, _r, _s, _e, accepted) => { accepted?.(); return { summary: 'AI summary', detail: `${SENTENCE}\n\nThe guild met every spring.`, visualReferences: [], suggestions: [], sourceUrls: [] }; }
+    askModel: async (_c, _m, _r, _s, _e, accepted) => { accepted?.(); return { summary: 'AI summary', detail: `${SENTENCE} [a](https://e.org/a)\n\nThe guild met every spring.`, visualReferences: [], suggestions: [], sourceUrls: ['https://e.org/a'] }; }
   });
-  host.proofPorts = { aiCalls: () => aiCalls, pageFetch: () => async () => { throw new Error('no network'); }, parseHtml: x => x, timeoutMs: () => 60_000 };
+  host.proofPorts = { aiCalls: () => aiCalls, pageFetch: () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' }), parseHtml: x => x, timeoutMs: () => 60_000 };
   repo.settings = host.settings;
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { log.notices.push(message); } } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
@@ -136,13 +136,13 @@ test('校對中 begins after the write and ends on success, with the note readab
 });
 
 test('校對中 ends when the proofread fails and when Stop ends it, keeping the note', async () => {
-  const failing = await harness({ script: { proof: () => { throw new Error('boom'); } } });
+  const failing = await harness({ read: true, script: { proof: () => { throw new Error('boom'); } } });
   await (await failing.start()).finished;
   assert.ok(failing.log.stages.some(s => s.startsWith('end:proof-')));
   assert.equal(failing.store.get(failing.node.path), undefined);
   assert.equal((await failing.note()).status, 'completed');
 
-  const stopping = await harness({ script: { proof: options => forever(options.signal) } });
+  const stopping = await harness({ read: true, script: { proof: options => forever(options.signal) } });
   const handle = await stopping.start();
   await until(() => stopping.log.stages.includes('stage:proof'));
   assert.equal(stopping.store.get(stopping.node.path).stage, 'proof');
@@ -169,14 +169,14 @@ test('the card and progress views name the stage 校對中 (all three languages)
 
 // ---- the consumers --------------------------------------------------------------------------------------------------------
 test('multi-select and 全部研究 research: the notice carries the proof line, as counts', async () => {
-  const h = await harness({ script: { proof: () => ({ checks: [{ ...check(), kind: 'fluency' }], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The guild built the tower in 1530.' }] }) } });
+  const h = await harness({ read: true, script: { proof: () => ({ checks: [{ ...check(), kind: 'fluency' }], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The guild built the tower in 1530.' }] }) } });
   h.view.selection = h.view.selection ?? { state: { multiSelected: new Set(), multiSelectMode: false }, exitMultiSelect() {} };
   let web;
   await h.view.multiResearch.startMultiResearch({ requirements: '', ...h.request, imageSearch: false }, undefined, settled => { web = settled; }, undefined, undefined, undefined, [h.node.id]);
   await until(() => web);
-  assert.deepEqual(JSON.parse(JSON.stringify(web.proof)), [{ fixed: 1, unverified: 0, unreadable: 0, unchanged: 0, noSources: true }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(web.proof)), [{ fixed: 1, unverified: 0, unreadable: 0, unchanged: 0, noSources: false }]);
   const notice = h.log.notices.join('\n');
-  assert.match(notice, /Proofread: 1 fixed, no source to check against, so only contradictions and fluency were checked/);
+  assert.match(notice, /Proofread: 1 fixed/);
 });
 
 test('the consumers print the line: tally, map chat, notices and topic chat', () => {

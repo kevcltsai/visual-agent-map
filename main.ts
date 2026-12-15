@@ -195,7 +195,6 @@ import { localizedResponseSchema } from "./core/steps/task/schemas";
 import { OutlineGenerationService, providerOutlineRunner } from "./core/outline-generation-service";
 import { youtubePlayable } from "./experiences/visual-map/video-playable";
 import { AnalysisDraftService, providerAnalysisDraftRunner } from "./core/analysis-draft-service";
-import { StructureReviewService, providerStructureReviewRunner } from "./core/structure-review-service";
 import { ResearchPlanService, providerResearchFigures, providerResearchPlanRunner } from "./core/research-plan-service";
 import { MapChatService, providerMapChatRunner } from "./core/map-chat-service";
 import { MarkdownImageAction } from "./experiences/markdown-context/image-action";
@@ -333,7 +332,6 @@ export default class VisualAgentMapPlugin extends Plugin {
         ...(rewrite ? { rewrite } : {})
       }),
     resolveModel: (path, map, runOnce, current) => this.repo.resolveTopicModel(path, map, runOnce, current),
-    treeModel: () => this.treeModelChoice(),
     clearOtherHistory: origin => {
       for (const view of this.views()) if (view !== origin) view.historyTravel.clearUndoHistory();
     },
@@ -910,7 +908,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly aiTasks = new AiTaskService(this.aiTaskOptions);
   readonly outlineGeneration = new OutlineGenerationService(providerOutlineRunner(this.aiCalls, this.aiTaskOptions));
   readonly analysisDraft = new AnalysisDraftService(providerAnalysisDraftRunner(this.aiCalls));
-  readonly structureReview = new StructureReviewService(providerStructureReviewRunner(this.aiCalls));
   readonly researchPlan = new ResearchPlanService(providerResearchPlanRunner(this.aiCalls));
   private readonly researchFigures = providerResearchFigures(this.aiCalls);
   readonly mapChat = new MapChatService(providerMapChatRunner(this.aiCalls));

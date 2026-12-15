@@ -125,7 +125,6 @@ export interface OutputLanguageMemory {
 }
 export { FOLLOW_DEFAULT_MODEL };
 export interface QuickOutline {
-  presets: { id: string; name: string }[];
   /** Generates the outline for this topic; the outline's root is the topic itself. */
   generate: (
     request: {
@@ -143,8 +142,8 @@ export interface QuickOutline {
     /** Takes user additions while the outline is generated (the topic chat window); absent: none. */
     steer?: ResearchSteer
   ) => Promise<OutlineNode[]>;
-  /** Adds the reviewed outline under this topic. */
-  create: (nodes: OutlineNode[], options: TaskOptions) => Promise<void>;
+  /** Adds the outline under this topic. */
+  create: (nodes: OutlineNode[]) => Promise<void>;
 }
 /** An outline's headings below its root as keyed proposals, so repeated titles stay in their own branch. */
 export function outlineProposals(nodes: OutlineNode[]): ProposalItem[] {
@@ -918,46 +917,6 @@ export function renderProposalList(
       }));
     }
   };
-}
-/** A fixed action bar below the scrolling content, shared by the review dialogs. */
-function reviewActions(modal: Modal): HTMLDivElement {
-  return modalActions(modal);
-}
-export class ChildProposalModal extends Modal {
-  constructor(
-    app: App,
-    private suggestions: Suggestion[],
-    private submit: (items: Suggestion[]) => void
-  ) {
-    super(app);
-  }
-  onOpen(): void {
-    this.titleEl.setText(t("ui.ai_subtopic_proposals"));
-    this.contentEl.createEl("p", { text: t("ui.select_subtopics_to_create_you_can_edit_their_names_and_task") });
-    const actions = reviewActions(this);
-    const status = actions.createSpan({
-      cls: "vam-next-actions-note vam-next-status",
-      attr: { "aria-live": "polite" }
-    });
-    actions.createEl("button", { text: t("ui.cancel") }).addEventListener("click", () => this.close());
-    const create = actions.createEl("button", { cls: "mod-cta" });
-    const list = renderProposalList(this.contentEl, this.suggestions, count => {
-      create.setText(t("ui.create_0_subtopics", count));
-      create.disabled = count === 0;
-      status.setText("");
-    });
-    create.setText(t("ui.create_0_subtopics", list.count()));
-    create.addEventListener("click", () => {
-      const picked = list.selected();
-      // Problems stay in the dialog next to the button instead of a passing Notice.
-      if (typeof picked === "string") {
-        status.setText(picked);
-        return;
-      }
-      this.close();
-      this.submit(picked);
-    });
-  }
 }
 export class MapConflictModal extends Modal {
   private settled = false;

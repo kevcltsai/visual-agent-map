@@ -888,19 +888,7 @@ test('F1 entries: a refresh that fails only warns and the cached styles stay in 
   assert.equal(warned.length, 2);
 });
 
-test('F1 entries: proposeChildren, proposeIntegrationDirections and a selection synthesis carry the voice of a style file that was not loaded yet', async () => {
-  const children = await wiring({ kind: 'topic', reply: proposalReply });
-  unrefreshedStyles(children);
-  await children.view.childSuggestions.proposeChildren(children.node, proposalOptions, '', () => {}, message => assert.fail(message));
-  assert.equal(children.calls.asks.length, 1);
-  assert.match(children.calls.asks[0].toneText ?? '', /pirate/, 'proposeChildren');
-
-  const directions = await wiring({ kind: 'topic', reply: proposalReply });
-  unrefreshedStyles(directions);
-  await directions.view.topicIntegration.proposeIntegrationDirections(directions.node, { ...proposalOptions, researchDepth: 'normal', referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: '來源內容' }] }] }, () => {}, message => assert.fail(message));
-  assert.equal(directions.calls.asks.length, 1);
-  assert.match(directions.calls.asks[0].toneText ?? '', /pirate/, 'proposeIntegrationDirections');
-
+test('F1 entries: a selection synthesis carries the voice of a style file that was not loaded yet', async () => {
   const selection = await wiring({ kind: 'topic', reply: proposalReply });
   unrefreshedStyles(selection);
   const second = await selection.repo.createNote('第二', 'model-a', selection.view.map, MAP_PATH, 'workspace');

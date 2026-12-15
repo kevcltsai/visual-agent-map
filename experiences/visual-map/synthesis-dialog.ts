@@ -98,7 +98,7 @@ export class SynthesisDialog {
   async startSynthesis(
     node: MapNode,
     options: TaskOptions,
-    direction: string | null,
+    direction: string,
     failed: (message: string) => void,
     accepted: () => void,
     observer?: SynthesisObserver & { onWritten?: () => void }
@@ -116,8 +116,6 @@ export class SynthesisDialog {
       accepted,
       observer,
       changed: () => this.render(),
-      directions: (runOptions, found, fail, markAccepted) =>
-        this.topicIntegration.proposeIntegrationDirections(node, runOptions, found, fail, markAccepted),
       draft: (runOptions, chosen, drafted, fail, markAccepted) =>
         this.topicIntegration.integrateChildren(node, runOptions, chosen, drafted, fail, markAccepted),
       undoMark: () => this.history.undoEntry,
@@ -141,8 +139,8 @@ export class SynthesisDialog {
       this.plugin.confirmAiUsage(task.options.runOnce?.model || note.model, async () => {
         await this.startSynthesis(
           node,
-          { ...task.options, continuesDirections: task.step === "draft" },
-          task.step === "directions" ? null : task.direction,
+          task.options,
+          task.direction,
           message => new Notice(message),
           () => {}
         );

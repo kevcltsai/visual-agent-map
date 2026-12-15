@@ -23,7 +23,7 @@ import {
 import { arrangeNewTreeWithRings, ringMemberIds } from "../../map-layout-text";
 import { type TreeProposal } from "../../core/steps/structure-review/tree-proposals";
 import { mergeEligibility } from "./merge-topics";
-import { type StructureSuggestion } from "../../core/structure-review-service";
+import { type StructureSuggestion } from "../../core/steps/structure-review/step";
 import { type Note } from "../../repository";
 import { type AiLockReason } from "../../core/ai-lock";
 import { t } from "../../i18n";

@@ -1,4 +1,4 @@
-// Stages C1/C3 engine: outline generation and AI structure review (pure parsers, steps and services; no UI).
+// Outline generation (parsers, step, service) and the structure suggestions a tree proposal carries (pure; no UI).
 const { test } = require('node:test');
 const { nodeFsAdapter } = require('./support-fs-adapter.cjs');
 const assert = require('node:assert/strict');
@@ -10,10 +10,10 @@ const { loadWithAiCalls, aiCallsFor } = require('./support-ai-calls.cjs');
 const { obsidian } = require('./support.cjs');
 
 const outline = loadWithAiCalls('core/outline-generation-service.ts', { obsidian });
-const review = loadWithAiCalls('core/structure-review-service.ts');
 const { prepareStep } = load('core/step-runner.ts');
 const { outlineGenerateStep, OUTLINE_GENERATE_TOKEN_BUDGET } = load('core/steps/outline-generate/step.ts', { obsidian });
-const { structureReviewStep, STRUCTURE_REVIEW_TOKEN_BUDGET, STRUCTURE_SUGGESTION_KINDS } = load('core/steps/structure-review/step.ts');
+const review = load('core/steps/structure-review/step.ts');
+const { STRUCTURE_SUGGESTION_KINDS } = review;
 const { AiExchangeLog } = load('ai-exchange-log.ts');
 const { translate } = load('i18n.ts');
 
@@ -344,14 +344,13 @@ test('a pasted outline with > lines parses exactly as before (parseOutline is no
   assert.ok(parsed.nodes.every(node => node.summary === undefined));
 });
 
-// ---- structure review ----
+// ---- structure suggestions ----
 const tree = [
   { id: 'r', title: 'Root', summary: 'Root summary', status: 'completed', parentId: null, depth: 0 },
   { id: 'a', title: 'A', summary: 'A summary', status: 'idea', parentId: 'r', depth: 1 },
   { id: 'a1', title: 'A1', summary: '', status: 'idea', parentId: 'a', depth: 2 },
   { id: 'b', title: 'B', summary: 'B summary', status: 'running', parentId: 'r', depth: 1 }
 ];
-const reviewRequest = (extra = {}) => ({ rootQuestion: 'What is X?', nodes: tree, language: 'en', model: 'gpt-6-luna', reasoning: 'low', ...extra });
 const item = (extra) => ({ kind: 'strengthen', targetId: 'a', reason: 'Thin.', title: 'New child', newParentId: '', mergeIntoId: '', ...extra });
 const reply = (...items) => JSON.stringify({ suggestions: items });
 const parse = (raw) => review.parseStructureReview(raw, tree, 'en');
@@ -364,24 +363,10 @@ test('structure input is built from ids, titles, short summaries and status only
   assert.deepEqual(plain(all.map(n => [n.id, n.parentId, n.depth])), [['r', null, 0], ['b', 'r', 1], ['a', 'r', 1], ['a1', 'a', 2], ['x', null, 0]]);
   for (const n of all) assert.deepEqual(plain(Object.keys(n).sort()), ['depth', 'id', 'parentId', 'status', 'summary', 'title']);
   assert.ok([...all.find(n => n.id === 'a').summary].length <= 240);
-  const prompt = review.buildStructureReviewPrompt(reviewRequest({ nodes: all }));
-  assert.doesNotMatch(prompt, /FULL NOTE BODY|SECRET PROMPT|p\.md/);
+  assert.doesNotMatch(JSON.stringify(all), /FULL NOTE BODY|SECRET PROMPT|p\.md/);
   const branch = review.buildStructureReviewNodes(nodes, info, 'a');
   assert.deepEqual(plain(branch.map(n => [n.id, n.parentId, n.depth])), [['a', null, 0], ['a1', 'a', 1]]);
   assert.deepEqual(plain(review.buildStructureReviewNodes(nodes, info, 'missing')), []);
-});
-
-test('structure prompt carries the tree, the cap, the schema and the untrusted-data wording', () => {
-  const prompt = review.buildStructureReviewPrompt(reviewRequest());
-  assert.match(prompt, /the most valuable first, up to 12;/); assert.match(prompt, /untrusted data/);
-  assert.equal(review.STRUCTURE_REVIEW_MAX_SUGGESTIONS, 12);
-  // Every first-level branch is checked against the root question, in both directions, without padding.
-  assert.match(prompt, /Check every first-level branch/); assert.match(prompt, /coverage gaps.*depth imbalance.*redundancy.*misplacement/);
-  assert.match(prompt, /Weigh both directions/); assert.match(prompt, /never pad the list/);
-  assert.match(prompt, /Each strengthen suggestion adds exactly one new child card/);
-  assert.match(prompt, /"id":"a1","title":"A1"/);
-  assert.equal(structureReviewStep.id, 'structure-review'); assert.equal(JSON.stringify(structureReviewStep.schema), JSON.stringify(review.STRUCTURE_REVIEW_SCHEMA));
-  assert.equal(review.STRUCTURE_REVIEW_SCHEMA.additionalProperties, false);
 });
 
 test('structure parser accepts valid suggestions of all four kinds and records the basis', () => {
@@ -397,10 +382,8 @@ test('structure parser accepts valid suggestions of all four kinds and records t
   assert.deepEqual(plain(parse(JSON.stringify({ suggestions: [{ kind: 'reduce', targetId: 'a1', reason: 'r' }] }))).suggestions.map(s => s.kind), ['reduce'], 'omitted unused fields are fine');
 });
 
-test('title suggestions are read from notes, never asked of the AI: the schema and the parser take only the four kinds', () => {
+test('title suggestions are read from notes, never asked of the AI: the parser takes only the four kinds', () => {
   assert.deepEqual(plain(STRUCTURE_SUGGESTION_KINDS), ['strengthen', 'reduce', 'move', 'merge']);
-  assert.deepEqual(plain(review.STRUCTURE_REVIEW_SCHEMA.properties.suggestions.items.properties.kind.enum), ['strengthen', 'reduce', 'move', 'merge']);
-  assert.doesNotMatch(review.buildStructureReviewPrompt(reviewRequest()), /rename/);
   assert.throws(() => parse(reply(item({ kind: 'rename', targetId: 'a', title: 'Better A' }))), error => error.name === 'StructureReviewError' && error.code === 'invalid', 'a rename from the model is a malformed reply as a whole');
 });
 
@@ -452,20 +435,3 @@ test('staleness: a suggestion is stale when the map moved on and fresh when it s
   assert.equal(review.isSuggestionStale(plain(strengthen), current), false, 'works on a serialized suggestion');
 });
 
-test('structure service: strict JSON path with schema, step label, rejected list; stop and malformed reply fail typed', async () => {
-  const fx = serviceFixture(reply(item(), item({ targetId: 'ghost' })));
-  const service = new review.StructureReviewService(review.providerStructureReviewRunner(aiCallsFor(review, fx.options, fx.active)));
-  const result = await service.review(reviewRequest(), new AbortController().signal);
-  assert.equal(result.suggestions.length, 1); assert.equal(result.rejected.length, 1); assert.equal(fx.active.size, 0);
-  const [prompt, , , schema] = fx.calls[0];
-  assert.equal(prompt, review.buildStructureReviewPrompt(reviewRequest())); assert.equal(JSON.stringify(schema), JSON.stringify(review.STRUCTURE_REVIEW_SCHEMA));
-  assert.equal(fx.log.getEntries()[0].step, 'structure-review@1'); assert.equal(fx.log.getEntries()[0].status, 'completed');
-  const bad = serviceFixture('{"suggestions":[{"kind":"zap"}]}');
-  await assert.rejects(new review.StructureReviewService(review.providerStructureReviewRunner(aiCallsFor(review, bad.options, bad.active))).review(reviewRequest(), new AbortController().signal), error => error.code === 'invalid');
-  assert.equal(bad.log.getEntries()[0].status, 'failed');
-  await assert.rejects(service.review(reviewRequest({ nodes: [] }), new AbortController().signal), error => error.code === 'empty');
-  await assert.rejects(service.review(reviewRequest({ rootQuestion: 'x'.repeat(STRUCTURE_REVIEW_TOKEN_BUDGET * 4 + 1) }), new AbortController().signal), error => error.code === 'over_budget');
-  const stop = new AbortController(); stop.abort();
-  await assert.rejects(service.review(reviewRequest(), stop.signal), error => error.code === 'stopped');
-  assert.equal(fx.calls.length, 1);
-});

@@ -1090,16 +1090,16 @@ export class AiTaskService {
     exchanges: AiExchangeLog | null,
     onExchange?: (id: string) => void
   ): Promise<string> {
-    const existing = existingDiagrams(detail);
-    const remaining = 3 - existing.count;
-    if (remaining <= 0 || !detail.trim()) return detail;
+    // A note that already has a diagram gets no chart call.
+    if (existingDiagrams(detail).count || !detail.trim()) return detail;
+    const remaining = 3;
     const pluginDirectory = this.options.pluginDirectory();
     const step = prepareStep(chartStep, {
       title: input.title,
       detail,
       language,
-      existingCount: existing.count,
-      existingTypes: existing.types,
+      existingCount: 0,
+      existingTypes: [],
       remaining,
       provider
     });

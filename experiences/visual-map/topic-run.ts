@@ -77,8 +77,6 @@ import type { CardTree } from "./subtree-plan";
 import { readBookPipeline } from "../../core/book-pipeline/model";
 import { titleSuggestionToStore } from "../../core/title-suggestion";
 import { SelectionSynthesis } from "./selection-synthesis-run";
-import { IntegrateDirections } from "./integrate-directions";
-import { ChildProposal } from "./child-proposal";
 import { IntegrateChildren } from "./integrate-children";
 
 /** The i18n key of the Stop button on a card: expanding (proposing subtopics) is not research. */
@@ -153,53 +151,6 @@ export interface ResearchStart extends WritebackHooks {
     /** A failed call leaves the note's status as it was (an in-place fix of a chapter that keeps its text is never an error card; live v6). */
     keepStatusOnFailure?: boolean;
   };
-}
-
-/** What a child-topic proposal run needs from the entry that starts it (the view). */
-export interface ProposeStart {
-  map?: MapDocument;
-  runOnce?: RunOnceModel;
-  /** The dialog's Stop signal: aborting it stops the run. */
-  signal?: AbortSignal;
-  outputLanguage?: ContentLanguage;
-  /** Builds the request from the note and the output language (the view knows the map, ancestors and tone). */
-  buildContext: (note: Note, outputLanguage: ContentLanguage) => Promise<TaskContext>;
-  /** Called once the AI accepted the request (not after Stop). */
-  accepted?: () => void;
-  /** Runs right after the topic was registered (the view marks it pending and redraws). */
-  onStarted?: () => void;
-  /** Runs once the topic was freed, before the run settles. */
-  onReleased?: () => void;
-  /** Called with the pending suggestions once they are stored; the entry shows them. */
-  offer: (items: Suggestion[]) => void;
-  failed?: (message: string, retryable?: boolean) => void;
-  /** Shows a message when `failed` is not given. */
-  notify?: (message: string) => void;
-  /** Tells a failure the entry knows: "partial" (some children were created) or "stopped" (the batch was stopped). */
-  classifyError?: (error: unknown) => "partial" | "stopped" | undefined;
-  /** Runs when the suggestions are stored, before they are offered (the view saves the research choices). */
-  onStored?: () => void;
-}
-
-/** What an integration-directions run needs from the entry that starts it (the view). */
-export interface IntegrateDirectionStart {
-  /** Read on every use: the view replaces its map object when it reloads. */
-  map: () => MapDocument | undefined;
-  runOnce?: RunOnceModel;
-  /** The dialog's Stop signal: it is the only way to stop this run. */
-  signal?: AbortSignal;
-  /** Returns a message when the run must not start (no sources); checked after the running guard. */
-  precheck?: () => string | undefined;
-  /** Runs right after the topic was registered (the view redraws). */
-  onStarted?: () => void;
-  /** Builds the request, or returns a message when the sources hold nothing to synthesize. */
-  buildContext: (note: Note) => Promise<TaskContext | string>;
-  /** Called once the AI accepted the request. */
-  accepted?: () => void;
-  found: (items: Suggestion[]) => void;
-  failed: (message: string) => void;
-  /** Runs after the topic was freed, before the run settles (the view reloads and redraws). */
-  onSettled?: () => Promise<void>;
 }
 
 /** The view-side checks an integrate-children run makes again before it writes. */
@@ -306,19 +257,12 @@ export interface TopicSynthesisStart {
   mapPath: string;
   mapId: string;
   options: TaskOptions;
-  /** null: ask for directions first; otherwise write the draft. */
-  direction: string | null;
+  direction: string;
   failed: (message: string) => void;
   accepted: () => void;
   observer?: SynthesisObserver & { onWritten?: () => void };
   /** The view redraws. */
   changed: () => void;
-  directions: (
-    runOptions: TaskOptions,
-    found: (items: Suggestion[]) => void,
-    fail: (message: string) => void,
-    accepted: () => void
-  ) => Promise<void>;
   draft: (
     runOptions: TaskOptions,
     direction: string,
@@ -467,30 +411,6 @@ export class TopicRuns {
     watchSelection: (owner, changed) => this.synthesis.watchSelection(owner, changed),
     whenIdle: (paths, signal) => this.whenIdle(paths, signal)
   });
-  private readonly directions = new IntegrateDirections({
-    inFlight: path => this.running.has(path),
-    begin: (path, kind) => this.begin(path, kind),
-    linked: (handle, external) => this.linked(handle, external),
-    repository: () => this.ports.repository(),
-    modelOf: (path, note, map, runOnce) => this.modelOf(path, note, map, runOnce),
-    startProgress: (path, model) => this.startProgress(path, model),
-    askModel: (...args) => this.ports.askModel(...args),
-    recordFailure: (label, error) => this.ports.recordFailure(label, error)
-  });
-  private readonly proposal = new ChildProposal({
-    inFlight: path => this.running.has(path),
-    begin: (path, kind) => this.begin(path, kind),
-    controller: path => this.controllers.get(path),
-    activeTasks: () => this.ports.activeTasks(),
-    repository: () => this.ports.repository(),
-    treeModel: () => this.ports.treeModel(),
-    resolveModel: (...args) => this.ports.resolveModel(...args),
-    settings: () => this.ports.settings(),
-    askModel: (...args) => this.ports.askModel(...args),
-    recordFailure: (label, error) => this.ports.recordFailure(label, error),
-    pendingSuggestions: () => this.pendingSuggestions
-  });
-
   private readonly integration = new IntegrateChildren({
     repository: () => this.ports.repository(),
     settings: () => this.ports.settings(),
@@ -613,25 +533,16 @@ export class TopicRuns {
    * The caller says what the run should look like; this decides when each step happens.
    */
   start(path: string, kind: "research", options: ResearchStart): Promise<AgentTaskHandle | null>;
-  /**
-   * Proposes child topics: registers the run, asks the model, stores the suggestions that await a decision and offers
-   * them. Resolves when the run is over. Creating the topics from a suggestion stays with the entry.
-   */
-  start(path: string, kind: "proposeChildren", options: ProposeStart): Promise<void>;
-  /** Asks for synthesis directions over the child topics and the chosen sources. Resolves when the run is over. */
-  start(path: string, kind: "integrateDirection", options: IntegrateDirectionStart): Promise<void>;
   /** Rewrites a topic from its children and the chosen sources, unless it changed meanwhile. Resolves when the run is over. */
   start(path: string, kind: "integrateChildren", options: IntegrateChildrenStart): Promise<void>;
   /** Synthesizes the selected topics into a new topic: directions first, then the draft. `path` is the map's. Resolves when the run is over. */
   start(path: string, kind: "synthesizeSelection", options: SynthesizeSelectionStart): Promise<void>;
   async start(
     path: string,
-    kind: TopicRunKind,
-    options: ResearchStart | ProposeStart | IntegrateDirectionStart | IntegrateChildrenStart | SynthesizeSelectionStart
+    kind: "research" | "integrateChildren" | "synthesizeSelection",
+    options: ResearchStart | IntegrateChildrenStart | SynthesizeSelectionStart
   ): Promise<AgentTaskHandle | null | void> {
     if (kind === "synthesizeSelection") return this.selection.runSelection(path, options as SynthesizeSelectionStart);
-    if (kind === "proposeChildren") return this.proposal.runProposal(path, options as ProposeStart);
-    if (kind === "integrateDirection") return this.directions.runDirections(path, options as IntegrateDirectionStart);
     if (kind === "integrateChildren") return this.runIntegration(path, options as IntegrateChildrenStart);
     return this.startResearch(path, kind, options as ResearchStart);
   }
@@ -1466,67 +1377,42 @@ export class TopicRuns {
   }
 
   /**
-   * One step of a single topic's integration: the AI's suggested directions (`direction === null`), then the draft.
-   * The task is kept for the card until it is written or discarded; the stop handle is registered for the topic.
+   * A single topic's integration. The task is kept for the card until it is written or discarded; the stop handle is
+   * registered for the topic.
    */
   async startTopicSynthesis(owner: object, path: string, input: TopicSynthesisStart): Promise<void> {
     const { options, direction, failed, accepted, observer } = input;
     const topics = this.synthesis.syntheses(owner).topics;
     const existing = topics.get(path);
-    const step = direction === null ? "directions" : "draft";
     if (this.isBusy(path) || this.hasTask(path) || existing?.state === "running") {
       failed(t("ui.ai_running_ai"));
       return;
     }
-    if (step === "directions" && existing?.state === "directions") {
-      failed(t("ui.synthesis_pending_review_first"));
+    // A waiting task of another map is never overwritten.
+    if (existing && (existing.mapPath !== input.mapPath || existing.mapId !== input.mapId)) {
+      failed(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
       return;
-    }
-    if (step === "draft") {
-      // A draft follows chosen directions, or starts fresh when the suggestions were skipped; it never overwrites
-      // a draft that is still waiting for review.
-      if (existing && (existing.mapPath !== input.mapPath || existing.mapId !== input.mapId)) {
-        failed(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
-        return;
-      }
     }
     const controller = new AbortController();
     const modalSignal = options.signal;
     const abortBeforeAcceptance = (): void => controller.abort();
     if (modalSignal?.aborted) controller.abort();
     else modalSignal?.addEventListener("abort", abortBeforeAcceptance, { once: true });
-    // `steer` belongs to this run only: a task kept for the next step must not carry it (and the next step brings its own).
+    // `steer` belongs to this run only: the kept task must not carry it (a retry brings its own).
     const stored = { ...options, signal: undefined, onProgress: undefined, steer: undefined };
-    const task: TopicSynthesisTask =
-      step === "draft" &&
-      existing?.directions.length &&
-      (existing.state === "directions" || options.continuesDirections)
-        ? existing
-        : {
-            mapPath: input.mapPath,
-            mapId: input.mapId,
-            state: "running",
-            step,
-            controller,
-            progress: "",
-            options: stored,
-            directions: [],
-            direction: ""
-          };
-    task.state = "running";
-    task.step = step;
-    task.controller = controller;
-    task.progress = "";
-    task.direction = direction ?? "";
+    const task: TopicSynthesisTask = {
+      mapPath: input.mapPath,
+      mapId: input.mapId,
+      state: "running",
+      controller,
+      progress: "",
+      options: stored,
+      direction
+    };
     topics.set(path, task);
     this.registerTask(path, controller);
     const runOptions: TaskOptions = {
-      ...(step === "draft"
-        ? { ...task.options, requirements: options.requirements || task.options.requirements }
-        : options),
-      // The model of this step is the dialog's choice now, not the one the first step was started with.
-      runOnce: options.runOnce,
-      steer: options.steer,
+      ...options,
       signal: controller.signal,
       onProgress: message => {
         task.progress = message;
@@ -1535,7 +1421,7 @@ export class TopicRuns {
       }
     };
     let launched = false;
-    let outcome: "found" | "written" | "failed" | null = null;
+    let outcome: "written" | "failed" | null = null;
     const markAccepted = (): void => {
       if (launched || controller.signal.aborted) return;
       launched = true;
@@ -1547,12 +1433,8 @@ export class TopicRuns {
       if (outcome) return;
       outcome = "failed";
       if (topics.get(path) === task) {
-        if (controller.signal.aborted && observer?.isOpen()) {
-          // Stopped from the open dialog: nothing was produced, so leave no badge behind. A draft that was stopped
-          // returns to its directions; a directions request that was stopped just goes away.
-          if (step === "draft" && task.directions.length) task.state = "directions";
-          else topics.delete(path);
-        } else if (!launched && step === "draft" && task.directions.length) task.state = "directions";
+        // Stopped from the open dialog: nothing was produced, so leave no badge behind.
+        if (controller.signal.aborted && observer?.isOpen()) topics.delete(path);
         else {
           task.state = controller.signal.aborted ? "cancelled" : "failed";
           task.progress = message;
@@ -1561,39 +1443,23 @@ export class TopicRuns {
       failed(message);
     };
     try {
-      if (step === "directions")
-        await input.directions(
-          runOptions,
-          items => {
-            // A result that arrives after Stop or after the task was replaced is dropped.
-            if (controller.signal.aborted || topics.get(path) !== task) return;
-            outcome = "found";
-            task.state = "directions";
-            task.directions = items;
-            // Shown in the dialog that started the step.
-            if (observer?.isOpen() && observer.directions) observer.directions(items);
-          },
-          fail,
-          markAccepted
-        );
-      else
-        await input.draft(
-          runOptions,
-          direction ?? "",
-          async (_result, save, summary, detail) => {
-            // Stop, close or a replaced task before the write: nothing is written.
-            if (controller.signal.aborted || topics.get(path) !== task) return;
-            const previous = input.undoMark();
-            await save(summary, detail);
-            outcome = "written";
-            if (topics.get(path) === task) topics.delete(path);
-            input.written(previous);
-            if (observer?.isOpen()) observer.written?.();
-            observer?.onWritten?.();
-          },
-          fail,
-          markAccepted
-        );
+      await input.draft(
+        runOptions,
+        direction,
+        async (_result, save, summary, detail) => {
+          // Stop, close or a replaced task before the write: nothing is written.
+          if (controller.signal.aborted || topics.get(path) !== task) return;
+          const previous = input.undoMark();
+          await save(summary, detail);
+          outcome = "written";
+          if (topics.get(path) === task) topics.delete(path);
+          input.written(previous);
+          if (observer?.isOpen()) observer.written?.();
+          observer?.onWritten?.();
+        },
+        fail,
+        markAccepted
+      );
       if (!outcome) fail(t("ui.ai_task_cancelled"));
     } catch (error) {
       fail(error instanceof Error ? error.message : String(error));

@@ -210,7 +210,7 @@ export class CardRunFace {
             this.plugin.topicRuns.synthesis.stopSynthesis(this.host.runOwner(), node.path)
           )
           .addClass("vam-node-stop");
-      } else if (synthesis.state !== "directions") {
+      } else {
         header.createSpan({
           cls: "vam-status vam-status-error",
           text: synthesis.state === "cancelled" ? t("ui.ai_task_cancelled") : t("ui.failed"),

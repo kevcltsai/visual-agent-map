@@ -102,7 +102,7 @@ const READ = 'https://e.org/a';
 const OLD = 'It takes 70 cups a day.', NEW = 'It takes 77 cups a day.';
 const OWN = 'Break-even is 77 cups a day.';
 /** Every note but Kid1's says 70 where the settled figure, in Kid1's own note, is 77. */
-const write = entry => ({ ...answer(entry), detail: `${entry.title === 'Kid1' ? `${OWN} [a](${READ})` : OLD}\n\nMore on ${entry.title}.`, sourceUrls: [READ] });
+const write = entry => ({ ...answer(entry), detail: `${entry.title === 'Kid1' ? `${OWN} [a](${READ})` : OLD}\n\nMore on ${entry.title}.${entry.title === 'Kid1' ? '' : `\n\n[b](${READ})`}`, sourceUrls: [READ] });
 /** The reply of the cross proofread for cards by title. */
 const says = (...rows) => input => ({ issues: rows.map(([title, old, next]) => ({ card: `n${input.cards.findIndex(card => card.title === title) + 1}`, old, new: next, why: 'w' })) });
 const bothFixed = says(['Root', OLD, NEW], ['Kid2', OLD, NEW]);

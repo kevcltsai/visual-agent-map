@@ -57,7 +57,6 @@ const KINDS = {
   batchCurrent: f => f.plugin.expansionBatches.set(f.view.runAvailability.multiResearchKey(), batch({ currentPath: f.path })),
   synthesisHere: f => synthesis(f),
   synthesisElsewhere: f => synthesis(f, { mapPath: 'Other/Map.md' }),
-  directions: f => synthesis(f, { state: 'directions' }),
   synthesisSource: f => { f.runs.synthesis.syntheses(f.view).selection = { state: 'running', mapPath: f.view.path, sources: [{ id: f.topic.id }] }; },
   merge: f => { f.view.mergeFlow.mergeDrafts.isMerging = id => id === f.topic.id; },
   prompt: f => f.view.livingRun.promptRuns.set(f.view.path, new Map([[f.topic.id, { status: 'running' }]]))
@@ -94,7 +93,6 @@ const TABLE = {
   batchCurrent: '.x.....',
   synthesisHere: '..x..xx',
   synthesisElsewhere: '..x...x',
-  directions: '......x',
   synthesisSource: '.x.....',
   merge: 'xx.xx..',
   prompt: '...x...'

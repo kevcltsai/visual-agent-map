@@ -176,7 +176,6 @@ import { readBookPipeline } from "../../core/book-pipeline/model";
 import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
 import { errorNotice, stylePickerFor, type StylePicker } from "./note-style-picker";
-import type { Suggestion } from "../../ai/types";
 import { targetIs } from "../../ui/preview-utils";
 import { hypothesisTagText } from "./hypothesis-label";
 import { MapChatPanel, type MapChatHost } from "./map-chat";
@@ -211,13 +210,7 @@ import { ResearchStageClock } from "./research-stage-clock";
 import { INTERACTIVE_SELECTOR, PanSelect } from "./pan-select";
 import { Summaries } from "./summaries";
 
-import {
-  TaskOptions,
-  PartialChildBatchError,
-  type BackgroundHooks,
-  ChildProposalModal,
-  NoteCollectionModal
-} from "./modals";
+import { type BackgroundHooks, NoteCollectionModal } from "./modals";
 import { CardFit } from "./card-fit";
 import { TopicRemoval } from "./topic-removal";
 import { CanvasImageLayer } from "./canvas-image-layer";
@@ -594,8 +587,7 @@ export class VisualAgentMapView extends ItemView {
       },
       sources: {
         topicReferenceGroup: (sources, strength, options) =>
-          this.cardContext.topicReferenceGroup(sources, strength, options),
-        readMapSourceGroups: signal => this.cardContext.readMapSourceGroups(signal)
+          this.cardContext.topicReferenceGroup(sources, strength, options)
       }
     }));
   }
@@ -663,24 +655,18 @@ export class VisualAgentMapView extends ItemView {
       captureBackgroundSession: () => this.mapQueue.captureBackgroundSession()
     }));
   }
-  /** The AI structure review, its windows and marks, and the tree proposals (structure-review-control.ts). */
+  /** The title review window and its marks, and the tree proposals (structure-review-control.ts). */
   private get reviewControl(): StructureReviewControl {
     return (this.reviewControlState ??= new StructureReviewControl({
       app: () => this.app,
       plugin: () => this.plugin,
       map: () => this.map,
-      path: () => this.path,
       closed: () => this.closed,
       describe: id => this.cardContext.describeForReview(id),
       freshNotes: () => this.runAvailability.freshNotes(),
       render: () => this.render(),
       card: id => this.mapCanvas.cardEls.get(id),
       session: () => this.mapQueue.captureBackgroundSession(),
-      editable: () => this.outlineImportRun.outlineImportTarget().map === "editable",
-      review: {
-        usageMapField: () => this.cardContext.usageMapField(),
-        contentLanguage: (settings, rootQuestion) => outputLanguageForMap(this.map, settings.language, rootQuestion)
-      },
       locks: {
         structure: (suggestion, fresh) => this.topicMove.structureLockReason(suggestion, fresh),
         proposalBlocked: proposal => this.topicMove.treeProposalBlocked(proposal),
@@ -843,7 +829,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.chatImageFinder.isRunning()) return true;
     if (this.plugin.topicRuns.synthesis.anyRunning(this)) return true;
     if (this.cardRuns.hasStarting() || this.mergeFlow.mergeDrafts.isRunning()) return true;
-    if (this.reviewControl.structureReviewTask || this.outlineAi.task) return true;
+    if (this.outlineAi.task) return true;
     const runs = this.plugin.topicRuns,
       batches = this.plugin.expansionCoordinator;
     return (this.map?.nodes ?? []).some(
@@ -1995,8 +1981,7 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       openMapInMutation: path => this.openMapInMutation(path),
       closed: () => this.closed,
-      fit: () => this.mapCamera.fit(),
-      researchRun: () => this.researchRun
+      fit: () => this.mapCamera.fit()
     }));
   }
   async openMap(path: string): Promise<void> {
@@ -2407,10 +2392,6 @@ export class VisualAgentMapView extends ItemView {
     const items = this.map?.canvasItems;
     if (!items?.length) return "";
     return anchorContextFor(items, nodeId, id => this.notes.get(id)?.title ?? "", language);
-  }
-  private anchorContextField(nodeId: string, language: ContentLanguage): { anchorContext?: string } {
-    const text = this.anchorContextText(nodeId, language);
-    return text ? { anchorContext: text } : {};
   }
   private summariesState?: Summaries;
   /** Summary brackets and boundaries (summaries.ts). */
@@ -3965,8 +3946,6 @@ export class VisualAgentMapView extends ItemView {
       researchRun: () => this.researchRun,
       topicChatWindows: () => this.topicChatWindows,
       render: () => this.render(),
-      openChildSuggestions: (parent, items) => this.openChildSuggestions(parent, items),
-      anchorContextField: (nodeId, language) => this.anchorContextField(nodeId, language),
       whenEditing: action => this.whenEditing(action),
       addNode: (...args) => this.topicCreate.addNode(...args),
       frameBranch: ids => this.topicCreate.frameBranch(ids),
@@ -4309,44 +4288,6 @@ export class VisualAgentMapView extends ItemView {
       });
     };
   }
-  private openChildSuggestions(parent: MapNode, suggestions: Suggestion[]): void {
-    const version = this.plugin.topicRuns.pending(parent.path);
-    const roots = suggestions.filter(item => !item.parentTitle).map(item => item.title);
-    if (new Set(roots).size !== roots.length) {
-      this.plugin.topicRuns.dropPending(parent.path);
-      this.plugin.pendingResearchOptions.delete(parent.path);
-      new Notice(t("ui.ai_proposed_duplicate_first_level_names_generate_the_proposa"));
-      return;
-    }
-    new ChildProposalModal(this.app, suggestions.slice(0, 15), items => {
-      void (async () => {
-        if (this.plugin.expansionCoordinator.isRunning(parent.path)) throw new Error(t("ui.ai_running_ai"));
-        let researchOptions: TaskOptions | undefined,
-          createdNodes: MapNode[] = [];
-        await this.plugin.mutate(async () => {
-          if (!version || this.plugin.topicRuns.pending(parent.path) !== version)
-            throw new Error(t("ui.expansion_suggestions_changed_open_them_again"));
-          await this.childSuggestions.assertSuggestionOrigin(parent, version);
-          researchOptions = this.plugin.pendingResearchOptions.get(parent.path);
-          try {
-            createdNodes = await this.childSuggestions.createChildBatch(parent, items, researchOptions);
-          } catch (error) {
-            if (error instanceof PartialChildBatchError)
-              await this.childSuggestions.clearPartialSuggestions(parent.path, error);
-            throw error;
-          }
-          this.plugin.topicRuns.dropPending(parent.path);
-          this.plugin.pendingResearchOptions.delete(parent.path);
-          await this.plugin.topicRuns.flushPending();
-          this.render();
-        });
-        if (researchOptions?.shallowResearch && createdNodes.length)
-          await this.researchRun.startShallowResearch(parent, createdNodes, researchOptions);
-      })().catch(error => {
-        new Notice(error instanceof Error ? error.message : String(error));
-      });
-    }).open();
-  }
   /** The runner says a card changed sub-step without a saved change (it now finds pictures): repaint the map. */
   refreshBookProgress(): void {
     if (!this.closed && this.runAvailability.hasBookPipeline()) this.render();
@@ -4437,9 +4378,7 @@ export class VisualAgentMapView extends ItemView {
       titleSuggest: () => this.titleSuggest,
       mergeFlow: () => this.mergeFlow,
       researchStageClock: () => this.researchStageClock,
-      noteRecord: () => this.noteRecord,
-      closed: () => this.closed,
-      render: () => this.render()
+      noteRecord: () => this.noteRecord
     }));
   }
   // ---- AI cards and "run all" ------------------------------------------------------------------------------------------

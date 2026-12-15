@@ -314,12 +314,12 @@ integrationTest('synthesis: two requests for the same topic start one run', asyn
   const gate = h.hold();
   const options = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
   const failures = [];
-  const first = h.view.synthesisDialog.startSynthesis(h.parent, options, null, m => failures.push(m), () => {});
+  const first = h.view.synthesisDialog.startSynthesis(h.parent, options, '', m => failures.push(m), () => {});
   await until(() => h.calls.length === 1);
-  await h.view.synthesisDialog.startSynthesis(h.parent, options, null, m => failures.push(m), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.parent, options, '', m => failures.push(m), () => {});
   assert.equal(h.calls.length, 1, 'the second request never reached the provider'); assert.equal(failures.length, 1); assert.match(failures[0], /running/i);
   gate.resolve(); await first;
-  assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).topics.get(h.parent.path).state, 'directions');
+  assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).topics.has(h.parent.path), false, 'the one run wrote its result');
 });
 
 // Fields that belong to the run itself: both dialogs must show exactly these (the name is the selection's own extra).

@@ -135,18 +135,7 @@ export class ChatExpander {
       }
       if (generated.length >= EXPAND_NEAR_LIMIT) new Notice(t("ui.expand_near_limit", OUTLINE_NODE_LIMIT));
       // The parent may have been removed while the AI worked; the writer then refuses and says so.
-      await outline.create(proposalOutline(items), {
-        researchMode: "local",
-        researchDepth: "normal",
-        visualMode: "off",
-        outputLanguage: defaultOutputLanguage(
-          this.plugin.settings.language,
-          note.title,
-          existingNoteLanguage(note),
-          this.cardContext.outputLanguageMemory().outputLanguage,
-          this.map?.title
-        )
-      });
+      await outline.create(proposalOutline(items));
       return { status: "succeeded", titles: items.map(item => item.title) };
     } catch (error) {
       if (controller.signal.aborted) return { status: "stopped" };

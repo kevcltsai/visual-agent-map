@@ -309,49 +309,24 @@ test('outline modal: copy format instructions; there is no vault file picker and
   assert.equal(requests[0].source, null);
 });
 
-integrationTest('importOutline creates the map, opens it, and starts shallow research only when asked', async () => {
+integrationTest('importOutline creates the map and opens it; a second import opens its own map', async () => {
   const { repo, app } = fixture('en');
-  const opened = [], researched = [], notices = [];
+  const opened = [], notices = [];
   const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, confirmAiUsage: async (_model, run) => { await run(); return true; } };
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(m) { notices.push(m); } } } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {};
   view.mapQueue.enqueue = work => work();
   view.openMapInMutation = async path => { opened.push(path); view.path = path; view.map = await repo.readMap(path); };
   plugin.openMapInNewTab = async path => { await view.openMapInMutation(path); return view; }; // a map is already open from the earlier import: the new one opens in a new tab (here the same stub view)
-  view.researchRun.startShallowResearch = async (parent, children, options) => { researched.push({ parent: parent.id, children: children.length, options }); };
   const nodes = api.parseOutline('# R\n## A\n### B').nodes;
   await view.outlineImport.importOutline({ nodes, source: null, shallowResearch: false });
-  assert.equal(opened.length, 1); assert.equal(researched.length, 0);
-  await view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true });
-  assert.equal(opened.length, 2); assert.equal(researched.length, 1);
-  assert.equal(researched[0].children, 2);
-  assert.deepEqual(plain([researched[0].options.researchMode, researched[0].options.researchDepth, researched[0].options.visualMode, researched[0].options.mapAiMode]), ['research', 'normal', 'on', 'standard'], 'the default import research follows the quality settings (depth normal, find images on) with the web available');
-  const confirms = []; plugin.confirmAiUsage = async (model, run) => { confirms.push(model); await run(); return true; };
-  await view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, model: 'model-x' });
-  assert.deepEqual(confirms, ['model-x']); assert.deepEqual(plain([researched[1].options.researchMode, researched[1].options.researchDepth, researched[1].options.visualMode, researched[1].options.mapAiMode]), ['research', 'normal', 'on', 'standard']);
-  const map = await repo.readMap(opened[2]);
-  for (const node of map.nodes) assert.equal((await repo.readNote(node.path)).model, 'model-x');
+  assert.equal(opened.length, 1);
+  await view.outlineImport.importOutline({ nodes, source: null, shallowResearch: false });
+  assert.equal(opened.length, 2);
+  assert.notEqual(opened[1], opened[0]);
+  assert.equal((await repo.readMap(opened[1])).nodes.length, 3);
 });
 
-integrationTest('importOutline with research: a model equal to cliModel stays workspace; a different one marks only the top-level topic manual', async () => {
-  const { repo, app } = fixture('en');
-  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-5.6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, confirmAiUsage: async (_model, run) => { await run(); return true; } };
-  const { VisualAgentMapView } = load('main.ts', { obsidian });
-  const opened = [];
-  const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
-  view.openMapInMutation = async path => { opened.push(path); view.path = path; view.map = await repo.readMap(path); };
-  plugin.openMapInNewTab = async path => { await view.openMapInMutation(path); return view; }; // a map is already open from the earlier import: the new one opens in a new tab (here the same stub view)
-  view.researchRun.startShallowResearch = async () => {};
-  const nodes = api.parseOutline('# R\n## A\n### B').nodes;
-  const notesOf = async path => { const map = await repo.readMap(path); return Promise.all(map.nodes.map(async item => ({ parentId: item.parentId, note: await repo.readNote(item.path, map) }))); };
-  await view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, model: 'gpt-5.6-luna' });
-  const same = await notesOf(opened[0]);
-  assert.equal(same.find(item => item.parentId === null).note.modelSource, 'workspace');
-  for (const item of same) assert.equal(item.note.model, 'gpt-5.6-luna');
-  await view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, model: 'gpt-x' });
-  const other = await notesOf(opened[1]);
-  for (const item of other) { assert.equal(item.note.modelSource, item.parentId === null ? 'manual' : 'inherited'); assert.equal(item.note.model, 'gpt-x'); }
-});
 integrationTest('importOutline writes Reference Links (parent, children, map) into every new note', async () => {
   const { repo, app } = fixture('en');
   const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
@@ -368,17 +343,17 @@ integrationTest('importOutline writes Reference Links (parent, children, map) in
   assert.ok(a.includes(`Child topics: [[${byTitle.get('B').path.replace(/\.md$/, '')}]]`), a);
 });
 
-integrationTest('importOutline reports a partial creation and does not start research', async () => {
+integrationTest('importOutline reports a partial creation', async () => {
   const { repo, app } = fixture('en');
-  const notices = [], researched = [];
+  const notices = [];
   const create = repo.createNote.bind(repo); let calls = 0;
   repo.createNote = async (...args) => { calls++; if (calls === 2) throw new Error('disk full'); return create(...args); };
   const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(m) { notices.push(m); } } } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
-  view.openMapInMutation = async () => {}; view.researchRun.startShallowResearch = async () => { researched.push(1); };
-  await view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: true });
-  assert.deepEqual(notices, ['Created 1 of 2 topics: disk full']); assert.equal(researched.length, 0);
+  view.openMapInMutation = async () => {};
+  await view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: false });
+  assert.deepEqual(notices, ['Created 1 of 2 topics: disk full']);
 });
 
 integrationTest('importOutline still saves the map when the view switched away during creation', async () => {
@@ -436,42 +411,21 @@ integrationTest('createOutlineMap: a Map.md save failure throws with the note pa
 
 function importHarness(overrides = {}) {
   const { repo, app } = fixture('en');
-  const notices = [], calls = { opened: 0, researched: 0 };
+  const notices = [], calls = { opened: 0 };
   const NoticeClass = class { constructor(m) { notices.push(m); } };
   const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, confirmAiUsage: async (_m, run) => { await run(); return true; }, ...overrides };
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: NoticeClass } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
   view.openMapInMutation = async () => { calls.opened++; };
-  view.researchRun.startShallowResearch = async () => { calls.researched++; };
   return { repo, view, notices, calls, plugin };
 }
 
-integrationTest('importOutline: an open failure still completes (one Notice from mutate), creates once and skips research', async () => {
+integrationTest('importOutline: an open failure still completes (one Notice from mutate), creates once', async () => {
   const notices = [];
   const h = importHarness({ mutate: async () => { notices.push('mutate notice'); throw new Error('cannot open'); } });
   const create = h.repo.createMap.bind(h.repo); let creates = 0; h.repo.createMap = async (...args) => { creates++; return create(...args); };
-  await h.view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: true });
-  assert.equal(creates, 1); assert.deepEqual(notices, ['mutate notice']); assert.deepEqual(h.notices, []); assert.equal(h.calls.researched, 0);
-});
-
-integrationTest('importOutline: a shallow-research start failure only shows a Notice, and the import no longer waits for the research', async () => {
-  // Owner decision 2026-10-19: the import window closes once the topics exist; the research runs in the background.
-  const h = importHarness();
-  h.view.researchRun.startShallowResearch = async () => { throw new Error('no cli'); };
-  await h.view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: true });
-  await until(() => h.notices.length === 1);
-  assert.deepEqual(h.notices, ['no cli']);
-  const g = importHarness({ confirmAiUsage: async () => { throw new Error('confirm broke'); } });
-  await g.view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: true });
-  await until(() => g.notices.length === 1);
-  assert.deepEqual(g.notices, ['confirm broke']);
-  // A research batch that runs for a long time does not hold the import (and so its window) open.
-  let finishResearch; const slow = importHarness();
-  slow.view.researchRun.startShallowResearch = () => new Promise(resolve => { finishResearch = resolve; });
-  let imported = false;
-  await slow.view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: true }).then(() => { imported = true; });
-  assert.equal(imported, true, 'importOutline resolved while the research is still running');
-  finishResearch();
+  await h.view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: false });
+  assert.equal(creates, 1); assert.deepEqual(notices, ['mutate notice']); assert.deepEqual(h.notices, []);
 });
 
 integrationTest('importOutline: a Map.md save failure becomes a Notice with the paths instead of a rejection', async () => {
@@ -525,15 +479,13 @@ integrationTest('importOutline: a chosen style shapes the root note\'s sections 
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
   const paths = []; view.openMapInMutation = async path => { paths.push(path); };
-  const researched = []; view.researchRun.startShallowResearch = async (_parent, _children, options) => { researched.push(options); };
   const nodes = api.parseOutline('# R\n## A').nodes;
-  await view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, noteStyle: 'builtin:textbook' });
+  await view.outlineImport.importOutline({ nodes, source: null, shallowResearch: false, noteStyle: 'builtin:textbook' });
   const map = await repo.readMap(paths[0]);
   const root = map.nodes.find(node => node.parentId === null);
   assert.match((await repo.readNote(root.path)).detail, /### Update log\n\n- /, 'the chosen style\'s log section holds the import line');
   assert.equal('detailTemplateId' in map, false, 'no map default'); assert.equal('toneId' in map, false);
   for (const node of map.nodes) { const note = await repo.readNote(node.path); assert.equal(note.detailTemplateId, undefined); assert.equal(note.toneId, undefined); assert.equal(note.noteStyle, undefined, 'no topic records the style'); }
-  assert.equal(researched[0].noteStyle, 'builtin:textbook', 'the shallow research gets the choice');
   await view.outlineImport.importOutline({ nodes, source: null, shallowResearch: false });
   const second = await repo.readMap(paths[1]);
   assert.equal('detailTemplateId' in second, false);
@@ -710,37 +662,6 @@ integrationTest('importOutline under the selected topic with shallow research: r
   for (const item of [sub, ...saved.nodes.filter(node => node.parentId === sub.id)]) assert.equal((await h.repo.readNote(item.path)).model, 'model-x');
 });
 
-integrationTest('quick explore (requirement change D-2026-12-02): the real create path researches every created subtopic as the short overview with the web optional (no mode in the request), and records no style on a subtopic (was: the template was recorded on each; Q18, #44)', async () => {
-  const h = await placementHarness();
-  // The reviewed outline as the Next Step dialog hands it over: the topic's own root is already dropped.
-  const nodes = [{ index: 0, title: 'Food', level: 1, parent: null }, { index: 1, title: 'Breakfast', level: 2, parent: 0 }];
-  const group = { id: 'group-1', label: 'Sources', documents: [{ path: 'Inbox/source.md', content: 'x' }] };
-  const signal = new AbortController().signal;
-  await h.view.outlineAi.quickOutline(h.oldRoot).create(nodes, {
-    referenceGroups: [group], outputLanguage: 'zh-TW',
-    noteStyle: 'builtin:textbook', requirements: 'Keep it short', shallowResearch: true, signal, onProgress: () => {}
-  });
-  const saved = await h.repo.readMap(h.mapPath);
-  const food = saved.nodes.find(item => item.parentId === h.oldRoot.id && item.id !== h.oldChild.id);
-  const breakfast = saved.nodes.find(item => item.parentId === food.id);
-  assert.equal(await h.titleOf(food.id), 'Food'); assert.equal(await h.titleOf(breakfast.id), 'Breakfast');
-  assert.equal(h.researched.length, 1);
-  assert.equal(h.researched[0].parent, h.oldRoot.id, 'researched under the topic quick explore ran on');
-  assert.deepEqual(plain(h.researched[0].children.slice().sort()), plain([food.id, breakfast.id].sort()), 'the single top heading is researched too');
-  const options = h.researched[0].options;
-  // The AI decides about the web: research mode with the search optional, the depth and find-images settings, the standard prompt.
-  assert.equal(options.researchMode, 'research'); assert.equal(options.researchDepth, 'normal', 'subtopic research follows the depth setting (default normal)'); assert.equal(options.searchOptional, true);
-  assert.equal(options.mapAiMode, 'standard'); assert.equal(options.visualMode, 'on'); assert.equal(options.outputLanguage, 'zh-TW'); assert.equal(options.noteStyle, 'builtin:textbook'); assert.equal('toneId' in options, false);
-  assert.equal(options.requirements, 'Keep it short'); assert.equal(JSON.stringify(options.referenceGroups), JSON.stringify([group]));
-  assert.equal(options.signal, undefined); assert.equal(options.onProgress, undefined);
-  assert.equal('detailTemplateId' in options, false);
-  for (const item of [food, breakfast]) { const note = await h.repo.readNote(item.path); assert.equal(note.detailTemplateId, undefined, 'the chosen style is not recorded on a subtopic'); assert.equal(note.noteStyle, undefined); }
-  // Without shallow research nothing is researched.
-  const g = await placementHarness();
-  await g.view.outlineAi.quickOutline(g.oldRoot).create(nodes, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', shallowResearch: false });
-  assert.equal(g.researched.length, 0);
-});
-
 // Fixture trashFile is a no-op; a real one moves the file out of the vault, as Obsidian's trash does.
 function realTrash(h) { h.app.fileManager.trashFile = async file => { await h.app.vault.rename(file, `.trash/${file.path}`); }; }
 
@@ -833,7 +754,7 @@ integrationTest('quick outline create from the expansion panel: a Map.md save fa
   const files = h.notesInFolder();
   h.repo.saveMap = async () => { throw new Error('locked'); };
   const nodes = api.parseOutline('# Old root\n## A\n## B').nodes;
-  await assert.rejects(h.view.outlineAi.quickOutline(h.oldRoot).create(nodes, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', shallowResearch: false }), /locked/);
+  await assert.rejects(h.view.outlineAi.quickOutline(h.oldRoot).create(nodes), /locked/);
   assert.deepEqual(h.notesInFolder(), files);
 });
 test('outline modal: a create failure keeps the dialog open with the reason beside the button', async () => {
@@ -850,12 +771,11 @@ test('outline modal: a create failure keeps the dialog open with the reason besi
 });
 
 
-integrationTest('quick explore from the view: the generator gets the topic, preset and its model; the reviewed outline goes under the topic and several top headings are researched there', async () => {
+integrationTest('quick explore from the view: the generator gets the topic, preset and its model; the outline goes under the topic with no research', async () => {
   const h = await placementHarness({ promptPresets: [{ id: 'mine', kind: 'outline', name: 'Mine', text: 'Tree for {research topic}' }] });
   const generated = [];
   h.plugin.outlineGeneration = { generate: async (request, signal) => { generated.push({ request, signal }); return { markdown: '# Old root\n## A\n## B\n', nodes: api.parseOutline('# Old root\n## A\n## B').nodes }; } };
   const quick = h.view.outlineAi.quickOutline(h.oldRoot);
-  assert.deepEqual(plain(quick.presets.map(p => p.id)), ['knowledge-tree', 'mine']);
   const signal = new AbortController().signal;
   const nodes = await quick.generate({ presetId: 'mine', requirements: 'Focus on habits', language: 'en' }, signal);
   assert.equal(generated[0].request.topic, 'Old root');
@@ -864,13 +784,11 @@ integrationTest('quick explore from the view: the generator gets the topic, pres
   assert.equal(nodes.length, 3);
   const modals = load('experiences/visual-map/modals.ts', { obsidian });
   const reviewed = modals.proposalOutline(modals.outlineProposals(nodes));
-  await quick.create(reviewed, { shallowResearch: true, researchMode: 'research', researchDepth: 'fast', visualMode: 'off' });
+  await quick.create(reviewed);
   const saved = await h.repo.readMap(h.mapPath);
   const fresh = saved.nodes.filter(item => item.parentId === h.oldRoot.id && item.id !== h.oldChild.id);
   assert.deepEqual(await Promise.all(fresh.map(item => h.titleOf(item.id))), ['A', 'B'], 'both headings sit directly under the topic');
-  assert.equal(h.researched.length, 1);
-  assert.equal(h.researched[0].parent, h.oldRoot.id, 'research runs under the topic');
-  assert.deepEqual(plain(h.researched[0].children), plain(fresh.map(item => item.id)));
+  assert.equal(h.researched.length, 0);
   assert.equal(h.view.history.canUndo, true);
 });
 
@@ -1056,6 +974,25 @@ test('the outline prompt asks for a split by content after the preset only when 
   assert.doesNotMatch(buildOutlineGeneratePrompt({ ...base, language: 'zh-TW' }), /拆多細看內容，不看標題數量/);
 });
 
+integrationTest('importOutline: a shallow-research start failure only shows a Notice, and the import no longer waits for the research', async () => {
+  // Owner decision 2026-10-19: the import window closes once the topics exist; the research runs in the background.
+  const h = await placementHarness();
+  h.view.researchRun.startShallowResearch = async () => { throw new Error('no cli'); };
+  await h.view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
+  await until(() => h.notices.includes('no cli'));
+  const g = await placementHarness();
+  g.plugin.confirmAiUsage = async () => { throw new Error('confirm broke'); };
+  await g.view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
+  await until(() => g.notices.includes('confirm broke'));
+  // A research batch that runs for a long time does not hold the import (and so its window) open.
+  let finishResearch; const slow = await placementHarness();
+  slow.view.researchRun.startShallowResearch = () => new Promise(resolve => { finishResearch = resolve; });
+  let imported = false;
+  await slow.view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } }).then(() => { imported = true; });
+  assert.equal(imported, true, 'importOutline resolved while the research is still running');
+  finishResearch();
+});
+
 integrationTest('importOutline under a manual parent: a shallow-research model equal to the workspace model but different from the parent is kept as a manual choice on the top-level topic only', async () => {
   const h = await placementHarness({ cliModel: 'claude:sonnet' });
   await h.view.outlineImport.importOutline({ nodes: api.parseOutline('# Sub\n## S1').nodes, source: null, shallowResearch: true, model: 'claude:sonnet', placement: { kind: 'under', parentId: h.oldRoot.id } });
@@ -1073,7 +1010,7 @@ integrationTest('importOutline under a manual parent: no chosen model, or the pa
   for (const item of saved.nodes.filter(item => item.parentId !== null && item.id !== h.oldChild.id)) { const note = await h.repo.readNote(item.path, saved); assert.equal(note.modelSource, 'inherited'); assert.equal(note.model, 'parent-model'); }
 });
 
-integrationTest('importOutline: a chosen style never becomes a map default, with or without shallow research (was: the template and tone were written to Map.md; Q18, C5, #44)', async () => {
+integrationTest('importOutline: a chosen style never becomes a map default (was: the template and tone were written to Map.md; Q18, C5, #44)', async () => {
   const { repo, app } = fixture('en');
   const opened = [];
   const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
@@ -1082,10 +1019,9 @@ integrationTest('importOutline: a chosen style never becomes a map default, with
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
   view.openMapInMutation = async path => { opened.push(path); view.path = path; view.map = await repo.readMap(path); };
   plugin.openMapInNewTab = async path => { await view.openMapInMutation(path); return view; }; // a map is already open from the earlier import: the new one opens in a new tab (here the same stub view)
-  view.researchRun.startShallowResearch = async () => {};
   const nodes = api.parseOutline('# R\n## A').nodes;
-  for (const request of [{ shallowResearch: true, noteStyle: 'builtin:textbook' }, { shallowResearch: true, noteStyle: 'builtin:atomic' }, { shallowResearch: false }]) {
-    await view.outlineImport.importOutline({ nodes, source: null, ...request });
+  for (const request of [{ noteStyle: 'builtin:textbook' }, { noteStyle: 'builtin:atomic' }, {}]) {
+    await view.outlineImport.importOutline({ nodes, source: null, shallowResearch: false, ...request });
     const map = await repo.readMap(opened.at(-1));
     assert.equal('toneId' in map, false); assert.equal('detailTemplateId' in map, false);
     for (const node of map.nodes) { const note = await repo.readNote(node.path); assert.equal(note.detailTemplateId, undefined); assert.equal(note.toneId, undefined); assert.equal(note.noteStyle, undefined); }
@@ -1107,10 +1043,10 @@ integrationTest('importOutline into the open map: the chosen style reaches the s
   assert.equal(h.researched.length, 1);
   assert.equal(h.researched[0].options.noteStyle, 'builtin:textbook');
   assert.equal('toneId' in h.researched[0].options, false); assert.equal('detailTemplateId' in h.researched[0].options, false);
-  // Without a choice (quick explore\'s own research options stand), nothing is recorded and the options carry no style.
+  // Without a choice, nothing is recorded and the options carry no style.
   const second = await placementHarness();
-  await second.view.outlineImport.importOutline({ nodes: api.parseOutline('# Sub\n## S1').nodes, source: null, shallowResearch: true, placement: { kind: 'tree' }, researchOptions: { requirements: 'Keep it short' } });
-  assert.equal(second.researched[0].options.requirements, 'Keep it short'); assert.equal('noteStyle' in second.researched[0].options, false);
+  await second.view.outlineImport.importOutline({ nodes: api.parseOutline('# Sub\n## S1').nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
+  assert.equal('noteStyle' in second.researched[0].options, false);
   const created = (await second.repo.readMap(second.mapPath)).nodes.filter(item => item.id !== second.oldRoot.id && item.id !== second.oldChild.id);
   for (const item of created) { const note = await second.repo.readNote(item.path); assert.equal(note.toneId, undefined); assert.equal(note.noteStyle, undefined); }
 });
@@ -1127,15 +1063,6 @@ integrationTest('topics created by an outline import start in Quick mode, the ro
   assert.match(text, /research-mode: research/); assert.doesNotMatch(text, /research-depth/);
 });
 
-// MS-07 P7b (plan D6): when the model is a manual override only the top-level topic is written manual; its children inherit it.
-integrationTest('createOutlineMap: a manual model marks only the top-level topic; children inherit and still resolve to that model', async () => {
-  const { repo } = fixture('en'); repo.settings.cliModel = 'cur-model';
-  const result = await api.createOutlineMap(repo, 'gpt-x', api.parseOutline('# Root\n## A\n### B\n## C').nodes, null, undefined, undefined, true);
-  const map = await repo.readMap(result.mapPath);
-  const notes = await Promise.all(map.nodes.map(node => repo.readNote(node.path)));
-  assert.deepEqual(notes.map(note => note.modelSource), ['manual', 'inherited', 'inherited', 'inherited']);
-  assert.ok(notes.every(note => note.model === 'gpt-x'), 'every topic still uses the chosen model');
-});
 integrationTest('createOutlineMap: a model equal to the current one makes a workspace root with inherited children', async () => {
   const { repo } = fixture('en');
   const result = await api.createOutlineMap(repo, 'cur-model', api.parseOutline('# Root\n## A').nodes, null);

@@ -90,20 +90,12 @@ test('a run-once model without reasoning uses the current model reasoning; no ru
   assert.deepEqual(h.calls.map(call => [call.model, call.reasoning]), [['claude:sonnet', 'low'], ['model-b', 'high']]);
 });
 
-test('expansion proposals ask the run-once model and write nothing to the topic', async () => {
-  const h = await harness([['A', 'model-b', 'manual', 'high']]);
-  const before = modelLines(h.raw(h.nodes[0]));
-  await h.view.childSuggestions.proposeChildren(h.nodes[0], { ...research, runOnce: { model: 'claude:sonnet', reasoning: 'medium' } }, '', () => {}, message => assert.fail(message));
-  assert.deepEqual(h.calls.map(call => [call.mode, call.model, call.reasoning]), [['decompose', 'claude:sonnet', 'medium']]);
-  assert.equal(modelLines(h.raw(h.nodes[0])), before);
-});
-
-test('the synthesis directions step asks the run-once model', async () => {
+test('a topic integration asks the run-once model', async () => {
   const h = await harness([['P', 'model-b', 'manual', 'high']]);
   const child = await h.repo.createNote('Kid', 'gpt-6-luna', h.view.map, MAP, 'workspace');
   child.parentId = h.nodes[0].id; h.view.map.nodes.push(child); await h.repo.saveMap(MAP, h.view.map);
   const failures = [];
-  await h.view.synthesisDialog.startSynthesis(h.nodes[0], { ...research, runOnce: { model: 'claude:sonnet', reasoning: 'medium' } }, null, message => failures.push(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.nodes[0], { ...research, runOnce: { model: 'claude:sonnet', reasoning: 'medium' } }, '', message => failures.push(message), () => {});
   assert.deepEqual(failures, []);
   assert.deepEqual(h.calls.map(call => [call.mode, call.model, call.reasoning]), [['synthesize', 'claude:sonnet', 'medium']]);
 });

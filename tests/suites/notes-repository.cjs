@@ -3,7 +3,7 @@ const { nodeFsAdapter } = require('../support-fs-adapter.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { test, integrationTest, root, load, core, layout, node, map, plain, tree, TFolder, obsidian, DEFAULT_SETTINGS, fixture, topicNote } = require('../support.cjs');
+const { test, integrationTest, root, load, core, layout, node, map, plain, tree, TFolder, obsidian, DEFAULT_SETTINGS, fixture, createIntegratedNode, topicNote } = require('../support.cjs');
 integrationTest('repository: unload after a vault process is queued refuses the callback without changing the note', async () => {
   const { repo, app, contents } = fixture('en');
   const n = await topicNote(repo);
@@ -627,7 +627,7 @@ integrationTest('creating an integrated topic runs AI with full sources and keep
     return { summary: 'Integrated answer', detail: 'Integrated detail', suggestions: [] };
   } };
   const view = new VisualAgentMapView({ app }, plugin); view.path = mapPath; view.map = mapDoc; view.render = () => {};
-  await view.selectionSynthesis.createIntegratedNode('Personal Burger', [first, second], 'Find the best approach', 'Use tables');
+  await createIntegratedNode(view, 'Personal Burger', [first, second], 'Find the best approach');
   const savedMap = await repo.readMap(mapPath); assert.equal(savedMap.nodes.length, 3);
   const integrated = await repo.readNote(savedMap.nodes[2].path);
   assert.match(integrated.detail, /### Core conclusions/);
@@ -643,7 +643,7 @@ integrationTest('failed multi-select integration creates no empty root or note',
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, askModel: async () => { throw new Error('provider unavailable'); } };
   const view = new VisualAgentMapView({ app }, plugin); view.path = mapPath; view.map = mapDoc; view.render = () => {};
-  await assert.rejects(() => view.selectionSynthesis.createIntegratedNode('Should not exist', [first, second], 'Combine', ''), /provider unavailable/);
+  await assert.rejects(() => createIntegratedNode(view, 'Should not exist', [first, second], 'Combine'), /provider unavailable/);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 2);
   assert.equal(app.vault.getAbstractFileByPath('Agent Workspace/Topics/map-a/Notes/Should not exist.md'), undefined);
 });
@@ -655,7 +655,7 @@ integrationTest('saved integration is not offered for retry when derived-data re
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async paths => { if (!paths) throw new Error('refresh unavailable'); }, askModel: async () => ({ summary: 'Combined', detail: 'Combined knowledge', suggestions: [] }) };
   const view = new VisualAgentMapView({ app }, plugin); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapCamera.focusNode = () => {};
-  await view.selectionSynthesis.createIntegratedNode('Combined', [first, second], 'Compare', '');
+  await createIntegratedNode(view, 'Combined', [first, second], 'Compare');
   assert.equal((await repo.readMap(mapPath)).nodes.length, 3);
   assert.equal(view.plugin.topicRuns.synthesis.syntheses(view).selection, null);
 });
@@ -927,7 +927,7 @@ integrationTest('dragging synthesized roots persists coordinates and removal pre
   let pending=Promise.resolve();
   const plugin={abortChartJobs:()=>{},addChartsAfterWrite:()=>{},repo,settings:{...DEFAULT_SETTINGS},rebuildDerivedData:(_scope,scoped)=>(scoped??repo).rebuildDerivedData(),askModel:async()=>({summary:'Merged',detail:'Knowledge',visualReferences:[],suggestions:[]}),mutate(work){pending=pending.then(work);return pending}};
   const {VisualAgentMapView}=load('experiences/visual-map/view.ts',{obsidian},{requestAnimationFrame:run=>{run();return 1},cancelAnimationFrame(){}}); const view=new VisualAgentMapView({app},plugin);view.path=path;view.map=mapDoc;view.selection.toggleMultiSelect();view.render=()=>{};view.mapCamera.focusNode=()=>{};view.edgeLayer.drawEdges=()=>{};view.historyTravel.updateHistoryButtons=()=>{};
-  await view.selectionSynthesis.createIntegratedNode('Combined',[first,second],'Combine','');
+  await createIntegratedNode(view, 'Combined', [first,second], 'Combine');
   const root=view.map.nodes.find(n=>n.id!==first.id&&n.id!==second.id); assert.equal(root.parentId,null);assert.equal(view.selection.state.multiSelectMode,false);
   const origin={x:root.x,y:root.y}; const events=new Map(),card={style:{},setPointerCapture(){},addEventListener(name,fn){events.set(name,fn)},removeEventListener(name){events.delete(name)}};
   view.enableDrag(card,root);events.get('pointerdown')({target:{closest(){return null}},button:0,clientX:10,clientY:10,pointerId:1});assert.equal(view.canvasHold.dragging,true);
@@ -1338,67 +1338,14 @@ integrationTest('AI merge: the model sees the sources but no Thinking Origin, wi
   assert.equal(context.referenceGroups.length, 1); assert.equal(context.mode, 'merge'); assert.equal(context.researchMode, 'local'); assert.equal(context.visualMode, 'off'); assert.equal(context.referenceDelivery, 'direct');
   assert.equal(context.task, load('experiences/visual-map/steps/fragments.ts').mergeGoalTask(h.plugin.settings.language));
 });
-// Map data sources in an AI merge (ticket 03): the cards' own request never sees them; a second request adds a separate block.
-const mapSourceGroup = (content = '可以公開客戶資料') => ({ id: 'files:policy.md', name: 'policy.md', location: 'policy.md', documents: [{ path: 'policy.md', content }] });
-const isMapSourceRequest = context => (context.referenceGroups ?? []).some(g => g.id === 'files:policy.md');
-integrationTest('AI merge with map sources: a source that states the opposite of a card never changes the merged card text; it is only in the marked block', async () => {
-  const h = await aiMergeHarness(); h.view.cardContext.readMapSourceGroups = async () => [mapSourceGroup()];
-  h.answer = async (signal, context) => isMapSourceRequest(context)
-    // The fake model adopts the source in every way it can: in the supplement and in the summary.
-    ? { summary: 'Sources say public', detail: '與合併後文字衝突：資料來源說「可以公開客戶資料」', visualReferences: [], formatIssues: [], suggestions: [] }
-    : { summary: 'Merged one-liner', detail: '### Facts\n\n不得公開客戶資料 (Alpha detail and Gamma detail)', visualReferences: [], formatIssues: [], suggestions: [] };
-  const { task } = await h.begin(); await h.untilSettled(task);
-  assert.equal(h.asks.length, 2, 'the merge, then the supplement');
-  const first = JSON.stringify(h.asks[0].context), second = h.asks[1].context;
-  assert.equal(first.includes('可以公開客戶資料'), false, 'the request that writes the merged text never carries the map sources');
-  assert.equal(h.asks[0].context.referenceGroups.length, 1); assert.equal(isMapSourceRequest(h.asks[0].context), false);
-  assert.deepEqual(second.referenceGroups.map(g => g.id), ['files:policy.md'], 'the supplement request sees the map sources only, no card');
-  assert.match(second.detail, /不得公開客戶資料/); assert.equal(second.mode, 'merge'); assert.equal(second.referenceDelivery, 'direct');
-  assert.equal(second.task, load('experiences/visual-map/steps/fragments.ts').mergeSupplementTask(h.plugin.settings.language));
-  const note = await h.repo.readNote((await h.mergedNode('AI merged')).path);
-  assert.equal(note.summary, 'Merged one-liner', 'the summary is the cards\' own');
-  assert.match(note.detail, /### Facts\n\n不得公開客戶資料 \(Alpha detail and Gamma detail\)/, 'the card text is intact');
-  const at = note.detail.indexOf('> [!note]'); assert.ok(at > 0);
-  assert.equal(note.detail.slice(0, at).includes('可以公開客戶資料'), false, 'the source sentence is only inside the block');
-  assert.match(note.detail.slice(at), /From the map's data sources[^\n]*\n> 與合併後文字衝突：資料來源說「可以公開客戶資料」/);
-});
-integrationTest('AI merge with map sources: no map sources means one request and no block; a failed supplement still merges the cards and says so', async () => {
-  const none = await aiMergeHarness(); none.view.cardContext.readMapSourceGroups = async () => [];
-  await none.untilSettled((await none.begin()).task); assert.equal(none.asks.length, 1);
-  assert.doesNotMatch((await none.repo.readNote((await none.mergedNode('AI merged')).path)).detail, /\[!note\]/);
-  const h = await aiMergeHarness(); h.view.cardContext.readMapSourceGroups = async () => [mapSourceGroup()];
-  const answer = h.answer; h.answer = async (signal, context) => { if (isMapSourceRequest(context)) throw new Error('provider down'); return answer(signal, context); };
+// Map data sources play no part in an AI merge: the cards are the only material.
+integrationTest('AI merge on a map with data sources: one request, only the cards, no extra block', async () => {
+  const h = await aiMergeHarness();
+  h.view.cardContext.readMapSourceGroups = async () => [{ id: 'files:policy.md', name: 'policy.md', location: 'policy.md', documents: [{ path: 'policy.md', content: 'MAP-SOURCE-TEXT' }] }];
   await h.untilSettled((await h.begin()).task);
-  const note = await h.repo.readNote((await h.mergedNode('AI merged')).path);
-  assert.match(note.detail, /Alpha detail and Gamma detail/); assert.match(note.detail, /> The map's data sources could not be used for this merge/);
-  assert.ok(h.failures.length >= 1, 'the failure is logged');
-});
-integrationTest('AI merge with map sources: a map source that changes while either request runs fails the merge as stale and writes nothing', async () => {
-  for (const when of ['merge request', 'supplement request']) {
-    const h = await aiMergeHarness(); let content = 'v1'; h.view.cardContext.readMapSourceGroups = async () => [mapSourceGroup(content)];
-    const original = await h.shape(); const files = h.files();
-    const answer = h.answer; let calls = 0;
-    h.answer = async (...args) => { calls++; if ((when === 'merge request') === (calls === 1)) content = 'v2'; return answer(...args); };
-    await h.untilSettled((await h.begin()).task);
-    assert.deepEqual(await h.shape(), original, `${when}: nothing merged`); assert.deepEqual(h.files(), files, `${when}: nothing written`);
-    assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source topic changed or left the map, so nothing was merged'], `${when}: reported`);
-  }
-});
-integrationTest('AI merge with map sources: a map source that changes after the supplement but before the write is caught by the write fence', async () => {
-  const h = await aiMergeHarness(); let content = 'v1'; h.view.cardContext.readMapSourceGroups = async () => [mapSourceGroup(content)];
-  const original = await h.shape(); const confirm = h.view.mergeFlow.confirmMergeDraft.bind(h.view.mergeFlow);
-  h.view.mergeFlow.confirmMergeDraft = (...args) => { content = 'v2'; return confirm(...args); };
-  await h.untilSettled((await h.begin()).task);
-  assert.deepEqual(await h.shape(), original); assert.equal(await h.mergedNode('AI merged'), undefined);
-});
-integrationTest('AI merge with map sources: the sources come from the one scrubbing exit (readMapSourceGroups), nothing is read around it', async () => {
-  const h = await aiMergeHarness(); const reads = [];
-  // The exit's own scrub of external roots is tested with the exit (ticket 01); here the merge must send what the exit returned.
-  h.view.cardContext.readMapSourceGroups = async signal => { reads.push(signal); return [mapSourceGroup('see [external source] only')]; };
-  await h.untilSettled((await h.begin()).task);
-  assert.ok(reads.length >= 3, 'read for the request, the stale checks and the write fence');
-  const sent = JSON.stringify(h.asks.map(a => a.context));
-  assert.match(sent, /see \[external source\] only/); assert.doesNotMatch(sent, /\/Users\/|\/private\/|[A-Z]:\\/);
+  assert.equal(h.asks.length, 1);
+  assert.doesNotMatch(JSON.stringify(h.asks[0].context), /MAP-SOURCE-TEXT/);
+  assert.doesNotMatch((await h.repo.readNote((await h.mergedNode('AI merged')).path)).detail, /\[!note\]/);
 });
 integrationTest('AI merge: the result is written through the structure merge in one history step (undo, redo, undo)', async () => {
   const h = await aiMergeHarness(); const original = await h.shape();

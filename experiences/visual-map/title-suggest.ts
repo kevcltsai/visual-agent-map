@@ -13,7 +13,7 @@ import { type Note } from "../../repository";
 import { type OutlineImportTarget } from "./outline-import-modal";
 import { isAiCard } from "./prompt-run";
 import { StructureReviewModal } from "./structure-review-modal";
-import { type StructureReviewResult, type StructureSuggestion } from "../../core/structure-review-service";
+import { type StructureSuggestion } from "../../core/steps/structure-review/step";
 import { MapWrite } from "./map-write";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -210,7 +210,7 @@ export class TitleSuggest {
       void this.resolveTitleSuggestion(wanted, apply ? suggestion.title : null).catch(() => {});
     });
   }
-  /** The joint review: one rename row per card with a pending suggestion, in the structure-review window. */
+  /** The joint review: one rename row per card with a pending suggestion, in one window. */
   openTitleSuggestions(): void {
     if (
       this.closed ||
@@ -222,29 +222,20 @@ export class TitleSuggest {
     const rows = this.titleSuggestionCards();
     if (!rows.length) return;
     const session = this.host.captureBackgroundSession();
-    const result: StructureReviewResult = {
-      rejected: [],
-      suggestions: rows.map(({ node, note, suggestion }) => ({
-        kind: "rename",
-        targetId: node.id,
-        reason: suggestion.reason,
-        title: suggestion.title,
-        basis: { targetTitle: note.title, targetParentId: node.parentId }
-      }))
-    };
+    const suggestions: StructureSuggestion[] = rows.map(({ node, note, suggestion }) => ({
+      kind: "rename",
+      targetId: node.id,
+      reason: suggestion.reason,
+      title: suggestion.title,
+      basis: { targetTitle: note.title, targetParentId: node.parentId }
+    }));
     const current = (): boolean => session() && this.reviewControl.structureReviewWindow === modal;
     const modal: StructureReviewModal = new StructureReviewModal(this.app, {
-      scope: "map",
-      mode: "rename",
-      review: async () => result,
-      initial: result,
+      suggestions,
       titleOf: id => (current() ? (this.session.notes.get(id)?.title ?? "") : ""),
       staleReason: suggestion =>
         current() ? this.titleSuggestionStale(suggestion) : t("ui.structure_review_stale_missing"),
-      apply: async (suggestion, title) => {
-        await this.resolveTitleSuggestion(suggestion, title);
-        return true;
-      },
+      apply: (suggestion, title) => this.resolveTitleSuggestion(suggestion, title),
       keep: suggestion => this.resolveTitleSuggestion(suggestion, null),
       highlight: ids => {
         if (current()) this.reviewControl.highlightStructure(ids);

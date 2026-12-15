@@ -4,14 +4,10 @@ import { CardTaskContext } from "./card-task-context";
 import { MapLayout } from "./map-layout";
 import { MapWrite } from "./map-write";
 import { RunAvailability } from "./run-availability";
-import { withThinkingOrigin } from "./thinking-origin";
-import { originBaseline, summaryForPrompt } from "./note-write-helpers";
-import { noteLanguageOf, t, type ContentLanguage } from "../../i18n";
-import { Notice } from "obsidian";
+import { originBaseline } from "./note-write-helpers";
+import { noteLanguageOf, t } from "../../i18n";
 import { MapSession } from "./session/map-session";
 import { type MapNode } from "../../map-model";
-import { inLanguage, NONE } from "../../core/steps/_shared/fragments";
-import { expansionTask, noSummaryYet } from "./steps/fragments";
 import { type Note } from "../../repository";
 import { canonicalDetail } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
@@ -32,15 +28,13 @@ export interface ChildSuggestionsHost {
   researchRun(): ResearchRun;
   topicChatWindows(): TopicChatWindows;
   render(): void;
-  openChildSuggestions(parent: MapNode, suggestions: Suggestion[]): void;
-  anchorContextField(nodeId: string, language: ContentLanguage): { anchorContext?: string };
   whenEditing(action: () => void): void;
   addNode(parent: MapNode, title: string, rebuildDerivedData: boolean, focus: boolean): Promise<void>;
   frameBranch(ids: string[]): void;
   updateHistoryButtons(): void;
 }
 
-/** A topic's suggested subtopics: asking for them, the panel that reviews them, and creating the chosen ones. */
+/** A topic's stored subtopic suggestions: the panel that reviews them, and creating the chosen ones. */
 export class ChildSuggestions {
   constructor(private readonly host: ChildSuggestionsHost) {}
   private get session(): MapSession {
@@ -69,12 +63,6 @@ export class ChildSuggestions {
   }
   private render(): void {
     this.host.render();
-  }
-  private openChildSuggestions(parent: MapNode, suggestions: Suggestion[]): void {
-    this.host.openChildSuggestions(parent, suggestions);
-  }
-  private anchorContextField(nodeId: string, language: ContentLanguage): { anchorContext?: string } {
-    return this.host.anchorContextField(nodeId, language);
   }
   private whenEditing(action: () => void): void {
     this.host.whenEditing(action);
@@ -207,147 +195,6 @@ export class ChildSuggestions {
           }
         })()
     );
-  }
-  /** No production caller since the topic chat (expand there goes through `chatExpand`); kept public for the proposal engine's tests and prompt snapshots. */
-  async proposeChildren(
-    parent: MapNode,
-    options?: TaskOptions,
-    direction = "",
-    found?: (items: Suggestion[], create: (items: Suggestion[]) => Promise<void>) => void,
-    failed?: (message: string, retryable?: boolean) => void,
-    acceptedCallback?: () => void
-  ): Promise<void> {
-    if (this.plugin.expansionCoordinator.isRunning(parent.path)) {
-      failed?.(t("ui.ai_running_ai"));
-      return;
-    }
-    const previousBatch = this.plugin.expansionBatches.get(parent.path);
-    const pending = this.plugin.topicRuns.pending(parent.path);
-    const present = (items: Suggestion[]): void => {
-      const version = this.plugin.topicRuns.pending(parent.path);
-      const names = items.filter(item => !item.parentTitle).map(item => item.title);
-      if (new Set(names).size !== names.length) {
-        this.plugin.topicRuns.dropPending(parent.path);
-        this.plugin.pendingResearchOptions.delete(parent.path);
-        const message = t("ui.ai_proposed_duplicate_first_level_names_generate_the_proposa");
-        if (failed) failed(message);
-        else new Notice(message);
-        return;
-      }
-      if (!found) {
-        this.openChildSuggestions(parent, items);
-        return;
-      }
-      found(items, async selected => {
-        if (this.plugin.expansionCoordinator.isRunning(parent.path)) throw new Error(t("ui.ai_running_ai"));
-        let createdNodes: MapNode[] = [];
-        const savedOptions = this.plugin.pendingResearchOptions.get(parent.path);
-        const researchOptions = savedOptions
-          ? { ...savedOptions, signal: options?.signal, onProgress: options?.onProgress }
-          : undefined;
-        await this.plugin.mutate(async () => {
-          if (!version || this.plugin.topicRuns.pending(parent.path) !== version)
-            throw new Error(t("ui.expansion_suggestions_changed_open_them_again"));
-          await this.assertSuggestionOrigin(parent, version);
-          try {
-            createdNodes = await this.createChildBatch(
-              parent,
-              selected,
-              researchOptions,
-              undefined,
-              options?.noteStyle ?? researchOptions?.noteStyle
-            );
-          } catch (error) {
-            if (error instanceof PartialChildBatchError) await this.clearPartialSuggestions(parent.path, error);
-            throw error;
-          }
-          this.plugin.topicRuns.dropPending(parent.path);
-          this.plugin.pendingResearchOptions.delete(parent.path);
-          await this.plugin.topicRuns.flushPending();
-          this.render();
-        });
-        if (researchOptions?.shallowResearch && createdNodes.length)
-          await this.researchRun.startShallowResearch(parent, createdNodes, researchOptions);
-      });
-    };
-    if (pending?.length) {
-      if (options) {
-        if (options.shallowResearch)
-          this.plugin.pendingResearchOptions.set(parent.path, this.runAvailability.researchChoices(options));
-        else this.plugin.pendingResearchOptions.delete(parent.path);
-      }
-      present(pending);
-      return;
-    }
-    if (this.plugin.topicRuns.isBusy(parent.path)) {
-      failed?.(t("ui.ai_running_ai"));
-      return;
-    }
-    try {
-      await this.plugin.topicRuns.start(parent.path, "proposeChildren", {
-        map: this.session.map ?? undefined,
-        runOnce: options?.runOnce,
-        signal: options?.signal,
-        outputLanguage: options?.outputLanguage,
-        accepted: acceptedCallback,
-        failed,
-        notify: message => new Notice(message),
-        onStarted: () => {
-          this.plugin.quickExpandPending.add(parent.path);
-          this.render();
-        },
-        onReleased: () => {
-          if (!this.plugin.expansionCoordinator.isRunning(parent.path))
-            this.plugin.quickExpandPending.delete(parent.path);
-        },
-        buildContext: async (note, language) => {
-          const existing =
-            this.session.map?.nodes
-              .filter(item => item.parentId === parent.id)
-              .map(item => {
-                const child = this.session.notes.get(item.id);
-                return `- ${child?.title || item.path}: ${summaryForPrompt(child?.summary || noSummaryYet(language), language)}`;
-              })
-              .join("\n") || inLanguage(NONE, language);
-          const task = expansionTask(language, existing, direction);
-          return withThinkingOrigin(
-            {
-              title: note.title,
-              summary: summaryForPrompt(note.summary, language),
-              rules: "",
-              detail: note.detail,
-              task: [task, options?.requirements].filter(Boolean).join("\n\n"),
-              ancestors: await this.cardContext.ancestorContext(parent, language),
-              ancestorPath: await this.cardContext.ancestorPathContext(parent),
-              ...this.anchorContextField(parent.id, language),
-              referenceGroups: options?.referenceGroups,
-              outputLanguage: options?.outputLanguage,
-              ...(await this.cardContext.proposalTone(note, options)),
-              mode: "decompose",
-              ...this.cardContext.usageMapField(),
-              researchMode: options?.researchMode ?? "research",
-              researchDepth: options?.researchDepth ?? "normal",
-              visualMode: "off"
-            },
-            note
-          );
-        },
-        classifyError: error => {
-          if (error instanceof PartialChildBatchError) return "partial";
-          const currentBatch = this.plugin.expansionBatches.get(parent.path);
-          return currentBatch !== previousBatch && currentBatch?.status === "stopped" ? "stopped" : undefined;
-        },
-        onStored: () => {
-          if (options?.shallowResearch)
-            this.plugin.pendingResearchOptions.set(parent.path, this.runAvailability.researchChoices(options));
-          else this.plugin.pendingResearchOptions?.delete(parent.path);
-        },
-        offer: items => present(items)
-      });
-    } finally {
-      await this.mapWrite.hydrate();
-      this.render();
-    }
   }
   async assertSuggestionOrigin(parent: MapNode, suggestions: Suggestion[]): Promise<void> {
     const origin = (await this.plugin.repo.readNote(parent.path, this.session.map ?? undefined)).thinkingOrigin ?? "";

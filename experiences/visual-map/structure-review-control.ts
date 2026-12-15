@@ -1,7 +1,6 @@
 import { backgroundResultNotice } from "../../ui/background-run";
-import { t, type ContentLanguage } from "../../i18n";
+import { t } from "../../i18n";
 import { Notice } from "obsidian";
-import { plainFailure } from "../../ai/plain-error";
 import { ChoiceModal } from "../../ui/modals/choice-modal";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
@@ -21,9 +20,8 @@ import {
   buildStructureReviewNodes,
   isSuggestionStale,
   structureContentVersion,
-  type StructureReviewResult,
   type StructureSuggestion
-} from "../../core/structure-review-service";
+} from "../../core/steps/structure-review/step";
 import type { App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -45,24 +43,11 @@ function structureStaleKind(
   return "structure";
 }
 
-/** The AI structure review that hid its window: Stop, the result and the highlights belong to it. */
-export interface StructureReviewTask {
-  mapPath: string;
-  scopeId: string | null;
-  controller: AbortController;
-  state: "running" | "done" | "failed";
-  result?: StructureReviewResult;
-  message?: string;
-  /** Reopens the window with the result (staleness and apply still check the map as it is then). */
-  reopen: (result: StructureReviewResult) => void;
-}
-
-/** What the structure review needs from the map view. */
+/** What the review windows need from the map view. */
 export interface StructureReviewHost {
   app(): App;
   plugin(): VisualAgentMapPlugin;
   map(): MapDocument | null;
-  path(): string;
   closed(): boolean;
   /** A card as the AI may see it: title, summary and status. */
   describe(id: string): { title: string; summary: string; status: string } | undefined;
@@ -71,12 +56,6 @@ export interface StructureReviewHost {
   card(id: string): HTMLElement | undefined;
   /** Taken now, asked later: the same open map, the view not closed. */
   session(): () => boolean;
-  /** The map takes writes. */
-  editable(): boolean;
-  review: {
-    usageMapField(): object;
-    contentLanguage(settings: VisualAgentMapPlugin["settings"], rootQuestion: string): ContentLanguage;
-  };
   locks: {
     structure(suggestion: StructureSuggestion, fresh?: ReadonlyMap<string, Note>): AiLockReason | null;
     proposalBlocked(proposal: TreeProposal): boolean;
@@ -94,13 +73,11 @@ export interface StructureReviewHost {
   };
 }
 
-/** The AI structure review of a map (window, background run, marks on the cards) and the tree proposals a research leaves. */
+/** The review window of title suggestions with its marks on the cards, and the tree proposals a research leaves. */
 export class StructureReviewControl {
   structureReviewWindow: StructureReviewModal | null = null;
   treeProposalsWindow: TreeProposalsModal | null = null;
-  /** The AI structure review that hid its window. The view owns it: Stop, the result and the highlights. */
-  structureReviewTask: StructureReviewTask | null = null;
-  /** Cards named by the open structure review; marked with a class, cleared when the review closes. */
+  /** Cards named by the open review window; marked with a class, cleared when the review closes. */
   structureHighlight = new Set<string>();
   constructor(private readonly host: StructureReviewHost) {}
   private get app(): App {
@@ -112,177 +89,8 @@ export class StructureReviewControl {
   private get map(): MapDocument | null {
     return this.host.map();
   }
-  private get path(): string {
-    return this.host.path();
-  }
   private get closed(): boolean {
     return this.host.closed();
-  }
-  /** AI structure review of the whole map (`scopeId` null) or one branch; each suggestion is applied on its own. */
-  openStructureReview(scopeId: string | null): void {
-    if (this.closed || !this.map || !this.host.editable() || this.structureReviewWindow) return;
-    const session = this.host.session();
-    const existing = this.structureReviewTask;
-    if (existing && existing.mapPath === this.path) {
-      // One background review at a time; a finished one for this scope reopens instead of starting again.
-      if (existing.state === "running") {
-        new Notice(t("ui.ai_running_ai"));
-        return;
-      }
-      if (existing.state === "done" && existing.scopeId === scopeId) {
-        this.reopenStructureReview(existing);
-        return;
-      }
-    }
-    const mapPath = this.path;
-    const tree = (): ReturnType<typeof buildStructureReviewNodes> =>
-      session() && this.map ? buildStructureReviewNodes(this.map.nodes, id => this.host.describe(id), scopeId) : [];
-    const nodes = tree();
-    // The cards as the review sent them; the apply compares the notes on disk with this.
-    const reviewed = (id: string): string | undefined => {
-      const card = nodes.find(item => item.id === id);
-      return card ? structureContentVersion(card) : undefined;
-    };
-    const rootQuestion = scopeId ? (this.host.describe(scopeId)?.title ?? "") : this.map.title;
-    const staleReason = (suggestion: StructureSuggestion): string | null => {
-      if (!session()) return t("ui.structure_review_stale_missing");
-      const why = structureStaleKind(suggestion, tree());
-      return why && t(`ui.structure_review_stale_${why}`);
-    };
-    const showWindow = (
-      extra: Partial<ConstructorParameters<typeof StructureReviewModal>[1]> & {
-        review: ConstructorParameters<typeof StructureReviewModal>[1]["review"];
-      }
-    ): void => {
-      if (!session() || this.structureReviewWindow) return;
-      const windowCurrent = (): boolean => session() && this.structureReviewWindow === modal;
-      const windowStale = (suggestion: StructureSuggestion): string | null =>
-        windowCurrent() ? staleReason(suggestion) : t("ui.structure_review_stale_missing");
-      const modal: StructureReviewModal = new StructureReviewModal(this.app, {
-        scope: scopeId ? "branch" : "map",
-        titleOf: id => (windowCurrent() ? (this.host.describe(id)?.title ?? "") : ""),
-        staleReason: windowStale,
-        apply: (suggestion, title) => this.applyStructureSuggestion(suggestion, title, windowStale, reviewed),
-        highlight: ids => {
-          if (windowCurrent()) this.highlightStructure(ids);
-        },
-        ...extra
-      });
-      const close = (): void => {
-        StructureReviewModal.prototype.onClose.call(modal);
-      };
-      modal.onClose = (): void => {
-        try {
-          close();
-        } finally {
-          if (this.structureReviewWindow === modal) this.structureReviewWindow = null;
-        }
-      };
-      this.structureReviewWindow = modal;
-      try {
-        modal.open();
-      } catch (error) {
-        if (this.structureReviewWindow === modal) this.structureReviewWindow = null;
-        throw error;
-      }
-    };
-    const reopen = (result: StructureReviewResult, task: StructureReviewTask): void =>
-      showWindow({
-        review: async () => result,
-        initial: result,
-        consumed: () => {
-          if (!session() || this.structureReviewTask !== task) return;
-          this.structureReviewTask = null;
-          this.host.render();
-        }
-      });
-    showWindow({
-      review: async (signal, started) => {
-        if (!session() || signal.aborted) throw new Error(t("ui.structure_review_not_started"));
-        const settings = this.plugin.settings;
-        const { model, reasoning } = this.plugin.treeModelChoice();
-        const controller = new AbortController();
-        // Closing the window before AI starts (usage notice still open) cancels; after that only Stop does.
-        const forward = (): void => controller.abort();
-        signal.addEventListener("abort", forward, { once: true });
-        const run: { began: boolean } = { began: false };
-        try {
-          await this.plugin.confirmAiUsage(model, async () => {
-            if (!session() || signal.aborted || controller.signal.aborted) return;
-            if (this.structureReviewTask?.state === "running") return;
-            run.began = true;
-            signal.removeEventListener("abort", forward);
-            const own: StructureReviewTask = {
-              mapPath,
-              scopeId,
-              controller,
-              state: "running",
-              reopen: result => reopen(result, own)
-            };
-            this.structureReviewTask = own;
-            try {
-              this.host.render();
-              started();
-              if (!session() || controller.signal.aborted || this.structureReviewTask !== own) return;
-              const review = await this.plugin.structureReview.review(
-                {
-                  rootQuestion,
-                  nodes,
-                  ...this.host.review.usageMapField(),
-                  language: settings.language,
-                  contentLanguage: this.host.review.contentLanguage(settings, rootQuestion),
-                  model,
-                  reasoning
-                },
-                controller.signal
-              );
-              // Stopped, replaced or the view closed meanwhile: the late result is dropped.
-              if (!session() || controller.signal.aborted || this.structureReviewTask !== own) return;
-              // AI lock: suggestions that touch a locked topic are dropped, and the count is reported.
-              const { kept, skipped: lockedCount } = this.dropAiLockedSuggestions(review);
-              if (lockedCount) new Notice(t("ui.ai_locked_suggestions_skipped_0", lockedCount));
-              own.state = "done";
-              own.result = kept;
-              backgroundResultNotice(t("ui.structure_review_ready_0", kept.suggestions.length), {
-                label: t("ui.structure_review_view_0", kept.suggestions.length),
-                open: () => this.reopenStructureReview(own)
-              });
-            } catch (error) {
-              if (!session() || controller.signal.aborted || this.structureReviewTask !== own) return;
-              own.state = "failed";
-              own.message = plainFailure(t("error.plain_review_context"), error);
-              new Notice(own.message);
-            }
-            if (session() && this.structureReviewTask === own) this.host.render();
-          });
-        } finally {
-          signal.removeEventListener("abort", forward);
-        }
-        if (!run.began) throw new Error(t("ui.structure_review_not_started"));
-        // The window already hid itself; the result lives on the status bar.
-        return { suggestions: [], rejected: [] };
-      }
-    });
-  }
-  /** Opens the window on a finished review's suggestions (no Start); closing it drops the waiting result. */
-  reopenStructureReview(task: StructureReviewTask): void {
-    if (
-      this.structureReviewTask !== task ||
-      task.mapPath !== this.path ||
-      task.state !== "done" ||
-      !task.result ||
-      this.closed
-    )
-      return;
-    task.reopen(task.result);
-  }
-  /** Stop on the status bar: the run is aborted and forgotten, so its late result changes nothing. */
-  stopStructureReview(task: StructureReviewTask): void {
-    if (this.closed || this.structureReviewTask !== task || task.mapPath !== this.path || task.state !== "running")
-      return;
-    this.structureReviewTask = null;
-    task.controller.abort();
-    this.host.render();
   }
   /** Marks the suggested cards in place; an empty list clears every mark. */
   highlightStructure(ids: string[]): void {
@@ -560,10 +368,5 @@ export class StructureReviewControl {
       this.host.render();
     }
     return true;
-  }
-  /** The review without the suggestions that touch a locked topic, and how many were dropped. */
-  dropAiLockedSuggestions(result: StructureReviewResult): { kept: StructureReviewResult; skipped: number } {
-    const suggestions = result.suggestions.filter(suggestion => !this.host.locks.structure(suggestion));
-    return { kept: { ...result, suggestions }, skipped: result.suggestions.length - suggestions.length };
   }
 }

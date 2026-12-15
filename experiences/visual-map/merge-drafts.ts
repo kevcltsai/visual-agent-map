@@ -16,7 +16,7 @@ import { t, type ContentLanguage } from "../../i18n";
 import type { TopicAppearanceChange } from "../../repository";
 import type { TransactionEntry } from "./map-transaction";
 import { mergeTitleFromResult } from "./merge-topics";
-import { mergeGoalTask, mergeSupplementTask, noSummaryYet } from "./steps/fragments";
+import { mergeGoalTask, noSummaryYet } from "./steps/fragments";
 
 /** The AI merge that hid its dialog: owned by the view, one per map. It writes nothing until the draft is confirmed. */
 /** A chat reply's undo step, still open to the one AI merge the reply started (it lands later and joins the step). */
@@ -45,9 +45,6 @@ export interface MergeTask {
   /** The sources as sent to the model (JSON of the reference documents); compared again before the draft is saved. */
   sourceContent: string;
   /** The model's additions from the map's data sources (written as a separate block, never into the merged text). */
-  supplement?: string;
-  /** The supplement request failed: the block says so instead of silently leaving the sources out. */
-  supplementFailed?: boolean;
   controller: AbortController;
   /**
    * running: the model works (Stop works); applying: the result is being written; draft-failed: the content check still
@@ -58,8 +55,6 @@ export interface MergeTask {
   draft?: AiResult;
   /** The content check of the draft (set when it failed). */
   check?: MergeCheckResult;
-  /** What the chat turn that started this merge attached: sent with the map's sources in the supplement request only. */
-  referenceGroups?: ReferenceGroup[];
   /** The chat reply that started this merge gets a result line when it fails (the chat's merge only). */
   failedLine?: (text: string) => void;
   /** The request in flight (tests await it). */
@@ -74,10 +69,7 @@ export interface MergeDraftPorts {
   language(): ContentLanguage;
   detailTemplate(language: ContentLanguage): DetailTemplate;
   progress(task: MergeTask): { observer?: ResearchObserver; end: () => void };
-  snapshot(
-    sources: { id: string; path: string }[],
-    signal: AbortSignal
-  ): Promise<{ group: ReferenceGroup; mapGroups: ReferenceGroup[]; content: string }>;
+  snapshot(sources: { id: string; path: string }[]): Promise<{ group: ReferenceGroup; content: string }>;
   ask(
     context: TaskContext,
     model: string,
@@ -207,7 +199,7 @@ export class MergeDrafts {
           )
         })
       };
-      const snapshot = await this.ports.snapshot(task.sources, task.controller.signal);
+      const snapshot = await this.ports.snapshot(task.sources);
       const sourceGroup = snapshot.group;
       if (!this.isLive(task)) return;
       task.sourceContent = snapshot.content;
@@ -237,7 +229,7 @@ export class MergeDrafts {
       /** The sources must still be what the model was given; a change during any request fails with the stale message. */
       const sourcesUnchanged = async (): Promise<boolean> => {
         if (!this.isLive(task)) return false;
-        const latest = await this.ports.snapshot(task.sources, task.controller.signal);
+        const latest = await this.ports.snapshot(task.sources);
         if (!this.isLive(task)) return false;
         if (latest.content !== task.sourceContent) throw new Error(t("ui.merge_draft_stale"));
         return true;
@@ -288,34 +280,6 @@ export class MergeDrafts {
         this.ports.changed();
         this.ports.failed(task);
         return;
-      }
-      // The map's data sources only ever add a separate block after the merged text: the request that wrote the merged text
-      // never saw them, so nothing in them can change what the cards say.
-      if (!this.isLive(task)) return;
-      const supplementGroups = task.referenceGroups?.length
-        ? [...snapshot.mapGroups, ...task.referenceGroups]
-        : snapshot.mapGroups;
-      if (supplementGroups.some(group => group.documents.length)) {
-        try {
-          const supplement = await ask({
-            ...request,
-            summary: result.summary,
-            detail: result.detail,
-            task: mergeSupplementTask(language),
-            // Only the supplement block is read from this reply: no preview is asked for.
-            notePreview: undefined,
-            referenceGroups: supplementGroups
-          });
-          if (!(await sourcesUnchanged())) return;
-          task.supplement = supplement.detail;
-        } catch (error) {
-          if (task.controller.signal.aborted || this.ports.closed() || !this.isLive(task)) throw error;
-          if (error instanceof Error && error.message === t("ui.merge_draft_stale")) throw error;
-          // The cards' merge is still good: it is written, with a line saying the sources were not read.
-          this.ports.recordFailure(t("log.merge_failed"), error);
-          task.supplement = "";
-          task.supplementFailed = true;
-        }
       }
       // The result is final: the unsaved preview goes away before anything is written.
       if (!this.isLive(task)) return;

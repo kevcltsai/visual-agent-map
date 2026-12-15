@@ -25,16 +25,14 @@ export interface SelectionSynthesisTask {
   reasoning: ModelChoice["reasoning"];
 }
 
-/** One topic's integration (directions, then draft) the view shows on the card. */
+/** One topic's integration the view shows on the card. */
 export interface TopicSynthesisTask {
   mapPath: string;
   mapId: string;
-  state: "running" | "directions" | "failed" | "cancelled";
-  step: "directions" | "draft";
+  state: "running" | "failed" | "cancelled";
   controller: AbortController;
   progress: string;
   options: TaskOptions;
-  directions: Suggestion[];
   direction: string;
 }
 

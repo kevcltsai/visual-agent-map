@@ -171,11 +171,11 @@ test('output language: an existing note language wins the same way on every entr
   assert.equal(cardOutputLanguage({ title: 'Map', outputLanguage: 'en' }, 'zh-TW', 'ありがとう', 'zh-TW'), 'en');
 });
 
-test('merge retry keeps the chat merge reply step, turn sources and failure line', () => {
+test('merge retry keeps the chat merge reply step and failure line', () => {
   const { view } = fixture();
   const task = {
     mapPath: 'Map.md', mapId: 'map1', parentId: null, targetId: null, title: 'T', keepTitle: true,
-    sources: [{ id: 'a', path: 'a.md' }], referenceGroups: [{ id: 'turn' }], replyStep: { step: 1 }, failedLine: () => {}
+    sources: [{ id: 'a', path: 'a.md' }], replyStep: { step: 1 }, failedLine: () => {}
   };
   const seen = [];
   Object.assign(view.mergeFlow, {
@@ -187,7 +187,6 @@ test('merge retry keeps the chat merge reply step, turn sources and failure line
   assert.equal(seen[0].keepTitle, true);
   assert.equal(seen[0].replyStep, task.replyStep);
   assert.equal(seen[0].failedLine, task.failedLine);
-  assert.deepEqual(seen[0].referenceGroups, task.referenceGroups);
 });
 
 test('chat edit_topic_note write-back runs the research canonical Detail step before the image dedupe', async () => {
@@ -255,8 +254,8 @@ test('every research entry in the view builds its mode settings through modeOpti
   assert.equal(calls.length, inside.length, 'aiModeOptions is only called inside modeOptions');
   assert.equal(inside.length, 1);
   const uses = [...src.matchAll(/this\.(runAvailability\.)?modeOptions\(/g)].length;
-  // topic chat, outline import (new map, into a map), expand new subtopics, batch choices, chat builder.
-  assert.ok(uses >= 6, `modeOptions is used by every research entry (found ${uses})`);
+  // topic chat, outline import (into a map), expand new subtopics, batch choices, chat builder.
+  assert.ok(uses >= 5, `modeOptions is used by every research entry (found ${uses})`);
   // The setting is read in one place only.
   assert.equal([...src.matchAll(/settings\.researchDepth|researchDepth \} = this\.plugin\.settings/g)].length, 0, 'no research depth setting is read');
   const tab = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'ui/settings-tab.ts'), 'utf8');
@@ -347,7 +346,7 @@ test('topic chat one-time words behave like the map chat: images/imagesOff/video
 // ---- Tree setting vs content setting ------------------------------------------------------------------------------
 // Every AI entry reads exactly one of the two settings.
 //   Tree (treeModel / treeReasoning): drawing the tree and the map chat (chat, helpers, picker, image placement), outline window,
-//   quickOutline, AI explore and chat expand, proposeChildren, structure review, place_image.
+//   quickOutline, AI explore and chat expand, place_image.
 //   Content (cliModel / cliReasoning): topic chat's question, every research (also one started from a chat), integration, merge,
 //   find_images on a card, the book. A subtopic expansion started from topic chat is a tree entry.
 // The check reads the source of each entry, so an entry that moves to the other setting fails here by name.
@@ -364,12 +363,10 @@ const MAIN = read('main.ts');
 const RUN = read('experiences/visual-map/topic-run.ts');
 const OUTLINE_AI = read('experiences/visual-map/outline-ai-draft.ts');
 const CHAT_PICTURE = read('experiences/visual-map/chat-picture.ts');
-const STRUCTURE_REVIEW = read('experiences/visual-map/structure-review-control.ts');
 const MERGE_FLOW = read('experiences/visual-map/merge-flow.ts');
 const CARD_CONTEXT = read('experiences/visual-map/card-task-context.ts');
 const RUN_AVAILABILITY = read('experiences/visual-map/run-availability.ts');
 const CHAT_REQUEST = read('experiences/visual-map/chat-request.ts');
-const CHILD_PROPOSAL = read('experiences/visual-map/child-proposal.ts');
 const RESEARCH_RUN = read('experiences/visual-map/research-run.ts');
 const MULTI_RESEARCH = read('experiences/visual-map/multi-research.ts');
 const RESEARCH_ALL = read('experiences/visual-map/research-all-control.ts');
@@ -399,10 +396,8 @@ const TREE_ENTRIES = [
   ['outline window: generator', OUTLINE_AI, /^ {2}outlineGenerator\(/m],
   ['outline window: model label', OUTLINE_IMPORT_RUN, /^ {2}async outlineModelLabel\(/m],
   ['quickOutline', OUTLINE_AI, /^ {2}quickOutline\(/m],
-  ['structure review', STRUCTURE_REVIEW, /^ {2}openStructureReview\(/m],
   ['tree model for a run (AI explore, chat expand)', CARD_CONTEXT, /^ {2}async modelFor\(/m],
-  ['usage notice of an expansion', RUN_AVAILABILITY, /^ {2}treeModelIdFor\(/m],
-  ['proposeChildren', CHILD_PROPOSAL, /^ {2}async runProposal\(/m]
+  ['usage notice of an expansion', RUN_AVAILABILITY, /^ {2}treeModelIdFor\(/m]
 ];
 
 for (const [name, source, header] of TREE_ENTRIES) {
@@ -462,19 +457,11 @@ for (const [name, source, header, delegates] of CONTENT_ENTRIES) {
   });
 }
 
-test('parity: integration, directions and research in topic-run.ts never read the tree model; only proposeChildren does', () => {
-  const proposal = member(CHILD_PROPOSAL, /^ {2}async runProposal\(/m);
+test('parity: integration and research in topic-run.ts never read the tree model', () => {
   // Every file that left topic-run.ts is read too, so a tree-model read cannot hide in one of them.
-  const left = ['research-charts', 'topic-synthesis', 'research-guard', 'research-proof', 'research-image', 'research-write', 'topic-run-ports', 'selection-synthesis-run', 'integrate-directions', 'integrate-children'].map(name => read(`experiences/visual-map/${name}.ts`)).join('\n');
+  const left = ['research-charts', 'topic-synthesis', 'research-guard', 'research-proof', 'research-image', 'research-write', 'topic-run-ports', 'selection-synthesis-run', 'integrate-children'].map(name => read(`experiences/visual-map/${name}.ts`)).join('\n');
   assert.ok(left.length > 1000);
-  // The run module hands the tree model to the proposal alone: that one wiring line is set aside, everything else is read.
-  const wiring = '    treeModel: () => this.ports.treeModel(),\n';
-  assert.equal(RUN.split(wiring).length, 2);
-  const rest = RUN.replace(wiring, '') + left;
-  assert.doesNotMatch(rest, /ports\.treeModel\(\)|\.treeModel\(\)/);
-  // The proposal's own model: a run-once choice and the topic's model first, then the tree model; never the note's content model.
-  assert.match(proposal, /options\.runOnce\?\.model\.trim\(\) \|\| note\.modelOverride/);
-  assert.doesNotMatch(proposal, /note\.model\b/);
+  assert.doesNotMatch(RUN + left, /ports\.treeModel\(\)|\.treeModel\(\)/);
 });
 
 test('parity: the research path resolves its model with no tree model (the run-once choice, else the note\'s own)', () => {
@@ -501,7 +488,7 @@ test('parity: topic chat sends its question on the content setting', () => {
   assert.doesNotMatch(body, TREE_NAMES);
 });
 
-test('parity: topic chat expands through the tree entry (chatExpand -> proposeChildren), not through a content resolution', () => {
+test('parity: topic chat expands through the tree entry (chatExpand), not through a content resolution', () => {
   const body = member(TOPIC_TURN, /^ {2}private async runTopicChatBody\(/m);
   const at = body.indexOf('if (kind === "expand") {');
   assert.ok(at > 0);

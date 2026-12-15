@@ -164,7 +164,6 @@ test('relocate and followPath: a path already followed still clears; an unrelate
 test('renaming or moving the open map keeps its AI background tasks alive and their Stop/Dismiss working', () => {
   const view = Object.create(VisualAgentMapView.prototype);
   const outline = { mapPath: 'M/Map.md', controller: new AbortController(), state: 'running' };
-  const review = { mapPath: 'M/Map.md', controller: new AbortController(), state: 'running' };
   const starting = new AbortController();
   Object.assign(view, {
     path: 'M/Map.md', closed: false, map: { id: 'map-1', nodes: [] },
@@ -172,20 +171,14 @@ test('renaming or moving the open map keeps its AI background tasks alive and th
     cardRuns: { startingTasks: new Map([['k', starting]]) }, render() {}
   });
   view.outlineAi.task = outline;
-  view.reviewControl.structureReviewTask = review;
   const session = view.mapQueue.captureBackgroundSession();
   view.mapSync.followPath('M/Map.md', 'N/Map.md');
   view.mapSync.relocate(new Map([['N/Map.md', 'R/Map.md']]));
   assert.equal(view.path, 'R/Map.md');
   assert.equal(session(), true, 'the map id is the same, so the session survives the move');
   assert.equal(view.mapQueue.backgroundEpoch, 0);
-  for (const signal of [outline.controller.signal, review.controller.signal, starting.signal]) assert.equal(signal.aborted, false);
+  for (const signal of [outline.controller.signal, starting.signal]) assert.equal(signal.aborted, false);
   assert.equal(view.outlineAi.task, outline);
-  assert.equal(view.reviewControl.structureReviewTask, review);
   assert.equal(outline.mapPath, 'R/Map.md');
-  assert.equal(review.mapPath, 'R/Map.md');
   assert.equal(view.cardRuns.startingTasks.size, 1);
-  view.reviewControl.stopStructureReview(review);
-  assert.equal(review.controller.signal.aborted, true, 'Stop still works after the rename');
-  assert.equal(view.reviewControl.structureReviewTask, null);
 });

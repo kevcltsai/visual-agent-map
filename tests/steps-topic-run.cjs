@@ -601,7 +601,7 @@ test('AI suggested: a Detail that changed between the caller\'s style and the pr
 });
 
 test('research: the module still imports neither obsidian nor the view and drops isUnloaded', () => {
-  for (const name of ['topic-run', 'selection-synthesis-run', 'integrate-directions', 'child-proposal', 'integrate-children'])
+  for (const name of ['topic-run', 'selection-synthesis-run', 'integrate-children'])
     assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8'), /isUnloaded/, name);
 });
 
@@ -677,216 +677,8 @@ test('research: a double click is registered before the note is read, so only th
   assert.equal(h.runs.isRunning('A.md'), false); assert.equal(h.running.has('A.md'), false); assert.equal(h.activeTasks.has('A.md'), false);
 });
 
-// ---- child-topic proposal run (ticket 03) ----
+// ---- integration runs (ticket 04a): integrateChildren ----
 const sugg = (title, over = {}) => ({ title, task: '', contribution: '', ...over });
-function proposalRuns({ reply, ask, notes, extra } = {}) {
-  const h = researchRuns({ notes, extra: { treeModel: () => ({ model: 'tree-m', reasoning: 'medium' }), askModel: ask ?? (async (context, model, _r, _s, _e, accepted) => { h.log.asks.push({ context, model }); accepted(); return { summary: '', detail: '', visualReferences: [], suggestions: [sugg('X'), sugg('Y')], ...reply }; }), ...extra } });
-  h.events = []; h.offered = []; h.flushOrder = [];
-  h.pending.flush = async () => { h.log.flushed++; h.events.push(['flush', h.pending.has('A.md')]); };
-  h.opts = (over = {}) => ({
-    buildContext: async (note, language) => ({ title: note.title, mode: 'decompose', outputLanguage: language }),
-    onStarted: () => h.events.push(['started', h.running.has('A.md'), h.activeTasks.has('A.md')]),
-    onReleased: () => h.events.push(['released', h.running.has('A.md'), h.activeTasks.has('A.md')]),
-    offer: items => { h.events.push(['offer', h.running.has('A.md')]); h.offered.push(items); },
-    failed: (m, retryable) => h.log.failed.push([m, retryable]), ...over
-  });
-  return h;
-}
-
-test('proposal: a normal run stores pending suggestions with the origin baseline, offers them, then frees the topic', async () => {
-  const h = proposalRuns({ notes: { 'A.md': fakeNote({ thinkingOrigin: 'o1' }) } });
-  await h.runs.start('A.md', 'proposeChildren', h.opts());
-  assert.equal(h.log.asks[0].context.mode, 'decompose'); assert.equal(h.log.asks[0].model, 'tree-m', 'a proposal draws the tree: the tree model, not the note\'s content model m1');
-  const stored = h.pending.get('A.md'); assert.equal(stored.length, 2); assert.ok(stored.every(item => item.thinkingOriginBaseline !== undefined));
-  assert.deepEqual(h.offered, [stored]); assert.deepEqual(h.log.failed, []);
-  assert.equal(h.running.has('A.md'), false); assert.equal(h.activeTasks.has('A.md'), false); assert.equal(h.runs.isRunning('A.md'), false);
-});
-
-test('proposal: the topic\'s own model and a run-once choice win over the tree model and are resolved with the tree model as the fallback', async () => {
-  const seen = [];
-  const resolveModel = async (_p, _map, runOnce, current) => { seen.push({ runOnce, current }); return { model: runOnce?.model || 'own-m', reasoning: 'low', origin: runOnce ? 'run-once' : 'override' }; };
-  const own = proposalRuns({ notes: { 'A.md': fakeNote({ modelOverride: true }) }, extra: { resolveModel } });
-  await own.runs.start('A.md', 'proposeChildren', own.opts());
-  assert.equal(own.log.asks[0].model, 'own-m'); assert.deepEqual(seen[0].current, { model: 'tree-m', reasoning: 'medium' });
-  const once = proposalRuns({ extra: { resolveModel } });
-  await once.runs.start('A.md', 'proposeChildren', once.opts({ runOnce: { model: 'once-m' } }));
-  assert.equal(once.log.asks[0].model, 'once-m');
-  const none = proposalRuns({ extra: { resolveModel: async () => assert.fail('no override and no run-once: the tree model is used as it is') } });
-  await none.runs.start('A.md', 'proposeChildren', none.opts());
-  assert.equal(none.log.asks[0].model, 'tree-m');
-});
-
-test('proposal: offered suggestions never carry a no-web label (D-2026-12-02), whatever web count a result holds', async () => {
-  const offered = async webRetrievals => {
-    const h = proposalRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); return { summary: '', detail: '', visualReferences: [], suggestions: [sugg('c1'), sugg('c2')], ...(webRetrievals === undefined ? {} : { webRetrievals }) }; } });
-    await h.runs.start('A.md', 'proposeChildren', h.opts()); assert.deepEqual(h.log.failed, []); return { items: h.offered[0], stored: h.pending.get('A.md') };
-  };
-  for (const count of [0, 1, undefined]) { const got = await offered(count); assert.deepEqual(got.items.map(i => 'noWebChecked' in i), [false, false], String(count)); assert.deepEqual(got.stored.map(i => 'noWebChecked' in i), [false, false], String(count)); }
-});
-
-test('proposal: running clears after the offer and before the entry settles (307bcd7 order: register, ask, store, offer, release)', async () => {
-  const h = proposalRuns();
-  await h.runs.start('A.md', 'proposeChildren', h.opts());
-  assert.deepEqual(h.events, [['started', true, true], ['flush', true], ['offer', true], ['released', false, false]]);
-});
-
-test('proposal: running is set while the model works and a second click is refused with the running message', async () => {
-  let release; const gate = new Promise(r => { release = r; });
-  const h = proposalRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); await gate; return { suggestions: [sugg('X')] }; } });
-  const first = h.runs.start('A.md', 'proposeChildren', h.opts());
-  await settle(); assert.equal(h.running.has('A.md'), true);
-  await h.runs.start('A.md', 'proposeChildren', h.opts());
-  assert.equal(h.log.failed.length, 1); assert.deepEqual(h.offered, []);
-  assert.equal(h.running.has('A.md'), true, 'the refused click does not free the first run');
-  release(); await first; assert.equal(h.running.has('A.md'), false); assert.equal(h.offered.length, 1);
-});
-
-test('proposal: Stop (activeTasks controller, stop(), the dialog signal) discards the answer, stays silent and frees the topic', async () => {
-  const stoppers = [(h) => h.activeTasks.get('A.md').abort(), (h) => h.runs.stop('A.md')];
-  for (const stopper of stoppers) {
-    let release; const gate = new Promise(r => { release = r; });
-    const h = proposalRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); await gate; return { suggestions: [sugg('X')] }; } });
-    const dialog = new AbortController(); let accepted = 0;
-    const run = h.runs.start('A.md', 'proposeChildren', h.opts({ signal: dialog.signal, accepted: () => { accepted++; } }));
-    await settle(); stopper(h, dialog); release(); await run;
-    assert.deepEqual(h.log.failed, []); assert.deepEqual(h.offered, []); assert.equal(h.pending.has('A.md'), false);
-    assert.equal(h.running.has('A.md'), false); assert.equal(h.activeTasks.has('A.md'), false); assert.equal(accepted, 1);
-  }
-});
-
-test('proposal: the dialog signal stops the run only until the AI accepted it (as in 307bcd7)', async () => {
-  for (const [acceptFirst, stopped] of [[false, true], [true, false]]) {
-    let release; const gate = new Promise(r => { release = r; });
-    const h = proposalRuns({ ask: async (_c, _m, _r, signal, _e, accepted) => { if (acceptFirst) accepted(); await gate; if (signal.aborted) throw new DOMException('Aborted', 'AbortError'); return { suggestions: [sugg('X')] }; } });
-    const dialog = new AbortController();
-    const run = h.runs.start('A.md', 'proposeChildren', h.opts({ signal: dialog.signal }));
-    await settle(); dialog.abort(); release(); await run;
-    assert.equal(h.offered.length, stopped ? 0 : 1); assert.deepEqual(h.log.failed, []); assert.equal(h.running.has('A.md'), false);
-  }
-});
-
-test('proposal: a dialog signal aborted before the start never asks the model and is not accepted', async () => {
-  const h = proposalRuns(); const dialog = new AbortController(); dialog.abort(); let accepted = 0;
-  await h.runs.start('A.md', 'proposeChildren', h.opts({ signal: dialog.signal, accepted: () => { accepted++; } }));
-  assert.equal(h.log.asks.length, 0); assert.equal(accepted, 0); assert.deepEqual(h.log.failed, []); assert.equal(h.running.has('A.md'), false);
-});
-
-test('proposal: a changed thinking origin discards the answer with the outdated message; other fields do not count', async () => {
-  for (const [change, stale] of [[{ thinkingOrigin: 'changed' }, true], [{ title: 'changed', detail: 'changed' }, false]]) {
-    let release; const gate = new Promise(r => { release = r; });
-    const h = proposalRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); await gate; return { suggestions: [sugg('X')] }; } });
-    const run = h.runs.start('A.md', 'proposeChildren', h.opts());
-    await settle(); Object.assign(h.store.get('A.md'), change); release(); await run;
-    assert.equal(h.log.failed.length, stale ? 1 : 0); assert.equal(h.offered.length, stale ? 0 : 1); assert.equal(h.pending.has('A.md'), !stale);
-    assert.equal(h.running.has('A.md'), false);
-  }
-});
-
-test('proposal: an answer with no first-level suggestion is reported (its detail first) and nothing is stored', async () => {
-  const h = proposalRuns({ reply: { detail: 'not worth splitting', suggestions: [sugg('Z', { parentTitle: 'X' })] } });
-  await h.runs.start('A.md', 'proposeChildren', h.opts());
-  assert.deepEqual(h.log.failed, [['not worth splitting', undefined]]); assert.equal(h.pending.has('A.md'), false); assert.deepEqual(h.offered, []);
-  assert.equal(h.running.has('A.md'), false);
-});
-
-test('proposal: at most 7 first-level suggestions are kept', async () => {
-  const h = proposalRuns({ reply: { suggestions: Array.from({ length: 10 }, (_, i) => sugg(`T${i}`)) } });
-  await h.runs.start('A.md', 'proposeChildren', h.opts());
-  assert.equal(h.pending.get('A.md').length, 7);
-});
-
-test('proposal: an AI failure is reported as retryable, a partial batch as not retryable, a stopped batch stays silent', async () => {
-  for (const [kind, expectFailed, retryable] of [[undefined, true, true], ['partial', true, false], ['stopped', false]]) {
-    const h = proposalRuns({ ask: async () => { throw new Error('boom'); } });
-    await h.runs.start('A.md', 'proposeChildren', h.opts({ classifyError: () => kind }));
-    assert.equal(h.log.failed.length, expectFailed ? 1 : 0);
-    if (expectFailed) { assert.match(h.log.failed[0][0], /boom/); assert.equal(h.log.failed[0][1], retryable); }
-    assert.equal(h.running.has('A.md'), false);
-  }
-});
-
-test('proposal: a failing store (flush) reports once and frees the topic; with no failed callback notify gets the message', async () => {
-  const h = proposalRuns(); const notices = [];
-  h.pending.flush = async () => { throw new Error('disk'); };
-  await h.runs.start('A.md', 'proposeChildren', h.opts({ failed: undefined, notify: m => notices.push(m) }));
-  assert.equal(notices.length, 1); assert.match(notices[0], /disk/); assert.equal(h.running.has('A.md'), false);
-});
-
-test('proposal: a run once model is resolved through the repository; a started research of the same topic blocks the proposal', async () => {
-  const h = proposalRuns();
-  await h.runs.start('A.md', 'proposeChildren', h.opts({ runOnce: { model: 'run-once', reasoning: 'high' } }));
-  assert.equal(h.log.asks[0].model, 'run-once');
-  h.running.add('A.md');
-  await h.runs.start('A.md', 'proposeChildren', h.opts());
-  assert.equal(h.log.asks.length, 1); assert.equal(h.log.failed.length, 1);
-});
-
-test('the view proposal entry no longer touches the running set; it goes through the run module', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/child-suggestions.ts'), 'utf8');
-  const body = src.slice(src.indexOf('async proposeChildren('), src.indexOf('async assertSuggestionOrigin('));
-  assert.doesNotMatch(body, /running\.(add|delete)/); assert.match(body, /topicRuns\.start\(parent\.path, "proposeChildren"/);
-});
-
-// ---- integration runs (ticket 04a): integrateDirection and integrateChildren ----
-const directionRuns = ({ reply, ask, notes } = {}) => {
-  const h = researchRuns({ notes, extra: { askModel: ask ?? (async (context, model, _r, signal, _e, accepted, _w, observer) => { h.log.asks.push({ context, model, signal, observer }); accepted(); return { summary: '', detail: '', visualReferences: [], suggestions: [sugg('A1'), sugg('A2'), sugg('A3')], ...reply }; }) } });
-  h.found = []; h.fails = []; h.events = [];
-  h.opts = (over = {}) => ({
-    map: () => undefined, buildContext: async note => ({ title: note.title, mode: 'synthesize' }),
-    onStarted: () => h.events.push(['started', h.running.has('A.md')]), accepted: () => h.events.push(['accepted']),
-    found: items => h.found.push(items), failed: m => h.fails.push(m), onSettled: async () => h.events.push(['settled', h.running.has('A.md')]), ...over
-  });
-  return h;
-};
-
-test('integrateDirection: a normal run registers, asks, offers at most 2 directions and frees the topic before it settles', async () => {
-  const h = directionRuns();
-  await h.runs.start('A.md', 'integrateDirection', h.opts());
-  assert.equal(h.log.asks[0].context.mode, 'synthesize'); assert.equal(h.log.asks[0].model, 'm1');
-  assert.equal(h.found.length, 1); assert.equal(h.found[0].length, 2); assert.deepEqual(h.fails, []);
-  assert.deepEqual(h.events, [['started', true], ['accepted'], ['accepted'], ['settled', false]], 'accepted twice, as in 307bcd7 (inside the ask, then after the answer)');
-  assert.deepEqual(h.log.progress.map(entry => entry[0]), ['begin', 'end']);
-  assert.equal(h.runs.isRunning('A.md'), false); assert.equal(h.activeTasks.has('A.md'), false, 'no activeTasks entry (the registry controller stops this run)');
-});
-
-test('integrateDirection: a second click while running is refused; precheck and an empty context report their message and free the topic', async () => {
-  let release; const gate = new Promise(r => { release = r; });
-  const h = directionRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); await gate; return { suggestions: [sugg('X')] }; } });
-  const first = h.runs.start('A.md', 'integrateDirection', h.opts());
-  await settle(); assert.equal(h.running.has('A.md'), true);
-  await h.runs.start('A.md', 'integrateDirection', h.opts());
-  assert.equal(h.fails.length, 1); assert.equal(h.running.has('A.md'), true);
-  release(); await first; assert.equal(h.running.has('A.md'), false); assert.equal(h.found.length, 1);
-  const blocked = directionRuns();
-  await blocked.runs.start('A.md', 'integrateDirection', blocked.opts({ precheck: () => 'no sources' }));
-  assert.deepEqual(blocked.fails, ['no sources']); assert.equal(blocked.log.asks.length, 0); assert.equal(blocked.running.has('A.md'), false);
-  const empty = directionRuns();
-  await empty.runs.start('A.md', 'integrateDirection', empty.opts({ buildContext: async () => 'empty sources' }));
-  assert.deepEqual(empty.fails, ['empty sources']); assert.equal(empty.log.asks.length, 0); assert.equal(empty.running.has('A.md'), false);
-});
-
-test('integrateDirection: Stop (the dialog signal or stop()) reports the stopped message, offers nothing and frees the topic', async () => {
-  let release; const gate = new Promise(r => { release = r; });
-  const h = directionRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); await gate; return { suggestions: [sugg('X')] }; } });
-  const dialog = new AbortController();
-  const run = h.runs.start('A.md', 'integrateDirection', h.opts({ signal: dialog.signal }));
-  await settle(); h.runs.stop('A.md'); dialog.abort(); release(); await run;
-  assert.equal(h.fails.length, 1); assert.deepEqual(h.found, []); assert.equal(h.running.has('A.md'), false);
-});
-
-test('integrateDirection: no suggestion and an AI failure are reported; a double click runs once (05)', async () => {
-  const none = directionRuns({ reply: { suggestions: [] } });
-  await none.runs.start('A.md', 'integrateDirection', none.opts());
-  assert.equal(none.fails.length, 1); assert.deepEqual(none.found, []); assert.equal(none.running.has('A.md'), false);
-  const broken = directionRuns({ ask: async () => { throw new Error('boom'); } });
-  await broken.runs.start('A.md', 'integrateDirection', broken.opts());
-  assert.deepEqual(broken.fails, ['boom']); assert.equal(broken.running.has('A.md'), false);
-  const gates = []; let asked = 0;
-  const twice = directionRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { asked++; accepted(); await new Promise(r => gates.push(r)); return { suggestions: [sugg('X')] }; } });
-  const runs = [twice.runs.start('A.md', 'integrateDirection', twice.opts()), twice.runs.start('A.md', 'integrateDirection', twice.opts())];
-  await settle(); assert.equal(asked, 1, 'the run is registered before the note is read, so the second click is refused'); assert.equal(twice.fails.length, 1);
-  gates[0](); await runs[0]; await runs[1]; assert.equal(twice.running.has('A.md'), false);
-});
 
 const integrateRuns = ({ reply, ask, notes = { 'A.md': fakeNote() } } = {}) => {
   for (const key of Object.keys(notes)) notes[key] = { visualReferences: '', ...notes[key] };
@@ -975,8 +767,9 @@ test('integrateChildren: a failure marks the topic as error and reports; prepare
 
 test('the view integration entries no longer touch the running set; they go through the run module', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/topic-integration.ts'), 'utf8');
-  const body = src.slice(src.indexOf('async proposeIntegrationDirections('));
-  assert.doesNotMatch(body, /running\.(add|delete)/); assert.match(body, /topicRuns\.start\(node\.path, "integrateDirection"/); assert.match(body, /topicRuns\.start\(node\.path, "integrateChildren"/);
+  const body = src.slice(src.indexOf('async integrateSubtree('));
+  assert.ok(body.length > 100);
+  assert.doesNotMatch(body, /running\.(add|delete)/); assert.match(body, /topicRuns\.start\(node\.path, "integrateChildren"/);
 });
 
 // ---- selection synthesis (ticket 04b): synthesizeSelection ----
@@ -1101,13 +894,11 @@ function lifecycleKind(kind) {
   const path = kind === 'synthesizeSelection' ? 'M.md' : 'A.md';
   let h; let start;
   if (kind === 'research') { h = researchRuns({ ask: slowAsk }); start = () => h.runs.start(path, kind, h.options({ runOnce: { model: 'm1' } })); }
-  if (kind === 'proposeChildren') { h = proposalRuns({ ask: slowAsk }); start = () => h.runs.start(path, kind, h.opts()); }
-  if (kind === 'integrateDirection') { h = directionRuns({ ask: slowAsk }); start = () => h.runs.start(path, kind, h.opts()); }
   if (kind === 'integrateChildren') { h = integrateRuns({ ask: slowAsk }); start = () => h.runs.start(path, kind, h.opts()); }
   if (kind === 'synthesizeSelection') { h = selectionRuns({ ask: slowAsk }); start = () => h.runs.start(path, kind, h.opts('directions', { stop: () => h.ctl.abort(), refused: () => {} })); }
   return { h, path, start, asked, release: gate.release };
 }
-const everyKind = ['research', 'proposeChildren', 'integrateDirection', 'integrateChildren', 'synthesizeSelection'];
+const everyKind = ['research', 'integrateChildren', 'synthesizeSelection'];
 
 test('05: two starts of the same topic at once run only once, for every kind of run', async () => {
   for (const kind of everyKind) {

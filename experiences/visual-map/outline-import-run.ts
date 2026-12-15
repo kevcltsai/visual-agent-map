@@ -308,11 +308,9 @@ export class OutlineImportRun {
       new Notice(t("ui.outline_import_done_0_1", outcome.created.length, where));
     }
     if (state.saveFailed || !written || !request.shallowResearch || !outcome.created.length) return;
-    // An outline with several top headings, or one without a root of its own (quick explore drops the topic's root),
-    // is researched under the parent.
+    // An outline with several top headings is researched under the parent.
     const owner = placement.kind === "under" ? placement.parentId : null;
-    const several =
-      owner !== null && (!!request.researchEveryTopic || request.nodes.filter(node => node.parent === null).length > 1);
+    const several = owner !== null && request.nodes.filter(node => node.parent === null).length > 1;
     const top = this.map?.nodes.find(node => node.id === (several ? owner : outcome.created[0].id));
     if (!top) return;
     // Every other created topic descends from the outline's top topic; the top topic and an "under" parent are not researched.
@@ -328,7 +326,6 @@ export class OutlineImportRun {
           {
             ...this.runAvailability.modeOptions(),
             referenceGroups: [],
-            ...request.researchOptions,
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
           },
           noticeGate

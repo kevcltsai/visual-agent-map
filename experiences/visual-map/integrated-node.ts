@@ -76,7 +76,6 @@ export class IntegratedNode {
     title: string,
     sources: MapNode[],
     goal: string,
-    rules: string,
     model: string,
     result: AiResult,
     language: ContentLanguage,

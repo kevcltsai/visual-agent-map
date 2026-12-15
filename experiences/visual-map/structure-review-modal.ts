@@ -1,59 +1,32 @@
 import { App, Modal } from "obsidian";
 import { t } from "../../i18n";
-import { actionStatus, modalActions } from "../../ui/modals/action-bar";
-import { renderProposalList, type ProposalItem, type ProposalKind } from "./modals";
-import type {
-  StructureReviewResult,
-  StructureSuggestion,
-  StructureSuggestionKind
-} from "../../core/structure-review-service";
+import { modalActions } from "../../ui/modals/action-bar";
+import { renderProposalList, type ProposalItem } from "./modals";
+import type { StructureSuggestion } from "../../core/steps/structure-review/step";
 import { errorMessage } from "../../core/error-message";
 
 /** What the review window needs from the open map. Nothing on the map changes until `apply` is called. */
 export interface StructureReviewHost {
-  /** Whole map (root card) or one branch (a subtopic). */
-  scope: "map" | "branch";
-  /**
-   * Runs the review (asking about AI usage first); rejects with a readable reason. The host calls `started` once AI
-   * actually starts (usage confirmed): this window then closes itself and the host carries the run on in the
-   * background, so the returned promise is no longer read.
-   */
-  review: (signal: AbortSignal, started: () => void) => Promise<StructureReviewResult>;
-  /** A finished review reopened from the status bar or the Notice: shown straight away, with no Start. */
-  initial?: StructureReviewResult;
-  /** "rename": the window lists title suggestions of researched cards (its own heading and intro; each row can also keep the old title). */
-  mode?: "rename";
-  /** Rename rows: drops the suggestion and keeps the title, as one undoable change. */
-  keep?: (suggestion: StructureSuggestion) => Promise<void>;
-  /** Called when a reopened window closes, so the host drops the waiting result. */
-  consumed?: () => void;
+  /** The title suggestions to review. */
+  suggestions: StructureSuggestion[];
+  /** Drops the suggestion and keeps the title, as one undoable change. */
+  keep: (suggestion: StructureSuggestion) => Promise<void>;
   /** The card's title on the map today. */
   titleOf: (id: string) => string;
   /** Why the suggestion can no longer be applied, or null when it still matches the map. */
   staleReason: (suggestion: StructureSuggestion) => string | null;
-  /** Applies one suggestion as one undoable change; false when the user cancelled its confirmation. */
-  apply: (suggestion: StructureSuggestion, title: string) => Promise<boolean>;
+  /** Applies one suggestion as one undoable change. */
+  apply: (suggestion: StructureSuggestion, title: string) => Promise<void>;
   /** Marks the suggested cards on the map; an empty list clears the marks. */
   highlight: (ids: string[]) => void;
 }
 
-const KIND: Record<StructureSuggestionKind, ProposalKind> = {
-  strengthen: "add",
-  reduce: "remove",
-  move: "move",
-  merge: "merge",
-  rename: "rename"
-};
-
 /**
- * AI structure review of the map or a branch. The AI reads titles, summaries and status only; each suggestion is
- * applied on its own, a stale one is refused with its reason, and closing the window clears the card highlights.
+ * The title suggestions of researched cards. Each one is applied or dropped on its own, a stale one is refused with its
+ * reason, and closing the window clears the card highlights.
  */
 export class StructureReviewModal extends Modal {
-  private controller?: AbortController;
   private closed = false;
-  /** AI started and this window hid itself; closing no longer cancels the review. */
-  private detached = false;
   private entries: { suggestion: StructureSuggestion; applied: boolean; kept?: boolean }[] = [];
 
   constructor(
@@ -65,175 +38,69 @@ export class StructureReviewModal extends Modal {
 
   onOpen(): void {
     this.modalEl.addClass("vam-structure-review-modal");
-    const rename = this.host.mode === "rename";
-    this.titleEl.setText(
-      rename
-        ? t("ui.title_suggestions")
-        : t(this.host.scope === "map" ? "ui.structure_review_map" : "ui.structure_review_branch")
-    );
-    this.contentEl.createEl("p", {
-      cls: "vam-modal-intro",
-      text: t(rename ? "ui.title_suggestions_intro" : "ui.structure_review_intro")
-    });
+    this.titleEl.setText(t("ui.title_suggestions"));
+    this.contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.title_suggestions_intro") });
     const result = this.contentEl.createDiv("vam-structure-review-result");
-    const footer = modalActions(this);
-    const status = actionStatus(footer);
-    const close = footer.createEl("button", { text: t("ui.close") });
+    const close = modalActions(this).createEl("button", { text: t("ui.close") });
     close.addEventListener("click", () => this.close());
-    if (this.host.initial) {
-      this.showSuggestions(result, this.host.initial);
-      (
-        Array.from(result.querySelectorAll<HTMLButtonElement>(".vam-structure-apply")).find(
-          button => !button.disabled
-        ) ?? close
-      ).focus();
-      return;
-    }
-    const start = footer.createEl("button", { text: t("ui.structure_review_start"), cls: "mod-cta" });
-    start.addEventListener("click", () => {
-      if (this.controller) {
-        this.controller.abort();
-        return;
-      }
-      const controller = new AbortController();
-      this.controller = controller;
-      start.setText(t("ui.cancel"));
-      start.removeClass("mod-cta");
-      status.setText(t("ui.structure_review_running"));
-      const ready = (message: string): void => {
-        status.setText(message);
-        start.setText(t("ui.structure_review_start"));
-        start.addClass("mod-cta");
-      };
-      void this.host
-        .review(controller.signal, () => {
-          // AI started: hide this window; the host owns the run from here (Stop is on its status bar).
-          this.detached = true;
-          this.close();
-        })
-        .then(review => {
-          if (this.closed) return;
-          // A review that still arrived after Cancel is dropped, and Start is offered again.
-          if (controller.signal.aborted) {
-            ready(t("ui.structure_review_cancelled"));
-            return;
-          }
-          status.setText("");
-          const hadFocus = start.ownerDocument?.activeElement === start;
-          start.remove();
-          this.showSuggestions(result, review);
-          // Start is gone: keep the keyboard in this window, on the first suggestion or on Close.
-          if (hadFocus)
-            (
-              Array.from(result.querySelectorAll<HTMLButtonElement>(".vam-structure-apply")).find(
-                button => !button.disabled
-              ) ?? close
-            ).focus();
-        })
-        .catch(error => {
-          if (this.closed) return;
-          ready(controller.signal.aborted ? t("ui.structure_review_cancelled") : errorMessage(error));
-        })
-        .finally(() => {
-          if (this.controller === controller) this.controller = undefined;
-        });
-    });
-    // Start on Close, so an Enter that opened the window cannot start a review.
-    close.focus();
+    this.showSuggestions(result);
+    (
+      Array.from(result.querySelectorAll<HTMLButtonElement>(".vam-structure-apply")).find(button => !button.disabled) ??
+      close
+    ).focus();
   }
 
   onClose(): void {
     this.closed = true;
-    if (!this.detached) this.controller?.abort();
-    this.controller = undefined;
     this.host.highlight([]);
-    if (this.host.initial) this.host.consumed?.();
   }
 
   private targets(): string[] {
     return this.entries
       .filter(entry => !entry.applied && !entry.kept && !this.host.staleReason(entry.suggestion))
-      .flatMap(({ suggestion }) => [
-        suggestion.targetId,
-        ...(suggestion.newParentId ? [suggestion.newParentId] : []),
-        ...(suggestion.mergeIntoId ? [suggestion.mergeIntoId] : [])
-      ]);
+      .map(({ suggestion }) => suggestion.targetId);
   }
 
-  private showSuggestions(parent: HTMLElement, review: StructureReviewResult): void {
+  private showSuggestions(parent: HTMLElement): void {
     parent.empty();
-    if (review.rejected.length)
-      parent.createEl("p", { cls: "vam-hint", text: t("ui.structure_review_rejected_0", review.rejected.length) });
-    if (!review.suggestions.length) {
-      parent.createEl("p", { cls: "vam-hint", text: t("ui.structure_review_none") });
-      return;
-    }
-    if (this.host.mode !== "rename")
-      parent.createEl("p", { cls: "vam-hint", text: t("ui.structure_review_apply_hint") });
-    this.entries = review.suggestions.map(suggestion => ({ suggestion, applied: false }));
+    const suggestions = this.host.suggestions;
+    this.entries = suggestions.map(suggestion => ({ suggestion, applied: false }));
     const refreshers: (() => void)[] = [];
     const refreshAll = (): void => {
       for (const refresh of refreshers) refresh();
       this.host.highlight(this.targets());
     };
-    const items: ProposalItem[] = review.suggestions.map(suggestion => {
-      const destination =
-        suggestion.kind === "strengthen" || suggestion.kind === "rename"
-          ? suggestion.targetId
-          : suggestion.kind === "move"
-            ? suggestion.newParentId
-            : suggestion.kind === "merge"
-              ? suggestion.mergeIntoId
-              : undefined;
-      return {
-        kind: KIND[suggestion.kind],
-        title:
-          suggestion.kind === "strengthen" || suggestion.kind === "rename"
-            ? (suggestion.title ?? "")
-            : this.host.titleOf(suggestion.targetId),
-        task: "",
-        contribution: "",
-        reason: suggestion.reason,
-        ...(destination ? { destination: this.host.titleOf(destination) } : {})
-      };
-    });
+    const items: ProposalItem[] = suggestions.map(suggestion => ({
+      kind: "rename",
+      title: suggestion.title ?? "",
+      task: "",
+      contribution: "",
+      reason: suggestion.reason,
+      destination: this.host.titleOf(suggestion.targetId)
+    }));
     let index = 0;
     renderProposalList(parent, items, () => {}, {
       compact: true,
       apply: (item, row) => {
         const entry = this.entries[index++];
-        const rename = entry.suggestion.kind === "rename";
         const button = row.head.createEl("button", {
           text: t("ui.structure_review_apply"),
           cls: "vam-structure-apply"
         });
-        const keep = rename
-          ? row.head.createEl("button", { text: t("ui.title_suggestion_keep"), cls: "vam-structure-keep" })
-          : null;
+        const keep = row.head.createEl("button", { text: t("ui.title_suggestion_keep"), cls: "vam-structure-keep" });
         const note = row.element.createEl("p", { cls: "vam-structure-note", attr: { "aria-live": "polite" } });
         let busy = false;
         let message = "";
-        // Each row's button names its suggestion, so a screen reader can tell the Apply buttons apart.
+        // Each row's button names its card (its current title, not the new text), so a screen reader can tell them apart.
         const label = (): void => {
-          if (rename) {
-            // A title suggestion names the card it is for (its current title), not the new text.
-            const card = this.host.titleOf(entry.suggestion.targetId) || item.destination || "";
-            button.setAttr(
-              "aria-label",
-              entry.applied
-                ? t("ui.structure_review_applied_named", row.title.value.trim() || item.title)
-                : t("ui.title_suggestion_apply_named", card)
-            );
-            keep?.setAttr("aria-label", t("ui.title_suggestion_keep_named", card));
-            return;
-          }
+          const card = this.host.titleOf(entry.suggestion.targetId) || item.destination || "";
           button.setAttr(
             "aria-label",
-            t(
-              entry.applied ? "ui.structure_review_applied_named" : "ui.structure_review_apply_named",
-              row.title.value.trim() || item.title
-            )
+            entry.applied
+              ? t("ui.structure_review_applied_named", row.title.value.trim() || item.title)
+              : t("ui.title_suggestion_apply_named", card)
           );
+          keep.setAttr("aria-label", t("ui.title_suggestion_keep_named", card));
         };
         row.title.addEventListener("input", label);
         const refresh = (): void => {
@@ -242,10 +109,10 @@ export class StructureReviewModal extends Modal {
           row.element.toggleClass("is-applied", settled);
           row.element.toggleClass("is-stale", !!stale);
           button.disabled = busy || settled || !!stale;
-          if (keep) keep.disabled = busy || settled || !!stale;
+          keep.disabled = busy || settled || !!stale;
           button.setText(t(entry.applied ? "ui.structure_review_applied" : "ui.structure_review_apply"));
           label();
-          row.title.readOnly = settled || (entry.suggestion.kind !== "strengthen" && !rename);
+          row.title.readOnly = settled;
           note.setText(stale ?? message);
         };
         refreshers.push(refresh);
@@ -258,7 +125,7 @@ export class StructureReviewModal extends Modal {
             return;
           }
           const title = row.title.value.trim();
-          if ((entry.suggestion.kind === "strengthen" || rename) && !title) {
+          if (!title) {
             message = t("ui.structure_review_title_required");
             refresh();
             return;
@@ -267,9 +134,9 @@ export class StructureReviewModal extends Modal {
           refresh();
           void this.host
             .apply(entry.suggestion, title)
-            .then(applied => {
-              entry.applied = applied;
-              message = applied ? t("ui.structure_review_applied_note") : "";
+            .then(() => {
+              entry.applied = true;
+              message = t("ui.structure_review_applied_note");
             })
             .catch(error => {
               message = errorMessage(error);
@@ -279,8 +146,8 @@ export class StructureReviewModal extends Modal {
               if (!this.closed) refreshAll();
             });
         });
-        keep?.addEventListener("click", () => {
-          if (busy || entry.applied || entry.kept || !this.host.keep) return;
+        keep.addEventListener("click", () => {
+          if (busy || entry.applied || entry.kept) return;
           if (this.host.staleReason(entry.suggestion)) {
             refreshAll();
             return;

@@ -1,17 +1,10 @@
-import { estimateTokens } from "../../../ai/context-builder";
 import { translate, uiLocale, type ContentLanguage } from "../../../i18n";
-import { inLanguageNaming } from "../_shared/fragments";
-import type { ReasoningLevel } from "../../../ai/types";
-import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { sanitizeModelTitle } from "../../title-safety";
-import languageEn from "./language.en.md";
-import languageZh from "./language.zh.md";
-import template from "./prompt.md";
 import { clip } from "../../clip";
 
-/** What the AI may suggest (the schema and the parser take only these four). */
+/** The kinds the parser takes; a card research proposes three of them (tree-proposals.ts). */
 export type AiStructureSuggestionKind = "strengthen" | "reduce" | "move" | "merge";
-/** A suggestion in the review window: the four above, plus a title suggestion read from a researched note (never asked of the AI here). */
+/** A suggestion in the review window: the four above, plus a title suggestion read from a researched note. */
 export type StructureSuggestionKind = AiStructureSuggestionKind | "rename";
 export const STRUCTURE_SUGGESTION_KINDS: readonly AiStructureSuggestionKind[] = [
   "strengthen",
@@ -20,7 +13,6 @@ export const STRUCTURE_SUGGESTION_KINDS: readonly AiStructureSuggestionKind[] = 
   "merge"
 ];
 export const STRUCTURE_REVIEW_MAX_SUGGESTIONS = 12;
-export const STRUCTURE_REVIEW_TOKEN_BUDGET = 32_000;
 const SUMMARY_LIMIT = 240;
 const TITLE_LIMIT = 200;
 
@@ -32,17 +24,6 @@ export interface StructureNode {
   status: string;
   parentId: string | null;
   depth: number;
-}
-export interface StructureReviewRequest {
-  /** Trusted: the map file this request belongs to, for token-usage accounting only; never serialized into a prompt. */
-  usageMapPath?: string;
-  rootQuestion: string;
-  nodes: StructureNode[];
-  language: ContentLanguage;
-  /** Language of the prompt and model output; defaults to `language`, which stays the interface language for errors. */
-  contentLanguage?: ContentLanguage;
-  model: string;
-  reasoning: ReasoningLevel;
 }
 /** What the target looked like when the review ran; `isSuggestionStale` compares it with the current map. */
 export interface StructureSuggestionBasis {
@@ -81,37 +62,13 @@ export interface StructureReviewResult {
 }
 export class StructureReviewError extends Error {
   constructor(
-    readonly code: "empty" | "over_budget" | "stopped" | "invalid" | "too_many",
+    readonly code: "invalid" | "too_many",
     message: string
   ) {
     super(message);
     this.name = "StructureReviewError";
   }
 }
-
-export const STRUCTURE_REVIEW_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    suggestions: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        properties: {
-          kind: { type: "string", enum: [...STRUCTURE_SUGGESTION_KINDS] },
-          targetId: { type: "string", minLength: 1 },
-          reason: { type: "string", minLength: 1 },
-          title: { type: "string" },
-          newParentId: { type: "string" },
-          mergeIntoId: { type: "string" }
-        },
-        required: ["kind", "targetId", "reason", "title", "newParentId", "mergeIntoId"]
-      }
-    }
-  },
-  required: ["suggestions"]
-};
 
 /**
  * Build the model input from the map tree (ids and parent links) and what is known about each card. Only the listed
@@ -290,40 +247,3 @@ export function isSuggestionStale(
   }
   return false;
 }
-
-/** Review the structure of a branch or map. Input is titles, summaries and status only; the reply is strict JSON. */
-export const structureReviewStep: StepDefinition<StructureReviewRequest, StructureReviewResult> = {
-  id: "structure-review",
-  version: 1,
-  render: request =>
-    renderTemplate(template, {
-      languageInstruction: inLanguageNaming(
-        { zh: languageZh, en: languageEn },
-        request.contentLanguage ?? request.language,
-        { language: "region" },
-        "en",
-        { kind: "question", text: request.rootQuestion }
-      ),
-      limit: String(STRUCTURE_REVIEW_MAX_SUGGESTIONS),
-      question: JSON.stringify(request.rootQuestion),
-      tree: JSON.stringify(
-        request.nodes.map(node => ({
-          id: node.id,
-          title: node.title,
-          summary: node.summary,
-          status: node.status,
-          parentId: node.parentId,
-          depth: node.depth
-        }))
-      )
-    }),
-  schema: STRUCTURE_REVIEW_SCHEMA,
-  policy: (prompt, request) => {
-    const locale = uiLocale(request.language);
-    if (!request.nodes.length)
-      throw new StructureReviewError("empty", translate(locale, "error.structure_review_empty"));
-    if (estimateTokens(prompt + JSON.stringify(STRUCTURE_REVIEW_SCHEMA)) > STRUCTURE_REVIEW_TOKEN_BUDGET)
-      throw new StructureReviewError("over_budget", translate(locale, "error.structure_review_over_budget"));
-  },
-  parse: (raw, request) => parseStructureReview(raw, request.nodes, request.language)
-};

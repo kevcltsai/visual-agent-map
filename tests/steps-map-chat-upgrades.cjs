@@ -104,6 +104,16 @@ test('default upgrades: the kind follows the request (book, atomic ideas, decisi
   assert.equal(built('幫我建咖啡的樹', {}, 'zh-CN').upgrades[0].label, '补例子与误解');
 });
 
+test('default upgrades: everyday words do not pick the kind', () => {
+  const label = (message, language = 'zh-TW') => built(message, {}, language).upgrades[0].label;
+  assert.equal(label('Should I book a flight to Tokyo? Build an analysis tree', 'en'), 'Add counter-evidence');
+  assert.equal(label('Build a tree about the address book', 'en'), 'Add examples and misconceptions');
+  assert.equal(label('原子能發電要不要繼續？幫我建分析樹'), '補反方證據');
+  assert.equal(label('建一棵原子筆的知識樹'), '補例子與誤解');
+  assert.equal(label('建一棵關於「判斷力」的知識心智圖'), '補例子與誤解');
+  assert.equal(label('我想做一本圖文書，要拆到原子概念'), '補章節銜接');
+});
+
 test('default upgrades: left alone when not a finished tree, when the model sent offers, or in an unsupported language', () => {
   const run = (over, language = 'zh-TW', message = '幫我建咖啡的樹') =>
     plain(mapChatStep.parse(JSON.stringify({ reply: '好。', actions: tree(), remaining: '', changeRequested: true, ...over }), { language, message, context: ctx }));

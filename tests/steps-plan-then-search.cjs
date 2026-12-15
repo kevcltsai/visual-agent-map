@@ -24,7 +24,7 @@ test('the setting: off by default and for an old data.json; a saved on stays on;
 test('the fifth switch row: saved on press, greyed with the web off', () => {
   const { researchSwitchItems } = S.load('experiences/visual-map/web-switch.ts', { obsidian: S.obsidian });
   const plugin = { settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => {} };
-  const row = () => researchSwitchItems(plugin).at(-1);
+  const row = () => researchSwitchItems(plugin).find(item => item.key === 'plan');
   assert.equal(row().key, 'plan');
   assert.equal(row().checked, false);
   row().toggle();

@@ -50,10 +50,10 @@ export function researchSwitchItems(
     };
   };
   return [
+    row("plan", "planThenSearch", t("ui.plan_then_search"), "list", true),
     row("web", "webResearch", t("ui.settings_web_research_name"), "globe"),
     row("images", "mapChatFindImages", t("ui.map_chat_find_images_label"), "image", true),
     row("videos", "findVideos", t("ui.settings_find_videos_name"), "video", true),
-    row("charts", "addDiagramsAfterResearch", t("ui.add_diagrams_after_research"), "chart-column"),
-    row("plan", "planThenSearch", t("ui.plan_then_search"), "list", true)
+    row("charts", "addDiagramsAfterResearch", t("ui.add_diagrams_after_research"), "chart-column")
   ];
 }

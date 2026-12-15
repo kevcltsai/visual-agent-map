@@ -3174,7 +3174,7 @@ export const en = {
   "ui.settings_rebuild_name": "Rebuild VAM data",
   "ui.settings_rebuild_desc": "Rescans and rebuilds the index; originals are not overwritten.",
   "ui.settings_reconnect_desc": "Reconnects only after you confirm.",
-  "ui.settings_web_research_name": "Web research",
+  "ui.settings_web_research_name": "Web research, not relying on model knowledge",
   "ui.settings_media_model_auto": "Automatic",
   "ui.settings_research_model_name": "Web look-up and videos: model",
   "ui.settings_research_model_desc":

@@ -2996,7 +2996,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_rebuild_name": "重建 VAM 資料",
   "ui.settings_rebuild_desc": "重新掃描並重建索引，不覆寫原文。",
   "ui.settings_reconnect_desc": "找到後經你確認才重新連結。",
-  "ui.settings_web_research_name": "上網研究",
+  "ui.settings_web_research_name": "上網研究不依賴模型知識",
   "ui.settings_media_model_auto": "自動",
   "ui.settings_research_model_name": "上網與找影片：模型",
   "ui.settings_research_model_desc":

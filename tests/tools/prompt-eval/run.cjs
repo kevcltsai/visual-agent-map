@@ -170,4 +170,4 @@ if (require.main === module) {
   if (!go) { console.error("usage: run.cjs plan|run|compare (see the header)"); process.exit(2); }
   Promise.resolve().then(go).catch(e => { console.error(e.message); process.exit(2); });
 }
-module.exports = { summarize, gatesOf, MAP_CHAT_SET };
+module.exports = { summarize, gatesOf, report, MAP_CHAT_SET };

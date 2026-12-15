@@ -61,6 +61,10 @@ export interface Settings {
   cliModel: string;
   /** The model that draws the tree and answers the map and topic chats; "" is fast (automatic): the fast model of the content model's provider. */
   treeModel: string;
+  /** The model of the web look-up (web search and videos); "" is automatic: Sonnet on Claude, the content model on Codex. */
+  researchModel: string;
+  /** The model of the picture search; "" is automatic: the provider's fast model. */
+  imageSearchModel: string;
   /** Width in pixels of the map AI chat's side window (280 to 560); remembered between sessions. */
   mapChatWidth: number;
   /** Whether the side window was open when the map was last used; remembered between sessions. */
@@ -130,6 +134,8 @@ export const DEFAULT_SETTINGS: Settings = {
   claudePath: "claude",
   cliModel: FALLBACK_MODEL,
   treeModel: "",
+  researchModel: "",
+  imageSearchModel: "",
   mapChatWidth: MAP_CHAT_WIDTH_DEFAULT,
   mapChatOpen: true,
   mapChatImageMode: "preview",

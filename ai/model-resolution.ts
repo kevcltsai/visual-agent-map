@@ -59,3 +59,25 @@ export function resolveTreeModel(input: TreeModelInput): ModelChoice {
     ? { model: fast, reasoning: input.reasoning }
     : { model: input.content.model, reasoning: "low" };
 }
+
+/** The automatic model of each media task per provider: reading pages needs a mid-size model, finding pictures a fast one. */
+export const AUTO_MEDIA_MODELS: Record<"research" | "image", Record<AiProviderId, string>> = {
+  research: { claude: "claude:sonnet", codex: FALLBACK_MODEL },
+  image: { claude: "claude:haiku", codex: FALLBACK_MODEL }
+};
+
+/**
+ * The model of the web look-up or the picture search. A model the topic or the run chose by hand (anything but the current content
+ * model) is kept; otherwise the task's own setting; "" is the automatic model of the content model's provider.
+ */
+export function resolveMediaModel(input: {
+  task: "research" | "image";
+  /** The model the caller was going to use. */
+  requested: string;
+  content: string;
+  setting: string;
+  provider: AiProviderId;
+}): string {
+  if (input.requested !== input.content) return input.requested;
+  return input.setting.trim() || AUTO_MEDIA_MODELS[input.task][input.provider];
+}

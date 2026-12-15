@@ -391,12 +391,12 @@ const valueOf = page => typeof page.displayValue === 'function' ? page.displayVa
 const statusOf = page => typeof page.status === 'function' ? page.status() : page.status;
 const pageNamed = (tab, name) => allPages(tab.getSettingDefinitions()).find(p => p.name === name);
 
-test('settings page: six top-level groups in order, twenty-three rows (the Quality, time and usage group holds the all on / all off note, the tree model and tree reasoning level, the content model, reasoning level, AI task time limit, short research for new subtopics, most AI calls in one automatic run, the Models for picture books sub-heading row, four book model rows and a note; no AIM folder row since AIM was removed), three top-level pages and no nested page', () => {
+test('settings page: six top-level groups in order, twenty-five rows (the Quality, time and usage group holds the all on / all off note, the tree model and tree reasoning level, the web look-up and picture search models, the content model, reasoning level, AI task time limit, short research for new subtopics, most AI calls in one automatic run, the Models for picture books sub-heading row, four book model rows and a note; no AIM folder row since AIM was removed), three top-level pages and no nested page', () => {
   const { tab } = groupedTab();
   const defs = tab.getSettingDefinitions();
   assert.ok(defs.every(d => d.type === 'group'), 'the top level holds only groups');
   assert.deepEqual(plain(defs.map(d => d.heading)), ['General', 'AI', 'Quality, time and usage', 'Notes', 'Map', 'Advanced']);
-  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 23);
+  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 25);
   assert.equal(flattenDefinitions(defs).some(r => r.name === 'Research depth'), false, 'the research depth row is gone');
   assert.deepEqual(plain(pagesOf(defs).map(p => p.name)), ['AI connection', 'Note style', 'Advanced and troubleshooting']);
   const note = pageNamed(tab, 'Note style');
@@ -408,7 +408,7 @@ test('settings page: every control and saved key is still reachable after the re
   const rows = flattenDefinitions(groupedTab().tab.getSettingDefinitions());
   const namesOf = (defs, heading) => defs.find(d => d.heading === heading).items.map(i => i.name);
   const quality = namesOf(groupedTab().tab.getSettingDefinitions(), 'Quality, time and usage');
-  assert.deepEqual(plain(quality.slice(1, quality.indexOf('Models for picture books'))), ['Drawing the tree and map chat: model', 'Drawing the tree and map chat: reasoning level', 'Writing content: model', 'Writing content: reasoning level', 'AI task time limit', 'Short research for new subtopics', 'Most AI calls in one automatic run', 'Note style (paragraph structure, tone, update method) also affects length and quality. Set it on the Note style page.'], 'the group holds the tree model and reasoning, the content model, reasoning, time limit, short research, call limit and the note-style text row (no navigation), in that order');
+  assert.deepEqual(plain(quality.slice(1, quality.indexOf('Models for picture books'))), ['Drawing the tree and map chat: model', 'Drawing the tree and map chat: reasoning level', 'Web look-up and videos: model', 'Picture search: model', 'Writing content: model', 'Writing content: reasoning level', 'AI task time limit', 'Short research for new subtopics', 'Most AI calls in one automatic run', 'Note style (paragraph structure, tone, update method) also affects length and quality. Set it on the Note style page.'], 'the group holds the tree model and reasoning, the content model, reasoning, time limit, short research, call limit and the note-style text row (no navigation), in that order');
   for (const name of ['Web research', 'Find images', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research']) assert.equal(rows.some(r => r.name === name), false, `${name} is a switch on the map, not a settings row`);
   assert.ok(rows.some(r => r.control && r.control.key === 'codexPath'));
   assert.ok(rows.some(r => r.control && r.control.key === 'claudePath'));
@@ -791,6 +791,27 @@ test('resolveTreeModel: a chosen model runs with the tree reasoning; the content
   assert.deepEqual(plain(modelResolution.resolveTreeModel(treeInput({ model: 'gpt-5.5', content: { model: 'claude:sonnet', reasoning: 'low' } }))), { model: 'gpt-5.5', reasoning: 'medium' }, 'a chosen model may be of the other provider');
 });
 
+const media = (extra = {}) => ({ task: 'research', requested: 'claude:opus', content: 'claude:opus', setting: '', provider: 'claude', ...extra });
+test('resolveMediaModel: automatic gives Sonnet to the web look-up and Haiku to the picture search on Claude, the Codex default on Codex', () => {
+  assert.equal(modelResolution.resolveMediaModel(media()), 'claude:sonnet');
+  assert.equal(modelResolution.resolveMediaModel(media({ task: 'image' })), 'claude:haiku');
+  assert.equal(modelResolution.resolveMediaModel(media({ provider: 'codex', content: 'gpt-5.5', requested: 'gpt-5.5' })), modelResolution.FALLBACK_MODEL);
+  assert.equal(modelResolution.resolveMediaModel(media({ setting: '   ' })), 'claude:sonnet', 'blank counts as automatic');
+});
+test('resolveMediaModel: a chosen setting wins over automatic, and a model chosen by hand for the run wins over both', () => {
+  assert.equal(modelResolution.resolveMediaModel(media({ setting: ' claude:haiku ' })), 'claude:haiku');
+  assert.equal(modelResolution.resolveMediaModel(media({ requested: 'claude:haiku', setting: 'claude:sonnet' })), 'claude:haiku');
+});
+test('saved settings: the media model settings default to automatic, are trimmed, and ignore invalid values', () => {
+  const { settingsFromSaved } = load('main.ts', { obsidian });
+  const fresh = settingsFromSaved(null);
+  assert.equal(fresh.researchModel, ''); assert.equal(fresh.imageSearchModel, '');
+  const kept = settingsFromSaved({ researchModel: ' claude:opus ', imageSearchModel: ' claude:haiku ' });
+  assert.equal(kept.researchModel, 'claude:opus'); assert.equal(kept.imageSearchModel, 'claude:haiku');
+  const bad = settingsFromSaved({ researchModel: 7, imageSearchModel: {} });
+  assert.equal(bad.researchModel, ''); assert.equal(bad.imageSearchModel, '');
+});
+
 test('saved settings: data from before the tree setting keeps the content model and reasoning and gets the tree defaults', () => {
   const { settingsFromSaved } = load('main.ts', { obsidian });
   const old = settingsFromSaved({ cliModel: 'claude:opus', cliReasoning: 'high', language: 'en' });
@@ -845,7 +866,7 @@ test('settings page: the tree model and tree reasoning rows come first, right af
   const rows = flattenDefinitions(groupedTab().tab.getSettingDefinitions());
   const names = rows.map(r => r.name);
   const quality = rows.findIndex(r => r.name === 'Drawing the tree and map chat: model') - 1;
-  assert.deepEqual(plain(names.slice(quality + 1, quality + 5)), ['Drawing the tree and map chat: model', 'Drawing the tree and map chat: reasoning level', 'Writing content: model', 'Writing content: reasoning level']);
+  assert.deepEqual(plain(names.slice(quality + 1, quality + 7)), ['Drawing the tree and map chat: model', 'Drawing the tree and map chat: reasoning level', 'Web look-up and videos: model', 'Picture search: model', 'Writing content: model', 'Writing content: reasoning level']);
   assert.equal(rows.filter(r => r.render && TREE_MODEL_ROW.test(r.name)).length, 1); assert.equal(rows.filter(r => r.render && MODEL_ROW.test(r.name)).length, 1);
   assert.equal(names.filter(n => n === 'Drawing the tree and map chat: reasoning level').length, 1);
 });

@@ -639,6 +639,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
   private readonly modelSelects = new Set<HTMLSelectElement>();
   private readonly treeModelSelects = new Set<HTMLSelectElement>();
   private readonly bookModelSelects = new Set<HTMLSelectElement>();
+  private readonly mediaModelSelects = new Set<HTMLSelectElement>();
   private readonly modelStatusEls = new Set<HTMLElement>();
   private unsubscribeCurrentModel: (() => void) | null = null;
   constructor(
@@ -673,6 +674,10 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         if (!select.isConnected) this.treeModelSelects.delete(select);
         else this.showTreeModel(select, select.value);
       }
+      for (const select of [...this.mediaModelSelects]) {
+        if (!select.isConnected) this.mediaModelSelects.delete(select);
+        else this.showMediaModel(select, select.value);
+      }
       const codex = plugin.modelDiscoveryState("codex"),
         claude = plugin.modelDiscoveryState("claude");
       const status = modelDiscoverySummary(codex, claude);
@@ -702,6 +707,18 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
       select,
       ["", ...this.plugin.availableModels()],
       id => (id ? this.plugin.modelLabel(id) : t("ui.settings_tree_model_auto")),
+      t("ui.current_model_is_unavailable")
+    );
+    select.value = model;
+  }
+  /** Shows a media task's model in one dropdown: "" is the first entry (automatic), an unavailable id stays as a disabled entry. */
+  private showMediaModel(select: HTMLSelectElement, model: string): void {
+    if (!Array.from(select.options).some(option => option.value === model)) select.add(new Option(model, model));
+    select.value = model;
+    syncModelSelect(
+      select,
+      ["", ...this.plugin.availableModels()],
+      id => (id ? this.plugin.modelLabel(id) : t("ui.settings_media_model_auto")),
       t("ui.current_model_is_unavailable")
     );
     select.value = model;
@@ -1001,6 +1018,28 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
               setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_reasoning_cost") });
             }
           },
+          ...(["researchModel", "imageSearchModel"] as const).map(key => ({
+            name: t(
+              key === "researchModel" ? "ui.settings_research_model_name" : "ui.settings_image_search_model_name"
+            ),
+            render: (setting: Setting) => {
+              setting
+                .setName(
+                  t(key === "researchModel" ? "ui.settings_research_model_name" : "ui.settings_image_search_model_name")
+                )
+                .setDesc(
+                  t(key === "researchModel" ? "ui.settings_research_model_desc" : "ui.settings_image_search_model_desc")
+                )
+                .addDropdown(dropdown => {
+                  const select = (dropdown as unknown as { selectEl: HTMLSelectElement }).selectEl;
+                  this.mediaModelSelects.add(select);
+                  this.showMediaModel(select, this.plugin.settings[key]);
+                  dropdown.onChange(value => {
+                    void this.setControlValue(key, value);
+                  });
+                });
+            }
+          })),
           {
             name: t("ui.settings_model_name"),
             render: setting => {
@@ -1284,6 +1323,10 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
       return;
     } else if (key === "treeModel") {
       if (typeof value === "string") await this.plugin.setTreeModel(value);
+      return;
+    } else if (key === "researchModel" || key === "imageSearchModel") {
+      if (typeof value === "string") this.plugin.settings[key] = value.trim();
+      await this.plugin.saveSettings();
       return;
     } else if (key === "treeReasoning") {
       this.plugin.settings.treeReasoning = normalizeReasoningLevel(value);

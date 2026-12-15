@@ -10,6 +10,7 @@
 - When you change a card, the cards that rest on it are marked yellow. Updating a card no longer rewrites the answered cards above it by itself.
 - After an issue tree is researched, cards that use a figure from another card get a line to it.
 - Diagrams are added much sooner when many cards are researched at once.
+- Two new model settings: "Web look-up and videos" and "Picture search". Automatic uses Sonnet for the web look-up and Haiku for finding pictures on Claude (the fast model on Codex), so a content model such as Opus no longer runs them. A model you pick for a card or a single run still wins.
 - The Research depth setting is gone: every research outlines, writes and proofreads. Only the automatic overview of new subtopics stays brief.
 
 ### Fixes

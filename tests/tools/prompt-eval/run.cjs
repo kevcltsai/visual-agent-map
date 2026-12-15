@@ -10,7 +10,7 @@
 // Rules (decisions A3, B1): haiku only; every call is counted against --max-calls (the run refuses before the first call when the plan
 // is over it) and nothing is retried; a failed call stays failed and is reported. There is no total score: each check reports how many
 // runs passed. The baseline (first measured values) fixes the gates: a check that passed in every run of the baseline must pass in
-// every run of the candidate. Thresholds only tighten: gates.json is written once per baseline slug and never loosened by this tool.
+// every run of the candidate. Thresholds only tighten: a slug that already has results is never overwritten by `run`; `reeval` rejudges stored replies with corrected check code (0 calls) and is the only way a gate set changes, so say why in the PR when it does.
 // Raw replies and results go to --out, which must be outside the repository (they may hold case text).
 const fs = require("node:fs");
 const path = require("node:path");
@@ -73,7 +73,7 @@ function summarize(results) {
   }
   return rows;
 }
-const gatesOf = rows => rows.filter(r => !r.diag && r.total > 0 && r.passes === r.total).map(r => `${r.caseId}::${r.checkId}`);
+const gatesOf = (rows, runs = 1) => rows.filter(r => !r.diag && r.total >= runs && r.passes === r.total).map(r => `${r.caseId}::${r.checkId}`);
 
 function report(family, slug, model, runs, results, budget) {
   const rows = summarize(results);
@@ -95,10 +95,12 @@ async function run() {
   const out = assertOutsideRepo(arg("out", "")), slug = arg("slug", "");
   if (!arg("out") || !slug) throw new Error("--out and --slug are required");
   const runs = Number(arg("runs", "2")), maxCalls = Number(arg("max-calls", "0")), jobs = Number(arg("jobs", "4")), model = "haiku";
+  if (![runs, maxCalls, jobs].every(n => Number.isInteger(n) && n >= 0) || runs < 1 || jobs < 1) throw new Error("--runs, --max-calls and --jobs must be whole numbers (runs and jobs at least 1)");
   const caseIds = selected(family);
   const planned = caseIds.length * runs;
   if (!maxCalls || planned > maxCalls) throw new Error(`plan is ${caseIds.length} cases x ${runs} runs = ${planned} calls; --max-calls=${maxCalls || "(missing)"} does not cover it. Nothing was sent.`);
   const dir = path.join(out, slug);
+  if (fs.existsSync(path.join(dir, `${family}-results.json`))) throw new Error(`${slug} already has ${family} results; use a new slug. Nothing was sent.`);
   fs.mkdirSync(dir, { recursive: true });
   console.log(`${family}: ${caseIds.length} cases x ${runs} runs = ${planned} ${model} calls (limit ${maxCalls})`);
   let results, budget = new Budget(maxCalls);
@@ -117,7 +119,7 @@ async function run() {
   }
   fs.writeFileSync(path.join(dir, `${family}-results.json`), JSON.stringify({ family, slug, model, runs, at: new Date().toISOString(), meta: gitInfo(), calls: budget.used, failedCalls: budget.failed, callMs: budget.ms, results }, null, 1));
   fs.writeFileSync(path.join(dir, `${family}-report.md`), report(family, slug, model, runs, results, budget));
-  fs.writeFileSync(path.join(dir, `${family}-gates.json`), JSON.stringify({ family, slug, runs, gates: gatesOf(summarize(results)) }, null, 1));
+  fs.writeFileSync(path.join(dir, `${family}-gates.json`), JSON.stringify({ family, slug, runs, gates: gatesOf(summarize(results), runs) }, null, 1));
   console.log(`calls ${budget.used} (failed ${budget.failed}); wrote ${path.join(dir, `${family}-report.md`)}`);
 }
 
@@ -139,21 +141,22 @@ function reeval() {
   fs.writeFileSync(file, JSON.stringify(data, null, 1));
   const budget = Object.assign(new Budget(0), { used: data.calls, failed: data.failedCalls, ms: data.callMs });
   fs.writeFileSync(path.join(out, slug, `${family}-report.md`), report(family, slug, data.model, data.runs, data.results, budget));
-  fs.writeFileSync(path.join(out, slug, `${family}-gates.json`), JSON.stringify({ family, slug, runs: data.runs, gates: gatesOf(summarize(data.results)) }, null, 1));
+  fs.writeFileSync(path.join(out, slug, `${family}-gates.json`), JSON.stringify({ family, slug, runs: data.runs, gates: gatesOf(summarize(data.results), data.runs) }, null, 1));
   console.log(`rejudged ${data.results.length} stored replies, 0 calls`);
 }
 
 function compare() {
   const family = arg("family"), out = assertOutsideRepo(arg("out", "")), [A, B] = [arg("a"), arg("b")];
   const read = (slug, file) => JSON.parse(fs.readFileSync(path.join(out, slug, file), "utf8"));
-  const gates = new Set(read(A, `${family}-gates.json`).gates);
+  const gateFile = read(A, `${family}-gates.json`);
+  const gates = new Set(gateFile.gates);
   const a = summarize(read(A, `${family}-results.json`).results), b = summarize(read(B, `${family}-results.json`).results);
   const key = r => `${r.caseId}::${r.checkId}`;
   const bMap = new Map(b.map(r => [key(r), r])), aMap = new Map(a.map(r => [key(r), r]));
-  const regress = [...gates].filter(g => { const r = bMap.get(g); return !r || r.passes < r.total || r.total === 0; });
+  const regress = [...gates].filter(g => { const r = bMap.get(g); return !r || r.passes < r.total || r.total < gateFile.runs; });
   const changed = a.filter(r => bMap.has(key(r)) && bMap.get(key(r)).passes !== r.passes).map(r => `- ${r.caseId} ${r.checkId}：${r.passes}/${r.total} → ${bMap.get(key(r)).passes}/${bMap.get(key(r)).total}${gates.has(key(r)) ? "（門檻）" : ""}`);
   const L = [`# 比較 ${family} ${A} → ${B}`, "", `門檻 ${gates.size} 條（基準每次都過的檢查）。候選沒守住：${regress.length} 條。只報次數，不說「顯著」。`, "", "## 沒守住的門檻", ""];
-  if (!regress.length) L.push("沒有看到退步。", ""); for (const g of regress) { const r = bMap.get(g); L.push(`- ${g.replace("::", " ")}：${r ? `${r.passes}/${r.total}` : "沒有結果"}${r?.notes?.length ? `（${r.notes.join("；")}）` : ""}`); }
+  if (!regress.length) L.push("沒有看到退步。", ""); for (const g of regress) { const r = bMap.get(g); L.push(`- ${g.replace("::", " ")}：${r ? `${r.passes}/${r.total}${r.total < gateFile.runs ? "（回覆不足，無法比較）" : ""}` : "沒有結果"}${r?.notes?.length ? `（${r.notes.join("；")}）` : ""}`); }
   L.push("", "## 次數有變的檢查（原始次數）", "", ...(changed.length ? changed : ["沒有。"]), "");
   console.log(L.join("\n"));
 }

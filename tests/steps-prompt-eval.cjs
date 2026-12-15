@@ -19,11 +19,12 @@ const SIX = ['核心結論', '背景與機制', '不同看法與限制', '待確
 const sixHeadings = body => SIX.map((h, i) => `### ${h}\n${i === 0 ? body : '-'}`).join('\n\n');
 
 test('merge checks: a recorded good merge passes preservation and image checks', () => {
+  assert.equal(merge.CASES.slice(0, 4).filter(k => k.title.startsWith('錄製')).length, 4, 'four recorded fixtures');
   for (const kase of merge.CASES.slice(0, 4)) {
     const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/merge-check', `${kase.title.split(' ').pop()}.json`), 'utf8'));
     const result = ok(merge.evaluate(kase, { summary: fixture.summary, detail: fixture.detail }));
     assert.equal(result.preserve, true, kase.id);
-    assert.equal(result.images, true, kase.id);
+    assert.notEqual(result.images, false, kase.id);
   }
 });
 
@@ -111,13 +112,17 @@ test('runner: summarize counts passes per case and check, gates are the always-p
   assert.equal(find('Y', 'a').total, 2);
   assert.equal(find('Z', '(no reply)').passes, 0);
   assert.deepEqual(gatesOf(rows), ['X::a']);
+  assert.deepEqual(gatesOf(rows, 2), ['X::a'], 'a check with fewer replies than runs is no gate');
+  assert.deepEqual(gatesOf(rows.filter(r => r.caseId === 'Y'), 2), [], 'one of two replies lost: not a gate');
 });
 
 test('budget: the call past the limit is refused, only haiku is accepted, and a run without --max-calls sends nothing', async () => {
   const budget = new Budget(1);
   budget.take();
   assert.throws(() => budget.take(), /budget 1 reached/);
-  await assert.rejects(() => callClaude(new Budget(5), 'x', { model: 'sonnet' }), /haiku only/);
+  const spare = new Budget(5);
+  await assert.rejects(() => callClaude(spare, 'x', { model: 'sonnet' }), /haiku only/);
+  assert.equal(spare.used, 0, 'a refused model uses no call');
   const refused = spawnSync('node', [path.join(__dirname, 'tools/prompt-eval/run.cjs'), 'run', '--family=merge', `--out=${require('node:os').tmpdir()}/prompt-eval-test`, '--slug=t'], { encoding: 'utf8' });
   assert.equal(refused.status, 2);
   assert.match(refused.stderr, /does not cover it\. Nothing was sent/);
@@ -125,7 +130,7 @@ test('budget: the call past the limit is refused, only haiku is accepted, and a 
   assert.match(inside.stderr, /outside this repository/);
 });
 
-test('map-chat set: every id of the P1 selection is a real case that the product sends (not refused)', () => {
+test('map-chat set: every id of the P1 selection is a real case', () => {
   assert.equal(MAP_CHAT_SET.length, 45);
   assert.equal(new Set(MAP_CHAT_SET).size, 45);
   for (const id of MAP_CHAT_SET) assert.ok(MAP_CHAT_CASES.some(c => c.id === id), id);

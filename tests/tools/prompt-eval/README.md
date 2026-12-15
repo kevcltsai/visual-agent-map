@@ -37,6 +37,12 @@ No total score. Each case x check reports passes out of replies received. The fi
 
 Results are haiku results: they say a change did not regress on haiku, not that it is better on the model people use.
 
+## Known limits
+
+- Eval calls use `claudeTaskArgs(model, low, schema, no web, no fetch)`; the product's own flags per step may differ (not compared).
+- `language` is a CJK ratio: it does not tell Traditional from Simplified glyphs. `noDuplicates` and `noRepeatExisting` match titles literally, so a legitimate repeat under another parent or a longer title containing an existing one counts as a failure.
+- A `run` never overwrites a slug; `compare` treats a check with fewer replies than runs as not comparable.
+
 ## Not done here (NOT RUN)
 
 Map-chat flows, size cases and the zh-CN glyph check; the other prompt families; an LLM judge; the sonnet or opus runs.

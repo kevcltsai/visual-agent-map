@@ -51,7 +51,7 @@ const two = [offer('補章節銜接', '幫每章結尾補一段'), offer('加反
 
 test('upgrades: a reply without a recommendation gets one sentence naming upgrades[0]', () => {
   assert.equal(parseIn('zh-TW', '已建好。', two).reply, '已建好。建議先做「補章節銜接」。');
-  assert.equal(parseIn('zh-CN', '已建好。', two).reply, '已建好。建议先做「補章節銜接」。');
+  assert.equal(parseIn('zh-CN', '已建好。', two).reply, '已建好。建议先做“補章節銜接”。');
   assert.equal(parseIn('en', 'Built.', [offer('Link chapters', 'x')]).reply, 'Built. I suggest starting with "Link chapters".');
 });
 
@@ -72,7 +72,7 @@ test('upgrades: topic words and other phrasings do not decide it; unsupported la
   assert.equal(parseIn('zh-TW', '已建好', two).reply, '已建好。建議先做「補章節銜接」。');
   assert.equal(parseIn('zh-TW', '建議你先補章節銜接。', two).reply, '建議你先補章節銜接。');
   assert.equal(parseIn('zh-TW', '先補章節銜接最有用。', two).reply, '先補章節銜接最有用。');
-  assert.equal(parseIn('zh-CN', '已建好。', [offer('补章节衔接', 'x')]).reply, '已建好。建议先做「补章节衔接」。');
-  assert.equal(parseIn('follow-input', '已建好。', two).reply, '已建好。');
+  assert.equal(parseIn('zh-CN', '已建好。', [offer('补章节衔接', 'x')]).reply, '已建好。建议先做“补章节衔接”。');
+  assert.equal(parseIn('same-as-input', '已建好。', two).reply, '已建好。');
   assert.equal(parseIn('ja', '作成しました。', two).reply, '作成しました。');
 });

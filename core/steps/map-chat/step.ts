@@ -8,7 +8,7 @@ import {
 } from "../../map-chat-comparison";
 import { estimateMapChatTokens } from "../../map-chat-tokens";
 import { IGNORE_EXTRA_FIELDS } from "../../../ai/runtime/output-schema";
-import { instructionLanguageOf, translate, type ContentLanguage } from "../../../i18n";
+import { instructionLanguageOf, isUiLanguage, translate, type ContentLanguage } from "../../../i18n";
 import type { ReasoningLevel } from "../../../ai/types";
 import { EDITOR_RULES, inLanguage, languageVariables } from "../_shared/fragments";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
@@ -1436,15 +1436,15 @@ const labelCore = (label: string): string => label.replace(/[（(][^）)]*[）)]
 /**
  * The model cannot both keep a one-sentence reply and write a recommendation (they pull against each other), so the program writes it:
  * a reply with upgrade offers and no recommendation gets one sentence naming the first offer (the prompt puts the recommended one first).
- * Only in the languages that have the sentence (zh-TW, zh-CN, en); any other output language, or one that follows the input, keeps the reply.
+ * Only in an interface language (the ones with a dictionary); an output-only language, or one that follows the input, keeps the reply.
  */
 export function withUpgradeRecommendation(result: MapChatResult, language: ContentLanguage): MapChatResult {
   const first = result.upgrades?.[0];
-  if (!first || (language !== "zh-TW" && language !== "zh-CN" && language !== "en")) return result;
+  if (!first || !isUiLanguage(language)) return result;
   const reply = result.reply.trimEnd();
   const core = labelCore(first.label);
   if (RECOMMENDS.test(reply) || (core && reply.replace(/[\s「」『』"“”]/g, "").includes(core))) return result;
-  const zh = language !== "en";
+  const zh = instructionLanguageOf(language) === "zh";
   const stop = /[。.!?！？…」』"”)）]$/.test(reply) ? "" : zh ? "。" : ".";
   return {
     ...result,

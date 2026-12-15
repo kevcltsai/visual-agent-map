@@ -766,6 +766,8 @@ export function parseMapChat(
           if (!allowNew || !refs.has(id.slice(MAP_CHAT_NEW_PREFIX.length))) throw new Dropped("bad_ref");
           return id;
         }
+        // A bare string that is no supplied card but names a ref an earlier kept item defined reads as `new:<ref>` (haiku drops the prefix).
+        if (allowNew && refs.has(id) && (created || !known.has(id))) return `${MAP_CHAT_NEW_PREFIX}${id}`;
         if (created || !known.has(id)) throw new Dropped("unknown_node");
         return id;
       };

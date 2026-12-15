@@ -596,6 +596,17 @@ test('B1 ref: a root card (empty parentId) and three levels refer to each other 
   assert.deepEqual(result.actions.map(action => [action.ref, action.parentId]), [['r1', ''], ['l1', 'new:r1'], ['l2', 'new:l1'], ['l3', 'new:l2'], [undefined, 'a']]);
   assert.equal('ref' in result.actions[4], false, 'a card without a ref carries no ref key (the version 2 shape)');
 });
+test('B1 ref: a parentId that is a bare ref an earlier card defined reads as new:<ref> (haiku U4 run 4), unless it is a real card id', () => {
+  const result = parse(reply(child('root', ''), child('n1', 'root'), child('n1a', 'n1'), child('x', 'a')));
+  assert.deepEqual(result.rejected, []);
+  assert.deepEqual(result.actions.map(action => action.parentId), ['', 'new:root', 'new:n1', 'a']);
+  const clash = parse(reply(child('a', ''), child('b', 'a')));
+  assert.deepEqual(clash.actions.map(action => action.parentId), ['', 'a'], 'a supplied card id wins over a ref of the same name');
+});
+test('B1 ref counterexample: a bare ref nobody defined is still dropped', () => {
+  const result = parse(reply(child('b', 'ghost'), child('r', '')));
+  assert.deepEqual(codes(result), ['0:unknown_node']);
+});
 test('B1 ref counterexample: a forward reference is dropped, the rest stay', () => {
   const result = parse(reply(child('b', 'new:a'), child('a', ''), child('c', 'new:a')));
   assert.deepEqual(codes(result), ['0:bad_ref']);

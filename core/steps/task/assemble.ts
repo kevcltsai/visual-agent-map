@@ -10,7 +10,7 @@ import {
   TEXTBOOK_TEMPLATE_ID,
   type DetailTemplate
 } from "../../../ai/detail-templates";
-import { instructionLanguageOf, noteLanguageOf, type ContentLanguage, type FollowAnchor } from "../../../i18n";
+import { noteLanguageOf, type ContentLanguage, type FollowAnchor } from "../../../i18n";
 import type { AiProviderId } from "../../../ai/providers/provider";
 import { normalizeStyleContent } from "../../../ai/note-style-file";
 import {
@@ -410,14 +410,16 @@ const VISUAL_SHAPE =
 export function jsonContractFor(context: TaskContext, isGeneral: boolean, language: ContentLanguage): string {
   const suggestions = !isGeneral;
   const visual = mayReturnVisualReferences(context);
-  return renderTemplate(inLanguage(JSON_CONTRACT, language), {
+  const template = inLanguage(JSON_CONTRACT, language);
+  const english = template === JSON_CONTRACT.en;
+  return renderTemplate(template, {
     shape: `${suggestions ? SUGGESTIONS_SHAPE : ""}${visual ? VISUAL_SHAPE : ""}`,
     notes: [
       visual ? inLanguage(JSON_NOTE_VISUAL, language) : "",
       suggestions ? inLanguage(JSON_NOTE_PARENT, language) : ""
     ]
       .filter(Boolean)
-      .map(note => `${instructionLanguageOf(language) === "en" ? " " : ""}${note.trim()}`)
+      .map(note => `${english ? " " : ""}${note.trim()}`)
       .join("")
   });
 }

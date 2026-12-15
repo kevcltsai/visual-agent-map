@@ -120,6 +120,24 @@ export function withoutPlainCounts(text: string): string {
     });
 }
 
+/**
+ * The narrow relaxation of "no number added": a model may write the difference or the sum of two source numbers ("410萬 − 360萬 =
+ * 50萬"). Such a figure is arithmetic on what the sources say, so it is not reported as added. Only a sum or a difference of
+ * two different source numbers qualifies (ratios, multiples and chains of derived figures do not), and the source numbers
+ * are the only operands: a derived figure never seeds another one. A result below 10 never qualifies: small whole numbers
+ * are too often a coincidental difference (a label such as "來源1" is 4 − 3), so they stay reported.
+ */
+function derivedFromSources(token: string, sourceNumbers: Set<string>): boolean {
+  const target = Number(token);
+  if (!Number.isFinite(target) || Math.abs(target) < 10) return false;
+  const values = [...sourceNumbers].map(Number).filter(Number.isFinite);
+  const same = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
+  for (let i = 0; i < values.length; i++)
+    for (let j = i + 1; j < values.length; j++)
+      if (same(Math.abs(values[i] - values[j]), target) || same(values[i] + values[j], target)) return true;
+  return false;
+}
+
 export function checkMergePreservation(input: MergeCheckInput): MergeCheckResult {
   const logs = input.logHeadings ?? [];
   const missing: string[] = [],
@@ -128,7 +146,9 @@ export function checkMergePreservation(input: MergeCheckInput): MergeCheckResult
     mergedNumbers = numbersOf(input.mergedTexts, logs),
     allowed = numbersOf(input.allowedTexts ?? [], logs);
   for (const token of sourceNumbers) if (!mergedNumbers.has(token)) missing.push(token);
-  for (const token of mergedNumbers) if (!sourceNumbers.has(token) && !allowed.has(token)) added.push(token);
+  for (const token of mergedNumbers)
+    if (!sourceNumbers.has(token) && !allowed.has(token) && !derivedFromSources(token, sourceNumbers))
+      added.push(token);
   const sourceLinks = linksOf([...input.sourceTexts, ...(input.sourceLinkTexts ?? [])]),
     mergedLinks = linksOf([...input.mergedTexts, ...(input.mergedLinkTexts ?? [])]);
   for (const [key, shown] of sourceLinks) if (!mergedLinks.has(key)) missing.push(shown);

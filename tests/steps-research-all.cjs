@@ -110,6 +110,15 @@ test('already researched leaves are not researched again, their parents still in
   assert.equal(result.done, 5);
 });
 
+test('only new (只研究未研究的卡片): researched parents are not integrated again; an unresearched parent still is', async () => {
+  const h = harness();
+  for (const item of h.nodes) if (['l1', 'l2', 'p1', 'r'].includes(item.id)) item.researched = true;
+  assert.deepEqual(plain(M.planResearchAll(h.nodes, [], () => false, undefined, true)).parentIds, ['p2', 'q', 's']);
+  const result = await M.runResearchAll({ ...h.ports, onlyNew: true }, h.controller.signal);
+  assert.deepEqual(h.log, ['research:l3,m1', 'integrate:p2', 'integrate:q', 'integrate:s']);
+  assert.equal(result.done, 5);
+});
+
 test('stop during the leaf phase: no parent starts and the result says stopped', async () => {
   const h = harness({ onResearch: ({ controller }) => controller.abort() });
   const result = await M.runResearchAll(h.ports, h.controller.signal);

@@ -3630,6 +3630,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.tree_proof_tag_outdated": "可能过时",
   "ui.research_all_again": "全部重新研究",
   "ui.research_all_again_pick_title": "全部重新研究：选哪棵树",
+  "ui.research_all_only_new": "只研究还没研究的卡片",
   "ui.research_needs_web": "需要联网研究。请先打开“联网研究”。",
   "ui.research_web_none": "这次没有查到网络资料。",
   "ui.research_switches_scope": "应用到所有研究",

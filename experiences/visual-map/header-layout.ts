@@ -116,6 +116,21 @@ export class HeaderLayout {
             .researchBar()
             .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, true)
       });
+    if (header.querySelector(".vam-research-all") && !this.host.researchBar().researchAllRunning())
+      items.push({
+        title: t("ui.research_all_only_new"),
+        icon: "flask-conical",
+        action: () =>
+          this.host
+            .researchBar()
+            .pressResearchAll(
+              header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header,
+              false,
+              false,
+              undefined,
+              true
+            )
+      });
     if (
       header.querySelector(".vam-research-all") &&
       this.host.researchAll().zonesAllowed() &&

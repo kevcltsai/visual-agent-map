@@ -3,7 +3,7 @@ import type { MapAiMode, ResearchDepth, ResearchMode } from "../ai/types";
 import type { MapChatContext } from "./map-chat-context";
 import { mapChatAutoMaxCalls } from "./map-chat-chain";
 import { researchBatchCalls, researchCardCalls, type ResearchCallBasis } from "./research-calls";
-import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "./steps/map-chat/step";
+import { BOOK_REQUEST, MAP_CHAT_NEW_PREFIX, type MapChatAction } from "./steps/map-chat/step";
 import { oneTimeMediaFrom } from "./one-time-media";
 import { videoUrlsInText, youtubeVideoId } from "./video-embeds";
 
@@ -250,6 +250,47 @@ export function holdNewTreeResearch(
     }
   }
   return { actions: out, tree, held };
+}
+
+/**
+ * Words with which a user asks for something to be looked up, or agrees to it. A miss costs one click on the offered button, so
+ * "with a source" alone is not here: that asks how sure a figure is, which the model can answer without a search.
+ */
+const RESEARCH_REQUEST =
+  /研究|調研|调研|查|搜|上網|上网|網路|网络|核對|核对|核實|核实|審核|审核|驗證|验证|最新|重試|重试|再試|再试|重跑|調べ|検索|\b(research|look(ing)? (it |this |them )?up|search|web|online|verify|fact-?check|check|audit|latest|retry|try again)\b/i;
+const AGREES =
+  /^(好|好的|好啊|可以|要|對|对|是|沒問題|没问题|開始|开始|繼續|继续|ok|okay|yes|sure|go( ahead)?)[\s。.!！~]*$/i;
+
+/**
+ * Map chat answers fast by default (owner 2026-12-16): research the user's own words did not ask for is taken out and offered as a
+ * button, and so is research that did not finish in the round before (`unfinished`), which only the user starts again. Kept: books,
+ * pictures or videos asked for, a retry on the other provider, and a final question, whose research is part of the answer.
+ */
+export function holdUnaskedResearch(
+  actions: readonly MapChatAction[],
+  userWords: string,
+  partOfAnswer: boolean,
+  unfinished: ReadonlySet<string> = new Set()
+): { actions: MapChatAction[]; held: string[] | null } {
+  const asked =
+    partOfAnswer || RESEARCH_REQUEST.test(userWords) || AGREES.test(userWords.trim()) || BOOK_REQUEST.test(userWords);
+  let held: string[] | null = null;
+  const out: MapChatAction[] = [];
+  for (const action of actions) {
+    if (action.kind !== "run_map_action" || action.action !== "research_standard" || action.otherProvider) {
+      out.push(action);
+      continue;
+    }
+    const start = asked || action.images || action.videos;
+    const left = start ? action.nodeIds.filter(id => !unfinished.has(id)) : [];
+    if (start && left.length === action.nodeIds.length) {
+      out.push(action);
+      continue;
+    }
+    held = [...(held ?? []), ...action.nodeIds.filter(id => !left.includes(id))];
+    if (left.length) out.push({ ...action, nodeIds: left });
+  }
+  return { actions: out, held };
 }
 
 /** Where the reply sits in an automatic continuation. Absent = an ordinary message (or the first round). */

@@ -1553,6 +1553,10 @@ export const en = {
   "ui.map_chat_research_tree_message":
     "Research every topic of the tree you just built that has not been researched yet.",
   "ui.map_chat_research_tree_held_0": 'Research has not started. To start it, press "{0}" below.',
+  "ui.map_chat_research_ask_label": "Research these cards",
+  "ui.map_chat_research_ask_message_0": "Research these topics: {0}",
+  "ui.map_chat_research_ask_selected": "Research the selected topics.",
+  "ui.map_chat_research_ask_then_0": "After the research: {0}",
   "ui.map_chat_basis_quote_0": "“{0}”",
   "ui.map_chat_basis_title_separator": ", ",
   "ui.map_chat_basis_research_0_1": "Based on research note {0} (cards: {1})",
@@ -3183,9 +3187,9 @@ export const en = {
   "ui.map_chat_default_upgrade_atomic_2_label": "Set the learning order",
   "ui.map_chat_default_upgrade_atomic_2_message":
     "Mark the learning order of these atomic ideas and the prerequisite each one needs.",
-  "ui.map_chat_default_upgrade_decision_1_label": "Add counter-evidence",
+  "ui.map_chat_default_upgrade_decision_1_label": "Research counter-evidence",
   "ui.map_chat_default_upgrade_decision_1_message":
-    "Add counter-evidence to the analysis, and give every piece of evidence its source and date.",
+    "Research and add counter-evidence to the analysis, and give every piece of evidence its source and date.",
   "ui.map_chat_default_upgrade_decision_2_label": "State the confidence",
   "ui.map_chat_default_upgrade_decision_2_message":
     "State how confident the conclusion is, and which assumptions would change it if they turned out wrong.",

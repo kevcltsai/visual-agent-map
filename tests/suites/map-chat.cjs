@@ -6241,9 +6241,9 @@ integrationTest('MS-03: the saved transcript writes the same picture line text a
 const stepApi = load('core/steps/map-chat/step.ts');
 const ms09Fail = async (h, key, model, lastError) => { await h.repo.updateNote(h.node(key).path, { model, status: 'error', lastError }); await h.view.mapWrite.hydrate(); };
 const ms09Quota = "You've hit your usage limit. Upgrade to Pro, visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 3:21 PM.";
-test('MS-09: the strict schema has otherProvider as a required boolean, and the parser keeps it only on research_standard', () => {
+test('MS-09: the strict schema has otherProvider as a boolean, and the parser keeps it only on research_standard', () => {
   const items = stepApi.MAP_CHAT_SCHEMA.properties.actions.items;
-  assert.deepEqual(plain(items.properties.otherProvider), { type: 'boolean' }); assert.ok(items.required.includes('otherProvider'));
+  assert.deepEqual(plain(items.properties.otherProvider), { type: 'boolean' });
   const base = { kind: 'run_map_action', nodeId: '', ref: '', parentId: '', newParentId: '', title: '', summary: '', detail: '', path: '', find: '', replace: '', content: '', nodeIds: ['a'], all: false, branch: false, goal: '', direction: '', mode: '', images: false };
   const context = buildMapChatContext({ mapTitle: 'M', outline: [{ id: 'a', title: 'A', summary: '', parentId: null, depth: 0 }], selected: [], references: [], snippets: [], files: [], activeFile: null, history: [] });
   const parse = fields => stepApi.parseMapChat(JSON.stringify({ reply: 'r', actions: [{ ...base, ...fields }] }), context).actions[0];

@@ -303,6 +303,114 @@ test('a summary the user changed stays; only its preview is written', async () =
   assert.equal(h.calls.length, 1, 'it counts as done');
 });
 
+/** The user types a summary on the card, as the card's own field saves it. */
+const typeSummary = async (h, node, summary) => {
+  await h.view.mapWrite.noteChange(node, { summary, summaryTextHash: summary ? 'manual' : '' });
+  await h.sync();
+};
+
+test('words the user changed stay at every level, also when no number changed; the report says how many', async () => {
+  const h = await tree();
+  await h.view.treeProof.levels.start('outline');
+  await typeSummary(h, h.kids[0], 'My own words');
+  const file = [...h.contents.keys()].find(key => key === h.kids[1].path);
+  h.contents.set(file, h.contents.get(file).replaceAll(`OUT-${h.kids[1].id}.`, 'Edited in the note itself.'));
+  await h.sync();
+  await h.view.treeProof.levels.start('outline');
+  assert.equal((await h.note(h.kids[0])).summary, 'My own words');
+  assert.match((await h.note(h.kids[1])).summary, /^Edited in the note itself\./);
+  await h.view.treeProof.levels.start('preview');
+  await settled();
+  assert.equal((await h.note(h.kids[0])).summary, 'My own words');
+  assert.match((await h.note(h.kids[1])).summary, /^Edited in the note itself\./);
+  assert.ok(notices.some(text => text.includes('Your own summaries kept: 2.')));
+  await h.view.researchAll.startResearchAll(undefined, false, true);
+  await ended(h);
+  const note = await h.note(h.kids[0]);
+  assert.equal(note.summary, 'My own words', 'a deep research keeps it too');
+  assert.equal(note.status, 'completed');
+  assert.ok(note.detail.trim() && !note.researchOverview);
+});
+
+test('an emptied summary is the AI\'s to write again, and its text is then kept up to date', async () => {
+  const h = await tree();
+  await typeSummary(h, h.kids[0], 'My own 3 words');
+  await h.view.treeProof.levels.start('outline');
+  assert.equal((await h.note(h.kids[0])).summary, 'My own 3 words');
+  await typeSummary(h, h.kids[0], '');
+  await h.view.treeProof.levels.start('outline');
+  assert.deepEqual([...h.calls[1].write], [h.kids[0].id]);
+  const note = await h.note(h.kids[0]);
+  assert.equal(note.summary, deep(h.kids[0].id));
+  const { summaryOwner } = load('core/detail-ai-hash.ts', { obsidian });
+  assert.equal(summaryOwner(note), 'ai');
+});
+
+test('rewrite with AI: the old text is not shown to the AI, is backed up, and comes back with one undo as the user\'s', async () => {
+  const h = await tree();
+  await typeSummary(h, h.kids[0], 'I do not like this');
+  const steps = [];
+  h.view.session.history.pushSolo = step => steps.push(step);
+  await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
+  assert.deepEqual([...h.calls[0].write], [h.kids[0].id]);
+  assert.equal(h.calls[0].cards.length, 3);
+  assert.ok(!JSON.stringify(h.calls[0]).includes('I do not like this'));
+  // Looked up first, for this card and the one above it; the writing call gets what was found.
+  assert.deepEqual(h.lookups.map(call => call.cards.map(card => card.id).join()), [`${h.root.id},${h.kids[0].id}`]);
+  assert.ok(!JSON.stringify(h.lookups).includes('I do not like this'));
+  assert.equal(h.calls[0].findings, 'FOUND');
+  assert.equal((await h.note(h.kids[0])).summary, deep(h.kids[0].id));
+  assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('I do not like this')));
+  assert.ok(!h.view.treeProof.levels.isWriting(h.kids[0].id));
+  assert.equal(steps.length, 1);
+  await steps[0].undo();
+  const back = await h.note(h.kids[0]);
+  assert.equal(back.summary, 'I do not like this');
+  assert.equal(back.summaryTextHash, 'manual');
+  await steps[0].redo();
+  assert.equal((await h.note(h.kids[0])).summary, deep(h.kids[0].id));
+});
+
+test('rewrite of a researched card: from its note, with no web; preview, text and state stay', async () => {
+  const h = await tree();
+  await h.repo.updateNote(h.kids[0].path, { detail: 'Finished note text', status: 'completed', preview: 'MY PREVIEW' });
+  await typeSummary(h, h.kids[0], 'Mine');
+  await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
+  assert.match(h.calls[0].cards.find(card => card.id === h.kids[0].id).content, /Finished note text/);
+  assert.equal(h.calls[0].findings, '');
+  assert.equal(h.lookups.length, 0);
+  const note = await h.note(h.kids[0]);
+  assert.equal(note.summary, deep(h.kids[0].id));
+  assert.match(note.preview, /MY PREVIEW/);
+  assert.match(note.detail, /Finished note text/);
+  assert.equal(note.status, 'completed');
+  assert.equal(note.researchOutline, undefined);
+});
+
+test('a deep summary of researched cards: a typed sentence stays first and stays the user\'s, an emptied one is the AI\'s', async () => {
+  const h = await tree();
+  for (const kid of h.kids) await h.repo.updateNote(kid.path, { detail: 'Finished note text', status: 'completed' });
+  await typeSummary(h, h.kids[0], 'My own sentence');
+  await typeSummary(h, h.kids[1], '');
+  await h.view.treeProof.levels.start('outline');
+  const [typed, emptied] = [await h.note(h.kids[0]), await h.note(h.kids[1])];
+  assert.match(typed.summary, /^My own sentence\n\n- /);
+  assert.equal(typed.summaryTextHash, 'manual');
+  assert.equal(emptied.summary, deep(h.kids[1].id));
+  assert.match(emptied.summaryTextHash, /^v1:/);
+  assert.match(emptied.detail, /Finished note text/);
+});
+
+test('rewrite: a failed call or a card changed meanwhile leaves the text', async () => {
+  let h;
+  h = await tree({ outline: async request => { if (h.calls.length === 1) throw new Error('down'); await typeSummary(h, h.kids[0], 'Typed later'); return replyTo(request); } });
+  await typeSummary(h, h.kids[0], 'Mine');
+  await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
+  assert.equal((await h.note(h.kids[0])).summary, 'Mine');
+  await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
+  assert.equal((await h.note(h.kids[0])).summary, 'Typed later');
+});
+
 test('covers: asked for with both switches on, started after the text, taken back by the undo', async () => {
   const h = await tree({ outline: async request => replyTo(request, { cover: 'coffee roaster' }) });
   const steps = [];

@@ -20,6 +20,7 @@ const TRACKED: readonly (keyof Note)[] = [
   "previewAutoHash",
   "detailAiHash",
   "summaryAiHash",
+  "summaryTextHash",
   "status",
   "lastError",
   "detailFormatIssues",
@@ -34,7 +35,7 @@ const TRACKED: readonly (keyof Note)[] = [
  * are merged into the Detail, and `status: completed` removes the last error.
  */
 const TOGETHER: readonly (readonly [keyof Note, readonly (keyof Note)[]])[] = [
-  ["summary", ["previewSection", "previewInitialized", "previewAutoHash"]],
+  ["summary", ["previewSection", "previewInitialized", "previewAutoHash", "summaryTextHash"]],
   ["visualReferences", ["detail"]],
   ["status", ["lastError"]]
 ];

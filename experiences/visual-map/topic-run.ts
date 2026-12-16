@@ -37,7 +37,7 @@ export type { QueuedCharts, WritebackHooks } from "./research-write";
 import { TopicSyntheses, type SelectionSynthesisTask, type TopicSynthesisTask } from "./topic-synthesis";
 import { lookUpResearchOutline, runResearchOutline } from "../../core/research-outline-service";
 import type { ResearchOutlineReply, ResearchOutlineRequest } from "../../core/steps/research-outline/step";
-import { noteIdentity, ResearchGuard, researchVersion } from "./research-guard";
+import { noteIdentity, outlinePatch, ResearchGuard, researchVersion } from "./research-guard";
 import { ResearchProof } from "./research-proof";
 import { ResearchImage } from "./research-image";
 import { ResearchCharts } from "./research-charts";
@@ -52,8 +52,7 @@ import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils
 import { intakeAiMarkdown } from "../../ai/markdown-intake";
 import { imageKeysIn } from "../../core/image-keys";
 import { retryForOthers, retryOverloaded } from "../../core/overload-retry";
-import { failureReason, isPlaceholder, type Note, type NotePatch } from "../../repository";
-import { composeDeepSummary, deepSummaryOf } from "../../core/deep-summary";
+import { failureReason, type Note, type NotePatch } from "../../repository";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument, MapNode } from "../../map-model";
@@ -63,7 +62,7 @@ import type { AgentTaskHandle, RunOnceModel, SynthesisObserver, TaskOptions } fr
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { formatIssuesPatch, summaryForPrompt } from "./note-write-helpers";
 import { isBudgetExhausted } from "../../core/admission";
-import { plannedUpdateMode } from "../../core/detail-ai-hash";
+import { plannedUpdateMode, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
 import { keepDroppedContent } from "../../core/steps/task/merge-check";
 import { isLookupOverBudget } from "../../ai/context-builder";
 import { lookThenWrite, lookupRequest } from "./card-lookup";
@@ -612,6 +611,8 @@ export class TopicRuns {
     /** Absent: the summary is the user's and stays; only the preview is written. */
     summary: string | undefined;
     preview: string;
+    /** 用 AI 重寫摘要: a researched card gets the whole new summary, not only its points. */
+    rewrite?: boolean;
     map: MapDocument;
     origin: unknown;
     signal: AbortSignal;
@@ -619,27 +620,13 @@ export class TopicRuns {
   }): Promise<"written" | "skipped"> {
     const { path, summary, saved } = input;
     const researched = saved.status !== "idea" && saved.status !== "error";
-    const deep = deepSummaryOf(neutralizeText(summary ?? ""));
-    // Never the write of an unresearched card: it would replace the preview and mark the card.
-    if (researched && !deep) return "skipped";
-    const pointsOnly = researched && deep;
-    const patch = pointsOnly
-      ? {
-          summary: composeDeepSummary(isPlaceholder(saved.summary) ? deep.lead : saved.summary.trim(), deep.points),
-          aiDetail: "follow-up" as const
-        }
-      : {
-          summary: summary === undefined ? saved.summary : neutralizeText(summary),
-          autoPreview: neutralizeText(input.preview),
-          researchOutline: true,
-          // "follow-up" keeps a summary the user changed the user's.
-          aiDetail: summary === undefined ? ("follow-up" as const) : ("result" as const)
-        };
+    const patch = outlinePatch(saved, researched, { ...input, summary: summary && neutralizeText(summary) });
+    if (!patch) return "skipped";
     const wrote = await this.guard.write(
       path,
       saved,
       patch,
-      { template: undefined, options: { map: input.map, origin: input.origin }, keepPreview: !!pointsOnly },
+      { template: undefined, options: { map: input.map, origin: input.origin }, keepPreview: researched },
       input.signal,
       () => "stopped",
       input.onWritten,
@@ -1104,9 +1091,13 @@ export class TopicRuns {
       return;
     }
     // Model text never makes a hidden callout (the stylesheet hides that type vault-wide); the pipeline writes its own after this.
+    // A summary the user wrote stays; the preview then says what was found.
+    const own = !options.pipeline && summaryOwner(latest) === "user";
+    const preview = result.preview || (own ? result.summary : "");
     const patch: NotePatch = {
-      ...(options.pipeline?.keepSummary ? {} : { summary: neutralizeText(result.summary) }),
-      ...(result.preview && !options.pipeline ? { autoPreview: neutralizeText(result.preview) } : {}),
+      ...(options.pipeline?.keepSummary ? {} : { summary: own ? latest.summary : neutralizeText(result.summary) }),
+      ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {}),
+      ...(preview && !options.pipeline ? { autoPreview: neutralizeText(preview) } : {}),
       detail: neutralizeText(composed.detail),
       aiDetail: mode === "fresh" ? "rewrite" : "result",
       visualReferences: neutralizeText(visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language))),

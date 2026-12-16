@@ -1,3 +1,4 @@
+import { summaryOwner } from "../../core/detail-ai-hash";
 import type { AiCalls } from "../../core/ai-calls";
 import type { FetchPage } from "../../core/argument-map/source-proof";
 import type { ProofSkipReason, ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
@@ -280,6 +281,8 @@ export class ResearchProof {
       phase = "fix";
       const edits = await watch(runNoteFix(aiCalls, { ...request, parts, targets: proof.targets }, run()));
       const applied = applyNoteProof({ summary: saved.summary, detail: saved.detail }, parts, proof, edits);
+      // The user's own summary is not the run's text to correct.
+      if (summaryOwner(saved) === "user") applied.summary = saved.summary;
       // top: the old text must still be there, piece by piece, after the fix.
       const sound = !record || chartPreserves(record, applied.detail);
       if (!sound || !applied.fixed) {

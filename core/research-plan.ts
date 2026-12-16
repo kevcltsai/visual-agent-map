@@ -272,7 +272,7 @@ export interface CardBriefInput {
 export const briefWithoutSearch = (brief: string): string =>
   brief
     .split("\n")
-    .filter(line => !Object.values(LABELS).some(label => label.each === line.trim()))
+    .filter(line => !Object.values(LABELS).some(label => line.trim() === `- ${label.each}`))
     .join("\n");
 
 /**

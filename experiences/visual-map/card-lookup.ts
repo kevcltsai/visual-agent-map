@@ -7,6 +7,7 @@ import {
   type FragmentPair
 } from "../../core/steps/_shared/fragments";
 import type { ResearchLookupRequest } from "../../core/steps/research-lookup/step";
+import { briefWithoutSearch } from "../../core/research-plan";
 import { LABEL_DETAIL, LABEL_FINDINGS } from "../../core/steps/task/fragments";
 import type { UiLanguage } from "../../i18n";
 import type { StagedResearch } from "./topic-run-ports";
@@ -28,7 +29,10 @@ export function lookThenWrite(context: TaskContext, language: UiLanguage): Stage
     part(context, language, LABEL_DETAIL, context.detail)
   ]);
   return {
-    look: async (lookUp, signal) => ({ lookup: await lookUp({ scope, known: "" }, signal) }),
+    look: async (lookUp, signal) => ({
+      lookup: await lookUp({ scope, known: "" }, signal),
+      ...(context.planBrief ? { planBrief: briefWithoutSearch(context.planBrief) } : {})
+    }),
     maySave: async () => true,
     present: () => Promise.resolve({}),
     saved: () => []

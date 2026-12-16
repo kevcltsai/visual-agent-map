@@ -268,6 +268,13 @@ export interface CardBriefInput {
   points?: "each" | "omit";
 }
 
+/** A card's brief for a writing call that gets the looked-up material: without the line that tells it to search. */
+export const briefWithoutSearch = (brief: string): string =>
+  brief
+    .split("\n")
+    .filter(line => !Object.values(LABELS).some(label => label.each === line.trim()))
+    .join("\n");
+
 /**
  * The brief text for one card (what it covers, which figures are its own, which come from other cards). Every model-written value is cleaned and placed in a bullet with a fixed prefix,
  * so it cannot become a heading, quote, comment or block boundary. A figure owned by a prerequisite card is shown with its

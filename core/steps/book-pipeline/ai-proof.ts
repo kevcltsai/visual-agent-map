@@ -174,6 +174,7 @@ export async function runAiProof(aiCalls: AiCalls, request: AiProofRequest, run:
       taskName: "book-pipeline-ai-proof",
       signal: run.signal,
       localCodex: false,
+      ownWebModel: true,
       noContentLog: true,
       failMessage: planFailMessage,
       usage: { action: "other", mapPath: request.usageMapPath },

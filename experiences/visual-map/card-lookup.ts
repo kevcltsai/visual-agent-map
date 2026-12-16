@@ -1,0 +1,65 @@
+import type { TaskContext } from "../../ai/types";
+import {
+  inLanguage,
+  LABEL_ANCHOR_CONTEXT,
+  LABEL_SUMMARY,
+  LABEL_USER_TEXT,
+  type FragmentPair
+} from "../../core/steps/_shared/fragments";
+import type { ResearchLookupRequest } from "../../core/steps/research-lookup/step";
+import { briefWithoutSearch } from "../../core/research-plan";
+import { LABEL_DETAIL, LABEL_FINDINGS } from "../../core/steps/task/fragments";
+import type { UiLanguage } from "../../i18n";
+import type { StagedResearch } from "./topic-run-ports";
+
+const part = (context: TaskContext, language: UiLanguage, label: FragmentPair, text: string | undefined): string =>
+  text?.trim() ? `${inLanguage(label, context.outputLanguage ?? language)}:\n${text}` : "";
+const joined = (parts: Array<string | undefined>): string => parts.filter(Boolean).join("\n\n");
+
+/**
+ * A card no flow settles: one look-up, then the writing call from what it found. The look-up reads the note as it is, so "check
+ * this note" works; it never gets the user's documents. Material that does not fit one writing request: one call on the look-up
+ * model does both.
+ */
+export function lookThenWrite(context: TaskContext, language: UiLanguage): StagedResearch {
+  const scope = joined([
+    context.ancestorPath,
+    context.planBrief,
+    part(context, language, LABEL_SUMMARY, context.summary),
+    part(context, language, LABEL_DETAIL, context.detail)
+  ]);
+  return {
+    look: async (lookUp, signal) => ({
+      lookup: await lookUp({ scope, known: "" }, signal),
+      ...(context.planBrief ? { planBrief: briefWithoutSearch(context.planBrief) } : {})
+    }),
+    maySave: async () => true,
+    present: () => Promise.resolve({}),
+    saved: () => []
+  };
+}
+
+/** What a card's look-up is asked: its task and what `about` adds, with the user's own words and the findings so far. */
+export function lookupRequest(
+  context: TaskContext,
+  about: { scope: string; known: string },
+  language: UiLanguage
+): ResearchLookupRequest {
+  return {
+    title: context.title,
+    scope: joined([
+      context.task,
+      about.scope,
+      part(context, language, LABEL_USER_TEXT, context.userTexts),
+      part(context, language, LABEL_ANCHOR_CONTEXT, context.anchorContext),
+      part(context, language, LABEL_FINDINGS, context.workingFindings)
+    ]),
+    known: about.known,
+    language,
+    ...(context.outputLanguage ? { contentLanguage: context.outputLanguage } : {}),
+    ...(context.usageMapPath ? { usageMapPath: context.usageMapPath } : {}),
+    researchDepth: context.researchDepth,
+    pictures: context.visualMode === "on",
+    videos: context.videoMode === "on"
+  };
+}

@@ -13,6 +13,7 @@
 - A summary you wrote or changed stays as it is at every research level, and the result says how many were kept. Empty it, or use "Rewrite summary with AI", to let the AI write it.
 - The web research and picture switches now apply to every level of Research all; with web research off, none of them goes online.
 - Light research now searches and reads sources with the web look-up model from the settings (automatic: Sonnet on Claude), then writes with the writing model. The card shows which model is working.
+- Research on one card, from topic chat and for the overview of new cards works the same way: the web look-up model searches and reads, the writing model writes from what it found and does not go online. This is one more AI call per card; with web research off nothing is looked up.
 - Building a mind map in map chat no longer starts research on its own; the reply offers a "Research this tree" button instead.
 - Point at a card marked "Changed" or "Affected" to see why it is marked and what to do next.
 

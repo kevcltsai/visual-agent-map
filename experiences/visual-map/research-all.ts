@@ -24,7 +24,7 @@ export function planResearchAll(
   isFinal: (id: string) => boolean = () => false,
   /** Only these roots (a choice of trees); absent: every root. */
   roots?: readonly string[],
-  /** 只研究未研究的卡片: a card that is researched already is not integrated again. */
+  /** 全部研究筆記: a card that is researched already is not integrated again. */
   onlyNew = false
 ): ResearchAllPlan {
   const done = new Set(onlyNew ? nodes.filter(node => node.researched && !node.overview).map(node => node.id) : []);
@@ -150,7 +150,7 @@ export interface ResearchAllPorts {
   roots?: readonly string[];
   /** 全部重新研究: cards already researched are planned as if they were not. */
   again?: boolean;
-  /** 只研究未研究的卡片: researched cards are left alone, parents included. */
+  /** 全部研究筆記: researched cards are left alone, parents included. */
   onlyNew?: boolean;
   /** The map's card links; absent: none. */
   relations?(): BasisLink[];

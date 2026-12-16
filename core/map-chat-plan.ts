@@ -283,7 +283,8 @@ export function holdUnaskedResearch(
       continue;
     }
     const start = asked || action.images || action.videos;
-    const left = start ? action.nodeIds.filter(id => !unfinished.has(id)) : [];
+    // A final question may look a failed card up again (its own rounds are limited).
+    const left = start ? action.nodeIds.filter(id => partOfAnswer || !unfinished.has(id)) : [];
     if (start && left.length === action.nodeIds.length) {
       out.push(action);
       continue;

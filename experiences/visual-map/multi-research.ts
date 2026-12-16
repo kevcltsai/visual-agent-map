@@ -273,6 +273,8 @@ export class MultiResearch {
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
           ...(rewrite ? { rewrite: true } : {}),
           ...(request.referenceGroups?.length ? { referenceGroups: request.referenceGroups } : {}),
+          // A brief (全部研究預覽) tried again stays a brief.
+          ...(request.settled?.researchDepth === "fast" ? { settled: request.settled } : {}),
           // The conversation's words, so a retry with another provider plans again with them.
           ...(plan?.userWords?.length ? { userWords: plan.userWords } : {})
         });

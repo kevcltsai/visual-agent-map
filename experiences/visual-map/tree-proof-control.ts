@@ -1,4 +1,5 @@
 import { outputLanguageForMap } from "../../core/content-language";
+import { ResearchLevels } from "./research-levels";
 import { ResearchAllControl } from "./research-all-control";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
@@ -59,7 +60,11 @@ export class TreeProofControl {
   readonly proofRuns = new ResearchAllRuns();
   /** The current or last run's state. Null: none. */
   proof: ProofState | null = null;
-  constructor(private readonly host: TreeProofControlHost) {}
+  /** 全部研究大綱 and 全部研究預覽: whole-tree runs too, over the same parts of the view. */
+  readonly levels: ResearchLevels;
+  constructor(private readonly host: TreeProofControlHost) {
+    this.levels = new ResearchLevels(host);
+  }
   private get session(): MapSession {
     return this.host.session();
   }

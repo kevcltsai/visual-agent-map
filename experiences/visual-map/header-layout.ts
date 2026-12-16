@@ -117,20 +117,10 @@ export class HeaderLayout {
             .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, true)
       });
     if (header.querySelector(".vam-research-all") && !this.host.researchBar().researchAllRunning())
-      items.push({
-        title: t("ui.research_all_only_new"),
-        icon: "flask-conical",
-        action: () =>
-          this.host
-            .researchBar()
-            .pressResearchAll(
-              header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header,
-              false,
-              false,
-              undefined,
-              true
-            )
-      });
+      for (const level of this.host
+        .researchBar()
+        .levelItems(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header))
+        items.push({ title: level.title, icon: level.icon, action: level.run });
     if (
       header.querySelector(".vam-research-all") &&
       this.host.researchAll().zonesAllowed() &&

@@ -1083,7 +1083,7 @@ export class MapChatConversation {
                   rewrites
                 );
                 // After the card, which holds them back: shown once the plan is applied (the card holds what they would upgrade); a cancelled plan never shows them.
-                if (result.upgrades) chat.attachUpgrades(result.upgrades);
+                if (result.upgrades) chat.attachUpgrades(result.upgrades, asked.held !== null);
                 if (record?.end("plan", { reply: result.reply, lines: [], rejected: result.rejected }))
                   this.ports.markLogged(turn.assistant);
                 // The plan waits for the user's yes: a message sent now would cancel it, so waiting follow-ups go back to the field.
@@ -1112,7 +1112,7 @@ export class MapChatConversation {
               const entry = this.ports.replyEntry();
               const shown = chat.finish(result.reply, lines);
               if (result.comparison) chat.attachComparison(result.comparison, anchor);
-              if (result.upgrades) chat.attachUpgrades(result.upgrades);
+              if (result.upgrades) chat.attachUpgrades(result.upgrades, asked.held !== null);
               chat.setReplyBasis(turn, replyBasisOf(request.context.basis));
               this.showUnreadResearch(chat, turn, request.context);
               this.ports.markTurn(origin, request, entry);

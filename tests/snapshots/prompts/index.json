@@ -791,6 +791,36 @@
       "language": "zh-CN",
       "schema": true
     },
+    "research-outline-offline.en": {
+      "builder": "core/steps/research-outline/step.ts researchOutlineStep (web off, root only context)",
+      "language": "en",
+      "schema": true
+    },
+    "research-outline-offline.zh": {
+      "builder": "core/steps/research-outline/step.ts researchOutlineStep (web off, root only context)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-outline-offline.zh-CN": {
+      "builder": "core/steps/research-outline/step.ts researchOutlineStep (web off, root only context)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "research-outline.en": {
+      "builder": "core/steps/research-outline/step.ts researchOutlineStep (web on, root written)",
+      "language": "en",
+      "schema": true
+    },
+    "research-outline.zh": {
+      "builder": "core/steps/research-outline/step.ts researchOutlineStep (web on, root written)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-outline.zh-CN": {
+      "builder": "core/steps/research-outline/step.ts researchOutlineStep (web on, root written)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "research-plan-existing.en": {
       "builder": "core/steps/research-plan/step.ts researchPlanStep (with a stored plan)",
       "language": "en",

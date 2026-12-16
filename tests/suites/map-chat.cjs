@@ -6241,9 +6241,9 @@ integrationTest('MS-03: the saved transcript writes the same picture line text a
 const stepApi = load('core/steps/map-chat/step.ts');
 const ms09Fail = async (h, key, model, lastError) => { await h.repo.updateNote(h.node(key).path, { model, status: 'error', lastError }); await h.view.mapWrite.hydrate(); };
 const ms09Quota = "You've hit your usage limit. Upgrade to Pro, visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 3:21 PM.";
-test('MS-09: the strict schema has otherProvider as a required boolean, and the parser keeps it only on research_standard', () => {
+test('MS-09: the strict schema has otherProvider as a boolean, and the parser keeps it only on research_standard', () => {
   const items = stepApi.MAP_CHAT_SCHEMA.properties.actions.items;
-  assert.deepEqual(plain(items.properties.otherProvider), { type: 'boolean' }); assert.ok(items.required.includes('otherProvider'));
+  assert.deepEqual(plain(items.properties.otherProvider), { type: 'boolean' });
   const base = { kind: 'run_map_action', nodeId: '', ref: '', parentId: '', newParentId: '', title: '', summary: '', detail: '', path: '', find: '', replace: '', content: '', nodeIds: ['a'], all: false, branch: false, goal: '', direction: '', mode: '', images: false };
   const context = buildMapChatContext({ mapTitle: 'M', outline: [{ id: 'a', title: 'A', summary: '', parentId: null, depth: 0 }], selected: [], references: [], snippets: [], files: [], activeFile: null, history: [] });
   const parse = fields => stepApi.parseMapChat(JSON.stringify({ reply: 'r', actions: [{ ...base, ...fields }] }), context).actions[0];
@@ -7695,7 +7695,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 47 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 48 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');

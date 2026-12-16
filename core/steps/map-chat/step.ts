@@ -458,7 +458,7 @@ export const MAP_CHAT_SCHEMA = {
           x: { type: "number" },
           y: { type: "number" },
           note: STRING,
-          // edit_book_plan only: one entry per card to change; an empty string or list keeps that field (strict mode wants every field present).
+          // edit_book_plan only: one entry per card to change; an empty string or list keeps that field.
           changes: {
             type: "array",
             items: {
@@ -485,50 +485,10 @@ export const MAP_CHAT_SCHEMA = {
             }
           }
         },
-        required: [
-          "kind",
-          "nodeId",
-          "ref",
-          "parentId",
-          "newParentId",
-          "beforeId",
-          "title",
-          "summary",
-          "detail",
-          "path",
-          "find",
-          "replace",
-          "content",
-          "nodeIds",
-          "all",
-          "branch",
-          "action",
-          "direction",
-          "mode",
-          "images",
-          "needsWeb",
-          "otherProvider",
-          "imagesOff",
-          // Left out on purpose ("rewrite", "videos", "videosOff"): a missing one reads as false, so one action that forgets it does not send the whole reply back. "imagesOff" is required because a fast model that said "no pictures this time" set only images:false and left it out, and the picture search still ran; the parser still reads a reply without it as false.
-          "topicKind",
-          "leaning",
-          "strength",
-          "fromId",
-          "toId",
-          "relationKind",
-          "description",
-          "color",
-          "markers",
-          "removeMarkers",
-          "formats",
-          "removeFormats",
-          "imageId",
-          "anchorId",
-          "x",
-          "y",
-          "note",
-          "changes"
-        ]
+        // Only these two: the Claude CLI sends the whole reply back to be written again when one action lacks a required field, and
+        // unused fields written out empty were most of a long reply. The parser reads a missing field as empty. "imagesOff" is required
+        // because a fast model that said "no pictures this time" set only images:false and left it out, and the picture search still ran.
+        required: ["kind", "imagesOff"]
       }
     },
     remaining: STRING,
@@ -1392,7 +1352,7 @@ export function renderMapChatSteer(text: string): string {
 /** One conversation turn: the user's message plus the context the panel gathered. The reply is JSON; actions are applied by the view. */
 export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   id: "map-chat",
-  version: 47,
+  version: 48,
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";

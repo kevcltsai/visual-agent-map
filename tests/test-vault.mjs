@@ -1095,7 +1095,7 @@ test('test Obsidian runs from a background-only copy with a mock keychain', { sk
   const source = join(folder, 'Obsidian.app');
   mkdirSync(join(source, 'Contents', 'MacOS'), { recursive: true });
   copyFileSync('/usr/bin/true', join(source, 'Contents', 'MacOS', 'Obsidian'));
-  writeFileSync(join(source, 'Contents', 'Info.plist'), '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>md.obsidian</string><key>CFBundleExecutable</key><string>Obsidian</string><key>CFBundleVersion</key><string>1.2.3</string></dict></plist>');
+  writeFileSync(join(source, 'Contents', 'Info.plist'), '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>md.obsidian</string><key>CFBundleExecutable</key><string>Obsidian</string><key>CFBundleVersion</key><string>1.2.3</string><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>obsidian</string></array></dict></array><key>CFBundleDocumentTypes</key><array/></dict></plist>');
   mkdirSync(join(source, 'Contents', 'Resources'));
   const asar = join(source, 'Contents', 'Resources', 'app.asar');
   const other = '{"name":"obsidian"}', mainText = 'started.push("original main");';
@@ -1116,14 +1116,21 @@ test('test Obsidian runs from a background-only copy with a mock keychain', { sk
   // Runs the patched main.js against a fake Electron and returns what happened to a window created afterwards.
   const openWindow = userData => {
     const started = [], calls = [], handlers = {};
-    const electron = { app: { getPath: () => userData, on: (name, handler) => { handlers[name] = handler; } } };
+    const electron = { app: { getPath: () => userData, setAsDefaultProtocolClient: () => assert.fail('the copy must not take over obsidian:// links'), on: (name, handler) => { handlers[name] = handler; } } };
     new Function('require', 'started', 'setInterval', 'clearInterval', readAsar('main.js'))(name => name === 'electron' ? electron : process.getBuiltinModule(name), started, () => 1, () => {});
     assert.deepEqual(started, ['original main']);
+    electron.app.setAsDefaultProtocolClient('obsidian');
     handlers['browser-window-created']?.({}, { isDestroyed: () => false, setOpacity: value => calls.push(value), setIgnoreMouseEvents: value => calls.push(value), once() {} });
     return calls;
   };
   assert.deepEqual(openWindow(`${sessionVaultPrefix}no-such-vault/.vam-app`), [0, true], 'a session vault window is transparent and click-through from creation');
-  assert.deepEqual(openWindow('/Users/someone/vaults/vam-e2e-current/.vam-app'), [], "the owner's vault stays visible");
+  for (const userData of ['/Users/someone/Library/Application Support/obsidian', '/Users/someone/vaults/vam-e2e-current/.vam-app']) {
+    const ran = [];
+    const fake = name => name === 'electron' ? { app: { getPath: () => userData } } : name === 'node:child_process' ? { execFileSync: (...call) => ran.push(call) } : process.getBuiltinModule(name);
+    const exit = () => { throw new Error('exited'); };
+    assert.throws(() => new Function('require', 'started', 'process', readAsar('main.js'))(fake, ran, { exit }), /exited/);
+    assert.deepEqual(ran, [['/usr/bin/open', ['-a', '/Applications/Obsidian.app']]], "the owner's profile goes to the installed Obsidian; the copy never starts on it");
+  }
   const watched = mkdtempSync(`${sessionVaultPrefix}hide-test-`);
   t.after(() => rmSync(watched, { recursive: true, force: true }));
   writeFileSync(join(watched, 'allow-focus'), '');
@@ -1131,6 +1138,7 @@ test('test Obsidian runs from a background-only copy with a mock keychain', { sk
   const read = key => execFileSync('plutil', ['-extract', key, 'raw', join(app, 'Contents', 'Info.plist')], { encoding: 'utf8' }).trim();
   assert.equal(read('CFBundleIdentifier'), testAppBundleId);
   assert.equal(read('LSBackgroundOnly'), 'true');
+  for (const key of ['CFBundleURLTypes', 'CFBundleDocumentTypes']) assert.throws(() => execFileSync('plutil', ['-extract', key, 'xml1', '-o', '-', join(app, 'Contents', 'Info.plist')], { stdio: 'pipe' }), `${key} is not declared by the copy`);
   assert.match(readFileSync(join(source, 'Contents', 'Info.plist'), 'utf8'), /<string>md\.obsidian<\/string>/, 'the installed Obsidian is never changed');
   execFileSync('codesign', ['-v', app]);
   assert.equal(ensureTestApp(source, copies), app, 'an existing copy for the same build is reused');
@@ -1138,6 +1146,8 @@ test('test Obsidian runs from a background-only copy with a mock keychain', { sk
   const args = launchArgs(app, '/private/tmp/vam-e2e-x/.vam-app');
   assert.equal(args[args.indexOf('-a') + 1], app);
   assert.ok(args.includes('--use-mock-keychain') && args.includes('--password-store=basic'));
+  const ownerArgs = launchArgs('/Applications/Obsidian.app', '/Users/someone/vaults/vam-e2e-current/.vam-app');
+  assert.ok(!ownerArgs.includes('--use-mock-keychain') && !ownerArgs.includes('--password-store=basic'), 'the installed Obsidian keeps the real keychain');
   // Electron's log goes into this test profile only, after --args so it never reaches `open` itself.
   assert.ok(args.indexOf('--enable-logging=file') > args.indexOf('--args'));
   assert.ok(args.includes('--log-file=/private/tmp/vam-e2e-x/.vam-app/electron.log'));

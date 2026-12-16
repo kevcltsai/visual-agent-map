@@ -5275,7 +5275,7 @@ integrationTest('B3 find_images: a declined usage notice starts none of the repl
 integrationTest('B3 find_images: with web research off nothing is searched and the chat says the web is needed', async () => {
   const { h } = await imageHarness(); h.plugin.settings.webResearch = false;
   const lines = await apply(h, [findAct(h, 'a')]);
-  eq(lines.map(l => l.status), ['skipped']); assert.match(lines[0].text, /This needs web research\. Turn “Web research” on first\./); assert.doesNotMatch(lines[0].text, /label\(/, 'no model is named: none searched');
+  eq(lines.map(l => l.status), ['skipped']); assert.match(lines[0].text, /This needs web research\. Turn “Web research” on first\./);
   assert.equal(h.control.searches.length, 0); eq(h.control.models, []); assert.equal(lastImages(h), undefined);
 });
 integrationTest('B3 find_images: an AI-locked card gets no search and no picture, with a reason on its row; the other cards go on', async () => {
@@ -6223,7 +6223,8 @@ integrationTest('MS-03: result rows end with the model label(s) of the task; sev
   assert.equal(label('expand', { ids: [h.ids.a, h.ids.b] }), 'Expand subtopics for 2 topics (label(gpt-x), label(claude:sonnet))');
   assert.equal(label('expand', { ids: [h.ids.root, h.ids.b] }), 'Expand subtopics for 2 topics (label(claude:sonnet))', 'the same model is named once');
   assert.match(label('research_standard', { ids: [h.ids.a] }), / \(label\(gpt-x\)\)$/);
-  assert.match(label('find_images', { ids: [h.ids.a], fields: { direction: 'x' } }), /^Start looking for pictures for “Body” \(label\(gpt-x\)\)$/);
+  h.plugin.settings.imageSearchModel = 'claude:fable';
+  assert.match(label('find_images', { ids: [h.ids.a], fields: { direction: 'x' } }), /^Start looking for pictures for “Body” \(label\(claude:fable\)\)$/, 'the picture search model, not the card\'s');
   assert.match(label('synthesize', { ids: [h.ids.a, h.ids.b] }), / \(label\(claude:sonnet\)\)$/, 'several cards, only one override: the current model');
   assert.match(label('synthesize', { ids: [h.ids.a] }), / \(label\(gpt-x\)\)$/, 'a single card: its own model');
   await ms03Override(h, 'b', 'gpt-x');

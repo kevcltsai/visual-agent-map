@@ -13,6 +13,7 @@ import { type MapDocument } from "../../map-model";
 import { type Note, type TopicAppearanceChange } from "../../repository";
 import { type TopicKind } from "../../note-values";
 import { MapChatPanel, type MapChatLine, type MapChatOrigin, settledLine } from "./map-chat";
+import { mediaModelFor } from "./model-choices";
 import { newChatImageBatch } from "./chat-image-finder";
 import { chatBasisFor, createdParentsOf } from "../../core/map-chat-basis";
 import type { MapChatResult } from "../../core/map-chat-service";
@@ -289,6 +290,7 @@ export class ChatReplyLater {
         findAnnotatedImage(this.map?.canvasItems ?? [], imageId)?.anchors.find(anchor => anchor.id === anchorId)?.note,
       modelOf: id => this.notes.get(id)?.model,
       currentModel: this.runAvailability.currentModelId(),
+      imageModel: mediaModelFor(this.plugin.settings, "image", { model: this.plugin.settings.cliModel }),
       modelLabel: model => this.plugin.modelLabel(model)
     };
   }

@@ -13,6 +13,8 @@ export interface ChatLabelMap {
   /** The model a card runs on, if it names one. */
   modelOf(id: string): string | undefined;
   currentModel: string;
+  /** The picture search model. */
+  imageModel: string;
   modelLabel(model: string): string;
 }
 
@@ -172,8 +174,10 @@ export function chatActionLabel(
           return t("ui.map_chat_do_merge_0", action.title);
         case "find_images": {
           const ids = targets(action.nodeIds);
-          // No model here: the search runs on its own setting, and its result line names the model that searched.
-          return t("ui.map_chat_do_find_images_0", ids.length === 1 ? title(ids[0]) : action.direction || "…");
+          return (
+            t("ui.map_chat_do_find_images_0", ids.length === 1 ? title(ids[0]) : action.direction || "…") +
+            chatModelSuffix(map, [map.imageModel])
+          );
         }
       }
   }

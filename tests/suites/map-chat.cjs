@@ -2410,7 +2410,7 @@ const BYPASSES = {
   embedWikiAlias: { text: '![[pic.png|200]] ![[Note#Heading]]', links: [], shows: '![[pic.png|200]]' },
   escapedBrackets: { text: '\\[\\[Secret\\]\\] \\[x\\](https://evil/a)', links: ['https://evil/a'], shows: '[[Secret]] [x](https://evil/a)' },
   nestedLinkLabel: { text: '[a [b](https://evil/one)](https://evil/two)', links: ['https://evil/two'], shows: 'a [b](https://evil/one)' },
-  mathAndTable: { text: '$$ x < y $$\n\n| a | b |\n|---|---|\n| <img src=x> | 1 |', links: [], shows: '| <img src=x> | 1 |' },
+  mathAndTable: { text: '$$ x < y $$\n\n| a | b |\n|---|---|\n| <img src=x> | 1 |', links: [], shows: '<img src=x>' },
   wikiJavascript: { text: '[[javascript:alert(1)]]', links: [], shows: '[[javascript:alert(1)]]' },
   wikiHttps: { text: '[[https://evil]]', links: [], shows: '[[https://evil]]' },
   wikiJavascriptCase: { text: '[[JavaScript:x]]', links: [], shows: '[[JavaScript:x]]' },
@@ -2425,6 +2425,22 @@ for (const [name, c] of Object.entries(BYPASSES)) {
     assert.ok(visibleText(el).includes(c.shows), `${name}: shows ${JSON.stringify(c.shows)} in ${JSON.stringify(visibleText(el))}`);
   });
 }
+
+test('map chat: a Markdown table in an answer is laid out as a table, never as raw pipes', () => {
+  const el = lay('Compare:\n| Name | **Note** |\n|:---|---:|\n| [[A\\|Alias]] | x \\| y |\n| short |\nAfter');
+  const cells = tag => nodes(el).filter(i => i.tag === tag).map(i => visibleText(i));
+  eq(cells('th'), ['Name', 'Note']); eq(cells('td'), ['Alias', 'x | y', 'short', '']);
+  eq(cells('p'), ['Compare:', 'After']); eq(wikis(el), ['A']);
+  assert.ok(!visibleText(el).includes('---'));
+  // Pipes that are no table stay the text the model wrote.
+  for (const text of ['| a | b |', '| a | b |\n|---|', 'a | b\n---|---']) assert.equal(nodes(lay(text)).filter(i => i.tag === 'table').length, 0, text);
+  // Short rows are padded to the header, so a wide header over many rows stays text instead of building millions of cells.
+  const wide = `|${'a|'.repeat(5000)}\n|${'-|'.repeat(5000)}\n${'|\n'.repeat(10000)}`;
+  const big = lay(wide); assert.equal(nodes(big).filter(i => i.tag === 'table').length, 0); assert.ok(nodes(big).length <= 2100);
+  // Every line could start a table of its own: the run is read once, not again from each line (counted, not timed).
+  let reads = 0; const rows = new Proxy(Array(12000).fill('|-|'), { get: (target, key) => { if (typeof key === 'string' && /^\d+$/.test(key)) reads++; return Reflect.get(target, key); } });
+  load('core/map-chat-render.ts').parseBlocks(rows); assert.ok(reads < 12000 * 20, `${reads} line reads`);
+});
 
 // Fences: whatever the language says, the content is plain text in a pre and the language goes nowhere.
 const FENCES = {
@@ -7695,7 +7711,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 48 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 49 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');
@@ -11930,15 +11946,28 @@ integrationTest('final question (research once): a card that failed may be resea
   assert.equal(runs.length, 2);
 });
 integrationTest('final question (research once): a chain without a final question still researches what the model asks, twice if it asks twice', async () => {
-  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); const chat = h.open(); const runs = researchStub(h);
-  chainReplies(h, say('Built.', [addRoot('a', 'Tree'), addRoot('a1', 'Leaf', 'new:a'), researchAct({ nodeIds: ['new:a1'] })], 'research it once more'), () => say('Again.', [researchAct({ nodeIds: [h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Leaf').id] })], ''));
-  h.type('Build a tree and research it.'); await h.view.chatControl.sendMapChat();
+  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const runs = researchStub(h);
+  chainReplies(h, say('Built.', [addRoot('a1', 'Leaf', h.view.map.nodes.find(n => !n.parentId).id), researchAct({ nodeIds: ['new:a1'] })], 'research it once more'), () => say('Again.', [researchAct({ nodeIds: [h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Leaf').id] })], ''));
+  h.type('Add a leaf and research it.'); await h.view.chatControl.sendMapChat();
   const leaf = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Leaf');
   await h.repo.updateNote(leaf.path, { detail: 'researched', status: 'completed' }); await h.view.mapWrite.hydrate(); settleRun(runs[0]);
   // Researching a card again is the old rule here (a plan asks first): nothing is cut for a chain without a final question.
   await until(() => chat.pendingPlan() !== null); planButton(h, 'apply').click();
   await until(() => runs.length === 2);
   settleRun(runs[1]); await until(() => h.view.chatChainRunner.current === null && !chat.isBusy);
+});
+integrationTest('new tree: building it starts no research, even when asked in the same message; the offered button starts it', async () => {
+  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); const chat = h.open(); const runs = researchStub(h);
+  const leaf = () => h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Leaf');
+  chainReplies(h, say('Built.', [addRoot('a', 'Tree'), addRoot('a1', 'Leaf', 'new:a'), researchAct({ nodeIds: ['new:a1'] })], ''), () => say('Researching.', [researchAct({ nodeIds: [leaf().id] })], ''));
+  h.type('Build a tree and research it.'); await h.view.chatControl.sendMapChat();
+  await until(() => h.view.chatChainRunner.current === null && !chat.isBusy);
+  assert.ok(leaf(), 'the tree is built'); assert.equal(runs.length, 0, 'no research started');
+  const last = chat.transcript().at(-1); assert.match(last.text, /Research has not started/);
+  assert.equal(last.choices.options[0].label, 'Research this tree');
+  last.choices.options[0].pick();
+  await until(() => runs.length === 1); eq(runs[0].ids, [leaf().id]);
+  settleRun(runs[0]); await until(() => h.view.chatChainRunner.current === null && !chat.isBusy);
 });
 
 // ---- the final-question brief applies without a click only on an empty map, first turn, nothing attached (fail closed) ----

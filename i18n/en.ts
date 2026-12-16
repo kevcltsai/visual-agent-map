@@ -1549,6 +1549,10 @@ export const en = {
     "This conversation read data sources or cards from other maps, so the changes in this reply wait for your confirmation",
   "ui.map_chat_research_deferred_0": "“{0}” did not fit this round and is read in the next one.",
   "ui.map_chat_research_oversize_0": "“{0}” is too long, so it was not read.",
+  "ui.map_chat_research_tree_label": "Research this tree",
+  "ui.map_chat_research_tree_message":
+    "Research every topic of the tree you just built that has not been researched yet.",
+  "ui.map_chat_research_tree_held_0": 'Research has not started. To start it, press "{0}" below.',
   "ui.map_chat_basis_quote_0": "“{0}”",
   "ui.map_chat_basis_title_separator": ", ",
   "ui.map_chat_basis_research_0_1": "Based on research note {0} (cards: {1})",

@@ -1386,3 +1386,50 @@ test('pictures off: a follow-up typed during the run that says it counts, for th
   await gate.user(REPLY([research({ images: true })], { changeRequested: false }), '研究咖啡機');
   assert.equal(gate.plans[0].estimatedCalls, 4);
 });
+
+// Building a tree does not start its research (owner 2026-12-16): it is held, and the last reply offers it as a button.
+const add = (ref, parentId, extra = {}) => ({ kind: 'add_child', ref, parentId, title: ref, summary: '', ...extra });
+const study = (...nodeIds) => ({ kind: 'run_map_action', action: 'research_standard', nodeIds, direction: '', images: false });
+const { holdNewTreeResearch } = load('core/map-chat-plan.ts');
+const kinds = result => JSON.parse(JSON.stringify(result.actions)).filter(a => a.kind === 'run_map_action').map(a => a.nodeIds);
+
+test('new tree: research of its cards is held, by ref, by created id in a later round, and with no target of its own', () => {
+  const first = holdNewTreeResearch([add('r', ''), add('c', 'new:r'), study('new:c')]);
+  assert.equal(first.held, true);
+  assert.deepEqual(kinds(first), []);
+  assert.equal(first.actions.length, 2, 'the tree itself is built');
+  const later = holdNewTreeResearch([study('made', 'old')], first.tree, new Set(['made']));
+  assert.equal(later.held, true);
+  assert.deepEqual(kinds(later), [['old']], 'a card that was there before is still researched');
+  assert.equal(holdNewTreeResearch([add('r', ''), add('c', 'new:r'), { kind: 'select_topics', all: true, nodeIds: [] }, study()]).held, true);
+});
+
+test('new tree: what still starts: a root looked up first, subtopics of an existing tree, existing cards, a final question, a picture', () => {
+  for (const actions of [
+    [add('r', ''), study('new:r')],
+    [add('c', 'old'), study('new:c')],
+    [study('old')],
+    [add('q', '', { topicKind: 'conclusion' }), add('r', ''), add('c', 'new:r'), study('new:c')]
+  ]) {
+    const result = holdNewTreeResearch(actions);
+    assert.equal(result.held, false);
+    assert.equal(kinds(result).length, 1);
+  }
+  const picture = holdNewTreeResearch([{ kind: 'place_image' }]).tree;
+  assert.equal(holdNewTreeResearch([add('r', ''), add('c', 'new:r'), study('new:c')], picture).held, false);
+  const lookup = holdNewTreeResearch([add('r', ''), study('new:r')]).tree;
+  assert.equal(holdNewTreeResearch([add('c', 'root'), study('new:c')], lookup, new Set(['root'])).held, true, 'the tree built after the look-up is not researched');
+});
+
+test('turn: a new tree with research applies the tree only, says so, and offers the research first', async () => {
+  const r = turnRig();
+  const offers = [];
+  r.panel.attachUpgrades = list => offers.push(...list);
+  r.ports.applyActions = result => { r.applied = result.actions.map(a => a.kind); return Promise.resolve([{ status: 'done', text: 'ok' }]); };
+  await start(r);
+  r.state.requests[0].resolve(REPLY([add('r', ''), add('c', 'new:r'), study('new:c')], { remaining: '', upgrades: ['a', 'b', 'c'].map(label => ({ label, message: label })) }));
+  await r.sending;
+  assert.deepEqual(r.applied, ['add_child', 'add_child']);
+  assert.match(first(r, 'finish')[1], /Research has not started/);
+  assert.deepEqual(offers.map(o => o.label), ['Research this tree', 'a', 'b']);
+});

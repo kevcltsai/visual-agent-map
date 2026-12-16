@@ -40,7 +40,7 @@ test('schema and kinds carry add_anchor and link_anchor with the new fields; ste
   assert.equal(item.properties.y.type, 'number');
   assert.equal(item.properties.imageId.type, 'string');
   assert.ok(item.properties.kind.enum.includes('add_anchor'));
-  assert.equal(mapChatStep.version, 48);
+  assert.equal(mapChatStep.version, 49);
 });
 test('add_anchor and link_anchor are parsed with clamped coordinates, a cleaned one-line note and anchor refs', () => {
   const result = parse(reply(
@@ -327,7 +327,7 @@ test('image root: a second picture card, a wrong id, a picture that already has 
 test('P6: MAP_CHAT_SCHEMA still has add_child parentId as a string and the same action fields', () => {
   const item = MAP_CHAT_SCHEMA.properties.actions.items;
   assert.equal(item.properties.parentId.type, 'string');
-  assert.equal(mapChatStep.version, 48);
+  assert.equal(mapChatStep.version, 49);
 });
 
 // ---- place_image (canvas-image-anchors P1) ----

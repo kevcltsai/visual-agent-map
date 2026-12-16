@@ -288,7 +288,7 @@ test('A3 Codex: prewarmClaude only releases the waiting process; no Claude runti
 test('A3 map chat: typing pre-starts the chat\'s own model with VAM\'s system prompt and no web; not before the usage notice was seen', () => {
   const { plugin, out } = prewarmFixture();
   const { ChatControl } = S.load('experiences/visual-map/chat-controller.ts', { obsidian: S.obsidian });
-  const chat = new ChatControl({ plugin: () => plugin });
+  const chat = new ChatControl({ plugin: () => plugin, chatPicture: () => ({ chatImageNotice: () => null }), mapChatConversation: () => ({ sendMapChat: async () => {} }) });
   plugin.treeModelChoice = () => ({ model: 'claude:opus', reasoning: 'auto' });
   plugin.settings.claudeUsageNoticeSeen = false;
   chat.prewarmMapChat();
@@ -296,6 +296,14 @@ test('A3 map chat: typing pre-starts the chat\'s own model with VAM\'s system pr
   plugin.settings.claudeUsageNoticeSeen = true;
   chat.prewarmMapChat();
   assert.deepEqual(out.prewarm.map(call => [call[0], call[1], call[2], call[4], call[5]]), [['/plugin', 'opus', 'low', false, true]]);
+  chat.prewarmMapChat();
+  assert.deepEqual([out.prewarm.length, out.claude], [1, 1], 'the next keys do not look for the CLI again');
+  chat.sendMapChat();
+  chat.prewarmMapChat();
+  assert.equal(out.prewarm.length, 2, 'the turn used the process up: typing the next message starts another');
+  plugin.treeModelChoice = () => ({ model: 'claude:haiku', reasoning: 'auto' });
+  chat.prewarmMapChat();
+  assert.equal(out.prewarm.length, 3, 'another model at once');
 });
 
 test('A3 a plugin folder that throws never fails the caller, starts nothing and releases nothing', () => {

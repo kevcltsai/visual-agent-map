@@ -1,3 +1,4 @@
+import type { ChatBuiltTree } from "../../core/map-chat-plan";
 import { t, type TranslationKey } from "../../i18n";
 import type { ResearchSwitchItem } from "./web-switch";
 import type { ImageCandidate } from "../../core/image-candidates";
@@ -160,6 +161,9 @@ export interface MapChatChainOrigin {
   continuation: MapChatContinuationInput;
   /** Cards the chain created so far (real ids); a retry of the round starts from them. */
   createdIds?: string[];
+  /** What the chain built so far, and that research of it waits for the user; a retry keeps both. */
+  builtTree?: ChatBuiltTree;
+  heldResearch?: true;
   /** Cards the chain researched since its last roll-up; a retry of the round keeps them, so the roll-up still fires. */
   researched?: string[];
   /** Every card the chain researched so far, roll-ups included; a retry keeps them, so none is researched twice. */

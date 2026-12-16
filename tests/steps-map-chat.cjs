@@ -411,6 +411,31 @@ test('service streams reply growth through onStructuredJson, resets on a new cal
   assert.equal(result.actions.length, 1);
   assert.deepEqual(result.rejected, [{ index: 1, code: 'unknown_node' }]);
 });
+test('service: a planning table never shows while the reply streams, and is dropped from the reply of a change; an answer keeps its table', async () => {
+  const table = '| Group | Topics |\n|---|---|\n| Basics | Growth / Prices |';
+  const text = `I will group the first level.\n\n${table}`;
+  const actions = [item('rename_topic', { nodeId: 'a', title: 'T' })];
+  const run = async (body, streamed = JSON.stringify(body)) => {
+    const seen = [];
+    const service = new MapChatService(async (_request, _signal, _prepared, onJson) => {
+      onJson('');
+      for (let at = 1; at <= streamed.length; at++) onJson(streamed.slice(0, at));
+      return JSON.stringify(body);
+    });
+    const result = await service.chat(request(), new AbortController().signal, value => seen.push(value));
+    return { seen, reply: result.reply };
+  };
+  const change = await run({ reply: text, actions, changeRequested: true, remaining: '' });
+  assert.ok(change.seen.length && change.seen.every(value => !value.includes('|')), 'no pipe is ever streamed');
+  assert.equal(change.reply, 'I will group the first level.');
+  // Text after the table streams on; a table in a code fence is code the user asked for.
+  const around = await run({ reply: `${text}\n\nDone next.\n\n\`\`\`\n${table}\n\`\`\``, actions, changeRequested: true, remaining: '' });
+  assert.equal(around.reply, `I will group the first level.\n\nDone next.\n\n\`\`\`\n${table}\n\`\`\``);
+  // A question answered with a table, also one with suggested actions only, keeps it; a reply that is only a table is not emptied.
+  assert.equal((await run({ reply: text, actions: [], changeRequested: false, remaining: '' })).reply, text);
+  assert.equal((await run({ reply: text, actions, changeRequested: false, remaining: '' })).reply, text);
+  assert.equal((await run({ reply: table, actions, changeRequested: true, remaining: '' })).reply, table);
+});
 test('service droppedOnRetry: the reply taken has fewer actions than a StructuredOutput call the provider did not take', async () => {
   const act = n => Array.from({ length: n }, () => item('rename_topic', { nodeId: 'a', title: 'T' }));
   const body = n => JSON.stringify({ reply: 'r', actions: act(n), remaining: '' });

@@ -2410,7 +2410,7 @@ const BYPASSES = {
   embedWikiAlias: { text: '![[pic.png|200]] ![[Note#Heading]]', links: [], shows: '![[pic.png|200]]' },
   escapedBrackets: { text: '\\[\\[Secret\\]\\] \\[x\\](https://evil/a)', links: ['https://evil/a'], shows: '[[Secret]] [x](https://evil/a)' },
   nestedLinkLabel: { text: '[a [b](https://evil/one)](https://evil/two)', links: ['https://evil/two'], shows: 'a [b](https://evil/one)' },
-  mathAndTable: { text: '$$ x < y $$\n\n| a | b |\n|---|---|\n| <img src=x> | 1 |', links: [], shows: '| <img src=x> | 1 |' },
+  mathAndTable: { text: '$$ x < y $$\n\n| a | b |\n|---|---|\n| <img src=x> | 1 |', links: [], shows: '<img src=x>' },
   wikiJavascript: { text: '[[javascript:alert(1)]]', links: [], shows: '[[javascript:alert(1)]]' },
   wikiHttps: { text: '[[https://evil]]', links: [], shows: '[[https://evil]]' },
   wikiJavascriptCase: { text: '[[JavaScript:x]]', links: [], shows: '[[JavaScript:x]]' },
@@ -2425,6 +2425,22 @@ for (const [name, c] of Object.entries(BYPASSES)) {
     assert.ok(visibleText(el).includes(c.shows), `${name}: shows ${JSON.stringify(c.shows)} in ${JSON.stringify(visibleText(el))}`);
   });
 }
+
+test('map chat: a Markdown table in an answer is laid out as a table, never as raw pipes', () => {
+  const el = lay('Compare:\n| Name | **Note** |\n|:---|---:|\n| [[A\\|Alias]] | x \\| y |\n| short |\nAfter');
+  const cells = tag => nodes(el).filter(i => i.tag === tag).map(i => visibleText(i));
+  eq(cells('th'), ['Name', 'Note']); eq(cells('td'), ['Alias', 'x | y', 'short', '']);
+  eq(cells('p'), ['Compare:', 'After']); eq(wikis(el), ['A']);
+  assert.ok(!visibleText(el).includes('---'));
+  // Pipes that are no table stay the text the model wrote.
+  for (const text of ['| a | b |', '| a | b |\n|---|', 'a | b\n---|---']) assert.equal(nodes(lay(text)).filter(i => i.tag === 'table').length, 0, text);
+  // Short rows are padded to the header, so a wide header over many rows stays text instead of building millions of cells.
+  const wide = `|${'a|'.repeat(5000)}\n|${'-|'.repeat(5000)}\n${'|\n'.repeat(10000)}`;
+  const big = lay(wide); assert.equal(nodes(big).filter(i => i.tag === 'table').length, 0); assert.ok(nodes(big).length <= 2100);
+  // Every line could start a table of its own: the run is read once, not again from each line (counted, not timed).
+  let reads = 0; const rows = new Proxy(Array(12000).fill('|-|'), { get: (target, key) => { if (typeof key === 'string' && /^\d+$/.test(key)) reads++; return Reflect.get(target, key); } });
+  load('core/map-chat-render.ts').parseBlocks(rows); assert.ok(reads < 12000 * 20, `${reads} line reads`);
+});
 
 // Fences: whatever the language says, the content is plain text in a pre and the language goes nowhere.
 const FENCES = {

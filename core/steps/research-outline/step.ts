@@ -17,18 +17,20 @@ import promptZh from "./prompt.zh.md";
 
 /** Most cards one call writes; a larger tree is written in several calls at the same time, each of which sees the whole tree. */
 export const RESEARCH_OUTLINE_CARDS = 12;
+/** Most researched cards one call adds points to: each brings its own content, up to this many characters. */
+export const RESEARCHED_OUTLINE_CARDS = 6;
+export const RESEARCHED_CONTENT_MAX = 5000;
 /** The web searches the calls of one tree share. */
 export const RESEARCH_OUTLINE_SEARCHES = 5;
 const PREVIEW_MAX = 1500;
-const CARD_TEXT_MAX = 8000;
 
 export interface ResearchOutlineCard {
   id: string;
   title: string;
   parentId: string | null;
   summary: string;
-  /** The card's own note text, for a new summary of a researched card. */
-  text?: string;
+  /** A researched card: its own preview and detail, the only thing its points may say. */
+  content?: string;
 }
 export interface ResearchOutlineRequest extends BookStepBase {
   title: string;
@@ -46,6 +48,7 @@ export interface ResearchOutlineRequest extends BookStepBase {
 /** What one card gets: its 深摘要 (see core/deep-summary.ts), its preview, and the English words its cover is searched by. */
 export interface ResearchOutlineText {
   summary: string;
+  /** Empty for a researched card: it keeps the preview it has. */
   preview: string;
   /** Absent: the card needs no picture. */
   cover?: string;
@@ -101,10 +104,10 @@ function previewWithout(preview: string, said: readonly string[]): string {
     .slice(0, PREVIEW_MAX);
 }
 
-/** 全部研究深摘要: the summary, the preview and the cover words of each card of a tree that was not researched. */
+/** 全部研究深摘要: the summary, the preview and the cover words of each card of a tree; of a researched card only the points count. */
 export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, ResearchOutlineReply> = {
   id: "research-outline",
-  version: 3,
+  version: 4,
   render: request => {
     const { cards, write, language, title, searches, covers, today } = request;
     const codes = new Map(cards.map((card, index) => [card.id, `n${index + 1}`]));
@@ -124,8 +127,8 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
           title: singleLine(card.title, 120),
           parent: codes.get(card.parentId ?? "") ?? "",
           summary: singleLine(summaryLead(card.summary), 200),
-          ...(card.text ? { text: card.text.slice(0, CARD_TEXT_MAX) } : {}),
-          write: write.includes(card.id)
+          write: write.includes(card.id),
+          ...(card.content ? { content: card.content.slice(0, RESEARCHED_CONTENT_MAX) } : {})
         }))
       )
     });
@@ -147,15 +150,18 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
         .map(point => singleLine(point, 200).replace(/^(?:[-*•]|\d+[.)、])\s*/, ""))
         .filter(point => point && bare(point) !== bare(lead))
         .slice(0, DEEP_SUMMARY_MAX_POINTS);
-      const preview = previewWithout(typeof row.preview === "string" ? row.preview : "", [lead, ...points]);
-      if (!lead || points.length < DEEP_SUMMARY_MIN_POINTS || !preview) continue;
+      const preview = card.content
+        ? ""
+        : previewWithout(typeof row.preview === "string" ? row.preview : "", [lead, ...points]);
+      if (!lead || points.length < DEEP_SUMMARY_MIN_POINTS || (!preview && !card.content)) continue;
       // Live (haiku): "true：cat cafe, domestic cat" — the switch said back, and a second choice.
-      const cover = request.covers
-        ? singleLine(row.cover, 80)
-            .replace(/^(?:true|false)\s*[:：,，]\s*/i, "")
-            .split(/[,;，；]/)[0]
-            .trim()
-        : "";
+      const cover =
+        request.covers && !card.content
+          ? singleLine(row.cover, 80)
+              .replace(/^(?:true|false)\s*[:：,，]\s*/i, "")
+              .split(/[,;，；]/)[0]
+              .trim()
+          : "";
       texts.set(card.id, {
         summary: composeDeepSummary(lead, points),
         preview,

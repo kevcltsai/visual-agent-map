@@ -37,7 +37,7 @@ export type { QueuedCharts, WritebackHooks } from "./research-write";
 import { TopicSyntheses, type SelectionSynthesisTask, type TopicSynthesisTask } from "./topic-synthesis";
 import { runResearchOutline } from "../../core/research-outline-service";
 import type { ResearchOutlineReply, ResearchOutlineRequest } from "../../core/steps/research-outline/step";
-import { noteIdentity, ResearchGuard, researchVersion } from "./research-guard";
+import { noteIdentity, outlinePatch, ResearchGuard, researchVersion } from "./research-guard";
 import { ResearchProof } from "./research-proof";
 import { ResearchImage } from "./research-image";
 import { ResearchCharts } from "./research-charts";
@@ -346,7 +346,7 @@ interface ResearchJob {
   /** The interface language when the run started. */
   readonly language: UiLanguage;
   readonly raw: RawSnapshot | null;
-  readonly progress: { end: () => void };
+  readonly progress: RunProgressHandle;
   readonly observer: ResearchObserver;
   /** The exchange of the run's latest call; "" before it has one. */
   exchangeId: string;
@@ -539,6 +539,9 @@ export class TopicRuns {
       };
     return {
       observer,
+      setModel: next => {
+        if (owns()) progress.setModel?.(path, next);
+      },
       end: () => {
         if (!owns()) return;
         ended = true;
@@ -597,30 +600,30 @@ export class TopicRuns {
     return runResearchOutline(ports.aiCalls(), request, signal);
   }
 
-  /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). The card stays unresearched. */
+  /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). An unresearched card stays
+   * unresearched; a researched one only gets the points under the sentence it has, its preview and all else stay. */
   async writeOutline(input: {
     path: string;
     saved: Note;
     /** Absent: the summary is the user's and stays; only the preview is written. */
     summary: string | undefined;
-    /** Absent: the preview stays (a new summary of a researched card). */
-    preview: string | undefined;
+    preview: string;
+    /** 用 AI 重寫摘要: a researched card gets the whole new summary, not only its points. */
+    rewrite?: boolean;
     map: MapDocument;
     origin: unknown;
     signal: AbortSignal;
     onWritten: (change: { before: Note; after: Note }) => void;
   }): Promise<"written" | "skipped"> {
-    const { path, summary } = input;
+    const { path, summary, saved } = input;
+    const researched = saved.status !== "idea" && saved.status !== "error";
+    const patch = outlinePatch(saved, researched, { ...input, summary: summary && neutralizeText(summary) });
+    if (!patch) return "skipped";
     const wrote = await this.guard.write(
       path,
-      input.saved,
-      {
-        summary: summary === undefined ? input.saved.summary : neutralizeText(summary),
-        ...(input.preview === undefined ? {} : { autoPreview: neutralizeText(input.preview), researchOutline: true }),
-        ...(summary === undefined ? { summaryTextHash: SUMMARY_MANUAL } : {}),
-        aiDetail: "result"
-      },
-      { template: undefined, options: { map: input.map, origin: input.origin } },
+      saved,
+      patch,
+      { template: undefined, options: { map: input.map, origin: input.origin }, keepPreview: researched },
       input.signal,
       () => "stopped",
       input.onWritten,
@@ -823,7 +826,10 @@ export class TopicRuns {
     else overrides.signal?.addEventListener("abort", abortFromTaskModal, { once: true });
     activeTasks.set(path, controller);
     // Research replaces any previous progress; other requests leave an existing chart entry alone.
-    const progress = this.startProgress(path, used.model, styleLabel, true);
+    // A staged card looks up first, on the look-up model.
+    const looksUp = options.staged && this.stagePorts() && context.switches?.web !== false;
+    const firstModel = looksUp ? mediaModelFor(this.ports.settings(), "research", used) : used.model;
+    const progress = this.startProgress(path, firstModel, styleLabel, true);
     const observer = progress.observer ?? {};
     const releaseRun = (): void => {
       overrides.signal?.removeEventListener("abort", abortFromTaskModal);
@@ -929,6 +935,7 @@ export class TopicRuns {
         // What follows the write (proofread, charts) reads the request without the looked-up material.
         job.context = { ...job.context, ...parts, lookup: undefined };
         const lookup = job.context.switches?.web === false ? undefined : parts.lookup;
+        job.progress.setModel?.(used.model);
         return retryForOthers(signal, () => ask({ ...job.context, lookup }));
       };
       const labelled = (label: FragmentPair, text: string | undefined): string =>
@@ -1249,13 +1256,14 @@ export class TopicRuns {
       this.waits.picturesOnly(path);
       const imageId = this.guard.nextProgressId("image");
       const shown = this.ports.progress();
-      shown?.begin(path, imageId, Date.now(), used.model);
+      const imageModel = mediaModelFor(this.ports.settings(), "image", used);
+      shown?.begin(path, imageId, Date.now(), imageModel);
       shown?.stage(path, imageId, "image", Date.now());
       try {
         result.image = await this.image.findImage({
           path,
           saved: written,
-          model: mediaModelFor(this.ports.settings(), "image", used),
+          model: imageModel,
           template: writeContext.detailTemplate,
           options,
           controller,

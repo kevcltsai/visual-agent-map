@@ -7,6 +7,7 @@
  * its own `"<id>:<hash>"`. Nothing stores who changed.
  */
 import { contentHash } from "../../core/content-hash";
+import { deepSummaryOf } from "../../core/deep-summary";
 import { proofBody } from "../../core/steps/research-proof/step";
 import { basisIds, type BasisLink } from "./question-plan";
 import type { PlanNode } from "./subtree-plan";
@@ -27,6 +28,16 @@ export interface TreeCard {
 /** What a proofreader reads of a card, as one hash. */
 export const hashOf = (card: { summary: string; detail: string }): string =>
   contentHash(`${proofBody(card.summary)}\n${proofBody(card.detail)}`);
+
+/** A stored entry as it counts now: one stored before the card got the points of a 深摘要 still holds, they only repeat its note. */
+function currentEntry(item: string, texts: ReadonlyMap<string, { summary: string; detail: string }>): string {
+  const id = item.slice(0, item.lastIndexOf(":"));
+  const text = texts.get(id);
+  const deep = text && deepSummaryOf(text.summary);
+  return deep && item === `${id}:${hashOf({ summary: deep.lead, detail: text.detail })}`
+    ? `${id}:${hashOf(text)}`
+    : item;
+}
 
 /** The `aligned-to` of a card that is built on `basis` (the researched ones, as the text they have now), sorted. */
 export const alignmentOf = (basis: ReadonlyArray<{ id: string; summary: string; detail: string }>): string[] =>
@@ -78,7 +89,7 @@ export function treeCardsOf(
       researched: node.researched,
       summary: text?.summary ?? "",
       detail: text?.detail ?? "",
-      ...(alignedTo ? { alignedTo } : {})
+      ...(alignedTo ? { alignedTo: alignedTo.map(item => currentEntry(item, texts)) } : {})
     };
   });
 }

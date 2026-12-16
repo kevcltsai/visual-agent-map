@@ -367,8 +367,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     surfaces: ["context"],
     order: 46,
     group: 3,
-    // Offered for a summary that is not known to be the AI's (the levels keep it), and for an emptied one of a researched
-    // card (深摘要 skips that card).
+    // Offered for a summary that is not known to be the AI's (the levels keep it), and for an emptied one of a researched card.
     applies: ctx => {
       const note = ctx.node && ctx.note(ctx.node.id);
       const owner = note ? summaryOwner(note) : "ai";

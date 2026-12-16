@@ -20,3 +20,9 @@ export const composeDeepSummary = (lead: string, points: readonly string[]): str
   `${lead}\n\n${points.map(point => `- ${point}`).join("\n")}`;
 /** What a card, or one line of a list, shows of a summary: the sentence of a deep summary, any other summary as it is. */
 export const summaryLead = (summary: string): string => deepSummaryOf(summary)?.lead ?? summary;
+/** What of a deep summary is shown above the preview: all of it, only the points when the preview has the sentence, nothing when it has both. */
+export function unsaidSummary(summary: string, preview: string): string {
+  const deep = deepSummaryOf(summary);
+  if (!deep || !preview.includes(deep.lead)) return deep ? summary : "";
+  return deep.points.every(point => preview.includes(point)) ? "" : deep.points.map(point => `- ${point}`).join("\n");
+}

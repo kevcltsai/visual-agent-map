@@ -114,7 +114,7 @@ export async function setUsageNoticeSeen(plugin: ModelChoicePlugin, model: strin
   await plugin.saveSettings();
 }
 
-/** The model of a web look-up or picture search: its own setting unless the topic or the run chose a model by hand. */
+/** The model of a web look-up (always its own setting) or picture search (its own setting unless a model was chosen by hand). */
 export function mediaModelFor(
   settings: Pick<Settings, "cliModel" | "researchModel" | "imageSearchModel">,
   task: "research" | "image",

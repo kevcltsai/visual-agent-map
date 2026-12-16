@@ -347,7 +347,7 @@ interface ResearchJob {
   /** The interface language when the run started. */
   readonly language: UiLanguage;
   readonly raw: RawSnapshot | null;
-  readonly progress: { end: () => void };
+  readonly progress: RunProgressHandle;
   readonly observer: ResearchObserver;
   /** The exchange of the run's latest call; "" before it has one. */
   exchangeId: string;
@@ -540,6 +540,9 @@ export class TopicRuns {
       };
     return {
       observer,
+      setModel: next => {
+        if (owns()) progress.setModel?.(path, next);
+      },
       end: () => {
         if (!owns()) return;
         ended = true;
@@ -836,7 +839,10 @@ export class TopicRuns {
     else overrides.signal?.addEventListener("abort", abortFromTaskModal, { once: true });
     activeTasks.set(path, controller);
     // Research replaces any previous progress; other requests leave an existing chart entry alone.
-    const progress = this.startProgress(path, used.model, styleLabel, true);
+    // A staged card looks up first, on the look-up model.
+    const looksUp = options.staged && this.stagePorts() && context.switches?.web !== false;
+    const firstModel = looksUp ? mediaModelFor(this.ports.settings(), "research", used) : used.model;
+    const progress = this.startProgress(path, firstModel, styleLabel, true);
     const observer = progress.observer ?? {};
     const releaseRun = (): void => {
       overrides.signal?.removeEventListener("abort", abortFromTaskModal);
@@ -942,6 +948,7 @@ export class TopicRuns {
         // What follows the write (proofread, charts) reads the request without the looked-up material.
         job.context = { ...job.context, ...parts, lookup: undefined };
         const lookup = job.context.switches?.web === false ? undefined : parts.lookup;
+        job.progress.setModel?.(used.model);
         return retryForOthers(signal, () => ask({ ...job.context, lookup }));
       };
       const labelled = (label: FragmentPair, text: string | undefined): string =>
@@ -1258,13 +1265,14 @@ export class TopicRuns {
       this.waits.picturesOnly(path);
       const imageId = this.guard.nextProgressId("image");
       const shown = this.ports.progress();
-      shown?.begin(path, imageId, Date.now(), used.model);
+      const imageModel = mediaModelFor(this.ports.settings(), "image", used);
+      shown?.begin(path, imageId, Date.now(), imageModel);
       shown?.stage(path, imageId, "image", Date.now());
       try {
         result.image = await this.image.findImage({
           path,
           saved: written,
-          model: mediaModelFor(this.ports.settings(), "image", used),
+          model: imageModel,
           template: writeContext.detailTemplate,
           options,
           controller,

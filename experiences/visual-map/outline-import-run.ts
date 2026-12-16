@@ -20,7 +20,7 @@ import { type ReferenceGroup } from "../../ai/reference-materials";
 import { outlineSourceMaterial } from "../../core/outline-sources";
 import type { OutlineGenerateRequest } from "../../core/outline-generation-service";
 import type { Action, MapSession } from "./session/map-session";
-import { clone, inheritModel, type MapDocument, type MapNode } from "../../map-model";
+import { clone, type MapDocument, type MapNode } from "../../map-model";
 import { History } from "../../map-history";
 import { arrangeNewTree, layoutOf } from "../../map-layout";
 import { isManagedMapPath, type Note } from "../../repository";
@@ -138,8 +138,6 @@ export class OutlineImportRun {
       result?: Awaited<ReturnType<typeof addOutlineToMap>>;
       saveFailed?: boolean;
     } = {};
-    const currentModel = this.plugin.currentModelChoice().model;
-    let model = currentModel;
     let written = true;
     try {
       await this.plugin.mutate(async () => {
@@ -167,11 +165,6 @@ export class OutlineImportRun {
           state.rejection = new Error(t("ui.ai_locked_outline_skipped_0", skippedCount));
           return;
         }
-        // A model chosen for the shallow research becomes the new topics' model; otherwise they inherit like new children.
-        const baseModel = parent
-          ? inheritModel((await repo.readNote(parent.path, map)).model, currentModel)
-          : currentModel;
-        model = (request.shallowResearch && request.model) || baseModel;
         // A style chosen here shapes the root note's sections and the research for this import only: it is not recorded on
         // a new topic and an import never changes this map's default (#44).
         await this.noteStyles.refresh();
@@ -190,13 +183,11 @@ export class OutlineImportRun {
           repo,
           map,
           path,
-          model,
+          this.plugin.currentModelChoice().model,
           request.nodes,
           request.source,
           parent?.id ?? null,
-          template,
-          undefined,
-          Boolean(request.shallowResearch && request.model && request.model !== baseModel)
+          template
         );
         state.result = result;
         const created = result.created;
@@ -319,13 +310,15 @@ export class OutlineImportRun {
     if (!children.length) return;
     // The import window closes once the topics exist; the research runs in the background (Stop is on the batch badge).
     void this.plugin
-      .confirmAiUsage(model, () =>
+      .confirmAiUsage(request.model ?? this.plugin.currentModelChoice().model, () =>
         this.researchRun.startShallowResearch(
           top,
           children,
           {
             ...this.runAvailability.modeOptions(),
             referenceGroups: [],
+            // The window's pick is for this research only; it is never written to a card.
+            ...(request.model ? { runOnce: { model: request.model } } : {}),
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
           },
           noticeGate
@@ -333,20 +326,9 @@ export class OutlineImportRun {
       )
       .catch(error => errorNotice(error));
   }
-  /**
-   * What the outline window's default model entry means at a position: new topics under a topic with a manual upper
-   * topic follow that model, everything else follows the current model.
-   */
-  async outlineModelLabel(parentId: string | null): Promise<string> {
-    const parent = parentId ? this.map?.nodes.find(node => node.id === parentId) : undefined;
-    const tree = this.plugin.treeModelChoice();
-    const resolved = parent
-      ? await this.plugin.repo.resolveTopicModel(parent.path, this.map ?? undefined, undefined, tree)
-      : { ...tree, origin: "current" as const };
-    return t(
-      resolved.origin === "override" ? "ui.follow_parent_topic_0" : "ui.follow_current_model_0",
-      this.plugin.modelLabel(resolved.model)
-    );
+  /** What the outline window's default model entry means: the tree model. */
+  outlineModelLabel(): string {
+    return t("ui.follow_current_model_0", this.plugin.modelLabel(this.plugin.treeModelChoice().model));
   }
   /** The import target a reopened window keeps: its selected topic while that topic is still on the map. */
   reopenedImportTarget(inputs: OutlineDraftInputs): OutlineImportTarget {

@@ -1200,7 +1200,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.enter_a_question_or_task_for_ai_first": "请先输入要交给 AI 的问题或任务。",
   "ui.current_model": "当前模型",
   "ui.current_model_description":
-    "研究、整合、校对和议题对话都用这个模型；有模型覆写的议题除外。地图对话面板上方的菜单改的是画树与地图对话用的模型，另外设定。",
+    "研究、整合、校对和议题对话都用这个模型。地图对话面板上方的菜单改的是画树与地图对话用的模型，另外设定。",
   "ui.ai_reasoning_level": "AI 推理等级",
   "ui.low": "低",
   "ui.medium": "中",
@@ -1224,7 +1224,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.unassigned_0": "未归类（{0}）",
   "ui.archived_0": "归档（{0}）",
   "ui.selected_0_1_2": "已选 {0} 个：{1}{2}",
-  "ui.multi_research_current_model": "当前模型（有覆写的议题用自己的模型）",
+  "ui.multi_research_current_model": "当前模型",
   "ui.expand_0": "展开 {0}",
   "ui.0_moved": "{0}（已移动）",
   "ui.workspace_location_0_legacy_topics_1": "工作区：{0}　旧主题文件夹（仍可读取）：{1}",

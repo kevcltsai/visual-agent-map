@@ -1200,7 +1200,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.enter_a_question_or_task_for_ai_first": "請先輸入要交給 AI 的問題或任務。",
   "ui.current_model": "目前模型",
   "ui.current_model_description":
-    "研究、整合、校對和議題對話都用這個模型；有模型覆寫的議題除外。心智圖對話面板上方的選單改的是畫樹與心智圖對話用的模型，另外設定。",
+    "研究、整合、校對和議題對話都用這個模型。心智圖對話面板上方的選單改的是畫樹與心智圖對話用的模型，另外設定。",
   "ui.ai_reasoning_level": "AI 推理等級",
   "ui.low": "低",
   "ui.medium": "中",
@@ -1224,7 +1224,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.unassigned_0": "未歸類（{0}）",
   "ui.archived_0": "封存（{0}）",
   "ui.selected_0_1_2": "已選 {0} 個：{1}{2}",
-  "ui.multi_research_current_model": "目前模型（覆寫的議題用自己的模型）",
+  "ui.multi_research_current_model": "目前模型",
   "ui.expand_0": "展開 {0}",
   "ui.0_moved": "{0}（已移動）",
   "ui.workspace_location_0_legacy_topics_1": "工作區：{0}　舊主題資料夾（仍可讀取）：{1}",

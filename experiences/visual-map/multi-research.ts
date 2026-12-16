@@ -208,33 +208,12 @@ export class MultiResearch {
         (retryBatchKey !== undefined && this.batchRequests.get(retryBatchKey)?.rewrite === true));
     try {
       // The model of the batch is taken once, here: a switch while it runs changes the next batch only (the reasoning level is
-      // still read when each card runs, as for any run-once model). A topic with its own
-      // model keeps it; every other one runs this model once (never written to the topic, D4).
+      // still read when each card runs, as for any run-once model). It is never written to a topic (D4).
       const current = {
         model: request.model ?? request.batchModel ?? this.runAvailability.currentModelId(),
         ...(request.model ? {} : { followsCurrent: true })
       };
-      const resolved = request.model
-        ? []
-        : await Promise.all(
-            selected.map(async node => ({
-              path: node.path,
-              ...(await this.plugin.repo.resolveTopicModel(node.path, this.session.map ?? undefined))
-            }))
-          );
-      const ownModel = new Set(resolved.filter(item => item.origin === "override").map(item => item.path));
-      // The usage notice of every model the batch will really use, once each, in order; a refusal starts nothing.
-      const models = request.model
-        ? [request.model]
-        : [...new Set(resolved.map(item => (item.origin === "override" ? item.model : current.model)))];
-      if (!models.length) models.push(this.plugin.settings.cliModel);
-      const confirmEach = async (index: number, run: () => Promise<void>): Promise<boolean> =>
-        index >= models.length
-          ? (await run(), true)
-          : this.plugin.confirmAiUsage(models[index], async () => {
-              await confirmEach(index + 1, run);
-            });
-      await confirmEach(0, async () => {
+      await this.plugin.confirmAiUsage(current.model, async () => {
         const reportProposals = this.reviewControl.treeProposalsReporter();
         if (this.plugin.expansionCoordinator.isRunning(key)) {
           new Notice(t("ui.multi_research_already_running"));
@@ -383,10 +362,7 @@ export class MultiResearch {
             sources.groups.some(group => group.documents.length)
           )
             return;
-          const base = this.cardContext.planRequestBase(
-            models.includes(current.model) ? current.model : models[0],
-            languageSource
-          );
+          const base = this.cardContext.planRequestBase(current.model, languageSource);
           flow = new ResearchFlow({
             session,
             batchIds,
@@ -428,10 +404,7 @@ export class MultiResearch {
         const prepareOutline = async (planSignal: AbortSignal): Promise<void> => {
           await stopOnTwoBlocks(planSignal);
           await fillOutline(planSignal, plan!.outline!);
-          const base = this.cardContext.planRequestBase(
-            models.includes(current.model) ? current.model : models[0],
-            languageSource
-          );
+          const base = this.cardContext.planRequestBase(current.model, languageSource);
           const ports = crossOf(base.model);
           if (ports)
             checks = new KnowledgeChecks(batchIds, { tree: plan!.outline!, titleOf, base, signal: planSignal }, ports);
@@ -452,7 +425,7 @@ export class MultiResearch {
                 const alone = aloneIds().filter(id => !pointByPoint() || singles.has(id));
                 try {
                   const tree = this.cardContext.subtreePlanNodes();
-                  const modelId = request.model ?? (models.includes(current.model) ? current.model : models[0]);
+                  const modelId = current.model;
                   const modes = new Map([
                     ...batchPlanModes(
                       tree,
@@ -488,10 +461,7 @@ export class MultiResearch {
                 startFlow(planSignal);
                 const proofTree = plan?.proofTree;
                 if (flow || !proofTree) return;
-                const base = this.cardContext.planRequestBase(
-                  models.includes(current.model) ? current.model : models[0],
-                  languageSource
-                );
+                const base = this.cardContext.planRequestBase(current.model, languageSource);
                 const ports = crossOf(base.model);
                 if (ports)
                   checks = new KnowledgeChecks(batchIds, { tree: proofTree, titleOf, base, signal: planSignal }, ports);
@@ -548,8 +518,8 @@ export class MultiResearch {
                   sharedReferenceCondense: sources.sharedCondense,
                   // A planned card never gets the raw requirements: the plan carries them.
                   ...(planned ? { requirements: "" } : {}),
-                  // The picked model, or the one current when the batch started (D4: never a topic's own model).
-                  ...(request.model || !ownModel.has(child.path) ? { runOnce: current } : {})
+                  // The picked model, or the one current when the batch started.
+                  runOnce: current
                 };
                 const outputLanguage =
                   choices.outputLanguage ?? this.cardContext.batchCardLanguage(languageSource, note);

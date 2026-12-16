@@ -1,5 +1,5 @@
 // MS-06: a model picked for one run (multi-topic research, the topic dialog) is used for that run only and is never
-// written to a topic as an override; "pin" is the one explicit way to write it. P6a covers the pass-through of the
+// written to a topic; a model an old card stored is never used. P6a covers the pass-through of the
 // run-once choice (research, expansion, synthesis, the progress model, the multi-research batch). The dialog menus
 // (P6b) and the outline import window (P6c) are covered further down in this file.
 const { test } = require('node:test');
@@ -10,7 +10,7 @@ const dom = require('./support-dom.cjs');
 
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
 const frontmatterOf = text => text.match(/^---\r?\n([\s\S]*?)\r?\n---/)[1];
-/** The three lines that decide which model a topic runs on; they must not move when a model is only used once. */
+/** The three lines an old card may carry; they decide nothing and must not move when a model is only used once. */
 const modelLines = text => frontmatterOf(text).split('\n').filter(line => /^(model|model-source|reasoning-level):/.test(line)).join('\n');
 
 /** A real view over a fake vault; askModel records the model and reasoning each call received. */
@@ -55,22 +55,23 @@ test('counterexample 1: multi-topic research with a picked model leaves every to
   h.view.selection.replaceMulti(h.nodes.map(node => node.id));
   await h.view.multiResearch.startMultiResearch({ requirements: '', model: 'claude:sonnet', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
   await until(() => h.calls.length === 3);
-  assert.deepEqual(h.calls.map(call => call.model), ['claude:sonnet', 'claude:sonnet', 'claude:sonnet'], 'overridden topics use it too (D4)');
+  assert.deepEqual(h.calls.map(call => call.model), ['claude:sonnet', 'claude:sonnet', 'claude:sonnet'], 'an old manual card uses it too');
   assert.deepEqual(h.confirms, ['claude:sonnet'], 'the usage notice asks only about the picked model');
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
   assert.deepEqual(h.nodes.map(node => modelLines(h.raw(node))), before, 'model, model-source and reasoning-level are byte for byte what they were');
   assert.deepEqual(h.nodes.map(node => h.raw(node).match(/^model-source:.*$/m)?.[0]), whole);
 });
 
-test('multi-topic research without a picked model keeps each topic on its own model', async () => {
+test('multi-topic research without a picked model runs every topic on the settings model, an old manual one too', async () => {
   const h = await harness([['A', 'gpt-6-luna', 'workspace'], ['B', 'model-b', 'manual', 'high']]);
   h.view.selection.replaceMulti(h.nodes.map(node => node.id));
   await h.view.multiResearch.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
   await until(() => h.calls.length === 2);
-  assert.deepEqual(h.calls.map(call => [call.model, call.reasoning]).sort(), [['gpt-6-luna', 'low'], ['model-b', 'high']]);
+  assert.deepEqual(h.calls.map(call => [call.model, call.reasoning]), [['gpt-6-luna', 'low'], ['gpt-6-luna', 'low']]);
+  assert.deepEqual(h.confirms, ['gpt-6-luna'], 'one usage notice, for the model that runs');
 });
 
-test('a run-once choice reaches the research call, its reasoning and the progress model; the topic keeps its own override', async () => {
+test('a run-once choice reaches the research call, its reasoning and the progress model; the file keeps its old model lines', async () => {
   const h = await harness([['A', 'model-b', 'manual', 'high']]);
   const before = modelLines(h.raw(h.nodes[0]));
   await startResearch(h.host, h.nodes[0], { map: h.view.map, done: undefined, failed: undefined, request: { task: 'go', ...research }, runOnce: { model: 'claude:sonnet', reasoning: 'medium' } });
@@ -81,13 +82,13 @@ test('a run-once choice reaches the research call, its reasoning and the progres
   assert.equal(modelLines(h.raw(h.nodes[0])), before);
 });
 
-test('a run-once model without reasoning uses the current model reasoning; no run-once uses the topic own model', async () => {
+test('a run-once model without reasoning uses the current model reasoning; no run-once uses the current model, not the stored one', async () => {
   const h = await harness([['A', 'model-b', 'manual', 'high']]);
   await startResearch(h.host, h.nodes[0], { map: h.view.map, done: undefined, failed: undefined, request: { task: 'go', ...research }, runOnce: { model: 'claude:sonnet' } });
   await until(() => !h.host.running.has(h.nodes[0].path));
   await startResearch(h.host, h.nodes[0], { map: h.view.map, request: { task: 'go', ...research } });
   await until(() => h.calls.length === 2 && !h.host.running.has(h.nodes[0].path));
-  assert.deepEqual(h.calls.map(call => [call.model, call.reasoning]), [['claude:sonnet', 'low'], ['model-b', 'high']]);
+  assert.deepEqual(h.calls.map(call => [call.model, call.reasoning]), [['claude:sonnet', 'low'], ['gpt-6-luna', 'low']]);
 });
 
 test('a topic integration asks the run-once model', async () => {
@@ -110,37 +111,27 @@ test('the stale check still compares the note itself: a run-once model does not 
 
 
 // ---- P6c: the outline import window --------------------------------------------------------------------------------
-const modalFor = (over = {}) => {
+const modalFor = () => {
   const Modal = dom.makeModal();
   const mod = load('experiences/visual-map/outline-import-modal.ts', { obsidian: { ...obsidian, Modal, Notice: class {} } });
-  const requests = [], created = [], labels = [];
+  const requests = [], created = [];
   const generator = { presets: { settings: { language: 'en', promptPresets: [] }, async saveSettings() {} }, initialTopic: 'Sleep', generate: async (request, _signal, started) => { requests.push(request); started(); return '# Sleep\n## A\n'; } };
   const modal = new mod.OutlineImportModal({}, async request => { created.push(request); },
     { list: () => [{ id: 'm1', label: 'Model One' }], watch: () => () => {} }, { map: 'editable', selected: { id: 'n1', title: 'Sleep' } }, 'tree', generator, {},
-    over.defaultModelLabel ?? (async parentId => { labels.push(parentId); return parentId ? 'Follow upper topic (gpt-x)' : 'Follow current model (cur)'; }));
+    'Follow current model (cur)');
   modal.open();
   const model = () => dom.find(modal.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Model');
   const radio = value => dom.find(modal.contentEl, i => i.tag === 'input' && i.type === 'radio' && i.value === value);
   const choose = value => { radio(value).checked = true; radio(value).fire('change'); };
-  return { modal, model, choose, labels, requests, created };
+  return { modal, model, choose, requests, created };
 };
-test('counterexample 6: the default model label follows the import position and target, live', async () => {
+test('the default model entry names the current model at every import position', async () => {
   const m = modalFor();
-  await dom.tick();
-  assert.equal(m.model().children[0].text, 'Follow current model (cur)');
-  m.choose('under'); await dom.tick();
-  assert.equal(m.model().children[0].text, 'Follow upper topic (gpt-x)', 'a topic with a manual upper topic shows its model');
-  m.choose('tree'); await dom.tick();
-  assert.equal(m.model().children[0].text, 'Follow current model (cur)');
-  assert.deepEqual(m.labels, [null, 'n1', null], 'the host is asked with the parent topic, or null for a new tree');
+  for (const place of ['under', 'tree']) {
+    m.choose(place); await dom.tick();
+    assert.equal(m.model().children[0].text, 'Follow current model (cur)');
+  }
   assert.equal(m.model().children[0].value, '', 'the default entry still means "no pick"');
-});
-test('a slow label answer for an earlier position never overwrites the latest one', async () => {
-  const waits = new Map();
-  const m = modalFor({ defaultModelLabel: parentId => new Promise(resolve => waits.set(parentId, () => resolve(parentId ? 'under' : 'tree'))) });
-  m.choose('under'); await dom.tick();
-  waits.get('n1')(); waits.get(null)(); await dom.tick();
-  assert.equal(m.model().children[0].text, 'under', 'the answer for the last position wins, whatever order they arrive in');
 });
 test('AI outline generation gets the picked model only when the research option shows it; no pick leaves the request model-free', async () => {
   const m = modalFor();
@@ -172,22 +163,13 @@ test('the view generator runs the picked model once with the tree reasoning and 
   assert.deepEqual(h.confirms, ['m1', 'cur-x']);
   assert.equal(h.repo.settings.cliModel, 'gpt-6-luna', 'nothing is saved');
 });
-test('the host default label: the tree model unless the target topic resolves to an override', async () => {
-  const h = await harness([['Manual root', 'gpt-x', 'manual', 'high'], ['Plain root', 'gpt-6-luna', 'workspace']]);
+test('the host default label is the tree model', async () => {
+  const h = await harness([['Manual root', 'gpt-x', 'manual', 'high']]);
   h.host.modelLabel = id => `L:${id}`;
-  h.host.settings.cliModel = 'cur-x';
   h.host.currentModelChoice = () => ({ model: 'content-y', reasoning: 'low' });
   h.host.treeModelChoice = () => ({ model: 'cur-x', reasoning: 'low' });
-  assert.equal(await h.view.outlineImportRun.outlineModelLabel(null), 'Follow current model (L:cur-x)');
-  assert.equal(await h.view.outlineImportRun.outlineModelLabel(h.nodes[0].id), 'Follow upper topic (L:gpt-x)');
-  assert.equal(await h.view.outlineImportRun.outlineModelLabel(h.nodes[1].id), 'Follow current model (L:cur-x)');
+  assert.equal(h.view.outlineImportRun.outlineModelLabel(), 'Follow current model (L:cur-x)');
 });
-test('merging with no upper topic uses the current model choice, not a direct read of the settings', async () => {
-  const h = await harness([['Root', 'gpt-6-luna', 'workspace']]);
-  h.host.currentModelChoice = () => ({ model: 'cur-x', reasoning: 'high' });
-  assert.deepEqual({ ...await h.view.mergeFlow.mergeModel(null) }, { model: 'cur-x', reasoning: 'high' });
-});
-
 // Find images is one setting (mapChatFindImages): every research entry's Standard research runs with visualMode on when it is on and off when
 // it is off; Quick never searches images. Only a chat reply where the user asked for pictures (imagesRequired) may force Standard on.
 async function visualModesOf(findImages, request, topics = [['A', 'gpt-6-luna', 'workspace'], ['B', 'gpt-6-luna', 'workspace']]) {
@@ -308,7 +290,7 @@ test('quality group: All on / All off set reasoning and short research together;
 });
 
 // map-chat-hard-rules 03: the model of a batch is taken once when it starts; a switch while it runs changes the next batch only.
-test('a batch keeps the model it started with when the current model changes while it runs; a topic own model still wins', async () => {
+test('a batch keeps the model it started with when the current model changes while it runs, for an old manual card too', async () => {
   const used = [];
   const reply = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] };
   let host;
@@ -326,6 +308,5 @@ test('a batch keeps the model it started with when the current model changes whi
   h.view.selection.replaceMulti(h.nodes.map(node => node.id));
   await h.view.multiResearch.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
-  assert.deepEqual(used.map(([model]) => model).sort(), ['gpt-6-luna', 'gpt-6-luna', 'gpt-6-luna', 'model-b']);
-  assert.deepEqual(used.find(([model]) => model === 'model-b'), ['model-b', 'high'], 'a topic own model keeps its own reasoning');
+  assert.deepEqual(used.map(([model]) => model).sort(), ['gpt-6-luna', 'gpt-6-luna', 'gpt-6-luna', 'gpt-6-luna']);
 });

@@ -13,7 +13,7 @@ export interface ChatBatchRequest {
   videosOff?: true;
   rewrite?: true;
   model?: string;
-  /** The current model when the batch first started: the cards without their own model run on it, a rerun too. */
+  /** The current model when the batch first started: the cards run on it, a rerun too. */
   batchModel?: string;
 }
 export interface ChatBatchTopic {

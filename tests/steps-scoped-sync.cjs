@@ -110,30 +110,6 @@ test('an outside change to B while a write of A is paused is read back when the 
   assert.equal(noteOf(vb, b.nodes[1]).summary, 'outside B');
 });
 
-test("changing an ancestor's model updates the inherited child's note.model and the model a run uses", async () => {
-  const h = harness();
-  const mapPath = await h.repo.createMap('Tree');
-  const doc = await h.repo.readMap(mapPath);
-  const root = await h.repo.createNote('Root', 'm1', doc, mapPath, 'manual');
-  doc.nodes.push(root);
-  const kid = await h.repo.createNote('Kid', 'x', doc, mapPath, 'inherited');
-  kid.parentId = root.id;
-  doc.nodes.push(kid);
-  await h.repo.saveMap(mapPath, doc);
-  const other = await h.map('Other');
-  const view = await h.open(mapPath);
-  await h.open(other.mapPath);
-  assert.equal(noteOf(view, kid).model, 'm1');
-  h.reads.clear();
-  await h.plugin.mutate(() => h.repo.updateNote(root.path, { model: 'm2', reasoning: 'high' }));
-  assert.equal(noteOf(view, kid).model, 'm2');
-  assert.equal(noteOf(view, kid).reasoning, 'high');
-  // A tree entry's run: the ancestor's override (with its stored level) wins over the tree model; the result says it is an override.
-  h.plugin.treeModelChoice = () => ({ model: 'tree-m', reasoning: 'medium' });
-  assert.deepEqual({ ...(await view.cardContext.modelFor(noteOf(view, kid), kid.path)) }, { model: 'm2', reasoning: 'high', origin: 'override' });
-  assert.equal(h.readsUnder(other.folder), 0);
-});
-
 test('chat batch: writes while held are read back once at release, other maps not at all', async () => {
   const h = harness();
   const a = await h.map('Alpha'), b = await h.map('Beta'), c = await h.map('Gamma');
@@ -222,29 +198,6 @@ test('a read that fails stays collected and the next write reads it again', asyn
   await h.plugin.mutate(async () => {});
   assert.equal(noteOf(va, a.nodes[0]).summary, 'retry me');
   assert.ok(va.mapDiskSync.unsynced.isEmpty());
-});
-
-test('an ancestor whose read fails while a child is read back is collected and its manual model comes back', async () => {
-  const h = harness();
-  const mapPath = await h.repo.createMap('Tree');
-  const doc = await h.repo.readMap(mapPath);
-  const root = await h.repo.createNote('Root', 'm1', doc, mapPath, 'manual');
-  doc.nodes.push(root);
-  const kid = await h.repo.createNote('Kid', 'x', doc, mapPath, 'inherited');
-  kid.parentId = root.id;
-  doc.nodes.push(kid);
-  await h.repo.saveMap(mapPath, doc);
-  const view = await h.open(mapPath);
-  let fail = true;
-  h.setHook(file => (fail && file.path === root.path ? Promise.reject(new Error('busy')) : null));
-  await h.plugin.mutate(() => h.repo.updateNote(kid.path, { summary: 'kid changed' }));
-  assert.equal(noteOf(view, kid).summary, 'kid changed');
-  assert.equal(noteOf(view, kid).model, 'cur-model', 'the unreadable ancestor is skipped');
-  assert.ok(view.mapDiskSync.unsynced.snapshot().paths.has(root.path), 'the ancestor was not collected, now it is');
-  fail = false;
-  await h.plugin.mutate(async () => {});
-  assert.equal(noteOf(view, kid).model, 'm1');
-  assert.ok(view.mapDiskSync.unsynced.isEmpty());
 });
 
 test('a note changed v1 → v2 while it is read back stays collected and v2 is read after', async () => {

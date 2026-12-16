@@ -379,7 +379,7 @@ test('chat research: images the user asked for start the batch with imagesRequir
   assert.equal(starts[0].request.imageSearch, true);
   assert.equal(starts[0].request.imagesRequired, true, 'asked for images: VISUAL_ON, not "auto"');
   assert.equal(starts[0].request.batchModel, 'claude:opus', 'the batch is fixed to the model the chat menu shows when it starts');
-  assert.equal('model' in starts[0].request, false, 'a topic with its own model keeps it');
+  assert.equal('model' in starts[0].request, false, 'no model is picked for the run');
   assert.equal(chat.messages[0].batch.request.batchModel, 'claude:opus', 'kept with the batch for a rerun');
   // No images asked: nothing is required.
   const other = await chatRig();

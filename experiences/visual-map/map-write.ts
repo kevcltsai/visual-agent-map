@@ -363,7 +363,8 @@ export class MapWrite {
       before.previewInitialized = current.previewInitialized;
       before.previewAutoHash = current.previewAutoHash;
     }
-    if (Object.keys(patch).every(key => current[key as keyof Note] === patch[key as keyof Note])) return "written";
+    if (Object.keys(patch).every(key => current[key as keyof Note] === (patch as Partial<Note>)[key as keyof Note]))
+      return "written";
     // A write the guarded commit discarded changed nothing: no undo step, no task stop, no cache update.
     if (
       (await this.plugin.repo.updateNoteGuarded(

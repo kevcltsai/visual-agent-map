@@ -1,6 +1,6 @@
 import { App, Modal } from "obsidian";
 import { t } from "../../i18n";
-import { descendants, inheritModel, type MapNode } from "../../map-model";
+import { descendants, type MapNode } from "../../map-model";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
 import { titleProblemText } from "../../ui/modals/title-check";
 import { sanitizeGeneratedTitle, sanitizeModelTitle } from "../../core/title-safety";
@@ -133,11 +133,6 @@ export function sharedMergeAppearance(
 /** The AI lock is protective: a merged card is locked when any source is, so a merge never silently lifts it. */
 export function mergedAiLocked(notes: ({ aiLocked?: boolean } | undefined)[]): boolean {
   return notes.some(note => note?.aiLocked === true);
-}
-
-/** The merged topic's model: its parent's model when there is a parent (like a new subtopic), else the workspace model. */
-export function resolveMergeModel(parentModel: string | undefined, workspaceModel: string): string {
-  return inheritModel(parentModel, workspaceModel);
 }
 
 /** The longest merged-topic name the AI may choose; a longer one is not a name, so the first source's title is used. */

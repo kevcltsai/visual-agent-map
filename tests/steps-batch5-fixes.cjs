@@ -58,28 +58,18 @@ async function outlineHarness() {
   view.path = MAP; view.map = doc; view.render = () => {};
   const manual = await repo.createNote('Manual', 'gpt-x', doc, MAP, 'manual');
   const plain = await repo.createNote('Plain', 'settings-model-not-used', doc, MAP, 'workspace');
-  const bare = await repo.createNote('Bare', 'gpt-y', doc, MAP, 'manual');
-  await repo.updateNote(manual.path, { reasoning: 'medium' });
-  await app.vault.process(repo.file(bare.path), content => content.replace(/^reasoning-level:.*\n/m, ''));
-  doc.nodes.push(manual, plain, bare);
+  doc.nodes.push(manual, plain);
   const run = async request => {
     await view.outlineAi.outlineGenerator('T').generate({ topic: 'T', presetText: 'p', ...request }, new AbortController().signal, () => ({ topic: 'T', presetId: 'k', presetText: 'p', placement: 'under', target: { map: 'editable' }, shallow: false, mode: 'quick' }));
     return calls.outline.at(-1);
   };
-  return { run, calls, manual, plain, bare };
+  return { run, calls, manual, plain };
 }
-test('M1: under a topic with a manual model the default generates with that model and its stored reasoning; with none stored the tree reasoning', async () => {
-  const h = await outlineHarness();
-  const sent = await h.run({ placement: { kind: 'under', parentId: h.manual.id } });
-  assert.equal(sent.model, 'gpt-x');
-  assert.equal(sent.reasoning, 'medium', 'the topic\'s own stored level wins over the tree level');
-  assert.deepEqual(h.calls.confirm, ['gpt-x']);
-  const bare = await h.run({ placement: { kind: 'under', parentId: h.bare.id } });
-  assert.equal(bare.model, 'gpt-y'); assert.equal(bare.reasoning, CURRENT.reasoning, 'no stored level: the tree level');
-});
-test('M1: a new tree, an inherited-less parent and a picked model keep their models', async () => {
+test('M1: the default generates with the tree model and level, under an old manual topic too; a picked model wins', async () => {
   const h = await outlineHarness();
   assert.equal((await h.run({ placement: { kind: 'tree' } })).model, CURRENT.model);
   assert.equal((await h.run({ placement: { kind: 'under', parentId: h.plain.id } })).model, CURRENT.model);
+  const under = await h.run({ placement: { kind: 'under', parentId: h.manual.id } });
+  assert.deepEqual([under.model, under.reasoning], [CURRENT.model, CURRENT.reasoning], 'the stored model and level are not used');
   assert.equal((await h.run({ placement: { kind: 'under', parentId: h.manual.id }, model: 'picked-m' })).model, 'picked-m');
 });

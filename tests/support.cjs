@@ -68,7 +68,7 @@ function attachTopicRuns(plugin) {
     aiTasks: () => plugin.aiTasks ?? { chartEligible: () => false }, mutate: () => work => plugin.mutate ? plugin.mutate(work) : work(), progress: () => plugin.researchProgress,
     repository: () => plugin.repo, running: () => plugin.running ??= new Set(), activeTasks: () => plugin.activeTasks ??= new Map(),
     askModel: (...args) => plugin.askModel(...args), proof: () => plugin.proofPorts, image: () => plugin.imagePorts, stages: () => plugin.stagePorts, settings: () => plugin.settings, exchanges: () => plugin.exchanges, recordFailure: (...args) => plugin.recordFailure(...args),
-    runStyle: ({ note, outputLanguage, rewrite }) => (plugin.noteStyles ??= new NoteStyleStoreClass({ settings: () => plugin.settings, port: {}, save: async () => {} })).runStyle({ topic: { style: note.noteStyle, template: note.detailTemplateId, tone: note.toneId }, kind: note.topicKind ?? 'topic', outputLanguage, detail: note.detail, ...(rewrite ? { rewrite } : {}) }), resolveModel: (path, map, runOnce, current) => plugin.repo.resolveTopicModel(path, map, runOnce, current),
+    runStyle: ({ note, outputLanguage, rewrite }) => (plugin.noteStyles ??= new NoteStyleStoreClass({ settings: () => plugin.settings, port: {}, save: async () => {} })).runStyle({ topic: { style: note.noteStyle, template: note.detailTemplateId, tone: note.toneId }, kind: note.topicKind ?? 'topic', outputLanguage, detail: note.detail, ...(rewrite ? { rewrite } : {}) }), resolveModel: runOnce => load('ai/model-resolution.ts').resolveTaskModel({ runOnce, current: { model: plugin.settings.cliModel, reasoning: repositoryModule().normalizeReasoningLevel(plugin.settings.cliReasoning) } }),
     clearOtherHistory: origin => { for (const view of plugin.views?.() ?? []) if (view !== origin) view.historyTravel.clearUndoHistory?.(); },
     refreshViews: () => { for (const view of plugin.views?.() ?? []) view.reloadAfterAiRun?.(); }
   });
@@ -156,6 +156,11 @@ async function topicNote(repo, title = '題目', model = 'model-a', id = 'map-a'
   const mapPath = `Agent Workspace/Topics/${id}/Map.md`; await repo.ensureTopicFolders(`Agent Workspace/Topics/${id}`);
   return repo.createNote(title, model, mapDoc, mapPath, 'workspace');
 }
+/** Makes a note look like one from an older version that stored its own model (`model-source: manual`); nothing writes these lines any more. */
+async function oldManualModel(repo, notePath, model, reasoning) {
+  const file = repo.app.vault.getAbstractFileByPath(notePath);
+  await repo.app.vault.process(file, text => text.replace(/^(model|model-source|reasoning-level):.*\n/gm, '').replace(/^---\n/, `---\nmodel: ${model}\nmodel-source: manual\n${reasoning ? `reasoning-level: ${reasoning}\n` : ''}`));
+}
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 const until = async predicate => { for (let i = 0; i < 100; i++) { if (predicate()) return; await new Promise(r => setImmediate(r)); } throw new Error('condition not reached'); };
 /** Ids of every registered language, read from the registry so a new language needs no test edit. */
@@ -176,4 +181,4 @@ async function createIntegratedNode(view, title, sources, goal, options, flow) {
   );
   if (failure !== undefined) throw failure;
 }
-module.exports = { createIntegratedNode, loadHidden, startResearch, researchSeam, attachTopicRuns, i18nSource, languageIds, test, integrationTest, root, load, get core() { return core = loadCached('map-model.ts', core); }, get layout() { return layout = loadCached('map-layout.ts', layout); }, get logging() { return logging = loadCached('log-manager.ts', logging); }, node, map, plain, tree, withExpansionCoordinator, TFolder, TFile, obsidian, get Repository() { return repositoryModule().Repository; }, get DEFAULT_SETTINGS() { return repositoryModule().DEFAULT_SETTINGS; }, get normalizeReasoningLevel() { return repositoryModule().normalizeReasoningLevel; }, fixture, topicNote, deferred, until };
+module.exports = { createIntegratedNode, loadHidden, startResearch, researchSeam, attachTopicRuns, i18nSource, languageIds, test, integrationTest, root, load, get core() { return core = loadCached('map-model.ts', core); }, get layout() { return layout = loadCached('map-layout.ts', layout); }, get logging() { return logging = loadCached('log-manager.ts', logging); }, node, map, plain, tree, withExpansionCoordinator, TFolder, TFile, obsidian, get Repository() { return repositoryModule().Repository; }, get DEFAULT_SETTINGS() { return repositoryModule().DEFAULT_SETTINGS; }, get normalizeReasoningLevel() { return repositoryModule().normalizeReasoningLevel; }, fixture, topicNote, oldManualModel, deferred, until };

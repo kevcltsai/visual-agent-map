@@ -4,14 +4,12 @@ import type { HypothesisLeaning, HypothesisStrength, TopicKind } from "../../not
 import { LEANING_LABEL, STRENGTH_LABEL } from "./hypothesis-label";
 import { RELATION_NAME_KEY } from "./relation-editor";
 
-/** What a chat action's label reads from the open map: card titles, anchor notes and the models cards run on. */
+/** What a chat action's label reads from the open map: card titles, anchor notes and the current model. */
 export interface ChatLabelMap {
   /** The card's (or knowledge ref's) shown title, else the id itself. */
   title(id: string): string;
   nodeCount: number;
   anchorNote(imageId: string, anchorId: string): string | undefined;
-  /** The model a card runs on, if it names one. */
-  modelOf(id: string): string | undefined;
   currentModel: string;
   modelLabel(model: string): string;
 }
@@ -34,18 +32,9 @@ export function chatKindText(kind: TopicKind, strength?: HypothesisStrength, lea
   return t("ui.map_chat_kind_with_strength_0_1", name, parts.join(t("ui.map_chat_kind_part_separator")));
 }
 
-/** The models the cards run on, each once (the current model for a card that names none, or for no cards). */
-export function chatTargetModels(map: ChatLabelMap, ids: readonly string[]): string[] {
-  const models = ids.map(id => map.modelOf(id) || map.currentModel);
-  return [...new Set(models.length ? models : [map.currentModel])];
-}
-
-/** "（label）" after a result row: the model(s) the task really runs on. */
-export function chatModelSuffix(map: ChatLabelMap, models: readonly string[]): string {
-  return t(
-    "ui.map_chat_model_suffix_0",
-    models.map(model => map.modelLabel(model)).join(t("ui.map_chat_model_separator"))
-  );
+/** "（label）" after a result row: the current model, which the task runs on. */
+export function chatModelSuffix(map: ChatLabelMap): string {
+  return t("ui.map_chat_model_suffix_0", map.modelLabel(map.currentModel));
 }
 
 /**
@@ -63,7 +52,6 @@ export function chatActionLabel(
     refTitles?.get(anchorId) || map.anchorNote(imageId, anchorId) || t("ui.map_chat_anchor_unnamed");
   /** The cards an action runs on: the ones it names, else the selection sent with the message. */
   const targets = (ids: readonly string[]): readonly string[] => (ids.length ? ids : selection);
-  const models = (ids: readonly string[]): string => chatModelSuffix(map, chatTargetModels(map, targets(ids)));
   switch (action.kind) {
     case "add_child": {
       const label = action.parentId
@@ -156,25 +144,18 @@ export function chatActionLabel(
     case "run_map_action":
       switch (action.action) {
         case "research_standard":
-          return t("ui.map_chat_do_research") + models(action.nodeIds);
+          return t("ui.map_chat_do_research") + chatModelSuffix(map);
         case "expand":
-          return t("ui.map_chat_do_expand_0", targets(action.nodeIds).length) + models(action.nodeIds);
-        case "synthesize": {
-          const ids = targets(action.nodeIds);
-          const used = chatTargetModels(map, ids);
-          // Several cards run on the one shared override, else the current model (see selectionModel).
-          return (
-            t("ui.map_chat_do_synthesize") +
-            chatModelSuffix(map, ids.length > 1 && used.length > 1 ? [map.currentModel] : used)
-          );
-        }
+          return t("ui.map_chat_do_expand_0", targets(action.nodeIds).length) + chatModelSuffix(map);
+        case "synthesize":
+          return t("ui.map_chat_do_synthesize") + chatModelSuffix(map);
         case "merge":
           return t("ui.map_chat_do_merge_0", action.title);
         case "find_images": {
           const ids = targets(action.nodeIds);
           return (
             t("ui.map_chat_do_find_images_0", ids.length === 1 ? title(ids[0]) : action.direction || "…") +
-            models(action.nodeIds)
+            chatModelSuffix(map)
           );
         }
       }

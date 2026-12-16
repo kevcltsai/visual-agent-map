@@ -212,12 +212,12 @@ test('without IntersectionObserver the image loads at once', () => {
   globalThis.IntersectionObserver = saved;
 });
 
-test('renderNode paints the cover before the title; the toolbar model tag and colour calls are untouched', () => {
+test('renderNode paints the cover before the title; the colour call is untouched', () => {
   const source = read('experiences/visual-map/view.ts');
   const body = source.match(/private renderNode\([\s\S]*?\n  }\n/)[0];
   assert.match(body, /this\.cardCoverLayer\.paintCover\(card, node\.path\)/);
   assert.ok(body.indexOf('this.cardCoverLayer.paintCover(') < body.indexOf('cls: "vam-card-title"'));
-  assert.ok(body.includes('this.cardMarks.paintModelTag(card, tools, note)') && body.includes('this.cardMarks.paintCardColor('));
+  assert.ok(body.includes('this.cardMarks.paintCardColor('));
   assert.match(source, /\.on\("changed"/);
 });
 

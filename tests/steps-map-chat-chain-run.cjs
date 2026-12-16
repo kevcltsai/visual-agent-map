@@ -671,12 +671,12 @@ function rolling(extra = {}) {
   const started = [];
   const gates = {};
   const signals = {};
-  const hooks = { open: false, confirm: true, models: {}, asked: [], facts: { due: true, leaves: false }, onCard: null };
+  const hooks = { open: false, confirm: true, asked: [], facts: { due: true, leaves: false }, onCard: null };
   const ports = {
     finalFacts: () => hooks.facts,
     rollupPlan: () => ({ cards: CARDS.map(id => ({ id, title: id.toUpperCase() })), finals: ['f'] }),
     rollupCard: (id, signal) => { started.push(id); signals[id] = signal; if (hooks.onCard) return hooks.onCard(id, signal); return new Promise(resolve => { gates[id] = resolve; }); },
-    rollupModel: async id => hooks.models[id] ?? 'm1',
+    rollupModel: () => 'm1',
     confirmUsage: async (model, run) => { hooks.asked.push(model); if (!hooks.confirm || hooks.declined?.includes(model)) return false; await run(); return true; },
     finalOpen: () => hooks.open,
     refresh: async () => undefined
@@ -729,16 +729,14 @@ test('roll-up consent: the allowed set goes with the round origin (a retry of a 
   const retried = again.runner.chainForRound(origin, { ...ANCHOR }, 'q');
   assert.deepEqual([...retried.rollupAllowed], ['x1']);
 });
-test('roll-up usage notice: one notice per distinct model of the cards, before any card; a declined model\'s cards are skipped and nothing is sent to it', async () => {
+test('roll-up usage notice: one notice before any card; when it is declined every card is skipped and nothing is sent', async () => {
   const t = rolling();
-  t.hooks.models = { c1: 'own-a', c2: 'own-a', c3: 'own-b', c4: 'm1', f: 'm1' };
-  t.hooks.declined = ['own-a'];
   t.hooks.onCard = () => Promise.resolve('written');
   t.go(); await flush(); await flush();
-  assert.deepEqual(t.hooks.asked, ['own-a', 'own-b', 'm1'], 'each distinct model once, in card order');
-  assert.deepEqual(t.started, ['c3', 'c4', 'f'], 'c1 and c2 run on the declined model: skipped');
+  assert.deepEqual(t.hooks.asked, ['m1']);
+  assert.deepEqual(t.started, CARDS);
   const all = rolling();
-  all.hooks.models = { c1: 'own-a' }; all.hooks.declined = ['own-a', 'm1']; all.hooks.onCard = () => Promise.resolve('written');
+  all.hooks.declined = ['m1']; all.hooks.onCard = () => Promise.resolve('written');
   all.go(); await flush(); await flush();
   assert.deepEqual(all.started, []); assert.deepEqual(reasonOf(all.r), ['no_progress']);
 });

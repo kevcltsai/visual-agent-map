@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { test, integrationTest, root, load, core, plain, DEFAULT_SETTINGS, fixture, withExpansionCoordinator, until, deferred, obsidian, researchSeam } = require('../support.cjs');
+const { test, integrationTest, root, load, core, plain, DEFAULT_SETTINGS, fixture, withExpansionCoordinator, until, deferred, obsidian, researchSeam, oldManualModel } = require('../support.cjs');
 const dom = require('../support-dom.cjs');
 const { repoFiles } = require('../support-repo-scan.cjs');
 const { element, find, findAll, byLabel, tick } = dom;
@@ -1126,9 +1126,9 @@ integrationTest('map chat: F3 - two actions on the same card in one reply are no
   eq(lines.map(l => l.status), ['done', 'done', 'done'], JSON.stringify(lines));
 });
 
-integrationTest('map chat: F4 - a chat-started expand asks the confirmation of the card\'s own model first; when it is declined no AI call is made', async () => {
+integrationTest('map chat: F4 - a chat-started expand asks the confirmation of the tree model first; when it is declined no AI call is made', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
-  const readNote = h.repo.readNote.bind(h.repo); h.repo.readNote = async (...args) => ({ ...(await readNote(...args)), model: 'claude:opus', modelOverride: true }); // a card with its own model
+  h.plugin.treeModelChoice = () => ({ model: 'claude:opus', reasoning: 'low' });
   const models = []; let proposed = 0;
   h.plugin.confirmAiUsage = async (model, run) => { models.push(model); h.control.calls.push('confirm'); if (h.control.decline) return false; await run(); return true; };
   h.view.chatExpander.chatExpand = async () => { proposed++; };
@@ -1136,7 +1136,7 @@ integrationTest('map chat: F4 - a chat-started expand asks the confirmation of t
   h.control.decline = true;
   const declined = await apply(h, act); eq(declined.map(l => l.status), ['done']);
   for (let i = 0; i < 10; i++) await tick();
-  eq(models, ['claude:opus'], 'asked once, for the card\'s own model, not the chat model'); assert.equal(proposed, 0, 'declined: the outline call never starts');
+  eq(models, ['claude:opus'], 'asked once, for the tree model'); assert.equal(proposed, 0, 'declined: the outline call never starts');
   h.control.decline = false;
   await apply(h, act); await withTimeout(until(() => proposed === 1));
 });
@@ -2117,15 +2117,15 @@ test('MS-02 migration: a second load of the migrated data does not migrate again
   eq(settingsFromSaved({ ...written, cliModel: 'gpt-6-luna' }).cliModel, 'gpt-6-luna');
 });
 
-integrationTest('MS-02 migration: migrating does not touch any note frontmatter (a manual note reads the same before and after)', async () => {
+integrationTest('MS-02 migration: migrating does not touch any note frontmatter (an old manual note is byte-identical)', async () => {
   const { settingsFromSaved } = load('main.ts', { obsidian: { ...obsidian, MarkdownView } });
   const h = await harness(); await h.view.mapWrite.hydrate();
   const path = h.node('a').path;
-  await h.repo.updateNote(path, { modelSource: 'manual', model: 'gpt-x', reasoning: 'high' });
-  const before = { content: new Map(h.contents), note: plain(await h.repo.readNote(path)) };
+  await oldManualModel(h.repo, path, 'gpt-x', 'high');
+  const before = new Map(h.contents);
   Object.assign(h.plugin.settings, settingsFromSaved({ cliModel: 'gpt-6-luna', mapChatModel: 'claude:haiku' }));
   assert.equal(h.plugin.settings.cliModel, 'claude:haiku');
-  eq([...h.contents], [...before.content]); eq(await h.repo.readNote(path), before.note);
+  eq([...h.contents], [...before]);
 });
 
 integrationTest('MS-02: picking a model in the chat menu sets treeModel, saves once, and tells every listener; a closed view no longer hears it', async () => {
@@ -5126,7 +5126,7 @@ async function readyImages(h, count = 3, key = 'a') {
   return lastImages(h);
 }
 
-integrationTest('B3 find_images: the chat only picks the card and the words; the search runs through the card\'s own model after its usage notice, then the first picture goes into the note by itself', async () => {
+integrationTest('B3 find_images: the chat only picks the card and the words; the search runs on the content model after its usage notice, then the first picture goes into the note by itself', async () => {
   const { h, chat } = await imageHarness();
   const gate = deferred(); h.control.search = async () => { await gate.promise; return imageItems(8); };
   const file = noteFile(h, 'a'); const before = h.contents.get(file); const note = await h.note('a');
@@ -5266,14 +5266,10 @@ integrationTest('B3 find_images: the conversation moved to another map while the
   gate.resolve(); await withTimeout(until(() => block.state === 'failed'));
   assert.equal(block.reason, 'The map was switched. Nothing was inserted.'); assert.equal(probed, 0); assert.equal(block.items.length, 0); assert.equal(h.contents.get(file), before);
 });
-integrationTest('B3 find_images: a declined usage notice starts none of the reply\'s searches (also when it is the second model that is declined)', async () => {
+integrationTest('B3 find_images: a declined usage notice starts none of the reply\'s searches', async () => {
   const { h } = await imageHarness(); h.control.decline = true;
   const lines = await apply(h, [findAct(h, null, { nodeIds: [h.ids.a, h.ids.b] })]);
   eq(lines.map(l => l.status), ['skipped']); assert.match(lines[0].text, /the AI task did not start/); assert.equal(h.control.searches.length, 0); assert.equal(lastImages(h), undefined);
-  h.control.decline = false; await ms03Override(h, 'b', 'gpt-x'); const ask = h.plugin.confirmAiUsage;
-  h.plugin.confirmAiUsage = async (model, run) => model === 'gpt-x' ? (h.control.models.push(model), false) : ask(model, run);
-  const again = await apply(h, [findAct(h, null, { nodeIds: [h.ids.a, h.ids.b] })]);
-  eq(again.map(l => l.status), ['skipped']); assert.equal(h.control.searches.length, 0, 'Body (the accepted model) did not start either'); eq(h.control.models.slice(-2), ['claude:sonnet', 'gpt-x']);
   assert.equal(allImages(h).length, 0);
 });
 integrationTest('B3 find_images: an AI-locked card gets no search and no picture, with a reason on its row; the other cards go on', async () => {
@@ -6077,10 +6073,10 @@ integrationTest('map chat 18: pressing Resend moves the focus to Stop instead of
   attempts[1].resolve({ reply: 'ok', actions: [], rejected: [] }); await sending;
 });
 
-// ---- MS-03: the chat's tasks run on the current model (or the topic's own override), and the result rows say which -------------
+// ---- MS-03: the chat's tasks run on the current model whatever model an old card stored, and the result rows say which -------------
 
 const ms03Act = (action, nodeIds, extra = {}) => ({ kind: 'run_map_action', action, nodeIds, title: '', goal: '', direction: '', ...extra });
-const ms03Override = async (h, key, model, reasoning) => { await h.repo.updateNote(h.node(key).path, { model, modelSource: 'manual', ...(reasoning ? { reasoning } : {}) }); await h.view.mapWrite.hydrate(); };
+const ms03Old = async (h, key, model, reasoning) => { await oldManualModel(h.repo, h.node(key).path, model, reasoning); await h.view.mapWrite.hydrate(); };
 /** Records what the provider call of a real run receives; the call itself ends in an error, which the run reports its own way. */
 const ms03Provider = h => { const calls = []; h.plugin.askModel = async (context, model, reasoning) => { calls.push({ mode: context.mode, model, reasoning }); throw new Error('stop here'); }; return calls; };
 const ms03Options = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
@@ -6094,116 +6090,31 @@ integrationTest('MS-03: with Claude as the current model and no override, a chat
   assert.equal(calls[0].model, 'claude:sonnet'); eq(h.control.models, ['claude:sonnet'], 'the usage notice is for the same model');
 });
 
-integrationTest('MS-03 counter-example: a topic whose manual model is gpt-x runs on gpt-x although the current model is Claude (research, notice and provider call)', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const calls = ms03Provider(h);
-  h.plugin.researchProgress = { begin() {}, end() {}, update() {} };
-  h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
-  await ms03Override(h, 'a', 'gpt-x');
-  await apply(h, [ms03Act('research_standard', [h.ids.a])]);
-  await withTimeout(until(() => calls.length >= 1), 3000);
-  assert.equal(calls[0].model, 'gpt-x', 'the override, not the chat model'); eq(h.control.models, ['gpt-x']);
-});
-
-integrationTest('MS-03: a research over topics with two models asks each notice once, in order, and a declined one starts no AI call', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const calls = ms03Provider(h);
-  h.plugin.researchProgress = { begin() {}, end() {}, update() {} };
-  h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
-  await ms03Override(h, 'a', 'gpt-x');
-  const asked = []; h.plugin.confirmAiUsage = async (model, run) => { asked.push(model); if (model === 'claude:sonnet') return false; await run(); return true; };
-  await apply(h, [ms03Act('research_standard', [h.ids.a, h.ids.b, h.ids.c])]);
-  for (let i = 0; i < 20; i++) await tick();
-  eq(asked, ['gpt-x', 'claude:sonnet'], 'one notice per model, deduplicated'); assert.equal(calls.length, 0, 'the second notice was declined: nothing was sent to a provider');
-  assert.equal(h.plugin.expansionCoordinator.isRunning(h.view.runAvailability.multiResearchKey()), false, 'the batch never started'); assert.equal(h.plugin.expansionBatches.has(h.view.runAvailability.multiResearchKey()), false, 'and left no batch state');
-  for (let i = 0; i < 20; i++) await tick(); assert.equal(calls.length, 0, 'still nothing after the queue settled');
-});
-
-integrationTest('MS-03: when every notice is accepted a two-model research asks each once and then starts', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const calls = ms03Provider(h);
-  h.plugin.researchProgress = { begin() {}, end() {}, update() {} };
-  h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
-  await ms03Override(h, 'a', 'gpt-x');
-  await apply(h, [ms03Act('research_standard', [h.ids.a, h.ids.b])]);
-  await withTimeout(until(() => calls.length >= 1), 3000);
-  eq(h.control.models, ['gpt-x', 'claude:sonnet']);
-});
-
-integrationTest('MS-03: the expand notice and the picture search use the card\'s model; Claude when it has none', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  h.view.chatExpander.chatExpand = async () => {};
-  await apply(h, [ms03Act('expand', [h.ids.a])]); for (let i = 0; i < 10; i++) await tick();
-  eq(h.control.models, ['claude:sonnet']);
-  await ms03Override(h, 'b', 'gpt-x'); h.control.models.length = 0;
-  await apply(h, [ms03Act('expand', [h.ids.b])]); for (let i = 0; i < 10; i++) await tick();
-  eq(h.control.models, ['gpt-x']);
-});
-
-integrationTest('MS-03: the picture search runs through the card\'s own override (not the chat model) and asks its notice for it', async () => {
+integrationTest('MS-03: research, expand, picture search and synthesis from the chat ask the notice of the settings model, whatever model an old card stored', async () => {
   const { h } = await imageHarness();
-  await ms03Override(h, 'b', 'gpt-x'); h.control.search = async () => [];
-  await apply(h, [findAct(h, 'b')]); await withTimeout(until(() => h.control.searches.length === 1));
-  assert.equal(h.control.searches[0].model, 'gpt-x'); eq(h.control.models, ['gpt-x']);
-});
-
-integrationTest('MS-03: a single-card synthesis from the chat asks its notice for the card\'s model', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  await ms03Override(h, 'a', 'gpt-x'); // Body has the child REM
+  await ms03Old(h, 'a', 'gpt-x', 'high'); await ms03Old(h, 'b', 'gpt-x', 'high');
+  h.view.chatExpander.chatExpand = async () => {}; h.control.search = async () => [];
   h.view.synthesisDialog.startSynthesis = async (_node, _options, _direction, _failed, accepted) => { accepted(); };
-  await apply(h, [ms03Act('synthesize', [h.ids.a])]); await tick();
-  eq(h.control.models, ['gpt-x']);
+  h.view.selectionSynthesis.startSelectionSynthesis = async (_nodes, _options, _direction, _failed, accepted) => { accepted(); };
+  for (const act of [ms03Act('expand', [h.ids.b]), findAct(h, 'b'), ms03Act('synthesize', [h.ids.a]), ms03Act('synthesize', [h.ids.a, h.ids.b])]) {
+    h.control.models.length = 0;
+    await apply(h, [act]); await withTimeout(until(() => h.control.models.length >= 1));
+    eq(h.control.models, ['claude:sonnet'], JSON.stringify(act));
+  }
+  await withTimeout(until(() => h.control.searches.length === 1)); assert.equal(h.control.searches[0].model, 'claude:sonnet');
 });
-
-integrationTest('MS-03: selectionModel - the same override on every card is used (model and the cards\' common reasoning); a single override among others is not', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); h.plugin.settings.cliReasoning = 'low';
-  const nodes = keys => keys.map(k => h.node(k));
-  eq(await h.view.cardContext.selectionModel(nodes(['a', 'b'])), { model: 'claude:sonnet', reasoning: 'low' }, 'no override: the current model');
-  await ms03Override(h, 'a', 'gpt-x', 'high');
-  eq(await h.view.cardContext.selectionModel(nodes(['a', 'b'])), { model: 'claude:sonnet', reasoning: 'low' }, 'counter-example: only one card overrides, so the current model');
-  await ms03Override(h, 'b', 'gpt-x', 'high');
-  eq(await h.view.cardContext.selectionModel(nodes(['a', 'b'])), { model: 'gpt-x', reasoning: 'high' }, 'every card has gpt-x and the same reasoning');
-  await ms03Override(h, 'b', 'gpt-y', 'high');
-  eq(await h.view.cardContext.selectionModel(nodes(['a', 'b'])), { model: 'claude:sonnet', reasoning: 'low' }, 'two different overrides: the current model');
-});
-
-integrationTest('MS-03 counter-example: the same override with different reasoning keeps the override model and uses the current reasoning', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); h.plugin.settings.cliReasoning = 'low';
-  await ms03Override(h, 'a', 'gpt-x', 'high'); await ms03Override(h, 'b', 'gpt-x', 'medium');
-  eq(await h.view.cardContext.selectionModel([h.node('a'), h.node('b')]), { model: 'gpt-x', reasoning: 'low' });
-});
-
-integrationTest('MS-03: the selection integration run (directions step) sends the resolved model, stores it on the task, and the retry asks its notice for the same one', async () => {
+integrationTest('MS-03: the selection integration run (directions step) sends the settings model although every card stores an old one, and the retry asks its notice', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const calls = ms03Provider(h);
   h.plugin.startTaskProgress = undefined; h.view.noteRecord.startTaskProgress = () => ({ end() {}, observer: undefined });
-  await ms03Override(h, 'a', 'gpt-x', 'high'); await ms03Override(h, 'b', 'gpt-x', 'high');
+  await ms03Old(h, 'a', 'gpt-x', 'high'); await ms03Old(h, 'b', 'gpt-x', 'high'); h.plugin.settings.cliReasoning = 'low';
   const failures = [];
   await h.view.selectionSynthesis.startSelectionSynthesis([h.node('a'), h.node('b')], { ...ms03Options }, null, message => failures.push(message), () => {});
-  assert.equal(calls.length, 1); assert.equal(calls[0].model, 'gpt-x'); assert.equal(calls[0].reasoning, 'high');
-  assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection.model, 'gpt-x'); assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection.reasoning, 'high'); assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection.state, 'failed');
+  assert.equal(calls.length, 1); assert.equal(calls[0].model, 'claude:sonnet'); assert.equal(calls[0].reasoning, 'low');
+  assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection.model, 'claude:sonnet'); assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection.reasoning, 'low'); assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection.state, 'failed');
   const task = h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection; h.control.models.length = 0;
   h.view.selectionSynthesis.startSelectionSynthesis = async () => {};
   h.view.selectionSynthesis.retrySelectionSynthesis(task); await withTimeout(until(() => h.control.models.length === 1));
-  eq(h.control.models, ['gpt-x'], 'the retry notice is for the task\'s model, not the current one');
-});
-
-integrationTest('MS-03 counter-example: a selection integration with only one overriding card runs on the current model', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const calls = ms03Provider(h);
-  h.view.noteRecord.startTaskProgress = () => ({ end() {}, observer: undefined });
-  await ms03Override(h, 'a', 'gpt-x');
-  await h.view.selectionSynthesis.startSelectionSynthesis([h.node('a'), h.node('b')], { ...ms03Options }, null, () => {}, () => {});
-  assert.equal(calls[0].model, 'claude:sonnet'); assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection.model, 'claude:sonnet');
-});
-
-integrationTest('MS-03: a chat synthesis of several cards asks its usage notice for the resolved model (shared override, else current)', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  h.view.selectionSynthesis.startSelectionSynthesis = async (_nodes, _options, _direction, _failed, accepted) => { accepted(); };
-  await apply(h, [ms03Act('synthesize', [h.ids.a, h.ids.b])]); await tick();
   eq(h.control.models, ['claude:sonnet']);
-  await ms03Override(h, 'a', 'gpt-x'); await ms03Override(h, 'b', 'gpt-x'); h.control.models.length = 0;
-  await apply(h, [ms03Act('synthesize', [h.ids.a, h.ids.b])]); await tick();
-  eq(h.control.models, ['gpt-x']);
-  await ms03Override(h, 'b', ''); await h.view.mapWrite.hydrate(); h.control.models.length = 0;
-  await h.repo.updateNote(h.node('b').path, { modelSource: 'workspace' }); await h.view.mapWrite.hydrate();
-  await apply(h, [ms03Act('synthesize', [h.ids.a, h.ids.b])]); await tick();
-  eq(h.control.models, ['claude:sonnet'], 'counter-example: only one card overrides');
 });
 
 integrationTest('MS-03 counter-example: a declined usage notice of a chat synthesis sends no AI request', async () => {
@@ -6214,18 +6125,15 @@ integrationTest('MS-03 counter-example: a declined usage notice of a chat synthe
   eq(lines.map(l => l.status), ['skipped']); assert.equal(calls.length, 0);
 });
 
-integrationTest('MS-03: result rows end with the model label(s) of the task; several models are joined once each; merge, select and create_map rows are unchanged', async () => {
+integrationTest('MS-03: result rows end with the current model label, whatever an old card stored; merge, select and create_map rows are unchanged', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   const label = (action, extra) => h.view.chatReplyLater.chatActionLabel(ms03Act(action, extra.ids ?? [], extra.fields));
-  await ms03Override(h, 'a', 'gpt-x');
-  assert.equal(label('expand', { ids: [h.ids.a, h.ids.b] }), 'Expand subtopics for 2 topics (label(gpt-x), label(claude:sonnet))');
-  assert.equal(label('expand', { ids: [h.ids.root, h.ids.b] }), 'Expand subtopics for 2 topics (label(claude:sonnet))', 'the same model is named once');
-  assert.match(label('research_standard', { ids: [h.ids.a] }), / \(label\(gpt-x\)\)$/);
-  assert.match(label('find_images', { ids: [h.ids.a], fields: { direction: 'x' } }), /^Start looking for pictures for “Body” \(label\(gpt-x\)\)$/);
-  assert.match(label('synthesize', { ids: [h.ids.a, h.ids.b] }), / \(label\(claude:sonnet\)\)$/, 'several cards, only one override: the current model');
-  assert.match(label('synthesize', { ids: [h.ids.a] }), / \(label\(gpt-x\)\)$/, 'a single card: its own model');
-  await ms03Override(h, 'b', 'gpt-x');
-  assert.match(label('synthesize', { ids: [h.ids.a, h.ids.b] }), / \(label\(gpt-x\)\)$/, 'several cards that share one override');
+  await ms03Old(h, 'a', 'gpt-x');
+  assert.equal(label('expand', { ids: [h.ids.a, h.ids.b] }), 'Expand subtopics for 2 topics (label(claude:sonnet))');
+  assert.match(label('research_standard', { ids: [h.ids.a] }), / \(label\(claude:sonnet\)\)$/);
+  assert.match(label('find_images', { ids: [h.ids.a], fields: { direction: 'x' } }), /^Start looking for pictures for “Body” \(label\(claude:sonnet\)\)$/);
+  assert.match(label('synthesize', { ids: [h.ids.a, h.ids.b] }), / \(label\(claude:sonnet\)\)$/);
+  assert.match(label('synthesize', { ids: [h.ids.a] }), / \(label\(claude:sonnet\)\)$/);
   assert.equal(label('merge', { ids: [h.ids.a, h.ids.b], fields: { title: 'Both' } }), 'Merge the selected topics into “Both”', 'merge is MS-05');
 });
 
@@ -6235,19 +6143,18 @@ integrationTest('MS-03: the result line a chat research shows carries the model 
   assert.equal(lines[0].text, 'Done: Start research on the selected topics (label(claude:sonnet))');
 });
 
-integrationTest('MS-03: every picture-search line (looking, placed, none, failed) ends with the model label of the card it runs on, also with an override', async () => {
+integrationTest('MS-03: every picture-search line (looking, placed, none, failed) ends with the model label it runs on', async () => {
   const { h } = await imageHarness();
-  await ms03Override(h, 'b', 'gpt-x');
   const gate = deferred(); h.control.search = async () => { await gate.promise; return imageItems(2); };
   const lines = await apply(h, [findAct(h, 'b')]);
-  assert.equal(lines[0].text, 'Looking for pictures: 0 of 1 done (label(gpt-x))', 'looking');
-  const block = lastImages(h); assert.equal(block.modelLabel, 'label(gpt-x)');
+  assert.equal(lines[0].text, 'Looking for pictures: 0 of 1 done (label(claude:sonnet))', 'looking');
+  const block = lastImages(h); assert.equal(block.modelLabel, 'label(claude:sonnet)');
   const { settledLine } = load('experiences/visual-map/map-chat.ts', { obsidian });
   gate.resolve(); await withTimeout(until(() => block.state === 'ready'));
-  assert.match(settledLine({ status: 'done', text: '', imageGroup: [block] }).text, /^Pictures put into 1 topic\(s\) \(label\(gpt-x\)\)$/);
+  assert.match(settledLine({ status: 'done', text: '', imageGroup: [block] }).text, /^Pictures put into 1 topic\(s\) \(label\(claude:sonnet\)\)$/);
   for (const state of ['empty', 'failed'])
-    assert.match(settledLine({ status: 'done', text: '', imageGroup: [{ ...block, state, reason: 'why', items: [] }] }).text, /^Pictures put into 0 topic\(s\), 1 not found \(label\(gpt-x\)\)$/, state);
-  assert.match(settledLine({ status: 'done', text: '', imageGroup: [block, { ...block, modelLabel: 'label(claude:sonnet)', state: 'empty', items: [] }] }).text, /\(label\(gpt-x\), label\(claude:sonnet\)\)$|\(label\(gpt-x\)\/label\(claude:sonnet\)\)$|label\(gpt-x\).*label\(claude:sonnet\)/, 'two models are both named');
+    assert.match(settledLine({ status: 'done', text: '', imageGroup: [{ ...block, state, reason: 'why', items: [] }] }).text, /^Pictures put into 0 topic\(s\), 1 not found \(label\(claude:sonnet\)\)$/, state);
+  assert.match(settledLine({ status: 'done', text: '', imageGroup: [block, { ...block, modelLabel: 'label(gpt-x)', state: 'empty', items: [] }] }).text, /label\(claude:sonnet\).*label\(gpt-x\)/, 'a group saved with two models names both');
 });
 
 integrationTest('MS-03 counter-example: a picture block saved without a model label (older conversation) keeps its line text without a model suffix in every state', async () => {
@@ -6290,7 +6197,7 @@ integrationTest('MS-09 (c): research_standard with otherProvider on a quota-fail
   await apply(h, [researchAct({ nodeIds: [h.ids.a], otherProvider: true })]);
   assert.equal(started.length, 1); assert.equal(started[0].request.model, 'claude:sonnet'); eq(started[0].selected, [h.ids.a]);
   const after = await h.repo.readNote(h.node('a').path);
-  assert.equal(after.model, before.model); assert.equal(after.modelSource, before.modelSource); assert.equal(h.plugin.settings.cliModel, 'claude:sonnet');
+  assert.equal(after.model, before.model); assert.equal(h.plugin.settings.cliModel, 'claude:sonnet');
 });
 
 integrationTest('MS-09 (b) counterexample: otherProvider on a timed-out topic or on a topic that did not fail is ignored and the research runs as usual', async () => {
@@ -12183,17 +12090,15 @@ integrationTest('no automatic upward rewrite: researching a leaf again leaves th
   eq(w.synth, [], 'nothing was integrated'); eq(['a', 'root'].map(k => w.h.view.notes.get(w.h.ids[k]).detail), before, 'the upper cards were not written');
   assert.equal(w.h.control.requests.length, 1, 'one request: no extra round for a rewrite');
 });
-integrationTest('roll-up usage notice: each distinct model of the roll-up is asked once, and the cards of a declined model are skipped (through the view)', async () => {
+integrationTest('roll-up usage notice: asked once for the selected model, whatever an old card stored; declined, every card is skipped (through the view)', async () => {
   const w = await rollupWorld();
-  // Body keeps its own model, the other cards the selected one.
-  const model = w.h.view.runAvailability.currentModelId(); const other = model === 'gpt-6-luna' ? 'claude:sonnet' : 'gpt-6-luna';
-  await w.h.repo.updateNote(w.h.view.map.nodes.find(n => n.id === w.h.ids.a).path, { modelSource: 'manual', model: other }); await w.h.view.mapWrite.hydrate();
+  const model = w.h.view.runAvailability.currentModelId();
+  await oldManualModel(w.h.repo, w.h.view.map.nodes.find(n => n.id === w.h.ids.a).path, 'gpt-old'); await w.h.view.mapWrite.hydrate();
   await w.ask(); planButton(w.h, 'apply').click(); await until(() => w.runs.length === 1);
-  const asked = []; w.h.plugin.confirmAiUsage = async (m, run) => { asked.push(m); if (m === other) return false; await run(); return true; };
+  const asked = []; w.h.plugin.confirmAiUsage = async m => { asked.push(m); return false; };
   await w.finish(w.runs[0]);
   await until(() => w.h.view.chatChainRunner.current === null);
-  eq(asked.slice().sort(), [model, other].sort(), 'one notice per distinct model');
-  eq(writtenTitles(w.synth), ['Sleep'], 'Body runs on the declined model: skipped; Sleep is written');
+  eq(asked, [model]); eq(writtenTitles(w.synth), []);
 });
 integrationTest('roll-up consent: Stop after Apply writes nothing later', async () => {
   const w = await rollupWorld(); await w.ask();

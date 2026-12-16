@@ -1613,7 +1613,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-map-chat .vam-map-chat-book-ask-reader { box-sizing: border-box; width: 100%; min-width: 0; }
 .vam-map-chat .vam-map-chat-book-ask-actions { display: flex; justify-content: flex-end; }
 /* The model a card runs on when it is not the current model (MS-08): muted small text. */
-.vam-node-model-tag { display: inline-flex; align-items: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-ui-smaller); line-height: 1.4; white-space: nowrap; color: var(--text-muted); }
 
 /* Topic colour (ticket 37): a light tint of the card fill and a 4px stripe, on top of the type's own shape; the border, dashes and outline keep their meaning.
    Card rules start with .vam-node (the share viewer collects them); menu swatches start with .vam-topic-modal (it does not). */

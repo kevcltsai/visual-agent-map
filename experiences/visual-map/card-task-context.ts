@@ -21,7 +21,7 @@ import {
 } from "./question-plan";
 import { premiseLine } from "../../core/steps/task/fragments";
 import { externalScrubRoots, loadExternalSources, scrubExternalPaths, type ExternalScope } from "./external-sources";
-import { FALLBACK_MODEL, type ModelChoice } from "../../ai/model-resolution";
+import { resolveTaskModel, type ModelChoice } from "../../ai/model-resolution";
 import { readSourceGroups, scrubReferenceGroups } from "../../core/source-gateway";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { imageOfRoot } from "./image-root";
@@ -33,13 +33,12 @@ import {
   labelVisualReferences,
   thinkingOriginDocumentBlock
 } from "./steps/fragments";
-import { normalizeReasoningLevel, type Note } from "../../repository";
+import { type Note } from "../../repository";
 import { emptyNoteStyleStore, type NoteStyleStore, type RunStyle } from "../../ai/note-style-store";
 import { deepSummaryOf, summaryLead } from "../../core/deep-summary";
 import { summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
 import { UNRESEARCHED_MARK, type PlanNode } from "./subtree-plan";
 import { actionNotice, styleIssueText } from "./note-style-picker";
-import type { ReasoningLevel } from "../../ai/types";
 import { type TopicKind, type HypothesisLeaning, type HypothesisStrength } from "../../note-values";
 import type { ResearchPlanRequest } from "../../core/steps/research-plan/step";
 import { staleSourceNote, type CardOutcome } from "../../core/research-plan";
@@ -392,39 +391,9 @@ export class CardTaskContext {
       existingNoteLanguage(note)
     );
   }
-  /**
-   * The model and reasoning a tree entry really uses: a run-once choice first (never written to the topic), then the
-   * topic's own model, otherwise the tree model.
-   */
-  async modelFor(
-    note: Pick<Note, "modelOverride">,
-    path: string,
-    runOnce?: RunOnceModel
-  ): Promise<{ model: string; reasoning: ReasoningLevel }> {
-    const tree = this.plugin.treeModelChoice();
-    if (!runOnce?.model.trim() && !note.modelOverride) return tree;
-    return this.plugin.repo.resolveTopicModel(path, this.map ?? undefined, runOnce, tree);
-  }
-  /**
-   * The model for a run over several cards: when every card has the same manual model (its own or an ancestor's) that
-   * model, else the current model. The reasoning follows the override only when all of them agree on it too.
-   */
-  async selectionModel(nodes: MapNode[]): Promise<ModelChoice> {
-    const settings = this.plugin.settings;
-    const current: ModelChoice = {
-      model: settings.cliModel?.trim() || FALLBACK_MODEL,
-      reasoning: normalizeReasoningLevel(settings.cliReasoning)
-    };
-    if (!nodes.length) return current;
-    const resolved = await Promise.all(
-      nodes.map(node => this.plugin.repo.resolveTopicModel(node.path, this.map ?? undefined))
-    );
-    const first = resolved[0];
-    if (!resolved.every(item => item.origin === "override" && item.model === first.model)) return current;
-    return {
-      model: first.model,
-      reasoning: resolved.every(item => item.reasoning === first.reasoning) ? first.reasoning : current.reasoning
-    };
+  /** The model and reasoning a tree entry really uses: a run-once choice, otherwise the tree model. */
+  modelFor(runOnce?: RunOnceModel): ModelChoice {
+    return resolveTaskModel({ runOnce, current: this.plugin.treeModelChoice() });
   }
   /** The map's sources for an AI request: a stop (AbortError) is rethrown so nothing is sent; any other read failure gives no sources. */
   readMapSourceGroups(signal: AbortSignal): Promise<ReferenceGroup[]> {

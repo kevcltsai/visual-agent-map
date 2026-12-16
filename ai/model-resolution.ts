@@ -12,23 +12,15 @@ export interface ModelChoice {
 interface ModelResolutionInput {
   /** A model chosen for this one run only. An empty model does not count as chosen. */
   runOnce?: { model: string; reasoning?: ReasoningLevel } | null;
-  /** The topic's own manual model, or the nearest manual ancestor's (null when there is none). */
-  override?: ModelChoice | null;
   /** The current model from settings. */
   current: ModelChoice;
 }
 
-/** Priority: run-once, then topic override (inherited upward), then the current model. */
-export function resolveTaskModel(
-  input: ModelResolutionInput
-): ModelChoice & { origin: "run-once" | "override" | "current" } {
+/** Priority: run-once, then the current model. A card never carries its own model. */
+export function resolveTaskModel(input: ModelResolutionInput): ModelChoice {
   const once = input.runOnce?.model?.trim();
-  if (once) {
-    return { model: once, reasoning: input.runOnce?.reasoning ?? input.current.reasoning, origin: "run-once" };
-  }
-  const own = input.override?.model?.trim();
-  if (input.override && own) return { model: own, reasoning: input.override.reasoning, origin: "override" };
-  return { model: input.current.model, reasoning: input.current.reasoning, origin: "current" };
+  if (once) return { model: once, reasoning: input.runOnce?.reasoning ?? input.current.reasoning };
+  return { model: input.current.model, reasoning: input.current.reasoning };
 }
 
 /** The fast model of each provider, used when the tree setting is automatic. */
@@ -67,7 +59,7 @@ export const AUTO_MEDIA_MODELS: Record<"research" | "image", Record<AiProviderId
 };
 
 /**
- * The model of the web look-up or picture search. A model the topic or the run chose by hand is kept; otherwise the task's own
+ * The model of the web look-up or picture search. A model the run chose by hand is kept; otherwise the task's own
  * setting, when it is a model of the content model's provider (never another service: its usage notice was not asked); otherwise
  * the automatic model of that provider.
  */
@@ -75,7 +67,7 @@ export function resolveMediaModel(input: {
   task: "research" | "image";
   /** The model the caller was going to use. */
   requested: string;
-  /** Whether `requested` was chosen by hand for the topic or the run. */
+  /** Whether `requested` was chosen by hand for the run. */
   chosen: boolean;
   content: string;
   setting: string;

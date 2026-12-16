@@ -223,8 +223,4 @@ export class RunAvailability {
   currentModelId(): string {
     return this.plugin.settings.cliModel?.trim() || FALLBACK_MODEL;
   }
-  /** The model a tree entry (expansion) will run on for this card, for its usage notice: the card's own model, else the tree model. */
-  treeModelIdFor(note: Pick<Note, "model" | "modelOverride">): string {
-    return note.modelOverride ? note.model : this.plugin.treeModelChoice().model;
-  }
 }

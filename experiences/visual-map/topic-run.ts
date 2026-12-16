@@ -302,7 +302,7 @@ export interface SelectionSynthesisStart {
   mapId: string;
   /** The view redraws. */
   changed: () => void;
-  model: () => Promise<ModelChoice>;
+  model: () => ModelChoice;
   readSources: (mode: "strong" | "summary", language: TaskOptions["outputLanguage"]) => Promise<ReferenceGroup>;
   startProgress: (model: string) => { observer?: ResearchObserver; end: () => void };
   /** `progress` is the draft step's progress sink (it ignores a replaced task); the directions step uses `runOptions.onProgress`. */
@@ -425,7 +425,7 @@ export class TopicRuns {
   private readonly integration = new IntegrateChildren({
     repository: () => this.ports.repository(),
     settings: () => this.ports.settings(),
-    modelOf: (path, note, map, runOnce) => this.modelOf(path, note, map, runOnce),
+    modelOf: (note, runOnce) => this.modelOf(note, runOnce),
     abortCharts: path => this.charts.abortCharts(path),
     settleRunning: (repo, path, patch) => this.settleRunning(repo, path, patch),
     startProgress: (path, model) => this.startProgress(path, model),
@@ -548,15 +548,8 @@ export class TopicRuns {
     };
   }
 
-  private async modelOf(
-    path: string,
-    note: Note,
-    map: MapDocument | undefined,
-    runOnce?: RunOnceModel
-  ): Promise<{ model: string; reasoning?: ReasoningLevel }> {
-    return runOnce?.model.trim()
-      ? await this.ports.resolveModel(path, map, runOnce)
-      : { model: note.model, reasoning: note.reasoning };
+  private modelOf(note: Note, runOnce?: RunOnceModel): { model: string; reasoning?: ReasoningLevel } {
+    return runOnce?.model.trim() ? this.ports.resolveModel(runOnce) : { model: note.model, reasoning: note.reasoning };
   }
 
   private async runIntegration(path: string, options: IntegrateChildrenStart): Promise<void> {
@@ -688,10 +681,10 @@ export class TopicRuns {
     const note = await repo.readNote(path, options.map);
     const used = options.runOnce?.model.trim()
       ? {
-          ...(await this.ports.resolveModel(path, options.map, options.runOnce)),
+          ...this.ports.resolveModel(options.runOnce),
           chosen: options.runOnce.followsCurrent !== true
         }
-      : { model: note.model, reasoning: note.reasoning, chosen: Boolean(note.modelOverride) };
+      : { model: note.model, reasoning: note.reasoning, chosen: false };
     if (!(overrides.task ?? note.prompt)) {
       const message = t("ui.enter_a_question_or_task_for_ai_first");
       if (options.failed) options.failed(message);

@@ -1,12 +1,6 @@
 const assert = require('node:assert/strict');
 const { test, integrationTest, load, core, plain, obsidian, DEFAULT_SETTINGS, normalizeReasoningLevel, fixture, TFile } = require('../support.cjs');
 const dom = require('../support-dom.cjs');
-test('model inheritance distinguishes CLI default from absent parent and copies once', () => {
-  assert.equal(core.inheritModel(undefined, 'root-model'), 'root-model');
-  assert.equal(core.inheritModel('', 'root-model'), '');
-  let parent = 'parent-model'; const child = core.inheritModel(parent, 'root-model'); parent = 'changed';
-  assert.equal(child, 'parent-model');
-});
 test('workspace defaults to the configured low-cost model and low reasoning', () => {
   assert.equal(DEFAULT_SETTINGS.cliModel, 'gpt-5.6-luna');
   assert.equal(DEFAULT_SETTINGS.cliReasoning, 'low');
@@ -108,142 +102,20 @@ test('saved content templates are normalized with the same call onload uses', ()
   assert.deepEqual(plain(templates.normalizeTemplates(undefined)), []);
   assert.deepEqual(plain(DEFAULT_SETTINGS.detailTemplates), []);
 });
-// model resolution (MS-01): run-once, then topic override (inherited upward), then the current model
+// model resolution: run-once, then the current model
 const modelResolution = load('ai/model-resolution.ts');
 const resolveInput = (extra = {}) => ({ current: { model: 'cur', reasoning: 'low' }, ...extra });
-test('model resolution: run-once beats override and current, and keeps current reasoning when none is given', () => {
-  const out = modelResolution.resolveTaskModel(resolveInput({ runOnce: { model: 'once' }, override: { model: 'ov', reasoning: 'high' } }));
-  assert.deepEqual(plain(out), { model: 'once', reasoning: 'low', origin: 'run-once' });
-  const withReasoning = modelResolution.resolveTaskModel(resolveInput({ runOnce: { model: 'once', reasoning: 'medium' } }));
-  assert.equal(withReasoning.reasoning, 'medium');
-});
-test('model resolution: override beats current', () => {
-  const out = modelResolution.resolveTaskModel(resolveInput({ override: { model: 'ov', reasoning: 'high' } }));
-  assert.deepEqual(plain(out), { model: 'ov', reasoning: 'high', origin: 'override' });
-});
-test('model resolution: current is used when nothing else is set', () => {
-  assert.deepEqual(plain(modelResolution.resolveTaskModel(resolveInput())), { model: 'cur', reasoning: 'low', origin: 'current' });
-});
-test('model resolution: an empty run-once model does not count and falls to override then current', () => {
-  const withOverride = modelResolution.resolveTaskModel(resolveInput({ runOnce: { model: '' }, override: { model: 'ov', reasoning: 'low' } }));
-  assert.equal(withOverride.origin, 'override');
-  const whitespace = modelResolution.resolveTaskModel(resolveInput({ runOnce: { model: '  ' } }));
-  assert.equal(whitespace.origin, 'current');
+test('model resolution: a run-once model wins and keeps the current reasoning when none is given; blank or absent falls to current', () => {
+  const run = runOnce => plain(modelResolution.resolveTaskModel(resolveInput({ runOnce })));
+  assert.deepEqual(run({ model: 'once' }), { model: 'once', reasoning: 'low' });
+  assert.deepEqual(run({ model: 'once', reasoning: 'medium' }), { model: 'once', reasoning: 'medium' });
+  for (const none of [undefined, null, { model: '' }, { model: '  ' }]) assert.deepEqual(run(none), { model: 'cur', reasoning: 'low' });
 });
 test('model resolution: the single fallback constant is the default current model', () => {
   assert.equal(modelResolution.FALLBACK_MODEL, DEFAULT_SETTINGS.cliModel);
 });
-test('model resolution: a manual topic without a stored model resolves to current', async () => {
-  const { fixture, topicNote } = require('../support.cjs');
-  const { repo } = fixture('en'); repo.settings.cliModel = 'cur-model';
-  const note = await topicNote(repo, 'T', 'stored');
-  await repo.updateNote(note.path, { modelSource: 'manual', model: '' });
-  const out = await repo.resolveTopicModel(note.path);
-  assert.equal(out.model, 'cur-model'); assert.equal(out.origin, 'current');
-});
-test('model resolution: inherited with no manual ancestor resolves to current; manual ancestor is an override', async () => {
-  const support = require('../support.cjs');
-  const { repo, app } = support.fixture('en'); repo.settings.cliModel = 'cur-model';
-  const root = await support.topicNote(repo, 'Root', 'gpt-5.5');
-  const mapPath = 'Agent Workspace/Topics/map-a/Map.md', map = support.map([root]); map.id = 'map-a';
-  await app.vault.create(mapPath, support.core.serializeMap(map));
-  const child = await repo.createNote('Child', 'gpt-5.5', map, mapPath, 'inherited');
-  child.parentId = root.id; map.nodes.push(child);
-  const none = await repo.resolveTopicModel(child.path, map);
-  assert.equal(none.model, 'cur-model'); assert.equal(none.origin, 'current');
-  await repo.updateNote(root.path, { model: 'anc-model', modelSource: 'manual' });
-  const inherited = await repo.resolveTopicModel(child.path, map);
-  assert.equal(inherited.model, 'anc-model'); assert.equal(inherited.origin, 'override');
-  const once = await repo.resolveTopicModel(child.path, map, { model: 'once-model' });
-  assert.equal(once.origin, 'run-once');
-});
-
-test('model resolution (MS-01 review): an override brings its own reasoning-level; a missing one falls back to cliReasoning', async () => {
-  const support = require('../support.cjs');
-  const { repo, app } = support.fixture('en'); repo.settings.cliModel = 'cur-model'; repo.settings.cliReasoning = 'low';
-  const root = await support.topicNote(repo, 'Root', 'gpt-5.5');
-  const mapPath = 'Agent Workspace/Topics/map-a/Map.md', map = support.map([root]); map.id = 'map-a';
-  await app.vault.create(mapPath, support.core.serializeMap(map));
-  const child = await repo.createNote('Child', 'gpt-5.5', map, mapPath, 'inherited');
-  child.parentId = root.id; map.nodes.push(child);
-  await repo.updateNote(root.path, { model: 'anc-model', modelSource: 'manual', reasoning: 'high' });
-  const own = await repo.resolveTopicModel(root.path, map);
-  assert.equal(own.origin, 'override'); assert.equal(own.model, 'anc-model'); assert.equal(own.reasoning, 'high');
-  const inherited = await repo.resolveTopicModel(child.path, map);
-  assert.equal(inherited.origin, 'override'); assert.equal(inherited.reasoning, 'high', 'an inheriting topic uses its manual ancestor\'s reasoning');
-  const once = await repo.resolveTopicModel(child.path, map, { model: 'once-model' });
-  assert.equal(once.reasoning, 'low', 'run-once without reasoning keeps the current reasoning');
-  await repo.updateNote(root.path, { model: 'anc-model', modelSource: 'manual' });
-  await app.vault.process(repo.file(root.path), content => content.replace(/^reasoning-level:.*\n/m, ''));
-  assert.equal((await repo.resolveTopicModel(root.path, map)).reasoning, 'low', 'no reasoning-level in the note: fall back to cliReasoning');
-});
-
-// MS-04: reasoning follows the model resolution; only an override keeps its own stored reasoning-level.
-const rawLevel = (contents, path) => contents.get(path).match(/^reasoning-level: (.*)$/m)?.[1];
-async function reasoningFixture() {
-  const support = require('../support.cjs');
-  const { repo, app, contents } = support.fixture('en'); repo.settings.cliModel = 'cur-model'; repo.settings.cliReasoning = 'low';
-  const root = await support.topicNote(repo, 'Root', 'gpt-5.5');
-  const mapPath = 'Agent Workspace/Topics/map-a/Map.md', map = support.map([root]); map.id = 'map-a';
-  await app.vault.create(mapPath, support.core.serializeMap(map));
-  const child = await repo.createNote('Child', 'gpt-5.5', map, mapPath, 'inherited');
-  child.parentId = root.id; map.nodes.push(child);
-  return { repo, app, contents, root, child, map, mapPath, support };
-}
-const setFm = (app, repo, path, edit) => app.vault.process(repo.file(path), content => edit(content));
-integrationTest('MS-04: a workspace topic with a stored reasoning-level high follows the current reasoning (low)', async () => {
-  const { repo, app, root } = await reasoningFixture();
-  await setFm(app, repo, root.path, c => c.replace(/^reasoning-level:.*$/m, 'reasoning-level: high'));
-  assert.equal((await repo.readNote(root.path)).reasoning, 'low');
-  assert.equal((await repo.resolveTopicModel(root.path)).reasoning, 'low');
-});
-integrationTest('MS-04: a manual topic keeps its own reasoning (high) while the current one is low', async () => {
-  const { repo, root } = await reasoningFixture();
-  await repo.updateNote(root.path, { model: 'own-model', modelSource: 'manual', reasoning: 'high' });
-  const note = await repo.readNote(root.path);
-  assert.equal(note.reasoning, 'high'); assert.equal(note.model, 'own-model');
-  assert.equal((await repo.resolveTopicModel(root.path)).reasoning, 'high');
-});
-integrationTest('MS-04: an inherited topic takes its manual ancestor\'s reasoning (medium)', async () => {
-  const { repo, root, child, map } = await reasoningFixture();
-  await repo.updateNote(root.path, { model: 'anc', modelSource: 'manual', reasoning: 'medium' });
-  const note = await repo.readNote(child.path, map);
-  assert.equal(note.reasoning, 'medium'); assert.equal(note.model, 'anc');
-});
-integrationTest('MS-04: an inherited topic with no manual ancestor ignores a stored high and uses the current reasoning', async () => {
-  const { repo, app, child, map } = await reasoningFixture();
-  await setFm(app, repo, child.path, c => c.replace(/^reasoning-level:.*$/m, 'reasoning-level: high'));
-  assert.equal((await repo.readNote(child.path, map)).reasoning, 'low');
-});
-integrationTest('MS-04: a manual topic without a stored model uses the current reasoning even if a level is stored', async () => {
-  const { repo, root } = await reasoningFixture();
-  await repo.updateNote(root.path, { modelSource: 'manual', model: '', reasoning: 'high' });
-  const note = await repo.readNote(root.path);
-  assert.equal(note.reasoning, 'low'); assert.equal(note.model, 'cur-model');
-});
-integrationTest('MS-04: changing the current reasoning changes the next read of an existing non-override topic (the askModel input), not an override', async () => {
-  const { repo, root, child, map } = await reasoningFixture();
-  const other = await repo.createNote('Own', 'x', map, 'Agent Workspace/Topics/map-a/Map.md', 'manual', { reasoning: 'high' });
-  repo.settings.cliReasoning = 'medium';
-  assert.equal((await repo.readNote(root.path)).reasoning, 'medium');
-  assert.equal((await repo.readNote(child.path, map)).reasoning, 'medium');
-  assert.equal((await repo.resolveTopicModel(root.path)).reasoning, 'medium');
-  assert.equal((await repo.readNote(other.path, map)).reasoning, 'high');
-  repo.settings.cliReasoning = 'auto';
-  assert.equal((await repo.readNote(root.path)).reasoning, 'auto');
-});
-integrationTest('MS-04: createNote writes reasoning-level only for a manual topic', async () => {
-  const { repo, contents, map, mapPath } = await reasoningFixture();
-  for (const source of ['workspace', 'inherited']) {
-    const n = await repo.createNote(`N ${source}`, 'm', map, mapPath, source, { reasoning: 'high' });
-    assert.equal(rawLevel(contents, n.path), undefined, `createNote ${source}`);
-  }
-  const m = await repo.createNote('N manual', 'm', map, mapPath, 'manual', { reasoning: 'high' });
-  assert.equal(rawLevel(contents, m.path), 'high');
-  const mDefault = await repo.createNote('N manual2', 'm', map, mapPath, 'manual');
-  assert.equal(rawLevel(contents, mDefault.path), 'low');
-});
-integrationTest('MS-04: upgrade-0.18 notes keep their stored reasoning-level byte for byte; reading ignores it for non-override topics', async () => {
+// A stored reasoning-level is never used.
+integrationTest('MS-04: upgrade-0.18 notes keep their stored reasoning-level byte for byte; reading ignores it', async () => {
   const fs = require('node:fs'), path = require('node:path'), support = require('../support.cjs');
   const root = path.join(__dirname, '..', 'fixtures', 'upgrade-0.18', 'vault');
   const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
@@ -261,28 +133,6 @@ integrationTest('MS-04: upgrade-0.18 notes keep their stored reasoning-level byt
     assert.equal(contents.get(rel), fs.readFileSync(file, 'utf8'), `${rel} is byte-identical after reading`);
   }
 });
-integrationTest('MS-04: a dialog that only changes the model of an old workspace note (stored high, current low) leaves the note reading low', async () => {
-  const { repo, app, root } = await reasoningFixture();
-  await setFm(app, repo, root.path, c => c.replace(/^reasoning-level:.*$/m, 'reasoning-level: high'));
-  // The patch the dialog now saves for workspace -> manual: the model, manual and the level shown (low).
-  await repo.updateNote(root.path, { model: 'picked', modelSource: 'manual', reasoning: 'low' });
-  const note = await repo.readNote(root.path);
-  assert.equal(note.model, 'picked'); assert.equal(note.reasoning, 'low');
-  assert.equal((await repo.resolveTopicModel(root.path)).reasoning, 'low');
-});
-
-integrationTest('MS-04: merge model and reasoning follow the upper topic resolution (manual parent, workspace parent, no parent)', async () => {
-  const { repo, root, child, map, support } = await reasoningFixture();
-  const plugin = { repo, settings: { ...support.DEFAULT_SETTINGS, cliModel: 'cur-model', cliReasoning: 'low' }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: support.normalizeReasoningLevel(this.settings.cliReasoning) }; } };
-  const { VisualAgentMapView } = support.load('experiences/visual-map/view.ts', { obsidian: support.obsidian });
-  const view = new VisualAgentMapView({ app: {} }, plugin); view.map = map;
-  assert.deepEqual(plain(await view.mergeFlow.mergeModel(root.id)), { model: 'cur-model', reasoning: 'low' });
-  await repo.updateNote(root.path, { model: 'anc', modelSource: 'manual', reasoning: 'high' });
-  assert.deepEqual(plain(await view.mergeFlow.mergeModel(root.id)), { model: 'anc', reasoning: 'high' });
-  assert.deepEqual(plain(await view.mergeFlow.mergeModel(child.id)), { model: 'anc', reasoning: 'high' });
-  assert.deepEqual(plain(await view.mergeFlow.mergeModel(null)), { model: 'cur-model', reasoning: 'low' });
-});
-
 /** The rows of a definitions tree, groups and pages opened (the order a person reads them). */
 function flattenDefinitions(items) { return items.flatMap(item => (item.type === 'group' || item.type === 'page') ? flattenDefinitions(item.items || []) : [item]); }
 // The content model row (the tree model row is separate: TREE_MODEL_ROW).
@@ -836,37 +686,6 @@ test('saved settings: a saved tree setting is kept (model trimmed), and invalid 
   for (const bad of ['', 'maximum', 7, null, {}]) assert.equal(settingsFromSaved({ treeReasoning: bad }).treeReasoning, 'low', `treeReasoning ${JSON.stringify(bad)}`);
   const bad = settingsFromSaved({ treeModel: 7, treeReasoning: 'maximum', cliModel: 'claude:opus', cliReasoning: 'high' });
   assert.equal(bad.cliModel, 'claude:opus'); assert.equal(bad.cliReasoning, 'high');
-});
-
-// Override and run-once win over both settings; an override without its own reasoning takes the level of the entry's own setting.
-async function treePrecedenceFixture() {
-  const fx = await reasoningFixture();
-  fx.repo.settings.cliReasoning = 'high';
-  fx.tree = { model: 'tree-model', reasoning: 'medium' };
-  return fx;
-}
-integrationTest('tree precedence: no override uses the tree model and reasoning; a content entry (no tree argument) keeps the content ones', async () => {
-  const { repo, root, tree } = await treePrecedenceFixture();
-  assert.deepEqual(plain(await repo.resolveTopicModel(root.path, undefined, undefined, tree)), { model: 'tree-model', reasoning: 'medium', origin: 'current' });
-  assert.deepEqual(plain(await repo.resolveTopicModel(root.path)), { model: 'cur-model', reasoning: 'high', origin: 'current' });
-});
-integrationTest('tree precedence: a topic override wins over the tree model; without a stored level its reasoning is the tree level for a tree entry and the content level for a content entry; a stored level wins over both', async () => {
-  const { repo, app, root, tree } = await treePrecedenceFixture();
-  await repo.updateNote(root.path, { model: 'own-model', modelSource: 'manual' });
-  await app.vault.process(repo.file(root.path), content => content.replace(/^reasoning-level:.*\n/m, ''));
-  assert.deepEqual(plain(await repo.resolveTopicModel(root.path, undefined, undefined, tree)), { model: 'own-model', reasoning: 'medium', origin: 'override' });
-  assert.deepEqual(plain(await repo.resolveTopicModel(root.path)), { model: 'own-model', reasoning: 'high', origin: 'override' });
-  await repo.updateNote(root.path, { model: 'own-model', modelSource: 'manual', reasoning: 'low' });
-  assert.equal((await repo.resolveTopicModel(root.path, undefined, undefined, tree)).reasoning, 'low');
-  assert.equal((await repo.resolveTopicModel(root.path)).reasoning, 'low');
-});
-integrationTest('tree precedence: a run-once choice wins over the override and both settings; without its own reasoning it takes the entry\'s own level', async () => {
-  const { repo, root, tree } = await treePrecedenceFixture();
-  await repo.updateNote(root.path, { model: 'own-model', modelSource: 'manual', reasoning: 'low' });
-  assert.deepEqual(plain(await repo.resolveTopicModel(root.path, undefined, { model: 'once' }, tree)), { model: 'once', reasoning: 'medium', origin: 'run-once' });
-  assert.deepEqual(plain(await repo.resolveTopicModel(root.path, undefined, { model: 'once' })), { model: 'once', reasoning: 'high', origin: 'run-once' });
-  assert.deepEqual(plain(await repo.resolveTopicModel(root.path, undefined, { model: 'once', reasoning: 'low' }, tree)), { model: 'once', reasoning: 'low', origin: 'run-once' });
-  assert.equal((await repo.resolveTopicModel(root.path, undefined, { model: '  ' }, tree)).origin, 'override', 'a blank run-once choice does not count');
 });
 
 test('settings page: the tree model and tree reasoning rows come first, right after the all on / all off row, and each exists once', () => {

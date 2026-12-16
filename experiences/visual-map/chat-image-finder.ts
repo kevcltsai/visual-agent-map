@@ -152,7 +152,7 @@ export interface ChatImagePorts {
 
 /**
  * find_images: the chat only picked the cards and the search words. For every target card the Markdown quick action's
- * `markdown.image-search` step runs through the card's own model (after its usage notice, once for the whole reply), only
+ * `markdown.image-search` step runs on the card's `note.model` (after its usage notice, once for the whole reply), only
  * pictures whose thumbnail loads are kept, and the first one is put into the card's note by itself (see {@link place}); there is
  * nothing for the user to pick. Several cards are several searches, at most {@link CHAT_IMAGE_SEARCH_PARALLEL} at a time in the view.
  * One finder per view; it owns the searches, so closing the view or leaving the map stops them (see {@link stopAll}).

@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, integrationTest, root, load, core, plain, DEFAULT_SETTINGS, fixture: repoFixture, withExpansionCoordinator, until, deferred, obsidian } = require('../support.cjs');
+const { test, integrationTest, root, load, core, plain, DEFAULT_SETTINGS, fixture: repoFixture, withExpansionCoordinator, until, deferred, obsidian, oldManualModel } = require('../support.cjs');
 const dom = require('../support-dom.cjs');
 const { element, find, findAll, byLabel, tick } = dom;
 
@@ -758,17 +758,36 @@ integrationTest('topic chat expand: the usage notice names the tree model (autom
   assert.deepEqual(asked, ['gpt-6-luna']); assert.equal(sent[0].model, 'gpt-6-luna');
 });
 
-integrationTest('topic chat expand: a card with its own model asks and runs on that model; a question asks the card\'s content model, never the tree model', async () => {
-  const h = await harness(); const asked = [], sent = [];
+integrationTest('an old card with a stored manual model (and a card under it) runs research, expand, integration and card chat on the settings\' models; its file keeps the old lines', async () => {
+  const h = await harness(); await researched(h);
+  const asked = [], outlines = [];
+  h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
   h.plugin.confirmAiUsage = async (model, run) => { asked.push(model); await run(); return true; };
-  h.plugin.outlineGeneration = { generate: async request => { sent.push(request); return outlineOf('# Body\n## Light'); } };
-  h.plugin.settings.treeModel = 'claude:haiku';
-  await h.repo.updateNote(h.node('a').path, { modelSource: 'manual', model: 'gpt-6-luna' }); await h.view.mapWrite.hydrate();
+  h.plugin.outlineGeneration = { generate: async request => { outlines.push([request.model, request.reasoning]); return outlineOf('# Body\n## Light'); } };
+  Object.assign(h.plugin.settings, { cliModel: 'claude:sonnet', cliReasoning: 'medium', treeModel: 'claude:haiku', treeReasoning: 'low' });
+  await oldManualModel(h.repo, h.node('a').path, 'gpt-old', 'high'); await h.view.mapWrite.hydrate();
+  const raw = key => h.app.vault.read(h.app.vault.getAbstractFileByPath(h.node(key).path));
+  const before = await raw('a');
+  for (const key of ['a', 'c']) {
+    const note = await h.repo.readNote(h.node(key).path, h.view.map);
+    assert.deepEqual([note.model, note.reasoning], ['claude:sonnet', 'medium'], `${key}: the settings decide`);
+  }
+  assert.equal(await raw('a'), before, 'reading rewrites nothing');
+  mockChat(h, answer([], 'An answer.'));
+  await h.host('a').submit('ask', 'why?'); await finished(h);
+  assert.equal(h.requests[0].model, 'claude:sonnet'); assert.equal(h.requests[0].reasoning, 'medium');
   await h.host('a').submit('expand', 'x'); await finished(h);
-  assert.deepEqual(asked, ['gpt-6-luna'], 'the card\'s own model wins over the tree model'); assert.equal(sent[0].model, 'gpt-6-luna');
-  asked.length = 0; const calls = stubResearch(h);
-  await h.host('a').submit('research', 'dig'); await waitFor(() => calls.length === 1);
-  assert.deepEqual(asked, ['gpt-6-luna'], 'a research asks the content side (the card\'s model), not claude:haiku');
+  assert.deepEqual(outlines, [['claude:haiku', 'low']]);
+  const calls = [];
+  h.plugin.askModel = async (context, model, reasoning) => { calls.push([context.mode, model, reasoning]); throw new Error('stop here'); };
+  await h.host('a').submit('research', 'dig'); await finished(h);
+  await h.view.synthesisDialog.startSynthesis(h.node('a'), { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] }, '', () => {}, () => {});
+  await finished(h);
+  assert.deepEqual([...new Set(calls.map(call => call[0]))].sort(), ['synthesize', 'task'], 'both runs reached the provider');
+  assert.ok(calls.every(call => call[1] === 'claude:sonnet' && call[2] === 'medium'), JSON.stringify(calls));
+  assert.ok(!asked.includes('gpt-old'), `no usage notice names the old model: ${asked}`);
+  const after = await raw('a');
+  for (const line of ['model: gpt-old', 'model-source: manual', 'reasoning-level: high']) assert.ok(after.split('\n').includes(line), `a run leaves "${line}" as it is`);
 });
 
 integrationTest('topic chat counterexample 5: closing the window does not stop the task; the result lands in the conversation and a Notice tells it; reopening shows it', async () => {

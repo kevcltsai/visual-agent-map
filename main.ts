@@ -144,7 +144,7 @@ import {
   type Settings
 } from "./repository";
 import { effectiveReasoningLevel } from "./ai/task-policy";
-import { type ModelChoice } from "./ai/model-resolution";
+import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
 import type { AiResult, AiTaskKind, TaskContext } from "./ai/types";
 import { setMapChatAutoMaxCalls } from "./core/map-chat-chain";
 import { fitImageForInput } from "./ui/fit-image-input";
@@ -321,7 +321,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         detail: note.detail,
         ...(rewrite ? { rewrite } : {})
       }),
-    resolveModel: (path, map, runOnce, current) => this.repo.resolveTopicModel(path, map, runOnce, current),
+    resolveModel: runOnce => resolveTaskModel({ runOnce, current: this.currentModelChoice() }),
     clearOtherHistory: origin => {
       for (const view of this.views()) if (view !== origin) view.historyTravel.clearUndoHistory();
     },

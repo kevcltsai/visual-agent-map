@@ -181,7 +181,7 @@ export class AiTaskService {
   }
 
   /**
-   * A card's look-up (the first stage of the fast multi-card research): one call of the card's own model that may search and open
+   * A card's look-up (the first stage of the fast multi-card research): one call of the content model that may search and open
    * pages, whose reply is never trusted as written. The returned `text` keeps an address only where a web event this call
    * received shows it (opened: with its link; only searched: a lead without one; neither: listed as not found), and `webEvents`
    * are those events, for `TaskContext.lookup`. A call in which the model made no web retrieval at all is accepted:

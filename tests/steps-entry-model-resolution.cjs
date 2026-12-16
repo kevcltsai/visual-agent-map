@@ -1,6 +1,5 @@
 // MS-05 P5b: manual add-topic, AI outline generation and structure review take their model from the one
-// resolution (plugin.currentModelChoice() for the content entries, plugin.treeModelChoice() for the tree entries, or repo.resolveTopicModel
-// for a topic with a parent), never from settings directly.
+// resolution (plugin.currentModelChoice() for the content entries, plugin.treeModelChoice() for the tree entries), never from settings directly.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -45,18 +44,11 @@ test('addNode with no parent uses the resolved current model, not settings.cliMo
   assert.equal(await addAndCaptureModel(h, null), CURRENT.model);
 });
 
-test('addNode under a manual parent inherits that parent model; under a non-manual parent it takes the current model', async () => {
+test('addNode under a parent takes the current model, whatever model an old parent stored', async () => {
   const h = await harness();
   const manual = await h.repo.createNote('Manual', 'gpt-x', h.doc, MAP, 'manual');
   h.doc.nodes.push(manual);
-  const plain = await h.repo.createNote('Plain', 'settings-model-not-used', h.doc, MAP, 'workspace');
-  h.doc.nodes.push(plain);
-  assert.equal(await addAndCaptureModel(h, manual), 'gpt-x');
-  const resolved = [];
-  const resolve = h.repo.resolveTopicModel.bind(h.repo);
-  h.repo.resolveTopicModel = async (...args) => { resolved.push(args[0]); return resolve(...args); };
-  await addAndCaptureModel(h, plain);
-  assert.deepEqual(resolved, [plain.path], 'a parented add goes through resolveTopicModel');
+  assert.equal(await addAndCaptureModel(h, manual), CURRENT.model);
 });
 
 test('the AI outline generator sends the tree model and reasoning, not the content ones', async () => {

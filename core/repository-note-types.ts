@@ -7,7 +7,7 @@ import type { TopicMarker } from "../topic-markers";
 import type { StoredTitleSuggestion } from "./title-suggestion";
 
 export type Status = "idea" | "running" | "completed" | "error";
-export type ModelSource = "workspace" | "inherited" | "manual";
+export type ModelSource = "workspace" | "inherited";
 export type TopicState = "active" | "unassigned" | "archived" | "inbox";
 export type TopicCollection = "Notes" | "Unassigned" | "Archive";
 export interface Note extends PipelineFields {
@@ -47,10 +47,8 @@ export interface Note extends PipelineFields {
    * Absent = false. Any later write of the summary removes the key. Never shared, exported or sent to an AI.
    */
   researchOutline?: boolean;
+  /** The settings' content model (with `reasoning`), never a value stored in the note. */
   model: string;
-  modelSource: ModelSource;
-  /** True when the topic runs on its own model: a manual choice, or one inherited from a manual ancestor (the card shows a tag). */
-  modelOverride?: boolean;
   reasoning?: ReasoningLevel;
   researchMode: ResearchMode;
   visualMode: VisualMode;
@@ -103,7 +101,7 @@ export interface Note extends PipelineFields {
   /** Written only: `research-retrieved-at`, when a Standard research last retrieved from the web (ISO, replaced each time). readNote leaves it unset. */
   researchRetrievedAt?: string;
 }
-export type NotePatch = Partial<Note> & {
+export type NotePatch = Partial<Omit<Note, "model" | "reasoning">> & {
   /** Write-only: the AI's longer preview, stored as an auto-written preview (never `manual`). */
   autoPreview?: string;
   /** Write-only: the passages a proofread changed. A preview that holds more than the summary keeps its content and takes the same changes. */

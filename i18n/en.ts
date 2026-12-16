@@ -1274,7 +1274,7 @@ export const en = {
   "ui.enter_a_question_or_task_for_ai_first": "Enter a question or task for AI first.",
   "ui.current_model": "Current model",
   "ui.current_model_description":
-    "Research, integration, proofreading and topic chat use this model, except topics with a model override. The menu above the map chat panel changes the separate model for drawing the tree and the map chat.",
+    "Research, integration, proofreading and topic chat use this model. The menu above the map chat panel changes the separate model for drawing the tree and the map chat.",
   "ui.ai_reasoning_level": "AI reasoning level",
   "ui.low": "Low",
   "ui.medium": "Medium",
@@ -1298,7 +1298,7 @@ export const en = {
   "ui.unassigned_0": "Unassigned ({0})",
   "ui.archived_0": "Archived ({0})",
   "ui.selected_0_1_2": "Selected {0}: {1}{2}",
-  "ui.multi_research_current_model": "Current model (overridden topics keep their own)",
+  "ui.multi_research_current_model": "Current model",
   "ui.expand_0": "Expand {0}",
   "ui.0_moved": "{0} (moved)",
   "ui.workspace_location_0_legacy_topics_1": "Workspace: {0} · Legacy Topics folder (still readable): {1}",

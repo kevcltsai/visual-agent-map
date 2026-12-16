@@ -46,7 +46,7 @@ export interface OutlineAiDraftHost {
     signal: AbortSignal,
     extra?: ReferenceGroup[]
   ): Promise<OutlineGenerateRequest>;
-  modelFor(note: Note, path: string, runOnce?: RunOnceModel): Promise<ModelChoice>;
+  modelFor(runOnce?: RunOnceModel): ModelChoice;
   place(node: MapNode): object;
   importOutline(request: OutlineImportRequest): Promise<void>;
 }
@@ -93,8 +93,6 @@ export class OutlineAiDraft {
           const settings = this.host.plugin.settings;
           // The model menu's pick is for this generation only; drawing the tree uses the tree model (and its reasoning).
           const current = this.host.plugin.treeModelChoice();
-          // Under a topic the default follows that topic's manual model (as the window's default entry says), with the
-          // reasoning the topic stored or else the tree's. A new tree or a parent with no manual model uses the tree model.
           const parent =
             request.placement?.kind === "under"
               ? this.host.session.map?.nodes.find(
@@ -109,14 +107,8 @@ export class OutlineAiDraft {
             new Notice(t("ui.ai_locked_notice"));
             throw new Error(t("ui.ai_locked_notice"));
           }
-          const inherited = parent
-            ? await this.host.plugin.repo.resolveTopicModel(parent.path, map, undefined, current)
-            : null;
-          checkPreparing();
           const { model, reasoning } = resolveTaskModel({
             runOnce: request.model ? { model: request.model } : null,
-            override:
-              inherited?.origin === "override" ? { model: inherited.model, reasoning: inherited.reasoning } : null,
             current
           });
           const { placement: _placement, ...forService } = request;
@@ -221,8 +213,7 @@ export class OutlineAiDraft {
         check(signal);
         if (note.aiLocked) throw new Error(t("ui.ai_locked_notice"));
         const { preset } = resolvePreset(settings.promptPresets, "outline", request.presetId, request.language);
-        const used = await this.host.modelFor(note, node.path, request.runOnce);
-        check(signal);
+        const used = this.host.modelFor(request.runOnce);
         const requestWithSources = await this.host.withSources(
           {
             ...this.host.usageMapField(),

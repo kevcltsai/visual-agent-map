@@ -247,7 +247,7 @@ test('multi research modal: no per-topic depth radios (no web/no-web switch, req
   const model = () => find(modal.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Model'); assert.equal(model().value, '');
   assert.deepEqual(plain(model().children.map(c => c.value)), ['']);
   models = [{ id: 'm1', label: 'Model One' }, { id: 'm2', label: 'Model Two' }]; changed();
-  assert.deepEqual(plain(model().children.map(c => [c.value, c.text])), [['', 'Current model (overridden topics keep their own)'], ['m1', 'Model One'], ['m2', 'Model Two']]);
+  assert.deepEqual(plain(model().children.map(c => [c.value, c.text])), [['', 'Current model'], ['m1', 'Model One'], ['m2', 'Model Two']]);
   // One line "Note style: Each topic's own setting"; opened, its select lists Keep (X), then the user's style files (was: the Note style select with five presets and template blocks).
   assert.equal(find(modal.contentEl, i => /vam-style-choice-text/.test(i.cls)).children.map(c => c.text).join(''), "Note style: Each topic's own setting");
   find(modal.contentEl, i => i.tag === 'button' && i.text === 'Use another style this time').listeners.click({ preventDefault() {} });
@@ -1136,9 +1136,9 @@ integrationTest('status pill: researched and unresearched topics show none (no s
   const nameOf = card => { const walk = item => (item.classes?.has('vam-card-label') ? item : item.children.map(walk).find(Boolean)); return walk(card)?.textContent; };
   assert.match(nameOf(done.card), /Researched/, 'the accessible name still carries the status');
 });
-integrationTest('A4 two states: an unselected card keeps links, model and the secondary actions out of its header; they sit in the card toolbar (Add summary is in ⋯ since B08), and no success chip is drawn', () => {
+integrationTest('A4 two states: an unselected card keeps links and the secondary actions out of its header; they sit in the card toolbar (Add summary is in ⋯ since B08), and no success chip is drawn', () => {
   const f = heFixture({ notes: heNotes([
-    ['fact', { summary: 'Has a summary', links: ['https://a.example/x'], modelOverride: true, model: 'gpt-x', status: 'completed' }],
+    ['fact', { summary: 'Has a summary', links: ['https://a.example/x'], status: 'completed' }],
     ['hyp', { summary: 'No conclusion yet', status: 'completed' }],
     ['other', { summary: 'S', status: 'error', lastError: 'boom' }]
   ]) });
@@ -1151,14 +1151,13 @@ integrationTest('A4 two states: an unselected card keeps links, model and the se
   for (let i = 0; i < 3; i++) {
     const header = part(i, 'vam-node-header'), tools = part(i, 'vam-node-tools');
     assert.ok(tools, `card ${i} has its toolbar`);
-    assert.deepEqual(within(header, c => has(c, 'vam-card-links') || has(c, 'vam-node-model-tag') || has(c, 'vam-badge-new')).length, 0, `card ${i}: no links, model or suggestion badge in the header`);
+    assert.deepEqual(within(header, c => has(c, 'vam-card-links') || has(c, 'vam-badge-new')).length, 0, `card ${i}: no links or suggestion badge in the header`);
     assert.deepEqual(within(f.view.mapCanvas.stageEl.children[i], c => has(c, 'vam-status-completed')).length, 0, `card ${i}: no completed chip`);
     assert.deepEqual(within(tools, c => c.tag === 'button' && has(c, 'vam-detail-button')).length, 1, `card ${i}: the toolbar keeps Note`);
   }
   assert.ok(within(part(0, 'vam-node-tools'), c => has(c, 'vam-card-links')).length === 1, 'links in the toolbar');
-  assert.ok(within(part(0, 'vam-node-tools'), c => has(c, 'vam-node-model-tag') && c.text === 'M:gpt-x').length === 1, 'model name in the toolbar');
   const meta = part(0, 'vam-node-tools').children.at(-1);
-  assert.ok(has(meta, 'vam-node-tools-meta'), 'link count and model close the toolbar');
+  assert.ok(has(meta, 'vam-node-tools-meta'), 'the link count closes the toolbar');
   // B08 (P1.8): Add summary left the toolbar (it is in the card ⋯ and right-click, steps-card-toolbar); no card has it here.
   for (let i = 0; i < 3; i++) assert.equal(within(part(i, 'vam-node-tools'), c => has(c, 'vam-card-tool-add-summary')).length, 0, `card ${i}: no add-summary button`);
   const buttons = within(part(1, 'vam-node-tools'), c => c.tag === 'button' && has(c, 'vam-card-tool')).map(c => c.text);
@@ -1283,7 +1282,7 @@ integrationTest('New mind map (header button beside the title) makes a map at on
   const opened = [], menus = [];
   class Modal { constructor(app) { this.app = app; } open() { opened.push(this); } close() {} }
   class Menu { constructor() { this.items = []; menus.push(this); } addItem(callback) { const item = { title: '', icon: '', click: null, setTitle(value) { this.title = value; return this; }, setIcon(value) { this.icon = value; return this; }, setWarning() { return this; }, onClick(handler) { this.click = handler; return this; } }; callback(item); this.items.push(item); return this; } addSeparator() { return this; } showAtMouseEvent() { return this; } }
-  const { view } = selectionView(load, {}, { ...obsidian, Modal, Menu });
+  const { view } = selectionView(load, { treeModelChoice: () => ({ model: 'gpt-x', reasoning: 'auto' }), modelLabel: model => model }, { ...obsidian, Modal, Menu });
   let made = 0; view.mapFiles.openNewMindMapModal = () => { made++; };
   const toolbar = dom.element('div');
   view.headerBar.renderNewMapButton(toolbar);
@@ -3618,20 +3617,18 @@ integrationTest('topic-color: the colour name sits with the marker and model par
   const count = (text, re) => (text.match(re) ?? []).length;
   const check = (want, why) => {
     const text = tcLabel(card).text;
-    for (const [name, re, n] of [['Markers', /Markers:/g, want.markers], ['Color', /Color:/g, want.color], ['Model', /Model set/g, want.model]]) assert.equal(count(text, re), n, `${why}: ${name} once or not at all in "${text}"`);
+    for (const [name, re, n] of [['Markers', /Markers:/g, want.markers], ['Color', /Color:/g, want.color]]) assert.equal(count(text, re), n, `${why}: ${name} once or not at all in "${text}"`);
     assert.equal(card.dataset.topicColor, want.attr, why);
   };
-  check({ markers: 1, color: 1, model: 0, attr: 'blue' }, 'first draw');
-  note.modelOverride = true; note.model = 'gpt-x';
-  f.view.refreshCard(node, false); check({ markers: 1, color: 1, model: 1, attr: 'blue' }, 'model added');
-  f.view.refreshCard(node, false); check({ markers: 1, color: 1, model: 1, attr: 'blue' }, 'refresh again');
-  note.color = 'green'; f.view.refreshCard(node, false); check({ markers: 1, color: 1, model: 1, attr: 'green' }, 'colour changed');
+  check({ markers: 1, color: 1, attr: 'blue' }, 'first draw');
+  f.view.refreshCard(node, false); check({ markers: 1, color: 1, attr: 'blue' }, 'refresh again');
+  note.color = 'green'; f.view.refreshCard(node, false); check({ markers: 1, color: 1, attr: 'green' }, 'colour changed');
   assert.match(tcLabel(card).text, /Color: Green/); assert.doesNotMatch(tcLabel(card).text, /Blue/);
-  note.markers = ['star']; note.modelOverride = false; f.view.refreshCard(node, false);
-  check({ markers: 1, color: 1, model: 0, attr: 'green' }, 'marker changed, model removed'); assert.doesNotMatch(tcLabel(card).text, /Done/);
+  note.markers = ['star']; f.view.refreshCard(node, false);
+  check({ markers: 1, color: 1, attr: 'green' }, 'marker changed'); assert.doesNotMatch(tcLabel(card).text, /Done/);
   note.color = undefined; f.view.refreshCard(node, false);
-  check({ markers: 1, color: 0, model: 0, attr: undefined }, 'colour cleared'); assert.equal('topicColor' in card.dataset, false); assert.equal('colorText' in card.dataset, false);
-  note.color = 'purple'; f.view.refreshCard(node, false); check({ markers: 1, color: 1, model: 0, attr: 'purple' }, 'colour added later');
+  check({ markers: 1, color: 0, attr: undefined }, 'colour cleared'); assert.equal('topicColor' in card.dataset, false); assert.equal('colorText' in card.dataset, false);
+  note.color = 'purple'; f.view.refreshCard(node, false); check({ markers: 1, color: 1, attr: 'purple' }, 'colour added later');
   const spans = dom.findAll(card, c => (c.cls ?? '').split(/\s+/).includes('vam-card-label'));
   assert.equal(spans.length, 1, 'one label element, replaced in place');
 });

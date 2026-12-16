@@ -97,13 +97,10 @@ export class TopicChatWindows {
   }
   /** Opens the topic's chat next to its card; one window at a time (opening another closes this one, its task goes on). */
   // A blocked provider says why on every entry (the palette command too), not only when a message is sent.
-  // It checks the card's own model (its pin or an ancestor's), the one a sent message runs, not only the default.
   openTopicChatWithReadiness(card: MapNode, opener?: { focus(): void; isConnected?: boolean } | null): void {
     this.openTopicChat(card, opener);
     if (this.topicChatRequest.topicChatOpen?.entry.nodeId === card.id)
-      void this.plugin.repo
-        .readNote(card.path, this.map ?? undefined)
-        .then(note => this.plugin.aiReadyForModel(note.model));
+      void this.plugin.aiReadyForModel(this.plugin.currentModelChoice().model);
   }
 
   openTopicChat(node: MapNode, opener?: { focus(): void; isConnected?: boolean } | null): void {
@@ -339,7 +336,7 @@ export class TopicChatWindows {
     let started = false;
     // A question runs on the content model; an expansion draws the tree.
     const went = await this.plugin.confirmAiUsage(
-      kind === "expand" ? this.runAvailability.treeModelIdFor(note) : note.model,
+      kind === "expand" ? this.plugin.treeModelChoice().model : note.model,
       async () => {
         if (followUp) {
           text = followUp.takeQueued().join("\n\n");

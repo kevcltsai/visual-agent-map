@@ -20,7 +20,7 @@ export const RESEARCH_OUTLINE_CARDS = 12;
 /** Most researched cards one call adds points to: each brings its own content, up to this many characters. */
 export const RESEARCHED_OUTLINE_CARDS = 6;
 export const RESEARCHED_CONTENT_MAX = 5000;
-/** The web searches the calls of one tree share. */
+/** The web searches of the one look-up a tree gets. */
 export const RESEARCH_OUTLINE_SEARCHES = 5;
 const PREVIEW_MAX = 1500;
 
@@ -38,8 +38,8 @@ export interface ResearchOutlineRequest extends BookStepBase {
   cards: readonly ResearchOutlineCard[];
   /** The cards to write; the others are only context. */
   write: readonly string[];
-  /** The web searches this call may make, its share of the tree's; 0 = no web tool. */
-  searches: number;
+  /** What the look-up of the tree found on the web, as plain text; empty = nothing looked up. */
+  findings: string;
   /** Each card may name a cover picture to look for. */
   covers: boolean;
   /** Today's date (YYYY-MM-DD) from the program clock. */
@@ -109,7 +109,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
   id: "research-outline",
   version: 4,
   render: request => {
-    const { cards, write, language, title, searches, covers, today } = request;
+    const { cards, write, language, title, findings, covers, today } = request;
     const codes = new Map(cards.map((card, index) => [card.id, `n${index + 1}`]));
     return renderTemplate(instructionLanguageOf(language) === "zh" ? promptZh : promptEn, {
       today,
@@ -118,7 +118,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
         cards.map(card => `${card.title}\n${card.summary}`).join("\n")
       ),
       root: codes.get(cards.find(card => card.parentId === null)?.id ?? "") ?? "",
-      searches: String(searches),
+      findings: findings || "-",
       covers: String(covers),
       title: JSON.stringify(singleLine(title, 120)),
       cards: JSON.stringify(

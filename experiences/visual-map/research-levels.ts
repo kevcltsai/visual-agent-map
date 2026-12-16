@@ -98,10 +98,6 @@ const webText = (web: ResearchWebTally): string =>
     .map(line => line.text)
     .join(" ");
 
-/** How the calls of one tree share its searches: evenly, the first ones more; a call with none has no web tool. */
-export const shareSearches = (calls: number, total = RESEARCH_OUTLINE_SEARCHES): number[] =>
-  Array.from({ length: calls }, (_, at) => Math.floor(total / calls) + (at < total % calls ? 1 : 0));
-
 /**
  * What 深摘要 may do with the summary a card has. "keep": the user wrote it, only the preview is written. "backup": who wrote it
  * is not known, so the note is copied first. "replace": the AI's own, or none.
@@ -210,25 +206,27 @@ export class ResearchLevels {
         const content = researched ? proofBody(`${saved.preview}\n\n${saved.detail}`) : "";
         const base = context.planRequestBase(model, context.batchLanguageSource());
         const { signal } = new AbortController();
+        const request = {
+          ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
+          language: base.contentLanguage ?? base.language,
+          model: base.model,
+          reasoning: base.reasoning,
+          title: map.title,
+          today: localDate(new Date())
+        };
+        const cards = treeOf(nodes, id).map(card => ({
+          id: card.id,
+          title: card.title,
+          parentId: card.parentId,
+          summary: card.id === id || isPlaceholder(card.summary) ? "" : card.summary,
+          ...(card.id === id && content ? { content } : {})
+        }));
+        // Looked up for this card, with the cards right above and below it.
+        const near = cards.filter(card => [card.id, card.parentId].includes(id) || card.id === node.parentId);
+        const findings =
+          webResearch !== false && !researched ? await this.lookUp({ ...request, cards: near }, signal) : "";
         const reply = await this.plugin.topicRuns.outline(
-          {
-            ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
-            language: base.contentLanguage ?? base.language,
-            model: base.model,
-            reasoning: base.reasoning,
-            title: map.title,
-            cards: treeOf(nodes, id).map(card => ({
-              id: card.id,
-              title: card.title,
-              parentId: card.parentId,
-              summary: card.id === id || isPlaceholder(card.summary) ? "" : card.summary,
-              ...(card.id === id && content ? { content } : {})
-            })),
-            write: [id],
-            searches: webResearch !== false && !researched ? RESEARCH_OUTLINE_SEARCHES : 0,
-            covers: false,
-            today: localDate(new Date())
-          },
+          { ...request, cards, write: [id], findings, covers: false },
           signal
         );
         const text = reply.get(id);
@@ -260,6 +258,22 @@ export class ResearchLevels {
     } finally {
       this.rewriting.delete(path);
       if (!this.host.closed()) this.host.render();
+    }
+  }
+  /** What the summaries look up before they are written. A failed look-up leaves nothing found; they are written all the same. */
+  private async lookUp(
+    request: Omit<Parameters<VisualAgentMapPlugin["topicRuns"]["outlineLookup"]>[0], "searches">,
+    signal: AbortSignal
+  ): Promise<string> {
+    try {
+      return await this.plugin.topicRuns.outlineLookup({ ...request, searches: RESEARCH_OUTLINE_SEARCHES }, signal);
+    } catch (error) {
+      if (!signal.aborted)
+        this.plugin.logs.appendLog(
+          "warn",
+          `research-level look-up failed: ${error instanceof Error ? error.message : String(error)}`
+        );
+      return "";
     }
   }
   private report(
@@ -408,10 +422,27 @@ export class ResearchLevels {
       };
     });
     const ids = [...read.keys()].filter(id => !contents.has(id));
-    const searches = web ? shareSearches(Math.ceil(ids.length / RESEARCH_OUTLINE_CARDS)) : [];
-    const writeBatch = async (write: readonly string[], batchSearches: number): Promise<void> => {
+    const today = localDate(new Date());
+    // One look-up for the whole tree: its first call starts it, the others wait for it.
+    let lookup: Promise<string> | undefined;
+    const lookUp = (): Promise<string> =>
+      (lookup ??= this.lookUp(
+        {
+          ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
+          language,
+          model: base.model,
+          reasoning: base.reasoning,
+          title: map.title,
+          cards,
+          today
+        },
+        signal
+      ));
+    const writeBatch = async (write: readonly string[], online: boolean): Promise<void> => {
       let left = write.length;
       try {
+        const findings = online ? await lookUp() : "";
+        if (signal.aborted) return;
         const reply = await runs.outline(
           {
             ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
@@ -423,9 +454,9 @@ export class ResearchLevels {
               write.includes(card.id) && contents.has(card.id) ? { ...card, content: contents.get(card.id) } : card
             ),
             write,
-            searches: batchSearches,
+            findings,
             covers: web && mapChatFindImages && !contents.has(write[0]),
-            today: localDate(new Date())
+            today
           },
           signal
         );
@@ -461,15 +492,15 @@ export class ResearchLevels {
         result.failed += left;
       }
     };
-    for (let from = 0, at = 0; from < ids.length; from += RESEARCH_OUTLINE_CARDS, at++) {
+    for (let from = 0; from < ids.length; from += RESEARCH_OUTLINE_CARDS) {
       const write = ids.slice(from, from + RESEARCH_OUTLINE_CARDS);
-      queue.push(() => writeBatch(write, searches[at] ?? 0));
+      queue.push(() => writeBatch(write, web));
     }
     // Researched cards go in their own calls: each brings its content, and nothing is looked up.
     const done = [...contents.keys()];
     for (let from = 0; from < done.length; from += RESEARCHED_OUTLINE_CARDS) {
       const write = done.slice(from, from + RESEARCHED_OUTLINE_CARDS);
-      queue.push(() => writeBatch(write, 0));
+      queue.push(() => writeBatch(write, false));
     }
     return result;
   }

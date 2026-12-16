@@ -791,6 +791,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "research-outline-lookup.en": {
+      "builder": "core/steps/research-outline-lookup/step.ts researchOutlineLookupStep (one look-up for the whole tree)",
+      "language": "en",
+      "schema": true
+    },
+    "research-outline-lookup.zh": {
+      "builder": "core/steps/research-outline-lookup/step.ts researchOutlineLookupStep (one look-up for the whole tree)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-outline-lookup.zh-CN": {
+      "builder": "core/steps/research-outline-lookup/step.ts researchOutlineLookupStep (one look-up for the whole tree)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "research-outline-offline.en": {
       "builder": "core/steps/research-outline/step.ts researchOutlineStep (web off, root only context)",
       "language": "en",

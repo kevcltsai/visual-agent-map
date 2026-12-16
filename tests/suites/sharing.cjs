@@ -1272,9 +1272,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
       const text = fs.readFileSync(out, 'utf8').replace(/<p>(?:Corresponding Source for release |UNRELEASED CANDIDATE )[^\n]*<\/p>/, '<p>SOURCE</p>');
       return crypto.createHash('sha256').update(text).digest('hex');
     };
-    // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering); re-taken for the image root (A3): only the viewer script and style differ from the file built at 08e4e5a19; re-taken again for picture nesting in the viewer drag (same: only the viewer script and style differ); re-taken when a question tree follows the map direction (only the viewer script differs); re-taken for the side lines of a question tree laid out sideways (only the viewer script differs); re-taken when the argument map was removed (only its card styles left the viewer).
-    assert.equal(hashOf([]), '92ed60b5ef7712d9e153f5ccc5bbe2ae3bfeb353ec4f2f6c56fd2ed8a8452c4e');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '69ce8ab9be39e38c9a94dd5ec96d0cd3ca8005df90d0499ce76adf651608d1aa');
+    // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering); re-taken for the image root (A3): only the viewer script and style differ from the file built at 08e4e5a19; re-taken again for picture nesting in the viewer drag (same: only the viewer script and style differ); re-taken when a question tree follows the map direction (only the viewer script differs); re-taken for the side lines of a question tree laid out sideways (only the viewer script differs); re-taken when the argument map was removed (only its card styles left the viewer); re-taken when the change tag grew a reason line (only the card rules the viewer takes from styles.css differ).
+    assert.equal(hashOf([]), 'e36f6c35a00fef069e6527affa586576be98082534f8fa1588588bf3d57e56aa');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '0b4433d0156a040c159c5650fb6f6c96a8ca00eaa22f0d44027e0a294c6d9ac2');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

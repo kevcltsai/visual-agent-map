@@ -8,6 +8,8 @@ import {
   alignmentOf,
   baselineOf,
   changedCards,
+  changeWhys,
+  type ChangeWhy,
   fullAlignment,
   joinBaseline,
   savedBaseline,
@@ -45,7 +47,10 @@ export interface TreeAlignmentHost {
 export class TreeAlignment {
   /** What an old map's cards (no `aligned-to` stored) looked like when the map was first opened on this device; no note is written. Taken once per map open. */
   private alignBaseline: { key: string; of: Map<string, string[]> } | null = null;
-  private treeChangeCache: { key: string; value: { changed: Set<string>; affected: Set<string> } } | null = null;
+  private treeChangeCache: {
+    key: string;
+    value: { changed: Set<string>; affected: Set<string>; why: Map<string, ChangeWhy> };
+  } | null = null;
   private readonly noteSerials = new WeakMap<Note, number>();
   private noteSerialNext = 0;
   /** The support lines still being added after a planned batch. */
@@ -149,7 +154,7 @@ export class TreeAlignment {
     return treeCardsOf(this.host.subtreePlanNodes(), this.host.basisRelations(), this.notes, this.alignBaseline?.of);
   }
   /** The cards that changed and the cards affected (never both), from the stored `aligned-to`; the true sets, whether or not a run is going. */
-  treeChanges(): { changed: Set<string>; affected: Set<string> } {
+  treeChanges(): { changed: Set<string>; affected: Set<string>; why: Map<string, ChangeWhy> } {
     const relations = this.host.basisRelations();
     const serial = (note: Note | undefined): number => {
       if (!note) return -1;
@@ -167,7 +172,7 @@ export class TreeAlignment {
     const changed = changedCards(cards);
     const affected = affectedCards(cards);
     for (const id of changed) affected.delete(id);
-    const value = { changed, affected };
+    const value = { changed, affected, why: changeWhys(cards) };
     this.treeChangeCache = { key, value };
     return value;
   }

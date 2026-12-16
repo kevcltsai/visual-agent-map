@@ -290,6 +290,12 @@ test('painting: a changed card has the tag and the words in its name, an affecte
   assert.ok(name().startsWith('Kid1') && name().includes('Changed'));
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
   assert.equal(name().split('Changed').length, 2, 'not doubled');
+  shown = { changed: new Set([h.kids[0].id]), affected: new Set(), why: new Map([[h.kids[0].id, { kind: 'changed', own: false, unseenBy: [h.root.id], below: [], viaChanged: false }]]) };
+  h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
+  const why = card.children.filter(c => /vam-change-why/.test(c.cls)).pop();
+  const title = h.view.session.notes.get(h.root.id).title;
+  assert.ok(why && why.text.includes(title) && /Synthesize/.test(why.text) && /Proofread all/.test(why.text), 'the mark says why and what to do next');
+  assert.ok(name().includes(title) && name().split('Changed').length === 2, 'the same words are in the accessible name, once');
   shown = { changed: new Set(), affected: new Set([h.kids[0].id]) };
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
   assert.equal(card.dataset.treeChange, 'affected');

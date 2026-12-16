@@ -28,6 +28,7 @@ import {
 import { analysisRoles, childIndex, parentIdsForNode, type MapNode } from "../../map-model";
 import { layoutOf, type LayoutKind } from "../../map-layout";
 import { t } from "../../i18n";
+import type { ChangeWhy } from "./tree-changes";
 
 type CardBox = RelationBox;
 
@@ -104,9 +105,9 @@ export class EdgeLayer {
     stage.appendChild(this.zonesEl);
   }
   /** What the map shows: the true sets, empty while 全部研究 or a batch runs. */
-  shownChanges(): { changed: Set<string>; affected: Set<string> } {
+  shownChanges(): { changed: Set<string>; affected: Set<string>; why: Map<string, ChangeWhy> } {
     return this.runAvailability.treeRunActive()
-      ? { changed: new Set(), affected: new Set() }
+      ? { changed: new Set(), affected: new Set(), why: new Map() }
       : this.treeAlignment.treeChanges();
   }
   /** The cards a free text block still links to (a link whose card is gone is skipped here and cleaned on the next write). */

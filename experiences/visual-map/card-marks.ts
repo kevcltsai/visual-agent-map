@@ -11,6 +11,7 @@ import { sessionFor } from "./clipboard-session";
 import { type MapCanvas } from "./map-canvas";
 import { type MapSession } from "./session/map-session";
 import { PROOF_TAGS, type TreeProofControl } from "./tree-proof-control";
+import { type ChangeWhy } from "./tree-changes";
 /** Unique ids for the hidden card labels; any view may render a card. */
 let cardLabelSequence = 0;
 const cardLabels = new WeakMap<HTMLElement, HTMLElement>();
@@ -38,7 +39,7 @@ export interface CardMarksHost {
   cardContext(): CardTaskContext;
   treeProof(): TreeProofControl;
   mapCanvas(): MapCanvas;
-  shownChanges(): { changed: Set<string>; affected: Set<string> };
+  shownChanges(): { changed: Set<string>; affected: Set<string>; why?: ReadonlyMap<string, ChangeWhy> };
 }
 
 /** The marks a card carries beside its title, and the parts they add to its accessible name. */
@@ -68,7 +69,7 @@ export class CardMarks {
       : "";
   }
   /** The marks of the paint pass that is running (read once for all its cards), or null outside one. */
-  private paintMarks: { changed: Set<string>; affected: Set<string> } | null = null;
+  private paintMarks: ReturnType<CardMarksHost["shownChanges"]> | null = null;
   /** Runs a loop that paints cards with the marks read once: each card would otherwise rebuild the basis and the key to read them. */
   withPaintMarks(paint: () => void): void {
     this.paintMarks = this.host.shownChanges();
@@ -170,6 +171,7 @@ export class CardMarks {
    */
   paintTreeTag(card: HTMLElement, id: string): void {
     card.querySelector(":scope > .vam-change-tag")?.remove();
+    card.querySelector(":scope > .vam-change-why")?.remove();
     const previous = card.dataset.treeChangeText ?? "";
     let named = cardLabels.get(card)?.textContent;
     if (named && previous && named.includes(previous)) {
@@ -188,19 +190,63 @@ export class CardMarks {
       card.createSpan({ cls: "vam-proof-tag is-checking", text: t("ui.research_outline_tag_writing") });
     else if (this.notes.get(id)?.researchOutline)
       card.createSpan({ cls: "vam-proof-tag is-outline", text: t("ui.research_outline_tag") });
-    const { changed, affected } = this.paintMarks ?? this.host.shownChanges();
+    const { changed, affected, why } = this.paintMarks ?? this.host.shownChanges();
     const kind = changed.has(id) ? "changed" : affected.has(id) ? "affected" : null;
     if (kind) {
-      const text = t(kind === "changed" ? "ui.tree_change_changed" : "ui.tree_change_affected");
+      const label = t(kind === "changed" ? "ui.tree_change_changed" : "ui.tree_change_affected");
+      const reason = why?.get(id) ? this.changeReason(why.get(id) as ChangeWhy) : null;
+      const text = reason ? `${label}：${reason.why}。${reason.next}` : label;
       card.dataset.treeChange = kind;
       card.dataset.treeChangeText = text;
-      card.createSpan({ cls: `vam-change-tag is-${kind}`, text }).setAttr("aria-hidden", "true");
+      card.createSpan({ cls: `vam-change-tag is-${kind}`, text: label }).setAttr("aria-hidden", "true");
+      if (reason)
+        card
+          .createSpan({ cls: `vam-change-why is-${kind}`, text: `${reason.why}\n${reason.next}` })
+          .setAttr("aria-hidden", "true");
       if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, text));
     } else {
       delete card.dataset.treeChange;
       delete card.dataset.treeChangeText;
       if (named) this.labelCard(card, named);
     }
+  }
+  /** The title a change reason names a card by; a card with no title is left out. */
+  private titleOf(id: string): string {
+    return (this.notes.get(id)?.title ?? "").trim();
+  }
+  /** Why a card is marked and what to do about it, in two short sentences. */
+  private changeReason(why: ChangeWhy): { why: string; next: string } {
+    const names = (ids: readonly string[]): string[] => ids.map(id => this.titleOf(id)).filter(Boolean);
+    const list = (
+      ids: readonly string[],
+      one: (name: string) => string,
+      more: (name: string, count: number) => string
+    ): string => {
+      const [first] = names(ids);
+      return !first ? "" : ids.length > 1 ? more(first, ids.length) : one(first);
+    };
+    const proof = t("ui.tree_change_next_proof");
+    if (why.kind === "changed") {
+      const [user] = names(why.unseenBy);
+      const reason = why.own
+        ? t("ui.tree_change_why_own")
+        : list(
+            why.unseenBy,
+            name => t("ui.tree_change_why_unseen_0", name),
+            (name, count) => t("ui.tree_change_why_unseen_0_1", name, count)
+          );
+      return { why: reason, next: user ? t("ui.tree_change_next_synthesize_0", user) : proof };
+    }
+    const [below] = names(why.below);
+    const reason = list(
+      why.below,
+      name => t("ui.tree_change_why_below_0", name),
+      (name, count) => t("ui.tree_change_why_below_0_1", name, count)
+    );
+    return {
+      why: reason || t("ui.tree_change_why_basis"),
+      next: why.viaChanged || !below ? t("ui.tree_change_next_self") : t("ui.tree_change_next_below_0", below)
+    };
   }
   /**
    * Sets `data-topic-color` (only a whitelisted id; the value is never copied from the note as it is) and adds "Color: Red"

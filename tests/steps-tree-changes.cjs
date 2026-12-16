@@ -134,3 +134,16 @@ test('R2 M2: a parent whose children are all gone, moved away or no longer resea
   const unresearched = cards.map(card => (['a1', 'a2', 'K'].includes(card.id) ? { ...card, researched: false } : card));
   assert.deepEqual(sorted(tc.affectedCards(unresearched)), [], 'the children are no longer researched');
 });
+
+test('why: a changed card names the cards that have not seen it; an affected card names what is below it and whether it can catch up', () => {
+  const base = aligned(make());
+  const cards = edit(base, 'a1', { detail: 'Rent 13萬.' });
+  const why = tc.changeWhys(cards);
+  assert.deepEqual(plain(why.get('a1')), { kind: 'changed', own: false, unseenBy: ['A'], below: [], viaChanged: false });
+  assert.deepEqual(plain(why.get('A')), { kind: 'affected', own: false, unseenBy: [], below: ['a1'], viaChanged: true });
+  assert.deepEqual(plain(why.get('R')), { kind: 'affected', own: false, unseenBy: [], below: ['A'], viaChanged: false });
+  assert.equal(why.has('B'), false, 'a card nothing changed under has no reason');
+  assert.deepEqual(sorted(new Set(why.keys())), sorted(new Set([...tc.changedCards(cards), ...tc.affectedCards(cards)])));
+  const own = tc.changeWhys(edit(edit(base, 'R', { alignedTo: tc.fullAlignment(base, 'R') }), 'R', { detail: 'Total 50萬.' }));
+  assert.deepEqual(plain(own.get('R')), { kind: 'changed', own: true, unseenBy: [], below: [], viaChanged: false });
+});

@@ -129,6 +129,10 @@ interface Judgement {
   changed: Set<string>;
   /** Who is built on whom: basis id to the ids that use it. */
   users: Map<string, string[]>;
+  /** A changed card to the researched cards that have not seen what it is now. */
+  unseenBy: Map<string, string[]>;
+  /** Roots whose own text changed since they were aligned. */
+  ownChanged: Set<string>;
 }
 
 function judge(cards: readonly TreeCard[]): Judgement {
@@ -136,6 +140,8 @@ function judge(cards: readonly TreeCard[]): Judgement {
   const behind = new Set<string>();
   const changed = new Set<string>();
   const users = new Map<string, string[]>();
+  const unseenBy = new Map<string, string[]>();
+  const ownChanged = new Set<string>();
   const tops = topCards(cards);
   for (const card of cards) {
     for (const id of card.basisIds) users.set(id, [...(users.get(id) ?? []), card.id]);
@@ -144,14 +150,22 @@ function judge(cards: readonly TreeCard[]): Judgement {
     // Nothing to be behind: a card whose basis is gone (deleted, moved away, no longer researched) would keep a mark nothing can clear.
     if (!now.length) continue;
     const own = ownEntry(card.id, card.alignedTo);
-    if (own && tops.has(card.id) && own !== alignmentOf([card])[0]) changed.add(card.id);
+    if (own && tops.has(card.id) && own !== alignmentOf([card])[0]) {
+      changed.add(card.id);
+      ownChanged.add(card.id);
+    }
     const seen = new Set(card.alignedTo.filter(item => item !== own));
     if (now.length === seen.size && now.every(item => seen.has(item))) continue;
     behind.add(card.id);
     // A basis card is changed when this card has not seen what it is now (new, or another text).
-    for (const item of now) if (!seen.has(item)) changed.add(item.slice(0, item.lastIndexOf(":")));
+    for (const item of now) {
+      if (seen.has(item)) continue;
+      const id = item.slice(0, item.lastIndexOf(":"));
+      changed.add(id);
+      unseenBy.set(id, [...(unseenBy.get(id) ?? []), card.id]);
+    }
   }
-  return { behind, changed, users };
+  return { behind, changed, users, unseenBy, ownChanged };
 }
 
 /** The researched cards that at least one researched card built on them has not caught up with, and the roots whose own text changed. */
@@ -174,6 +188,51 @@ export function affectedCards(cards: readonly TreeCard[]): Set<string> {
   }
   for (const id of changed) affected.delete(id);
   return affected;
+}
+
+/**
+ * Why a card carries its mark. `changed`: `unseenBy` are the cards that have not seen its new text, `own` that it is a root whose own text
+ * changed. `affected`: `below` are its basis cards that are changed or affected, `viaChanged` that at least one of them is changed (the
+ * card itself can catch up now); with no `below` its basis only gained or lost a card.
+ */
+export interface ChangeWhy {
+  kind: "changed" | "affected";
+  own: boolean;
+  unseenBy: string[];
+  below: string[];
+  viaChanged: boolean;
+}
+
+/** The reason of every card in {@link changedCards} and {@link affectedCards}; ids are in card order. */
+export function changeWhys(cards: readonly TreeCard[]): Map<string, ChangeWhy> {
+  const { changed, unseenBy, ownChanged } = judge(cards);
+  const affected = affectedCards(cards);
+  const marked = new Set([...changed, ...affected]);
+  const order = new Map(cards.map((card, index) => [card.id, index]));
+  const byOrder = (ids: Iterable<string>): string[] =>
+    [...ids].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+  const result = new Map<string, ChangeWhy>();
+  for (const card of cards) {
+    if (changed.has(card.id))
+      result.set(card.id, {
+        kind: "changed",
+        own: ownChanged.has(card.id),
+        unseenBy: byOrder(unseenBy.get(card.id) ?? []),
+        below: [],
+        viaChanged: false
+      });
+    else if (affected.has(card.id)) {
+      const below = card.basisIds.filter(id => marked.has(id));
+      result.set(card.id, {
+        kind: "affected",
+        own: false,
+        unseenBy: [],
+        below: byOrder(below),
+        viaChanged: below.some(id => changed.has(id))
+      });
+    }
+  }
+  return result;
 }
 
 /** One unit of the proofread: a card with a basis, and its basis cards. The relation sources are read only. */

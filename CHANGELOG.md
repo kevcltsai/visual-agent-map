@@ -9,6 +9,7 @@
 ### Changed
 
 - Building a mind map in map chat no longer starts research on its own; the reply offers a "Research this tree" button instead.
+- Point at a card marked "Changed" or "Affected" to see why it is marked and what to do next.
 
 ### Fixed
 

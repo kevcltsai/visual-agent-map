@@ -206,6 +206,52 @@ export function resolveSelectionTargets(actions: readonly MapChatAction[]): MapC
   });
 }
 
+/** What one request (a message and its automatic rounds) has built so far, for {@link holdNewTreeResearch}. */
+export interface ChatBuiltTree {
+  root?: true;
+  child?: true;
+  /** It made a final-question card, or found a picture to study: its research is part of the answer and is never held. */
+  needsResearch?: true;
+}
+
+/**
+ * Building a tree never starts research by itself (owner 2026-12-16): once a request has made a new root with subtopics, the
+ * research of cards that request made is taken out, and the user starts it with a button. The model cannot be trusted with this
+ * ("I want to research X" names a subject as often as it asks for research). Kept: cards that were there before, and a root
+ * researched alone because its subtopics can only be listed afterwards. Expects the targets of {@link resolveSelectionTargets}.
+ */
+export function holdNewTreeResearch(
+  actions: readonly MapChatAction[],
+  before: ChatBuiltTree = {},
+  createdIds: ReadonlySet<string> = new Set()
+): { actions: MapChatAction[]; tree: ChatBuiltTree; held: boolean } {
+  const tree = { ...before };
+  for (const action of actions) {
+    if (action.kind === "place_image") tree.needsResearch = true;
+    if (action.kind !== "add_child") continue;
+    if (action.topicKind === "conclusion") tree.needsResearch = true;
+    if (action.parentId) tree.child = true;
+    else tree.root = true;
+  }
+  if (!tree.root || !tree.child || tree.needsResearch) return { actions: [...actions], tree, held: false };
+  let held = false;
+  const out: MapChatAction[] = [];
+  for (const action of actions) {
+    if (action.kind !== "run_map_action" || action.action !== "research_standard") {
+      out.push(action);
+      continue;
+    }
+    const left = action.nodeIds.filter(id => !id.startsWith("new:") && !createdIds.has(id));
+    // No target of its own (the whole map, or the selection of the moment): that includes the new tree.
+    if (left.length && left.length === action.nodeIds.length) out.push(action);
+    else {
+      held = true;
+      if (left.length) out.push({ ...action, nodeIds: left });
+    }
+  }
+  return { actions: out, tree, held };
+}
+
 /** Where the reply sits in an automatic continuation. Absent = an ordinary message (or the first round). */
 export interface MapChatPlanChain {
   /** The round this reply belongs to, from 1; only 2 and up use the chain rules. */

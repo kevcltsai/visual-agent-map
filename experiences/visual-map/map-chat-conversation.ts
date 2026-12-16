@@ -14,6 +14,7 @@ import type { MapChatContext } from "../../core/map-chat-context";
 import { CHAT_PLAN_GROUP_ORDER, chatPlanGroupOf } from "../../core/map-chat-layout";
 import {
   estimateChatCalls,
+  holdNewTreeResearch,
   planFor,
   researchTargetsOf,
   applyUserImagesOff,
@@ -987,6 +988,22 @@ export class MapChatConversation {
             if (run.alreadyResearched.length) {
               if (!kept.length) result.remaining = "";
               result.actions = kept;
+            }
+            // Building a tree does not start its research: the last reply of the request offers it as a button instead.
+            const tree = holdNewTreeResearch(result.actions, run.builtTree, run.createdIds);
+            run.builtTree = tree.tree;
+            if (tree.held) {
+              run.heldResearch = true;
+              result.actions = tree.actions;
+              if (!tree.actions.length) result.remaining = "";
+            }
+            if (run.heldResearch && !result.remaining) {
+              const label = t("ui.map_chat_research_tree_label");
+              result.reply = `${result.reply.trimEnd()}\n\n${t("ui.map_chat_research_tree_held_0", label)}`;
+              result.upgrades = [
+                { label, message: t("ui.map_chat_research_tree_message") },
+                ...(result.upgrades ?? [])
+              ].slice(0, 3);
             }
             // The follow-ups that went into this round are part of the message every later round asks.
             run.message = fullMessage;

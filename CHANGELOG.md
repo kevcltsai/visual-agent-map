@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Building a mind map in map chat no longer starts research on its own; the reply offers a "Research this tree" button instead.
+
 ## [0.38.0] - 2026-12-15
 
 ### Research switches on the map

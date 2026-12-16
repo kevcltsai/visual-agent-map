@@ -22,7 +22,14 @@ import { errorNotice } from "./note-style-picker";
 import { type ChatResearchOutcome, type ChatWorkTopic } from "./map-chat-chain-run";
 import { type ResearchRequestWithReferences } from "./chat-research-sources";
 import { batchPlanModes, groupByRoot, planBatchTrees, type ResearchPlanSession } from "../../core/research-plan";
-import { KnowledgeChecks, ResearchFlow, citedWaits, type CrossPorts, type StagedParent } from "./research-flow";
+import {
+  KnowledgeChecks,
+  ResearchFlow,
+  citedWaits,
+  lightResearch,
+  type CrossPorts,
+  type StagedParent
+} from "./research-flow";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { MAX_BATCH_CONCURRENCY, type CardRun } from "./expansion-batch";
 import { TaskOptions } from "./modals";
@@ -200,6 +207,8 @@ export class MultiResearch {
     const selected = wanted
       .map(id => this.session.map!.nodes.find(node => node.id === id))
       .filter((node): node is MapNode => !!node);
+    // 淺研究: each card looks up on the look-up model, then writes.
+    const light = request.settled?.researchDepth === "fast";
     // Cards researched together are written as one work: each replaces its old text (backup first), so no old figure or second
     // conclusion stays beside the new ones. A card retried from a batch does what that batch did.
     const rewrite =
@@ -274,7 +283,7 @@ export class MultiResearch {
           ...(rewrite ? { rewrite: true } : {}),
           ...(request.referenceGroups?.length ? { referenceGroups: request.referenceGroups } : {}),
           // A brief (全部研究預覽) tried again stays a brief.
-          ...(request.settled?.researchDepth === "fast" ? { settled: request.settled } : {}),
+          ...(light ? { settled: request.settled } : {}),
           // The conversation's words, so a retry with another provider plans again with them.
           ...(plan?.userWords?.length ? { userWords: plan.userWords } : {})
         });
@@ -617,7 +626,11 @@ export class MultiResearch {
                       : singles.has(child.id)
                         ? { brief: singles.get(child.id)!.text, figureNames: singles.get(child.id)!.figureNames }
                         : undefined,
-                    inFlow ? flow!.research(child.id, outputLanguage, presentBrief) : undefined,
+                    inFlow
+                      ? flow!.research(child.id, outputLanguage, presentBrief)
+                      : light && choices.switches?.web
+                        ? lightResearch(brief || (singles.get(child.id)?.text ?? ""))
+                        : undefined,
                     (flow ?? checks)?.watch(child.id),
                     plan?.chartOwner,
                     saved,

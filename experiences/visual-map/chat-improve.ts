@@ -107,6 +107,10 @@ export class ChatImprove {
     this.host.inputEl().focus();
     this.host.inputEl().setSelectionRange(prompt.length, prompt.length);
   }
+  /** The message changed: a suggestion (or one on its way) was for the text before the change. */
+  draftChanged(): void {
+    if (this.improveRun || this.improveResult) this.dismissImprove();
+  }
   /** Ends the request in work (if any) and closes the suggestion. */
   dismissImprove(): void {
     if (!this.host.built()) return;

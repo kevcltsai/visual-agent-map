@@ -1,8 +1,14 @@
 import { partialStringFields } from "../ai/partial-structured";
 import type { CodexActivity } from "../ai/runtime/codex-app-server";
+import type { ReasoningLevel } from "../ai/types";
 import type { AiCalls } from "./ai-calls";
 import { withoutTables } from "./map-chat-render";
-import { providerStepRunner, type ProviderStepHooks, type ProviderStepRunner } from "./provider-step-runner";
+import {
+  providerStepRunner,
+  stepEffort,
+  type ProviderStepHooks,
+  type ProviderStepRunner
+} from "./provider-step-runner";
 import { prepareStep } from "./step-runner";
 import {
   MapChatError,
@@ -67,6 +73,16 @@ export function providerMapChatRunner(aiCalls: AiCalls): MapChatRunner {
     stopped: () => new MapChatError("stopped", "Map chat stopped"),
     stream: true,
     lastMessageOnly: true,
+    ownSystemPrompt: true
+  });
+}
+
+/** Pre-starts the process of the next chat turn; the settings must match {@link providerMapChatRunner}'s call or it starts cold. */
+export function prewarmMapChat(aiCalls: AiCalls, model: string, reasoning: ReasoningLevel): void {
+  aiCalls.prewarm(model, {
+    effort: stepEffort(reasoning),
+    schema: MAP_CHAT_SCHEMA,
+    webSearch: false,
     ownSystemPrompt: true
   });
 }

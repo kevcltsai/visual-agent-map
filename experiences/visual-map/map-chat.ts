@@ -1935,9 +1935,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     });
     this.inputEl.addEventListener("keydown", event => this.onKey(event));
     this.inputEl.addEventListener("input", () => {
-      // A suggestion (or one on its way) was for the text before this change.
-      if (this.improveKey.improveRun || this.improveKey.improveResult) this.dismissImprove();
+      this.improveKey.draftChanged();
       this.renderSteerHint();
+      if (!this.working && this.draft.trim()) this.host.prewarm?.();
     });
     // The visible note can change without any event the view hears (a collapsed sidebar, say); focusing the field is the last look before typing.
     this.inputEl.addEventListener("focus", () => this.refreshNote());

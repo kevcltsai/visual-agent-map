@@ -14,6 +14,7 @@
 
 - Map chat answers much sooner when it changes the map: a reply with cards is no longer written twice, and no longer spells out empty fields.
 - Map chat answers from what it already knows unless you ask for research; research that stopped is no longer started again by itself. A button starts it when you want it.
+- Map chat with Claude starts answering about a second sooner: Claude gets ready while you type.
 - Map chat no longer shows the AI's raw planning table while it changes the map; a table in an answer is shown as a real table.
 
 ## [0.38.0] - 2026-12-15

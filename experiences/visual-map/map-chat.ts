@@ -2134,10 +2134,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const upgrades = message.upgrades;
     const host = this.host;
     if (!upgrades || !host.sendUpgrade) return;
-    // The last round of a chain may only check the tree that earlier rounds built: its offers show although it wrote nothing.
-    const checked = !message.plan && !!this.messages[this.messages.indexOf(message) - 1]?.auto;
-    // Research the program held back is offered although the reply wrote nothing: without the button it could not be started.
-    if (!checked && !(heldResearch && !message.plan) && !message.lines.some(line => line.status === "done")) return;
+    // Shown although nothing was written: the last round of a chain may only check the earlier tree; held research needs its button.
+    const free = !message.plan && (heldResearch || !!this.messages[this.messages.indexOf(message) - 1]?.auto);
+    if (!free && !message.lines.some(line => line.status === "done")) return;
     message.upgrades = undefined;
     // A question of the same reply still waiting for an answer (a topic type, which map to open) keeps its place.
     if (message.choices && !message.choices.picked) return;

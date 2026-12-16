@@ -221,6 +221,13 @@ function blockMarkdown(block: ChatBlock): string {
         .join("\n");
     case "list":
       return listMarkdown(block);
+    case "table": {
+      const rows = block.rows.map(
+        cells =>
+          `| ${cells.map(cell => tidy(inlineMarkdown(cell)).replace(/\\\n/g, " ").replace(/\\?\|/g, "\\|")).join(" | ")} |`
+      );
+      return [rows[0], `|${" --- |".repeat(block.rows[0].length)}`, ...rows.slice(1)].join("\n");
+    }
   }
 }
 
@@ -230,7 +237,7 @@ function blocksMarkdown(blocks: ChatBlock[]): string {
 
 /**
  * A model reply as Markdown written again from what {@link parseBlocks} and {@link parseInline} (the parse the chat window
- * renders with) understood of it: paragraphs, headings, rules, lists, quotes, code fences without a language, bold, italic,
+ * renders with) understood of it: paragraphs, headings, rules, lists, tables, quotes, code fences without a language, bold, italic,
  * strike-through, inline code, `[[wikilinks]]` (never with `!`) and http(s) links. The rest of the reply was kept by the
  * parser as plain text, and is escaped here.
  */

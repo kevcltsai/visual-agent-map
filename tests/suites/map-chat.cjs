@@ -2410,7 +2410,7 @@ const BYPASSES = {
   embedWikiAlias: { text: '![[pic.png|200]] ![[Note#Heading]]', links: [], shows: '![[pic.png|200]]' },
   escapedBrackets: { text: '\\[\\[Secret\\]\\] \\[x\\](https://evil/a)', links: ['https://evil/a'], shows: '[[Secret]] [x](https://evil/a)' },
   nestedLinkLabel: { text: '[a [b](https://evil/one)](https://evil/two)', links: ['https://evil/two'], shows: 'a [b](https://evil/one)' },
-  mathAndTable: { text: '$$ x < y $$\n\n| a | b |\n|---|---|\n| <img src=x> | 1 |', links: [], shows: '| <img src=x> | 1 |' },
+  mathAndTable: { text: '$$ x < y $$\n\n| a | b |\n|---|---|\n| <img src=x> | 1 |', links: [], shows: '<img src=x>' },
   wikiJavascript: { text: '[[javascript:alert(1)]]', links: [], shows: '[[javascript:alert(1)]]' },
   wikiHttps: { text: '[[https://evil]]', links: [], shows: '[[https://evil]]' },
   wikiJavascriptCase: { text: '[[JavaScript:x]]', links: [], shows: '[[JavaScript:x]]' },
@@ -2425,6 +2425,16 @@ for (const [name, c] of Object.entries(BYPASSES)) {
     assert.ok(visibleText(el).includes(c.shows), `${name}: shows ${JSON.stringify(c.shows)} in ${JSON.stringify(visibleText(el))}`);
   });
 }
+
+test('map chat: a Markdown table in an answer is laid out as a table, never as raw pipes', () => {
+  const el = lay('Compare:\n| Name | **Note** |\n|:---|---:|\n| [[A\\|Alias]] | x \\| y |\n| short |\nAfter');
+  const cells = tag => nodes(el).filter(i => i.tag === tag).map(i => visibleText(i));
+  eq(cells('th'), ['Name', 'Note']); eq(cells('td'), ['Alias', 'x | y', 'short', '']);
+  eq(cells('p'), ['Compare:', 'After']); eq(wikis(el), ['A']);
+  assert.ok(!visibleText(el).includes('---'));
+  // Pipes that are no table stay the text the model wrote.
+  for (const text of ['| a | b |', '| a | b |\n|---|', 'a | b\n---|---']) assert.equal(nodes(lay(text)).filter(i => i.tag === 'table').length, 0, text);
+});
 
 // Fences: whatever the language says, the content is plain text in a pre and the language goes nowhere.
 const FENCES = {

@@ -163,6 +163,9 @@ test('B3 transcript whitelist: the reply is written again from the chat window\'
     '```'
   ].join('\n'));
 });
+test('B3 transcript whitelist: a table is written again as a table, with the pipes inside its cells escaped', () => {
+  assert.equal(replyMarkdown('| a | b |\n|---|---|\n| [[N\\|L]] | x \\| <b> |'), '| a | b |\n| --- | --- |\n| [[N\\|L]] | x \\| \\<b\\> |');
+});
 test('B3 transcript whitelist: a code fence is longer than any backtick run inside, and has no language', () => {
   const out = replyMarkdown('````\n```inner```\n````');
   assert.equal(out, '````\n```inner```\n````');

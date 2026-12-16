@@ -3,7 +3,7 @@
  * (which would load remote images, embed notes and run code-block processors of other plugins). It is parsed here into a small
  * set of blocks and inline pieces, and the page is built only from `createEl`/`createSpan` calls with plain text. No HTML
  * string is ever parsed, and no `img`, `iframe` or `embed` is ever created. Everything outside the supported set (images, HTML, callouts,
- * tables, math, indented code) stays visible as the text the model wrote; fences keep no language, so nothing runs them.
+ * math, indented code) stays visible as the text the model wrote; fences keep no language, so nothing runs them.
  */
 
 export type ChatInline =
@@ -25,7 +25,9 @@ export type ChatBlock =
   | { t: "hr" }
   | { t: "code"; text: string }
   | { t: "quote"; c: ChatBlock[] }
-  | { t: "list"; ordered: boolean; items: ChatListItem[] };
+  | { t: "list"; ordered: boolean; items: ChatListItem[] }
+  /** The first row is the header; every row has as many cells as it. */
+  | { t: "table"; rows: ChatInline[][][] };
 
 const MAX_INLINE_DEPTH = 4;
 const MAX_QUOTE_DEPTH = 3;
@@ -316,6 +318,71 @@ const isFenceOpen = (line: string): RegExpExecArray | null => {
 const startsBlock = (line: string): boolean =>
   !!isFenceOpen(line) || !!headingAt(line) || RULE.test(line) || QUOTE.test(line) || LIST.test(line);
 
+const TABLE_ROW = /^ {0,3}\|/;
+/** The cells of a table row that starts with a pipe; `\|` is a pipe inside a cell. */
+function tableCells(line: string): string[] {
+  const row = line.trim();
+  const cells: string[] = [];
+  let cell = "";
+  for (let at = 1; at < row.length; at++) {
+    if (row[at] === "\\" && row[at + 1] === "|") {
+      cell += "|";
+      at++;
+    } else if (row[at] === "|") {
+      cells.push(cell.trim());
+      cell = "";
+    } else cell += row[at];
+  }
+  if (cell.trim()) cells.push(cell.trim());
+  return cells;
+}
+/** The line after the table that starts at `at` (a header row, a `|---|` row of as many cells, then rows), or `at` when none does. */
+function tableEnd(lines: string[], at: number): number {
+  if (!TABLE_ROW.test(lines[at]) || !TABLE_ROW.test(lines[at + 1] ?? "")) return at;
+  const rule = tableCells(lines[at + 1]);
+  if (!rule.length || !rule.every(cell => /^:?-+:?$/.test(cell)) || rule.length !== tableCells(lines[at]).length)
+    return at;
+  let end = at + 2;
+  while (end < lines.length && TABLE_ROW.test(lines[end])) end++;
+  return end;
+}
+
+/**
+ * The reply without its tables (one inside a code fence stays). With `streaming`, a table whose header has only just begun to
+ * arrive at the end of the text is left out too, so its pipes never flash on screen.
+ */
+export function withoutTables(text: string, streaming = false): string {
+  if (!text.includes("|")) return text;
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const kept: string[] = [];
+  let fence = "";
+  for (let at = 0; at < lines.length;) {
+    const line = lines[at];
+    if (fence) {
+      const close = FENCE_CLOSE.exec(line);
+      if (close && close[1][0] === fence[0] && close[1].length >= fence.length) fence = "";
+    } else {
+      fence = isFenceOpen(line)?.[1] ?? "";
+      const end = tableEnd(lines, at);
+      if (end > at) {
+        at = end;
+        continue;
+      }
+      const next = lines[at + 1];
+      const opening = next === undefined || (at + 2 === lines.length && /^[ \t|:-]*$/.test(next));
+      if (streaming && opening && TABLE_ROW.test(line)) break;
+    }
+    kept.push(line);
+    at++;
+  }
+  return kept.length === lines.length
+    ? text
+    : kept
+        .join("\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}
+
 /** The element budget of one reply while it is parsed (see {@link layoutReply}); parsing stops at the first block that overruns it. */
 interface ReplyBudget {
   room: number;
@@ -425,8 +492,16 @@ export function parseBlocks(lines: string[], depth = 0, starts?: number[], budge
       if (!emit(list) && budget) budget.itemLines = itemLines;
       continue;
     }
+    const end = tableEnd(lines, at);
+    if (end > at) {
+      const rows = [lines[at], ...lines.slice(at + 2, end)].map(tableCells);
+      emit({ t: "table", rows: rows.map(row => rows[0].map((_, column) => parseInline(row[column] ?? ""))) });
+      at = end;
+      continue;
+    }
     const paragraph = [line];
-    for (at++; at < lines.length && lines[at].trim() && !startsBlock(lines[at]); at++) paragraph.push(lines[at]);
+    for (at++; at < lines.length && lines[at].trim() && !startsBlock(lines[at]) && tableEnd(lines, at) === at; at++)
+      paragraph.push(lines[at]);
     const ends: number[] = [];
     if (!emit({ t: "p", c: parseInline(paragraph.join("\n"), 0, true, budget ? ends : undefined) }) && budget)
       budget.ends = ends;
@@ -460,6 +535,14 @@ function blockCost(block: ChatBlock): number {
       for (const item of block.items) cost += itemCost(item);
       return cost;
     }
+    case "table": {
+      let cost = 2;
+      for (const row of block.rows) {
+        cost++;
+        for (const cell of row) cost += 1 + inlineCost(cell);
+      }
+      return cost;
+    }
   }
 }
 function itemCost(item: ChatListItem): number {
@@ -479,7 +562,7 @@ interface ReplyLayout {
  *
  * The reply is parsed once. The parse counts the elements it builds and stops at the first block that overruns the budget; that
  * block is then cut where its own pieces (the inline pieces of a paragraph, the items of a list) stop fitting, so the cut falls
- * between two pieces and never inside a character. A block that cannot be cut that way (a heading, a quote) goes whole to the
+ * between two pieces and never inside a character. A block that cannot be cut that way (a heading, a quote, a table) goes whole to the
  * plain part.
  */
 function layoutReply(text: string, budget = MAX_REPLY_NODES): ReplyLayout {
@@ -585,6 +668,14 @@ function renderBlocks(parent: HTMLElement, blocks: ChatBlock[]): void {
           renderInline(row, item.c);
           if (item.sub) renderBlocks(row, [item.sub]);
         }
+        break;
+      }
+      case "table": {
+        const table = parent.createDiv({ cls: "vam-map-chat-table" }).createEl("table");
+        block.rows.forEach((cells, index) => {
+          const row = table.createEl("tr");
+          for (const cell of cells) renderInline(row.createEl(index ? "td" : "th"), cell);
+        });
         break;
       }
     }

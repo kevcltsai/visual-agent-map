@@ -1042,6 +1042,9 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-text.is-markdown > :first-child { margin-top: 0; }
 .vam-map-chat-text.is-markdown > :last-child { margin-bottom: 0; }
 .vam-map-chat-text.is-markdown p, .vam-map-chat-text.is-markdown ul, .vam-map-chat-text.is-markdown ol, .vam-map-chat-text.is-markdown pre, .vam-map-chat-text.is-markdown blockquote, .vam-map-chat-text.is-markdown table { margin-block: 0 0.5em; }
+.vam-map-chat-text.is-markdown .vam-map-chat-table { overflow-x: auto; }
+.vam-map-chat-text.is-markdown .vam-map-chat-table table { width: 100%; border-collapse: collapse; }
+.vam-map-chat-text.is-markdown .vam-map-chat-table :is(th, td) { min-width: 5em; padding: 2px 8px; border: 1px solid var(--background-modifier-border); text-align: start; vertical-align: top; }
 .vam-map-chat-text.is-markdown .vam-map-chat-heading { margin-block: 0.5em 0.25em; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
 .vam-map-chat-text.is-markdown ul, .vam-map-chat-text.is-markdown ol { padding-inline-start: 1.4em; }
 .vam-map-chat-text.is-markdown blockquote { padding-inline-start: 0.75em; color: var(--text-muted); }

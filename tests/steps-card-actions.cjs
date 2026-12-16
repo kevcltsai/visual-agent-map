@@ -121,6 +121,8 @@ const TABLE = [
   ['add-sibling', 'context', 'a', 'ok ro ok ok pr ms ok bk'],
   ['research', 'context', 'a', 'ok ro ok al pr ms bk ok'],
   ['brief-research', 'context', 'a', 'ok ro ok al pr ms bk ok'],
+  // Offered only for a summary that is not known to be the AI's.
+  ['rewrite-summary', 'context', 'b', 'ok ro ok ok pr ms bk ok', { note: () => ({ prompt: '', summary: 'Mine', summaryTextHash: 'manual' }) }],
   ['toggle-collapse', 'context', 'a', 'ok ro ok ok pr ms ok ok'],
   ['open-note', 'context', 'a', 'ok ro ok ok pr ms ok ok'],
   ['card-settings', 'context', 'a', 'ok ro ok ok pr ms ok bk'],
@@ -173,6 +175,16 @@ test('card actions: available matches every current entry under each context', (
       eq(availability(id, surface, ctxFor(target, state, extra)), CODE[codes[index]], `${id} on ${surface} (${state})`)
     );
   }
+});
+
+test('rewrite summary: offered for a summary the levels keep and for an emptied one of a researched card, not for the AI\'s own', () => {
+  const { summaryTextHash } = S.load('core/detail-ai-hash.ts');
+  const offered = note => actionsFor('context', ctxFor('b', 'normal', { note: () => ({ prompt: '', ...note }) })).some(entry => entry.action.id === 'rewrite-summary');
+  assert.equal(offered({ summary: 'Mine', summaryTextHash: 'manual' }), true);
+  assert.equal(offered({ summary: 'Old card' }), true);
+  assert.equal(offered({ summary: 'By AI', summaryTextHash: summaryTextHash('By AI') }), false);
+  assert.equal(offered({ summary: '', status: 'idea' }), false);
+  assert.equal(offered({ summary: '', status: 'completed' }), true);
 });
 
 test('card actions: the table covers every action, and every unavailable answer has a reason in all three languages', () => {

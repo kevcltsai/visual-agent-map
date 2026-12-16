@@ -4,7 +4,10 @@ import type { ProofSkipReason } from "../../core/steps/research-proof/outcome";
 import { OVER_BUDGET_MESSAGE } from "../../core/steps/book-pipeline/base";
 import { aiWriteGate } from "../../core/ai-write-gate";
 import type { DetailTemplate } from "../../ai/detail-templates";
-import { type Note, type NotePatch } from "../../repository";
+import { isPlaceholder, type Note, type NotePatch } from "../../repository";
+import { composeDeepSummary, deepSummaryOf } from "../../core/deep-summary";
+import { SUMMARY_MANUAL } from "../../core/detail-ai-hash";
+import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import type { MapDocument } from "../../map-model";
 
 /** Which note the run read: another note at the same path (a different map or topic id) is not the run's topic. */
@@ -102,6 +105,36 @@ export interface GuardedNoteStore {
   ): Promise<"written" | "discarded">;
 }
 
+/**
+ * What 深摘要 and 用 AI 重寫摘要 write of one card. A researched card only gets the points under the sentence it has, or, with
+ * `rewrite` or no summary, the whole new one. Undefined: never the write of an unresearched card for a researched one.
+ */
+export function outlinePatch(
+  saved: Note,
+  researched: boolean,
+  input: { summary: string | undefined; preview: string; rewrite?: boolean }
+): Pick<NotePatch, "summary" | "summaryTextHash" | "autoPreview" | "researchOutline" | "aiDetail"> | undefined {
+  const { summary } = input;
+  if (researched) {
+    const deep = deepSummaryOf(summary ?? "");
+    const replace = !!input.rewrite || isPlaceholder(saved.summary);
+    return (
+      deep && {
+        summary: composeDeepSummary(replace ? deep.lead : saved.summary.trim(), deep.points),
+        aiDetail: replace ? "result" : "follow-up"
+      }
+    );
+  }
+  return {
+    summary: summary ?? saved.summary,
+    autoPreview: neutralizeText(input.preview),
+    researchOutline: true,
+    // The user's own summary stays the user's.
+    ...(summary === undefined ? { summaryTextHash: SUMMARY_MANUAL } : {}),
+    aiDetail: "result"
+  };
+}
+
 /** What the guarded write of a researched note needs from the run registry. */
 export interface ResearchGuardHost {
   repository(): GuardedNoteStore | undefined;
@@ -125,7 +158,10 @@ export class ResearchGuard {
   async write(
     path: string,
     saved: Note,
-    patch: Pick<NotePatch, "summary" | "autoPreview" | "previewEdits" | "detail" | "researchOutline" | "aiDetail">,
+    patch: Pick<
+      NotePatch,
+      "summary" | "summaryTextHash" | "autoPreview" | "previewEdits" | "detail" | "researchOutline" | "aiDetail"
+    >,
     input: {
       template: DetailTemplate | undefined;
       options: { map?: MapDocument; origin?: unknown };

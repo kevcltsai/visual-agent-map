@@ -107,7 +107,7 @@ function previewWithout(preview: string, said: readonly string[]): string {
 /** 全部研究深摘要: the summary, the preview and the cover words of each card of a tree; of a researched card only the points count. */
 export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, ResearchOutlineReply> = {
   id: "research-outline",
-  version: 3,
+  version: 4,
   render: request => {
     const { cards, write, language, title, searches, covers, today } = request;
     const codes = new Map(cards.map((card, index) => [card.id, `n${index + 1}`]));

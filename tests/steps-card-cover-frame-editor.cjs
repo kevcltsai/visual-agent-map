@@ -899,7 +899,7 @@ test('text: changing the title writes what the map rename writes, byte for byte'
 test('text: changing the summary writes what the existing summary write writes, and the preview follows', async () => {
   const FOLLOW = '---\ntype: topic\ntitle: M\nsummary: Old summary\ntopic-color: red\n---\n\n# M\n\n## Current Summary\n\nOld summary\n\n## Detail\n\nBody line\n';
   const viaSummary = await textHarness(FOLLOW);
-  await viaSummary.view.mapWrite.noteChange({ id: 'm', path: NOTE }, { summary: 'A new, longer summary' });
+  await viaSummary.view.mapWrite.noteChange({ id: 'm', path: NOTE }, { summary: 'A new, longer summary', summaryTextHash: 'manual' });
   const h = await textHarness(FOLLOW);
   const ui = openText(h);
   ui.type(ui.summary, 'A new, longer summary');

@@ -2,7 +2,9 @@ import type { UpdateMode } from "../ai/note-style-recipe";
 import { NOTE_LANGUAGES, translate } from "../i18n";
 import { contentHash } from "./content-hash";
 import { amountsIn } from "./evidence-tokens";
+import { deepSummaryOf } from "./deep-summary";
 import { isPlaceholder } from "./note-placeholder";
+import type { Note, NotePatch } from "./repository-note-types";
 
 /** Frontmatter: the hash of the whole Detail as the AI last wrote it. Any other change to Detail leaves it, so it no longer matches. */
 export const DETAIL_AI_HASH_KEY = "detail-ai-hash";
@@ -17,6 +19,57 @@ export const summaryAiHash = (summary: string): string => `v1:${contentHash(amou
 /** Who wrote a part of the note last; undefined: it has no hash (an older note). */
 export const writtenBy = (hash: string | undefined, now: string): "ai" | "user" | undefined =>
   hash ? (hash === now ? "ai" : "user") : undefined;
+
+/** Frontmatter: who owns the whole text of the Summary. `manual`: the user typed it on the card; `v1:<hex>`: the hash of the text the AI last wrote, so any other text is the user's. */
+export const SUMMARY_TEXT_HASH_KEY = "summary-text-hash";
+export const SUMMARY_MANUAL = "manual";
+export const summaryTextHash = (summary: string): string => `v1:${contentHash(summary.trim())}`;
+export const readSummaryHashes = (
+  fm: Record<string, unknown>
+): Required<Pick<Note, "summaryAiHash" | "summaryTextHash">> => ({
+  summaryAiHash: readDetailAiHash(fm[SUMMARY_AI_HASH_KEY]),
+  summaryTextHash:
+    fm[SUMMARY_TEXT_HASH_KEY] === SUMMARY_MANUAL ? SUMMARY_MANUAL : readDetailAiHash(fm[SUMMARY_TEXT_HASH_KEY])
+});
+
+/**
+ * Writes both hashes of a patch; `before` and `after` read the Summary of the note as it was and as it is saved. A program step
+ * ("follow-up") on a Summary the user changed leaves it the user's. A summary written without saying by whom has no text hash.
+ */
+export function patchSummaryHashes(
+  fm: Record<string, unknown>,
+  patch: NotePatch,
+  before: () => string,
+  after: () => string
+): void {
+  const put = (key: string, hash: string | undefined): void => {
+    if (hash) fm[key] = hash;
+    else if (hash !== undefined) delete fm[key];
+  };
+  put(SUMMARY_AI_HASH_KEY, patch.summaryAiHash);
+  put(SUMMARY_TEXT_HASH_KEY, patch.summaryTextHash);
+  if (patch.summary === undefined || patch.summaryTextHash !== undefined) return;
+  if (!patch.aiDetail) {
+    if (patch.summary !== before()) delete fm[SUMMARY_TEXT_HASH_KEY];
+    return;
+  }
+  for (const [key, hashOf] of [
+    [SUMMARY_AI_HASH_KEY, summaryAiHash],
+    [SUMMARY_TEXT_HASH_KEY, summaryTextHash]
+  ] as const)
+    if (patch.aiDetail !== "follow-up" || fm[key] === hashOf(before())) fm[key] = hashOf(after());
+}
+
+/** Whose text the Summary is. "none": there is no text, so the AI may write one. "unknown": a note from before the text was recorded. */
+export function summaryOwner(
+  note: Partial<Pick<Note, "summary" | "summaryAiHash" | "summaryTextHash" | "researchOutline">>
+): "none" | "ai" | "user" | "unknown" {
+  const summary = note.summary ?? "";
+  if (!summary.trim() || isPlaceholder(summary)) return "none";
+  if (note.summaryTextHash) return note.summaryTextHash === summaryTextHash(summary) ? "ai" : "user";
+  if (writtenBy(note.summaryAiHash, summaryAiHash(summary)) === "user") return "user";
+  return deepSummaryOf(summary) && !note.researchOutline ? "user" : "unknown";
+}
 
 type DetailState = { detail: string; detailAiHash?: string };
 

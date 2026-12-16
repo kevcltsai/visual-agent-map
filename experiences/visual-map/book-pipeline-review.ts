@@ -467,6 +467,7 @@ const AI_REASON_KEY: Record<string, TranslationKey> = {
   fix_refused_length: "ui.book_ai_reason_fix_refused_length",
   fix_quote_missing: "ui.book_ai_reason_fix_quote_missing",
   fix_forbidden_syntax: "ui.book_ai_reason_fix_forbidden_syntax",
+  fix_source_name: "ui.book_ai_reason_fix_source_name",
   hand_edited: "ui.book_ai_reason_hand_edited",
   fix_failed: "ui.book_ai_reason_fix_failed",
   proof_incomplete: "ui.book_ai_reason_proof_incomplete",

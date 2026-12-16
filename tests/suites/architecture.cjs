@@ -109,9 +109,9 @@ const OVERSIZED = new Map([
   // ---
   ['experiences/visual-map/book-pipeline-ui.ts', 1692],
   // ---
-  ['core/book-pipeline/note-sections.ts', 1550],
+  ['core/book-pipeline/note-sections.ts', 1543],
   // ---
-  ['core/book-pipeline/machine.ts', 1517],
+  ['core/book-pipeline/machine.ts', 1513],
   // ---
   ['experiences/sharing/ebook/main.ts', 1516]
 ]);

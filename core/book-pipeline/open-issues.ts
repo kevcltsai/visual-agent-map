@@ -32,7 +32,9 @@ const ADVISORY_REASONS: ReadonlySet<string> = new Set([
   "facts_unverified",
   "diagram_fallback",
   "too_long",
-  "too_short"
+  "too_short",
+  // A finished chapter's hint; the needs-review item of an unmet structure sets its own severity "must".
+  "structure_unmet"
 ]);
 /** The severity of an item: the cover and the reasons above are advisory, everything else must be fixed. */
 export const severityOf = (issue: Pick<BookOpenIssue, "source" | "reason" | "severity">): "must" | "advisory" =>
@@ -51,6 +53,12 @@ export function advisoryReasonsOf(issue: string): string[] {
   // Saved by an earlier version (the word count was a minimum then): only a hint now, nothing rewrites the chapter.
   if (/(?:^|\s)length:under:\d+:/.test(issue)) out.push("too_short");
   if (/^source notice:.*\bfacts_unverified\b/.test(issue)) out.push("facts_unverified");
+  // The plan's other structure points and the whole-book items the proofread found unmet (not P1, a missing planned point: that is must-fix).
+  if (
+    /^(?:structure unmet|images unmet|image notice|source notice|length unmet):.*\s[CNVR]\d+(?=\s|$)/.test(issue) &&
+    !/\sP1(?=\s|$)/.test(issue)
+  )
+    out.push("structure_unmet");
   return out;
 }
 
@@ -94,6 +102,7 @@ const AI_REASONS = [
   "fix_refused_length",
   "fix_quote_missing",
   "fix_forbidden_syntax",
+  "fix_source_name",
   "hand_edited",
   "not_fixed",
   "not_fixed_in_time",

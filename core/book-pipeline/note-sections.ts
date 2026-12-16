@@ -608,13 +608,10 @@ export interface StoredProofView {
   aggregate: "checked" | "needs-review";
   factsUnverified: boolean;
   failed?: string;
-  counts?: { openedPages: number; searches: number };
   items: Pick<ProofItemResult, "id" | "type" | "status" | "note" | "sources">[];
 }
 const shortText = (value: unknown, max: number): string =>
   typeof value === "string" ? Array.from(value).slice(0, max).join("") : "";
-const count = (value: unknown): number =>
-  typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0;
 
 /**
  * The newest proof record inside the Research notes section (the last one stored is the latest; an older run's records stay above it).
@@ -650,14 +647,10 @@ export function latestStoredProof(detail: string): StoredProofView | undefined {
             : []
         });
       }
-      const counts = result.counts;
       found = {
         aggregate: result.aggregate === "checked" ? "checked" : "needs-review",
         factsUnverified: result.factsUnverified === true,
         ...(typeof data.failed === "string" ? { failed: shortText(data.failed, 40) } : {}),
-        ...(counts && typeof counts === "object"
-          ? { counts: { openedPages: count(counts.openedPages), searches: count(counts.searches) } }
-          : {}),
         items
       };
     } catch {

@@ -116,7 +116,7 @@ test('cover source: a placed cover that may not fit is one item with its own lab
 });
 
 // ---- B33-v: program text is not escaped; en counts take singular or plural; zh-CN reads Simplified ----
-const AI_CODES = ['still_present', 'sources_conflict', 'source_unreachable', 'unfixable', 'fix_refused_picture', 'fix_refused_length', 'fix_quote_missing', 'fix_forbidden_syntax', 'hand_edited', 'not_fixed', 'not_fixed_in_time', 'fix_failed', 'ai_locked', 'proof_locked_skipped', 'proof_incomplete', 'brand_new'];
+const AI_CODES = ['still_present', 'sources_conflict', 'source_unreachable', 'unfixable', 'fix_refused_picture', 'fix_refused_length', 'fix_quote_missing', 'fix_forbidden_syntax', 'fix_source_name', 'hand_edited', 'not_fixed', 'not_fixed_in_time', 'fix_failed', 'ai_locked', 'proof_locked_skipped', 'proof_incomplete', 'brand_new'];
 const CHAPTER_CODES = ['too_short', 'too_long', 'few_images', 'step_failed', 'no_text', 'hand_edited', 'fix_interrupted', 'image_mismatch', 'proof_unmet', 'structure_unmet', 'brand_new'];
 const everyReason = () => [
   ...AI_CODES.map(reason => ({ source: 'ai-proof', chapterTitle: 'A', problem: '', reason })),
@@ -222,4 +222,14 @@ test('too long is an advisory hint (owner decision 2026-12-04), and so is an old
   const text = oi.composeOpenIssuesNote({ bookTitle: 'Art', language: 'zh-TW', checked: 0, issues: [{ source: 'chapter', chapterTitle: 'Sleeping Well', problem: '', reason: 'too_long' }] });
   assert.match(text, /### .*分享前/);
   assert.match(text, /- Sleeping Well：字數高於上限（僅供參考）/);
+});
+
+test('a finished chapter lists an unmet structure or whole-book point as one hint; a missing planned point stays must-fix only', () => {
+  const of = issue => plain(oi.advisoryReasonsOf(issue));
+  assert.deepEqual(of('structure unmet: V1 image_3 images:drawn'), ['diagram_fallback', 'structure_unmet']);
+  assert.deepEqual(of('images unmet: images:off:1 C2'), ['image_mismatch', 'structure_unmet']);
+  assert.deepEqual(of('structure unmet: P1 C1'), []);
+  assert.deepEqual(of('image notice: image_1'), []);
+  assert.equal(oi.severityOf({ source: 'chapter', reason: 'structure_unmet' }), 'advisory');
+  assert.equal(oi.needsReviewMustReasonOf('structure unmet: P1'), 'structure_unmet');
 });

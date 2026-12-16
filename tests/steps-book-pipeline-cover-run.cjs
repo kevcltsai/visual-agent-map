@@ -141,6 +141,12 @@ const coverSlotOf = request => request.slots.find(slot => slot.index === 0);
 const topicCover = raw => /^topic-cover: "?(.*?)"?$/m.exec(raw)?.[1];
 const FOLDER_RE = /封面圖\/SecretRootTitle-[0-9a-z]+\.png/;
 
+// The proofread's one must-fix item is a planned point left out (P1): facts are the independent AI proofread's. These cards name no
+// planned points, so the script adds the item itself: it is the trigger of the automatic redo these tests are about.
+const missingPoint = (request, unmet) => {
+  const list = [...request.checklist.filter(c => c.id !== 'P1'), { id: 'P1', type: 'structure', text: 'planned headings' }];
+  return evaluateProof(list.map(c => ({ id: c.id, status: c.id === 'P1' && unmet ? 'unmet' : 'met', note: c.id === 'P1' && unmet ? 'judged' : 'ok' })), list);
+};
 const recordOf2 = raw => blockLib.readCoverRecord(raw);
 const recLine = raw => /^book-cover: .*$/m.exec(raw)?.[0];
 const noBlock = raw => !blockLib.readCoverBlock(raw) && !/^<!-- book-cover:(?:v1|end)/m.test(raw);
@@ -399,7 +405,7 @@ async function expandWithFailingProbe({ editBlock }) {
   // The rewrite is triggered by a failed fact on the first proofread of the second chapter (the automatic redo that still exists).
   let factChecks = 0;
   const checklist = [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }, { id: 'C3', type: 'fact', text: 'a date' }];
-  const proof = async request => evaluateProof(request.checklist.map(c => ({ id: c.id, status: c.type === 'fact' && request.title === 'SecondChapter' && ++factChecks === 1 ? 'unmet' : 'met', note: 'judged', sources: c.type === 'fact' ? ['https://example.org/p'] : [] })), request.checklist, ['https://example.org/p']);
+  const proof = async request => missingPoint(request, request.title === 'SecondChapter' && ++factChecks === 1);
   const r = await coverRig({ titles: ['SecretRootTitle', 'SecondChapter'], finder: perCard, checklist, proof, probe: async () => (flags.redo ? { ok: false, reason: 'load_failed' } : { ok: true }) });
   await r.repo.writeBookSettings(r.nodes[0].path, { length: '每章 100–200 字' });
   r.script.author = async input => {

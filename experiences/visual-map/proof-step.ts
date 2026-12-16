@@ -13,9 +13,8 @@ import { parseBookPlanDecisions, parseCardPoints, parseChecklist } from "../../c
 import {
   composeProofRecord,
   relabelProofRecord,
-  failedProofKey,
-  isProofFailure,
   proofKey,
+  isMustUnmet,
   proofVerdict,
   type ProofResult
 } from "../../core/book-pipeline/proof";
@@ -55,12 +54,11 @@ import { RunWrites } from "./run-writes";
 import { code } from "./book-run-types";
 import type { BookPipelinePorts } from "./book-pipeline-run";
 
-import type { RunProgress } from "./run-progress";
-/** The ids a needs-review proof names: its unmet fact points, else its unmet structure points, else the empty text. */
+/** The ids a needs-review proof names: its must-fix items, else (an older stored verdict) its unmet ones, else the empty text. */
 function unmetIds(items: readonly { id: string; type: string; status: string }[]): string {
-  const unmet = items.filter(item => item.status === "unmet");
-  const pick = unmet.filter(item => item.type === "fact");
-  return (pick.length ? pick : unmet).map(item => code(item.id)).join(" ") || "no_body";
+  const unmet = items.filter(isMustUnmet);
+  const pick = unmet.length ? unmet : items.filter(item => item.status === "unmet");
+  return pick.map(item => code(item.id)).join(" ") || "no_body";
 }
 
 /** What the proofread step of one card needs from the runner. `authorize` is asked inside the write queue: nothing here caches it. */
@@ -79,7 +77,6 @@ export interface ProofStepHost {
   setStage: RunWrites["setStage"];
   ensureBackup: RunWrites["ensureBackup"];
   proofSectionOf: RunWrites["proofSectionOf"];
-  logProofCounts: RunProgress["logProofCounts"];
   readCard: BookPipelinePorts["readCard"];
   runProofread: BookPipelinePorts["runProofread"];
   /** The AI writer's guarded writes; the caller says it rejects an AI-locked card (`rejectAiCard: true`) in its own call. */
@@ -157,40 +154,25 @@ export class ProofStep {
     const unresolved = !!lengthIssue || !!pictureIssue;
     let result: ProofResult | undefined = findStoredProof(card.detail, key);
     if (!result) {
-      // A whole-card failure keeps the judgments already made (the structure items) in the research notes; the card still needs a human.
       const group = await this.host.authorGroupOf(drive, nodeId, card.prompt);
-      const call = this.host
-        .runProofread(
-          {
-            ...bookStepBase(drive, drive.config.authorModel),
-            body,
-            checklist: [
-              ...checklist,
-              ...bookChecksFor(parseCardPoints(card.prompt), nodeId === drive.rootId, leafKindOf(drive, nodeId))
-            ],
-            title: card.title,
-            role: drive.cards.get(nodeId)?.role,
-            chapters: await this.host.proofChapters(drive, nodeId, card),
-            readerNotes: readerCallouts(card.detail),
-            ...(group ? { group } : {})
-          },
-          { signal, admission: drive.admission }
-        )
-        .catch(async (error: unknown) => {
-          if (isProofFailure(error) && error.counts)
-            this.host.logProofCounts(drive, token.runId, nodeId, error.counts, "failed");
-          if (isProofFailure(error) && error.partial && !signal.aborted)
-            await this.keepPartialProof(
-              drive,
-              token,
-              nodeId,
-              card,
-              composeProofRecord(failedProofKey(key), error.partial, error.code)
-            );
-          throw error;
-        });
+      const call = this.host.runProofread(
+        {
+          ...bookStepBase(drive, drive.config.authorModel),
+          body,
+          // Structure points only: facts are the independent AI proofread's.
+          checklist: [
+            ...checklist.filter(item => item.type !== "fact"),
+            ...bookChecksFor(parseCardPoints(card.prompt), nodeId === drive.rootId, leafKindOf(drive, nodeId))
+          ],
+          title: card.title,
+          role: drive.cards.get(nodeId)?.role,
+          chapters: await this.host.proofChapters(drive, nodeId, card),
+          readerNotes: readerCallouts(card.detail),
+          ...(group ? { group } : {})
+        },
+        { signal, admission: drive.admission }
+      );
       result = await untilAborted(signal, call);
-      if (result.counts) this.host.logProofCounts(drive, token.runId, nodeId, result.counts, "ok");
       const path = await this.host.stillOnMap(drive, nodeId);
       if (!path) return { kind: "failed", reason: "card_removed" };
       if (!(await this.host.ensureBackup(drive, nodeId, path, card.raw)))
@@ -198,7 +180,7 @@ export class ProofStep {
       const models = { model: drive.config.authorModel, authorModel: drive.authorModels.get(nodeId) };
       const written = await this.host.updateNoteGuarded(
         path,
-        { detail: replaceResearchRecord(card.detail, composeProofRecord(key, result, undefined, models, unresolved)) },
+        { detail: replaceResearchRecord(card.detail, composeProofRecord(key, result, models, unresolved)) },
         {
           expectedContent: card.raw,
           rejectAiCard: true,
@@ -313,27 +295,6 @@ export class ProofStep {
         );
       }
     };
-  }
-
-  /** Best effort: replaces the proof records in the research notes with the failed proof's partial record (its own key), under the same guards as every card write. Never throws. */
-  private async keepPartialProof(
-    drive: Drive,
-    token: StepToken,
-    nodeId: string,
-    card: { raw: string; detail: string },
-    record: string
-  ): Promise<void> {
-    try {
-      const path = await this.host.stillOnMap(drive, nodeId);
-      if (!path || !(await this.host.ensureBackup(drive, nodeId, path, card.raw))) return;
-      await this.host.updateNoteGuarded(
-        path,
-        { detail: replaceResearchRecord(card.detail, record) },
-        { expectedContent: card.raw, rejectAiCard: true, authorize: this.host.authorize(drive, token) }
-      );
-    } catch {
-      // The failure itself is still reported; the partial record is only a help for the reader.
-    }
   }
 
   /** The owner's minimum pictures per chapter (whole-book settings, see imageCountRange), or undefined without a picture setting. */

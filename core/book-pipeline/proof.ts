@@ -1,9 +1,8 @@
 /**
- * The proofread verdict, decided by program, not by the model. The model returns one result per checklist item; this
- * module checks the list against the checklist, accepts a source only when this very call opened it (an openPage event),
- * downgrades an unsupported "met" on a fact item to "unverified", and applies the whole-card failure rules. It also keeps
- * the stored record (appended to the research notes under a dedupe key, reused when a run resumes). Pure: it never sees
- * or changes the card's body.
+ * The proofread verdict, decided by program, not by the model. The proofread judges the structure points of a chapter only (facts
+ * belong to the independent AI proofread): the model returns one result per item, this module checks the list against the checklist
+ * and decides which unmet items hold the chapter. It also keeps the stored record (appended to the research notes under a dedupe key,
+ * reused when a run resumes). Pure: it never sees or changes the card's body.
  */
 import { noteLanguageOf, translate, type ContentLanguage } from "../../i18n";
 import type { ChecklistItem } from "./plan-text";
@@ -16,33 +15,21 @@ export interface RawProofItem {
   id: string;
   status: ProofStatus;
   note: string;
-  sources: string[];
 }
 export interface ProofItemResult {
   id: string;
   type: ChecklistItem["type"];
   status: ProofStatus;
   note: string;
-  /** Only URLs this call opened, as the event reported them. */
+  /** Empty for a structure point; a record stored while the proofread still checked facts may hold the pages it opened. */
   sources: string[];
 }
 export interface ProofResult {
   items: ProofItemResult[];
-  /** `needs-review` when any item is unmet (a fact contradicted by a source, a structure point the chapter misses); otherwise `checked`. Unverified items (even every fact) are recorded as an advisory notice, not blocking. */
+  /** `needs-review` only for a must-fix item ({@link isMustUnmet}); every other unmet item is a hint on a checked chapter. */
   aggregate: "checked" | "needs-review";
-  /**
-   * True when pages were opened but every fact item stayed "unverified": retrying the proofread cannot help, so the judged items are kept,
-   * the card is `checked` with an advisory "facts unverified" notice, not needs-review (a call that opened no page is still a failure, `no_open_page`).
-   */
+  /** Only in records stored while the proofread still checked facts: every fact item stayed "unverified". */
   factsUnverified?: boolean;
-  /** What the call did, as numbers only (no query or address): successful page opens and completed searches. */
-  counts?: ProofCounts;
-}
-export interface ProofCounts {
-  openedPages: number;
-  searches: number;
-  /** Where the sources of the reply landed (numbers and hosts only); set by the proofread call, not stored in the note. */
-  sources?: SourceDiagnostics;
 }
 
 export type ProofFailureCode =
@@ -51,20 +38,12 @@ export type ProofFailureCode =
   | "missing_item"
   | "duplicate_item"
   | "unknown_item"
+  /** No longer thrown; kept so old log lines and the reason map stay readable. */
   | "no_open_page"
-  /** No longer thrown (a result with `factsUnverified` is returned instead); kept so old log lines and the reason map stay readable. */
   | "all_facts_unverified";
 /** A whole-card failure (retry, three times, then needs-review). The message is the code only. */
 export class ProofFailure extends Error {
-  /**
-   * The judgments already made when the failure is "no page opened" or "all facts unverified": the structure items are real
-   * results, so the caller keeps them in the research notes (the card still needs a human).
-   */
-  constructor(
-    readonly code: ProofFailureCode,
-    readonly partial?: ProofResult,
-    readonly counts?: ProofCounts
-  ) {
+  constructor(readonly code: ProofFailureCode) {
     super(code);
     this.name = "ProofFailure";
   }
@@ -73,74 +52,6 @@ export class ProofFailure extends Error {
 /** By name, so it holds across module copies. */
 export const isProofFailure = (error: unknown): error is ProofFailure =>
   !!error && typeof error === "object" && (error as { name?: unknown }).name === "ProofFailure";
-
-const TRACKING = /^(?:utm_[a-z0-9_]*|fbclid|gclid)$/i;
-/**
- * The key two spellings of one page share, never a way to reach a page nobody opened: the host in lower case, no fragment, no
- * default port, no trailing slash, no tracking parameters (utm_*, fbclid, gclid); http and https share one key (a model's http
- * spelling matches an https event; an http event is never a source, see {@link safeHref}, and the saved address is always the
- * event's own). Any other difference (path, other parameters, another host, credentials) is another page.
- */
-const normalizeUrl = (value: unknown): string | undefined => {
-  if (typeof value !== "string") return undefined;
-  const text = value.trim();
-  if (!text || /[\s\p{Cc}]/u.test(text)) return undefined;
-  let url: URL;
-  try {
-    url = new URL(text);
-  } catch {
-    return undefined;
-  }
-  if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password || !url.hostname)
-    return undefined;
-  const kept = url.search
-    .slice(1)
-    .split("&")
-    .filter(pair => pair && !TRACKING.test(pair.split("=")[0]))
-    .map(samePercent);
-  const query = kept.length ? `?${kept.join("&")}` : "";
-  return `${url.host.toLowerCase().replace(/^www\./, "")}${samePercent(url.pathname).replace(/\/+$/, "")}${query}`;
-};
-/**
- * One spelling of the percent-encodings: hex digits in upper case (%e6 = %E6), and the sub-delimiters that never change what a
- * path or query means ( ! $ ' ( ) * , ; : @ ) decoded (%28 = "("). Separators (/ ? # & = %) stay encoded, so no other page matches.
- */
-const samePercent = (text: string): string =>
-  text.replace(/%([0-9a-fA-F]{2})/g, (_, hex: string) => {
-    const ch = String.fromCharCode(parseInt(hex, 16));
-    return "!$'()*,;:@".includes(ch) ? ch : `%${hex.toUpperCase()}`;
-  });
-
-/** What the sources of a reply matched, as numbers and host names only (never a path, a query or any text). */
-export interface SourceDiagnostics {
-  sourcesCited: number;
-  sourcesMatched: number;
-  eventUrls: number;
-  /** The hosts of cited sources that no opened page matched: at most 5, no path, no query. */
-  unmatchedHosts: string[];
-}
-export function sourceDiagnostics(raw: readonly RawProofItem[], openedUrls: readonly string[]): SourceDiagnostics {
-  const opened = new Set(openedUrls.map(normalizeUrl).filter((key): key is string => !!key));
-  const cited = new Map<string, string>();
-  for (const item of raw) for (const source of item.sources) cited.set(normalizeUrl(source) ?? source, source);
-  const hosts = new Set<string>();
-  let matched = 0;
-  for (const [key, source] of cited) {
-    if (opened.has(key)) matched++;
-    else
-      try {
-        hosts.add(new URL(source).hostname.toLowerCase().replace(/^www\./, ""));
-      } catch {
-        // not an address: no host to name
-      }
-  }
-  return {
-    sourcesCited: cited.size,
-    sourcesMatched: matched,
-    eventUrls: opened.size,
-    unmatchedHosts: [...hosts].slice(0, 5)
-  };
-}
 
 /**
  * The one URL form a note may carry: https only, parsed by `new URL`, no credentials, no whitespace/control/`<>"`/backtick/
@@ -163,45 +74,9 @@ export function safeHref(value: unknown): string | undefined {
     .replace(/[()[\]']/g, ch => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
-const squash = (text: string): string => text.replace(/\s+/g, " ").trim();
-const LEAK_RUN = 40;
-/** True when `text` holds a run of {@link LEAK_RUN} or more characters that is also in the chapter `body`. */
-export function sharesLongRun(text: string, body: string): boolean {
-  const hay = squash(body);
-  const chars = Array.from(squash(text));
-  if (chars.length < LEAK_RUN || hay.length < LEAK_RUN) return false;
-  for (let i = 0; i + LEAK_RUN <= chars.length; i++)
-    if (hay.includes(chars.slice(i, i + LEAK_RUN).join(""))) return true;
-  return false;
-}
-/** The chapter text without its addresses: an author's inline citation link is not a quote of the chapter. */
-const withoutUrls = (text: string): string => text.replace(/https?:\/\/[\x21-\x7e]+/gi, " ");
-const decoded = (text: string): string[] => {
-  const forms = [text];
-  try {
-    const once = decodeURIComponent(text);
-    forms.push(once, once.replace(/[+_-]+/g, " "));
-  } catch {
-    // an undecodable form is checked as it is
-  }
-  return forms;
-};
-
-export const LEAK_NOTE = "來源疑似外洩正文";
-
-export interface ProofGuard {
-  /** The chapter text. With it, an opened URL that quotes it (a run of 40 or more characters) is a violation. Search queries are not checked. */
-  body: string;
-}
-
-export function evaluateProof(
-  raw: readonly RawProofItem[],
-  checklist: readonly ChecklistItem[],
-  openedUrls: readonly string[],
-  guard?: ProofGuard
-): ProofResult {
+export function evaluateProof(raw: readonly RawProofItem[], checklist: readonly ChecklistItem[]): ProofResult {
   if (!checklist.length) throw new ProofFailure("empty_list");
-  const known = new Map(checklist.map(item => [item.id, item]));
+  const known = new Set(checklist.map(item => item.id));
   const seen = new Set<string>();
   for (const item of raw) {
     if (!known.has(item.id)) throw new ProofFailure("unknown_item");
@@ -209,46 +84,11 @@ export function evaluateProof(
     seen.add(item.id);
   }
   if (checklist.some(item => !seen.has(item.id))) throw new ProofFailure("missing_item");
-  const guardBody = guard ? withoutUrls(guard.body) : "";
-  const leaks = (text: string): boolean => !!guard && decoded(text).some(form => sharesLongRun(form, guardBody));
-  const opened = new Map<string, string>();
-  const leakedKeys = new Set<string>();
-  for (const url of openedUrls) {
-    const key = normalizeUrl(url);
-    const href = safeHref(url);
-    if (!key || !href) continue;
-    if (leaks(url)) leakedKeys.add(key);
-    else if (!opened.has(key)) opened.set(key, href);
-  }
-  // A leaked page is no source; only items citing it drop to unverified.
-  const noPage = !opened.size && !leakedKeys.size;
   const items: ProofItemResult[] = checklist.map(entry => {
     const item = raw.find(candidate => candidate.id === entry.id) as RawProofItem;
-    const sources: string[] = [];
-    let leaked = false;
-    for (const source of item.sources) {
-      const key = normalizeUrl(source);
-      if (key && leakedKeys.has(key)) leaked = true;
-      const real = key ? opened.get(key) : undefined;
-      if (real && !sources.includes(real)) sources.push(real);
-    }
-    const note = singleLine(item.note, 300);
-    if (leaked) return { id: entry.id, type: entry.type, status: "unverified", note: LEAK_NOTE, sources: [] };
-    const status: ProofStatus =
-      item.status === "met" && entry.type === "fact" && !sources.length ? "unverified" : item.status;
-    return { id: entry.id, type: entry.type, status, note, sources };
+    return { id: entry.id, type: entry.type, status: item.status, note: singleLine(item.note, 300), sources: [] };
   });
-  const facts = items.filter(item => item.type === "fact");
-  const result: ProofResult = {
-    items,
-    aggregate: proofVerdict({ items })
-  };
-  // The partial result of a whole-card failure never reads as checked: the card needs a human.
-  const partial: ProofResult = { items, aggregate: "needs-review" };
-  if (noPage) throw new ProofFailure("no_open_page", partial);
-  if (facts.length && facts.every(item => item.status === "unverified"))
-    return { items, aggregate: result.aggregate, factsUnverified: true };
-  return result;
+  return { items, aggregate: proofVerdict({ items }) };
 }
 
 /** The ids of the whole-book items the proofread adds to every chapter's checklist (`prose-checks.ts`). They never collide with a plan's `C1..Cn`. */
@@ -257,9 +97,15 @@ const BOOK_IDS = new Set<string>(Object.values(BOOK_CHECK_IDS));
 export const isBookCheckId = (id: string): boolean => BOOK_IDS.has(id);
 
 /**
- * The one verdict reducer, for a new proof and a stored one alike (a cache hit is judged again): needs-review when any point is unmet
- * (a fact, a plan's structure point or a whole-book item {@link BOOK_CHECK_IDS}), when the proof
- * already said needs-review for a whole-card reason or when the chapter text is empty; else checked. Nothing found unmet ends checked.
+ * A must-fix item (owner 2026-12-05, book-flows): a false fact, or a planned heading the chapter leaves out. Every other unmet item
+ * (the plan's other structure points, names, research voice, repetition) is a hint.
+ */
+export const isMustUnmet = (item: { id?: string; type: string; status: string }): boolean =>
+  item.status === "unmet" && (item.type === "fact" || item.id === BOOK_CHECK_IDS.points);
+
+/**
+ * The one verdict reducer, for a new proof and a stored one alike (a cache hit is judged again): needs-review when a must-fix item is
+ * unmet ({@link isMustUnmet}), when the stored proof already said needs-review or when the chapter text is empty; else checked.
  */
 export function proofVerdict(
   result: {
@@ -270,7 +116,7 @@ export function proofVerdict(
   bodyEmpty = false
 ): "checked" | "needs-review" {
   if (bodyEmpty || result.aggregate === "needs-review") return "needs-review";
-  if (result.items.some(item => item.status === "unmet")) return "needs-review";
+  if (result.items.some(isMustUnmet)) return "needs-review";
   return "checked";
 }
 
@@ -281,17 +127,12 @@ export interface ProofKeyParts {
   body: string;
   checklist: readonly ChecklistItem[];
 }
-/** The key a failed proof's partial record is stored under: never the key of a finished proof, so a retry is not skipped. */
-export const failedProofKey = (key: string): string => `${key}:failed`;
-
 /** `runId:card:revision:body hash:checklist hash`. */
 export function proofKey(parts: ProofKeyParts): string {
   const list = hashText(JSON.stringify(parts.checklist.map(item => [item.id, item.type, item.text])));
   return `${parts.runId}:${parts.nodeId}:${parts.revision}:${hashText(parts.body)}:${list}`;
 }
 
-const safeCount = (value: unknown): number =>
-  typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0;
 const RECORD = /^<!-- book-proof:v1 (\{.*\}) -->$/;
 const escapeJson = (text: string): string => text.replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
 const STATUS_WORDS: Record<ProofStatus, string> = { met: "達成", unmet: "未達成", unverified: "待查" };
@@ -315,10 +156,7 @@ function cleanResult(result: ProofResult): ProofResult {
       status: item.status,
       note: escapeMarkdownText(item.note, 300),
       sources: item.sources.map(safeHref).filter((href): href is string => !!href)
-    })),
-    ...(result.counts
-      ? { counts: { openedPages: safeCount(result.counts.openedPages), searches: safeCount(result.counts.searches) } }
-      : {})
+    }))
   };
 }
 
@@ -334,6 +172,9 @@ export function relabelProofRecord(text: string, unresolved: boolean): string {
   return text.replace(new RegExp(`^(>? ?)校對（${from}）`, "m"), `$1校對（${to}）`);
 }
 
+/** The key under which an earlier version stored the partial record of a failed proof; still read for those notes. */
+export const failedProofKey = (key: string): string => `${key}:failed`;
+
 /**
  * The lines appended to the research notes for one proof: readable plain lines and one machine record. The only place the
  * note and sources are made safe (escaped text; https addresses as inline code, so nothing is clickable or loadable).
@@ -342,7 +183,6 @@ export function relabelProofRecord(text: string, unresolved: boolean): string {
 export function composeProofRecord(
   key: string,
   result: ProofResult,
-  failure?: ProofFailureCode,
   models?: ProofModels,
   unresolved?: boolean
 ): string {
@@ -350,10 +190,7 @@ export function composeProofRecord(
   const model = safeModelId(models?.model);
   const authorModel = safeModelId(models?.authorModel);
   const lines = [
-    (failure
-      ? `校對失敗（原因：${failure}；以下是已判斷的結果，仍需人看）`
-      : `校對（${clean.aggregate === "checked" ? (clean.factsUnverified ? "事實項目皆待查" : unresolved ? PROOF_LABEL_OPEN : PROOF_LABEL_CHECKED) : clean.factsUnverified ? "需人看；事實項目皆待查" : "需人看"}）`) +
-      (clean.counts ? ` 開頁 ${clean.counts.openedPages} 次、搜尋 ${clean.counts.searches} 次` : "")
+    `校對（${clean.aggregate === "checked" ? (clean.factsUnverified ? "事實項目皆待查" : unresolved ? PROOF_LABEL_OPEN : PROOF_LABEL_CHECKED) : clean.factsUnverified ? "需人看；事實項目皆待查" : "需人看"}）`
   ];
   for (const item of clean.items)
     lines.push(
@@ -364,7 +201,6 @@ export function composeProofRecord(
       JSON.stringify({
         key,
         result: clean,
-        ...(failure ? { failed: failure } : {}),
         ...(model ? { model } : {}),
         ...(authorModel ? { authorModel } : {})
       })

@@ -28,7 +28,7 @@ export interface FindImagesRequest extends BookStepBase {
   exclude?: string[];
   /** Set on the one repeat ask after a caption came back in the wrong language. */
   languageRetry?: boolean;
-  /** Set on the one second search for the positions the first search found nothing usable for (another direction; `exclude` also holds what was already tried). */
+  /** Set by a refind of one picture ("換一張圖"): another direction; `exclude` also holds the picture shown now. */
   again?: boolean;
 }
 

@@ -343,10 +343,10 @@ const fences = detail => (detail.match(/```vam-figure|```mermaid/g) ?? []).lengt
 const issueOfNote = async (r, i) => (await r.note(i)).pipelineIssue ?? '';
 const detailA = async r => (await r.note(1)).detail;
 
-test('figures run: the order is author, compose, then the fill; both sections become a figure and a short text, with the short figure caption', async () => {
+test('figures run: the order is author, compose, the search beside the author; both sections become a figure and a short text, with the short figure caption', async () => {
   const r = await figRig();
   await run(r);
-  assert.ok(r.order.indexOf('author:ChapA') < r.order.indexOf('compose') && r.order.indexOf('compose') < r.order.indexOf('search:ChapA'), r.order.join());
+  assert.ok(r.order.indexOf('author:ChapA') < r.order.indexOf('search:ChapA') && r.order.indexOf('search:ChapA') < r.order.indexOf('compose'), r.order.join());
   assert.equal(r.composeCalls.length, 1);
   const detail = await detailA(r);
   assert.equal(fences(detail), 2, detail);
@@ -601,7 +601,13 @@ test('figure guard in the AI fix: a fix that only changes the prose beside a fig
 });
 
 const REDO_CHECKS = [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'fact', text: 'a date' }];
-const verdict = (request, factStatus) => evaluateProof(request.checklist.map(c => ({ id: c.id, status: c.type === 'fact' ? factStatus : 'met', note: c.type === 'fact' ? 'judged' : 'ok', sources: c.type === 'fact' ? ['https://example.org/p'] : [] })), request.checklist, ['https://example.org/p']);
+// The proofread's one must-fix item is a planned point left out (P1): facts are the independent AI proofread's. These cards name no
+// planned points, so the script adds the item itself: it is the trigger of the automatic redo these tests are about.
+const missingPoint = (request, unmet) => {
+  const list = [...request.checklist.filter(c => c.id !== 'P1'), { id: 'P1', type: 'structure', text: 'planned headings' }];
+  return evaluateProof(list.map(c => ({ id: c.id, status: c.id === 'P1' && unmet ? 'unmet' : 'met', note: c.id === 'P1' && unmet ? 'judged' : 'ok' })), list);
+};
+const verdict = (request, factStatus) => missingPoint(request, factStatus === 'unmet');
 /** A book whose ChapA fails its fact point once, so the author is asked once for an in-place correction; `answer(detail)` is the correction it gives (@@replace blocks). */
 function redoRun(answer) {
   const redo = [];
@@ -970,7 +976,7 @@ test('check step run: the checker sees every block with its own draft section, i
   assert.ok(a.draft.includes('轉盤停在 10 時') && !a.draft.includes('起點'));
   assert.ok(b.draft.includes('起點') && !b.draft.includes('轉盤停在'));
   assert.equal(a.text, FIG_TEXT[H1]); assert.ok(a.body.includes('轉盤 10'));
-  assert.ok(r.order.indexOf('compose') < r.order.indexOf('check') && r.order.indexOf('check') < r.order.indexOf('search:ChapA'), r.order.join());
+  assert.ok(r.order.indexOf('compose') < r.order.indexOf('check'), r.order.join());
   assert.equal(fences(await detailA(r)), 2);
 });
 
@@ -1138,7 +1144,7 @@ test('figures run: each section is given its length: its share of the ceiling, a
 
 test('check step: the figure book estimate counts the compose call, its re-ask and a check after each (4); other kinds keep theirs', () => {
   const est = S.load('core/book-pipeline/estimate.ts');
-  assert.equal(est.bookChapterCalls('figures').kind, 4);
+  assert.equal(est.bookChapterCalls('figures').kind, 5);
   assert.equal(est.bookChapterCalls('atlas').kind, 3);
   assert.equal(est.bookChapterCalls().kind, undefined); assert.equal(est.bookChapterCalls('illustrated').kind, undefined);
 });
@@ -1211,39 +1217,68 @@ test('phone limits run: the drawing fallback of a 圖解書 chapter the compose 
   assert.match(other, /mindmap/);
 });
 
-// ---- review 2: N1 (the fill draws nothing for a chapter the compose ran for), N2, N5, L1 -------------------------------------------------
+test('the drawing fallback (a photo position nothing was found for) places a structured figure too, under the same checks as the search step and the proof model\'s check', async () => {
+  // Only a photo position: the search step draws diagram positions only, so the drawing here is the fill's fallback.
+  const slotsOver = [{ index: 1, kind: 'painting', explains: 'the wheel', anchor: 'after paragraph 1', search: 's1' }];
+  const fallback = async (kind, figure, extra = {}) => {
+    const r = await figRig({ kind, slotsOver, compose: () => [], ...extra, ports: { drawDiagrams: async () => [{ slot: 1, title: '錨定', figure }] } });
+    await run(r);
+    return { r, drawn: ((await detailA(r)).match(/```vam-figure/g) ?? []).length };
+  };
+  for (const kind of ['figures', null]) assert.equal((await fallback(kind, FIG_BAR1)).drawn, 1, `kind ${kind}`);
+  const invented = { type: 'bar', unit: '%', groups: [{ label: '女性', values: [{ value: '99' }] }, { label: '男性', values: [{ value: '1' }] }] };
+  assert.equal((await fallback('figures', invented)).drawn, 0, 'numbers the chapter does not have');
+  assert.equal((await fallback('figures', LONG_BAR)).drawn, 0, 'phone limits');
+  const refused = await fallback('figures', FIG_BAR1, { check: request => request.blocks.map(b => ({ ...okVerdict(b.id), supported: false })) });
+  assert.equal(refused.r.checkCalls.length, 1);
+  assert.equal(refused.drawn, 0, 'the proof model refused it');
+});
+
+// ---- the positions no accepted block took: searched like any other, and a drawn chart is written only after the proof model's check ------
 const SWAP = { type: 'bar', unit: '%', groups: [{ label: '轉盤 10', values: [{ value: '45' }] }, { label: '轉盤 65', values: [{ value: '25' }] }] };
 const hasSwap = d => d.includes('轉盤 10","values":[{"value":"45"');
 const swapDraw = counter => async (q, run) => { counter.n++; await run.admission.reserve(); return q.slots.map(s => ({ slot: s.index, title: '錨定', figure: SWAP })); };
+const goodDraw = counter => async (q, run) => { counter.n++; await run.admission.reserve(); return q.slots.map(s => ({ slot: s.index, title: '錨定', figure: FIG_BAR1 })); };
 const refuseSwap = request => request.blocks.map(b => hasSwap(b.body) ? { id: b.id, supported: false, retells: false, dangling: false, missing: [], reason: 'swapped' } : okVerdict(b.id));
+const oneRefused = q => goodBlocks(q).map(b => b.from === H1 ? { ...b, figure: SWAP } : b);
 
-test('N1: a figure the check refused twice is not drawn by the fill; its position goes and the missing-picture notice counts it', async () => {
+test('leftover: a position no block took is searched for a picture, and a chart drawn for it is checked against its draft section before it is written', async () => {
+  const draws = { n: 0 }; const searched = []; const checked = [];
+  const r = await figRig({ compose: oneRefused, check: q => { checked.push(q); return refuseSwap(q); }, finder: async q => { searched.push(q.slots.map(s => s.index)); return found({}); }, ports: { drawDiagrams: goodDraw(draws), diagramsOn: () => true } });
+  await run(r);
+  assert.ok(searched.some(list => list.includes(1)), JSON.stringify(searched));
+  assert.equal(draws.n, 1);
+  const last = checked[checked.length - 1];
+  assert.ok(last.blocks.length === 1 && last.blocks[0].draft.includes('數字本身沒有意義') && !/〔圖位/.test(last.blocks[0].draft), JSON.stringify(last.blocks));
+  assert.equal(fences(await detailA(r)), 2);
+});
+
+test('leftover: a drawn chart the check refuses (swapped values) is not written; its position goes and is counted as missing', async () => {
   const draws = { n: 0 };
-  const r = await figRig({ compose: q => goodBlocks(q).map(b => b.from === H1 ? { ...b, figure: SWAP } : b), check: refuseSwap, ports: { drawDiagrams: swapDraw(draws), diagramsOn: () => true } });
+  const r = await figRig({ compose: oneRefused, check: refuseSwap, ports: { drawDiagrams: swapDraw(draws), diagramsOn: () => true } });
   await run(r);
   const d = noRecords(await detailA(r));
-  assert.equal(draws.n, 0, 'the fill asks for no diagram');
+  assert.equal(draws.n, 1);
   assert.ok(!hasSwap(d), 'the refused figure is not in the note');
-  assert.equal(fences(d), 1, 'only the checked section has its figure');
+  assert.equal(fences(d), 1, 'only the composed section has its figure');
   assert.ok(!/〔圖位/.test(d), 'no marker left');
   assert.match(await issueOfNote(r, 1), /image_1\b/, await issueOfNote(r, 1));
 });
 
-test('N1: a check call that always fails (nothing is accepted) leaves the draft; the fill draws nothing', async () => {
+test('leftover: a check call that fails leaves the draft and writes no drawn chart (never accepted unchecked)', async () => {
   const draws = { n: 0 };
-  const r = await figRig({ check: () => { throw new Error('down'); }, ports: { drawDiagrams: swapDraw(draws), diagramsOn: () => true } });
+  const r = await figRig({ check: () => { throw new Error('down'); }, ports: { drawDiagrams: goodDraw(draws), diagramsOn: () => true } });
   await run(r);
   const d = noRecords(await detailA(r));
-  assert.equal(draws.n, 0);
+  assert.equal(draws.n, 1);
   assert.equal(fences(d), 0);
   assert.ok(d.includes('數字本身沒有意義') && !/〔圖位/.test(d));
-  assert.match(await issueOfNote(r, 1), /image_1\b.*image_2\b|images:under/, await issueOfNote(r, 1));
 });
 
-test('N1: a stop between the compose write and the fill, then a reopen (a new run object): the chapter is composed again and the fill still draws nothing', async () => {
+test('leftover: a stop between the compose write and the fill, then a reopen: the chapter is composed again and the refused chart still never reaches the note', async () => {
   const hold = defer();
   const draws = { n: 0 };
-  const r = await figRig({ compose: q => goodBlocks(q).map(b => b.from === H1 ? { ...b, figure: SWAP } : b), check: refuseSwap, finder: async () => { await hold.promise; return found({}); }, ports: { drawDiagrams: swapDraw(draws), diagramsOn: () => true } });
+  const r = await figRig({ compose: oneRefused, check: refuseSwap, finder: async () => { await hold.promise; return found({}); }, ports: { drawDiagrams: swapDraw(draws), diagramsOn: () => true } });
   await goWith(r);
   assert.ok(r.order.includes('search:ChapA'), r.order.join());
   await stopHeld(r, hold);
@@ -1253,8 +1288,20 @@ test('N1: a stop between the compose write and the fill, then a reopen (a new ru
   await runs2.resume(r.mapPath); while (runs2.isRunning(r.mapPath)) await tick(); await settle();
   assert.ok(r.composeCalls.length > asks, 'the compose ran again after the reopen');
   const d = noRecords(await detailA(r));
-  assert.equal(draws.n, 0, 'no diagram asked in either run');
   assert.ok(!hasSwap(d)); assert.equal(fences(d), 1);
+});
+
+test('early search: the finder call starts while the author is writing, asks for every planned slot, and is the only one for the chapter', async () => {
+  const hold = defer();
+  const seen = [];
+  const r = await figRig({ finder: async q => { seen.push({ chapter: q.chapter, slots: q.slots.map(s => s.index), again: q.again }); return found({}); }, author: async (input, n, rig) => { if (/ChapA/.test(rig.holderTitle ?? '') || input.path === rig.nodes[1].path) await hold.promise; return writeAuthor(rig, title => title === 'ChapA' ? figDraft({ photo: true }) : '另一章的正文。')(input); } });
+  await goWith(r);
+  assert.deepEqual(plain(seen.map(x => x.slots)), [[1, 2, 3]], 'asked before the author finished');
+  hold.resolve();
+  while (r.runs.isRunning(r.mapPath)) await tick();
+  await settle();
+  assert.equal(seen.filter(x => /ChapA/.test(x.chapter)).length, 1);
+  assert.ok(seen.every(x => !x.again), 'no second search');
 });
 
 test('N2: compose-figures units: a link definition keeps its section out; a footnote takes its unindented lines with it; a heading is written back as it stood', () => {

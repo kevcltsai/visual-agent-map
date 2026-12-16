@@ -172,10 +172,8 @@ export function chatActionLabel(
           return t("ui.map_chat_do_merge_0", action.title);
         case "find_images": {
           const ids = targets(action.nodeIds);
-          return (
-            t("ui.map_chat_do_find_images_0", ids.length === 1 ? title(ids[0]) : action.direction || "…") +
-            models(action.nodeIds)
-          );
+          // No model here: the search runs on its own setting, and its result line names the model that searched.
+          return t("ui.map_chat_do_find_images_0", ids.length === 1 ? title(ids[0]) : action.direction || "…");
         }
       }
   }

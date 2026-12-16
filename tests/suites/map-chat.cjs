@@ -5275,7 +5275,7 @@ integrationTest('B3 find_images: a declined usage notice starts none of the repl
 integrationTest('B3 find_images: with web research off nothing is searched and the chat says the web is needed', async () => {
   const { h } = await imageHarness(); h.plugin.settings.webResearch = false;
   const lines = await apply(h, [findAct(h, 'a')]);
-  eq(lines.map(l => l.status), ['skipped']); assert.match(lines[0].text, /This needs web research\. Turn “Web research” on first\./);
+  eq(lines.map(l => l.status), ['skipped']); assert.match(lines[0].text, /This needs web research\. Turn “Web research” on first\./); assert.doesNotMatch(lines[0].text, /label\(/, 'no model is named: none searched');
   assert.equal(h.control.searches.length, 0); eq(h.control.models, []); assert.equal(lastImages(h), undefined);
 });
 integrationTest('B3 find_images: an AI-locked card gets no search and no picture, with a reason on its row; the other cards go on', async () => {

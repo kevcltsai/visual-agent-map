@@ -588,6 +588,37 @@ export class TopicRuns {
     else await repo.updateNote(path, patch);
   }
 
+  /** 全部研究大綱's write of one card, only while the note is as the call read it (`saved`). The card stays unresearched. */
+  async writeOutline(input: {
+    path: string;
+    saved: Note;
+    summary: string;
+    /** The conclusion of the whole tree, for the root's preview; "" = none. */
+    overall: string;
+    map: MapDocument;
+    origin: unknown;
+    signal: AbortSignal;
+    onWritten: (change: { before: Note; after: Note }) => void;
+  }): Promise<"written" | "skipped"> {
+    const { path, overall } = input;
+    const wrote = await this.guard.write(
+      path,
+      input.saved,
+      {
+        summary: neutralizeText(input.summary),
+        ...(overall ? { autoPreview: neutralizeText(overall) } : {}),
+        researchOutline: true,
+        aiDetail: "result"
+      },
+      { template: undefined, options: { map: input.map, origin: input.origin } },
+      input.signal,
+      () => "stopped",
+      input.onWritten,
+      () => this.isBusy(path) || this.hasTask(path)
+    );
+    return typeof wrote === "string" ? "skipped" : "written";
+  }
+
   /**
    * One web look-up for the questions of a family (the existing look-up call). A fact is `opened` only when the web events of the
    * call show its page was opened: the model's own claim never counts (the call's text is built from the events).

@@ -161,6 +161,7 @@ export class ResearchStatus {
         requirements: kept?.requirements ?? "",
         ...(kept?.noteStyle ? { noteStyle: kept.noteStyle } : {}),
         ...(sameBatch && kept?.rewrite ? { rewrite: true } : {}),
+        ...(sameBatch && kept?.settled ? { settled: kept.settled } : {}),
         ...(referenceGroups?.length ? { referenceGroups } : {}),
         model
       },

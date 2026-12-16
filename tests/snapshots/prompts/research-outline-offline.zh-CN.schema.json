@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "cards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "card": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "card",
+          "summary"
+        ]
+      }
+    },
+    "overall": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "cards",
+    "overall"
+  ]
+}

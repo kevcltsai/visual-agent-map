@@ -30,21 +30,18 @@ export class TreeProofMenu {
     return this.host.session().map;
   }
   /**
-   * The arrow beside 全部研究: 全部重新研究 and 全部校對 where the trees get areas and nothing runs (both can be pressed with
-   * nothing changed), then the four research switches, which apply to every research from the next one. Without an `event`
+   * The arrow beside 全部研究: its three levels, 全部重新研究 and 全部校對 where the trees get areas and nothing runs (both can be pressed with
+   * nothing changed), then the research switches, which apply to every full research from the next one (the web switch to the brief levels too). Without an `event`
    * it opens under `anchor` by itself; `roots` are trees picked already, which 全部重新研究 then takes without asking again.
    */
   openTreeProofMenu(event: MouseEvent | undefined, anchor: HTMLElement, roots?: readonly string[]): void {
     const menu = this.host.newMenu();
     const researchAll = this.host.researchBar().researchAllRunning();
     if (!researchAll)
-      menu.addItem(item =>
-        item
-          .setTitle(t("ui.research_all_only_new"))
-          .setIcon("flask-conical")
-          .onClick(() => this.host.researchBar().pressResearchAll(anchor, false, false, roots, true))
-      );
+      for (const level of this.host.researchBar().levelItems(anchor, roots))
+        menu.addItem(item => item.setTitle(level.title).setIcon(level.icon).onClick(level.run));
     if (this.host.researchBar().proofOffered() && !researchAll) {
+      menu.addSeparator();
       menu.addItem(item =>
         item
           .setTitle(t("ui.research_all_again"))

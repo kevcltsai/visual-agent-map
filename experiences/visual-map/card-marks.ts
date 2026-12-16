@@ -9,6 +9,7 @@ import { anchorRelationsForTopic } from "./canvas-items";
 import { type CardTaskContext } from "./card-task-context";
 import { sessionFor } from "./clipboard-session";
 import { type MapCanvas } from "./map-canvas";
+import { type ResearchLevels } from "./research-levels";
 import { type MapSession } from "./session/map-session";
 import { PROOF_TAGS, type TreeProofControl } from "./tree-proof-control";
 /** Unique ids for the hidden card labels; any view may render a card. */
@@ -37,6 +38,7 @@ export interface CardMarksHost {
   plugin(): VisualAgentMapPlugin;
   cardContext(): CardTaskContext;
   treeProof(): TreeProofControl;
+  researchLevels(): ResearchLevels;
   mapCanvas(): MapCanvas;
   shownChanges(): { changed: Set<string>; affected: Set<string> };
 }
@@ -183,6 +185,11 @@ export class CardMarks {
         cls: `vam-proof-tag is-${proofMark}`,
         text: t(PROOF_TAGS[proofMark])
       });
+    // 全部研究大綱: the cards it writes now, and those that have only its sentence so far.
+    else if (this.host.researchLevels().isWriting(id))
+      card.createSpan({ cls: "vam-proof-tag is-checking", text: t("ui.research_outline_tag_writing") });
+    else if (this.notes.get(id)?.researchOutline)
+      card.createSpan({ cls: "vam-proof-tag is-outline", text: t("ui.research_outline_tag") });
     const { changed, affected } = this.paintMarks ?? this.host.shownChanges();
     const kind = changed.has(id) ? "changed" : affected.has(id) ? "affected" : null;
     if (kind) {

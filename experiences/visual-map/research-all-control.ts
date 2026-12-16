@@ -105,15 +105,12 @@ export class ResearchAllControl {
   /**
    * 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last.
    * `again` (全部重新研究): every card of the trees, researched or not, each note rewritten whole.
-   * `onlyNew` (只研究未研究的卡片): researched cards are left alone, parents included.
+   * `onlyNew` (全部研究筆記): researched cards are left alone, parents included.
    * Resolves true when nothing was left to research on trees that get areas: the caller offers 全部重新研究.
    */
   async startResearchAll(roots?: readonly string[], again = false, onlyNew = false): Promise<boolean | void> {
     if (!this.session.map || this.closed) return;
-    if (this.proofRuns.isRunning(this.treeProofKey())) {
-      new Notice(t("ui.research_all_blocked_by_proof"));
-      return;
-    }
+    if (this.blockedByProof()) return;
     const key = this.runAvailability.researchAllKey();
     const controller = this.researchAllRuns.begin(key);
     if (!controller) {
@@ -463,6 +460,12 @@ export class ResearchAllControl {
   /** A research plan still being made stops with the view: no card starts after it. */
   stopPlanning(): void {
     for (const planning of this.multiResearch.planningBatches) this.plugin.expansionCoordinator?.stop(planning);
+  }
+  /** 全部校對 runs on this map: says so. */
+  blockedByProof(): boolean {
+    if (!this.proofRuns.isRunning(this.treeProofKey())) return false;
+    new Notice(t("ui.research_all_blocked_by_proof"));
+    return true;
   }
   treeProofKey(): string {
     return `tree-proof:${this.session.path}`;

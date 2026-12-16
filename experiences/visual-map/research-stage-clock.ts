@@ -67,7 +67,8 @@ export class ResearchStageClock {
   }
   researchSig(progress: ResearchProgress | undefined): string {
     return progress
-      ? [progress.stage, progress.query ?? "", progress.slow ? 1 : 0, progress.resend ? 1 : 0].join("|")
+      ? [progress.stage, progress.query ?? "", progress.slow ? 1 : 0, progress.resend ? 1 : 0].join("|") +
+          (progress.model ? `|${progress.model}` : "")
       : "";
   }
   researchStageText(progress: ResearchProgress, withQuery = true): string {

@@ -650,10 +650,14 @@ test('resolveMediaModel: automatic gives Sonnet to the web look-up and the pictu
   assert.equal(modelResolution.resolveMediaModel(media({ ...codex, task: 'image' })), modelResolution.FALLBACK_MODEL);
   assert.equal(modelResolution.resolveMediaModel(media({ setting: '   ' })), 'claude:sonnet', 'blank counts as automatic');
 });
-test('resolveMediaModel: a chosen setting wins over automatic; a model chosen by hand wins over both, even when it equals the content model', () => {
+test('resolveMediaModel: a chosen setting wins over automatic; a model chosen by hand is kept for pictures only, the web look-up always follows its setting', () => {
   assert.equal(modelResolution.resolveMediaModel(media({ setting: ' claude:haiku ' })), 'claude:haiku');
-  assert.equal(modelResolution.resolveMediaModel(media({ requested: 'claude:haiku', chosen: true, setting: 'claude:sonnet' })), 'claude:haiku');
-  assert.equal(modelResolution.resolveMediaModel(media({ chosen: true, setting: 'claude:sonnet' })), 'claude:opus', 'a hand-picked model equal to the content model is still kept');
+  const picked = { requested: 'claude:fable', chosen: true, setting: 'claude:haiku' };
+  assert.equal(modelResolution.resolveMediaModel(media({ ...picked, task: 'image' })), 'claude:fable');
+  assert.equal(modelResolution.resolveMediaModel(media({ task: 'image', chosen: true, setting: 'claude:sonnet' })), 'claude:opus', 'a hand-picked model equal to the content model is still kept');
+  assert.equal(modelResolution.resolveMediaModel(media(picked)), 'claude:haiku');
+  assert.equal(modelResolution.resolveMediaModel(media({ requested: 'claude:fable', chosen: true })), 'claude:sonnet');
+  assert.equal(modelResolution.resolveMediaModel(media({ ...picked, requested: 'gpt-5.5' })), 'gpt-5.5', 'a run moved to the other service looks up there too');
 });
 test('resolveMediaModel: a setting of another provider than the content model is ignored (its usage notice was never asked)', () => {
   assert.equal(modelResolution.resolveMediaModel(media({ setting: 'gpt-5.5' })), 'claude:sonnet');

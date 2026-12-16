@@ -24,6 +24,7 @@ import type { RunOnceModel } from "./modals";
 export interface RunProgress extends ChartProgress {
   begin(path: string, attemptId: string, now: number, model?: string, label?: string): void;
   newAttempt(path: string, attemptId: string, now: number): void;
+  setModel?(path: string, model: string): void;
   stage(
     path: string,
     attemptId: string,
@@ -85,7 +86,7 @@ export interface StagePorts {
 }
 
 /**
- * A researched card of the fast flow (research-flow.ts): where it looks up, waits and may save. Every wait ends with `signal`
+ * A researched card of the fast flow or of 淺研究 (research-flow.ts): where it looks up, waits and may save. Every wait ends with `signal`
  * by throwing. Absent: one writing call that does its own web research.
  */
 export interface StagedResearch {
@@ -165,5 +166,7 @@ export interface TopicRunHandle {
 /** What a run gets from the progress entry it started: the observer for the model call, and the call that ends the entry. */
 export interface RunProgressHandle {
   observer?: ResearchObserver;
+  /** The model of the call that comes next, for the progress line. */
+  setModel?: (model: string) => void;
   end: () => void;
 }

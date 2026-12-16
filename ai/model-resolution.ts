@@ -59,9 +59,9 @@ export const AUTO_MEDIA_MODELS: Record<"research" | "image", Record<AiProviderId
 };
 
 /**
- * The model of the web look-up or picture search. A model the run chose by hand is kept; otherwise the task's own
- * setting, when it is a model of the content model's provider (never another service: its usage notice was not asked); otherwise
- * the automatic model of that provider.
+ * The model of the web look-up or picture search: the task's own setting, when it is a model of the provider in use (never
+ * another service: its usage notice was not asked); otherwise the automatic model of that provider. A model chosen by hand is
+ * kept for the picture search; for the web look-up it only says which provider is in use.
  */
 export function resolveMediaModel(input: {
   task: "research" | "image";
@@ -75,8 +75,9 @@ export function resolveMediaModel(input: {
   /** The provider of a model id. */
   providerOf: (model: string) => AiProviderId;
 }): string {
-  if (input.chosen) return input.requested;
+  if (input.chosen && input.task === "image") return input.requested;
+  const provider = input.chosen ? input.providerOf(input.requested) : input.provider;
   const own = input.setting.trim();
-  if (own && input.providerOf(own) === input.provider) return own;
-  return AUTO_MEDIA_MODELS[input.task][input.provider] || input.content;
+  if (own && input.providerOf(own) === provider) return own;
+  return AUTO_MEDIA_MODELS[input.task][provider] || (input.chosen ? input.requested : input.content);
 }

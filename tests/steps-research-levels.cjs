@@ -183,14 +183,15 @@ test('the web switch off reaches both levels', async () => {
   assert.ok(h.asks.length === 3 && h.asks.every(entry => entry.context.researchMode === 'local'));
 });
 
-test('the preview: each card one brief with no plan, look-up or charts; then the notes take the same cards, a second preview none', async () => {
+test('the preview: each card one look-up and one brief with no plan or charts; then the notes take the same cards, a second preview none', async () => {
   for (const knowledge of [true, false]) {
     const h = await tree({ knowledge });
     await h.view.treeProof.levels.start('outline');
     await h.view.treeProof.levels.start('preview');
     await settled();
     assert.deepEqual(titles(h), ['Kid1', 'Kid2', 'Root']);
-    assert.equal(h.planCalls.length + h.looks.length, 0);
+    assert.equal(h.planCalls.length + h.settles.length, 0);
+    assert.deepEqual(h.looks.map(entry => entry.title).sort(), ['Kid1', 'Kid2', 'Root']);
     for (const { context } of h.asks) {
       assert.equal(context.researchDepth, 'fast');
       assert.ok(!context.addCharts);
@@ -283,6 +284,84 @@ test('light research of one card: one brief, with its own batch', async () => {
   await settled();
   assert.deepEqual(titles(h), ['Kid1']);
   assert.equal(h.asks[0].context.researchDepth, 'fast');
+});
+
+/** The light research on Claude, with the web look-up model left on automatic; `shown` is what the card's progress line named, in order. */
+async function light(options) {
+  const h = await tree(options);
+  Object.assign(h.host.settings, { cliModel: 'claude:opus', researchModel: '', planThenSearch: false });
+  h.host.currentModelChoice = () => ({ model: 'claude:opus', reasoning: 'low' });
+  const { ResearchProgressStore } = load('experiences/visual-map/research-progress.ts');
+  h.host.researchProgress = new ResearchProgressStore();
+  h.shown = [];
+  h.host.researchProgress.subscribe(path => { const model = h.host.researchProgress.get(path)?.model; if (model && h.shown.at(-1) !== model) h.shown.push(model); });
+  return h;
+}
+
+test('light research looks up on the web look-up model, then writes on the writing model without the web', async () => {
+  for (const start of [h => h.view.treeProof.levels.start('preview'), h => h.view.treeProof.levels.card(h.kids[0].id)]) {
+    const h = await light();
+    await start(h);
+    await settled();
+    assert.ok(h.looks.length && h.looks.length === h.asks.length, 'one look-up and one writing call a card');
+    assert.ok(h.looks.every(entry => entry.model === 'claude:sonnet' && entry.request.researchDepth === 'fast' && !entry.request.videos));
+    assert.ok(h.asks.every(entry => entry.model === 'claude:opus' && entry.lookup?.text === `FACTS-${entry.title}`));
+    assert.ok(h.looks.find(entry => entry.title === 'Kid1').request.scope.includes('Root'), 'the look-up knows where the card is in the tree');
+    if (h.asks.length === 1) assert.deepEqual([...h.shown], ['claude:sonnet', 'claude:opus']);
+    assert.match((await h.note(h.kids[0])).detail, /NEW-Kid1/);
+  }
+});
+
+test('light research: the look-up setting is followed by every card, and an old card that stored a model writes on the settings model too', async () => {
+  const h = await light();
+  h.host.settings.researchModel = 'claude:haiku';
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.kids[1].path), text => text.replace(/^model(-source)?:.*\n/gm, '').replace(/^---\n/, '---\nmodel: claude:fable\nmodel-source: manual\n'));
+  await h.sync();
+  await h.view.treeProof.levels.start('preview');
+  await settled();
+  const models = list => Object.fromEntries(list.map(entry => [entry.title, entry.model]));
+  assert.deepEqual(models(h.looks), { Root: 'claude:haiku', Kid1: 'claude:haiku', Kid2: 'claude:haiku' });
+  assert.deepEqual(models(h.asks), { Root: 'claude:opus', Kid1: 'claude:opus', Kid2: 'claude:opus' });
+});
+
+test('light research with the web off: no look-up, one local writing call', async () => {
+  const h = await light();
+  h.host.settings.webResearch = false;
+  await h.view.treeProof.levels.card(h.kids[0].id);
+  await settled();
+  assert.equal(h.looks.length, 0);
+  assert.equal(h.asks.length, 1);
+  assert.equal(h.asks[0].context.researchMode, 'local');
+  assert.deepEqual([...h.shown], ['claude:opus']);
+});
+
+test('light research stopped during its look-up: no writing call, the note is as it was', async () => {
+  const h = await light({ holds: ['look'] });
+  const before = await h.raw(h.kids[0]);
+  const run = h.view.treeProof.levels.card(h.kids[0].id);
+  await until(() => h.look.hit.length === 1);
+  h.host.topicRuns.stop(h.kids[0].path);
+  await run;
+  await settled();
+  assert.equal(h.asks.length, 0);
+  const bare = text => text.replace(/^updated:.*\n/m, '');
+  assert.equal(bare(await h.raw(h.kids[0])), bare(before));
+});
+
+test('light research: a card changed during the look-up is not overwritten; material too long for one request never sends the writer online', async () => {
+  const h = await light({ holds: ['look'] });
+  const run = h.view.treeProof.levels.card(h.kids[0].id);
+  await until(() => h.look.hit.length === 1);
+  await h.repo.updateNote(h.kids[0].path, { detail: 'TYPED MEANWHILE' });
+  h.look.open();
+  await run;
+  await settled();
+  assert.equal((await h.note(h.kids[0])).detail, 'TYPED MEANWHILE');
+  const long = await light({ ask: () => { throw Object.assign(new Error('too long'), { name: 'LookupOverBudgetError' }); } });
+  await long.view.treeProof.levels.card(long.kids[0].id);
+  await settled();
+  assert.equal(long.asks.length, 1);
+  assert.equal((await long.note(long.kids[0])).status, 'error');
 });
 
 const { researchOutlineStep } = load('core/steps/research-outline/step.ts', { obsidian });

@@ -70,6 +70,13 @@ export class ResearchProgressStore {
     });
     this.notify(path);
   }
+  /** The next call of this run uses another model. */
+  setModel(path: string, model: string): void {
+    const entry = this.entries.get(path);
+    if (!entry || entry.model === model) return;
+    entry.model = model;
+    this.notify(path);
+  }
   stage(path: string, attemptId: string, stage: ResearchStage, now: number, query?: string): void {
     const entry = this.current(path, attemptId);
     if (!entry) return;

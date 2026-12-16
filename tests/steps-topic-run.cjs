@@ -336,8 +336,8 @@ test('research: an AI failure sets status error, reports through failed and rele
 });
 
 test('research: every compared content field makes the result stale and nothing is written', async () => {
-  const changes = { thinkingOrigin: 'x', title: 'x', prompt: 'x', rules: 'x', detail: 'x', summary: 'x', model: 'x', reasoning: 'high', researchMode: 'web', visualMode: 'on', sourcePaths: ['s.md', 'z.md'], referencePaths: [{ path: 'r.md' }], newFindings: 'later', visualReferences: 'owner image' };
-  assert.equal(Object.keys(changes).length, 14);
+  const changes = { thinkingOrigin: 'x', title: 'x', prompt: 'x', rules: 'x', detail: 'x', summary: 'x', researchMode: 'web', visualMode: 'on', sourcePaths: ['s.md', 'z.md'], referencePaths: [{ path: 'r.md' }], newFindings: 'later', visualReferences: 'owner image' };
+  assert.equal(Object.keys(changes).length, 12);
   for (const [field, value] of Object.entries(changes)) {
     let release; const gate = new Promise(r => { release = r; });
     const h = researchRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); await gate; return { summary: 'NEW', detail: 'NEW', visualReferences: [], suggestions: [] }; } });

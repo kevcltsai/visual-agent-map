@@ -293,8 +293,9 @@ test('quality group: All on / All off set reasoning and short research together;
 test('a batch keeps the model it started with when the current model changes while it runs, for an old manual card too', async () => {
   const used = [];
   const reply = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] };
-  let host;
+  let host, queue = Promise.resolve();
   const h = await harness([['A', 'gpt-6-luna', 'workspace'], ['B', 'gpt-6-luna', 'inherited'], ['C', 'model-b', 'manual', 'high'], ['D', 'gpt-6-luna', 'workspace']], {
+    mutate: work => { const result = queue.then(work); queue = result.catch(() => {}); return result; },
     askModel: async (_context, model, reasoning, _signal, _exchange, accepted) => {
       used.push([model, reasoning]);
       // The user switches the model (and its reasoning) as soon as the first card runs.
@@ -309,4 +310,5 @@ test('a batch keeps the model it started with when the current model changes whi
   await h.view.multiResearch.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
   assert.deepEqual(used.map(([model]) => model).sort(), ['gpt-6-luna', 'gpt-6-luna', 'gpt-6-luna', 'gpt-6-luna']);
+  for (const node of h.nodes) assert.equal((await h.view.plugin.repo.readNote(node.path)).summary, 'S', 'switching the settings is not an edit of the card: the result is saved');
 });

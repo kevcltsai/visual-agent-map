@@ -10,6 +10,7 @@
 ### Changed
 
 - The web research and picture switches now apply to every level of Research all; with web research off, none of them goes online.
+- Light research now searches and reads sources with the web look-up model from the settings (automatic: Sonnet on Claude), then writes with the writing model. The card shows which model is working.
 - A topic no longer has its own model: every topic uses the model in your settings. Notes that stored one open as before and are not changed. A model picked in the outline window is used for that research only.
 - Building a mind map in map chat no longer starts research on its own; the reply offers a "Research this tree" button instead.
 - Point at a card marked "Changed" or "Affected" to see why it is marked and what to do next.

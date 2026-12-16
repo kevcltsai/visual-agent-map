@@ -1,5 +1,5 @@
 import { readCardCover } from "../../core/card-cover-note";
-import { deepSummaryOf } from "../../core/deep-summary";
+import { unsaidSummary } from "../../core/deep-summary";
 import { type MapSession } from "./session/map-session";
 import { type MapCanvas } from "./map-canvas";
 import { type PresentationState } from "./presentation-mode";
@@ -117,11 +117,10 @@ export class HoverCard {
       this.paintHoverResearch();
     }
     // The whole 深摘要 (the card shows its first sentence), then its cover. A preview made from the summary is not said twice.
-    const deep = deepSummaryOf(note.summary);
+    const unsaid = unsaidSummary(note.summary, note.preview);
     const render = (text: string, parent: HTMLElement): void =>
       void MarkdownRenderer.render(this.app, text, parent, path, this.host.owner());
-    if (deep && !note.preview.includes(deep.lead))
-      render(note.summary, preview.createDiv("vam-hover-markdown vam-hover-summary"));
+    if (unsaid) render(unsaid, preview.createDiv("vam-hover-markdown vam-hover-summary"));
     if (!/!\[/.test(note.preview)) this.renderCover(preview, path);
     const content = preview.createDiv("vam-hover-markdown");
     render(note.preview || t("ui.no_preview_content_yet"), content);

@@ -52,7 +52,8 @@ import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils
 import { intakeAiMarkdown } from "../../ai/markdown-intake";
 import { imageKeysIn } from "../../core/image-keys";
 import { retryForOthers, retryOverloaded } from "../../core/overload-retry";
-import { failureReason, type Note, type NotePatch } from "../../repository";
+import { failureReason, isPlaceholder, type Note, type NotePatch } from "../../repository";
+import { composeDeepSummary, deepSummaryOf } from "../../core/deep-summary";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument, MapNode } from "../../map-model";
@@ -597,7 +598,8 @@ export class TopicRuns {
     return runResearchOutline(ports.aiCalls(), request, signal);
   }
 
-  /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). The card stays unresearched. */
+  /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). An unresearched card stays
+   * unresearched; a researched one only gets the points under the sentence it has, its preview and all else stay. */
   async writeOutline(input: {
     path: string;
     saved: Note;
@@ -609,18 +611,29 @@ export class TopicRuns {
     signal: AbortSignal;
     onWritten: (change: { before: Note; after: Note }) => void;
   }): Promise<"written" | "skipped"> {
-    const { path, summary } = input;
+    const { path, summary, saved } = input;
+    const researched = saved.status !== "idea" && saved.status !== "error";
+    const deep = deepSummaryOf(neutralizeText(summary ?? ""));
+    // Never the write of an unresearched card: it would replace the preview and mark the card.
+    if (researched && !deep) return "skipped";
+    const pointsOnly = researched && deep;
+    const patch = pointsOnly
+      ? {
+          summary: composeDeepSummary(isPlaceholder(saved.summary) ? deep.lead : saved.summary.trim(), deep.points),
+          aiDetail: "follow-up" as const
+        }
+      : {
+          summary: summary === undefined ? saved.summary : neutralizeText(summary),
+          autoPreview: neutralizeText(input.preview),
+          researchOutline: true,
+          // "follow-up" keeps a summary the user changed the user's.
+          aiDetail: summary === undefined ? ("follow-up" as const) : ("result" as const)
+        };
     const wrote = await this.guard.write(
       path,
-      input.saved,
-      {
-        summary: summary === undefined ? input.saved.summary : neutralizeText(summary),
-        autoPreview: neutralizeText(input.preview),
-        researchOutline: true,
-        // "follow-up" keeps a summary the user changed the user's.
-        aiDetail: summary === undefined ? "follow-up" : "result"
-      },
-      { template: undefined, options: { map: input.map, origin: input.origin } },
+      saved,
+      patch,
+      { template: undefined, options: { map: input.map, origin: input.origin }, keepPreview: !!pointsOnly },
       input.signal,
       () => "stopped",
       input.onWritten,

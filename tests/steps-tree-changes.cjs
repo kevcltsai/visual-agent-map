@@ -57,6 +57,20 @@ test('an edited leaf is changed; the cards above it, along the tree and the rela
   assert.deepEqual(sorted(tc.affectedCards(across)), ['A', 'R'], 'across the trees');
 });
 
+test('points added under a summary are no change of the card; a later edit of a point is, once the cards were aligned with them', () => {
+  const card = (id, parentId, basis) => ({ id, parentId, basisIds: basis, researched: true, summary: 'S', detail: 'D' });
+  const full = cards => cards.map(item => ({ ...item, alignedTo: tc.fullAlignment(cards, item.id) }));
+  const before = full([card('top', null, ['kid']), card('kid', 'top', [])]);
+  const read = cards => tc.treeCardsOf(cards, [], new Map(cards.map(item => [item.id, item])));
+  const points = text => read(edit(edit(before, 'kid', { summary: text }), 'top', { summary: text }));
+  const summary = 'S\n\n- a\n- b\n- 12k';
+  assert.equal(tc.changeWhys(points(summary)).size, 0);
+  assert.deepEqual(sorted(tc.changedCards(edit(points(summary), 'kid', { detail: 'D2' }))), ['kid']);
+  const again = full(points(summary));
+  assert.equal(tc.changeWhys(again).size, 0);
+  assert.deepEqual(sorted(tc.changedCards(edit(again, 'kid', { summary: summary.replace('12k', '13k') }))), ['kid']);
+});
+
 test('a card that is both changed and affected is only changed', () => {
   const cards = edit(edit(aligned(make()), 'a1', { detail: 'Rent 13萬.' }), 'A', { detail: 'Cost 13萬 and 36萬.' });
   assert.deepEqual(sorted(tc.changedCards(cards)), ['A', 'a1']);

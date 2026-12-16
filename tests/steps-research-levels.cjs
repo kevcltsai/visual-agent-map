@@ -46,6 +46,77 @@ test('the deep summary: one call for a small tree writes a summary and a preview
   assert.ok(notices.at(-1).includes('3 done, 0 skipped, 0 failed'));
 });
 
+test('a researched card only gets the points, from its own content, in a call of its own with no web', async () => {
+  const h = await tree({ outline: async request => replyTo(request, { cover: 'coffee roaster' }) });
+  const steps = [];
+  h.view.session.history.pushSolo = step => steps.push(step);
+  await h.repo.updateNote(h.kids[0].path, { summary: 'Rent is [[Map|30k]].', detail: 'Rent rose 5% a year.', status: 'completed', aiDetail: 'result' });
+  await h.repo.updateNote(h.kids[0].path, { summary: 'Rent is [[Map|30k]].', autoPreview: 'Rent is [[Map|30k]].\n\n| a | b |\n|---|---|\n| 1 | 2 |' });
+  await h.sync();
+  const before = await h.note(h.kids[0]);
+  const id = h.kids[0].id;
+  await h.view.treeProof.levels.start('outline');
+  assert.deepEqual(h.calls.map(call => call.write.length), [2, 1]);
+  assert.ok(h.calls[0].cards.every(card => card.content === undefined));
+  assert.match(h.calls[1].cards.find(card => card.id === id).content, /Rent rose 5% a year/);
+  assert.equal(h.calls[1].searches, 0);
+  assert.equal(h.calls[1].covers, false);
+  const note = await h.note(h.kids[0]);
+  assert.equal(note.summary, `Rent is [[Map|30k]].\n\n- one ${id}\n- two ${id}\n- three ${id}`, 'its sentence stays');
+  assert.deepEqual([note.preview, note.previewAutoHash, note.detail, note.detailAiHash, note.status, note.researchOutline], [before.preview, before.previewAutoHash, before.detail, before.detailAiHash, 'completed', undefined]);
+  assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('Rent rose 5% a year')));
+  await h.sync();
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.calls.length, 2, 'it has its points now');
+  await steps[0].undo();
+  assert.equal((await h.note(h.kids[0])).summary, before.summary);
+});
+
+test('a preview the user writes while the points are written stays the user\'s, also after undo and redo', async () => {
+  const steps = [];
+  const h = await tree({ outline: async request => {
+    if (request.cards.some(card => card.content)) await h.repo.updateNote(h.kids[0].path, { preview: 'My own preview.' });
+    return replyTo(request);
+  } });
+  h.view.session.history.pushSolo = step => steps.push(step);
+  await h.repo.updateNote(h.kids[0].path, { summary: 'Rent is 30k.', detail: 'Rent rose 5% a year.', status: 'completed', aiDetail: 'result' });
+  await h.sync();
+  await h.view.treeProof.levels.start('outline');
+  const state = async () => { const note = await h.note(h.kids[0]); return [note.summary.split('\n').length > 1, note.preview, note.previewAutoHash]; };
+  assert.deepEqual(await state(), [true, 'My own preview.', 'manual']);
+  await steps[0].undo();
+  assert.deepEqual(await state(), [false, 'My own preview.', 'manual']);
+  await steps[0].redo();
+  assert.deepEqual(await state(), [true, 'My own preview.', 'manual']);
+});
+
+test('a researched card whose summary is a list item, or whose reply has no points, is never written as an unresearched one', async () => {
+  const h = await tree({ outline: async request => replyTo(request, request.cards.some(card => card.content) ? { summary: 'No points.' } : {}) });
+  for (const [kid, summary] of [[h.kids[0], '- Rent is 30k.'], [h.kids[1], 'Rent is 30k.']])
+    await h.repo.updateNote(kid.path, { summary, detail: 'Rent rose 5% a year.', status: 'completed', aiDetail: 'result' });
+  await h.sync();
+  const before = await Promise.all(h.kids.map(h.note));
+  await h.view.treeProof.levels.start('outline');
+  assert.deepEqual(h.calls.map(call => [...call.write]), [[h.root.id], [h.kids[1].id]]);
+  const after = await Promise.all(h.kids.map(h.note));
+  assert.deepEqual(after.map(note => [note.summary, note.preview, note.researchOutline]), before.map(note => [note.summary, note.preview, undefined]));
+});
+
+test('a hover shows the points also when the preview already has the sentence', () => {
+  const { unsaidSummary } = load('core/deep-summary.ts', { obsidian });
+  const summary = 'Rent is 30k.\n\n- one\n- two\n- three';
+  assert.equal(unsaidSummary(summary, 'Body.'), summary);
+  assert.equal(unsaidSummary(summary, 'Rent is 30k.\n\nBody.'), '- one\n- two\n- three');
+  assert.equal(unsaidSummary(summary, summary), '');
+  assert.equal(unsaidSummary('Rent is 30k.', 'Body.'), '');
+});
+
+test('six researched cards with long notes in a tree of 180 cards stay inside the budget', () => {
+  const cards = Array.from({ length: 180 }, (_, at) => ({ id: `c${at}`, title: '題'.repeat(60), parentId: at ? 'c0' : null, summary: '摘'.repeat(200), ...(at && at < 7 ? { content: '"內容"\n'.repeat(1000) } : {}) }));
+  const request = { ...REQUEST, cards, write: cards.slice(1, 7).map(card => card.id), covers: false };
+  researchOutlineStep.policy(researchOutlineStep.render(request), request);
+});
+
 test('the outline is one undo step', async () => {
   const h = await tree();
   const before = await Promise.all([h.root, ...h.kids].map(h.note));
@@ -58,15 +129,15 @@ test('the outline is one undo step', async () => {
   assert.deepEqual(after.map(note => [note.summary, note.preview, note.researchOutline]), before.map(note => [note.summary, note.preview, undefined]));
 });
 
-test('the outline leaves researched, locked and outlined cards alone; they are only context', async () => {
+test('the outline leaves locked and outlined cards and the text of researched ones alone; they are only context', async () => {
   const h = await tree();
-  await h.repo.updateNote(h.kids[0].path, { summary: 'MINE', detail: 'Full note', status: 'completed' });
+  await h.repo.updateNote(h.kids[0].path, { summary: 'MINE\n\n- my own list', detail: 'Full note', status: 'completed' });
   await h.repo.writeAiLocked(h.kids[1].path, true);
   await h.sync();
   await h.view.treeProof.levels.start('outline');
   assert.deepEqual([...h.calls[0].write], [h.root.id]);
   assert.equal(h.calls[0].cards.length, 3);
-  assert.equal((await h.note(h.kids[0])).summary, 'MINE');
+  assert.equal((await h.note(h.kids[0])).summary, 'MINE\n\n- my own list');
   await h.repo.writeAiLocked(h.kids[1].path, false);
   await h.sync();
   await h.view.treeProof.levels.start('outline');
@@ -128,7 +199,6 @@ test('the preview: each card one brief with no plan, look-up or charts; then the
     assert.equal(note.researchOverview, true);
     assert.equal(note.researchOutline, undefined, 'the outline mark is gone');
     await h.view.treeProof.levels.start('preview');
-    await h.view.treeProof.levels.start('outline');
     assert.equal(h.asks.length, 3);
     assert.equal(h.calls.length, 1);
     h.asks.length = 0;
@@ -228,6 +298,9 @@ test('the reply: unknown, context and repeated cards are dropped; one without po
   assert.throws(() => parse([]));
   assert.throws(() => parse([row({ points: ['p1'] })]));
   assert.throws(() => parse([row({ preview: '' })]));
+  const researched = { ...REQUEST, cards: [REQUEST.cards[0], { ...REQUEST.cards[1], content: 'Its note.' }] };
+  assert.deepEqual({ ...parse([row({ preview: 'none', cover: 'espresso machine' })], researched).get('a') }, { summary: 'One holds.\n\n- p1\n- p2\n- p3', preview: '' });
+  assert.ok(researchOutlineStep.render(researched).includes('"content":"Its note."'));
 });
 
 test('the reply: the preview never repeats the summary and has no chart; a cover is English words only', () => {

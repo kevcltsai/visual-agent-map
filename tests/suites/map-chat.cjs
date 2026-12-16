@@ -5126,14 +5126,14 @@ async function readyImages(h, count = 3, key = 'a') {
   return lastImages(h);
 }
 
-integrationTest('B3 find_images: the chat only picks the card and the words; the search runs on the content model after its usage notice, then the first picture goes into the note by itself', async () => {
+integrationTest('B3 find_images: the chat only picks the card and the words; the search runs on the picture search model after its usage notice, then the first picture goes into the note by itself', async () => {
   const { h, chat } = await imageHarness();
   const gate = deferred(); h.control.search = async () => { await gate.promise; return imageItems(8); };
-  const file = noteFile(h, 'a'); const before = h.contents.get(file); const note = await h.note('a');
+  const file = noteFile(h, 'a'); const before = h.contents.get(file);
   const lines = await apply(h, [findAct(h, 'a')]); await withTimeout(until(() => h.control.searches.length === 1));
   eq(lines.map(l => l.status), ['done']); assert.equal(lines[0].text, 'Looking for pictures: 0 of 1 done (label(claude:sonnet))', 'a start is not a "Done"'); assert.doesNotMatch(lines[0].text, /Pictures put into/);
   assert.equal(h.control.searches.length, 1); assert.equal(h.control.searches[0].query, 'espresso', 'one target: the search words are the direction');
-  assert.equal(h.control.searches[0].model, note.model, 'the card\'s model, not the chat model'); assert.equal(h.control.models.at(-1), note.model, 'asked its usage notice first');
+  assert.equal(h.control.searches[0].model, 'claude:sonnet', 'the picture search model, not the chat or the card model'); assert.equal(h.control.models.at(-1), 'claude:sonnet', 'asked its usage notice first');
   assert.equal(h.control.calls.filter(c => c === 'chat').length, 0, 'the chat itself made no request of its own here');
   const block = lastImages(h); assert.equal(block.state, 'searching'); assert.equal(block.nodeId, h.ids.a);
   assert.match(visibleText(h.view.chat.logEl), /Looking for pictures: Body/); assert.match(visibleText(h.view.chat.logEl), /0 of 1 done/);
@@ -5271,6 +5271,12 @@ integrationTest('B3 find_images: a declined usage notice starts none of the repl
   const lines = await apply(h, [findAct(h, null, { nodeIds: [h.ids.a, h.ids.b] })]);
   eq(lines.map(l => l.status), ['skipped']); assert.match(lines[0].text, /the AI task did not start/); assert.equal(h.control.searches.length, 0); assert.equal(lastImages(h), undefined);
   assert.equal(allImages(h).length, 0);
+});
+integrationTest('B3 find_images: with web research off nothing is searched and the chat says the web is needed', async () => {
+  const { h } = await imageHarness(); h.plugin.settings.webResearch = false;
+  const lines = await apply(h, [findAct(h, 'a')]);
+  eq(lines.map(l => l.status), ['skipped']); assert.match(lines[0].text, /This needs web research\. Turn “Web research” on first\./);
+  assert.equal(h.control.searches.length, 0); eq(h.control.models, []); assert.equal(lastImages(h), undefined);
 });
 integrationTest('B3 find_images: an AI-locked card gets no search and no picture, with a reason on its row; the other cards go on', async () => {
   const { h } = await imageHarness(); h.control.search = perQuery; h.view.selectionState.canSelectTopics = () => true;
@@ -6128,10 +6134,11 @@ integrationTest('MS-03 counter-example: a declined usage notice of a chat synthe
 integrationTest('MS-03: result rows end with the current model label, whatever an old card stored; merge, select and create_map rows are unchanged', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   const label = (action, extra) => h.view.chatReplyLater.chatActionLabel(ms03Act(action, extra.ids ?? [], extra.fields));
+  h.plugin.settings.imageSearchModel = 'claude:fable';
   await ms03Old(h, 'a', 'gpt-x');
   assert.equal(label('expand', { ids: [h.ids.a, h.ids.b] }), 'Expand subtopics for 2 topics (label(claude:sonnet))');
   assert.match(label('research_standard', { ids: [h.ids.a] }), / \(label\(claude:sonnet\)\)$/);
-  assert.match(label('find_images', { ids: [h.ids.a], fields: { direction: 'x' } }), /^Start looking for pictures for “Body” \(label\(claude:sonnet\)\)$/);
+  assert.match(label('find_images', { ids: [h.ids.a], fields: { direction: 'x' } }), /^Start looking for pictures for “Body” \(label\(claude:fable\)\)$/, 'the picture search model');
   assert.match(label('synthesize', { ids: [h.ids.a, h.ids.b] }), / \(label\(claude:sonnet\)\)$/);
   assert.match(label('synthesize', { ids: [h.ids.a] }), / \(label\(claude:sonnet\)\)$/);
   assert.equal(label('merge', { ids: [h.ids.a, h.ids.b], fields: { title: 'Both' } }), 'Merge the selected topics into “Both”', 'merge is MS-05');
@@ -6143,18 +6150,19 @@ integrationTest('MS-03: the result line a chat research shows carries the model 
   assert.equal(lines[0].text, 'Done: Start research on the selected topics (label(claude:sonnet))');
 });
 
-integrationTest('MS-03: every picture-search line (looking, placed, none, failed) ends with the model label it runs on', async () => {
+integrationTest('MS-03: every picture-search line (looking, placed, none, failed) ends with the label of the picture search model', async () => {
   const { h } = await imageHarness();
+  h.plugin.settings.imageSearchModel = 'claude:fable';
   const gate = deferred(); h.control.search = async () => { await gate.promise; return imageItems(2); };
   const lines = await apply(h, [findAct(h, 'b')]);
-  assert.equal(lines[0].text, 'Looking for pictures: 0 of 1 done (label(claude:sonnet))', 'looking');
-  const block = lastImages(h); assert.equal(block.modelLabel, 'label(claude:sonnet)');
+  assert.equal(lines[0].text, 'Looking for pictures: 0 of 1 done (label(claude:fable))', 'looking');
+  const block = lastImages(h); assert.equal(block.modelLabel, 'label(claude:fable)');
   const { settledLine } = load('experiences/visual-map/map-chat.ts', { obsidian });
   gate.resolve(); await withTimeout(until(() => block.state === 'ready'));
-  assert.match(settledLine({ status: 'done', text: '', imageGroup: [block] }).text, /^Pictures put into 1 topic\(s\) \(label\(claude:sonnet\)\)$/);
+  assert.match(settledLine({ status: 'done', text: '', imageGroup: [block] }).text, /^Pictures put into 1 topic\(s\) \(label\(claude:fable\)\)$/);
   for (const state of ['empty', 'failed'])
-    assert.match(settledLine({ status: 'done', text: '', imageGroup: [{ ...block, state, reason: 'why', items: [] }] }).text, /^Pictures put into 0 topic\(s\), 1 not found \(label\(claude:sonnet\)\)$/, state);
-  assert.match(settledLine({ status: 'done', text: '', imageGroup: [block, { ...block, modelLabel: 'label(gpt-x)', state: 'empty', items: [] }] }).text, /label\(claude:sonnet\).*label\(gpt-x\)/, 'a group saved with two models names both');
+    assert.match(settledLine({ status: 'done', text: '', imageGroup: [{ ...block, state, reason: 'why', items: [] }] }).text, /^Pictures put into 0 topic\(s\), 1 not found \(label\(claude:fable\)\)$/, state);
+  assert.match(settledLine({ status: 'done', text: '', imageGroup: [block, { ...block, modelLabel: 'label(claude:sonnet)', state: 'empty', items: [] }] }).text, /\(label\(claude:fable\), label\(claude:sonnet\)\)$|\(label\(claude:fable\)\/label\(claude:sonnet\)\)$|label\(claude:fable\).*label\(claude:sonnet\)/, 'two models are both named');
 });
 
 integrationTest('MS-03 counter-example: a picture block saved without a model label (older conversation) keeps its line text without a model suffix in every state', async () => {

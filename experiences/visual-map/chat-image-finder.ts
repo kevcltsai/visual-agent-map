@@ -99,7 +99,7 @@ export type ChatImageFind = { blocks: MapChatImages[] } | { skipped: Translation
 /** What the finder needs of its view. Every port is bound late (an arrow that calls the view's method when it runs). */
 export interface ChatImagePorts {
   where(): { closed: boolean; chat: MapChatPanel | null; path: string; mapId: string | undefined };
-  readNote(path: string, map: MapDocument): Promise<{ title: string; model: string }>;
+  readNote(path: string, map: MapDocument): Promise<{ title: string }>;
   modelLabel(model: string): string;
   /** Why no search may start for the card of `block` (map switched, AI lock, being merged, an AI task on it), or null. */
   preflight(block: MapChatImages): Promise<string | null>;
@@ -114,8 +114,8 @@ export interface ChatImagePorts {
   fetchBytes(url: string): Promise<ArrayBuffer>;
   /** Writes the picture (and the cover, when there is one) into the card's note as one undo step. */
   write(block: MapChatImages, candidate: ImageCandidate, alive: () => boolean, cover: CoverBytes): Promise<PlaceResult>;
-  /** The model a place_image search runs on (it belongs to no card). */
-  canvasModel(): string;
+  /** The models of a picture search: `search` goes online (null: web research is off, so nothing may), `look` checks a found picture. */
+  models(): { search: string | null; look: string };
   /** Why a place_image may not start now (the map cannot take a canvas image), or null. */
   canvasPreflight(block: MapChatImages, model: string): string | null;
   /** Puts the downloaded picture on the canvas as an annotated image (one write, one undo step); the id of the new image. */
@@ -152,7 +152,7 @@ export interface ChatImagePorts {
 
 /**
  * find_images: the chat only picked the cards and the search words. For every target card the Markdown quick action's
- * `markdown.image-search` step runs on the card's `note.model` (after its usage notice, once for the whole reply), only
+ * `markdown.image-search` step runs on the picture search model (after its usage notice, once for the whole reply), only
  * pictures whose thumbnail loads are kept, and the first one is put into the card's note by itself (see {@link place}); there is
  * nothing for the user to pick. Several cards are several searches, at most {@link CHAT_IMAGE_SEARCH_PARALLEL} at a time in the view.
  * One finder per view; it owns the searches, so closing the view or leaving the map stops them (see {@link stopAll}).
@@ -199,6 +199,8 @@ export class ChatImageFinder {
     batch: ChatImageBatch
   ): Promise<ChatImageFind> {
     const ports = this.ports;
+    const model = ports.models().search;
+    if (!model) return { skipped: "ui.research_needs_web" };
     // A card is searched once per reply, and not again while a search of it in this map is queued or running.
     const ids = [...new Set(cards)].filter(id => !batch.imageNodes.has(id) && !this.isSearching(map.id, id));
     if (!ids.length) return { skipped: "ui.map_chat_skip_images_dup" };
@@ -212,7 +214,6 @@ export class ChatImageFinder {
     const jobs: {
       block: MapChatImages;
       controller: AbortController;
-      model: string;
       key?: number;
       release?: () => void;
     }[] = [];
@@ -240,7 +241,7 @@ export class ChatImageFinder {
         query,
         nodeId: node.id,
         nodeTitle: note.title,
-        modelLabel: ports.modelLabel(note.model),
+        modelLabel: ports.modelLabel(model),
         mapPath: anchor.path,
         mapId: anchor.id,
         state: "searching",
@@ -255,15 +256,14 @@ export class ChatImageFinder {
         block.reason = reason;
         continue;
       }
-      jobs.push({ block, controller: new AbortController(), model: note.model });
+      jobs.push({ block, controller: new AbortController() });
     }
     if (!blocks.length) return { skipped: "ui.map_chat_skip_topic_gone" };
-    // The usage notice of each model that is going to be used, once for the whole reply (all its actions); a refusal starts none
-    // of this reply's searches, in this action or in the ones that follow.
+    // The usage notice of the model, once for the whole reply (all its actions); a refusal starts none of this reply's searches,
+    // in this action or in the ones that follow.
     if (batch.declined) return { skipped: "ui.map_chat_skip_not_started" };
-    for (const model of new Set(jobs.map(job => job.model))) {
-      if (!current()) return { skipped: "ui.map_chat_skip_map_changed" };
-      if (batch.asked.has(model)) continue;
+    if (!current()) return { skipped: "ui.map_chat_skip_map_changed" };
+    if (jobs.length && !batch.asked.has(model)) {
       let ok = false;
       try {
         ok = await ports.confirmUsage(model);
@@ -304,7 +304,7 @@ export class ChatImageFinder {
       void (async (): Promise<void> => {
         const acquired = await this.acquireSlot(job.controller.signal);
         try {
-          if (acquired) await this.run(job.block, job.controller, chat, job.model);
+          if (acquired) await this.run(job.block, job.controller, chat, model);
         } finally {
           if (job.release) {
             job.controller.signal.removeEventListener("abort", job.release);
@@ -340,7 +340,8 @@ export class ChatImageFinder {
     const generation = this.generation;
     if (!this.currentSession(chat, anchor, generation)) return { skipped: "ui.map_chat_skip_map_changed" };
     if (signal?.aborted) return { skipped: "ui.map_chat_skip_not_started" };
-    const model = ports.canvasModel();
+    const { search: model, look: lookModel } = ports.models();
+    if (!model) return { skipped: "ui.research_needs_web" };
     const block: MapChatImages = {
       query,
       nodeId: "",
@@ -352,12 +353,13 @@ export class ChatImageFinder {
       state: "searching",
       items: []
     };
-    const refused = ports.canvasPreflight(block, model);
+    const refused = ports.canvasPreflight(block, lookModel);
     if (refused) return { failed: refused };
-    if (!batch.asked.has(model)) {
+    for (const used of new Set([model, lookModel])) {
+      if (batch.asked.has(used)) continue;
       let ok = false;
       try {
-        ok = await ports.confirmUsage(model);
+        ok = await ports.confirmUsage(used);
       } catch (error) {
         return { failed: errorMessage(error) };
       }
@@ -365,7 +367,7 @@ export class ChatImageFinder {
         batch.declined = true;
         return { skipped: "ui.map_chat_skip_not_started" };
       }
-      batch.asked.add(model);
+      batch.asked.add(used);
     }
     if (!this.currentSession(chat, anchor, generation)) return { skipped: "ui.map_chat_skip_map_changed" };
     if (signal?.aborted) return { skipped: "ui.map_chat_skip_not_started" };
@@ -387,7 +389,7 @@ export class ChatImageFinder {
     const placed = (async (): Promise<string | null> => {
       const acquired = await this.acquireSlot(controller.signal);
       try {
-        return acquired ? await this.runCanvas(block, controller, chat, model, request || query) : null;
+        return acquired ? await this.runCanvas(block, controller, chat, model, lookModel, request || query) : null;
       } catch {
         return null;
       } finally {
@@ -406,6 +408,7 @@ export class ChatImageFinder {
     controller: AbortController,
     chat: MapChatPanel,
     model: string,
+    lookModel: string,
     request: string
   ): Promise<string | null> {
     const ports = this.ports;
@@ -427,7 +430,7 @@ export class ChatImageFinder {
     };
     if (!current()) return dropped();
     try {
-      const refused = ports.canvasPreflight(block, model);
+      const refused = this.webRefusal() ?? ports.canvasPreflight(block, lookModel);
       if (refused) {
         ports.settle(chat, block, { state: "empty", reason: refused });
         return null;
@@ -465,7 +468,7 @@ export class ChatImageFinder {
           looked += 1;
           block.looking = true;
           ports.running(chat, block);
-          const verdict = await this.lookAt(block.query, request, model, accepted.mime, data, controller.signal);
+          const verdict = await this.lookAt(block.query, request, lookModel, accepted.mime, data, controller.signal);
           if (!current()) return dropped();
           if (verdict === "check-timeout" || verdict === "check-failed") {
             ports.settle(chat, block, { state: "failed", code: verdict });
@@ -541,6 +544,11 @@ export class ChatImageFinder {
     }
   }
 
+  /** Why no search may go online now (web research was switched off while it waited), or null. */
+  private webRefusal(): string | null {
+    return this.ports.models().search ? null : t("ui.research_needs_web");
+  }
+
   private currentSession(chat: MapChatPanel, anchor: { path: string; id: string }, generation: number): boolean {
     const here = this.ports.where();
     return (
@@ -605,7 +613,7 @@ export class ChatImageFinder {
     if (!current()) return dropped();
     try {
       // Checked again where the search really starts: a card may have been locked or started on while it waited its turn.
-      const refused = await ports.preflight(block);
+      const refused = this.webRefusal() ?? (await ports.preflight(block));
       if (!current()) return dropped();
       if (refused) return ports.settle(chat, block, { state: "empty", reason: refused });
       ports.running(chat, block);

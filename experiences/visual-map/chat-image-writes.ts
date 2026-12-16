@@ -25,6 +25,7 @@ import { canvasImageSpot, type Rect as RingRect } from "./image-ring";
 import { imageSize } from "./image-input";
 import type { MapChatImages } from "./map-chat";
 import { toDataUri } from "./map-export";
+import { mediaModelFor } from "./model-choices";
 import type { Transaction } from "./map-transaction";
 import type { Action, MapSession } from "./session/map-session";
 
@@ -99,6 +100,14 @@ export class ChatImageWrites {
     });
   }
 
+  /** See ChatImagePorts.models: the search has its own setting, the look at a found picture runs on the chat's (tree) model. */
+  models(): { search: string | null; look: string } {
+    const { settings } = this.host.plugin;
+    return {
+      search: settings.webResearch === false ? null : mediaModelFor(settings, "image", { model: settings.cliModel }),
+      look: this.host.plugin.treeModelChoice().model
+    };
+  }
   /** Why a canvas picture cannot be checked at all (the model cannot read pictures), or null. Told before the search: no call was made. */
   lookRefusal(model: string): string | null {
     return this.pictureLimits(model) ? null : t("ui.map_chat_image_look_unsupported");

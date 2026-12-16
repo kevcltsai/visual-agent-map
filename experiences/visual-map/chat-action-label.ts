@@ -11,6 +11,8 @@ export interface ChatLabelMap {
   nodeCount: number;
   anchorNote(imageId: string, anchorId: string): string | undefined;
   currentModel: string;
+  /** The picture search model. */
+  imageModel: string;
   modelLabel(model: string): string;
 }
 
@@ -32,9 +34,9 @@ export function chatKindText(kind: TopicKind, strength?: HypothesisStrength, lea
   return t("ui.map_chat_kind_with_strength_0_1", name, parts.join(t("ui.map_chat_kind_part_separator")));
 }
 
-/** "（label）" after a result row: the current model. */
-export function chatModelSuffix(map: ChatLabelMap): string {
-  return t("ui.map_chat_model_suffix_0", map.modelLabel(map.currentModel));
+/** "（label）" after a result row: the current model, or the one given. */
+export function chatModelSuffix(map: ChatLabelMap, model = map.currentModel): string {
+  return t("ui.map_chat_model_suffix_0", map.modelLabel(model));
 }
 
 /**
@@ -155,7 +157,7 @@ export function chatActionLabel(
           const ids = targets(action.nodeIds);
           return (
             t("ui.map_chat_do_find_images_0", ids.length === 1 ? title(ids[0]) : action.direction || "…") +
-            chatModelSuffix(map)
+            chatModelSuffix(map, map.imageModel)
           );
         }
       }

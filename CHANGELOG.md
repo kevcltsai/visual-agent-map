@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Research all has three levels, in the menu beside the button: an outline (one sentence for every card and an overall conclusion, written in one go), a preview (a brief of each card), and full notes. Each level skips the cards that already have it or more.
+
 ### Fixed
 
 - Map chat answers much sooner when it changes the map: a reply with cards is no longer written twice, and no longer spells out empty fields.

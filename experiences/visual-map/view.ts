@@ -22,7 +22,7 @@ import { ImageDrop } from "./image-drop";
 import { ChatSources } from "./chat-sources";
 import { MapFiles } from "./map-files";
 import { SelectionBar } from "./selection-bar";
-import { ResearchPaint } from "./research-paint";
+import { paintSummary, ResearchPaint } from "./research-paint";
 import { SynthesisDialog } from "./synthesis-dialog";
 import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
@@ -2623,6 +2623,7 @@ export class VisualAgentMapView extends ItemView {
         this.mapQueue.enqueue(() =>
           this.topicCreate.addNode(this.map?.nodes.find(item => item.id === card.parentId) ?? null)
         ),
+      briefResearch: card => void this.treeProof.levels.card(card.id),
       research: (card, opener) => this.topicChatWindows.openTopicChatWithReadiness(card, opener),
       openStyle: (card, opener) => this.cardStyle.openStyleFor(card, opener),
       rename: card => this.cardTextEdit.startCardTitleEdit(card, { select: true }),
@@ -3560,9 +3561,7 @@ export class VisualAgentMapView extends ItemView {
         title.after(summary);
         this.cardCoverLayer.arrangeCardCover(card);
       }
-      summary?.setText(note.summary);
-      summary?.setAttr("title", note.summary);
-      summary?.removeClass("is-preview");
+      paintSummary(summary, note.summary);
       this.researchPaint.paintPreviewLabel(card, false);
       if (editable) summary?.addClass("is-inline-editable");
     }

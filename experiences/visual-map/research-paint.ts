@@ -1,3 +1,4 @@
+import { summaryLead } from "../../core/deep-summary";
 import { type MapSession } from "./session/map-session";
 import { type MapCanvas } from "./map-canvas";
 import { type ResearchStageClock } from "./research-stage-clock";
@@ -29,6 +30,14 @@ export interface ResearchPaintHost {
   edgeLayer(): EdgeLayer;
   canvasHold(): CanvasHold;
   cardCoverLayer(): CardCoverLayer;
+}
+
+/** A saved summary on a card: the first sentence of a 深摘要, with the whole text as its tooltip. */
+export function paintSummary(el: HTMLElement | null | undefined, summary: string): void {
+  if (!el) return;
+  el.removeClass("is-preview");
+  el.setText(summaryLead(summary));
+  el.title = summary;
 }
 
 /** Running research on the cards already drawn: the stage chip, the searches and the streaming summary, and the header's meter. */
@@ -224,9 +233,7 @@ export class ResearchPaint {
     const note = this.notes.get(node.id);
     if (!note || isPlaceholder(note.summary)) summary.remove();
     else {
-      summary.removeClass("is-preview");
-      summary.setText(note.summary);
-      summary.title = note.summary;
+      paintSummary(summary, note.summary);
     }
     this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
   }

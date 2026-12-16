@@ -13,6 +13,8 @@ export interface PromptNodeRef {
 export interface PromptNoteRef {
   prompt: string;
   aiLocked?: boolean;
+  status?: string;
+  researchOverview?: boolean;
 }
 
 const SOURCE_LINE = /^[\s>]*(?:資料來源|资料来源|数据来源|sources?)\s*[:：]\s*(.*)$/i;

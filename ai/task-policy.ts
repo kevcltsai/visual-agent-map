@@ -17,8 +17,13 @@ export function effectiveReasoningLevel(
   return context.sourceContext && context.sourceContext.length > 6_000 ? "medium" : "low";
 }
 
-export function researchGuidance(context: TaskContext, language: ContentLanguage = "zh-TW"): string {
-  const depth = translate(
+/** A brief of a card is the 淺研究 (a short note); a pass over reference documents has no length limit. */
+export const isLightResearch = (context: TaskContext): boolean =>
+  context.researchDepth === "fast" && !context.intermediateDetail;
+/** The sentence that says how deep to go. */
+export function researchDepthText(context: TaskContext, language: ContentLanguage): string {
+  if (isLightResearch(context)) return translate(language, "research.light");
+  return translate(
     language,
     context.researchDepth === "fast"
       ? "research.fast"
@@ -26,6 +31,10 @@ export function researchGuidance(context: TaskContext, language: ContentLanguage
         ? "research.deep"
         : "research.normal"
   );
+}
+
+export function researchGuidance(context: TaskContext, language: ContentLanguage = "zh-TW"): string {
+  const depth = researchDepthText(context, language);
   if (context.researchMode === "local") return `${depth} ${translate(language, "research.local")}`;
   // A writing call after a look-up has no web tool: it works from the supplied material and says what was not found.
   if (context.lookup) return `${depth} ${inLanguage(LOOKUP_RULES, language)}`;

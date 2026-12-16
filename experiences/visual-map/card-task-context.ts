@@ -35,6 +35,8 @@ import {
 } from "./steps/fragments";
 import { normalizeReasoningLevel, type Note } from "../../repository";
 import { emptyNoteStyleStore, type NoteStyleStore, type RunStyle } from "../../ai/note-style-store";
+import { deepSummaryOf, summaryLead } from "../../core/deep-summary";
+import { summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
 import { UNRESEARCHED_MARK, type PlanNode } from "./subtree-plan";
 import { actionNotice, styleIssueText } from "./note-style-picker";
 import type { ReasoningLevel } from "../../ai/types";
@@ -107,7 +109,7 @@ export class CardTaskContext {
     for (const n of chain) {
       const info = await this.plugin.repo.readNote(n.path, this.map ?? undefined);
       ancestors.push(
-        `- ${info.title}\n  ${labelCurrentSummary(language)}: ${summaryForPrompt(info.summary, language)}`
+        `- ${info.title}\n  ${labelCurrentSummary(language)}: ${summaryForPrompt(summaryLead(info.summary), language)}`
       );
     }
     const premise = this.finalPremiseLine(node);
@@ -480,7 +482,11 @@ export class CardTaskContext {
         summary: note?.summary ?? "",
         researched: !!note && note.status !== "idea" && note.status !== "error",
         ...(note?.researchOverview ? { overview: true } : {}),
-        ...(note?.researchOutline ? { outlined: true } : {})
+        // The one-sentence outline of an older version is not a 深摘要 yet.
+        ...(note?.researchOutline &&
+        (deepSummaryOf(note.summary) || writtenBy(note.summaryAiHash, summaryAiHash(note.summary)) === "user")
+          ? { outlined: true }
+          : {})
       };
     });
   }

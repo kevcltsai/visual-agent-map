@@ -1,3 +1,4 @@
+import { summaryLead } from "../../core/deep-summary";
 import { type App } from "obsidian";
 import { type MapNode } from "../../map-model";
 import { isPlaceholder } from "../../repository";
@@ -102,7 +103,7 @@ export class CoverEditor {
         if (isPlaceholder(note.summary)) summary.remove();
         else {
           summary.removeClass("is-preview");
-          summary.setText(note.summary);
+          summary.setText(summaryLead(note.summary));
           summary.removeAttribute("title");
         }
       }

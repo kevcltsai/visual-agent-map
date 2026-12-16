@@ -908,7 +908,7 @@ integrationTest('Quick prompt: the Quick source-safety and knowledge texts repla
   assert.equal(promptOf({ ...quickBase, researchMode: 'research', mapAiMode: 'standard' }, 'en'), promptOf({ ...quickBase, researchMode: 'research' }, 'en'));
   // Quick with a fast depth keeps the depth sentence and swaps only the knowledge text.
   const fast = promptOf({ ...quickBase, mapAiMode: 'quick', researchDepth: 'fast' }, 'en');
-  assert.ok(fast.includes(load('i18n.ts').translate('en', 'research.fast'))); assert.equal(fast.includes(load('i18n.ts').translate('en', 'research.normal')), false);
+  assert.ok(fast.includes(load('i18n.ts').translate('en', 'research.light'))); assert.equal(fast.includes(load('i18n.ts').translate('en', 'research.normal')), false);
 });
 integrationTest('Quick prompt guards: a helper request, a count repair or an intermediate extraction keeps the original source-safety and local-research text even with mapAiMode quick', () => {
   const cases = {

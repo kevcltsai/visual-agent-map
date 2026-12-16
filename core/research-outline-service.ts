@@ -7,7 +7,7 @@ import {
   type ResearchOutlineRequest
 } from "./steps/research-outline/step";
 
-/** One call of 全部研究大綱, never sent again. `request.web` decides whether it has the web tool. */
+/** One call of 全部研究深摘要, never sent again. `request.searches` decides whether it has the web tool (search only, no page is opened). */
 export async function runResearchOutline(
   aiCalls: AiCalls,
   request: ResearchOutlineRequest,
@@ -16,7 +16,8 @@ export async function runResearchOutline(
   const prepared = prepareStep(researchOutlineStep, request);
   const run = providerStepRunner<ResearchOutlineRequest, ResearchOutlineReply>(aiCalls, {
     name: "research-outline",
-    web: request.web,
+    web: request.searches > 0,
+    searchBudget: request.searches,
     topic: () => "Research outline",
     stopped: () => Object.assign(new Error("Research outline stopped"), { name: "AbortError" })
   });

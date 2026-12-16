@@ -136,7 +136,7 @@ test('reader-facing prompts carry the Obsidian syntax rules; decompose does not'
 test('an unsafe mermaid block from a provider reply is neutralized by the AiTaskService result', async () => {
   const runtime = { runTask: async () => reply('```mermaid\nflowchart LR\nA --> B\nclick A "https://x"\n```') };
   const service = makeService(runtime, { language: 'en' });
-  const result = await service.askModel({ title: 'T', summary: '', rules: '', detail: '', task: 'X', ancestors: '', mode: 'task', researchMode: 'local', researchDepth: 'fast', visualMode: 'off', outputLanguage: 'en' }, 'gpt-6-luna', 'low');
+  const result = await service.askModel({ title: 'T', summary: '', rules: '', detail: '', task: 'X', ancestors: '', mode: 'task', researchMode: 'local', researchDepth: 'standard', visualMode: 'off', outputLanguage: 'en' }, 'gpt-6-luna', 'low');
   assert.ok(result.detail.includes('```text\nflowchart LR'));
   assert.ok(!result.detail.includes('```mermaid'));
 });

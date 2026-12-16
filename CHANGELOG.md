@@ -4,15 +4,18 @@
 
 ### Added
 
-- Research all has three levels, in the menu beside the button: an outline (one sentence for every card and an overall conclusion, written in one go), a preview (a brief of each card), and full notes. Each level skips the cards that already have it or more.
+- Research all has three deeper levels, in the menu beside the button: a deep summary (every card gets a sentence, 3 to 5 points and a preview, written in one go), light research (a short text of about 1,000 characters, no charts), and deep research. Each level skips the cards that already have it or more. One card can be given light research from its menu.
+- A deep summary can come with a cover picture from Wikimedia Commons, shown with its source when you point at the card. It follows the web research and picture switches.
 
 ### Changed
 
+- The web research and picture switches now apply to every level of Research all; with web research off, none of them goes online.
 - Building a mind map in map chat no longer starts research on its own; the reply offers a "Research this tree" button instead.
 - Point at a card marked "Changed" or "Affected" to see why it is marked and what to do next.
 
 ### Fixed
 
+- Picture books find photos on Wikimedia Commons again: its new thumbnail addresses were refused, and a busy search counted as "no picture".
 - Map chat answers much sooner when it changes the map: a reply with cards is no longer written twice, and no longer spells out empty fields.
 - Map chat answers from what it already knows unless you ask for research; research that stopped is no longer started again by itself. A button starts it when you want it.
 - Map chat with Claude starts answering about a second sooner: Claude gets ready while you type.

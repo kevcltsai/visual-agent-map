@@ -1,3 +1,4 @@
+import { summaryLead } from "../../deep-summary";
 import { translate, uiLocale, type ContentLanguage } from "../../../i18n";
 import { sanitizeModelTitle } from "../../title-safety";
 import { clip } from "../../clip";
@@ -97,7 +98,7 @@ export function buildStructureReviewNodes(
     result.push({
       id,
       title: clip(info?.title ?? "", TITLE_LIMIT),
-      summary: clip(info?.summary ?? "", summaryLimit),
+      summary: clip(summaryLead(info?.summary ?? ""), summaryLimit),
       status: info?.status ?? "",
       parentId,
       depth

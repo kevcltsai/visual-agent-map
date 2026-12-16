@@ -118,7 +118,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-inspector { --vam-read-scale: 1; }
 .vam-inspector > h3, .vam-inspector > .vam-sample-summary, .vam-inspector > .vam-sample-detail { box-sizing: border-box; max-width: min(calc(578px * var(--vam-read-scale, 1)), 100%); margin-inline: auto; }
 .vam-inspector > h3 { font-size: calc(22px * var(--vam-read-scale)); line-height: 1.35; }
-.vam-inspector > .vam-sample-summary { font-size: calc(15px * var(--vam-read-scale)); line-height: 1.7; }
+.vam-inspector > .vam-sample-summary { white-space: pre-line; font-size: calc(15px * var(--vam-read-scale)); line-height: 1.7; }
 .vam-inspector > .vam-sample-detail { font-size: calc(17px * var(--vam-read-scale)); line-height: 1.75; }
 .vam-inspector > .vam-sample-detail p { margin-block: 0 0.9em; }
 .vam-inspector .vam-sample-detail img { display: block; width: auto; max-width: 100%; max-height: min(60vh, 440px); margin: 0 auto 0.4em; object-fit: contain; }
@@ -380,7 +380,7 @@ html.vam-reading-page .vam-app { position: fixed; inset: 0; visibility: hidden; 
 .vam-read-title { font-size: calc(26px * var(--vam-read-scale)); }
 .vam-read-chapter-title { font-size: calc(24px * var(--vam-read-scale)); }
 .vam-read-title:focus, .vam-read-chapter-title:focus { outline: none; }
-.vam-read-summary { margin: 0 0 10px; color: var(--text-muted); }
+.vam-read-summary { white-space: pre-line; margin: 0 0 10px; color: var(--text-muted); }
 .vam-read-resume { display: block; width: 100%; min-height: 44px; height: auto; margin: 10px 0 6px; padding: 8px 14px; border-radius: 10px; white-space: normal; overflow-wrap: anywhere; font-family: var(--font-interface); font-size: var(--font-ui-medium); }
 .vam-read-resume[hidden] { display: none; }
 .vam-read-count, .vam-read-translation, .vam-read-kicker { margin: 0 0 6px; font-family: var(--font-interface); font-size: 14px; line-height: 1.5; color: var(--text-muted); }

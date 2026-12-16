@@ -1,3 +1,4 @@
+import { composeDeepSummary, DEEP_SUMMARY_MAX_POINTS, deepSummaryOf } from "../../deep-summary";
 import { neutralizeUnsafeMermaid } from "../../../ai/mermaid-safety";
 import { parsePictureSlots } from "../../picture-slots";
 import { truncateSummary } from "../../../ai/result-utils";
@@ -123,13 +124,33 @@ function parseTreeProposals(value: unknown): TreeProposalDraft[] {
   return drafts;
 }
 
+/** The summary as it is stored: a 深摘要 keeps its points when the card has one, each line cut like a one-sentence summary. */
+function summaryText(reply: string, deepSummary: boolean): string {
+  const deep = deepSummary ? deepSummaryOf(reply) : undefined;
+  if (!deep) return truncateSummary(deepSummaryOf(reply)?.lead ?? reply);
+  const cut = (line: string): string => truncateSummary(line);
+  return composeDeepSummary(cut(deep.lead), deep.points.slice(0, DEEP_SUMMARY_MAX_POINTS).map(cut));
+}
+
+/** The text without the Mermaid charts that `before` does not have. */
+export const withoutNewCharts = (text: string, before: string): string =>
+  text
+    .replace(/^ {0,3}(`{3,}|~{3,})[ \t]*mermaid\b[\s\S]*?^ {0,3}\1[ \t]*$/gim, chart =>
+      before.includes(chart.trim()) ? chart : ""
+    )
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
 export function parseAiResult(
   raw: string,
   label: string,
   language: ContentLanguage,
   treeProposals = false,
   planFigureNames?: readonly string[],
-  pictureSlots = false
+  pictureSlots = false,
+  deepSummary = false,
+  /** A brief: the note as it was, whose own charts may stay; every new one is dropped. */
+  briefOf?: string
 ): AiResult {
   const cleaned = raw
     .replace(/^```(?:json)?\s*/i, "")
@@ -199,10 +220,11 @@ export function parseAiResult(
   const proposals = treeProposals ? parseTreeProposals(parsed.treeProposals) : [];
   const titleSuggestion = readTitleSuggestionReply(parsed.titleSuggestion);
   const slots = pictureSlots ? parsePictureSlots(parsed.pictureSlots) : [];
+  const detail = briefOf === undefined ? parsed.detail.trim() : withoutNewCharts(parsed.detail.trim(), briefOf);
   const result: AiResult = {
-    summary: wikimediaThumbnails(truncateSummary(parsed.summary)),
+    summary: wikimediaThumbnails(summaryText(parsed.summary, deepSummary)),
     // Checked before anything is written: an unsafe mermaid block is kept as plain code, never rendered.
-    detail: wikimediaThumbnails(neutralizeUnsafeMermaid(parsed.detail.trim())),
+    detail: wikimediaThumbnails(neutralizeUnsafeMermaid(detail)),
     suggestions,
     visualReferences,
     ...(treeProposals && proposals.length ? { treeProposals: proposals } : {}),

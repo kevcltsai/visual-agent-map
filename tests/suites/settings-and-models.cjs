@@ -76,7 +76,7 @@ test('automatic reasoning respects manual choices and local tasks avoid research
 });
 test('research depth remains qualitative and imposes no fixed query or source count', () => {
   const { researchGuidance } = load('ai/task-policy.ts');
-  assert.match(researchGuidance({ researchMode: 'local', researchDepth: 'fast' }), /快速概覽/);
+  assert.match(researchGuidance({ researchMode: 'local', researchDepth: 'fast' }), /淺研究.*1,000 字/);
   assert.match(researchGuidance({ researchMode: 'local', researchDepth: 'deep' }), /深入研究/);
   assert.match(researchGuidance({ researchMode: 'research', researchDepth: 'fast' }), /沒有固定/);
   assert.doesNotMatch(researchGuidance({ researchMode: 'research', researchDepth: 'fast' }), /最多 \\d+ 次/);

@@ -195,11 +195,12 @@ test('VAM notes hide properties in reading and live preview without removing fro
   assert.doesNotMatch(styles, /\.markdown-preview-view\.vam-topic-markdown \.metadata-container/);
   assert.doesNotMatch(styles, /!important/);
 });
-test('preview cards display only editable preview content', () => {
+test('preview cards display the editable preview, and above it only a deep summary', () => {
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/hover-card.ts'), 'utf8');
   const card = source.slice(source.indexOf('preview.createEl("strong", { text: note.title })'), source.indexOf('const host = workspace.getBoundingClientRect()'));
   assert.match(card, /note.preview/);
-  assert.doesNotMatch(card, /note.summary|User Notes|目前結論/);
+  assert.match(card, /if \(deep && [^\n]*\n\s*render\(note\.summary/);
+  assert.doesNotMatch(card, /User Notes|目前結論/);
 });
 test('preview renderer receives Markdown in original order with no extra Preview label', () => {
   const created = []; let rendered;
@@ -207,9 +208,9 @@ test('preview renderer receives Markdown in original order with no extra Preview
   const element = () => ({style:{setProperty(){}},addEventListener(){},createEl(tag, options){created.push([tag,options.text]);return element()},createDiv(){return element()},getBoundingClientRect(){return rect},remove(){}});
   const workspace = element(); const contentEl = {querySelector(){return workspace}};
   const {VisualAgentMapView} = load('experiences/visual-map/view.ts', {obsidian:{...obsidian,MarkdownRenderer:{render(app, markdown, el, path){rendered={markdown,path};return Promise.resolve()}}}});
-  const view = new VisualAgentMapView({app:{}},{settings:{...DEFAULT_SETTINGS}}); view.contentEl=contentEl;view.map=map([node('a')]);
+  const view = new VisualAgentMapView({app:{vault:{getAbstractFileByPath:()=>null}}},{settings:{...DEFAULT_SETTINGS}}); view.contentEl=contentEl;view.map=map([node('a')]);
   const markdown='Text first\n\n![Image](https://example.com/a.png)\n\nText after\n\n|A|B|\n|---|---|\n|1|2|';
-  view.hoverPreview.showHoverCard({...element(),dataset:{nodeId:'a'},querySelector(){return null}},{title:'Topic',preview:markdown});
+  view.hoverPreview.showHoverCard({...element(),dataset:{nodeId:'a'},querySelector(){return null}},{title:'Topic',summary:'One sentence',preview:markdown});
   assert.equal(rendered.markdown,markdown);assert.equal(rendered.path,'a.md');assert.deepEqual(created,[['strong','Topic']]);
 });
 test('multi research modal: no per-topic depth radios (no web/no-web switch, requirement change D-2026-12-02); the list shows names only; the request carries no mode and no style key until one is chosen (was: detailTemplateId; D2); immediate close on start', () => {
@@ -1256,7 +1257,9 @@ integrationTest('UI wording: short research (subtopic research), not shallow res
   const { translate } = load('i18n.ts');
   const source = require('../support.cjs').i18nSource();
   const values = [...source.matchAll(/^  "((?:ui|notice|modal|settings)\.[^"]+)": "((?:[^"\\]|\\.)*)"/gm)];
-  assert.deepEqual(values.filter(([, , text]) => /淺研究|shallow research|檢查整合草稿/i.test(text)).map(([, key]) => key), []);
+  // 淺研究 names the third research level only (D-2026-12-16b), never the short research of new subtopics.
+  const level = /^ui\.(card_menu_brief_research|research_all_preview(_pick_title)?)$/;
+  assert.deepEqual(values.filter(([, key, text]) => /shallow research|檢查整合草稿/i.test(text) || (/淺研究/.test(text) && !level.test(key))).map(([, key]) => key), []);
   assert.equal(translate('zh-TW', 'ui.review_the_synthesis_draft'), '請檢閱整合草稿。');
   assert.equal(translate('zh-TW', 'ui.shallow_research_counts', 1, 3), '簡短研究：完成 1／3'); assert.equal(translate('en', 'ui.shallow_research_counts', 1, 3), 'Short research: 1 of 3 done');
 });
@@ -1499,7 +1502,7 @@ integrationTest('Select subtopics: shown in the More list only for an unfolded c
     const tools = fixture.cards()[id].children.find(child => child.classes.has('vam-node-tools'));
     const more = tools.children.find(child => child.tag === 'button' && child.classes.has('vam-card-tool-more'));
     const items = [];
-    fixture.view.uiParts.newMenu = () => { const menu = { addItem(cb) { const entry = { setTitle(title) { entry.title = title; return entry; }, setIcon() { return entry; }, setWarning() { return entry; }, onClick(fn) { entry.click = fn; return entry; } }; cb(entry); items.push(entry); return menu; }, addSeparator() { return menu; }, showAtPosition() {} }; return menu; };
+    fixture.view.uiParts.newMenu = () => { const menu = { addItem(cb) { const entry = { setTitle(title) { entry.title = title; return entry; }, setIcon() { return entry; }, setWarning() { return entry; }, setDisabled() { return entry; }, onClick(fn) { entry.click = fn; return entry; } }; cb(entry); items.push(entry); return menu; }, addSeparator() { return menu; }, showAtPosition() {} }; return menu; };
     if (more) { more.getBoundingClientRect = () => ({ left: 0, bottom: 0 }); more.handlers.get('click')({ stopPropagation() {} }); }
     return { fixture, items, hasMore: !!more };
   };
@@ -1694,7 +1697,7 @@ function heFixture(options = {}) {
   const modals = [], notices = [], menus = [], logs = [], undone = [], opened = [];
   const Modal = class { constructor(app, ...args) { this.app = app; this.args = args; } open() { modals.push(this); } close() {} };
   const Notice = class { constructor(message) { notices.push(message); } };
-  const Menu = class { constructor() { menus.push(this); this.titles = []; } addItem(cb) { const entry = { setTitle: t => { this.titles.push(t); return entry; }, setIcon: () => entry, setWarning: () => entry, onClick: fn => { (this.clicks ??= []).push(fn); return entry; } }; cb(entry); return this; } addSeparator() { return this; } showAtMouseEvent() { return this; } showAtPosition() { return this; } };
+  const Menu = class { constructor() { menus.push(this); this.titles = []; } addItem(cb) { const entry = { setTitle: t => { this.titles.push(t); return entry; }, setIcon: () => entry, setWarning: () => entry, setDisabled: () => entry, onClick: fn => { (this.clicks ??= []).push(fn); (this.clickOf ??= {})[this.titles.at(-1)] = fn; return entry; } }; cb(entry); return this; } addSeparator() { return this; } showAtMouseEvent() { return this; } showAtPosition() { return this; } };
   const svgCreated = [];
   const createSvg = tag => { const el = { tag, attrs: {}, classes: [], children: [], get textContent() { return this.text; }, set textContent(v) { this.text = String(v); this.children = []; }, setAttribute(n, v) { this.attrs[n] = v; }, addClass(n) { this.classes.push(n); }, toggleClass(n, on) { this.classes = this.classes.filter(c => c !== n); if (on) this.classes.push(n); }, listeners: {}, addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }, fire(type, event = {}) { for (const fn of this.listeners[type] ?? []) fn(event); }, appendChild(c) { this.children.push(c); } }; svgCreated.push(el); return el; };
   const { VisualAgentMapView } = options.shared ?? load('experiences/visual-map/view.ts', { obsidian: { ...heObsidian, Modal, Notice, Menu } }, { createSvg, CSS: { escape: v => String(v) }, requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {}, open: (...args) => { opened.push(args); } });
@@ -1756,8 +1759,7 @@ integrationTest('hypothesis-evidence: the card More list offers Add another type
   assert.ok(first >= 0, `the More list holds the type list: ${menus[0].titles.join(', ')}`);
   assert.deepEqual(menus[0].titles.slice(first, first + heKindNames.length), heKindNames);
   assert.equal(menus[0].titles[first - 1], 'Add another type', 'the types follow the Add another type row');
-  // The Add another type row only opens the list (no click handler), so the type clicks start where that row sits.
-  menus[0].clicks.slice(first - 1, first - 1 + heKindNames.length).forEach(click => click());
+  heKindNames.forEach(name => menus[0].clickOf[name]());
   assert.deepEqual(calls, heKindIds.map(kind => ['other', undefined, true, true, kind]));
 });
 integrationTest('hypothesis-evidence: addNode hands createNote a topicKind only for a typed topic on an ordinary map', async () => {
@@ -4125,12 +4127,12 @@ function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedN
   host.getBoundingClientRect = () => ({ left: 0, top: 0, right: hostWidth, bottom: hostHeight, width: hostWidth, height: hostHeight });
   host.createDiv = cls => { const el = dom.element('div', { cls }); el.style = { setProperty() {} }; host.children.push(el); return el; };
   const view = Object.create(VisualAgentMapView.prototype);
-  Object.assign(view, { contentEl: { querySelector: () => host }, plugin: { settings: { previewScale }, researchProgress: null }, map: { nodes: [{ id: 'a', path: 'a.md' }] }, presentation: null, hoverCard: null });
+  Object.assign(view, { app: { vault: { getAbstractFileByPath: () => null } }, contentEl: { querySelector: () => host }, plugin: { settings: { previewScale }, researchProgress: null }, map: { nodes: [{ id: 'a', path: 'a.md' }] }, presentation: null, hoverCard: null });
   const box = rect => ({ ...rect, width: rect.right - rect.left, height: rect.bottom - rect.top });
   const card = { dataset: { nodeId: 'a' }, getBoundingClientRect: () => cardRect, querySelector: selector => (selector === '.vam-node-tools' && tools ? { getBoundingClientRect: () => box(tools) } : null) };
   const neighbour = (rect, selected) => ({ classList: { contains: name => name === 'is-selected' && selected }, getBoundingClientRect: () => box(rect), querySelector: () => null });
   view.mapCanvas.cardEls = new Map([['a', card], ...selectedNeighbours.map((rect, i) => [`n${i}`, neighbour(rect, true)]), ['unselected', neighbour({ left: 0, top: 0, right: hostWidth, bottom: hostHeight }, false)]]);
-  view.hoverPreview.showHoverCard(card, { title: 'T', preview: 'body' });
+  view.hoverPreview.showHoverCard(card, { title: 'T', summary: '', preview: 'body' });
   const preview = host.children.at(-1);
   const px = key => (view.hoverPreview.hoverCard ? parseFloat(view.hoverPreview.hoverCard.style[key]) : NaN);
   return { shown: !!view.hoverPreview.hoverCard, left: px('left'), top: px('top'), width: px('width'), maxHeight: px('maxHeight'), preview };

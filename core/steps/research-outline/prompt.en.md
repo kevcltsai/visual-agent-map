@@ -14,6 +14,7 @@ Rules for all of them:
 - For a card with cards below it, say what they show together. {{root}} is the root of the tree: its `preview` is the conclusion of the whole: the answer or main direction, which parts matter most, and what is still uncertain.
 - Cards on the same level each make their own point: no repetition, no contradiction.
 - A card's existing `summary` may be the user's own: keep its premises, numbers and position, and only make it clearer.
+- When a card has `text`, that is its finished research note: write from it alone, with its facts, numbers and conclusions.
 - The most web searches this call may make: {{searches}}. 0 means no web access: write from what you know. Above 0, search only when a main point depends on recent or changeable facts, and never more often than that; use the search results only, do not open pages.
 - Do not state a changeable or uncertain fact as settled; never invent numbers or sources.
 - Apart from the table in `preview`, plain text only: no headings, list marks, links, footnotes, web addresses, charts or code blocks.

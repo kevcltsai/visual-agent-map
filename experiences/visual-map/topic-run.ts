@@ -62,7 +62,7 @@ import type { AgentTaskHandle, RunOnceModel, SynthesisObserver, TaskOptions } fr
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { formatIssuesPatch, summaryForPrompt } from "./note-write-helpers";
 import { isBudgetExhausted } from "../../core/admission";
-import { plannedUpdateMode } from "../../core/detail-ai-hash";
+import { plannedUpdateMode, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
 import { keepDroppedContent } from "../../core/steps/task/merge-check";
 import { isLookupOverBudget } from "../../ai/context-builder";
 import {
@@ -603,7 +603,8 @@ export class TopicRuns {
     saved: Note;
     /** Absent: the summary is the user's and stays; only the preview is written. */
     summary: string | undefined;
-    preview: string;
+    /** Absent: the preview stays (a new summary of a researched card). */
+    preview: string | undefined;
     map: MapDocument;
     origin: unknown;
     signal: AbortSignal;
@@ -615,10 +616,9 @@ export class TopicRuns {
       input.saved,
       {
         summary: summary === undefined ? input.saved.summary : neutralizeText(summary),
-        autoPreview: neutralizeText(input.preview),
-        researchOutline: true,
-        // "follow-up" keeps a summary the user changed the user's.
-        aiDetail: summary === undefined ? "follow-up" : "result"
+        ...(input.preview === undefined ? {} : { autoPreview: neutralizeText(input.preview), researchOutline: true }),
+        ...(summary === undefined ? { summaryTextHash: SUMMARY_MANUAL } : {}),
+        aiDetail: "result"
       },
       { template: undefined, options: { map: input.map, origin: input.origin } },
       input.signal,
@@ -1092,9 +1092,13 @@ export class TopicRuns {
       return;
     }
     // Model text never makes a hidden callout (the stylesheet hides that type vault-wide); the pipeline writes its own after this.
+    // A summary the user wrote stays; the preview then says what was found.
+    const own = !options.pipeline && summaryOwner(latest) === "user";
+    const preview = result.preview || (own ? result.summary : "");
     const patch: NotePatch = {
-      ...(options.pipeline?.keepSummary ? {} : { summary: neutralizeText(result.summary) }),
-      ...(result.preview && !options.pipeline ? { autoPreview: neutralizeText(result.preview) } : {}),
+      ...(options.pipeline?.keepSummary ? {} : { summary: own ? latest.summary : neutralizeText(result.summary) }),
+      ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {}),
+      ...(preview && !options.pipeline ? { autoPreview: neutralizeText(preview) } : {}),
       detail: neutralizeText(composed.detail),
       aiDetail: mode === "fresh" ? "rewrite" : "result",
       visualReferences: neutralizeText(visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language))),

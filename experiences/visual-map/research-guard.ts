@@ -125,7 +125,10 @@ export class ResearchGuard {
   async write(
     path: string,
     saved: Note,
-    patch: Pick<NotePatch, "summary" | "autoPreview" | "previewEdits" | "detail" | "researchOutline" | "aiDetail">,
+    patch: Pick<
+      NotePatch,
+      "summary" | "summaryTextHash" | "autoPreview" | "previewEdits" | "detail" | "researchOutline" | "aiDetail"
+    >,
     input: { template: DetailTemplate | undefined; options: { map?: MapDocument; origin?: unknown } },
     signal: AbortSignal,
     why: (error: unknown) => ProofSkipReason,

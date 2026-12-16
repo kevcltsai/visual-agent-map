@@ -20,12 +20,15 @@ export const RESEARCH_OUTLINE_CARDS = 12;
 /** The web searches the calls of one tree share. */
 export const RESEARCH_OUTLINE_SEARCHES = 5;
 const PREVIEW_MAX = 1500;
+const CARD_TEXT_MAX = 8000;
 
 export interface ResearchOutlineCard {
   id: string;
   title: string;
   parentId: string | null;
   summary: string;
+  /** The card's own note text, for a new summary of a researched card. */
+  text?: string;
 }
 export interface ResearchOutlineRequest extends BookStepBase {
   title: string;
@@ -101,7 +104,7 @@ function previewWithout(preview: string, said: readonly string[]): string {
 /** 全部研究深摘要: the summary, the preview and the cover words of each card of a tree that was not researched. */
 export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, ResearchOutlineReply> = {
   id: "research-outline",
-  version: 2,
+  version: 3,
   render: request => {
     const { cards, write, language, title, searches, covers, today } = request;
     const codes = new Map(cards.map((card, index) => [card.id, `n${index + 1}`]));
@@ -121,6 +124,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
           title: singleLine(card.title, 120),
           parent: codes.get(card.parentId ?? "") ?? "",
           summary: singleLine(summaryLead(card.summary), 200),
+          ...(card.text ? { text: card.text.slice(0, CARD_TEXT_MAX) } : {}),
           write: write.includes(card.id)
         }))
       )

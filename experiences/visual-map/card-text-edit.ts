@@ -1,3 +1,4 @@
+import { SUMMARY_MANUAL } from "../../core/detail-ai-hash";
 import { type TransactionEntry } from "./map-transaction";
 import { t } from "../../i18n";
 import { type App, Notice, TFile } from "obsidian";
@@ -435,7 +436,7 @@ export class CardTextEdit {
       if (!save || value === state.original.trim()) this.renderAfterRelease();
       else
         this.mapQueue.enqueue(async () => {
-          await this.mapWrite.noteChange(node, { summary: value });
+          await this.mapWrite.noteChange(node, { summary: value, summaryTextHash: value ? SUMMARY_MANUAL : "" });
         });
     };
     area.addEventListener("input", () => {

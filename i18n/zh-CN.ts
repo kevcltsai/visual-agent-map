@@ -1463,7 +1463,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_research_oversize_0": "“{0}”太长，没有读。",
   "ui.map_chat_research_tree_label": "研究这棵树",
   "ui.map_chat_research_tree_message": "请研究刚才建立的心智树里每一张还没研究的议题。",
-  "ui.map_chat_research_tree_held_0": "研究还没有开始；要研究时，按下方的「{0}」。",
+  "ui.map_chat_research_tree_held_0": "研究还没有开始；要研究时，按下方的“{0}”。",
   "ui.map_chat_basis_quote_0": "“{0}”",
   "ui.map_chat_basis_title_separator": "、",
   "ui.map_chat_basis_research_0_1": "依据：研究笔记{0}{1} 张",

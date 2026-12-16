@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const dom = require('./support-dom.cjs');
 const { load, obsidian } = require('./support.cjs');
-const { fast, raHarness, poll: until, settled, notices } = require('./support-research-plan.cjs');
+const { answer, fast, raHarness, poll: until, settled, notices } = require('./support-research-plan.cjs');
 
 const deep = id => `OUT-${id}.\n\n- one ${id}\n- two ${id}\n- three ${id}`;
 const replyTo = (request, extra = {}) => new Map([...request.write].map(id => [id, { summary: deep(id), preview: `Preview of ${id}.`, ...extra }]));
@@ -348,7 +348,7 @@ test('light research stopped during its look-up: no writing call, the note is as
   assert.equal(bare(await h.raw(h.kids[0])), bare(before));
 });
 
-test('light research: a card changed during the look-up is not overwritten; material too long for one request never sends the writer online', async () => {
+test('light research: a card changed during the look-up is not overwritten; material too long for one request goes to the look-up model in one call', async () => {
   const h = await light({ holds: ['look'] });
   const run = h.view.treeProof.levels.card(h.kids[0].id);
   await until(() => h.look.hit.length === 1);
@@ -357,11 +357,13 @@ test('light research: a card changed during the look-up is not overwritten; mate
   await run;
   await settled();
   assert.equal((await h.note(h.kids[0])).detail, 'TYPED MEANWHILE');
-  const long = await light({ ask: () => { throw Object.assign(new Error('too long'), { name: 'LookupOverBudgetError' }); } });
+  const long = await light({ ask: entry => { if (entry.lookup) throw Object.assign(new Error('too long'), { name: 'LookupOverBudgetError' }); return answer(entry); } });
   await long.view.treeProof.levels.card(long.kids[0].id);
   await settled();
-  assert.equal(long.asks.length, 1);
-  assert.equal((await long.note(long.kids[0])).status, 'error');
+  // Material too long for the writing request: one call on the look-up model (AiCalls decides) searches and writes.
+  assert.deepEqual(long.asks.map(entry => !!entry.lookup), [true, false]);
+  assert.equal(long.shown.at(-1), 'claude:sonnet');
+  assert.equal((await long.note(long.kids[0])).status, 'completed');
 });
 
 const { researchOutlineStep } = load('core/steps/research-outline/step.ts', { obsidian });
@@ -402,4 +404,28 @@ test('a light research keeps the deep form of the summary and drops only charts 
   assert.equal(read(false, undefined).summary, 'Lead.');
   assert.ok(read(true, old).detail.includes('a-->b') && !read(true, old).detail.includes('c-->d'));
   assert.ok(read(true, undefined).detail.includes('c-->d'), 'a deep research keeps its charts');
+});
+
+test('a card researched by itself (card menu, topic chat, new card) also looks up first, on the web look-up model', async () => {
+  const run = async (h, extra = {}) => {
+    const handle = await h.view.researchRun.runAgent(h.kids[0], undefined, undefined, { task: 'find the rent', researchMode: 'research', researchDepth: 'normal', visualMode: 'off', planBrief: 'POINTS', ...extra });
+    await handle.finished;
+    await settled();
+  };
+  const h = await light();
+  await h.repo.updateNote(h.kids[0].path, { detail: 'OLD-BODY' });
+  await h.sync();
+  await run(h);
+  assert.deepEqual(h.looks.map(entry => [entry.title, entry.model]), [['Kid1', 'claude:sonnet']]);
+  assert.match(h.looks[0].request.scope, /find the rent/);
+  assert.match(h.looks[0].request.scope, /POINTS/);
+  assert.match(h.looks[0].request.scope, /OLD-BODY/, 'the look-up reads the note it is about');
+  assert.deepEqual(h.asks.map(entry => [entry.model, entry.lookup?.text]), [['claude:opus', 'FACTS-Kid1']]);
+  // Web off, as the setting or as a local run: one call, nothing looked up.
+  for (const off of [local => { local.host.settings.webResearch = false; return {}; }, () => ({ researchMode: 'local' })]) {
+    const local = await light();
+    await run(local, off(local));
+    assert.equal(local.looks.length, 0);
+    assert.equal(local.asks.length, 1);
+  }
 });

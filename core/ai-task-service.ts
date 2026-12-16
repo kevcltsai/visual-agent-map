@@ -148,6 +148,8 @@ export interface AiTaskServiceOptions {
   diagramsEnabled?: () => boolean;
   /** The "web research" switch as it is now, for a request that carries no switches of its own. Absent: the web is allowed. */
   webAllowed?: () => boolean;
+  /** See {@link AiCallsOptions.webModel}. */
+  webModel?: (model: string) => string;
   /** GET of a raw GitHub file for a full-text request (Obsidian requestUrl). Absent: nothing is fetched and the note says so. */
   fetchPage?: FetchFile;
   /** YouTube oEmbed check of a video the research opened: false (private, deleted, embedding off) removes its embed; null (cannot tell) keeps it. Absent: no check. */
@@ -181,7 +183,7 @@ export class AiTaskService {
   }
 
   /**
-   * A card's look-up (the first stage of the fast multi-card research): one call of the card's own model that may search and open
+   * A card's look-up (the first stage of the fast multi-card research): one call that may search and open
    * pages, whose reply is never trusted as written. The returned `text` keeps an address only where a web event this call
    * received shows it (opened: with its link; only searched: a lead without one; neither: listed as not found), and `webEvents`
    * are those events, for `TaskContext.lookup`. A call in which the model made no web retrieval at all is accepted:
@@ -392,7 +394,8 @@ export class AiTaskService {
         ...context,
         sourceContext: sourceText(referenceGroups, findings, context.sourceContext),
         ...(sourcesWhole ? { sourcesWhole: true as const } : {}),
-        ...(context.researchMode !== "local" ? { searchOnly: true as const } : {}),
+        // After a look-up this call never goes online, and the look-up that opened the pages carried no document.
+        ...(context.researchMode !== "local" && !context.lookup ? { searchOnly: true as const } : {}),
         referenceGroups: undefined,
         preparedReferenceFindings: undefined,
         sharedReferenceCondense: undefined
@@ -401,17 +404,13 @@ export class AiTaskService {
 
     const totalStarted = Date.now();
     let prepared: ReturnType<typeof buildPreparedTaskContext>;
-    const budget =
+    const usual =
       SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(context.subtreeOutline) - sourceBudgetTokens(context.mapTree);
+    // Whole documents were checked against Claude's limit with every part counted, and a reference pass is sized by its
+    // batch: nothing may be cut.
+    const budget = sourcesWhole || referencePass ? Math.max(usual, contextTokens(context)) : usual;
     try {
-      // Whole documents were checked against Claude's limit with every part counted, and a reference pass is sized by its
-      // batch: nothing may be cut.
-      prepared = buildPreparedTaskContext(
-        context,
-        model,
-        sourcesWhole || referencePass ? Math.max(budget, contextTokens(context)) : budget,
-        provider
-      );
+      prepared = buildPreparedTaskContext(context, model, budget, provider);
     } catch (error) {
       if (error instanceof EssentialContextOverBudgetError) throw new Error(t("ui.essential_context_exceeds_budget"));
       throw error;
@@ -530,6 +529,8 @@ export class AiTaskService {
               usage: { action: usageActionOf(context, role), mapPath: context.usageMapPath },
               ...(context.admission ? { admission: context.admission } : {}),
               ...(context.noContentLog ? { noContentLog: true } : {}),
+              // A book chapter is read and written in one call, on the book's own writing model.
+              ...(context.bookPictures ? { ownWebModel: true as const } : {}),
               requestLog: "request",
               // The service ends the entry: parsed, a stage failure, a re-ask, a re-send or a superseded first reply.
               entryEnd: "caller",
@@ -1046,6 +1047,7 @@ export class AiTaskService {
           codex: local => this.options.codexRuntime(pluginDirectory, local)
         }),
       ...(this.options.usage ? { usage: this.options.usage } : {}),
+      ...(this.options.webModel ? { webModel: this.options.webModel } : {}),
       ...(this.options.activeTasks ? { activeTasks: this.options.activeTasks } : {}),
       exchanges: () => (exchanges && this.options.exchangeLoggingEnabled() ? exchanges : null)
     });

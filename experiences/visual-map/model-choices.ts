@@ -130,3 +130,7 @@ export function mediaModelFor(
     providerOf: providerForModel
   });
 }
+
+/** The model that goes online for a call asked on `model`: the web look-up's, on the provider `model` runs on. */
+export const webModelFor = (settings: Parameters<typeof mediaModelFor>[0], model: string): string =>
+  mediaModelFor(settings, "research", { model, chosen: true });

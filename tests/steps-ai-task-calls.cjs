@@ -945,6 +945,17 @@ test('a look-up that does not fit the budget is refused before any call, with it
   assert.equal(h.state.calls.length, 0);
 });
 
+test('documents sent whole leave room for the look-up, and the pages it opened count as opened', async () => {
+  const h = rig({ handler: call => answer(call) });
+  const documents = [{ path: 'big.md', content: 'word '.repeat(60_000) }];
+  await h.service.askModel(context({ researchMode: 'research', lookup: lookedUp(), referenceDelivery: 'direct', referenceGroups: [{ id: 'g', name: 'g', location: 'l', documents }] }), 'claude:sonnet', 'low');
+  assert.equal(h.state.calls.length, 1, 'whole: no extraction round');
+  assert.ok(h.state.calls[0].prompt.includes('word word'));
+  assert.ok(h.state.calls[0].prompt.includes('Rent: 1,200'));
+  assert.equal(h.state.calls[0].controls.webSearch, false, 'the call with the documents never goes online');
+  assert.doesNotMatch(h.state.calls[0].prompt, /search only|do not open/i);
+});
+
 test('without a look-up the research prompt does not mention one and keeps the web rule', async () => {
   const h = rig({ handler: call => answer(call) });
   await h.service.askModel(context({ researchMode: 'research' }), 'gpt-6-luna', 'low').catch(() => undefined);

@@ -16,7 +16,7 @@ import {
   type CrossProofRequest
 } from "../../core/steps/research-proof/cross";
 import type { ProofSkipReason, ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
-import { t, type ContentLanguage } from "../../i18n";
+import type { ContentLanguage } from "../../i18n";
 import type { StagedResearch, StagePorts } from "./topic-run";
 
 /** The proofread between the notes of one tree: what it asks, writes and shows. */
@@ -473,17 +473,4 @@ export class ResearchFlow {
     await waitForEnds(id, [...all], untilAborted(signal, Promise.all(ends)), signal);
     if (signal.aborted) throw abortError();
   }
-}
-
-/**
- * One card of 淺研究: one look-up, then the writing call from what it found; no plan, figures or other card to wait for. `brief`
- * says where the card is in its tree. The writing call never searches: material that does not fit one request fails the card.
- */
-export function lightResearch(brief: string): StagedResearch {
-  return {
-    look: async (lookUp, signal) => ({ lookup: await lookUp({ scope: brief, known: "" }, signal) }),
-    maySave: async () => true,
-    present: () => Promise.reject(new Error(t("ui.source_context_exceeds_budget"))),
-    saved: () => []
-  };
 }

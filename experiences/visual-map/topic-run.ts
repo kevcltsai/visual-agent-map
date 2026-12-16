@@ -66,13 +66,7 @@ import { isBudgetExhausted } from "../../core/admission";
 import { plannedUpdateMode } from "../../core/detail-ai-hash";
 import { keepDroppedContent } from "../../core/steps/task/merge-check";
 import { isLookupOverBudget } from "../../ai/context-builder";
-import {
-  inLanguage,
-  LABEL_ANCHOR_CONTEXT,
-  LABEL_USER_TEXT,
-  type FragmentPair
-} from "../../core/steps/_shared/fragments";
-import { LABEL_FINDINGS } from "../../core/steps/task/fragments";
+import { lookThenWrite, lookupRequest } from "./card-lookup";
 import type { RunStyle } from "../../ai/note-style-store";
 import { runStyleLabelText } from "../../ai/note-style-label";
 import { withThinkingOrigin } from "./thinking-origin";
@@ -337,6 +331,8 @@ interface ResearchPrelude {
 interface ResearchJob {
   readonly path: string;
   readonly options: ResearchStart;
+  /** How the card looks up before it writes; absent: one call (web off, a book chapter). */
+  readonly staged?: StagedResearch;
   readonly repo: RunRepository;
   readonly note: Note;
   readonly used: { model: string; reasoning?: ReasoningLevel; chosen?: boolean };
@@ -839,8 +835,15 @@ export class TopicRuns {
     else overrides.signal?.addEventListener("abort", abortFromTaskModal, { once: true });
     activeTasks.set(path, controller);
     // Research replaces any previous progress; other requests leave an existing chart entry alone.
-    // A staged card looks up first, on the look-up model.
-    const looksUp = options.staged && this.stagePorts() && context.switches?.web !== false;
+    // Every research that may use the web looks up first, on the look-up model; the writing model never goes online. The book
+    // counts its calls and has its own retries.
+    const online =
+      context.researchMode !== "local" && (context.switches?.web ?? this.ports.settings().webResearch) !== false;
+    const staged =
+      !options.pipeline && this.stagePorts()
+        ? (options.staged ?? (online ? lookThenWrite(context, this.ports.settings().language) : undefined))
+        : undefined;
+    const looksUp = staged && online;
     const firstModel = looksUp ? mediaModelFor(this.ports.settings(), "research", used) : used.model;
     const progress = this.startProgress(path, firstModel, styleLabel, true);
     const observer = progress.observer ?? {};
@@ -904,6 +907,7 @@ export class TopicRuns {
     return {
       path,
       options,
+      staged,
       repo,
       note,
       used,
@@ -941,44 +945,27 @@ export class TopicRuns {
         undefined,
         steerObserver(observer, options.steer)
       );
+    const again = options.sendAgain ? retryForOthers : retryOverloaded;
     // The fast flow: each of its calls has its own overload retry, so a busy server never repeats a look-up that is done.
     const askStaged = async (staged: StagedResearch, ports: StagePorts): Promise<AiResult> => {
       const { signal } = controller;
+      const lookupModel = mediaModelFor(this.ports.settings(), "research", used);
+      const web = job.context.switches?.web !== false;
       const write = (parts: Partial<TaskContext>): Promise<AiResult> => {
         // What follows the write (proofread, charts) reads the request without the looked-up material.
         job.context = { ...job.context, ...parts, lookup: undefined };
-        const lookup = job.context.switches?.web === false ? undefined : parts.lookup;
-        job.progress.setModel?.(used.model);
-        return retryForOthers(signal, () => ask({ ...job.context, lookup }));
+        const lookup = web ? parts.lookup : undefined;
+        // Without looked-up material the call goes online itself, on the look-up model (see AiCallsOptions.webModel).
+        job.progress.setModel?.(web && !lookup ? lookupModel : used.model);
+        return again(signal, () => ask({ ...job.context, lookup }));
       };
-      const labelled = (label: FragmentPair, text: string | undefined): string =>
-        text ? `${inLanguage(label, job.context.outputLanguage ?? this.ports.settings().language)}:\n${text}` : "";
       // Web switched off: nothing is looked up; the figures are still settled and the cards written at the same time.
-      const web = job.context.switches?.web !== false;
       const settled = await staged.look((about, lookSignal) => {
         if (!web) return Promise.resolve({ text: "", webEvents: [] });
         return retryOverloaded(lookSignal, () =>
           ports.lookUp(
-            {
-              title: job.context.title,
-              scope: [
-                job.context.task,
-                about.scope,
-                labelled(LABEL_USER_TEXT, job.context.userTexts),
-                labelled(LABEL_ANCHOR_CONTEXT, job.context.anchorContext),
-                labelled(LABEL_FINDINGS, job.context.workingFindings)
-              ]
-                .filter(Boolean)
-                .join("\n\n"),
-              known: about.known,
-              language: this.ports.settings().language,
-              ...(job.context.outputLanguage ? { contentLanguage: job.context.outputLanguage } : {}),
-              ...(job.context.usageMapPath ? { usageMapPath: job.context.usageMapPath } : {}),
-              researchDepth: job.context.researchDepth,
-              pictures: job.context.visualMode === "on",
-              videos: job.context.videoMode === "on"
-            },
-            mediaModelFor(this.ports.settings(), "research", used),
+            lookupRequest(job.context, about, this.ports.settings().language),
+            lookupModel,
             used.reasoning,
             lookSignal,
             job.markAccepted,
@@ -1008,13 +995,11 @@ export class TopicRuns {
       }
       return write(await staged.present(signal));
     };
-    const stagePorts = options.staged && this.stagePorts();
-    // The book counts its calls and has its own retries.
     return options.pipeline
       ? ask()
-      : options.staged && stagePorts
-        ? askStaged(options.staged, stagePorts)
-        : (options.sendAgain ? retryForOthers : retryOverloaded)(controller.signal, () => ask());
+      : job.staged
+        ? askStaged(job.staged, this.stagePorts()!)
+        : again(controller.signal, () => ask());
   }
 
   /**

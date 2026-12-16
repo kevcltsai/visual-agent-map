@@ -149,6 +149,7 @@ export class MarkdownContextAi {
         taskName: "markdown-context",
         signal,
         localCodex: !searching,
+        ownWebModel: true,
         usage: { action: "writeback", ...(own?.usageMapPath ? { mapPath: own.usageMapPath } : {}) },
         ...(own?.admission ? { admission: own.admission } : {}),
         task: {

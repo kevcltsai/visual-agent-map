@@ -184,6 +184,7 @@ export async function runFindImages(
         taskName: "book-pipeline-images",
         signal: run.signal,
         localCodex: false,
+        ownWebModel: true,
         noContentLog: true,
         failMessage: () => "failed",
         usage: { action: "other", mapPath: request.usageMapPath },

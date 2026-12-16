@@ -535,3 +535,37 @@ test('milestones:false on failure writes no milestones event either', async () =
   await assert.rejects(h.calls.run(prepared(), options({ milestones: false }), raw => raw), error => error.message === 'runtime boom');
   assert.deepEqual(h.names(), ['begin', 'sent', 'failed']);
 });
+
+test('a call that goes online runs on the web look-up model, whatever model it was asked on', async () => {
+  const asked = [];
+  const calls = new mod.AiCalls({
+    runtimeFor: model => ({ capabilities: mod.CLAUDE_CAPABILITIES, prewarm() {}, run: async request => { asked.push([model, request.model]); return 'ok'; } }),
+    exchanges: () => null,
+    webModel: model => (model === 'claude:opus' ? 'claude:sonnet' : model)
+  });
+  const run = (task, extra = {}) =>
+    calls.run(prepared(), { model: 'claude:opus', effort: 'low', topic: 't', taskName: 'x', signal: new AbortController().signal, localCodex: false, task, ...extra }, raw => raw);
+  await run({ webSearch: true });
+  await run({ webSearchOnly: true, optionalWebSearch: true });
+  await run({ textOnly: true });
+  await run({ webSearch: false });
+  await run({ webSearchOnly: true }, { ownWebModel: true });
+  assert.deepEqual(asked.map(([, model]) => model), ['claude:sonnet', 'claude:sonnet', 'claude:opus', 'claude:opus', 'claude:opus']);
+  assert.ok(asked.every(([runtime, model]) => runtime === model), 'the runtime is the one of the model that runs');
+});
+
+test('only the known calls keep a web model of their own', () => {
+  const { execFileSync } = require('node:child_process');
+  const root = require('node:path').resolve(__dirname, '..');
+  const files = execFileSync('git', ['grep', '-lE', 'ownWebModel: true', '--', '*.ts'], { cwd: root, encoding: 'utf8' }).trim().split('\n').sort();
+  assert.deepEqual(files, [
+    // A book chapter, its proofread and its pictures; the outlines and the note annotations; the picture search.
+    'core/ai-task-service.ts',
+    'core/provider-step-runner.ts',
+    'core/steps/book-pipeline/ai-proof.ts',
+    'core/steps/book-pipeline/find-images.ts',
+    'experiences/markdown-context/markdown-context-ai.ts'
+  ]);
+  const main = require('node:fs').readFileSync(`${root}/main.ts`, 'utf8');
+  assert.equal(main.match(/webModelFor\(this\.settings, model\)/g).length, 2, 'both AiCalls of the plugin know the setting');
+});

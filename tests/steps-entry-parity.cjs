@@ -349,10 +349,11 @@ test('topic chat one-time words behave like the map chat: images/imagesOff/video
 
 // ---- Tree setting vs content setting ------------------------------------------------------------------------------
 // Every AI entry reads exactly one of the two settings.
-//   Tree (treeModel / treeReasoning): drawing the tree and the map chat (chat, helpers, picker, image placement), outline window,
-//   quickOutline, AI explore and chat expand, place_image.
+//   Tree (treeModel / treeReasoning): drawing the tree and the map chat (chat, helpers, picker, the look at a found picture),
+//   outline window, quickOutline, AI explore and chat expand.
 //   Content (cliModel / cliReasoning): topic chat's question, every research (also one started from a chat), integration, merge,
-//   find_images on a card, the book. A subtopic expansion started from topic chat is a tree entry.
+//   the book. A subtopic expansion started from topic chat is a tree entry.
+//   Picture search (imageSearchModel): find_images and the search of place_image.
 // The check reads the source of each entry, so an entry that moves to the other setting fails here by name.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -413,11 +414,16 @@ for (const [name, source, header] of TREE_ENTRIES) {
   });
 }
 
-test('parity: place_image prices and checks its canvas image on the tree model', () => {
-  const line = VIEW.split('\n').find(item => item.includes('canvasModel:'));
-  assert.ok(line, 'canvasModel port');
-  assert.match(line, /this\.plugin\.treeModelChoice\(\)\.model/);
-  assert.doesNotMatch(line, CONTENT_SETTING);
+test('parity: the chat picture searches use the picture search setting (none with web research off); a found picture is looked at on the tree model', () => {
+  assert.match(VIEW, /^ {4}models: \(\) => this\.chatImages\.models\(\),$/m);
+  const { ChatImageWrites } = S.load('experiences/visual-map/chat-image-writes.ts', { obsidian: { ...S.obsidian, Component: class {}, MarkdownRenderChild: class {} } });
+  const models = settings => {
+    const plugin = { settings: { cliModel: 'claude:opus', imageSearchModel: '', ...settings }, treeModelChoice: () => ({ model: 'claude:haiku' }) };
+    return { ...ChatImageWrites.prototype.models.call({ host: { plugin } }) };
+  };
+  assert.deepEqual(models({}), { search: 'claude:sonnet', look: 'claude:haiku' });
+  assert.deepEqual(models({ imageSearchModel: 'claude:fable' }), { search: 'claude:fable', look: 'claude:haiku' });
+  assert.deepEqual(models({ webResearch: false }), { search: null, look: 'claude:haiku' });
 });
 
 // The request's own steps live in their own methods: they are held to the same rule as the entry itself.
@@ -446,7 +452,7 @@ const CONTENT_ENTRIES = [
   ['research: several cards (also from a chat)', MULTI_RESEARCH, /^ {2}private async runMultiResearch\(/m],
   ['merge model', MERGE_FLOW, /^ {2}private async mergeModel\(/m],
   ['selection synthesis model', CARD_CONTEXT, /^ {2}async selectionModel\(/m],
-  ['find_images on a card', MAIN, /^ {2}async searchImages\(/m, 'delegates'],
+  ['picture search (the caller gives the model)', MAIN, /^ {2}async searchImages\(/m, 'delegates'],
   ['book: settings suggestion', MAIN, /^ {2}suggestBookSettings\(/m],
   ['book: auto resume', MAIN, /^ {2}private async autoResumeBooks\(/m, 'delegates']
 ];

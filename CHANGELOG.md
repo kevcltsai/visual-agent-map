@@ -15,11 +15,13 @@
 - Light research now searches and reads sources with the web look-up model from the settings (automatic: Sonnet on Claude), then writes with the writing model. The card shows which model is working.
 - Research on one card, from topic chat and for the overview of new cards works the same way: the web look-up model searches and reads, the writing model writes from what it found and does not go online. This is one more AI call per card; with web research off nothing is looked up.
 - The deep summary of a tree works the same way: one look-up of at most 5 searches for the whole tree, then the writing model writes every card from it. Rewriting one summary with AI does the same for its card.
+- Picture search in map chat (into a card and onto the canvas) uses the picture search model from the settings, like research does.
 - Building a mind map in map chat no longer starts research on its own; the reply offers a "Research this tree" button instead.
 - Point at a card marked "Changed" or "Affected" to see why it is marked and what to do next.
 
 ### Fixed
 
+- With web research off, map chat no longer goes online to find a picture; it says that web research is needed.
 - Picture books find photos on Wikimedia Commons again: its new thumbnail addresses were refused, and a busy search counted as "no picture".
 - Map chat answers much sooner when it changes the map: a reply with cards is no longer written twice, and no longer spells out empty fields.
 - Map chat answers from what it already knows unless you ask for research; research that stopped is no longer started again by itself. A button starts it when you want it.

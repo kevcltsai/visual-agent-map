@@ -490,7 +490,7 @@ export class VisualAgentMapView extends ItemView {
     },
     fetchBytes: url => this.chatImages.fetchImage(url),
     write: (block, candidate, alive, cover) => this.chatImages.placeNow(block, candidate, alive, cover),
-    canvasModel: () => this.plugin.treeModelChoice().model,
+    models: () => this.chatImages.models(),
     canvasPreflight: (block, model) => this.chatImages.canvasRefusal(block) ?? this.chatImages.lookRefusal(model),
     writeCanvas: (block, _candidate, file, alive) => this.chatImages.writeCanvas(block, file, alive),
     lookAtCanvasImage: look => this.chatImages.look(look),

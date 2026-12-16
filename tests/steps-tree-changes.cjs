@@ -32,7 +32,6 @@ test('alignment: one entry per researched basis card, sorted; a picture, a diagr
   const base = tc.alignmentOf([{ id: 'x', summary: 'S', detail: 'Rent 12萬.' }]);
   assert.deepEqual(tc.alignmentOf([{ id: 'x', summary: 'S', detail: 'Rent 12萬.\n\n![[a.png]]\n\n```mermaid\ngraph TD;A-->B\n```' }]), base);
   assert.notDeepEqual(tc.alignmentOf([{ id: 'x', summary: 'S', detail: 'Rent 13萬.' }]), base);
-  assert.deepEqual(tc.alignmentOf([{ id: 'x', summary: 'S\n\n- a\n- b\n- c', detail: 'Rent 12萬.' }]), base, 'the points of a deep summary are no change');
   const cards = make();
   const byId = new Map(cards.map(card => [card.id, card]));
   assert.deepEqual(tc.currentAlignment(cards[1], byId).map(item => item.split(':')[0]), ['K', 'a1', 'a2']);
@@ -58,13 +57,18 @@ test('an edited leaf is changed; the cards above it, along the tree and the rela
   assert.deepEqual(sorted(tc.affectedCards(across)), ['A', 'R'], 'across the trees');
 });
 
-test('an aligned-to stored when the points of a deep summary still counted is no change', () => {
-  const { contentHash } = load('core/content-hash.ts');
-  const summary = 'S\n\n- a\n- b\n- c';
-  const card = (id, basis, extra) => ({ id, parentId: null, basisIds: basis, researched: true, summary: 'S', detail: 'D', ...extra });
-  const cards = [card('top', ['kid'], { summary, alignedTo: ['kid', 'top'].map(id => `${id}:${contentHash(`${summary}\nD`)}`) }), card('kid', [], { summary })];
-  assert.equal(tc.changeWhys(cards).size, 0);
-  assert.deepEqual(sorted(tc.changedCards(edit(cards, 'kid', { detail: 'D2' }))), ['kid']);
+test('points added under a summary are no change of the card; a later edit of a point is, once the cards were aligned with them', () => {
+  const card = (id, parentId, basis) => ({ id, parentId, basisIds: basis, researched: true, summary: 'S', detail: 'D' });
+  const full = cards => cards.map(item => ({ ...item, alignedTo: tc.fullAlignment(cards, item.id) }));
+  const before = full([card('top', null, ['kid']), card('kid', 'top', [])]);
+  const read = cards => tc.treeCardsOf(cards, [], new Map(cards.map(item => [item.id, item])));
+  const points = text => read(edit(edit(before, 'kid', { summary: text }), 'top', { summary: text }));
+  const summary = 'S\n\n- a\n- b\n- 12k';
+  assert.equal(tc.changeWhys(points(summary)).size, 0);
+  assert.deepEqual(sorted(tc.changedCards(edit(points(summary), 'kid', { detail: 'D2' }))), ['kid']);
+  const again = full(points(summary));
+  assert.equal(tc.changeWhys(again).size, 0);
+  assert.deepEqual(sorted(tc.changedCards(edit(again, 'kid', { summary: summary.replace('12k', '13k') }))), ['kid']);
 });
 
 test('a card that is both changed and affected is only changed', () => {

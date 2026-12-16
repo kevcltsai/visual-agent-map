@@ -614,6 +614,8 @@ export class TopicRuns {
     const { path, summary, saved } = input;
     const researched = saved.status !== "idea" && saved.status !== "error";
     const deep = deepSummaryOf(neutralizeText(summary ?? ""));
+    // Never the write of an unresearched card: it would replace the preview and mark the card.
+    if (researched && !deep) return "skipped";
     const pointsOnly = researched && deep;
     const patch = pointsOnly
       ? {

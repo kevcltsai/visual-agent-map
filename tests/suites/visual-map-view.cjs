@@ -199,7 +199,8 @@ test('preview cards display the editable preview, and above it only a deep summa
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/hover-card.ts'), 'utf8');
   const card = source.slice(source.indexOf('preview.createEl("strong", { text: note.title })'), source.indexOf('const host = workspace.getBoundingClientRect()'));
   assert.match(card, /note.preview/);
-  assert.match(card, /if \(deep && [^\n]*\n\s*render\(note\.summary/);
+  assert.match(source, /unsaid = unsaidSummary\(note\.summary, note\.preview\)/);
+  assert.match(card, /if \(unsaid\) render\(unsaid/);
   assert.doesNotMatch(card, /User Notes|目前結論/);
 });
 test('preview renderer receives Markdown in original order with no extra Preview label', () => {

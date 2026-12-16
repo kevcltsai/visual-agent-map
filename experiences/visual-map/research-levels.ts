@@ -46,8 +46,8 @@ interface LevelResult {
   error?: unknown;
 }
 
-/** A researched card whose summary is still one line: 深摘要 only adds the points under it. */
-const lacksPoints = (card: Pick<PlanNode, "summary">): boolean => !/[\r\n]/.test(card.summary.trim());
+/** A researched card whose summary is still one line (not a list item): 深摘要 only adds the points under it. */
+const lacksPoints = (card: Pick<PlanNode, "summary">): boolean => !/[\r\n]|^[-*]\s/.test(card.summary.trim());
 
 /**
  * The trees of the chosen roots with the cards a level still has to write: never a final question. A researched card (a brief

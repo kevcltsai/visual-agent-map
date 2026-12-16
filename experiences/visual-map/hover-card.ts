@@ -134,13 +134,16 @@ export class HoverCard {
       right: box.right - host.left,
       bottom: box.bottom - host.top
     });
-    // The hovered card's own tool row stays uncovered; so do the tools and resize handles of a selected card beside it.
-    const tools = card.querySelector<HTMLElement>(".vam-node-tools")?.getBoundingClientRect();
+    // The hovered card's own tool row and change reason stay uncovered; so do the tools and resize handles of a selected card beside it.
+    const own = [".vam-node-tools", ":scope > .vam-change-why"].flatMap(selector => {
+      const box = card.querySelector<HTMLElement>(selector)?.getBoundingClientRect();
+      return box && box.width > 0 ? [local(box)] : [];
+    });
     const selected = [...this.mapCanvas.cardEls.values()]
       .filter(other => other !== card && other.classList.contains("is-selected"))
       .flatMap(other => [other, other.querySelector<HTMLElement>(".vam-node-tools")])
       .flatMap(el => (el ? [local(el.getBoundingClientRect())] : []));
-    const placement = { keepClear: tools && tools.width > 0 ? [local(tools)] : [], avoid: selected };
+    const placement = { keepClear: own, avoid: selected };
     // No full-size side clear (a narrow pane with a large preview size): the preview is made narrower or lower to fit.
     const spot = placeHoverPreview(host, local(rect), { width, height: visibleHeight }, 12, placement);
     const fitted = spot

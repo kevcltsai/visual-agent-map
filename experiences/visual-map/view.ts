@@ -4203,11 +4203,8 @@ export class VisualAgentMapView extends ItemView {
       selectedIds: () => this.chatControl.chatSelectionIds(),
       deselectTopic: id =>
         this.selectionState.applySelectionChange(this.selection.deselect(id), { keepChatImage: true }),
-      send: () => {
-        // A new message of the user starts a new piece of work: the AI's earlier picks no longer stand in for "the selection".
-        this.chatTurn.aiTargets = null;
-        void this.chatControl.sendMapChat();
-      },
+      prewarm: () => this.chatControl.prewarmMapChat(),
+      send: () => this.chatControl.sendNewMapChat(),
       stop: () => this.mapChatConversation.stopMapChat(),
       steer: () => this.mapChatConversation.steerMapChat(),
       modelChoices: () => this.chatModelChoices(),

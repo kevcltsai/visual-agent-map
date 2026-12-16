@@ -1,4 +1,5 @@
 import { errorMessage } from "../../core/error-message";
+import { prewarmMapChat } from "../../core/map-chat-service";
 import { runPromptImprove, type PromptImproveResult } from "../../core/prompt-improve-service";
 import { ChatPicture } from "./chat-picture";
 import { ChatRecords } from "./chat-records";
@@ -112,6 +113,20 @@ export class ChatControl {
       wrapped: true,
       technical: rawErrorText(error) || errorMessage(error)
     };
+  }
+  /** A message is being typed: an idle Claude CLI starts now, so sending only has to write the prompt. Makes no AI call. */
+  prewarmMapChat(): void {
+    try {
+      const { model, reasoning } = this.plugin.treeModelChoice();
+      if (!this.plugin.usageNoticePending(model)) prewarmMapChat(this.plugin.aiCalls, model, reasoning);
+    } catch {
+      /* Pre-starting is an optimisation: the turn starts the process itself. */
+    }
+  }
+  /** Send was pressed: a new message starts a new piece of work, so the AI's earlier picks no longer stand in for "the selection". */
+  sendNewMapChat(): void {
+    this.chatTurn.aiTargets = null;
+    void this.sendMapChat();
   }
   /** Sends the draft (see MapChatConversation). */
   sendMapChat(again?: MapChatOrigin, restore?: string, retryOf?: ChatChainRun): Promise<void> {

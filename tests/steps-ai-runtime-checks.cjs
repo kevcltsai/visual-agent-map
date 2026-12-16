@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { loadWithAiCalls } = require('./support-ai-calls.cjs');
 
-const mod = loadWithAiCalls('core/ai-runtime-service.ts', {}, { window: { process: { env: {} } } });
+const mod = loadWithAiCalls('core/ai-runtime-service.ts', {}, { window: { process: { env: {} }, setTimeout, clearTimeout } });
 // Results come from the bundle's realm; compare them by value across realms.
 const plain = value => JSON.parse(JSON.stringify(value));
 const OPTIONS = { effort: 'low', schema: { type: 'object' }, webSearch: true };
@@ -98,8 +98,10 @@ test('adapter prewarm: claude passes the bare model, effort, schema and web sear
   const seen = []; let gets = 0;
   const claude = mod.claudeCodeAiRuntime(() => { gets += 1; return { runTask: async () => '', prewarm: (...args) => { seen.push(args); return true; } }; });
   claude.prewarm('claude:sonnet', OPTIONS);
-  assert.deepEqual(seen, [['sonnet', 'low', OPTIONS.schema, true]]);
+  assert.deepEqual(seen, [['sonnet', 'low', OPTIONS.schema, true, undefined]]);
   assert.equal(gets, 1);
+  claude.prewarm('claude:sonnet', { ...OPTIONS, ownSystemPrompt: true });
+  assert.equal(seen[1][4], true, 'the system prompt choice reaches the command');
   let codexGets = 0;
   const codex = mod.codexAppServerAiRuntime(() => { codexGets += 1; return { runTask: async () => '' }; });
   assert.doesNotThrow(() => codex.prewarm('gpt-test', OPTIONS));
@@ -162,4 +164,44 @@ test('full entry: AiCalls.prewarm over the real AiRuntimeService pre-starts Clau
   calls.prewarm('claude:sonnet', OPTIONS);
   assert.equal(service.hasWarm(), false);
   assert.equal(children.length, 1, 'no new process after dispose');
+});
+
+test('map chat: the turn takes the process that was pre-started while typing; another model starts its own', async () => {
+  const chat = loadWithAiCalls('core/map-chat-service.ts', {}, { window: { process: { env: {} }, setTimeout, clearTimeout } });
+  const { buildMapChatContext } = loadWithAiCalls('core/map-chat-context.ts');
+  const { CASES } = require('./tools/map-chat-eval/cases.cjs');
+  for (const [typed, sent, expected] of [['claude:opus', 'claude:opus', 1], ['claude:haiku', 'claude:opus', 2]]) {
+    const children = [];
+    const spawn = (_exe, args) => {
+      const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+      child.args = args; child.writes = [];
+      child.stdin = {
+        on() {}, end(text, done) { if (text !== undefined) this.write(text); done?.(); },
+        write(text, done) {
+          child.writes.push(text); done?.();
+          const result = { type: 'result', subtype: 'success', is_error: false, structured_output: { reply: 'ok', actions: [], changeRequested: false, remaining: '', upgrades: [] } };
+          process.nextTick(() => { child.stdout.emit('data', Buffer.from(JSON.stringify(result) + '\n')); child.emit('close', 0); });
+          return true;
+        }
+      };
+      child.kill = () => true;
+      children.push(child); return child;
+    };
+    const service = new mod.AiRuntimeService({
+      codexPath: () => 'codex', claudePath: () => '/bin/claude', clientVersion: () => '1', onLog: () => {},
+      warmClock: { setTimeout: () => 1, clearTimeout: () => {} }, claudeSpawn: spawn,
+      probe: { firstExisting: () => null, listDirectory: () => [], available: () => true }, pluginDirectory: () => '/plugin', checks: fakeChecks()
+    });
+    const calls = new chat.AiCalls({ runtimeFor: model => service.runtimeFor(model), exchanges: () => null, releaseWarm: () => service.releaseWarm() });
+    chat.prewarmMapChat(calls, typed, 'auto');
+    assert.equal(children.length, 1);
+    assert.deepEqual(children[0].writes, [], 'typing sends nothing to the model');
+    const { message, language, ...input } = CASES[0].input;
+    const result = await new chat.MapChatService(chat.providerMapChatRunner(calls)).chat(
+      { message, language, context: buildMapChatContext(input), model: sent, reasoning: 'auto' }, new AbortController().signal, () => {}, () => {}, () => {});
+    assert.equal(result.reply, 'ok');
+    assert.equal(children.length, expected);
+    assert.equal(children.at(-1).writes.length, 1);
+    service.dispose();
+  }
 });

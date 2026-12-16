@@ -380,13 +380,13 @@ export class ClaudeCodeCliRuntime {
   }
 
   /**
-   * Starts an idle process for an observed research call with these settings (a dialog just opened). It makes no model
-   * call: the CLI waits for a user message on stdin. `runTask` takes it only when its own command is identical.
+   * Starts an idle process for an observed call with these settings (a dialog just opened, a chat message is being typed).
+   * It makes no model call: the CLI waits for a user message on stdin. `runTask` takes it only when its own command is identical.
    */
-  prewarm(model: string, effort: string, outputSchema: unknown, webSearch: boolean): boolean {
+  prewarm(model: string, effort: string, outputSchema: unknown, webSearch: boolean, ownSystemPrompt = false): boolean {
     const pool = this.options.warmPool;
     if (!pool || !outputSchema || this.streamUnsupported) return false;
-    const args = claudeWarmArgs(model, effort, outputSchema, webSearch);
+    const args = claudeWarmArgs(model, effort, outputSchema, webSearch, true, ownSystemPrompt);
     return pool.prewarm(this.warmKey(args), () =>
       this.spawn(this.options.executable, args, {
         cwd: this.options.cwd,

@@ -285,6 +285,19 @@ test('A3 Codex: prewarmClaude only releases the waiting process; no Claude runti
   assert.deepEqual([out.released, out.claude, out.directory, out.prewarm.length], [2, 0, 0, 0], 'releaseWarmClaude called directly drops the waiting process');
 });
 
+test('A3 map chat: typing pre-starts the chat\'s own model with VAM\'s system prompt and no web; not before the usage notice was seen', () => {
+  const { plugin, out } = prewarmFixture();
+  const { ChatControl } = S.load('experiences/visual-map/chat-controller.ts', { obsidian: S.obsidian });
+  const chat = new ChatControl({ plugin: () => plugin });
+  plugin.treeModelChoice = () => ({ model: 'claude:opus', reasoning: 'auto' });
+  plugin.settings.claudeUsageNoticeSeen = false;
+  chat.prewarmMapChat();
+  assert.equal(out.prewarm.length, 0);
+  plugin.settings.claudeUsageNoticeSeen = true;
+  chat.prewarmMapChat();
+  assert.deepEqual(out.prewarm.map(call => [call[0], call[1], call[2], call[4], call[5]]), [['/plugin', 'opus', 'low', false, true]]);
+});
+
 test('A3 a plugin folder that throws never fails the caller, starts nothing and releases nothing', () => {
   const { plugin, out } = prewarmFixture();
   plugin.pluginDirectory = () => { throw new Error('no folder'); };

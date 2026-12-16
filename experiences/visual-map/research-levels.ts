@@ -6,7 +6,12 @@ import type { MapDocument } from "../../map-model";
 import { isPlaceholder, type Note } from "../../repository";
 import { summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
 import { localDate } from "../../core/map-chat-transcript";
-import { RESEARCH_OUTLINE_CARDS, RESEARCH_OUTLINE_SEARCHES } from "../../core/steps/research-outline/step";
+import {
+  RESEARCH_OUTLINE_CARDS,
+  RESEARCH_OUTLINE_SEARCHES,
+  RESEARCHED_OUTLINE_CARDS
+} from "../../core/steps/research-outline/step";
+import { proofBody } from "../../core/steps/research-proof/step";
 import { deepSummaryOf } from "../../core/deep-summary";
 import { coverFolderName } from "../../core/book-pipeline/cover";
 import { researchWebLines, type ResearchWebTally } from "./chat-research-run";
@@ -41,7 +46,13 @@ interface LevelResult {
   error?: unknown;
 }
 
-/** The trees of the chosen roots with the cards a level still has to write: never one that was researched (a brief counts), nor a final question. */
+/** A researched card whose summary is still one line: 深摘要 only adds the points under it. */
+const lacksPoints = (card: PlanNode): boolean => !/[\r\n]/.test(card.summary.trim());
+
+/**
+ * The trees of the chosen roots with the cards a level still has to write: never a final question. A researched card (a brief
+ * counts) only gets the points of a 深摘要 when it has none.
+ */
 export function levelTrees(
   nodes: readonly PlanNode[],
   level: ResearchLevel,
@@ -57,7 +68,11 @@ export function levelTrees(
       ];
       const cards = branch(root);
       const write = cards
-        .filter(card => !card.researched && !isFinalQuestion(card.id) && !(level === "outline" && card.outlined))
+        .filter(
+          card =>
+            !isFinalQuestion(card.id) &&
+            (card.researched ? level === "outline" && lacksPoints(card) : !(level === "outline" && card.outlined))
+        )
         .map(card => card.id);
       return cards.length > 1 && write.length ? [{ cards, write }] : [];
     });
@@ -258,13 +273,18 @@ export class ResearchLevels {
     const folder = [rootPath.split("/").slice(0, -1).join("/"), coverFolderName(language)].filter(Boolean).join("/");
     // What the call reads is what each write is checked against: a card changed meanwhile is left alone.
     const read = new Map<string, Note>();
+    const contents = new Map<string, string>();
+    const researched = new Set(tree.cards.filter(card => card.researched).map(card => card.id));
     for (const id of tree.write) {
       const node = map.nodes.find(item => item.id === id);
       const blocked =
         !node || !!this.host.runAvailability().aiLockReason("write", [id]) || this.host.cardRuns().holds(node, "write");
       const note = blocked ? null : await this.plugin.repo.readNote(node.path, map).catch(() => null);
-      if (note && !note.aiLocked) read.set(id, note);
-      else result.skipped++;
+      const content = note && researched.has(id) ? proofBody(`${note.preview}\n\n${note.detail}`) : "";
+      if (note && !note.aiLocked && (content || !researched.has(id))) {
+        read.set(id, note);
+        if (content) contents.set(id, content);
+      } else result.skipped++;
     }
     const cards = tree.cards.map(card => {
       const summary = read.get(card.id)?.summary ?? card.summary;
@@ -275,7 +295,7 @@ export class ResearchLevels {
         summary: isPlaceholder(summary) ? "" : summary
       };
     });
-    const ids = [...read.keys()];
+    const ids = [...read.keys()].filter(id => !contents.has(id));
     const searches = web ? shareSearches(Math.ceil(ids.length / RESEARCH_OUTLINE_CARDS)) : [];
     const writeBatch = async (write: readonly string[], batchSearches: number): Promise<void> => {
       let left = write.length;
@@ -287,10 +307,12 @@ export class ResearchLevels {
             model: base.model,
             reasoning: base.reasoning,
             title: map.title,
-            cards,
+            cards: cards.map(card =>
+              write.includes(card.id) && contents.has(card.id) ? { ...card, content: contents.get(card.id) } : card
+            ),
             write,
             searches: batchSearches,
-            covers: web && mapChatFindImages,
+            covers: web && mapChatFindImages && !contents.has(write[0]),
             today: localDate(new Date())
           },
           signal
@@ -300,7 +322,7 @@ export class ResearchLevels {
           const text = reply.get(id);
           const saved = read.get(id)!;
           const path = pathOf.get(id)!;
-          const rule = summaryRule(saved);
+          const rule = contents.has(id) ? "backup" : summaryRule(saved);
           const wrote =
             !text || (rule === "backup" && !(await this.backup(path)))
               ? "failed"
@@ -329,6 +351,12 @@ export class ResearchLevels {
     for (let from = 0, at = 0; from < ids.length; from += RESEARCH_OUTLINE_CARDS, at++) {
       const write = ids.slice(from, from + RESEARCH_OUTLINE_CARDS);
       queue.push(() => writeBatch(write, searches[at] ?? 0));
+    }
+    // Researched cards go in their own calls: each brings its content, and nothing is looked up.
+    const done = [...contents.keys()];
+    for (let from = 0; from < done.length; from += RESEARCHED_OUTLINE_CARDS) {
+      const write = done.slice(from, from + RESEARCHED_OUTLINE_CARDS);
+      queue.push(() => writeBatch(write, 0));
     }
     return result;
   }

@@ -32,6 +32,7 @@ test('alignment: one entry per researched basis card, sorted; a picture, a diagr
   const base = tc.alignmentOf([{ id: 'x', summary: 'S', detail: 'Rent 12萬.' }]);
   assert.deepEqual(tc.alignmentOf([{ id: 'x', summary: 'S', detail: 'Rent 12萬.\n\n![[a.png]]\n\n```mermaid\ngraph TD;A-->B\n```' }]), base);
   assert.notDeepEqual(tc.alignmentOf([{ id: 'x', summary: 'S', detail: 'Rent 13萬.' }]), base);
+  assert.deepEqual(tc.alignmentOf([{ id: 'x', summary: 'S\n\n- a\n- b\n- c', detail: 'Rent 12萬.' }]), base, 'the points of a deep summary are no change');
   const cards = make();
   const byId = new Map(cards.map(card => [card.id, card]));
   assert.deepEqual(tc.currentAlignment(cards[1], byId).map(item => item.split(':')[0]), ['K', 'a1', 'a2']);

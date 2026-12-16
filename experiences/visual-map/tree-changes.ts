@@ -7,6 +7,7 @@
  * its own `"<id>:<hash>"`. Nothing stores who changed.
  */
 import { contentHash } from "../../core/content-hash";
+import { summaryLead } from "../../core/deep-summary";
 import { proofBody } from "../../core/steps/research-proof/step";
 import { basisIds, type BasisLink } from "./question-plan";
 import type { PlanNode } from "./subtree-plan";
@@ -24,9 +25,9 @@ export interface TreeCard {
   alignedTo?: readonly string[];
 }
 
-/** What a proofreader reads of a card, as one hash. */
+/** What a proofreader reads of a card, as one hash. The points of a 深摘要 only repeat the note, so adding them is no change. */
 export const hashOf = (card: { summary: string; detail: string }): string =>
-  contentHash(`${proofBody(card.summary)}\n${proofBody(card.detail)}`);
+  contentHash(`${proofBody(summaryLead(card.summary))}\n${proofBody(card.detail)}`);
 
 /** The `aligned-to` of a card that is built on `basis` (the researched ones, as the text they have now), sorted. */
 export const alignmentOf = (basis: ReadonlyArray<{ id: string; summary: string; detail: string }>): string[] =>

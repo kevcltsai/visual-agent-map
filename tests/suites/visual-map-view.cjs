@@ -1697,7 +1697,7 @@ function heFixture(options = {}) {
   const modals = [], notices = [], menus = [], logs = [], undone = [], opened = [];
   const Modal = class { constructor(app, ...args) { this.app = app; this.args = args; } open() { modals.push(this); } close() {} };
   const Notice = class { constructor(message) { notices.push(message); } };
-  const Menu = class { constructor() { menus.push(this); this.titles = []; } addItem(cb) { const entry = { setTitle: t => { this.titles.push(t); return entry; }, setIcon: () => entry, setWarning: () => entry, setDisabled: () => entry, onClick: fn => { (this.clicks ??= []).push(fn); return entry; } }; cb(entry); return this; } addSeparator() { return this; } showAtMouseEvent() { return this; } showAtPosition() { return this; } };
+  const Menu = class { constructor() { menus.push(this); this.titles = []; } addItem(cb) { const entry = { setTitle: t => { this.titles.push(t); return entry; }, setIcon: () => entry, setWarning: () => entry, setDisabled: () => entry, onClick: fn => { (this.clicks ??= []).push(fn); (this.clickOf ??= {})[this.titles.at(-1)] = fn; return entry; } }; cb(entry); return this; } addSeparator() { return this; } showAtMouseEvent() { return this; } showAtPosition() { return this; } };
   const svgCreated = [];
   const createSvg = tag => { const el = { tag, attrs: {}, classes: [], children: [], get textContent() { return this.text; }, set textContent(v) { this.text = String(v); this.children = []; }, setAttribute(n, v) { this.attrs[n] = v; }, addClass(n) { this.classes.push(n); }, toggleClass(n, on) { this.classes = this.classes.filter(c => c !== n); if (on) this.classes.push(n); }, listeners: {}, addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }, fire(type, event = {}) { for (const fn of this.listeners[type] ?? []) fn(event); }, appendChild(c) { this.children.push(c); } }; svgCreated.push(el); return el; };
   const { VisualAgentMapView } = options.shared ?? load('experiences/visual-map/view.ts', { obsidian: { ...heObsidian, Modal, Notice, Menu } }, { createSvg, CSS: { escape: v => String(v) }, requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {}, open: (...args) => { opened.push(args); } });
@@ -1759,8 +1759,7 @@ integrationTest('hypothesis-evidence: the card More list offers Add another type
   assert.ok(first >= 0, `the More list holds the type list: ${menus[0].titles.join(', ')}`);
   assert.deepEqual(menus[0].titles.slice(first, first + heKindNames.length), heKindNames);
   assert.equal(menus[0].titles[first - 1], 'Add another type', 'the types follow the Add another type row');
-  // The Add another type row only opens the list (no click handler), so the type clicks start where that row sits.
-  menus[0].clicks.slice(first - 1, first - 1 + heKindNames.length).forEach(click => click());
+  heKindNames.forEach(name => menus[0].clickOf[name]());
   assert.deepEqual(calls, heKindIds.map(kind => ['other', undefined, true, true, kind]));
 });
 integrationTest('hypothesis-evidence: addNode hands createNote a topicKind only for a typed topic on an ordinary map', async () => {

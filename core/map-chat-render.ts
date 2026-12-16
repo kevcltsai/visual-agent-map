@@ -336,15 +336,14 @@ function tableCells(line: string): string[] {
   if (cell.trim()) cells.push(cell.trim());
   return cells;
 }
-/** The line after the table that starts at `at` (a header row, a `|---|` row of as many cells, then rows), or `at` when none does or it has more than {@link MAX_REPLY_NODES} cells: short rows are padded, so a wide header could build millions. */
+/** The line after the table that starts at `at` (a header row, a `|---|` row of as many cells, then rows), or `at` when none does. */
 function tableEnd(lines: string[], at: number): number {
   if (!TABLE_ROW.test(lines[at]) || !TABLE_ROW.test(lines[at + 1] ?? "")) return at;
   const rule = tableCells(lines[at + 1]);
   if (!rule.length || !rule.every(cell => /^:?-+:?$/.test(cell)) || rule.length !== tableCells(lines[at]).length)
     return at;
   let end = at + 2;
-  while (end < lines.length && TABLE_ROW.test(lines[end]))
-    if ((++end - at - 1) * rule.length > MAX_REPLY_NODES) return at;
+  while (end < lines.length && TABLE_ROW.test(lines[end])) end++;
   return end;
 }
 
@@ -494,14 +493,19 @@ export function parseBlocks(lines: string[], depth = 0, starts?: number[], budge
       continue;
     }
     const end = tableEnd(lines, at);
-    if (end > at) {
+    // Short rows are padded to the header, so a wide header could build millions of cells: such a table stays text, read once.
+    if (end > at && (end - at - 1) * tableCells(lines[at]).length <= MAX_REPLY_NODES) {
       const rows = [lines[at], ...lines.slice(at + 2, end)].map(tableCells);
       emit({ t: "table", rows: rows.map(row => rows[0].map((_, column) => parseInline(row[column] ?? ""))) });
       at = end;
       continue;
     }
-    const paragraph = [line];
-    for (at++; at < lines.length && lines[at].trim() && !startsBlock(lines[at]) && tableEnd(lines, at) === at; at++)
+    const paragraph = lines.slice(at, Math.max(end, at + 1));
+    for (
+      at += paragraph.length;
+      at < lines.length && lines[at].trim() && !startsBlock(lines[at]) && tableEnd(lines, at) === at;
+      at++
+    )
       paragraph.push(lines[at]);
     const ends: number[] = [];
     if (!emit({ t: "p", c: parseInline(paragraph.join("\n"), 0, true, budget ? ends : undefined) }) && budget)

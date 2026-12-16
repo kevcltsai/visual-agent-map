@@ -2437,6 +2437,9 @@ test('map chat: a Markdown table in an answer is laid out as a table, never as r
   // Short rows are padded to the header, so a wide header over many rows stays text instead of building millions of cells.
   const wide = `|${'a|'.repeat(5000)}\n|${'-|'.repeat(5000)}\n${'|\n'.repeat(10000)}`;
   const big = lay(wide); assert.equal(nodes(big).filter(i => i.tag === 'table').length, 0); assert.ok(nodes(big).length <= 2100);
+  // Every line could start a table of its own: the run is read once, not again from each line (counted, not timed).
+  let reads = 0; const rows = new Proxy(Array(12000).fill('|-|'), { get: (target, key) => { if (typeof key === 'string' && /^\d+$/.test(key)) reads++; return Reflect.get(target, key); } });
+  load('core/map-chat-render.ts').parseBlocks(rows); assert.ok(reads < 12000 * 20, `${reads} line reads`);
 });
 
 // Fences: whatever the language says, the content is plain text in a pre and the language goes nowhere.

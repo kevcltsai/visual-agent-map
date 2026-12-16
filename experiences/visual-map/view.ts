@@ -1841,7 +1841,7 @@ export class VisualAgentMapView extends ItemView {
       usageMapField: () => this.cardContext.usageMapField(),
       contentLanguage: (settings, request) => outputLanguageForMap(this.map, settings.language, request.topic),
       withSources: (request, signal, extra) => this.outlineImportRun.withOutlineSources(request, signal, extra),
-      modelFor: (note, path, runOnce) => this.cardContext.modelFor(note, path, runOnce),
+      modelFor: runOnce => this.cardContext.modelFor(runOnce),
       place: node => this.outlineImportRun.outlinePlace(node),
       importOutline: request => this.outlineImport.importOutline(request)
     }));
@@ -3312,8 +3312,6 @@ export class VisualAgentMapView extends ItemView {
     this.cardMarks.paintCardMarkers(card, header, node.id);
     this.cardMarks.paintTreeTag(card, node.id);
     this.topicLinks.paintCardLinks(card, tools, node.id);
-    // The model tag follows the link count in the toolbar's meta cell (see paintModelTag).
-    this.cardMarks.paintModelTag(card, tools, note);
     // The topic colour comes last: its attribute and its name part (see paintCardColor).
     this.cardMarks.paintCardColor(card, note);
     this.cardMarks.paintCardStyle(card, note);
@@ -3603,10 +3601,7 @@ export class VisualAgentMapView extends ItemView {
     const tools = cardToolbars.get(card);
     if (header) this.cardMarks.paintCardMarkers(card, header, node.id);
     this.cardMarks.paintTreeTag(card, node.id);
-    if (tools) {
-      this.topicLinks.paintCardLinks(card, tools, node.id);
-      this.cardMarks.paintModelTag(card, tools, note);
-    }
+    if (tools) this.topicLinks.paintCardLinks(card, tools, node.id);
     this.cardMarks.paintCardColor(card, note);
     this.cardMarks.paintCardStyle(card, note);
     if (header) this.aiLockControl.paintAiLock(card, header, node);
@@ -4311,12 +4306,7 @@ export class VisualAgentMapView extends ItemView {
       finalFacts: input => this.chatRollup.finalFacts(input),
       rollupPlan: changed => this.chatRollup.plan(changed),
       rollupCard: (id, signal) => this.chatRollup.card(id, signal),
-      rollupModel: async id => {
-        const node = this.map?.nodes.find(item => item.id === id);
-        return node
-          ? (await this.plugin.repo.resolveTopicModel(node.path, this.map ?? undefined)).model
-          : this.runAvailability.currentModelId();
-      },
+      rollupModel: () => this.runAvailability.currentModelId(),
       confirmUsage: (model, run) => this.plugin.confirmAiUsage(model, run),
       finalOpen: ids => this.chatRollup.finalQuestions().some(question => ids.includes(question.id) && question.open),
       refresh: async () => {

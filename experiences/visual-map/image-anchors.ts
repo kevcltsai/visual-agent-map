@@ -648,10 +648,7 @@ export class ImageAnchors {
     }
     const map = this.map,
       parent = map.nodes.find(n => !n.parentId) ?? null;
-    // The model and settings still come from the map's first top-level topic (the new topic is not its child).
-    const model = parent
-      ? (await this.plugin.repo.resolveTopicModel(parent.path, map)).model
-      : this.plugin.currentModelChoice().model;
+    const model = this.plugin.currentModelChoice().model;
     const defaultName = uniqueDefaultName(
       t("ui.new_topic"),
       map.nodes.map(item => this.notes.get(item.id)?.title ?? "")

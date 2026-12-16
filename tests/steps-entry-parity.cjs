@@ -385,11 +385,11 @@ function member(source, header) {
 }
 
 // What a tree entry may use / what only a content entry may use.
-const TREE_READ = /treeModelChoice\(\)|treeModelIdFor\(|this\.modelFor\(|this\.cardContext\.modelFor\(|this\.host\.modelFor\(|this\.host\.treeModel\(\)|ports\.treeModel\(\)|settings\.treeModel/;
-// The topic's own model (`note.model`, an override) is read by both kinds; only the settings and the current-model resolution tell them apart.
+const TREE_READ = /treeModelChoice\(\)|this\.modelFor\(|this\.cardContext\.modelFor\(|this\.host\.modelFor\(|this\.host\.treeModel\(\)|ports\.treeModel\(\)|settings\.treeModel/;
+// `note.model` is the content model; only the settings and the current-model resolution tell them apart.
 const CONTENT_SETTING = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning/;
 const CONTENT_READ = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning|note\.model\b|note\.reasoning\b/;
-const TREE_NAMES = /treeModel|treeReasoning|treeModelIdFor|this\.modelFor\(|this\.cardContext\.modelFor\(/;
+const TREE_NAMES = /treeModel|treeReasoning|this\.modelFor\(|this\.cardContext\.modelFor\(/;
 
 const TREE_ENTRIES = [
   ['map chat request', CHAT_REQUEST, /^ {2}async buildChatRequest\(/m],
@@ -398,10 +398,9 @@ const TREE_ENTRIES = [
   ['map chat: image notice', CHAT_PICTURE, /^ {2}chatImageNotice\(/m],
   ['map chat: model picker', VIEW, /^ {2}private chatModelChoices\(/m],
   ['outline window: generator', OUTLINE_AI, /^ {2}outlineGenerator\(/m],
-  ['outline window: model label', OUTLINE_IMPORT_RUN, /^ {2}async outlineModelLabel\(/m],
+  ['outline window: model label', OUTLINE_IMPORT_RUN, /^ {2}outlineModelLabel\(/m],
   ['quickOutline', OUTLINE_AI, /^ {2}quickOutline\(/m],
-  ['tree model for a run (AI explore, chat expand)', CARD_CONTEXT, /^ {2}async modelFor\(/m],
-  ['usage notice of an expansion', RUN_AVAILABILITY, /^ {2}treeModelIdFor\(/m]
+  ['tree model for a run (AI explore, chat expand)', CARD_CONTEXT, /^ {2}modelFor\(/m]
 ];
 
 for (const [name, source, header] of TREE_ENTRIES) {
@@ -444,8 +443,6 @@ const CONTENT_ENTRIES = [
   ['research: shallow', RESEARCH_RUN, /^ {2}async startShallowResearch\(/m],
   ['research: all', RESEARCH_ALL, /^ {2}async startResearchAll\(/m],
   ['research: several cards (also from a chat)', MULTI_RESEARCH, /^ {2}private async runMultiResearch\(/m],
-  ['merge model', MERGE_FLOW, /^ {2}private async mergeModel\(/m],
-  ['selection synthesis model', CARD_CONTEXT, /^ {2}async selectionModel\(/m],
   ['find_images on a card', MAIN, /^ {2}async searchImages\(/m, 'delegates'],
   ['book: settings suggestion', MAIN, /^ {2}suggestBookSettings\(/m],
   ['book: auto resume', MAIN, /^ {2}private async autoResumeBooks\(/m, 'delegates']
@@ -468,13 +465,13 @@ test('parity: integration and research in topic-run.ts never read the tree model
   assert.doesNotMatch(RUN + left, /ports\.treeModel\(\)|\.treeModel\(\)/);
 });
 
-test('parity: the research path resolves its model with no tree model (the run-once choice, else the note\'s own)', () => {
-  const choose = member(RUN, /^ {2}private async modelOf\(/m);
-  assert.match(choose, /ports\.resolveModel\(path, map, runOnce\)/);
+test('parity: the research path resolves its model with no tree model (the run-once choice, else the content model)', () => {
+  const choose = member(RUN, /^ {2}private modelOf\(/m);
+  assert.match(choose, /ports\.resolveModel\(runOnce\)/);
   assert.match(choose, /note\.model/);
   assert.doesNotMatch(choose, /treeModel/);
   const prelude = member(RUN, /^ {2}private async researchPrelude\(/m);
-  assert.match(prelude, /ports\.resolveModel\(path, options\.map, options\.runOnce\)/);
+  assert.match(prelude, /ports\.resolveModel\(options\.runOnce\)/);
   assert.doesNotMatch(prelude, /treeModel/);
 });
 
@@ -482,7 +479,7 @@ test('parity: topic chat asks the usage notice of the content model for a questi
   const ask = TOPIC_WINDOW.indexOf('// A question runs on the content model; an expansion draws the tree.');
   assert.ok(ask > 0);
   const call = TOPIC_WINDOW.slice(ask, ask + 260);
-  assert.match(call, /kind === "expand" \? this\.runAvailability\.treeModelIdFor\(note\) : note\.model/, 'expansion: tree; question: content');
+  assert.match(call, /kind === "expand" \? this\.plugin\.treeModelChoice\(\)\.model : note\.model/, 'expansion: tree; question: content');
 });
 
 test('parity: topic chat sends its question on the content setting', () => {
@@ -503,7 +500,7 @@ test('parity: topic chat expands through the tree entry (chatExpand), not throug
 });
 
 test('parity: a chat-started expansion asks the tree model\'s usage notice (map chat reply, expand batch)', () => {
-  assert.ok((`${VIEW}\n${TOPIC_CHAT}\n${read('experiences/visual-map/chat-expand.ts')}`.match(/confirmAiUsage\(\s*this\.runAvailability\.treeModelIdFor\(note\)/g) ?? []).length >= 2, 'both chat-started expansion paths');
+  assert.ok((`${VIEW}\n${TOPIC_CHAT}\n${read('experiences/visual-map/chat-expand.ts')}`.match(/confirmAiUsage\(\s*this\.plugin\.treeModelChoice\(\)\.model/g) ?? []).length >= 2, 'both chat-started expansion paths');
 });
 
 // ---- the proofread of card research has one place (packet 4a) ----

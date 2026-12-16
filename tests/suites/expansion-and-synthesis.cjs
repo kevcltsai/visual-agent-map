@@ -459,7 +459,7 @@ integrationTest('multi-select synthesis honors content choice and leaves unselec
     await repo.updateNote(b.path, { summary: 'B summary', detail: 'B_BODY_ONLY' });
     const before = new Map(contents);
     const extra = { id: 'extra', name: 'Extra', location: '/refs', documents: [{ path: '/refs/source.md', content: 'EXTRA_BODY_UNCHANGED', external: true }] };
-    const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, askModel: async context => {
+    const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning }; }, askModel: async context => {
       const docs = context.referenceGroups.flatMap(group => group.documents);
       const automatic = docs.filter(doc => !doc.external);
       assert.deepEqual(Array.from(docs, doc => doc.path), ['/refs/source.md', a.path, b.path]);
@@ -483,7 +483,7 @@ integrationTest('explicit full Markdown wins over overlapping automatic summarie
   const full = await app.vault.read(repo.file(a.path));
   const extra = { id: 'shared-map', name: 'Other map', location: 'Other/Map.md', documents: [{ path: a.path, content: full }] };
   let calls = 0;
-  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), recordFailure: (_label, error) => error.message, askModel: async context => {
+  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning }; }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), recordFailure: (_label, error) => error.message, askModel: async context => {
     const batches = referenceBatches(context.referenceGroups).join('\n');
     assert.match(batches, /FULL_OVERLAP_CONDITION/);
     assert.equal(batches.split('FULL_OVERLAP_CONDITION').length - 1, 1);
@@ -503,7 +503,7 @@ integrationTest('explicit full Markdown wins over overlapping automatic summarie
 integrationTest('synthesis can use selected notes when a topic has no children', async () => {
   const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
   const contexts = [];
-  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), recordFailure: (_context, error) => error.message, askModel: async context => { contexts.push(context); return { summary: 'Combined', detail: 'Combined detail', suggestions: [] }; } };
+  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning }; }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), recordFailure: (_context, error) => error.message, askModel: async context => { contexts.push(context); return { summary: 'Combined', detail: 'Combined detail', suggestions: [] }; } };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.map = map([parent]); view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   const empty = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
@@ -530,7 +530,7 @@ async function backgroundSynthesisFixture(askModel) {
   const child = await repo.createNote('Child', 'model-a', mapDoc, mapPath, 'workspace'); child.parentId = parent.id; mapDoc.nodes.push(child); await repo.saveMap(mapPath, mapDoc);
   await repo.updateNote(parent.path, { status: 'completed', summary: 'Existing conclusion', detail: 'Existing knowledge' });
   const contexts = [];
-  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), expansionBatches: new Map(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), mutate: async work => work(), recordFailure: (_context, error) => error.message, askModel: (context, model, reasoning, signal, onExchange, onAccepted) => { contexts.push(context); context.onWorkingFindingsSent?.(context.workingFindings ?? ''); return askModel(contexts.length, signal, onAccepted); } };
+  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning }; }, running: new Set(), expansionBatches: new Map(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), mutate: async work => work(), recordFailure: (_context, error) => error.message, askModel: (context, model, reasoning, signal, onExchange, onAccepted) => { contexts.push(context); context.onWorkingFindingsSent?.(context.workingFindings ?? ''); return askModel(contexts.length, signal, onAccepted); } };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
@@ -851,7 +851,7 @@ integrationTest('multi-select synthesis: Stop while the sources are re-read afte
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [a, b], viewport: { x: 0, y: 0, zoom: 1 } };
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), recordFailure: (_l, error) => error.message, rebuildDerivedData: async () => {}, askModel: async () => ({ summary: 'S', detail: 'D', visualReferences: [], suggestions: [] }) };
+  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning }; }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), recordFailure: (_l, error) => error.message, rebuildDerivedData: async () => {}, askModel: async () => ({ summary: 'S', detail: 'D', visualReferences: [], suggestions: [] }) };
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.mapCamera.focusNode = () => {};
   const controller = new AbortController();
   const original = view.cardContext.topicReferenceGroup.bind(view.cardContext); let reads = 0;
@@ -1189,7 +1189,7 @@ integrationTest('multi research with a chosen model runs each started topic on i
   assert.deepEqual(plain(h.confirms), ['model-b']);
   for (const node of h.nodes.slice(0, 2)) {
     const note = await h.repo.readNote(node.path);
-    assert.notEqual(note.model, 'model-b'); assert.equal(note.modelSource, 'workspace', 'MS-06: the picked model is for this run only, never an override');
+    assert.notEqual(note.model, 'model-b'); assert.match(await h.repo.app.vault.read(h.repo.file(node.path)), /^model-source: workspace$/m, 'the picked model is for this run only');
   }
   assert.deepEqual(plain(h.runs.map(run => run.runOnce)), [{ model: 'model-b' }, { model: 'model-b' }]);
   assert.equal((await h.repo.readNote(h.nodes[2].path)).model, h.repo.settings.cliModel, 'a workspace topic follows the current workspace model, not its creation snapshot');
@@ -1200,7 +1200,7 @@ integrationTest('multi research without a chosen model runs a workspace topic on
   h.view.selection.replaceMulti([h.nodes[0].id]);
   await h.view.multiResearch.startMultiResearch(h.request); await until(() => h.runs.length === 1);
   const note = await h.repo.readNote(h.nodes[0].path);
-  assert.equal(note.model, h.repo.settings.cliModel); assert.equal(note.modelSource, 'workspace');
+  assert.equal(note.model, h.repo.settings.cliModel);
   h.finish.get('A')();
 });
 integrationTest('multi research keeps selection mode when nothing starts', async () => {
@@ -2707,7 +2707,7 @@ integrationTest('map sources: map chat integration (one card and several cards) 
   assert.ok(hasMapSource(f.contexts[0].referenceGroups), 'the single-card integration request carries the map sources');
   let seen;
   f.view.selectionSynthesis.startSelectionSynthesis = async (_nodes, options) => { seen = options; };
-  f.view.chatHighlight.chatSelect = () => {}; f.view.cardContext.selectionModel = async () => ({ model: 'model-a' });
+  f.view.chatHighlight.chatSelect = () => {};
   await f.view.chatCombine.chatSynthesize([f.parent.id, f.child.id], 'Integrate both');
   assert.deepEqual(plain(seen.referenceGroups), [mapSourceGroup], 'the several-card integration (selection synthesis) carries them too');
 });

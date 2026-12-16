@@ -287,7 +287,6 @@ export class ChatReplyLater {
       nodeCount: this.map?.nodes.length ?? 0,
       anchorNote: (imageId, anchorId) =>
         findAnnotatedImage(this.map?.canvasItems ?? [], imageId)?.anchors.find(anchor => anchor.id === anchorId)?.note,
-      modelOf: id => this.notes.get(id)?.model,
       currentModel: this.runAvailability.currentModelId(),
       modelLabel: model => this.plugin.modelLabel(model)
     };

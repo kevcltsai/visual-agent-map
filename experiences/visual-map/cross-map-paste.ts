@@ -16,7 +16,6 @@ import { type Action, type MapSession } from "./session/map-session";
 import {
   clone,
   descendants,
-  inheritModel,
   type MapDocument,
   type MapNode,
   removeRelationsForTopics,
@@ -377,11 +376,8 @@ export class CrossMapPaste {
         return;
       }
       const repo = this.plugin.repo,
-        settings = this.plugin.settings,
         before = clone(map),
-        model = target
-          ? inheritModel((await repo.readNote(target.path, map)).model, settings.cliModel)
-          : settings.cliModel;
+        model = this.plugin.currentModelChoice().model;
       tops = await this.writeNewBranches(before, target, async (copies, _pairs, relations) => {
         for (const item of plan.items) {
           const node = await repo.createNote(

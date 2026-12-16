@@ -26,7 +26,7 @@ async function registered(notices) {
   return { bare, commands, setActive: view => { active = view; } };
 }
 
-// `pinned` is the model the card's note resolves to (its own pin or an ancestor's); `ready` lists what discovery reports.
+// `pinned` is the model an old card stored, which must not matter; `ready` lists what discovery reports.
 async function run({ pinned, ready }) {
   const notices = [];
   const { bare, commands, setActive } = await registered(notices);
@@ -61,14 +61,14 @@ test('P5.8 #13: the AI explore command with the default model unavailable shows 
   assert.match(JSON.stringify(notices[0]), /not available|gpt-test/i);
 });
 
-test('P5.8 #13: a card pinned to a ready model shows no Notice while the default codex is blocked', async () => {
+test('P5.8 #13: an old card that stored a ready model still shows one Notice while the settings model is blocked', async () => {
   const notices = await run({ pinned: 'claude:sonnet', ready: { codex: [], claude: ['claude:sonnet'] } });
-  assert.equal(notices.length, 0, `no Notice, got ${JSON.stringify(notices)}`);
+  assert.equal(notices.length, 1, `exactly one Notice, got ${notices.length}`);
 });
 
-test('P5.8 #13: a card pinned to an unavailable model shows exactly one Notice while the default is ready', async () => {
+test('P5.8 #13: an old card that stored an unavailable model shows no Notice while the settings model is ready', async () => {
   const notices = await run({ pinned: 'claude:gone', ready: { codex: ['gpt-test'], claude: ['claude:sonnet'] } });
-  assert.equal(notices.length, 1, `exactly one Notice, got ${notices.length}`);
+  assert.equal(notices.length, 0, `no Notice, got ${JSON.stringify(notices)}`);
 });
 
 // "Build Bottom-up analysis tree" with several map tabs open: the map the user is on, not the first tab.

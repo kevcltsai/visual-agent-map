@@ -181,11 +181,6 @@ test('sharedMergeAppearance: the colour all sources share, and the markers and s
   assert.equal(phase2.sharedMergeAppearance([]), undefined);
 });
 
-test('resolveMergeModel: the parent topic model wins, otherwise the workspace model', () => {
-  assert.equal(phase2.resolveMergeModel('claude:haiku', 'claude:sonnet'), 'claude:haiku');
-  assert.equal(phase2.resolveMergeModel(undefined, 'claude:sonnet'), 'claude:sonnet');
-});
-
 test('mergeGoalTask: both languages keep all information, drop duplicates, add no conclusion and cap the summary at 80', () => {
   const { mergeGoalTask, synthesisGoalTask } = load('experiences/visual-map/steps/fragments.ts');
   const en = mergeGoalTask('en'), zh = mergeGoalTask('zh-TW');

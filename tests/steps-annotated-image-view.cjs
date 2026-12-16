@@ -2210,14 +2210,14 @@ test('A2b 3: the menu offers it when the picture can convert, and not on maps or
   rooted.view.map.nodes.find(n => n.id === rooted.ids.ir).collapsed = false;
   const stage = rooted.view.mapCanvas.stageEl; void stage;
   assert.equal(rooted.view.imageActions.canMakeImageRoot('img1'), false, 'a picture that already has a root');
-  const staging = await offers(h => { h.view.chatMapBatch = { on: true, base: null, created: [], cards: [], path: h.view.path, mapId: 'map-a', historyAt: 0, abandoned: false, models: new Map() }; });
+  const staging = await offers(h => { h.view.chatMapBatch = { on: true, base: null, created: [], cards: [], path: h.view.path, mapId: 'map-a', historyAt: 0, abandoned: false }; });
   assert.equal(staging.row, null, 'while a reply is being staged');
 });
 
 test('A2b 3 (staged reply): makeImageRoot writes nothing and opens no editor while a chat reply is being staged', async () => {
   const h = await convHarness('a');
   const text = h.fileText(), files = h.files();
-  h.view.chatMapBatch = { on: true, base: null, created: [], cards: [], path: h.view.path, mapId: 'map-a', historyAt: 0, abandoned: false, models: new Map() };
+  h.view.chatMapBatch = { on: true, base: null, created: [], cards: [], path: h.view.path, mapId: 'map-a', historyAt: 0, abandoned: false };
   await h.view.imageActions.makeImageRoot('img1');
   assert.equal(h.fileText(), text); assert.deepEqual(h.files(), files); assert.equal(h.view.cardTextEdit.inlineName, null);
   assert.equal(h.view.history.past.length, 0);

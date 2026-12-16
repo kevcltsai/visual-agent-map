@@ -142,26 +142,11 @@ export class TopicCreate {
     const parent = (parentNode && this.map.nodes.find(item => item.id === parentNode.id)) || parentNode;
     // No name given (the "+", the toolbar, the keys): the card appears with a default name and its title opens for typing.
     const interactive = suggestedTitle === undefined;
-    // One resolution: a manual ancestor's model is inherited, otherwise the current model.
     // A card given its title has no note until the map transaction that lists it makes one; one named in its field is a note
     // at once.
     const deferred = !interactive;
-    // A card still waiting for its note has no file to resolve from: the model comes from its nearest card that has one.
     const waiting = new Set(this.session.staging?.cards.map(card => card.node.path));
-    let modelParent = parent;
-    while (modelParent && waiting.has(modelParent.path)) {
-      const above: string | null = modelParent.parentId;
-      modelParent = (above && this.map.nodes.find(item => item.id === above)) || null;
-    }
-    // The cards of one staged reply under the same parent settle the same model: read the parent note once for the reply.
-    let model: string;
-    if (!modelParent) model = this.plugin.currentModelChoice().model;
-    else if (this.session.staging?.on && this.session.staging.models.has(modelParent.path))
-      model = this.session.staging.models.get(modelParent.path)!;
-    else {
-      model = (await this.plugin.repo.resolveTopicModel(modelParent.path, this.map ?? undefined)).model;
-      this.session.staging?.models.set(modelParent.path, model);
-    }
+    const model = this.plugin.currentModelChoice().model;
     if (!isManagedMapPath(this.plugin.settings, this.path)) {
       new Notice(t("ui.legacy_map_view_only"));
       return undefined;
@@ -200,7 +185,6 @@ export class TopicCreate {
       node = shown.node;
       preview = shown.content;
     } else node = await this.plugin.repo.createNote(title, model, this.map, this.path, modelSource, initial);
-    // The child is inherited: its reasoning is resolved at read time (manual ancestor, else current), never written.
     node.parentId = parent?.id ?? null;
     // Provisional spot; the real one is laid out against measured card heights inside the history entry below.
     node.x = parent ? parent.x + 340 : 80;

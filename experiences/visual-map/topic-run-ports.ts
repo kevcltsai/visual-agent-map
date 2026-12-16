@@ -64,12 +64,6 @@ export interface RunRepository {
       finalize?: (content: string) => string | null;
     }
   ): Promise<"written" | "discarded">;
-  resolveTopicModel(
-    path: string,
-    map?: MapDocument,
-    runOnce?: RunOnceModel | null,
-    current?: ModelChoice
-  ): Promise<{ model: string; reasoning?: ReasoningLevel }>;
 }
 
 export interface RunExchanges {
@@ -141,13 +135,8 @@ export interface TopicRunPorts {
   log?(line: string): void;
   /** The note style of a topic when the caller gave none (the entry that has the map and notices passes its own). */
   runStyle(input: { note: Note; outputLanguage: ContentLanguage; rewrite?: boolean }): RunStyle;
-  /** The model and reasoning a run-once choice resolves to for a topic. */
-  resolveModel(
-    path: string,
-    map: MapDocument | undefined,
-    runOnce: RunOnceModel | null,
-    current?: ModelChoice
-  ): ReturnType<RunRepository["resolveTopicModel"]>;
+  /** The model and reasoning a run-once choice resolves to. */
+  resolveModel(runOnce: RunOnceModel): ModelChoice;
   /** Every open view except `origin` forgets its undo history (the note was changed by an AI run). */
   clearOtherHistory(origin: unknown): void;
   /** Every open view reloads and redraws after a run settles. */

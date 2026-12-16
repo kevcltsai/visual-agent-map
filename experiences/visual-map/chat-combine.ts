@@ -139,8 +139,7 @@ export class ChatCombine {
     });
     // The run lives on the selection bar, so the sources are the selection while it runs.
     this.chatHighlight.chatSelect(nodes.map(node => node.id));
-    const chosen = await this.cardContext.selectionModel(nodes);
-    return this.chatExpander.launchChatTask(chosen.model, (failed, accepted) =>
+    return this.chatExpander.launchChatTask(this.plugin.currentModelChoice().model, (failed, accepted) =>
       this.selectionSynthesis.startSelectionSynthesis(nodes, options, message, failed, accepted)
     );
   }

@@ -154,14 +154,14 @@ test('6: with sources, 13 cards, no rewrite or no calls on the host the order is
   assert.equal(most.state().succeeded, 12);
 });
 
-test('7: each card looks up and writes with its own model', async () => {
+test('7: every card, an old manual one too, looks up and writes with the content model', async () => {
   const h = await fast();
   await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.kids[1].path), text => text.replace(/^model(-source)?:.*\n/gm, '').replace(/^---\n/, '---\nmodel: gpt-6-sol\nmodel-source: manual\n'));
   await h.start(); await h.finished();
   const modelOf = (list, title) => list.find(item => item.title === title).model;
-  assert.notEqual(modelOf(h.looks, 'Kid1'), modelOf(h.looks, 'Kid2'));
+  assert.equal(modelOf(h.looks, 'Kid1'), modelOf(h.looks, 'Kid2'));
   for (const title of ['Kid1', 'Kid2']) assert.equal(modelOf(h.looks, title), modelOf(h.asks, title));
-  assert.equal(modelOf(h.looks, 'Kid2'), 'gpt-6-sol');
+  assert.notEqual(modelOf(h.looks, 'Kid2'), 'gpt-6-sol');
 });
 
 test('7b: the look-up of a batch card follows the web look-up setting, not the content model', async () => {

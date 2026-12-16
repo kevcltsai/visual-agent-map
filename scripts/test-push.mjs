@@ -21,7 +21,6 @@ export const files = [
   "tests/steps-card-cover-view.cjs",
   "tests/steps-card-height.cjs",
   "tests/steps-card-image-drop.cjs",
-  "tests/steps-card-model-tag.cjs",
   "tests/steps-chat-action-writer.cjs",
   "tests/steps-clipboard-cut.cjs",
   "tests/steps-cross-map-search.cjs",

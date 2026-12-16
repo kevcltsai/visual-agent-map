@@ -335,21 +335,18 @@ integrationTest('a completed but stale answer cannot overwrite an edited note', 
 });
 integrationTest('new child topics follow the resolved reasoning without activating legacy rules (MS-04)', async () => {
   const { repo, app, contents } = fixture(), parent = await topicNote(repo, 'Parent', 'a');
-  await repo.updateNote(parent.path, { rules: 'Use official sources and tables.', reasoning: 'high' });
+  await repo.updateNote(parent.path, { rules: 'Use official sources and tables.' });
   const mapPath = 'Agent Workspace/Topics/map-a/Map.md';
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [parent], viewport: { x: 0, y: 0, zoom: 1 } };
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} }));
+  const view = new VisualAgentMapView({ app }, attachTopicRuns({ repo, settings: { ...DEFAULT_SETTINGS }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning }; }, rebuildDerivedData: async () => {} }));
   view.path = mapPath; view.map = mapDoc; view.render = () => {};
   await view.topicCreate.addNode(parent, 'Child');
   const child = (await repo.readMap(mapPath)).nodes.at(-1);
   assert.equal((await repo.readNote(child.path)).rules, '');
   assert.equal(contents.get(child.path).match(/^reasoning-level:/m), null, 'MS-04: an inherited child is created without reasoning-level');
-  assert.equal((await repo.readNote(child.path)).reasoning, DEFAULT_SETTINGS.cliReasoning, 'MS-04: no manual ancestor, so the child follows the current reasoning');
-  await repo.updateNote(parent.path, { model: 'own', modelSource: 'manual', reasoning: 'high' });
-  const manualChild = (await repo.readMap(mapPath)).nodes.at(-1);
-  assert.equal((await repo.readNote(manualChild.path, await repo.readMap(mapPath))).reasoning, 'high', 'MS-04: a manual parent with high gives its child high');
+  assert.equal((await repo.readNote(child.path)).reasoning, DEFAULT_SETTINGS.cliReasoning, 'the child follows the current reasoning');
 });
 integrationTest('AI task timeout override reaches both providers with accurate non-Coffee timeout text', async () => {
   const { AiTaskService } = load('core/ai-task-service.ts');

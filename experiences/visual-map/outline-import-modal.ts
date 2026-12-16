@@ -44,7 +44,7 @@ export interface OutlineImportRequest {
   /** Runs inside the write queue just before the topics are added; throwing refuses the import (a tree proposal's locks and staleness). */
   guard?: () => void;
   shallowResearch: boolean;
-  /** Model for the new topics and their shallow research; undefined uses the workspace default. */
+  /** Model for this import's shallow research only (never written to a topic); undefined uses the current model. */
   model?: string;
   /**
    * A note style (`builtin:<id>` or `file:<name>`) for this import only: it shapes the imported root note and the shallow
@@ -90,7 +90,7 @@ export interface OutlineGenerator {
       presetText: string;
       /** The model picked in the research options (used for this generation only); absent: the current model. */
       model?: string;
-      /** Where the outline will go; under a topic, the default model follows that topic's manual model. */
+      /** Where the outline will go. */
       placement?: OutlinePlacement;
     },
     signal: AbortSignal,
@@ -114,8 +114,6 @@ export class OutlineImportModal extends Modal {
   private setModel: (id: string | undefined) => void = () => {};
   private setStyle: (style: string | undefined) => void = () => {};
   private syncResearchOptions: () => void = () => {};
-  /** Asks the host what the model menu's default entry means for the current position and shows it. */
-  private syncModelLabel: () => void = () => {};
   private restoreResult: () => void = () => {};
   /** AI generation started and this window hid itself; closing no longer stops it (the status bar has Stop). */
   private detached = false;
@@ -134,11 +132,8 @@ export class OutlineImportModal extends Modal {
     initialPlacement: OutlinePlacement["kind"] = "tree",
     private generator?: OutlineGenerator,
     private links: FieldLinks = {},
-    /**
-     * The text of the model menu's default entry for a position: "Follow current model (X)" or, under a topic that
-     * has a manual upper topic, "Follow upper topic (X)". `parentId` is the topic the outline goes under, else null.
-     */
-    private defaultModelLabel?: (parentId: string | null) => string | Promise<string>,
+    /** The text of the model menu's default entry: "Follow current model (X)". */
+    private defaultModelLabel?: string,
     /** Whether the "short research" box starts checked: the "short research for new subtopics" setting. This window never remembers it. */
     private shallowDefault = false
   ) {
@@ -182,26 +177,12 @@ export class OutlineImportModal extends Modal {
     const model = modelField(
       researchOptions,
       this.models,
-      this.defaultModelLabel ? "" : t("ui.workspace_default"),
+      this.defaultModelLabel ?? t("ui.workspace_default"),
       this.links.repair
     );
     this.model = model.value;
     this.setModel = model.set;
     this.unwatch = model.dispose;
-    let labelTicket = 0;
-    this.syncModelLabel = () => {
-      if (!this.defaultModelLabel) return;
-      const ticket = ++labelTicket;
-      const placement = this.placementRequest();
-      const answer = this.defaultModelLabel(placement.kind === "under" ? placement.parentId : null);
-      // An answer that arrives after a newer position was asked for is stale.
-      const apply = (label: string): void => {
-        if (ticket === labelTicket) model.setDefaultLabel(label);
-      };
-      if (typeof answer === "string") apply(answer);
-      else answer.then(apply, () => {});
-    };
-    this.syncModelLabel();
     const style = styleChoiceField(researchOptions, {
       styles: this.links.styles,
       current: t("ui.note_style_follow_kind")
@@ -268,7 +249,6 @@ export class OutlineImportModal extends Modal {
         if (!input.checked) return;
         this.placement = option.kind;
         for (const mark of marks) mark.label.toggleClass("is-checked", mark.kind === this.placement);
-        this.syncModelLabel();
       });
       const text = label.createDiv("vam-outline-option-text");
       text.createSpan({ text: option.text });

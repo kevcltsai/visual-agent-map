@@ -1,12 +1,12 @@
-// Perf 02: one hydrate reads each ancestor note once, one synchronize reads Map.md once, failedPaths separates a
-// read that threw from a file that is missing, and model results are the same as before.
+// Perf 02: one hydrate reads each note once, one synchronize reads Map.md once, failedPaths separates a
+// read that threw from a file that is missing.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, fixture, DEFAULT_SETTINGS, obsidian, core } = require('./support.cjs');
 
 const MAP = 'Agent Workspace/Topics/map-ro1/Map.md';
 
-async function build(children = 10, childSource = 'inherited') {
+async function build(children = 10) {
   const { repo, app } = fixture('en', { linkIndex: true });
   repo.settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'cur-model' };
   const doc = { id: 'map-ro1', title: 'RO1', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
@@ -15,7 +15,7 @@ async function build(children = 10, childSource = 'inherited') {
   doc.nodes.push(root);
   const kids = [];
   for (let i = 0; i < children; i++) {
-    const kid = await repo.createNote(`Kid ${i}`, 'x', doc, MAP, childSource);
+    const kid = await repo.createNote(`Kid ${i}`, 'x', doc, MAP, 'inherited');
     kid.parentId = root.id;
     doc.nodes.push(kid);
     kids.push(kid);
@@ -35,7 +35,7 @@ const viewOf = repo => {
   return view;
 };
 
-test('hydrate reads a shared manual ancestor once and keeps the inherited model', async () => {
+test('hydrate reads every note once, an old manual ancestor too, and all follow the settings model', async () => {
   const h = await build();
   const view = viewOf(h.repo);
   view.path = MAP; view.map = await h.repo.readMap(MAP);
@@ -44,40 +44,18 @@ test('hydrate reads a shared manual ancestor once and keeps the inherited model'
   assert.equal(h.reads.get(h.root.path), 1);
   for (const kid of h.kids) assert.equal(h.reads.get(kid.path), 1);
   assert.equal(out.failedPaths.length, 0);
-  for (const kid of h.kids) {
-    const note = view.notes.get(kid.id);
-    assert.equal(note.model, 'manual-m');
-    assert.equal(note.modelOverride, true);
-  }
+  for (const node of [h.root, ...h.kids]) assert.equal(view.notes.get(node.id).model, 'cur-model');
 });
 
-test('without a context readNote still walks the ancestor per call (old API unchanged)', async () => {
+test('reading a child never reads its ancestors', async () => {
   const h = await build(3);
-  h.reads.clear();
   const map = await h.repo.readMap(MAP);
-  for (const kid of h.kids) assert.equal((await h.repo.readNote(kid.path, map)).model, 'manual-m');
-  assert.equal(h.reads.get(h.root.path), 3);
+  h.reads.clear();
+  for (const kid of h.kids) assert.equal((await h.repo.readNote(kid.path, map)).model, 'cur-model');
+  assert.equal(h.reads.get(h.root.path), undefined);
 });
 
-test('model results: workspace, missing ancestor and legacy source', async () => {
-  const h = await build(2, 'workspace');
-  const view = viewOf(h.repo);
-  view.path = MAP; view.map = await h.repo.readMap(MAP);
-  await view.mapWrite.hydrate();
-  assert.equal(view.notes.get(h.kids[0].id).model, 'cur-model');
-  // an inherited child whose ancestor note is gone falls back to the current model, and nothing is a failure
-  const g = await build(2);
-  const v2 = viewOf(g.repo);
-  v2.path = MAP; v2.map = await g.repo.readMap(MAP);
-  const realGet = g.app.vault.getAbstractFileByPath.bind(g.app.vault);
-  g.app.vault.getAbstractFileByPath = p => (p === g.root.path ? null : realGet(p));
-  const out = await v2.mapWrite.hydrate();
-  assert.equal(v2.notes.get(g.kids[0].id).model, 'cur-model');
-  assert.equal(v2.notes.get(g.kids[0].id).modelOverride, undefined);
-  assert.equal(out.failedPaths.length, 0);
-});
-
-test('failedPaths lists a read that threw (note and ancestor) and not a missing file', async () => {
+test('failedPaths lists a read that threw (parent and child) and not a missing file', async () => {
   const h = await build(3);
   const view = viewOf(h.repo);
   view.path = MAP; view.map = await h.repo.readMap(MAP);

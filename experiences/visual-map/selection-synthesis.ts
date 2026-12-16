@@ -139,7 +139,7 @@ export class SelectionSynthesisRun {
       mapPath: this.path,
       mapId,
       changed: () => this.host.render(),
-      model: () => this.host.cards().selectionModel(sources),
+      model: () => this.plugin.currentModelChoice(),
       readSources: (mode, language) => this.recombinationGroup(sources, refs, mode, language, listedRefs),
       startProgress: model => {
         return this.noteRecord.startTaskProgress(this.noteRecord.taskProgressKey("integration"), model);
@@ -240,20 +240,16 @@ export class SelectionSynthesisRun {
     if (task.state !== "failed" && task.state !== "cancelled") return;
     // The stored options may carry the stopped run's aborted signal; a retry must start with its own.
     const { signal: _staleSignal, onProgress: _staleProgress, ...retained } = task.options;
-    void this.host
-      .cards()
-      .selectionModel(task.sources)
-      .then(chosen =>
-        this.plugin.confirmAiUsage(chosen.model, async () => {
-          await this.startSelectionSynthesis(
-            task.sources,
-            { ...retained, synthesisTitle: task.title, continuesDirections: task.directions.length > 0 },
-            task.step === "directions" ? null : task.goal,
-            message => new Notice(message),
-            () => {}
-          );
-        })
-      )
+    void this.plugin
+      .confirmAiUsage(this.plugin.currentModelChoice().model, async () => {
+        await this.startSelectionSynthesis(
+          task.sources,
+          { ...retained, synthesisTitle: task.title, continuesDirections: task.directions.length > 0 },
+          task.step === "directions" ? null : task.goal,
+          message => new Notice(message),
+          () => {}
+        );
+      })
       .catch(error => errorNotice(error));
   }
   /** The visible read-only references hanging on the given cards (P4.6: they are synthesized with them). */

@@ -312,7 +312,7 @@ test('outline modal: copy format instructions; there is no vault file picker and
 integrationTest('importOutline creates the map and opens it; a second import opens its own map', async () => {
   const { repo, app } = fixture('en');
   const opened = [], notices = [];
-  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, confirmAiUsage: async (_model, run) => { await run(); return true; } };
+  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, treeModelChoice() { return this.currentModelChoice(); }, confirmAiUsage: async (_model, run) => { await run(); return true; } };
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(m) { notices.push(m); } } } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {};
   view.mapQueue.enqueue = work => work();
@@ -329,7 +329,7 @@ integrationTest('importOutline creates the map and opens it; a second import ope
 
 integrationTest('importOutline writes Reference Links (parent, children, map) into every new note', async () => {
   const { repo, app } = fixture('en');
-  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
+  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, treeModelChoice() { return this.currentModelChoice(); }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
   plugin.rebuildDerivedData = () => repo.rebuildDerivedData();
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
@@ -348,7 +348,7 @@ integrationTest('importOutline reports a partial creation', async () => {
   const notices = [];
   const create = repo.createNote.bind(repo); let calls = 0;
   repo.createNote = async (...args) => { calls++; if (calls === 2) throw new Error('disk full'); return create(...args); };
-  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
+  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, treeModelChoice() { return this.currentModelChoice(); }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(m) { notices.push(m); } } } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
   view.openMapInMutation = async () => {};
@@ -358,7 +358,7 @@ integrationTest('importOutline reports a partial creation', async () => {
 
 integrationTest('importOutline still saves the map when the view switched away during creation', async () => {
   const { repo, app } = fixture('en');
-  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, confirmAiUsage: async () => true };
+  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, treeModelChoice() { return this.currentModelChoice(); }, confirmAiUsage: async () => true };
   const { VisualAgentMapView } = load('main.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
   let mapPath; view.openMapInMutation = async path => { mapPath = path; view.closed = true; };
@@ -413,7 +413,7 @@ function importHarness(overrides = {}) {
   const { repo, app } = fixture('en');
   const notices = [], calls = { opened: 0 };
   const NoticeClass = class { constructor(m) { notices.push(m); } };
-  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, confirmAiUsage: async (_m, run) => { await run(); return true; }, ...overrides };
+  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, treeModelChoice() { return this.currentModelChoice(); }, confirmAiUsage: async (_m, run) => { await run(); return true; }, ...overrides };
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: NoticeClass } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
   view.openMapInMutation = async () => { calls.opened++; };
@@ -474,7 +474,7 @@ integrationTest('createOutlineMap writes the import line into the template log s
 
 integrationTest('importOutline: a chosen style shapes the root note\'s sections and log line for this import only; the map and every note record nothing (was: the template became the map default; Q18, C5, #44)', async () => {
   const { repo, app } = fixture('en');
-  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
+  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, treeModelChoice() { return this.currentModelChoice(); }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
   repo.settings = plugin.settings;
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
@@ -625,7 +625,7 @@ integrationTest('importOutline as a new tree: a new top-level topic in the open 
   assert.deepEqual(plain((await h.repo.readMap(h.mapPath)).nodes.map(item => item.id)), plain(before.map(item => item.id)));
 });
 
-integrationTest('importOutline under the selected topic: the outline root becomes its child with the parent model; a chosen style shapes the root note only and no topic records it (was: the template was recorded per topic; Q18, #44)', async () => {
+integrationTest('importOutline under the selected topic: the outline root becomes its child; a chosen style shapes the root note only and no topic records it (was: the template was recorded per topic; Q18, #44)', async () => {
   const h = await placementHarness();
   const before = plain((await h.repo.readMap(h.mapPath)).nodes);
   await h.view.outlineImport.importOutline({ nodes: api.parseOutline('# Sub\n## S1\n### S1a').nodes, source: null, shallowResearch: false, placement: { kind: 'under', parentId: h.oldChild.id }, noteStyle: 'builtin:textbook' });
@@ -639,7 +639,7 @@ integrationTest('importOutline under the selected topic: the outline root become
   const s1a = fresh.find(item => item.parentId === s1.id); assert.equal(await h.titleOf(s1a.id), 'S1a');
   for (const item of fresh) {
     const note = await h.repo.readNote(item.path);
-    assert.equal(note.model, 'parent-model', 'inherits the parent topic model');
+    assert.equal(note.model, h.repo.settings.cliModel, 'follows the settings, not the model an old parent stored');
     assert.equal(note.detailTemplateId, undefined, 'no template recorded on a created topic'); assert.equal(note.toneId, undefined); assert.equal(note.noteStyle, undefined);
   }
   assert.match((await h.repo.readNote(sub.path)).detail, /### Update log\n\n- Imported from an outline/);
@@ -659,7 +659,7 @@ integrationTest('importOutline under the selected topic with shallow research: r
   assert.deepEqual(plain(h.researched[0].children), plain(expected));
   assert.equal(h.researched[0].options.researchDepth, 'normal', 'the depth follows the setting'); assert.equal(h.researched[0].options.researchMode, 'research'); assert.equal(h.researched[0].options.mapAiMode, 'standard');
   assert.deepEqual(h.confirms, ['model-x']);
-  for (const item of [sub, ...saved.nodes.filter(node => node.parentId === sub.id)]) assert.equal((await h.repo.readNote(item.path)).model, 'model-x');
+  for (const item of [sub, ...saved.nodes.filter(node => node.parentId === sub.id)]) assert.equal((await h.repo.readNote(item.path)).model, h.repo.settings.cliModel, 'the chosen model is for this run only');
 });
 
 // Fixture trashFile is a no-op; a real one moves the file out of the vault, as Obsidian's trash does.
@@ -771,7 +771,7 @@ test('outline modal: a create failure keeps the dialog open with the reason besi
 });
 
 
-integrationTest('quick explore from the view: the generator gets the topic, preset and its model; the outline goes under the topic with no research', async () => {
+integrationTest('quick explore from the view: the generator gets the topic, preset and the tree model; the outline goes under the topic with no research', async () => {
   const h = await placementHarness({ promptPresets: [{ id: 'mine', kind: 'outline', name: 'Mine', text: 'Tree for {research topic}' }] });
   const generated = [];
   h.plugin.outlineGeneration = { generate: async (request, signal) => { generated.push({ request, signal }); return { markdown: '# Old root\n## A\n## B\n', nodes: api.parseOutline('# Old root\n## A\n## B').nodes }; } };
@@ -780,7 +780,7 @@ integrationTest('quick explore from the view: the generator gets the topic, pres
   const nodes = await quick.generate({ presetId: 'mine', requirements: 'Focus on habits', language: 'en' }, signal);
   assert.equal(generated[0].request.topic, 'Old root');
   assert.equal(generated[0].request.presetText, 'Tree for {research topic}\n\nFocus on habits');
-  assert.equal(generated[0].request.model, 'parent-model'); assert.equal(generated[0].signal, signal);
+  assert.equal(generated[0].request.model, h.plugin.treeModelChoice().model); assert.equal(generated[0].signal, signal);
   assert.equal(nodes.length, 3);
   const modals = load('experiences/visual-map/modals.ts', { obsidian });
   const reviewed = modals.proposalOutline(modals.outlineProposals(nodes));
@@ -993,27 +993,27 @@ integrationTest('importOutline: a shallow-research start failure only shows a No
   finishResearch();
 });
 
-integrationTest('importOutline under a manual parent: a shallow-research model equal to the workspace model but different from the parent is kept as a manual choice on the top-level topic only', async () => {
+integrationTest('importOutline: the picked model runs this import\'s research only; no new topic stores it, under an old manual parent too', async () => {
   const h = await placementHarness({ cliModel: 'claude:sonnet' });
-  await h.view.outlineImport.importOutline({ nodes: api.parseOutline('# Sub\n## S1').nodes, source: null, shallowResearch: true, model: 'claude:sonnet', placement: { kind: 'under', parentId: h.oldRoot.id } });
+  await h.view.outlineImport.importOutline({ nodes: api.parseOutline('# Sub\n## S1').nodes, source: null, shallowResearch: true, model: 'model-b', placement: { kind: 'under', parentId: h.oldRoot.id } });
   const saved = await h.repo.readMap(h.mapPath);
   const fresh = saved.nodes.filter(item => item.parentId !== null && item.id !== h.oldChild.id);
   assert.equal(fresh.length, 2);
-  // Plan D6 (MS-07): only the top-level imported topic is a manual override; its child inherits and resolves to the same model.
-  for (const item of fresh) { const note = await h.repo.readNote(item.path, saved); assert.equal(note.modelSource, item.parentId === h.oldRoot.id ? 'manual' : 'inherited', note.title); assert.equal(note.model, 'claude:sonnet'); }
-  assert.deepEqual(h.confirms, ['claude:sonnet']);
+  for (const item of fresh) assert.match(await h.app.vault.read(h.repo.file(item.path)), /^model: claude:sonnet\nmodel-source: inherited$/m);
+  assert.deepEqual(h.confirms, ['model-b'], 'the usage notice names the model that runs');
+  await until(() => h.researched.length === 1);
+  assert.equal(h.researched[0].options.runOnce.model, 'model-b');
 });
-integrationTest('importOutline under a manual parent: no chosen model, or the parent model itself, stays inherited', async () => {
+integrationTest('importOutline: with no picked model the research follows the current model', async () => {
   const h = await placementHarness({ cliModel: 'claude:sonnet' });
-  await h.view.outlineImport.importOutline({ nodes: api.parseOutline('# Sub\n## S1').nodes, source: null, shallowResearch: true, model: 'parent-model', placement: { kind: 'under', parentId: h.oldRoot.id } });
-  const saved = await h.repo.readMap(h.mapPath);
-  for (const item of saved.nodes.filter(item => item.parentId !== null && item.id !== h.oldChild.id)) { const note = await h.repo.readNote(item.path, saved); assert.equal(note.modelSource, 'inherited'); assert.equal(note.model, 'parent-model'); }
+  await h.view.outlineImport.importOutline({ nodes: api.parseOutline('# Sub\n## S1').nodes, source: null, shallowResearch: true, placement: { kind: 'under', parentId: h.oldRoot.id } });
+  await until(() => h.researched.length === 1);
+  assert.equal(h.researched[0].options.runOnce, undefined); assert.deepEqual(h.confirms, ['claude:sonnet']);
 });
-
 integrationTest('importOutline: a chosen style never becomes a map default (was: the template and tone were written to Map.md; Q18, C5, #44)', async () => {
   const { repo, app } = fixture('en');
   const opened = [];
-  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
+  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, treeModelChoice() { return this.currentModelChoice(); }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
   repo.settings = plugin.settings;
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
@@ -1063,12 +1063,12 @@ integrationTest('topics created by an outline import start in Quick mode, the ro
   assert.match(text, /research-mode: research/); assert.doesNotMatch(text, /research-depth/);
 });
 
-integrationTest('createOutlineMap: a model equal to the current one makes a workspace root with inherited children', async () => {
+integrationTest('createOutlineMap: a workspace root with inherited children', async () => {
   const { repo } = fixture('en');
   const result = await api.createOutlineMap(repo, 'cur-model', api.parseOutline('# Root\n## A').nodes, null);
   const map = await repo.readMap(result.mapPath);
-  const notes = await Promise.all(map.nodes.map(node => repo.readNote(node.path)));
-  assert.deepEqual(notes.map(note => note.modelSource), ['workspace', 'inherited']);
+  const sources = await Promise.all(map.nodes.map(async node => (await repo.app.vault.read(repo.file(node.path))).match(/^model-source: (.*)$/m)[1]));
+  assert.deepEqual(sources, ['workspace', 'inherited']);
 });
 
 test('outline: a backtick run inside a title is a code span only when the opening and closing runs have the same length (#09)', () => {
@@ -1116,7 +1116,7 @@ integrationTest('createOutlineMap: a summary full of fence, wikilink and front-m
 
 integrationTest('view: a renamed ancestor in the outline box or the review list keeps the untouched descendants\' summaries', async () => {
   const { repo, app } = fixture('en');
-  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), activeTasks: new Map(), mutate: async work => work() };
+  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), activeTasks: new Map(), mutate: async work => work(), treeModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, modelLabel: model => model };
   const { VisualAgentMapView } = load('main.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, plugin);
   const sent = []; view.outlineImport.importOutline = async request => { sent.push(request.nodes); };
@@ -1135,7 +1135,7 @@ integrationTest('view: a renamed ancestor in the outline box or the review list 
 
 integrationTest('view: the outline box and the quick-explore review hand the AI summaries back to the import by heading path', async () => {
   const { repo, app } = fixture('en');
-  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), activeTasks: new Map(), mutate: async work => work() };
+  const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), activeTasks: new Map(), mutate: async work => work(), treeModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, modelLabel: model => model };
   const { VisualAgentMapView } = load('main.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, plugin);
   const sent = []; view.outlineImport.importOutline = async request => { sent.push(request.nodes); };

@@ -28,8 +28,6 @@ export interface StagedEdit {
   historyAt: number;
   /** The owner stopped waiting for the write: a commit that is still running refuses to write on. */
   abandoned: boolean;
-  /** The model each parent note settled for a card of this edit (the parent is read once per edit). */
-  models: Map<string, string>;
 }
 
 /** A staged edit that has not changed anything yet (`on` is set by its owner when staging starts). */
@@ -42,7 +40,6 @@ export function newStagedEdit(): StagedEdit {
     path: "",
     mapId: "",
     historyAt: 0,
-    abandoned: false,
-    models: new Map()
+    abandoned: false
   };
 }

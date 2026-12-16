@@ -243,8 +243,8 @@ export interface MapChatChainPorts {
   rollupPlan?(changed: ReadonlySet<string>): { cards: { id: string; title: string }[]; finals: string[] };
   /** Integrates one card; "skipped" for a card that is gone, locked or busy. Never writes after `signal` aborted. Refreshes the notes. */
   rollupCard?(id: string, signal: AbortSignal): Promise<"written" | "failed" | "none" | "skipped">;
-  /** The model a roll-up of card `id` runs on (its own, else the selected one). */
-  rollupModel?(id: string): Promise<string>;
+  /** The model a roll-up runs on: the selected one. */
+  rollupModel?(): string;
   /** Asks the usage notice of `model` once, then runs `run`; false when it was declined or the model is not ready (`run` never ran). */
   confirmUsage?(model: string, run: () => Promise<void>): Promise<boolean>;
   /** One of these final questions (the ones this roll-up wrote) is still open (its answer says what is to check). Read after the notes are fresh. */
@@ -849,22 +849,16 @@ export class MapChatChainRunner {
       this.ports.map()?.id === run.anchor.id;
     let callLimit = false;
     const runCards = async (): Promise<void> => {
-      // The usage notice of every model the roll-up really uses, once each, before the first card; a declined model's cards are
-      // skipped and nothing is sent to it.
-      const modelOf = new Map<string, string>();
-      for (const card of plan.cards) modelOf.set(card.id, await ports.rollupModel!(card.id));
-      const approved = new Set<string>();
-      for (const model of new Set(modelOf.values())) {
-        if (!alive()) return;
-        try {
-          await ports.confirmUsage!(model, async () => void approved.add(model));
-        } catch {
-          // Not ready or refused: its cards are skipped.
-        }
+      // The usage notice, once, before the first card; when it is declined every card is skipped and nothing is sent.
+      let approved = false;
+      try {
+        await ports.confirmUsage!(ports.rollupModel!(), async () => void (approved = true));
+      } catch {
+        // Not ready or refused: the cards are skipped.
       }
       for (const card of plan.cards) {
         if (!alive()) return;
-        if (!approved.has(modelOf.get(card.id)!)) {
+        if (!approved) {
           waiting.settled++;
           this.ports.panel()?.setChainWaiting(waiting, run.state.remaining);
           continue;
@@ -893,7 +887,7 @@ export class MapChatChainRunner {
       try {
         await runCards();
       } catch {
-        // A failure of the notice or the model lookup: what was written stays; the roll-up ends below.
+        // A failure of the notice: what was written stays; the roll-up ends below.
       }
       this.settleRollup(run, { calls: started, wrote, ...(callLimit ? { callLimit } : {}) }, plan.finals);
     })();

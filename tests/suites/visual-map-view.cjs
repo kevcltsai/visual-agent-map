@@ -1257,7 +1257,9 @@ integrationTest('UI wording: short research (subtopic research), not shallow res
   const { translate } = load('i18n.ts');
   const source = require('../support.cjs').i18nSource();
   const values = [...source.matchAll(/^  "((?:ui|notice|modal|settings)\.[^"]+)": "((?:[^"\\]|\\.)*)"/gm)];
-  assert.deepEqual(values.filter(([, , text]) => /淺研究|shallow research|檢查整合草稿/i.test(text)).map(([, key]) => key), []);
+  // 淺研究 names the third research level only (D-2026-12-16b), never the short research of new subtopics.
+  const level = /^ui\.(card_menu_brief_research|research_all_preview(_pick_title)?)$/;
+  assert.deepEqual(values.filter(([, key, text]) => /shallow research|檢查整合草稿/i.test(text) || (/淺研究/.test(text) && !level.test(key))).map(([, key]) => key), []);
   assert.equal(translate('zh-TW', 'ui.review_the_synthesis_draft'), '請檢閱整合草稿。');
   assert.equal(translate('zh-TW', 'ui.shallow_research_counts', 1, 3), '簡短研究：完成 1／3'); assert.equal(translate('en', 'ui.shallow_research_counts', 1, 3), 'Short research: 1 of 3 done');
 });
@@ -1500,7 +1502,7 @@ integrationTest('Select subtopics: shown in the More list only for an unfolded c
     const tools = fixture.cards()[id].children.find(child => child.classes.has('vam-node-tools'));
     const more = tools.children.find(child => child.tag === 'button' && child.classes.has('vam-card-tool-more'));
     const items = [];
-    fixture.view.uiParts.newMenu = () => { const menu = { addItem(cb) { const entry = { setTitle(title) { entry.title = title; return entry; }, setIcon() { return entry; }, setWarning() { return entry; }, onClick(fn) { entry.click = fn; return entry; } }; cb(entry); items.push(entry); return menu; }, addSeparator() { return menu; }, showAtPosition() {} }; return menu; };
+    fixture.view.uiParts.newMenu = () => { const menu = { addItem(cb) { const entry = { setTitle(title) { entry.title = title; return entry; }, setIcon() { return entry; }, setWarning() { return entry; }, setDisabled() { return entry; }, onClick(fn) { entry.click = fn; return entry; } }; cb(entry); items.push(entry); return menu; }, addSeparator() { return menu; }, showAtPosition() {} }; return menu; };
     if (more) { more.getBoundingClientRect = () => ({ left: 0, bottom: 0 }); more.handlers.get('click')({ stopPropagation() {} }); }
     return { fixture, items, hasMore: !!more };
   };
@@ -1695,7 +1697,7 @@ function heFixture(options = {}) {
   const modals = [], notices = [], menus = [], logs = [], undone = [], opened = [];
   const Modal = class { constructor(app, ...args) { this.app = app; this.args = args; } open() { modals.push(this); } close() {} };
   const Notice = class { constructor(message) { notices.push(message); } };
-  const Menu = class { constructor() { menus.push(this); this.titles = []; } addItem(cb) { const entry = { setTitle: t => { this.titles.push(t); return entry; }, setIcon: () => entry, setWarning: () => entry, onClick: fn => { (this.clicks ??= []).push(fn); return entry; } }; cb(entry); return this; } addSeparator() { return this; } showAtMouseEvent() { return this; } showAtPosition() { return this; } };
+  const Menu = class { constructor() { menus.push(this); this.titles = []; } addItem(cb) { const entry = { setTitle: t => { this.titles.push(t); return entry; }, setIcon: () => entry, setWarning: () => entry, setDisabled: () => entry, onClick: fn => { (this.clicks ??= []).push(fn); return entry; } }; cb(entry); return this; } addSeparator() { return this; } showAtMouseEvent() { return this; } showAtPosition() { return this; } };
   const svgCreated = [];
   const createSvg = tag => { const el = { tag, attrs: {}, classes: [], children: [], get textContent() { return this.text; }, set textContent(v) { this.text = String(v); this.children = []; }, setAttribute(n, v) { this.attrs[n] = v; }, addClass(n) { this.classes.push(n); }, toggleClass(n, on) { this.classes = this.classes.filter(c => c !== n); if (on) this.classes.push(n); }, listeners: {}, addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }, fire(type, event = {}) { for (const fn of this.listeners[type] ?? []) fn(event); }, appendChild(c) { this.children.push(c); } }; svgCreated.push(el); return el; };
   const { VisualAgentMapView } = options.shared ?? load('experiences/visual-map/view.ts', { obsidian: { ...heObsidian, Modal, Notice, Menu } }, { createSvg, CSS: { escape: v => String(v) }, requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {}, open: (...args) => { opened.push(args); } });

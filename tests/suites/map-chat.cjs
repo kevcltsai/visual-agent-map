@@ -3782,6 +3782,12 @@ test('Book entry 13: a reply that waits on its plan card offers the book only on
   c.settlePlan(plan, 'applied', [{ status: 'done', text: 'Done: x' }]); assert.equal(offers().length, 1, 'offered after the plan wrote the outline');
 });
 
+test('Upgrade offers: research the program held shows its button although the reply wrote nothing', () => {
+  const sent = []; const f = heroFixture({ sendUpgrade: text => sent.push(text) }); const c = f.panel;
+  const choices = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice'));
+  c.begin('held'); c.finish('Research has not started.', []); c.attachUpgrades([{ label: 'Research these cards', message: 'Research these topics: A' }], true);
+  assert.equal(choices().length, 1); choices()[0].click(); assert.deepEqual(sent, ['Research these topics: A']);
+});
 test('Upgrade offers: a reply that wrote cards shows its offers as buttons; a click sends that offer\'s message, nothing before', () => {
   const sent = []; const f = heroFixture({ sendUpgrade: text => sent.push(text) }); const c = f.panel;
   const choices = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice'));
@@ -6536,7 +6542,7 @@ integrationTest('chat 04: a plan card that starts AI work says, next to the butt
   const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
   h.view.multiResearch.startMultiResearch = async () => {};
   h.control.reply = async () => ({ reply: 'plan', actions: [...planActions(h, 15), { kind: 'run_map_action', action: 'research_standard', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false }], rejected: [] });
-  h.type('many'); await h.view.chatControl.sendMapChat();
+  h.type('research and many'); await h.view.chatControl.sendMapChat();
   const card = planCard(h)[0]; const kids = card.children.map(c => c.cls.split(' ')[0]);
   eq(findAll(card, i => hasClass(i, 'vam-map-chat-plan-warning')).map(i => i.text), ['Undo takes back the changes, but not the AI work this plan starts. Once that work writes to these cards, this reply can no longer be undone.'], 'the warning is on the card, folded or not');
   assert.ok(kids.indexOf('vam-map-chat-plan-summary') < kids.indexOf('vam-map-chat-plan-warning') && kids.indexOf('vam-map-chat-plan-warning') < kids.indexOf('vam-map-chat-plan-buttons'), 'between the summary and the buttons');
@@ -7721,7 +7727,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 49 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 50 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');
@@ -8396,7 +8402,7 @@ const chainEnded = (spy, count = 1) => until(() => spy.ends().length >= count);
 async function researchChain(h, { remaining = 'Add the subtopics from the research', second, actions } = {}) {
   const chat = h.open(); const spy = chainSpy(chat); const runs = researchStub(h);
   chainReplies(h, say('Built the root and started the research.', actions ?? [addRoot('r', 'Pstack'), researchAct({ nodeIds: ['new:r'] })], remaining), ...(second ? [second] : []));
-  h.type('make the full knowledge tree'); await h.view.chatControl.sendMapChat();
+  h.type('research and make the full knowledge tree'); await h.view.chatControl.sendMapChat();
   return { chat, spy, runs };
 }
 const textOf = async (h, id) => { const node = h.view.map.nodes.find(n => n.id === id); return h.repo.readNote(node.path); };
@@ -8413,12 +8419,12 @@ integrationTest('P3 e2e: one message builds a root and researches it, the resear
   settleRun(runs[0]); await until(() => h.view.chatChainRunner.current === null && h.control.requests.length === 2);
   const second = contextOf(h.control.requests[1]);
   eq(second.researchNotes.map(n => [n.id, n.detail]), [[rootId, 'RESEARCH TEXT: the pstack list is alpha, beta, gamma.']]);
-  eq(second.continuation.round, 2); assert.equal(second.continuation.remaining, 'Add the subtopics from the research'); assert.equal(h.control.requests[1].message, 'make the full knowledge tree');
+  eq(second.continuation.round, 2); assert.equal(second.continuation.remaining, 'Add the subtopics from the research'); assert.equal(h.control.requests[1].message, 'research and make the full knowledge tree');
   eq(spy.rounds(), [2]); eq(spy.ends(), [['done', '', null]], 'P4: a chain of two rounds or more tells that it is done (once, with nothing left)'); assert.equal(spy.waits().at(-1), null, 'the waiting state is cleared');
   const turns = chat.transcript(); eq(turns.map(m => m.role), ['user', 'assistant', 'user', 'assistant']); eq(turns.map(m => !!m.auto), [false, false, true, false]);
   eq(turns.at(-1).lines.map(l => l.basis?.kind), ['research', 'research']); eq(turns.at(-1).lines[0].basis.sources, [{ id: rootId, title: 'Pstack' }]);
   eq(h.view.map.nodes.filter(n => n.parentId === rootId).length, 2); assert.equal(h.control.requests.length, 2, 'two requests, one message');
-  eq(chat.turns(), [{ role: 'user', text: 'make the full knowledge tree' }, { role: 'assistant', text: 'Built the root and started the research.\n\n[Automatic continuation · round 2 of 8]\nAdded the subtopics.' }], 'ticket 06: the chain is one history turn, the user\'s own words and the rounds\' replies in order');
+  eq(chat.turns(), [{ role: 'user', text: 'research and make the full knowledge tree' }, { role: 'assistant', text: 'Built the root and started the research.\n\n[Automatic continuation · round 2 of 8]\nAdded the subtopics.' }], 'ticket 06: the chain is one history turn, the user\'s own words and the rounds\' replies in order');
 });
 integrationTest('P3 A5: partial research failure carries on and tells the failure in continuation.research; all failed, all stopped and not started each end the chain without hanging', async () => {
   for (const [label, run, reason] of [['all failed', run => settleRun(run, 'failed', 'quota'), 'research_failed'], ['all stopped', run => settleRun(run, 'stopped'), 'research_stopped'], ['never started', run => run.onOutcome({ kind: 'not_started' }), 'research_not_started']]) {
@@ -9073,7 +9079,7 @@ integrationTest('R3 M2: retrying an old failed automatic round while another cha
   h.control.reply = async () => { calls++; if (calls === 1) return say('One.', [addRoot('x', 'X')], 'Then more'); if (calls === 2) throw new Error('model exploded'); if (calls === 3) return say('Root and research.', [addRoot('r', 'Pstack'), researchAct({ nodeIds: ['new:r'] })], 'Fill in'); return say('Retried.', [], ''); };
   h.type('go'); await h.view.chatControl.sendMapChat(); await until(() => spy.reasons().length === 1); eq(spy.reasons(), ['failed']);
   const retryOrigin = chat.transcript().at(-2).origin;
-  h.type('second topic'); await h.view.chatControl.sendMapChat(); const waiting = h.view.chatChainRunner.current; assert.equal(waiting.state.phase, 'waiting'); assert.notEqual(waiting.timer, null);
+  h.type('research a second topic'); await h.view.chatControl.sendMapChat(); const waiting = h.view.chatChainRunner.current; assert.equal(waiting.state.phase, 'waiting'); assert.notEqual(waiting.timer, null);
   await h.view.chatControl.sendMapChat(retryOrigin); await until(() => calls === 4);
   assert.equal(waiting.timer, null, 'the old chain\'s timer is cleared'); assert.equal(waiting.state.phase, 'ended'); eq(spy.reasons().slice(0, 2), ['failed', 'user_took_over']);
   assert.ok(chat.logEl && noteOf({ parts: { log: () => chat.logEl } }).some(t => /Now following your new message/.test(t)), 'the sentence is on screen');
@@ -9094,7 +9100,7 @@ integrationTest('R3 M5: automatic rounds are built with the chips of the user\'s
   const h = await harness(); await h.view.mapWrite.hydrate(); const { runs } = await (async () => {
     const chat = h.open(); const runs = researchStub(h); chat.addSnippet('quoted source words', 'Notes/Active.md', false);
     chainReplies(h, say('Root and research.', [addRoot('r', 'Pstack'), researchAct({ nodeIds: ['new:r'] })], 'Fill in'), say('Added.', [], ''));
-    h.type('build from the quote'); await h.view.chatControl.sendMapChat(); return { runs };
+    h.type('research and build from the quote'); await h.view.chatControl.sendMapChat(); return { runs };
   })();
   settleRun(runs[0]); await until(() => h.control.requests.length === 2 && h.view.chatChainRunner.current === null);
   for (const request of h.control.requests) eq(contextOf(request).snippets.map(s => s.text), ['quoted source words'], 'both rounds carry the chip');
@@ -9142,7 +9148,7 @@ integrationTest('R4 M1: the expansion fails while a later action of the reply is
   h.view.multiResearch.startMultiResearch = async () => { await new Promise(r => setImmediate(r)); };
   const act = { kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false };
   chainReplies(h, say('Expanding.', [addRoot('n1', 'N1'), act, researchAct({ nodeIds: [h.ids.c] })], ''));
-  h.type('expand'); await h.view.chatControl.sendMapChat(); await until(() => !chat.isBusy); await tick(); await tick(); await recordIdle(h);
+  h.type('expand and research'); await h.view.chatControl.sendMapChat(); await until(() => !chat.isBusy); await tick(); await tick(); await recordIdle(h);
   const screen = chat.transcript().at(-1).lines.map(l => [l.status, l.text]);
   const { restoreConversation } = load('core/map-chat-records.ts'); const lines = recordLines(h, recordFiles(h)[0]);
   assert.ok(screen.length >= 2, 'the reply has more than one line'); assert.ok(screen.some(l => l[0] === 'failed'), 'the failure is on the screen');
@@ -9246,7 +9252,7 @@ integrationTest('R5 M-1: an expansion fails while an applied plan is still being
   h.view.multiResearch.startMultiResearch = async () => { await new Promise(r => setImmediate(r)); };
   const act = { kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false };
   chainReplies(h, say('Expanding.', [{ kind: 'rename_topic', nodeId: h.ids.c, title: 'X' }, ...Array.from({ length: 17 }, (_, i) => addRoot('n' + i, 'N' + i)), act, researchAct({ nodeIds: [h.ids.c] })], ''));
-  h.type('expand'); await h.view.chatControl.sendMapChat(); await r5Wait();
+  h.type('expand and research'); await h.view.chatControl.sendMapChat(); await r5Wait();
   assert.ok(chat.pendingPlan(), 'a plan card');
   planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying); await r5Wait(); await recordIdle(h);
   const keep = l => !/^N\d+$|N\d+/.test(l.text);
@@ -10830,7 +10836,7 @@ integrationTest('P2 view (k): a 71-chapter book - research for 71 cards, 71 summ
     say('Chapters.', [...refs.map((r, i) => addRoot(r, `Chapter ${i + 1}`, h.ids.root)), researchAct({ nodeIds: refs.map(r => `new:${r}`), mode: 'standard' })], 'Summaries and a file'),
     () => say('Summaries.', h.view.map.nodes.filter(n => /^Chapter /.test(n.path.split('/').at(-1) ?? '') || /Chapter/.test(n.path)).slice(0, 71).map(n => ({ kind: 'update_summary', nodeId: n.id, summary: `S ${n.id.slice(0, 4)}` })), 'Write the file'),
     say('File.', [{ kind: 'create_md_file', path: 'Agent Workspace/Topics/map-a/Book.md', content: '# Book\n' }, { kind: 'edit_md_file', path: 'Agent Workspace/Topics/map-a/Book.md', find: 'Book', replace: 'The Book' }], ''));
-  h.type('make the book'); await h.view.chatControl.sendMapChat(); await until(() => runs.length === 1); settleRun(runs[0]); await until(() => h.view.chatChainRunner.current === null && h.control.requests.length === 3, 8000);
+  h.type('research the chapters and make the book'); await h.view.chatControl.sendMapChat(); await until(() => runs.length === 1); settleRun(runs[0]); await until(() => h.view.chatChainRunner.current === null && h.control.requests.length === 3, 8000);
   eq(spy.reasons(), ['done']); assert.equal(chat.pendingPlan(), null, 'no plan card'); assert.equal(planCard(h).length, 0); assert.ok(endedRun.calls <= 300 && endedRun.calls >= 284, `calls ${endedRun.calls}`);
   assert.equal(h.view.map.nodes.filter(n => /Chapter/.test(n.path)).length, 71);
   assert.ok(runs[0].ids.length >= 71, 'every chapter was researched');

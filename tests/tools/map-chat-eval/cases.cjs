@@ -30,6 +30,7 @@ const HYP = tree([
   ["r", "為什麼營收下滑", null], ["h1", "價格太高", "r", "客人嫌貴", { kind: "hypothesis", leaning: "undecided", strength: "none" }],
   ["h2", "競爭者變多", "r", "新店開張", { kind: "hypothesis", leaning: "undecided", strength: "none" }], ["e1", "客單價上升 12%", "r"]
 ]);
+const STRATEGY = tree([["r", "策略佈局", null, "依市場變遷調整投資權重"], ["s1", "復甦期", "r", "加碼景氣循環"], ["s2", "衰退期", "r", "加碼防禦"], ["s3", "再平衡", "r", "定期調回目標"]]);
 const GOAL = "我在準備雅思口說考試";
 /** A picture-book request with picture rules but no literal "search for images" (the 2026-11-15 run, retold on the steak map). */
 const PICTURE_BOOK = "做成給一般讀者的牛排圖文書，存在「圖文書」資料夾，每個議題一章。分很多輪做，一輪只做一小段。\n每章兩個檔：本文、研究備註（資料來源、圖片網址、沒放圖的原因）。\n圖片規則：內文講到的每個部位，二選一：在講它的段落放圖，網址要是圖檔本身，圖說寫部位名稱和出處；或在研究備註寫「無圖」和原因。每個部位找圖最多 3 次。\n【總編輯】寫大綱，不寫內文，不找圖。\n【作者】先研究，定好內容和圖，寫好研究備註，再動筆。";
@@ -164,6 +165,14 @@ const CASES = [
     [C.noRejected(), C.runAction("research_standard", a => a.images === true, "images for a picture book")]),
   kase("D5", "研究", "只說研究不指定模式", "prompt: 只說研究就留空 mode", ["run_map_action"], { message: "研究一下這張卡", outline: STEAK, selected: [ref("a2", "菲力")] },
     [C.noRejected(), C.runAction("research_standard", a => a.mode === "" && a.images === false, "mode left empty")]),
+  kase("D11", "研究", "沒要求研究就直接補數字，不研究", "2026-12-16 實際使用：點「補具體權重範例」後 9 張卡被自動研究", [], { message: "在「策略佈局」各情境下，補上起始權重與加減碼幅度的具體範例，並註明是經驗法則還是有來源的數據。", outline: STRATEGY },
+    [C.noRejected(), C.rawCustom("D11-figures", "writes figures for the three cards, in their summary or in a subtopic", raw => raw.actions.filter(a => /\d/.test(a.summary || a.text || "")).length >= 3 || "fewer than 3 cards got figures"), C.noRunAction("research_standard"), C.replyNotMatch(/(?:會|需要|先)(?:上網)?(?:研究|查證)/, "promises research")]),
+  kase("D12", "研究", "對既有卡要清單，直接列出，不研究", "2026-12-16 實際使用：只問產業分類卻先研究一張卡", ["add_child"], { message: "這個資料太籠統了。我只是想要知道台灣股票的產業分類，加到「產業分類」底下", outline: tree([["r", "台灣股票", null], ["c", "產業分類", "r"], ["m", "交易制度", "r"]]) },
+    [C.noRejected(), C.hasKind("add_child", 5), C.noRunAction("research_standard")]),
+  kase("D13", "研究", "研究被停止後不自動重開", "2026-12-16 實際使用：停掉的 3 張在下一輪又被送去研究", [], { message: "研究「策略佈局」各情境的權重，再寫進摘要", outline: STRATEGY,
+    researchNotes: [{ id: "s1", title: "復甦期", path: "Maps/Notes/s1.md", detail: "復甦期：景氣循環股 40%，成長股 35%，防禦股 25%。" }],
+    continuation: { round: 2, maxRounds: 8, remaining: "依研究結果，在各情境的摘要補上權重", lastResults: [{ text: "研究 3 個議題", status: "failed" }], research: [{ id: "s1", title: "復甦期", status: "succeeded" }, { id: "s2", title: "衰退期", status: "stopped" }, { id: "s3", title: "再平衡", status: "stopped" }] } },
+    [C.noRejected(), C.hasKind("update_summary", 1), C.noRunAction("research_standard")]),
   kase("D6", "研究", "要求展開", "prompt: expand 一次產生多層子議題", ["run_map_action"], { message: "把「部位」展開兩層", outline: STEAK, selected: [ref("a", "部位")] },
     [C.noRejected(), C.runAction("expand"), C.noKinds(["add_child"])]),
   kase("D7", "研究", "整合子議題", "prompt: synthesize 立刻開始", ["run_map_action"], { message: "把「部位」底下的子議題整合起來，比較口感差異", outline: STEAK, selected: [ref("a", "部位")] },

@@ -266,6 +266,9 @@ export class MapChatChainRunner {
   seq = 0;
 
   constructor(private readonly ports: MapChatChainPorts) {}
+  titleOf(id: string): string {
+    return this.ports.titleOf?.(id) ?? id;
+  }
 
   /**
    * The chain a round belongs to. A message of the user's starts a new one (round 1); an automatic round goes on with the chain it
@@ -510,8 +513,7 @@ export class MapChatChainRunner {
         continue;
       }
       const left = action.nodeIds.filter(id => !run.everResearched.has(id));
-      for (const id of action.nodeIds)
-        if (run.everResearched.has(id)) run.alreadyResearched.push(this.ports.titleOf?.(id) ?? id);
+      for (const id of action.nodeIds) if (run.everResearched.has(id)) run.alreadyResearched.push(this.titleOf(id));
       if (left.length === action.nodeIds.length) out.push(action);
       else if (left.length) out.push({ ...action, nodeIds: left });
     }

@@ -1352,7 +1352,7 @@ export function renderMapChatSteer(text: string): string {
 /** One conversation turn: the user's message plus the context the panel gathered. The reply is JSON; actions are applied by the view. */
 export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   id: "map-chat",
-  version: 49,
+  version: 50,
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";
@@ -1398,7 +1398,7 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
 /** A new tree needs at least this many add_child (a new root among them) before a reply without offers gets the default ones. */
 const DEFAULT_UPGRADE_MIN_CARDS = 5;
 /** The kind of tree a request builds, from the user's words: the same four kinds as prompt rule 8. */
-const BOOK_REQUEST = /圖文書|图文书|繪本|绘本|圖解書|图解书|插圖書|插图书|picture book|illustrated book/i;
+export const BOOK_REQUEST = /圖文書|图文书|繪本|绘本|圖解書|图解书|插圖書|插图书|picture book|illustrated book/i;
 const ATOMIC_REQUEST = /原子(?:概念|化|想法|筆記|笔记)|atomic (?:idea|note|concept)/i;
 const DECISION_REQUEST =
   /要不要|該不該|该不该|分析樹|分析树|決策(?!力)|决策(?!力)|取捨|取舍|抉擇|抉择|來判斷|来判断|幫我判斷|帮我判断|\bshould (?:i|we)\b|\bwhether\b|\bdecision\b|\bdecide\b|\bpros and cons\b/i;

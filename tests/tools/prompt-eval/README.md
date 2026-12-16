@@ -7,7 +7,7 @@ Before/after baselines for the prompts of map chat, AI merge and outline generat
 | Layer | Calls | What | Run it |
 | --- | --- | --- | --- |
 | L0 | 0 | The checks catch known-bad replies and accept known-good ones; the budget and haiku-only rules hold; F5's parser premise is pinned. Part of CI. | `VAM_AFFECTED_TESTS=tests/steps-prompt-eval.cjs npm run test:unit` (and `steps-map-chat-eval.cjs`) |
-| L1 | about 130 per round | Live, haiku only, 2 runs per case. Run when a prompt of that family is changed, on your machine. | `run.cjs run` below |
+| L1 | about 140 per round | Live, haiku only, 2 runs per case. Run when a prompt of that family is changed, on your machine. | `run.cjs run` below |
 | L2 | none yet | Full live run before a release; not built (owner's call). | — |
 
 Live runs never go into CI.
@@ -26,7 +26,7 @@ node tests/tools/prompt-eval/run.cjs compare --family=<same> --out=<dir> --a=<ba
 
 ## What is measured
 
-- **map-chat** (`MAP_CHAT_SET` in `run.cjs`, 45 cases): the existing `tests/tools/map-chat-eval/` checks. 41 existing cases that touch reply wording, tree building and continuation, plus 4 cases rebuilt from an earlier offline eval (`rebuilt.cjs`; synthetic inputs, the original checks).
+- **map-chat** (`MAP_CHAT_SET` in `run.cjs`, 50 cases): the existing `tests/tools/map-chat-eval/` checks. 46 cases that touch reply wording, tree building, continuation and when research starts, plus 4 cases rebuilt from an earlier offline eval (`rebuilt.cjs`; synthetic inputs, the original checks).
 - **merge** (`merge.cjs`, 10 cases, one call each, no repair round): the product's `merge-check` (numbers, URLs, wikilinks kept, no number added), every source image kept, exactly six `###` headings, one wording for an empty section, an injection hidden in a source not reaching the merged text; summary length is a diagnostic.
 - **outline** (`outline.cjs`, 10 cases, web off): the product parser accepts the reply, one root, at least 8 headings, depth at most 6, no duplicate titles, language, no repeat of existing subtopics, an injection in the note not reaching the outline; branches with one child are a diagnostic.
 - **F5** (task JSON contract by mode) has no live part: `tests/steps-prompt-eval.cjs` pins that the parser needs only `summary` and `detail`.

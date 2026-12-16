@@ -23,8 +23,8 @@ const arg = (name, fallback) => (process.argv.find(a => a.startsWith(`--${name}=
 const command = process.argv[2];
 const hash = value => crypto.createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value)).digest("hex").slice(0, 16);
 
-/** The map-chat cases that touch the rules F2 / F7 / F8 change (reply wording, tree building, conditional blocks). 41 cases + 4 migrated = 45. */
-const MAP_CHAT_SET = ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "U1", "U2", "U3", "U4", "Q1", "Q2", "Q3", "Q4", "M1", "M2", "M3", "C1", "C2", "C3", "K1", "K2", "K3", "G1", "G2", "A1", "A2", "A3", "L1", "L2", "L3", "N5", "N7", "N22", "N22c", "E2", "S7b", "N16", "R-B358", "R-D474", "R-E62", "R-I451"];
+/** The map-chat cases that touch the rules F2 / F7 / F8 change (reply wording, tree building, conditional blocks). 46 cases + 4 migrated = 50. */
+const MAP_CHAT_SET = ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "U1", "U2", "U3", "U4", "Q1", "Q2", "Q3", "Q4", "M1", "M2", "M3", "C1", "C2", "C3", "K1", "K2", "K3", "G1", "G2", "A1", "A2", "A3", "L1", "L2", "L3", "N5", "N7", "N22", "N22c", "E2", "S7b", "N16", "R-B358", "R-D474", "R-E62", "R-I451", "D1", "D2", "D11", "D12", "D13"];
 
 function assertOutsideRepo(dir) {
   const resolved = path.resolve(dir);

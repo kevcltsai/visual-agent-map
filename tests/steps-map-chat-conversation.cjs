@@ -741,7 +741,7 @@ test('turn: an automatic round abandons with a Notice only when it failed', asyn
 });
 
 test('turn: an empty-target research after select_topics is applied with the ids the gate resolved, never the live selection', async () => {
-  const r = turnRig();
+  const r = turnRig({ build: () => Promise.resolve({ ...REQUEST(), message: 'research these' }) });
   const seen = [];
   r.ports.applyActions = (result, ...rest) => { seen.push(JSON.parse(JSON.stringify(result.actions))); return Promise.resolve(r.state.applyLines); };
   r.state.selection = ['live1', 'live2'];
@@ -1415,6 +1415,7 @@ test('new tree: what still starts: a root looked up first, subtopics of an exist
     assert.equal(result.held, false);
     assert.equal(kinds(result).length, 1);
   }
+  assert.equal(holdNewTreeResearch([{ kind: 'set_topic_kind', topicKind: 'conclusion', nodeIds: ['q'] }]).tree.needsResearch, true, 'new premises of a final question');
   const picture = holdNewTreeResearch([{ kind: 'place_image' }]).tree;
   assert.equal(holdNewTreeResearch([add('r', ''), add('c', 'new:r'), study('new:c')], picture).held, false);
   const lookup = holdNewTreeResearch([add('r', ''), study('new:r')]).tree;
@@ -1432,4 +1433,38 @@ test('turn: a new tree with research applies the tree only, says so, and offers 
   assert.deepEqual(r.applied, ['add_child', 'add_child']);
   assert.match(first(r, 'finish')[1], /Research has not started/);
   assert.deepEqual(offers.map(o => o.label), ['Research this tree', 'a', 'b']);
+});
+
+// Research the user did not ask for waits for a button (owner 2026-12-16: map chat is for fast analysis).
+const { holdUnaskedResearch } = load('core/map-chat-plan.ts');
+test('unasked research: held unless the words ask for it, agree to it, or the research is part of the answer', () => {
+  const held = (words, action = study('old'), part = false) => holdUnaskedResearch([action], words, part).held !== null;
+  const offer = '在「策略佈局」各情境下，補上起始權重與加減碼幅度的具體範例，並註明是經驗法則還是有來源的數據。';
+  for (const words of [offer, '我只是想要知道台灣股票的產業分類', '加入', 'Add examples with weights']) assert.equal(held(words), true, words);
+  for (const words of ['研究這張卡', '上網查一下', '再試一次', '好', 'OK', 'look it up', 'Research this', '做一本圖文書']) assert.equal(held(words), false, words);
+  assert.equal(held(offer, { ...study('old'), images: true }), false);
+  assert.equal(held(offer, { ...study('old'), otherProvider: true }), false);
+  assert.equal(held(offer, study('old'), true), false);
+});
+
+test('unfinished research: a later round does not start it again, even when the user asked for research', () => {
+  const result = holdUnaskedResearch([study('stopped', 'fresh')], '研究這些', false, new Set(['stopped']));
+  assert.deepEqual(kinds(result), [['fresh']]);
+  assert.deepEqual([...result.held], ['stopped']);
+});
+
+test('turn: unasked research does not run, the chain ends, and the button carries what was left', async () => {
+  const r = turnRig();
+  const offers = [];
+  r.panel.attachUpgrades = list => offers.push(...list);
+  r.ports.applyActions = result => { r.applied = result.actions.map(a => a.kind); return Promise.resolve([{ status: 'done', text: 'ok' }]); };
+  await start(r);
+  r.state.requests[0].resolve(REPLY([add('c', 'old', { title: 'Weights' }), study('new:c')], { remaining: 'write the weights' }));
+  await r.sending;
+  assert.deepEqual(r.applied, ['add_child']);
+  assert.match(first(r, 'finish')[1], /Research has not started/);
+  assert.equal(offers.length, 1);
+  assert.match(offers[0].message, /Weights/);
+  assert.match(offers[0].message, /write the weights/);
+  assert.equal(r.state.requests.length, 1, 'no further round');
 });

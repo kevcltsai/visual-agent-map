@@ -131,7 +131,7 @@ test('budget: the call past the limit is refused, only haiku is accepted, and a 
 });
 
 test('map-chat set: every id of the P1 selection is a real case', () => {
-  assert.equal(MAP_CHAT_SET.length, 45);
-  assert.equal(new Set(MAP_CHAT_SET).size, 45);
+  assert.equal(MAP_CHAT_SET.length, 50);
+  assert.equal(new Set(MAP_CHAT_SET).size, 50);
   for (const id of MAP_CHAT_SET) assert.ok(MAP_CHAT_CASES.some(c => c.id === id), id);
 });

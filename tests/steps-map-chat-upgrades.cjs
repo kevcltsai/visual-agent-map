@@ -89,9 +89,9 @@ const built = (message, extra = {}, language = 'zh-TW') =>
 test('default upgrades: missing, null or empty upgrades on a finished tree get two offers and the recommendation', () => {
   for (const extra of [{}, { upgrades: null }, { upgrades: [] }, { upgrades: [offer('', '')] }]) {
     const result = built('我在考慮要不要從工程師轉職當產品經理，幫我建一棵分析樹來判斷', extra);
-    assert.deepEqual(result.upgrades.map(u => u.label), ['補反方證據', '標明把握度'], JSON.stringify(extra));
+    assert.deepEqual(result.upgrades.map(u => u.label), ['上網研究反方證據', '標明把握度'], JSON.stringify(extra));
     assert.ok(result.upgrades.every(u => u.message.length > 0 && u.message.length <= 500));
-    assert.equal(result.reply, '將建一棵樹。建議先做「補反方證據」。');
+    assert.equal(result.reply, '將建一棵樹。建議先做「上網研究反方證據」。');
   }
 });
 
@@ -100,15 +100,15 @@ test('default upgrades: the kind follows the request (book, atomic ideas, decisi
   assert.equal(built('把「光合作用」拆成心智圖，直到每個末端都是一個原子概念').upgrades[0].label, '把名詞改成主張');
   assert.equal(built('幫我建一棵「咖啡」的知識心智圖').upgrades[0].label, '補例子與誤解');
   assert.equal(built('hello', {}, 'en').upgrades[0].label, 'Add examples and misconceptions');
-  assert.equal(built('should I switch jobs? build an analysis tree', {}, 'en').upgrades[0].label, 'Add counter-evidence');
+  assert.equal(built('should I switch jobs? build an analysis tree', {}, 'en').upgrades[0].label, 'Research counter-evidence');
   assert.equal(built('幫我建咖啡的樹', {}, 'zh-CN').upgrades[0].label, '补例子与误解');
 });
 
 test('default upgrades: everyday words do not pick the kind', () => {
   const label = (message, language = 'zh-TW') => built(message, {}, language).upgrades[0].label;
-  assert.equal(label('Should I book a flight to Tokyo? Build an analysis tree', 'en'), 'Add counter-evidence');
+  assert.equal(label('Should I book a flight to Tokyo? Build an analysis tree', 'en'), 'Research counter-evidence');
   assert.equal(label('Build a tree about the address book', 'en'), 'Add examples and misconceptions');
-  assert.equal(label('原子能發電要不要繼續？幫我建分析樹'), '補反方證據');
+  assert.equal(label('原子能發電要不要繼續？幫我建分析樹'), '上網研究反方證據');
   assert.equal(label('建一棵原子筆的知識樹'), '補例子與誤解');
   assert.equal(label('建一棵關於「判斷力」的知識心智圖'), '補例子與誤解');
   assert.equal(label('我想做一本圖文書，要拆到原子概念'), '補章節銜接');

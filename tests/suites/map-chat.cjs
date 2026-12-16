@@ -2434,6 +2434,9 @@ test('map chat: a Markdown table in an answer is laid out as a table, never as r
   assert.ok(!visibleText(el).includes('---'));
   // Pipes that are no table stay the text the model wrote.
   for (const text of ['| a | b |', '| a | b |\n|---|', 'a | b\n---|---']) assert.equal(nodes(lay(text)).filter(i => i.tag === 'table').length, 0, text);
+  // Short rows are padded to the header, so a wide header over many rows stays text instead of building millions of cells.
+  const wide = `|${'a|'.repeat(5000)}\n|${'-|'.repeat(5000)}\n${'|\n'.repeat(10000)}`;
+  const big = lay(wide); assert.equal(nodes(big).filter(i => i.tag === 'table').length, 0); assert.ok(nodes(big).length <= 2100);
 });
 
 // Fences: whatever the language says, the content is plain text in a pre and the language goes nowhere.

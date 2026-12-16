@@ -222,9 +222,16 @@ function blockMarkdown(block: ChatBlock): string {
     case "list":
       return listMarkdown(block);
     case "table": {
+      // An odd run of backslashes keeps a pipe inside its cell, also in a code span, which is not escaped.
       const rows = block.rows.map(
         cells =>
-          `| ${cells.map(cell => tidy(inlineMarkdown(cell)).replace(/\\\n/g, " ").replace(/\\?\|/g, "\\|")).join(" | ")} |`
+          `| ${cells
+            .map(cell =>
+              tidy(inlineMarkdown(cell))
+                .replace(/\\\n/g, " ")
+                .replace(/(\\*)\|/g, (pipe: string, slashes: string) => (slashes.length % 2 ? pipe : `\\${pipe}`))
+            )
+            .join(" | ")} |`
       );
       return [rows[0], `|${" --- |".repeat(block.rows[0].length)}`, ...rows.slice(1)].join("\n");
     }

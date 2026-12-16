@@ -336,14 +336,15 @@ function tableCells(line: string): string[] {
   if (cell.trim()) cells.push(cell.trim());
   return cells;
 }
-/** The line after the table that starts at `at` (a header row, a `|---|` row of as many cells, then rows), or `at` when none does. */
+/** The line after the table that starts at `at` (a header row, a `|---|` row of as many cells, then rows), or `at` when none does or it has more than {@link MAX_REPLY_NODES} cells: short rows are padded, so a wide header could build millions. */
 function tableEnd(lines: string[], at: number): number {
   if (!TABLE_ROW.test(lines[at]) || !TABLE_ROW.test(lines[at + 1] ?? "")) return at;
   const rule = tableCells(lines[at + 1]);
   if (!rule.length || !rule.every(cell => /^:?-+:?$/.test(cell)) || rule.length !== tableCells(lines[at]).length)
     return at;
   let end = at + 2;
-  while (end < lines.length && TABLE_ROW.test(lines[end])) end++;
+  while (end < lines.length && TABLE_ROW.test(lines[end]))
+    if ((++end - at - 1) * rule.length > MAX_REPLY_NODES) return at;
   return end;
 }
 

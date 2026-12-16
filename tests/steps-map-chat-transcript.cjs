@@ -165,6 +165,11 @@ test('B3 transcript whitelist: the reply is written again from the chat window\'
 });
 test('B3 transcript whitelist: a table is written again as a table, with the pipes inside its cells escaped', () => {
   assert.equal(replyMarkdown('| a | b |\n|---|---|\n| [[N\\|L]] | x \\| <b> |'), '| a | b |\n| --- | --- |\n| [[N\\|L]] | x \\| \\<b\\> |');
+  // However many backslashes a code span puts before a pipe, an odd run is written: the pipe cannot end the cell and set the rest free.
+  for (let n = 1; n <= 5; n++) {
+    const row = replyMarkdown(`| a |\n|---|\n| \`x${'\\'.repeat(n)}| <img src=x>\` |`).split('\n')[2];
+    for (const [, run] of row.slice(1, -1).matchAll(/(\\*)\|/g)) assert.equal(run.length % 2, 1, row);
+  }
 });
 test('B3 transcript whitelist: a code fence is longer than any backtick run inside, and has no language', () => {
   const out = replyMarkdown('````\n```inner```\n````');

@@ -210,7 +210,7 @@ export function resolveSelectionTargets(actions: readonly MapChatAction[]): MapC
 export interface ChatBuiltTree {
   root?: true;
   child?: true;
-  /** It made a final-question card, or found a picture to study: its research is part of the answer and is never held. */
+  /** It made a final-question card or changed its premises, or found a picture to study: its research is part of the answer and is never held. */
   needsResearch?: true;
 }
 
@@ -228,6 +228,7 @@ export function holdNewTreeResearch(
   const tree = { ...before };
   for (const action of actions) {
     if (action.kind === "place_image") tree.needsResearch = true;
+    if (action.kind === "set_topic_kind" && action.topicKind === "conclusion") tree.needsResearch = true;
     if (action.kind !== "add_child") continue;
     if (action.topicKind === "conclusion") tree.needsResearch = true;
     if (action.parentId) tree.child = true;

@@ -1415,6 +1415,7 @@ test('new tree: what still starts: a root looked up first, subtopics of an exist
     assert.equal(result.held, false);
     assert.equal(kinds(result).length, 1);
   }
+  assert.equal(holdNewTreeResearch([{ kind: 'set_topic_kind', topicKind: 'conclusion', nodeIds: ['q'] }]).tree.needsResearch, true, 'new premises of a final question');
   const picture = holdNewTreeResearch([{ kind: 'place_image' }]).tree;
   assert.equal(holdNewTreeResearch([add('r', ''), add('c', 'new:r'), study('new:c')], picture).held, false);
   const lookup = holdNewTreeResearch([add('r', ''), study('new:r')]).tree;

@@ -519,3 +519,12 @@ test('B2: an address with parentheses, or with a single-quoted title, is read wh
     assert.deepEqual(JSON.parse(JSON.stringify(h.log.probe[0].map(item => item.url))), [url], link);
   }
 });
+
+test('with web research off no picture is searched for, also when the chat asked for pictures', async () => {
+  for (const off of [h => { h.host.settings.webResearch = false; return {}; }, () => ({ switches: { web: false, charts: true } })]) {
+    const h = await harness();
+    await h.run({ request: off(h) });
+    assert.equal(h.log.search.length, 0);
+    assert.equal(h.log.done.length, 1, 'the note is still written');
+  }
+});

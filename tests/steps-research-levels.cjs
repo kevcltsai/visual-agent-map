@@ -486,6 +486,17 @@ test('light research with the web off: no look-up, one local writing call', asyn
   assert.deepEqual([...h.shown], ['claude:opus']);
 });
 
+test('the calls of one light card are the number that is said, with the web on and off', async () => {
+  const { researchCardCalls } = load('core/research-calls.ts');
+  for (const web of [true, false]) {
+    const h = await light();
+    h.host.settings.webResearch = web;
+    await h.view.treeProof.levels.card(h.kids[0].id);
+    await settled();
+    assert.equal(h.looks.length + h.asks.length, researchCardCalls({ ...h.view.runAvailability.researchCallBasis(), depth: 'fast', images: false }), `web ${web}`);
+  }
+});
+
 test('light research stopped during its look-up: no writing call, the note is as it was', async () => {
   const h = await light({ holds: ['look'] });
   const before = await h.raw(h.kids[0]);

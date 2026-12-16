@@ -1236,6 +1236,8 @@ export class TopicRuns {
       !options.pipeline &&
       imagePorts &&
       context.visualMode === "on" &&
+      // The chat's "with pictures" does not turn the web on.
+      (context.switches?.web ?? this.ports.settings().webResearch) !== false &&
       (result.pictureSlots?.length || !this.image.picturesIn(written.detail, path).local)
     ) {
       this.waits.picturesOnly(path);

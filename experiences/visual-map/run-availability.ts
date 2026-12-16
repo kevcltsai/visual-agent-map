@@ -128,8 +128,9 @@ export class RunAvailability {
   }
   /** What decides the AI calls of a researched card as the settings are now (`once`: this request's own words for pictures win). */
   researchCallBasis(once: Partial<Pick<TaskOptions, "visualMode">> = {}, ids?: Iterable<string>): ResearchCallBasis {
-    const { addDiagramsAfterResearch } = this.plugin.settings;
+    const { addDiagramsAfterResearch, webResearch } = this.plugin.settings;
     return {
+      web: webResearch !== false,
       depth: "normal",
       diagrams: addDiagramsAfterResearch,
       images: (once.visualMode ?? this.modeOptions().visualMode) === "on",

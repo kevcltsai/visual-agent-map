@@ -69,14 +69,12 @@ export class ResearchStatus {
       const note = this.notes.get(id);
       return note ? [note.title] : [];
     });
+    const basis = this.runAvailability.researchCallBasis({}, new Set(listed));
     const dialog = new MultiResearchModal(
       this.plugin.app,
       names,
       // At most: every topic's worst case on the settings as they are now.
-      researchBatchCalls(
-        names.length,
-        names.length * researchCardCalls(this.runAvailability.researchCallBasis({}, new Set(listed)))
-      ),
+      researchBatchCalls(names.length, names.length * researchCardCalls(basis), basis.web),
       this.runAvailability.modelChoices(),
       request =>
         void (async () => {

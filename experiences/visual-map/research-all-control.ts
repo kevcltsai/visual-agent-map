@@ -1,5 +1,6 @@
 import { MultiResearch } from "./multi-research";
 import { StructureReviewControl } from "./structure-review-control";
+import { aiModeOptions } from "./ai-mode";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
 import { MapWrite } from "./map-write";
@@ -460,6 +461,31 @@ export class ResearchAllControl {
   /** A research plan still being made stops with the view: no card starts after it. */
   stopPlanning(): void {
     for (const planning of this.multiResearch.planningBatches) this.plugin.expansionCoordinator?.stop(planning);
+  }
+  /** 全部研究預覽's batch: each card researched briefly once, from the outline of its tree; no plan, proofread, charts, images or videos. */
+  runBriefs(
+    ids: readonly string[],
+    onWeb: (web: ResearchWebTally) => void,
+    signal: AbortSignal
+  ): Promise<ChatResearchOutcome> {
+    return new Promise(resolve => {
+      void this.multiResearch.startMultiResearch(
+        {
+          requirements: "",
+          settled: aiModeOptions(false, false, "fast", this.plugin.settings.webResearch !== false, false),
+          // A card that holds the user's own text keeps it.
+          rewrite: false
+        },
+        undefined,
+        onWeb,
+        resolve,
+        signal,
+        undefined,
+        ids,
+        this.runAvailability.researchAllKnowledgeKey(),
+        { outline: this.cardContext.subtreePlanNodes(), chartOwner: signal }
+      );
+    });
   }
   /** 全部校對 runs on this map: says so. */
   blockedByProof(): boolean {

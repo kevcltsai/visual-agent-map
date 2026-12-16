@@ -12,7 +12,7 @@ const titles = h => h.asks.map(entry => entry.title).sort();
 async function tree({ outline, ...rest } = {}) {
   const h = await fast({ make: raHarness, knowledge: true, children: 2, ...rest });
   h.calls = [];
-  h.host.researchOutline = async (request, signal) => {
+  h.host.topicRuns.outline = async (request, signal) => {
     h.calls.push(request);
     return outline ? outline(request, signal) : { summaries: new Map(request.write.map(id => [id, `OUT-${id}`])), overall: request.write.includes(h.root.id) ? 'The whole conclusion.' : '' };
   };
@@ -24,7 +24,7 @@ async function tree({ outline, ...rest } = {}) {
 
 test('the outline: one call for the tree writes one sentence a card and the conclusion in the root, marked and still unresearched', async () => {
   const h = await tree();
-  await h.view.researchLevels.start('outline');
+  await h.view.treeProof.levels.start('outline');
   assert.equal(h.calls.length, 1);
   assert.equal(h.asks.length, 0, 'no card is researched');
   for (const node of [h.root, ...h.kids]) {
@@ -42,7 +42,7 @@ test('the outline is one undo step', async () => {
   const before = await Promise.all([h.root, ...h.kids].map(h.note));
   const steps = [];
   h.view.session.history.pushSolo = step => steps.push(step);
-  await h.view.researchLevels.start('outline');
+  await h.view.treeProof.levels.start('outline');
   assert.equal(steps.length, 1);
   await steps[0].undo();
   const after = await Promise.all([h.root, ...h.kids].map(h.note));
@@ -54,15 +54,15 @@ test('the outline leaves researched, locked and outlined cards alone; they are o
   await h.repo.updateNote(h.kids[0].path, { summary: 'MINE', detail: 'Full note', status: 'completed' });
   await h.repo.writeAiLocked(h.kids[1].path, true);
   await h.sync();
-  await h.view.researchLevels.start('outline');
+  await h.view.treeProof.levels.start('outline');
   assert.deepEqual([...h.calls[0].write], [h.root.id]);
   assert.equal(h.calls[0].cards.length, 3);
   assert.equal((await h.note(h.kids[0])).summary, 'MINE');
   await h.repo.writeAiLocked(h.kids[1].path, false);
   await h.sync();
-  await h.view.researchLevels.start('outline');
+  await h.view.treeProof.levels.start('outline');
   assert.deepEqual([...h.calls[1].write], [h.kids[1].id], 'only the card that has no outline yet');
-  await h.view.researchLevels.start('outline');
+  await h.view.treeProof.levels.start('outline');
   assert.equal(h.calls.length, 2, 'nothing left: no call');
 });
 
@@ -74,7 +74,7 @@ test("a card changed while the outline is written is not overwritten; the user's
   } });
   await h.repo.updateNote(h.kids[1].path, { summary: 'Rent under 30k' });
   await h.sync();
-  await h.view.researchLevels.start('outline');
+  await h.view.treeProof.levels.start('outline');
   assert.equal(h.calls[0].cards.find(card => card.id === h.kids[1].id).summary, 'Rent under 30k', 'the call reads it');
   assert.equal((await h.note(h.kids[0])).summary, 'TYPED MEANWHILE');
   assert.equal((await h.note(h.kids[1])).summary, `OUT-${h.kids[1].id}`);
@@ -83,30 +83,30 @@ test("a card changed while the outline is written is not overwritten; the user's
 
 test('stopped while the outline is written: nothing is written', async () => {
   const h = await tree({ outline: (request, signal) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })))) });
-  const run = h.view.researchLevels.start('outline');
+  const run = h.view.treeProof.levels.start('outline');
   await until(() => h.calls.length === 1);
-  assert.ok(h.view.researchLevels.isWriting(h.root.id));
+  assert.ok(h.view.treeProof.levels.isWriting(h.root.id));
   h.view.researchAll.stopResearchAll();
   await run;
   assert.equal((await h.note(h.root)).researchOutline, undefined);
-  assert.ok(!h.view.researchLevels.isWriting(h.root.id));
+  assert.ok(!h.view.treeProof.levels.isWriting(h.root.id));
   assert.ok(notices.at(-1).includes('stopped'));
 });
 
 test('the web switch off reaches both levels', async () => {
   const h = await tree();
   h.host.settings.webResearch = false;
-  await h.view.researchLevels.start('outline');
+  await h.view.treeProof.levels.start('outline');
   assert.equal(h.calls[0].web, false);
-  await h.view.researchLevels.start('preview');
+  await h.view.treeProof.levels.start('preview');
   assert.ok(h.asks.length === 3 && h.asks.every(entry => entry.context.researchMode === 'local'));
 });
 
 test('the preview: each card one brief with no plan, look-up, images or charts; then the notes take the same cards, a second preview none', async () => {
   for (const knowledge of [true, false]) {
     const h = await tree({ knowledge });
-    await h.view.researchLevels.start('outline');
-    await h.view.researchLevels.start('preview');
+    await h.view.treeProof.levels.start('outline');
+    await h.view.treeProof.levels.start('preview');
     await settled();
     assert.deepEqual(titles(h), ['Kid1', 'Kid2', 'Root']);
     assert.equal(h.planCalls.length + h.looks.length, 0);
@@ -118,8 +118,8 @@ test('the preview: each card one brief with no plan, look-up, images or charts; 
     const note = await h.note(h.kids[0]);
     assert.equal(note.researchOverview, true);
     assert.equal(note.researchOutline, undefined, 'the outline mark is gone');
-    await h.view.researchLevels.start('preview');
-    await h.view.researchLevels.start('outline');
+    await h.view.treeProof.levels.start('preview');
+    await h.view.treeProof.levels.start('outline');
     assert.equal(h.asks.length, 3);
     assert.equal(h.calls.length, 1);
     h.asks.length = 0;
@@ -134,7 +134,7 @@ test("the preview keeps a card's own text", async () => {
   const h = await tree();
   await h.repo.updateNote(h.kids[0].path, { detail: 'MY OWN LONG TEXT' });
   await h.sync();
-  await h.view.researchLevels.start('preview');
+  await h.view.treeProof.levels.start('preview');
   assert.match((await h.note(h.kids[0])).detail, /MY OWN LONG TEXT/);
 });
 

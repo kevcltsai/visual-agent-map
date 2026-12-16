@@ -7,44 +7,15 @@ import { isPlaceholder, type Note } from "../../repository";
 import { summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
 import { localDate } from "../../core/map-chat-transcript";
 import { RESEARCH_OUTLINE_CARDS } from "../../core/steps/research-outline/step";
-import { aiModeOptions } from "./ai-mode";
-import { type CardRuns } from "./card-runs";
-import { type CardTaskContext } from "./card-task-context";
 import { researchWebLines, type ResearchWebTally } from "./chat-research-run";
-import { type ChatResearchOutcome } from "./map-chat-chain-run";
-import { type MapWrite } from "./map-write";
-import { type MultiResearch } from "./multi-research";
 import { errorNotice } from "./note-style-picker";
 import { noteUndoStep } from "./note-undo";
-import { type NoteWriteRecord } from "./note-write-record";
-import { type ResearchAllRuns } from "./research-all";
-import { type ResearchAllControl } from "./research-all-control";
-import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { type PlanNode } from "./subtree-plan";
-import { type TreeAlignment } from "./tree-alignment";
+import { type TreeProofControlHost } from "./tree-proof-control";
 
 /** The two levels of 全部研究 before the full notes: 大綱 (one sentence a card) and 預覽 (a brief of each card). */
 export type ResearchLevel = "outline" | "preview";
-
-export interface ResearchLevelsHost {
-  session(): MapSession;
-  plugin(): VisualAgentMapPlugin;
-  cardContext(): CardTaskContext;
-  runAvailability(): RunAvailability;
-  researchAll(): ResearchAllControl;
-  multiResearch(): MultiResearch;
-  cardRuns(): CardRuns;
-  noteRecord(): NoteWriteRecord;
-  mapWrite(): MapWrite;
-  treeAlignment(): TreeAlignment;
-  researchAllRuns(): ResearchAllRuns;
-  render(): void;
-  closed(): boolean;
-  updateHistoryButtons(): void;
-  /** The view as the origin of its own note writes. */
-  owner(): object;
-}
 
 interface LevelRun {
   map: MapDocument;
@@ -82,7 +53,7 @@ export function levelTrees(
 export class ResearchLevels {
   /** The cards whose outline is being written now (their tag says so). */
   private writing: { path: string; ids: Set<string> } | null = null;
-  constructor(private readonly host: ResearchLevelsHost) {}
+  constructor(private readonly host: TreeProofControlHost) {}
   private get session(): MapSession {
     return this.host.session();
   }
@@ -150,24 +121,7 @@ export class ResearchLevels {
   private async preview(trees: readonly LevelTree[], { map, path, signal, live }: LevelRun): Promise<void> {
     const ids = trees.flatMap(tree => tree.write);
     const web: ResearchWebTally = { searches: 0 };
-    const outcome = await new Promise<ChatResearchOutcome>(resolve => {
-      void this.host.multiResearch().startMultiResearch(
-        {
-          requirements: "",
-          settled: aiModeOptions(false, false, "fast", this.plugin.settings.webResearch !== false, false),
-          // A card that holds the user's own text keeps it.
-          rewrite: false
-        },
-        undefined,
-        tally => (web.searches += tally.searches),
-        resolve,
-        signal,
-        undefined,
-        ids,
-        this.host.runAvailability().researchAllKnowledgeKey(),
-        { outline: this.host.cardContext().subtreePlanNodes(), chartOwner: signal }
-      );
-    });
+    const outcome = await this.host.researchAll().runBriefs(ids, tally => (web.searches += tally.searches), signal);
     if (outcome.kind !== "settled") return void new Notice(t("ui.research_all_not_started"));
     const written = (outcome.topics ?? []).filter(topic => topic.status === "succeeded").map(topic => topic.id);
     this.report(
@@ -236,7 +190,7 @@ export class ResearchLevels {
     for (let from = 0; from < ids.length && !signal.aborted; from += RESEARCH_OUTLINE_CARDS) {
       const write = ids.slice(from, from + RESEARCH_OUTLINE_CARDS);
       try {
-        const reply = await this.plugin.researchOutline(
+        const reply = await runs.outline(
           {
             ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
             language: base.contentLanguage ?? base.language,

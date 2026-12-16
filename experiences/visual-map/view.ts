@@ -43,7 +43,6 @@ import { ChatRecords } from "./chat-records";
 import { TitleSuggest } from "./title-suggest";
 import { ResearchRun } from "./research-run";
 import { MultiResearch } from "./multi-research";
-import { ResearchLevels } from "./research-levels";
 import { ResearchAllControl } from "./research-all-control";
 import { TreeProofControl } from "./tree-proof-control";
 import { ResearchBar } from "./research-bar";
@@ -3721,7 +3720,6 @@ export class VisualAgentMapView extends ItemView {
     return (this.researchBarState ??= new ResearchBar({
       plugin: () => this.plugin,
       session: () => this.session,
-      researchLevels: () => this.researchLevels,
       treeProof: () => this.treeProof,
       researchAll: () => this.researchAll,
       researchAllRuns: () => this.researchAllRuns,
@@ -3767,26 +3765,6 @@ export class VisualAgentMapView extends ItemView {
       proofRuns: () => this.treeProof.proofRuns,
       render: () => this.render(),
       closed: () => this.closed
-    }));
-  }
-  private researchLevelsState?: ResearchLevels;
-  private get researchLevels(): ResearchLevels {
-    return (this.researchLevelsState ??= new ResearchLevels({
-      session: () => this.session,
-      plugin: () => this.plugin,
-      cardContext: () => this.cardContext,
-      runAvailability: () => this.runAvailability,
-      researchAll: () => this.researchAll,
-      multiResearch: () => this.multiResearch,
-      cardRuns: () => this.cardRuns,
-      noteRecord: () => this.noteRecord,
-      mapWrite: () => this.mapWrite,
-      treeAlignment: () => this.treeAlignment,
-      researchAllRuns: () => this.researchAllRuns,
-      render: () => this.render(),
-      closed: () => this.closed,
-      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
-      owner: () => this
     }));
   }
   private multiResearchState?: MultiResearch;
@@ -4958,7 +4936,6 @@ export class VisualAgentMapView extends ItemView {
       session: () => this.session,
       plugin: () => this.plugin,
       cardContext: () => this.cardContext,
-      researchLevels: () => this.researchLevels,
       treeProof: () => this.treeProof,
       mapCanvas: () => this.mapCanvas,
       shownChanges: () => this.edgeLayer.shownChanges()

@@ -6,7 +6,7 @@ import type { MapDocument } from "../../map-model";
 import { type CardTaskContext } from "./card-task-context";
 import { researchAllMenu, type ResearchAllRuns } from "./research-all";
 import { type ResearchAllControl } from "./research-all-control";
-import { type ResearchLevel, type ResearchLevels } from "./research-levels";
+import { type ResearchLevel } from "./research-levels";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
@@ -20,7 +20,6 @@ export interface ResearchBarHost {
   session(): MapSession;
   treeProof(): TreeProofControl;
   researchAll(): ResearchAllControl;
-  researchLevels(): ResearchLevels;
   researchAllRuns(): ResearchAllRuns;
   runAvailability(): RunAvailability;
   treeProofMenu(): TreeProofMenu;
@@ -110,7 +109,7 @@ export class ResearchBar {
       void (proof
         ? menu.startTreeProof(roots)
         : level
-          ? this.host.researchLevels().start(level, roots)
+          ? this.host.treeProof().levels.start(level, roots)
           : this.host
               .researchAll()
               .startResearchAll(roots, again, onlyNew)

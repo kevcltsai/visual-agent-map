@@ -184,8 +184,6 @@ import type { ResearchObserver } from "./ai/research-observer";
 import { AiTaskService } from "./core/ai-task-service";
 import { mermaidSyntaxCheck } from "./ai/mermaid-safety";
 import { localizedResponseSchema } from "./core/steps/task/schemas";
-import { runResearchOutline } from "./core/research-outline-service";
-import type { ResearchOutlineReply, ResearchOutlineRequest } from "./core/steps/research-outline/step";
 import { OutlineGenerationService, providerOutlineRunner } from "./core/outline-generation-service";
 import { youtubePlayable } from "./experiences/visual-map/video-playable";
 import { AnalysisDraftService, providerAnalysisDraftRunner } from "./core/analysis-draft-service";
@@ -858,9 +856,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly outlineGeneration = new OutlineGenerationService(providerOutlineRunner(this.aiCalls, this.aiTaskOptions));
   readonly analysisDraft = new AnalysisDraftService(providerAnalysisDraftRunner(this.aiCalls));
   readonly researchPlan = new ResearchPlanService(providerResearchPlanRunner(this.aiCalls));
-  /** One call of 全部研究大綱. */
-  readonly researchOutline = (request: ResearchOutlineRequest, signal: AbortSignal): Promise<ResearchOutlineReply> =>
-    runResearchOutline(this.aiCalls, request, signal);
   private readonly researchFigures = providerResearchFigures(this.aiCalls);
   readonly mapChat = new MapChatService(providerMapChatRunner(this.aiCalls));
   /** Translated share text kept for this Obsidian session only (never written to disk); emptied on unload. */

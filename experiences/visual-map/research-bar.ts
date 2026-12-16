@@ -6,6 +6,7 @@ import type { MapDocument } from "../../map-model";
 import { type CardTaskContext } from "./card-task-context";
 import { researchAllMenu, type ResearchAllRuns } from "./research-all";
 import { type ResearchAllControl } from "./research-all-control";
+import { type ResearchLevel } from "./research-levels";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
@@ -85,14 +86,15 @@ export class ResearchBar {
   /**
    * 全部研究 pressed: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. `proof`: the same
    * steps for 全部校對 (it is not offered where the trees get no areas); `again`: for 全部重新研究, which takes `chosen`
-   * trees without asking; `onlyNew`: 只研究未研究的卡片. A press that finds every card researched opens the arrow menu, with 全部重新研究 for those trees.
+   * trees without asking; `onlyNew`: 全部研究筆記; `level`: 全部研究大綱 or 全部研究預覽. A press that finds every card researched opens the arrow menu, with 全部重新研究 for those trees.
    */
   pressResearchAll(
     anchor: HTMLElement,
     proof = false,
     again = false,
     chosen?: readonly string[],
-    onlyNew = false
+    onlyNew = false,
+    level?: ResearchLevel
   ): void {
     if (!this.map || (proof && (!this.host.researchAll().zonesAllowed() || this.host.treeProof().treeProofBlocked())))
       return;
@@ -106,15 +108,17 @@ export class ResearchBar {
     const start = (roots?: readonly string[]): void =>
       void (proof
         ? menu.startTreeProof(roots)
-        : this.host
-            .researchAll()
-            .startResearchAll(roots, again, onlyNew)
-            .then(nothingLeft => {
-              if (!nothingLeft) return;
-              // The toolbar was drawn again: the menu hangs under the button that is there now.
-              const under = this.researchAllButtons().find(el => el.getBoundingClientRect?.().width) ?? anchor;
-              menu.openTreeProofMenu(undefined, under, roots);
-            }));
+        : level
+          ? this.host.treeProof().levels.start(level, roots)
+          : this.host
+              .researchAll()
+              .startResearchAll(roots, again, onlyNew)
+              .then(nothingLeft => {
+                if (!nothingLeft) return;
+                // The toolbar was drawn again: the menu hangs under the button that is there now.
+                const under = this.researchAllButtons().find(el => el.getBoundingClientRect?.().width) ?? anchor;
+                menu.openTreeProofMenu(undefined, under, roots);
+              }));
     if (chosen) return start(chosen);
     if (trees.length < 2) {
       start();
@@ -130,7 +134,17 @@ export class ResearchBar {
     );
     const pop = openTreePicker(host, anchor, {
       title: t(
-        proof ? "ui.tree_proof_pick_title" : again ? "ui.research_all_again_pick_title" : "ui.research_all_pick_title"
+        proof
+          ? "ui.tree_proof_pick_title"
+          : again
+            ? "ui.research_all_again_pick_title"
+            : level === "outline"
+              ? "ui.research_all_outline_pick_title"
+              : level === "preview"
+                ? "ui.research_all_preview_pick_title"
+                : onlyNew
+                  ? "ui.research_all_notes_pick_title"
+                  : "ui.research_all_pick_title"
       ),
       buttonText: t(proof ? "ui.tree_proof_pick_start" : "ui.research_all_pick_start"),
       trees,
@@ -173,6 +187,20 @@ export class ResearchBar {
   /** 全部校對 and 全部重新研究 are offered only where the trees get areas. */
   proofOffered(): boolean {
     return this.host.researchAll().zonesAllowed();
+  }
+  /** The three levels of 全部研究, from the big picture to the full notes; the first two only where the trees get areas. */
+  levelItems(anchor: HTMLElement, roots?: readonly string[]): Array<{ title: string; icon: string; run: () => void }> {
+    const press = (onlyNew: boolean, level?: ResearchLevel) => (): void =>
+      this.pressResearchAll(anchor, false, false, roots, onlyNew, level);
+    return [
+      ...(this.proofOffered()
+        ? [
+            { title: t("ui.research_all_outline"), icon: "list-tree", run: press(false, "outline") },
+            { title: t("ui.research_all_preview"), icon: "scan-text", run: press(false, "preview") }
+          ]
+        : []),
+      { title: t("ui.research_all_notes"), icon: "flask-conical", run: press(true) }
+    ];
   }
   switchItems(): ResearchSwitchItem[] {
     return researchSwitchItems(this.host.plugin());

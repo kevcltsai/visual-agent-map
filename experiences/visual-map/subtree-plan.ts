@@ -14,6 +14,8 @@ export interface PlanNode {
   researched: boolean;
   /** The note holds only the overview of a newly expanded card (`research-overview`): only 全部研究 treats it as not yet researched. */
   overview?: boolean;
+  /** Has only the sentence of 全部研究大綱 (and is not researched). */
+  outlined?: boolean;
 }
 
 /** quick: the direct subtopics integrate their own subtopics, then the root; bottom-up: every parent from the deepest up; research-first: research the unresearched leaves, then bottom-up. */

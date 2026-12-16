@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Research all has three levels, in the menu beside the button: an outline (one sentence for every card and an overall conclusion, written in one go), a preview (a brief of each card), and full notes. Each level skips the cards that already have it or more.
+
 ### Changed
 
 - Building a mind map in map chat no longer starts research on its own; the reply offers a "Research this tree" button instead.

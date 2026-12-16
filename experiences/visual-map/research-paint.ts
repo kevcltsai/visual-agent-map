@@ -34,9 +34,10 @@ export interface ResearchPaintHost {
 
 /** A saved summary on a card: the first sentence of a 深摘要, with the whole text as its tooltip. */
 export function paintSummary(el: HTMLElement | null | undefined, summary: string): void {
-  el?.setText(summaryLead(summary));
-  el?.setAttr("title", summary);
-  el?.removeClass("is-preview");
+  if (!el) return;
+  el.removeClass("is-preview");
+  el.setText(summaryLead(summary));
+  el.title = summary;
 }
 
 /** Running research on the cards already drawn: the stage chip, the searches and the streaming summary, and the header's meter. */

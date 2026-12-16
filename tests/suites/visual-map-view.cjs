@@ -195,11 +195,12 @@ test('VAM notes hide properties in reading and live preview without removing fro
   assert.doesNotMatch(styles, /\.markdown-preview-view\.vam-topic-markdown \.metadata-container/);
   assert.doesNotMatch(styles, /!important/);
 });
-test('preview cards display only editable preview content', () => {
+test('preview cards display the editable preview, and above it only a deep summary', () => {
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/hover-card.ts'), 'utf8');
   const card = source.slice(source.indexOf('preview.createEl("strong", { text: note.title })'), source.indexOf('const host = workspace.getBoundingClientRect()'));
   assert.match(card, /note.preview/);
-  assert.doesNotMatch(card, /note.summary|User Notes|目前結論/);
+  assert.match(card, /if \(deep && [^\n]*\n\s*render\(note\.summary/);
+  assert.doesNotMatch(card, /User Notes|目前結論/);
 });
 test('preview renderer receives Markdown in original order with no extra Preview label', () => {
   const created = []; let rendered;
@@ -207,9 +208,9 @@ test('preview renderer receives Markdown in original order with no extra Preview
   const element = () => ({style:{setProperty(){}},addEventListener(){},createEl(tag, options){created.push([tag,options.text]);return element()},createDiv(){return element()},getBoundingClientRect(){return rect},remove(){}});
   const workspace = element(); const contentEl = {querySelector(){return workspace}};
   const {VisualAgentMapView} = load('experiences/visual-map/view.ts', {obsidian:{...obsidian,MarkdownRenderer:{render(app, markdown, el, path){rendered={markdown,path};return Promise.resolve()}}}});
-  const view = new VisualAgentMapView({app:{}},{settings:{...DEFAULT_SETTINGS}}); view.contentEl=contentEl;view.map=map([node('a')]);
+  const view = new VisualAgentMapView({app:{vault:{getAbstractFileByPath:()=>null}}},{settings:{...DEFAULT_SETTINGS}}); view.contentEl=contentEl;view.map=map([node('a')]);
   const markdown='Text first\n\n![Image](https://example.com/a.png)\n\nText after\n\n|A|B|\n|---|---|\n|1|2|';
-  view.hoverPreview.showHoverCard({...element(),dataset:{nodeId:'a'},querySelector(){return null}},{title:'Topic',preview:markdown});
+  view.hoverPreview.showHoverCard({...element(),dataset:{nodeId:'a'},querySelector(){return null}},{title:'Topic',summary:'One sentence',preview:markdown});
   assert.equal(rendered.markdown,markdown);assert.equal(rendered.path,'a.md');assert.deepEqual(created,[['strong','Topic']]);
 });
 test('multi research modal: no per-topic depth radios (no web/no-web switch, requirement change D-2026-12-02); the list shows names only; the request carries no mode and no style key until one is chosen (was: detailTemplateId; D2); immediate close on start', () => {
@@ -4125,12 +4126,12 @@ function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedN
   host.getBoundingClientRect = () => ({ left: 0, top: 0, right: hostWidth, bottom: hostHeight, width: hostWidth, height: hostHeight });
   host.createDiv = cls => { const el = dom.element('div', { cls }); el.style = { setProperty() {} }; host.children.push(el); return el; };
   const view = Object.create(VisualAgentMapView.prototype);
-  Object.assign(view, { contentEl: { querySelector: () => host }, plugin: { settings: { previewScale }, researchProgress: null }, map: { nodes: [{ id: 'a', path: 'a.md' }] }, presentation: null, hoverCard: null });
+  Object.assign(view, { app: { vault: { getAbstractFileByPath: () => null } }, contentEl: { querySelector: () => host }, plugin: { settings: { previewScale }, researchProgress: null }, map: { nodes: [{ id: 'a', path: 'a.md' }] }, presentation: null, hoverCard: null });
   const box = rect => ({ ...rect, width: rect.right - rect.left, height: rect.bottom - rect.top });
   const card = { dataset: { nodeId: 'a' }, getBoundingClientRect: () => cardRect, querySelector: selector => (selector === '.vam-node-tools' && tools ? { getBoundingClientRect: () => box(tools) } : null) };
   const neighbour = (rect, selected) => ({ classList: { contains: name => name === 'is-selected' && selected }, getBoundingClientRect: () => box(rect), querySelector: () => null });
   view.mapCanvas.cardEls = new Map([['a', card], ...selectedNeighbours.map((rect, i) => [`n${i}`, neighbour(rect, true)]), ['unselected', neighbour({ left: 0, top: 0, right: hostWidth, bottom: hostHeight }, false)]]);
-  view.hoverPreview.showHoverCard(card, { title: 'T', preview: 'body' });
+  view.hoverPreview.showHoverCard(card, { title: 'T', summary: '', preview: 'body' });
   const preview = host.children.at(-1);
   const px = key => (view.hoverPreview.hoverCard ? parseFloat(view.hoverPreview.hoverCard.style[key]) : NaN);
   return { shown: !!view.hoverPreview.hoverCard, left: px('left'), top: px('top'), width: px('width'), maxHeight: px('maxHeight'), preview };

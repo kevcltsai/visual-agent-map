@@ -399,13 +399,13 @@ test('askModel: a mermaid block the parser rejects is written as text; the rest 
   const syntax = async code => (/showTitle/.test(code) ? 'invalid' : 'ok');
   const on = fixture([TASK_REPLY(detail)], { syntax });
   const off = fixture([TASK_REPLY(detail)], {});
-  const plain = await off.service.askModel({ ...off.base, addCharts: undefined }, 'claude:sonnet', 'low');
-  const checked = await on.service.askModel({ ...on.base, addCharts: undefined }, 'claude:sonnet', 'low');
+  const plain = await off.service.askModel({ ...off.base, addCharts: undefined, researchDepth: 'normal' }, 'claude:sonnet', 'low');
+  const checked = await on.service.askModel({ ...on.base, addCharts: undefined, researchDepth: 'normal' }, 'claude:sonnet', 'low');
   assert.match(plain.detail, /```mermaid\npie showTitle/);
   assert.equal(checked.detail, plain.detail.replace('```mermaid\npie showTitle', '```text\npie showTitle'));
   const [kept, warns] = await withWarn(async () => {
     const down = fixture([TASK_REPLY(detail)], { syntax: async () => 'unavailable' });
-    return down.service.askModel({ ...down.base, addCharts: undefined }, 'claude:sonnet', 'low');
+    return down.service.askModel({ ...down.base, addCharts: undefined, researchDepth: 'normal' }, 'claude:sonnet', 'low');
   });
   assert.equal(kept.detail, plain.detail);
   assert.equal(warns.length, 1);

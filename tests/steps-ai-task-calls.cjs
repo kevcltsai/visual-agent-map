@@ -862,7 +862,7 @@ test('research stopped during async Mermaid validation does not return a parsed 
   const controller = new AbortController();
   let release;
   const h = rig({ extra: { mermaidSyntax: async () => { await new Promise(resolve => { release = resolve; }); return true; } }, handler: call => answer(call, JSON.stringify({ summary: 'S', detail: 'D\n\n```mermaid\ngraph TD\n  A --> B\n```', suggestions: [], visualReferences: [] })) });
-  const done = h.service.askModel(context(), 'gpt-6-luna', 'low', controller.signal, h.mark);
+  const done = h.service.askModel(context({ researchDepth: 'normal' }), 'gpt-6-luna', 'low', controller.signal, h.mark);
   await waitFor(() => !!release);
   controller.abort(); release();
   await assert.rejects(done, error => error.name === 'AbortError');

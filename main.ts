@@ -583,7 +583,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     version: () => this.manifest.version,
     repoUrl: PUBLIC_REPO_URL
   });
-  /** The covers of 全部研究深摘要, looked for after its text is written. */
+  /** The covers of a deep summary run, looked for after its text is written. */
   readonly researchCovers = new ResearchCovers({
     ...this.commons,
     repository: () => this.repo,

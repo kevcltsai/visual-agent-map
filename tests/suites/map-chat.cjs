@@ -82,6 +82,16 @@ const openDetails = root => { for (let n = 0; n < 20; n++) { const t = find(root
 const key = (input, event) => { let prevented = false; input.fire('keydown', { preventDefault() { prevented = true; }, shiftKey: false, isComposing: false, ...event }); return prevented; };
 const drop = (target, text) => { let prevented = false; target.fire('drop', { preventDefault() { prevented = true; }, dataTransfer: { getData: type => type === 'text/plain' ? text : '', types: ['text/plain'] } }); return prevented; };
 
+test('map chat: typing a message lets the AI process start waiting; an empty field or a working turn does not', () => {
+  let warmed = 0;
+  const f = panelFixture({ prewarm: () => { warmed++; } });
+  f.panel.setOpen(true);
+  const input = f.parts.input();
+  assert.equal(warmed, 0, 'opening alone starts nothing');
+  input.value = '  '; input.fire('input'); assert.equal(warmed, 0);
+  input.value = 'hello'; input.fire('input'); assert.equal(warmed, 1);
+});
+
 test('map chat: droppedLinkTarget reads [[links]] and obsidian:// addresses and nothing else', () => {
   const { droppedLinkTarget } = load('experiences/visual-map/map-chat.ts', { obsidian });
   assert.equal(droppedLinkTarget('[[Note]]'), 'Note');

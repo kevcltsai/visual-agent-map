@@ -522,6 +522,8 @@ export interface MapChatHost {
   selectedIds(): string[];
   /** The × of a selected-topic chip: takes this one card out of the canvas selection (the card itself is untouched). Absent: the chip has no ×. */
   deselectTopic?(id: string): void;
+  /** The user is typing a message to send: the AI process may start waiting for it. Makes no AI call. */
+  prewarm?(): void;
   /** The panel asks to send the current draft. */
   send(): void;
   /** The panel asks to stop the running request. */

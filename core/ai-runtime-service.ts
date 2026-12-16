@@ -117,8 +117,8 @@ export function claudeCodeAiRuntime(
       // The check failed (often: not signed in) or has not finished; its own message, when it has one, is the reason.
       return state.error ? { status: "error", error: state.error } : { status: "error" };
     },
-    prewarm: (model, { effort, schema, webSearch }) => {
-      get().prewarm(providerModelId(model), effort, schema, webSearch);
+    prewarm: (model, { effort, schema, webSearch, ownSystemPrompt }) => {
+      get().prewarm(providerModelId(model), effort, schema, webSearch, ownSystemPrompt);
     }
   };
 }
@@ -201,7 +201,7 @@ export class AiRuntimeService {
   /** One Claude runtime per executable and folder, so what it learns about the CLI (stream options) is remembered. */
   private claudeRuntime: { key: string; runtime: ClaudeCodeCliRuntime } | null = null;
 
-  /** One idle Claude process at most, started when the research dialog opens (see ClaudeWarmPool). */
+  /** One idle Claude process at most, started while a map chat message is typed (see ClaudeWarmPool). */
   private readonly warmPool: ClaudeWarmPool<ClaudeProcess>;
   private readonly ownedProcesses = new Set<OwnedProviderProcess>();
 

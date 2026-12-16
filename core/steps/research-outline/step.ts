@@ -1,4 +1,5 @@
 import { instructionLanguageOf } from "../../../i18n";
+import { sentencesOf } from "../../book-pipeline/prose-checks";
 import { singleLine } from "../../book-pipeline/text";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import {
@@ -58,9 +59,6 @@ export const RESEARCH_OUTLINE_SCHEMA = {
   required: ["cards", "overall"]
 };
 
-const writesRoot = (request: ResearchOutlineRequest): boolean =>
-  request.cards.some(card => card.parentId === null && request.write.includes(card.id));
-
 /** 全部研究大綱: one sentence for each card of a tree that was not researched, and the conclusion of the whole for its root. */
 export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, ResearchOutlineReply> = {
   id: "research-outline",
@@ -104,9 +102,11 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
         summaries.set(card.id, summary);
     }
     if (!summaries.size) fail("The reply names no card of the request");
-    return {
-      summaries,
-      overall: writesRoot(request) && typeof value.overall === "string" ? value.overall.trim().slice(0, 1500) : ""
-    };
+    const root = request.cards.find(card => card.parentId === null && request.write.includes(card.id));
+    const overall = root && typeof value.overall === "string" ? value.overall.trim().slice(0, 1500) : "";
+    // A model may give the root's answer only in `overall`: its first sentence is then the root's.
+    if (root && overall && !summaries.has(root.id))
+      summaries.set(root.id, singleLine(sentencesOf(overall)[0] ?? overall, 300));
+    return { summaries, overall };
   }
 };

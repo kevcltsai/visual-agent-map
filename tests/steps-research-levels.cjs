@@ -154,3 +154,11 @@ test('the outline reply: unknown, context and repeated cards are dropped; an emp
   assert.equal(reply.overall, '', 'the root is not written');
   assert.throws(() => researchOutlineStep.parse('{"cards":[],"overall":""}', request));
 });
+
+test("the outline reply: a root answered only in `overall` gets its first sentence", () => {
+  const { researchOutlineStep } = load('core/steps/research-outline/step.ts', { obsidian });
+  const request = { title: 'M', cards: [{ id: 'r', title: 'R', parentId: null, summary: '' }, { id: 'a', title: 'A', parentId: 'r', summary: '' }], write: ['r', 'a'], web: false, today: '2026-01-15', language: 'zh-TW', model: 'm', reasoning: 'low' };
+  const reply = researchOutlineStep.parse(JSON.stringify({ cards: [{ card: 'n2', summary: '甲' }], overall: '先看毛利。再看選址。' }), request);
+  assert.equal(reply.summaries.get('r'), '先看毛利。');
+  assert.equal(reply.overall, '先看毛利。再看選址。');
+});

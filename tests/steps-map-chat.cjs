@@ -139,13 +139,14 @@ test('parser rejects a malformed whole reply and caps the number of actions', ()
   assert.ok(result.rejected.every(entry => entry.code === 'too_many'));
 });
 // A missing one reads as false, so one action that forgets it does not send the whole reply back.
-const MAP_CHAT_OPTIONAL = ['rewrite', 'videos', 'videosOff'];
-test('schema lists exactly the kinds and run actions, and every property but the one-time optional ones is required', () => {
+// Every other action field is optional: the prompt tells the model to leave unused ones out, and a required one it leaves out costs a second full reply.
+const MAP_CHAT_REQUIRED = ['kind', 'imagesOff'];
+test('schema lists exactly the kinds and run actions, and only kind and imagesOff are required of an action', () => {
   const properties = MAP_CHAT_SCHEMA.properties.actions.items.properties;
   assert.deepEqual(plain(properties.kind.enum), plain(MAP_CHAT_ACTION_KINDS));
   assert.equal(MAP_CHAT_ACTION_KINDS.length, 30);
   assert.deepEqual(plain(properties.action.enum), [...plain(MAP_RUN_ACTIONS), '']);
-  assert.deepEqual(plain(MAP_CHAT_SCHEMA.properties.actions.items.required).sort(), Object.keys(properties).filter(key => !MAP_CHAT_OPTIONAL.includes(key)).sort());
+  assert.deepEqual(plain(MAP_CHAT_SCHEMA.properties.actions.items.required), MAP_CHAT_REQUIRED);
   // Codex strict output: every object in the schema Codex gets, top level included, lists all its properties as required (a missing one is a 400).
   const strict = (node, where) => {
     if (!node || typeof node !== 'object') return;
@@ -462,6 +463,27 @@ test('schema: "rewrite" is not required for Claude (a missing one reads as false
   assert.equal(parsed.actions.length, 1);
   assert.equal(parsed.actions[0].rewrite, undefined);
 });
+test('schema and prompt agree: the action the prompt shows, and every kind with only its own fields, pass the Claude schema', () => {
+  const Ajv = require('ajv');
+  const { claudeOutputSchema } = load('ai/runtime/claude-code-cli.ts', { 'node:child_process': { spawn() {} } });
+  const valid = new Ajv({ strict: false }).compile(claudeOutputSchema(MAP_CHAT_SCHEMA));
+  // A field the schema requires and the prompt leaves out makes the CLI ask for the whole reply a second time (seen live: "changes", "mode").
+  for (const language of ['en', 'zh-TW']) {
+    const example = mapChatStep.render(request({ language })).match(/\{"reply":"","actions":\[.*?\],"changeRequested":false,"remaining":""\}/);
+    assert.ok(example, language);
+    assert.equal(valid(JSON.parse(example[0])), true, `${language}: ${JSON.stringify(valid.errors)}`);
+  }
+  const slim = [
+    { kind: 'add_child', imagesOff: false, parentId: 'a', title: 'T', summary: 'S', ref: 'n1' },
+    { kind: 'rename_topic', imagesOff: false, nodeId: 'a', title: 'New' },
+    { kind: 'run_map_action', imagesOff: false, action: 'research_standard', nodeIds: ['a'] }
+  ];
+  const reply = { reply: 'ok', actions: slim, changeRequested: true, remaining: '' };
+  assert.equal(valid(reply), true, JSON.stringify(valid.errors));
+  const out = parseMapChat(JSON.stringify(reply), context({ selected: [topic('a')] }));
+  assert.equal(out.actions.length, 3);
+  assert.equal(out.rejected.length, 0);
+});
 test('service stop: an aborted signal throws MapChatError stopped before and after the run', async () => {
   const controller = new AbortController();
   controller.abort();
@@ -578,7 +600,7 @@ test('C1: the prompt forbids counts in "reply" and keeps the one-sentence rule w
   assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /只用一句話說明將要做什麼/);
 });
 test('C1: the style is not part of the action schema, and the step version is 22 (version 22: auditing the whole map researches its main cards, not only the root, and no requested item is announced as skipped; version 21: a batch whose notes are not in the context selects the cards instead of asking the user to, and a title plus a list is one root card with the items as children; version 20: find_images takes several targets and the picture is put in automatically; version 16 added the image anchor actions; the prompt lost the detailed and redo texts, gained the no-count rule, the topic-type and relation text and the change-kind text and the reply-undo text, and the add and remove relation text (chat 06) and the sibling order text (chat 07) and the appearance text (chat 08) and the reorder_topics text (persona 23), and the hypothesis leaning text (leaning, strength none); D-2026-10-231: mode replaces depth)', () => {
-  assert.equal(mapChatStep.version, 47);
+  assert.equal(mapChatStep.version, 48);
   assert.equal(JSON.stringify(MAP_CHAT_SCHEMA).includes('style'), false);
 });
 
@@ -742,10 +764,9 @@ test('B1 view operations: collapse_topic, expand_topic and focus_topic need a ca
   const bad = parse(reply(item('collapse_topic'), item('focus_topic', { nodeId: 'ghost' })));
   assert.deepEqual(bad.rejected.map(entry => entry.code), ['missing_field', 'unknown_node']);
 });
-test('B1 schema: ref is a required string property and the kinds list ends with the view operations, then the topic type actions (chat 03), then the relation actions (chat 06), then the appearance action (chat 08), then reorder_topics (persona 23)', () => {
+test('B1 schema: ref is a string property and the kinds list ends with the view operations, then the topic type actions (chat 03), then the relation actions (chat 06), then the appearance action (chat 08), then reorder_topics (persona 23)', () => {
   const properties = MAP_CHAT_SCHEMA.properties.actions.items.properties;
   assert.deepEqual(plain(properties.ref), { type: 'string' });
-  assert.ok(MAP_CHAT_SCHEMA.properties.actions.items.required.includes('ref'));
   assert.deepEqual(plain(properties.kind.enum).slice(10), ['create_map', 'open_map', 'collapse_topic', 'expand_topic', 'auto_layout', 'focus_topic', 'set_topic_kind', 'ask_topic_kind', 'add_relation', 'remove_relation', 'set_appearance', 'rename_map', 'reorder_topics', 'add_anchor', 'link_anchor', 'read_md_file', 'edit_book_plan', 'edit_book_thread', 'place_image', 'move_anchor']);
 });
 test('B1 context: map titles (cleaned, at most 200) and the noEditableMap flag reach the model; the selection size is kept', () => {
@@ -871,15 +892,12 @@ test('B1 open_map matching: exact first, then contains; case, spacing and Tradit
 
 // ---- B2-feat: research options, shallow research, integration, structure tidy ----
 const researchItem = (fields = {}) => item('run_map_action', { action: 'research_standard', nodeIds: ['a'], ...fields });
-test('B2 schema: mode (quick|standard|"") and images (boolean) are in the strict schema and required; depth is gone', () => {
+test('B2 schema: mode (quick|standard|"") and images (boolean) are in the schema; depth is gone', () => {
   const entry = MAP_CHAT_SCHEMA.properties.actions.items;
   assert.deepEqual(plain(entry.properties.mode), { type: 'string', enum: ['quick', 'standard', ''] });
   assert.deepEqual(plain(entry.properties.images), { type: 'boolean' });
-  assert.ok(entry.required.includes('mode') && entry.required.includes('images'));
   assert.equal('depth' in entry.properties, false); assert.equal(entry.required.includes('depth'), false);
   assert.equal(entry.additionalProperties, false);
-  // "rewrite" and the one-time image/video overrides are optional (a missing one is false); strict output makes them required and nullable (see the rewrite test).
-  for (const key of Object.keys(entry.properties).filter(key => !MAP_CHAT_OPTIONAL.includes(key))) assert.ok(entry.required.includes(key), `${key} is required (strict schema)`);
 });
 test('B2 parser: a research keeps mode, images and the extra requirement (direction); images are kept whatever mode was named (D-2026-12-02)', () => {
   const [kept] = parse(reply(researchItem({ mode: 'standard', images: true, direction: ' only after 2020 ' }))).actions;
@@ -924,7 +942,7 @@ test('D-231 counterexample (old data): a step-v4 reply with depth "deep", "norma
 });
 test('P1 needsWeb: strict schema field; only a boolean true counts; a missing field (older reply) or the string "true" is false; other actions ignore it', () => {
   const entry = MAP_CHAT_SCHEMA.properties.actions.items;
-  assert.deepEqual(plain(entry.properties.needsWeb), { type: 'boolean' }); assert.ok(entry.required.includes('needsWeb'));
+  assert.deepEqual(plain(entry.properties.needsWeb), { type: 'boolean' });
   assert.equal(parse(reply(researchItem({ needsWeb: true }))).actions[0].needsWeb, true);
   for (const value of ['true', 1, 'yes', null, false, undefined]) assert.equal(parse(reply(researchItem({ needsWeb: value }))).actions[0].needsWeb, undefined, String(value));
   assert.equal(parse(reply(researchItem())).actions[0].needsWeb, undefined, 'an older reply has no needsWeb: parses, false');
@@ -939,8 +957,8 @@ test('requirement change D-2026-12-02: a research request ignores the reply\'s m
 });
 test('P1 prompt (zh and en): complete is defined, later steps are not promised, the old "building a tree needs no research" is gone, needsWeb is described', () => {
   const en = mapChatStep.render(request({ language: 'en' })), zh = mapChatStep.render(request({ language: 'zh-TW' }));
-  for (const pattern of [/Complete means complete/, /every item that the source lists must get a card/, /never promise any other later step/, /Continuing: "remaining"/, /"remaining":""\}/, /build only the root card, add research_standard for it as the last action/, /needsWeb \(research_standard only/, /"images":false,"needsWeb":false/]) assert.match(en, pattern, String(pattern));
-  for (const pattern of [/「完整」要完整/, /來源列出的每一項都要有議題/, /不可承諾其他之後的步驟/, /接續："remaining"/, /"remaining":""\}/, /只建根議題，並把 research_standard 放在最後一個動作/, /needsWeb（只用於 research_standard/, /"images":false,"needsWeb":false/]) assert.match(zh, pattern, String(pattern));
+  for (const pattern of [/Complete means complete/, /every item that the source lists must get a card/, /never promise any other later step/, /Continuing: "remaining"/, /"remaining":""\}/, /build only the root card, add research_standard for it as the last action/, /needsWeb \(research_standard only/]) assert.match(en, pattern, String(pattern));
+  for (const pattern of [/「完整」要完整/, /來源列出的每一項都要有議題/, /不可承諾其他之後的步驟/, /接續："remaining"/, /"remaining":""\}/, /只建根議題，並把 research_standard 放在最後一個動作/, /needsWeb（只用於 research_standard/]) assert.match(zh, pattern, String(pattern));
   for (const text of [en, zh]) assert.doesNotMatch(text, /單純建樹或擴充樹不需要|building or extending a tree on its own never needs it/);
 });
 test('rewrite: optional schema field (one action without it does not send the reply back); only a boolean true counts; missing or wrong type is false; other actions ignore it; the request carries it only when true', () => {
@@ -968,10 +986,10 @@ test('imagesOff prompt (zh and en): the field is told to be always given, images
   assert.match(en, /imagesOff \(research_standard only: always give it; true when the user says, for this time only, no pictures \/ do not look for pictures; images:false alone does not turn the picture search off, imagesOff does; otherwise false\)/);
   assert.match(zh, /imagesOff（研究專用，必填：使用者說這次不要找圖才 true，只寫 images:false 關不掉找圖；否則 false）/);
 });
-test('rewrite prompt (zh and en): rewrite is only for an explicit whole-note rewrite and is listed in the JSON template', () => {
+test('rewrite prompt (zh and en): rewrite is only for an explicit whole-note rewrite', () => {
   const en = mapChatStep.render(request({ language: 'en' })), zh = mapChatStep.render(request({ language: 'zh-TW' }));
-  for (const pattern of [/rewrite \(research_standard only: true only when the user explicitly asks for the whole note to be rewritten/, /"otherProvider":false,"imagesOff":false,"rewrite":false/, /with rewrite=true and let the research write the new note; do not write the new note yourself or delete or edit the old text with edit_topic_note or edit_md_file/]) assert.match(en, pattern, String(pattern));
-  for (const pattern of [/rewrite（只用於 research_standard：只有使用者明確要求整篇重寫/, /"otherProvider":false,"imagesOff":false,"rewrite":false/, /設 rewrite=true，由研究寫出新筆記；不要自己用 edit_topic_note 或 edit_md_file 寫新筆記/]) assert.match(zh, pattern, String(pattern));
+  for (const pattern of [/rewrite \(research_standard only: true only when the user explicitly asks for the whole note to be rewritten/, /with rewrite=true and let the research write the new note; do not write the new note yourself or delete or edit the old text with edit_topic_note or edit_md_file/]) assert.match(en, pattern, String(pattern));
+  for (const pattern of [/rewrite（只用於 research_standard：只有使用者明確要求整篇重寫/, /設 rewrite=true，由研究寫出新筆記；不要自己用 edit_topic_note 或 edit_md_file 寫新筆記/]) assert.match(zh, pattern, String(pattern));
 });
 test('D-2026-12-02 research request: mode and map mode no longer matter; images only when asked; requirements carry the direction', () => {
   const action = (fields = {}) => parse(reply(researchItem(fields))).actions[0];
@@ -992,9 +1010,9 @@ test('B2 plan counterexample: researching 9 cards the reply created needs no pla
 });
 test('B2 prompt: research options, "research only when asked", headless integration and the structure-tidy rules are in both languages', () => {
   const en = mapChatStep.render(request({ language: 'en' }));
-  for (const pattern of [/images \(research_standard only/, /extra requirements for the research/, /add research_standard when the user asked for research/, /"new:<ref>" in the nodeIds of research_standard/, /no dialog opens/, /multi-level outline expansion/, /use only move_topic, run_map_action with merge, rename_topic and delete_topic/, /Prefer merging and moving/, /"direction":"","images":false/]) assert.match(en, pattern, String(pattern));
+  for (const pattern of [/images \(research_standard only/, /extra requirements for the research/, /add research_standard when the user asked for research/, /"new:<ref>" in the nodeIds of research_standard/, /no dialog opens/, /multi-level outline expansion/, /use only move_topic, run_map_action with merge, rename_topic and delete_topic/, /Prefer merging and moving/]) assert.match(en, pattern, String(pattern));
   const zh = mapChatStep.render(request({ language: 'zh-TW' }));
-  for (const pattern of [/images（只用於 research_standard/, /使用者要求研究或查資料時加 research_standard/, /不會開對話框/, /多層大綱展開/, /只用 move_topic、run_map_action 的 merge、rename_topic 與 delete_topic/, /優先用合併與移動/, /"direction":"","images":false/]) assert.match(zh, pattern, String(pattern));
+  for (const pattern of [/images（只用於 research_standard/, /使用者要求研究或查資料時加 research_standard/, /不會開對話框/, /多層大綱展開/, /只用 move_topic、run_map_action 的 merge、rename_topic 與 delete_topic/, /優先用合併與移動/]) assert.match(zh, pattern, String(pattern));
   for (const text of [en, zh]) assert.doesNotMatch(text, /open the synthesis dialog|開啟選取議題的整合|開啟整合對話框/i);
   assert.doesNotMatch(en, /quick research|standard research/i, 'no web choice is offered (D-2026-12-02)'); assert.doesNotMatch(zh, /快速研究|標準研究/);
 });
@@ -1488,11 +1506,10 @@ test('chat 03: a reply of step version 6 (no topicKind or strength keys) still p
   const old = item('add_child', { parentId: 'a', title: 'Old' }); delete old.topicKind; delete old.strength;
   assert.deepEqual(parse(reply(old)).actions, [{ kind: 'add_child', parentId: 'a', title: 'Old', summary: '' }]);
 });
-test('chat 03: the schema has topicKind and strength as required enums, and both prompts forbid a type in the title', () => {
+test('chat 03: the schema has topicKind and strength as enums, and both prompts forbid a type in the title', () => {
   const items = MAP_CHAT_SCHEMA.properties.actions.items;
   assert.deepEqual(plain(items.properties.topicKind.enum), ['topic', 'action', 'atomic', 'hypothesis', 'evidence', 'conclusion', '']);
   assert.deepEqual(plain(items.properties.strength.enum), ['none', 'weak', 'medium', 'strong', '']);
-  assert.ok(items.required.includes('topicKind') && items.required.includes('strength'));
   const render = language => mapChatStep.render({ message: 'hi', context: context(), language, model: 'm', reasoning: 'low' });
   assert.match(render('en'), /Never express a topic type through the title/);
   assert.match(render('en'), /- ask_topic_kind: nodeIds, topicKind/);
@@ -1590,9 +1607,9 @@ test('chat 06: the context hands the parser the relations it sent (both ends in 
   const ctx = linked([{ kind: 'supports', from: 'a', to: 'b', description: 'd' }, { kind: 'related', from: 'a', to: 'gone' }]);
   assert.deepEqual(plain(ctx.relations), [{ kind: 'supports', from: 'a', to: 'b' }]);
 });
-test('chat 06: the schema has fromId, toId, relationKind and description as required fields, and both prompts explain add, remove and reverse', () => {
+test('chat 06: the schema has fromId, toId, relationKind and description, and both prompts explain add, remove and reverse', () => {
   const items = MAP_CHAT_SCHEMA.properties.actions.items;
-  for (const key of ['fromId', 'toId', 'relationKind', 'description']) assert.ok(items.required.includes(key), key);
+  for (const key of ['fromId', 'toId', 'relationKind', 'description']) assert.ok(key in items.properties, key);
   assert.deepEqual(plain(items.properties.relationKind.enum), ['supports', 'contradicts', 'verifies', 'derives_from', 'related', 'prerequisite', '']);
   const render = language => mapChatStep.render({ message: 'hi', context: context(), language, model: 'm', reasoning: 'low' });
   const en = render('en'), zh = render('zh-TW');
@@ -1604,7 +1621,6 @@ test('chat 06: the schema has fromId, toId, relationKind and description as requ
   assert.match(zh, /- add_relation：fromId（議題 A）/);
   assert.match(zh, /要反轉方向或改種類時，對同兩張議題先送 remove_relation 再送 add_relation/);
   assert.match(mapChatStep.render({ message: 'hi', context: context({ aim: true }), language: 'zh-TW', model: 'm', reasoning: 'low' }), /不要送 add_relation 或 remove_relation/);
-  for (const text of [en, zh]) assert.ok(text.includes('"fromId":"","toId":"","relationKind":"","description":""'));
 });
 test('chat 06: a reply of step version 10 (no relation keys) still parses', () => {
   const old = item('rename_topic', { nodeId: 'a', title: 'T' });
@@ -1661,17 +1677,15 @@ test('chat 07: the outline is sent in tree order, the children of one parent in 
   const data = JSON.parse(context({ outline: shuffled }).json);
   assert.deepEqual(data.outline.map(node => node.id), ['r', 'b', 'b2', 'b1', 'a', 'lost']);
 });
-test('chat 07: the schema has beforeId as a required string, and both prompts explain reordering with move_topic', () => {
+test('chat 07: the schema has beforeId as a string, and both prompts explain reordering with move_topic', () => {
   const items = MAP_CHAT_SCHEMA.properties.actions.items;
   assert.deepEqual(plain(items.properties.beforeId), { type: 'string' });
-  assert.ok(items.required.includes('beforeId'));
   const render = language => mapChatStep.render({ message: 'hi', context: context(), language, model: 'm', reasoning: 'low' });
   const en = render('en'), zh = render('zh-TW');
   assert.match(en, /beforeId \(optional: a card that is already a child of newParentId/);
   assert.match(en, /The outline lists the cards in tree order/);
   assert.match(zh, /beforeId（選填：已經是 newParentId 子議題的一張議題/);
   assert.match(zh, /大綱依樹狀順序列出議題/);
-  for (const text of [en, zh]) assert.ok(text.includes('"newParentId":"","beforeId":""'));
 });
 
 // ---- AI chat sets the appearance (chat 08) ----------------------------------------------------------------------------
@@ -1732,7 +1746,7 @@ test('chat 08: the context sends each card\'s appearance and leaves out the defa
 });
 test('chat 08: the schema lists the colours, markers and formats as enums, and both prompts explain set_appearance', () => {
   const items = MAP_CHAT_SCHEMA.properties.actions.items;
-  for (const key of ['color', 'markers', 'removeMarkers', 'formats', 'removeFormats']) assert.ok(items.required.includes(key), key);
+  for (const key of ['color', 'markers', 'removeMarkers', 'formats', 'removeFormats']) assert.ok(key in items.properties, key);
   assert.deepEqual(plain(items.properties.color.enum), ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'none', '']);
   assert.deepEqual(plain(items.properties.markers.items.enum), ['done', 'warning', 'star']);
   assert.deepEqual(plain(items.properties.removeMarkers.items.enum), ['done', 'warning', 'star', 'all']);
@@ -1857,11 +1871,10 @@ test('hypothesis-leaning: S16 an AIM map sends no leaning or strength, even when
   const sent = JSON.parse(context({ outline: typed, aim: true }).json);
   assert.equal(sent.outline.some(n => 'kind' in n || 'leaning' in n || 'strength' in n), false);
 });
-test('hypothesis-leaning: S17 the schema requires leaning as a three-value enum plus empty, and strength keeps none', () => {
+test('hypothesis-leaning: S17 the schema has leaning as a three-value enum plus empty, and strength keeps none', () => {
   const items = MAP_CHAT_SCHEMA.properties.actions.items;
   assert.deepEqual(plain(items.properties.leaning.enum), ['supported', 'undecided', 'refuted', '']);
   assert.deepEqual(plain(items.properties.strength.enum), ['none', 'weak', 'medium', 'strong', '']);
-  assert.ok(items.required.includes('leaning'));
 });
 test('hypothesis-leaning: S18 set_topic_kind keeps leaning and strength, empty means keep, none is allowed', () => {
   const got = parse(reply(
@@ -1909,7 +1922,6 @@ test('hypothesis-leaning: S21 both prompts explain leaning (three values) and st
   const en = render('en'), zh = render('zh-TW');
   for (const text of [en, zh]) {
     for (const word of ['supported', 'undecided', 'refuted', 'none', 'weak', 'medium', 'strong', 'leaning']) assert.ok(text.includes(word), word);
-    assert.ok(text.includes('"leaning":""'), 'the JSON shape names leaning');
   }
   assert.match(en, /where the evidence points/); assert.match(en, /neither is the probability/);
   assert.match(zh, /證據往哪指/); assert.match(zh, /兩者都不是這個主張為真的機率/);
@@ -1917,7 +1929,7 @@ test('hypothesis-leaning: S21 both prompts explain leaning (three values) and st
   assert.match(zh, /只走一層/); assert.match(zh, /絕不用標題表達議題類型/);
 });
 test('hypothesis-leaning: S21 the step version is 22 (it was 15 before the image anchors), and a step-13 or step-14 reply without a leaning key still parses', () => {
-  assert.equal(mapChatStep.version, 47);
+  assert.equal(mapChatStep.version, 48);
   const old = item('set_topic_kind', { nodeIds: ['a'], topicKind: 'hypothesis', strength: 'weak' }); delete old.leaning;
   const oldAdd = item('add_child', { parentId: 'a', title: 'Old', topicKind: 'hypothesis' }); delete oldAdd.leaning;
   assert.deepEqual(parse(reply(old, oldAdd)).actions, [
@@ -2061,7 +2073,7 @@ test('map chat: an action with a field the schema does not name (mapFolder copie
   const Ajv = require('ajv');
   const { claudeOutputSchema } = load('ai/runtime/claude-code-cli.ts', { 'node:child_process': { spawn() {} } });
   const { codexOutputSchema } = load('ai/runtime/codex-app-server.ts', { 'node:child_process': { spawn() {} } });
-  const blank = Object.fromEntries(MAP_CHAT_SCHEMA.properties.actions.items.required.map(key => {
+  const blank = Object.fromEntries(Object.keys(MAP_CHAT_SCHEMA.properties.actions.items.properties).map(key => {
     const type = MAP_CHAT_SCHEMA.properties.actions.items.properties[key].type;
     return [key, type === 'array' ? [] : type === 'boolean' ? false : type === 'number' ? 0 : ''];
   }));
@@ -2388,7 +2400,7 @@ test('book plan: an action whose cards are all dropped is dropped', () => {
 });
 test('book plan: the schema lists changes and the prompts say the plan is untrusted', () => {
   assert.ok(MAP_CHAT_ACTION_KINDS.includes('edit_book_plan'));
-  assert.ok(MAP_CHAT_SCHEMA.properties.actions.items.required.includes('changes'));
+  assert.ok('changes' in MAP_CHAT_SCHEMA.properties.actions.items.properties);
   const prompt = mapChatStep.render(request({ context: context({ bookPlan: bookPlan() }) }));
   assert.match(prompt.user ?? prompt, /edit_book_plan/);
 });

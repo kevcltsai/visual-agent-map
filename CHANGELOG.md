@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Map chat answers much sooner when it changes the map: a reply with cards is no longer written twice, and no longer spells out empty fields.
+
 ## [0.38.0] - 2026-12-15
 
 ### Research switches on the map

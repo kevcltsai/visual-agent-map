@@ -12,12 +12,17 @@ const ended = async h => { await until(() => !h.view.researchBar.researchAllRunn
 const titles = h => h.asks.map(entry => entry.title).sort();
 
 /** Root with two Kids; `outline(request, signal)` is the AI's reply to the outline call. The view's notes follow the files. */
-async function tree({ outline, ...rest } = {}) {
+async function tree({ outline, lookup, ...rest } = {}) {
   const h = await fast({ make: raHarness, knowledge: true, children: 2, ...rest });
   h.calls = [];
   h.host.topicRuns.outline = async (request, signal) => {
     h.calls.push(request);
     return outline ? outline(request, signal) : replyTo(request);
+  };
+  h.lookups = [];
+  h.host.topicRuns.outlineLookup = async (request, signal) => {
+    h.lookups.push(request);
+    return lookup ? lookup(request, signal) : 'FOUND';
   };
   h.logged = [];
   h.host.logs = { appendLog: (_level, line) => h.logged.push(line) };
@@ -56,10 +61,14 @@ test('a researched card only gets the points, from its own content, in a call of
   const before = await h.note(h.kids[0]);
   const id = h.kids[0].id;
   await h.view.treeProof.levels.start('outline');
+  // The researched card waits for no look-up, so its call may start first.
+  h.calls.sort((a, b) => b.write.length - a.write.length);
   assert.deepEqual(h.calls.map(call => call.write.length), [2, 1]);
+  assert.equal(h.calls[0].findings, 'FOUND');
   assert.ok(h.calls[0].cards.every(card => card.content === undefined));
   assert.match(h.calls[1].cards.find(card => card.id === id).content, /Rent rose 5% a year/);
-  assert.equal(h.calls[1].searches, 0);
+  assert.equal(h.calls[1].findings, '', 'a researched card is written from its own content');
+  assert.equal(h.lookups.length, 1);
   assert.equal(h.calls[1].covers, false);
   const note = await h.note(h.kids[0]);
   assert.equal(note.summary, `Rent is [[Map|30k]].\n\n- one ${id}\n- two ${id}\n- three ${id}`, 'its sentence stays');
@@ -97,7 +106,7 @@ test('a researched card whose summary is a list item, or whose reply has no poin
   await h.sync();
   const before = await Promise.all(h.kids.map(h.note));
   await h.view.treeProof.levels.start('outline');
-  assert.deepEqual(h.calls.map(call => [...call.write]), [[h.root.id], [h.kids[1].id]]);
+  assert.deepEqual(h.calls.map(call => call.write.join()).sort(), [h.root.id, h.kids[1].id].sort());
   const after = await Promise.all(h.kids.map(h.note));
   assert.deepEqual(after.map(note => [note.summary, note.preview, note.researchOutline]), before.map(note => [note.summary, note.preview, undefined]));
 });
@@ -177,7 +186,8 @@ test('the web switch off reaches both levels', async () => {
   const h = await tree();
   h.host.settings.webResearch = false;
   await h.view.treeProof.levels.start('outline');
-  assert.equal(h.calls[0].searches, 0);
+  assert.equal(h.calls[0].findings, '');
+  assert.equal(h.lookups.length, 0, 'web off: nothing is looked up');
   assert.equal(h.calls[0].covers, false);
   await h.view.treeProof.levels.start('preview');
   assert.ok(h.asks.length === 3 && h.asks.every(entry => entry.context.researchMode === 'local'));
@@ -226,7 +236,7 @@ test('the arrow menu lists the three levels first; a book map only the notes', a
   assert.deepEqual(listed(), ['Deep research']);
 });
 
-test('a large tree is written in calls of 12 at the same time that share its searches', async () => {
+test('a large tree is written in calls of 12 at the same time that share one look-up', async () => {
   let open = 0, most = 0;
   const h = await tree({ children: 30, outline: async request => {
     most = Math.max(most, ++open);
@@ -237,14 +247,47 @@ test('a large tree is written in calls of 12 at the same time that share its sea
   await h.view.treeProof.levels.start('outline');
   assert.deepEqual(h.calls.map(call => call.write.length), [12, 12, 7]);
   assert.equal(most, 3);
-  assert.deepEqual(h.calls.map(call => call.searches), [2, 2, 1]);
+  assert.deepEqual(h.lookups.map(call => [call.searches, call.cards.length]), [[5, 31]]);
+  assert.ok(h.calls.every(call => call.findings === 'FOUND'));
   assert.ok(h.calls.every(call => call.cards.length === 31), 'each call reads the whole tree');
 });
 
-test('searches are shared by the calls of a tree and never exceed its number', () => {
-  const { shareSearches } = load('experiences/visual-map/research-levels.ts', { obsidian });
-  assert.deepEqual([...shareSearches(1)], [5]);
-  assert.deepEqual([...shareSearches(7)], [1, 1, 1, 1, 1, 0, 0]);
+test('a look-up that fails leaves the deep summary without findings; a stop during it writes nothing', async () => {
+  const h = await tree({ lookup: async () => { throw new Error('search broke'); } });
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.lookups.length, 1, 'never sent again');
+  assert.equal(h.calls[0].findings, '');
+  assert.equal((await h.note(h.kids[0])).summary, deep(h.kids[0].id));
+  assert.ok(h.logged.some(line => line.includes('search broke')));
+  const stopped = await tree({ lookup: (_request, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new DOMException('x', 'AbortError')))) });
+  const run = stopped.view.treeProof.levels.start('outline');
+  await until(() => stopped.lookups.length === 1);
+  stopped.view.researchAll.stopResearchAll();
+  await run;
+  assert.equal(stopped.calls.length, 0);
+});
+
+test('the look-up of a deep summary: search only, on the web look-up model; the writing call is offline', async () => {
+  const { loadWithAiCalls } = require('./support-ai-calls.cjs');
+  const mod = loadWithAiCalls('core/research-outline-service.ts');
+  const sent = [];
+  const reply = { facts: [{ fact: 'Rent', value: '900', date: '2025', url: 'https://a.example/1', title: 'A', opened: true }, { fact: 'Made up', value: '1', date: '', url: 'https://b.example', title: 'B', opened: true }], media: [], notFound: ['no figure'] };
+  const calls = new mod.AiCalls({
+    exchanges: () => null,
+    webModel: () => 'claude:sonnet',
+    runtimeFor: model => ({ capabilities: mod.CLAUDE_CAPABILITIES, prewarm() {}, run: async request => {
+      sent.push([model, request.controls]);
+      if (!request.controls.webSearch) return JSON.stringify({ cards: [{ card: 'n2', summary: 'One holds.', points: ['p1', 'p2', 'p3'], preview: 'Body text.', cover: 'none' }] });
+      request.controls.onWebSearchEvent({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', query: 'q', urls: ['https://a.example/1'], structured: true } } } });
+      return JSON.stringify(reply);
+    } })
+  });
+  const base = { title: 'M', cards: REQUEST.cards, language: 'en', today: '2026-01-15', model: 'claude:haiku', reasoning: 'low' };
+  const findings = await mod.lookUpResearchOutline(calls, { ...base, searches: 5 }, new AbortController().signal);
+  assert.match(findings, /Rent: 900/);
+  assert.doesNotMatch(findings, /https?:|Made up|no figure/, 'no link, no fact without a search result, nothing about what was not found');
+  await mod.runResearchOutline(calls, { ...base, write: ['a'], findings, covers: false }, new AbortController().signal);
+  assert.deepEqual(sent.map(([model, controls]) => [model, !!controls.webSearch, controls.webFetch, controls.searchBudget]), [['claude:sonnet', true, false, 5], ['claude:haiku', false, undefined, 0]]);
 });
 
 test('a summary the user changed stays; only its preview is written', async () => {
@@ -367,7 +410,7 @@ test('light research: a card changed during the look-up is not overwritten; mate
 });
 
 const { researchOutlineStep } = load('core/steps/research-outline/step.ts', { obsidian });
-const REQUEST = { title: 'M', cards: [{ id: 'r', title: 'R', parentId: null, summary: '' }, { id: 'a', title: 'A', parentId: 'r', summary: '' }], write: ['a'], searches: 0, covers: true, today: '2026-01-15', language: 'en', model: 'm', reasoning: 'low' };
+const REQUEST = { title: 'M', cards: [{ id: 'r', title: 'R', parentId: null, summary: '' }, { id: 'a', title: 'A', parentId: 'r', summary: '' }], write: ['a'], findings: '', covers: true, today: '2026-01-15', language: 'en', model: 'm', reasoning: 'low' };
 const row = extra => ({ card: 'n2', summary: 'One holds.', points: ['p1', 'p2', 'p3'], preview: 'Body text.', cover: 'none', ...extra });
 const parse = (rows, request = REQUEST) => researchOutlineStep.parse(JSON.stringify({ cards: rows }), request);
 

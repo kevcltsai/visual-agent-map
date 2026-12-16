@@ -196,9 +196,15 @@ const linkText = (value: string): string => plain(value, 200).replace(/[[\]()]/g
  * The look-up as the writing call reads it. Every address comes from the web events the program received, never from the
  * model's `opened` claim or its own text: a fact whose page was opened carries the opened address, one that only a search
  * returned is a lead without a link, and any other is listed as not found with no address. A video must have been opened and
- * a picture's source page must have been opened. Every text field is cleaned as plain text.
+ * a picture's source page must have been opened. Every text field is cleaned as plain text. `onlyFound` leaves out what was not
+ * found: a summary would otherwise write about the look-up instead of its subject.
  */
-export function lookupText(reply: LookupReply, events: readonly unknown[], language: ContentLanguage): string {
+export function lookupText(
+  reply: LookupReply,
+  events: readonly unknown[],
+  language: ContentLanguage,
+  onlyFound = false
+): string {
   const labels = LABELS[instructionLanguageOf(language)];
   const opened = new Map<string, string>();
   for (const url of openedUrlsFromEvents(events)) if (!opened.has(webUrlKey(url))) opened.set(webUrlKey(url), url);
@@ -232,7 +238,7 @@ export function lookupText(reply: LookupReply, events: readonly unknown[], langu
     [labels.leads, leads],
     [labels.pictures, pictures],
     [labels.videos, videos],
-    [labels.notFound, missing.map(item => `- ${item}`)]
+    [labels.notFound, onlyFound ? [] : missing.map(item => `- ${item}`)]
   ];
   return sections
     .filter(([, lines]) => lines.length)

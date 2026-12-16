@@ -83,10 +83,6 @@ const webText = (web: ResearchWebTally): string =>
     .map(line => line.text)
     .join(" ");
 
-/** How the calls of one tree share its searches: evenly, the first ones more; a call with none has no web tool. */
-export const shareSearches = (calls: number, total = RESEARCH_OUTLINE_SEARCHES): number[] =>
-  Array.from({ length: calls }, (_, at) => Math.floor(total / calls) + (at < total % calls ? 1 : 0));
-
 /**
  * What 深摘要 may do with the summary a card has. "keep": the user changed it (or wrote a list of their own), only the preview is
  * written. "backup": who wrote it is not known, so the note is copied first. "replace": the AI's own, or none.
@@ -297,10 +293,37 @@ export class ResearchLevels {
       };
     });
     const ids = [...read.keys()].filter(id => !contents.has(id));
-    const searches = web ? shareSearches(Math.ceil(ids.length / RESEARCH_OUTLINE_CARDS)) : [];
-    const writeBatch = async (write: readonly string[], batchSearches: number): Promise<void> => {
+    const today = localDate(new Date());
+    // One look-up for the whole tree: its first call starts it, the others wait for it. A failed one leaves nothing found.
+    let lookup: Promise<string> | undefined;
+    const lookUp = (): Promise<string> =>
+      (lookup ??= runs
+        .outlineLookup(
+          {
+            ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
+            language,
+            model: base.model,
+            reasoning: base.reasoning,
+            title: map.title,
+            cards,
+            searches: RESEARCH_OUTLINE_SEARCHES,
+            today
+          },
+          signal
+        )
+        .catch((error: unknown) => {
+          if (!signal.aborted)
+            this.plugin.logs.appendLog(
+              "warn",
+              `research-level look-up failed: ${error instanceof Error ? error.message : String(error)}`
+            );
+          return "";
+        }));
+    const writeBatch = async (write: readonly string[], online: boolean): Promise<void> => {
       let left = write.length;
       try {
+        const findings = online ? await lookUp() : "";
+        if (signal.aborted) return;
         const reply = await runs.outline(
           {
             ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
@@ -312,9 +335,9 @@ export class ResearchLevels {
               write.includes(card.id) && contents.has(card.id) ? { ...card, content: contents.get(card.id) } : card
             ),
             write,
-            searches: batchSearches,
+            findings,
             covers: web && mapChatFindImages && !contents.has(write[0]),
-            today: localDate(new Date())
+            today
           },
           signal
         );
@@ -349,15 +372,15 @@ export class ResearchLevels {
         result.failed += left;
       }
     };
-    for (let from = 0, at = 0; from < ids.length; from += RESEARCH_OUTLINE_CARDS, at++) {
+    for (let from = 0; from < ids.length; from += RESEARCH_OUTLINE_CARDS) {
       const write = ids.slice(from, from + RESEARCH_OUTLINE_CARDS);
-      queue.push(() => writeBatch(write, searches[at] ?? 0));
+      queue.push(() => writeBatch(write, web));
     }
     // Researched cards go in their own calls: each brings its content, and nothing is looked up.
     const done = [...contents.keys()];
     for (let from = 0; from < done.length; from += RESEARCHED_OUTLINE_CARDS) {
       const write = done.slice(from, from + RESEARCHED_OUTLINE_CARDS);
-      queue.push(() => writeBatch(write, 0));
+      queue.push(() => writeBatch(write, false));
     }
     return result;
   }

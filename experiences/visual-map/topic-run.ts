@@ -35,7 +35,7 @@ export type {
 } from "./topic-run-ports";
 export type { QueuedCharts, WritebackHooks } from "./research-write";
 import { TopicSyntheses, type SelectionSynthesisTask, type TopicSynthesisTask } from "./topic-synthesis";
-import { runResearchOutline } from "../../core/research-outline-service";
+import { lookUpResearchOutline, runResearchOutline } from "../../core/research-outline-service";
 import type { ResearchOutlineReply, ResearchOutlineRequest } from "../../core/steps/research-outline/step";
 import { noteIdentity, ResearchGuard, researchVersion } from "./research-guard";
 import { ResearchProof } from "./research-proof";
@@ -588,6 +588,13 @@ export class TopicRuns {
   ): Promise<void> {
     if (repo.settleRunningNote) await repo.settleRunningNote(path, patch);
     else await repo.updateNote(path, patch);
+  }
+
+  /** What the deep summary of one tree looks up first; see {@link lookUpResearchOutline}. */
+  outlineLookup(request: Parameters<typeof lookUpResearchOutline>[1], signal: AbortSignal): Promise<string> {
+    const ports = this.ports.proof?.();
+    if (!ports) throw new Error("This host has no outline call.");
+    return lookUpResearchOutline(ports.aiCalls(), request, signal);
   }
 
   /** One call of 全部研究深摘要: a tree or a part of it, never sent again. */

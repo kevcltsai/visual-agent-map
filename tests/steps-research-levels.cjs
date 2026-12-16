@@ -463,7 +463,7 @@ test('light research looks up on the web look-up model, then writes on the writi
   }
 });
 
-test('light research: the look-up setting is followed also by a card with a model of its own, which only writes', async () => {
+test('light research: the look-up setting is followed by every card, and an old card that stored a model writes on the settings model too', async () => {
   const h = await light();
   h.host.settings.researchModel = 'claude:haiku';
   await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.kids[1].path), text => text.replace(/^model(-source)?:.*\n/gm, '').replace(/^---\n/, '---\nmodel: claude:fable\nmodel-source: manual\n'));
@@ -472,7 +472,7 @@ test('light research: the look-up setting is followed also by a card with a mode
   await settled();
   const models = list => Object.fromEntries(list.map(entry => [entry.title, entry.model]));
   assert.deepEqual(models(h.looks), { Root: 'claude:haiku', Kid1: 'claude:haiku', Kid2: 'claude:haiku' });
-  assert.deepEqual(models(h.asks), { Root: 'claude:opus', Kid1: 'claude:opus', Kid2: 'claude:fable' });
+  assert.deepEqual(models(h.asks), { Root: 'claude:opus', Kid1: 'claude:opus', Kid2: 'claude:opus' });
 });
 
 test('light research with the web off: no look-up, one local writing call', async () => {

@@ -416,8 +416,7 @@ async function createOutlineNotes(
   model: string,
   nodes: OutlineNode[],
   rootDetail: string,
-  parentId: string | null,
-  manualModel = false
+  parentId: string | null
 ): Promise<{ created: MapNode[]; failure?: string }> {
   const created: MapNode[] = [];
   for (const node of nodes) {
@@ -428,8 +427,7 @@ async function createOutlineNotes(
         model,
         map,
         mapPath,
-        // A manual model marks only the top-level topic; its children inherit it and resolve to the same model.
-        top && manualModel ? "manual" : top && parentId === null ? "workspace" : "inherited",
+        top && parentId === null ? "workspace" : "inherited",
         // A topic created from an outline starts in web mode, the default (its first research, if any, is the short one).
         // A node's own note text, when the file had one, is its Detail as written; otherwise a root gets the import log.
         node.body
@@ -521,22 +519,12 @@ export async function addOutlineToMap(
   source: OutlineSource,
   parentId: string | null,
   template: DetailTemplate,
-  now = new Date(),
-  manualModel = false
+  now = new Date()
 ): Promise<OutlineAddResult> {
   const language = repository.settings.language;
   if (!nodes.length) throw new Error(translate(language, "ui.outline_error_no_headings"));
   const rootDetail = outlineRootDetail(language, template, source, now);
-  const { created, failure } = await createOutlineNotes(
-    repository,
-    map,
-    mapPath,
-    model,
-    nodes,
-    rootDetail,
-    parentId,
-    manualModel
-  );
+  const { created, failure } = await createOutlineNotes(repository, map, mapPath, model, nodes, rootDetail, parentId);
   return { created, total: nodes.length, ...(failure ? { failure } : {}) };
 }
 

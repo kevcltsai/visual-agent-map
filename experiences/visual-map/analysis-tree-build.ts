@@ -3,7 +3,6 @@ import { TopicSelection } from "./topic-selection";
 import { t, type ContentLanguage } from "../../i18n";
 import { Notice } from "obsidian";
 import { plainFailure } from "../../ai/plain-error";
-import { resolveTaskModel } from "../../ai/model-resolution";
 import { clone, type MapDocument, type MapNode } from "../../map-model";
 import { layoutOf, type HeightOf } from "../../map-layout";
 import { allowsBranchLayout } from "../../layouts/compose";
@@ -144,11 +143,7 @@ export class AnalysisTreeBuild {
             return this.writeAnalysisTreeHere(request, { isCancelled, recheck, session });
           const store = this.plugin.kfOperations;
           if (!store) throw new Error(t("ui.analysis_review_unavailable"));
-          const { model } = resolveTaskModel({
-            runOnce: null,
-            override: null,
-            current: this.plugin.currentModelChoice()
-          });
+          const { model } = this.plugin.currentModelChoice();
           const result = await commitAnalysisTree(
             { ...request, model, modelSource: "workspace" },
             {
@@ -193,11 +188,7 @@ export class AnalysisTreeBuild {
         const map = this.map;
         if (!session() || !map || signal.aborted) throw new Error(t("ui.analysis_build_not_started"));
         const settings = this.plugin.settings;
-        const { model, reasoning } = resolveTaskModel({
-          runOnce: null,
-          override: null,
-          current: this.plugin.currentModelChoice()
-        });
+        const { model, reasoning } = this.plugin.currentModelChoice();
         let result: Awaited<ReturnType<AnalysisBuildHost["generate"]>> = null;
         try {
           const ran = await this.plugin.confirmAiUsage(model, async () => {
@@ -256,11 +247,7 @@ export class AnalysisTreeBuild {
         const map = this.map;
         if (!map || !ports.session() || !this.analysisHereAvailable())
           throw new Error(t("ui.analysis_placement_here_off"));
-        const { model } = resolveTaskModel({
-          runOnce: null,
-          override: null,
-          current: this.plugin.currentModelChoice()
-        });
+        const { model } = this.plugin.currentModelChoice();
         const before = clone(map);
         const tops = await this.host.writeNewBranches(
           before,

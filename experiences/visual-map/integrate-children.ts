@@ -14,7 +14,6 @@ import { carryForwardSources } from "../../core/steps/task/carry-sources";
 import { retryForOthers, retryOverloaded } from "../../core/overload-retry";
 import { failureReason, type Note, type NotePatch } from "../../repository";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
-import type { MapDocument } from "../../map-model";
 import type { RunOnceModel } from "./modals";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { formatIssuesPatch } from "./note-write-helpers";
@@ -24,12 +23,7 @@ import type { IntegrateChildrenStart } from "./topic-run";
 export interface IntegrateChildrenHost {
   repository(): RunRepository | undefined;
   settings: TopicRunPorts["settings"];
-  modelOf(
-    path: string,
-    note: Note,
-    map: MapDocument | undefined,
-    runOnce?: RunOnceModel
-  ): Promise<{ model: string; reasoning?: ReasoningLevel }>;
+  modelOf(note: Note, runOnce?: RunOnceModel): { model: string; reasoning?: ReasoningLevel };
   abortCharts(path: string): void;
   settleRunning(repo: RunRepository, path: string, patch: Pick<NotePatch, "status" | "lastError">): Promise<void>;
   startProgress(path: string, model: string): RunProgressHandle;
@@ -57,7 +51,7 @@ export class IntegrateChildren {
       fail(t("ui.ai_locked_notice"));
       return;
     }
-    const used = await this.host.modelOf(path, note, options.map(), options.runOnce);
+    const used = this.host.modelOf(note, options.runOnce);
     const noteSnapshot = (item: Note): string =>
       JSON.stringify([
         item.title,

@@ -3,7 +3,7 @@ const { nodeFsAdapter } = require('../support-fs-adapter.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { test, integrationTest, root, load, core, layout, node, map, plain, tree, TFolder, obsidian, DEFAULT_SETTINGS, fixture, createIntegratedNode, topicNote } = require('../support.cjs');
+const { test, integrationTest, root, load, core, layout, node, map, plain, tree, TFolder, obsidian, DEFAULT_SETTINGS, fixture, createIntegratedNode, topicNote, oldManualModel } = require('../support.cjs');
 integrationTest('repository: unload after a vault process is queued refuses the callback without changing the note', async () => {
   const { repo, app, contents } = fixture('en');
   const n = await topicNote(repo);
@@ -120,10 +120,9 @@ integrationTest('editing note fields preserves latest AI detail and unrelated fr
   const { repo, contents } = fixture(); const n = await topicNote(repo);
   contents.set(n.path, contents.get(n.path).replace('---\n', '---\ncustom: retain me\n'));
   await repo.updateNote(n.path, { detail: '## Nested heading\n\nAI result with $& and ```code```', newFindings: 'Fresh research', status: 'review' });
-  await repo.updateNote(n.path, { title: '修改標題', model: 'model-b', modelSource: 'manual', reasoning: 'high', prompt: 'A task with $&' });
+  await repo.updateNote(n.path, { title: '修改標題', prompt: 'A task with $&' });
   const result = await repo.readNote(n.path);
-  assert.equal(result.detail, '## Nested heading\n\nAI result with $& and ```code```'); assert.equal(result.prompt, 'A task with $&'); assert.equal(result.model, 'model-b'); assert.equal(result.status, 'completed');
-  assert.equal(result.reasoning, 'high');
+  assert.equal(result.detail, '## Nested heading\n\nAI result with $& and ```code```'); assert.equal(result.prompt, 'A task with $&'); assert.equal(result.status, 'completed');
   assert.equal(result.newFindings, 'Fresh research');
   assert.match(contents.get(n.path), /## 進行中的發現\n\nFresh research/, 'a note made with the zh-TW interface has zh-TW headings (C8)');
   assert.match(contents.get(n.path), /custom: retain me/);
@@ -205,7 +204,7 @@ integrationTest('a language switch never relabels an existing note: writes and r
   const beforeSwitch = contents.get(note.path);
   repo.settings.language = 'en';
   assert.equal(contents.get(note.path), beforeSwitch);
-  await repo.updateNote(note.path, { model: 'model-b' });
+  await repo.updateNote(note.path, { summary: '' });
   let markdown = contents.get(note.path);
   assert.doesNotMatch(markdown, /\[!info\]- (預覽|Preview)/, 'an empty (placeholder) Preview is not written');
   assert.match(markdown, /## 目前摘要\n\n尚未形成結論/, 'the headings stay in the language the note was written in');
@@ -329,7 +328,7 @@ integrationTest('the UI delete path moves the note to Unassigned/ and writes una
   const { repo, app, contents } = fixture(), path = await repo.createMap('Delete', []), mapDoc = await repo.readMap(path);
   const leaf = await repo.createNote('Leaf', 'a', mapDoc, path, 'workspace'); mapDoc.nodes.push(leaf); await repo.saveMap(path, mapDoc);
   let pending = Promise.resolve();
-  const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: (_scope, scoped) => (scoped ?? repo).rebuildDerivedData(), mutate(work) { pending = pending.then(work); return pending; } };
+  const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: { ...DEFAULT_SETTINGS }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning }; }, rebuildDerivedData: (_scope, scoped) => (scoped ?? repo).rebuildDerivedData(), mutate(work) { pending = pending.then(work); return pending; } };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   const view = new VisualAgentMapView({ app }, plugin); view.path = path; view.map = mapDoc; view.render = () => {}; view.mapCamera.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {};
   await view.topicRemoval.removeToUnassigned(leaf, false); await pending;
@@ -622,7 +621,7 @@ integrationTest('creating an integrated topic runs AI with full sources and keep
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [first, second], viewport: { x: 0, y: 0, zoom: 1 } };
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {}, askModel: async context => {
+  const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: { ...DEFAULT_SETTINGS }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning }; }, rebuildDerivedData: async () => {}, askModel: async context => {
     assert.equal(context.mode, 'synthesize'); const allSources = context.referenceGroups.flatMap(group => group.documents).map(document => document.content).join('\n'); assert.match(allSources, /Saved onion note/); assert.match(allSources, /Caramelize slowly/); assert.match(allSources, /Saved bun note/);
     return { summary: 'Integrated answer', detail: 'Integrated detail', suggestions: [] };
   } };
@@ -641,7 +640,7 @@ integrationTest('failed multi-select integration creates no empty root or note',
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [first, second], viewport: { x: 0, y: 0, zoom: 1 } };
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, askModel: async () => { throw new Error('provider unavailable'); } };
+  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning }; }, askModel: async () => { throw new Error('provider unavailable'); } };
   const view = new VisualAgentMapView({ app }, plugin); view.path = mapPath; view.map = mapDoc; view.render = () => {};
   await assert.rejects(() => createIntegratedNode(view, 'Should not exist', [first, second], 'Combine'), /provider unavailable/);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 2);
@@ -653,7 +652,7 @@ integrationTest('saved integration is not offered for retry when derived-data re
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [first, second], viewport: { x: 0, y: 0, zoom: 1 } };
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async paths => { if (!paths) throw new Error('refresh unavailable'); }, askModel: async () => ({ summary: 'Combined', detail: 'Combined knowledge', suggestions: [] }) };
+  const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: { ...DEFAULT_SETTINGS }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning }; }, rebuildDerivedData: async paths => { if (!paths) throw new Error('refresh unavailable'); }, askModel: async () => ({ summary: 'Combined', detail: 'Combined knowledge', suggestions: [] }) };
   const view = new VisualAgentMapView({ app }, plugin); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapCamera.focusNode = () => {};
   await createIntegratedNode(view, 'Combined', [first, second], 'Compare');
   assert.equal((await repo.readMap(mapPath)).nodes.length, 3);
@@ -925,7 +924,7 @@ integrationTest('dragging synthesized roots persists coordinates and removal pre
   const {repo,app} = fixture(), path = await repo.createMap('Root operations', []), mapDoc = await repo.readMap(path);
   const first = await repo.createNote('First','a',mapDoc,path,'workspace'), second=await repo.createNote('Second','a',mapDoc,path,'workspace'); mapDoc.nodes.push(first,second);await repo.saveMap(path,mapDoc);
   let pending=Promise.resolve();
-  const plugin={abortChartJobs:()=>{},addChartsAfterWrite:()=>{},repo,settings:{...DEFAULT_SETTINGS},rebuildDerivedData:(_scope,scoped)=>(scoped??repo).rebuildDerivedData(),askModel:async()=>({summary:'Merged',detail:'Knowledge',visualReferences:[],suggestions:[]}),mutate(work){pending=pending.then(work);return pending}};
+  const plugin={abortChartJobs:()=>{},addChartsAfterWrite:()=>{},repo,settings:{...DEFAULT_SETTINGS},currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning }; },rebuildDerivedData:(_scope,scoped)=>(scoped??repo).rebuildDerivedData(),askModel:async()=>({summary:'Merged',detail:'Knowledge',visualReferences:[],suggestions:[]}),mutate(work){pending=pending.then(work);return pending}};
   const {VisualAgentMapView}=load('experiences/visual-map/view.ts',{obsidian},{requestAnimationFrame:run=>{run();return 1},cancelAnimationFrame(){}}); const view=new VisualAgentMapView({app},plugin);view.path=path;view.map=mapDoc;view.selection.toggleMultiSelect();view.render=()=>{};view.mapCamera.focusNode=()=>{};view.edgeLayer.drawEdges=()=>{};view.historyTravel.updateHistoryButtons=()=>{};
   await createIntegratedNode(view, 'Combined', [first,second], 'Combine');
   const root=view.map.nodes.find(n=>n.id!==first.id&&n.id!==second.id); assert.equal(root.parentId,null);assert.equal(view.selection.state.multiSelectMode,false);
@@ -1350,7 +1349,7 @@ integrationTest('AI merge: the result is written through the structure merge in 
   assert.equal(m.nodes.find(n => n.id === h.kid.id).parentId, merged.id);
   const note = await h.repo.readNote(merged.path);
   assert.equal(note.summary, 'Merged one-liner'); assert.match(note.detail, /Alpha detail and Gamma detail/); assert.equal(h.fm(merged.path).status, 'completed');
-  assert.equal(note.modelSource, 'inherited'); assert.equal(note.model, 'claude:sonnet');
+  assert.match(h.contents.get(merged.path), /^model-source: inherited$/m); assert.equal(note.model, 'claude:sonnet');
   const unassigned = (await h.repo.collectionFiles(h.path, 'Unassigned')).map(f => f.path);
   assert.equal(unassigned.length, 3); assert.deepEqual([...note.sourcePaths].sort(), unassigned.slice().sort());
   for (const file of unassigned) assert.equal(h.fm(file).state, 'unassigned');
@@ -1908,13 +1907,13 @@ integrationTest('parent merge (AI): one request with the parent first and no Thi
   const text = h.contents.get(h.parent.path); const original = await h.shape();
   h.answer = async () => ({ summary: 'Merged one-liner', detail: '### Facts\n\nParent detail and Gamma detail', visualReferences: [], formatIssues: [], suggestions: [{ title: 'Parent', task: '', contribution: '', parentTitle: '' }] });
   const { began, task } = await parentBegin(h, 'Parent'); assert.equal(began, true); await h.untilSettled(task);
-  assert.equal(h.asks.length, 1); assert.equal(h.asks[0].model, 'claude:haiku', 'the parent topic’s own model'); assert.deepEqual(h.usage, ['claude:haiku']);
+  assert.equal(h.asks.length, 1); assert.equal(h.asks[0].model, 'claude:sonnet', 'the settings model, not the one an old parent stored'); assert.deepEqual(h.usage, ['claude:sonnet']);
   const group = h.asks[0].context.referenceGroups[0]; assert.equal(group.documents[0].path, h.parent.path); assert.equal(group.documents.length, 3);
   assert.doesNotMatch(JSON.stringify(h.asks[0].context), /SECRET-ORIGIN-TEXT|PARENT-ORIGIN/); assert.match(JSON.stringify(group.documents[0]), /Parent detail/);
   assert.equal(task.targetId, h.parent.id); assert.equal(task.title, 'Parent');
   const note = await h.repo.readNote(h.parent.path);
   assert.equal(note.summary, 'Merged one-liner'); assert.match(note.detail, /Parent detail and Gamma detail/); assert.equal(note.title, 'Parent'); assert.equal(h.fm(h.parent.path).status, 'completed');
-  assert.equal(note.prompt, 'Parent prompt', 'the parent’s own Prompt is kept'); assert.equal(note.thinkingOrigin, 'PARENT-ORIGIN'); assert.equal(note.model, 'claude:haiku');
+  assert.equal(note.prompt, 'Parent prompt', 'the parent’s own Prompt is kept'); assert.equal(note.thinkingOrigin, 'PARENT-ORIGIN'); assert.match(h.contents.get(h.parent.path), /^model: claude:haiku\nmodel-source: manual$/m, 'the old lines stay in the file');
   assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.equal((await h.repo.readMap(h.path)).nodes.find(n => n.id === h.parent.id).path, h.parent.path);
   assert.equal((await h.repo.collectionFiles(h.path, 'Unassigned')).length, 2);
   const done = await h.shape();
@@ -1950,28 +1949,23 @@ integrationTest('AI merge: a missing, blank or over-long AI name falls back to t
     assert.deepEqual(h.notices.filter(m => /Merged into/.test(m)), ['Merged into “Fallback title”. You can undo.']);
   }
 });
-integrationTest('AI merge model: the nearest manual parent model is used for the usage notice, the request and the new note; a workspace parent follows the workspace model', async () => {
-  const manual = await aiMergeHarness({ parentModel: 'claude:haiku', parentSource: 'manual' });
-  await manual.repo.updateNote(manual.parent.path, { reasoning: 'high' });
-  const { task } = await manual.begin('M'); await manual.untilSettled(task);
-  assert.deepEqual([manual.usage, manual.asks.map(a => a.model), task.model], [['claude:haiku'], ['claude:haiku'], 'claude:haiku']);
-  assert.equal(manual.asks[0].reasoning, 'high', 'MS-04: the request carries the manual parent reasoning, not the current low');
-  const merged = (await manual.repo.readMap(manual.path)).nodes.find(n => n.path.endsWith('M.md'));
-  const note = await manual.repo.readNote(merged.path); assert.equal(note.model, 'claude:haiku'); assert.equal(note.modelSource, 'inherited');
-  const workspace = await aiMergeHarness();
-  const run = await workspace.begin('W'); await workspace.untilSettled(run.task);
-  assert.deepEqual([workspace.usage, workspace.asks.map(a => a.model)], [['claude:sonnet'], ['claude:sonnet']]);
-  assert.equal(workspace.asks[0].reasoning, 'low', 'MS-04: a workspace parent uses the current reasoning');
+integrationTest('AI merge model: the usage notice, the request and the new note use the settings model, under an old manual parent too', async () => {
+  for (const parent of [{}, { parentModel: 'claude:haiku', parentSource: 'manual' }]) {
+    const h = await aiMergeHarness(parent);
+    const { task } = await h.begin('M'); await h.untilSettled(task);
+    assert.deepEqual([h.usage, h.asks.map(a => a.model), task.model], [['claude:sonnet'], ['claude:sonnet'], 'claude:sonnet']);
+    assert.equal(h.asks[0].reasoning, h.plugin.currentModelChoice().reasoning);
+    const merged = (await h.repo.readMap(h.path)).nodes.find(n => n.path.endsWith('M.md'));
+    assert.match(h.contents.get(merged.path), /^model: claude:sonnet\nmodel-source: inherited$/m);
+  }
 });
-integrationTest('structure merge also takes the parent-resolved model (manual parent inherits, workspace parent stays workspace)', async () => {
-  const h = await mergeHarness({ parentModel: 'claude:haiku', parentSource: 'manual' });
-  await h.merge('Plain');
-  const merged = (await h.repo.readMap(h.path)).nodes.find(n => n.path.includes('Plain'));
-  const note = await h.repo.readNote(merged.path); assert.equal(note.model, 'claude:haiku'); assert.equal(note.modelSource, 'inherited');
-  const w = await mergeHarness(); w.repo.settings.cliModel = 'claude:opus';
-  await w.merge('Plain');
-  const wm = await w.repo.readNote((await w.repo.readMap(w.path)).nodes.find(n => n.path.includes('Plain')).path);
-  assert.equal(wm.model, 'claude:opus'); assert.equal(wm.modelSource, 'inherited');
+integrationTest('structure merge: the new note is made with the settings model, under an old manual parent too', async () => {
+  for (const parent of [{}, { parentModel: 'claude:haiku', parentSource: 'manual' }]) {
+    const h = await mergeHarness(parent); h.plugin.settings.cliModel = 'claude:opus';
+    await h.merge('Plain');
+    const merged = (await h.repo.readMap(h.path)).nodes.find(n => n.path.includes('Plain'));
+    assert.match(h.contents.get(merged.path), /^model: claude:opus\nmodel-source: inherited$/m);
+  }
 });
 integrationTest('AI merge: declining the usage notice, or closing before it is answered, starts nothing', async () => {
   const h = await aiMergeHarness(); const files = h.files(); h.decline = true;
@@ -2162,25 +2156,30 @@ integrationTest('a workspace topic runs on the current workspace model; the stor
   const { repo, contents, nodes } = await modelTree([['workspace']]);
   const before = contents.get(nodes[0].path);
   const note = await repo.readNote(nodes[0].path);
-  assert.equal(note.model, 'claude:sonnet'); assert.equal(note.modelSource, 'workspace');
+  assert.equal(note.model, 'claude:sonnet');
   assert.match(before, /model: gpt-5\.6-luna/);
   assert.equal(contents.get(nodes[0].path), before);
   repo.settings.cliModel = 'claude:opus';
   assert.equal((await repo.readNote(nodes[0].path)).model, 'claude:opus');
 });
-integrationTest('an inherited topic uses the nearest manual ancestor model, otherwise the current workspace model', async () => {
-  const withManual = await modelTree([['workspace'], ['manual', 'claude:haiku'], ['inherited'], ['inherited']]);
-  assert.equal((await withManual.repo.readNote(withManual.nodes[3].path)).model, 'claude:haiku');
-  assert.equal((await withManual.repo.readNote(withManual.nodes[2].path)).model, 'claude:haiku');
-  assert.equal((await withManual.repo.readNote(withManual.nodes[1].path)).model, 'claude:haiku');
-  assert.equal((await withManual.repo.readNote(withManual.nodes[0].path)).model, 'claude:sonnet');
-  const none = await modelTree([['workspace'], ['inherited'], ['inherited']]);
-  assert.equal((await none.repo.readNote(none.nodes[2].path)).model, 'claude:sonnet');
-  const nested = await modelTree([['manual', 'claude:opus'], ['inherited'], ['manual', 'claude:haiku'], ['inherited']]);
-  assert.equal((await nested.repo.readNote(nested.nodes[3].path)).model, 'claude:haiku');
-  assert.equal((await nested.repo.readNote(nested.nodes[1].path)).model, 'claude:opus');
+integrationTest('an old manual topic and the topics under it follow the settings, and reading rewrites nothing', async () => {
+  const { repo, contents, nodes } = await modelTree([['workspace'], ['manual', 'claude:haiku'], ['inherited'], ['inherited']]);
+  const before = nodes.map(node => contents.get(node.path));
+  for (const node of nodes) assert.equal((await repo.readNote(node.path)).model, 'claude:sonnet');
+  assert.deepEqual(nodes.map(node => contents.get(node.path)), before);
 });
-integrationTest('hydrate context indexes note paths and preserves model inheritance', async () => {
+integrationTest('editing an old manual note leaves its model, model-source and reasoning-level lines as they were', async () => {
+  const { repo, contents, nodes } = await modelTree([['workspace']]), path = nodes[0].path;
+  await oldManualModel(repo, path, 'gpt-old', 'high');
+  const lines = () => contents.get(path).split('\n').filter(line => /^(model|model-source|reasoning-level):/.test(line));
+  const before = lines();
+  assert.deepEqual(before, ['model: gpt-old', 'model-source: manual', 'reasoning-level: high']);
+  await repo.updateNote(path, { summary: 'Edited', title: 'New title' });
+  const note = await repo.readNote(path);
+  assert.equal(note.summary, 'Edited'); assert.equal(note.model, 'claude:sonnet');
+  assert.deepEqual(lines(), before);
+});
+integrationTest('hydrate context indexes note paths', async () => {
   const { createNoteReadContext } = load('core/note-read-context.ts');
   const { repo, mapDoc, nodes } = await modelTree([['manual', 'claude:opus'], ['inherited'], ['manual', 'claude:haiku'], ['inherited']]);
   const ctx = createNoteReadContext(mapDoc);
@@ -2189,12 +2188,9 @@ integrationTest('hydrate context indexes note paths and preserves model inherita
   const find = mapDoc.nodes.find.bind(mapDoc.nodes), some = mapDoc.nodes.some.bind(mapDoc.nodes);
   mapDoc.nodes.find = (...args) => { scans++; return find(...args); };
   mapDoc.nodes.some = (...args) => { scans++; return some(...args); };
-  assert.equal((await repo.readNote(nodes[1].path, mapDoc, ctx)).model, 'claude:opus');
-  assert.equal((await repo.readNote(nodes[3].path, mapDoc, ctx)).model, 'claude:haiku');
+  await repo.readNote(nodes[1].path, mapDoc, ctx);
+  await repo.readNote(nodes[3].path, mapDoc, ctx);
   assert.equal(scans, 0, 'matching context avoids linear path searches');
-  const other = { ...mapDoc, nodes: mapDoc.nodes.map(node => ({ ...node })) };
-  other.nodes[3].parentId = nodes[0].id;
-  assert.equal((await repo.readNote(nodes[3].path, other, ctx)).model, 'claude:opus', 'a different map uses its own nodes');
   const duplicate = { ...nodes[3], id: 'another-id' };
   assert.equal(createNoteReadContext({ nodes: [nodes[3], duplicate] }).nodesByPath.get(nodes[3].path).id, nodes[3].id);
 });
@@ -2211,19 +2207,6 @@ integrationTest('hydrate-context reads use cachedRead; snapshot and no-context r
   calls.length = 0;
   await repo.readNoteSnapshot(nodes[1].path, mapDoc);
   assert.ok(calls.length > 0 && calls.every(item => item.startsWith('read:')), `readNoteSnapshot reads disk: ${calls}`);
-});
-integrationTest('a manual topic keeps its stored model', async () => {
-  const { repo, nodes } = await modelTree([['manual', 'gpt-5.6-luna']]);
-  const note = await repo.readNote(nodes[0].path);
-  assert.equal(note.model, 'gpt-5.6-luna'); assert.equal(note.modelSource, 'manual');
-});
-integrationTest('model resolution survives a parent cycle and a missing parent', async () => {
-  const cycle = await modelTree([['inherited'], ['inherited']]);
-  cycle.mapDoc.nodes[0].parentId = cycle.mapDoc.nodes[1].id;
-  assert.equal((await cycle.repo.readNote(cycle.nodes[1].path, cycle.mapDoc)).model, 'claude:sonnet');
-  const orphan = await modelTree([['inherited'], ['inherited']]);
-  orphan.mapDoc.nodes[1].parentId = 'missing';
-  assert.equal((await orphan.repo.readNote(orphan.nodes[1].path, orphan.mapDoc)).model, 'claude:sonnet');
 });
 // P1.10a removed the goal and AI grading, but maps written by older versions keep their keys: every save leaves them as they were.
 integrationTest('legacy goal, relevance and marker keys survive a topic rename, a summary edit and a map save', async () => {

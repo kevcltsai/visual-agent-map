@@ -703,6 +703,3 @@ export function serializeMap(map: MapDocument, language: NoteLanguage = "zh-TW")
   const description = translate(language, "ui.map_file_description");
   return `---\nvisual-agent-map: true\n---\n\n# ${map.title.replace(/\n/g, " ")}\n\n${description}\n\n\`\`\`agent-map\n${JSON.stringify(map, null, 2)}\n\`\`\`\n`;
 }
-export function inheritModel(parentModel: string | undefined, defaultModel: string): string {
-  return parentModel ?? defaultModel;
-}

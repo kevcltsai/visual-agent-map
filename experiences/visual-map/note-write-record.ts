@@ -120,8 +120,6 @@ export class NoteWriteRecord {
       note.rules,
       note.visualReferences,
       note.newFindings,
-      note.model,
-      note.reasoning,
       note.researchMode,
       note.visualMode,
       note.status,

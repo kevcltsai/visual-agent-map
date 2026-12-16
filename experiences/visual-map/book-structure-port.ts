@@ -22,7 +22,7 @@ export type StructureResult = { ok: true } | { ok: false; code: string; rollback
 
 export interface StructurePortDeps {
   repo: TransactionDeps["repo"] &
-    Pick<Repository, "createNote" | "resolveTopicModel" | "topicFolder" | "topicRoot" | "updateNote">;
+    Pick<Repository, "createNote" | "settings" | "topicFolder" | "topicRoot" | "updateNote">;
   /** `scope` is this book's own map (its folder and its cards): another map's notes are never rewritten by a structure change. */
   rebuildDerivedData: (repo: Repository | undefined, scope: { roots: string[]; paths: string[] }) => Promise<void>;
 }
@@ -39,9 +39,8 @@ export function createBookStructurePort(
       mapId = map.id;
       const root = map.nodes.find(node => !node.parentId);
       if (!root) return { ok: false, code: "no_root" };
-      const resolved = await repo.resolveTopicModel(root.path, map);
       for (const item of work.create) {
-        const node = await repo.createNote(item.title, resolved.model, map, mapPath, "inherited", {
+        const node = await repo.createNote(item.title, repo.settings.cliModel, map, mapPath, "inherited", {
           summary: item.summary
         });
         made.push({ ref: item.ref, id: node.id, path: node.path });

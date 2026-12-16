@@ -229,7 +229,7 @@ export class SelectionSynthesis {
           sources.map(source => source.path),
           controller.signal
         );
-        return (modelChoice = await input.model());
+        return (modelChoice = input.model());
       },
       readSources: () => input.readSources(summaryMode, runOptions.outputLanguage),
       begin: group => {

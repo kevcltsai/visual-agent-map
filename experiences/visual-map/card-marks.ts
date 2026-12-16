@@ -27,7 +27,6 @@ export function toolsMeta(tools: HTMLElement): HTMLElement {
   }
   return meta;
 }
-const cardModelTags = new WeakMap<HTMLElement, HTMLElement>();
 /** The marker row drawn in each card header, so a refresh can replace it. */
 const cardMarkerRows = new WeakMap<HTMLElement, HTMLElement>();
 /** The image-relations mark of a card, kept by reference so a repaint removes it without querying the card's DOM. */
@@ -77,38 +76,6 @@ export class CardMarks {
       paint();
     } finally {
       this.paintMarks = null;
-    }
-  }
-  /**
-   * A quiet tag with the model name on a card whose model is its own (set by hand, or inherited from a manual ancestor).
-   * Never for a card that follows the current model, so switching the current model changes no tag. Safe to call again.
-   */
-  paintModelTag(card: HTMLElement, tools: HTMLElement, note: Note | undefined): void {
-    const old = cardModelTags.get(tools);
-    cardModelTags.delete(tools);
-    const previous = card.dataset.modelText ?? "";
-    // The accessible name is the card label (aria-labelledby), so the model part is merged into it and replaced on a redraw.
-    let named = cardLabels.get(card)?.textContent;
-    if (named && previous && named.includes(previous)) {
-      const stripped = named.replace(t("ui.topic_card_label_0_1", "", previous), "");
-      named = stripped === named ? named.replace(previous, "") : stripped;
-    }
-    if (note?.modelOverride) {
-      const label = this.host.plugin().modelLabel(note.model),
-        text = t("ui.card_model_override_0", label),
-        tag = toolsMeta(tools).createSpan({ cls: "vam-node-model-tag", text: label });
-      // The card name already carries the text, so the tag itself is hidden from screen readers (no second reading).
-      tag.setAttr("aria-hidden", "true");
-      tag.setAttr("title", text);
-      // In place on a redraw; otherwise last in the meta cell, after the link count.
-      if (old) old.replaceWith(tag);
-      cardModelTags.set(tools, tag);
-      card.dataset.modelText = text;
-      if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, text));
-    } else {
-      old?.remove();
-      delete card.dataset.modelText;
-      if (named) this.labelCard(card, named);
     }
   }
   /**

@@ -102,9 +102,7 @@ import {
 import type { CanvasItem } from "./experiences/visual-map/canvas-items";
 import { duplicatedKnowledgeRefs, type KnowledgeRefIO } from "./experiences/visual-map/knowledge-refs";
 import { MapDocument, MapNode, serializeMap, parseMap } from "./map-model";
-import type { ReasoningLevel } from "./ai/types";
 import { normalizeReasoningLevel } from "./ai/task-policy";
-import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
 import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
 import {
   DETAIL_AI_HASH_KEY,
@@ -394,7 +392,7 @@ function guardWrites<T extends object>(
 const cloneJson = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 /** What a new card's note starts with (see `Repository.createNote`). */
-export type NewNoteInitial = Pick<NotePatch, "detail" | "thinkingOrigin" | "summary" | "reasoning" | "researchMode"> & {
+export type NewNoteInitial = Pick<NotePatch, "detail" | "thinkingOrigin" | "summary" | "researchMode"> & {
   topicKind?: TopicKind;
   /** Deprecated alias of `topicKind: "hypothesis"`, kept per decision #30. */
   hypothesis?: true;
@@ -669,132 +667,11 @@ export class Repository {
     for (const name of ["Notes", "Unassigned", "Archive"]) await this.folder(`${root}/${name}`);
   }
 
-  /**
-   * The model a topic actually runs on. The stored `model:` is a creation-time snapshot and is never rewritten:
-   * manual keeps it, workspace follows the current setting, inherited uses the nearest manual ancestor's stored model
-   * and otherwise the current setting. `overridden` is true when the model comes from a manual topic or ancestor.
-   */
-  private async effectiveModel(
-    path: string,
-    stored: string | undefined,
-    source: ModelSource,
-    map?: MapDocument,
-    storedReasoning?: string,
-    ctx?: NoteReadContext
-  ): Promise<{ model: string; overridden: boolean; reasoning?: string }> {
-    if (source === "manual")
-      return {
-        model: stored || this.settings.cliModel,
-        overridden: Boolean(stored),
-        reasoning: storedReasoning || undefined
-      };
-    if (source === "workspace") return { model: this.settings.cliModel, overridden: false };
-    let node = this.nodeAtPath(path, map, ctx);
-    let owner = node ? map : undefined;
-    if (!owner) {
-      for (const file of await this.mapFiles()) {
-        if (!path.startsWith(`${this.topicRoot(file.path)}/`)) continue;
-        try {
-          const candidate = await this.readMap(file.path);
-          node = candidate.nodes.find(item => item.path === path);
-          if (node) {
-            owner = candidate;
-            break;
-          }
-        } catch {
-          /* An unreadable map cannot supply ancestors. */
-        }
-      }
-    }
-    const seen = new Set<string>();
-    const byId = ctx && owner && ctx.map === owner ? ctx.nodesById : undefined;
-    while (node && node.parentId && !seen.has(node.id)) {
-      seen.add(node.id);
-      const parentId = node.parentId;
-      const parent = byId ? byId.get(parentId) : owner!.nodes.find(item => item.id === parentId);
-      if (!parent) break;
-      const fm = await this.ancestorFrontmatter(parent.path, ctx);
-      if (fm && fm["model-source"] === "manual" && text(fm.model))
-        return { model: text(fm.model), overridden: true, reasoning: text(fm["reasoning-level"]) || undefined };
-      node = parent;
-    }
-    return { model: this.settings.cliModel, overridden: false };
-  }
-
   /** Reuse the hydrate's path index only for the map it was built from. */
   private nodeAtPath(path: string, map?: MapDocument, ctx?: NoteReadContext): MapNode | undefined {
     return map && ctx?.map === map ? ctx.nodesByPath.get(path) : map?.nodes.find(item => item.path === path);
   }
 
-  /**
-   * An ancestor note's frontmatter, or null when it is missing or unreadable (the walk skips it). With a context the
-   * file is read once per hydrate; an existing file whose read throws is recorded in `ctx.failedPaths`.
-   */
-  private async ancestorFrontmatter(path: string, ctx?: NoteReadContext): Promise<Record<string, unknown> | null> {
-    const load = async (): Promise<Record<string, unknown> | null> => {
-      try {
-        const file = this.file(path);
-        const content = ctx
-          ? await readOnce(ctx, path, () => this.app.vault.cachedRead(file))
-          : await this.app.vault.read(file);
-        return frontmatter(content);
-      } catch {
-        /* A missing ancestor note is skipped (a read that threw is already in ctx.failedPaths). */
-        return null;
-      }
-    };
-    if (!ctx) return load();
-    let pending = ctx.ancestorFm.get(path);
-    if (!pending) {
-      pending = load();
-      ctx.ancestorFm.set(path, pending);
-    }
-    return pending;
-  }
-
-  /**
-   * Resolve the model for a topic: run-once choice, then the topic's override (inherited upward), then the current
-   * model. Reasoning is resolved together with the model. `current` replaces the content model as the last step: a tree entry passes
-   * the tree model there (an override and a run-once choice still win).
-   */
-  async resolveTopicModel(
-    path: string,
-    map?: MapDocument,
-    runOnce?: { model: string; reasoning?: ReasoningLevel } | null,
-    current?: ModelChoice
-  ): Promise<ReturnType<typeof resolveTaskModel>> {
-    const fm = frontmatter(await this.app.vault.read(this.file(path)));
-    const source = this.modelSourceOf(fm);
-    const effective = await this.effectiveModel(path, text(fm.model), source, map, text(fm["reasoning-level"]));
-    return this.chooseModel(effective, runOnce, current);
-  }
-
-  private modelSourceOf(fm: Record<string, unknown>): ModelSource {
-    const raw = text(fm["model-source"], "workspace");
-    return raw === "manual" || raw === "inherited" ? raw : "workspace";
-  }
-
-  /**
-   * One resolveTaskModel over an effective lookup, shared by readNote and resolveTopicModel. Only an override brings
-   * its own reasoning (the manual topic's, or its manual ancestor's); a stored value on a workspace or inherited topic
-   * is ignored and never rewritten.
-   */
-  private chooseModel(
-    effective: { model: string; overridden: boolean; reasoning?: string },
-    runOnce?: { model: string; reasoning?: ReasoningLevel } | null,
-    treeCurrent?: ModelChoice
-  ): ReturnType<typeof resolveTaskModel> {
-    const current = treeCurrent ?? {
-      model: this.settings.cliModel,
-      reasoning: normalizeReasoningLevel(this.settings.cliReasoning)
-    };
-    const overrideReasoning = normalizeReasoningLevel(effective.reasoning ?? current.reasoning);
-    return resolveTaskModel({
-      runOnce,
-      override: effective.overridden ? { model: effective.model, reasoning: overrideReasoning } : null,
-      current
-    });
-  }
   /** True when `path` is a card note an old argument map owns (found through the map in its topic folder); an unreadable map names nothing. */
   async isArgumentManagedNote(path: string): Promise<boolean> {
     for (const file of await this.mapFiles()) {
@@ -843,16 +720,6 @@ export class Repository {
       fm = frontmatter(decoded);
     const status = text(fm.status, "idea");
     const normalized = status === "review" || status === "accepted" ? "completed" : status;
-    const modelSource = this.modelSourceOf(fm);
-    const effective = await this.effectiveModel(
-      path,
-      text(fm.model),
-      modelSource,
-      map,
-      text(fm["reasoning-level"]),
-      ctx
-    );
-    const { model, reasoning } = this.chooseModel(effective);
     const state = text(
       fm["topic-state"],
       path.includes("/Archive/") ? "archived" : path.includes("/Unassigned/") ? "unassigned" : "active"
@@ -883,10 +750,9 @@ export class Repository {
       ...readSummaryHashes(fm),
       ...readAlignedTo(fm[ALIGNED_TO_KEY]),
       ...readResearchMarks(fm),
-      model,
-      modelSource,
-      ...(effective.overridden ? { modelOverride: true } : {}),
-      reasoning,
+      // The settings decide: the stored `model`, `model-source` and `reasoning-level` are kept as written and never read.
+      model: this.settings.cliModel,
+      reasoning: normalizeReasoningLevel(this.settings.cliReasoning),
       researchMode: fm["research-mode"] === "research" ? "research" : "local",
       visualMode: fm["visual-mode"] === "on" || fm["visual-mode"] === "off" ? fm["visual-mode"] : "auto",
       ...(typeof fm["detail-template"] === "string" && fm["detail-template"]
@@ -1155,9 +1021,7 @@ export class Repository {
       fm["agent-map-references"] = fm["agent-map-references"].map(value => localizeReference(String(value), language));
     fm.title = patch.title ?? noteTitle(content, fm, baseName(path).replace(/\.md$/, ""));
     const oldSummary = typeof fm.summary === "string" ? fm.summary : "";
-    for (const key of ["summary", "model", "status"] as const) if (patch[key] !== undefined) fm[key] = patch[key];
-    if (patch.modelSource !== undefined) fm["model-source"] = patch.modelSource;
-    if (patch.reasoning !== undefined) fm["reasoning-level"] = normalizeReasoningLevel(patch.reasoning);
+    for (const key of ["summary", "status"] as const) if (patch[key] !== undefined) fm[key] = patch[key];
     if (patch.researchMode !== undefined) fm["research-mode"] = patch.researchMode;
     if (patch.researchRetrievedAt !== undefined) fm["research-retrieved-at"] = patch.researchRetrievedAt;
     if (patch.visualMode !== undefined) fm["visual-mode"] = patch.visualMode;
@@ -1397,7 +1261,6 @@ export class Repository {
       "preview-initialized": false,
       model,
       "model-source": modelSource,
-      ...(modelSource === "manual" ? { "reasoning-level": initial.reasoning ?? this.settings.cliReasoning } : {}),
       ...(initial.researchMode ? { "research-mode": initial.researchMode } : {}),
       ...(kind !== "topic" ? { "topic-kind": kind } : {}),
       ...(hypothesisValues

@@ -16,6 +16,7 @@
 - Research on one card, from topic chat and for the overview of new cards works the same way: the web look-up model searches and reads, the writing model writes from what it found and does not go online. This is one more AI call per card; with web research off nothing is looked up.
 - The deep summary of a tree works the same way: one look-up of at most 5 searches for the whole tree, then the writing model writes every card from it. Rewriting one summary with AI does the same for its card.
 - Picture search in map chat (into a card and onto the canvas) uses the picture search model from the settings, like research does.
+- A topic no longer has its own model: every topic uses the model in your settings. Notes that stored one open as before and are not changed. A model picked in the outline window is used for that research only.
 - Building a mind map in map chat no longer starts research on its own; the reply offers a "Research this tree" button instead.
 - Point at a card marked "Changed" or "Affected" to see why it is marked and what to do next.
 

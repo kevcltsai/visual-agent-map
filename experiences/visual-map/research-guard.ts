@@ -26,8 +26,6 @@ export const researchVersion = (note: Note, status: string | undefined): string 
     note.detail,
     note.detailLead,
     note.summary,
-    note.model,
-    note.reasoning,
     note.researchMode,
     note.visualMode,
     note.sourcePaths,

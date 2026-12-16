@@ -6,7 +6,6 @@ import { backgroundResultNotice } from "../../ui/background-run";
 import { noteLanguageOf, t } from "../../i18n";
 import { Notice } from "obsidian";
 import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
-import { type ModelChoice } from "../../ai/model-resolution";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import { clone, descendants, type MapDocument, type MapNode, retargetRelationsToTopic } from "../../map-model";
 import { History } from "../../map-history";
@@ -39,7 +38,6 @@ import {
   mergedStatus,
   mergeEligibility,
   MergeTopicsModal,
-  resolveMergeModel,
   type MergeEligibility
 } from "./merge-topics";
 import type { TopicSelection } from "./topic-selection";
@@ -253,20 +251,6 @@ export class MergeFlow {
     ).open();
   }
   /**
-   * The model of a merged topic: the common parent's model like a new subtopic, else the workspace model. In parent mode
-   * the parent topic itself is the one whose model counts.
-   */
-  private async mergeModel(parentId: string | null): Promise<ModelChoice> {
-    const parent = parentId ? this.map?.nodes.find(node => node.id === parentId) : undefined;
-    const current: ModelChoice = this.plugin.currentModelChoice();
-    if (!parent) return current;
-    const resolved = await this.plugin.repo.resolveTopicModel(parent.path, this.map ?? undefined);
-    return {
-      model: resolveMergeModel(resolved.model, current.model),
-      reasoning: resolved.reasoning
-    };
-  }
-  /**
    * Starts the AI merge from the dialog. The usage notice comes first (declining leaves the dialog open and starts
    * nothing); once accepted, `started` hides the dialog and the task lives on the cards and the status bar until the
    * merged result is written (no draft review). Resolves false when AI did not start.
@@ -320,7 +304,7 @@ export class MergeFlow {
       new Notice(t("ui.merge_draft_stale"));
       return false;
     }
-    const { model, reasoning } = await this.mergeModel(snapshot.targetId ?? snapshot.parentId);
+    const { model, reasoning } = this.plugin.currentModelChoice();
     let began = false;
     const accepted = await this.plugin.confirmAiUsage(model, async () => {
       if (signal.aborted || !stillValid()) return;
@@ -764,7 +748,7 @@ export class MergeFlow {
     language: ContentLanguage;
   }): Promise<MapNode> {
     const { title, parentId, sources, content, detail, before, mapPath, repo, language } = job;
-    const model = content?.task.model ?? (await this.mergeModel(parentId)).model;
+    const model = content?.task.model ?? this.plugin.currentModelChoice().model;
     // The new topic keeps the type (and a hypothesis its strength) of the first source in reading order.
     const firstNote = this.host.notes().get(sources[0].id),
       firstKind = firstNote?.topicKind,

@@ -136,7 +136,7 @@ export class ImageActions {
     let card: PendingCard | null = null;
     if (plan.kind === "create") {
       const image = findAnnotatedImage(map.canvasItems ?? [], imageId);
-      const model = await this.imageRootModel(map);
+      const model = this.host.plugin().currentModelChoice().model;
       if (!image || !this.map || this.path !== mapPath || this.map.id !== mapId) return;
       const title =
         sanitizeGeneratedTitle(imageRootTitle(image.note, map.title)).trim() ||
@@ -236,13 +236,6 @@ export class ImageActions {
     map.nodes = nodes;
     map.canvasItems = canvasItems;
     this.host.mapLayout().solveRingsIn(map, { imageIds: only, enlarge: true });
-  }
-  /** The model a new root note starts with: that of the map's first top-level topic, as for a topic made by an anchor. */
-  private async imageRootModel(map: MapDocument): Promise<string> {
-    const parent = map.nodes.find(n => !n.parentId) ?? null;
-    return parent
-      ? (await this.host.plugin().repo.resolveTopicModel(parent.path, map)).model
-      : this.host.plugin().currentModelChoice().model;
   }
   editImageNote(image: AnnotatedImageItem): void {
     if (!this.host.canvasItemEdits().canEditCanvasItems()) return;

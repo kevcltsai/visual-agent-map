@@ -119,8 +119,7 @@ export class ComparisonCard {
         .trim() || t("ui.new_topic");
     const repo = plugin.repo;
     const parent = map.nodes.find(node => !node.parentId) ?? null;
-    // The model and settings come from the map's first top-level topic, like any other new top-level card.
-    const model = parent ? (await repo.resolveTopicModel(parent.path, map)).model : plugin.currentModelChoice().model;
+    const model = plugin.currentModelChoice().model;
     const previous = session.history.undoEntry;
     const made = await this.host.writeNewBranches(clone(map), null, async copies => {
       const node = await repo.createNote(title, model, map, session.path, parent ? "inherited" : "workspace", {

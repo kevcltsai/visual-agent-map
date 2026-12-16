@@ -244,10 +244,9 @@ function researchRuns({ reply, ask, notes = {}, extra = {} } = {}) {
   const running = new Set(); const activeTasks = new Map();
   const repo = {
     readNote: async p => ({ ...store.get(p) }),
-    updateNote: async (p, patch, opt) => { log.writes.push([p, patch]); log.writeOptions.push(opt); Object.assign(store.get(p), patch); },
-    resolveTopicModel: async (p, _map, runOnce) => ({ model: runOnce.model, reasoning: runOnce.reasoning })
+    updateNote: async (p, patch, opt) => { log.writes.push([p, patch]); log.writeOptions.push(opt); Object.assign(store.get(p), patch); }
   };
-  const resolveModel = (...args) => repo.resolveTopicModel(...args);
+  const resolveModel = runOnce => ({ model: runOnce.model, reasoning: runOnce.reasoning });
   const answer = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [], ...reply };
   const runs = new TopicRuns(ports({
     running: () => running, activeTasks: () => activeTasks,
@@ -337,8 +336,8 @@ test('research: an AI failure sets status error, reports through failed and rele
 });
 
 test('research: every compared content field makes the result stale and nothing is written', async () => {
-  const changes = { thinkingOrigin: 'x', title: 'x', prompt: 'x', rules: 'x', detail: 'x', summary: 'x', model: 'x', reasoning: 'high', researchMode: 'web', visualMode: 'on', sourcePaths: ['s.md', 'z.md'], referencePaths: [{ path: 'r.md' }], newFindings: 'later', visualReferences: 'owner image' };
-  assert.equal(Object.keys(changes).length, 14);
+  const changes = { thinkingOrigin: 'x', title: 'x', prompt: 'x', rules: 'x', detail: 'x', summary: 'x', researchMode: 'web', visualMode: 'on', sourcePaths: ['s.md', 'z.md'], referencePaths: [{ path: 'r.md' }], newFindings: 'later', visualReferences: 'owner image' };
+  assert.equal(Object.keys(changes).length, 12);
   for (const [field, value] of Object.entries(changes)) {
     let release; const gate = new Promise(r => { release = r; });
     const h = researchRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); await gate; return { summary: 'NEW', detail: 'NEW', visualReferences: [], suggestions: [] }; } });
@@ -411,7 +410,7 @@ test('research: after dispose a start returns null and asks nothing', async () =
   assert.equal(await h.runs.start('A.md', 'research', h.options()), null); assert.equal(h.log.asks.length, 0);
 });
 
-test('research: a run-once model reaches the ask and the progress line, the topic keeps its own model', async () => {
+test('research: a run-once model reaches the ask and the progress line, the note is untouched', async () => {
   const h = researchRuns();
   const handle = await h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'claude:sonnet', reasoning: 'medium' } }));
   await handle.finished;

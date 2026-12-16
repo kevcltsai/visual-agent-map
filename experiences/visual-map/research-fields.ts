@@ -46,8 +46,6 @@ export function modelField(
 ): {
   value: () => string | undefined;
   set: (id: string | undefined) => void;
-  /** Changes the text of the first (empty-value) option, e.g. when the position it describes changes. */
-  setDefaultLabel: (label: string) => void;
   dispose: () => void;
 } {
   const { field, head } = linkedField(parent, t("ui.model"));
@@ -71,10 +69,6 @@ export function modelField(
       if (id && !Array.from(model.children).some(option => (option as HTMLOptionElement).value === id))
         model.createEl("option", { value: id, text: id });
       model.value = id ?? "";
-    },
-    setDefaultLabel: label => {
-      defaultLabel = label;
-      fill();
     },
     dispose
   };

@@ -67,7 +67,7 @@ export interface TaskOptions {
   continuesDirections?: boolean;
   /**
    * A model (and effort) picked for this run only. It is never written to the topic; the view resolves it first
-   * (ADR-021). Absent: the topic's own resolution applies.
+   * (ADR-021). Absent: the current model applies.
    */
   runOnce?: RunOnceModel;
   /**
@@ -135,7 +135,7 @@ export interface QuickOutline {
       language: ContentLanguage;
       /** The content decides how far to split (no cap of its own; the outline ceiling still holds). */
       byContent?: true;
-      /** The dialog's one-run model; absent: the topic's own. */
+      /** The dialog's one-run model; absent: the current model. */
       runOnce?: RunOnceModel;
       /** Sent beside the map's sources (what a map chat turn attached); absent: the map's sources only. */
       chatSources?: ReferenceGroup[];

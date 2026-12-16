@@ -343,7 +343,7 @@ export class TopicChatRequest {
       } else if (action.action === "expand") {
         // The reply came from the content model; the expansion is its own call on the tree model, which asks for its usage notice.
         const expanded: { outcome?: ChatExpandOutcome } = {};
-        await this.plugin.confirmAiUsage(this.runAvailability.treeModelIdFor(note), async () => {
+        await this.plugin.confirmAiUsage(this.plugin.treeModelChoice().model, async () => {
           expanded.outcome = await this.chatExpander.chatExpand(target, action.direction, signal);
         });
         const { outcome } = expanded;

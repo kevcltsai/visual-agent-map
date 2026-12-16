@@ -95,7 +95,7 @@ export class OutlineImport {
         placement,
         this.outlineAi.outlineGenerator(prefill ? prefill.inputs.topic : target.selected?.title, prefill),
         this.uiParts.fieldLinks(),
-        parentId => this.outlineImportRun.outlineModelLabel(parentId),
+        this.outlineImportRun.outlineModelLabel(),
         this.plugin.settings.autoShortResearch === true
       )
     );

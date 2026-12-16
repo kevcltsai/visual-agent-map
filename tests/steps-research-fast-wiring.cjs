@@ -138,11 +138,15 @@ test('6: with sources, 13 cards, no rewrite or no calls on the host the order is
     return h;
   };
   for (const [name, h] of [['sources', await run({}, doc)], ['no rewrite', await run({}, { rewrite: false })], ['no calls', await run({ lookUp: undefined, settle: undefined, make: async options => harness({ ...options, lookUp: undefined, settle: undefined }) })]]) {
-    assert.deepEqual(steps(h), ['ask:Kid1', 'ask:Kid2', 'ask:Root'], name);
-    assert.ok(h.asks.every(item => !item.lookup), name);
+    assert.deepEqual(steps(h).filter(step => step.startsWith('ask')), ['ask:Kid1', 'ask:Kid2', 'ask:Root'], name);
+    // Outside the flow a researched card still looks up first; the parent only integrates its subtopics.
+    const looked = name === 'no calls' ? [] : ['Kid1', 'Kid2'];
+    assert.deepEqual(h.looks.map(item => item.title), looked, name);
+    for (const title of looked) assert.ok(steps(h).indexOf(`look:${title}`) < steps(h).indexOf(`ask:${title}`), name);
+    assert.deepEqual(h.asks.filter(item => item.lookup).map(item => item.title), looked, name);
   }
   const many = await run({ children: 12 });
-  assert.equal(many.looks.length, 0);
+  assert.equal(many.looks.length, 12);
   assert.equal(steps(many).at(-1), 'ask:Root');
   assert.ok(steps(many).indexOf('ask:Kid2') > steps(many).indexOf('ask:Kid1'));
   const most = await run({ children: 11 });
@@ -538,7 +542,8 @@ test('P3-1/2: a knowledge tree of 12 cards: all start before any is written, wit
   const run = h.view.researchAll.startResearchAll();
   await until(() => h.write.hit.length === 12);
   assert.equal(h.planCalls.length, 0);
-  assert.deepEqual(h.order.filter(item => !item.startsWith('ask')), []);
+  // Each card looks up, then writes; nothing else comes before.
+  assert.deepEqual(h.order.filter(item => !item.startsWith('ask')).sort(), h.asks.map(entry => `look:${entry.title}`).sort());
   assert.equal(h.asks.length, 12);
   for (const entry of h.asks) {
     assert.match(entry.planBrief, /Kid11/);

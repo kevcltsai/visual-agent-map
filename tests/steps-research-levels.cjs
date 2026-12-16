@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const dom = require('./support-dom.cjs');
 const { load, obsidian } = require('./support.cjs');
-const { fast, raHarness, poll: until, settled, notices } = require('./support-research-plan.cjs');
+const { answer, fast, raHarness, poll: until, settled, notices } = require('./support-research-plan.cjs');
 
 const deep = id => `OUT-${id}.\n\n- one ${id}\n- two ${id}\n- three ${id}`;
 const replyTo = (request, extra = {}) => new Map([...request.write].map(id => [id, { summary: deep(id), preview: `Preview of ${id}.`, ...extra }]));
@@ -12,12 +12,17 @@ const ended = async h => { await until(() => !h.view.researchBar.researchAllRunn
 const titles = h => h.asks.map(entry => entry.title).sort();
 
 /** Root with two Kids; `outline(request, signal)` is the AI's reply to the outline call. The view's notes follow the files. */
-async function tree({ outline, ...rest } = {}) {
+async function tree({ outline, lookup, ...rest } = {}) {
   const h = await fast({ make: raHarness, knowledge: true, children: 2, ...rest });
   h.calls = [];
   h.host.topicRuns.outline = async (request, signal) => {
     h.calls.push(request);
     return outline ? outline(request, signal) : replyTo(request);
+  };
+  h.lookups = [];
+  h.host.topicRuns.outlineLookup = async (request, signal) => {
+    h.lookups.push(request);
+    return lookup ? lookup(request, signal) : 'FOUND';
   };
   h.logged = [];
   h.host.logs = { appendLog: (_level, line) => h.logged.push(line) };
@@ -56,10 +61,14 @@ test('a researched card only gets the points, from its own content, in a call of
   const before = await h.note(h.kids[0]);
   const id = h.kids[0].id;
   await h.view.treeProof.levels.start('outline');
+  // The researched card waits for no look-up, so its call may start first.
+  h.calls.sort((a, b) => b.write.length - a.write.length);
   assert.deepEqual(h.calls.map(call => call.write.length), [2, 1]);
+  assert.equal(h.calls[0].findings, 'FOUND');
   assert.ok(h.calls[0].cards.every(card => card.content === undefined));
   assert.match(h.calls[1].cards.find(card => card.id === id).content, /Rent rose 5% a year/);
-  assert.equal(h.calls[1].searches, 0);
+  assert.equal(h.calls[1].findings, '', 'a researched card is written from its own content');
+  assert.equal(h.lookups.length, 1);
   assert.equal(h.calls[1].covers, false);
   const note = await h.note(h.kids[0]);
   assert.equal(note.summary, `Rent is [[Map|30k]].\n\n- one ${id}\n- two ${id}\n- three ${id}`, 'its sentence stays');
@@ -97,7 +106,7 @@ test('a researched card whose summary is a list item, or whose reply has no poin
   await h.sync();
   const before = await Promise.all(h.kids.map(h.note));
   await h.view.treeProof.levels.start('outline');
-  assert.deepEqual(h.calls.map(call => [...call.write]), [[h.root.id], [h.kids[1].id]]);
+  assert.deepEqual(h.calls.map(call => call.write.join()).sort(), [h.root.id, h.kids[1].id].sort());
   const after = await Promise.all(h.kids.map(h.note));
   assert.deepEqual(after.map(note => [note.summary, note.preview, note.researchOutline]), before.map(note => [note.summary, note.preview, undefined]));
 });
@@ -177,7 +186,8 @@ test('the web switch off reaches both levels', async () => {
   const h = await tree();
   h.host.settings.webResearch = false;
   await h.view.treeProof.levels.start('outline');
-  assert.equal(h.calls[0].searches, 0);
+  assert.equal(h.calls[0].findings, '');
+  assert.equal(h.lookups.length, 0, 'web off: nothing is looked up');
   assert.equal(h.calls[0].covers, false);
   await h.view.treeProof.levels.start('preview');
   assert.ok(h.asks.length === 3 && h.asks.every(entry => entry.context.researchMode === 'local'));
@@ -226,7 +236,7 @@ test('the arrow menu lists the three levels first; a book map only the notes', a
   assert.deepEqual(listed(), ['Deep research']);
 });
 
-test('a large tree is written in calls of 12 at the same time that share its searches', async () => {
+test('a large tree is written in calls of 12 at the same time that share one look-up', async () => {
   let open = 0, most = 0;
   const h = await tree({ children: 30, outline: async request => {
     most = Math.max(most, ++open);
@@ -237,14 +247,47 @@ test('a large tree is written in calls of 12 at the same time that share its sea
   await h.view.treeProof.levels.start('outline');
   assert.deepEqual(h.calls.map(call => call.write.length), [12, 12, 7]);
   assert.equal(most, 3);
-  assert.deepEqual(h.calls.map(call => call.searches), [2, 2, 1]);
+  assert.deepEqual(h.lookups.map(call => [call.searches, call.cards.length]), [[5, 31]]);
+  assert.ok(h.calls.every(call => call.findings === 'FOUND'));
   assert.ok(h.calls.every(call => call.cards.length === 31), 'each call reads the whole tree');
 });
 
-test('searches are shared by the calls of a tree and never exceed its number', () => {
-  const { shareSearches } = load('experiences/visual-map/research-levels.ts', { obsidian });
-  assert.deepEqual([...shareSearches(1)], [5]);
-  assert.deepEqual([...shareSearches(7)], [1, 1, 1, 1, 1, 0, 0]);
+test('a look-up that fails leaves the deep summary without findings; a stop during it writes nothing', async () => {
+  const h = await tree({ lookup: async () => { throw new Error('search broke'); } });
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.lookups.length, 1, 'never sent again');
+  assert.equal(h.calls[0].findings, '');
+  assert.equal((await h.note(h.kids[0])).summary, deep(h.kids[0].id));
+  assert.ok(h.logged.some(line => line.includes('search broke')));
+  const stopped = await tree({ lookup: (_request, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new DOMException('x', 'AbortError')))) });
+  const run = stopped.view.treeProof.levels.start('outline');
+  await until(() => stopped.lookups.length === 1);
+  stopped.view.researchAll.stopResearchAll();
+  await run;
+  assert.equal(stopped.calls.length, 0);
+});
+
+test('the look-up of a deep summary: search only, on the web look-up model; the writing call is offline', async () => {
+  const { loadWithAiCalls } = require('./support-ai-calls.cjs');
+  const mod = loadWithAiCalls('core/research-outline-service.ts');
+  const sent = [];
+  const reply = { facts: [{ fact: 'Rent', value: '900', date: '2025', url: 'https://a.example/1', title: 'A', opened: true }, { fact: 'Made up', value: '1', date: '', url: 'https://b.example', title: 'B', opened: true }], media: [], notFound: ['no figure'] };
+  const calls = new mod.AiCalls({
+    exchanges: () => null,
+    webModel: () => 'claude:sonnet',
+    runtimeFor: model => ({ capabilities: mod.CLAUDE_CAPABILITIES, prewarm() {}, run: async request => {
+      sent.push([model, request.controls]);
+      if (!request.controls.webSearch) return JSON.stringify({ cards: [{ card: 'n2', summary: 'One holds.', points: ['p1', 'p2', 'p3'], preview: 'Body text.', cover: 'none' }] });
+      request.controls.onWebSearchEvent({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', query: 'q', urls: ['https://a.example/1'], structured: true } } } });
+      return JSON.stringify(reply);
+    } })
+  });
+  const base = { title: 'M', cards: REQUEST.cards, language: 'en', today: '2026-01-15', model: 'claude:haiku', reasoning: 'low' };
+  const findings = await mod.lookUpResearchOutline(calls, { ...base, searches: 5 }, new AbortController().signal);
+  assert.match(findings, /Rent: 900/);
+  assert.doesNotMatch(findings, /https?:|Made up|no figure/, 'no link, no fact without a search result, nothing about what was not found');
+  await mod.runResearchOutline(calls, { ...base, write: ['a'], findings, covers: false }, new AbortController().signal);
+  assert.deepEqual(sent.map(([model, controls]) => [model, !!controls.webSearch, controls.webFetch, controls.searchBudget]), [['claude:sonnet', true, false, 5], ['claude:haiku', false, undefined, 0]]);
 });
 
 test('a summary the user changed stays; only its preview is written', async () => {
@@ -258,6 +301,114 @@ test('a summary the user changed stays; only its preview is written', async () =
   assert.match(note.preview, /Preview of/);
   await h.view.treeProof.levels.start('outline');
   assert.equal(h.calls.length, 1, 'it counts as done');
+});
+
+/** The user types a summary on the card, as the card's own field saves it. */
+const typeSummary = async (h, node, summary) => {
+  await h.view.mapWrite.noteChange(node, { summary, summaryTextHash: summary ? 'manual' : '' });
+  await h.sync();
+};
+
+test('words the user changed stay at every level, also when no number changed; the report says how many', async () => {
+  const h = await tree();
+  await h.view.treeProof.levels.start('outline');
+  await typeSummary(h, h.kids[0], 'My own words');
+  const file = [...h.contents.keys()].find(key => key === h.kids[1].path);
+  h.contents.set(file, h.contents.get(file).replaceAll(`OUT-${h.kids[1].id}.`, 'Edited in the note itself.'));
+  await h.sync();
+  await h.view.treeProof.levels.start('outline');
+  assert.equal((await h.note(h.kids[0])).summary, 'My own words');
+  assert.match((await h.note(h.kids[1])).summary, /^Edited in the note itself\./);
+  await h.view.treeProof.levels.start('preview');
+  await settled();
+  assert.equal((await h.note(h.kids[0])).summary, 'My own words');
+  assert.match((await h.note(h.kids[1])).summary, /^Edited in the note itself\./);
+  assert.ok(notices.some(text => text.includes('Your own summaries kept: 2.')));
+  await h.view.researchAll.startResearchAll(undefined, false, true);
+  await ended(h);
+  const note = await h.note(h.kids[0]);
+  assert.equal(note.summary, 'My own words', 'a deep research keeps it too');
+  assert.equal(note.status, 'completed');
+  assert.ok(note.detail.trim() && !note.researchOverview);
+});
+
+test('an emptied summary is the AI\'s to write again, and its text is then kept up to date', async () => {
+  const h = await tree();
+  await typeSummary(h, h.kids[0], 'My own 3 words');
+  await h.view.treeProof.levels.start('outline');
+  assert.equal((await h.note(h.kids[0])).summary, 'My own 3 words');
+  await typeSummary(h, h.kids[0], '');
+  await h.view.treeProof.levels.start('outline');
+  assert.deepEqual([...h.calls[1].write], [h.kids[0].id]);
+  const note = await h.note(h.kids[0]);
+  assert.equal(note.summary, deep(h.kids[0].id));
+  const { summaryOwner } = load('core/detail-ai-hash.ts', { obsidian });
+  assert.equal(summaryOwner(note), 'ai');
+});
+
+test('rewrite with AI: the old text is not shown to the AI, is backed up, and comes back with one undo as the user\'s', async () => {
+  const h = await tree();
+  await typeSummary(h, h.kids[0], 'I do not like this');
+  const steps = [];
+  h.view.session.history.pushSolo = step => steps.push(step);
+  await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
+  assert.deepEqual([...h.calls[0].write], [h.kids[0].id]);
+  assert.equal(h.calls[0].cards.length, 3);
+  assert.ok(!JSON.stringify(h.calls[0]).includes('I do not like this'));
+  // Looked up first, for this card and the one above it; the writing call gets what was found.
+  assert.deepEqual(h.lookups.map(call => call.cards.map(card => card.id).join()), [`${h.root.id},${h.kids[0].id}`]);
+  assert.ok(!JSON.stringify(h.lookups).includes('I do not like this'));
+  assert.equal(h.calls[0].findings, 'FOUND');
+  assert.equal((await h.note(h.kids[0])).summary, deep(h.kids[0].id));
+  assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('I do not like this')));
+  assert.ok(!h.view.treeProof.levels.isWriting(h.kids[0].id));
+  assert.equal(steps.length, 1);
+  await steps[0].undo();
+  const back = await h.note(h.kids[0]);
+  assert.equal(back.summary, 'I do not like this');
+  assert.equal(back.summaryTextHash, 'manual');
+  await steps[0].redo();
+  assert.equal((await h.note(h.kids[0])).summary, deep(h.kids[0].id));
+});
+
+test('rewrite of a researched card: from its note, with no web; preview, text and state stay', async () => {
+  const h = await tree();
+  await h.repo.updateNote(h.kids[0].path, { detail: 'Finished note text', status: 'completed', preview: 'MY PREVIEW' });
+  await typeSummary(h, h.kids[0], 'Mine');
+  await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
+  assert.match(h.calls[0].cards.find(card => card.id === h.kids[0].id).content, /Finished note text/);
+  assert.equal(h.calls[0].findings, '');
+  assert.equal(h.lookups.length, 0);
+  const note = await h.note(h.kids[0]);
+  assert.equal(note.summary, deep(h.kids[0].id));
+  assert.match(note.preview, /MY PREVIEW/);
+  assert.match(note.detail, /Finished note text/);
+  assert.equal(note.status, 'completed');
+  assert.equal(note.researchOutline, undefined);
+});
+
+test('a deep summary of researched cards: a typed sentence stays first and stays the user\'s, an emptied one is the AI\'s', async () => {
+  const h = await tree();
+  for (const kid of h.kids) await h.repo.updateNote(kid.path, { detail: 'Finished note text', status: 'completed' });
+  await typeSummary(h, h.kids[0], 'My own sentence');
+  await typeSummary(h, h.kids[1], '');
+  await h.view.treeProof.levels.start('outline');
+  const [typed, emptied] = [await h.note(h.kids[0]), await h.note(h.kids[1])];
+  assert.match(typed.summary, /^My own sentence\n\n- /);
+  assert.equal(typed.summaryTextHash, 'manual');
+  assert.equal(emptied.summary, deep(h.kids[1].id));
+  assert.match(emptied.summaryTextHash, /^v1:/);
+  assert.match(emptied.detail, /Finished note text/);
+});
+
+test('rewrite: a failed call or a card changed meanwhile leaves the text', async () => {
+  let h;
+  h = await tree({ outline: async request => { if (h.calls.length === 1) throw new Error('down'); await typeSummary(h, h.kids[0], 'Typed later'); return replyTo(request); } });
+  await typeSummary(h, h.kids[0], 'Mine');
+  await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
+  assert.equal((await h.note(h.kids[0])).summary, 'Mine');
+  await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
+  assert.equal((await h.note(h.kids[0])).summary, 'Typed later');
 });
 
 test('covers: asked for with both switches on, started after the text, taken back by the undo', async () => {
@@ -348,7 +499,7 @@ test('light research stopped during its look-up: no writing call, the note is as
   assert.equal(bare(await h.raw(h.kids[0])), bare(before));
 });
 
-test('light research: a card changed during the look-up is not overwritten; material too long for one request never sends the writer online', async () => {
+test('light research: a card changed during the look-up is not overwritten; material too long for one request goes to the look-up model in one call', async () => {
   const h = await light({ holds: ['look'] });
   const run = h.view.treeProof.levels.card(h.kids[0].id);
   await until(() => h.look.hit.length === 1);
@@ -357,15 +508,17 @@ test('light research: a card changed during the look-up is not overwritten; mate
   await run;
   await settled();
   assert.equal((await h.note(h.kids[0])).detail, 'TYPED MEANWHILE');
-  const long = await light({ ask: () => { throw Object.assign(new Error('too long'), { name: 'LookupOverBudgetError' }); } });
+  const long = await light({ ask: entry => { if (entry.lookup) throw Object.assign(new Error('too long'), { name: 'LookupOverBudgetError' }); return answer(entry); } });
   await long.view.treeProof.levels.card(long.kids[0].id);
   await settled();
-  assert.equal(long.asks.length, 1);
-  assert.equal((await long.note(long.kids[0])).status, 'error');
+  // Material too long for the writing request: one call on the look-up model (AiCalls decides) searches and writes.
+  assert.deepEqual(long.asks.map(entry => !!entry.lookup), [true, false]);
+  assert.equal(long.shown.at(-1), 'claude:sonnet');
+  assert.equal((await long.note(long.kids[0])).status, 'completed');
 });
 
 const { researchOutlineStep } = load('core/steps/research-outline/step.ts', { obsidian });
-const REQUEST = { title: 'M', cards: [{ id: 'r', title: 'R', parentId: null, summary: '' }, { id: 'a', title: 'A', parentId: 'r', summary: '' }], write: ['a'], searches: 0, covers: true, today: '2026-01-15', language: 'en', model: 'm', reasoning: 'low' };
+const REQUEST = { title: 'M', cards: [{ id: 'r', title: 'R', parentId: null, summary: '' }, { id: 'a', title: 'A', parentId: 'r', summary: '' }], write: ['a'], findings: '', covers: true, today: '2026-01-15', language: 'en', model: 'm', reasoning: 'low' };
 const row = extra => ({ card: 'n2', summary: 'One holds.', points: ['p1', 'p2', 'p3'], preview: 'Body text.', cover: 'none', ...extra });
 const parse = (rows, request = REQUEST) => researchOutlineStep.parse(JSON.stringify({ cards: rows }), request);
 
@@ -402,4 +555,28 @@ test('a light research keeps the deep form of the summary and drops only charts 
   assert.equal(read(false, undefined).summary, 'Lead.');
   assert.ok(read(true, old).detail.includes('a-->b') && !read(true, old).detail.includes('c-->d'));
   assert.ok(read(true, undefined).detail.includes('c-->d'), 'a deep research keeps its charts');
+});
+
+test('a card researched by itself (card menu, topic chat, new card) also looks up first, on the web look-up model', async () => {
+  const run = async (h, extra = {}) => {
+    const handle = await h.view.researchRun.runAgent(h.kids[0], undefined, undefined, { task: 'find the rent', researchMode: 'research', researchDepth: 'normal', visualMode: 'off', planBrief: 'POINTS', ...extra });
+    await handle.finished;
+    await settled();
+  };
+  const h = await light();
+  await h.repo.updateNote(h.kids[0].path, { detail: 'OLD-BODY' });
+  await h.sync();
+  await run(h);
+  assert.deepEqual(h.looks.map(entry => [entry.title, entry.model]), [['Kid1', 'claude:sonnet']]);
+  assert.match(h.looks[0].request.scope, /find the rent/);
+  assert.match(h.looks[0].request.scope, /POINTS/);
+  assert.match(h.looks[0].request.scope, /OLD-BODY/, 'the look-up reads the note it is about');
+  assert.deepEqual(h.asks.map(entry => [entry.model, entry.lookup?.text]), [['claude:opus', 'FACTS-Kid1']]);
+  // Web off, as the setting or as a local run: one call, nothing looked up.
+  for (const off of [local => { local.host.settings.webResearch = false; return {}; }, () => ({ researchMode: 'local' })]) {
+    const local = await light();
+    await run(local, off(local));
+    assert.equal(local.looks.length, 0);
+    assert.equal(local.asks.length, 1);
+  }
 });

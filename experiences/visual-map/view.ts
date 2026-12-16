@@ -2623,7 +2623,7 @@ export class VisualAgentMapView extends ItemView {
         this.mapQueue.enqueue(() =>
           this.topicCreate.addNode(this.map?.nodes.find(item => item.id === card.parentId) ?? null)
         ),
-      briefResearch: card => void this.treeProof.levels.card(card.id),
+      ...this.treeProof.levels.cardActions,
       research: (card, opener) => this.topicChatWindows.openTopicChatWithReadiness(card, opener),
       openStyle: (card, opener) => this.cardStyle.openStyleFor(card, opener),
       rename: card => this.cardTextEdit.startCardTitleEdit(card, { select: true }),

@@ -1,3 +1,4 @@
+import { SUMMARY_MANUAL } from "../../core/detail-ai-hash";
 import { type App, TFile } from "obsidian";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -144,7 +145,11 @@ export class CardCoverLayer {
         if (Object.keys(text).length) {
           const current = await scoped.readNote(path, this.map ?? undefined);
           if (Object.keys(text).some(key => current[key as "title" | "summary"] !== text[key as "title" | "summary"])) {
-            await scoped.updateNote(path, text);
+            const typed = text.summary !== undefined && text.summary !== current.summary;
+            await scoped.updateNote(path, {
+              ...text,
+              ...(typed ? { summaryTextHash: text.summary ? SUMMARY_MANUAL : "" } : {})
+            });
             this.plugin.topicRuns.stopTask(path);
           }
         }

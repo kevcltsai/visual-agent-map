@@ -6,11 +6,15 @@
 
 - Research all has three deeper levels, in the menu beside the button: a deep summary (every card gets a sentence, 3 to 5 points and a preview, written in one go), light research (a short text of about 1,000 characters, no charts), and deep research. Each level skips the cards that already have it or more. A deep summary also adds the points, taken from the note itself, to researched cards that have only one sentence; their sentence, preview and text stay. One card can be given light research from its menu.
 - A deep summary can come with a cover picture from Wikimedia Commons, shown with its source when you point at the card. It follows the web research and picture switches.
+- "Rewrite summary with AI" in a card's menu replaces a summary you wrote; the old note is backed up and one undo brings it back.
 
 ### Changed
 
+- A summary you wrote or changed stays as it is at every research level, and the result says how many were kept. Empty it, or use "Rewrite summary with AI", to let the AI write it.
 - The web research and picture switches now apply to every level of Research all; with web research off, none of them goes online.
 - Light research now searches and reads sources with the web look-up model from the settings (automatic: Sonnet on Claude), then writes with the writing model. The card shows which model is working.
+- Research on one card, from topic chat and for the overview of new cards works the same way: the web look-up model searches and reads, the writing model writes from what it found and does not go online. This is one more AI call per card; with web research off nothing is looked up.
+- The deep summary of a tree works the same way: one look-up of at most 5 searches for the whole tree, then the writing model writes every card from it. Rewriting one summary with AI does the same for its card.
 - A topic no longer has its own model: every topic uses the model in your settings. Notes that stored one open as before and are not changed. A model picked in the outline window is used for that research only.
 - Building a mind map in map chat no longer starts research on its own; the reply offers a "Research this tree" button instead.
 - Point at a card marked "Changed" or "Affected" to see why it is marked and what to do next.

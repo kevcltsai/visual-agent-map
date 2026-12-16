@@ -22,6 +22,8 @@ export interface AiCallsOptions {
   activeTasks?: Map<string, AbortController>;
   /** Drops a pre-started process; {@link AiCalls.prewarm} calls it for a runtime that cannot pre-start. Nothing to drop when absent. */
   releaseWarm?(): void;
+  /** The model that goes online for a call asked on `model`: the "web look-up" setting. Absent: the call's own model. */
+  webModel?(model: string): string;
   /** Where each call's token usage is recorded (always on, unlike the exchange log). Absent or null: not recorded. */
   usage?: () => Pick<AiUsageStore, "record"> | null;
 }
@@ -58,6 +60,8 @@ export interface AiCallOptions {
   milestones?: boolean;
   /** Controls forwarded to the runtime; `onMilestones` and `onRequest` are chained, not replaced. */
   task?: Omit<RuntimeTaskControls, "signal">;
+  /** An online call that keeps `model` instead of {@link AiCallsOptions.webModel}: it has a model setting of its own (picture search), or it still reads and writes in one call. */
+  ownWebModel?: true;
   /** Receives the entry id right after `begin`; not called when logging was off at the start. */
   onBegin?: (id: string) => void;
   /** The failed entry's message when the call throws; the error's own message when absent. Unused with `entryEnd: "caller"`. */
@@ -157,6 +161,9 @@ export class AiCalls {
     finish: (raw: string, exchange: AiCallExchange) => Result | Promise<Result>
   ): Promise<Result> {
     let result: { value: Result } | undefined;
+    const online = options.task?.webSearch === true || options.task?.webSearchOnly === true;
+    if (online && !options.ownWebModel && this.options.webModel)
+      options = { ...options, model: this.options.webModel(options.model) };
     const provider: StepProvider<null> = {
       complete: async call => {
         result = {

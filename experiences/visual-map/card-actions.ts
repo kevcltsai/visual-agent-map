@@ -1,5 +1,6 @@
 import type { Menu } from "obsidian";
 import type { TranslationKey } from "../../i18n";
+import { summaryOwner } from "../../core/detail-ai-hash";
 import type { MapNode } from "../../map-model";
 import { MAP_KEYBOARD_SHORTCUTS } from "../../ui/modals/keyboard-shortcuts-modal";
 import { type PromptNoteRef } from "./prompt-run";
@@ -18,6 +19,7 @@ export type CardActionId =
   | "add-sibling"
   | "research"
   | "brief-research"
+  | "rewrite-summary"
   | "style"
   | "toggle-collapse"
   | "focus-branch"
@@ -86,6 +88,8 @@ export interface CardActionHost {
   research(node: MapNode, opener?: HTMLElement): void;
   /** 淺研究 of this card: one look-up, a short note. */
   briefResearch(node: MapNode): void;
+  /** 用 AI 重寫摘要: the AI writes this card's summary anew, also over the user's own (backed up, undoable). */
+  rewriteSummary(node: MapNode): void;
   /** The Style popover (style-popover.ts) under the card's toolbar Style button (`opener`). */
   openStyle(node: MapNode, opener?: HTMLElement): void;
   rename(node: MapNode): void;
@@ -354,6 +358,26 @@ export const CARD_ACTIONS: readonly CardAction[] = [
         return note?.status === "completed" && !note.researchOverview ? off(CARD_ACTION_REASONS.deeper) : OK;
       }),
     run: ctx => ctx.host.briefResearch(card(ctx))
+  },
+  {
+    id: "rewrite-summary",
+    titleKey: "ui.card_menu_rewrite_summary",
+    icon: "pen-line",
+    scope: ["card"],
+    surfaces: ["context"],
+    order: 46,
+    group: 3,
+    // Offered for a summary that is not known to be the AI's (the levels keep it), and for an emptied one of a researched card.
+    applies: ctx => {
+      const note = ctx.node && ctx.note(ctx.node.id);
+      const owner = note ? summaryOwner(note) : "ai";
+      return owner === "none" ? note?.status === "completed" : owner !== "ai";
+    },
+    available: ctx =>
+      then(gate(ctx, [...CARD, "bookAi"]), () =>
+        ctx.note(card(ctx).id)?.aiLocked ? off(CARD_ACTION_REASONS.aiLock) : OK
+      ),
+    run: ctx => ctx.host.rewriteSummary(card(ctx))
   },
   {
     id: "rename",

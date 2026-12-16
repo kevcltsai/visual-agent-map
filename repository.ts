@@ -106,8 +106,8 @@ import { normalizeReasoningLevel } from "./ai/task-policy";
 import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
 import {
   DETAIL_AI_HASH_KEY,
-  SUMMARY_AI_HASH_KEY,
-  summaryAiHash,
+  patchSummaryHashes,
+  readSummaryHashes,
   detailAiHash,
   isPureAiDetail,
   matchesAiHash,
@@ -747,7 +747,7 @@ export class Repository {
       previewInitialized: fm["preview-initialized"] === true,
       previewAutoHash: readPreviewAutoHash(fm["preview-auto-hash"]),
       detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]),
-      summaryAiHash: readDetailAiHash(fm[SUMMARY_AI_HASH_KEY]),
+      ...readSummaryHashes(fm),
       ...readAlignedTo(fm[ALIGNED_TO_KEY]),
       ...readResearchMarks(fm),
       // The settings decide: the stored `model`, `model-source` and `reasoning-level` are kept as written and never read.
@@ -1163,17 +1163,13 @@ export class Repository {
     if (patch.alignedTo !== undefined)
       patch.alignedTo.length ? (fm[ALIGNED_TO_KEY] = patch.alignedTo) : delete fm[ALIGNED_TO_KEY];
     patchResearchMarks(fm, patch);
-    if (patch.summaryAiHash !== undefined)
-      patch.summaryAiHash ? (fm[SUMMARY_AI_HASH_KEY] = patch.summaryAiHash) : delete fm[SUMMARY_AI_HASH_KEY];
-    if (patch.aiDetail && patch.summary !== undefined) {
-      // A program step on a Summary the user changed leaves it the user's.
-      const summaryOf = (raw: string): string => section(this.readableNote(raw).content, "Current Summary");
-      if (
-        patch.aiDetail !== "follow-up" ||
-        readDetailAiHash(fm[SUMMARY_AI_HASH_KEY]) === summaryAiHash(summaryOf(content))
-      )
-        fm[SUMMARY_AI_HASH_KEY] = summaryAiHash(summaryOf(file()));
-    }
+    const summaryOf = (raw: string): string => section(this.readableNote(raw).content, "Current Summary");
+    patchSummaryHashes(
+      fm,
+      patch,
+      () => summaryOf(content),
+      () => summaryOf(file())
+    );
     if (patch.aiDetail && patch.detail !== undefined) {
       const detailOf = (raw: string): string => detailWithOpenItems(this.readableNote(raw).content);
       const before = { detail: detailOf(content), detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]) };

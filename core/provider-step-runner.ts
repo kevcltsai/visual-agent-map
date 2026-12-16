@@ -71,6 +71,7 @@ export function providerStepRunner<
         taskName: config.name,
         signal,
         localCodex: !web,
+        ownWebModel: true,
         usage: { mapPath: request.usageMapPath },
         stopped: config.stopped,
         validate: runtime => {

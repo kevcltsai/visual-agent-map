@@ -9,7 +9,8 @@ import {
   subscribeCurrentModel,
   subscribeTreeModel,
   treeModelChoice,
-  usageNoticePending
+  usageNoticePending,
+  webModelFor
 } from "./experiences/visual-map/model-choices";
 import { MarkdownContextAi, type ImageSearchRun } from "./experiences/markdown-context/markdown-context-ai";
 import {
@@ -271,6 +272,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     runtimeFor: model => this.aiRuntime.runtimeFor(model),
     exchanges: () => (this.settings.aiExchangeLoggingEnabled ? this.exchanges : null),
     releaseWarm: () => this.aiRuntime.releaseWarm(),
+    webModel: model => webModelFor(this.settings, model),
     usage: () => this.usage
   });
   readonly activeTasks = this.aiCalls.activeTasks;
@@ -792,6 +794,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     usage: () => this.usage,
     diagramsEnabled: () => this.settings.addDiagramsAfterResearch,
     webAllowed: () => this.settings.webResearch !== false,
+    webModel: (model: string) => webModelFor(this.settings, model),
     codexRuntime: (directory: string, local: boolean) => this.runtime(directory, local),
     claudeRuntime: (directory: string) => this.claudeCli(directory),
     mermaidSyntax: this.mermaidSyntax,
@@ -806,16 +809,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       };
     },
     videoPlayable: youtubePlayable,
-    mermaidParses: async (code: string): Promise<boolean> => {
-      // The same mermaid Obsidian renders with; a missing or failing parser refuses the diagram rather than trusting it.
-      try {
-        const mermaid = (await loadMermaid()) as { parse: (text: string) => Promise<unknown> };
-        await mermaid.parse(code);
-        return true;
-      } catch {
-        return false;
-      }
-    }
+    // The same mermaid Obsidian renders with; a missing or failing parser refuses the diagram rather than trusting it.
+    mermaidParses: async (code: string): Promise<boolean> => (await this.mermaidSyntax(code)) === "ok"
   };
   readonly aiTasks = new AiTaskService(this.aiTaskOptions);
   readonly outlineGeneration = new OutlineGenerationService(providerOutlineRunner(this.aiCalls, this.aiTaskOptions));

@@ -35,9 +35,9 @@ export type {
 } from "./topic-run-ports";
 export type { QueuedCharts, WritebackHooks } from "./research-write";
 import { TopicSyntheses, type SelectionSynthesisTask, type TopicSynthesisTask } from "./topic-synthesis";
-import { runResearchOutline } from "../../core/research-outline-service";
+import { lookUpResearchOutline, runResearchOutline } from "../../core/research-outline-service";
 import type { ResearchOutlineReply, ResearchOutlineRequest } from "../../core/steps/research-outline/step";
-import { noteIdentity, ResearchGuard, researchVersion } from "./research-guard";
+import { noteIdentity, outlinePatch, ResearchGuard, researchVersion } from "./research-guard";
 import { ResearchProof } from "./research-proof";
 import { ResearchImage } from "./research-image";
 import { ResearchCharts } from "./research-charts";
@@ -52,8 +52,7 @@ import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils
 import { intakeAiMarkdown } from "../../ai/markdown-intake";
 import { imageKeysIn } from "../../core/image-keys";
 import { retryForOthers, retryOverloaded } from "../../core/overload-retry";
-import { failureReason, isPlaceholder, type Note, type NotePatch } from "../../repository";
-import { composeDeepSummary, deepSummaryOf } from "../../core/deep-summary";
+import { failureReason, type Note, type NotePatch } from "../../repository";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument, MapNode } from "../../map-model";
@@ -63,16 +62,10 @@ import type { AgentTaskHandle, RunOnceModel, SynthesisObserver, TaskOptions } fr
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { formatIssuesPatch, summaryForPrompt } from "./note-write-helpers";
 import { isBudgetExhausted } from "../../core/admission";
-import { plannedUpdateMode } from "../../core/detail-ai-hash";
+import { plannedUpdateMode, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
 import { keepDroppedContent } from "../../core/steps/task/merge-check";
 import { isLookupOverBudget } from "../../ai/context-builder";
-import {
-  inLanguage,
-  LABEL_ANCHOR_CONTEXT,
-  LABEL_USER_TEXT,
-  type FragmentPair
-} from "../../core/steps/_shared/fragments";
-import { LABEL_FINDINGS } from "../../core/steps/task/fragments";
+import { lookThenWrite, lookupRequest } from "./card-lookup";
 import type { RunStyle } from "../../ai/note-style-store";
 import { runStyleLabelText } from "../../ai/note-style-label";
 import { withThinkingOrigin } from "./thinking-origin";
@@ -337,6 +330,8 @@ interface ResearchPrelude {
 interface ResearchJob {
   readonly path: string;
   readonly options: ResearchStart;
+  /** How the card looks up before it writes; absent: one call (web off, a book chapter). */
+  readonly staged?: StagedResearch;
   readonly repo: RunRepository;
   readonly note: Note;
   readonly used: { model: string; reasoning?: ReasoningLevel; chosen?: boolean };
@@ -587,6 +582,13 @@ export class TopicRuns {
     else await repo.updateNote(path, patch);
   }
 
+  /** What the deep summary of one tree looks up first; see {@link lookUpResearchOutline}. */
+  outlineLookup(request: Parameters<typeof lookUpResearchOutline>[1], signal: AbortSignal): Promise<string> {
+    const ports = this.ports.proof?.();
+    if (!ports) throw new Error("This host has no outline call.");
+    return lookUpResearchOutline(ports.aiCalls(), request, signal);
+  }
+
   /** One call of 全部研究深摘要: a tree or a part of it, never sent again. */
   outline(request: ResearchOutlineRequest, signal: AbortSignal): Promise<ResearchOutlineReply> {
     const ports = this.ports.proof?.();
@@ -602,6 +604,8 @@ export class TopicRuns {
     /** Absent: the summary is the user's and stays; only the preview is written. */
     summary: string | undefined;
     preview: string;
+    /** 用 AI 重寫摘要: a researched card gets the whole new summary, not only its points. */
+    rewrite?: boolean;
     map: MapDocument;
     origin: unknown;
     signal: AbortSignal;
@@ -609,27 +613,13 @@ export class TopicRuns {
   }): Promise<"written" | "skipped"> {
     const { path, summary, saved } = input;
     const researched = saved.status !== "idea" && saved.status !== "error";
-    const deep = deepSummaryOf(neutralizeText(summary ?? ""));
-    // Never the write of an unresearched card: it would replace the preview and mark the card.
-    if (researched && !deep) return "skipped";
-    const pointsOnly = researched && deep;
-    const patch = pointsOnly
-      ? {
-          summary: composeDeepSummary(isPlaceholder(saved.summary) ? deep.lead : saved.summary.trim(), deep.points),
-          aiDetail: "follow-up" as const
-        }
-      : {
-          summary: summary === undefined ? saved.summary : neutralizeText(summary),
-          autoPreview: neutralizeText(input.preview),
-          researchOutline: true,
-          // "follow-up" keeps a summary the user changed the user's.
-          aiDetail: summary === undefined ? ("follow-up" as const) : ("result" as const)
-        };
+    const patch = outlinePatch(saved, researched, { ...input, summary: summary && neutralizeText(summary) });
+    if (!patch) return "skipped";
     const wrote = await this.guard.write(
       path,
       saved,
       patch,
-      { template: undefined, options: { map: input.map, origin: input.origin }, keepPreview: !!pointsOnly },
+      { template: undefined, options: { map: input.map, origin: input.origin }, keepPreview: researched },
       input.signal,
       () => "stopped",
       input.onWritten,
@@ -832,8 +822,15 @@ export class TopicRuns {
     else overrides.signal?.addEventListener("abort", abortFromTaskModal, { once: true });
     activeTasks.set(path, controller);
     // Research replaces any previous progress; other requests leave an existing chart entry alone.
-    // A staged card looks up first, on the look-up model.
-    const looksUp = options.staged && this.stagePorts() && context.switches?.web !== false;
+    // Every research that may use the web looks up first, on the look-up model; the writing model never goes online. The book
+    // counts its calls and has its own retries.
+    const online =
+      context.researchMode !== "local" && (context.switches?.web ?? this.ports.settings().webResearch) !== false;
+    const staged =
+      !options.pipeline && this.stagePorts()
+        ? (options.staged ?? (online ? lookThenWrite(context, this.ports.settings().language) : undefined))
+        : undefined;
+    const looksUp = staged && online;
     const firstModel = looksUp ? mediaModelFor(this.ports.settings(), "research", used) : used.model;
     const progress = this.startProgress(path, firstModel, styleLabel, true);
     const observer = progress.observer ?? {};
@@ -897,6 +894,7 @@ export class TopicRuns {
     return {
       path,
       options,
+      staged,
       repo,
       note,
       used,
@@ -934,44 +932,27 @@ export class TopicRuns {
         undefined,
         steerObserver(observer, options.steer)
       );
+    const again = options.sendAgain ? retryForOthers : retryOverloaded;
     // The fast flow: each of its calls has its own overload retry, so a busy server never repeats a look-up that is done.
     const askStaged = async (staged: StagedResearch, ports: StagePorts): Promise<AiResult> => {
       const { signal } = controller;
+      const lookupModel = mediaModelFor(this.ports.settings(), "research", used);
+      const web = job.context.switches?.web !== false;
       const write = (parts: Partial<TaskContext>): Promise<AiResult> => {
         // What follows the write (proofread, charts) reads the request without the looked-up material.
         job.context = { ...job.context, ...parts, lookup: undefined };
-        const lookup = job.context.switches?.web === false ? undefined : parts.lookup;
-        job.progress.setModel?.(used.model);
-        return retryForOthers(signal, () => ask({ ...job.context, lookup }));
+        const lookup = web ? parts.lookup : undefined;
+        // Without looked-up material the call goes online itself, on the look-up model (see AiCallsOptions.webModel).
+        job.progress.setModel?.(web && !lookup ? lookupModel : used.model);
+        return again(signal, () => ask({ ...job.context, lookup }));
       };
-      const labelled = (label: FragmentPair, text: string | undefined): string =>
-        text ? `${inLanguage(label, job.context.outputLanguage ?? this.ports.settings().language)}:\n${text}` : "";
       // Web switched off: nothing is looked up; the figures are still settled and the cards written at the same time.
-      const web = job.context.switches?.web !== false;
       const settled = await staged.look((about, lookSignal) => {
         if (!web) return Promise.resolve({ text: "", webEvents: [] });
         return retryOverloaded(lookSignal, () =>
           ports.lookUp(
-            {
-              title: job.context.title,
-              scope: [
-                job.context.task,
-                about.scope,
-                labelled(LABEL_USER_TEXT, job.context.userTexts),
-                labelled(LABEL_ANCHOR_CONTEXT, job.context.anchorContext),
-                labelled(LABEL_FINDINGS, job.context.workingFindings)
-              ]
-                .filter(Boolean)
-                .join("\n\n"),
-              known: about.known,
-              language: this.ports.settings().language,
-              ...(job.context.outputLanguage ? { contentLanguage: job.context.outputLanguage } : {}),
-              ...(job.context.usageMapPath ? { usageMapPath: job.context.usageMapPath } : {}),
-              researchDepth: job.context.researchDepth,
-              pictures: job.context.visualMode === "on",
-              videos: job.context.videoMode === "on"
-            },
-            mediaModelFor(this.ports.settings(), "research", used),
+            lookupRequest(job.context, about, this.ports.settings().language),
+            lookupModel,
             used.reasoning,
             lookSignal,
             job.markAccepted,
@@ -1001,13 +982,11 @@ export class TopicRuns {
       }
       return write(await staged.present(signal));
     };
-    const stagePorts = options.staged && this.stagePorts();
-    // The book counts its calls and has its own retries.
     return options.pipeline
       ? ask()
-      : options.staged && stagePorts
-        ? askStaged(options.staged, stagePorts)
-        : (options.sendAgain ? retryForOthers : retryOverloaded)(controller.signal, () => ask());
+      : job.staged
+        ? askStaged(job.staged, this.stagePorts()!)
+        : again(controller.signal, () => ask());
   }
 
   /**
@@ -1105,9 +1084,13 @@ export class TopicRuns {
       return;
     }
     // Model text never makes a hidden callout (the stylesheet hides that type vault-wide); the pipeline writes its own after this.
+    // A summary the user wrote stays; the preview then says what was found.
+    const own = !options.pipeline && summaryOwner(latest) === "user";
+    const preview = result.preview || (own ? result.summary : "");
     const patch: NotePatch = {
-      ...(options.pipeline?.keepSummary ? {} : { summary: neutralizeText(result.summary) }),
-      ...(result.preview && !options.pipeline ? { autoPreview: neutralizeText(result.preview) } : {}),
+      ...(options.pipeline?.keepSummary ? {} : { summary: own ? latest.summary : neutralizeText(result.summary) }),
+      ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {}),
+      ...(preview && !options.pipeline ? { autoPreview: neutralizeText(preview) } : {}),
       detail: neutralizeText(composed.detail),
       aiDetail: mode === "fresh" ? "rewrite" : "result",
       visualReferences: neutralizeText(visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language))),

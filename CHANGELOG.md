@@ -2,40 +2,71 @@
 
 ## [Unreleased]
 
-### Changes
+### Added
 
-- The two kinds of tree now have names and a look: a tinted area behind each tree with its name at the top left, purple for an issue tree (the old Bottom-up analysis tree, now "Build issue tree") and grey for a knowledge tree. The area follows the cards as you drag and stays readable when you zoom out. The conclusion and evidence tags, the evidence count and the purple frame on the top card are gone.
-- Research all writes every card of a knowledge tree at the same time from one outline; an issue tree still works from the bottom up. With two or more trees on a map you pick which ones to run.
-- New "Proofread all" beside Research all: it reads the whole tree, fixes cards that no longer agree with each other, lists every change before and after, and can be undone as one step. It never adds or deletes cards.
-- When you change a card, the cards that rest on it are marked yellow. Updating a card no longer rewrites the answered cards above it by itself.
-- After an issue tree is researched, cards that use a figure from another card get a line to it.
-- Diagrams are added much sooner when many cards are researched at once.
-- The Research depth setting is gone: every research outlines, writes and proofreads. Only the automatic overview of new subtopics stays brief.
+- Research all has three levels, in the menu beside the button: an outline (one sentence for every card and an overall conclusion, written in one go), a preview (a brief of each card), and full notes. Each level skips the cards that already have it or more.
+
+### Changed
+
+- Building a mind map in map chat no longer starts research on its own; the reply offers a "Research this tree" button instead.
+
+### Fixed
+
+- Map chat answers much sooner when it changes the map: a reply with cards is no longer written twice, and no longer spells out empty fields.
+- Map chat answers from what it already knows unless you ask for research; research that stopped is no longer started again by itself. A button starts it when you want it.
+- Map chat with Claude starts answering about a second sooner: Claude gets ready while you type.
+- Map chat no longer shows the AI's raw planning table while it changes the map; a table in an answer is shown as a real table.
+
+## [0.38.0] - 2026-12-15
+
+### Research switches on the map
+
+Turn web research, images, videos and charts on or off right on the map; every way of starting a research follows them.
+
+- A fifth switch, "plan first, then look up", lists each card's points first and looks them up one by one. It is off by default.
+- Web look-up and picture search each have their own model setting; "Re-research all" is in the arrow menu.
+- Pictures now go after the paragraph they illustrate, and a search starts with a real photo of the subject.
+
+### Faster, cheaper research
+
+Researching 2 to 12 related cards together is much faster, and the cards agree with each other at the end.
+
+- The next card starts as soon as the last one is saved; parents are written together with the cards they cite.
+- Charts can be added to up to 12 researched cards at once; proofreading and chart steps are skipped when there is nothing to do.
+- Map chat uses a shorter built-in prompt, and a finished tree always comes with next-step offers.
+
+### Issue trees and knowledge trees
+
+Each tree has a name and a tinted area behind it: purple for an issue tree, grey for a knowledge tree.
+
+- "Research all" writes a whole knowledge tree from one outline; an issue tree still works from the bottom up.
+- A new menu item researches only the cards not yet researched, parents included.
+- When you change a card, the cards that rest on it are marked yellow instead of being rewritten by themselves.
+
+### Proofread all
+
+One press reads the whole tree and fixes cards that no longer agree with each other.
+
+- One undo takes every change back; it never adds or deletes cards, and it keeps numbers you wrote yourself.
+
+### Books
+
+- The book bar names the chapter being written, the map marks the card in work, and a book can be saved as HTML.
+- Choosing a book kind shows real finished pages of that kind as a sample.
+
+### Changed
+
+- The Research depth setting is gone: every research outlines, writes and proofreads. Merging cards no longer adds a paragraph from the map's data sources.
+- The hidden argument map, AI card features and the expansion-suggestions review are removed; old AI card notes open as ordinary locked cards with their text unchanged.
+- Proofread all no longer opens a result window; its changes show as card tags.
 
 ### Fixes
 
-- In a batch research, parent cards and cards that quote another card's figures no longer wait for that card's picture search.
-- Rewriting a note no longer shows old pictures twice; pictures an earlier version left in the update log move back into the text.
-- Stop on Research all now also stops the diagrams still being added to the cards that run wrote; the written notes stay.
-- A card whose note was deleted outside Obsidian is no longer pointed at a backup copy of that note; it shows the note as missing, and putting the file back restores it.
-- The book's AI proofreading no longer writes the name of a source (a website or an article) into the text when it corrects a sentence; sources stay as footnote numbers.
-- The hover preview now holds a more detailed conclusion written together with the research, synthesis or merge; existing cards change at their next run, and previews you edited are kept.
-- The hover preview comes back after you click a card, and still shows when the map is narrow beside an open note.
-- Researching 2 to 12 related cards together is much faster: they are looked up and written at the same time, share one set of figures, and are checked against each other at the end.
-- Researching cards together no longer hangs when two parent topics cite each other.
-- A parent researched together with a card it cites now waits for it, also while that card is still queued, so its result is saved.
-- Proofread all no longer changes a number you put in a card's summary back to the older one in its detail. When the detail cannot follow, the summary stays and the result says so.
-- Proofread all no longer copies an outdated figure into the cards above when a lower card still quotes an older version of another card. It also keeps the table in a card's preview.
-- Proofread all also works out the total of a table again when its rows change, and says so when a card's preview may still show old numbers.
-- Proofread all now changes the numbers in a card's charts along with the text. When it cannot be sure which chart number to change, it leaves the chart as it is and says so in the result.
-- A change you make to a map that was never proofread is still marked after you close and open the map, also on the top card.
-- Research all writes an issue tree of up to 12 cards in one go, so one press gives figures that agree; a call that takes too long is sent once more instead of leaving a gap.
-- Research all compares the cards of a knowledge tree with each other after writing them and corrects sentences that contradict another card.
-- After you change a number in a card, Proofread all works out the rows and totals of that card and the cards above it again. It also refuses fewer reasonable changes, such as a sentence with a percentage or a mention of another card.
-- Research all updates cards that do not depend on each other at the same time, also when every lower card is already written.
-- Only the issue trees that use a knowledge tree wait for it in Research all.
-- The changed and affected tags can be read when the map is zoomed far out, and the AI usage notice opens once when two runs start together.
-- Undoing a research now also takes back its "count not met" notes on the card, not only the text.
+- Cards no longer jump to a backup copy of a deleted note, proofreading no longer writes a source's name into the text, and several smaller research, proofread and undo problems are fixed.
+
+### Known issues
+
+- After you remove a reference whose card cannot be opened, undo does not bring it back.
 
 ## [0.37.2] - 2026-12-05
 

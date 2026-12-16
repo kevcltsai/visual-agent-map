@@ -83,7 +83,7 @@ async function run(fixMode, withPreview) {
   };
   const host = withExpansionCoordinator({
     repo, settings: { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', cliReasoning: 'low', aiTaskTimeoutMinutes: 1 }, running: new Set(),
-    pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {},
+    rebuildDerivedData: async () => {},
     recordFailure: (_label, error) => String(error?.message ?? error), views: () => [], mutate: async work => work(),
     confirmAiUsage: async (_model, go) => { await go(); return true; },
     askModel: async (context, _model, _reasoning, _signal, _exchange, accepted) => {

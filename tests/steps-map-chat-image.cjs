@@ -32,15 +32,15 @@ const parse = (raw, context = ctx(annotated())) => plain(parseMapChat(raw, conte
 const codes = result => result.rejected.map(entry => entry.code);
 
 // ---- A1 contract ----
-test('schema and kinds carry add_anchor and link_anchor with the new required fields; step is version 17', () => {
+test('schema and kinds carry add_anchor and link_anchor with the new fields; step is version 17', () => {
   assert.ok(MAP_CHAT_ACTION_KINDS.includes('add_anchor') && MAP_CHAT_ACTION_KINDS.includes('link_anchor'));
   const item = MAP_CHAT_SCHEMA.properties.actions.items;
-  for (const key of ['imageId', 'anchorId', 'x', 'y']) assert.ok(item.required.includes(key), key);
+  for (const key of ['imageId', 'anchorId', 'x', 'y']) assert.ok(key in item.properties, key);
   assert.equal(item.properties.x.type, 'number');
   assert.equal(item.properties.y.type, 'number');
   assert.equal(item.properties.imageId.type, 'string');
   assert.ok(item.properties.kind.enum.includes('add_anchor'));
-  assert.equal(mapChatStep.version, 47);
+  assert.equal(mapChatStep.version, 50);
 });
 test('add_anchor and link_anchor are parsed with clamped coordinates, a cleaned one-line note and anchor refs', () => {
   const result = parse(reply(
@@ -327,8 +327,7 @@ test('image root: a second picture card, a wrong id, a picture that already has 
 test('P6: MAP_CHAT_SCHEMA still has add_child parentId as a string and the same action fields', () => {
   const item = MAP_CHAT_SCHEMA.properties.actions.items;
   assert.equal(item.properties.parentId.type, 'string');
-  assert.ok(item.required.includes('parentId'));
-  assert.equal(mapChatStep.version, 47);
+  assert.equal(mapChatStep.version, 50);
 });
 
 // ---- place_image (canvas-image-anchors P1) ----

@@ -89,6 +89,10 @@ import LabelDetailTopZH from "./label-detail-top.zh.md";
 import LabelDetailTopEN from "./label-detail-top.en.md";
 import JsonZH from "./json.zh.md";
 import JsonEN from "./json.en.md";
+import JsonVisualZH from "./json-visual.zh.md";
+import JsonVisualEN from "./json-visual.en.md";
+import JsonParentZH from "./json-parent.zh.md";
+import JsonParentEN from "./json-parent.en.md";
 import JsonPreviewZH from "./json-preview.zh.md";
 import JsonPreviewEN from "./json-preview.en.md";
 import JsonPreviewTopZH from "./json-preview-top.zh.md";
@@ -202,7 +206,10 @@ export const PLAN_BRIEF_RULES: FragmentPair = pair(PlanBriefRulesZH, PlanBriefRu
 /** A template, not text: assemble fills its `<<names>>` with the JSON array of the figure names the card owns. */
 export const PLAN_FIGURES: FragmentPair = pair(PlanFiguresZH, PlanFiguresEN);
 export const LABEL_DETAIL_TOP: FragmentPair = pair(LabelDetailTopZH, LabelDetailTopEN);
-export const JSON_CONTRACT: FragmentPair = pair(JsonZH, JsonEN);
+/** A template, not text: {@link jsonContractFor} (assemble.ts) fills `{{shape}}` and `{{notes}}`. */
+export const JSON_CONTRACT: FragmentPair = { zh: JsonZH, en: JsonEN };
+export const JSON_NOTE_VISUAL: FragmentPair = pair(JsonVisualZH, JsonVisualEN);
+export const JSON_NOTE_PARENT: FragmentPair = pair(JsonParentZH, JsonParentEN);
 /** Added after the JSON contract only for a request that asks for the preview (see wantsNotePreview). */
 export const JSON_PREVIEW: FragmentPair = pair(JsonPreviewZH, JsonPreviewEN);
 /** The same when Detail returns only new findings: the preview still covers the existing note (see previewCoversExistingNote). */

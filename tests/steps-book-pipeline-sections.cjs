@@ -258,7 +258,7 @@ test('composeProofSection: lines per item (note only when not met), the two mode
   assert.match(out, /- 作者模型：未記錄\n- 校對模型：＜m3＞$/);
   const failed = proof.composeProofSection('zh-TW', { failure: 'invalid_reply' }, { model: 'm3', authorModel: 'm2' });
   assert.equal(failed, '- 失敗：invalid\\_reply'); assert.ok(!/模型|m2|m3/.test(failed));
-  assert.equal(proof.findProofModels(proof.composeProofRecord('k', res, undefined, { model: 'm3', authorModel: 'm2' }), 'k').authorModel, 'm2');
+  assert.equal(proof.findProofModels(proof.composeProofRecord('k', res, { model: 'm3', authorModel: 'm2' }), 'k').authorModel, 'm2');
   assert.deepEqual({ ...proof.findProofModels(proof.composeProofRecord('k', res), 'k') }, {});
   assert.equal(proof.findProofModels(proof.composeProofRecord('k', res), 'other'), undefined);
 });

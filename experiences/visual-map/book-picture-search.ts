@@ -111,7 +111,7 @@ export interface PictureSearch {
   commonsLimited: boolean;
   commonsNoHint: number;
   commonsRejected: Partial<Record<CommonsRejection, number>>;
-  rounds: (FoundImages | undefined)[];
+  finder: FoundImages | undefined;
   finderUnfit: number;
   finderUnchecked: number;
   finderLookups: number;
@@ -147,6 +147,40 @@ export class PictureSearcher {
   ) {}
 
   /**
+   * The finder call for `list`. It needs only the card's title and summary and the plan's slots, so it may be started before the chapter
+   * is written. A failed or timed-out call is an optional gain lost (undefined), never a failure of the chapter; a budget or Stop error
+   * is thrown.
+   */
+  async find(
+    drive: PictureJob,
+    first: PipelineCard,
+    list: ImageSlot[],
+    exclude: readonly string[],
+    again = false
+  ): Promise<FoundImages | undefined> {
+    if (!list.length || !this.ports.findImages) return undefined;
+    const signal = drive.controller.signal;
+    try {
+      return await untilAborted(
+        signal,
+        this.ports.findImages(
+          {
+            ...bookStepBase(drive, drive.config.imageModel),
+            chapter: imageSearchText(first),
+            slots: list.map(({ index, kind, explains }) => ({ index, kind, explains })),
+            exclude: [...exclude],
+            ...(again ? { again: true } : {})
+          },
+          { signal, admission: drive.admission }
+        )
+      );
+    } catch (error) {
+      if (isBudgetExhausted(error) || signal.aborted) throw error;
+      return undefined;
+    }
+  }
+
+  /**
    * The fill's picture fallback: one diagram call for the slots that found no picture (the same call, checks and limits as the diagram
    * step of {@link searchPictures}, which only asks for diagram-kind slots). A failed or declined call draws nothing; a budget or Stop
    * error is thrown.
@@ -157,28 +191,59 @@ export class PictureSearcher {
     want: readonly ImageSlot[],
     phone = false
   ): Promise<Map<number, SlotDiagram>> {
-    const drawn = new Map<number, SlotDiagram>();
-    if (!want.length || !this.ports.drawDiagrams || !(this.ports.diagramsOn?.() ?? true)) return drawn;
+    if (!want.length || !this.ports.drawDiagrams || !(this.ports.diagramsOn?.() ?? true)) return new Map();
+    return (await this.drawDiagramsFor(drive, first, want, phone)).drawn;
+  }
+
+  /** The one diagram call for `want` and the checks every chart or figure it returns must pass; `rejected` counts the refused ones by code. */
+  private async drawDiagramsFor(
+    drive: PictureJob,
+    first: PipelineCard,
+    want: readonly ImageSlot[],
+    phone: boolean
+  ): Promise<{ drawn: Map<number, SlotDiagram>; rejected: Record<string, number> }> {
     const signal = drive.controller.signal;
     const language = drive.config.language;
+    const drawn = new Map<number, SlotDiagram>();
+    const rejected: Record<string, number> = {};
+    const refuse = (code: string): void => {
+      rejected[code] = (rejected[code] ?? 0) + 1;
+    };
     const { drafts, checkText } = await this.requestDiagrams(drive, first, want);
     for (const draft of drafts) {
       const slot = want.find(item => item.index === draft.slot);
-      if (!slot || draft.mermaid === undefined) continue;
-      const checked = checkDiagram(draft, checkText);
-      if (!checked.ok) continue;
-      if (phone && !checkMermaidPhoneLimits(checked.mermaid).ok) continue;
+      if (!slot) continue;
       const title = diagramTitle(draft.title, slot.explains, language);
+      if (draft.mermaid === undefined) {
+        const figure = checkFigureDraft(draft, checkText);
+        if (!figure.ok) {
+          refuse(figure.code);
+          continue;
+        }
+        const parsed = phone ? parseFigure(draft.figure) : undefined;
+        const lines = ["```vam-figure", figure.body, "```", "", diagramCaption(title, language)].join("\n");
+        if (this.exitCheck(lines, new Set())) refuse("unsafe");
+        else if (parsed?.ok && !checkFigurePhoneLimits(parsed.spec).ok) refuse("phone_limit");
+        else drawn.set(slot.index, { title, mermaid: figure.body, fence: "vam-figure" });
+        continue;
+      }
+      const checked = checkDiagram(draft, checkText);
+      if (!checked.ok) {
+        refuse(checked.code);
+        continue;
+      }
       const lines = ["```mermaid", checked.mermaid, "```", "", diagramCaption(title, language)].join("\n");
-      if (this.exitCheck(lines, new Set())) continue;
-      if (
+      // The fill's exit check refuses a whole chapter for one such line, so a chart it would refuse is dropped alone here.
+      if (this.exitCheck(lines, new Set())) refuse("unsafe");
+      else if (
         this.ports.mermaidSyntax &&
         (await untilAborted(signal, this.ports.mermaidSyntax(checked.mermaid))) === "invalid"
       )
-        continue;
-      drawn.set(slot.index, { title, mermaid: checked.mermaid });
+        refuse("syntax");
+      else if (phone && !checkMermaidPhoneLimits(checked.mermaid).ok) refuse("phone_limit");
+      else drawn.set(slot.index, { title, mermaid: checked.mermaid });
     }
-    return drawn;
+    return { drawn, rejected };
   }
 
   /**
@@ -214,10 +279,10 @@ export class PictureSearcher {
   }
 
   /**
-   * The picture search of one chapter's slots (the fill's, and a refind's of one slot): the finder search (a second one for the slots
-   * still lacking), the fit test of its Commons files, the probes, the look at its other pictures, the program's Commons search and the
+   * The picture search of one chapter's slots (the fill's, and a refind's of one slot): one finder search, the fit test of its Commons files, the probes, the look at its other pictures, the program's Commons search and the
    * last resort, then the diagram call (off with `draw: false`). Nothing is claimed or written here; a budget or Stop error is thrown.
-   * `again` sends the first finder search as a repeat (a refind asks for another picture than the one shown).
+   * `again` sends the finder search as a repeat (a refind asks for another picture than the one shown). `early` is that search already
+   * started beside the author: no second finder call is made.
    */
   async searchPictures(
     drive: PictureJob,
@@ -227,7 +292,7 @@ export class PictureSearcher {
     coverSlot: ImageSlot | undefined,
     exclude: string[],
     taken: (key: string) => boolean,
-    options: { again?: boolean; draw?: boolean; phone?: boolean } = {}
+    options: { again?: boolean; draw?: boolean; phone?: boolean; early?: Promise<FoundImages | undefined> } = {}
   ): Promise<PictureSearch> {
     const signal = drive.controller.signal;
     const language = drive.config.language;
@@ -244,41 +309,7 @@ export class PictureSearcher {
             )
           }
         : from;
-    // One search call for `list`; a failed or timed-out call is an optional gain lost (undefined), never a failure of the chapter.
-    const search = async (
-      list: ImageSlot[],
-      again: boolean,
-      avoid: readonly string[]
-    ): Promise<FoundImages | undefined> => {
-      if (!list.length || !this.ports.findImages) return undefined;
-      searchesAsked++;
-      finderAsked++;
-      try {
-        const answer = await untilAborted(
-          signal,
-          this.ports.findImages(
-            {
-              ...bookStepBase(drive, drive.config.imageModel),
-              chapter: imageSearchText(first),
-              slots: list.map(({ index, kind, explains }) => ({ index, kind, explains })),
-              exclude: [...avoid],
-              ...(again ? { again: true } : {})
-            },
-            { signal, admission: drive.admission }
-          )
-        );
-        if (answer) {
-          searchesAnswered++;
-          finderAnswered++;
-        }
-        return answer;
-      } catch (error) {
-        if (isBudgetExhausted(error)) throw error;
-        if (signal.aborted) throw error;
-        return undefined;
-      }
-    };
-    // Probe each distinct safe address once (the first PROBE_PER_CHAPTER in slot order, the limit covers both searches); the gate limits how many run at once.
+    // Probe each distinct safe address once (the first PROBE_PER_CHAPTER in slot order, the limit covers the finder's and Commons' candidates); the gate limits how many run at once.
     // A small Wikimedia thumbnail is tried as its 1280px picture, then the original file, then as given; the first that loads is the candidate's address.
     const probes = new Map<string, Promise<string | undefined>>();
     const loadedHref = new Map<string, string | undefined>();
@@ -334,14 +365,13 @@ export class PictureSearcher {
     const commonsCut = new Set<number>();
     let commonsNoHint = 0;
     let commonsRejected: Partial<Record<CommonsRejection, number>> = {};
-    const rounds: (FoundImages | undefined)[] = [];
     let finderUnfit = 0;
     let finderUnchecked = 0;
     let finderLookups = 0;
     const unfitKeys = new Set<string>();
     // The finder's body-slot pictures go through the same fit test as the program's own Commons search, on the file page's title,
     // description and categories (one request per chapter and search). An unfit one is not dropped (word matching also refuses correct
-    // pictures): it is held back here, so its slot still counts as lacking for the second search and the Commons search, and it is placed
+    // pictures): it is held back here, so its slot still counts as lacking for the Commons search, and it is placed
     // only when nothing else turned up, recorded as off its text. What cannot be checked is kept as it was. The cover is not touched.
     const heldUnfit = new Map<number, FoundImage[]>();
     // A diagram-kind slot's picture the look step refused stays held (so the searches skip it) but is not the last resort while the
@@ -402,7 +432,7 @@ export class PictureSearcher {
       }
       return { ...from, bySlot };
     };
-    // Each loadable non-Commons body candidate (at most LOOKS_PER_CHAPTER a chapter, over both searches) is downloaded by the program (never saved)
+    // Each loadable non-Commons body candidate (at most LOOKS_PER_CHAPTER a chapter) is downloaded by the program (never saved)
     // and looked at by one AI call: it fits (its caption becomes what the call saw) or it is held back like an unfit Commons file. A picture that
     // cannot be fetched is dropped without a call; a call that fails leaves the candidate unlooked. Beyond the limit a candidate stays unchecked.
     const lookedAt = new Set<string>();
@@ -411,16 +441,15 @@ export class PictureSearcher {
     let looksUnfit = 0;
     let looksDropped = 0;
     const looksUnchecked = new Set<string>();
-    // A slot that already has its pick (a Commons picture ahead, or a candidate the AI said fits) stays settled in later rounds: nothing after it is looked at.
-    const settledSlots = new Set<number>();
-    const lookRound = async (): Promise<void> => {
+    const lookAtPictures = async (): Promise<void> => {
       const ports = this.ports;
       if (!ports.lookAtImage || !ports.fetchPicture) return;
       for (const slot of slots) {
         const list = perSlot.get(slot.index);
         if (!list) continue;
         const kept: ProbedCandidate[] = [];
-        let settled = settledSlots.has(slot.index);
+        // Once a slot has its pick (a Commons picture ahead, or a candidate the AI said fits), nothing after it is looked at.
+        let settled = false;
         for (const item of list) {
           const { candidate, href } = item;
           if (settled || !href || !item.loaded || lookedAt.has(href) || taken(imageKey(href))) {
@@ -430,7 +459,6 @@ export class PictureSearcher {
           if (isCommonsCandidate(candidate)) {
             // A Commons picture ahead of the others is the slot's pick: nothing after it is looked at.
             settled = true;
-            settledSlots.add(slot.index);
             kept.push(item);
             continue;
           }
@@ -476,7 +504,6 @@ export class PictureSearcher {
             kept.push(item);
           } else if (fit.fits) {
             settled = true;
-            settledSlots.add(slot.index);
             lookedFit.add(`${slot.index}|${candidate.imageUrl}`);
             kept.push(fit.caption ? { ...item, candidate: { ...candidate, caption: fit.caption } } : item);
           } else {
@@ -501,31 +528,23 @@ export class PictureSearcher {
         perSlot.set(slot.index, kept);
       }
     };
-    const round1 = await search(asked, options.again ?? false, exclude);
-    rounds.push(round1);
-    keepHints(round1);
-    const fit1 = await fitFound(round1);
-    for (const [index, list] of await probeFound(asked, coverOnly(fit1))) perSlot.set(index, list);
-    await lookRound();
-    // A second search (once) for the slots the first one left without a usable picture: another direction, the tried addresses excluded.
-    if (round1) {
-      const provisional = choosePictures(slots, perSlot, taken, language);
-      const lacking = wanted.filter(slot => !("figure" in (provisional.get(slot.index) ?? {})));
-      const tried = [
-        ...new Set([
-          ...[...perSlot.values()].flatMap(list => list.map(item => imageKey(item.candidate.imageUrl))),
-          ...[...heldUnfit.values()].flatMap(list => list.map(item => imageKey(item.url)))
-        ])
-      ];
-      const second = await search(lacking, true, [...tried, ...exclude]);
-      rounds.push(second);
-      keepHints(second);
-      if (second) {
-        for (const [index, list] of await probeFound(lacking, await fitFound(second)))
-          perSlot.set(index, [...(perSlot.get(index) ?? []), ...list]);
-        await lookRound();
+    let finder: FoundImages | undefined;
+    if (asked.length && this.ports.findImages) {
+      searchesAsked++;
+      finderAsked++;
+      finder = await untilAborted(
+        signal,
+        options.early ?? this.find(drive, first, asked, exclude, options.again ?? false)
+      );
+      if (finder) {
+        searchesAnswered++;
+        finderAnswered++;
       }
     }
+    keepHints(finder);
+    const fit = await fitFound(finder);
+    for (const [index, list] of await probeFound(asked, coverOnly(fit))) perSlot.set(index, list);
+    await lookAtPictures();
     // The program's own search (no model call) for the slots still without a usable picture: Wikimedia Commons, bounded per slot and
     // per chapter; its candidates are probed, deduped and chosen like the finder's.
     if (this.ports.fetchCommons) {
@@ -608,53 +627,9 @@ export class PictureSearcher {
       });
       if (want.length) {
         diagramStats.asked = want.length;
-        const { drafts, checkText } = await this.requestDiagrams(drive, first, want);
-        for (const draft of drafts) {
-          const slot = want.find(item => item.index === draft.slot);
-          if (!slot) continue;
-          if (draft.mermaid === undefined) {
-            const figure = checkFigureDraft(draft, checkText);
-            let figureCode: string | undefined = figure.ok ? undefined : figure.code;
-            if (figure.ok && options.phone) {
-              const parsed = parseFigure(draft.figure);
-              if (parsed.ok && !checkFigurePhoneLimits(parsed.spec).ok) figureCode = "phone_limit";
-            }
-            const figureTitle = diagramTitle(draft.title, slot.explains, language);
-            if (
-              figure.ok &&
-              this.exitCheck(
-                ["```vam-figure", figure.body, "```", "", diagramCaption(figureTitle, language)].join("\n"),
-                new Set()
-              )
-            )
-              figureCode = "unsafe";
-            if (figureCode || !figure.ok) {
-              diagramStats.rejected[figureCode ?? "unsafe"] = (diagramStats.rejected[figureCode ?? "unsafe"] ?? 0) + 1;
-              continue;
-            }
-            drawnDiagrams.set(slot.index, { title: figureTitle, mermaid: figure.body, fence: "vam-figure" });
-            continue;
-          }
-          const checked = checkDiagram(draft, checkText);
-          let code: string | undefined = checked.ok ? undefined : checked.code;
-          if (checked.ok && options.phone && !checkMermaidPhoneLimits(checked.mermaid).ok) code = "phone_limit";
-          let title = "";
-          if (checked.ok) {
-            title = diagramTitle(draft.title, slot.explains, language);
-            const lines = ["```mermaid", checked.mermaid, "```", "", diagramCaption(title, language)].join("\n");
-            // The fill's exit check refuses a whole chapter for one such line, so a chart it would refuse is dropped alone here.
-            if (this.exitCheck(lines, new Set())) code = "unsafe";
-            else if (this.ports.mermaidSyntax) {
-              const verdict = await untilAborted(signal, this.ports.mermaidSyntax(checked.mermaid));
-              if (verdict === "invalid") code = "syntax";
-            }
-          }
-          if (code || !checked.ok) {
-            diagramStats.rejected[code ?? "unsafe"] = (diagramStats.rejected[code ?? "unsafe"] ?? 0) + 1;
-            continue;
-          }
-          drawnDiagrams.set(slot.index, { title, mermaid: checked.mermaid });
-        }
+        const made = await this.drawDiagramsFor(drive, first, want, !!options.phone);
+        for (const [index, diagram] of made.drawn) drawnDiagrams.set(index, diagram);
+        diagramStats.rejected = made.rejected;
         diagramStats.drawn = drawnDiagrams.size;
       }
     }
@@ -673,7 +648,7 @@ export class PictureSearcher {
       commonsLimited,
       commonsNoHint,
       commonsRejected,
-      rounds,
+      finder,
       finderUnfit,
       finderUnchecked,
       finderLookups,

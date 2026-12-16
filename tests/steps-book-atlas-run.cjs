@@ -833,7 +833,7 @@ test('search failed: a finder that always fails: the step is tried 3 times, then
   const f = finderFor(() => timeout());
   const r = await atlasRig({ wants: { ChapA: [], ChapB: [1, 2, 3] }, ports: { findImages: f.port } });
   const claims = await watchClaims(r);
-  assert.equal(f.calls.length, 3, 'one search a try, the second search is not asked after a failed first');
+  assert.equal(f.calls.length, 3, 'one search a try');
   assert.equal(stageA(r), 'needs-review');
   assert.equal(await issueOf(r, 1), 'write failed: images_search_failed');
   assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).length, 0, 'the author was never asked');
@@ -858,35 +858,15 @@ test('search failed: the notice is a plain sentence with the real action, in all
   assert.ok(Object.values(tables).some(table => table['ui.book_plain_write_images_search_failed'] === text), text);
 });
 
-test('search failed: a finder that answers with nothing (both calls answer): the chapter is an illustrated one as before, no retry, no notice of a failed search', async () => {
+test('search failed: a finder that answers with nothing: the chapter is an illustrated one as before, no retry, no notice of a failed search', async () => {
   const f = finderFor(() => []);
   const r = await atlasRig({ wants: { ChapA: [], ChapB: [] }, ports: { findImages: f.port } });
   await run(r);
-  assert.equal(f.calls.length, 2);
+  assert.equal(f.calls.length, 1);
   assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).at(-1).kind, undefined);
   assert.deepEqual(worksIn((await r.note(1)).detail), []);
   assert.notEqual(stageA(r), 'needs-review');
   assert.ok(!/images_search_failed/.test(await issueOf(r, 1)));
-});
-
-test('search failed: one of two finder calls fails but 3 pictures were found anyway: an atlas chapter, no retry of the step', async () => {
-  const f = finderFor(n => n === 1 ? [1, 2, 3] : timeout());
-  const r = await atlasRig({ wants: { ChapA: [], ChapB: [] }, ports: { findImages: f.port } });
-  await run(r);
-  assert.equal(f.calls.length, 2, 'no second try of the step');
-  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).at(-1).kind, 'atlas');
-  assert.deepEqual(worksIn((await r.note(1)).detail), [3, 2, 1]);
-  assert.ok(!/images_search_failed/.test(await issueOf(r, 1)));
-});
-
-test('search failed: the first call answers with nothing and the second fails every time: the largest number of search calls of one chapter is 2 a try, 6 in all, and the last failure is the notice', async () => {
-  const f = finderFor(n => n % 2 === 1 ? [] : timeout());
-  const r = await atlasRig({ wants: { ChapA: [], ChapB: [] }, ports: { findImages: f.port } });
-  const claims = await watchClaims(r);
-  assert.equal(f.calls.length, 6);
-  assert.equal(await issueOf(r, 1), 'write failed: images_search_failed');
-  assert.deepEqual(claims, { images: 0, works: 0, reserved: 0 }, 'nothing is left claimed');
-  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).length, 0);
 });
 
 test('search failed: a stop while the search is out is a stop (nothing written, no notice, no claim); the budget ending in the search is a budget pause, not a failure', async () => {
@@ -977,7 +957,13 @@ test('atlas: the arrange call gets each shown picture\'s own title and file name
 });
 
 const REDO_CHECKS = [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'fact', text: 'a date' }];
-const verdict = (request, factStatus) => evaluateProof(request.checklist.map(c => ({ id: c.id, status: c.type === 'fact' ? factStatus : 'met', note: c.type === 'fact' ? 'judged' : 'ok', sources: c.type === 'fact' ? ['https://example.org/p'] : [] })), request.checklist, ['https://example.org/p']);
+// The proofread's one must-fix item is a planned point left out (P1): facts are the independent AI proofread's. These cards name no
+// planned points, so the script adds the item itself: it is the trigger of the automatic redo these tests are about.
+const missingPoint = (request, unmet) => {
+  const list = [...request.checklist.filter(c => c.id !== 'P1'), { id: 'P1', type: 'structure', text: 'planned headings' }];
+  return evaluateProof(list.map(c => ({ id: c.id, status: c.id === 'P1' && unmet ? 'unmet' : 'met', note: c.id === 'P1' && unmet ? 'judged' : 'ok' })), list);
+};
+const verdict = (request, factStatus) => missingPoint(request, factStatus === 'unmet');
 const withText = (title, one) => `正文一。${title}\n\n${one.slots.map(s => `${mk(s.index, s.explains)}\n\n這張圖${s.index}的說明文字，寫得夠長。`).join('\n\n')}\n\n結尾。\n\n### 來源\n- https://example.com/a\n`;
 /** An atlas whose ChapA fails its fact point once; the author's in-place correction is `answer`. */
 function atlasRedoRun(answer) {

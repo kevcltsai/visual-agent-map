@@ -133,6 +133,10 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     claudePath: saved?.claudePath || DEFAULT_SETTINGS.claudePath,
     cliModel: migratedChatModel(saved) || saved?.cliModel || DEFAULT_SETTINGS.cliModel,
     treeModel: typeof saved?.treeModel === "string" ? saved.treeModel.trim() : DEFAULT_SETTINGS.treeModel,
+    researchModel:
+      typeof saved?.researchModel === "string" ? saved.researchModel.trim() : DEFAULT_SETTINGS.researchModel,
+    imageSearchModel:
+      typeof saved?.imageSearchModel === "string" ? saved.imageSearchModel.trim() : DEFAULT_SETTINGS.imageSearchModel,
     mapChatWidth: normalizeMapChatWidth(saved?.mapChatWidth),
     mapChatOpen: normalizeMapChatOpen(saved?.mapChatOpen),
     mapChatImageMode: normalizeMapChatImageMode(saved?.mapChatImageMode),

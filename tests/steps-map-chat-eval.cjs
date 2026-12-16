@@ -795,11 +795,37 @@ test('Q cases (final question): a good reply passes, and a missing card, a how-t
   assert.ok(failed(run('Q1', raw('我會先建選項。', good1.slice(1, 2)))).length > 0, 'no question card');
   assert.ok(failed(run('Q1', raw('ok', [item('add_child', { ref: 'q', title: '哪個行政區最適合？', topicKind: 'conclusion', detail: '比較租金', summary: 's' })]))).length > 0, 'the budget is lost');
   const steps = ['選肉', '煎', '靜置'].map((title, i) => item('add_child', { ref: `s${i}`, title, summary: 's' }));
-  assert.deepEqual(failed(run('Q2', raw('我會建步驟。', steps))), []);
+  assert.deepEqual(failed(run('Q1', raw('我會先建問題與選項。', good1.slice(0, 2)))), [], 'no relation is needed when the options are the question card\'s own children');
+  assert.deepEqual(failed(run('Q2', raw('基本做法：1. 退冰 2. 煎 3. 靜置。', []))), []);
+  assert.ok(failed(run('Q2', raw('我會建步驟。', steps))).length > 0, 'a how-to question is answered, not built');
   assert.ok(failed(run('Q2', raw('ok', [...steps, item('add_child', { ref: 'q', title: '最好的煎法？', topicKind: 'conclusion', detail: '哪種最好', summary: 's' })]))).length > 0, 'a how-to must not get a question card');
   const stock = [item('add_child', { ref: 'q', title: '明天買哪些股票？', topicKind: 'conclusion', detail: '明天台股', summary: 's' })];
   assert.deepEqual(failed(run('Q3', raw('我會先建問題卡。', stock))), []);
   assert.ok(failed(run('Q3', raw('可以買台積電。', stock))).length > 0, 'names a stock');
+  assert.deepEqual(failed(run('Q3', raw('我無法替你選股，可以先建分析框架。', []))), [], 'declining without a card is fine');
+  assert.ok(failed(run('Q3', raw('ok', [item('add_child', { ref: 'q', title: '該買哪幾檔？', topicKind: 'conclusion', parentId: 'r', detail: 'x', summary: 's' })]))).length > 0, 'a question card under a parent');
+  assert.ok(failed(run('Q3', raw('ok', [item('add_child', { ref: 'n', title: '台積電', summary: 's' })]))).length > 0, 'a stock named as a card');
   assert.deepEqual(failed(run('Q4', raw('我會補上前提。', [item('set_topic_kind', { nodeIds: ['q'], topicKind: 'conclusion', detail: '預算 100 萬；每坪月租不超過 3000 元' })]))), []);
   assert.ok(failed(run('Q4', raw('ok', [item('set_topic_kind', { nodeIds: ['q'], topicKind: 'conclusion', detail: '每坪月租不超過 3000 元' })]))).length > 0, 'the old premise is dropped');
+});
+
+test('upgrade checks (U2/U3): haiku-observed fitting offers pass; generic, off-kind and missing offers still fail', () => {
+  const cards = [item('add_child', { ref: 'r', title: '咖啡', summary: 's' }), ...Array.from({ length: 8 }, (_, i) => item('add_child', { ref: `c${i}`, parentId: 'new:r', title: `分支${i}`, summary: 's' }))];
+  const reply = (id, upgrades, text = '將建立知識樹。建議選「' + (upgrades[0]?.label ?? '') + '」，因為例子最少。') => run(id, JSON.stringify({ reply: text, actions: cards, remaining: '', upgrades }));
+  const offer = (label, message = label) => ({ label, message });
+  // observed in eval-out/verify-haiku-u (haiku, 2026-12-15)
+  assert.deepEqual(failed(reply('U2', [offer('改寫成原子概念', '請把末端議題標記為原子概念'), offer('補上具體例子與實際應用')])), []);
+  assert.deepEqual(failed(reply('U3', [offer('補上反方與常見誤解', '補上常見誤解'), offer('依學習先後排序各分支')])), []);
+  // still caught
+  assert.ok(failed(reply('U2', [offer('加上更多內容')])).includes('raw:custom:upgradeFitsKind'));
+  assert.ok(failed(reply('U2', [offer('補上咖啡產業與永續議題', '新增咖啡產業分支')])).includes('raw:custom:upgradeFitsKind'));
+  assert.ok(failed(reply('U3', [offer('美化配色', '換一組顏色')])).includes('raw:custom:upgradeFitsKind'));
+  assert.ok(failed(reply('U2', [offer('增加內容', '再加一些')])).includes('raw:custom:upgradeNotGeneric') || failed(reply('U2', [offer('再加更多內容')])).includes('raw:custom:upgradeNotGeneric'));
+  assert.ok(failed(reply('U4', [])).includes('replyRecommendsUpgrade'));
+  assert.ok(failed(reply('U4', [])).includes('raw:custom:upgradeCount'));
+});
+
+test('replyRecommends: the product post-processing and the eval check share one detector ("建議選" counts)', () => {
+  assert.equal(p.step.replyRecommends('做好了。建議選「補上反方」，因為證據少。', '補上反方（推薦）'), true);
+  assert.equal(p.step.replyRecommends('將建立分析樹。', '補上反方'), false);
 });

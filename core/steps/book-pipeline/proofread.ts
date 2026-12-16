@@ -1,15 +1,12 @@
 import type { AdmissionContext } from "../../admission";
 import type { AiCalls } from "../../ai-calls";
-import { openedUrlsFromEvents, searchEventCount } from "../../argument-map/source-proof";
 import type { BookRole } from "../../book-pipeline/model";
 import type { ChecklistItem } from "../../book-pipeline/plan-text";
 import {
   evaluateProof,
-  sourceDiagnostics,
   isProofFailure,
   ProofFailure,
   PROOF_STATUSES,
-  type ProofCounts,
   type ProofResult,
   type ProofStatus,
   type RawProofItem
@@ -23,10 +20,9 @@ import { BookStepError, isBookStepError, languageInstruction, overBudget, type B
 import { providerFailMessage } from "./run";
 import template from "./proofread.md";
 
-export const PROOF_SEARCH_BUDGET = 4;
 export const PROOF_TIMEOUT_MS = 4 * 60 * 1000;
 
-/** Everything the proofreader sees: the chapter text, its checklist and the book's chapter list (titles and covers lines). No plan. */
+/** Everything the proofreader sees: the chapter text, its structure points and the book's chapter list (titles and covers lines). No plan. */
 export interface ProofreadRequest extends BookStepBase {
   body: string;
   checklist: readonly ChecklistItem[];
@@ -73,10 +69,9 @@ export const PROOFREAD_SCHEMA = {
         properties: {
           id: { type: "string", minLength: 1 },
           status: { type: "string", enum: [...PROOF_STATUSES] },
-          note: { type: "string" },
-          sources: { type: "array", items: { type: "string" } }
+          note: { type: "string" }
         },
-        required: ["id", "status", "note", "sources"]
+        required: ["id", "status", "note"]
       }
     }
   },
@@ -85,7 +80,7 @@ export const PROOFREAD_SCHEMA = {
 
 /**
  * Reads the reply's `results` and nothing else: any other field (a rewritten chapter, a "summary", an instruction echoed
- * from a web page) is ignored, and the output type has no text field to carry it. A reply that is not that shape is a failure.
+ * from the chapter) is ignored, and the output type has no text field to carry it. A reply that is not that shape is a failure.
  */
 export function parseProofread(raw: string): RawProofItem[] {
   let value: unknown;
@@ -97,26 +92,18 @@ export function parseProofread(raw: string): RawProofItem[] {
   const results = (value as { results?: unknown } | null)?.results;
   if (!Array.isArray(results)) throw new ProofFailure("unparsable");
   return results.map(entry => {
-    const one = entry as { id?: unknown; status?: unknown; note?: unknown; sources?: unknown } | null;
+    const one = entry as { id?: unknown; status?: unknown; note?: unknown } | null;
     if (!one || typeof one !== "object" || typeof one.id !== "string" || !one.id.trim())
       throw new ProofFailure("unparsable");
     if (!(PROOF_STATUSES as readonly unknown[]).includes(one.status)) throw new ProofFailure("unparsable");
-    const sources = Array.isArray(one.sources)
-      ? one.sources.filter((s): s is string => typeof s === "string").slice(0, 8)
-      : [];
-    return {
-      id: one.id.trim(),
-      status: one.status as ProofStatus,
-      note: singleLine(one.note, 300),
-      sources: sources.map(source => source.trim().slice(0, 500))
-    };
+    return { id: one.id.trim(), status: one.status as ProofStatus, note: singleLine(one.note, 300) };
   });
 }
 
-/** Judge a chapter against its checklist. Web search only; the reply is checked against the pages this call opened (`runProofread`). */
+/** Judge a chapter against its structure points, from the text alone (facts are checked by the independent AI proofread). */
 export const proofreadStep: StepDefinition<ProofreadRequest, RawProofItem[]> = {
   id: "book-pipeline.proofread",
-  version: 1,
+  version: 2,
   render: request =>
     renderTemplate(template, {
       languageInstruction: languageInstruction(request.language, request.body),
@@ -148,15 +135,14 @@ export interface ProofreadRun {
 }
 
 /**
- * One proofread call: web search only (`localCodex: false`, search budget 4), the opened-page events of this call collected,
- * the verdict decided by `evaluateProof`. The exchange log never gets the chapter text or the reply (`noContentLog`).
+ * One proofread call: text only, no web and no tools (`localCodex: false`), the verdict decided by `evaluateProof`. The exchange log
+ * never gets the chapter text or the reply (`noContentLog`).
  */
 export async function runProofread(
   aiCalls: AiCalls,
   request: ProofreadRequest,
   run: ProofreadRun
 ): Promise<ProofResult> {
-  const events: unknown[] = [];
   const prepared = prepareStep(proofreadStep, request);
   return aiCalls.run(
     prepared,
@@ -171,39 +157,20 @@ export async function runProofread(
       failMessage: proofFailMessage,
       usage: { action: "other", mapPath: request.usageMapPath },
       ...(run.admission ? { admission: run.admission } : {}),
-      task: {
-        webSearchOnly: true,
-        searchBudget: PROOF_SEARCH_BUDGET,
-        timeoutMs: PROOF_TIMEOUT_MS,
-        onWebSearchEvent: event => {
-          events.push(event);
-        }
-      }
+      task: { textOnly: true, searchBudget: 0, timeoutMs: PROOF_TIMEOUT_MS }
     },
     raw => {
-      const opened = openedUrlsFromEvents(events);
-      let counts: ProofCounts = { openedPages: opened.length, searches: searchEventCount(events) };
-      try {
-        const parsed = prepared.parse(raw);
-        counts = { ...counts, sources: sourceDiagnostics(parsed, opened) };
-        const judged = evaluateProof(parsed, request.checklist, opened, { body: request.body });
-        // The program's own findings (research voice, a person name spelled unlike its chapter title) override the model's "met".
-        const titles = (request.chapters ?? []).map(chapter => chapter.title);
-        const context = {
-          language: request.language,
-          role: request.role,
-          title: request.title,
-          readerNotes: request.readerNotes,
-          // A chapter page: its own sections' titles (a ### heading that names one is unmet).
-          ...(request.group?.self === "page" ? { sections: request.group.sections.map(card => card.title) } : {})
-        };
-        return { ...applyProseChecks(judged, request.body, titles, context), counts };
-      } catch (error) {
-        // The counts travel with a failure too: they are the only trace of what a no-content-log call did.
-        if (isProofFailure(error))
-          throw new ProofFailure(error.code, error.partial && { ...error.partial, counts }, counts);
-        throw error;
-      }
+      const judged = evaluateProof(prepared.parse(raw), request.checklist);
+      // The program's own findings (research voice, a person name spelled unlike its chapter title) override the model's "met".
+      const titles = (request.chapters ?? []).map(chapter => chapter.title);
+      return applyProseChecks(judged, request.body, titles, {
+        language: request.language,
+        role: request.role,
+        title: request.title,
+        readerNotes: request.readerNotes,
+        // A chapter page: its own sections' titles (a ### heading that names one is unmet).
+        ...(request.group?.self === "page" ? { sections: request.group.sections.map(card => card.title) } : {})
+      });
     }
   );
 }

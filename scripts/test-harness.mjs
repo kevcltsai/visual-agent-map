@@ -289,8 +289,11 @@ export async function reloadRunningPlugin(vault, connect = connectCdp) {
 export const testAppBundleId = "md.obsidian.vamtest";
 // Never being the front app is not enough: macOS still draws a new window above every app but the active one. So the copy makes
 // each window of a session vault fully transparent and click-through as it is created, before it is first shown. Rendering, CDP input and
-// screenshots are unaffected. The owner's vault is launched from the same copy and stays visible; `allow-focus` in the profile shows the windows.
-export const hideWindowsCode = () => `{const{app}=require("electron"),shown=require("node:path").join(app.getPath("userData"),"allow-focus");if(app.getPath("userData").startsWith(${JSON.stringify(sessionVaultPrefix)}))app.on("browser-window-created",(event,win)=>{const apply=()=>{if(win.isDestroyed())return;const show=require("node:fs").existsSync(shown);win.setOpacity(show?1:0);win.setIgnoreMouseEvents(!show)};apply();const timer=setInterval(apply,500);win.once("closed",()=>clearInterval(timer))})}\n`;
+// screenshots are unaffected; `allow-focus` in the profile shows the windows.
+// The copy is for session vaults only. Obsidian makes itself the default app for obsidian:// links at every start, so the copy once took
+// the links over and opened the owner's own profile where it can never come to the front (2026-12-16). So it cannot register itself,
+// and started on any other profile it opens the installed Obsidian instead and quits.
+export const hideWindowsCode = () => `{const{app}=require("electron"),shown=require("node:path").join(app.getPath("userData"),"allow-focus");if(!app.getPath("userData").startsWith(${JSON.stringify(sessionVaultPrefix)})){require("node:child_process").execFileSync("/usr/bin/open",["-a",${JSON.stringify(obsidianApp)}]);process.exit(0)}app.isDefaultProtocolClient=app.setAsDefaultProtocolClient=()=>true;app.on("browser-window-created",(event,win)=>{const apply=()=>{if(win.isDestroyed())return;const show=require("node:fs").existsSync(shown);win.setOpacity(show?1:0);win.setIgnoreMouseEvents(!show)};apply();const timer=setInterval(apply,500);win.once("closed",()=>clearInterval(timer))})}\n`;
 // Puts `code` in front of main.js inside an asar archive: the new main.js goes to the end, so no other file moves.
 // Obsidian's build does not enforce asar integrity; the copy is re-signed afterwards.
 export function prependToAsarMain(file, code) {
@@ -318,6 +321,8 @@ export function ensureTestApp(source = obsidianApp, directory = join(homedir(), 
     const plist = join(app, "Contents", "Info.plist");
     execFileSync("plutil", ["-replace", "CFBundleIdentifier", "-string", testAppBundleId, plist]);
     execFileSync("plutil", ["-replace", "LSBackgroundOnly", "-bool", "YES", plist]);
+    // Links and files the owner opens must never be offered to the copy.
+    for (const key of ["CFBundleURLTypes", "CFBundleDocumentTypes"]) spawnSync("plutil", ["-remove", key, plist], { stdio: "ignore" }); // fails only when absent
     prependToAsarMain(join(app, "Contents", "Resources", "app.asar"), hideWindowsCode());
     execFileSync("codesign", ["--force", "--deep", "-s", "-", app], { stdio: "ignore" });
     // Another harness may have finished the same copy first: its rename wins and this one is dropped.
@@ -328,12 +333,20 @@ export function ensureTestApp(source = obsidianApp, directory = join(homedir(), 
 
 // Electron writes its own log (V8 "Fatal error" lines included) into the test profile, so a renderer crash can be told apart: OOM vs. a product bug.
 // V8's "...AndDie" fatal errors go to stderr, not to Electron's log, so `open` sends the app's stderr into the test profile too.
-export const launchArgs = (app, appProfile) => ["-g", "-n", "-a", app, "--stderr", join(appProfile, "stderr.log"), "--args", `--user-data-dir=${appProfile}`, "--enable-logging=file", `--log-file=${join(appProfile, "electron.log")}`, "--remote-debugging-port=0", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--use-mock-keychain", "--password-store=basic"];
+export const launchArgs = (app, appProfile) => ["-g", "-n", "-a", app, "--stderr", join(appProfile, "stderr.log"), "--args", `--user-data-dir=${appProfile}`, "--enable-logging=file", `--log-file=${join(appProfile, "electron.log")}`, "--remote-debugging-port=0", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", ...(app === obsidianApp ? [] : ["--use-mock-keychain", "--password-store=basic"])];
 
 function launchObsidian(appProfile) {
   if (!existsSync(obsidianApp)) throw new Error(`Obsidian app bundle not found at ${obsidianApp}.`);
   if (instanceRunning(appProfile)) return;
   rmSync(join(appProfile, "DevToolsActivePort"), { force: true });
+  if (isOwnerVault(dirname(appProfile))) {
+    // The owner's vault opens in the installed Obsidian, without the watcher, so the owner can bring it to the front.
+    // One the owner already has open is left alone: a second instance on the same vault would only confuse.
+    if (spawnSync("pgrep", ["-f", "--", `^${obsidianApp}/Contents/MacOS/Obsidian`]).status === 0) return void process.stdout.write("The owner's Obsidian is already open: restart it to load the new files.\n");
+    keepProfile(appProfile);
+    execFileSync("open", launchArgs(obsidianApp, appProfile));
+    return;
+  }
   keepProfile(appProfile); // left running on purpose for the owner; the end-of-run check must not stop it
   const app = ensureTestApp();
   const previous = frontApp();
@@ -394,7 +407,7 @@ export function sessionDisableExpression(vault, runtimeVersion) {
     "const settled=await Promise.race([Promise.all([queue,p.ready]).then(()=>true),new Promise(resolve=>setTimeout(()=>resolve(false),0))]);" +
     "const empty=x=>x!=null&&typeof x.size==='number'&&x.size===0;" +
     "if(!settled||p.queue!==queue||p.writing!==0||p.pendingRenames!==null||p.externalReconcileTimer!==null||p.languageSwitchPending!==false||document.querySelector('.modal-container')||" +
-    "![p.running,p.activeTasks,p.chartJobs,p.quickExpandPending,p.expansionBatches,p.pendingSuggestions,p.pendingResearchOptions,p.externalReconcilePaths,p.bookPipelineRuns?.drives,p.bookPipelineRuns?.gateWaiting,p.bookPipelineRuns?.notesJobs,p.bookNotesApply?.jobs,p.coffeeManager?.engines,p.coffeeManager?.deletingIds].every(empty))return {status:'busy'};" +
+    "![p.running,p.activeTasks,p.chartJobs,p.quickExpandPending,p.expansionBatches,p.externalReconcilePaths,p.bookPipelineRuns?.drives,p.bookPipelineRuns?.gateWaiting,p.bookPipelineRuns?.notesJobs,p.bookNotesApply?.jobs,p.coffeeManager?.engines,p.coffeeManager?.deletingIds].every(empty))return {status:'busy'};" +
     "await app.plugins.disablePlugin(id);return {status:!app.plugins.plugins[id]?'disabled':'unknown'};})()";
 }
 function sessionEnableExpression(vault, enable) {

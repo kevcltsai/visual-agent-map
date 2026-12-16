@@ -160,6 +160,16 @@ test('7: each card looks up and writes with its own model', async () => {
   assert.equal(modelOf(h.looks, 'Kid2'), 'gpt-6-sol');
 });
 
+test('7b: the look-up of a batch card follows the web look-up setting, not the content model', async () => {
+  const h = await fast();
+  const settings = h.view.plugin.settings;
+  settings.cliModel = 'claude:opus'; settings.researchModel = '';
+  await h.start(); await h.finished();
+  assert.ok(h.looks.length >= 2);
+  for (const look of h.looks) assert.equal(look.model, 'claude:sonnet', 'automatic: the content model Opus is not used for the look-up');
+  for (const ask of h.asks) assert.equal(ask.model, 'claude:opus', 'the writing call stays on the content model');
+});
+
 test('8: research all: one press writes the lower cards and the parents above them at the same time, from one set of figures', async () => {
   const h = await fast({ make: raHarness, children: 4, holds: ['ask'] });
   const [kid1, kid2, kid3, kid4] = h.kids;

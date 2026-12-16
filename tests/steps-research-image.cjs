@@ -32,7 +32,7 @@ async function harness({ slots, proof = false, detail = `${SENTENCE}${proof ? ` 
   const log = { order: [], search: [], probe: [], done: [], charts: [], stages: [], rawAtSearch: undefined, notices: [] };
   const host = withExpansionCoordinator({
     repo, settings: { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', cliReasoning: 'low', aiTaskTimeoutMinutes: 1 }, running: new Set(),
-    pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {},
+    rebuildDerivedData: async () => {},
     recordFailure: (_label, error) => String(error?.message ?? error), views: () => [], mutate: async work => work(),
     confirmAiUsage: async (_model, run) => { await run(); return true; },
     researchProgress: { begin: (_p, id) => log.stages.push(['begin', id]), newAttempt() {}, stage: (_p, id, stage) => log.stages.push(['stage', stage]), end: (_p, id) => log.stages.push(['end', id]), preview() {}, markSlow() {} },
@@ -86,7 +86,7 @@ test('setting on and a writing call with no images: one image search runs and it
   assert.equal(note.status, 'completed');
   assert.deepEqual(h.log.charts[0].at, ['write', 'image'], 'charts are queued after the picture');
   assert.ok(h.log.charts[0].job.detail.includes(EMBED) && h.log.charts[0].job.saved.detail.includes(EMBED));
-  assert.equal(h.log.search[0].model, 'gpt-6-luna', 'the research model');
+  assert.equal(h.log.search[0].model, 'gpt-5.6-luna', 'the picture search runs on its own automatic model (the fast Codex model), not the content model');
   assert.deepEqual(h.log.stages.filter(([kind]) => kind === 'stage').map(([, stage]) => stage), ['image']);
 });
 

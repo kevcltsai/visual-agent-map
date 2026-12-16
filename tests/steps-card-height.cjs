@@ -104,7 +104,7 @@ const support = require('./support.cjs');
 const layout = load('map-layout.ts');
 const { VisualAgentMapView } = support.load('main.ts', { obsidian: support.obsidian });
 const newView = nodes => {
-  const view = new VisualAgentMapView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
+  const view = new VisualAgentMapView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
   view.map = support.map(nodes);
   view.mapQueue.enqueue = work => work();
   view.hoverPreview.clearHoverTimer = () => {};
@@ -393,7 +393,7 @@ const renderedSpans = (setup) => {
     addEventListener() {}, removeEventListener() {}, querySelector() { return null; }
   });
   const topic = support.node('parent');
-  const view = new View({ app: {} }, support.attachTopicRuns({ running: new Set(), activeTasks: new Map(), pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} }));
+  const view = new View({ app: {} }, support.attachTopicRuns({ running: new Set(), activeTasks: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} }));
   view.mapCanvas.stageEl = element('stage'); view.map = support.map([topic]);
   view.notes = new Map([[topic.id, { title: 'Parent', summary: '', status: 'completed' }]]);
   view.render = () => {};

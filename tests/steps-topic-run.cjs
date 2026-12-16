@@ -7,7 +7,7 @@ const { load, obsidian } = require('./support.cjs');
 
 const { TopicRuns } = load('experiences/visual-map/topic-run.ts', { obsidian });
 const { documentsSnapshot } = load('ai/reference-materials.ts', { obsidian });
-const ports = (extra = {}) => ({ running: (set => () => set)(new Set()), pendingSuggestions: (map => () => map)(new Map()), aiTasks: () => ({}), mutate: () => work => work(), progress: () => ({}), repository: () => undefined, ...extra });
+const ports = (extra = {}) => ({ running: (set => () => set)(new Set()), aiTasks: () => ({}), mutate: () => work => work(), progress: () => ({}), repository: () => undefined, ...extra });
 const fresh = extra => new TopicRuns(ports(extra));
 
 test('begin registers a run: isRunning, a live signal and the running set', () => {
@@ -21,7 +21,7 @@ test('begin registers a run: isRunning, a live signal and the running set', () =
 test('registering the same topic twice is refused with null and the first run is untouched', () => {
   const runs = fresh();
   const first = runs.begin('A.md', 'research');
-  assert.equal(runs.begin('A.md', 'proposeChildren'), null);
+  assert.equal(runs.begin('A.md', 'expand'), null);
   assert.equal(first.signal.aborted, false); assert.equal(runs.isRunning('A.md'), true);
 });
 
@@ -205,15 +205,6 @@ test('ports are read on every use, so a replaced aiTasks takes effect', async ()
   assert.deepEqual(seen, ['body']);
 });
 
-// ---- pending suggestions and the real Plugin ----
-test('pendingSuggestions returns the store the port currently holds, also after it is replaced', () => {
-  let store = new Map();
-  const runs = fresh({ pendingSuggestions: () => store });
-  assert.equal(runs.pendingSuggestions, store);
-  store = new Map();
-  assert.equal(runs.pendingSuggestions, store);
-});
-
 const S = require('./support.cjs');
 const { default: Plugin } = S.load('main.ts', { obsidian: S.obsidian });
 function realPlugin() {
@@ -223,13 +214,9 @@ function realPlugin() {
   return plugin;
 }
 
-test('the real Plugin shares running and pendingSuggestions with its TopicRuns, also after onload replaces the suggestions', () => {
+test('the real Plugin shares running with its TopicRuns', () => {
   const plugin = realPlugin();
   assert.equal(plugin.running, plugin.topicRuns.running);
-  assert.equal(plugin.pendingSuggestions, plugin.topicRuns.pendingSuggestions);
-  const replaced = new Map();
-  plugin.pendingSuggestions = replaced;
-  assert.equal(plugin.topicRuns.pendingSuggestions, replaced); assert.equal(plugin.pendingSuggestions, replaced);
   plugin.topicRuns.begin('A.md', 'research');
   assert.equal(plugin.running.has('A.md'), true);
 });
@@ -253,9 +240,8 @@ test('resetCodexRuntime stops every registered run; onunload disposes TopicRuns 
 const fakeNote = (over = {}) => ({ title: 'T', summary: '', rules: '', detail: '', prompt: 'ask', model: 'm1', reasoning: undefined, researchMode: 'local', visualMode: 'off', sourcePaths: [], referencePaths: [], thinkingOrigin: '', status: 'idea', newFindings: '', ...over });
 function researchRuns({ reply, ask, notes = {}, extra = {} } = {}) {
   const store = new Map(Object.entries({ 'A.md': fakeNote(), ...notes }));
-  const log = { writes: [], writeOptions: [], progress: [], failed: [], notices: [], cleared: [], refreshed: 0, asks: [], charts: [], written: [], exchanges: [], flushed: 0 };
-  const running = new Set(); const activeTasks = new Map(); const pending = new Map();
-  pending.flush = async () => { log.flushed++; };
+  const log = { writes: [], writeOptions: [], progress: [], failed: [], notices: [], cleared: [], refreshed: 0, asks: [], charts: [], written: [], exchanges: [] };
+  const running = new Set(); const activeTasks = new Map();
   const repo = {
     readNote: async p => ({ ...store.get(p) }),
     updateNote: async (p, patch, opt) => { log.writes.push([p, patch]); log.writeOptions.push(opt); Object.assign(store.get(p), patch); },
@@ -264,7 +250,7 @@ function researchRuns({ reply, ask, notes = {}, extra = {} } = {}) {
   const resolveModel = (...args) => repo.resolveTopicModel(...args);
   const answer = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [], ...reply };
   const runs = new TopicRuns(ports({
-    running: () => running, pendingSuggestions: () => pending, activeTasks: () => activeTasks,
+    running: () => running, activeTasks: () => activeTasks,
     repository: () => repo, resolveModel, aiTasks: () => ({ chartEligible: () => false }),
     askModel: ask ?? (async (context, model, reasoning, signal, onExchange, accepted) => { log.asks.push({ context, model, reasoning }); onExchange('ex1'); accepted(); return answer; }),
     settings: () => ({ language: 'en', aiExchangeLoggingEnabled: true }),
@@ -281,7 +267,7 @@ function researchRuns({ reply, ask, notes = {}, extra = {} } = {}) {
     ancestors: async () => '', userTexts: () => '',
     onWritten: change => log.written.push(change), queueCharts: job => log.charts.push(job), ...over
   });
-  return { runs, store, log, running, activeTasks, pending, options };
+  return { runs, store, log, running, activeTasks, options };
 }
 const settle = (ms = 5) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -387,15 +373,6 @@ test('research: the check and the write happen inside one mutate call', async ()
   await handle.finished;
   assert.deepEqual(order, ['in', 'out']);
   assert.equal(h.log.writes.filter(([, patch]) => patch.status === 'completed').length, 1);
-});
-
-test('research: reply suggestions are not stored and nothing is flushed; a new run clears the old ones first', async () => {
-  const suggestions = Array.from({ length: 9 }, (_, i) => ({ title: 'c' + i, task: 't', contribution: '', parentTitle: '' }));
-  const h = researchRuns({ reply: { suggestions } });
-  h.pending.set('A.md', [{ title: 'old' }]);
-  const handle = await h.runs.start('A.md', 'research', h.options());
-  await handle.finished;
-  assert.equal(h.pending.has('A.md'), false); assert.equal(h.log.flushed, 0);
 });
 
 test('research: a new run on a topic aborts that topic chart step first', async () => {
@@ -613,7 +590,7 @@ const methodText = name => { const start = researchRunSource.indexOf(`  ${name}(
 test('the view research entry holds no registration, progress, model or write code of its own', () => {
   const body = methodText('runAgent');
   assert.ok(body.length > 100);
-  assert.doesNotMatch(body, /\.running\b|activeTasks|askModel|updateNote|researchProgress|pendingSuggestions/);
+  assert.doesNotMatch(body, /\.running\b|activeTasks|askModel|updateNote|researchProgress/);
   assert.match(body, /topicRuns\.start\(node\.path, "research"/);
 });
 
@@ -868,19 +845,10 @@ test('04c: isBusy, hasTask, stopTask, registerTask and releaseTask go through th
   runs.releaseTask('A.md', a); assert.equal(runs.hasTask('A.md'), false);
 });
 
-test('04c: pending, dropPending and flushPending follow the store the port holds now', async () => {
-  let store = new Map([['A.md', [{ title: 'x' }]]]);
-  const runs = fresh({ pendingSuggestions: () => store });
-  assert.equal(runs.pending('A.md').length, 1); runs.dropPending('A.md'); assert.equal(runs.pending('A.md'), undefined);
-  await runs.flushPending();
-  let flushed = 0; store = Object.assign(new Map([['B.md', []]]), { flush: async () => { flushed++; } });
-  runs.dropPending('B.md'); await runs.flushPending(); assert.equal(flushed, 1); assert.equal(runs.pending('B.md'), undefined);
-});
-
-test('04c: the view never touches the running set, the pending store or topic-run stop registration directly', () => {
+test('04c: the view never touches the running set or topic-run stop registration directly', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const rest = src.slice(0, src.indexOf('private async chatExpand(')) + src.slice(src.indexOf('private async chatSynthesize('));
-  assert.doesNotMatch(rest, /plugin\.(running|pendingSuggestions)\b/);
+  assert.doesNotMatch(rest, /plugin\.running\b/);
   assert.doesNotMatch(rest, /plugin\.activeTasks\??\.(set|delete|get|has)\((?!key|this\.chatTaskKey)/);
   assert.doesNotMatch(src, /import \{ PendingSuggestions \}/);
 });

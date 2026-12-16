@@ -6,7 +6,7 @@ const { TopicRuns, stopLabelKey } = load('experiences/visual-map/topic-run.ts', 
 const dicts = [['en', load('i18n/en.ts').en], ['zh-TW', load('i18n/zh-TW.ts').zhTW], ['zh-CN', load('i18n/zh-CN.ts').zhCN]];
 
 test('stopLabelKey: expansion gets its own label, research keeps the old one', () => {
-  assert.equal(stopLabelKey('proposeChildren', false), 'ui.stop_expand');
+  assert.equal(stopLabelKey('expand', false), 'ui.stop_expand');
   assert.equal(stopLabelKey(undefined, true), 'ui.stop_expand');
   assert.equal(stopLabelKey('research', false), 'ui.stop_research');
   assert.equal(stopLabelKey(undefined, false), 'ui.stop_research');
@@ -14,8 +14,8 @@ test('stopLabelKey: expansion gets its own label, research keeps the old one', (
 
 test('TopicRuns.runKind follows begin and release', () => {
   const runs = new TopicRuns({ running: () => new Set(), activeTasks: () => new Map() });
-  const handle = runs.begin('a.md', 'proposeChildren');
-  assert.equal(runs.runKind('a.md'), 'proposeChildren');
+  const handle = runs.begin('a.md', 'expand');
+  assert.equal(runs.runKind('a.md'), 'expand');
   handle.release();
   assert.equal(runs.runKind('a.md'), undefined);
 });
@@ -43,31 +43,23 @@ function stopButtons(view, topic) {
 function cardView() {
   const { VisualAgentMapView } = load('main.ts', { obsidian });
   const topic = node('goal');
-  const plugin = { repo: {}, settings: { ...DEFAULT_SETTINGS, language: 'en' }, expansionBatches: new Map(), running: new Set(), abortChartJobs() {}, addChartsAfterWrite() {}, quickExpandPending: new Set(), pendingSuggestions: new Map() };
+  const plugin = { repo: {}, settings: { ...DEFAULT_SETTINGS, language: 'en' }, expansionBatches: new Map(), running: new Set(), abortChartJobs() {}, addChartsAfterWrite() {}, quickExpandPending: new Set(), };
   const view = new VisualAgentMapView({ app: {} }, plugin);
   view.map = map([topic]); view.notes = new Map([[topic.id, { title: 'Goal', summary: '', status: 'idea' }]]); view.render = () => {};
   return { view, topic, plugin };
 }
-test('rendered card: dialog-started expansion (quick outline, run not yet accepted) shows Stop expanding', () => {
-  const { view, topic } = cardView();
-  const hooks = view.backgroundHooks(topic.path, topic);
-  hooks.begin(new AbortController(), 'expand');
-  assert.deepEqual(stopButtons(view, topic), ['Stop expanding']);
-  hooks.end();
-  assert.deepEqual(stopButtons(view, topic), []);
-});
 test('rendered card: dialog-started research keeps Stop research', () => {
   const { view, topic } = cardView();
   const hooks = view.backgroundHooks(topic.path, topic);
-  hooks.begin(new AbortController(), 'research');
+  hooks.begin(new AbortController());
   assert.deepEqual(stopButtons(view, topic), ['Stop research']);
   hooks.end();
   hooks.begin(new AbortController());
   assert.deepEqual(stopButtons(view, topic), ['Stop research']);
 });
-test('rendered card: proposeChildren run and quick-expand pending both show Stop expanding', () => {
+test('rendered card: expand run and quick-expand pending both show Stop expanding', () => {
   const { view, topic, plugin } = cardView();
-  const handle = plugin.topicRuns.begin(topic.path, 'proposeChildren');
+  const handle = plugin.topicRuns.begin(topic.path, 'expand');
   plugin.topicRuns.controllers?.get?.(topic.path);
   view.cardRuns.startingTasks.set(topic.path, new AbortController());
   assert.deepEqual(stopButtons(view, topic), ['Stop expanding']);

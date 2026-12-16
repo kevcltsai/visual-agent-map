@@ -1,13 +1,11 @@
 import { formatPipelineLog } from "../../core/book-pipeline/log";
 import { type PipelineStepKind } from "../../core/book-pipeline/machine";
 import {
-  attemptsOf,
   effectiveOrder,
   type BookPipelineData,
   type PipelineStage,
   type PipelineStep
 } from "../../core/book-pipeline/model";
-import { type ProofCounts } from "../../core/book-pipeline/proof";
 import {
   BOOK_POOL,
   BOOK_POST_POOL,
@@ -112,32 +110,6 @@ export class RunProgress {
     // Planning runs BOOK_POOL cards at once; writing has cards in both the write and the post-write places.
     const atOnce = planning ? BOOK_POOL : BOOK_POOL + BOOK_POST_POOL;
     return Math.max(0, Math.round((average * left) / atOnce / 1000));
-  }
-  /** One line per proofread call: the numbers only (the call has no content log, so this is the trace of what it did). */
-  logProofCounts(drive: Drive, runId: string, nodeId: string, counts: ProofCounts, result: string): void {
-    this.host.log(
-      formatPipelineLog({
-        event: "proof_calls",
-        runId,
-        card: nodeId,
-        step: "proof",
-        attempt: attemptsOf(drive.store.state, nodeId).proof,
-        result,
-        ms: 0,
-        counts: {
-          openedPages: counts.openedPages,
-          searches: counts.searches,
-          ...(counts.sources
-            ? {
-                sourcesCited: counts.sources.sourcesCited,
-                sourcesMatched: counts.sources.sourcesMatched,
-                eventUrls: counts.sources.eventUrls
-              }
-            : {})
-        },
-        ...(counts.sources ? { hosts: { name: "unmatchedHosts", list: counts.sources.unmatchedHosts } } : {})
-      })
-    );
   }
   log(drive: Drive, event: string, card: string, step: PipelineStep, result: string): void {
     this.host.log(

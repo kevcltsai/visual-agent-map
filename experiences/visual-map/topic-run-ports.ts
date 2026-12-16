@@ -2,7 +2,7 @@ import { type ProofPorts } from "./research-proof";
 import { type ImagePorts } from "./research-image";
 import { type ChartProgress, type ChartTasks } from "./research-charts";
 import { type ContentLanguage, type UiLanguage } from "../../i18n";
-import type { AiResult, ReasoningLevel, Suggestion, TaskContext } from "../../ai/types";
+import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import {
   type ResearchObserver,
@@ -126,7 +126,14 @@ export interface TopicRunPorts {
     onWebSearchEvent?: undefined,
     observer?: ResearchObserver
   ): Promise<AiResult>;
-  settings(): { language: UiLanguage; webResearch?: boolean; aiExchangeLoggingEnabled?: boolean };
+  settings(): {
+    language: UiLanguage;
+    webResearch?: boolean;
+    aiExchangeLoggingEnabled?: boolean;
+    cliModel: string;
+    researchModel: string;
+    imageSearchModel: string;
+  };
   exchanges(): RunExchanges | null | undefined;
   recordFailure(context: string, error: unknown): string;
   /** The note style of a topic when the caller gave none (the entry that has the map and notices passes its own). */
@@ -152,10 +159,9 @@ export interface TopicRunPorts {
   stages?(): StagePorts | undefined;
   /** The plugin's own Set and Map, read on every use: tests and onload replace them. */
   running(): Set<string>;
-  pendingSuggestions(): Map<string, Suggestion[]>;
 }
 
-export type TopicRunKind = "research" | "proposeChildren" | "integrateChildren" | "synthesizeSelection";
+export type TopicRunKind = "research" | "expand" | "integrateChildren" | "synthesizeSelection";
 
 export interface TopicRunHandle {
   readonly path: string;

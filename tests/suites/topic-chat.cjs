@@ -560,7 +560,7 @@ async function harness() {
   const ctx = {};
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), views: () => [], logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), closeStaleDetails() {}, releaseOutline() {}, syncOutline() {}, setOutlineActive() {},
-    pendingSuggestions: new Map(), pendingResearchOptions: new Map(), detailsShown: () => false, activeTasks: new Map(), quickExpandPending: new Set(), recordFailure: error => String(error?.message ?? error),
+    detailsShown: () => false, activeTasks: new Map(), quickExpandPending: new Set(), recordFailure: error => String(error?.message ?? error),
     mutate(work) {
       control.depth > 0 && control.nested++;
       const result = queue.then(async () => { control.depth++; try { await work(); await ctx.view?.mapWrite.hydrate(); } finally { control.depth--; } });
@@ -656,15 +656,10 @@ integrationTest('E1a topic chat meta line counts the map sources (saved and outs
   assert.equal(sources(), t('ui.topic_chat_sources_note_map_0', 3));
 });
 
-integrationTest('topic chat entries: the empty suggestion panel, the card toolbar Research and the right-click entry open the topic chat; no entry opens the old dialog', async () => {
+integrationTest('topic chat entries: the card toolbar Research and the right-click entry open the topic chat; no entry opens the old dialog', async () => {
   const h = await harness();
-  const panel = element('div'); panel.root = h.page.doc;
-  h.view.childSuggestions.renderPendingProposals(panel, h.node('c'), h.view.notes.get(h.ids.c), () => {});
-  const open = find(panel, i => i.tag === 'button' && i.text === t('ui.ai_explore')); assert.ok(open, 'the empty panel has the button');
-  const before = h.view.topicChatRequest.topicChatOpen; assert.equal(before?.entry.nodeId, undefined, 'no window before the click'); open.click();
-  assert.equal(h.view.topicChatRequest.topicChatOpen?.entry.nodeId, h.ids.c, 'the panel button opens the topic chat');
   // The card toolbar is built by renderNode, which needs the full page; its source is checked instead (the tester sees the real button).
-  const source = ['view', 'child-suggestions', 'card-toolbar'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
+  const source = ['view', 'card-toolbar'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   const sites = [...source.matchAll(/t\("ui\.(?:ai_explore|card_tool_research)"\)/g)].map(m => source.slice(m.index, m.index + 200));
   // The right-click entry is drawn from the card action list (B07): its research action, named AI explore, runs host.research.
   const list = fs.readFileSync(path.join(root, 'experiences/visual-map/card-actions.ts'), 'utf8');
@@ -676,7 +671,7 @@ integrationTest('topic chat entries: the empty suggestion panel, the card toolba
   // B08: the toolbar's AI explore is the same research action (CARD_TOOLBAR, drawn by paintCardToolbar through actionsFor).
   assert.match(list, /card: \["research",/, 'the card toolbar lists the research action');
   assert.match(source, /paintCardToolbar\([^)]*\): void \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
-  assert.ok(sites.length >= 2); assert.ok(sites.every(site => site.includes('openTopicChat') && !/NextStep|Modal/.test(site)), sites.join('\n'));
+  assert.ok(sites.length >= 1); assert.ok(sites.every(site => site.includes('openTopicChat') && !/NextStep|Modal/.test(site)), sites.join('\n'));
 });
 
 integrationTest('topic chat opens one window at a time: opening B closes A, A keeps its conversation, a repaint keeps the window and its draft', async () => {
@@ -1344,24 +1339,13 @@ integrationTest('topic chat integration: the integration is written into the par
   assert.deepEqual(plain(await h.repo.readNote(rootNote.path)), plain(before), 'Undo restores the parent verbatim');
 });
 
-integrationTest('topic chat Escape gives the focus back: to the button that opened it, else to the topic card, never the page body', async () => {
+integrationTest('topic chat Escape gives the focus back: to the topic card, never the page body', async () => {
   const h = await harness();
   const focused = [];
   const card = key => ({ focus: () => focused.push('card:' + key) });
   h.view.mapCanvas.cardEls = new Map([[h.ids.a, card('a')], [h.ids.b, card('b')], [h.ids.c, card('c')]]);
   const escape = () => h.win().el.fire('keydown', { key: 'Escape' });
-  // Button entry: the empty suggestion panel's AI explore button gets the focus back.
-  const panel = element('div'); panel.root = h.page.doc;
-  h.view.childSuggestions.renderPendingProposals(panel, h.node('c'), h.view.notes.get(h.ids.c), () => {});
-  const open = find(panel, i => i.tag === 'button' && i.text === t('ui.ai_explore'));
-  open.focus = () => focused.push('button'); open.click(); escape();
-  assert.deepEqual(plain(focused), ['button'], 'the button entry returns to its button');
-  // The button was removed by a repaint meanwhile: the card of the same topic takes the focus.
-  focused.length = 0; h.view.topicChatWindows.closeTopicChatWindow();
-  open.click(); open.isConnected = false; escape();
-  assert.deepEqual(plain(focused), ['card:c'], 'a removed opener falls back to the topic card');
   // No-button entries (right-click menu, command): the card of the topic.
-  focused.length = 0; h.view.topicChatWindows.closeTopicChatWindow();
   h.view.selection.setSelected(h.ids.b);
   assert.equal(h.view.mapCommand('ai-explore', false), true); escape();
   assert.deepEqual(plain(focused), ['card:b'], 'the command entry returns to the card');

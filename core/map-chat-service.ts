@@ -1,7 +1,14 @@
 import { partialStringFields } from "../ai/partial-structured";
 import type { CodexActivity } from "../ai/runtime/codex-app-server";
+import type { ReasoningLevel } from "../ai/types";
 import type { AiCalls } from "./ai-calls";
-import { providerStepRunner, type ProviderStepHooks, type ProviderStepRunner } from "./provider-step-runner";
+import { withoutTables } from "./map-chat-render";
+import {
+  providerStepRunner,
+  stepEffort,
+  type ProviderStepHooks,
+  type ProviderStepRunner
+} from "./provider-step-runner";
 import { prepareStep } from "./step-runner";
 import {
   MapChatError,
@@ -70,11 +77,21 @@ export function providerMapChatRunner(aiCalls: AiCalls): MapChatRunner {
   });
 }
 
+/** Pre-starts the process of the next chat turn; the settings must match {@link providerMapChatRunner}'s call or it starts cold. */
+export function prewarmMapChat(aiCalls: AiCalls, model: string, reasoning: ReasoningLevel): void {
+  aiCalls.prewarm(model, {
+    effort: stepEffort(reasoning),
+    schema: MAP_CHAT_SCHEMA,
+    webSearch: false,
+    ownSystemPrompt: true
+  });
+}
+
 export class MapChatService {
   constructor(private readonly run: MapChatRunner) {}
   /**
    * One chat turn. `onReply` receives the whole reply text decoded so far (not a delta) each time it grows; it starts over
-   * from "" when the CLI begins a new StructuredOutput call or rejects the previous one. Throws {@link MapChatError} for an
+   * from "" when the CLI begins a new StructuredOutput call or rejects the previous one. Tables are held back while it streams. Throws {@link MapChatError} for an
    * empty message, an over-budget context, a stop or a malformed reply. Actions that name nothing valid come back in
    * `rejected`. Claude streams the StructuredOutput JSON; Codex streams its message text (only growing). Other providers never call `onReply`.
    * `onProgress` gets the runtime's model events (never after a stop); it only drives a display.
@@ -104,7 +121,7 @@ export class MapChatService {
       const text = buffer ? partialReply(buffer).text : "";
       if (text === shown) return;
       shown = text;
-      onReply(text);
+      onReply(withoutTables(text, true));
     };
     // Codex's text only grows on screen: a shorter reading (another message item started, a different cut) never replaces it.
     const onText = onReply
@@ -113,7 +130,7 @@ export class MapChatService {
           const text = replyFromAgentText(full);
           if (!text || text.length < shown.length || text === shown) return;
           shown = text;
-          onReply(text);
+          onReply(withoutTables(text, true));
         }
       : undefined;
     const hooks: ProviderStepHooks | undefined =
@@ -166,7 +183,12 @@ export class MapChatService {
       throw error;
     }
     if (signal.aborted) throw stopped();
-    const result = prepared.parse(raw);
+    const parsed = prepared.parse(raw);
+    // A change is announced in one sentence: a table in it is the model's own plan for the actions, which the cards and result lines show.
+    const result =
+      parsed.changeRequested && parsed.actions.length
+        ? { ...parsed, reply: withoutTables(parsed.reply) || parsed.reply }
+        : parsed;
     return droppedOnRetry(attempts.slice(0, -1), raw) ? { ...result, droppedOnRetry: true } : result;
   }
 }

@@ -42,6 +42,11 @@ export interface Note extends PipelineFields {
    * Absent = false (an old overview card has no mark and counts as researched). In a patch, `false` removes the key. Never shared, exported or sent to an AI.
    */
   researchOverview?: boolean;
+  /**
+   * Frontmatter `research-outline: true`: the summary is a sentence of 全部研究大綱 and the card is not researched yet (its card says 初步).
+   * Absent = false. Any later write of the summary removes the key. Never shared, exported or sent to an AI.
+   */
+  researchOutline?: boolean;
   model: string;
   modelSource: ModelSource;
   /** True when the topic runs on its own model: a manual choice, or one inherited from a manual ancestor (the card shows a tag). */

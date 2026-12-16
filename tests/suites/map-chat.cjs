@@ -82,6 +82,16 @@ const openDetails = root => { for (let n = 0; n < 20; n++) { const t = find(root
 const key = (input, event) => { let prevented = false; input.fire('keydown', { preventDefault() { prevented = true; }, shiftKey: false, isComposing: false, ...event }); return prevented; };
 const drop = (target, text) => { let prevented = false; target.fire('drop', { preventDefault() { prevented = true; }, dataTransfer: { getData: type => type === 'text/plain' ? text : '', types: ['text/plain'] } }); return prevented; };
 
+test('map chat: typing a message lets the AI process start waiting; an empty field or a working turn does not', () => {
+  let warmed = 0;
+  const f = panelFixture({ prewarm: () => { warmed++; } });
+  f.panel.setOpen(true);
+  const input = f.parts.input();
+  assert.equal(warmed, 0, 'opening alone starts nothing');
+  input.value = '  '; input.fire('input'); assert.equal(warmed, 0);
+  input.value = 'hello'; input.fire('input'); assert.equal(warmed, 1);
+});
+
 test('map chat: droppedLinkTarget reads [[links]] and obsidian:// addresses and nothing else', () => {
   const { droppedLinkTarget } = load('experiences/visual-map/map-chat.ts', { obsidian });
   assert.equal(droppedLinkTarget('[[Note]]'), 'Note');
@@ -685,7 +695,7 @@ async function harness({ aim = false, document = false, empty = false, realRende
   const ctx = {};
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), views: () => ctx.otherViews ?? [], logs: { appendLog() {} }, rebuildDerivedData: (_scope, scoped) => (scoped ?? repo).rebuildDerivedData(), closeStaleDetails() {}, releaseOutline() {}, syncOutline() {}, setOutlineActive() {},
-    pendingSuggestions: new Map(), pendingResearchOptions: new Map(), detailsShown: () => false, activeTasks: new Map(), quickExpandPending: new Set(), recordFailure: error => String(error?.message ?? error),
+    detailsShown: () => false, activeTasks: new Map(), quickExpandPending: new Set(), recordFailure: error => String(error?.message ?? error),
     // Like the real mutate: a promise queue that is not re-entrant. A call made from inside a running write waits for it, forever.
     mutate(work) {
       control.mutates++; if (control.depth > 0) control.nested++;
@@ -790,7 +800,8 @@ async function harness({ aim = false, document = false, empty = false, realRende
   return h;
 }
 // Every wait on the view is bounded: a mutate made from inside a mutate never returns, and must fail the test, not hang it.
-const withTimeout = (promise, ms = 1500) => { let timer; return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timed out (deadlock?)')), ms); })]).finally(() => clearTimeout(timer)); };
+// The message names the real time that passed and the caller, so a timeout seen once on a slow CI runner shows whether the runner was slow or the promise was stuck.
+const withTimeout = (promise, ms = 1500) => { let timer; const from = Date.now(); const caller = (new Error().stack.split('\n')[2] ?? '').trim(); return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out (deadlock?) after ${Date.now() - from} real ms of ${ms} allowed; started at ${caller}`)), ms); })]).finally(() => clearTimeout(timer)); };
 // The default baseline is a context sent right now with every card in full (selected), so only a real change since then is stale.
 const topicBaseline = (h, { full = true } = {}) => {
   const state = id => h.view.chatRequest.chatTopicState(id);
@@ -2409,7 +2420,7 @@ const BYPASSES = {
   embedWikiAlias: { text: '![[pic.png|200]] ![[Note#Heading]]', links: [], shows: '![[pic.png|200]]' },
   escapedBrackets: { text: '\\[\\[Secret\\]\\] \\[x\\](https://evil/a)', links: ['https://evil/a'], shows: '[[Secret]] [x](https://evil/a)' },
   nestedLinkLabel: { text: '[a [b](https://evil/one)](https://evil/two)', links: ['https://evil/two'], shows: 'a [b](https://evil/one)' },
-  mathAndTable: { text: '$$ x < y $$\n\n| a | b |\n|---|---|\n| <img src=x> | 1 |', links: [], shows: '| <img src=x> | 1 |' },
+  mathAndTable: { text: '$$ x < y $$\n\n| a | b |\n|---|---|\n| <img src=x> | 1 |', links: [], shows: '<img src=x>' },
   wikiJavascript: { text: '[[javascript:alert(1)]]', links: [], shows: '[[javascript:alert(1)]]' },
   wikiHttps: { text: '[[https://evil]]', links: [], shows: '[[https://evil]]' },
   wikiJavascriptCase: { text: '[[JavaScript:x]]', links: [], shows: '[[JavaScript:x]]' },
@@ -2424,6 +2435,22 @@ for (const [name, c] of Object.entries(BYPASSES)) {
     assert.ok(visibleText(el).includes(c.shows), `${name}: shows ${JSON.stringify(c.shows)} in ${JSON.stringify(visibleText(el))}`);
   });
 }
+
+test('map chat: a Markdown table in an answer is laid out as a table, never as raw pipes', () => {
+  const el = lay('Compare:\n| Name | **Note** |\n|:---|---:|\n| [[A\\|Alias]] | x \\| y |\n| short |\nAfter');
+  const cells = tag => nodes(el).filter(i => i.tag === tag).map(i => visibleText(i));
+  eq(cells('th'), ['Name', 'Note']); eq(cells('td'), ['Alias', 'x | y', 'short', '']);
+  eq(cells('p'), ['Compare:', 'After']); eq(wikis(el), ['A']);
+  assert.ok(!visibleText(el).includes('---'));
+  // Pipes that are no table stay the text the model wrote.
+  for (const text of ['| a | b |', '| a | b |\n|---|', 'a | b\n---|---']) assert.equal(nodes(lay(text)).filter(i => i.tag === 'table').length, 0, text);
+  // Short rows are padded to the header, so a wide header over many rows stays text instead of building millions of cells.
+  const wide = `|${'a|'.repeat(5000)}\n|${'-|'.repeat(5000)}\n${'|\n'.repeat(10000)}`;
+  const big = lay(wide); assert.equal(nodes(big).filter(i => i.tag === 'table').length, 0); assert.ok(nodes(big).length <= 2100);
+  // Every line could start a table of its own: the run is read once, not again from each line (counted, not timed).
+  let reads = 0; const rows = new Proxy(Array(12000).fill('|-|'), { get: (target, key) => { if (typeof key === 'string' && /^\d+$/.test(key)) reads++; return Reflect.get(target, key); } });
+  load('core/map-chat-render.ts').parseBlocks(rows); assert.ok(reads < 12000 * 20, `${reads} line reads`);
+});
 
 // Fences: whatever the language says, the content is plain text in a pre and the language goes nowhere.
 const FENCES = {
@@ -3289,13 +3316,13 @@ integrationTest('B16 map: open_map in its own turn with no other work switches t
 integrationTest('B16 map: open_map while other AI work runs on this map opens it in a new tab after the write queue; the chat stays here', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
   const coffee = await h.repo.createMap('Coffee industry');
-  h.view.cardRuns.startingExpand.add(h.ids.a);
+  h.view.cardRuns.startingTasks.set(h.ids.a, new AbortController());
   // Like the real one: the new tab opens its map through mutate, so a call made inside a write would never finish.
   const newTabs = []; h.plugin.openMapInNewTab = async path => { newTabs.push([path, h.control.depth]); await h.plugin.mutate(async () => {}); return {}; };
   h.control.reply = async () => ({ reply: 'Opening it.', actions: [{ kind: 'open_map', title: 'coffee' }], rejected: [] });
   h.type('go to coffee'); await h.view.chatControl.sendMapChat();
   eq(newTabs, [[coffee, 0]], 'one new tab, outside the write queue'); assert.equal(h.view.path, MAP, 'this tab keeps its map');
-  assert.equal(h.view.cardRuns.startingExpand.has(h.ids.a), true, 'the running work is not dropped');
+  assert.equal(h.view.cardRuns.startingTasks.has(h.ids.a), true, 'the running work is not dropped');
   assert.equal(chat.transcript().at(-1).text, 'Opening it.');
   const line = chat.transcript().at(-1).lines[0];
   assert.equal(line.status, 'done'); assert.match(line.text, /This map still has AI running; opened “Coffee industry” in a new tab/);
@@ -3755,6 +3782,12 @@ test('Book entry 13: a reply that waits on its plan card offers the book only on
   c.settlePlan(plan, 'applied', [{ status: 'done', text: 'Done: x' }]); assert.equal(offers().length, 1, 'offered after the plan wrote the outline');
 });
 
+test('Upgrade offers: research the program held shows its button although the reply wrote nothing', () => {
+  const sent = []; const f = heroFixture({ sendUpgrade: text => sent.push(text) }); const c = f.panel;
+  const choices = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice'));
+  c.begin('held'); c.finish('Research has not started.', []); c.attachUpgrades([{ label: 'Research these cards', message: 'Research these topics: A' }], true);
+  assert.equal(choices().length, 1); choices()[0].click(); assert.deepEqual(sent, ['Research these topics: A']);
+});
 test('Upgrade offers: a reply that wrote cards shows its offers as buttons; a click sends that offer\'s message, nothing before', () => {
   const sent = []; const f = heroFixture({ sendUpgrade: text => sent.push(text) }); const c = f.panel;
   const choices = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice'));
@@ -6240,9 +6273,9 @@ integrationTest('MS-03: the saved transcript writes the same picture line text a
 const stepApi = load('core/steps/map-chat/step.ts');
 const ms09Fail = async (h, key, model, lastError) => { await h.repo.updateNote(h.node(key).path, { model, status: 'error', lastError }); await h.view.mapWrite.hydrate(); };
 const ms09Quota = "You've hit your usage limit. Upgrade to Pro, visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 3:21 PM.";
-test('MS-09: the strict schema has otherProvider as a required boolean, and the parser keeps it only on research_standard', () => {
+test('MS-09: the strict schema has otherProvider as a boolean, and the parser keeps it only on research_standard', () => {
   const items = stepApi.MAP_CHAT_SCHEMA.properties.actions.items;
-  assert.deepEqual(plain(items.properties.otherProvider), { type: 'boolean' }); assert.ok(items.required.includes('otherProvider'));
+  assert.deepEqual(plain(items.properties.otherProvider), { type: 'boolean' });
   const base = { kind: 'run_map_action', nodeId: '', ref: '', parentId: '', newParentId: '', title: '', summary: '', detail: '', path: '', find: '', replace: '', content: '', nodeIds: ['a'], all: false, branch: false, goal: '', direction: '', mode: '', images: false };
   const context = buildMapChatContext({ mapTitle: 'M', outline: [{ id: 'a', title: 'A', summary: '', parentId: null, depth: 0 }], selected: [], references: [], snippets: [], files: [], activeFile: null, history: [] });
   const parse = fields => stepApi.parseMapChat(JSON.stringify({ reply: 'r', actions: [{ ...base, ...fields }] }), context).actions[0];
@@ -6509,7 +6542,7 @@ integrationTest('chat 04: a plan card that starts AI work says, next to the butt
   const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
   h.view.multiResearch.startMultiResearch = async () => {};
   h.control.reply = async () => ({ reply: 'plan', actions: [...planActions(h, 15), { kind: 'run_map_action', action: 'research_standard', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false }], rejected: [] });
-  h.type('many'); await h.view.chatControl.sendMapChat();
+  h.type('research and many'); await h.view.chatControl.sendMapChat();
   const card = planCard(h)[0]; const kids = card.children.map(c => c.cls.split(' ')[0]);
   eq(findAll(card, i => hasClass(i, 'vam-map-chat-plan-warning')).map(i => i.text), ['Undo takes back the changes, but not the AI work this plan starts. Once that work writes to these cards, this reply can no longer be undone.'], 'the warning is on the card, folded or not');
   assert.ok(kids.indexOf('vam-map-chat-plan-summary') < kids.indexOf('vam-map-chat-plan-warning') && kids.indexOf('vam-map-chat-plan-warning') < kids.indexOf('vam-map-chat-plan-buttons'), 'between the summary and the buttons');
@@ -7694,7 +7727,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 47 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 50 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');
@@ -8369,7 +8402,7 @@ const chainEnded = (spy, count = 1) => until(() => spy.ends().length >= count);
 async function researchChain(h, { remaining = 'Add the subtopics from the research', second, actions } = {}) {
   const chat = h.open(); const spy = chainSpy(chat); const runs = researchStub(h);
   chainReplies(h, say('Built the root and started the research.', actions ?? [addRoot('r', 'Pstack'), researchAct({ nodeIds: ['new:r'] })], remaining), ...(second ? [second] : []));
-  h.type('make the full knowledge tree'); await h.view.chatControl.sendMapChat();
+  h.type('research and make the full knowledge tree'); await h.view.chatControl.sendMapChat();
   return { chat, spy, runs };
 }
 const textOf = async (h, id) => { const node = h.view.map.nodes.find(n => n.id === id); return h.repo.readNote(node.path); };
@@ -8386,12 +8419,12 @@ integrationTest('P3 e2e: one message builds a root and researches it, the resear
   settleRun(runs[0]); await until(() => h.view.chatChainRunner.current === null && h.control.requests.length === 2);
   const second = contextOf(h.control.requests[1]);
   eq(second.researchNotes.map(n => [n.id, n.detail]), [[rootId, 'RESEARCH TEXT: the pstack list is alpha, beta, gamma.']]);
-  eq(second.continuation.round, 2); assert.equal(second.continuation.remaining, 'Add the subtopics from the research'); assert.equal(h.control.requests[1].message, 'make the full knowledge tree');
+  eq(second.continuation.round, 2); assert.equal(second.continuation.remaining, 'Add the subtopics from the research'); assert.equal(h.control.requests[1].message, 'research and make the full knowledge tree');
   eq(spy.rounds(), [2]); eq(spy.ends(), [['done', '', null]], 'P4: a chain of two rounds or more tells that it is done (once, with nothing left)'); assert.equal(spy.waits().at(-1), null, 'the waiting state is cleared');
   const turns = chat.transcript(); eq(turns.map(m => m.role), ['user', 'assistant', 'user', 'assistant']); eq(turns.map(m => !!m.auto), [false, false, true, false]);
   eq(turns.at(-1).lines.map(l => l.basis?.kind), ['research', 'research']); eq(turns.at(-1).lines[0].basis.sources, [{ id: rootId, title: 'Pstack' }]);
   eq(h.view.map.nodes.filter(n => n.parentId === rootId).length, 2); assert.equal(h.control.requests.length, 2, 'two requests, one message');
-  eq(chat.turns(), [{ role: 'user', text: 'make the full knowledge tree' }, { role: 'assistant', text: 'Built the root and started the research.\n\n[Automatic continuation · round 2 of 8]\nAdded the subtopics.' }], 'ticket 06: the chain is one history turn, the user\'s own words and the rounds\' replies in order');
+  eq(chat.turns(), [{ role: 'user', text: 'research and make the full knowledge tree' }, { role: 'assistant', text: 'Built the root and started the research.\n\n[Automatic continuation · round 2 of 8]\nAdded the subtopics.' }], 'ticket 06: the chain is one history turn, the user\'s own words and the rounds\' replies in order');
 });
 integrationTest('P3 A5: partial research failure carries on and tells the failure in continuation.research; all failed, all stopped and not started each end the chain without hanging', async () => {
   for (const [label, run, reason] of [['all failed', run => settleRun(run, 'failed', 'quota'), 'research_failed'], ['all stopped', run => settleRun(run, 'stopped'), 'research_stopped'], ['never started', run => run.onOutcome({ kind: 'not_started' }), 'research_not_started']]) {
@@ -9046,7 +9079,7 @@ integrationTest('R3 M2: retrying an old failed automatic round while another cha
   h.control.reply = async () => { calls++; if (calls === 1) return say('One.', [addRoot('x', 'X')], 'Then more'); if (calls === 2) throw new Error('model exploded'); if (calls === 3) return say('Root and research.', [addRoot('r', 'Pstack'), researchAct({ nodeIds: ['new:r'] })], 'Fill in'); return say('Retried.', [], ''); };
   h.type('go'); await h.view.chatControl.sendMapChat(); await until(() => spy.reasons().length === 1); eq(spy.reasons(), ['failed']);
   const retryOrigin = chat.transcript().at(-2).origin;
-  h.type('second topic'); await h.view.chatControl.sendMapChat(); const waiting = h.view.chatChainRunner.current; assert.equal(waiting.state.phase, 'waiting'); assert.notEqual(waiting.timer, null);
+  h.type('research a second topic'); await h.view.chatControl.sendMapChat(); const waiting = h.view.chatChainRunner.current; assert.equal(waiting.state.phase, 'waiting'); assert.notEqual(waiting.timer, null);
   await h.view.chatControl.sendMapChat(retryOrigin); await until(() => calls === 4);
   assert.equal(waiting.timer, null, 'the old chain\'s timer is cleared'); assert.equal(waiting.state.phase, 'ended'); eq(spy.reasons().slice(0, 2), ['failed', 'user_took_over']);
   assert.ok(chat.logEl && noteOf({ parts: { log: () => chat.logEl } }).some(t => /Now following your new message/.test(t)), 'the sentence is on screen');
@@ -9067,7 +9100,7 @@ integrationTest('R3 M5: automatic rounds are built with the chips of the user\'s
   const h = await harness(); await h.view.mapWrite.hydrate(); const { runs } = await (async () => {
     const chat = h.open(); const runs = researchStub(h); chat.addSnippet('quoted source words', 'Notes/Active.md', false);
     chainReplies(h, say('Root and research.', [addRoot('r', 'Pstack'), researchAct({ nodeIds: ['new:r'] })], 'Fill in'), say('Added.', [], ''));
-    h.type('build from the quote'); await h.view.chatControl.sendMapChat(); return { runs };
+    h.type('research and build from the quote'); await h.view.chatControl.sendMapChat(); return { runs };
   })();
   settleRun(runs[0]); await until(() => h.control.requests.length === 2 && h.view.chatChainRunner.current === null);
   for (const request of h.control.requests) eq(contextOf(request).snippets.map(s => s.text), ['quoted source words'], 'both rounds carry the chip');
@@ -9115,7 +9148,7 @@ integrationTest('R4 M1: the expansion fails while a later action of the reply is
   h.view.multiResearch.startMultiResearch = async () => { await new Promise(r => setImmediate(r)); };
   const act = { kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false };
   chainReplies(h, say('Expanding.', [addRoot('n1', 'N1'), act, researchAct({ nodeIds: [h.ids.c] })], ''));
-  h.type('expand'); await h.view.chatControl.sendMapChat(); await until(() => !chat.isBusy); await tick(); await tick(); await recordIdle(h);
+  h.type('expand and research'); await h.view.chatControl.sendMapChat(); await until(() => !chat.isBusy); await tick(); await tick(); await recordIdle(h);
   const screen = chat.transcript().at(-1).lines.map(l => [l.status, l.text]);
   const { restoreConversation } = load('core/map-chat-records.ts'); const lines = recordLines(h, recordFiles(h)[0]);
   assert.ok(screen.length >= 2, 'the reply has more than one line'); assert.ok(screen.some(l => l[0] === 'failed'), 'the failure is on the screen');
@@ -9219,7 +9252,7 @@ integrationTest('R5 M-1: an expansion fails while an applied plan is still being
   h.view.multiResearch.startMultiResearch = async () => { await new Promise(r => setImmediate(r)); };
   const act = { kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false };
   chainReplies(h, say('Expanding.', [{ kind: 'rename_topic', nodeId: h.ids.c, title: 'X' }, ...Array.from({ length: 17 }, (_, i) => addRoot('n' + i, 'N' + i)), act, researchAct({ nodeIds: [h.ids.c] })], ''));
-  h.type('expand'); await h.view.chatControl.sendMapChat(); await r5Wait();
+  h.type('expand and research'); await h.view.chatControl.sendMapChat(); await r5Wait();
   assert.ok(chat.pendingPlan(), 'a plan card');
   planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying); await r5Wait(); await recordIdle(h);
   const keep = l => !/^N\d+$|N\d+/.test(l.text);
@@ -10803,7 +10836,7 @@ integrationTest('P2 view (k): a 71-chapter book - research for 71 cards, 71 summ
     say('Chapters.', [...refs.map((r, i) => addRoot(r, `Chapter ${i + 1}`, h.ids.root)), researchAct({ nodeIds: refs.map(r => `new:${r}`), mode: 'standard' })], 'Summaries and a file'),
     () => say('Summaries.', h.view.map.nodes.filter(n => /^Chapter /.test(n.path.split('/').at(-1) ?? '') || /Chapter/.test(n.path)).slice(0, 71).map(n => ({ kind: 'update_summary', nodeId: n.id, summary: `S ${n.id.slice(0, 4)}` })), 'Write the file'),
     say('File.', [{ kind: 'create_md_file', path: 'Agent Workspace/Topics/map-a/Book.md', content: '# Book\n' }, { kind: 'edit_md_file', path: 'Agent Workspace/Topics/map-a/Book.md', find: 'Book', replace: 'The Book' }], ''));
-  h.type('make the book'); await h.view.chatControl.sendMapChat(); await until(() => runs.length === 1); settleRun(runs[0]); await until(() => h.view.chatChainRunner.current === null && h.control.requests.length === 3, 8000);
+  h.type('research the chapters and make the book'); await h.view.chatControl.sendMapChat(); await until(() => runs.length === 1); settleRun(runs[0]); await until(() => h.view.chatChainRunner.current === null && h.control.requests.length === 3, 8000);
   eq(spy.reasons(), ['done']); assert.equal(chat.pendingPlan(), null, 'no plan card'); assert.equal(planCard(h).length, 0); assert.ok(endedRun.calls <= 300 && endedRun.calls >= 284, `calls ${endedRun.calls}`);
   assert.equal(h.view.map.nodes.filter(n => /Chapter/.test(n.path)).length, 71);
   assert.ok(runs[0].ids.length >= 71, 'every chapter was researched');
@@ -11929,15 +11962,28 @@ integrationTest('final question (research once): a card that failed may be resea
   assert.equal(runs.length, 2);
 });
 integrationTest('final question (research once): a chain without a final question still researches what the model asks, twice if it asks twice', async () => {
-  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); const chat = h.open(); const runs = researchStub(h);
-  chainReplies(h, say('Built.', [addRoot('a', 'Tree'), addRoot('a1', 'Leaf', 'new:a'), researchAct({ nodeIds: ['new:a1'] })], 'research it once more'), () => say('Again.', [researchAct({ nodeIds: [h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Leaf').id] })], ''));
-  h.type('Build a tree and research it.'); await h.view.chatControl.sendMapChat();
+  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const runs = researchStub(h);
+  chainReplies(h, say('Built.', [addRoot('a1', 'Leaf', h.view.map.nodes.find(n => !n.parentId).id), researchAct({ nodeIds: ['new:a1'] })], 'research it once more'), () => say('Again.', [researchAct({ nodeIds: [h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Leaf').id] })], ''));
+  h.type('Add a leaf and research it.'); await h.view.chatControl.sendMapChat();
   const leaf = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Leaf');
   await h.repo.updateNote(leaf.path, { detail: 'researched', status: 'completed' }); await h.view.mapWrite.hydrate(); settleRun(runs[0]);
   // Researching a card again is the old rule here (a plan asks first): nothing is cut for a chain without a final question.
   await until(() => chat.pendingPlan() !== null); planButton(h, 'apply').click();
   await until(() => runs.length === 2);
   settleRun(runs[1]); await until(() => h.view.chatChainRunner.current === null && !chat.isBusy);
+});
+integrationTest('new tree: building it starts no research, even when asked in the same message; the offered button starts it', async () => {
+  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); const chat = h.open(); const runs = researchStub(h);
+  const leaf = () => h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Leaf');
+  chainReplies(h, say('Built.', [addRoot('a', 'Tree'), addRoot('a1', 'Leaf', 'new:a'), researchAct({ nodeIds: ['new:a1'] })], ''), () => say('Researching.', [researchAct({ nodeIds: [leaf().id] })], ''));
+  h.type('Build a tree and research it.'); await h.view.chatControl.sendMapChat();
+  await until(() => h.view.chatChainRunner.current === null && !chat.isBusy);
+  assert.ok(leaf(), 'the tree is built'); assert.equal(runs.length, 0, 'no research started');
+  const last = chat.transcript().at(-1); assert.match(last.text, /Research has not started/);
+  assert.equal(last.choices.options[0].label, 'Research this tree');
+  last.choices.options[0].pick();
+  await until(() => runs.length === 1); eq(runs[0].ids, [leaf().id]);
+  settleRun(runs[0]); await until(() => h.view.chatChainRunner.current === null && !chat.isBusy);
 });
 
 // ---- the final-question brief applies without a click only on an empty map, first turn, nothing attached (fail closed) ----

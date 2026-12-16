@@ -612,7 +612,6 @@ export class BookPipelineRuns {
       setStage: (...args) => this.writes.setStage(...args),
       ensureBackup: (...args) => this.writes.ensureBackup(...args),
       proofSectionOf: (...args) => this.writes.proofSectionOf(...args),
-      logProofCounts: (...args) => this.progress.logProofCounts(...args),
       readCard: path => ports.readCard(path),
       runProofread: (...args) => ports.runProofread(...args),
       updateNoteGuarded: (path, patch, options) =>
@@ -2830,6 +2829,7 @@ export class BookPipelineRuns {
       if ("outcome" in made) return made.outcome;
       atlas = made.atlas;
     } else drive.pictures.claims.releaseReservation(nodeId);
+    if (!expanding && !atlas && slots && this.ports.findImages) drive.pictures.startSearch(nodeId, info.path, slots);
     const leafKind = leafKindOf(drive, nodeId);
     // A figure book's author, its length check and its in-place redo hold the whole ceiling (a chapter that kept draft sections is a complete draft); only the compose step holds the share.
     const lengthSetting = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page, undefined, true);

@@ -35,6 +35,8 @@ export type {
 } from "./topic-run-ports";
 export type { QueuedCharts, WritebackHooks } from "./research-write";
 import { TopicSyntheses, type SelectionSynthesisTask, type TopicSynthesisTask } from "./topic-synthesis";
+import { runResearchOutline } from "../../core/research-outline-service";
+import type { ResearchOutlineReply, ResearchOutlineRequest } from "../../core/steps/research-outline/step";
 import { noteIdentity, ResearchGuard, researchVersion } from "./research-guard";
 import { ResearchProof } from "./research-proof";
 import { ResearchImage } from "./research-image";
@@ -55,6 +57,7 @@ import type { UpdateMode } from "../../ai/note-style-recipe";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument, MapNode } from "../../map-model";
 import type { ModelChoice } from "../../ai/model-resolution";
+import { mediaModelFor } from "./model-choices";
 import type { AgentTaskHandle, RunOnceModel, SynthesisObserver, TaskOptions } from "./modals";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { formatIssuesPatch, summaryForPrompt } from "./note-write-helpers";
@@ -82,10 +85,9 @@ import { TopicWaits } from "./topic-waits";
 /** The i18n key of the Stop button on a card: expanding (proposing subtopics) is not research. */
 export function stopLabelKey(
   kind: TopicRunKind | undefined,
-  quickExpandPending: boolean,
-  startingExpand = false
+  quickExpandPending: boolean
 ): "ui.stop_expand" | "ui.stop_research" {
-  return startingExpand || quickExpandPending || kind === "proposeChildren" ? "ui.stop_expand" : "ui.stop_research";
+  return quickExpandPending || kind === "expand" ? "ui.stop_expand" : "ui.stop_research";
 }
 
 /** What a research run needs from the entry that starts it (the view); every function is optional where a run can go on without it. */
@@ -323,7 +325,7 @@ export interface SelectionSynthesisStart {
 
 interface ResearchPrelude {
   note: Note;
-  used: { model: string; reasoning?: ReasoningLevel };
+  used: { model: string; reasoning?: ReasoningLevel; chosen?: boolean };
   context: TaskContext;
   styleLabel: string | undefined;
   /** The tree refs (n1 → card id) of the map tree the prompt carries; absent when it carries none. */
@@ -336,7 +338,7 @@ interface ResearchJob {
   readonly options: ResearchStart;
   readonly repo: RunRepository;
   readonly note: Note;
-  readonly used: { model: string; reasoning?: ReasoningLevel };
+  readonly used: { model: string; reasoning?: ReasoningLevel; chosen?: boolean };
   readonly treeRefs?: Record<string, string>;
   readonly controller: AbortController;
   /** The request as it stands: the fast flow adds what it settled, and the later steps read it. */
@@ -588,6 +590,44 @@ export class TopicRuns {
     else await repo.updateNote(path, patch);
   }
 
+  /** The one call of 全部研究大綱 for a tree (or a part of a very large one), never sent again. */
+  outline(request: ResearchOutlineRequest, signal: AbortSignal): Promise<ResearchOutlineReply> {
+    const ports = this.ports.proof?.();
+    if (!ports) throw new Error("This host has no outline call.");
+    return runResearchOutline(ports.aiCalls(), request, signal);
+  }
+
+  /** 全部研究大綱's write of one card, only while the note is as the call read it (`saved`). The card stays unresearched. */
+  async writeOutline(input: {
+    path: string;
+    saved: Note;
+    summary: string;
+    /** The conclusion of the whole tree, for the root's preview; "" = none. */
+    overall: string;
+    map: MapDocument;
+    origin: unknown;
+    signal: AbortSignal;
+    onWritten: (change: { before: Note; after: Note }) => void;
+  }): Promise<"written" | "skipped"> {
+    const { path, overall } = input;
+    const wrote = await this.guard.write(
+      path,
+      input.saved,
+      {
+        summary: neutralizeText(input.summary),
+        ...(overall ? { autoPreview: neutralizeText(overall) } : {}),
+        researchOutline: true,
+        aiDetail: "result"
+      },
+      { template: undefined, options: { map: input.map, origin: input.origin } },
+      input.signal,
+      () => "stopped",
+      input.onWritten,
+      () => this.isBusy(path) || this.hasTask(path)
+    );
+    return typeof wrote === "string" ? "skipped" : "written";
+  }
+
   /**
    * One web look-up for the questions of a family (the existing look-up call). A fact is `opened` only when the web events of the
    * call show its page was opened: the model's own claim never counts (the call's text is built from the events).
@@ -614,7 +654,7 @@ export class TopicRuns {
         language: input.language,
         ...(input.usageMapPath ? { usageMapPath: input.usageMapPath } : {})
       },
-      input.model,
+      mediaModelFor(this.ports.settings(), "research", { model: input.model }),
       input.reasoning,
       signal,
       () => undefined,
@@ -633,8 +673,11 @@ export class TopicRuns {
     const repo = this.ports.repository()!;
     const note = await repo.readNote(path, options.map);
     const used = options.runOnce?.model.trim()
-      ? await this.ports.resolveModel(path, options.map, options.runOnce)
-      : { model: note.model, reasoning: note.reasoning };
+      ? {
+          ...(await this.ports.resolveModel(path, options.map, options.runOnce)),
+          chosen: options.runOnce.followsCurrent !== true
+        }
+      : { model: note.model, reasoning: note.reasoning, chosen: Boolean(note.modelOverride) };
     if (!(overrides.task ?? note.prompt)) {
       const message = t("ui.enter_a_question_or_task_for_ai_first");
       if (options.failed) options.failed(message);
@@ -771,7 +814,6 @@ export class TopicRuns {
       return null;
     }
     const language = this.ports.settings().language;
-    this.pendingSuggestions.delete(path);
     // A diagram job still running for the previous result of this note must not land on the new run.
     this.charts.abortCharts(path);
     const activeTasks = this.ports.activeTasks();
@@ -915,7 +957,7 @@ export class TopicRuns {
               pictures: job.context.visualMode === "on",
               videos: job.context.videoMode === "on"
             },
-            used.model,
+            mediaModelFor(this.ports.settings(), "research", used),
             used.reasoning,
             lookSignal,
             job.markAccepted,
@@ -1201,7 +1243,7 @@ export class TopicRuns {
         result.image = await this.image.findImage({
           path,
           saved: written,
-          model: used.model,
+          model: mediaModelFor(this.ports.settings(), "image", used),
           template: writeContext.detailTemplate,
           options,
           controller,
@@ -1264,11 +1306,6 @@ export class TopicRuns {
       lastError: failureReason(error)
     });
     fail(this.ports.recordFailure(t("log.ai_task_failed"), error));
-  }
-
-  /** The current store of suggestions awaiting a decision (onload swaps the plugin's for the persisted one). */
-  get pendingSuggestions(): Map<string, Suggestion[]> {
-    return this.ports.pendingSuggestions();
   }
 
   /** The calls of the fast multi-card research; undefined on a host without them. */
@@ -1412,19 +1449,6 @@ export class TopicRuns {
   /** One step of multi-select synthesis for an owning view. */
   startSelectionSynthesis(owner: object, input: SelectionSynthesisStart): Promise<void> {
     return this.selection.startSelectionSynthesis(owner, input);
-  }
-
-  pending(path: string): Suggestion[] | undefined {
-    return this.pendingSuggestions.get(path);
-  }
-
-  dropPending(path: string): void {
-    this.pendingSuggestions.delete(path);
-  }
-
-  /** Persists the pending store when it is the persisted one (a plain Map has nothing to flush). */
-  async flushPending(): Promise<void> {
-    await (this.pendingSuggestions as { flush?: () => Promise<void> }).flush?.();
   }
 
   stop(path: string): void {

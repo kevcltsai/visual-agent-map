@@ -741,7 +741,7 @@ test('turn: an automatic round abandons with a Notice only when it failed', asyn
 });
 
 test('turn: an empty-target research after select_topics is applied with the ids the gate resolved, never the live selection', async () => {
-  const r = turnRig();
+  const r = turnRig({ build: () => Promise.resolve({ ...REQUEST(), message: 'research these' }) });
   const seen = [];
   r.ports.applyActions = (result, ...rest) => { seen.push(JSON.parse(JSON.stringify(result.actions))); return Promise.resolve(r.state.applyLines); };
   r.state.selection = ['live1', 'live2'];
@@ -1385,4 +1385,86 @@ test('pictures off: a follow-up typed during the run that says it counts, for th
   gate.panel.takeSteerTexts = () => ['這次不要找圖'];
   await gate.user(REPLY([research({ images: true })], { changeRequested: false }), '研究咖啡機');
   assert.equal(gate.plans[0].estimatedCalls, 4);
+});
+
+// Building a tree does not start its research (owner 2026-12-16): it is held, and the last reply offers it as a button.
+const add = (ref, parentId, extra = {}) => ({ kind: 'add_child', ref, parentId, title: ref, summary: '', ...extra });
+const study = (...nodeIds) => ({ kind: 'run_map_action', action: 'research_standard', nodeIds, direction: '', images: false });
+const { holdNewTreeResearch } = load('core/map-chat-plan.ts');
+const kinds = result => JSON.parse(JSON.stringify(result.actions)).filter(a => a.kind === 'run_map_action').map(a => a.nodeIds);
+
+test('new tree: research of its cards is held, by ref, by created id in a later round, and with no target of its own', () => {
+  const first = holdNewTreeResearch([add('r', ''), add('c', 'new:r'), study('new:c')]);
+  assert.equal(first.held, true);
+  assert.deepEqual(kinds(first), []);
+  assert.equal(first.actions.length, 2, 'the tree itself is built');
+  const later = holdNewTreeResearch([study('made', 'old')], first.tree, new Set(['made']));
+  assert.equal(later.held, true);
+  assert.deepEqual(kinds(later), [['old']], 'a card that was there before is still researched');
+  assert.equal(holdNewTreeResearch([add('r', ''), add('c', 'new:r'), { kind: 'select_topics', all: true, nodeIds: [] }, study()]).held, true);
+});
+
+test('new tree: what still starts: a root looked up first, subtopics of an existing tree, existing cards, a final question, a picture', () => {
+  for (const actions of [
+    [add('r', ''), study('new:r')],
+    [add('c', 'old'), study('new:c')],
+    [study('old')],
+    [add('q', '', { topicKind: 'conclusion' }), add('r', ''), add('c', 'new:r'), study('new:c')]
+  ]) {
+    const result = holdNewTreeResearch(actions);
+    assert.equal(result.held, false);
+    assert.equal(kinds(result).length, 1);
+  }
+  assert.equal(holdNewTreeResearch([{ kind: 'set_topic_kind', topicKind: 'conclusion', nodeIds: ['q'] }]).tree.needsResearch, true, 'new premises of a final question');
+  const picture = holdNewTreeResearch([{ kind: 'place_image' }]).tree;
+  assert.equal(holdNewTreeResearch([add('r', ''), add('c', 'new:r'), study('new:c')], picture).held, false);
+  const lookup = holdNewTreeResearch([add('r', ''), study('new:r')]).tree;
+  assert.equal(holdNewTreeResearch([add('c', 'root'), study('new:c')], lookup, new Set(['root'])).held, true, 'the tree built after the look-up is not researched');
+});
+
+test('turn: a new tree with research applies the tree only, says so, and offers the research first', async () => {
+  const r = turnRig();
+  const offers = [];
+  r.panel.attachUpgrades = list => offers.push(...list);
+  r.ports.applyActions = result => { r.applied = result.actions.map(a => a.kind); return Promise.resolve([{ status: 'done', text: 'ok' }]); };
+  await start(r);
+  r.state.requests[0].resolve(REPLY([add('r', ''), add('c', 'new:r'), study('new:c')], { remaining: '', upgrades: ['a', 'b', 'c'].map(label => ({ label, message: label })) }));
+  await r.sending;
+  assert.deepEqual(r.applied, ['add_child', 'add_child']);
+  assert.match(first(r, 'finish')[1], /Research has not started/);
+  assert.deepEqual(offers.map(o => o.label), ['Research this tree', 'a', 'b']);
+});
+
+// Research the user did not ask for waits for a button (owner 2026-12-16: map chat is for fast analysis).
+const { holdUnaskedResearch } = load('core/map-chat-plan.ts');
+test('unasked research: held unless the words ask for it, agree to it, or the research is part of the answer', () => {
+  const held = (words, action = study('old'), part = false) => holdUnaskedResearch([action], words, part).held !== null;
+  const offer = '在「策略佈局」各情境下，補上起始權重與加減碼幅度的具體範例，並註明是經驗法則還是有來源的數據。';
+  for (const words of [offer, '我只是想要知道台灣股票的產業分類', '加入', 'Add examples with weights']) assert.equal(held(words), true, words);
+  for (const words of ['研究這張卡', '上網查一下', '再試一次', '好', 'OK', 'look it up', 'Research this', '做一本圖文書']) assert.equal(held(words), false, words);
+  assert.equal(held(offer, { ...study('old'), images: true }), false);
+  assert.equal(held(offer, { ...study('old'), otherProvider: true }), false);
+  assert.equal(held(offer, study('old'), true), false);
+});
+
+test('unfinished research: a later round does not start it again, even when the user asked for research', () => {
+  const result = holdUnaskedResearch([study('stopped', 'fresh')], '研究這些', false, new Set(['stopped']));
+  assert.deepEqual(kinds(result), [['fresh']]);
+  assert.deepEqual([...result.held], ['stopped']);
+});
+
+test('turn: unasked research does not run, the chain ends, and the button carries what was left', async () => {
+  const r = turnRig();
+  const offers = [];
+  r.panel.attachUpgrades = list => offers.push(...list);
+  r.ports.applyActions = result => { r.applied = result.actions.map(a => a.kind); return Promise.resolve([{ status: 'done', text: 'ok' }]); };
+  await start(r);
+  r.state.requests[0].resolve(REPLY([add('c', 'old', { title: 'Weights' }), study('new:c')], { remaining: 'write the weights' }));
+  await r.sending;
+  assert.deepEqual(r.applied, ['add_child']);
+  assert.match(first(r, 'finish')[1], /Research has not started/);
+  assert.equal(offers.length, 1);
+  assert.match(offers[0].message, /Weights/);
+  assert.match(offers[0].message, /write the weights/);
+  assert.equal(r.state.requests.length, 1, 'no further round');
 });

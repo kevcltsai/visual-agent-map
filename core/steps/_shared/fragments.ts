@@ -32,6 +32,8 @@ import LabelTopicZH from "./label-topic.zh.md";
 import LabelTopicEN from "./label-topic.en.md";
 import ClaudeStructuredOutputZH from "./claude-structured-output.zh.md";
 import ClaudeStructuredOutputEN from "./claude-structured-output.en.md";
+import EditorRulesZH from "./editor-rules.zh.md";
+import EditorRulesEN from "./editor-rules.en.md";
 import LocalFirstZH from "./local-first.zh.md";
 import SearchOnlyEN from "./search-only.en.md";
 import SearchOnlyZH from "./search-only.zh.md";
@@ -120,6 +122,8 @@ export function languageVariables(
   return variables;
 }
 
+/** The editor-in-chief rules for building a tree, used by the map chat prompt. */
+export const EDITOR_RULES: FragmentPair = pair(EditorRulesZH, EditorRulesEN);
 /** Claude only: return through the StructuredOutput tool at once, without a text draft first. Codex prompts never include it. */
 export const CLAUDE_STRUCTURED_OUTPUT: FragmentPair = pair(ClaudeStructuredOutputZH, ClaudeStructuredOutputEN);
 /** A response-contract block; Claude's carries the StructuredOutput instruction after it, Codex's is the contract unchanged. */

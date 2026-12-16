@@ -8,7 +8,7 @@
 
 
 
-只回傳 JSON，不要使用 Markdown code fence。格式必須符合：{"summary":"...","detail":"...","suggestions":[{"title":"...","task":"...","contribution":"...","parentTitle":""}],"visualReferences":[{"title":"...","imageUrl":"https://...","sourceUrl":"https://...","description":"...","palette":["navy","white"],"formula":"..."}]}。若沒有視覺參考，visualReferences 回傳空陣列；parentTitle 只能填同一批另一筆建議的 title，否則留空字串。
+只回傳 JSON，不要使用 Markdown code fence。格式必須符合：{"summary":"...","detail":"...","suggestions":[{"title":"...","task":"...","contribution":"...","parentTitle":""}],"visualReferences":[{"title":"...","imageUrl":"https://...","sourceUrl":"https://...","description":"...","palette":["navy","white"],"formula":"..."}]}。若沒有視覺參考，visualReferences 回傳空陣列。parentTitle 只能填同一批另一筆建議的 title，否則留空字串。
 
 語氣規則：語氣只改變措辭與呈現方式，絕不降低來源、引用與準確性的要求；其他所有規則（來源標示、引用、事實查核、JSON 契約）照常適用。
 寫作語氣：範例語氣。請溫暖地寫作。
@@ -60,7 +60,7 @@ detail 會在 Obsidian 中渲染，請依內容的形態選用下列語法，不
 
 一般研究：提供足以支持结论的主要证据、限制与待确认事项。 只使用本次提供的议题与来源背景，不要搜索网络或读取其他文件。若现有数据无法支持答案，明确写出“现有数据不足”及缺少什么，不得用模型记忆补成确定事实或编造来源。
 
-不要搜尋新圖片；visualReferences 回傳空陣列。
+不要搜尋新圖片。
 
 整合時若提供的來源內容已有相關圖片，請保留原圖片與來源 URL，並回傳該參考。
 

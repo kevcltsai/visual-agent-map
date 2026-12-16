@@ -116,6 +116,11 @@ export class HeaderLayout {
             .researchBar()
             .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, true)
       });
+    if (header.querySelector(".vam-research-all") && !this.host.researchBar().researchAllRunning())
+      for (const level of this.host
+        .researchBar()
+        .levelItems(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header))
+        items.push({ title: level.title, icon: level.icon, action: level.run });
     if (
       header.querySelector(".vam-research-all") &&
       this.host.researchAll().zonesAllowed() &&

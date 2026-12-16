@@ -92,15 +92,15 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 5566],
+  ['experiences/visual-map/view.ts', 5519],
   // ---
   ['experiences/visual-map/book-pipeline-run.ts', 3307],
   // ---
   ['experiences/visual-map/map-chat.ts', 2789],
   // ---
-  ['main.ts', 2807],
+  ['main.ts', 2793],
   // ---
-  ['repository.ts', 3003],
+  ['repository.ts', 3002],
   // ---
   // ---
   ['experiences/sharing/viewer/main.ts', 2490],
@@ -109,9 +109,9 @@ const OVERSIZED = new Map([
   // ---
   ['experiences/visual-map/book-pipeline-ui.ts', 1692],
   // ---
-  ['core/book-pipeline/note-sections.ts', 1550],
+  ['core/book-pipeline/note-sections.ts', 1543],
   // ---
-  ['core/book-pipeline/machine.ts', 1517],
+  ['core/book-pipeline/machine.ts', 1513],
   // ---
   ['experiences/sharing/ebook/main.ts', 1516]
 ]);
@@ -327,7 +327,6 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['research-all-control', 'ResearchAllControlHost'],
     ['tree-proof-control', 'TreeProofControlHost'],
     ['card-cover-layer', 'CardCoverLayerHost'],
-    ['child-suggestions', 'ChildSuggestionsHost'],
     ['cross-map-paste', 'CrossMapPasteHost'],
     ['card-drag-lines', 'CardDragLinesHost'],
     ['map-export-control', 'MapExportHost'],

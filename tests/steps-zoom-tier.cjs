@@ -173,7 +173,7 @@ const layoutMod = load('map-layout.ts');
 const { VisualAgentMapView: RealView } = support.load('main.ts', { obsidian: support.obsidian });
 function tierView(tier) {
   const nodes = [support.node('r', null), support.node('a', 'r'), support.node('b', 'r')];
-  const view = new RealView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
+  const view = new RealView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
   view.map = support.map(nodes);
   view.map.id = 'm';
   const normal = { r: 100, a: 120, b: 100 };

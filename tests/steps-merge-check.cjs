@@ -51,6 +51,34 @@ test('numbers: 2.0 equals 2, 1,000 equals 1000, identifiers and list numbering a
   assert.equal(check(['A'], ['See Notes/Plan 2026.md'], { allowedTexts: ['Agent Workspace/Notes/Plan 2026.md'] }).ok, true, 'numbers of a source path may be repeated');
 });
 
+test('added numbers: the sum or difference of two source numbers is not invented; any other new number still is', () => {
+  const sources = ['營收 410 萬', '成本 360 萬'];
+  assert.deepEqual(check(sources, ['營收 410 萬，成本 360 萬，差額 50 萬']), { ok: true, missing: [], added: [] }, 'difference of two source numbers');
+  assert.deepEqual(check(['A 12', 'B 30'], ['A 12，B 30，合計 42']), { ok: true, missing: [], added: [] }, 'sum of two source numbers');
+  assert.deepEqual(check(['A 10.1', 'B 20.2'], ['A 10.1，B 20.2，合計 30.3']), { ok: true, missing: [], added: [] }, 'decimal sums are not lost to float error');
+  assert.deepEqual(check(sources, ['營收 410 萬，成本 360 萬，差額 51 萬']).added, ['51'], 'an off-by-one figure is still caught');
+  assert.deepEqual(check(sources, ['營收 410 萬，成本 360 萬，市占 4711']).added, ['4711'], 'an invented figure is still caught');
+  assert.deepEqual(check(['A 12', 'B 7'], ['A 12，B 7，差 5']).added, ['5'], 'a derived figure below 10 is too often a coincidence and stays reported');
+  assert.deepEqual(check(['A 4000000000', 'B 360'], ['A 4000000000，B 360，合計 4000000361']).added, ['4000000361'], 'tolerance is absolute: a large number one off is still reported');
+  assert.deepEqual(check(['A 4000000000', 'B 360'], ['A 4000000000，B 360，合計 4000000360']), { ok: true, missing: [], added: [] });
+  assert.deepEqual(check(['A 12', 'B 12'], ['A 12，B 12，合計 24']).added, ['24'], 'one source number twice is not two different numbers');
+  assert.deepEqual(check(['A 12'], ['A 12，另有 24']).added, ['24'], 'one source number alone allows no derived figure');
+  assert.deepEqual(check(['A 12', 'B 30'], ['A 12，B 30，三倍 36']).added, ['36'], 'ratios and multiples are not allowed');
+});
+
+test('added numbers: a figure derived only from the Update log or the merge output itself does not count as a source number', () => {
+  assert.deepEqual(check(['A 12', 'B 30'], ['A 12，B 30，差 18，再差 6']).added, ['6'], 'a derived figure cannot seed another');
+});
+
+test('merge prompt: the empty-section wording is the same one the heading structure and canonicalDetail use', () => {
+  const read = name => fs.readFileSync(path.join(__dirname, '..', 'core', 'steps', 'task', name), 'utf8');
+  assert.match(read('merge.zh.md'), /本次無新增內容/);
+  assert.doesNotMatch(read('merge.zh.md'), /這次沒有新內容/);
+  assert.match(read('detail-structure.zh.md'), /本次無新增內容/);
+  assert.match(read('merge.en.md'), /No new content this time/);
+  assert.match(read('detail-structure.en.md'), /No new content this time/);
+});
+
 test('links: URLs, wikilinks, image embeds and link targets must all survive; alias and heading do not matter', () => {
   const source = 'See https://example.org/a/b?x=1, [[Notes/Child|the child]], ![[diagram.png]], ![plan](images/plan.png) and [doc](docs/readme.md).';
   const whole = 'Details: https://example.org/a/b?x=1 and [[Notes/Child#Part]] with ![[diagram.png]] ![plan](images/plan.png) [doc](docs/readme.md)';

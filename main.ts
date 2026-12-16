@@ -39,7 +39,6 @@ import { NodeDetailsSidebar, type PaneIntent } from "./experiences/visual-map/no
 import { plainFailure } from "./ai/plain-error";
 import { actionNotice, errorNotice } from "./experiences/visual-map/note-style-picker";
 import { planMathRepair, applyMathRepair } from "./experiences/visual-map/math-repair";
-import type { TaskOptions } from "./experiences/visual-map/modals";
 import { selectionOutputLanguage } from "./core/content-language";
 import { isLegacyAiCard } from "./core/legacy-ai-card";
 import {
@@ -146,7 +145,7 @@ import {
 } from "./repository";
 import { effectiveReasoningLevel } from "./ai/task-policy";
 import { type ModelChoice } from "./ai/model-resolution";
-import type { AiResult, AiTaskKind, Suggestion, TaskContext } from "./ai/types";
+import type { AiResult, AiTaskKind, TaskContext } from "./ai/types";
 import { setMapChatAutoMaxCalls } from "./core/map-chat-chain";
 import { fitImageForInput } from "./ui/fit-image-input";
 import { debugLog, LogManager } from "./log-manager";
@@ -292,7 +291,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     progress: () => this.researchProgress,
     repository: () => this.repo,
     running: () => this.running,
-    pendingSuggestions: () => this.pendingSuggestions,
     activeTasks: () => this.activeTasks,
     askModel: (...args) => this.askModel(...args),
     proof: () => ({
@@ -799,13 +797,10 @@ export default class VisualAgentMapPlugin extends Plugin {
       if (leaf.view instanceof MarkdownView) views.push(leaf.view);
     return editorViewsOf(path, views);
   }
-  /** Suggestions awaiting a decision; onload replaces it with the persisted store, {@link topicRuns} reads whichever is current. */
-  pendingSuggestions: Map<string, Suggestion[]> = new Map();
   /** Proposals to improve a map that card researches made, keyed by map id; kept for the proposal list. */
   pendingTreeProposals: Map<string, TreeProposal[]> = new Map();
   /** Receipts of Knowledge Flow create operations (kf-operations.json); null when the plugin folder is not writable. */
   kfOperations: KfOperationStore | null = null;
-  readonly pendingResearchOptions = new Map<string, TaskOptions>();
   readonly logs: LogManager = debugLog;
   readonly aiRuntime = new AiRuntimeService({
     codexPath: () => this.settings.codexPath,
@@ -1203,16 +1198,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         this.logs.appendLog("error", `ai-usage.json: ${error instanceof Error ? error.message : String(error)}`)
       );
       await this.usage.load();
-      this.pendingSuggestions = new PendingSuggestions(
-        adapter,
-        normalizePath(`${this.manifest.dir}/pending-suggestions.json`),
-        error =>
-          this.logs.appendLog(
-            "error",
-            t("log.pending_suggestions_save_failed_0", error instanceof Error ? error.message : String(error))
-          )
-      );
-      await (this.pendingSuggestions as PendingSuggestions).load();
+      // pending-suggestions.json (written by earlier versions) is left where it is and no longer read.
       this.pendingTreeProposals = new PendingSuggestions<TreeProposal>(
         adapter,
         normalizePath(`${this.manifest.dir}/pending-tree-proposals.json`),

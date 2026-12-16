@@ -260,13 +260,6 @@ test('Bug bash E #23: Show all and the branch frame use the width a card was res
   explicit.nodes[1].width = 280;
   plain.view.mapCamera.fit(); explicit.view.mapCamera.fit();
   assert.equal(JSON.stringify(plain.view.map.viewport), JSON.stringify(explicit.view.map.viewport));
-  // branch frame
-  const branch = makeView();
-  branch.nodes[1].x = 400; branch.nodes[1].y = 300; branch.nodes[1].width = 560;
-  branch.view.mapLayout.cardHeightOf = () => 180;
-  branch.view.topicCreate.frameBranch(['a', 'b']);
-  const framed = branch.view.map.viewport;
-  assert.ok((400 + 560) * framed.zoom + framed.x <= 1000 + 1e-6, 'branch frame holds the wide card');
   // focus centres on the middle of the wide card
   const focus = makeView();
   focus.nodes[1].x = 400; focus.nodes[1].y = 300; focus.nodes[1].width = 560;

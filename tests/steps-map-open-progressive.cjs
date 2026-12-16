@@ -90,7 +90,7 @@ async function harness({ count = 3, running = [], gate = true, heights = 100 } =
   repo.markInterruptedRun = async (...args) => { marks.push(args[0]); log.push(`mark:${args[0]}`); return baseMark(...args); };
   let chain = Promise.resolve(), mutateCalls = 0;
   const plugin = withExpansionCoordinator({
-    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), pendingSuggestions: new Map(),
+    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(),
     releaseOutline() {}, setOutlineActive() {}, detailsShown: () => true, closeStaleDetails() {}, releaseWarmClaude() {}, syncOutline() {},
     mutate: work => { mutateCalls++; return (chain = chain.then(work)); }
   });

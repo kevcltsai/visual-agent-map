@@ -479,7 +479,8 @@ export class CardTaskContext {
         title: note?.title ?? item.path,
         summary: note?.summary ?? "",
         researched: !!note && note.status !== "idea" && note.status !== "error",
-        ...(note?.researchOverview ? { overview: true } : {})
+        ...(note?.researchOverview ? { overview: true } : {}),
+        ...(note?.researchOutline ? { outlined: true } : {})
       };
     });
   }

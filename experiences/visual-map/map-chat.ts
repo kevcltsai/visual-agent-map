@@ -1935,9 +1935,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     });
     this.inputEl.addEventListener("keydown", event => this.onKey(event));
     this.inputEl.addEventListener("input", () => {
-      // A suggestion (or one on its way) was for the text before this change.
-      if (this.improveKey.improveRun || this.improveKey.improveResult) this.dismissImprove();
+      this.improveKey.draftChanged();
       this.renderSteerHint();
+      if (!this.working && this.draft.trim()) this.host.prewarm?.();
     });
     // The visible note can change without any event the view hears (a collapsed sidebar, say); focusing the field is the last look before typing.
     this.inputEl.addEventListener("focus", () => this.refreshNote());
@@ -2122,21 +2122,21 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
   }
   /** The finished reply offers ways to upgrade the tree it built; they show once something it wrote is on the map (a plan: once applied). */
-  attachUpgrades(upgrades: MapChatUpgrade[]): void {
+  attachUpgrades(upgrades: MapChatUpgrade[], heldResearch = false): void {
     const last = this.messages.at(-1);
     if (!upgrades.length || !last || last.role !== "assistant" || last.error) return;
     last.upgrades = upgrades;
-    this.offerUpgrades(last);
+    this.offerUpgrades(last, heldResearch);
     this.renderLog();
   }
   /** Turns the waiting upgrade offers of `message` into buttons; a click sends that offer's message. Nothing runs before the click. */
-  private offerUpgrades(message: MapChatMessage): void {
+  private offerUpgrades(message: MapChatMessage, heldResearch = false): void {
     const upgrades = message.upgrades;
     const host = this.host;
     if (!upgrades || !host.sendUpgrade) return;
-    // The last round of a chain may only check the tree that earlier rounds built: its offers show although it wrote nothing.
-    const checked = !message.plan && !!this.messages[this.messages.indexOf(message) - 1]?.auto;
-    if (!checked && !message.lines.some(line => line.status === "done")) return;
+    // Shown although nothing was written: the last round of a chain may only check the earlier tree; held research needs its button.
+    const free = !message.plan && (heldResearch || !!this.messages[this.messages.indexOf(message) - 1]?.auto);
+    if (!free && !message.lines.some(line => line.status === "done")) return;
     message.upgrades = undefined;
     // A question of the same reply still waiting for an answer (a topic type, which map to open) keeps its place.
     if (message.choices && !message.choices.picked) return;

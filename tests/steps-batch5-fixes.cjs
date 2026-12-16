@@ -6,7 +6,7 @@ const { load, DEFAULT_SETTINGS, obsidian } = require('./support.cjs');
 
 const panView = () => {
   const { VisualAgentMapView } = load('main.ts', { obsidian });
-  const plugin = { settings: { ...DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false };
+  const plugin = { settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), detailsShown: () => false };
   const view = new VisualAgentMapView({ app: {} }, plugin);
   const handlers = new Map();
   const captured = [];

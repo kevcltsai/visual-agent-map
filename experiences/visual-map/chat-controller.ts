@@ -1,4 +1,5 @@
 import { errorMessage } from "../../core/error-message";
+import { prewarmMapChat } from "../../core/map-chat-service";
 import { runPromptImprove, type PromptImproveResult } from "../../core/prompt-improve-service";
 import { ChatPicture } from "./chat-picture";
 import { ChatRecords } from "./chat-records";
@@ -15,6 +16,9 @@ import { MapChatConversation } from "./map-chat-conversation";
 import { MapChatChainRunner, type ChatChainRun } from "./map-chat-chain-run";
 import { type MapChatImageMode } from "../../core/map-chat-plan";
 import type VisualAgentMapPlugin from "../../main";
+
+/** While typing goes on the pre-start is renewed this often, well inside the idle time after which the process is killed. */
+const PREWARM_EVERY_MS = 60_000;
 
 /** What driving the map chat's turns needs from the map view. */
 export interface ChatControlHost {
@@ -113,10 +117,32 @@ export class ChatControl {
       technical: rawErrorText(error) || errorMessage(error)
     };
   }
+  /** The last pre-start; forgotten when a turn is sent, which uses the process up. */
+  private prewarmed: { model: string; at: number } | null = null;
+  /** A message is being typed: an idle Claude CLI starts now, so sending only has to write the prompt. Makes no AI call. */
+  prewarmMapChat(): void {
+    try {
+      const { model, reasoning } = this.plugin.treeModelChoice();
+      // Finding the CLI blocks the window for some milliseconds, so this must not run on every key.
+      const last = this.prewarmed;
+      if (last?.model === model && Date.now() - last.at < PREWARM_EVERY_MS) return;
+      if (this.plugin.usageNoticePending(model)) return;
+      this.prewarmed = { model, at: Date.now() };
+      prewarmMapChat(this.plugin.aiCalls, model, reasoning);
+    } catch {
+      /* Pre-starting is an optimisation: the turn starts the process itself. */
+    }
+  }
+  /** Send was pressed: a new message starts a new piece of work, so the AI's earlier picks no longer stand in for "the selection". */
+  sendNewMapChat(): void {
+    this.chatTurn.aiTargets = null;
+    void this.sendMapChat();
+  }
   /** Sends the draft (see MapChatConversation). */
   sendMapChat(again?: MapChatOrigin, restore?: string, retryOf?: ChatChainRun): Promise<void> {
     // Send is off while the chip says the model cannot read the picture; nothing is read, sent or asked.
     if (!again && this.chatPicture.chatImageNotice()) return Promise.resolve();
+    this.prewarmed = null;
     return this.mapChatConversation.sendMapChat(again, restore, retryOf);
   }
   /** "New conversation" (the panel is already empty): the next send starts a new file. */

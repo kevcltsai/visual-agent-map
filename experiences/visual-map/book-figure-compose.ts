@@ -42,7 +42,7 @@ import { untilAborted } from "../../core/abort";
  * checks every block, one more call asks again for the sections that failed, and a section still without a block keeps its draft text.
  * No block at all keeps the draft as the chapter. The chapter body is then replaced in one guarded write (the rest of the note stays);
  * a stop before it leaves the draft, a stop after it leaves the composed text with its markers and the stage not "written", so a resume writes the chapter again.
- * Returns the figures to place (by slot; a map, empty when none was accepted, whenever the compose ran, so the fill draws nothing for this chapter),
+ * Returns the figures to place (by slot; a map, empty when none was accepted, whenever the compose ran, so the fill checks what it draws for this chapter),
  * no map when the compose did not run (an unsafe draft shape: the chapter is drawn the illustrated way), or the outcome that ends the step.
  */
 export async function composeChapterFigures(

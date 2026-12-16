@@ -14,6 +14,8 @@ import type { MapChatContext } from "../../core/map-chat-context";
 import { CHAT_PLAN_GROUP_ORDER, chatPlanGroupOf } from "../../core/map-chat-layout";
 import {
   estimateChatCalls,
+  holdNewTreeResearch,
+  holdUnaskedResearch,
   planFor,
   researchTargetsOf,
   applyUserImagesOff,
@@ -128,6 +130,7 @@ export interface MapChatConversationPorts {
     | "chainShows"
     | "stopChainWork"
     | "advanceChain"
+    | "titleOf"
   >;
   plans(): WeakMap<MapChatPlanCard, MapChatTurnRecord>;
   /**
@@ -988,6 +991,56 @@ export class MapChatConversation {
               if (!kept.length) result.remaining = "";
               result.actions = kept;
             }
+            // Building a tree does not start its research: the last reply of the request offers it as a button instead.
+            const tree = holdNewTreeResearch(result.actions, run.builtTree, run.createdIds);
+            run.builtTree = tree.tree;
+            if (tree.held) {
+              run.heldResearch = true;
+              result.actions = tree.actions;
+              if (!tree.actions.length) result.remaining = "";
+            }
+            if (run.heldResearch && !result.remaining) {
+              const label = t("ui.map_chat_research_tree_label");
+              result.reply = `${result.reply.trimEnd()}\n\n${t("ui.map_chat_research_tree_held_0", label)}`;
+              result.upgrades = [
+                { label, message: t("ui.map_chat_research_tree_message") },
+                ...(result.upgrades ?? [])
+              ].slice(0, 3);
+            }
+            // Research nobody asked for, or that stopped or failed a round ago, waits for a press of the button too.
+            const asked = holdUnaskedResearch(
+              result.actions,
+              fullMessage,
+              run.builtTree.needsResearch === true || autoOrigin?.continuation.finalCheck === true,
+              new Set(
+                (autoOrigin?.continuation.research ?? []).flatMap(item =>
+                  item.id && item.status !== "succeeded" ? [item.id] : []
+                )
+              )
+            );
+            if (asked.held) {
+              const label = t("ui.map_chat_research_ask_label");
+              const titles = asked.held.map(id => {
+                const made = result.actions.find(a => a.kind === "add_child" && a.ref && id === `new:${a.ref}`);
+                return made?.kind === "add_child" ? made.title : this.ports.chain().titleOf(id);
+              });
+              const message = titles.length
+                ? t("ui.map_chat_research_ask_message_0", titles.map(title => `「${title}」`).join(""))
+                : t("ui.map_chat_research_ask_selected");
+              result.upgrades = [
+                {
+                  label,
+                  message: result.remaining
+                    ? `${message}\n${t("ui.map_chat_research_ask_then_0", result.remaining)}`
+                    : message
+                },
+                ...(result.upgrades ?? [])
+              ].slice(0, 3);
+              result.reply = `${result.reply.trimEnd()}\n\n${t("ui.map_chat_research_tree_held_0", label)}`;
+              result.actions = asked.actions;
+              // What is left rests on the research that did not start.
+              result.remaining = "";
+            }
             // The follow-ups that went into this round are part of the message every later round asks.
             run.message = fullMessage;
             run.replyRemaining = result.remaining;
@@ -1030,7 +1083,7 @@ export class MapChatConversation {
                   rewrites
                 );
                 // After the card, which holds them back: shown once the plan is applied (the card holds what they would upgrade); a cancelled plan never shows them.
-                if (result.upgrades) chat.attachUpgrades(result.upgrades);
+                if (result.upgrades) chat.attachUpgrades(result.upgrades, asked.held !== null);
                 if (record?.end("plan", { reply: result.reply, lines: [], rejected: result.rejected }))
                   this.ports.markLogged(turn.assistant);
                 // The plan waits for the user's yes: a message sent now would cancel it, so waiting follow-ups go back to the field.
@@ -1059,7 +1112,7 @@ export class MapChatConversation {
               const entry = this.ports.replyEntry();
               const shown = chat.finish(result.reply, lines);
               if (result.comparison) chat.attachComparison(result.comparison, anchor);
-              if (result.upgrades) chat.attachUpgrades(result.upgrades);
+              if (result.upgrades) chat.attachUpgrades(result.upgrades, asked.held !== null);
               chat.setReplyBasis(turn, replyBasisOf(request.context.basis));
               this.showUnreadResearch(chat, turn, request.context);
               this.ports.markTurn(origin, request, entry);

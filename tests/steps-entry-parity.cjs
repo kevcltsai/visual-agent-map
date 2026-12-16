@@ -253,8 +253,8 @@ test('every research entry in the view builds its mode settings through modeOpti
   const inside = calls.filter(at => / modeOptions\(\): AiModeOptions/.test(src.slice(Math.max(0, at - 260), at)));
   assert.equal(calls.length, inside.length, 'aiModeOptions is only called inside modeOptions');
   assert.equal(inside.length, 1);
-  // topic chat, outline import (into a map), expand new subtopics, batch choices, chat builder, research all.
-  for (const file of ['topic-chat-work.ts', 'outline-import-run.ts', 'child-suggestions.ts', 'multi-research.ts', 'chat-research-run.ts', 'research-all-control.ts'])
+  // topic chat, outline import (into a map), batch choices, chat builder, research all.
+  for (const file of ['topic-chat-work.ts', 'outline-import-run.ts', 'multi-research.ts', 'chat-research-run.ts', 'research-all-control.ts'])
     assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', file), 'utf8'), /runAvailability\.modeOptions\(/, `${file} takes its switches from modeOptions`);
   // The setting is read in one place only.
   assert.equal([...src.matchAll(/settings\.researchDepth|researchDepth \} = this\.plugin\.settings/g)].length, 0, 'no research depth setting is read');

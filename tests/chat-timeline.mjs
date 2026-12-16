@@ -28,7 +28,7 @@ function fixture(t) {
   const prompt = (tone, visual) => ['開頭', 'detail 只用三級標題（###）分段。', '', `寫作語氣：${tone}`, '- 一個例子一段', '', visual, '', '目前議題:', '甲', '', '目前議題的 AI 規則（優先遵守）:', '（無）', '', '目前任務:', '研究「甲」', '', '查證年份'].join('\n');
   const plugin = join(vault, '.obsidian/plugins/visual-agent-map'); mkdirSync(plugin, { recursive: true });
   writeFileSync(join(plugin, 'ai-exchanges.json'), JSON.stringify([
-    { id: 'aaaa1111', step: 'task.run@1', startedAt: '2026-11-15T01:01:10.000Z', topic: '甲', model: 'claude:haiku', prompt: prompt('圖文書。', '不要搜尋新圖片；visualReferences 回傳空陣列。') },
+    { id: 'aaaa1111', step: 'task.run@1', startedAt: '2026-11-15T01:01:10.000Z', topic: '甲', model: 'claude:haiku', prompt: prompt('圖文書。', '不要搜尋新圖片。') },
     { id: 'bbbb2222', step: 'map-chat@24', startedAt: '2026-11-15T01:01:20.000Z', prompt: 'not a research prompt' },
     { id: 'cccc3333', step: 'task.run@1', startedAt: '2026-11-15T01:30:00.000Z', topic: '甲', model: 'claude:haiku', prompt: prompt('專業。', '請尋找 1–6 個能幫助理解議題的圖片參考；必須提供真實圖片 URL 與來源頁 URL，找不到可靠圖片時回傳空陣列。') }
   ]));

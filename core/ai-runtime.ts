@@ -75,4 +75,6 @@ export interface AiRuntimePrewarmOptions {
   effort: string;
   schema?: unknown;
   webSearch: boolean;
+  /** Claude only: the call will use VAM's short system prompt, so the waiting command must too. */
+  ownSystemPrompt?: boolean;
 }

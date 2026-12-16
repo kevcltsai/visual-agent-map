@@ -24,7 +24,7 @@ import {
 import { pendingResearchCount, type MapChatContext, type MapChatContinuationInput } from "../../core/map-chat-context";
 import type { MapChatResult } from "../../core/map-chat-service";
 import type { MapChatAction } from "../../core/steps/map-chat/step";
-import { estimateChatCalls, researchTargetsOf } from "../../core/map-chat-plan";
+import { estimateChatCalls, researchTargetsOf, type ChatBuiltTree } from "../../core/map-chat-plan";
 import type { ResearchCallBasis } from "../../core/research-calls";
 import { t } from "../../i18n";
 import type { MapDocument } from "../../map-model";
@@ -126,6 +126,9 @@ export interface ChatChainRun {
   lastResults: MapChatContinuationInput["lastResults"];
   /** Cards the chain's rounds created so far (real ids). */
   createdIds: Set<string>;
+  /** Whether the chain built a new tree, and whether research of its cards was held back for the user to start. */
+  builtTree?: ChatBuiltTree;
+  heldResearch?: boolean;
   /** The chips of the user's message (not the follow-ups'): every round of the chain is built with them. */
   chips: MapChatChip[];
   /** What the work waited for came to, for the next round. */
@@ -263,6 +266,9 @@ export class MapChatChainRunner {
   seq = 0;
 
   constructor(private readonly ports: MapChatChainPorts) {}
+  titleOf(id: string): string {
+    return this.ports.titleOf?.(id) ?? id;
+  }
 
   /**
    * The chain a round belongs to. A message of the user's starts a new one (round 1); an automatic round goes on with the chain it
@@ -294,6 +300,8 @@ export class MapChatChainRunner {
       replyRemaining: origin?.continuation.remaining ?? "",
       lastResults: origin?.continuation.lastResults ?? [],
       createdIds: new Set(origin?.createdIds ?? []),
+      builtTree: origin?.builtTree,
+      heldResearch: origin?.heldResearch,
       chips: [],
       waited: origin?.continuation.research ?? [],
       details: [],
@@ -505,8 +513,7 @@ export class MapChatChainRunner {
         continue;
       }
       const left = action.nodeIds.filter(id => !run.everResearched.has(id));
-      for (const id of action.nodeIds)
-        if (run.everResearched.has(id)) run.alreadyResearched.push(this.ports.titleOf?.(id) ?? id);
+      for (const id of action.nodeIds) if (run.everResearched.has(id)) run.alreadyResearched.push(this.titleOf(id));
       if (left.length === action.nodeIds.length) out.push(action);
       else if (left.length) out.push({ ...action, nodeIds: left });
     }
@@ -929,6 +936,8 @@ export class MapChatChainRunner {
         ...(run.aiSelection ? { aiSelection: [...run.aiSelection] } : {}),
         state: run.state,
         createdIds: [...run.createdIds],
+        ...(run.builtTree ? { builtTree: run.builtTree } : {}),
+        ...(run.heldResearch ? { heldResearch: true as const } : {}),
         researched: [...run.researched],
         everResearched: [...run.everResearched],
         briefChanged: [...run.briefChanged],

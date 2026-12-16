@@ -89,6 +89,8 @@ export interface TaskOptions {
 export interface RunOnceModel {
   model: string;
   reasoning?: ReasoningLevel;
+  /** The model is the current setting taken once for a batch, not a pick: the web look-up and picture search keep their own models. */
+  followsCurrent?: boolean;
 }
 /**
  * How the view reports a synthesis run to the dialog that started it. While the dialog is open the next stage is
@@ -109,10 +111,10 @@ export interface SynthesisObserver {
  * `end` hands over to the view's own task state (accepted) or clears it (the run ended without being accepted).
  */
 export interface BackgroundHooks {
-  begin: (controller: AbortController, kind?: "research" | "expand") => void;
+  begin: (controller: AbortController) => void;
   end: () => void;
   /** A result finished while the dialog is closed and has no task state of its own to announce it. */
-  completed?: (kind: "research" | "expand") => void;
+  completed?: () => void;
 }
 /** The map's remembered output language and how to record a manual choice (D-2026-10-88). */
 export interface OutputLanguageMemory {
@@ -232,7 +234,6 @@ export function invalidMergedContentsText(error: unknown): string {
   return syntax ? t("ui.invalid_merged_json") : t("ui.invalid_merged_contents");
 }
 
-export class PartialChildBatchError extends Error {}
 export interface AgentTaskHandle {
   finished: Promise<void>;
 }

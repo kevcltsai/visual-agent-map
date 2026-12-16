@@ -23,7 +23,12 @@ export interface RawAiEdit {
 }
 export type AiFixRefusal = Extract<
   AiOpenReason,
-  "fix_refused_picture" | "fix_refused_length" | "fix_quote_missing" | "fix_forbidden_syntax" | "hand_edited"
+  | "fix_refused_picture"
+  | "fix_refused_length"
+  | "fix_quote_missing"
+  | "fix_forbidden_syntax"
+  | "fix_source_name"
+  | "hand_edited"
 >;
 export interface AiEditOutcome {
   id: string;
@@ -186,7 +191,7 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
   if (tokens(withoutPictures(next), LINKS) !== tokens(withoutPictures(text), LINKS))
     return { reason: "fix_forbidden_syntax" };
   if (guard.noSourceNames && sourceNames(text).some(name => says(edit.replacement, name) && !says(quote, name)))
-    return { reason: "fix_forbidden_syntax" };
+    return { reason: "fix_source_name" };
   const before = measure(text, guard);
   const after = measure(next, guard);
   if (before !== undefined && after !== undefined && guard.length && after < guard.length.min && after < before)

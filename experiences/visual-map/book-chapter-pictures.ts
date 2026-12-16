@@ -14,6 +14,7 @@ import {
   removeCoverCredit
 } from "../../core/book-pipeline/cover-block";
 import { workKey } from "../../core/book-pipeline/image-quality";
+import type { FoundImages } from "../../core/steps/book-pipeline/find-images";
 import {
   type FillResult,
   type ImageSlot,
@@ -28,6 +29,7 @@ import {
   latestSlotsRecord,
   residualMarkerLines,
   scanSlotMarkers,
+  stripImageLines,
   verifyFill
 } from "../../core/book-pipeline/image-slots";
 import type { BookPipelinePorts, BookRunConfig, PipelineCard } from "./book-pipeline-run";
@@ -54,7 +56,6 @@ import {
   needsRendering
 } from "../../core/book-pipeline/commons-search";
 import { type AdmissionContext, isBudgetExhausted } from "../../core/admission";
-import { isDiagramKind } from "../../core/steps/book-pipeline/find-images";
 import { programStamp } from "../../core/book-pipeline/body-integrity";
 import { askWords, wordHits } from "../../core/book-pipeline/file-fit";
 import { COVER_INDEX, captionIsFileName, coverAsSlot, coverFolderName } from "../../core/book-pipeline/cover";
@@ -62,6 +63,10 @@ import { type ExitCheck, bodyImageUrls } from "../../core/book-pipeline/body-saf
 import { imageKey } from "../../core/book-pipeline/image-dedupe";
 import { PictureClaims } from "../../core/book-pipeline/picture-claims";
 import { addPictureSources, replaceResearchRecord } from "../../core/book-pipeline/note-sections";
+import { type FigureVerdict } from "../../core/steps/book-pipeline/check-figures";
+import { splitDraft } from "../../core/steps/book-pipeline/compose-figures";
+import { stripFigureFences } from "../../core/book-pipeline/figure-spec";
+import { chapterBody } from "../../core/book-pipeline/note-sections";
 import { unescapeMarkdownText } from "../../core/book-pipeline/text";
 import { bookKindProfile } from "../../core/book-pipeline/book-kind";
 import { untilAborted } from "../../core/abort";
@@ -173,6 +178,29 @@ export class ChapterPictures {
     return { atlas };
   }
 
+  /** The finder calls started while their chapter is being written, by card id; the fill takes them. */
+  private readonly early = new Map<string, { slots: ImageSlot[]; search: Promise<FoundImages | undefined> }>();
+
+  /**
+   * Starts the chapter's finder call beside the author (not for an atlas, found earlier): every planned slot and the cover (which slots end up with a marker is not known
+   * yet; the fill uses only those). One call per chapter write: a repeated write of the same plan reuses it.
+   */
+  startSearch(nodeId: string, path: string, slots: ImageSlot[]): void {
+    const held = this.early.get(nodeId);
+    if (held && sameSlots(held.slots, slots)) return;
+    const search = (async (): Promise<FoundImages | undefined> => {
+      const first = await this.ports.readCard(path);
+      const coverPlan = parseCardCover(first.prompt);
+      const asked = coverPlan && coverOwnership(first.raw) !== "owner" ? [...slots, coverAsSlot(coverPlan)] : slots;
+      if (!asked.length) return undefined;
+      const exclude = [...new Set([...this.claims.images, ...(await this.otherPictureKeys(path))])];
+      return this.searcher.find(this.job(), first, asked, exclude);
+    })();
+    // A write that fails never reaches the fill: a budget or Stop error waits here for the fill, never as an unhandled rejection.
+    search.catch(() => undefined);
+    this.early.set(nodeId, { slots: [...slots], search });
+  }
+
   /**
    * The picture slots of one written card. No picture plan in the Prompt (`slots` undefined, #12): no search, no record, only a stray
    * marker line is deleted. With a plan: scan the markers, one search call for the slots that have a marker (an optional gain: a
@@ -192,7 +220,7 @@ export class ChapterPictures {
     reserved?: AtlasReservation,
     /**
      * A figure book's figures, already drawn and checked: these slots are not searched. A map at all (even an empty one) means the compose ran for
-     * this chapter: the fill then draws no diagram for it, and a diagram position no accepted block took goes with its marker (counted as missing).
+     * this chapter: the other slots are searched and drawn as usual, but a chart drawn for one is written only after the proof model's check.
      */
     composed?: ReadonlyMap<number, SlotDiagram>
   ): Promise<PictureFailure | undefined> {
@@ -226,18 +254,20 @@ export class ChapterPictures {
     // A work key another chapter of this run claimed is taken; this chapter's own (a rerun) is not.
     const taken = (key: string): boolean => !own.has(key) && this.claims.taken(key, nodeId, others);
     let unfitPlaced = 0;
+    const early = reserved ? undefined : this.early.get(nodeId)?.search;
+    this.early.delete(nodeId);
     let found: PictureSearch;
     try {
       // An atlas chapter's pictures are already found: only its cover is searched now.
       found = await this.searcher.searchPictures(
         this.job(),
         first,
-        reserved ? [] : composed ? slots.filter(slot => !composed.has(slot.index) && !isDiagramKind(slot.kind)) : slots,
+        reserved ? [] : composed ? slots.filter(slot => !composed.has(slot.index)) : slots,
         marked,
         coverSlot,
         exclude,
         taken,
-        { phone: figuresKind, ...(composed ? { draw: false } : {}) }
+        { phone: figuresKind, ...(early ? { early } : {}) }
       );
       if (composed) for (const [index, diagram] of composed) found.drawnDiagrams.set(index, diagram);
       if (reserved) {
@@ -270,7 +300,7 @@ export class ChapterPictures {
       commonsLimited,
       commonsNoHint,
       commonsRejected,
-      rounds,
+      finder,
       finderUnfit,
       finderUnchecked,
       finderLookups,
@@ -301,25 +331,34 @@ export class ChapterPictures {
     // never asks twice, so the estimate holds); a slot
     // that gets nothing either way is dropped with its marker by the fill (no empty frame). Neither outcome is an issue.
     try {
-      const lacking =
-        diagramStats.asked || composed
-          ? []
-          : slots.filter(slot => {
-              const outcome = outcomes.get(slot.index);
-              return (
-                marked.has(slot.index) &&
-                !commonsCut.has(slot.index) &&
-                !drawnDiagrams.has(slot.index) &&
-                !!outcome &&
-                "reasonCode" in outcome &&
-                outcome.reasonCode === "not_found"
-              );
-            });
+      const lacking = diagramStats.asked
+        ? []
+        : slots.filter(slot => {
+            const outcome = outcomes.get(slot.index);
+            return (
+              marked.has(slot.index) &&
+              !commonsCut.has(slot.index) &&
+              !drawnDiagrams.has(slot.index) &&
+              !!outcome &&
+              "reasonCode" in outcome &&
+              outcome.reasonCode === "not_found"
+            );
+          });
       for (const [index, diagram] of await this.searcher.drawFallbackDiagrams(this.job(), first, lacking, figuresKind))
         drawnDiagrams.set(index, diagram);
     } catch (error) {
       if (isBudgetExhausted(error)) return { kind: "budget" };
       throw error;
+    }
+    // In a composed chapter every figure is checked by the proof model: a chart drawn here must pass the same check or it is not written
+    // (a figure the check refused must not come back through the drawing).
+    if (composed) {
+      try {
+        await this.keepSupportedDiagrams(first, drawnDiagrams, composed);
+      } catch (error) {
+        if (isBudgetExhausted(error)) return { kind: "budget" };
+        throw error;
+      }
     }
     // A slot still not found whose chart passed the checks is filled by the chart (the guarded write refuses a card edited meanwhile).
     for (const [index, diagram] of drawnDiagrams) {
@@ -494,16 +533,7 @@ export class ChapterPictures {
             ...(looksUnfit ? { look_unfit: looksUnfit } : {}),
             ...(looksDropped ? { look_dropped: looksDropped } : {}),
             ...(looksUnchecked.size ? { look_unchecked: looksUnchecked.size } : {}),
-            ...Object.fromEntries(
-              rounds.flatMap((round, i) =>
-                round
-                  ? [
-                      [`r${i + 1}_found`, round.found],
-                      [`r${i + 1}_offTopic`, round.offTopic]
-                    ]
-                  : []
-              )
-            ),
+            ...(finder ? { r1_found: finder.found, r1_offTopic: finder.offTopic } : {}),
             ...(refusedTaken.size ? { taken: refusedTaken.size } : {}),
             ...(diagramStats.asked
               ? {
@@ -526,6 +556,52 @@ export class ChapterPictures {
       release();
       throw error;
     }
+  }
+
+  /**
+   * The proof model's check of the charts drawn for a composed chapter's leftover positions (the compose step's own blocks were checked
+   * there): each against the draft section its marker stands in. Only a single "supported" verdict keeps a chart; no check port or a
+   * failed call keeps none. A budget or Stop error is thrown.
+   */
+  private async keepSupportedDiagrams(
+    first: PipelineCard,
+    drawn: Map<number, SlotDiagram>,
+    composed: ReadonlyMap<number, SlotDiagram>
+  ): Promise<void> {
+    const open = [...drawn].filter(([index]) => !composed.has(index));
+    if (!open.length) return;
+    const drive = this.job();
+    const signal = drive.controller.signal;
+    const body = chapterBody(first.detail);
+    const sections = splitDraft(body);
+    const blocks = open.map(([index, diagram], at) => {
+      const section = sections.find(item => new RegExp(`〔圖位\\s*${index}(?!\\d)`).test(item.raw));
+      return {
+        id: at + 1,
+        draft: stripFigureFences(stripImageLines(section?.raw ?? body)).replace(/〔圖位[^〕]*〕/g, ""),
+        title: diagram.title,
+        body: diagram.mermaid,
+        ...(diagram.fence ? { fence: diagram.fence } : {}),
+        text: ""
+      };
+    });
+    let verdicts: FigureVerdict[] = [];
+    try {
+      if (this.ports.checkFigures)
+        verdicts = await untilAborted(
+          signal,
+          this.ports.checkFigures(
+            { ...bookStepBase(drive, drive.config.proofModel), chapter: first.title, mustKeep: [], blocks },
+            { signal, admission: drive.admission }
+          )
+        );
+    } catch (error) {
+      if (isBudgetExhausted(error) || signal.aborted) throw error;
+    }
+    open.forEach(([index], at) => {
+      const named = verdicts.filter(verdict => verdict.id === at + 1);
+      if (named.length !== 1 || !named[0].supported) drawn.delete(index);
+    });
   }
 
   /** An old Prompt has no picture plan: nothing is searched or recorded; a marker line the author left anyway is deleted (the card's own pictures stay). */

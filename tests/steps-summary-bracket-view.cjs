@@ -57,7 +57,7 @@ async function harness({ direction, build, boxes } = {}) {
   const Menu = class { constructor() { this.items = []; this.separators = []; menus.push(this); } addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setIcon() { return this; }, setWarning(v) { this.warning = v; return this; }, onClick(fn) { this.click = fn; return this; }, setSubmenu() { this.sub = Object.assign(Object.create(Menu.prototype), { items: [], separators: [] }); return this.sub; } }; cb(item); this.items.push(item); return this; } addSeparator() { this.separators.push(this.items.length); return this; } showAtPosition(at) { this.at = at; return this; } showAtMouseEvent() { this.mouse = true; return this; } };
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices), Menu } }, { createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg, requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
   const plugin = withExpansionCoordinator({
-    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
+    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
@@ -455,7 +455,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   h.view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
   h.view.topicCreate.addNode = async parent => { calls.push(['add', parent?.id ?? null]); };
   h.view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id]);
-  h.view.openNodePanel = (node, mode) => calls.push(['panel', node.id, mode]);
+  h.view.openNodePanel = node => calls.push(['panel', node.id]);
   h.view.chatMapLinks.selectSubtopics = node => calls.push(['select', node.id]);
   h.view.layoutControls.toggleCollapsed = node => calls.push(['fold', node.id]);
   h.view.textNodes.addTextNodeUnder = node => calls.push(['text', node.id]);
@@ -488,7 +488,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   const b = h.view.map.nodes.find(n => n.id === h.ids.b);
   // The two add entries go through the map's work queue, so they land after the direct ones; the order is not the point.
   const sorted = list => plain(list).map(item => JSON.stringify(item)).sort();
-  assert.deepEqual(sorted(calls), sorted([['ai', h.ids.b], ['add', h.ids.b], ['details', h.ids.b], ['summary', h.ids.b], ['panel', h.ids.b, 'structure'], ['focus', h.ids.b], ['select', h.ids.b], ['bracket', h.ids.b], ['tidy', h.ids.b], ['style', h.ids.b], ['add', b.parentId], ['copy-ref', h.ids.b], ['fold', h.ids.b], ['tab', h.ids.b], ['remove', h.ids.b]]));
+  assert.deepEqual(sorted(calls), sorted([['ai', h.ids.b], ['add', h.ids.b], ['details', h.ids.b], ['summary', h.ids.b], ['panel', h.ids.b], ['focus', h.ids.b], ['select', h.ids.b], ['bracket', h.ids.b], ['tidy', h.ids.b], ['style', h.ids.b], ['add', b.parentId], ['copy-ref', h.ids.b], ['fold', h.ids.b], ['tab', h.ids.b], ['remove', h.ids.b]]));
   h.view.selection.replaceMulti([h.ids.b, h.ids.c]);
   h.view.onCanvasContextMenu(event());
   assert.deepEqual(h.menus.at(-1).items.map(i => i.title), ['Add summary bracket'], 'several topics: only the bracket');

@@ -120,6 +120,33 @@ export function withoutPlainCounts(text: string): string {
     });
 }
 
+/**
+ * The narrow relaxation of "no number added": a model may write the difference or the sum of two source numbers ("410萬 − 360萬 =
+ * 50萬"). Such a figure is arithmetic on what the sources say, so it is not reported as added. Only a sum or a difference of
+ * two different source numbers qualifies (ratios, multiples and chains of derived figures do not), and the source numbers
+ * are the only operands: a derived figure never seeds another one. A result below 10 never qualifies: small whole numbers
+ * are too often a coincidental difference (a label such as "來源1" is 4 − 3), so they stay reported.
+ */
+function derivedFromSources(sourceNumbers: Set<string>): (token: string) => boolean {
+  // Numbers of 16 digits or more are kept as written by normalNumber and lose exactness as doubles: they never qualify.
+  const key = (value: number) => String(Number(value.toFixed(9)));
+  const values = new Map<string, number>();
+  for (const token of sourceNumbers) {
+    const value = Number(token);
+    if (Number.isFinite(value) && token.length < 16) values.set(key(value), value);
+  }
+  return token => {
+    const target = Number(token);
+    if (!Number.isFinite(target) || token.length >= 16 || Math.abs(target) < 10) return false;
+    for (const [own, value] of values)
+      for (const other of [target - value, value - target, value + target]) {
+        const found = key(other);
+        if (found !== own && values.has(found)) return true;
+      }
+    return false;
+  };
+}
+
 export function checkMergePreservation(input: MergeCheckInput): MergeCheckResult {
   const logs = input.logHeadings ?? [];
   const missing: string[] = [],
@@ -128,7 +155,9 @@ export function checkMergePreservation(input: MergeCheckInput): MergeCheckResult
     mergedNumbers = numbersOf(input.mergedTexts, logs),
     allowed = numbersOf(input.allowedTexts ?? [], logs);
   for (const token of sourceNumbers) if (!mergedNumbers.has(token)) missing.push(token);
-  for (const token of mergedNumbers) if (!sourceNumbers.has(token) && !allowed.has(token)) added.push(token);
+  const derived = derivedFromSources(sourceNumbers);
+  for (const token of mergedNumbers)
+    if (!sourceNumbers.has(token) && !allowed.has(token) && !derived(token)) added.push(token);
   const sourceLinks = linksOf([...input.sourceTexts, ...(input.sourceLinkTexts ?? [])]),
     mergedLinks = linksOf([...input.mergedTexts, ...(input.mergedLinkTexts ?? [])]);
   for (const [key, shown] of sourceLinks) if (!mergedLinks.has(key)) missing.push(shown);

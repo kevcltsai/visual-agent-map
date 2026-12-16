@@ -8,9 +8,9 @@ import {
 } from "../../map-chat-comparison";
 import { estimateMapChatTokens } from "../../map-chat-tokens";
 import { IGNORE_EXTRA_FIELDS } from "../../../ai/runtime/output-schema";
-import { instructionLanguageOf, type ContentLanguage } from "../../../i18n";
+import { instructionLanguageOf, isUiLanguage, translate, type ContentLanguage } from "../../../i18n";
 import type { ReasoningLevel } from "../../../ai/types";
-import { languageVariables } from "../_shared/fragments";
+import { EDITOR_RULES, inLanguage, languageVariables } from "../_shared/fragments";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { ANCHOR_LIMIT, ANCHOR_RELATION_LIMIT, NOTE_LIMIT } from "../../../experiences/visual-map/canvas-items";
 import type { MapChatContext, MapChatImageScope, MapChatRelation } from "../../map-chat-context";
@@ -458,7 +458,7 @@ export const MAP_CHAT_SCHEMA = {
           x: { type: "number" },
           y: { type: "number" },
           note: STRING,
-          // edit_book_plan only: one entry per card to change; an empty string or list keeps that field (strict mode wants every field present).
+          // edit_book_plan only: one entry per card to change; an empty string or list keeps that field.
           changes: {
             type: "array",
             items: {
@@ -485,50 +485,10 @@ export const MAP_CHAT_SCHEMA = {
             }
           }
         },
-        required: [
-          "kind",
-          "nodeId",
-          "ref",
-          "parentId",
-          "newParentId",
-          "beforeId",
-          "title",
-          "summary",
-          "detail",
-          "path",
-          "find",
-          "replace",
-          "content",
-          "nodeIds",
-          "all",
-          "branch",
-          "action",
-          "direction",
-          "mode",
-          "images",
-          "needsWeb",
-          "otherProvider",
-          "imagesOff",
-          // Left out on purpose ("rewrite", "videos", "videosOff"): a missing one reads as false, so one action that forgets it does not send the whole reply back. "imagesOff" is required because a fast model that said "no pictures this time" set only images:false and left it out, and the picture search still ran; the parser still reads a reply without it as false.
-          "topicKind",
-          "leaning",
-          "strength",
-          "fromId",
-          "toId",
-          "relationKind",
-          "description",
-          "color",
-          "markers",
-          "removeMarkers",
-          "formats",
-          "removeFormats",
-          "imageId",
-          "anchorId",
-          "x",
-          "y",
-          "note",
-          "changes"
-        ]
+        // Only these two: the Claude CLI sends the whole reply back to be written again when one action lacks a required field, and
+        // unused fields written out empty were most of a long reply. The parser reads a missing field as empty. "imagesOff" is required
+        // because a fast model that said "no pictures this time" set only images:false and left it out, and the picture search still ran.
+        required: ["kind", "imagesOff"]
       }
     },
     remaining: STRING,
@@ -766,6 +726,8 @@ export function parseMapChat(
           if (!allowNew || !refs.has(id.slice(MAP_CHAT_NEW_PREFIX.length))) throw new Dropped("bad_ref");
           return id;
         }
+        // A bare string that is no supplied card but names a ref an earlier kept item defined reads as `new:<ref>` (haiku drops the prefix).
+        if (allowNew && refs.has(id) && (created || !known.has(id))) return `${MAP_CHAT_NEW_PREFIX}${id}`;
         if (created || !known.has(id)) throw new Dropped("unknown_node");
         return id;
       };
@@ -1390,13 +1352,14 @@ export function renderMapChatSteer(text: string): string {
 /** One conversation turn: the user's message plus the context the panel gathered. The reply is JSON; actions are applied by the view. */
 export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   id: "map-chat",
-  version: 47,
+  version: 50,
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";
     const template = zh ? templateZh : templateEn;
     return renderTemplate(template, {
       styleInstruction: zh ? conciseZh : conciseEn,
+      editorRules: inLanguage(EDITOR_RULES, language).replace(/\n/g, " "),
       ...contextSections(request.context, zh),
       finalQuestionRule: request.context.hasFinalQuestion
         ? zh
@@ -1423,5 +1386,75 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
     if (estimateMapChatTokens(prompt + JSON.stringify(MAP_CHAT_SCHEMA)) > MAP_CHAT_TOKEN_BUDGET)
       throw new MapChatError("over_budget", "Map chat context is too large");
   },
-  parse: (raw, request) => parseMapChat(raw, request.context)
+  parse: (raw, request) => {
+    const language = request.contentLanguage ?? request.language;
+    return withUpgradeRecommendation(
+      withDefaultUpgrades(parseMapChat(raw, request.context), request.message, language),
+      language
+    );
+  }
 };
+
+/** A new tree needs at least this many add_child (a new root among them) before a reply without offers gets the default ones. */
+const DEFAULT_UPGRADE_MIN_CARDS = 5;
+/** The kind of tree a request builds, from the user's words: the same four kinds as prompt rule 8. */
+export const BOOK_REQUEST = /圖文書|图文书|繪本|绘本|圖解書|图解书|插圖書|插图书|picture book|illustrated book/i;
+const ATOMIC_REQUEST = /原子(?:概念|化|想法|筆記|笔记)|atomic (?:idea|note|concept)/i;
+const DECISION_REQUEST =
+  /要不要|該不該|该不该|分析樹|分析树|決策(?!力)|决策(?!力)|取捨|取舍|抉擇|抉择|來判斷|来判断|幫我判斷|帮我判断|\bshould (?:i|we)\b|\bwhether\b|\bdecision\b|\bdecide\b|\bpros and cons\b/i;
+/**
+ * The program's own offers for a tree that was just built, when the model sent none (the product's default model leaves `upgrades` out about
+ * one reply in three): two fixed offers of the tree's kind in the reply's language. Only for a finished new tree: nothing left in
+ * `remaining`, changes requested (otherwise the actions are only suggestions), a new root and at least {@link DEFAULT_UPGRADE_MIN_CARDS}
+ * cards. A language without a dictionary gets none. An offer the model sent is never replaced, and a reply that fails any condition is unchanged.
+ */
+export function withDefaultUpgrades(result: MapChatResult, message: string, language: ContentLanguage): MapChatResult {
+  if (result.upgrades?.length || result.remaining || !result.changeRequested || !isUiLanguage(language)) return result;
+  const cards = result.actions.filter(action => action.kind === "add_child");
+  if (
+    cards.length < DEFAULT_UPGRADE_MIN_CARDS ||
+    !cards.some(action => action.kind === "add_child" && !action.parentId)
+  )
+    return result;
+  const decided = cards.some(action => action.kind === "add_child" && action.topicKind === "conclusion");
+  const kind = BOOK_REQUEST.test(message)
+    ? "book"
+    : ATOMIC_REQUEST.test(message)
+      ? "atomic"
+      : decided || DECISION_REQUEST.test(message)
+        ? "decision"
+        : "knowledge";
+  const upgrades = ([1, 2] as const).map(number => ({
+    label: translate(language, `ui.map_chat_default_upgrade_${kind}_${number}_label` as const),
+    message: translate(language, `ui.map_chat_default_upgrade_${kind}_${number}_message` as const)
+  }));
+  return { ...result, upgrades };
+}
+
+/** Wording that recommends one offer (not any mention of "suggest" or "recommendation" in the topic): the reply already has its recommendation. */
+const RECOMMENDS =
+  /(推薦|推荐)(你)?(先|從|从|第|「|『|：|:)|建議(你)?(先|從|優先)|建议(你)?(先|从|优先)|最值得先|\bI (would |'d )?(recommend|suggest)\b|\brecommend(ed)? (starting|that you|the|you)\b|\bstart(ing)? with ["“]/i;
+/** The words of an offer's label without its marks, such as "（推薦）": a reply that names the offer already recommends it. */
+const labelCore = (label: string): string => label.replace(/[（(][^）)]*[）)]/g, "").replace(/[\s「」『』"“”]/g, "");
+/** Whether a reply already recommends: it uses recommending wording, or it names the first offer (so "建議選「…」" counts). The eval check shares this. */
+export function replyRecommends(reply: string, firstLabel: string): boolean {
+  const core = labelCore(firstLabel);
+  return RECOMMENDS.test(reply) || (!!core && reply.replace(/[\s「」『』"“”]/g, "").includes(core));
+}
+/**
+ * The model cannot both keep a one-sentence reply and write a recommendation (they pull against each other), so the program writes it:
+ * a reply with upgrade offers and no recommendation gets one sentence naming the first offer (the prompt puts the recommended one first).
+ * Only in an interface language (the ones with a dictionary); an output-only language, or one that follows the input, keeps the reply.
+ */
+export function withUpgradeRecommendation(result: MapChatResult, language: ContentLanguage): MapChatResult {
+  const first = result.upgrades?.[0];
+  if (!first || !isUiLanguage(language)) return result;
+  const reply = result.reply.trimEnd();
+  if (replyRecommends(reply, first.label)) return result;
+  const zh = instructionLanguageOf(language) === "zh";
+  const stop = /[。.!?！？…」』"”)）]$/.test(reply) ? "" : zh ? "。" : ".";
+  return {
+    ...result,
+    reply: `${reply}${stop}${zh ? "" : " "}${translate(language, "ui.map_chat_upgrade_recommend", first.label)}`
+  };
+}

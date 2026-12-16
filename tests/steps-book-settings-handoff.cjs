@@ -146,14 +146,14 @@ test('book-token-limit: reads a number or numeric string held to 1M..500M; anyth
 });
 
 test('estimate: the no-failure calls are bookBaseCalls (the whole-book layer includes one chapter read-through per possible chapter page); the estimate adds a fifth for failed-step retries; tokens = calls x 35,000; the automatic token limit is max(10M, the estimate); the internal call cap is max(300, 1.5 x the estimate)', () => {
-  assert.equal(bookBaseCalls(10), 191); assert.equal(bookBaseCalls(15), 284); assert.equal(bookBaseCalls(1), 19); assert.equal(bookBaseCalls(2), 42);
-  assert.equal(bookEstimatedCalls(10), 230, 'retries included: ceil(191 x 1.2)'); assert.equal(bookEstimatedCalls(15), 341); assert.equal(bookEstimatedCalls(1), 23); assert.equal(bookEstimatedCalls(2), 51);
+  assert.equal(bookBaseCalls(10), 171); assert.equal(bookBaseCalls(15), 254); assert.equal(bookBaseCalls(1), 17); assert.equal(bookBaseCalls(2), 38);
+  assert.equal(bookEstimatedCalls(10), 206, 'retries included: ceil(171 x 1.2)'); assert.equal(bookEstimatedCalls(15), 305); assert.equal(bookEstimatedCalls(1), 21); assert.equal(bookEstimatedCalls(2), 46);
   for (const n of [1, 2, 10, 15, 20]) assert.ok(bookEstimatedCalls(n) > bookBaseCalls(n), `${n} cards: the retries are in the estimate`);
-  assert.equal(bookEstimatedTokens(20), 452 * 35_000);
-  assert.equal(bookAutoTokenLimit(2), 10_000_000, 'a small book: the floor'); assert.equal(bookAutoTokenLimit(10), 10_000_000, '230 x 35k = 8.05M: still the floor');
-  assert.equal(bookAutoTokenLimit(15), 341 * 35_000); assert.equal(bookAutoTokenLimit(20), 452 * 35_000);
+  assert.equal(bookEstimatedTokens(20), 404 * 35_000);
+  assert.equal(bookAutoTokenLimit(2), 10_000_000, 'a small book: the floor'); assert.equal(bookAutoTokenLimit(10), 10_000_000, '206 x 35k = 7.21M: still the floor');
+  assert.equal(bookAutoTokenLimit(15), 305 * 35_000); assert.equal(bookAutoTokenLimit(20), 404 * 35_000);
   assert.equal(bookAutoTokenLimit(20), bookEstimatedTokens(20), 'the one number the start card shows is the limit');
-  assert.equal(bookCallCap(2), 300); assert.equal(bookCallCap(10), 345); assert.equal(bookCallCap(20), Math.ceil(1.5 * 452));
+  assert.equal(bookCallCap(2), 300); assert.equal(bookCallCap(10), 309); assert.equal(bookCallCap(20), Math.ceil(1.5 * 404));
   assert.equal(BOOK_FINISH_CALLS, bookChapterCalls().proof + bookChapterCalls().aiProof, 'the scheduler keeps a started chapter its proofs');
   const per = bookChapterCalls(); assert.equal(BOOK_NEW_CHAPTER_CALLS, per.write + per.images + per.look + per.diagram + per.proof + per.aiProof, 'a new chapter after its plan');
 });

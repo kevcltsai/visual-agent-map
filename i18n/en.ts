@@ -26,7 +26,6 @@ export const en = {
   "ui.outline_ai_ready": "The AI outline is ready.",
   "ui.outline_ai_bar_ready": "Outline ready",
   "ui.background_research_done_0": "Research finished: {0}",
-  "ui.background_expand_ready_0": "Subtopic suggestions are ready: {0}",
   "ui.background_synthesis_directions_ready": "Synthesis directions are ready.",
   "ui.integration_failed": "Integration failed. Your selected topics are preserved.",
   "ui.synthesis_saved_refresh_failed":
@@ -565,10 +564,6 @@ export const en = {
   "ui.confirm_topic_synthesis": "Confirm topic synthesis",
   "ui.source_topics": "Source topics",
   "ui.expand": "Expand",
-  "ui.expansion_suggestions": "Expansion suggestions",
-  "ui.expansion_suggestions_none":
-    "There are no expansion suggestions for this topic yet. Choose “AI explore” to have the AI suggest subtopics; you review them here before anything is created.",
-  "ui.expansion_suggestions_changed_open_them_again": "Expansion suggestions changed. Open them again.",
   "ui.suggest_the_most_useful_expansion_direction_or_follow_the_di":
     "Suggest the most useful expansion direction, or follow the direction I specify.",
   "ui.no_mind_map_is_available": "No mind map is available.",
@@ -1106,8 +1101,6 @@ export const en = {
   "ui.the_selected_sources_contain_no_markdown_content_to_synthesi":
     "The selected sources contain no Markdown content to synthesize.",
   "ui.select_at_least_one_subtopic": "Select at least one subtopic.",
-  "ui.some_subtopics_were_created_reopen_this_window_and_check_the":
-    "Some subtopics were created. Reopen this window and check the map before continuing.",
   "ui.review_the_synthesis_draft": "Review the synthesis draft.",
   "ui.choose_or_edit_a_synthesis_direction_then_get_a_draft":
     "Choose or edit a synthesis direction, then start the synthesis.",
@@ -1116,8 +1109,6 @@ export const en = {
   "ui.get_synthesis_draft": "Start synthesis",
   "ui.get_synthesis_suggestions_first": "Get synthesis suggestions first",
   "ui.ai_did_not_suggest_a_synthesis_direction_please_retry": "AI did not suggest a synthesis direction. Please retry.",
-  "ui.run_shallow_research_on_each_created_subtopic": "Run short research on each created subtopic",
-  "ui.subtopic_names_must_be_unique": "Subtopic names must be unique.",
   "ui.layout_direction_right": "Lay out to the right",
   "ui.layout_direction_left": "Lay out to the left",
   "ui.layout_direction_down": "Lay out downward",
@@ -1167,7 +1158,6 @@ export const en = {
     "Values marked ~ are estimates or incomplete subtotals; missing token counts are not included.",
   "ui.the_map_or_parent_topic_changed_while_ai_was_running_no_subt":
     "The map or parent topic changed while AI was running. No subtopics were created.",
-  "ui.creating_subtopics": "Creating subtopics…",
   "ui.this_mind_map_has_no_topics_click_topic_to_create_the_first": "This mind map has no topics yet.",
   "ui.add_first_topic": "+ Add first topic",
   "ui.note_missing": "Note missing",
@@ -1202,8 +1192,6 @@ export const en = {
   "ui.book_card_menu": "Picture book",
   "ui.ai_running_ai": "AI running…",
   "ui.ai_locked_notice": "Topic is locked; AI will not change it",
-  "ui.ai_locked_create_next_step":
-    "Topic is locked; AI will not change it. To create subtopics, first unlock AI on this card.",
   "ui.ai_lock": "AI lock",
   "ui.ai_lock_toggle": "Lock from AI",
   "ui.ai_lock_hint": "AI won't change this card or its subtopics; you still can.",
@@ -1377,13 +1365,11 @@ export const en = {
   "ui.multi_research_start_0": "Start research ({0})",
   "ui.prompt_run_not_written": "This topic did not write a result.",
   "ui.prompt_run_sources_group": "Prompt data sources",
-  "ui.topic_0": "Topic: {0}",
   "ui.moved_under_0": "Moved under “{0}”.",
   "ui.became_root_topic": "Now a root topic.",
   "ui.list_separator": ", ",
   "ui.synthesis_of_0": "Synthesis: {0}",
   "ui.synthesis_of_0_and_1_more": "Synthesis: {0} and others ({1} topics)",
-  "ui.create_0_subtopics": "Create subtopics ({0})",
   "ui.selected_0_of_1": "{0} of {1} selected",
   "ui.select_all": "Select all",
   "ui.select_none": "Select none",
@@ -1573,6 +1559,14 @@ export const en = {
     "This conversation read data sources or cards from other maps, so the changes in this reply wait for your confirmation",
   "ui.map_chat_research_deferred_0": "“{0}” did not fit this round and is read in the next one.",
   "ui.map_chat_research_oversize_0": "“{0}” is too long, so it was not read.",
+  "ui.map_chat_research_tree_label": "Research this tree",
+  "ui.map_chat_research_tree_message":
+    "Research every topic of the tree you just built that has not been researched yet.",
+  "ui.map_chat_research_tree_held_0": 'Research has not started. To start it, press "{0}" below.',
+  "ui.map_chat_research_ask_label": "Research these cards",
+  "ui.map_chat_research_ask_message_0": "Research these topics: {0}",
+  "ui.map_chat_research_ask_selected": "Research the selected topics.",
+  "ui.map_chat_research_ask_then_0": "After the research: {0}",
   "ui.map_chat_basis_quote_0": "“{0}”",
   "ui.map_chat_basis_title_separator": ", ",
   "ui.map_chat_basis_research_0_1": "Based on research note {0} (cards: {1})",
@@ -1740,12 +1734,12 @@ export const en = {
   "ui.book_open_ai_fix_refused_length": "The fix would have made the chapter too short, so it was not applied",
   "ui.book_open_ai_fix_quote_missing":
     "The sentence the AI quoted was not found once in the text, so nothing was applied",
-  "ui.book_open_ai_fix_forbidden_syntax":
-    "The fix held syntax or a source name that cannot go into the text, so it was not applied",
+  "ui.book_open_ai_fix_forbidden_syntax": "The fix held syntax that cannot go into the text, so it was not applied",
   "ui.book_open_ai_hand_edited": "This is text you edited or annotated, so it was left alone",
   "ui.book_open_ai_not_fixed": "The AI did not fix this one",
   "ui.book_open_ai_not_fixed_in_time": "It was first found in the last check, so there was no round left to fix it",
   "ui.book_open_ai_fix_failed": "The fix step kept failing",
+  "ui.book_open_ai_fix_source_name": "The fix wrote a source's name into the text, so it was not applied",
   "ui.book_open_ai_ai_locked": "This chapter is locked, so the AI did not check it again or change it",
   "ui.book_open_ai_proof_locked_skipped": "Skipped (locked); the AI proofread did not check this chapter",
   "ui.book_open_ai_proof_incomplete": "The AI proofread did not finish, so this chapter was not fully checked",
@@ -1944,6 +1938,7 @@ export const en = {
   "ui.map_chat_book_ask_submit": "Build outline",
   "ui.map_chat_book_ask_label": "Questions before the outline",
   "ui.map_chat_upgrade_prompt": "Ways to take this map further:",
+  "ui.map_chat_upgrade_recommend": 'I suggest starting with "{0}".',
   "ui.map_chat_empty_log":
     "No messages yet. The AI can build or extend this map, research its topics, or rearrange it.",
   "ui.map_chat_canvas_building": "Building the map…",
@@ -2094,12 +2089,7 @@ export const en = {
   "ui.shallow_research_did_not_start": "Short research did not start.",
   "ui.shallow_research_progress": "Short research",
   "ui.shallow_research_stopped": "stopped",
-  "ui.view_0_expansion_suggestions": "View {0} expansion suggestions",
-  "ui.select_and_edit_suggestions_subtopics_are_created_only_after":
-    "Select and edit suggestions; subtopics are created only after confirmation.",
   "ui.research_task": "Research task",
-  "ui.discard_these_suggestions": "Discard these suggestions",
-  "ui.the_topic_changed_select_it_again": "The topic changed. Select it again.",
   "ui.codex_cli_path": "Codex CLI path",
   "ui.vam_uses_this_executable_to_start_codex_app_server": "VAM uses this executable to start codex app-server.",
   "ui.codex_app_server_status": "Codex App Server status",
@@ -2473,8 +2463,6 @@ export const en = {
   "error.exchange_log_fields_invalid":
     "The AI exchange log has invalid fields; the original file is kept and writing stopped",
   "error.pending_suggestions_invalid": "Pending suggestions have an invalid format",
-  "error.pending_suggestions_fields_invalid":
-    "Pending suggestions have invalid fields; the original file is kept and writing stopped",
   "error.pending_suggestions_save_failed": "Saving pending suggestions failed",
   "log.stage_starting_ai": "Starting AI",
   "log.stage_waiting_reply": "Waiting for the AI reply",
@@ -2563,7 +2551,6 @@ export const en = {
   "log.exchange_log_save_failed_0": "Saving the AI exchange log failed: {0}",
   "log.store_replace_fallback_0":
     "Could not replace a data file in one step, so it was removed and renamed instead: {0}",
-  "log.pending_suggestions_save_failed_0": "Saving pending suggestions failed: {0}",
   "log.initialization_incomplete_0": "Initialization incomplete: {0}",
   "log.codex_recheck_failed": "Codex App Server recheck failed",
   "log.codex_not_ready_0": "Codex App Server is not ready yet: {0}",
@@ -3192,6 +3179,30 @@ export const en = {
     "No longer valid: this cannot be applied after reopening. Ask again if you still need it.",
   "ui.map_chat_record_stale_short": "No longer valid",
   "ui.map_chat_records_delete_failed_0": "Some conversations could not be deleted ({0}).",
+  "ui.map_chat_default_upgrade_book_1_label": "Link the chapters",
+  "ui.map_chat_default_upgrade_book_1_message":
+    "Write a short bridge at the end of each chapter that leads into the next, so the chapters read as one continuous book.",
+  "ui.map_chat_default_upgrade_book_2_label": "Reduce the textbook feel",
+  "ui.map_chat_default_upgrade_book_2_message":
+    "Check which chapters read like a textbook or have a uniform depth, and rework them into a reader's question or a story.",
+  "ui.map_chat_default_upgrade_knowledge_1_label": "Add examples and misconceptions",
+  "ui.map_chat_default_upgrade_knowledge_1_message":
+    "Add one concrete example to each main branch and point out its common misconception.",
+  "ui.map_chat_default_upgrade_knowledge_2_label": "Fix the table-of-contents feel",
+  "ui.map_chat_default_upgrade_knowledge_2_message":
+    "Check which branches are only a table-of-contents style classification, and rework them into questions a reader would ask, then expand them.",
+  "ui.map_chat_default_upgrade_atomic_1_label": "Turn terms into claims",
+  "ui.map_chat_default_upgrade_atomic_1_message":
+    "Check which atomic ideas are only a term with no claim, and rewrite each into one claim that can be understood on its own.",
+  "ui.map_chat_default_upgrade_atomic_2_label": "Set the learning order",
+  "ui.map_chat_default_upgrade_atomic_2_message":
+    "Mark the learning order of these atomic ideas and the prerequisite each one needs.",
+  "ui.map_chat_default_upgrade_decision_1_label": "Research counter-evidence",
+  "ui.map_chat_default_upgrade_decision_1_message":
+    "Research and add counter-evidence to the analysis, and give every piece of evidence its source and date.",
+  "ui.map_chat_default_upgrade_decision_2_label": "State the confidence",
+  "ui.map_chat_default_upgrade_decision_2_message":
+    "State how confident the conclusion is, and which assumptions would change it if they turned out wrong.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a topic.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced and troubleshooting",
@@ -3205,7 +3216,14 @@ export const en = {
   "ui.settings_rebuild_name": "Rebuild VAM data",
   "ui.settings_rebuild_desc": "Rescans and rebuilds the index; originals are not overwritten.",
   "ui.settings_reconnect_desc": "Reconnects only after you confirm.",
-  "ui.settings_web_research_name": "Web research",
+  "ui.settings_web_research_name": "Web research, not relying on model knowledge",
+  "ui.settings_media_model_auto": "Automatic",
+  "ui.settings_research_model_name": "Web look-up and videos: model",
+  "ui.settings_research_model_desc":
+    "The model that searches the web and finds videos. Automatic uses Sonnet on Claude and the content model on Codex. Only models of your content model's provider are used.",
+  "ui.settings_image_search_model_name": "Picture search: model",
+  "ui.settings_image_search_model_desc":
+    "The model that searches the web for pictures. Automatic uses Sonnet on Claude and the fast model on Codex. Only models of your content model's provider are used.",
   "ui.topic_chat_label_0": "Topic chat: {0}",
   "ui.topic_chat_title": "Topic exploration",
   "ui.topic_chat_scope_text": "This topic and its subtree",
@@ -3289,6 +3307,8 @@ export const en = {
   "ui.topic_chat_subtree_stopped_0_1": "Stopped. Finished {0} of {1}.",
   "ui.topic_chat_failed_subtree": "No subtopic could be integrated.",
   "ui.topic_chat_record_failed": "The topic chat record was not saved.",
+  "ui.topic_chat_final_question_no_research":
+    "This is the final question: it is answered by integrating the other topics, so it is not researched itself.",
   "ui.exchange_reason_invalid_line_0": "it is not a valid OPML or FreeMind outline (line {0})",
   "ui.exchange_import_safety": "Only titles and notes were imported; icons, links and styles are not brought in.",
   "ui.invalid_merged_json":
@@ -3347,6 +3367,7 @@ export const en = {
   "ui.book_kind_figures_desc": "Figures and short text explain together; you need both.",
   "ui.book_kind_atlas": "Picture sequence",
   "ui.book_kind_atlas_desc": "One picture opens one idea, and leaves you with a question.",
+  "ui.book_kind_preview_label": "Sample page (not your content)",
   "ui.book_start_fit_all_looking_chars_0_1":
     "The book has at most about {0} characters of text; the rest of the time is for looking. All {1} cards fit.",
   "ui.book_start_fit_all_looking_words_0_1":
@@ -3695,10 +3716,10 @@ export const en = {
   "ui.book_ai_reason_fix_refused_picture": "it touches a picture caption, which the AI leaves alone",
   "ui.book_ai_reason_fix_refused_length": "the part to change is too large for the AI to touch",
   "ui.book_ai_reason_fix_quote_missing": "the sentence could not be found in the text, so it could not be changed",
-  "ui.book_ai_reason_fix_forbidden_syntax":
-    "the change would break formatting the AI must not touch, or write a source's name into the text",
+  "ui.book_ai_reason_fix_forbidden_syntax": "the change would break formatting the AI must not touch",
   "ui.book_ai_reason_hand_edited": "you edited this chapter by hand, so the AI did not overwrite it",
   "ui.book_ai_reason_fix_failed": "the AI's fix did not work",
+  "ui.book_ai_reason_fix_source_name": "the change would write a source's name into the text",
   "ui.book_ai_reason_proof_incomplete": "the proofread did not finish",
   "ui.book_ai_reason_not_fixed": "the AI did not fix this one",
   "ui.book_ai_reason_not_fixed_in_time": "found in the last check, no round left to fix it",
@@ -3880,39 +3901,8 @@ export const en = {
   "ui.book_bar_plan_go_all": "Direction is right, write them all",
   "ui.book_bar_trial_ok": "OK, write the rest",
   "ui.book_bar_back_plan": "Back to the plan",
-  "ui.tree_proof_title_0": "Proofread done: {0} cards changed",
-  "ui.tree_proof_title_none": "Nothing needs changing",
-  "ui.tree_proof_title_none_look": "Proofread done: 0 cards changed, some need a look",
-  "ui.tree_proof_title_stopped_0": "Stopped: {0} cards changed so far",
-  "ui.tree_proof_title_stopped_none": "Stopped: no card changed yet",
   "ui.tree_proof_answer_changed": "The answer changed",
-  "ui.tree_proof_open_card_0": 'Find "{0}" on the map',
-  "ui.tree_proof_outdated_0": '"{0}" is locked, so it was not changed and may be out of date.',
-  "ui.tree_proof_not_changed_0_1": 'Something in "{0}" was not changed: {1}',
-  "ui.tree_proof_not_changed_readonly": "it can only be read, not changed",
-  "ui.tree_proof_not_changed_locked": "it is locked",
-  "ui.tree_proof_not_changed_calc": "the calculation does not add up",
-  "ui.tree_proof_not_changed_source": "the sentence has an outside source and the new number has none",
-  "ui.tree_proof_not_changed_refused": "the change breaks a rule",
-  "ui.tree_proof_not_changed_edited": "you changed it just now, so your version stays",
-  "ui.tree_proof_not_changed_backup": "the backup could not be saved",
-  "ui.tree_proof_not_changed_failed": "the write did not go through",
-  "ui.tree_proof_not_changed_chart": "the chart may still show the old numbers; please check it",
-  "ui.tree_proof_not_changed_preview": "the preview may still show the old numbers; please check it",
-  "ui.tree_proof_not_changed_own": "the summary and the detail show different numbers; the summary was kept",
-  "ui.tree_proof_not_changed_cited": "it would no longer match the card it cites",
-  "ui.tree_proof_skipped_0_1": 'Not proofread: "{0}" ({1})',
-  "ui.tree_proof_skipped_busy": "it is being researched",
-  "ui.tree_proof_skipped_not_researched": "it is not researched yet",
-  "ui.tree_proof_skipped_gone": "the card is gone",
-  "ui.tree_proof_skipped_too_long": "too long",
-  "ui.tree_proof_skipped_failed": "timed out or the reply was not usable",
-  "ui.tree_proof_missing_0_1":
-    '"{0}" mentions "{1}", but no card below covers it. To see it in detail, add a card yourself.',
-  "ui.tree_proof_undone": "All undone.",
-  "ui.tree_proof_undone_kept_0": "Undone. These cards were changed since, so they stay: {0}",
   "ui.history_kept_cards_0": "Done, but these cards were changed since, so they stay as they are: {0}",
-  "ui.tree_proof_undo_failed": "The undo did not work.",
   "ui.tree_proof_all": "Proofread all",
   "ui.tree_proof_all_0": "Proofread all {0}",
   "ui.tree_proof_more": "More tree actions",
@@ -3928,12 +3918,23 @@ export const en = {
   "ui.tree_proof_tag_outdated": "May be out of date",
   "ui.research_all_again": "Re-research all",
   "ui.research_all_again_pick_title": "Re-research all: which trees",
+  "ui.research_all_outline": "Research all: outline",
+  "ui.research_all_outline_pick_title": "Outline: which trees",
+  "ui.research_all_preview": "Research all: preview",
+  "ui.research_all_preview_pick_title": "Preview: which trees",
+  "ui.research_all_notes": "Research all: full notes",
+  "ui.research_all_notes_pick_title": "Full notes: which trees",
   "ui.research_needs_web": "This needs web research. Turn “Web research” on first.",
   "ui.research_web_none": "No web material was found this time.",
-  "ui.research_switches_scope": "Applies to all research",
+  "ui.research_switches_scope": "Applies to research notes",
   "ui.research_switch_needs_web_0": "{0} (needs the web)",
   "ui.research_switch_on_0": "{0}: on",
   "ui.research_switch_off_0": "{0}: off",
+  "ui.research_level_nothing_left": "Every card of these trees already has this level or a deeper one.",
+  "ui.research_level_finished_0_1_2_3": "{0} finished: {1} done, {2} skipped, {3} failed.",
+  "ui.research_level_stopped_0_1_2_3": "{0} stopped: {1} done, {2} skipped, {3} failed.",
+  "ui.research_outline_tag": "Preliminary",
+  "ui.research_outline_tag_writing": "Outlining",
   "ui.plan_then_search": "Plan, then look up"
 } as const;
 

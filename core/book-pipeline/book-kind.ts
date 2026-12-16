@@ -47,8 +47,8 @@ export interface BookKindProfile {
 
 export const BOOK_KIND_PROFILE: Readonly<Record<BookKind, BookKindProfile>> = {
   illustrated: { textShare: 1, pictures: "role", fewestUsable: 0, extraCalls: 0 },
-  // figures: the compose call, its one re-ask and the proof model's check after each of them are 4 extra; the fallback draw call (a slot no block took) is the one the estimate already holds.
-  figures: { textShare: 0.5, pictures: "point", fewestUsable: 1, extraCalls: 4 },
+  // figures: the compose call, its one re-ask, the proof model's check after each of them and its check of the charts drawn for slots no block took are 5 extra; that draw call is the one the estimate already holds.
+  figures: { textShare: 0.5, pictures: "point", fewestUsable: 1, extraCalls: 5 },
   atlas: { textShare: 0.3, pictures: { plan: 6, keepMin: 1, keepMax: 1 }, fewestUsable: 1, extraCalls: 3 }
 };
 

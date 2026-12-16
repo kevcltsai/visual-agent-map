@@ -56,6 +56,7 @@ test('noSourceNames: a new sentence that writes a listed source\'s name is refus
   const tried = (replacement, guard = { noSourceNames: true }, q = quote, t = text) => run([edit('P1', q, replacement)], guard, t).applied;
   for (const bad of ['就得依 Almanac 文章的順序看。[1]', '就得照 Gardeners\' World 的順序看。[1]', '就得照 gardenersworld.com 的順序看。[1]', '照 Why Basil Dies – Almanac Garden Planner 的順序看。[1]'])
     assert.equal(tried(bad), 0, bad);
+  assert.equal(run([edit('P1', quote, '就得依 Almanac 文章的順序看。[1]')], { noSourceNames: true }, text).outcomes[0].reason, 'fix_source_name', 'its own reason, apart from syntax');
   assert.equal(tried('先看要不要分株，再看光、土、盆。[1]'), 1);
   assert.equal(tried('就得依 Almanac 文章的順序看。[1]', {}), 1);
   const timed = `${quote}\n\n### 來源\n\n1. [Seasons](https://time.com/x)\n`;

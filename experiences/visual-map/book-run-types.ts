@@ -293,13 +293,13 @@ export interface Drive {
 }
 
 /** At most this many cards are in a step at once (the whole-book plan runs alone before them). */
-export const BOOK_POOL = 5;
+export const BOOK_POOL = 8;
 /**
  * At most this many cards are in their post-write work at once: finding and placing pictures (cover download included) after the
  * author's call, and the proofreads (card_proof, AI proof, AI fix). A card in this phase does not hold a {@link BOOK_POOL} slot, so
  * the next write starts when a write ends. 10, not 5: a card's picture search and checks take about three times as long as its
- * write (about 75 s and 30 s against 45 s on a real 22-card book), so a cap of 5 would hold the writers back again. With 5 writes that
- * keeps the run at about 15 model calls at once, inside the 10 to 26 the old run already reached.
+ * write (about 75 s and 30 s against 45 s on a real 22-card book), so a cap near {@link BOOK_POOL} would hold the writers back again. With
+ * 8 writes that keeps the run at about 18 model calls at once, inside the 10 to 26 the old run already reached.
  */
 export const BOOK_POST_POOL = 10;
 

@@ -284,8 +284,12 @@ export class TopicChatWindows {
       return false;
     }
     const userTurn: TopicChatTurn = { role: "user", kind, text };
-    if (kind === "synthesize" && !this.cardContext.basisNodes(node.id).length) {
-      entry.session.turns.push(userTurn, { role: "ai", text: t("ui.topic_chat_no_children") });
+    // The final question is worked out from what the research finds (the program integrates it last), never researched itself.
+    const noResearch = kind === "research" && this.cardContext.isFinalQuestionId(node.id);
+    const noChildren = kind === "synthesize" && !this.cardContext.basisNodes(node.id).length;
+    if (noResearch || noChildren) {
+      const reply = t(noResearch ? "ui.topic_chat_final_question_no_research" : "ui.topic_chat_no_children");
+      entry.session.turns.push(userTurn, { role: "ai", text: reply });
       const quickId = this.topicChatTurns.newTopicTurnId();
       const quickAt = new Date().toISOString();
       this.topicChatRequest.writeTopicChatLine(entry, {
@@ -301,7 +305,7 @@ export class TopicChatWindows {
         id: quickId,
         at: quickAt,
         status: "done",
-        text: t("ui.topic_chat_no_children")
+        text: reply
       });
       this.topicChatRequest.notifyTopicChat(entry);
       return true;

@@ -25,7 +25,7 @@ async function harness() {
   class Modal extends dom.makeModal() { open() { super.open(); this.close(); } }
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment });
   const plugin = withExpansionCoordinator({
-    repo: spy, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false
+    repo: spy, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
@@ -69,46 +69,7 @@ test('C2: undo of a collapse after an unrecorded structural write refuses and ke
   assert.equal(h.view.history.canUndo, true);
 });
 
-test('C3: a batch followed by a coordinates-only write still undoes and redoes as one step, parking at the same paths', async () => {
-  const h = await harness();
-  const items = [{ title: 'One', task: 'a' }, { title: 'Two', task: 'b' }, { title: 'Under one', task: 'c', parentTitle: 'One' }];
-  await h.view.childSuggestions.createChildBatch(h.root, items);
-  assert.equal(h.view.map.nodes.length, 4);
-  const respaced = await h.repo.readMap(MAP);
-  for (const node of respaced.nodes) { node.x += 7; node.y += 11; }
-  await h.repo.saveMap(MAP, respaced);
-  h.view.map = await h.repo.readMap(MAP);
-  await h.view.historyTravel.travel(false);
-  assert.equal(h.view.map.nodes.length, 1, 'one undo removes the whole batch');
-  const parked = h.notesIn('Unassigned').sort();
-  assert.equal(parked.length, 3);
-  assert.equal(h.view.history.canUndo, false);
-  await h.view.historyTravel.travel(true);
-  assert.equal(h.view.map.nodes.length, 4, 'one redo brings it all back');
-  assert.equal(h.notesIn('Unassigned').length, 0);
-  assert.equal(h.view.history.canRedo, false);
-  await h.view.historyTravel.travel(false);
-  assert.deepEqual(h.notesIn('Unassigned').sort(), parked, 'the same parking paths as the first undo');
-});
 
-test('C4: batch undo after one new note was moved away outside is refused as a whole and the pointer is restored', async () => {
-  const h = await harness();
-  await h.view.childSuggestions.createChildBatch(h.root, [{ title: 'One', task: '' }, { title: 'Two', task: '' }, { title: 'Three', task: '' }]); // empty tasks: no note-patch entries, so every step is a transaction
-  const victim = h.view.map.nodes[2];
-  await h.app.vault.rename(h.app.vault.getAbstractFileByPath(victim.path), 'Agent Workspace/Topics/map-u/Moved by hand.md');
-  // The stray note is outside the map: a derived-data rebuild may rewrite its Reference Links, so it is left out of the comparison.
-  const MOVED = 'Agent Workspace/Topics/map-u/Moved by hand.md';
-  const comparable = () => { const all = h.snapshot(); all.delete(MOVED); return all; };
-  const before = comparable(), map = JSON.stringify(h.view.map);
-  const error = await h.rejected(h.view.historyTravel.travel(false));
-  assert.equal(error.kind, 'stale');
-  assert.deepEqual(comparable(), before, 'Map.md and the other notes are as before the undo');
-  assert.equal(h.contents.has(MOVED), true);
-  assert.equal(h.view.map.nodes.length, 4);
-  assert.equal(JSON.stringify(h.view.map), map);
-  assert.equal(h.view.history.canUndo, true, 'pointer restored');
-  assert.equal(h.notesIn('Unassigned').length, 0);
-});
 
 test('C6: one conflict-free mapChange makes this many saveMap calls (recorded, no threshold)', async () => {
   const h = await harness();

@@ -171,6 +171,7 @@ export class CardMarks {
    */
   paintTreeTag(card: HTMLElement, id: string): void {
     card.querySelector(":scope > .vam-change-tag")?.remove();
+    card.querySelector(":scope > .vam-change-why")?.remove();
     const previous = card.dataset.treeChangeText ?? "";
     let named = cardLabels.get(card)?.textContent;
     if (named && previous && named.includes(previous)) {
@@ -197,12 +198,11 @@ export class CardMarks {
       const text = reason ? `${label}：${reason.why}。${reason.next}` : label;
       card.dataset.treeChange = kind;
       card.dataset.treeChangeText = text;
-      const tag = card.createSpan({ cls: `vam-change-tag is-${kind}`, text: label });
-      tag.setAttr("aria-hidden", "true");
-      if (reason) {
-        tag.addClass("has-why");
-        tag.createSpan({ cls: "vam-change-why", text: `${reason.why} ${reason.next}` });
-      }
+      card.createSpan({ cls: `vam-change-tag is-${kind}`, text: label }).setAttr("aria-hidden", "true");
+      if (reason)
+        card
+          .createSpan({ cls: `vam-change-why is-${kind}`, text: `${reason.why}\n${reason.next}` })
+          .setAttr("aria-hidden", "true");
       if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, text));
     } else {
       delete card.dataset.treeChange;

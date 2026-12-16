@@ -2770,7 +2770,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_auto_short_research_name": "新增子议题后自动做简要研究",
   "ui.settings_auto_short_research_desc":
     "展开议题或导入大纲后，逐一替新议题做一次简短研究。这是那些对话框里勾选框的起始值，单次仍可更改。",
-  "ui.settings_auto_short_research_cost": "每个新议题多一次 AI 调用",
+  "ui.settings_auto_short_research_cost": "每个新议题最多增加 3 次 AI 调用：查资料、写作、找图；关闭上网研究时 1 次",
   "ui.settings_max_auto_calls_name": "一次自动作业最多几次 AI 调用",
   "ui.settings_max_auto_calls_desc":
     "地图对话自动运行到这个上限就会停下来问你；图文书至少可用这么多次（大型图文书会按估算给更多）。",

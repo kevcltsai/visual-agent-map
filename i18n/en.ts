@@ -2937,7 +2937,8 @@ export const en = {
   "ui.settings_auto_short_research_name": "Short research for new subtopics",
   "ui.settings_auto_short_research_desc":
     "After you expand a topic or import an outline, research each new topic once, briefly. This is the starting choice of the box in those windows; you can still change it for one run.",
-  "ui.settings_auto_short_research_cost": "One extra AI call per new topic",
+  "ui.settings_auto_short_research_cost":
+    "Up to 3 extra AI calls per new topic: web look-up, writing and a picture search; 1 with web research off",
   "ui.settings_max_auto_calls_name": "Most AI calls in one automatic run",
   "ui.settings_max_auto_calls_desc":
     "Map chat automatic runs stop at this many AI calls and ask you. A picture book gets at least this many (large books are given more, based on their estimate).",

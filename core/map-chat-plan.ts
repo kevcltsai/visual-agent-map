@@ -365,11 +365,13 @@ export function estimateChatCalls(
   options: ResearchCallBasis = {}
 ): number {
   const perTask = mapChatCallsPerTask(options.diagrams !== false, options.countRepair === true);
+  // With web research off no picture is searched for.
+  const web = options.web !== false;
   let calls = 0;
   let selection = context.selectedCount;
   for (const action of actions) {
     if (action.kind === "select_topics") selection = action.nodeIds.length;
-    else if (action.kind === "place_image") calls += PLACE_IMAGE_CALLS;
+    else if (action.kind === "place_image") calls += web ? PLACE_IMAGE_CALLS : 0;
     else if (action.kind === "run_map_action") {
       if (action.nodeIds.length) selection = action.nodeIds.length;
       switch (action.action) {
@@ -380,7 +382,7 @@ export function estimateChatCalls(
             ...options,
             ...(action.images ? { images: true } : action.imagesOff ? { images: false } : {})
           });
-          calls += researchBatchCalls(cards, cards * perCard);
+          calls += researchBatchCalls(cards, cards * perCard, web);
           break;
         }
         case "expand":
@@ -393,7 +395,7 @@ export function estimateChatCalls(
           calls += perTask;
           break;
         case "find_images":
-          calls += targetCount(action.nodeIds, selection);
+          calls += web ? targetCount(action.nodeIds, selection) : 0;
           break;
       }
     }

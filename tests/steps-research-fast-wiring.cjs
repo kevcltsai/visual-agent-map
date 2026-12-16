@@ -799,6 +799,28 @@ test('R2 M7: undo of an integration brings back the card\'s old aligned-to with 
   assert.equal(await aligned(), afterRun, 'redo puts the new aligned-to back');
 });
 
+/** Two cards; their proofread, charts and pictures are not part of this harness. Kid1 is saved without the settled figure, so Kid2 is written twice. */
+async function counted(web) {
+  const h = await fast({ ask: entry => (entry.title === 'Kid1' ? { ...answer(entry), detail: 'NEW-Kid1 without the number', figures: [{ name: 'Fig1', value: '77', note: 'n' }] } : answer(entry)) });
+  h.view.plugin.settings.webResearch = web;
+  h.select(h.kids.map(kid => kid.id));
+  await startRaw(h); await h.finished();
+  assert.equal(h.state().succeeded, 2);
+  const basis = h.view.runAvailability.researchCallBasis();
+  assert.equal(basis.web, web);
+  const { researchBatchCalls, researchCardCalls } = load('core/research-calls.ts');
+  return { made: h.planCalls.length + h.looks.length + h.settles.length + h.asks.length, said: researchBatchCalls(2, 2 * researchCardCalls({ web: basis.web, depth: 'fast', images: false }), basis.web) };
+}
+test('the calls a batch of two makes are the number that is said, with web research on and off', async () => {
+  // On: the number also holds the cross proofread, which this host has no calls for.
+  const on = await counted(true);
+  assert.equal(on.made, 7, 'the plan, two look-ups, the figures, two notes and one again');
+  assert.equal(on.said, on.made + 1);
+  const off = await counted(false);
+  assert.equal(off.made, 3, 'the plan and two notes');
+  assert.equal(off.said, off.made);
+});
+
 test('web switch off: 「先做企劃再查」 is greyed and counts as off, so no look-up flow runs and every card is still written', async () => {
   const h = await fast();
   h.view.plugin.settings.webResearch = false;

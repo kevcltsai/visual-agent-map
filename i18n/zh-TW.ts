@@ -2771,7 +2771,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_auto_short_research_name": "新增子議題後自動做簡要研究",
   "ui.settings_auto_short_research_desc":
     "展開議題或匯入大綱後，逐一替新議題做一次簡短研究。這是那些對話框裡勾選框的起始值，單次仍可更改。",
-  "ui.settings_auto_short_research_cost": "每個新議題多一次 AI 呼叫",
+  "ui.settings_auto_short_research_cost": "每個新議題最多增加 3 次 AI 呼叫：查資料、寫作、找圖；關閉上網研究時 1 次",
   "ui.settings_max_auto_calls_name": "一次自動作業最多幾次 AI 呼叫",
   "ui.settings_max_auto_calls_desc":
     "心智圖對話自動執行到這個上限就會停下來問你；圖文書至少可用這麼多次（大型圖文書會依估算給更多）。",

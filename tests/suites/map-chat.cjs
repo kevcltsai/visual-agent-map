@@ -10743,8 +10743,8 @@ integrationTest('P2 view: the call budget counts across rounds - three rounds of
   assert.equal(h.control.requests.length, 3); assert.match(chat.pendingPlan().reasons.join(' '), /300 AI calls/); assert.equal(runs.length, 2, 'the third round started no research before Apply');
 });
 integrationTest('P2 view (k): a 71-chapter book - research for 71 cards, 71 summaries, a file made then edited, run to the end: done, no plan card, at most 300 calls; a delete in a later message still gets a card', async () => {
-  // Pictures off: a researched card is at most 4 calls (write, proofread, fix, charts), so 71 chapters are 284 + the request, which stays under 300 (with pictures on, 71 x 5 = 355 would get a plan card, as it should).
-  const h = await harness(); await h.view.mapWrite.hydrate(); h.view.plugin.settings.mapChatFindImages = false; h.view.chatTurn.setChatAutoApply(true); const chat = h.open(); const spy = chainSpy(chat); const runs = researchStub(h);
+  // Pictures and charts off: a researched card is at most 4 calls (look-up, write, proofread, fix), so 71 chapters are 284 + the request, which stays under 300 (with charts on, 71 x 5 = 355 would get a plan card, as it should).
+  const h = await harness(); await h.view.mapWrite.hydrate(); Object.assign(h.view.plugin.settings, { mapChatFindImages: false, addDiagramsAfterResearch: false }); h.view.chatTurn.setChatAutoApply(true); const chat = h.open(); const spy = chainSpy(chat); const runs = researchStub(h);
   let endedRun = null; const real = h.view.endChatRecordedProbe; void real; const realEnd = h.view.chatChainRunner.endChatChain.bind(h.view.chatChainRunner); h.view.chatChainRunner.endChatChain = (run, ...rest) => { endedRun = { calls: run.state.calls, round: run.state.round }; return realEnd(run, ...rest); };
   const refs = Array.from({ length: 71 }, (_, i) => `c${i}`);
   chainReplies(h,

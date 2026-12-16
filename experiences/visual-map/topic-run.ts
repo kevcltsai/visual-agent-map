@@ -614,25 +614,24 @@ export class TopicRuns {
     const { path, summary, saved } = input;
     const researched = saved.status !== "idea" && saved.status !== "error";
     const deep = deepSummaryOf(neutralizeText(summary ?? ""));
-    const patch =
-      researched && deep
-        ? {
-            summary: composeDeepSummary(isPlaceholder(saved.summary) ? deep.lead : saved.summary.trim(), deep.points),
-            previewSection: saved.previewSection,
-            aiDetail: "follow-up" as const
-          }
-        : {
-            summary: summary === undefined ? saved.summary : neutralizeText(summary),
-            autoPreview: neutralizeText(input.preview),
-            researchOutline: true,
-            // "follow-up" keeps a summary the user changed the user's.
-            aiDetail: summary === undefined ? ("follow-up" as const) : ("result" as const)
-          };
+    const pointsOnly = researched && deep;
+    const patch = pointsOnly
+      ? {
+          summary: composeDeepSummary(isPlaceholder(saved.summary) ? deep.lead : saved.summary.trim(), deep.points),
+          aiDetail: "follow-up" as const
+        }
+      : {
+          summary: summary === undefined ? saved.summary : neutralizeText(summary),
+          autoPreview: neutralizeText(input.preview),
+          researchOutline: true,
+          // "follow-up" keeps a summary the user changed the user's.
+          aiDetail: summary === undefined ? ("follow-up" as const) : ("result" as const)
+        };
     const wrote = await this.guard.write(
       path,
       saved,
       patch,
-      { template: undefined, options: { map: input.map, origin: input.origin } },
+      { template: undefined, options: { map: input.map, origin: input.origin }, keepPreview: !!pointsOnly },
       input.signal,
       () => "stopped",
       input.onWritten,

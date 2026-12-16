@@ -72,6 +72,39 @@ test('a researched card only gets the points, from its own content, in a call of
   assert.equal((await h.note(h.kids[0])).summary, before.summary);
 });
 
+test('a preview the user writes while the points are written stays the user\'s, also after undo and redo', async () => {
+  const steps = [];
+  const h = await tree({ outline: async request => {
+    if (request.cards.some(card => card.content)) await h.repo.updateNote(h.kids[0].path, { preview: 'My own preview.' });
+    return replyTo(request);
+  } });
+  h.view.session.history.pushSolo = step => steps.push(step);
+  await h.repo.updateNote(h.kids[0].path, { summary: 'Rent is 30k.', detail: 'Rent rose 5% a year.', status: 'completed', aiDetail: 'result' });
+  await h.sync();
+  await h.view.treeProof.levels.start('outline');
+  const state = async () => { const note = await h.note(h.kids[0]); return [note.summary.split('\n').length > 1, note.preview, note.previewAutoHash]; };
+  assert.deepEqual(await state(), [true, 'My own preview.', 'manual']);
+  await steps[0].undo();
+  assert.deepEqual(await state(), [false, 'My own preview.', 'manual']);
+  await steps[0].redo();
+  assert.deepEqual(await state(), [true, 'My own preview.', 'manual']);
+});
+
+test('a hover shows the points also when the preview already has the sentence', () => {
+  const { unsaidSummary } = load('core/deep-summary.ts', { obsidian });
+  const summary = 'Rent is 30k.\n\n- one\n- two\n- three';
+  assert.equal(unsaidSummary(summary, 'Body.'), summary);
+  assert.equal(unsaidSummary(summary, 'Rent is 30k.\n\nBody.'), '- one\n- two\n- three');
+  assert.equal(unsaidSummary(summary, summary), '');
+  assert.equal(unsaidSummary('Rent is 30k.', 'Body.'), '');
+});
+
+test('six researched cards with long notes in a tree of 180 cards stay inside the budget', () => {
+  const cards = Array.from({ length: 180 }, (_, at) => ({ id: `c${at}`, title: '題'.repeat(60), parentId: at ? 'c0' : null, summary: '摘'.repeat(200), ...(at && at < 7 ? { content: '"內容"\n'.repeat(1000) } : {}) }));
+  const request = { ...REQUEST, cards, write: cards.slice(1, 7).map(card => card.id), covers: false };
+  researchOutlineStep.policy(researchOutlineStep.render(request), request);
+});
+
 test('the outline is one undo step', async () => {
   const h = await tree();
   const before = await Promise.all([h.root, ...h.kids].map(h.note));

@@ -155,12 +155,13 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
         : previewWithout(typeof row.preview === "string" ? row.preview : "", [lead, ...points]);
       if (!lead || points.length < DEEP_SUMMARY_MIN_POINTS || (!preview && !card.content)) continue;
       // Live (haiku): "true：cat cafe, domestic cat" — the switch said back, and a second choice.
-      const cover = request.covers && !card.content
-        ? singleLine(row.cover, 80)
-            .replace(/^(?:true|false)\s*[:：,，]\s*/i, "")
-            .split(/[,;，；]/)[0]
-            .trim()
-        : "";
+      const cover =
+        request.covers && !card.content
+          ? singleLine(row.cover, 80)
+              .replace(/^(?:true|false)\s*[:：,，]\s*/i, "")
+              .split(/[,;，；]/)[0]
+              .trim()
+          : "";
       texts.set(card.id, {
         summary: composeDeepSummary(lead, points),
         preview,

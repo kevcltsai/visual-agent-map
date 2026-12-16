@@ -47,7 +47,7 @@ interface LevelResult {
 }
 
 /** A researched card whose summary is still one line: 深摘要 only adds the points under it. */
-const lacksPoints = (card: PlanNode): boolean => !/[\r\n]/.test(card.summary.trim());
+const lacksPoints = (card: Pick<PlanNode, "summary">): boolean => !/[\r\n]/.test(card.summary.trim());
 
 /**
  * The trees of the chosen roots with the cards a level still has to write: never a final question. A researched card (a brief
@@ -274,14 +274,15 @@ export class ResearchLevels {
     // What the call reads is what each write is checked against: a card changed meanwhile is left alone.
     const read = new Map<string, Note>();
     const contents = new Map<string, string>();
-    const researched = new Set(tree.cards.filter(card => card.researched).map(card => card.id));
     for (const id of tree.write) {
       const node = map.nodes.find(item => item.id === id);
       const blocked =
         !node || !!this.host.runAvailability().aiLockReason("write", [id]) || this.host.cardRuns().holds(node, "write");
       const note = blocked ? null : await this.plugin.repo.readNote(node.path, map).catch(() => null);
-      const content = note && researched.has(id) ? proofBody(`${note.preview}\n\n${note.detail}`) : "";
-      if (note && !note.aiLocked && (content || !researched.has(id))) {
+      // By the file, not by what the map last showed: another window may have researched the card.
+      const researched = !!note && note.status !== "idea" && note.status !== "error";
+      const content = researched && lacksPoints(note) ? proofBody(`${note.preview}\n\n${note.detail}`) : "";
+      if (note && !note.aiLocked && (content || !researched)) {
         read.set(id, note);
         if (content) contents.set(id, content);
       } else result.skipped++;

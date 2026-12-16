@@ -125,8 +125,13 @@ export class ResearchGuard {
   async write(
     path: string,
     saved: Note,
-    patch: Pick<NotePatch, "summary" | "autoPreview" | "previewSection" | "previewEdits" | "detail" | "researchOutline" | "aiDetail">,
-    input: { template: DetailTemplate | undefined; options: { map?: MapDocument; origin?: unknown } },
+    patch: Pick<NotePatch, "summary" | "autoPreview" | "previewEdits" | "detail" | "researchOutline" | "aiDetail">,
+    input: {
+      template: DetailTemplate | undefined;
+      options: { map?: MapDocument; origin?: unknown };
+      /** The preview stays as it is now, also what the user wrote in it since `saved`, and does not follow the summary. */
+      keepPreview?: boolean;
+    },
     signal: AbortSignal,
     why: (error: unknown) => ProofSkipReason,
     report: ((change: { before: Note; after: Note }) => void) | undefined,
@@ -167,7 +172,7 @@ export class ResearchGuard {
       // A program step on AI text: the text stays marked as the AI's, so a later planned run does not take it for the user's.
       const guarded = await repo.updateNoteGuarded?.(
         path,
-        { aiDetail: "follow-up", ...patch },
+        { aiDetail: "follow-up", ...patch, ...(input.keepPreview ? { previewSection: now.previewSection } : {}) },
         {
           detailTemplate: input.template,
           expectedContent: snapshot.content,

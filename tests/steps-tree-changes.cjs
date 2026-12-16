@@ -58,6 +58,15 @@ test('an edited leaf is changed; the cards above it, along the tree and the rela
   assert.deepEqual(sorted(tc.affectedCards(across)), ['A', 'R'], 'across the trees');
 });
 
+test('an aligned-to stored when the points of a deep summary still counted is no change', () => {
+  const { contentHash } = load('core/content-hash.ts');
+  const summary = 'S\n\n- a\n- b\n- c';
+  const card = (id, basis, extra) => ({ id, parentId: null, basisIds: basis, researched: true, summary: 'S', detail: 'D', ...extra });
+  const cards = [card('top', ['kid'], { summary, alignedTo: ['kid', 'top'].map(id => `${id}:${contentHash(`${summary}\nD`)}`) }), card('kid', [], { summary })];
+  assert.equal(tc.changeWhys(cards).size, 0);
+  assert.deepEqual(sorted(tc.changedCards(edit(cards, 'kid', { detail: 'D2' }))), ['kid']);
+});
+
 test('a card that is both changed and affected is only changed', () => {
   const cards = edit(edit(aligned(make()), 'a1', { detail: 'Rent 13萬.' }), 'A', { detail: 'Cost 13萬 and 36萬.' });
   assert.deepEqual(sorted(tc.changedCards(cards)), ['A', 'a1']);

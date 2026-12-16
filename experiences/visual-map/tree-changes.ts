@@ -7,7 +7,7 @@
  * its own `"<id>:<hash>"`. Nothing stores who changed.
  */
 import { contentHash } from "../../core/content-hash";
-import { summaryLead } from "../../core/deep-summary";
+import { deepSummaryOf, summaryLead } from "../../core/deep-summary";
 import { proofBody } from "../../core/steps/research-proof/step";
 import { basisIds, type BasisLink } from "./question-plan";
 import type { PlanNode } from "./subtree-plan";
@@ -28,6 +28,14 @@ export interface TreeCard {
 /** What a proofreader reads of a card, as one hash. The points of a 深摘要 only repeat the note, so adding them is no change. */
 export const hashOf = (card: { summary: string; detail: string }): string =>
   contentHash(`${proofBody(summaryLead(card.summary))}\n${proofBody(card.detail)}`);
+
+/** A stored entry as it is written now: an earlier version hashed the points of a 深摘要 too, and that is no change of the card. */
+function currentEntry(item: string, byId: ReadonlyMap<string, TreeCard>): string {
+  const card = byId.get(item.slice(0, item.lastIndexOf(":")));
+  if (!card || !deepSummaryOf(card.summary)) return item;
+  const before = contentHash(`${proofBody(card.summary)}\n${proofBody(card.detail)}`);
+  return item === `${card.id}:${before}` ? `${card.id}:${hashOf(card)}` : item;
+}
 
 /** The `aligned-to` of a card that is built on `basis` (the researched ones, as the text they have now), sorted. */
 export const alignmentOf = (basis: ReadonlyArray<{ id: string; summary: string; detail: string }>): string[] =>
@@ -150,12 +158,13 @@ function judge(cards: readonly TreeCard[]): Judgement {
     const now = currentAlignment(card, byId);
     // Nothing to be behind: a card whose basis is gone (deleted, moved away, no longer researched) would keep a mark nothing can clear.
     if (!now.length) continue;
-    const own = ownEntry(card.id, card.alignedTo);
+    const alignedTo = card.alignedTo.map(item => currentEntry(item, byId));
+    const own = ownEntry(card.id, alignedTo);
     if (own && tops.has(card.id) && own !== alignmentOf([card])[0]) {
       changed.add(card.id);
       ownChanged.add(card.id);
     }
-    const seen = new Set(card.alignedTo.filter(item => item !== own));
+    const seen = new Set(alignedTo.filter(item => item !== own));
     if (now.length === seen.size && now.every(item => seen.has(item))) continue;
     behind.add(card.id);
     // A basis card is changed when this card has not seen what it is now (new, or another text).

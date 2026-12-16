@@ -1,5 +1,7 @@
+import { deepSummaryOf } from "../../deep-summary";
 import type { TaskContext } from "../../../ai/types";
-import { translate, type ContentLanguage } from "../../../i18n";
+import { researchDepthText } from "../../../ai/task-policy";
+import type { ContentLanguage } from "../../../i18n";
 import { quickKnowledge } from "../_shared/fragments";
 
 /** Whether the request's detail is written for the reader, so it gets the Obsidian syntax rules and heading levels. */
@@ -33,14 +35,7 @@ export function isQuickTask(context: TaskContext): boolean {
 
 /** `researchGuidance` for a Quick task: the depth sentence as usual, then the Quick knowledge rule instead of `research.local`. */
 export function quickGuidance(context: TaskContext, language: ContentLanguage): string {
-  const depth = translate(
-    language,
-    context.researchDepth === "fast"
-      ? "research.fast"
-      : context.researchDepth === "deep"
-        ? "research.deep"
-        : "research.normal"
-  );
+  const depth = researchDepthText(context, language);
   return `${depth} ${quickKnowledge(language)}`;
 }
 
@@ -64,6 +59,16 @@ export function pictureSlotsWanted(context: TaskContext): boolean {
     !context.sourceContext?.trim() &&
     !context.countRepair &&
     !context.intermediateDetail
+  );
+}
+
+/** A research or integration of a card that has a 深摘要: the reply keeps its form (a sentence, then points). */
+export function deepSummaryWanted(context: TaskContext): boolean {
+  return (
+    ["task", "synthesize"].includes(context.mode ?? "task") &&
+    !context.countRepair &&
+    !context.intermediateDetail &&
+    !!deepSummaryOf(context.summary ?? "")
   );
 }
 

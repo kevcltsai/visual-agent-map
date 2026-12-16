@@ -1116,6 +1116,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_menu_expand": "展開子議題",
   "ui.card_menu_open_note": "開啟筆記",
   "ui.card_menu_open_note_hint": "{0} 點＝新分頁",
+  "ui.card_menu_brief_research": "淺研究",
   "ui.book_card_menu": "圖文書",
   "ui.ai_running_ai": "AI 執行中…",
   "ui.ai_locked_notice": "議題已鎖定，AI 不會修改",
@@ -1135,6 +1136,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_action_off_presentation": "簡報中無法使用",
   "ui.card_action_off_multi_select": "選取多個議題時無法使用",
   "ui.card_action_off_no_lockable": "選取的卡都不能鎖定",
+  "ui.card_action_off_deeper": "這張卡已有深研究",
   "ui.selection_locked_one_0":
     "△ 其中 1 張已鎖定或正在合併（{0}），這一組不能改顏色、尺寸、位置或合併。把它移出選取，或先解除鎖定。",
   "ui.selection_locked_0_1":
@@ -2250,6 +2252,8 @@ export const zhTW: Record<TranslationKey, string> = {
     "是否上網由你自己判斷。答案取決於會變動或具體的事實（數字、日期、價格、人名、產品、近期事件，或使用者說「最新」「今年」「今天」）時要搜尋；只有不隨時間變的概念，或純改寫、重新整理已給的文字，才可以不查。不確定就查。需要最新事實的議題，不得以「本次未進行外部搜尋」之類的說明就結束：要嘛搜尋，要嘛明確說明無法連上網路。",
   "research.web_forced":
     "回答之前一定要先上網搜尋，即使你認為已經知道答案；使用查到的內容並引用來源。不得以「本次未進行外部搜尋」之類的說明就結束：要嘛搜尋，要嘛明確說明無法連上網路。",
+  "research.light":
+    "淺研究：最多查一次，先回答核心問題，再簡短列出關鍵依據與缺口。detail 不論分幾段，全文最多約 1,000 字，不畫圖表、示意圖或 Mermaid；不要做完整調查。",
   "ui.essential_context_exceeds_budget":
     "這個議題的根議題與路徑太長，無法放進同一次請求。請縮小範圍（縮短標題或選較淺的議題）；程式未省略任何內容，也未送出請求。",
   "ui.source_context_exceeds_budget": "來源脈絡超過本次任務預算。請減少來源內容；程式未省略任何內容。",
@@ -3669,15 +3673,15 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.tree_proof_tag_outdated": "可能過時",
   "ui.research_all_again": "全部重新研究",
   "ui.research_all_again_pick_title": "全部重新研究：選哪棵樹",
-  "ui.research_all_outline": "全部研究大綱",
-  "ui.research_all_outline_pick_title": "全部研究大綱：選哪棵樹",
-  "ui.research_all_preview": "全部研究預覽",
-  "ui.research_all_preview_pick_title": "全部研究預覽：選哪棵樹",
-  "ui.research_all_notes": "全部研究筆記",
-  "ui.research_all_notes_pick_title": "全部研究筆記：選哪棵樹",
+  "ui.research_all_outline": "深摘要",
+  "ui.research_all_outline_pick_title": "深摘要：選哪棵樹",
+  "ui.research_all_preview": "淺研究",
+  "ui.research_all_preview_pick_title": "淺研究：選哪棵樹",
+  "ui.research_all_notes": "深研究",
+  "ui.research_all_notes_pick_title": "深研究：選哪棵樹",
   "ui.research_needs_web": "需要上網研究。請先打開「上網研究」。",
   "ui.research_web_none": "這次沒有查到網路資料。",
-  "ui.research_switches_scope": "套用到研究筆記",
+  "ui.research_switches_scope": "套用到所有研究",
   "ui.research_switch_needs_web_0": "{0}（需要上網）",
   "ui.research_switch_on_0": "{0}：開",
   "ui.research_switch_off_0": "{0}：關",
@@ -3685,6 +3689,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_level_finished_0_1_2_3": "{0}結束：完成 {1}、略過 {2}、失敗 {3}。",
   "ui.research_level_stopped_0_1_2_3": "{0}已停止：完成 {1}、略過 {2}、失敗 {3}。",
   "ui.research_outline_tag": "初步",
-  "ui.research_outline_tag_writing": "寫大綱中",
+  "ui.research_outline_tag_writing": "寫深摘要中",
   "ui.plan_then_search": "先做企劃再查"
 };

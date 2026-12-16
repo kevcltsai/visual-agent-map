@@ -120,6 +120,7 @@ const TABLE = [
   ['add-child', 'context', 'a', 'ok ro ok ok pr ms ok bk'],
   ['add-sibling', 'context', 'a', 'ok ro ok ok pr ms ok bk'],
   ['research', 'context', 'a', 'ok ro ok al pr ms bk ok'],
+  ['brief-research', 'context', 'a', 'ok ro ok al pr ms bk ok'],
   ['toggle-collapse', 'context', 'a', 'ok ro ok ok pr ms ok ok'],
   ['open-note', 'context', 'a', 'ok ro ok ok pr ms ok ok'],
   ['card-settings', 'context', 'a', 'ok ro ok ok pr ms ok bk'],
@@ -186,7 +187,7 @@ test('card actions: the table covers every action, and every unavailable answer 
   reasons.add('ui.select_at_least_two_topics').add('ui.multi_research_already_running').add('ui.card_action_off_no_lockable');
   for (const key of [...reasons, ...Object.values(R)])
     for (const [name, dictionary] of [['en', en], ['zh-TW', zhTW], ['zh-CN', zhCN]]) assert.ok(dictionary[key]?.trim(), `${key} in ${name}`);
-  assert.equal(Object.keys(R).length, 6);
+  assert.equal(Object.keys(R).length, 7);
   assert.equal(zhTW[R.aiLock], '這張卡已鎖定，不讓 AI 修改；先在工具列解除鎖定');
 });
 
@@ -275,7 +276,7 @@ test('card actions: order, groups and the toolbar sets reproduce the entries of 
   // openCardMoreMenu (B06, ticket 06 and mockup §4): settings, focus this branch (B13), add summary (B08), select subtopics, summary bracket, tidy this branch (A10), note style, book |
   // add subtopic (B08: off the toolbar), add sibling, add another type | fold, remove.
   const grouped = (surface, ctx) => actionsFor(surface, ctx).map(entry => `${entry.action.group}:${entry.action.id}`);
-  eq(grouped('more', ctxFor('a', 'normal')), ['3:card-settings', '3:focus-branch', '3:add-summary-field', '3:select-subtopics', '3:summary-add', '3:tidy-branch', '3:note-style', '3:book', '4:add-child', '4:add-sibling', '4:add-other', '4:impact', '5:toggle-collapse', '5:remove']);
+  eq(grouped('more', ctxFor('a', 'normal')), ['3:brief-research', '3:card-settings', '3:focus-branch', '3:add-summary-field', '3:select-subtopics', '3:summary-add', '3:tidy-branch', '3:note-style', '3:book', '4:add-child', '4:add-sibling', '4:add-other', '4:impact', '5:toggle-collapse', '5:remove']);
   // addCardMenuActions (B07): the toolbar's actions in its order, then the ⋯ list in its order (the view puts a separator between them).
   eq(ids('context', ctxFor('a', 'normal')), [...CARD_TOOLBAR.card, ...ids('more', ctxFor('a', 'normal'))]);
   eq(ids('context', ctxFor('ai', 'normal')), [...CARD_TOOLBAR.card, ...ids('more', ctxFor('ai', 'normal'))]);
@@ -553,9 +554,9 @@ test('analysis tree menus: M4 a Top-down card (null or no role) keeps every entr
   }
   for (const id of ['summary-add', 'note-style', 'add-other']) assert.ok(before.more.b.includes(id) || before.context.b.includes(id), `${id} stays on a Top-down card`);
   assert.ok(before.context.b.includes('add-sibling') && before.context.a.includes('add-sibling'));
-  // Snapshot of the lists before analysis trees existed.
-  eq(before.more.a, ['card-settings', 'focus-branch', 'add-summary-field', 'select-subtopics', 'summary-add', 'tidy-branch', 'note-style', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'toggle-collapse', 'remove']);
-  eq(before.context.b, ['research', 'style', 'open-note', 'card-settings', 'add-summary-field', 'summary-add', 'note-style', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'remove']);
+  // Snapshot of the lists before analysis trees existed, plus 淺研究.
+  eq(before.more.a, ['brief-research', 'card-settings', 'focus-branch', 'add-summary-field', 'select-subtopics', 'summary-add', 'tidy-branch', 'note-style', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'toggle-collapse', 'remove']);
+  eq(before.context.b, ['research', 'style', 'open-note', 'brief-research', 'card-settings', 'add-summary-field', 'summary-add', 'note-style', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'remove']);
 });
 
 test('map chat is not offered AI card actions and drops them from a reply', () => {

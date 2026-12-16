@@ -1309,6 +1309,12 @@ test('repro v4 K: every Commons query asks for bitmap files only (20 a request),
   assert.deepEqual(plain(C.parseCommonsAnswer(v4PdfAnswer(), { index: 2, explains: 'x', search: 'pots containers' })), [], 'the PDFs stay refused');
 });
 
+test('a thumbnail the API names on thumb.wikimedia.org is taken from upload.wikimedia.org, the host the downloads allow', () => {
+  const text = commonsAnswer(['Bok_choy.jpg']).replace(/https:\/\/upload\.wikimedia\.org/g, 'https://thumb.wikimedia.org');
+  const [got] = C.parseCommonsAnswer(text, { index: 1, explains: 'a', search: 'bok choy' });
+  assert.match(got.url, /^https:\/\/upload\.wikimedia\.org\//);
+});
+
 test('repro v4 K: a slot asks up to 3 queries (search words, subject, its line) only while nothing is usable; a 429 is asked again after 2 s, 4 s, 8 s (or its Retry-After), then the chapter stops', async () => {
   const asked = [];
   const quiet = () => new C.CommonsQueue(0, async () => {});
@@ -1332,6 +1338,9 @@ test('repro v4 K: a slot asks up to 3 queries (search words, subject, its line) 
   const named = await sequence([tooMany({ 'Retry-After': '3' }), fit]);
   assert.deepEqual(named.waits, [3000], 'Retry-After in seconds');
   assert.equal(named.result.limited, false);
+  const busy = await sequence([{ status: 200, text: '{"error":{"code":"cirrussearch-too-busy-error","info":"Search is currently too busy. Please try again later."}}' }, fit]);
+  assert.deepEqual(busy.waits, [2000], 'a busy search (200 with an error body) is asked again like a 429');
+  assert.ok(busy.result.bySlot.has(1));
   const always = await sequence(Array.from({ length: 20 }, () => tooMany()));
   assert.equal(always.result.requests, 4, 'the first ask and 3 retries, then nothing more in the chapter');
   assert.deepEqual(always.waits, [2000, 4000, 8000]);

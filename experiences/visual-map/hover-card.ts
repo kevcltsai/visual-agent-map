@@ -1,3 +1,5 @@
+import { readCardCover } from "../../core/card-cover-note";
+import { deepSummaryOf } from "../../core/deep-summary";
 import { type MapSession } from "./session/map-session";
 import { type MapCanvas } from "./map-canvas";
 import { type PresentationState } from "./presentation-mode";
@@ -5,7 +7,7 @@ import { type MapDocument } from "../../map-model";
 import { type Note } from "../../repository";
 import { previewMetrics, placeHoverPreview, shrinkHoverPreview } from "../../ui/preview-utils";
 import { t } from "../../i18n";
-import { type App, type Component, MarkdownRenderer, setIcon } from "obsidian";
+import { type App, type Component, MarkdownRenderer, setIcon, TFile } from "obsidian";
 import { type ResearchProgress } from "./research-progress";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -114,14 +116,15 @@ export class HoverCard {
       };
       this.paintHoverResearch();
     }
+    // The whole 深摘要 (the card shows its first sentence), then its cover. A preview made from the summary is not said twice.
+    const deep = deepSummaryOf(note.summary);
+    const render = (text: string, parent: HTMLElement): void =>
+      void MarkdownRenderer.render(this.app, text, parent, path, this.host.owner());
+    if (deep && !note.preview.includes(deep.lead))
+      render(note.summary, preview.createDiv("vam-hover-markdown vam-hover-summary"));
+    if (!/!\[/.test(note.preview)) this.renderCover(preview, path);
     const content = preview.createDiv("vam-hover-markdown");
-    void MarkdownRenderer.render(
-      this.app,
-      note.preview || t("ui.no_preview_content_yet"),
-      content,
-      path,
-      this.host.owner()
-    );
+    render(note.preview || t("ui.no_preview_content_yet"), content);
     const host = workspace.getBoundingClientRect(),
       rect = card.getBoundingClientRect();
     const availableWidth = Math.max(180, host.width - 24);
@@ -159,6 +162,20 @@ export class HoverCard {
     preview.style.maxHeight = `${fitted.height}px`;
     preview.style.left = `${fitted.left}px`;
     preview.style.top = `${fitted.top}px`;
+  }
+  /** The cover found for the card, with its credit linked to its Wikimedia Commons page; nothing when the file is gone. */
+  private renderCover(parent: HTMLElement, path: string): void {
+    const note = this.app.vault.getAbstractFileByPath(path);
+    const cover =
+      note instanceof TFile ? readCardCover(this.app.metadataCache.getFileCache(note)?.frontmatter) : undefined;
+    const name = typeof cover?.link === "string" ? /^!?\[\[([^\]|#]+)/.exec(cover.link.trim())?.[1] : undefined;
+    const image = name ? this.app.metadataCache.getFirstLinkpathDest(name, path) : null;
+    if (!cover || !image) return;
+    const figure = parent.createDiv("vam-hover-markdown vam-hover-cover");
+    figure.createEl("img", { attr: { src: this.app.vault.getResourcePath(image), alt: "" } });
+    if (!cover.source) return;
+    const text = [cover.credit, "Wikimedia Commons"].filter(Boolean).join(" · ");
+    figure.createEl("a", { text, href: cover.source, cls: "external-link" });
   }
   /** Plain text only (never Markdown): the answer being written, which nothing has saved yet. */
   paintHoverResearch(): void {

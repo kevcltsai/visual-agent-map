@@ -1,3 +1,4 @@
+import { summaryLead } from "../../../core/deep-summary";
 import {
   applyCollapseLevel,
   CARD_WIDTH,
@@ -1254,8 +1255,7 @@ export function startViewer(doc: Document): void {
         const anchorCount = make("span", "vam-annotated-count", fill(ui.annotatedAnchors, rootImage.anchors.length));
         card.append(anchorCount);
       } else if (typeof shown.summary === "string" && shown.summary.trim()) {
-        summaryEl = make("p", "vam-card-summary", shown.summary);
-        card.append(summaryEl);
+        card.append((summaryEl = make("p", "vam-card-summary", summaryLead(shown.summary))));
       }
       const cover = rootImage ? undefined : covers.get(node.id);
       if (cover) {

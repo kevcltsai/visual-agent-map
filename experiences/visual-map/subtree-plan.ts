@@ -3,6 +3,7 @@
  * how many AI calls each depth choice costs, the order a bottom-up integration runs in, and the budgeted outline of the topics
  * below the direct subtopics that the root's integration prompt carries. No view, no I/O.
  */
+import { summaryLead } from "../../core/deep-summary";
 import { researchBatchCalls, researchCardCalls, type ResearchCallBasis } from "../../core/research-calls";
 
 /** What the plan needs of one map node and its note. `researched` is false for a note whose status is idea or error. */
@@ -14,7 +15,7 @@ export interface PlanNode {
   researched: boolean;
   /** The note holds only the overview of a newly expanded card (`research-overview`): only 全部研究 treats it as not yet researched. */
   overview?: boolean;
-  /** Has only the sentence of 全部研究大綱 (and is not researched). */
+  /** Has only the text of 全部研究深摘要 (and is not researched). */
   outlined?: boolean;
 }
 
@@ -212,7 +213,7 @@ export function buildSubtreeOutline(
         const folded = depth + 1 === foldFrom && below.get(node.id)! > 0 ? ` (+${below.get(node.id)} subtopics)` : "";
         const summary =
           depth >= 2 && summaryDepths.has(depth) && node.summary
-            ? ` — ${clip(node.summary, OUTLINE_SUMMARY_CHARS)}`
+            ? ` — ${clip(summaryLead(node.summary), OUTLINE_SUMMARY_CHARS)}`
             : "";
         const mark = !node.researched ? ` ${UNRESEARCHED_MARK}` : "";
         return `${"  ".repeat(depth - 1)}- ${oneLine(node.title)}${summary}${mark}${folded}`;
@@ -408,7 +409,9 @@ export function buildKnowledgeOutline(
       .filter(line => !dropped.has(line.node.id))
       .map(({ node, depth }) => {
         const summary =
-          withSummary.has(node.id) && node.summary ? ` — ${clip(node.summary, KNOWLEDGE_SUMMARY_CHARS)}` : "";
+          withSummary.has(node.id) && node.summary
+            ? ` — ${clip(summaryLead(node.summary), KNOWLEDGE_SUMMARY_CHARS)}`
+            : "";
         const mark = node.id === cardId ? `\u3000${CARD_TREE_TEXT[instruction].mark}` : "";
         return `${"  ".repeat(depth)}- ${clip(node.title, CARD_TREE_TITLE_CHARS)}${summary}${mark}`;
       })

@@ -42,7 +42,7 @@ export interface CoverDownloadOptions {
 
 export const COVER_TIMEOUT_MS = 15_000;
 /** A 429 answer is waited out once, as long as its Retry-After says, at most this long; a longer (or no) wait is a failed download. */
-export const COVER_RETRY_MAX_MS = 8000;
+export const COVER_RETRY_MAX_MS = 12_000;
 const DEFAULT_AGENT = "VisualAgentMap-Obsidian-plugin";
 const ALLOWED = new Set<string>(["image/png", "image/jpeg", "image/webp"]);
 

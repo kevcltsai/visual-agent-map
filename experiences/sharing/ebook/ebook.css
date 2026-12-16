@@ -80,7 +80,7 @@ button, select { font: inherit; color: inherit; }
 .eb-cover-text { flex: none; padding: 14vh 4px 0; }
 .eb-cover-img + .eb-cover-text { padding-top: 22px; }
 .eb-title { margin: 0; font-size: clamp(32px, 11vw, 44px); font-weight: 900; line-height: 1.12; letter-spacing: 0.02em; }
-.eb-summary { margin: 12px 0 0; font-size: 17px; line-height: 1.7; color: var(--text-muted); }
+.eb-summary { white-space: pre-line; margin: 12px 0 0; font-size: 17px; line-height: 1.7; color: var(--text-muted); }
 .eb-count { margin: 18px 0 0; font: 13px var(--font-ui); color: var(--text-faint); }
 .eb-imprint { margin: 36px 0 0; font: 12px var(--font-ui); letter-spacing: 0.2em; color: var(--text-faint); }
 .eb-imprint::before { content: ""; display: block; width: 24px; margin: 0 0 12px; border-top: 1px solid var(--text-faint); }
@@ -112,7 +112,7 @@ button.eb-toc-chev[aria-expanded="true"]::before { content: "▾"; }
 .eb-chno { font-size: calc(64px * var(--eb-scale)); font-weight: 700; line-height: 1; color: var(--eb-accent); font-variant-numeric: lining-nums; }
 .eb-chlabel { margin-top: 14px; font: 13px var(--font-ui); letter-spacing: 0.15em; color: var(--text-faint); }
 .eb-chtitle { margin: 8px 0 0; font-size: 2em; font-weight: 700; line-height: 1.35; text-wrap: balance; outline: none; }
-.eb-chsummary { margin: 1.1em 0 0; padding-top: 1.1em; border-top: 1px solid var(--background-modifier-border); font-size: 0.94em; line-height: 1.75; color: var(--text-muted); }
+.eb-chsummary { white-space: pre-line; margin: 1.1em 0 0; padding-top: 1.1em; border-top: 1px solid var(--background-modifier-border); font-size: 0.94em; line-height: 1.75; color: var(--text-muted); }
 .eb-prose { margin-top: 2.4em; }
 .eb-prose p { margin: 0 0 0.7em; text-align: justify; line-break: strict; }
 /* The first-line indent: a float one line-start wide and 1px tall pushes only the first line in (text-indent is flagged
@@ -144,7 +144,7 @@ button.eb-toc-chev[aria-expanded="true"]::before { content: "▾"; }
 .eb-subtitle { margin: 2em 0 0.6em; font-size: 1.5em; font-weight: 700; line-height: 1.4; text-wrap: balance; outline: none; }
 h4.eb-subtitle { font-size: 1.4em; }
 .eb-sub > .eb-prose { margin-top: 0; }
-.eb-subsummary { margin: 0; text-align: justify; color: var(--text-muted); }
+.eb-subsummary { white-space: pre-line; margin: 0; text-align: justify; color: var(--text-muted); }
 .eb-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0.8em 0; font: 13px var(--font-ui); }
 
 /* ---- figures */

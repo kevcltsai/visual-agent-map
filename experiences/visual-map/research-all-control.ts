@@ -462,17 +462,19 @@ export class ResearchAllControl {
   stopPlanning(): void {
     for (const planning of this.multiResearch.planningBatches) this.plugin.expansionCoordinator?.stop(planning);
   }
-  /** 全部研究預覽's batch: each card researched briefly once, from the outline of its tree; no plan, proofread, charts, images or videos. */
+  /** The batch of 淺研究: each card researched briefly once, from the outline of its tree; no plan, proofread, charts or videos. `key`: one card's own batch. */
   runBriefs(
     ids: readonly string[],
     onWeb: (web: ResearchWebTally) => void,
-    signal: AbortSignal
+    signal: AbortSignal,
+    key = this.runAvailability.researchAllKnowledgeKey()
   ): Promise<ChatResearchOutcome> {
+    const { webResearch, mapChatFindImages } = this.plugin.settings;
     return new Promise(resolve => {
       void this.multiResearch.startMultiResearch(
         {
           requirements: "",
-          settled: aiModeOptions(false, false, "fast", this.plugin.settings.webResearch !== false, false),
+          settled: aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, false),
           // A card that holds the user's own text keeps it.
           rewrite: false
         },
@@ -482,7 +484,7 @@ export class ResearchAllControl {
         signal,
         undefined,
         ids,
-        this.runAvailability.researchAllKnowledgeKey(),
+        key,
         { outline: this.cardContext.subtreePlanNodes(), chartOwner: signal }
       );
     });

@@ -1,3 +1,4 @@
+import { summaryLead } from "../../core/deep-summary";
 import { type MapSession } from "./session/map-session";
 import { type CardTaskContext } from "./card-task-context";
 import { type ResearchAllControl } from "./research-all-control";
@@ -133,7 +134,7 @@ export class CardBody {
     } else if (!note || !isPlaceholder(note.summary)) {
       const summaryText = card.createEl("p", {
         cls: "vam-card-summary",
-        text: note?.summary || t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"),
+        text: summaryLead(note?.summary ?? "") || t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"),
         attr: {
           title: note?.summary || t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from")
         }

@@ -1,6 +1,7 @@
 import { instructionLanguageOf } from "../../../i18n";
 import { sentencesOf } from "../../book-pipeline/prose-checks";
 import { singleLine } from "../../book-pipeline/text";
+import { composeDeepSummary, DEEP_SUMMARY_MAX_POINTS, DEEP_SUMMARY_MIN_POINTS, summaryLead } from "../../deep-summary";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import {
   arrayOf,
@@ -14,8 +15,11 @@ import {
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
 
-/** Most cards one call writes; a larger tree is written in several calls, each of which sees the whole tree. */
-export const RESEARCH_OUTLINE_CARDS = 60;
+/** Most cards one call writes; a larger tree is written in several calls at the same time, each of which sees the whole tree. */
+export const RESEARCH_OUTLINE_CARDS = 12;
+/** The web searches the calls of one tree share. */
+export const RESEARCH_OUTLINE_SEARCHES = 5;
+const PREVIEW_MAX = 1500;
 
 export interface ResearchOutlineCard {
   id: string;
@@ -29,17 +33,22 @@ export interface ResearchOutlineRequest extends BookStepBase {
   cards: readonly ResearchOutlineCard[];
   /** The cards to write; the others are only context. */
   write: readonly string[];
-  /** The web tool is on for this call (the research switch). */
-  web: boolean;
+  /** The web searches this call may make, its share of the tree's; 0 = no web tool. */
+  searches: number;
+  /** Each card may name a cover picture to look for. */
+  covers: boolean;
   /** Today's date (YYYY-MM-DD) from the program clock. */
   today: string;
 }
-export interface ResearchOutlineReply {
-  /** The sentence of each card written, by card id. */
-  summaries: Map<string, string>;
-  /** The conclusion of the whole tree, only when its root is written; "" = none. */
-  overall: string;
+/** What one card gets: its 深摘要 (see core/deep-summary.ts), its preview, and the English words its cover is searched by. */
+export interface ResearchOutlineText {
+  summary: string;
+  preview: string;
+  /** Absent: the card needs no picture. */
+  cover?: string;
 }
+/** The text of each card written, by card id. A card without a whole text is left out. */
+export type ResearchOutlineReply = Map<string, ResearchOutlineText>;
 
 export const RESEARCH_OUTLINE_SCHEMA = {
   type: "object",
@@ -50,21 +59,51 @@ export const RESEARCH_OUTLINE_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        properties: { card: { type: "string" }, summary: { type: "string" } },
-        required: ["card", "summary"]
+        properties: {
+          card: { type: "string" },
+          summary: { type: "string" },
+          points: {
+            type: "array",
+            minItems: DEEP_SUMMARY_MIN_POINTS,
+            maxItems: DEEP_SUMMARY_MAX_POINTS,
+            items: { type: "string" }
+          },
+          preview: { type: "string" },
+          cover: { type: "string" }
+        },
+        required: ["card", "summary", "points", "preview", "cover"]
       }
-    },
-    overall: { type: "string" }
+    }
   },
-  required: ["cards", "overall"]
+  required: ["cards"]
 };
 
-/** 全部研究大綱: one sentence for each card of a tree that was not researched, and the conclusion of the whole for its root. */
+/** A text as it is compared: its letters and digits only. */
+const bare = (text: string): string => text.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+/** The preview without the sentences the summary already has (table rows stay), and without the text of a chart. */
+function previewWithout(preview: string, said: readonly string[]): string {
+  const repeated = new Set(said.flatMap(text => [text, ...sentencesOf(text)]).map(bare));
+  return preview
+    .replace(/\r\n?/g, "\n")
+    .replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?^ {0,3}\1[ \t]*$/gm, "")
+    .split("\n")
+    .map(line => {
+      if (!line.trim() || line.includes("|")) return line;
+      const kept = sentencesOf(line).filter(sentence => !repeated.has(bare(sentence)));
+      return kept.length === sentencesOf(line).length ? line : kept.join("");
+    })
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, PREVIEW_MAX);
+}
+
+/** 全部研究深摘要: the summary, the preview and the cover words of each card of a tree that was not researched. */
 export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, ResearchOutlineReply> = {
   id: "research-outline",
-  version: 1,
+  version: 2,
   render: request => {
-    const { cards, write, language, title, web, today } = request;
+    const { cards, write, language, title, searches, covers, today } = request;
     const codes = new Map(cards.map((card, index) => [card.id, `n${index + 1}`]));
     return renderTemplate(instructionLanguageOf(language) === "zh" ? promptZh : promptEn, {
       today,
@@ -73,14 +112,15 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
         cards.map(card => `${card.title}\n${card.summary}`).join("\n")
       ),
       root: codes.get(cards.find(card => card.parentId === null)?.id ?? "") ?? "",
-      web: String(web),
+      searches: String(searches),
+      covers: String(covers),
       title: JSON.stringify(singleLine(title, 120)),
       cards: JSON.stringify(
         cards.map(card => ({
           card: codes.get(card.id),
           title: singleLine(card.title, 120),
           parent: codes.get(card.parentId ?? "") ?? "",
-          summary: singleLine(card.summary, 200),
+          summary: singleLine(summaryLead(card.summary), 200),
           write: write.includes(card.id)
         }))
       )
@@ -93,20 +133,33 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
   },
   parse: (raw, request) => {
     const value = parseJson(raw);
-    const summaries = new Map<string, string>();
+    const texts: ResearchOutlineReply = new Map();
     for (const item of arrayOf(value.cards, "cards")) {
       const row = recordOf(item, "cards");
       const card = request.cards.find((_, index) => `n${index + 1}` === row.card);
-      const summary = singleLine(row.summary, 300);
-      if (card && summary && request.write.includes(card.id) && !summaries.has(card.id))
-        summaries.set(card.id, summary);
+      if (!card || !request.write.includes(card.id) || texts.has(card.id)) continue;
+      const lead = singleLine(row.summary, 200);
+      const points = (Array.isArray(row.points) ? row.points : [])
+        .map(point => singleLine(point, 200).replace(/^(?:[-*•]|\d+[.)、])\s*/, ""))
+        .filter(point => point && bare(point) !== bare(lead))
+        .slice(0, DEEP_SUMMARY_MAX_POINTS);
+      const preview = previewWithout(typeof row.preview === "string" ? row.preview : "", [lead, ...points]);
+      if (!lead || points.length < DEEP_SUMMARY_MIN_POINTS || !preview) continue;
+      // Live (haiku): "true：cat cafe, domestic cat" — the switch said back, and a second choice.
+      const cover = request.covers
+        ? singleLine(row.cover, 80)
+            .replace(/^(?:true|false)\s*[:：,，]\s*/i, "")
+            .split(/[,;，；]/)[0]
+            .trim()
+        : "";
+      texts.set(card.id, {
+        summary: composeDeepSummary(lead, points),
+        preview,
+        // English words only: "none", an empty text or another script is no picture.
+        ...(/^(?!none$)[\x20-\x7e]*[a-z]{3}/i.test(cover) ? { cover } : {})
+      });
     }
-    if (!summaries.size) fail("The reply names no card of the request");
-    const root = request.cards.find(card => card.parentId === null && request.write.includes(card.id));
-    const overall = root && typeof value.overall === "string" ? value.overall.trim().slice(0, 1500) : "";
-    // A model may give the root's answer only in `overall`: its first sentence is then the root's.
-    if (root && overall && !summaries.has(root.id))
-      summaries.set(root.id, singleLine(sentencesOf(overall)[0] ?? overall, 300));
-    return { summaries, overall };
+    if (!texts.size) fail("The reply has no whole card");
+    return texts;
   }
 };

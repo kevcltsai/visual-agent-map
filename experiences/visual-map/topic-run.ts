@@ -590,34 +590,35 @@ export class TopicRuns {
     else await repo.updateNote(path, patch);
   }
 
-  /** The one call of 全部研究大綱 for a tree (or a part of a very large one), never sent again. */
+  /** One call of 全部研究深摘要: a tree or a part of it, never sent again. */
   outline(request: ResearchOutlineRequest, signal: AbortSignal): Promise<ResearchOutlineReply> {
     const ports = this.ports.proof?.();
     if (!ports) throw new Error("This host has no outline call.");
     return runResearchOutline(ports.aiCalls(), request, signal);
   }
 
-  /** 全部研究大綱's write of one card, only while the note is as the call read it (`saved`). The card stays unresearched. */
+  /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). The card stays unresearched. */
   async writeOutline(input: {
     path: string;
     saved: Note;
-    summary: string;
-    /** The conclusion of the whole tree, for the root's preview; "" = none. */
-    overall: string;
+    /** Absent: the summary is the user's and stays; only the preview is written. */
+    summary: string | undefined;
+    preview: string;
     map: MapDocument;
     origin: unknown;
     signal: AbortSignal;
     onWritten: (change: { before: Note; after: Note }) => void;
   }): Promise<"written" | "skipped"> {
-    const { path, overall } = input;
+    const { path, summary } = input;
     const wrote = await this.guard.write(
       path,
       input.saved,
       {
-        summary: neutralizeText(input.summary),
-        ...(overall ? { autoPreview: neutralizeText(overall) } : {}),
+        summary: summary === undefined ? input.saved.summary : neutralizeText(summary),
+        autoPreview: neutralizeText(input.preview),
         researchOutline: true,
-        aiDetail: "result"
+        // "follow-up" keeps a summary the user changed the user's.
+        aiDetail: summary === undefined ? "follow-up" : "result"
       },
       { template: undefined, options: { map: input.map, origin: input.origin } },
       input.signal,
@@ -1185,6 +1186,13 @@ export class TopicRuns {
     // The web switch is on and nothing was retrieved: the note is kept, and the user is told. No retry.
     if (context.switches?.web && result.retrievals === 0) options.notify?.(t("ui.research_web_none"));
     this.ports.clearOtherHistory(options.origin);
+    // Read later for the share of a map's cards that went this deep.
+    if (!options.pipeline && options.map) {
+      const card = options.map.nodes.find(node => node.path === path)?.id ?? "-";
+      this.ports.log?.(
+        `research-level map=${options.map.id} level=${context.researchDepth === "fast" ? 3 : 4} card=${card} cards=${options.map.nodes.length}`
+      );
+    }
     // What follows the written note runs outside the mutation queue: the proofread's calls are long.
     return () => this.finishResearch(job, result, { saved, writeContext, mode, composed });
   }

@@ -1,3 +1,4 @@
+import { summaryLead } from "./deep-summary";
 import { legacyNoteWithoutManaged } from "./legacy-ai-card";
 import { mediaGiven } from "../ai/markdown-neutralize";
 import { normalizeVaultPath } from "./map-chat-guard";
@@ -1002,7 +1003,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
     outline: outline.map(node => ({
       id: node.id,
       title: clip(node.title, TITLE_LIMIT),
-      ...(shrink.outlineSummaries ? { summary: clip(node.summary, SUMMARY_LIMIT) } : {}),
+      ...(shrink.outlineSummaries ? { summary: clip(summaryLead(node.summary), SUMMARY_LIMIT) } : {}),
       parentId: node.parentId,
       depth: node.depth,
       ...kindFields(node, !!input.aim),

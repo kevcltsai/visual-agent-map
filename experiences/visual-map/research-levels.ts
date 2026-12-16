@@ -6,15 +6,19 @@ import type { MapDocument } from "../../map-model";
 import { isPlaceholder, type Note } from "../../repository";
 import { summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
 import { localDate } from "../../core/map-chat-transcript";
-import { RESEARCH_OUTLINE_CARDS } from "../../core/steps/research-outline/step";
+import { RESEARCH_OUTLINE_CARDS, RESEARCH_OUTLINE_SEARCHES } from "../../core/steps/research-outline/step";
+import { deepSummaryOf } from "../../core/deep-summary";
+import { coverFolderName } from "../../core/book-pipeline/cover";
 import { researchWebLines, type ResearchWebTally } from "./chat-research-run";
 import { errorNotice } from "./note-style-picker";
+import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import { noteUndoStep } from "./note-undo";
+import type { CoverJob, CoverRun } from "./research-covers";
 import { type MapSession } from "./session/map-session";
 import { type PlanNode } from "./subtree-plan";
 import { type TreeProofControlHost } from "./tree-proof-control";
 
-/** The two levels of 全部研究 before the full notes: 大綱 (one sentence a card) and 預覽 (a brief of each card). */
+/** The levels of 全部研究 between 展開 and 深研究: 深摘要 ("outline": a summary and a preview a card) and 淺研究 ("preview": a brief of each card). */
 export type ResearchLevel = "outline" | "preview";
 
 interface LevelRun {
@@ -24,10 +28,17 @@ interface LevelRun {
   live: () => boolean;
 }
 interface LevelTree {
-  /** Every card of the tree, its root first. */
+  /** Every card of the tree, its root first and each branch together, so the cards of one call belong together. */
   cards: PlanNode[];
   /** The cards this level writes. */
   write: string[];
+}
+
+interface LevelResult {
+  done: number;
+  skipped: number;
+  failed: number;
+  error?: unknown;
 }
 
 /** The trees of the chosen roots with the cards a level still has to write: never one that was researched (a brief counts), nor a final question. */
@@ -40,8 +51,11 @@ export function levelTrees(
   return nodes
     .filter(node => node.parentId === null && (!roots || roots.includes(node.id)))
     .flatMap(root => {
-      const cards = [root];
-      for (let at = 0; at < cards.length; at++) cards.push(...nodes.filter(node => node.parentId === cards[at].id));
+      const branch = (top: PlanNode): PlanNode[] => [
+        top,
+        ...nodes.filter(node => node.parentId === top.id).flatMap(branch)
+      ];
+      const cards = branch(root);
       const write = cards
         .filter(card => !card.researched && !isFinalQuestion(card.id) && !(level === "outline" && card.outlined))
         .map(card => card.id);
@@ -49,7 +63,29 @@ export function levelTrees(
     });
 }
 
-/** 全部研究大綱 and 全部研究預覽 on this map. They share 全部研究's run key, so its button shows them and stops them. */
+const webText = (web: ResearchWebTally): string =>
+  researchWebLines(web)
+    .map(line => line.text)
+    .join(" ");
+
+/** How the calls of one tree share its searches: evenly, the first ones more; a call with none has no web tool. */
+export const shareSearches = (calls: number, total = RESEARCH_OUTLINE_SEARCHES): number[] =>
+  Array.from({ length: calls }, (_, at) => Math.floor(total / calls) + (at < total % calls ? 1 : 0));
+
+/**
+ * What 深摘要 may do with the summary a card has. "keep": the user changed it (or wrote a list of their own), only the preview is
+ * written. "backup": who wrote it is not known, so the note is copied first. "replace": the AI's own, or none.
+ */
+export function summaryRule(
+  note: Pick<Note, "summary" | "summaryAiHash" | "researchOutline">
+): "keep" | "backup" | "replace" {
+  if (isPlaceholder(note.summary) || !note.summary.trim()) return "replace";
+  const by = writtenBy(note.summaryAiHash, summaryAiHash(note.summary));
+  if (by === "user" || (deepSummaryOf(note.summary) && !note.researchOutline)) return "keep";
+  return by === "ai" ? "replace" : "backup";
+}
+
+/** 全部研究深摘要 and 全部研究淺研究 on this map. They share 全部研究's run key, so its button shows them and stops them. */
 export class ResearchLevels {
   /** The cards whose outline is being written now (their tag says so). */
   private writing: { path: string; ids: Set<string> } | null = null;
@@ -92,6 +128,19 @@ export class ResearchLevels {
       if (!this.host.closed()) this.host.render();
     }
   }
+  /** 淺研究 of one card, beside whatever else runs on the map; it is stopped on the card like any research. */
+  async card(id: string): Promise<void> {
+    const map = this.session.map;
+    if (!map || this.host.closed()) return;
+    const { path } = this.session;
+    const web: ResearchWebTally = { searches: 0 };
+    const outcome = await this.host
+      .researchAll()
+      .runBriefs([id], tally => (web.searches += tally.searches), new AbortController().signal, `brief:${path}:${id}`);
+    if (outcome.kind !== "settled") return;
+    this.report("preview", outcome.stopped > 0, outcome.succeeded, 0, outcome.failed, webText(web));
+    if (!this.host.closed() && this.session.map?.id === map.id) await this.host.mapWrite().hydrate();
+  }
   private report(
     level: ResearchLevel,
     stopped: boolean,
@@ -117,7 +166,7 @@ export class ResearchLevels {
     );
   }
 
-  /** Each card researched briefly once, from the outline of its tree: no plan, proofread, charts, images or videos. */
+  /** Each card researched briefly once, from the outline of its tree: no plan, proofread, charts or videos. */
   private async preview(trees: readonly LevelTree[], { map, path, signal, live }: LevelRun): Promise<void> {
     const ids = trees.flatMap(tree => tree.write);
     const web: ResearchWebTally = { searches: 0 };
@@ -130,26 +179,55 @@ export class ResearchLevels {
       outcome.succeeded,
       ids.length - outcome.succeeded - outcome.failed,
       outcome.failed,
-      researchWebLines(web)
-        .map(line => line.text)
-        .join(" ")
+      webText(web)
     );
     if (live()) await this.host.mapWrite().hydrate();
     if (written.length) await this.host.treeAlignment().markAligned(written, { path, id: map.id });
   }
 
-  /** One call a tree (more for a very large one): a sentence for each card, and the conclusion of the whole in the root's preview. */
+  /** Calls of up to 12 cards at the same time, each with the whole tree to read; the covers are looked for after all text is written. */
   private async outline(trees: readonly LevelTree[], run: LevelRun): Promise<void> {
     const model = this.host.runAvailability().currentModelId();
     const confirmed = await this.plugin.confirmAiUsage(model, async () => {
       this.writing = { path: run.path, ids: new Set(trees.flatMap(tree => tree.write)) };
       this.host.render();
+      const covers: CoverJob[] = [];
+      // Set when the covers start; an undo after that takes the card's cover back too.
+      let placing: CoverRun | undefined;
       const undo: CardUndoItem[] = [];
-      const results = await Promise.all(trees.map(tree => this.outlineTree(tree, run, model, undo)));
+      const written = (path: string, name: string, change: { before: Note; after: Note }): void => {
+        const { repo } = this.plugin;
+        const step = noteUndoStep({ repo, path, ...change, label: t("ui.research_all_outline") });
+        undo.push({
+          name,
+          undo: async scope => {
+            await step.undo(scope);
+            await placing?.take(path, scope ?? repo);
+          },
+          redo: async scope => {
+            await step.redo(scope);
+            await placing?.put(path, scope ?? repo);
+          }
+        });
+      };
+      // The calls of all trees share one limit.
+      const queue: Array<() => Promise<void>> = [];
+      const results = await Promise.all(trees.map(tree => this.outlineTree(tree, run, model, queue, covers, written)));
+      const worker = async (): Promise<void> => {
+        for (let next = queue.shift(); next && !run.signal.aborted; next = queue.shift()) await next();
+      };
+      await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, worker));
+      if (run.signal.aborted)
+        results.forEach((item, at) => (item.skipped = trees[at].write.length - item.done - item.failed));
       const sum = (key: "done" | "skipped" | "failed"): number => results.reduce((total, item) => total + item[key], 0);
       const error = results.find(item => item.error !== undefined)?.error;
       if (error !== undefined && !run.signal.aborted) errorNotice(error);
       this.report("outline", run.signal.aborted, sum("done"), sum("skipped"), sum("failed"));
+      this.plugin.logs.appendLog(
+        "info",
+        `research-level map=${run.map.id} level=2 written=${sum("done")} cards=${run.map.nodes.length}`
+      );
+      if (covers.length && !run.signal.aborted) placing = this.plugin.researchCovers.start(covers);
       if (!run.live()) return;
       if (undo.length) {
         this.session.history.pushSolo(joinCardUndo(undo, t("ui.research_all_outline")));
@@ -159,21 +237,25 @@ export class ResearchLevels {
     });
     if (!confirmed) new Notice(t("ui.research_all_not_started"));
   }
+  /** Reads the cards of one tree and queues its calls; the result fills while they run. */
   private async outlineTree(
     tree: LevelTree,
     { map, signal }: LevelRun,
     model: string,
-    undo: CardUndoItem[]
-  ): Promise<{ done: number; skipped: number; failed: number; error?: unknown }> {
-    const result: { done: number; skipped: number; failed: number; error?: unknown } = {
-      done: 0,
-      skipped: 0,
-      failed: 0
-    };
+    queue: Array<() => Promise<void>>,
+    covers: CoverJob[],
+    written: (path: string, name: string, change: { before: Note; after: Note }) => void
+  ): Promise<LevelResult> {
+    const result: LevelResult = { done: 0, skipped: 0, failed: 0 };
     const context = this.host.cardContext();
     const base = context.planRequestBase(model, context.batchLanguageSource());
     const pathOf = new Map(map.nodes.map(node => [node.id, node.path]));
     const runs = this.plugin.topicRuns;
+    const { webResearch, mapChatFindImages } = this.plugin.settings;
+    const web = webResearch !== false;
+    const language = base.contentLanguage ?? base.language;
+    const rootPath = pathOf.get(tree.cards[0].id) ?? "";
+    const folder = [rootPath.split("/").slice(0, -1).join("/"), coverFolderName(language)].filter(Boolean).join("/");
     // What the call reads is what each write is checked against: a card changed meanwhile is left alone.
     const read = new Map<string, Note>();
     for (const id of tree.write) {
@@ -184,75 +266,70 @@ export class ResearchLevels {
       if (note && !note.aiLocked) read.set(id, note);
       else result.skipped++;
     }
-    const clean = (summary: string): string => (isPlaceholder(summary) ? "" : summary);
-    const summaries = new Map(tree.cards.map(card => [card.id, clean(read.get(card.id)?.summary ?? card.summary)]));
+    const cards = tree.cards.map(card => {
+      const summary = read.get(card.id)?.summary ?? card.summary;
+      return {
+        id: card.id,
+        title: read.get(card.id)?.title ?? card.title,
+        parentId: card.parentId,
+        summary: isPlaceholder(summary) ? "" : summary
+      };
+    });
     const ids = [...read.keys()];
-    for (let from = 0; from < ids.length && !signal.aborted; from += RESEARCH_OUTLINE_CARDS) {
-      const write = ids.slice(from, from + RESEARCH_OUTLINE_CARDS);
+    const searches = web ? shareSearches(Math.ceil(ids.length / RESEARCH_OUTLINE_CARDS)) : [];
+    const writeBatch = async (write: readonly string[], batchSearches: number): Promise<void> => {
+      let left = write.length;
       try {
         const reply = await runs.outline(
           {
             ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
-            language: base.contentLanguage ?? base.language,
+            language,
             model: base.model,
             reasoning: base.reasoning,
             title: map.title,
-            cards: tree.cards.map(card => ({
-              id: card.id,
-              title: read.get(card.id)?.title ?? card.title,
-              parentId: card.parentId,
-              summary: summaries.get(card.id) ?? ""
-            })),
+            cards,
             write,
-            web: this.plugin.settings.webResearch !== false,
+            searches: batchSearches,
+            covers: web && mapChatFindImages,
             today: localDate(new Date())
           },
           signal
         );
         for (const id of write) {
-          const summary = reply.summaries.get(id);
+          if (signal.aborted) break;
+          const text = reply.get(id);
           const saved = read.get(id)!;
           const path = pathOf.get(id)!;
-          if (!summary) {
-            result.failed++;
-            continue;
-          }
-          if (signal.aborted) break;
-          // The user's own sentence is replaced only with a copy of the note kept.
-          const own = clean(saved.summary) && writtenBy(saved.summaryAiHash, summaryAiHash(saved.summary)) !== "ai";
+          const rule = summaryRule(saved);
           const wrote =
-            own && !(await this.backup(path))
+            !text || (rule === "backup" && !(await this.backup(path)))
               ? "failed"
               : await runs.writeOutline({
                   path,
                   saved,
-                  summary,
-                  overall: id === tree.cards[0].id ? reply.overall : "",
+                  summary: rule === "keep" ? undefined : text.summary,
+                  preview: text.preview,
                   map,
                   origin: this.host.owner(),
                   signal,
-                  onWritten: change => {
-                    const step = noteUndoStep({
-                      repo: this.plugin.repo,
-                      path,
-                      ...change,
-                      label: t("ui.research_all_outline")
-                    });
-                    undo.push({ name: saved.title, undo: step.undo, redo: step.redo });
-                  }
+                  onWritten: change => written(path, saved.title, change)
                 });
+          left--;
           if (wrote === "written") {
             result.done++;
-            summaries.set(id, summary);
+            if (text?.cover) covers.push({ path, title: saved.title, search: text.cover, folder });
           } else result[wrote]++;
         }
       } catch (error) {
-        if (signal.aborted) break;
-        result.error = error;
-        result.failed += write.length;
+        if (signal.aborted) return;
+        result.error ??= error;
+        result.failed += left;
       }
+    };
+    for (let from = 0, at = 0; from < ids.length; from += RESEARCH_OUTLINE_CARDS, at++) {
+      const write = ids.slice(from, from + RESEARCH_OUTLINE_CARDS);
+      queue.push(() => writeBatch(write, searches[at] ?? 0));
     }
-    if (signal.aborted) result.skipped = tree.write.length - result.done - result.failed;
     return result;
   }
   private async backup(path: string): Promise<boolean> {

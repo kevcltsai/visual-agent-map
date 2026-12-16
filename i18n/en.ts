@@ -1189,6 +1189,7 @@ export const en = {
   "ui.card_menu_expand": "Expand subtopics",
   "ui.card_menu_open_note": "Open note",
   "ui.card_menu_open_note_hint": "{0}-click: new tab",
+  "ui.card_menu_brief_research": "Light research",
   "ui.book_card_menu": "Picture book",
   "ui.ai_running_ai": "AI running…",
   "ui.ai_locked_notice": "Topic is locked; AI will not change it",
@@ -1208,6 +1209,7 @@ export const en = {
   "ui.card_action_off_presentation": "Not available during a presentation",
   "ui.card_action_off_multi_select": "Not available while selecting several topics",
   "ui.card_action_off_no_lockable": "None of the selected cards can be locked",
+  "ui.card_action_off_deeper": "This card already has deep research",
   "ui.selection_locked_one_0":
     "△ 1 of them is locked or being merged ({0}), so this group cannot change color, size, position or merge. Take it out of the selection, or unlock it first.",
   "ui.selection_locked_0_1":
@@ -2390,6 +2392,8 @@ export const en = {
     'Decide yourself whether to search the web. Search when the answer depends on facts that change or are specific (numbers, dates, prices, names, products, recent events, or the user says latest, this year or today). Skip the search only for timeless concepts or for pure rewriting or reorganising of the given text. When unsure, search. Do not finish with a note such as "no external search was done" for a topic that needs current facts: search, or say plainly that the web could not be reached.',
   "research.web_forced":
     'Search the web before you answer, even if you think you already know the answer; use what you find and cite it. Do not finish with a note such as "no external search was done": either search, or say plainly that the web could not be reached.',
+  "research.light":
+    "Light research: look things up at most once, answer the core question first, then give the key evidence and gaps briefly. The detail is at most about 600 words in total, however many sections it has, with no charts, diagrams or Mermaid; do not conduct a full investigation.",
   "ui.essential_context_exceeds_budget":
     "The root and path of this topic are too long for one request. Narrow the scope (shorter titles or a shallower topic); nothing was cut and nothing was sent.",
   "ui.source_context_exceeds_budget":
@@ -3918,15 +3922,15 @@ export const en = {
   "ui.tree_proof_tag_outdated": "May be out of date",
   "ui.research_all_again": "Re-research all",
   "ui.research_all_again_pick_title": "Re-research all: which trees",
-  "ui.research_all_outline": "Research all: outline",
-  "ui.research_all_outline_pick_title": "Outline: which trees",
-  "ui.research_all_preview": "Research all: preview",
-  "ui.research_all_preview_pick_title": "Preview: which trees",
-  "ui.research_all_notes": "Research all: full notes",
-  "ui.research_all_notes_pick_title": "Full notes: which trees",
+  "ui.research_all_outline": "Deep summary",
+  "ui.research_all_outline_pick_title": "Deep summary: which trees",
+  "ui.research_all_preview": "Light research",
+  "ui.research_all_preview_pick_title": "Light research: which trees",
+  "ui.research_all_notes": "Deep research",
+  "ui.research_all_notes_pick_title": "Deep research: which trees",
   "ui.research_needs_web": "This needs web research. Turn “Web research” on first.",
   "ui.research_web_none": "No web material was found this time.",
-  "ui.research_switches_scope": "Applies to research notes",
+  "ui.research_switches_scope": "Applies to all research",
   "ui.research_switch_needs_web_0": "{0} (needs the web)",
   "ui.research_switch_on_0": "{0}: on",
   "ui.research_switch_off_0": "{0}: off",
@@ -3934,7 +3938,7 @@ export const en = {
   "ui.research_level_finished_0_1_2_3": "{0} finished: {1} done, {2} skipped, {3} failed.",
   "ui.research_level_stopped_0_1_2_3": "{0} stopped: {1} done, {2} skipped, {3} failed.",
   "ui.research_outline_tag": "Preliminary",
-  "ui.research_outline_tag_writing": "Outlining",
+  "ui.research_outline_tag_writing": "Summarizing",
   "ui.plan_then_search": "Plan, then look up"
 } as const;
 

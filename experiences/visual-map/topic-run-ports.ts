@@ -136,6 +136,8 @@ export interface TopicRunPorts {
   };
   exchanges(): RunExchanges | null | undefined;
   recordFailure(context: string, error: unknown): string;
+  /** One line for the activity log (ids and counts only). */
+  log?(line: string): void;
   /** The note style of a topic when the caller gave none (the entry that has the map and notices passes its own). */
   runStyle(input: { note: Note; outputLanguage: ContentLanguage; rewrite?: boolean }): RunStyle;
   /** The model and reasoning a run-once choice resolves to for a topic. */

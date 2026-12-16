@@ -17,6 +17,7 @@ export type CardActionId =
   | "edge-add-topic"
   | "add-sibling"
   | "research"
+  | "brief-research"
   | "style"
   | "toggle-collapse"
   | "focus-branch"
@@ -64,14 +65,15 @@ export type CardScope = "card" | "multi" | "map" | "image";
 export type CardAvailability =
   { ok: true } | { ok: false; reasonKey: TranslationKey; reasonArgs?: readonly (string | number)[] };
 
-/** The six plain reasons an action cannot run now (more specific ones come from the selection, such as mergeCheck's). */
+/** The plain reasons an action cannot run now (more specific ones come from the selection, such as mergeCheck's). */
 export const CARD_ACTION_REASONS = {
   readOnly: "ui.card_action_off_notes_loading",
   merging: "ui.card_action_off_merging",
   aiLock: "ui.card_action_off_ai_lock",
   bookLock: "ui.card_action_off_book_lock",
   presentation: "ui.card_action_off_presentation",
-  multiSelect: "ui.card_action_off_multi_select"
+  multiSelect: "ui.card_action_off_multi_select",
+  deeper: "ui.card_action_off_deeper"
 } as const satisfies Record<string, TranslationKey>;
 
 /** The view methods an action runs through (VisualAgentMapView.cardActionContext supplies them). */
@@ -82,6 +84,8 @@ export interface CardActionHost {
   addTopicFromEdge(node: MapNode): void;
   addSibling(node: MapNode): void;
   research(node: MapNode, opener?: HTMLElement): void;
+  /** 淺研究 of this card: one look-up, a short note. */
+  briefResearch(node: MapNode): void;
   /** The Style popover (style-popover.ts) under the card's toolbar Style button (`opener`). */
   openStyle(node: MapNode, opener?: HTMLElement): void;
   rename(node: MapNode): void;
@@ -333,6 +337,23 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     available: ctx =>
       ctx.surface === "command" ? OK : ctx.surface === "toolbar" ? gate(ctx, ["multiSelect"]) : gate(ctx, CARD),
     run: (ctx, options) => ctx.host.openNote(card(ctx), options?.newTab ?? false)
+  },
+  {
+    id: "brief-research",
+    titleKey: "ui.card_menu_brief_research",
+    icon: "scan-text",
+    scope: ["card"],
+    surfaces: ["context"],
+    order: 45,
+    group: 3,
+    // A card with a deep research keeps it: the short note never replaces a deeper one.
+    available: ctx =>
+      then(gate(ctx, [...CARD, "bookAi"]), () => {
+        const note = ctx.note(card(ctx).id);
+        if (note?.aiLocked) return off(CARD_ACTION_REASONS.aiLock);
+        return note?.status === "completed" && !note.researchOverview ? off(CARD_ACTION_REASONS.deeper) : OK;
+      }),
+    run: ctx => ctx.host.briefResearch(card(ctx))
   },
   {
     id: "rename",

@@ -199,7 +199,11 @@ export function parseCommonsAnswer(
   for (const page of ranked) {
     const info = Array.isArray(page.imageinfo) ? (page.imageinfo[0] as Record<string, unknown> | undefined) : undefined;
     if (!info || typeof page.title !== "string") continue;
-    const url = typeof info.thumburl === "string" ? info.thumburl : typeof info.url === "string" ? info.url : "";
+    // The API names thumbnails on thumb.wikimedia.org (live 2026-12-16); upload.wikimedia.org serves the same path and is the only host
+    // the downloads and the note renderer allow.
+    const url = (
+      typeof info.thumburl === "string" ? info.thumburl : typeof info.url === "string" ? info.url : ""
+    ).replace(/^https:\/\/thumb\.wikimedia\.org\//, "https://upload.wikimedia.org/");
     const shown = typeof info.thumbmime === "string" ? info.thumbmime : info.mime;
     if ([url, page.title, info.url].some(value => typeof value === "string" && isDocumentFile(value))) {
       refuse("document");
@@ -310,6 +314,9 @@ export function retryAfterMs(headers: Record<string, string> | undefined, now: n
   const at = Date.parse(raw);
   return Number.isNaN(at) ? undefined : Math.max(0, at - now);
 }
+/** A busy search answers 200 with an error body (live 2026-12-16: "cirrussearch-too-busy-error"): it is asked again like a 429. */
+const searchTooBusy = (answer: CommonsResponse): boolean =>
+  answer.status === 200 && /^\s*\{\s*"error"\s*:\s*\{\s*"code"\s*:\s*"cirrussearch-too-busy-error"/.test(answer.text);
 /** The queue the production search uses (shared by every chapter of every run). */
 export const commonsQueue = new CommonsQueue();
 
@@ -357,11 +364,12 @@ export async function searchCommons(
   const ask = (query: string, retry: number) =>
     queue.turn(stopped, async () => {
       requests++;
-      const answer = await bounded(
+      const got = await bounded(
         Promise.resolve().then(() => fetch(commonsSearchUrl(query))),
         COMMONS_REQUEST_MS,
         options.signal
       );
+      const answer = got && searchTooBusy(got) ? { ...got, status: 429 } : got;
       if (answer?.status !== 429) return answer;
       const wait = retryAfterMs(answer.headers, now()) ?? COMMONS_BACKOFF_MS[retry];
       if (wait !== undefined && run.waited + wait > COMMONS_RUN_BACKOFF_MS) run.spent = true;

@@ -1,9 +1,12 @@
-// 全部研究's three levels: the outline (one call a tree), the preview (one brief a card) and the full notes, offered by the arrow menu.
+// 全部研究's levels below 展開: 深摘要 ("outline": a summary and a preview a card), 淺研究 ("preview": one brief a card) and 深研究, offered by the arrow menu.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const dom = require('./support-dom.cjs');
 const { load, obsidian } = require('./support.cjs');
 const { fast, raHarness, poll: until, settled, notices } = require('./support-research-plan.cjs');
+
+const deep = id => `OUT-${id}.\n\n- one ${id}\n- two ${id}\n- three ${id}`;
+const replyTo = (request, extra = {}) => new Map([...request.write].map(id => [id, { summary: deep(id), preview: `Preview of ${id}.`, ...extra }]));
 
 const ended = async h => { await until(() => !h.view.researchBar.researchAllRunning(), 'the run ends'); await settled(); };
 const titles = h => h.asks.map(entry => entry.title).sort();
@@ -14,26 +17,32 @@ async function tree({ outline, ...rest } = {}) {
   h.calls = [];
   h.host.topicRuns.outline = async (request, signal) => {
     h.calls.push(request);
-    return outline ? outline(request, signal) : { summaries: new Map(request.write.map(id => [id, `OUT-${id}`])), overall: request.write.includes(h.root.id) ? 'The whole conclusion.' : '' };
+    return outline ? outline(request, signal) : replyTo(request);
   };
+  h.logged = [];
+  h.host.logs = { appendLog: (_level, line) => h.logged.push(line) };
+  h.coverRuns = [];
+  h.host.researchCovers = { start: jobs => { const run = { jobs, taken: [], put: async path => void run.taken.splice(run.taken.indexOf(path), 1), take: async path => void run.taken.push(path) }; h.coverRuns.push(run); return run; } };
   h.sync = async () => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map)); };
   h.view.mapWrite.hydrate = h.sync;
   await h.sync();
   return h;
 }
 
-test('the outline: one call for the tree writes one sentence a card and the conclusion in the root, marked and still unresearched', async () => {
+test('the deep summary: one call for a small tree writes a summary and a preview a card, marked and still unresearched', async () => {
   const h = await tree();
   await h.view.treeProof.levels.start('outline');
   assert.equal(h.calls.length, 1);
   assert.equal(h.asks.length, 0, 'no card is researched');
   for (const node of [h.root, ...h.kids]) {
     const note = await h.note(node);
-    assert.equal(note.summary, `OUT-${node.id}`);
+    assert.equal(note.summary, deep(node.id));
+    assert.match(note.preview, new RegExp(`Preview of ${node.id}`));
+    assert.ok(!note.preview.includes('OUT-'), 'the preview does not say the summary again');
     assert.equal(note.researchOutline, true);
     assert.equal(note.status, 'idea');
   }
-  assert.match((await h.note(h.root)).preview, /The whole conclusion/);
+  assert.ok(h.logged.some(line => /^research-level map=\S+ level=2 written=3 cards=3$/.test(line)));
   assert.ok(notices.at(-1).includes('3 done, 0 skipped, 0 failed'));
 });
 
@@ -70,14 +79,14 @@ test("a card changed while the outline is written is not overwritten; the user's
   let h;
   h = await tree({ outline: async request => {
     await h.repo.updateNote(h.kids[0].path, { summary: 'TYPED MEANWHILE' });
-    return { summaries: new Map(request.write.map(id => [id, `OUT-${id}`])), overall: '' };
+    return replyTo(request);
   } });
   await h.repo.updateNote(h.kids[1].path, { summary: 'Rent under 30k' });
   await h.sync();
   await h.view.treeProof.levels.start('outline');
   assert.equal(h.calls[0].cards.find(card => card.id === h.kids[1].id).summary, 'Rent under 30k', 'the call reads it');
   assert.equal((await h.note(h.kids[0])).summary, 'TYPED MEANWHILE');
-  assert.equal((await h.note(h.kids[1])).summary, `OUT-${h.kids[1].id}`);
+  assert.equal((await h.note(h.kids[1])).summary, deep(h.kids[1].id));
   assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('Rent under 30k')));
 });
 
@@ -97,12 +106,13 @@ test('the web switch off reaches both levels', async () => {
   const h = await tree();
   h.host.settings.webResearch = false;
   await h.view.treeProof.levels.start('outline');
-  assert.equal(h.calls[0].web, false);
+  assert.equal(h.calls[0].searches, 0);
+  assert.equal(h.calls[0].covers, false);
   await h.view.treeProof.levels.start('preview');
   assert.ok(h.asks.length === 3 && h.asks.every(entry => entry.context.researchMode === 'local'));
 });
 
-test('the preview: each card one brief with no plan, look-up, images or charts; then the notes take the same cards, a second preview none', async () => {
+test('the preview: each card one brief with no plan, look-up or charts; then the notes take the same cards, a second preview none', async () => {
   for (const knowledge of [true, false]) {
     const h = await tree({ knowledge });
     await h.view.treeProof.levels.start('outline');
@@ -112,7 +122,6 @@ test('the preview: each card one brief with no plan, look-up, images or charts; 
     assert.equal(h.planCalls.length + h.looks.length, 0);
     for (const { context } of h.asks) {
       assert.equal(context.researchDepth, 'fast');
-      assert.equal(context.visualMode, 'off');
       assert.ok(!context.addCharts);
     }
     const note = await h.note(h.kids[0]);
@@ -141,24 +150,104 @@ test("the preview keeps a card's own text", async () => {
 test('the arrow menu lists the three levels first; a book map only the notes', async () => {
   const h = await tree();
   const listed = () => [...h.view.researchBar.levelItems(dom.element('button')).map(item => item.title)];
-  assert.deepEqual(listed(), ['Research all: outline', 'Research all: preview', 'Research all: full notes']);
+  assert.deepEqual(listed(), ['Deep summary', 'Light research', 'Deep research']);
   h.view.map.aim = {};
-  assert.deepEqual(listed(), ['Research all: full notes']);
+  assert.deepEqual(listed(), ['Deep research']);
 });
 
-test('the outline reply: unknown, context and repeated cards are dropped; an empty reply is refused', () => {
-  const { researchOutlineStep } = load('core/steps/research-outline/step.ts', { obsidian });
-  const request = { title: 'M', cards: [{ id: 'r', title: 'R', parentId: null, summary: '' }, { id: 'a', title: 'A', parentId: 'r', summary: '' }], write: ['a'], web: false, today: '2026-01-15', language: 'en', model: 'm', reasoning: 'low' };
-  const reply = researchOutlineStep.parse(JSON.stringify({ cards: [{ card: 'n2', summary: 'One' }, { card: 'n2', summary: 'Two' }, { card: 'n1', summary: 'X' }, { card: 'n9', summary: 'Y' }], overall: 'Z' }), request);
-  assert.deepEqual([...reply.summaries].map(pair => [...pair]), [['a', 'One']]);
-  assert.equal(reply.overall, '', 'the root is not written');
-  assert.throws(() => researchOutlineStep.parse('{"cards":[],"overall":""}', request));
+test('a large tree is written in calls of 12 at the same time that share its searches', async () => {
+  let open = 0, most = 0;
+  const h = await tree({ children: 30, outline: async request => {
+    most = Math.max(most, ++open);
+    await new Promise(resolve => setImmediate(resolve));
+    open--;
+    return replyTo(request);
+  } });
+  await h.view.treeProof.levels.start('outline');
+  assert.deepEqual(h.calls.map(call => call.write.length), [12, 12, 7]);
+  assert.equal(most, 3);
+  assert.deepEqual(h.calls.map(call => call.searches), [2, 2, 1]);
+  assert.ok(h.calls.every(call => call.cards.length === 31), 'each call reads the whole tree');
 });
 
-test("the outline reply: a root answered only in `overall` gets its first sentence", () => {
-  const { researchOutlineStep } = load('core/steps/research-outline/step.ts', { obsidian });
-  const request = { title: 'M', cards: [{ id: 'r', title: 'R', parentId: null, summary: '' }, { id: 'a', title: 'A', parentId: 'r', summary: '' }], write: ['r', 'a'], web: false, today: '2026-01-15', language: 'zh-TW', model: 'm', reasoning: 'low' };
-  const reply = researchOutlineStep.parse(JSON.stringify({ cards: [{ card: 'n2', summary: '甲' }], overall: '先看毛利。再看選址。' }), request);
-  assert.equal(reply.summaries.get('r'), '先看毛利。');
-  assert.equal(reply.overall, '先看毛利。再看選址。');
+test('searches are shared by the calls of a tree and never exceed its number', () => {
+  const { shareSearches } = load('experiences/visual-map/research-levels.ts', { obsidian });
+  assert.deepEqual([...shareSearches(1)], [5]);
+  assert.deepEqual([...shareSearches(7)], [1, 1, 1, 1, 1, 0, 0]);
+});
+
+test('a summary the user changed stays; only its preview is written', async () => {
+  const h = await tree();
+  await h.repo.updateNote(h.kids[0].path, { summary: 'Rent is 30k', aiDetail: 'result' });
+  await h.repo.updateNote(h.kids[0].path, { summary: 'Rent is 45k' });
+  await h.sync();
+  await h.view.treeProof.levels.start('outline');
+  const note = await h.note(h.kids[0]);
+  assert.equal(note.summary, 'Rent is 45k');
+  assert.match(note.preview, /Preview of/);
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.calls.length, 1, 'it counts as done');
+});
+
+test('covers: asked for with both switches on, started after the text, taken back by the undo', async () => {
+  const h = await tree({ outline: async request => replyTo(request, { cover: 'coffee roaster' }) });
+  const steps = [];
+  h.view.session.history.pushSolo = step => steps.push(step);
+  h.host.settings.mapChatFindImages = false;
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.calls[0].covers, false);
+  await steps[0].undo();
+  h.host.settings.mapChatFindImages = true;
+  await h.sync();
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.calls[1].covers, true);
+  const run = h.coverRuns.at(-1);
+  assert.equal([...run.jobs].map(job => job.search).join(), 'coffee roaster,coffee roaster,coffee roaster');
+  await steps[1].undo();
+  assert.equal(run.taken.length, 3);
+});
+
+test('light research of one card: one brief, with its own batch', async () => {
+  const h = await tree();
+  await h.view.treeProof.levels.card(h.kids[0].id);
+  await settled();
+  assert.deepEqual(titles(h), ['Kid1']);
+  assert.equal(h.asks[0].context.researchDepth, 'fast');
+});
+
+const { researchOutlineStep } = load('core/steps/research-outline/step.ts', { obsidian });
+const REQUEST = { title: 'M', cards: [{ id: 'r', title: 'R', parentId: null, summary: '' }, { id: 'a', title: 'A', parentId: 'r', summary: '' }], write: ['a'], searches: 0, covers: true, today: '2026-01-15', language: 'en', model: 'm', reasoning: 'low' };
+const row = extra => ({ card: 'n2', summary: 'One holds.', points: ['p1', 'p2', 'p3'], preview: 'Body text.', cover: 'none', ...extra });
+const parse = (rows, request = REQUEST) => researchOutlineStep.parse(JSON.stringify({ cards: rows }), request);
+
+test('the reply: unknown, context and repeated cards are dropped; one without points or a preview is left out; an empty reply is refused', () => {
+  const reply = parse([row(), row({ summary: 'Two' }), row({ card: 'n1' }), row({ card: 'n9' })]);
+  assert.deepEqual([...reply.keys()], ['a']);
+  assert.equal(reply.get('a').summary, 'One holds.\n\n- p1\n- p2\n- p3');
+  assert.equal(reply.get('a').cover, undefined);
+  assert.throws(() => parse([]));
+  assert.throws(() => parse([row({ points: ['p1'] })]));
+  assert.throws(() => parse([row({ preview: '' })]));
+});
+
+test('the reply: the preview never repeats the summary and has no chart; a cover is English words only', () => {
+  const text = parse([row({ preview: 'One holds. Margin is 60%.\n\n```mermaid\ngraph TD\n```\n\n| a | b |\n|---|---|', cover: 'coffee roaster' })]).get('a');
+  assert.ok(!text.preview.includes('One holds') && !text.preview.includes('mermaid'));
+  assert.match(text.preview, /Margin is 60%[\s\S]*\| a \| b \|/);
+  assert.equal(text.cover, 'coffee roaster');
+  assert.equal(parse([row({ cover: 'true：cat cafe, domestic cat' })]).get('a').cover, 'cat cafe');
+  assert.equal(parse([row({ cover: '咖啡機' })]).get('a').cover, undefined);
+  assert.equal(parse([row({ cover: 'coffee roaster' })], { ...REQUEST, covers: false }).get('a').cover, undefined);
+});
+
+test('a light research keeps the deep form of the summary and drops only charts it added', () => {
+  const { parseAiResult } = load('core/steps/task/parse.ts', { obsidian });
+  const old = '```mermaid\ngraph TD\na-->b\n```';
+  const added = '```mermaid\ngraph TD\nc-->d\n```';
+  const raw = JSON.stringify({ summary: 'Lead.\n\n- a\n- b\n- c', detail: `Text\n\n${old}\n\n${added}\n\nEnd`, suggestions: [] });
+  const read = (deepSummary, before) => parseAiResult(raw, 'x', 'en', false, undefined, false, deepSummary, before);
+  assert.equal(read(true, old).summary, 'Lead.\n\n- a\n- b\n- c');
+  assert.equal(read(false, undefined).summary, 'Lead.');
+  assert.ok(read(true, old).detail.includes('a-->b') && !read(true, old).detail.includes('c-->d'));
+  assert.ok(read(true, undefined).detail.includes('c-->d'), 'a deep research keeps its charts');
 });

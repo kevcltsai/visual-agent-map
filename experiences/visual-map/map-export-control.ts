@@ -1,3 +1,4 @@
+import { summaryLead } from "../../core/deep-summary";
 import { type App, Notice, TFile } from "obsidian";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -235,7 +236,7 @@ export class MapExport {
       referenceOutline: map => this.outlineImportRun.referenceOutlineOf(map),
       outlineSummary: id => {
         const summary = this.notes.get(id)?.summary ?? "";
-        return isPlaceholder(summary) ? "" : summary;
+        return isPlaceholder(summary) ? "" : summaryLead(summary);
       },
       png: (svg, width, height, scale) => this.pngBlob(svg, width, height, scale),
       host: () => this.contentEl,

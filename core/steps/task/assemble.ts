@@ -85,6 +85,7 @@ import {
   MERGE,
   omitEmptyDetailStructure,
   outputLanguage,
+  DEEP_SUMMARY_RULE,
   PLAN_BRIEF_RULES,
   PLAN_FIGURES,
   RESEARCH_OUTLINE,
@@ -100,6 +101,7 @@ import {
   isQuickTask,
   mapTreeWanted,
   pictureSlotsWanted,
+  deepSummaryWanted,
   outlineWanted,
   quickGuidance,
   readerFacingDetail,
@@ -575,11 +577,13 @@ export function assembleTaskPrompt(
   if (outlineWanted(context)) add(fixed(inLanguage(RESEARCH_OUTLINE, language), "research-outline"));
   for (const guidance of visualGuidance(context, language)) add(fixed(guidance, "visual-guidance"));
   if (pictureSlotsWanted(context)) add(fixed(inLanguage(PICTURE_SLOTS, language), "picture-slots"));
+  if (deepSummaryWanted(context)) add(fixed(inLanguage(DEEP_SUMMARY_RULE, language), "deep-summary-rule"));
   if (context.planBrief) add(fixed(inLanguage(PLAN_BRIEF_RULES, language), "plan-brief-rules"));
   if (context.today) add(fixed(`Today's date: ${context.today}.`, "today"));
   add(input(`${inLanguage(LABEL_TOPIC, language)}:\n${context.title}`, "topic"));
-  // A planned run has read every summary in the plan: the card's old summary is left out and the ancestors are titles only.
-  if (!planned) add(input(`${inLanguage(LABEL_SUMMARY, language)}:\n${context.summary}`, "summary"));
+  // A planned run has read every summary in the plan: the card's old summary is left out (a 深摘要 is kept up to date, so it stays) and the ancestors are titles only.
+  if (!planned || deepSummaryWanted(context))
+    add(input(`${inLanguage(LABEL_SUMMARY, language)}:\n${context.summary}`, "summary"));
   // A fresh integration shows the old note as one source among others; a fresh research still hides it.
   const freshSynthesis = updateMode === "fresh" && step === "synthesize";
   const detailLabel =

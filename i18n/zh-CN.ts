@@ -1116,6 +1116,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.card_menu_expand": "展开子议题",
   "ui.card_menu_open_note": "打开笔记",
   "ui.card_menu_open_note_hint": "{0} 点＝新标签页",
+  "ui.card_menu_brief_research": "浅研究",
   "ui.book_card_menu": "图文书",
   "ui.ai_running_ai": "AI 运行中…",
   "ui.ai_locked_notice": "议题已锁定，AI 不会修改",
@@ -1135,6 +1136,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.card_action_off_presentation": "演示中无法使用",
   "ui.card_action_off_multi_select": "选择多个议题时无法使用",
   "ui.card_action_off_no_lockable": "选取的卡都不能锁定",
+  "ui.card_action_off_deeper": "这张卡已有深研究",
   "ui.selection_locked_one_0":
     "△ 其中 1 张已锁定或正在合并（{0}），这一组不能改颜色、尺寸、位置或合并。把它移出选取，或先解除锁定。",
   "ui.selection_locked_0_1":
@@ -2250,6 +2252,8 @@ export const zhCN: Record<TranslationKey, string> = {
     "是否联网由你自己判断。答案取决于会变动或具体的事实（数字、日期、价格、人名、产品、近期事件，或用户说“最新”“今年”“今天”）时要搜索；只有不随时间变的概念，或纯改写、重新整理已给的文字，才可以不查。不确定就查。需要最新事实的议题，不得以“本次未进行外部搜索”之类的说明就结束：要么搜索，要么明确说明无法连上网络。",
   "research.web_forced":
     "回答之前一定要先联网搜索，即使你认为已经知道答案；使用查到的内容并引用来源。不得以“本次未进行外部搜索”之类的说明就结束：要么搜索，要么明确说明无法连上网络。",
+  "research.light":
+    "浅研究：最多查一次，先回答核心问题，再简短列出关键依据与缺口。detail 不论分几段，全文最多约 1,000 字，不画图表、示意图或 Mermaid；不要做完整调查。",
   "ui.essential_context_exceeds_budget":
     "这个议题的根议题与路径太长，无法放进同一次请求。请缩小范围（缩短标题或选较浅的议题）；程序未省略任何内容，也未发出请求。",
   "ui.source_context_exceeds_budget": "来源脉络超过本次任务预算。请减少来源内容；程序未省略任何内容。",
@@ -3666,15 +3670,15 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.tree_proof_tag_outdated": "可能过时",
   "ui.research_all_again": "全部重新研究",
   "ui.research_all_again_pick_title": "全部重新研究：选哪棵树",
-  "ui.research_all_outline": "全部研究大纲",
-  "ui.research_all_outline_pick_title": "全部研究大纲：选哪棵树",
-  "ui.research_all_preview": "全部研究预览",
-  "ui.research_all_preview_pick_title": "全部研究预览：选哪棵树",
-  "ui.research_all_notes": "全部研究笔记",
-  "ui.research_all_notes_pick_title": "全部研究笔记：选哪棵树",
+  "ui.research_all_outline": "深摘要",
+  "ui.research_all_outline_pick_title": "深摘要：选哪棵树",
+  "ui.research_all_preview": "浅研究",
+  "ui.research_all_preview_pick_title": "浅研究：选哪棵树",
+  "ui.research_all_notes": "深研究",
+  "ui.research_all_notes_pick_title": "深研究：选哪棵树",
   "ui.research_needs_web": "需要联网研究。请先打开“联网研究”。",
   "ui.research_web_none": "这次没有查到网络资料。",
-  "ui.research_switches_scope": "套用到研究笔记",
+  "ui.research_switches_scope": "套用到所有研究",
   "ui.research_switch_needs_web_0": "{0}（需要联网）",
   "ui.research_switch_on_0": "{0}：开",
   "ui.research_switch_off_0": "{0}：关",
@@ -3682,6 +3686,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_level_finished_0_1_2_3": "{0}结束：完成 {1}、略过 {2}、失败 {3}。",
   "ui.research_level_stopped_0_1_2_3": "{0}已停止：完成 {1}、略过 {2}、失败 {3}。",
   "ui.research_outline_tag": "初步",
-  "ui.research_outline_tag_writing": "写大纲中",
+  "ui.research_outline_tag_writing": "写深摘要中",
   "ui.plan_then_search": "先做企划再查"
 };

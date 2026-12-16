@@ -78,8 +78,8 @@ import { drawContactSheet } from "./ui/contact-sheet";
 import { runAiBookProof, runAiProof } from "./core/steps/book-pipeline/ai-proof";
 import { runAiFix } from "./core/steps/book-pipeline/ai-fix";
 import { runChapterRead } from "./core/steps/book-pipeline/chapter-read";
-import { COMMONS_API } from "./core/book-pipeline/commons-search";
-import { downloadCover, saveCover } from "./core/book-pipeline/cover-download";
+import { createCommonsPorts } from "./experiences/visual-map/commons-ports";
+import { ResearchCovers } from "./experiences/visual-map/research-covers";
 import { withCover } from "./experiences/visual-map/card-cover";
 import { runSuggestSettings } from "./core/steps/book-pipeline/suggest-settings";
 import type { BookSettings } from "./core/book-pipeline/model";
@@ -286,6 +286,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly researchProgress = new ResearchProgressStore();
   /** Owns the background chart queue. Every port is read on use: tests and onload replace these objects after construction. */
   readonly topicRuns = new TopicRuns({
+    log: line => this.logs.appendLog("info", line),
     aiTasks: () => this.aiTasks,
     mutate: () => work => this.mutate(work),
     progress: () => this.researchProgress,
@@ -577,6 +578,21 @@ export default class VisualAgentMapPlugin extends Plugin {
       // The interrupted bar stays; the owner can still press Resume.
     }
   }
+  private readonly commons = createCommonsPorts({
+    app: () => this.app,
+    version: () => this.manifest.version,
+    repoUrl: PUBLIC_REPO_URL
+  });
+  /** The covers of 全部研究深摘要, looked for after its text is written. */
+  readonly researchCovers = new ResearchCovers({
+    ...this.commons,
+    repository: () => this.repo,
+    readRaw: path => this.app.vault.adapter.read(path),
+    mutate: work => this.mutate(work),
+    wanted: () => this.settings.webResearch !== false && this.settings.mapChatFindImages,
+    busy: path => this.topicRuns.isBusy(path) || this.topicRuns.hasTask(path),
+    log: line => this.logs.appendLog("info", line)
+  });
   readonly bookPipelineRuns = new BookPipelineRuns({
     driving: {
       list: () => this.bookDriving(),
@@ -634,59 +650,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     findImagesOn: () => this.settings.mapChatFindImages,
     diagramsOn: () => this.settings.addDiagramsAfterResearch,
     mermaidSyntax: (code: string) => this.mermaidSyntax(code),
-    // requestUrl has no abort: searchCommons races its own timeout. Only the Commons API is asked (the address is built by the program).
-    fetchCommons: async url => {
-      if (!url.startsWith(`${COMMONS_API}?`)) throw new Error("refused");
-      // Wikimedia asks API clients to name themselves; only the plugin name and version (no user data).
-      const response = await requestUrl({
-        url,
-        method: "GET",
-        headers: { "Api-User-Agent": `VisualAgentMap-Obsidian-plugin/${this.manifest.version}` },
-        throw: false
-      });
-      return { status: response.status, text: response.text, headers: response.headers };
-    },
-    // The cover picture: only upload.wikimedia.org (downloadCover refuses every other address before any request). requestUrl cannot
-    // be aborted, so downloadCover drops an answer that arrives late. Wikimedia's policy asks for the client name, version and a contact
-    // address; the plugin's public repository page is that address (no user data is sent).
-    fetchCoverImage: (url, signal) =>
-      downloadCover(
-        url,
-        async (address, init) => {
-          const response = await requestUrl({
-            url: address,
-            method: init.method ?? "GET",
-            headers: init.headers,
-            throw: false
-          });
-          return {
-            status: response.status,
-            headers: response.headers,
-            bytes: init.method ? new ArrayBuffer(0) : response.arrayBuffer
-          };
-        },
-        { signal, userAgent: `VisualAgentMap-Obsidian-plugin/${this.manifest.version} (${PUBLIC_REPO_URL})` }
-      ),
+    ...this.commons,
     setCoverLink: (content, link) => withCover(content, link),
-    saveCover: (folder, title, sourceUrl, download, signal) =>
-      saveCover(
-        {
-          exists: path => this.app.vault.adapter.exists(normalizePath(path)),
-          createBinary: (path, data) => this.app.vault.createBinary(normalizePath(path), data),
-          ensureFolder: async path => {
-            let current = "";
-            for (const part of normalizePath(path).split("/")) {
-              current = current ? `${current}/${part}` : part;
-              if (!this.app.vault.getAbstractFileByPath(current)) await this.app.vault.createFolder(current);
-            }
-          }
-        },
-        folder,
-        title,
-        sourceUrl,
-        download,
-        signal
-      ),
     author: async input => {
       const view = this.views().find(item => item.mapPath === input.mapPath);
       if (view) return view.runBookAuthor(input);
@@ -2207,6 +2172,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.releaseReadingSize();
     // Background diagram jobs stop before the repository does, so none can apply a result after the vault is released.
     this.topicRuns.dispose();
+    this.researchCovers.dispose();
     this.bookPipelineRuns.dispose();
     this.bookCallouts.dispose();
     this.bookHandEdits.dispose();

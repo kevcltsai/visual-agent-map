@@ -388,3 +388,39 @@ test('P4.3 restore: an unavailable reference is usable again when its original i
   assert.ok(!refEls(h)[0].hasClass('is-unavailable'), 'usable again after the original is restored');
   assert.equal(refEls(h)[0].querySelector('.vam-knowledge-ref-title').text, 'Original card');
 });
+
+for (const unavailable of [true, false]) test(`removing ${unavailable ? 'an unavailable' : 'a usable'} reference on a map with later fields: undo and redo keep working after the read-back`, async () => {
+  const h = await harness();
+  const stored = await h.saved();
+  stored.knowledgeRefs.push({ id: 'future', weird: 1 });
+  stored.topicRelations = [{ kind: 'related', from: h.ids.root, to: 'ref-a', description: 'why' }];
+  // Fields after the two lists a removal deletes: putting the lists back must not move them to the end of the open map.
+  stored.layout = { direction: 'right' };
+  await h.repo.saveMap(HOST, stored);
+  h.view.map = await h.saved();
+  if (unavailable) { await h.app.fileManager.trashFile(h.app.vault.getAbstractFileByPath(OTHER)); h.contents.delete(OTHER); h.files.delete(OTHER); }
+  h.view.knowledgeRefLayer.refResolved = new Map(); h.view.knowledgeRefLayer.paintKnowledgeRefs(); await h.settle();
+  const open = h.view.map, nodes = open.nodes, start = JSON.stringify(await h.saved());
+  // The read-back every plugin write ends with.
+  const readBack = async () => { await h.settle(); await h.view.mapDiskSync.synchronize(); await h.settle(); };
+  await h.view.mapWrite.mapChange(map => { map.nodes[1].x += 50; }); await readBack();
+  const before = JSON.stringify(await h.saved());
+  await h.view.knowledgeRefLayer.removeKnowledgeRefById('ref-a'); await readBack();
+  const gone = JSON.stringify(await h.saved());
+  assert.deepEqual(JSON.parse(gone).knowledgeRefs, [{ id: 'future', weird: 1 }]);
+  assert.equal(JSON.parse(gone).topicRelations, undefined);
+  for (let round = 0; round < 2; round++) {
+    await h.view.historyTravel.travel(false); await readBack();
+    assert.equal(JSON.stringify(await h.saved()), before, `undo ${round}`);
+    assert.equal(refEls(h)[0].hasClass('is-unavailable'), unavailable);
+    assert.ok(h.view.history.canRedo, `redo is offered after undo ${round}`);
+    await h.view.historyTravel.travel(true); await readBack();
+    assert.equal(JSON.stringify(await h.saved()), gone, `redo ${round}`);
+    assert.equal(refEls(h).length, 0);
+  }
+  await h.view.historyTravel.travel(false); await readBack();
+  await h.view.historyTravel.travel(false); await readBack();
+  assert.equal(JSON.stringify(await h.saved()), start, 'the step before the removal can still be undone');
+  assert.equal(h.view.map, open, 'the open map stays the same object');
+  assert.equal(h.view.map.nodes, nodes, 'and so does its card list');
+});

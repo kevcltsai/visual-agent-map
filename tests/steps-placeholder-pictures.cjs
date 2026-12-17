@@ -54,9 +54,13 @@ test('the time grows with the length of a line, not with its square', () => {
       drop(`![[a.png]]${piece.repeat(count)}`, { exists });
       return Number(process.hrtime.bigint() - start);
     };
+    // Four test shards run in parallel in CI, so one timing can be several times too slow. The fastest of many runs is the least
+    // disturbed one: a linear run gets there within a few tries, a quadratic one (8x the length = 64x the time) never does.
     time(20000);
-    const short = Math.min(time(20000), time(20000), time(20000));
-    const long = Math.min(time(160000), time(160000));
+    let short = Infinity;
+    for (let run = 0; run < 7; run++) short = Math.min(short, time(20000));
+    let long = Infinity;
+    for (let run = 0; run < 8 && !(long < short * 30); run++) long = Math.min(long, time(160000));
     assert.ok(long < short * 30, `${piece}: ${short} -> ${long}`);
   }
 });

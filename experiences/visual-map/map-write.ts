@@ -385,12 +385,17 @@ export class MapWrite {
     }
     const viewport = this.map.viewport;
     const target = this.map as unknown as Record<string, unknown>;
-    for (const key of Object.keys(target)) if (!(key in next)) delete target[key];
+    const held = { ...target };
+    // Every field is put back in the stored order: comparisons with the file are by JSON text, and a field that returns (an
+    // undone removal) would otherwise land last, read as an outside edit and clear the undo steps.
+    for (const key of Object.keys(target)) delete target[key];
     for (const [key, value] of Object.entries(next)) {
-      const current = target[key];
+      const current = held[key];
       // Arrays keep their identity too (the node list is held by cards and tests).
-      if (Array.isArray(current) && Array.isArray(value)) current.splice(0, current.length, ...(value as unknown[]));
-      else target[key] = value;
+      if (Array.isArray(current) && Array.isArray(value)) {
+        current.splice(0, current.length, ...(value as unknown[]));
+        target[key] = current;
+      } else target[key] = value;
     }
     this.map.viewport = clone(viewport);
   }

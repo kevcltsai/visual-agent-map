@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import vm from 'node:vm';
-import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertContainsOriginMain, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
+import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertContainsOriginMain, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, reloadOwnerObsidian, ownerBusyViaCli, vaultOpenInObsidian, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
 import { fetchDepsTable, refreshDepsTable } from '../scripts/test-affected.mjs';
 import { typecheckArgs } from '../scripts/build-product.mjs';
 import { viewerCacheEnabled, viewerInputs, viewerCacheKey, viewerCacheHit, readViewerCache, saveViewerCache } from '../scripts/viewer-cache.mjs';
@@ -1182,4 +1182,35 @@ test('owner install queue: --queue is only for --update-current and never with -
     assert.notEqual(result.status, 0, args.join(' '));
     assert.match(result.stderr, /--queue/, args.join(' '));
   }
+});
+
+// 2026-12-17: the owner's own Obsidian has no DevTools port, so installs never reloaded it; the official CLI does.
+test('the owner\'s open Obsidian is reloaded through the official CLI, and a failed reload fails the install', () => {
+  const ok = { isOpen: () => true, cliExists: () => true };
+  let seen;
+  const cli = stdout => args => { seen = args; return { status: 0, stdout, stderr: '' }; };
+  assert.deepEqual(reloadOwnerObsidian('/x/vam-e2e-current', { ...ok, runCli: cli('=> {"enabled":true,"reloaded":true}\n') }), { open: true, enabled: true, reloaded: true });
+  assert.equal(seen[0], 'vault=vam-e2e-current', 'vault= is the first argument');
+  assert.deepEqual(reloadOwnerObsidian('/x/v', { ...ok, runCli: cli('{"enabled":false}') }), { open: true, enabled: false });
+  assert.throws(() => reloadOwnerObsidian('/x/v', { ...ok, runCli: () => ({ status: 1, stdout: '', stderr: 'The CLI is unable to find Obsidian.' }) }), /old plugin is still running.*Restart Obsidian/s);
+  assert.throws(() => reloadOwnerObsidian('/x/v', { ...ok, runCli: () => ({ status: null, error: new Error('ETIMEDOUT'), stdout: '' }) }), /ETIMEDOUT/);
+  assert.throws(() => reloadOwnerObsidian('/x/v', { ...ok, runCli: cli('{"enabled":true,"reloaded":false}') }), /was not reloaded/);
+  assert.throws(() => reloadOwnerObsidian('/x/v', { ...ok, cliExists: () => false, runCli: cli('') }), /not found/);
+  let called = false;
+  assert.deepEqual(reloadOwnerObsidian('/x/v', { isOpen: () => false, runCli: () => { called = true; return {}; } }), { open: false });
+  assert.equal(called, false, 'a vault that is not open is never opened by the CLI');
+  assert.throws(() => reloadOwnerObsidian('/x/v', { ...ok, waitIdle: () => { throw new Error('AI work is running'); }, runCli: () => { called = true; return {}; } }), /AI work is running/);
+  assert.equal(called, false, 'no reload while AI work is running');
+  const config = JSON.stringify({ vaults: { a: { path: '/x/v', open: true }, b: { path: '/x/w' } } });
+  assert.equal(vaultOpenInObsidian('/x/v', () => config), true);
+  assert.equal(vaultOpenInObsidian('/x/w', () => config), false);
+  assert.equal(vaultOpenInObsidian('/x/v', () => { throw new Error('nope'); }), false);
+});
+
+test('the owner\'s busy list is read through the CLI, and an unreadable answer counts as busy', () => {
+  const answer = (stdout, status = 0) => () => ({ status, stdout, stderr: '' });
+  assert.deepEqual(ownerBusyViaCli('/x/v', answer('=> []\n')), []);
+  assert.match(ownerBusyViaCli('/x/v', answer('=> ["activeTasks","writing"]'))[0], /activeTasks、writing/);
+  assert.equal(ownerBusyViaCli('/x/v', answer('Error: boom', 1)).length, 1);
+  assert.equal(ownerBusyViaCli('/x/v', answer('=> ok')).length, 1);
 });

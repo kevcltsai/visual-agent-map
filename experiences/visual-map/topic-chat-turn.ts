@@ -5,7 +5,7 @@ import type { CardTaskContext } from "./card-task-context";
 import { chatSynthesisOptions } from "./topic-integration";
 import { researchMediaLine, type TopicChatWork, type SubtreeChainOutcome } from "./topic-chat-work";
 import type { ChatExpander } from "./chat-expand";
-import { researchWebLines, tallyResearch, type ResearchWebTally } from "./chat-research-run";
+import { researchWebText, tallyResearch, type ResearchWebTally } from "./chat-research-run";
 import type { TopicChatRequest } from "./topic-chat-request";
 import type { MapWrite } from "./map-write";
 import type { RunAvailability } from "./run-availability";
@@ -421,12 +421,14 @@ export class TopicChatTurns {
   ): void {
     const { entry, node, controller, live } = job;
     const { chain, researchedFirst, children, web, written, failure } = result;
-    const webText = researchWebLines(web).map(line => line.text);
+    const webText = researchWebText(web);
     if (written && chain) {
       const finished = unresearchedList(this.cardContext.subtreePlanNodes(), node.id);
       this.settleTopicChat(
         entry,
-        [t("ui.topic_chat_subtree_done_0_1_2", chain.read, finished.total, chain.rewritten + 1), ...webText].join(" "),
+        [t("ui.topic_chat_subtree_done_0_1_2", chain.read, finished.total, chain.rewritten + 1), webText]
+          .filter(Boolean)
+          .join(" "),
         live,
         false,
         "done"
@@ -438,8 +440,10 @@ export class TopicChatTurns {
           researchedFirst
             ? t("ui.topic_chat_synthesis_researched_first_0_1", researchedFirst, children)
             : t("ui.topic_chat_synthesis_done_0", children),
-          ...webText
-        ].join(" "),
+          webText
+        ]
+          .filter(Boolean)
+          .join(" "),
         live,
         false,
         "done"

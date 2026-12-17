@@ -260,7 +260,7 @@ export const zhCN: Record<TranslationKey, string> = {
     "请只用 Markdown 标题写大纲，不要写其他文字。\n- 只用一个 # 标题当主题。\n- 第一层子议题用 ##，下一层用 ###，依此类推。\n- 不要用粗体或列表代替标题。\n- 标题总数不超过 100 个。\n只输出大纲本身。",
   "ui.outline_import_preview_count": "{0} 个议题，{1} 层",
   "ui.outline_import_preview_empty": "粘贴或生成大纲，就会显示预览。",
-  "ui.outline_import_shallow": "创建后逐一对每个议题做简短研究（会使用 AI 额度）",
+  "ui.outline_import_shallow": "创建后逐一对每个子议题做简短研究（只有一个议题时研究它本身；会使用 AI 额度）",
   "ui.outline_import_add": "加入心智图",
   "ui.outline_import_placement": "放到哪里",
   "ui.outline_import_placement_tree": "当前心智图（添加一棵树）",
@@ -332,12 +332,14 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.multi_research_not_started": "地图保存失败，这批研究没有开始。",
   "ui.multi_research_finished": "研究完成：成功 {0}／{1}，{2} 个失败，{3} 个跳过。",
   "ui.multi_research_searches_0": "已联网搜索 {0} 次。",
+  "ui.multi_research_searches_0_pages_1": "已联网搜索 {0} 次、打开 {1} 个网页。",
   "ui.research_media_on": "开",
   "ui.research_media_off": "关",
   "ui.research_media_settings": "研究开关",
   "ui.research_media_chat": "这次对话要求",
   "ui.research_media_line_0_1_2_3": "找图：{0}（{1}）・找视频：{2}（{3}）",
   "ui.research_media_web_off": "联网研究已关闭：不找图片、不找视频。",
+  "ui.research_media_light_0_1": "找图：{0}（{1}）・浅研究不找视频",
   "ui.multi_research_stopped": "研究已停止：成功 {0}／{1}，{2} 个失败，{3} 个跳过。",
   "ui.outline_import_partial": "创建了 {0}／{1} 个议题：{2}",
   "ui.outline_ai_generate": "AI 生成大纲",
@@ -2749,7 +2751,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_find_videos_name": "研究时找视频",
   "ui.settings_auto_short_research_name": "导入大纲后自动做简短研究",
   "ui.settings_auto_short_research_desc":
-    "逐一替新议题做一次简短研究。这是导入窗口里勾选框的起始值，每次导入仍可更改。",
+    "逐一替新的子议题做一次简短研究；大纲只有一个议题时研究它本身。这是导入窗口里勾选框的起始值，每次导入仍可更改。",
   "ui.settings_auto_short_research_cost": "每个新议题最多增加 3 次 AI 调用：查资料、写作、找图；关闭联网研究时 1 次",
   "ui.settings_max_auto_calls_name": "一次自动作业最多几次 AI 调用",
   "ui.settings_max_auto_calls_desc":
@@ -3666,5 +3668,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_skip_nothing_0": "下层没有可整合的内容 {0}",
   "ui.research_skip_changed_0": "中途改过 {0}",
   "ui.research_skip_left_0": "还没写到 {0}",
-  "ui.plan_then_search": "先做企划再查"
+  "ui.research_failed_cards_0": "失败的卡片：{0}。",
+  "ui.research_failed_cards_0_1": "失败的卡片：{0}等，共 {1} 张。",
+  "ui.plan_then_search": "先做企划再查",
+  "ui.sentence_end": "。"
 };

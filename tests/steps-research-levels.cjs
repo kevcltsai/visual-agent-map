@@ -689,12 +689,13 @@ const REQUEST = { title: 'M', cards: [{ id: 'r', title: 'R', parentId: null, sum
 const row = extra => ({ card: 'n2', summary: 'One holds.', points: ['p1', 'p2', 'p3'], preview: 'Body text.', cover: 'none', ...extra });
 const parse = (rows, request = REQUEST) => researchOutlineStep.parse(JSON.stringify({ cards: rows }), request);
 
-test('the reply: unknown, context and repeated cards are dropped; one without points or a preview is left out; an empty reply is refused', () => {
+test('the reply: unknown and repeated cards are dropped, a context card is kept for the caller; one without points or a preview is left out; an empty reply is refused', () => {
   const reply = parse([row(), row({ summary: 'Two' }), row({ card: 'n1' }), row({ card: 'n9' })]);
-  assert.deepEqual([...reply.keys()], ['a']);
+  assert.deepEqual([...reply.keys()].sort(), [REQUEST.cards[0].id, 'a'].sort());
   assert.equal(reply.get('a').summary, 'One holds.\n\n- p1\n- p2\n- p3');
   assert.equal(reply.get('a').cover, undefined);
   assert.throws(() => parse([]));
+  assert.deepEqual([...parse([row({ card: 'n1' })]).keys()], [REQUEST.cards[0].id], 'kept even when none of its own cards is there');
   assert.throws(() => parse([row({ points: ['p1'] })]));
   assert.throws(() => parse([row({ preview: '' })]));
   const researched = { ...REQUEST, cards: [REQUEST.cards[0], { ...REQUEST.cards[1], content: 'Its note.' }] };
@@ -868,4 +869,125 @@ test('undoing a summary the chat wrote leaves no trace of the AI\'s text on an o
   assert.equal((await h.note(h.kids[0])).summary, 'Old 3 words.');
   assert.deepEqual(marks(), before);
   assert.equal(summaryOwner(await h.note(h.kids[0])), 'unknown');
+});
+
+/** A tree with one researched card: the deep summary makes two calls, one for it and one for the cards nobody researched. */
+async function twoCalls(outline) {
+  const h = await tree({ outline: (request, signal) => outline(request, h, signal) });
+  await make(h, h.kids[0]);
+  await h.sync();
+  return h;
+}
+
+test('a card its own call leaves out is written from the other call that answered for it; no call is added, and one undo takes all back', async () => {
+  for (const order of ['the other call first', 'its own call first']) {
+    let open; const gate = new Promise(resolve => { open = resolve; });
+    const h = await twoCalls(async (request, at) => {
+      const own = request.write.includes(at.root.id);
+      const reply = replyTo(request);
+      if (own === (order === 'the other call first')) await gate; else setTimeout(open, 5);
+      if (own) reply.delete(at.root.id);
+      else reply.set(at.root.id, { summary: 'From the other call.\n\n- a\n- b\n- c', preview: 'P.' });
+      return reply;
+    });
+    const before = await Promise.all([h.root, ...h.kids].map(h.raw));
+    await h.view.treeProof.levels.start('outline');
+    assert.equal(h.calls.length, 2, order);
+    assert.ok((await h.note(h.root)).summary.startsWith('From the other call.'), order);
+    assert.ok(notices.at(-1).includes('3 summaries written, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
+    await h.view.historyTravel.travel(false);
+    assert.deepEqual((await Promise.all([h.root, ...h.kids].map(h.note))).map(note => note.summary.includes('From the other')), [false, false, false]);
+    assert.equal(before.length, 3);
+  }
+});
+
+test('an answer for a researched card from a call that did not read its note is never used; the old summary stays and the message names the card', async () => {
+  const h = await twoCalls(async (request, at) => {
+    const reply = replyTo(request);
+    if (request.write.includes(at.kids[0].id)) { reply.delete(at.kids[0].id); return reply; }
+    return reply.set(at.kids[0].id, { summary: 'Made up.\n\n- a\n- b\n- c', preview: '' });
+  });
+  const before = await h.raw(h.kids[0]);
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(await h.raw(h.kids[0]), before);
+  assert.ok(notices.at(-1).includes('1 failed. Failed: Kid1.'), notices.at(-1));
+});
+
+test('a card the user locked or wrote meanwhile is not filled in from the other call', async () => {
+  const h = await twoCalls(async (request, at) => {
+    const reply = replyTo(request);
+    if (request.write.includes(at.root.id)) { reply.delete(at.root.id); await at.repo.updateNote(at.root.path, { summary: 'Typed while it ran.' }); return reply; }
+    return reply.set(at.root.id, { summary: 'From the other call.\n\n- a\n- b\n- c', preview: 'P.' });
+  });
+  await h.view.treeProof.levels.start('outline');
+  assert.equal((await h.note(h.root)).summary, 'Typed while it ran.');
+});
+
+test('a deep summary whose call failed names the first three cards and how many failed', async () => {
+  const h = await tree({ children: 5, outline: async () => { throw new Error('no reply'); } });
+  await h.view.treeProof.levels.start('outline');
+  assert.ok(notices.at(-1).includes('6 failed. Failed: Root, Kid1, Kid2 and others, 6 cards in all.'), notices.at(-1));
+});
+
+test('the light and the deep research name the card that failed', async () => {
+  for (const start of [h => h.view.treeProof.levels.start('preview'), h => h.view.treeProof.levels.card(h.kids[1].id), async h => { await RA(h); await ended(h); }]) {
+    const h = await tree();
+    const research = h.view.researchRun.researchChild.bind(h.view.researchRun);
+    h.view.researchRun.researchChild = (child, ...rest) => child.id === h.kids[1].id ? Promise.reject(new Error('no reply')) : research(child, ...rest);
+    await start(h);
+    await settled();
+    assert.ok(notices.at(-1).includes('1 failed. Failed: Kid2.'), notices.at(-1));
+  }
+});
+
+test('the light report does not call the video switch off, and every part of the message ends as a sentence', async () => {
+  const h = await tree();
+  await h.view.treeProof.levels.start('preview');
+  await settled();
+  assert.ok(notices.at(-1).includes('A light research does not look for videos.'), notices.at(-1));
+  assert.ok(!/Find videos/.test(notices.at(-1)), notices.at(-1));
+  const { researchWebText } = load('experiences/visual-map/chat-research-run.ts', { obsidian });
+  assert.equal(researchWebText({ searches: 3, opened: 4, image: [{ added: true }, { added: true }], unsure: 1 }),
+    'Web searches made: 3; pages opened: 4. Picture search: 2 cards got a picture. ' + researchWebText({ searches: 0, unsure: 1 }));
+});
+
+test('one topic researched alone (an outline of one title) runs, is counted as its own batch, and can run again', async () => {
+  const h = await tree();
+  for (let run = 1; run <= 2; run++) {
+    await h.view.researchRun.startShallowResearch(h.kids[0], [h.kids[0]], { ...h.view.runAvailability.modeOptions(), referenceGroups: [] });
+    await settled();
+    assert.equal(h.asks.length, run);
+    assert.equal(h.asks.at(-1).title, 'Kid1');
+    assert.equal(h.host.quickExpandPending.size, 0);
+  }
+  assert.match((await h.note(h.kids[0])).detail, /NEW-Kid1/);
+});
+
+test('a call that failed but whose card another call answered for shows no error, and a first answer is kept', async () => {
+  const h = await twoCalls(async (request, at) => {
+    if (request.write.includes(at.root.id)) { await new Promise(resolve => { setTimeout(resolve, 5); }); throw new Error('timed out'); }
+    const reply = replyTo(request);
+    for (const card of [at.root, at.kids[1]]) reply.set(card.id, { summary: 'From the other call.\n\n- a\n- b\n- c', preview: 'P.' });
+    return reply;
+  });
+  const shown = notices.length;
+  await h.view.treeProof.levels.start('outline');
+  assert.ok(notices.at(-1).includes('3 summaries written, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
+  assert.ok(!notices.slice(shown).some(text => /timed out/.test(text)), notices.slice(shown).join(' | '));
+});
+
+test('a deep research names a card that was deleted after it failed, and the cards of a failed plan', async () => {
+  const h = await tree();
+  const research = h.view.researchRun.researchChild.bind(h.view.researchRun);
+  h.view.researchRun.researchChild = (child, ...rest) => child.id === h.kids[1].id ? Promise.reject(new Error('no reply')) : research(child, ...rest);
+  const describe = h.view.cardContext.describeForReview.bind(h.view.cardContext);
+  h.view.cardContext.describeForReview = id => id === h.kids[1].id ? undefined : describe(id);
+  await RA(h);
+  await ended(h);
+  assert.ok(notices.at(-1).includes('1 failed. Failed: Kid2.'), notices.at(-1));
+  const q = await tree({ knowledge: false });
+  q.view.planBlocks.twoBlocksStop = async () => true;
+  await RA(q);
+  await ended(q);
+  assert.match(notices.at(-1), /3 failed\. Failed: .*Kid1.*Kid2/);
 });

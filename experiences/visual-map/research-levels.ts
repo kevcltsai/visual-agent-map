@@ -12,12 +12,15 @@ import { localDate } from "../../core/map-chat-transcript";
 import {
   RESEARCH_OUTLINE_CARDS,
   RESEARCH_OUTLINE_SEARCHES,
-  RESEARCHED_OUTLINE_CARDS
+  RESEARCHED_OUTLINE_CARDS,
+  type ResearchOutlineReply,
+  type ResearchOutlineText
 } from "../../core/steps/research-outline/step";
 import { proofBody } from "../../core/steps/research-proof/step";
 import { coverFolderName } from "../../core/book-pipeline/cover";
-import { addTally, researchWebLines, type ResearchWebTally } from "./chat-research-run";
-import { runReport, skippedWhy, type SkipReason } from "./research-report";
+import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
+import { failedCards, runReport, skippedWhy, type SkipReason } from "./research-report";
+import type { ChatResearchOutcome } from "./map-chat-chain-run";
 import { errorNotice } from "./note-style-picker";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import { noteUndoStep } from "./note-undo";
@@ -60,6 +63,10 @@ interface LevelResult {
   unsure: number;
   /** Why each other card was left alone. */
   skipped: SkipReason[];
+  /** Which cards failed. */
+  failedTitles: string[];
+  /** Runs after the last call of the run: a card its own call left out gets what another call said about it, or has failed. */
+  finish: () => Promise<void>;
   error?: unknown;
 }
 
@@ -104,10 +111,11 @@ function treeOf(nodes: readonly PlanNode[], id: string): PlanNode[] {
   return [root, ...nodes.filter(node => node !== root && rootOf(node) === root)];
 }
 
-const webText = (web: ResearchWebTally): string =>
-  researchWebLines(web)
-    .map(line => line.text)
-    .join(" ");
+/** The titles of the cards a batch failed on. */
+const failedOf = (outcome: ChatResearchOutcome): string[] =>
+  outcome.kind === "settled"
+    ? (outcome.topics ?? []).filter(topic => topic.status === "failed").map(topic => topic.title)
+    : [];
 
 /**
  * What 深摘要 may do with the summary a card has. "keep": the user wrote it, only the preview is written. "backup": who wrote it
@@ -217,7 +225,8 @@ export class ResearchLevels {
       .runBriefs([id], tally => addTally(web, tally), new AbortController().signal, `brief:${path}:${id}`);
     if (outcome.kind !== "settled") return;
     const kept = outcome.succeeded ? own.size : 0;
-    this.report(1, outcome.stopped > 0, outcome.succeeded, [], outcome.failed, kept, webText(web));
+    const failed = failedOf(outcome);
+    this.report(1, outcome.stopped > 0, outcome.succeeded, [], outcome.failed, kept, researchWebText(web), failed);
     if (!this.host.closed() && this.session.map?.id === map.id) await this.host.mapWrite().hydrate();
   }
   /** The cards whose summary is the user's, as their notes are now. */
@@ -356,11 +365,12 @@ export class ResearchLevels {
     reasons: readonly SkipReason[],
     failed: number,
     kept: number,
-    web = ""
+    web = "",
+    failedTitles: readonly string[] = []
   ): void {
     new Notice(
       [
-        runReport({ name: t("ui.research_all_preview"), stopped, total, done, failed, reasons }),
+        runReport({ name: t("ui.research_all_preview"), stopped, total, done, failed, failedTitles, reasons }),
         kept ? t("ui.research_level_kept_0", kept) : "",
         web
       ]
@@ -397,7 +407,8 @@ export class ResearchLevels {
       reasons,
       outcome.failed,
       written.filter(id => own.has(id)).length,
-      webText(web)
+      researchWebText(web),
+      failedOf(outcome)
     );
     if (live()) await this.host.mapWrite().hydrate();
     if (written.length) await this.host.treeAlignment().markAligned(written, { path, id: map.id });
@@ -439,11 +450,13 @@ export class ResearchLevels {
         for (let next = queue.shift(); next && !run.signal.aborted; next = queue.shift()) await next();
       };
       await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, worker));
+      for (const item of results) await item.finish();
       const sum = (key: "done" | "failed" | "kept" | "unsure"): number =>
         results.reduce((total, item) => total + item[key], 0);
       const error = results.find(item => item.error !== undefined)?.error;
-      if (error !== undefined && !run.signal.aborted) errorNotice(error);
       const [done, kept, failed, unsure] = [sum("done"), sum("kept"), sum("failed"), sum("unsure")];
+      // A call that failed but whose cards another call answered for is no failure.
+      if (error !== undefined && failed && !run.signal.aborted) errorNotice(error);
       const total = trees.flatMap(tree => tree.cards).length;
       // A stop leaves cards without a reason of their own: they are the ones not written yet.
       const skipped = total - done - kept - failed;
@@ -453,6 +466,7 @@ export class ResearchLevels {
           run.signal.aborted
             ? t("ui.research_outline_stopped_0_1_2_3_4_5", ...counts)
             : t("ui.research_outline_finished_0_1_2_3_4_5", ...counts),
+          failedCards(results.flatMap(item => item.failedTitles)),
           skippedWhy(
             results.flatMap((item, at) => [...trees[at].leave, ...item.skipped]),
             skipped
@@ -483,7 +497,15 @@ export class ResearchLevels {
     covers: CoverJob[],
     written: (path: string, name: string, change: SummaryChange) => void
   ): Promise<LevelResult> {
-    const result: LevelResult = { done: 0, failed: 0, kept: 0, unsure: 0, skipped: [] };
+    const result: LevelResult = {
+      done: 0,
+      failed: 0,
+      kept: 0,
+      unsure: 0,
+      skipped: [],
+      failedTitles: [],
+      finish: async () => {}
+    };
     const context = this.host.cardContext();
     const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
     const pathOf = new Map(map.nodes.map(node => [node.id, node.path]));
@@ -535,8 +557,35 @@ export class ResearchLevels {
         },
         signal
       ));
+    // What a call said about a card it was not asked to write; used when the call that was asked leaves the card out.
+    const spare: ResearchOutlineReply = new Map();
+    const missing: string[] = [];
+    const fail = (id: string): void => {
+      result.failed++;
+      result.failedTitles.push(read.get(id)!.title);
+    };
+    const writeOne = async (id: string, text: ResearchOutlineText): Promise<void> => {
+      const saved = read.get(id)!;
+      const path = pathOf.get(id)!;
+      const rule = summaryRule(saved);
+      if (rule === "backup" && !(await this.backup(path))) return fail(id);
+      const wrote = await runs.writeOutline({
+        path,
+        saved,
+        summary: rule === "keep" ? undefined : text.summary,
+        preview: text.preview,
+        map,
+        origin: this.host.owner(),
+        signal,
+        onWritten: change => written(path, saved.title, { id, ...change })
+      });
+      if (wrote !== "written") return void result.skipped.push("changed");
+      result[rule === "keep" ? "kept" : "done"]++;
+      if (rule === "backup") result.unsure++;
+      if (text.cover) covers.push({ path, title: saved.title, search: text.cover, folder });
+    };
     const writeBatch = async (write: readonly string[], online: boolean): Promise<void> => {
-      let left = write.length;
+      const left = [...write];
       try {
         const findings = online ? await lookUp() : "";
         if (signal.aborted) return;
@@ -563,37 +612,32 @@ export class ResearchLevels {
           },
           signal
         );
+        // A researched card is only ever written from its own content, which no other call read.
+        for (const [id, text] of reply)
+          if (!write.includes(id) && ids.includes(id) && (online || !spare.has(id))) spare.set(id, text);
         for (const id of write) {
           if (signal.aborted) break;
           const text = reply.get(id);
-          const saved = read.get(id)!;
-          const path = pathOf.get(id)!;
-          const rule = summaryRule(saved);
-          const wrote =
-            !text || (rule === "backup" && !(await this.backup(path)))
-              ? "failed"
-              : await runs.writeOutline({
-                  path,
-                  saved,
-                  summary: rule === "keep" ? undefined : text.summary,
-                  preview: text.preview,
-                  map,
-                  origin: this.host.owner(),
-                  signal,
-                  onWritten: change => written(path, saved.title, { id, ...change })
-                });
-          left--;
-          if (wrote === "written") {
-            result[rule === "keep" ? "kept" : "done"]++;
-            if (rule === "backup") result.unsure++;
-            if (text?.cover) covers.push({ path, title: saved.title, search: text.cover, folder });
-          } else if (wrote === "failed") result.failed++;
-          else result.skipped.push("changed");
+          if (text) await writeOne(id, text);
+          else missing.push(id);
+          left.shift();
         }
       } catch (error) {
         if (signal.aborted) return;
         result.error ??= error;
-        result.failed += left;
+        missing.push(...left);
+      }
+    };
+    result.finish = async () => {
+      for (const id of missing) {
+        const text = signal.aborted ? undefined : spare.get(id);
+        try {
+          if (text) await writeOne(id, text);
+          else fail(id);
+        } catch (error) {
+          result.error ??= error;
+          fail(id);
+        }
       }
     };
     for (let from = 0; from < ids.length; from += RESEARCH_OUTLINE_CARDS) {

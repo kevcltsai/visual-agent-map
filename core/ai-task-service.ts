@@ -587,8 +587,14 @@ export class AiTaskService {
       // What proves a page was opened: the events of this call and, after a look-up, the look-up's (never the model's own claim).
       const proofEvents = [...lookupEvents, ...webEvents];
       const provesWeb = countsWeb || withLookup;
-      if (countsWeb)
+      if (countsWeb) {
         result.retrievals = retrievals + lookupEvents.filter(event => event.method === "item/completed").length;
+        result.searches = proofEvents.filter(
+          event =>
+            event.method === "item/completed" &&
+            (event.params as { item?: { action?: { type?: string } | null } }).item?.action?.type === "search"
+        ).length;
+      }
       const pagesOpened = provesWeb ? openedUrlsFromEvents(proofEvents) : [];
       // A search-only run opens no page: the urls its search returned stand in for the opened ones (marking, videos).
       const openedUrls =

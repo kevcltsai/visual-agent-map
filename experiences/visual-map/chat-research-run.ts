@@ -34,6 +34,8 @@ import type { ResearchRequestWithReferences } from "./chat-research-sources";
 /** Web activity of the topics a research batch finished: the searches made. */
 export interface ResearchWebTally {
   searches: number;
+  /** The pages opened, told beside the searches. */
+  opened?: number;
   /** The one line that says whether the run looked for images and videos, and why (settings or this chat request). */
   media?: string;
   /** What the proofread of each Standard or In-depth card came to; nothing for a card that was never proofread. */
@@ -53,6 +55,7 @@ export function tallyResearch(web: ResearchWebTally, result: Pick<AiResult, "pro
 /** Adds the tally of one batch to that of the run it belongs to. */
 export function addTally(run: ResearchWebTally, batch: ResearchWebTally): void {
   run.searches += batch.searches;
+  if (batch.opened) run.opened = (run.opened ?? 0) + batch.opened;
   if (batch.media) run.media = batch.media;
   if (batch.proof) (run.proof ??= []).push(...batch.proof);
   if (batch.image) (run.image ??= []).push(...batch.image);
@@ -64,13 +67,23 @@ export function researchWebLines(web: ResearchWebTally): MapChatLine[] {
   const proof = researchProofLine(web.proof ?? []);
   const image = researchImageLine(web.image ?? []);
   return [
-    ...(web.searches ? [{ status: "done" as const, text: t("ui.multi_research_searches_0", web.searches) }] : []),
+    ...(web.opened
+      ? [{ status: "done" as const, text: t("ui.multi_research_searches_0_pages_1", web.searches, web.opened) }]
+      : web.searches
+        ? [{ status: "done" as const, text: t("ui.multi_research_searches_0", web.searches) }]
+        : []),
     ...(web.media ? [{ status: "done" as const, text: web.media }] : []),
     ...(proof ? [{ status: "done" as const, text: proof }] : []),
     ...(image ? [{ status: "done" as const, text: image }] : []),
     ...(web.unsure ? [{ status: "done" as const, text: t("ui.summary_unsure_backed_up_0", web.unsure) }] : [])
   ];
 }
+
+/** {@link researchWebLines} as the running text of one message: each line ends as a sentence. */
+export const researchWebText = (web: ResearchWebTally): string =>
+  researchWebLines(web)
+    .map(({ text }) => (/[.。]$/.test(text) ? text : `${text}${t("ui.sentence_end")}`))
+    .join(" ");
 
 /** What the chat's research batches need from the map view. */
 export interface ChatResearchHost {

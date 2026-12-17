@@ -2267,7 +2267,7 @@ integrationTest('topic chat batch research shows the proofread and picture lines
   await h.host('root').submit('synthesize', 'all'); await waitFor(() => calls.length === 1);
   calls[0].done({ summary: 'S', detail: 'D', proof: PROOF, image: { added: true } }); calls[0].gate.resolve();
   await waitFor(() => !h.entry('root').session.running);
-  assert.equal(h.entry('root').session.turns.at(-1).text, `${t('ui.topic_chat_synthesis_researched_first_0_1', 1, 2)} ${proofText} ${imageText}`);
+  assert.equal(h.entry('root').session.turns.at(-1).text, `${t('ui.topic_chat_synthesis_researched_first_0_1', 1, 2)} ${proofText}. ${imageText}.`);
   // Plan steps of a research-first chain.
   const c = await harness(); await deepen(c); stubChain(c);
   const agent = c.view.researchRun.runAgent;

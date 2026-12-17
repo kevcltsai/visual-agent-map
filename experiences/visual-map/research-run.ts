@@ -127,6 +127,9 @@ export class ResearchRun {
     noticeGate?: { shown: boolean }
   ): Promise<void> {
     const signal = options.signal;
+    // A topic researched alone is its own batch: its path stays free for the research itself.
+    const self = children.includes(parent);
+    const key = self ? `brief:${this.session.path}:${parent.id}` : parent.path;
     // Everything that depends on the map or the model as they are when the batch starts is taken before the sources are read.
     const now = this.runAvailability.runChoice();
     const runOnce = options.runOnce ? { reasoning: now.reasoning, ...options.runOnce } : now;
@@ -138,7 +141,7 @@ export class ResearchRun {
     }
     let respaced = false;
     const gate = noticeGate ?? { shown: false };
-    this.plugin.quickExpandPending.add(parent.path);
+    if (!self) this.plugin.quickExpandPending.add(parent.path);
     // The map's sources are read once before the batch starts and go to every child; too large for one request, they are condensed once.
     const sources = await this.batchSources(options.referenceGroups ?? [], children.length, runOnce, signal);
     // The overview of a newly expanded card is always the brief research (its note gets `research-overview`).
@@ -149,7 +152,7 @@ export class ResearchRun {
       referenceGroups: sources.groups
     });
     return this.plugin.expansionCoordinator.start(
-      parent.path,
+      key,
       children,
       // Charts follow the research depth like every research entry (see researchChild): "fast" adds none.
       async (child, batchSignal, accepted, saved) =>
@@ -170,8 +173,8 @@ export class ResearchRun {
           saved
         ),
       () => {
-        const state = this.plugin.expansionBatches.get(parent.path);
-        if (state?.status === "running") this.plugin.quickExpandPending.add(parent.path);
+        const state = this.plugin.expansionBatches.get(key);
+        if (!self && state?.status === "running") this.plugin.quickExpandPending.add(parent.path);
         else this.plugin.quickExpandPending.delete(parent.path);
         if (state && state.status !== "running" && !respaced) {
           respaced = true;

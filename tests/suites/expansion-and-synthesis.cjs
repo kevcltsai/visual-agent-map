@@ -1217,7 +1217,7 @@ integrationTest('multi research: stop before any topic is accepted gives exactly
   await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.plugin.expansionBatches.get(h.key).status !== 'running');
   assert.equal(h.notices.length, 1, h.notices.join('|'));
-  assert.equal(h.notices[0], 'Research stopped: 0 of 1 succeeded, 0 failed, 0 skipped. Find images: on (research switches) · Find videos: on (research switches)');
+  assert.equal(h.notices[0], 'Research stopped: 0 of 1 succeeded, 0 failed, 0 skipped. Find images: on (research switches) · Find videos: on (research switches).');
 });
 integrationTest('multi research: a topic that became busy before dispatch is skipped, not failed', async () => {
   const h = await multiResearchHarness([...'ABCDEFGHIJKLM']);
@@ -1230,7 +1230,7 @@ integrationTest('multi research: a topic that became busy before dispatch is ski
   assert.equal(h.runs.length, 12);
   const state = h.plugin.expansionBatches.get(h.key);
   assert.equal(state.failures.length, 0);
-  assert.equal(h.notices.at(-1), 'Research finished: 12 of 13 succeeded, 0 failed, 1 skipped. Find images: on (research switches) · Find videos: on (research switches)');
+  assert.equal(h.notices.at(-1), 'Research finished: 12 of 13 succeeded, 0 failed, 1 skipped. Find images: on (research switches) · Find videos: on (research switches).');
 });
 integrationTest('multi research summary counts only successful topics as succeeded', async () => {
   const h = await multiResearchHarness(['A', 'B']);
@@ -1239,7 +1239,7 @@ integrationTest('multi research summary counts only successful topics as succeed
   await until(() => h.runs.length === 2);
   h.finish.get('A')('boom'); h.finish.get('B')();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
-  assert.equal(h.notices.at(-1), 'Research finished: 1 of 2 succeeded, 1 failed, 0 skipped. Find images: on (research switches) · Find videos: on (research switches)');
+  assert.equal(h.notices.at(-1), 'Research finished: 1 of 2 succeeded, 1 failed, 0 skipped. Find images: on (research switches) · Find videos: on (research switches).');
 });
 integrationTest('multi research summary says whether images and videos were looked for and why: settings, or the chat words for this run', async () => {
   const h = await multiResearchHarness(['A']);
@@ -1248,7 +1248,7 @@ integrationTest('multi research summary says whether images and videos were look
   await until(() => h.runs.length === 1);
   h.finish.get('A')();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
-  assert.equal(h.notices.at(-1), 'Research finished: 1 of 1 succeeded, 0 failed, 0 skipped. Find images: off (this chat request) · Find videos: on (this chat request)');
+  assert.equal(h.notices.at(-1), 'Research finished: 1 of 1 succeeded, 0 failed, 0 skipped. Find images: off (this chat request) · Find videos: on (this chat request).');
 });
 const templateSection = (id, name, extra = {}) => ({ id, name, description: '', role: 'none', aliases: [], ...extra });
 const testTemplate = (id, names) => ({ id, name: `Template ${id}`, sections: names.map((name, index) => templateSection(`${id}-${index}`, name)) });

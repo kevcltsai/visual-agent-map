@@ -28,6 +28,17 @@ export function skippedWhy(reasons: Iterable<SkipReason>, skipped: number): stri
   return t("ui.research_skipped_why_0", parts.join(t("ui.list_separator")));
 }
 
+/** Most failed cards a message names. */
+const FAILED_NAMED = 3;
+/** Which cards failed, by name: the first few and how many there are. "" when none failed or no name is known. */
+export function failedCards(titles: readonly string[], failed = titles.length): string {
+  if (!titles.length || !failed) return "";
+  const names = titles.slice(0, FAILED_NAMED).join(t("ui.list_separator"));
+  return failed > Math.min(titles.length, FAILED_NAMED)
+    ? t("ui.research_failed_cards_0_1", names, failed)
+    : t("ui.research_failed_cards_0", names);
+}
+
 /** How a run over whole trees ended: the counts add up to every card of the trees (`total`), and only the reasons that happened are told. */
 export function runReport(input: {
   name: string;
@@ -35,6 +46,8 @@ export function runReport(input: {
   total: number;
   done: number;
   failed: number;
+  /** The titles of the failed cards, as far as they are known. */
+  failedTitles?: readonly string[];
   /** One for each skipped card whose reason is known. */
   reasons: Iterable<SkipReason>;
 }): string {
@@ -44,6 +57,7 @@ export function runReport(input: {
     input.stopped
       ? t("ui.research_run_stopped_0_1_2_3_4", ...counts)
       : t("ui.research_run_finished_0_1_2_3_4", ...counts),
+    failedCards(input.failedTitles ?? [], input.failed),
     skippedWhy(input.reasons, skipped)
   ]
     .filter(Boolean)

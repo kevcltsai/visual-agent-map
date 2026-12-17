@@ -62,6 +62,7 @@ test('a researched card gets a whole new summary from its own note, in a call of
   await h.sync();
   const before = await h.note(h.kids[0]);
   const id = h.kids[0].id;
+  const originals = (await Promise.all([h.root, ...h.kids].map(h.note))).map(item => item.summary);
   await h.view.treeProof.levels.start('outline');
   // The researched card waits for no look-up, so its call may start first.
   h.calls.sort((a, b) => b.write.length - a.write.length);
@@ -93,8 +94,10 @@ test('a researched card gets a whole new summary from its own note, in a call of
   assert.ok(notices.at(-1).includes('3 cards. 3 summaries written, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
   await steps[1].undo();
   assert.deepEqual((await Promise.all([h.root, ...h.kids].map(h.note))).map(item => item.summary), first.map(item => item.summary));
+  assert.deepEqual((await Promise.all([h.root, h.kids[1]].map(h.note))).map(item => item.researchOutline), [true, true], 'an unresearched card keeps its mark');
   await steps[0].undo();
-  assert.equal((await h.note(h.kids[0])).summary, before.summary);
+  assert.equal(steps[0].skipped.length, 0);
+  assert.deepEqual((await Promise.all([h.root, ...h.kids].map(h.note))).map(item => item.summary), originals);
 });
 
 test('an older researched card with points and no record of who wrote them is backed up and written anew, not taken for the user\'s', async () => {

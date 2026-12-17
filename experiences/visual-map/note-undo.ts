@@ -31,11 +31,11 @@ const TRACKED: readonly (keyof Note)[] = [
   "alignedTo"
 ];
 /**
- * Fields whose write changes others, so they go back together: a new summary makes the preview follow it, visual references
- * are merged into the Detail, and `status: completed` removes the last error.
+ * Fields whose write changes others, so they go back together: a new summary makes the preview follow it and ends the outline
+ * mark, visual references are merged into the Detail, and `status: completed` removes the last error.
  */
 const TOGETHER: readonly (readonly [keyof Note, readonly (keyof Note)[]])[] = [
-  ["summary", ["previewSection", "previewInitialized", "previewAutoHash", "summaryTextHash"]],
+  ["summary", ["previewSection", "previewInitialized", "previewAutoHash", "summaryTextHash", "researchOutline"]],
   ["visualReferences", ["detail"]],
   ["status", ["lastError"]]
 ];

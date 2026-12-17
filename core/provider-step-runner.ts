@@ -27,7 +27,7 @@ export interface ProviderStepHooks {
 /**
  * A runner for one prepared step: sends it to the Claude or Codex runtime through `AiCalls`, which registers the
  * call in `activeTasks` so a Stop button can abort it and writes the AI exchange log entry; this runner parses the reply.
- * `schema` is the step's response schema, or undefined for a plain text reply.
+ * `schema` is the step's response schema, or undefined for a plain text reply. The call never goes online: no web tool for Claude, no web sandbox for Codex.
  */
 export type ProviderStepRunner<Request, Output> = (
   request: Request,
@@ -52,16 +52,11 @@ export function providerStepRunner<
     stream?: boolean;
     /** Codex only: the result is the last message item even while `onText` streams, for a reply that is parsed strictly. */
     lastMessageOnly?: boolean;
-    /** The web is available but never required: web-only tool sandbox for Claude and Codex, no retrieval needed, not text-only. */
-    web?: boolean | (() => boolean);
-    /** Codex only: after this many searches the turn is told to write with what it has (0 or absent = no limit). */
-    searchBudget?: number;
-    /** Claude only: VAM's short system prompt in place of the CLI's default one; not used while the web is on. */
+    /** Claude only: VAM's short system prompt in place of the CLI's default one. */
     ownSystemPrompt?: boolean;
   }
 ): ProviderStepRunner<Request, Output> {
   return (request, signal, prepared, onStructuredJson, hooks) => {
-    const web = typeof config.web === "function" ? config.web() : config.web;
     return aiCalls.run(
       prepared,
       {
@@ -70,8 +65,7 @@ export function providerStepRunner<
         topic: config.topic(request),
         taskName: config.name,
         signal,
-        localCodex: !web,
-        ownWebModel: true,
+        localCodex: true,
         usage: { mapPath: request.usageMapPath },
         stopped: config.stopped,
         validate: runtime => {
@@ -79,11 +73,9 @@ export function providerStepRunner<
             throw new Error("Unsupported Claude model");
         },
         task: {
-          ...(web
-            ? { webSearch: true, webSearchOnly: true, optionalWebSearch: true, webFetch: false }
-            : { textOnly: true }),
-          searchBudget: config.searchBudget ?? 0,
-          ...(config.ownSystemPrompt && !web ? { ownSystemPrompt: true } : {}),
+          textOnly: true,
+          searchBudget: 0,
+          ...(config.ownSystemPrompt ? { ownSystemPrompt: true } : {}),
           ...(request.imageDataUrl ? { imageDataUrl: request.imageDataUrl } : {}),
           ...(config.stream ? { stream: true } : {}),
           ...(config.lastMessageOnly ? { resolveLast: true } : {}),

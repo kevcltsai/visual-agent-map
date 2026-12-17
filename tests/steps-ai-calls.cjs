@@ -559,10 +559,9 @@ test('only the known calls keep a web model of their own', () => {
   const root = require('node:path').resolve(__dirname, '..');
   const files = execFileSync('git', ['grep', '-lE', 'ownWebModel: true', '--', '*.ts'], { cwd: root, encoding: 'utf8' }).trim().split('\n').sort();
   assert.deepEqual(files, [
-    // A book chapter, its proofread and its pictures; the outlines; the note annotations. The picture search of research and of the
+    // A book chapter, its proofread and its pictures; the note annotations. The picture search of research and of the
     // map chat shares the annotations' call but is no exception: its callers give the picture search setting (steps-entry-parity).
     'core/ai-task-service.ts',
-    'core/provider-step-runner.ts',
     'core/steps/book-pipeline/ai-proof.ts',
     'core/steps/book-pipeline/find-images.ts',
     'experiences/markdown-context/markdown-context-ai.ts'

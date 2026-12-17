@@ -30,6 +30,8 @@ test('reading time: 30 min is 7,500 字, 1 h 15,000, 3 h 45,000; English 230 wor
   assert.equal(lp.unitForLanguage('en-US'), 'words');
   assert.equal(lp.unitForLanguage('zh-TW'), '字');
   assert.equal(lp.unitForLanguage(undefined), '字');
+  for (const id of ['zh-CN', 'ja', 'ko', 'same-as-input']) assert.equal(lp.unitForLanguage(id), '字', id);
+  for (const id of ['es', 'fr', 'de', 'pt', 'ru', 'ar', 'th', 'vi']) assert.equal(lp.unitForLanguage(id), 'words', id);
   assert.equal(lp.minutesOf(7500, '字'), 30);
   assert.equal(lp.minutesOf(0, '字'), 0);
 });

@@ -26,7 +26,7 @@ import {
   refusedReasons
 } from "../../core/book-pipeline/ai-fix";
 import { kindTextCeiling, bookKindProfile } from "../../core/book-pipeline/book-kind";
-import { isBudgetExhausted } from "../../core/admission";
+import { isBudgetExhausted, type AdmissionContext } from "../../core/admission";
 import { createBudgetAdmission, createStoreBudgetPort } from "../../core/book-pipeline/budget";
 import {
   bodyImageUrls,
@@ -397,7 +397,6 @@ export interface BookPipelinePorts {
   /** The program's callouts in the chapter notes (trial hint, review box). Absent: the notes are not touched. */
   callouts?: BookCalloutPort;
 }
-import type { AdmissionContext } from "../../core/admission";
 import type { FindImagesRequest, FoundImages } from "../../core/steps/book-pipeline/find-images";
 import type { ImageFit, ImageFitRequest } from "../../core/steps/book-pipeline/image-fit-check";
 import type { AiBookProofRequest, AiProofRequest, AiProofRun } from "../../core/steps/book-pipeline/ai-proof";
@@ -427,7 +426,7 @@ import { planSummaryKept, RunPlan } from "./run-plan";
 import { RunGlobal } from "./run-global";
 import { StructureUndo } from "./structure-undo";
 import { PlanEdit } from "./plan-edit";
-import { bookRunModels, keepRunModels } from "../../core/book-pipeline/run-models";
+import { bookRunModels, keepRunModels, newBookConfig } from "../../core/book-pipeline/run-models";
 import { ProofStep } from "./proof-step";
 
 /** The Preview without what the program made from its Summary: text the owner wrote in it stays (then it is the owner's Preview). */
@@ -683,7 +682,8 @@ export class BookPipelineRuns {
             if (info) info.role = role;
           }
         // The reading time (root `book-reading-minutes`) as it is now, kept with the run like the token limit.
-        const unit = unitForLanguage(this.ports.config(mapPath).language);
+        drive.config = newBookConfig(map, drive.config);
+        const unit = unitForLanguage(drive.config.language);
         const lengthPlan: BookLengthPlan | undefined =
           rootCard?.readingMinutes === undefined
             ? undefined
@@ -718,7 +718,7 @@ export class BookPipelineRuns {
             ...new Set([...prior.filter(id => order.includes(id)), ...(lengthPlan ? [] : drive.missingRoles.keys())])
           ]
         });
-        state.models = bookRunModels(drive.config);
+        Object.assign(state, { models: bookRunModels(drive.config), language: drive.config.language });
         if (lengthPlan && Object.keys(carried).length) state.planWrote = carried;
         if (this.dead(drive)) return;
         // The old run's callouts go first; a failure is logged and the next map opening cleans what is left (other run id).
@@ -1359,7 +1359,7 @@ export class BookPipelineRuns {
     const doc = await this.ports.readMap(mapPath);
     const read = readBookPipeline(doc);
     if (read.kind !== "usable") return;
-    const language = this.ports.config(mapPath).language;
+    const language = read.data.language ?? this.ports.config(mapPath).language;
     for (const id of effectiveOrder(read.data)) {
       const path = doc.nodes.find(node => node.id === id)?.path;
       if (!path) continue;

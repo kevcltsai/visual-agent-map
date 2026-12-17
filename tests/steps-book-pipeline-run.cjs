@@ -992,6 +992,30 @@ test('a book keeps the models and level it started with until it is done, whatev
   assert.equal((await r.state()).models.authorModel, 'author-A', 'the record of the book is not rewritten');
 });
 
+test('a new book takes the language the map remembers, else the interface\'s, and keeps it through a resume and a rerun of the finished book; an older book stays on the interface\'s', async () => {
+  const cfg = { planModel: 'm1', authorModel: 'm2', imageModel: 'm4', proofModel: 'm3', reasoning: 'low', language: 'en' };
+  for (const [mapLanguage, stored, want] of [['ja', 'keep', 'ja'], [undefined, 'keep', 'en'], ['ja', 'drop', 'en'], ['ja', 'not-a-language', 'en']]) {
+    const seen = [];
+    const r = await rig({ ports: { config: () => ({ ...cfg }) }, script: { author: async input => {
+      seen.push(input.language);
+      await input.admission.reserve(); const note = await r.repo.readNote(input.path);
+      const out = await r.repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize });
+      return out === 'written' ? { outcome: 'written' } : { outcome: 'dropped' };
+    } } });
+    if (mapLanguage) await r.repo.updateMap(r.mapPath, d => { d.outputLanguage = mapLanguage; });
+    await r.runs.start(r.mapPath);
+    assert.equal((await r.state()).language, mapLanguage ?? 'en');
+    await r.repo.updateMap(r.mapPath, d => {
+      d.outputLanguage = 'fr'; // the map's language changes: only a later book follows it
+      if (stored === 'drop') delete d.bookPipeline.language; else if (stored !== 'keep') d.bookPipeline.language = stored;
+    });
+    await confirmDone(r.runs, r.mapPath);
+    assert.equal((await r.state()).phase, 'done');
+    await rerun(r, 1);
+    assert.deepEqual([...new Set(seen)], [want], `${mapLanguage} ${stored}`);
+  }
+});
+
 test('a map file cannot bring a provider the user never agreed to: the book then goes on with the models chosen now', async () => {
   const cfg = { planModel: 'plan-A', authorModel: 'author-A', imageModel: 'image-A', proofModel: 'proof-A', reasoning: 'low', language: 'zh-TW', trusts: model => !model.startsWith('other') };
   const r = await rig({ ports: { config: () => ({ ...cfg }) } });

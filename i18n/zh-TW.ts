@@ -10,7 +10,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "log.orphan_note_skipped_duplicate_id_0": "未收回卡片 {0}：節點 id 缺少或已被使用（可能是副本）。",
   "ui.recovery_snapshots_found_0":
     "上次有一次存檔沒完成。VAM 已把原本的內容另存在 {0}，你的筆記沒有被改動。需要找回時，照 INSTALL 的「Markdown 寫入中斷」說明操作。",
-  "ui.output_language": "本次回答語言",
+  "ui.output_language": "這張心智圖的回答語言",
   "ui.output_language_more": "更多語言（僅限回答）",
   "ui.output_language_follow_input": "跟隨輸入語言",
   "ui.select_proposal_0": "選取提案：{0}",

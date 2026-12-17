@@ -341,7 +341,8 @@ export class CardTaskContext {
       rememberOutputLanguage: language =>
         this.plugin.mutate(() =>
           this.host.mapChange(map => {
-            map.outputLanguage = language;
+            if (language) map.outputLanguage = language;
+            else delete map.outputLanguage;
           }, false)
         )
     };

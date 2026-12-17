@@ -11,7 +11,7 @@
  * A run without a length plan (saved before it existed) keeps the per-chapter range and 3-6 points.
  */
 import { READING_MINUTES_MAX, READING_MINUTES_MIN, clampReadingMinutes } from "./model";
-import { lengthRange } from "./settings";
+import { lengthRange, unitForLanguage } from "./settings";
 import type { StructureNode } from "./structure-edit";
 
 export type ReadingUnit = "字" | "words";
@@ -43,9 +43,7 @@ export const WEIGHT_MIN = 1;
 export const WEIGHT_MAX = 3;
 export const WEIGHT_DEFAULT = 2;
 
-/** The unit of the book's language: English reads in words, everything else in 字 (the same rule as the per-card length setting). */
-export const unitForLanguage = (language: string | undefined): ReadingUnit =>
-  /^en/i.test(language ?? "") ? "words" : "字";
+export { unitForLanguage };
 
 /** The whole book's ceiling in the unit. */
 export const lengthTotal = (minutes: number, unit: ReadingUnit): number => Math.round(minutes * READING_SPEED[unit]);

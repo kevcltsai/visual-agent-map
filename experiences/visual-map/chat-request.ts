@@ -1,4 +1,4 @@
-import { outputLanguageForMap, selectionOutputLanguage, mapChatLanguageSources } from "../../core/content-language";
+import { outputLanguageForMap, mapChatLanguageSources } from "../../core/content-language";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
 import { effectiveSummaryRange, type SummaryItem, type TextItem } from "./canvas-items";
 import { resolveKnowledgeRefs, visibleKnowledgeRefs, type RefResolution } from "./knowledge-refs";
@@ -699,7 +699,7 @@ export class ChatRequest {
         ? {
             bookLength: outlineSize(
               chat.bookLengthAnswer,
-              unitForLanguage(selectionOutputLanguage(this.plugin.settings.language, ""))
+              unitForLanguage(outputLanguageForMap(map, settings.language))
             )
           }
         : {}),

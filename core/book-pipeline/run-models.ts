@@ -3,6 +3,9 @@ import { resolveMediaModel } from "../../ai/model-resolution";
 import { providerForModel } from "../../ai/providers/provider";
 import { normalizeReasoningLevel } from "../../ai/task-policy";
 import type { ReasoningLevel } from "../../ai/types";
+import type { ContentLanguage } from "../../i18n";
+import type { MapDocument } from "../../map-model";
+import { rememberedOutputLanguage } from "../content-language";
 
 export interface BookRunModels {
   planModel: string;
@@ -37,15 +40,27 @@ export function bookRunModels(raw: unknown): BookRunModels | undefined {
   return { planModel, authorModel, imageModel, proofModel, reasoning: normalizeReasoningLevel(reasoning) };
 }
 
+/** The settings a new book starts with: written in the language the map remembers, else the interface's. It keeps it whatever is chosen later. */
+export const newBookConfig = <C extends { language: ContentLanguage }>(map: MapDocument, config: C): C => ({
+  ...config,
+  language: rememberedOutputLanguage(map) ?? config.language
+});
+
 /**
- * The settings a stopped run goes on with: the models it started with, whatever is chosen now. An older run without them keeps
+ * The settings a saved run goes on with. The language is always the one the book started with (an older run has none: the interface's).
+ * The models of a stopped run are the ones it started with, whatever is chosen now. An older run without them keeps
  * the ones the book settings had then (`config.before`), or today's when there are none, from here on (saved with its next commit), and so does one whose file names a model `config.trusts` refuses: a map file can
  * come from someone else, and must not send the notes to a provider the user never agreed to. A finished book's reruns are new work: today's, and nothing is saved.
  */
 export function keepRunModels<
-  S extends { phase: string; models?: BookRunModels },
-  C extends BookRunModels & { before?: Omit<BookRunModels, "reasoning">; trusts?(model: string): boolean }
->(state: S, config: C): { state: S; config: C } {
+  S extends { phase: string; models?: BookRunModels; language?: ContentLanguage },
+  C extends BookRunModels & {
+    language?: ContentLanguage;
+    before?: Omit<BookRunModels, "reasoning">;
+    trusts?(model: string): boolean;
+  }
+>(state: S, settings: C): { state: S; config: C } {
+  const config = state.language ? { ...settings, language: state.language } : settings;
   if (state.phase === "done") return { state, config };
   const own = state.models ?? (config.before && bookRunModels({ ...config.before, reasoning: config.reasoning }));
   if (own && [own.planModel, own.authorModel, own.imageModel, own.proofModel].every(id => config.trusts?.(id) ?? true))

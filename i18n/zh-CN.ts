@@ -10,7 +10,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "log.orphan_note_skipped_duplicate_id_0": "未收回卡片 {0}：节点 id 缺失或已被使用（可能是副本）。",
   "ui.recovery_snapshots_found_0":
     "上次有一次保存没完成。VAM 已把原来的内容另存在 {0}，你的笔记没有被改动。需要找回时，照 INSTALL 的“Interrupted Markdown writes”说明操作。",
-  "ui.output_language": "本次回答语言",
+  "ui.output_language": "这张思维导图的回答语言",
   "ui.output_language_more": "更多语言（仅限回答）",
   "ui.output_language_follow_input": "跟随输入语言",
   "ui.select_proposal_0": "选择提案：{0}",

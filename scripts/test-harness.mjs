@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { focusAction, frontApp, instancePattern } from "./keep-background.mjs";
@@ -280,6 +280,28 @@ export async function reloadRunningPlugin(vault, connect = connectCdp) {
   if (result?.enabled === false) return result;
   if (!result?.reloaded) throw new Error(`The new build is installed, but the running Obsidian did not load it (${JSON.stringify(result)}): the old plugin is still running. Reload the plugin or restart Obsidian.`);
   return result;
+}
+
+// The owner's own Obsidian runs without --user-data-dir and without a DevTools port, so CDP cannot reach it. The official CLI
+// (`obsidian vault=<name> eval code=<js>`; `vault=` must be the first argument) talks to it instead and runs the same reload expression.
+export const obsidianCliPath = "/usr/local/bin/obsidian";
+export const obsidianConfigPath = () => join(homedir(), "Library/Application Support/obsidian/obsidian.json");
+const notReloaded = reason => new Error(`The new build is installed, but the running Obsidian was not reloaded (${reason}): the old plugin is still running. Restart Obsidian to load it.`);
+export const vaultOpenInObsidian = (vault, readConfig = () => readFileSync(obsidianConfigPath(), "utf8")) => {
+  try { return Object.values(JSON.parse(readConfig()).vaults ?? {}).some(entry => resolve(entry.path) === resolve(vault) && entry.open === true); } catch { return false; }
+};
+export const runObsidianCli = args => spawnSync(obsidianCliPath, args, { encoding: "utf8", timeout: 30_000 });
+export function reloadOwnerObsidian(vault, { isOpen = vaultOpenInObsidian, cliExists = () => existsSync(obsidianCliPath), runCli = runObsidianCli, waitIdle = () => {} } = {}) {
+  if (!isOpen(vault)) return { open: false };
+  waitIdle(); // files were replaced before this point: work that started since then finishes first
+  if (!cliExists()) throw notReloaded(`${obsidianCliPath} not found`);
+  const result = runCli([`vault=${basename(vault)}`, "eval", `code=${reloadPluginExpression}`]);
+  if (result.error || result.status !== 0) throw notReloaded((result.error?.message || result.stderr || result.stdout || `exit ${result.status}`).trim().split("\n")[0]);
+  let parsed;
+  try { parsed = JSON.parse(/\{[^{}]*\}/.exec(result.stdout)?.[0]); } catch { /* reported below */ }
+  if (parsed?.enabled === false) return { open: true, enabled: false };
+  if (parsed?.reloaded !== true) throw notReloaded(`no reloaded:true in ${JSON.stringify(result.stdout.trim().slice(0, 200))}`);
+  return { open: true, enabled: true, reloaded: true };
 }
 
 // Test instances run from a background-only copy of Obsidian: `LSBackgroundOnly` (which needs its own bundle id and an ad-hoc
@@ -743,7 +765,12 @@ export function main(args = process.argv.slice(2)) {
     const appProfile = join(canonicalVault, ".vam-app");
     if (!existsSync(join(appProfile, "obsidian.json")) || !readdirSync(appProfile).some(name => name.endsWith(".asar"))) prepareObsidianProfile(canonicalVault, runtime);
     process.stdout.write(`${JSON.stringify({ vault: canonicalVault, version: record.version, hashes: record.hashes, updatedInPlace: true, appProfile }, null, 2)}\n`);
-    if (!instanceRunning(appProfile)) return launchObsidian(appProfile);
+    if (!instanceRunning(appProfile)) {
+      if (spawnSync("pgrep", ["-f", "--", `^${obsidianApp}/Contents/MacOS/Obsidian`]).status !== 0) return launchObsidian(appProfile);
+      const outcome = reloadOwnerObsidian(canonicalVault, { waitIdle: () => waitOwnerIdle(canonicalVault, { sleep: ms => spawnSync("sleep", [String(ms / 1000)]), timeoutMs: Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS }) });
+      process.stdout.write(!outcome.open ? "The owner's vault is not open in Obsidian; the new files load when it is opened.\n" : outcome.enabled === false ? "The plugin is switched off in the running Obsidian; left off (the new files load when it is switched on).\n" : "Reloaded the plugin in the running Obsidian.\n");
+      return;
+    }
     return reloadRunningPlugin(canonicalVault).then(result => {
       process.stdout.write(result.enabled === false ? "The plugin is switched off in the running Obsidian; left off (the new files load when it is switched on).\n" : result.window === false ? "The running Obsidian has no window open; the new files load when a window opens.\n" : "Reloaded the plugin in the running Obsidian.\n");
     });

@@ -1589,6 +1589,22 @@ export class Repository {
   }
 
   /**
+   * Removes `research-outline` only (the 「初步」 mark). `summaryHash` (`summary-text-hash`) is written with it when the summary
+   * was the AI's: without a record the summary would count as the user's and 深摘要 would never replace it. No other key changes
+   * and `updated` is not bumped; a note without the mark is returned as it is.
+   */
+  async clearResearchOutline(path: string, summaryHash: string | null): Promise<void> {
+    await this.app.vault.process(this.file(path), content =>
+      frontmatter(content)["research-outline"] !== true
+        ? content
+        : setFrontmatterKeys(content, {
+            "research-outline": null,
+            ...(summaryHash ? { "summary-text-hash": summaryHash } : {})
+          })
+    );
+  }
+
+  /**
    * Sets the card's `aligned-to` only (an empty list removes the key), through `vault.process` and `setFrontmatterKeys`: the
    * body keeps its bytes, `updated` is not bumped, nothing is recorded. "skipped" when the note is `ai-locked` or `authorize`
    * says no; "same" when the stored list already matches (the file is untouched). `byUser` (an undo or redo the user asked for)

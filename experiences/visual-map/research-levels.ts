@@ -6,7 +6,7 @@ import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder, type Note } from "../../repository";
 import { summaryOwner } from "../../core/detail-ai-hash";
-import { summaryLead } from "../../core/deep-summary";
+import { deepSummaryOf, summaryLead } from "../../core/deep-summary";
 import { followedPreview } from "../../core/repository-note-body";
 import { localDate } from "../../core/map-chat-transcript";
 import {
@@ -124,8 +124,13 @@ const failedOf = (outcome: ChatResearchOutcome): string[] =>
 export const summaryRule = (note: Parameters<typeof summaryOwner>[0]): "keep" | "backup" | "replace" =>
   (({ user: "keep", unknown: "backup", ai: "replace", none: "replace" }) as const)[summaryOwner(note)];
 
-/** True for a card that is not researched and whose AI summary of an earlier 深摘要 is written anew. */
-const replacesOutline = (note: Note): boolean => note.researchOutline === true && summaryRule(note) !== "keep";
+/**
+ * True for a card that is not researched and whose AI summary of an earlier 深摘要 is written anew. The mark may be gone (the
+ * user removed it): a summary of the deep form that is the AI's own counts the same.
+ */
+const replacesOutline = (note: Note): boolean =>
+  (note.researchOutline === true || (summaryOwner(note) === "ai" && !!deepSummaryOf(note.summary ?? ""))) &&
+  summaryRule(note) !== "keep";
 
 /**
  * What the summary of a researched card is written from: its preview and text, without the sentence an automatic preview starts

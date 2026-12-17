@@ -3913,10 +3913,13 @@ export const en = {
   "ui.research_level_kept_0": "Your own summaries kept: {0}.",
   "ui.research_outline_tag": "Preliminary",
   "ui.research_outline_tag_writing": "Summarizing",
+  "ui.research_outline_tag_help":
+    'Preliminary: a summary the AI wrote from the whole tree, not yet checked card by card. It goes away once you research this card; you can also right-click and choose "Remove the Preliminary tag".',
   "ui.research_outline_finished_0_1_2_3_4_5":
     "{0} finished: {1} cards. {2} summaries written, {3} of your own kept, {4} skipped, {5} failed.",
   "ui.research_outline_stopped_0_1_2_3_4_5":
     "{0} stopped: {1} cards. {2} summaries written, {3} of your own kept, {4} skipped, {5} failed.",
+  "ui.research_outline_remove": 'Remove the "Preliminary" tag',
   "ui.research_run_finished_0_1_2_3_4": "{0} finished, {1} cards: {2} done, {3} skipped, {4} failed.",
   "ui.research_run_stopped_0_1_2_3_4": "{0} stopped, {1} cards: {2} done, {3} skipped, {4} failed.",
   "ui.research_skipped_why_0": "Skipped: {0}.",

@@ -23,6 +23,7 @@ import {
   formatChapterNumber,
   dropRepeatedSources,
   dropSiteOnlyLines,
+  tidyPictureCredits,
   buildEndNotes,
   groupLeads,
   markSources,
@@ -439,11 +440,9 @@ export function startEbook(doc: Document): void {
     // The shared note renderer loads pictures lazily; in a paged book a picture that arrives when its page comes near
     // re-flows every page after it, so the page number jumps while the reader turns pages. Load them all at once.
     for (const img of Array.from(el.querySelectorAll("img[loading]"))) img.removeAttribute("loading");
-    if (bookKind) {
-      dropRepeatedSources(el);
-      // A line that only names a site ("Source: commons.wikimedia.org") is no credit: it goes, and the site is listed once in the end notes.
-      dropSiteOnlyLines(el, imageSites, bookKind === "atlas");
-    }
+    if (bookKind) dropRepeatedSources(el);
+    // A line that only names a site ("Source: commons.wikimedia.org") is no credit: it goes, and the site is listed once in the end notes.
+    dropSiteOnlyLines(el, imageSites, bookKind === "atlas");
     hideDuplicates(el, node, title, chapter, isChapter);
     // A short paragraph that is bold from end to end is how the notes write a heading inside a section: show it as one.
     // (An atlas part closes with one bold sentence, and has its own layout.)
@@ -459,6 +458,7 @@ export function startEbook(doc: Document): void {
     }
     const folds = foldSources(el);
     if (bookKind === "atlas") return { el, folds, figures: [] };
+    tidyPictureCredits(el, folds, ui);
     const figures = wrapFigures(el, chapter !== null ? stripChapterPrefix(title, chapter) : title);
     // A paragraph whose only element child is a picture takes no first-line indent (a class, since the stylesheet avoids :has);
     // nor does one with nothing in it (it has no line, so the indent would fall on the next paragraph).

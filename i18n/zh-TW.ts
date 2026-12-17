@@ -2625,6 +2625,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.ebook_picture_cover_entry_0": "圖「{0}」（封面）：",
   "share.ebook_link_wrap_0": "（{0}）",
   "share.ebook_link": "連結",
+  "share.ebook_source_label": "來源：",
+  "share.ebook_source_unverified": "（來源未驗證）",
   "share.preview_topics_0": "{0} 個議題",
   "share.preview_counts_0_1_2": "{0} 個議題・{1} 篇有筆記內容・{2} 張圖片",
   "share.preview_size_0": "檔案大小：{0}",

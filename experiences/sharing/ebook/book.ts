@@ -272,6 +272,42 @@ export interface EndNoteWords {
   pictureCoverEntry: string;
   linkLabel: string;
   linkWrap: string;
+  /** The label of a picture credit line ("Source: ") and the marker of a source that was not checked. */
+  sourceLabel: string;
+  sourceUnverified: string;
+}
+
+/** Writes the "link" anchors ("(link)") in the book's language. */
+function localizeLinks(anchors: readonly Element[], words: EndNoteWords): void {
+  for (const link of anchors) {
+    if ((link.textContent ?? "") !== "link") continue;
+    link.textContent = words.linkLabel;
+    const before = link.previousSibling;
+    const after = link.nextSibling;
+    if (
+      before?.nodeType === 3 &&
+      after?.nodeType === 3 &&
+      /\($/.test(before.textContent ?? "") &&
+      /^\)/.test(after.textContent ?? "")
+    ) {
+      const [open, close = ""] = words.linkWrap.split("{0}");
+      before.textContent = (before.textContent ?? "").replace(/\s*\($/, open);
+      after.textContent = (after.textContent ?? "").replace(/^\)/, close);
+    }
+  }
+}
+
+/** Writes the "(source not verified)" marker under `root` in the book's language. */
+function unverifiedWords(root: Node, words: EndNoteWords): void {
+  if (!words.sourceUnverified) return;
+  for (const child of Array.from(root.childNodes)) {
+    if (child.nodeType === 1) unverifiedWords(child, words);
+    else if (child.nodeType === 3)
+      child.textContent = (child.textContent ?? "").replace(
+        /(\s*)\(source not verified\)/g,
+        (_all, space: string) => (words.sourceUnverified.startsWith("(") ? space : "") + words.sourceUnverified
+      );
+  }
 }
 
 /**
@@ -299,22 +335,8 @@ export function localizeEndNotes(nodes: readonly Element[], words: EndNoteWords)
         if (entry) first.textContent = fill(words.pictureCoverEntry, entry[1]) + text.slice(entry[0].length);
         else if (plain) first.textContent = fill(words.pictureEntry, plain[1]) + text.slice(plain[0].length);
       }
-      for (const link of Array.from(item.querySelectorAll("a"))) {
-        if ((link.textContent ?? "") !== "link") continue;
-        link.textContent = words.linkLabel;
-        const before = link.previousSibling;
-        const after = link.nextSibling;
-        if (
-          before?.nodeType === 3 &&
-          after?.nodeType === 3 &&
-          /\($/.test(before.textContent ?? "") &&
-          /^\)/.test(after.textContent ?? "")
-        ) {
-          const [open, close = ""] = words.linkWrap.split("{0}");
-          before.textContent = (before.textContent ?? "").replace(/\s*\($/, open);
-          after.textContent = (after.textContent ?? "").replace(/^\)/, close);
-        }
-      }
+      localizeLinks(Array.from(item.querySelectorAll("a")), words);
+      unverifiedWords(item, words);
     }
   };
   for (const node of nodes) walk(node);
@@ -329,18 +351,86 @@ export function dropSiteOnlyLines(prose: HTMLElement, sites: Map<string, string>
   for (const line of Array.from(prose.querySelectorAll(".vam-image-source"))) {
     const link = line.querySelector("a");
     const host = (link?.textContent ?? "").trim();
-    if (link && host && !sites.has(host)) {
-      let site = "";
-      try {
-        site = new URL(link.getAttribute("href") ?? "").origin;
-      } catch {
-        site = "";
+    const text = (line.textContent ?? "").trim();
+    // Only a label ("Source:", "來源：") plus a site is a site-only line; a span with anything more stays.
+    if (link && host) {
+      if (!/^[^:：\n]{0,12}[:：]?$/.test(text.replace(host, "").trim())) continue;
+      if (!sites.has(host)) {
+        let site = "";
+        try {
+          site = new URL(link.getAttribute("href") ?? "").origin;
+        } catch {
+          site = "";
+        }
+        sites.set(host, site);
       }
-      sites.set(host, site);
+    } else {
+      const bare = bareSourceHost(text);
+      if (!bare) continue;
+      if (!sites.has(bare)) sites.set(bare, `https://${bare}`);
     }
+    const after = line.nextSibling;
     line.remove();
+    if (after?.nodeName === "BR") after.remove();
   }
   dropBareSources(prose, host => void (sites.has(host) || sites.set(host, `https://${host}`)));
+}
+
+/**
+ * The full credit line inside a picture paragraph ("Source: commons.wikimedia.org · by Jane · CC0 1.0 (link)"): gone when the end notes
+ * already list the same picture (same link, or the same "Picture “alt”" entry), otherwise kept with its "Source:" and "(link)" in the book's language.
+ * `folds` are this chapter's folded Sources sections. Words the book has no text for stay as they are.
+ */
+export function tidyPictureCredits(prose: HTMLElement, folds: readonly Fold[], words: EndNoteWords): void {
+  const listed = folds.flatMap(fold => fold.nodes);
+  const hrefs = new Set<string>();
+  for (const node of listed)
+    for (const a of Array.from(node.querySelectorAll("a"))) hrefs.add(a.getAttribute("href") ?? "");
+  hrefs.delete("");
+  const entries = listed
+    .flatMap(node => Array.from(node.querySelectorAll("li")))
+    .map(li => (li.textContent ?? "").trim());
+  for (const para of Array.from(prose.querySelectorAll("p.vam-picture-paragraph"))) {
+    const alt = (para.querySelector("img")?.getAttribute("alt") ?? "").trim();
+    // The paragraph's lines: the nodes between its line breaks.
+    const lines: Node[][] = [];
+    lines.push([]);
+    for (const child of Array.from(para.childNodes)) {
+      if (child.nodeName === "BR") lines.push([]);
+      else lines[lines.length - 1].push(child);
+    }
+    lines.forEach((nodes, at) => {
+      const text = nodes
+        .map(node => node.textContent ?? "")
+        .join("")
+        .trim();
+      if (
+        !/^Source\s*:/.test(text) ||
+        nodes.some(node => node.nodeType === 1 && (node as Element).querySelector("img"))
+      )
+        return;
+      const links: Element[] = [];
+      for (const node of nodes) {
+        if (node.nodeName === "A") links.push(node as Element);
+        else if (node.nodeType === 1) links.push(...Array.from((node as Element).querySelectorAll("a")));
+      }
+      const same =
+        links.some(a => hrefs.has(a.getAttribute("href") ?? "")) ||
+        (!!alt && entries.some(entry => /^Picture [“"]/.test(entry) && entry.startsWith(`Picture “${alt}”`)));
+      if (same) {
+        const before = at > 0 ? nodes[0]?.previousSibling : null;
+        const after = nodes[nodes.length - 1]?.nextSibling;
+        const lone = before?.nodeName === "BR" ? before : after?.nodeName === "BR" ? after : null;
+        for (const node of nodes) (node as ChildNode).remove();
+        lone?.remove();
+        return;
+      }
+      const first = nodes[0];
+      if (words.sourceLabel && first?.nodeType === 3)
+        first.textContent = (first.textContent ?? "").replace(/^(\s*)Source\s*:\s*/, `$1${words.sourceLabel}`);
+      if (words.linkLabel && words.linkWrap) localizeLinks(links, words);
+    });
+  }
 }
 
 /** Makes an element (tag, class, text): the reader's own element maker, passed in so this file stays free of the DOM. */

@@ -2785,6 +2785,8 @@ export const en = {
   "share.ebook_picture_cover_entry_0": "Picture “{0}” (cover): ",
   "share.ebook_link_wrap_0": " ({0})",
   "share.ebook_link": "link",
+  "share.ebook_source_label": "Source: ",
+  "share.ebook_source_unverified": "(source not verified)",
   "share.preview_topics_0": "{0} topics",
   "share.preview_counts_0_1_2": "{0} topics · {1} with note content · {2} images",
   "share.preview_size_0": "File size: {0}",

@@ -35,6 +35,9 @@ export interface EbookUi {
   pictureCoverEntry: string;
   linkLabel: string;
   linkWrap: string;
+  /** The label of a picture credit line in the chapter text, and the marker of a source that was not checked. */
+  sourceLabel: string;
+  sourceUnverified: string;
   /** The small, quiet publisher mark on the title page. */
   imprint: string;
   /** The quiet line after the last chapter, with a link ({@link aboutVam}). */
@@ -94,6 +97,8 @@ export function ebookUiFor(language: ShareLanguage): EbookUi {
     pictureCoverEntry: text("share.ebook_picture_cover_entry_0"),
     linkLabel: text("share.ebook_link"),
     linkWrap: text("share.ebook_link_wrap_0"),
+    sourceLabel: text("share.ebook_source_label"),
+    sourceUnverified: text("share.ebook_source_unverified"),
     imprint: text("share.ebook_imprint"),
     invite: text("share.ebook_invite"),
     aboutVam: text("share.ebook_about_vam"),

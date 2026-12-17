@@ -3332,6 +3332,8 @@ export const zhTW: Record<TranslationKey, string> = {
     "{0} 章還有 {1} 項 AI 校對問題，每章修一次、再查一次，大約 {2} 次 AI 呼叫。額度不夠的部分會一起加上。",
   "ui.book_fix_again_body_book_0_1":
     "全書校對還有 {0} 項問題，修一次、再查一次，大約 {1} 次 AI 呼叫。額度不夠的部分會一起加上。",
+  "ui.book_fix_again_body_retry_0_1_2":
+    "有 {0} 章沒通過檢查，會各自重寫並重新檢查，另外修 {1} 項 AI 校對問題，最多約 {2} 次 AI 呼叫。呼叫額度不夠時會自動補上。",
   "ui.book_fix_again_note_0_1":
     "其中 {0} 項已經修過 2 輪，可能還是修不掉。另外 {1} 項是章節狀態（校對沒過、圖片對不上），這一輪不處理。",
   "ui.book_fix_again_note_stubborn_0": "其中 {0} 項已經修過 2 輪，可能還是修不掉。",

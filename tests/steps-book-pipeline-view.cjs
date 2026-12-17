@@ -2007,7 +2007,8 @@ const againActions = (asking = false) => { const log = []; return { log, fixAgai
 const drawAgain = (data, prog, a, extra = {}) => {
   const c = calls(); c.actions.fixAgain = a.fixAgain; c.actions.openIssues = () => {}; c.actions.abandon = { asking: false, ask() {}, cancel() {}, confirm() {}, ...extra };
   const parent = dom.element('div');
-  return ui.renderBookBar(parent, ui.bookBarState(data, prog, id => (id === 'c' ? 'needs-review' : undefined)), c.actions);
+  // The needs-review chapter carries only a picture hint (not must-fix): a status the round does not touch.
+  return ui.renderBookBar(parent, ui.bookBarState(data, prog, id => (id === 'c' ? 'needs-review' : undefined), undefined, undefined, undefined, () => 'images unmet: cover:off'), c.actions);
 };
 const doneProg = (over = {}) => progress({ phase: 'done', active: false, counts: { pending: 0, planned: 0, written: 0, checked: 4, 'needs-review': 0 }, ...over });
 const doneProgStatus = (over = {}) => doneProg({ counts: { pending: 0, planned: 0, written: 0, checked: 3, 'needs-review': 1 }, ...over });
@@ -2773,4 +2774,35 @@ test('completion status: the baseline book (3 cards not passed) reads "not finis
   assert.equal(state.mustItems.length, 3);
   assert.equal(state.mustItems.map(i => i.chapter).join(','), 'Tx,Ty,Tz');
   assert.equal(ui.bookSayText(state.model).main, '還沒完成：3 項需要你看。');
+});
+
+test('fix again (failed chapters): 3 chapters failed their check and the AI proofread has 0 open items -> not Finished, the button shows, the card asks first with the calls, cancel runs nothing, confirm runs the round', () => {
+  lang('zh-TW');
+  const three = { ...againData({}), order: ['x', 'y', 'z'], accepted: [] };
+  const stage = () => 'needs-review';
+  const prog = doneProg({ counts: { pending: 0, planned: 0, written: 0, checked: 0, 'needs-review': 3 } });
+  const stateOf = () => ui.bookBarState(three, prog, stage, undefined, undefined, id => 'T' + id, () => 'proof unmet: x');
+  const state = stateOf();
+  assert.equal(state.ai.open, 3);
+  assert.notEqual(state.model.say.code, 'done');
+  assert.ok(state.fixAgain && state.fixAgain.items === 0 && state.fixAgain.retry === 3 && state.fixAgain.statusItems === 0);
+  assert.equal(state.fixAgain.calls, 3 * 10, 'the card shows the calls of the three chapters');
+  const draw1 = asking => { const a = againActions(asking); const c = calls(); c.actions.fixAgain = a.fixAgain; c.actions.openIssues = () => {}; return { a, bar: ui.renderBookBar(dom.element('div'), stateOf(), c.actions) }; };
+  const closed = draw1(false);
+  assert.ok(buttonsOf(closed.bar).some(b => b.text === '再修一輪'), 'the button is there');
+  assert.ok(!buttonsOf(closed.bar).some(b => b.text === '完成'));
+  buttonsOf(closed.bar).find(b => b.text === '再修一輪').click();
+  assert.deepEqual(closed.a.log, ['ask'], 'pressing only asks, nothing runs');
+  const open = draw1(true);
+  const card = classOf(open.bar, 'vam-book-fix-again-card');
+  assert.ok(texts(card).some(x => x.includes('3 章沒通過檢查') && x.includes('30 次 AI 呼叫')));
+  dom.find(card, i => i.cls.includes('vam-book-fix-again-cancel')).click();
+  assert.deepEqual(open.a.log, ['cancel'], 'cancel runs nothing');
+  dom.find(card, i => i.cls.includes('vam-book-fix-again-go')).click();
+  assert.deepEqual(open.a.log, ['cancel', 'confirm']);
+  // a needs-review chapter with only picture hints is not must-fix: no button
+  const hints = ui.bookBarState(three, prog, stage, undefined, undefined, id => 'T' + id, () => 'images unmet: cover:off');
+  assert.equal(hints.fixAgain, undefined);
+  for (const language of ['en', 'zh-CN']) { lang(language); const l = classOf(draw1(true).bar, 'vam-book-fix-again-card'); assert.ok(!/ui\.book/.test(texts(l).join('|')), language); }
+  lang('zh-TW');
 });

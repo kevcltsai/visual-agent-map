@@ -3330,6 +3330,8 @@ export const zhCN: Record<TranslationKey, string> = {
     "{0} 章还有 {1} 项 AI 校对问题，每章修一次、再查一次，大约 {2} 次 AI 调用。额度不够的部分会一起加上。",
   "ui.book_fix_again_body_book_0_1":
     "全书校对还有 {0} 项问题，修一次、再查一次，大约 {1} 次 AI 调用。额度不够的部分会一起加上。",
+  "ui.book_fix_again_body_retry_0_1_2":
+    "有 {0} 章没通过检查，会各自重写并重新检查，另外修 {1} 项 AI 校对问题，最多约 {2} 次 AI 调用。调用额度不够时会自动补上。",
   "ui.book_fix_again_note_0_1":
     "其中 {0} 项已经修过 2 轮，可能还是修不掉。另外 {1} 项是章节状态（校对没过、图片对不上），这一轮不处理。",
   "ui.book_fix_again_note_stubborn_0": "其中 {0} 项已经修过 2 轮，可能还是修不掉。",

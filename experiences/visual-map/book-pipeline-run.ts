@@ -39,7 +39,7 @@ import {
 } from "../../core/book-pipeline/body-safety";
 import { formatPipelineLog } from "../../core/book-pipeline/log";
 import { dedupeFigures } from "../../core/book-pipeline/refind-slot";
-import { composeOpenIssuesNote } from "../../core/book-pipeline/open-issues";
+import { composeOpenIssuesNote, needsReviewMustReasonOf } from "../../core/book-pipeline/open-issues";
 import {
   PipelineStore,
   addTokenBudget,
@@ -90,6 +90,7 @@ import {
   type StepToken
 } from "../../core/book-pipeline/machine";
 import {
+  BOOK_RETRY_CHAPTER_CALLS,
   MAX_STEP_ATTEMPTS,
   attemptsOf,
   effectiveOrder,
@@ -1176,7 +1177,15 @@ export class BookPipelineRuns {
         throw new BookPipelineRunError("nothing");
       const data = await this.openSaved(drive, mapPath, { allowDone: true });
       if (data.phase !== "done") throw new BookPipelineRunError("not_gate");
-      if (!fixAgainPlan(data, 0).items) throw new BookPipelineRunError("nothing");
+      // A must-fix chapter that failed its check (needs-review with a must cause) is done again by this round, with or without AI proofread problems.
+      const retryIds: string[] = [];
+      for (const id of effectiveOrder(data)) {
+        const info = drive.cards.get(id);
+        if (drive.stages.get(id) !== "needs-review" || !info) continue;
+        const card = await this.ports.readCard(info.path).catch(() => undefined);
+        if (card && needsReviewMustReasonOf(String(card.fields.pipelineIssue ?? "")) !== undefined) retryIds.push(id);
+      }
+      if (!fixAgainPlan(data, 0).items && !retryIds.length) throw new BookPipelineRunError("nothing");
       // Only the units that will really run are counted (the same key check the round makes: a hand-edited chapter is skipped), so the limit is raised for them alone.
       // A locked chapter (ai-flows AI lock) is not a unit; a round left with nothing but locked units is refused as locked, before any call.
       let lockedOut = false;
@@ -1212,17 +1221,19 @@ export class BookPipelineRuns {
         withBook = false;
         lockedOut = true;
       }
-      if (!chapterIds.length && !withBook) throw new BookPipelineRunError(lockedOut ? "ai_locked" : "nothing");
+      if (!chapterIds.length && !withBook && !retryIds.length)
+        throw new BookPipelineRunError(lockedOut ? "ai_locked" : "nothing");
       // The card says about 2 calls per unit; a step may be tried up to MAX_STEP_ATTEMPTS times, so the limit leaves room for
       // those retries (it is a cap, not a spend) and one failed call does not pause the round on "budget used up".
-      const calls = (2 * chapterIds.length + (withBook ? 2 : 0)) * MAX_STEP_ATTEMPTS;
+      const calls =
+        (2 * chapterIds.length + (withBook ? 2 : 0) + BOOK_RETRY_CHAPTER_CALLS * retryIds.length) * MAX_STEP_ATTEMPTS;
       await drive.store.commit(state => {
         const next = resumeRun(topUpBudget(state, calls));
         return { state: next ?? state, accepted: true };
       });
       if (drive.store.state.status !== "running") throw new BookPipelineRunError("budget");
       drive.job = async () => {
-        drive.again = { done: 0, total: chapterIds.length + (withBook ? 1 : 0) };
+        drive.again = { done: 0, total: chapterIds.length + retryIds.length + (withBook ? 1 : 0) };
         const finished = (): void => {
           if (drive.again) drive.again.done = Math.min(drive.again.total, drive.again.done + 1);
         };
@@ -1278,6 +1289,23 @@ export class BookPipelineRuns {
                   if (rekeyed?.accepted) chaptersKey = after;
                 }
               }
+            } finally {
+              drive.busy.delete(id);
+              finished();
+            }
+          }
+          // The chapters that failed their check go through the card rerun's own steps (plan, write, check, then the AI proofread).
+          for (const id of retryIds) {
+            if (!live()) break;
+            drive.busy.add(id);
+            try {
+              drive.rerun = { nodeId: id, startedAt: Date.parse(this.ports.now()) };
+              try {
+                await this.runCardJob(drive, id, ["plan", "write", "proof"]);
+              } finally {
+                drive.rerun = undefined;
+              }
+              if (live()) await this.proofAfterRerun(drive, id);
             } finally {
               drive.busy.delete(id);
               finished();

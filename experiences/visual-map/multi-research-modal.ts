@@ -51,7 +51,7 @@ export class MultiResearchModal extends Modal {
   constructor(
     app: App,
     private names: string[],
-    /** The most AI calls the batch makes (`researchCardCalls` per topic, on the settings as they are). */
+    /** The most AI calls the batch makes (`researchBatchCalls`, on the settings as they are). */
     private maxCalls: number,
     private submit: (request: MultiResearchRequest) => void,
     private links: FieldLinks = {},

@@ -8,7 +8,7 @@ const S = require('./support.cjs');
 const { loadSource } = require('./support-replay.cjs');
 
 const M = loadSource(`
-export { researchBatchCalls, researchCardCalls, styleMayRepairCounts } from "./core/research-calls";
+export { costliestTrees, researchBatchCalls, researchCardCalls, styleMayRepairCounts } from "./core/research-calls";
 export { planFor, estimateChatCalls, mapChatCallsPerTask } from "./core/map-chat-plan";
 export { integrationCalls } from "./experiences/visual-map/subtree-plan";
 export { t, setUiLanguage } from "./i18n";
@@ -37,25 +37,49 @@ test('researchCardCalls: the table (diagrams on / off, pictures on / off, every 
 
 const DEPTHS = [undefined, 'fast', 'normal', 'deep'];
 const BASES = DEPTHS.flatMap(depth => [true, false].flatMap(diagrams => [true, false].flatMap(images => [true, false].map(web => ({ depth, diagrams, images, web })))));
-/** What a batch of 2 to 12 cards adds: with the web the second writings, the figures and the cross proofread; without it the plans. */
-const extra = (cards, web) => (web ? cards + 2 : Math.floor(cards / 2));
+/** What 2 to 12 cards of one tree add: the plan, and with the web the figures with the second writings (a call a card) and the cross proofread with its second ask. */
+const extra = (cards, web) => 1 + (web ? cards + 2 : 0);
+const tree = ids => ({ parents: { root: null, ...Object.fromEntries(ids.map(id => [id, 'root'])) }, selectedCount: 0 });
+const ten = Array.from({ length: 10 }, (_, i) => 'n' + i);
 const research = ids => ({ kind: 'run_map_action', action: 'research_standard', nodeIds: ids, title: '', goal: '', direction: '', mode: '', images: false });
 
-test('researchBatchCalls: 2 to 12 cards add 1 each and 2 for the batch (without the web one plan a pair); one card, or a batch of more than 12, adds nothing', () => {
-  assert.deepEqual([0, 1, 2, 7, 12, 13, 20].map(cards => M.researchBatchCalls(cards, cards * 6)), [0, 6, 16, 51, 86, 78, 120]);
-  assert.deepEqual([0, 1, 2, 7, 12, 13, 20].map(cards => M.researchBatchCalls(cards, cards * 4, false)), [0, 4, 9, 31, 54, 52, 80]);
-  for (const basis of BASES) assert.equal(M.estimateChatCalls([research(['a'])], { selectedCount: 0 }, basis), M.researchCardCalls(basis), 'one card');
-  for (const [file, use] of [['experiences/visual-map/research-status.ts', /researchBatchCalls\(\s*names\.length,/], ['core/map-chat-plan.ts', /researchBatchCalls\(cards, cards \* perCard, web\)/], ['experiences/visual-map/subtree-plan.ts', /researchBatchCalls\(1, /]]) assert.match(read(file), use, file);
+test('researchBatchCalls: every planned tree adds its plan; the fast flow (2 to 12 cards, plan switch and web on) adds per tree of two or more a call a card and 2', () => {
+  const sizes = [[], [1], [2], [7], [12], [13], [20], [1, 1], [2, 2], [6, 7], [1, 12]];
+  const added = basis => sizes.map(trees => M.researchBatchCalls(trees, basis) - trees.reduce((sum, size) => sum + size, 0) * M.researchCardCalls(basis));
+  assert.deepEqual(added({}), [0, 1, 5, 10, 15, 1, 1, 2, 10, 2, 2]);
+  const plansOnly = [0, 0, 1, 1, 1, 1, 1, 0, 2, 2, 1];
+  assert.deepEqual(added({ plan: false }), plansOnly, 'switch off: a tree with one card is not planned');
+  assert.deepEqual(added({ web: false }), plansOnly, 'the switch needs the web');
+  for (const basis of BASES) {
+    assert.equal(M.estimateChatCalls([research(['a'])], tree(['a']), basis), M.researchCardCalls(basis) + (basis.web ? 1 : 0), 'one card is planned too');
+    assert.equal(M.estimateChatCalls([research(['a'])], tree(['a']), { ...basis, plan: false }), M.researchCardCalls(basis), 'one card, the plan switch off');
+  }
+  for (const [file, use] of [['experiences/visual-map/research-status.ts', /researchBatchCalls\(\s*\[\.\.\.groupByRoot\(this\.map\.nodes, listed\)/], ['core/map-chat-plan.ts', /researchBatchCalls\(trees, basis\)/], ['experiences/visual-map/subtree-plan.ts', /researchBatchCalls\(\[1\], /]]) assert.match(read(file), use, file);
+});
+
+test('the chat counts the trees of the cards it researches, its own new cards under the card they go to; cards it does not know count as the costliest trees', () => {
+  const basis = { plan: true };
+  const context = { parents: { r: null, a: 'r', b: 'a', s: null, c: 's' }, selectedCount: 2, selectedIds: ['a', 'c'] };
+  const calls = (...actions) => M.estimateChatCalls(actions, context, basis);
+  assert.equal(calls(research(['a', 'b'])), M.researchBatchCalls([2], basis));
+  assert.equal(calls(research(['a', 'b', 'c'])), M.researchBatchCalls([2, 1], basis));
+  assert.equal(calls(research([])), M.researchBatchCalls([1, 1], basis), 'the selection');
+  assert.equal(calls({ kind: 'add_child', parentId: 'b', title: 'N', summary: '', ref: 'n' }, research(['a', 'new:n'])), M.researchBatchCalls([2], basis));
+  assert.equal(M.estimateChatCalls([research([])], { selectedCount: 5 }, basis), M.researchBatchCalls([2, 2, 1], basis));
+  // No way to spread the cards over trees costs more than `costliestTrees`.
+  const splits = (n, most = n) => (n ? Array.from({ length: Math.min(n, most) }, (_, i) => i + 1).flatMap(size => splits(n - size, size).map(rest => [size, ...rest])) : [[]]);
+  for (const one of [{}, { plan: false }, { web: false }])
+    for (let n = 1; n <= 15; n++) assert.equal(Math.max(...splits(n).map(sizes => M.researchBatchCalls(sizes, one))), M.researchBatchCalls(M.costliestTrees(n, one), one), `${n} ${JSON.stringify(one)}`);
 });
 
 test('parity: the chat estimate, the plan and the integration depth cards are the function times the cards, for every basis', () => {
   for (const basis of BASES) {
     const one = M.researchCardCalls(basis);
     const label = JSON.stringify(basis);
-    assert.equal(M.estimateChatCalls([research(['a', 'b', 'c'])], { selectedCount: 0 }, basis), 3 * one + extra(3, basis.web), `estimateChatCalls ${label}`);
-    assert.equal(M.planFor([research(Array.from({ length: 10 }, (_, i) => 'n' + i))], { parents: {}, selectedCount: 0 }, basis).estimatedCalls, 10 * one + extra(10, basis.web), `planFor ${label}`);
+    assert.equal(M.estimateChatCalls([research(['a', 'b', 'c'])], tree(['a', 'b', 'c']), basis), 3 * one + extra(3, basis.web), `estimateChatCalls ${label}`);
+    assert.equal(M.planFor([research(ten)], tree(ten), basis).estimatedCalls, 10 * one + extra(10, basis.web), `planFor ${label}`);
     // Integration: a leaf is a researched card without a chart (the root's chart step is the + 1).
-    const leaf = M.researchCardCalls({ ...basis, diagrams: false });
+    const leaf = M.researchBatchCalls([1], { ...basis, diagrams: false });
     const stats = { directParents: 2, directUnresearchedLeaves: 3, parents: 5, unresearchedLeaves: 7 };
     assert.equal(M.integrationCalls(stats, 'quick', basis), 2 + 3 * leaf + 2, `quick ${label}`);
     assert.equal(M.integrationCalls(stats, 'bottom-up', basis), 6, `bottom-up has no researched card ${label}`);
@@ -63,14 +87,14 @@ test('parity: the chat estimate, the plan and the integration depth cards are th
   }
 });
 
-test('parity: no consumer keeps a number of its own; each reads researchCardCalls', () => {
+test('parity: no consumer keeps a number of its own; each reads the shared functions', () => {
   const plan = read('core/map-chat-plan.ts');
   const caseBody = plan.slice(plan.indexOf('case "research_standard"'), plan.indexOf('case "expand"'));
-  assert.match(caseBody, /researchCardCalls\(/);
+  assert.match(caseBody, /researchBatchCalls\(/);
   assert.doesNotMatch(caseBody, /perTask|mapChatCallsPerTask/, 'a researched card is not counted as writing + chart');
-  assert.match(read('experiences/visual-map/subtree-plan.ts'), /researchCardCalls\(/);
+  assert.match(read('experiences/visual-map/subtree-plan.ts'), /researchBatchCalls\(/);
   const view = read('experiences/visual-map/research-status.ts');
-  assert.match(view, /researchCallBasis\(\{\}, new Set\(listed\)\);[\s\S]*names\.length \* researchCardCalls\(basis\), basis\.web\)/, 'the multi-select window gets the most it can make');
+  assert.match(view, /researchCallBasis\(\{\}, new Set\(listed\)\);[\s\S]*researchBatchCalls\([\s\S]*basis\s*\)/, 'the multi-select window gets the most it can make');
   assert.match(read('experiences/visual-map/topic-chat-window.ts'), /integrationCalls\(stats, "quick", basis\)/);
   // The ports that used to hand over only the diagrams setting now hand over the whole basis.
   for (const file of ['experiences/visual-map/map-chat-chain-run.ts', 'experiences/visual-map/topic-chat-run.ts']) assert.match(read(file), /researchBasis\(\)/, file);
@@ -83,23 +107,23 @@ test('parity: no consumer keeps a number of its own; each reads researchCardCall
 test('confirmation texts say the most calls: Brief and Standard, pictures on and off (zh-TW, en)', () => {
   const cases = [['fast', true, 3], ['fast', false, 2], ['normal', true, 6], ['normal', false, 5], ['fast', true, 1, false], ['normal', true, 4, false]];
   for (const [lang, plural, intro] of [
-    ['zh-TW', n => `最多 ${n} 次 AI 呼叫（整理很長的參考文件另計）`, n => `最多 ${n} 次 AI 呼叫（整理很長的參考文件另計）。`],
-    ['en', n => `At most ${n} AI calls (condensing very long reference documents is extra)`, n => `at most ${n} AI calls (condensing very long reference documents is extra).`]
+    ['zh-TW', n => `最多 ${n} 次 AI 呼叫（失敗後自動重送、整理很長的參考文件另計）`, n => `最多 ${n} 次 AI 呼叫（失敗後自動重送、整理很長的參考文件另計）。`],
+    ['en', n => `At most ${n} AI calls (automatic resends after a failure and condensing very long reference documents are extra)`, n => `at most ${n} AI calls (automatic resends after a failure and condensing very long reference documents are extra).`]
   ]) {
     M.setUiLanguage(lang);
     for (const [depth, images, perCard, web = true] of cases) {
       const basis = { depth, diagrams: true, images, web };
       assert.equal(M.researchCardCalls(basis), perCard);
-      const plan = M.planFor([research(Array.from({ length: 10 }, (_, i) => 'n' + i))], { parents: {}, selectedCount: 0 }, basis);
+      const plan = M.planFor([research(ten)], tree(ten), basis);
       assert.equal(M.t('ui.map_chat_plan_calls_0', plan.estimatedCalls), plural(10 * perCard + extra(10, web)), `${lang} ${depth} images ${images}`);
       assert.ok(M.t('ui.multi_research_intro', 4, 12, 4 * M.researchCardCalls(basis)).endsWith(intro(4 * perCard)), `${lang} intro ${depth} images ${images}`);
     }
   }
   M.setUiLanguage('zh-TW');
-  assert.equal(M.t('ui.multi_research_intro', 4, 12, 20), '在背景研究已選的 4 個議題，最多同時 12 個。會使用 AI 額度，最多 20 次 AI 呼叫（整理很長的參考文件另計）。');
-  assert.equal(M.t('ui.topic_chat_choice_quick_hint_0_1', 2, 7), '2 個子議題完整內容＋其餘議題的標題與摘要，最多 7 次 AI（很長的參考文件另計）');
+  assert.equal(M.t('ui.multi_research_intro', 4, 12, 20), '在背景研究已選的 4 個議題，最多同時 12 個。會使用 AI 額度，最多 20 次 AI 呼叫（失敗後自動重送、整理很長的參考文件另計）。');
+  assert.equal(M.t('ui.topic_chat_choice_quick_hint_0_1', 2, 7), '2 個子議題完整內容＋其餘議題的標題與摘要，最多 7 次 AI（失敗後自動重送、很長的參考文件另計）');
   M.setUiLanguage('zh-CN');
-  assert.equal(M.t('ui.map_chat_plan_calls_0', 7), '最多 7 次 AI 调用（整理很长的参考文档另计）');
+  assert.equal(M.t('ui.map_chat_plan_calls_0', 7), '最多 7 次 AI 调用（失败后自动重发、整理很长的参考文档另计）');
   M.setUiLanguage('en');
 });
 
@@ -119,9 +143,9 @@ test('a style with section counts can make one count repair call: the card, the 
   for (const basis of BASES) {
     const on = { ...basis, countRepair: true };
     assert.equal(M.researchCardCalls(on), M.researchCardCalls(basis) + 1, JSON.stringify(basis));
-    assert.equal(M.estimateChatCalls([research(['a', 'b'])], { selectedCount: 0 }, on), 2 * (M.researchCardCalls(basis) + 1) + extra(2, basis.web));
+    assert.equal(M.estimateChatCalls([research(['a', 'b'])], tree(['a', 'b']), on), 2 * (M.researchCardCalls(basis) + 1) + extra(2, basis.web));
     const stats = { directParents: 2, directUnresearchedLeaves: 3, parents: 5, unresearchedLeaves: 7 };
-    const leaf = M.researchCardCalls({ ...on, diagrams: false });
+    const leaf = M.researchBatchCalls([1], { ...on, diagrams: false });
     assert.equal(M.integrationCalls(stats, 'quick', on), 3 * 2 + 3 * leaf + 1);
     assert.equal(M.integrationCalls(stats, 'bottom-up', on), 5 * 2 + 1);
     assert.equal(M.integrationCalls(stats, 'research-first', on), 7 * leaf + 5 * 2 + 1);

@@ -654,6 +654,27 @@ test('research all Stop also aborts the chart steps of the cards this run wrote,
   assert.equal(h.host.topicRuns.charts.chartQueue.length, 0);
 });
 
+// An integrated parent gets its charts like a researched card: started right after its note is written, ended by the Stop of its run.
+test('charts of integrated parents: 全部研究 in one batch, one by one and the chat roll-up queue them; Stop of the run ends them', async () => {
+  const record = h => { const jobs = []; h.view.noteRecord.queueCharts = job => jobs.push(job); return jobs; };
+  const together = await fast({ make: raHarness }), batch = record(together);
+  await together.view.researchAll.startResearchAll(); await raFinished(together); await settled();
+  assert.deepEqual(batch.map(job => job.path).sort(), [together.root, ...together.kids].map(node => node.path).sort());
+  assert.ok(batch.every(job => job.owner instanceof AbortSignal));
+  // One researched leaf, so the parent is the only card of the run and comes one by one.
+  const single = await raHarness({ children: 1, plan: goodPlan }), alone = record(single);
+  single.view.notes.get(single.kids[0].id).status = 'completed';
+  await single.repo.updateNote(single.kids[0].path, { summary: 'S', detail: 'D', status: 'completed' });
+  await single.view.researchAll.startResearchAll(); await settled();
+  assert.deepEqual(alone.map(job => job.path), [single.root.path]);
+  assert.ok(alone[0].owner instanceof AbortSignal);
+  const chat = await raHarness({ children: 1 }), rolled = record(chat);
+  await chat.repo.updateNote(chat.kids[0].path, { summary: 'S', detail: 'D', status: 'completed' });
+  const controller = new AbortController();
+  assert.equal(await chat.view.chatRollup.card(chat.root.id, controller.signal), 'written');
+  assert.deepEqual(rolled.map(job => [job.path, job.owner]), [[chat.root.path, controller.signal]]);
+});
+
 test('P3-5: one card fails, the others are written; pressing again writes only that one', async () => {
   let broken = true;
   const h = await knowledge({ children: 3, holds: [], ask: entry => { if (entry.title === 'Kid2' && broken) throw new Error('boom'); return answer(entry); } });
@@ -808,17 +829,36 @@ async function counted(web) {
   assert.equal(h.state().succeeded, 2);
   const basis = h.view.runAvailability.researchCallBasis();
   assert.equal(basis.web, web);
-  const { researchBatchCalls, researchCardCalls } = load('core/research-calls.ts');
-  return { made: h.planCalls.length + h.looks.length + h.settles.length + h.asks.length, said: researchBatchCalls(2, 2 * researchCardCalls({ web: basis.web, depth: 'fast', images: false }), basis.web) };
+  const { researchBatchCalls } = load('core/research-calls.ts');
+  return { made: h.planCalls.length + h.looks.length + h.settles.length + h.asks.length, said: researchBatchCalls([2], { ...basis, depth: 'fast', images: false }) };
 }
 test('the calls a batch of two makes are the number that is said, with web research on and off', async () => {
-  // On: the number also holds the cross proofread, which this host has no calls for.
+  // On: the number also holds the cross proofread and its second ask, which this host has no calls for.
   const on = await counted(true);
   assert.equal(on.made, 7, 'the plan, two look-ups, the figures, two notes and one again');
-  assert.equal(on.said, on.made + 1);
+  assert.equal(on.said, on.made + 2);
   const off = await counted(false);
   assert.equal(off.made, 3, 'the plan and two notes');
   assert.equal(off.said, off.made);
+});
+
+test('「先做企劃再查」 on: the calls made are the number that is said for one card, for two trees and for more than 12 cards', async () => {
+  const { researchBatchCalls } = load('core/research-calls.ts');
+  const tally = h => h.planCalls.length + h.looks.length + h.settles.length + h.asks.length;
+  const said = (h, trees) => researchBatchCalls(trees, { ...h.view.runAvailability.researchCallBasis(), depth: 'fast', images: false });
+  const run = async (options, pick) => { const h = await fast(options); h.select(pick(h)); await startRaw(h); await h.finished(); return h; };
+  const one = await run({}, h => [h.kids[0].id]);
+  assert.equal(one.state().succeeded, 1);
+  assert.deepEqual([tally(one), said(one, [1])], [3, 3], 'the plan, the look-up and the note');
+  const many = await run({ children: 13 }, h => h.kids.map(kid => kid.id));
+  assert.equal(many.state().succeeded, 13);
+  assert.deepEqual([tally(many), said(many, [13])], [27, 27], 'the plan of the tree, 13 look-ups and 13 notes');
+  const two = await run({ make: raHarness, extraTree: true }, h => h.view.map.nodes.map(node => node.id));
+  const { groupByRoot } = load('core/research-plan.ts');
+  const trees = [...groupByRoot(two.view.map.nodes, two.view.map.nodes.map(node => node.id)).values()].map(ids => ids.length);
+  assert.equal(trees.length, 2);
+  assert.equal(two.planCalls.length, 2, 'a plan for each tree');
+  assert.ok(tally(two) <= said(two, trees), `${tally(two)} made, ${said(two, trees)} said`);
 });
 
 test('web switch off: 「先做企劃再查」 is greyed and counts as off, so no look-up flow runs and every card is still written', async () => {

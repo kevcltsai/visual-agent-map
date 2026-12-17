@@ -462,7 +462,7 @@ test('advanceChain: counts the round (calls with the diagrams port), keeps creat
   assert.deepEqual([...run.createdIds], ['n1']);
   assert.deepEqual(run.aiSelection, ['a']);
   assert.equal(run.state.phase, 'waiting');
-  assert.equal(run.state.calls, 3 + 6, 'the request plus the two researches (brief, no pictures: the writing call only, one each; a batch of two adds 2 each and 2)');
+  assert.equal(run.state.calls, 5 + 5, 'the request plus the two researches (brief, no pictures: the look-up and the writing call; a batch of two adds 5)');
   assert.equal(r.log.filter(e => e[0] === 'setFlowProgress').length, 1);
   assert.equal(r.log.find(e => e[0] === 'setFlowProgress')[1].maxCalls, 300);
 });
@@ -475,9 +475,9 @@ test('advanceChain: a researched card counts its worst case from the settings (w
     r.runner.advanceChain(run, roundOf(newWork({}), { result: { reply: '', actions: [research], remaining: 'more', progress: null }, lines: [{ status: 'done', text: 'Research 2' }] }));
     return run.state.calls;
   };
-  assert.equal(callsOf({ depth: 'normal', diagrams: true, images: true }), 11 + 6, '1 + 2 cards x (write, proofread, fix, charts, pictures = 5), and the batch: 2 each and 2');
-  assert.equal(callsOf({ depth: 'normal', diagrams: false, images: false }), 7 + 6, '1 + 2 x (write, proofread, fix = 3), and the batch');
-  assert.equal(callsOf({ depth: 'fast', diagrams: true, images: true }), 5 + 6, '1 + 2 x (write, pictures = 2), and the batch: brief makes no chart call');
+  assert.equal(callsOf({ depth: 'normal', diagrams: true, images: true }), 13 + 5, '1 + 2 cards x (look-up, write, proofread, fix, charts, pictures = 6), and the batch: 5');
+  assert.equal(callsOf({ depth: 'normal', diagrams: false, images: false }), 9 + 5, '1 + 2 x (look-up, write, proofread, fix = 4), and the batch');
+  assert.equal(callsOf({ depth: 'fast', diagrams: true, images: true }), 7 + 5, '1 + 2 x (look-up, write, pictures = 3), and the batch: brief makes no chart call');
 });
 
 test('an auto chain whose round passes the call limit ends as call_limit after the round: what it started keeps running, the call count and a resume are shown; a longer card estimate gets there after fewer cards', () => {
@@ -490,16 +490,16 @@ test('an auto chain whose round passes the call limit ends as call_limit after t
     r.runner.advanceChain(run, roundOf(work, { result: { reply: '', actions: [research], remaining: 'more', progress: null }, lines: [{ status: 'done', text: 'Research 3' }] }));
     return { r, run };
   };
-  // Worst case 285 + 1 + 3 x 5 + the batch's 8 = 309 passes 300: the chain ends, nothing started is stopped, the user can go on from a fresh segment.
+  // Worst case 285 + 1 + 3 x 6 + the batch's 6 = 310 passes 300: the chain ends, nothing started is stopped, the user can go on from a fresh segment.
   const full = attempt({ depth: 'normal', diagrams: true, images: true });
   assert.equal(full.run.state.phase, 'ended');
-  assert.deepEqual(ends(full.r.log).map(e => [e[1], e[4]]), [['call_limit', 309]]);
+  assert.deepEqual(ends(full.r.log).map(e => [e[1], e[4]]), [['call_limit', 310]]);
   assert.deepEqual(full.r.state.stops, [], 'no research is stopped by the limit');
   assert.equal(full.r.log.filter(e => e[0] === 'offerResume').length, 1, 'the user can continue');
   assert.equal(full.r.log.filter(e => e[0] === 'setChainWaiting' && e[1]).length, 0, 'it does not wait on the work it left running');
-  // Brief without pictures (1 per card and the batch's 8 = 297) goes on waiting.
+  // Brief without pictures (2 per card and the batch's 6 = 298) goes on waiting.
   const brief = attempt({ depth: 'fast', diagrams: true, images: false });
-  assert.equal(brief.run.state.calls, 297);
+  assert.equal(brief.run.state.calls, 298);
   assert.equal(brief.run.state.phase, 'waiting');
   assert.equal(ends(brief.r.log).length, 0);
 });
@@ -632,10 +632,10 @@ test('failed round: the AI calls told are the real count (fail+retry+fail = 2, t
   const c = later.runner.chainForRound(undefined, { ...ANCHOR }, 'one');
   const research = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['a', 'b'], source: 'web' };
   later.runner.advanceChain(c, roundOf(newWork({}), { result: { reply: '', actions: [research], remaining: 'more', progress: null }, lines: [{ status: 'done', text: 'Research 2' }] }));
-  assert.equal(c.state.calls, 3 + 6);
+  assert.equal(c.state.calls, 5 + 5);
   c.state = { ...c.state, phase: 'round', round: 2 };
   later.runner.interruptChain(c, 'failed');
-  assert.equal(callsTold(later), 4 + 6, 'nine from the first round plus the failed call');
+  assert.equal(callsTold(later), 6 + 5, 'ten from the first round plus the failed call');
 
   const off = rig();
   const d = off.runner.chainForRound(undefined, { ...ANCHOR }, 'hi');
@@ -703,7 +703,7 @@ test('roll-up: cards go one after the other in order, the row says Integrating n
   assert.deepEqual(waitingKinds(t.r).slice(0, 2), ['integrate:0/5', 'integrate:1/5']);
   assert.equal(t.run.state.phase, 'ended'); assert.deepEqual(reasonOf(t.r), ['done']);
   assert.equal(t.r.state.sends.length, 0, 'closed first: nothing else sent');
-  assert.equal(t.run.state.calls, 1 + 5, 'the round plus a call per card');
+  assert.equal(t.run.state.calls, 1 + 5 * 2, 'the round plus the integration and the diagram call of each card');
   assert.equal(t.run.rollup.signal.aborted, true, 'the work is aborted when the chain ends');
   assert.deepEqual([...t.run.researched], [], 'the roll-up used them up');
 });
@@ -813,7 +813,7 @@ test('roll-up: a late result after the chain ended (timeout, stop) is not counte
   assert.equal(t.r.log.length, before, 'no line, no notice, no send');
   t.r.runner.settleRollup(t.run, { calls: 9, wrote: true, open: false });
   assert.equal(t.r.log.length, before);
-  assert.equal(t.run.state.calls, 2, 'the timeout settled the one card that finished; the late settle adds nothing');
+  assert.equal(t.run.state.calls, 1 + 2, 'the timeout settled the one card that finished; the late settle adds nothing');
 });
 test('roll-up: one card that fails (or throws) does not stop the rest; the final card is still written; the failure is told', async () => {
   const t = rolling();
@@ -842,7 +842,7 @@ test('roll-up: the final card failing means done becomes no_progress; a skipped 
   skipped.hooks.onCard = id => Promise.resolve(id === 'c2' ? 'skipped' : 'written');
   skipped.go(); await flush(); await flush();
   assert.deepEqual(skipped.started, CARDS, 'a skipped card does not stop the rest');
-  assert.equal(skipped.run.state.calls, 1 + 4);
+  assert.equal(skipped.run.state.calls, 1 + 4 * 2);
   assert.deepEqual(reasonOf(skipped.r), ['done']);
   const lockedFinal = rolling();
   lockedFinal.hooks.onCard = id => Promise.resolve(id === 'f' ? 'skipped' : 'written');
@@ -865,7 +865,7 @@ test('roll-up: with auto-apply the call limit ends the chain as call_limit befor
   t.go(); await flush(); await flush();
   const used = t.run.state.calls;
   assert.equal(used, 300, 'the cards that fit were counted');
-  assert.equal(t.started.length, 300 - 296 , 'four of five cards ran');
+  assert.equal(t.started.length, (300 - 296) / 2, 'two of five cards ran');
   assert.deepEqual(reasonOf(t.r), ['call_limit']);
   assert.equal(t.started.includes('f'), false);
   // Not auto-apply: the same chain has no call limit.

@@ -4,6 +4,8 @@ import type { ResearchDepth } from "../ai/types";
 export interface ResearchCallBasis {
   /** The web research switch: on, each card is looked up in a call of its own before it is written; off, nothing is looked up and no picture is searched for. Absent counts as on. */
   web?: boolean;
+  /** 「先做企劃再查」: a card researched alone is planned too, and a batch may take the fast flow. It needs the web. Absent counts as on. */
+  plan?: boolean;
   /** Absent counts as a depth that proofreads (the worst case). */
   depth?: ResearchDepth;
   /** The research-time picture search applies to this run (the setting, or this chat request's words). Absent counts as on. */
@@ -50,13 +52,25 @@ export function researchCardCalls(basis: ResearchCallBasis = {}): number {
 const FAST_FLOW_MAX_CARDS = 12;
 
 /**
- * The most AI calls `cards` cards researched as one batch make; `own` is what they make each on their own (`researchCardCalls` times
- * the cards, the look-up included). A batch of 2 to 12 may take the fast flow: per card a second writing in the present order, per batch
- * the plan, the settled figures and the cross proofread (a card that waits for no other is never written twice, which pays for the
- * plan). With web research off there is no such flow, only the plan of each tree of two or more cards. Retries are not counted, as
- * for a single card.
+ * The most AI calls cards researched as one batch make; `trees` is how many of them each tree of the map has. On top of what each card
+ * makes on its own (`researchCardCalls`): the plan of each tree of two or more cards, with 「先做企劃再查」 on also of a tree with one.
+ * With it on, a batch of 2 to 12 may take the fast flow, which adds per tree of two or more cards: its settled figures (one call per
+ * group of linked cards) and a second writing of the cards that wait for another (together never more than the cards of the tree), and
+ * the cross proofread, asked again when a settled figure is gone since. Calls sent again after a failure are not counted; the texts say so.
  */
-export function researchBatchCalls(cards: number, own: number, web = true): number {
-  if (cards < 2 || cards > FAST_FLOW_MAX_CARDS) return own;
-  return own + (web ? cards + 2 : Math.floor(cards / 2));
+export function researchBatchCalls(trees: readonly number[], basis: ResearchCallBasis = {}): number {
+  const cards = trees.reduce((sum, size) => sum + size, 0);
+  const planned = plansFirst(basis);
+  const fast = planned && cards >= 2 && cards <= FAST_FLOW_MAX_CARDS;
+  const perTree = (size: number): number => (size < 2 ? (planned ? size : 0) : 1 + (fast ? size + 2 : 0));
+  return trees.reduce((sum, size) => sum + perTree(size), cards * researchCardCalls(basis));
+}
+
+/** The plan switch needs the web. */
+const plansFirst = (basis: ResearchCallBasis): boolean => basis.web !== false && basis.plan !== false;
+
+/** The trees that cost `cards` cards the most calls, for a batch whose cards are not known yet. */
+export function costliestTrees(cards: number, basis: ResearchCallBasis = {}): number[] {
+  if (plansFirst(basis) && cards > FAST_FLOW_MAX_CARDS) return Array<number>(cards).fill(1);
+  return [...Array<number>(Math.floor(cards / 2)).fill(2), ...(cards % 2 ? [1] : [])];
 }

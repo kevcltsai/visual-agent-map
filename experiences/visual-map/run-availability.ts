@@ -121,6 +121,7 @@ export class RunAvailability {
     const { addDiagramsAfterResearch, webResearch } = this.plugin.settings;
     return {
       web: webResearch !== false,
+      plan: this.modeOptions().switches.plan === true,
       depth: "normal",
       diagrams: addDiagramsAfterResearch,
       images: (once.visualMode ?? this.modeOptions().visualMode) === "on",

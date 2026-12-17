@@ -548,3 +548,32 @@ test('topic-color: the share viewer defines all six colour tokens, light and dar
       assert.equal(found[1].trim(), tokens[scheme][`--color-${id}`], `${scheme} --color-${id} equals the Obsidian default`);
     }
 });
+
+test('review dialogs: the focus ring of a control at either edge of the content is not cut off (headless Chrome)', async t => {
+  const chrome = findChrome();
+  if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-dialog-ring-'));
+  try {
+    const file = path.join(directory, 'dialog.html');
+    // The modal box as Obsidian draws it (16px padding, its own scrolling) around the one-line note style choice and a full-width field.
+    fs.writeFileSync(file, `<!doctype html><meta charset="utf-8"><style>:root { --interactive-accent: #7852ee; } .modal { box-sizing: border-box; width: 560px; padding: 16px; overflow: auto; } textarea { box-sizing: border-box; }
+${styles}</style><div class="modal vam-review-modal"><div class="modal-content"><div class="vam-style-choice"><div class="vam-style-choice-line"><span class="vam-style-choice-text">Note style</span><button class="vam-field-link">Use another style this time</button></div></div><label class="vam-field"><textarea></textarea></label></div></div>`);
+    const seen = await withChrome(chrome, directory, pathToFileURL(file).href, async send => {
+      await send('Emulation.setFocusEmulationEnabled', { enabled: true }); // without it the page has no focus and :focus-visible never matches
+      const { result } = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+        const modal = document.querySelector('.modal'), content = document.querySelector('.modal-content'), box = content.getBoundingClientRect();
+        const button = document.querySelector('button'), area = document.querySelector('textarea');
+        button.focus({ focusVisible: true });
+        const ring = getComputedStyle(button), b = button.getBoundingClientRect(), a = area.getBoundingClientRect();
+        return { ring: parseFloat(ring.outlineWidth) + parseFloat(ring.outlineOffset), buttonRight: box.right - b.right, areaLeft: a.left - box.left, areaRight: box.right - a.right, scrollsSideways: modal.scrollWidth > modal.clientWidth, areaWidth: a.width };
+      })()` });
+      return result.value;
+    });
+    assert.equal(seen.ring, 4, 'the focused button draws a 4px ring');
+    for (const side of ['buttonRight', 'areaLeft', 'areaRight']) assert.ok(seen[side] >= seen.ring, `${side}: ${seen[side]}px of room for a ${seen.ring}px ring`);
+    assert.equal(seen.scrollsSideways, false, 'the room does not make the dialog scroll sideways');
+    assert.equal(seen.areaWidth, 528, 'the fields keep the full width of the dialog');
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});

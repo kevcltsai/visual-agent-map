@@ -576,7 +576,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-next-modal .modal-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 /* Review dialogs share the fixed action bar: content scrolls, actions stay in view. */
 .vam-review-modal { display: flex; flex-direction: column; max-height: 85vh; }
-.vam-review-modal .modal-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+/* The inline padding, taken back by the margin, leaves room for the 4px focus ring of a control that sits at the edge. */
+.vam-review-modal .modal-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; margin-inline: -4px; padding-inline: 4px; }
 .vam-next-actions > .vam-discard { order: -2; color: color-mix(in srgb, var(--color-red) 40%, var(--text-normal)); }
 .vam-next-actions > .vam-next-status:empty { flex: 1 1 0; }
 .vam-next-actions > .vam-discard.mod-warning { color: var(--text-on-accent); }

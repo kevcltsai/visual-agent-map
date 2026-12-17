@@ -628,6 +628,18 @@ test('share exporter assemble: bookOpen reaches the payload only for an illustra
   assert.equal('book' in run({ ...map, bookPipeline: {} }, {}).payload, false);
 });
 
+test('share exporter assemble: an illustrated book is titled by its root card, an ordinary map and an untitled root keep the map name', () => {
+  class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
+  const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });
+  const map = { id: 'map-1', title: 'New mind map', outputLanguage: 'en', viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', path: 'Folder/A.md', parentId: null, x: 0, y: 0, collapsed: false }] };
+  const notesOf = title => new Map([['a', { title, summary: 'S', status: 'idea', model: '' }]]);
+  const run = (m, notes) => new module.ShareExporter({ vault: { adapter: new FileSystemAdapter(), getName: () => 'V' } }, { map: m, notes, mapPath: 'Folder/Map.md' }, { vamVersion: '1', language: 'en' }).assemble({ includeDetail: true, includeImages: false }).payload.title;
+  assert.equal(run({ ...map, bookPipeline: {} }, notesOf('咖啡從種子到杯子')), '咖啡從種子到杯子');
+  assert.equal(run({ ...map, title: '咖啡筆記', bookPipeline: {} }, notesOf('咖啡從種子到杯子')), '咖啡從種子到杯子', 'renamed map, same book title');
+  assert.equal(run({ ...map, bookPipeline: {} }, notesOf('  ')), 'New mind map', 'untitled root falls back to the map name');
+  assert.equal(run(map, notesOf('咖啡從種子到杯子')), 'New mind map', 'an ordinary map keeps the map name');
+});
+
 test('share exporter: a blocked file names the topics whose text set off the leak gate, a clean file names none', () => {
   class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
   const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });

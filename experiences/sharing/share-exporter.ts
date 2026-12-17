@@ -1080,6 +1080,13 @@ export class ShareExporter {
     };
   }
 
+  /** The book's title: the root card's title (empty when the root has none, then the map's name is used). */
+  private bookTitle(): string {
+    const root = this.source.map.nodes.find(node => !node.parentId);
+    const note = root ? this.source.notes.get(root.id) : undefined;
+    return plainWikilinks(note?.title ?? "").trim();
+  }
+
   private buildPayload(options: ShareOptionsInput): {
     payload: SharePayload;
     failed: Set<string>;
@@ -1152,6 +1159,7 @@ export class ShareExporter {
       ...(this.source.ringHeights?.size ? { ringHeights: Object.fromEntries(this.source.ringHeights) } : {}),
       ...(this.source.refTitles?.size ? { refTitles: Object.fromEntries(this.source.refTitles) } : {}),
       plainText: plainWikilinks,
+      ...(isIllustratedBook(this.source) ? { bookTitle: this.bookTitle() } : {}),
       ...(isIllustratedBook(this.source) && (options.layout || options.bookOpen)
         ? { bookOpen: options.layout ? (options.layout === "map" ? "map" : "read") : options.bookOpen }
         : {})

@@ -330,6 +330,8 @@ export interface ShareOptions {
   plainText?: (text: string) => string;
   /** Illustrated book only (the exporter decides): the page the file opens on. Written only together with includeDetail. */
   bookOpen?: "read" | "map";
+  /** An illustrated book's title (the root card's title); the map's name is used when it is empty. */
+  bookTitle?: string;
 }
 
 const optionalText = (value: string | undefined): string | undefined => {
@@ -687,7 +689,7 @@ export function buildSharePayload(
   return {
     format: SHARE_FORMAT,
     version: SHARE_VERSION,
-    title: map.title,
+    title: options.bookTitle?.trim() || map.title,
     language: options.language,
     exportedAt: options.exportedAt,
     source: { vamVersion: options.vamVersion, mapId: map.id },

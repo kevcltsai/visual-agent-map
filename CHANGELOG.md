@@ -27,6 +27,7 @@
 
 ### Fixed
 
+- An illustrated book shared as an ebook (or mind-map file) is titled by its root card on the cover, in the browser tab and on the copyright page, instead of the map name ("New mind map"). An untitled root card still falls back to the map name.
 - In the research dialogs, the focus frame around "Use another style this time" and the text fields is no longer cut off at the edge.
 - In the other dialogs (name, choice, merge, style picker, book start and more), the focus frame of a field or button at the top or bottom edge is no longer cut off.
 - On a narrow window, a long style name in the note style picker, the file-or-screen choices of the changed-map dialog and the two mode buttons of the analysis tree dialog wrap instead of running past the edge.

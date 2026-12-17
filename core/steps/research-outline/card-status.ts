@@ -2,7 +2,7 @@ import { sentencesOf } from "../../book-pipeline/prose-checks";
 
 /** The patterns are written in Traditional Chinese; a map may be in Simplified: each character with its other form. */
 const SIMPLIFIED = new Map(
-  "這这 張张 筆笔 記记 總总 覽览 標标 題题 還还 沒没 經经 義义 寫写 無无 內内 結结 論论 問问 僅仅 斷断 現现 暫暂 時时 體体 實实 質质 關关 確确 與与 補补 議议 餘余 討讨 據据 資资 況况"
+  "這这 張张 筆笔 記记 總总 覽览 標标 題题 還还 沒没 經经 義义 寫写 無无 內内 結结 論论 問问 僅仅 斷断 現现 暫暂 時时 體体 實实 質质 關关 確确 與与 補补 議议 餘余 討讨 據据 資资 況况 兩两 幾几 說说 證证"
     .split(" ")
     .map(pair => [pair[0], pair[1]] as const)
 );
@@ -19,15 +19,25 @@ const LACKS = zh(
 const BARE = zh(
   "^目前(還|仍|暫時)?(沒有|尚無)(任何|具體|實質|可[^，。；]{1,4}的)?(筆記|摘要|要點|子卡|內容)((、|或|與)[^，。；]{1,8})?(可供?[^，。；]{0,4})?[，。；]?$|^(沒有|尚無)子卡([、，。；]|$)|^目前只有標題[，。；]?$|^(目前)?(尚未|還沒)(定義|寫明|確定)要討論的(問題|主題|議題)[，。；]?$"
 );
+/** Speaks of cards of the map that are still empty ("兩張子卡尚未補寫"). */
+const EMPTY_CARDS = zh(
+  "(張|些|部分|其他|其餘)(子卡|空?卡片?)[^，。；]{0,4}(尚未|還沒有?|仍未|尚待|仍待|有待|待)(被|經過?)?(補|寫|填|研究)|子卡[^，。；]{0,4}(尚未|還沒有?|仍未|尚待|仍待|有待)(被|經過?)?(補|寫|填|研究)|[兩三四五幾0-9]張空卡|(還|仍|尚)有(空卡|未完成的(子卡|卡片))|^目前只有[^，。；]{1,20}(面向|分支|子卡)有內容|分支[^，。；]{0,3}已有部分(說明|內容)"
+);
+/** "X, this card does not give it, look it up": the clause before it is no sentence by itself, so the whole one goes. */
+const NOT_GIVEN = zh("(此卡|本卡|這張卡)(並|也)?(沒有|未)(提供|涉及|說明|列出)[^。]*查證");
 const SELF_EN = /\bth(?:is|at) (?:card|note)\b/i;
 const LACKS_EN =
   /\bnot (?:yet )?been researched\b|\b(?:is|still) (?:not (?:yet )?researched|unresearched)\b|\bhas no (?:content|notes?|summary|details?)\b/i;
+const EMPTY_CARDS_EN =
+  /\b(?:child |sub-?)cards? (?:(?:is|are|have|has) )?(?:still |yet )?(?:not (?:yet )?(?:been )?(?:written|filled|researched)|empty|unwritten|unresearched)\b/i;
 const BARE_EN =
   /^(?:there (?:is|are) |currently,? )?no (?:content|notes?|summary)(?: or [a-z]+)?(?: (?:is|are))?(?: available)?(?: yet| so far)?[.,;]?$/i;
 
 const aboutCard = (clause: string): boolean =>
   (SELF.test(clause) && LACKS.test(clause)) ||
   BARE.test(clause) ||
+  EMPTY_CARDS.test(clause) ||
+  EMPTY_CARDS_EN.test(clause) ||
   (SELF_EN.test(clause) && LACKS_EN.test(clause)) ||
   BARE_EN.test(clause);
 
@@ -36,6 +46,7 @@ const letters = (text: string): number => text.replace(/[^\p{L}\p{N}]/gu, "").le
 
 /** A sentence up to the clause that speaks about the card; "" when nothing whole is left before it. */
 function cutSentence(sentence: string): string {
+  if (NOT_GIVEN.test(sentence)) return "";
   const clauses = sentence.split(/(?<=[，；：;:]|,\s)/);
   const at = clauses.findIndex(clause => aboutCard(clause.trim()));
   if (at < 0) return sentence;

@@ -756,6 +756,17 @@ test('the reply: sentences that only look like it stay, and so does all that is 
   assert.match(parse([row({ summary: '這份筆記沒有記錄盆器大小。' })], researched).get('a').summary, /^這份筆記沒有記錄盆器大小。/);
 });
 
+test('the reply: what a parent card says about its empty child cards is removed', () => {
+  const { withoutCardStatus } = load('core/steps/research-outline/card-status.ts');
+  for (const text of ['另有兩張子卡尚未寫內容，這一塊仍不完整。', '部分子卡尚待補充，整體圖像仍不完整', '兩張子卡尚待補充或未研究', '目前澆水的分支仍有未完成的卡片', '不確定的地方在於：澆水的分支有兩張子卡尚未補寫，整體仍不完整。',
+    '目前這一層仍有「待補」與「未研究」兩張空卡，因此內容尚不完整。', '目前只有澆水與日照兩個面向有內容，所以其餘不確定。', '目前澆水的分支已有部分說明，其中兩張子卡尚未補寫。', '另有两张子卡尚未写内容，这一块仍不完整。',
+    '具體的澆水量與各品種的差異，這張卡沒有提供，需另外查證。', '不過這張卡沒有提供各品種的澆水量，這些部分需另外查證。', 'Two child cards are still empty.'])
+    assert.equal(withoutCardStatus(text), '', text);
+  assert.equal(withoutCardStatus('日照不足會讓香草徒長，澆水的分支也還有空卡。'), '日照不足會讓香草徒長。');
+  for (const text of ['這張卡沒有提供海外保險。', '有兩張信用卡尚未開卡。', '手上還有兩張卡尚未打出。', '各品種的澆水量尚未量化。', '賀卡尚未寄出。', '目前只有兩個分支通過測試。', '未填寫的問卷不計入。'])
+    assert.equal(withoutCardStatus(text), text);
+});
+
 /** A card that is called researched, with one sentence and nothing else in its note, as an older version left them. */
 const oneSentence = async (h, card, summary = 'Dry soil, no standing water.') => {
   await h.repo.updateNote(card.path, { summary, status: 'completed' });

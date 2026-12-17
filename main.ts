@@ -86,7 +86,15 @@ import { ResearchCovers } from "./experiences/visual-map/research-covers";
 import { withCover } from "./experiences/visual-map/card-cover";
 import { runSuggestSettings, type BookSuggestInput } from "./core/steps/book-pipeline/suggest-settings";
 import type { BookSettings } from "./core/book-pipeline/model";
-import { t, setUiLanguage, translate, languagePromptName, uiLocale, type TranslationKey } from "./i18n";
+import {
+  t,
+  setUiLanguage,
+  translate,
+  languagePromptName,
+  uiLocale,
+  type ContentLanguage,
+  type TranslationKey
+} from "./i18n";
 import {
   addIcon,
   FileSystemAdapter,
@@ -127,14 +135,15 @@ import { ChoiceModal } from "./ui/modals/choice-modal";
 import { turnMapChatRecordsOff, type MapChatRecordsSwitch } from "./ui/modals/map-chat-records-off-modal";
 import { PromptPreviewModal } from "./ui/modals/prompt-preview-modal";
 import { DebugLogModal } from "./ui/modals/debug-log-modal";
-import {
-  AiUsageModal,
-  ClaudeSetupModal,
-  CodexSetupModal,
-  VisualAgentMapSettingTab,
-  CLAUDE_INSTALL_URL
-} from "./ui/settings-tab";
+import { AiUsageModal, VisualAgentMapSettingTab } from "./ui/settings-tab";
 import { join } from "node:path";
+import {
+  openClaudeSetupGuide,
+  openCodexSetupGuide,
+  recheckClaude,
+  recheckCodex
+} from "./experiences/visual-map/ai-setup-guides";
+import { bookAiBlocked } from "./experiences/visual-map/book-ai-gate";
 import { type MapDocument } from "./map-model";
 import { chainRebase, touchedPaths, type RenamePair } from "./core/rename-batch";
 import {
@@ -1937,29 +1946,17 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.modelDiscovery.invalidate("codex");
     this.aiRuntime.reset();
   }
-  openCodexSetupGuide(): void {
-    const diagnostic = this.codexDiagnostic();
-    new CodexSetupModal(this.app, diagnostic.executable, () => {
-      void this.recheckCodex(false);
-    }).open();
+  /** See {@link bookAiBlocked}: true when no AI tool is usable and the setup card has opened. */
+  bookAiBlocked(): boolean {
+    return bookAiBlocked(this);
   }
-  async recheckCodex(showGuide = true): Promise<void> {
-    const diagnostic = this.codexDiagnostic();
-    if (!diagnostic.installed) {
-      if (showGuide) this.openCodexSetupGuide();
-      else new Notice(t("ui.codex_cli_was_not_found_0_set_the_codex_cli_path_in_vam_sett", diagnostic.executable));
-      return;
-    }
-    const state = await this.refreshModelDiscovery("codex");
-    if (state.status === "ready") new Notice(t("ui.codex_app_server_is_ready_0", diagnostic.executable));
-    else if (state.status === "error")
-      new Notice(
-        t(
-          "ui.codex_app_server_check_failed_0",
-          this.recordFailure(t("log.codex_recheck_failed"), state.error ?? "unknown error")
-        )
-      );
-    else new Notice(t("ui.codex_cli_was_not_found_0_set_the_codex_cli_path_in_vam_sett", diagnostic.executable));
+  /** Set when {@link bookAiBlocked} switched the shared model to Claude Sonnet; the start card shows a line while that model stays. */
+  bookClaudeAuto = false;
+  openCodexSetupGuide(): void {
+    openCodexSetupGuide(this);
+  }
+  recheckCodex(showGuide = true): Promise<void> {
+    return recheckCodex(this, showGuide);
   }
   private isMap(file: TFile): boolean {
     const marker: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.["visual-agent-map"];
@@ -2037,7 +2034,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     for (const view of this.readingActions?.keys() ?? []) view.containerEl.setCssProps({ "--vam-read-scale": scale });
   }
   /** Picture-book pipeline entries (the screen and the commands call these; refusals are thrown as BookPipelineRunError). */
-  startBookPipeline(mapPath: string, options: { restart?: boolean } = {}): Promise<void> {
+  startBookPipeline(mapPath: string, options: { restart?: boolean; language?: ContentLanguage } = {}): Promise<void> {
     return this.bookPipelineRuns.start(mapPath, options);
   }
   /** Gives up a v2 book: drops its v2 `bookPipeline` key and moves the sidecar into the map's Archive folder (giveUpV2Book). */
@@ -2380,19 +2377,10 @@ export default class VisualAgentMapPlugin extends Plugin {
     void this.refreshModelDiscovery("claude");
   }
   openClaudeSetupGuide(): void {
-    new ClaudeSetupModal(this.app, this.claudeDiagnostic().executable, CLAUDE_INSTALL_URL, () => {
-      void this.recheckClaude();
-    }).open();
+    openClaudeSetupGuide(this);
   }
-  async recheckClaude(): Promise<void> {
-    const diagnostic = this.claudeDiagnostic();
-    const state = await this.refreshModelDiscovery("claude");
-    if (!diagnostic.installed) {
-      new Notice(t("ui.claude_cli_was_not_found_follow_the_installation_guide_to_install_it"));
-      return;
-    }
-    new Notice(t("ui.claude_cli_found_0", diagnostic.executable));
-    if (state.status !== "ready") this.logs.appendLog("warn", `Claude model discovery status: ${state.status}`);
+  recheckClaude(): Promise<void> {
+    return recheckClaude(this);
   }
   /** The usage notice that is open for a provider. */
   private readonly usageNotices = new Map<string, Promise<boolean>>();

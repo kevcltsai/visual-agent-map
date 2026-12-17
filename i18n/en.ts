@@ -2782,6 +2782,13 @@ export const en = {
   "share.ebook_atlas_scroll": "Scroll",
   "share.ebook_atlas_previous": "Previous page",
   "share.ebook_atlas_next": "Next page",
+  "share.ebook_sources": "Sources",
+  "share.ebook_picture_entry_0": "Picture “{0}”: ",
+  "share.ebook_picture_cover_entry_0": "Picture “{0}” (cover): ",
+  "share.ebook_link_wrap_0": " ({0})",
+  "share.ebook_link": "link",
+  "share.ebook_source_label": "Source: ",
+  "share.ebook_source_unverified": "(source not verified)",
   "share.preview_topics_0": "{0} topics",
   "share.preview_counts_0_1_2": "{0} topics · {1} with note content · {2} images",
   "share.preview_size_0": "File size: {0}",
@@ -3477,7 +3484,13 @@ export const en = {
     "This is a normal mind map again. The chapter text was not changed; only the picture-book hint boxes were removed.",
   "ui.book_add_budget_0": "Add budget and continue (about {0}M tokens)",
   "ui.book_budget_title_0_1": "Budget almost used up: {0} chapters wrapped up, {1} to go",
-  "ui.book_start_estimate_0_1_2": "{0} cards · about {1} · about {2}M tokens (retries included)",
+  "ui.book_start_estimate_0_1_2_3":
+    "{0} cards · about {1} · about US${2} · about {3}M tokens (an estimate, not a limit)",
+  "ui.book_start_language": "Book language",
+  "ui.book_start_language_hint":
+    "The whole book is written in this language: chapters, preface, summaries and captions. Pre-filled from your mind map and its titles; change it if you want another.",
+  "ui.book_start_claude_auto":
+    "Codex was not found, so this book uses Claude Sonnet. Change it in the chat's model menu.",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",
   "ui.book_struct_label": "Editor's structure changes",
   "ui.book_struct_head_0": "{0} structure changes ·",
@@ -3550,6 +3563,7 @@ export const en = {
   "ui.book_bar_places_0": "{0} places",
   "ui.book_bar_done_0_1_2": "{0} · AI fixed {1} · {2} still open",
   "ui.book_phase_fix_again": "AI fixing",
+  "ui.book_phase_unfinished": "Not finished",
   "ui.book_bar_fix_again_0_1_2": "AI fixing {0} / {1} · still open {2}",
   "ui.book_bar_read": "Read this book",
   "ui.book_bar_share": "Share",
@@ -3560,6 +3574,8 @@ export const en = {
     "{0} chapters still have {1} AI proofread problems. Each chapter gets one fix and one re-check, about {2} AI calls. If the call budget is short, the missing part is added.",
   "ui.book_fix_again_body_book_0_1":
     "The whole-book proofread still has {0} problems. It gets one fix and one re-check, about {1} AI calls. If the call budget is short, the missing part is added.",
+  "ui.book_fix_again_body_retry_0_1_2":
+    "{0} chapters did not pass their check. Each is written again and re-checked, and {1} AI proofread problems are fixed too, about {2} AI calls at most. If the call budget is short, the missing part is added.",
   "ui.book_fix_again_note_0_1":
     "{0} of them were already fixed for 2 rounds and may still not go away. {1} more are chapter statuses (proofread not passed, pictures that do not match); this round does not touch them.",
   "ui.book_fix_again_note_stubborn_0": "{0} of them were already fixed for 2 rounds and may still not go away.",
@@ -3707,6 +3723,11 @@ export const en = {
   "ui.book_ai_reason_not_fixed": "the AI did not fix this one",
   "ui.book_ai_reason_not_fixed_in_time": "found in the last check, no round left to fix it",
   "ui.book_ai_reason_other": "the AI could not handle it",
+  "ui.book_ai_setup_title": "Connect an AI tool to make a book",
+  "ui.book_ai_setup_intro":
+    "A picture book is written by an AI tool on your computer. Connect either one below; you do not need both. Nothing you typed is lost.",
+  "ui.book_ai_setup_codex": "Option 1: Codex (sign in with a ChatGPT account)",
+  "ui.book_ai_setup_claude": "Option 2: Claude Code (sign in with a Claude account)",
   "ui.book_note_review_handled_0": "Handled (you chose “{0}”)",
   "ui.book_note_add": "Picture book: add a note",
   "ui.book_note_add_disabled_0": "Picture book: add a note ({0})",
@@ -3869,6 +3890,9 @@ export const en = {
     "Open an orange card to see what the problem is; the other {0} are written and proofread.",
   "ui.book_say_stopped": "Stopped.",
   "ui.book_say_stopped_sub": "Press “Continue from where it stopped” on the book bar to pick up again.",
+  "ui.book_say_unfinished_0": "Not finished yet: {0} to review.",
+  "ui.book_say_unfinished_sub":
+    "Open the chapters listed below, or press “Fix another round”. Notices to look at before sharing do not count here.",
   "ui.book_foot_0": "{0}% done",
   "ui.book_work_write_chapter_0_1_2": "Writing chapter {0} of {1}: “{2}”",
   "ui.book_work_write_section_0_1_2": "Writing chapter {0} of {1}, section “{2}”",
@@ -3884,6 +3908,9 @@ export const en = {
   "ui.book_bar_plan_go_all": "Direction is right, write them all",
   "ui.book_bar_trial_ok": "OK, write the rest",
   "ui.book_bar_back_plan": "Back to the plan",
+  "ui.book_bar_unfinished_0": "Not finished: {0} to review",
+  "ui.book_unfinished_open_chapter": "Open this chapter",
+  "ui.book_share_unfinished_0_1": "This book is not finished: {0} to review. Sharing is still allowed.\n{1}",
   "ui.tree_proof_answer_changed": "The answer changed",
   "ui.history_kept_cards_0": "Done, but these cards were changed since, so they stay as they are: {0}",
   "ui.tree_proof_all": "Proofread all",

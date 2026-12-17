@@ -72,6 +72,7 @@ import { externalForbiddenPaths, loadExternalSources } from "../visual-map/exter
 import { shareViewerUiFor } from "./share-viewer-text";
 import type { ShareTranslateDiagram, ShareTranslateSource } from "./share-translate-service";
 import { figuresOf, withoutFigures, type FigureProblem } from "./share-image-check";
+import { cleanBookForReader } from "./share-reader-clean";
 import { topLevelSvgs } from "./share-translate-segments";
 import { withoutPlanRegions } from "../../core/research-plan-region";
 
@@ -102,6 +103,18 @@ export interface ShareOptionsInput {
   bookOpen?: "read" | "map";
   /** Illustrated book only: "map" writes the mind-map share (opens on the map), "ebook" the ebook file. Takes the place of `bookOpen` when given. */
   layout?: ShareLayout;
+}
+
+/** The book's title: the root card's title (empty when the root has none, then the map's name is used). */
+export function illustratedBookTitle(source: Pick<ShareSource, "map" | "notes">): string {
+  const root = source.map.nodes.find(node => !node.parentId);
+  const note = root ? source.notes.get(root.id) : undefined;
+  return plainWikilinks(note?.title ?? "").trim();
+}
+
+/** The name the share file is suggested under: an illustrated book's title, else (or when untitled) the map's name. */
+export function shareTitleOf(source: Pick<ShareSource, "map" | "notes">): string {
+  return (isIllustratedBook(source) ? illustratedBookTitle(source) : "") || source.map.title;
 }
 
 /**
@@ -568,7 +581,12 @@ export class ShareExporter {
    */
   private renderSource(id: string): string {
     const raw = shareNoteMarkdown(this.source.notes.get(id));
-    const detail = withoutFigures(raw, this.dropped.get(id) ?? new Set());
+    const book = isIllustratedBook(this.source);
+    const drop = new Set(this.dropped.get(id));
+    // A book's file never carries a picture of unknown licence, whatever was ticked.
+    if (book) for (const figure of figuresOf(raw)) if (figure.problem === "unknown") drop.add(figure.index);
+    const kept = withoutFigures(raw, drop);
+    const detail = book ? cleanBookForReader(kept) : kept;
     const cover = this.source.covers?.get(id);
     if (!cover) return detail;
     const base = cover.split("/").pop() ?? cover;
@@ -614,6 +632,7 @@ export class ShareExporter {
     const found = new Map<string, string>();
     const isInternal = (path: string): boolean => this.isInternalFile(path);
     const drop = this.dropped.get(topicId) ?? new Set<number>();
+    const book = isIllustratedBook(this.source);
     const problems: EmbeddedFigure[] = [];
     let next = firstIndex;
     const plain = normalizeNewlines(detail);
@@ -653,8 +672,13 @@ export class ShareExporter {
           });
       content = withoutFigures(
         content,
-        new Set(figures.filter(item => drop.has(next + item.index)).map(item => item.index))
+        new Set(
+          figures
+            .filter(item => drop.has(next + item.index) || (book && item.problem === "unknown"))
+            .map(item => item.index)
+        )
       );
+      if (book) content = cleanBookForReader(content);
       content = anchorEmbeddedFiles(content, ref => {
         const found = this.locateFile(ref, file.path);
         return found && !isInternal(found.path) ? found.path : null;
@@ -1080,6 +1104,10 @@ export class ShareExporter {
     };
   }
 
+  private bookTitle(): string {
+    return illustratedBookTitle(this.source);
+  }
+
   private buildPayload(options: ShareOptionsInput): {
     payload: SharePayload;
     failed: Set<string>;
@@ -1152,6 +1180,7 @@ export class ShareExporter {
       ...(this.source.ringHeights?.size ? { ringHeights: Object.fromEntries(this.source.ringHeights) } : {}),
       ...(this.source.refTitles?.size ? { refTitles: Object.fromEntries(this.source.refTitles) } : {}),
       plainText: plainWikilinks,
+      ...(isIllustratedBook(this.source) ? { bookTitle: this.bookTitle() } : {}),
       ...(isIllustratedBook(this.source) && (options.layout || options.bookOpen)
         ? { bookOpen: options.layout ? (options.layout === "map" ? "map" : "read") : options.bookOpen }
         : {})

@@ -18,6 +18,7 @@ import {
   MAX_AI_FIX_ROUNDS,
   MAX_AUTO_FIXES,
   MAX_STEP_ATTEMPTS,
+  BOOK_RETRY_CHAPTER_CALLS,
   attemptsOf,
   effectiveOrder,
   emptyAttempts,
@@ -27,6 +28,7 @@ import {
   type AiProofState,
   type BookLengthPlan,
   type BookPipelineData,
+  type FixAgainPlan,
   type PipelineStage,
   type PipelineStep
 } from "./model";
@@ -832,14 +834,9 @@ export function rekeyBookProof(data: BookPipelineData, from: string, to: string)
   next.revision++;
   return { state: next, accepted: true };
 }
-/**
- * What one more round would do to a finished book (pure; the button and its confirm card read it). `needsReview` is the number of chapters
- * whose own status is needs-review (not an AI proofread item: a round never touches them). `calls` is one fix and one check per chapter (and for the book).
- */
-export function fixAgainPlan(
-  data: BookPipelineData,
-  needsReview: number
-): { chapters: number; items: number; calls: number; stubborn: number; statusItems: number; book: boolean } {
+/** What one more round would do to a finished book (pure; the button and its confirm card read it). `needsReview` chapters have that status; `retry` of them failed their check and are written again ({@link BOOK_RETRY_CHAPTER_CALLS} calls at most each), the rest (`statusItems`) are not touched. `calls`: a fix and a check per chapter (and the book), plus the retries. */
+export function fixAgainPlan(data: BookPipelineData, needsReview: number, retry = 0): FixAgainPlan {
+  const retried = Math.max(0, Math.min(Math.trunc(retry) || 0, Math.trunc(needsReview) || 0));
   let chapters = 0;
   let items = 0;
   let stubborn = 0;
@@ -859,9 +856,10 @@ export function fixAgainPlan(
   return {
     chapters,
     items,
-    calls: 2 * chapters + (inBook ? 2 : 0),
+    calls: 2 * chapters + (inBook ? 2 : 0) + retried * BOOK_RETRY_CHAPTER_CALLS,
     stubborn,
-    statusItems: Math.max(0, Math.trunc(needsReview) || 0),
+    statusItems: Math.max(0, Math.trunc(needsReview) || 0) - retried,
+    retry: retried,
     book: inBook > 0
   };
 }

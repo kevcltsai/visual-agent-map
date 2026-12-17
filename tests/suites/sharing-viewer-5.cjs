@@ -241,17 +241,21 @@ for (const [width, height] of [[1280, 800], [1024, 768]]) {
     for (const row of rows.filter(row => row.over > 2 && (row.h - row.over - 3) * row.ratio > 0.6 * row.full + 3)) assert.ok(row.narrowed, `a portrait that can make room does: ${seen}`);
   });
 }
-test('sharing ebook reader: a web picture its note credits has no second, automatic source line in a 圖解書; one without a credit keeps it, and a book without a kind is as before (headless Chrome)', async t => {
+test('sharing ebook reader: no web picture keeps an automatic site-only source line in the text, in a 圖解書 or a book without a kind; the site is listed once in the sources at the end (headless Chrome)', async t => {
   const src = 'https://upload.example.test/a.jpg';
   const file = variantFile('ebook-kind-credit', data => {
     data.nodes.find(node => node.id === 'heat').detailHtml = `<p>Opening.</p><p class="vam-picture-paragraph"><img src="${src}" alt="one"><br>A hall<br>來源：<a href="https://commons.example.test/a">Ann, CC BY 4.0</a></p><p>Text one.</p><p><img src="${src}" alt="two"></p><p>Source: Ben, CC BY 4.0</p><p>Text two.</p><p class="vam-picture-paragraph"><img src="${src}" alt="three"><br>A hall with no credit</p><p>Text three.</p><p><img src="${src}" alt="four"></p><p><img src="${src}" alt="five"></p><p><img src="${src}" alt="six"><br>來源：Cat, CC BY 4.0</p><p class="vam-picture-paragraph"><img src="${src}" alt="seven"><br>來源：Dan, CC BY 4.0<br><img src="${src}" alt="eight"></p><p>Last text.</p>`;
   });
-  const look = async kind => bookPage(t, `ebook-credit-${kind}`, kind === 'none' ? ['--ebook'] : ['--ebook', '--kind', kind], 1280, 800, async ({ evaluate }) => evaluate(`(() => { const all = Array.from(document.querySelectorAll('.eb-book .eb-prose :is(img, .vam-image-source)')); return all.flatMap((el, i) => el.tagName === 'IMG' ? [[el.alt, all[i + 1]?.classList.contains('vam-image-source') ? 1 : 0]] : []); })()`), file);
+  const look = async kind => bookPage(t, `ebook-credit-${kind}`, kind === 'none' ? ['--ebook'] : ['--ebook', '--kind', kind], 1280, 800, async ({ evaluate }) => evaluate(`(() => { const all = Array.from(document.querySelectorAll('.eb-book .eb-prose :is(img, .vam-image-source)')); const rows = all.flatMap((el, i) => el.tagName === 'IMG' ? [[el.alt, all[i + 1]?.classList.contains('vam-image-source') ? 1 : 0]] : []); const sites = Array.from(document.querySelectorAll('.eb-notes a'), a => [a.textContent, a.getAttribute('href')]).filter(([text]) => text === 'upload.example.test'); return { rows, sites }; })()`), file);
   const figures = await look('figures');
   if (!figures) return;
-  // Four and five follow each other without a credit, six credits itself, seven and eight share a paragraph that credits only seven.
-  assert.deepEqual(figures, [['one', 0], ['two', 0], ['three', 1], ['four', 1], ['five', 1], ['six', 0], ['seven', 0], ['eight', 1]]);
-  assert.deepEqual((await look('none')).map(row => row[1]), [1, 1, 1, 1, 1, 1, 1, 1]);
+  // The automatic line only names the site, so no picture keeps it; the site is listed once at the end, still linked.
+  const none = await look('none');
+  if (!none) return;
+  for (const found of [figures, none]) {
+    assert.deepEqual(found.rows, [['one', 0], ['two', 0], ['three', 0], ['four', 0], ['five', 0], ['six', 0], ['seven', 0], ['eight', 0]]);
+    assert.deepEqual(found.sites, [['upload.example.test', 'https://upload.example.test']], 'the end notes list the pictures\' site once, as a link');
+  }
 });
 for (const kind of ['figures']) {
   test(`sharing ebook reader: in a 圖解書 a portrait picture keeps its own ratio at 1280x800 and 844x390: opener, subsection cover, a picture alone, with a caption line, narrowed (headless Chrome)`, async t => {

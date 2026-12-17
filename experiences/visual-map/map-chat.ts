@@ -20,7 +20,7 @@ import { autoRoundLabel, MapChatRunSettings } from "./map-chat-run-settings";
 import type { ImpactResult } from "../../core/map-impact";
 import { type MapChatComparison } from "../../core/map-chat-comparison";
 import type { MapChatUpgrade } from "../../core/steps/map-chat/step";
-import { askPrefill, type BookAnswer } from "./map-chat-book-ask";
+import { type BookAnswer } from "./map-chat-book-ask";
 import {
   chainReplyText,
   placedImage,
@@ -390,6 +390,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       send: () => this.host.send(),
       canStartBook: () => !!this.host.startBook,
       hasChapters: () => this.host.hasChapters?.(),
+      aiBlocked: () => this.host.bookAiBlocked?.() ?? false,
       bookReady: () => this.host.bookReady?.()
     }));
   }
@@ -414,10 +415,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private noteSent(text: string): void {
     this.bookFlow.noteSent(text);
   }
-  private get bookAnswer(): BookAnswer | null {
+  /** The answer to the question before the outline (kept while the conversation lasts). */
+  get bookAnswer(): BookAnswer | null {
     return this.bookFlow.bookAnswer;
   }
-  private set bookAnswer(value: BookAnswer | null) {
+  set bookAnswer(value: BookAnswer | null) {
     this.bookFlow.bookAnswer = value;
   }
   private get bookAskTurn(): MapChatTurnHandle | null {
@@ -2676,9 +2678,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         text: t("ui.map_chat_book_offer"),
         attr: { type: "button" }
       });
-      book.addEventListener("click", () =>
-        this.host.startBook?.(this.bookAnswer ? askPrefill(this.bookAnswer) : undefined)
-      );
+      book.addEventListener("click", () => this.host.startBook?.(this.bookFlow.startPrefill()));
     }
     // What the AI actually did comes straight after what it said; the buttons that act on the answer come last.
     let more: HTMLButtonElement | null = null;

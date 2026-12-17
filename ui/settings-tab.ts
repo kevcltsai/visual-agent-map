@@ -579,6 +579,65 @@ export class ClaudeSetupModal extends Modal {
       );
   }
 }
+/** The first screen of a book when neither AI tool is found: both options side by side, before any question is asked. */
+export class BookAiSetupModal extends Modal {
+  constructor(
+    app: App,
+    private paths: { codex: string; claude: string },
+    private recheck: () => void
+  ) {
+    super(app);
+  }
+  onOpen(): void {
+    this.titleEl.setText(t("ui.book_ai_setup_title"));
+    this.contentEl.createEl("p", { text: t("ui.book_ai_setup_intro"), cls: "vam-modal-intro" });
+    const option = (heading: string, steps: Array<[string, string?, string?]>, executable: string): void => {
+      this.contentEl.createEl("strong", { text: heading });
+      const list = this.contentEl.createEl("ol", { cls: "vam-setup-steps" });
+      for (const [text, linkText, href] of steps) {
+        const item = list.createEl("li");
+        item.appendText(text);
+        if (linkText && href)
+          item.createEl("a", { text: linkText, href, attr: { target: "_blank", rel: "noopener noreferrer" } });
+      }
+      this.contentEl.createEl("p", { text: t("ui.path_currently_checked_0", executable), cls: "vam-setup-path" });
+    };
+    option(
+      t("ui.book_ai_setup_codex"),
+      [
+        [
+          t("ui.open_the_official_codex_cli_installation_guide_and_complete"),
+          t("ui.official_codex_cli_installation_guide"),
+          CODEX_INSTALL_URL
+        ],
+        [t("ui.run_codex_in_terminal_and_sign_in_with_your_chatgpt_account")]
+      ],
+      this.paths.codex
+    );
+    option(
+      t("ui.book_ai_setup_claude"),
+      [
+        [
+          t("ui.install_claude_code_and_sign_in_with_your_claude_account"),
+          t("ui.official_claude_code_installation_guide"),
+          CLAUDE_INSTALL_URL
+        ]
+      ],
+      this.paths.claude
+    );
+    new Setting(this.contentEl)
+      .addButton(button => button.setButtonText(t("ui.do_this_later")).onClick(() => this.close()))
+      .addButton(button =>
+        button
+          .setButtonText(t("ui.i_ve_finished_check_again"))
+          .setCta()
+          .onClick(() => {
+            this.close();
+            this.recheck();
+          })
+      );
+  }
+}
 export class VisualAgentMapSettingTab extends PluginSettingTab {
   private readonly modelStatusEls = new Set<HTMLElement>();
   constructor(

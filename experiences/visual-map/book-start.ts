@@ -1,4 +1,4 @@
-import { outputLanguageForMap } from "../../core/content-language";
+import { bookLanguage } from "../../core/book-pipeline/run-models";
 import { refusedWithoutWeb } from "./web-switch";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
 import { bookStructure } from "../../core/book-pipeline/structure";
@@ -28,9 +28,11 @@ import { TaskOptions } from "./modals";
 import { type App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import { type BookBar } from "./book-bar";
+import type { MapDocument } from "../../map-model";
 import { type BookChapterReview } from "./book-chapter-review";
 import { type MapChatChainRunner } from "./map-chat-chain-run";
 import { Modal } from "obsidian";
+import { CLAUDE_ONLY_MODEL } from "../../core/book-ai-tools";
 import { bookModels } from "../../core/book-pipeline/run-models";
 import { type ResearchRun } from "./research-run";
 import { type RunAvailability } from "./run-availability";
@@ -180,11 +182,11 @@ export class BookStart {
     if (!startable || roots.length !== 1 || map.nodes.length < 2)
       return this.bookBar.bookEntry(() => this.plugin.startBookPipeline(path));
     if (this.bookStartModal?.isShown) return;
+    // Before anything is asked: no AI tool found opens the setup with Codex and Claude Code; only Claude Code switches to Sonnet.
+    if (this.plugin.bookAiBlocked?.()) return;
     const root = roots.length === 1 ? roots[0] : undefined;
     const rootNote = root ? await this.plugin.repo.readNote(root.path).catch(() => null) : null;
     if (this.closed || this.bookStartModal?.isShown) return;
-    // A new book takes the language the map remembers, else the interface's (the runner does the same).
-    const language = outputLanguageForMap(map, this.plugin.settings.language);
     // The grey suggestions: one call on the picture model, dropped when the card closes (Start, Cancel, view closed) or after 20 s.
     const suggesting = new AbortController();
     const suggestTimer = window.setTimeout(() => suggesting.abort(), BOOK_SUGGEST_TIMEOUT_MS);
@@ -195,10 +197,17 @@ export class BookStart {
         this.notes.get(node.id)?.title ?? (node.path.split("/").pop() ?? "").replace(/\.md$/, "")
       ])
     );
+    // The card's language: the map's remembered one, else the one the titles are written in, else the interface's (the owner may change it).
+    const language = bookLanguage({
+      map,
+      titles: [rootNote?.title ?? "", ...chapterTitles.values()],
+      ui: this.plugin.settings.language
+    });
     const startOrder = bookReadingOrder(map);
     const parentIds = new Map(map.nodes.map(node => [node.id, node.parentId]));
     const startStructure = bookStructure(startOrder, id => parentIds.get(id), root?.id ?? "");
-    const models = bookModels(this.plugin.currentModelChoice().model);
+    const chosen = this.plugin.currentModelChoice().model;
+    const models = bookModels(chosen);
     const modal = new BookStartModal(this.app, {
       cards: startOrder.length,
       trialCards: startStructure.trialOf().length,
@@ -218,7 +227,9 @@ export class BookStart {
       ...(rootNote?.bookReadingMinutes !== undefined ? { readingMinutes: rootNote.bookReadingMinutes } : {}),
       ...(rootNote?.bookKind ? { kind: rootNote.bookKind } : {}),
       ...(options.prefill ? { prefill: options.prefill } : {}),
+      ...(this.plugin.bookClaudeAuto && chosen === CLAUDE_ONLY_MODEL ? { claudeAuto: true } : {}),
       unit: unitForLanguage(language),
+      language,
       deletedChapterTitles: deletedChapterTitles(
         existing.kind === "usable" ? existing.data.chapters : undefined,
         chapterTitles
@@ -228,7 +239,7 @@ export class BookStart {
         window.clearTimeout(suggestTimer);
         suggesting.abort();
       },
-      onStart: (patch, sourceCheck, tokenLimit, minutes, kind) => {
+      onStart: (patch, sourceCheck, tokenLimit, minutes, kind, chosen) => {
         void this.bookBar.bookEntry(async () => {
           // A chat chain holding the map refuses before anything is written.
           if (this.bookPipelineBlocked()) throw new BookPipelineRunError("blocked");
@@ -246,7 +257,10 @@ export class BookStart {
             await this.plugin.repo.writeBookReadingMinutes(root.path, minutes);
           // The kind of book is saved the same way (illustrated removes the key), still before the run reads it.
           if (root && kind !== bookKindOf(rootNote?.bookKind)) await this.plugin.repo.writeBookKind(root.path, kind);
-          await this.plugin.startBookPipeline(path, restart ? { restart: true } : undefined);
+          await this.plugin.startBookPipeline(path, {
+            ...(restart ? { restart: true } : {}),
+            ...(chosen ? { language: chosen } : {})
+          });
         });
       }
     });
@@ -365,4 +379,15 @@ export class BookStart {
   offForBook(availability: CardAvailability): boolean {
     return !availability.ok && availability.reasonKey === CARD_ACTION_REASONS.bookLock;
   }
+}
+
+/** Whether the open map can become a book: one root topic with chapter cards under it, and no book run on the map yet; otherwise the first thing in the way. */
+export function bookReadiness(
+  map: MapDocument | null | undefined
+): { ok: true } | { ok: false; reason: "root" | "empty" | "exists" } {
+  const roots = map?.nodes.filter(node => !node.parentId) ?? [];
+  if (roots.length !== 1) return { ok: false, reason: "root" };
+  if (!map?.nodes.some(node => node.parentId === roots[0].id)) return { ok: false, reason: "empty" };
+  if (readBookPipeline(map).kind !== "absent") return { ok: false, reason: "exists" };
+  return { ok: true };
 }

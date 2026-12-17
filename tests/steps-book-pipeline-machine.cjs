@@ -1215,10 +1215,10 @@ test('again: fixAgainPlan on a 20-chapter book (39 open items, 13 still present,
   aiProof.c18 = slot([itemOf('x', 'not_fixed_in_time', 'qx'), itemOf('y', 'hand_edited', 'qy')]);
   const state = { ...base, phase: 'done', aiProof };
   const plan = machine.fixAgainPlan(state, 26);
-  assert.deepEqual(plain(plan), { chapters: 19, items: 18 * 2 + 1 + 0, calls: 38, stubborn: 13, statusItems: 26, book: false });
+  assert.deepEqual(plain(plan), { chapters: 19, items: 18 * 2 + 1 + 0, calls: 38, stubborn: 13, statusItems: 26, retry: 0, book: false });
   const withBook = machine.fixAgainPlan({ ...state, bookProof: { ...slot([itemOf('b', 'not_fixed', 'bq', 1)]), key: 'bk' } }, 0);
   assert.deepEqual([withBook.book, withBook.calls, withBook.items], [true, 40, 38]);
-  assert.deepEqual(plain(machine.fixAgainPlan({ ...state, aiProof: { c0: { ...aiProof.c0, incomplete: true } } }, 0)), { chapters: 0, items: 0, calls: 0, stubborn: 0, statusItems: 0, book: false }, 'an incomplete slot is not offered');
+  assert.deepEqual(plain(machine.fixAgainPlan({ ...state, aiProof: { c0: { ...aiProof.c0, incomplete: true } } }, 0)), { chapters: 0, items: 0, calls: 0, stubborn: 0, statusItems: 0, retry: 0, book: false }, 'an incomplete slot is not offered');
   assert.equal(machine.fixAgainPlan({ ...state, aiProof: { c0: { ...aiProof.c0, done: false } } }, 0).items, 0, 'an unfinished slot is not offered');
   assert.equal(machine.fixAgainPlan(base, 3).items, 0, 'no proof at all: nothing to fix, the status items alone never make a round');
 });

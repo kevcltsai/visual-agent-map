@@ -85,8 +85,10 @@ test('missing Codex opens an in-product setup guide with official installation a
   assert.match(settingsSource, /ui\.codex_setup_for_ai_only/);
   assert.match(settingsSource, /ui\.no_api_key_is_required_the_standalone_codex_cli_does_not_req/);
   assert.match(settingsSource, /ui\.run_codex_in_terminal_and_sign_in_with_your_chatgpt_account/);
-  assert.match(source, /if \(showGuide\) this\.openCodexSetupGuide\(\)/);
-  assert.match(source, /this\.recheckCodex\(false\)/);
+  const guides = fs.readFileSync(path.join(root, 'experiences/visual-map/ai-setup-guides.ts'), 'utf8');
+  assert.match(source, /openCodexSetupGuide\(this\)/);
+  assert.match(guides, /if \(showGuide\) openCodexSetupGuide\(plugin\)/);
+  assert.match(guides, /recheckCodex\(plugin, false\)/);
 });
 const firstInstallFixture = ({ workspace = false, candidates = [], failCreate = false } = {}) => {
   const { default: Plugin } = load('main.ts', { obsidian });

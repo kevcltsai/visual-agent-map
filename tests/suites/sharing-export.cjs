@@ -225,6 +225,7 @@ test('share build: image references, relative paths, wikilinks in plain text and
   assert.equal(build.shareFileName('Plan: A/B?'), 'Plan A B.html');
   assert.equal(build.shareFileName('  '), 'map.html');
   assert.equal(build.shareFileName('..hidden'), 'hidden.html');
+  assert.equal(build.shareFileName('咖啡: 從種子/到杯子?.  '), '咖啡 從種子 到杯子.html');
 });
 
 const saveEnv = overrides => {
@@ -626,6 +627,42 @@ test('share exporter assemble: bookOpen reaches the payload only for an illustra
   assert.equal('book' in run(map, { bookOpen: 'read' }).payload, false, 'an ordinary map never carries book');
   assert.deepEqual(plain(run({ ...map, bookPipeline: {} }, { bookOpen: 'map' }).payload.book), { open: 'map' });
   assert.equal('book' in run({ ...map, bookPipeline: {} }, {}).payload, false);
+});
+
+test('share exporter assemble: an illustrated book is titled by its root card, an ordinary map and an untitled root keep the map name', () => {
+  class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
+  const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });
+  const map = { id: 'map-1', title: 'New mind map', outputLanguage: 'en', viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', path: 'Folder/A.md', parentId: null, x: 0, y: 0, collapsed: false }] };
+  const notesOf = title => new Map([['a', { title, summary: 'S', status: 'idea', model: '' }]]);
+  const run = (m, notes) => new module.ShareExporter({ vault: { adapter: new FileSystemAdapter(), getName: () => 'V' } }, { map: m, notes, mapPath: 'Folder/Map.md' }, { vamVersion: '1', language: 'en' }).assemble({ includeDetail: true, includeImages: false }).payload.title;
+  assert.equal(run({ ...map, bookPipeline: {} }, notesOf('咖啡從種子到杯子')), '咖啡從種子到杯子');
+  assert.equal(run({ ...map, title: '咖啡筆記', bookPipeline: {} }, notesOf('咖啡從種子到杯子')), '咖啡從種子到杯子', 'renamed map, same book title');
+  assert.equal(run({ ...map, bookPipeline: {} }, notesOf('  ')), 'New mind map', 'untitled root falls back to the map name');
+  assert.equal(run(map, notesOf('咖啡從種子到杯子')), 'New mind map', 'an ordinary map keeps the map name');
+});
+
+test('share file name: an illustrated book is suggested under its root card title, cleaned; an untitled root or ordinary map keeps the map name', () => {
+  class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
+  const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });
+  const build = load('experiences/sharing/share-build.ts', { obsidian });
+  const map = { id: 'map-1', title: 'New mind map', nodes: [{ id: 'a', path: 'A.md', parentId: null }], bookPipeline: {} };
+  const name = (title, m = map) => build.shareFileName(module.shareTitleOf({ map: m, notes: new Map([['a', { title }]]) }));
+  assert.equal(name('咖啡從種子到杯子'), '咖啡從種子到杯子.html');
+  assert.equal(name('  Plan: "A/B"?*<>|\\ end.. '), 'Plan A B end.html');
+  assert.equal(name('  '), 'New mind map.html');
+  assert.equal(name('咖啡從種子到杯子', { ...map, bookPipeline: undefined }), 'New mind map.html');
+});
+
+test('share exporter: the suggested file name is the book title, cleaned; an untitled root or an ordinary map uses the map name', () => {
+  const exporter = load('experiences/sharing/share-exporter.ts', { obsidian });
+  const build = load('experiences/sharing/share-build.ts');
+  const map = { id: 'm', title: 'New mind map', nodes: [{ id: 'a', path: 'A.md', parentId: null }] };
+  const nameOf = (m, title) => build.shareFileName(exporter.shareTitleOf({ map: m, notes: new Map([['a', { title }]]) }));
+  const book = { ...map, bookPipeline: {} };
+  assert.equal(nameOf(book, '咖啡從種子到杯子'), '咖啡從種子到杯子.html');
+  assert.equal(nameOf(book, 'Why: A/B? <x> "q" | *'), 'Why A B x q.html');
+  assert.equal(nameOf(book, '   '), 'New mind map.html');
+  assert.equal(nameOf(map, '咖啡從種子到杯子'), 'New mind map.html');
 });
 
 test('share exporter: a blocked file names the topics whose text set off the leak gate, a clean file names none', () => {

@@ -22,6 +22,9 @@ import {
   foldSources,
   formatChapterNumber,
   dropRepeatedSources,
+  dropSiteOnlyLines,
+  tidyPictureCredits,
+  buildEndNotes,
   groupLeads,
   markSources,
   readerBookKind,
@@ -169,6 +172,8 @@ export function startEbook(doc: Document): void {
   const view = doc.defaultView ?? window;
   const bookKind = readerBookKind(book.bookKind);
   let groupSeq = 0;
+  /** The sites of web pictures whose only credit line named the site (host -> page), listed once in the end notes. */
+  const imageSites = new Map<string, string>();
   const make = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
     cls?: string,
@@ -436,6 +441,8 @@ export function startEbook(doc: Document): void {
     // re-flows every page after it, so the page number jumps while the reader turns pages. Load them all at once.
     for (const img of Array.from(el.querySelectorAll("img[loading]"))) img.removeAttribute("loading");
     if (bookKind) dropRepeatedSources(el);
+    // A line that only names a site ("Source: commons.wikimedia.org") is no credit: it goes, and the site is listed once in the end notes.
+    dropSiteOnlyLines(el, imageSites, bookKind === "atlas");
     hideDuplicates(el, node, title, chapter, isChapter);
     // A short paragraph that is bold from end to end is how the notes write a heading inside a section: show it as one.
     // (An atlas part closes with one bold sentence, and has its own layout.)
@@ -451,6 +458,7 @@ export function startEbook(doc: Document): void {
     }
     const folds = foldSources(el);
     if (bookKind === "atlas") return { el, folds, figures: [] };
+    tidyPictureCredits(el, folds, ui);
     const figures = wrapFigures(el, chapter !== null ? stripChapterPrefix(title, chapter) : title);
     // A paragraph whose only element child is a picture takes no first-line indent (a class, since the stylesheet avoids :has);
     // nor does one with nothing in it (it has no line, so the indent would fall on the next paragraph).
@@ -815,27 +823,8 @@ export function startEbook(doc: Document): void {
     const colophon = make("section", "eb-colophon");
     // The end matter opens with the colophon on a page of its own, then the invite, then the notes.
     endSection.append(endHeading, colophon, invite);
-    if (endNotes.some(entry => entry.folds.length)) {
-      const notes = make("section", "eb-notes");
-      notes.append(make("h3", "eb-notes-title", ui.notesAndSources));
-      endNotes.forEach((entry, index) => {
-        if (!entry.folds.length) return;
-        const group = make("section", "eb-notes-group");
-        group.id = notesId(index);
-        group.dataset.ebNotesGroup = entry.label;
-        group.tabIndex = -1;
-        group.append(make("h4", "eb-notes-chapter", `${entry.label} ${entry.title}`));
-        let total = 0;
-        for (const { fold, from } of entry.folds) {
-          const part = make("div", "eb-notes-fold");
-          if (from) part.append(make("p", "eb-notes-from", from));
-          part.append(...fold.nodes);
-          group.append(part);
-          total += fold.count;
-        }
-        group.dataset.ebCount = String(total);
-        notes.append(group);
-      });
+    if (endNotes.some(entry => entry.folds.length) || imageSites.size) {
+      const notes = buildEndNotes(make, endNotes, ui, imageSites, notesId);
       endSection.append(notes);
     }
     colophon.append(make("p", "eb-col-title", bookTitle()));

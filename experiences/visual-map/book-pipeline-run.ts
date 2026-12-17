@@ -165,12 +165,6 @@ import {
   type ReadingUnit
 } from "../../core/book-pipeline/length-plan";
 import type { MapDocument } from "../../map-model";
-import {
-  decodeCalloutSections,
-  followedPreview,
-  PREVIEW_MANUAL,
-  previewSection
-} from "../../core/repository-note-body";
 import type { NotePatch } from "../../repository";
 import { markerPlaceLines, type ImageSlot, type SlotDiagram } from "../../core/book-pipeline/image-slots";
 import { untilAborted } from "../../core/abort";
@@ -204,6 +198,8 @@ import {
 import { type AtlasReservation, ChapterPictures, shortAtlasCard } from "./book-chapter-pictures";
 import { PROBE_PARALLEL, PROBE_PER_CHAPTER, bookStepBase } from "./book-picture-search";
 import { composeChapterFigures } from "./book-figure-compose";
+import { previewWithoutAuto } from "./book-preview-auto";
+import { bookRoundAllLocked, failedChapterIds, fixAgainCalls, redoFailedChapters } from "./book-fix-again-retry";
 
 import {
   stepCounts,
@@ -429,18 +425,6 @@ import { PlanEdit } from "./plan-edit";
 import { bookRunModels, keepRunModels, newBookConfig } from "../../core/book-pipeline/run-models";
 import { ProofStep } from "./proof-step";
 
-/** The Preview without what the program made from its Summary: text the owner wrote in it stays (then it is the owner's Preview). */
-const previewWithoutAuto = (
-  raw: string
-): Pick<NotePatch, "previewSection" | "previewInitialized" | "previewAutoHash"> => {
-  const hash = /^preview-auto-hash:[ \t]*["']?(v1:[0-9a-f]{14})\b/m.exec(raw)?.[1];
-  const rest = hash ? followedPreview(previewSection(decodeCalloutSections(raw)), "", hash, true).preview : null;
-  if (rest === null) return {};
-  return rest.trim()
-    ? { previewSection: rest.trim(), previewAutoHash: PREVIEW_MANUAL }
-    : { previewSection: "", previewInitialized: false, previewAutoHash: "" };
-};
-
 const DETAIL_START = "<!-- visual-agent-map:detail:start -->";
 const DETAIL_END = "<!-- visual-agent-map:detail:end -->";
 
@@ -646,7 +630,7 @@ export class BookPipelineRuns {
   }
 
   /** Starts a new run (writes `bookPipeline` to the map file) and drives it until it ends, pauses or reaches a gate. */
-  async start(mapPath: string, options: { restart?: boolean } = {}): Promise<void> {
+  async start(mapPath: string, options: { restart?: boolean; language?: ContentLanguage } = {}): Promise<void> {
     // A restart (the stopped bar's "reconfigure and start over") may replace a run that is stopped in any phase before done; nothing else.
     const replaceable = (data: BookPipelineData): boolean =>
       data.phase === "done" || (options.restart === true && data.status === "stopped");
@@ -682,7 +666,11 @@ export class BookPipelineRuns {
             if (info) info.role = role;
           }
         // The reading time (root `book-reading-minutes`) as it is now, kept with the run like the token limit.
-        drive.config = newBookConfig(map, drive.config);
+        // The language: the start card's choice, else the map's, else the one the titles are written in, else the interface's.
+        drive.config = newBookConfig(map, drive.config, {
+          chosen: options.language,
+          titles: [...new Set([drive.rootId, ...order])].flatMap(id => drive.cards.get(id)?.title ?? [])
+        });
         const unit = unitForLanguage(drive.config.language);
         const lengthPlan: BookLengthPlan | undefined =
           rootCard?.readingMinutes === undefined
@@ -1176,7 +1164,8 @@ export class BookPipelineRuns {
         throw new BookPipelineRunError("nothing");
       const data = await this.openSaved(drive, mapPath, { allowDone: true });
       if (data.phase !== "done") throw new BookPipelineRunError("not_gate");
-      if (!fixAgainPlan(data, 0).items) throw new BookPipelineRunError("nothing");
+      const retryIds = await failedChapterIds(data, drive, path => this.ports.readCard(path));
+      if (!fixAgainPlan(data, 0).items && !retryIds.length) throw new BookPipelineRunError("nothing");
       // Only the units that will really run are counted (the same key check the round makes: a hand-edited chapter is skipped), so the limit is raised for them alone.
       // A locked chapter (ai-flows AI lock) is not a unit; a round left with nothing but locked units is refused as locked, before any call.
       let lockedOut = false;
@@ -1204,25 +1193,20 @@ export class BookPipelineRuns {
       const input = await this.proof.bookProofInput(drive).catch(() => undefined);
       const reopened = input !== undefined ? reopenAiRound(data, undefined, keyOf(input)) : undefined;
       let withBook = !!reopened?.accepted;
-      // The book's round sends only its targets outside locked chapters: with none left it is refused as locked, not run as a bare re-check.
-      if (
-        withBook &&
-        (reopened?.state.bookProof?.pending ?? []).every(t => input?.chapters[(t.chapter ?? 1) - 1]?.locked)
-      ) {
+      if (withBook && bookRoundAllLocked(reopened?.state.bookProof?.pending ?? [], input)) {
         withBook = false;
         lockedOut = true;
       }
-      if (!chapterIds.length && !withBook) throw new BookPipelineRunError(lockedOut ? "ai_locked" : "nothing");
-      // The card says about 2 calls per unit; a step may be tried up to MAX_STEP_ATTEMPTS times, so the limit leaves room for
-      // those retries (it is a cap, not a spend) and one failed call does not pause the round on "budget used up".
-      const calls = (2 * chapterIds.length + (withBook ? 2 : 0)) * MAX_STEP_ATTEMPTS;
+      if (!chapterIds.length && !withBook && !retryIds.length)
+        throw new BookPipelineRunError(lockedOut ? "ai_locked" : "nothing");
+      const calls = fixAgainCalls(chapterIds.length, withBook, retryIds.length);
       await drive.store.commit(state => {
         const next = resumeRun(topUpBudget(state, calls));
         return { state: next ?? state, accepted: true };
       });
       if (drive.store.state.status !== "running") throw new BookPipelineRunError("budget");
       drive.job = async () => {
-        drive.again = { done: 0, total: chapterIds.length + (withBook ? 1 : 0) };
+        drive.again = { done: 0, total: chapterIds.length + retryIds.length + (withBook ? 1 : 0) };
         const finished = (): void => {
           if (drive.again) drive.again.done = Math.min(drive.again.total, drive.again.done + 1);
         };
@@ -1283,6 +1267,11 @@ export class BookPipelineRuns {
               finished();
             }
           }
+          await redoFailedChapters(retryIds, drive, () => Date.parse(this.ports.now()), live, {
+            run: id => this.runCardJob(drive, id, ["plan", "write", "proof"]),
+            proof: id => this.proofAfterRerun(drive, id),
+            finished
+          });
         } finally {
           drive.again = undefined;
           if (!this.dead(drive)) {

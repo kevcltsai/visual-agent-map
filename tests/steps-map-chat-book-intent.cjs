@@ -96,9 +96,11 @@ test('refusal reason: the three texts say how to fix it in every language', () =
 });
 
 test('refusal reason: the host returns a reason code', () => {
-  const view = read('experiences/visual-map/view.ts');
-  const at = view.indexOf('bookReady: () => {');
-  const body = view.slice(at, at + 900);
+  // The host's bookReady (in the view) answers with bookReadiness, which lives in book-start.ts.
+  assert.match(read('experiences/visual-map/view.ts'), /bookReady: \(\) => bookReadiness\(this\.map\)/);
+  const start = read('experiences/visual-map/book-start.ts');
+  const at = start.indexOf('export function bookReadiness(');
+  const body = start.slice(at, at + 900);
   for (const code of ['reason: "root"', 'reason: "empty"', 'reason: "exists"', 'ok: true']) assert.ok(body.includes(code), code);
 });
 

@@ -1,5 +1,5 @@
 import { App, Modal } from "obsidian";
-import { t, type TranslationKey } from "../../i18n";
+import { OUTPUT_LANGUAGE_CHOICES, SUPPORTED_LANGUAGES, t, type ContentLanguage, type TranslationKey } from "../../i18n";
 import { modalActions } from "../../ui/modals/action-bar";
 import {
   BOOK_SETTING_FIELDS,
@@ -22,6 +22,7 @@ import {
   cardTarget,
   clampReadingMinutes,
   lengthTotal,
+  unitForLanguage,
   type ReadingUnit
 } from "../../core/book-pipeline/length-plan";
 import { PLAN_EDIT_MIN_CARDS } from "../../core/book-pipeline/machine";
@@ -33,6 +34,10 @@ import {
   bookAutoTokenLimit,
   bookEstimatedCalls,
   bookEstimatedTokens,
+  bookExpectedTokens,
+  bookExpectedUsd,
+  bookModelPrice,
+  bookLengthFactor,
   bookWholeCalls
 } from "../../core/book-pipeline/estimate";
 import {
@@ -263,13 +268,15 @@ export interface BookStartEstimate {
   cards: number;
   /** The whole-book plan, then {@link bookChapterCalls} for each card, failed-step retries included. */
   calls: number;
-  /** `calls` in tokens ({@link bookEstimatedTokens}): the number the card shows. */
+  /** What the run is expected to use, input + output ({@link bookExpectedTokens}, calibrated on a measured book): the secondary number the card shows. The upper bound `calls` x 35,000 is {@link bookEstimatedTokens}; it is not shown. */
   tokens: number;
+  /** What the run is expected to cost in US dollars ({@link bookExpectedUsd}), at the chosen models' prices: the main number the card shows. */
+  usd: number;
   /** The run's one token limit: the owner's number, else {@link bookAutoTokenLimit} (the estimate, retries included). */
   limit: number;
   /** True when the limit is the owner's number and is below `tokens` (the run may stop early). */
   mayExceed: boolean;
-  /** True when the limit is the owner's number (the card shows it); else the card shows `tokens`, not the 10 million floor. */
+  /** True when the limit is the owner's number (its own field shows it; the estimate line never shows a limit). */
   ownerLimit: boolean;
   /** The plan, then the trial cards and the rest {@link BOOK_POOL} at a time, each card with its redo and both searches (no language retry). */
   seconds: number;
@@ -285,17 +292,31 @@ export function bookStartEstimate(
   trialCards: number,
   models?: BookStartModels,
   tokenLimit?: number,
-  /** The chosen reading time: it no longer changes the count, since every card of the outline stays in the book (owner 2026-12-09). */
+  /** The chosen reading time: it does not change the cards (every card of the outline stays, owner 2026-12-09), but it changes the words per card, so the cost, tokens and the writing time follow it. */
   _length?: { minutes: number; unit: ReadingUnit },
   /** The chosen kind of book: its extra calls are in the calls, tokens, limit and time; absent = illustrated (today's numbers). */
   kind?: BookKind
 ): BookStartEstimate {
   const n = Math.max(0, Math.floor(cards));
+  const lengthFactor = bookLengthFactor(n, _length?.minutes);
   const time = (step: keyof typeof BOOK_STEP_SECONDS): number => {
     const measured = BOOK_STEP_SECONDS[step];
     const model = step === "global" ? models?.plan : models?.[step];
-    return measured.seconds * (model ? bookModelSpeed(model) / bookModelSpeed(measured.model) : 1);
+    // The author's time follows the words per card (an assumption: the write step is measured at one length only).
+    return (
+      measured.seconds *
+      (model ? bookModelSpeed(model) / bookModelSpeed(measured.model) : 1) *
+      (step === "write" ? lengthFactor : 1)
+    );
   };
+  // The models' price against all-Sonnet (the measured book): the mean over the four steps (an assumption: no per-step split measured).
+  const price = models
+    ? (bookModelPrice(models.plan) +
+        bookModelPrice(models.write) +
+        bookModelPrice(models.images) +
+        bookModelPrice(models.proof)) /
+      4
+    : 1;
   const writes = 1 + MAX_AUTO_FIXES;
   // The AI proofread of a chapter (and of the whole book): one check, then per fix round one fix (the author) and one more check.
   // Not measured: each check is timed like one author's check and each fix like one write (an assumption).
@@ -315,23 +336,20 @@ export function bookStartEstimate(
     cards: n,
     // The whole-book plan and proofread, and every chapter's calls: an upper bound.
     calls: bookEstimatedCalls(n, kind),
-    tokens: bookEstimatedTokens(n, kind),
+    tokens: bookExpectedTokens(n, kind, _length?.minutes),
+    usd: bookExpectedUsd(n, kind, _length?.minutes, price),
     limit: tokenLimit ?? bookAutoTokenLimit(n, kind),
     mayExceed: tokenLimit !== undefined && tokenLimit < bookEstimatedTokens(n, kind),
     ownerLimit: tokenLimit !== undefined,
     seconds: time("global") + (n >= PLAN_EDIT_MIN_CARDS ? time("plan") : 0) + rounds * perCard + (n >= 2 ? aiProof : 0)
   };
 }
-/** The one cost line: cards, about how long and the one token number (the limit, retries included; no call count, no breakdown). */
+/** The one cost line: cards, about how long, about what it costs (the main numbers) and the tokens (secondary); it is an estimate, not a limit. */
 export function bookStartEstimateText(estimate: BookStartEstimate): string {
   const minutes = Math.round(estimate.seconds / 60);
   const time = minutes < 1 ? t("ui.book_start_under_minute") : t("ui.book_start_minutes_0", minutes);
-  return t(
-    "ui.book_start_estimate_0_1_2",
-    estimate.cards,
-    time,
-    bookTokensNumber(estimate.ownerLimit ? estimate.limit : estimate.tokens)
-  );
+  const usd = estimate.usd < 0.1 ? "<0.1" : estimate.usd.toFixed(1);
+  return t("ui.book_start_estimate_0_1_2_3", estimate.cards, time, usd, bookTokensNumber(estimate.tokens));
 }
 
 /**
@@ -378,10 +396,14 @@ export interface BookStartInput {
   readingMinutes?: number;
   /** The kind the root saved (`book-kind`); absent = illustrated is preselected. */
   kind?: BookKind;
-  /** The unit of the book's language (字 or words); absent = 字. */
+  /** The unit of the book's language (字 or words); absent = 字. Follows `language` once it is set. */
   unit?: ReadingUnit;
+  /** The book's language the card shows first (the map's, else the titles', else the interface's); the owner may change it. */
+  language?: ContentLanguage;
   /** Reader and reading time already answered (the chat's question before the outline): they win over the saved ones. */
   prefill?: { reader?: string; minutes?: number };
+  /** The shared model was switched to Claude Sonnet because only Claude Code was found: the card says so. */
+  claudeAuto?: boolean;
   /** Titles of chapters that were in the book and are no longer on the map: a field that names one gets a warning line (never blocks). */
   deletedChapterTitles?: readonly string[];
   /** Titles of the chapters still on the map (a mention of one is not a mention of a deleted chapter inside it). */
@@ -395,7 +417,9 @@ export interface BookStartInput {
     tokenLimit: number | undefined,
     minutes: number,
     /** The kind chosen in the card; the caller saves it on the root (illustrated removes the key) before the run starts. */
-    kind: BookKind
+    kind: BookKind,
+    /** The language shown in the card when Start was pressed (absent when the card was given none). */
+    language?: ContentLanguage
   ) => void;
   /** Called when the card closes for any reason: a suggestion still being made is dropped. */
   onClose?: () => void;
@@ -586,6 +610,8 @@ export class BookStartModal extends Modal {
   /** The reading time (always 10-600), its radios and the lines under it. */
   private minutes = DEFAULT_READING_MINUTES;
   private reading: ReadingChoice | null = null;
+  /** The language the card holds now (the book is written in it). */
+  private language: ContentLanguage | undefined;
   private fitEl: HTMLElement | null = null;
   private smallerEl: HTMLElement | null = null;
   constructor(
@@ -621,6 +647,7 @@ export class BookStartModal extends Modal {
       this.input.prefill?.minutes ?? this.input.readingMinutes ?? DEFAULT_READING_MINUTES
     );
     this.kind = bookKindOf(this.input.kind);
+    this.language = this.input.language;
     // The kind of book comes first, then reader and reading time (they decide the book).
     const top = contentEl.createDiv({ cls: "vam-book-start-top" });
     renderKindChoice(top, this.kind, kind => {
@@ -654,6 +681,9 @@ export class BookStartModal extends Modal {
       });
     }
     contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.book_start_intro") });
+    if (this.input.claudeAuto)
+      contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.book_start_claude_auto") });
+    this.renderLanguage(contentEl);
     this.estimateEl = contentEl.createEl("p", { cls: "vam-book-start-estimate" });
     this.estimateEl.setAttr("role", "status");
     this.limitWarn = contentEl.createEl("p", { cls: "vam-book-start-limit-over is-empty" });
@@ -693,6 +723,29 @@ export class BookStartModal extends Modal {
       cancel.focus();
     }, 0);
   }
+  /** The book's language: a list of every language the book can be written in, showing the one the card was given; a change moves the unit (字 or words). */
+  private renderLanguage(parent: HTMLElement): void {
+    if (!this.language) return;
+    const group = parent.createDiv({ cls: "vam-book-start-language" });
+    const label = group.createEl("label", {
+      text: t("ui.book_start_language"),
+      attr: { for: "vam-book-start-language" }
+    });
+    label.addClass("vam-book-start-language-label");
+    const select = group.createEl("select", { attr: { id: "vam-book-start-language" } });
+    for (const option of [...SUPPORTED_LANGUAGES, ...OUTPUT_LANGUAGE_CHOICES])
+      select.createEl("option", { value: option.id, text: option.label });
+    select.value = this.language;
+    select.addEventListener("change", () => {
+      this.language = select.value as ContentLanguage;
+      this.refreshReading();
+    });
+    group.createEl("small", { cls: "vam-book-start-language-hint", text: t("ui.book_start_language_hint") });
+  }
+  /** The unit of the book's language as the card holds it now. */
+  private unit(): ReadingUnit {
+    return this.language ? unitForLanguage(this.language) : (this.input.unit ?? "字");
+  }
   /** The reading time: the shared choice (30 min, 1 hour, 3 hours, custom), then what it holds of the map and the "smaller wins" line. */
   private renderReading(parent: HTMLElement): void {
     const choice = renderReadingChoice(parent, this.minutes, minutes => {
@@ -709,7 +762,7 @@ export class BookStartModal extends Modal {
   }
   /** The reading time changed (or the per-chapter ceiling did): what it holds, the "smaller wins" line, the estimate. */
   private refreshReading(): void {
-    const unit = this.input.unit ?? "字";
+    const unit = this.unit();
     const { total } = bookStartFit(this.minutes, this.input.cards, unit);
     const text = kindTextCeiling(this.kind, total);
     const number = text.toLocaleString("en-US");
@@ -799,7 +852,7 @@ export class BookStartModal extends Modal {
     return Number.isFinite(value) ? clampBookTokenLimit(value * TOKENS_PER_WAN) : undefined;
   }
   private refreshEstimate(): void {
-    const length = { minutes: this.minutes, unit: this.input.unit ?? ("字" as const) };
+    const length = { minutes: this.minutes, unit: this.unit() };
     const estimate = bookStartEstimate(
       this.input.cards,
       this.input.trialCards,
@@ -830,6 +883,6 @@ export class BookStartModal extends Modal {
     // An empty field stays empty: the global plan decides it (the grey suggestion was only a hint).
     const patch = bookSettingsPatch(this.input.settings, typed);
     this.close();
-    this.input.onStart(patch, this.sourceCheck, this.currentTokenLimit(), this.minutes, this.kind);
+    this.input.onStart(patch, this.sourceCheck, this.currentTokenLimit(), this.minutes, this.kind, this.language);
   }
 }

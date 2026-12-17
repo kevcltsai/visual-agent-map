@@ -92,13 +92,13 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 5482],
+  ['experiences/visual-map/view.ts', 5475],
   // ---
-  ['experiences/visual-map/book-pipeline-run.ts', 3301],
+  ['experiences/visual-map/book-pipeline-run.ts', 3290],
   // ---
   ['experiences/visual-map/map-chat.ts', 2781],
   // ---
-  ['main.ts', 2699],
+  ['main.ts', 2687],
   // ---
   ['repository.ts', 2843],
   // ---
@@ -107,13 +107,13 @@ const OVERSIZED = new Map([
   // ---
   ['ai/note-style-store.ts', 1881],
   // ---
-  ['experiences/visual-map/book-pipeline-ui.ts', 1692],
+  ['experiences/visual-map/book-pipeline-ui.ts', 1683],
   // ---
   ['core/book-pipeline/note-sections.ts', 1530],
   // ---
-  ['core/book-pipeline/machine.ts', 1513],
+  ['core/book-pipeline/machine.ts', 1511],
   // ---
-  ['experiences/sharing/ebook/main.ts', 1516]
+  ['experiences/sharing/ebook/main.ts', 1505]
 ]);
 const sizedSources = () => repoFiles(root, { skipDirectories: ['node_modules', '.git'] }).filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts') && !/\.generated\./.test(file) && !/^(tests|i18n)\//.test(file));
 const lineCount = file => fs.readFileSync(path.join(root, file), 'utf8').split('\n').length - 1;

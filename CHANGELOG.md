@@ -11,6 +11,7 @@
 
 ### Changed
 
+- A picture book is written in the language of its content, not the interface's. The start card has a "Book language" field: the language you pick there wins, then the language the map remembers, then the language the root topic and chapter titles are written in, and only then the interface's. A Chinese book made in an English interface now has its preface, chapters, summaries and captions in Chinese. The run keeps the language it started with.
 - A card grows with its summary and shows all of it, instead of cutting it at 3 lines (2 on a diamond or an ellipse); the zoomed-in view, the share page and the picture export show the same. A card whose height you set keeps it. A map saved before this moves a card only if a longer summary now covers the next one, once, when it is first opened.
 - The AI model and the reasoning level (low, medium, high) are now set in one place: the button in the message box of map chat and topic chat. All AI work uses that choice, and work that is running keeps the one it started with. The settings no longer have separate models for chat, trees, web look-up, pictures and picture books, and the share dialog no longer has its own model for translations; look-up and picture search pick a fast model themselves. A picture book is planned and written by the shared model, and a book that is already running keeps its own models. Your old choices are backed up, the writing model becomes the shared one, and a notice says so once.
 - A summary you wrote or changed stays as it is at every research level, and the result says how many were kept. Empty it, or use "Rewrite summary with AI", to let the AI write it.
@@ -26,9 +27,15 @@
 - Building a mind map in map chat no longer starts research on its own; the reply offers a "Research this tree" button instead.
 - Point at a card marked "Changed" or "Affected" to see why it is marked and what to do next.
 - A card locked for AI says "Locked" instead of "Changed" or "Affected". After Proofread all, a card the proofread cannot change (a formula, an outside source, a refused fix, your own text) says "Needs you" instead. Point at either to see why. The reason is kept on this device, so it stays after the map is closed and opened again; a card you change counts as changed again until the next proofread. Other changed or affected cards are marked as before.
+- The picture book's start card shows what the book is expected to cost: about how much in US dollars, about how long, and the tokens beside them, marked as an estimate and not a limit. It is calibrated on a measured 30-minute book (about 3.2 million tokens, US$7.8), where the old number was 3.5 times too high, and it follows the reading time you choose. The token limit and the pause rules are unchanged.
+- Starting a picture book first checks your AI tools, from both the toolbar button and the chat. With neither Codex nor Claude Code found, the first screen is a setup card that lists both ways to connect, before it asks who the book is for or how long you want to read; what you typed stays. With only Claude Code found and no model chosen by you, the shared model becomes Claude Sonnet and the start card says so; a model you chose is never changed.
+- A reading time you state in the chat ("30 minutes") reaches the start card even when the map already has chapters.
 
 ### Fixed
 
+- The suggested file name when saving or downloading an illustrated book is now its title (the root card), not the map name; an untitled root card still uses the map name.
+- An illustrated book shared as an ebook (or mind-map file) is titled by its root card on the cover, in the browser tab and on the copyright page, instead of the map name ("New mind map"). An untitled root card still falls back to the map name.
+- A shared picture book no longer carries traces of how it was made: the "Open questions" section, the production note on diagram captions ("drawn from this chapter's text…"), site-only "Source: domain" lines (the sites are listed once in the end notes) and the word "UNRELEASED" are left out of the file. A book's shared file always leaves out pictures of unknown licence; the share dialog no longer offers them. Your notes do not change.
 - In the research dialogs, the focus frame around "Use another style this time" and the text fields is no longer cut off at the edge.
 - In the other dialogs (name, choice, merge, style picker, book start and more), the focus frame of a field or button at the top or bottom edge is no longer cut off.
 - On a narrow window, a long style name in the note style picker, the file-or-screen choices of the changed-map dialog and the two mode buttons of the analysis tree dialog wrap instead of running past the edge.

@@ -127,6 +127,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     codexPath: saved?.codexPath || legacy?.cliPath || DEFAULT_SETTINGS.codexPath,
     claudePath: saved?.claudePath || DEFAULT_SETTINGS.claudePath,
     cliModel: migratedChatModel(saved) || saved?.cliModel || DEFAULT_SETTINGS.cliModel,
+    ...(saved?.cliModelChosen === true ? { cliModelChosen: true } : {}),
     mapChatWidth: normalizeMapChatWidth(saved?.mapChatWidth),
     mapChatOpen: normalizeMapChatOpen(saved?.mapChatOpen),
     mapChatImageMode: normalizeMapChatImageMode(saved?.mapChatImageMode),

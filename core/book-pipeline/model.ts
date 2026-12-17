@@ -35,6 +35,18 @@ export const MAX_AI_FIX_ROUNDS = 2;
 export const BOOK_FINISH_CALLS = 1 + MAX_AUTO_FIXES + (1 + 2 * MAX_AI_FIX_ROUNDS);
 /** The calls a new chapter may take at most after its plan (writes, pictures, looks, one diagram, then {@link BOOK_FINISH_CALLS}); the same sum as the estimate's chapter calls minus the plan. */
 export const BOOK_NEW_CHAPTER_CALLS = 1 + MAX_AUTO_FIXES + 2 + 3 + 1 + BOOK_FINISH_CALLS;
+/** The calls one chapter that failed its check takes to be done again at most: one plan, each write with its check, then {@link BOOK_FINISH_CALLS}' AI proofread. (Pictures are not counted.) */
+export const BOOK_RETRY_CHAPTER_CALLS = 1 + 2 * (1 + MAX_AUTO_FIXES) + (1 + 2 * MAX_AI_FIX_ROUNDS);
+/** What one more round on a finished book would do (see `fixAgainPlan`). */
+export interface FixAgainPlan {
+  chapters: number;
+  items: number;
+  calls: number;
+  stubborn: number;
+  statusItems: number;
+  retry: number;
+  book: boolean;
+}
 export const STEPS = ["plan", "write", "proof"] as const;
 export type PipelineStep = (typeof STEPS)[number];
 

@@ -4,8 +4,9 @@ import { providerForModel } from "../../ai/providers/provider";
 import { normalizeReasoningLevel } from "../../ai/task-policy";
 import type { ReasoningLevel } from "../../ai/types";
 import type { ContentLanguage } from "../../i18n";
+import { FOLLOW_INPUT_ID } from "../../i18n/languages";
 import type { MapDocument } from "../../map-model";
-import { rememberedOutputLanguage } from "../content-language";
+import { detectContentLanguage, rememberedOutputLanguage } from "../content-language";
 
 export interface BookRunModels {
   planModel: string;
@@ -40,10 +41,43 @@ export function bookRunModels(raw: unknown): BookRunModels | undefined {
   return { planModel, authorModel, imageModel, proofModel, reasoning: normalizeReasoningLevel(reasoning) };
 }
 
-/** The settings a new book starts with: written in the language the map remembers, else the interface's. It keeps it whatever is chosen later. */
-export const newBookConfig = <C extends { language: ContentLanguage }>(map: MapDocument, config: C): C => ({
+/**
+ * The language most of the titles are written in (the root topic's and the chapters'), or undefined when no title has a
+ * decisive signal. Each title counts once; a tie goes to the language that comes first (the root's title is first). No AI call.
+ */
+export function titlesLanguage(titles: readonly string[]): ContentLanguage | undefined {
+  const votes = new Map<ContentLanguage, number>();
+  for (const title of titles) {
+    const found = detectContentLanguage(title);
+    // Latin text nothing recognises ("follow the input") settles no language for a whole book: it falls through to the interface's.
+    if (found !== undefined && found !== FOLLOW_INPUT_ID) votes.set(found, (votes.get(found) ?? 0) + 1);
+  }
+  let best: ContentLanguage | undefined;
+  for (const [language, count] of votes) if (best === undefined || count > (votes.get(best) ?? 0)) best = language;
+  return best;
+}
+
+/**
+ * The language of a new book (revises #519), first that applies: the one chosen on the start card; the one the map remembers;
+ * the one most of the root and chapter titles are written in; the interface's. The run keeps it whatever is chosen later.
+ */
+export function bookLanguage(input: {
+  chosen?: ContentLanguage;
+  map: Pick<MapDocument, "outputLanguage">;
+  titles: readonly string[];
+  ui: ContentLanguage;
+}): ContentLanguage {
+  return input.chosen ?? rememberedOutputLanguage(input.map) ?? titlesLanguage(input.titles) ?? input.ui;
+}
+
+/** The settings a new book starts with: written in {@link bookLanguage} (`config.language` is the interface's). */
+export const newBookConfig = <C extends { language: ContentLanguage }>(
+  map: MapDocument,
+  config: C,
+  choice: { chosen?: ContentLanguage; titles?: readonly string[] } = {}
+): C => ({
   ...config,
-  language: rememberedOutputLanguage(map) ?? config.language
+  language: bookLanguage({ chosen: choice.chosen, map, titles: choice.titles ?? [], ui: config.language })
 });
 
 /**

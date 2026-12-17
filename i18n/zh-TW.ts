@@ -3668,8 +3668,11 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_level_kept_0": "保留手寫摘要 {0} 張。",
   "ui.research_outline_tag": "初步",
   "ui.research_outline_tag_writing": "寫深摘要中",
+  "ui.research_outline_tag_help":
+    "初步：AI 看整棵樹寫的摘要，還沒有逐張查證。研究這張卡後會自動消失；也可以按右鍵選「拿掉「初步」標籤」。",
   "ui.research_outline_finished_0_1_2_3_4_5": "{0}結束，共 {1} 張：更新 {2}、保留手寫 {3}、略過 {4}、失敗 {5}。",
   "ui.research_outline_stopped_0_1_2_3_4_5": "{0}已停止，共 {1} 張：更新 {2}、保留手寫 {3}、略過 {4}、失敗 {5}。",
+  "ui.research_outline_remove": "拿掉「初步」標籤",
   "ui.research_run_finished_0_1_2_3_4": "{0}結束，共 {1} 張：完成 {2}、略過 {3}、失敗 {4}。",
   "ui.research_run_stopped_0_1_2_3_4": "{0}已停止，共 {1} 張：完成 {2}、略過 {3}、失敗 {4}。",
   "ui.research_skipped_why_0": "略過原因：{0}。",

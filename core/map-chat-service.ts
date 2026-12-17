@@ -3,11 +3,7 @@ import type { CodexActivity } from "../ai/runtime/codex-app-server";
 import type { ReasoningLevel } from "../ai/types";
 import type { AiCalls } from "./ai-calls";
 import { withoutTables } from "./map-chat-render";
-import {
-  providerStepRunner,
-  type ProviderStepHooks,
-  type ProviderStepRunner
-} from "./provider-step-runner";
+import { providerStepRunner, type ProviderStepHooks, type ProviderStepRunner } from "./provider-step-runner";
 import { prepareStep } from "./step-runner";
 import {
   MapChatError,

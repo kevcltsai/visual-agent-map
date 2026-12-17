@@ -21,9 +21,7 @@ export function modelSettingsBackup(saved: unknown): ModelSettingsBackup | undef
   const kept = source.modelSettingsBackup;
   const from = kept && typeof kept === "object" ? (kept as Record<string, unknown>) : source;
   if (from === source && !hasSplitModelSettings(saved)) return undefined;
-  return Object.fromEntries(
-    BACKUP_KEYS.flatMap(key => (typeof from[key] === "string" ? [[key, from[key]]] : []))
-  );
+  return Object.fromEntries(BACKUP_KEYS.flatMap(key => (typeof from[key] === "string" ? [[key, from[key]]] : [])));
 }
 
 /** A model and level of the old settings; an empty model was "fast (automatic)", an empty level "automatic". */

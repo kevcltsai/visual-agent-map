@@ -106,7 +106,10 @@ export class ChatImageWrites {
   /** See ChatImagePorts.models: the look at a found picture runs on the chat's model. */
   models(): { search: string | null; look: string } {
     const { model } = this.host.modelChoice();
-    return { search: this.host.plugin.settings.webResearch === false ? null : mediaModelFor("image", { model }), look: model };
+    return {
+      search: this.host.plugin.settings.webResearch === false ? null : mediaModelFor("image", { model }),
+      look: model
+    };
   }
   /** Why a canvas picture cannot be checked at all (the model cannot read pictures), or null. Told before the search: no call was made. */
   lookRefusal(model: string): string | null {

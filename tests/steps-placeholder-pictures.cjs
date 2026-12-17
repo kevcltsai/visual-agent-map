@@ -12,6 +12,7 @@ const gone = [
   '![葉子](<待補圖片>)', '![x]()', '![x](#)', '![x](TODO)', '![x](placeholder.png)', '![x](圖片)', '![x](to-be-added.jpg "t")',
   '![x](https://via.placeholder.com/300)', '![x](https://example.org/a/placeholder.png)', '![x](missing.png)',
   '![[待補]]', '![[missing.png|300]]', '<img src="待補" alt="x">', '[![x](待補)](https://example.org)',
+  '![x](//via.placeholder.com/9)', '![x](https://a.org/image-placeholder.svg)', '![x](insert.png?raw=true)', '[待補圖片]', '(Insert an image here: a black leaf)',
   '[圖片待補：葉緣變黑]', '（此處插入圖片：葉緣變黑）', '[Image placeholder: black leaf]', '> ![x](待補)', '- ![x](待補)'
 ];
 for (const line of gone)
@@ -22,6 +23,10 @@ for (const line of gone)
 const kept = [
   '![x](https://example.org/a.png)', '![x](a.png)', '![x](attachments/b.png "t")', '![[a.png]]', '![[a.png|300]]', '![x](待補.png)',
   '<img src="https://example.org/a.png">', '[![x](a.png)](https://example.org)', '![x](data:image/png;base64,AAAA)',
+  '![x](https://cdn.example.com/todo-list.png)', '![x](//cdn.example.com/a.png)',
+  '![x](a.png (title))', '![x](a.png =300x200)', '![x](a.png?raw=true)',
+  '（圖三：此處放大顯示細胞壁）', '（圖中這裡放了三個杯子）', '[圖 2 這裡補充水分]', '（上圖這裡加入鹽的時間點）', '(Figure 3: the todo list screen)',
+  '[待補：圖書館的資料]', '（加入圖書館會員）', '$n![k](n-k)!$ ways', '| ![x](a.png) | `![x](待補)` |', '[^1]: 圖片待補', '[ref]: https://example.org/待補.png',
   '`![x](待補)` is how it is written', '[待補](https://example.org)', '[1]', '（圖一是去年的葉子）', '待補：查一下價錢', '![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)'
 ];
 for (const line of kept)
@@ -36,9 +41,22 @@ test('code is never changed, and the words beside a dropped picture stay', () =>
   assert.equal(drop('See ![x](待補) the leaf.', { exists }), 'See  the leaf.');
 });
 
+test('an indented block, <pre> and code over two lines are code; a picture below a list item is not', () => {
+  for (const code of ['Text.\n\n    ![x](待補)\n\n    ![y](待補)\n\nEnd', '<pre>\n![x](待補)\n</pre>', 'Say `![x](待補)\nand` then']) assert.equal(drop(code, { exists }), code);
+  assert.equal(drop('- item\n\n    ![x](待補)\n- next', { exists }), '- item\n\n- next');
+  assert.equal(drop('It costs $5 and ![x](待補)$6.', { exists }).includes('待補'), false);
+});
+
+test('a very long line takes no long time', () => {
+  const at = Date.now();
+  for (const piece of ['`', '![', '$a', '![[', '<img ', '（圖', '![x](', '``` `']) drop(piece.repeat(40000), { exists });
+  assert.ok(Date.now() - at < 20000, `${Date.now() - at} ms`);
+});
+
 test('what the note already had stays, a placeholder excepted', () => {
   const old = '![mine](gone/photo.png)\n\n[圖片待補：我自己記的]';
   assert.equal(drop(old, { exists, old }), old);
+  for (const own of ['<img src="att/gone.png">', '![x](https://example.org/a/placeholder.png)']) assert.equal(drop(own, { exists, old: own }), own);
   assert.equal(drop('![x](待補)', { exists, old: '![x](待補)' }), '');
 });
 

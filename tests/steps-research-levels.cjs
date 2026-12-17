@@ -842,3 +842,17 @@ test('the same for the single-card light research and the deep research when no 
     assert.equal(summaryOwner(note), 'user', String(run));
   }
 });
+
+test('undoing a summary the chat wrote leaves no trace of the AI\'s text on an older note', async () => {
+  const h = await tree();
+  await h.repo.updateNote(h.kids[0].path, { summary: 'Old 3 words.' });
+  await h.sync();
+  const marks = () => [...h.contents.get(h.kids[0].path).matchAll(/^summary-\S+:.*$/gm)].map(match => match[0]);
+  const before = marks();
+  await h.view.mapWrite.noteChange(h.kids[0], { summary: 'New 7 words.', aiDetail: 'result' });
+  assert.equal(summaryOwner(await h.note(h.kids[0])), 'ai');
+  await h.view.history.undoEntry.undo();
+  assert.equal((await h.note(h.kids[0])).summary, 'Old 3 words.');
+  assert.deepEqual(marks(), before);
+  assert.equal(summaryOwner(await h.note(h.kids[0])), 'unknown');
+});

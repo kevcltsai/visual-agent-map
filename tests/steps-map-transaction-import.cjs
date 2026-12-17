@@ -264,13 +264,13 @@ test('I11: a coordinates-only write after an import does not block undo (D-2026-
   assert.deepEqual(h.orphans(), []);
 });
 
-test('the summaries of an imported file are the user\'s own', async () => {
+test('the one-line summaries of an AI outline are the AI\'s on the cards too', async () => {
   const h = await harness();
-  const nodes = [{ ...outline('R')[0], summary: 'Words from my own outline.' }];
+  const nodes = [{ ...outline('R')[0], summary: 'The AI wrote this line.' }];
   await h.view.outlineImportRun.importOutlineIntoMap(request(nodes), { kind: 'tree' });
   const note = await h.repo.readNote(imported(h)[0].path);
-  assert.equal(note.summary, 'Words from my own outline.');
-  assert.equal(load('core/detail-ai-hash.ts', { obsidian }).summaryOwner(note), 'user');
+  assert.equal(note.summary, 'The AI wrote this line.');
+  assert.equal(load('core/detail-ai-hash.ts', { obsidian }).summaryOwner(note), 'ai');
 });
 
 test('the summary a note is made with is the AI\'s; text typed into the file of a new note is the user\'s, and of an older note nobody can tell', async () => {

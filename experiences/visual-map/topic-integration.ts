@@ -359,6 +359,7 @@ export class TopicIntegration {
           }),
           researchMode: "local",
           subtreeIntegration: true,
+          batched: true,
           signal,
           onProgress: () => {},
           ...(extra.rewrite ? { updateMode: "fresh" as const } : {}),
@@ -461,7 +462,7 @@ export class TopicIntegration {
       outputLanguage: options?.outputLanguage,
       steer: options?.steer,
       ...(scope ? { sendAgain: true } : {}),
-      ...(options?.subtreeIntegration ? { batched: true } : {}),
+      ...(options?.batched ? { batched: true } : {}),
       prepare: async (note, runSignal) => {
         if (!children.length && !selectedSources.some(group => group.documents.length))
           return t("ui.choose_another_note_source_first");

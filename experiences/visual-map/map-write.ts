@@ -358,7 +358,10 @@ export class MapWrite {
     // merged preview (callout plus any unmerged legacy User Notes), since the write folds that section into the callout.
     const followsSummary =
       patch.summary !== undefined && patch.preview === undefined && patch.previewSection === undefined;
-    if (patch.summary !== undefined) before.summaryTextHash = current.summaryTextHash ?? "";
+    if (patch.summary !== undefined) {
+      before.summaryTextHash = current.summaryTextHash ?? "";
+      before.summaryAiHash = current.summaryAiHash ?? "";
+    }
     if (followsSummary) {
       before.previewSection = current.preview;
       before.previewInitialized = current.previewInitialized;

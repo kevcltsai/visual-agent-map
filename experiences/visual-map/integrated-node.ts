@@ -19,6 +19,7 @@ import { type NoteWriteRecord } from "./note-write-record";
 import { type SelectionSynthesisRun } from "./selection-synthesis";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
+import { notePictures } from "./research-write";
 
 /** What saving a synthesis as a new topic needs from the map view. */
 export interface IntegratedNodeHost {
@@ -125,7 +126,14 @@ export class IntegratedNode {
             ...(result.preview ? { autoPreview: dropPlaceholderPictures(result.preview) } : {}),
             detail: dedupeImageEmbeds(
               canonicalDetail(
-                dropPlaceholderPictures(guardInlineHtmlLinks(result.detail)),
+                dropPlaceholderPictures(
+                  guardInlineHtmlLinks(result.detail),
+                  notePictures(
+                    this.plugin.repo,
+                    sources[0].path,
+                    latest.documents.map(document => document.content).join("\n\n")
+                  )
+                ),
                 noteLanguageOf(language),
                 detailTemplate
               )
@@ -193,6 +201,7 @@ export class IntegratedNode {
           detail: savedNote.detail,
           formatIssues: result.formatIssues,
           model,
+          reasoning: task.reasoning,
           language,
           template: detailTemplate
         });

@@ -1,4 +1,3 @@
-import { SUMMARY_MANUAL } from "../../core/detail-ai-hash";
 import { sanitizeModelTitle, titleProblem } from "../../core/title-safety";
 import type { MapDocument, MapNode } from "../../map-model";
 import { isPlaceholder, safeName, type Repository } from "../../repository";
@@ -442,8 +441,8 @@ async function createOutlineNotes(
       // Pushed first: if the summary write throws, the caller's rollback still finds (and removes) this note.
       created.push(note);
       const summary = cleanOutlineSummary(node.summary);
-      // The text of the user's own file.
-      if (summary) await repository.updateNote(note.path, { summary, summaryTextHash: SUMMARY_MANUAL });
+      // Always the AI's one sentence (`OutlineNode.summary`): a heading of the user's own has none.
+      if (summary) await repository.updateNote(note.path, { summary, aiDetail: "result" });
     } catch (error) {
       return { created, failure: errorMessage(error) };
     }

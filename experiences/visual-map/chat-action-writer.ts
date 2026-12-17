@@ -53,6 +53,7 @@ import { aiWriteGate } from "../../core/ai-write-gate";
 import type { AiLockOp, AiLockReason } from "../../core/ai-lock";
 import { MAP_CHAT_ANCHOR_PREFIX, MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
 import type VisualAgentMapPlugin from "../../main";
+import { notePictures } from "./research-write";
 
 /** What one chat action came to: written, skipped with a reason (shown in the chat), or failed. */
 export type ChatOutcome =
@@ -465,7 +466,11 @@ export class ChatActionWriter {
                 action.detail,
                 // The same canonical Detail as a research write-back; the images are deduped inside the new text only,
                 // as a research that rewrites the note does (the old Detail is replaced, so its images are not "seen").
-                { kind: "chat-topic-detail", compose: await this.ports.canonicalDetailOf(node) },
+                {
+                  kind: "chat-topic-detail",
+                  compose: await this.ports.canonicalDetailOf(node),
+                  pictures: notePictures(this.plugin.repo, node.path, this.notes.get(node.id)?.detail ?? "")
+                },
                 this.plugin.mermaidSyntax
               )
             : "";
@@ -483,7 +488,11 @@ export class ChatActionWriter {
           action.kind === "rename_topic"
             ? { title: sanitizeModelTitle(action.title) }
             : action.kind === "update_summary"
-              ? { summary: guardGivenMedia(action.summary, given, now?.summary), aiDetail: "result" }
+              ? {
+                  summary: guardGivenMedia(action.summary, given, now?.summary),
+                  // The same words again are still whoever's they were.
+                  ...(action.summary === now?.summary ? {} : { aiDetail: "result" as const })
+                }
               : // A picture the card shows already stays when the model writes the whole Detail again.
                 { detail: guardGivenMedia(detail, given, now?.detail) }
         );

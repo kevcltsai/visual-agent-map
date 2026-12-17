@@ -746,7 +746,8 @@ export class Repository {
       preview: [preview, section(content, "User Notes")].filter(Boolean).join("\n\n"),
       previewSection: preview,
       previewInitialized: fm["preview-initialized"] === true,
-      ...(fm["preview-initialized"] === false ? { summaryNeverWritten: true } : {}),
+      // A card an older version made for a book's structure is in that state too, with the AI's summary.
+      ...(fm["preview-initialized"] === false && !isBookCardFrontmatter(fm) ? { summaryNeverWritten: true } : {}),
       previewAutoHash: readPreviewAutoHash(fm["preview-auto-hash"]),
       detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]),
       ...readSummaryHashes(fm),

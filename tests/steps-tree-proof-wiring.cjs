@@ -565,3 +565,14 @@ test('R2 L3: a paint that fails while the run reports its progress does not end 
   await history(h)[0].undo();
   assert.match(raw(h, h.cost), /Total cost is 40\./);
 });
+
+test('a number in a summary the user typed on the card is not corrected; in one the AI wrote it is', async () => {
+  for (const [mark, expected] of [[{ summaryTextHash: 'manual' }, 'I counted 41.'], [{ aiDetail: 'result' }, 'I counted 36.']]) {
+    const h = await tree();
+    await h.repo.updateNote(h.cost.path, { summary: 'I counted 41.', ...mark });
+    await sync(h);
+    h.reply = request => ({ edits: request.cards.some(card => card.id === h.rent.id) ? [edit(h, h.cost, 'I counted 41.', 'I counted 36.')] : [], missing: [], lookup: [] });
+    await finish(h);
+    assert.equal((await h.repo.readNote(h.cost.path)).summary, expected, JSON.stringify(mark));
+  }
+});

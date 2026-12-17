@@ -176,7 +176,10 @@ export class ResearchLevels {
     if (!trees.some(tree => tree.write.length))
       return void new Notice(
         [
-          t("ui.research_all_nothing_left_0", trees.flatMap(tree => tree.cards).length),
+          t(
+            "ui.research_all_nothing_left_0",
+            trees.flatMap(tree => tree.leave.filter(reason => reason === "researched")).length
+          ),
           t("ui.research_all_redo_summary_0", t("ui.research_all_outline")),
           t("ui.research_all_redo_0", t("ui.research_all_again"))
         ].join(" ")

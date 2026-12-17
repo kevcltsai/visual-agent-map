@@ -17,7 +17,7 @@ import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import { type Note } from "../../repository";
 import { detailAiHash, summaryOwner, writtenBy } from "../../core/detail-ai-hash";
 import { errorNotice } from "./note-style-picker";
-import { runTreeProofs, type ProofCard } from "./tree-proof-run";
+import { runTreeProofs, type NotChangedReason, type ProofCard } from "./tree-proof-run";
 import type VisualAgentMapPlugin from "../../main";
 
 /** What 全部校對 needs from the map view. */
@@ -53,7 +53,15 @@ export interface ProofState {
   done: number;
   total: number;
   tags: Map<string, keyof typeof PROOF_TAGS>;
+  /** Cards the proofread kept as they are for good (a formula, an outside source, a refused fix, the owner's own text). */
+  manual: Map<string, ManualReason>;
 }
+
+/** The reasons a proofread leaves a card as it is every time: the card is marked "needs you", not "changed". */
+const MANUAL_REASONS = ["calc", "source", "refused", "own"] as const;
+export type ManualReason = (typeof MANUAL_REASONS)[number];
+const isManualReason = (reason: NotChangedReason): reason is ManualReason =>
+  (MANUAL_REASONS as readonly NotChangedReason[]).includes(reason);
 
 /** 全部校對 on this map: its menu label, the run over the picked trees, its stop and what it leaves on the cards. */
 export class TreeProofControl {
@@ -154,7 +162,7 @@ export class TreeProofControl {
     if (!controller) return;
     this.dropTreeProof();
     const path = this.session.path;
-    const state: ProofState = { path, done: 0, total: 0, tags: new Map() };
+    const state: ProofState = { path, done: 0, total: 0, tags: new Map(), manual: new Map() };
     this.proof = state;
     const live = (): boolean =>
       !this.closed && this.proof === state && this.session.path === path && this.session.map?.id === map.id;
@@ -338,6 +346,8 @@ export class TreeProofControl {
     for (const [id, tag] of state.tags) if (tag === "checking") state.tags.delete(id);
     for (const id of result.answerChanged) state.tags.set(id, "answer");
     for (const id of result.outdated) state.tags.set(id, "outdated");
+    for (const { card, reason } of result.notChanged)
+      if (isManualReason(reason) && !state.manual.has(card)) state.manual.set(card, reason);
     await this.mapWrite.hydrate();
     if (!live()) return;
     this.render();

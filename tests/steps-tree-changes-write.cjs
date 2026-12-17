@@ -306,6 +306,40 @@ test('painting: a changed card has the tag and the words in its name, an affecte
   assert.equal(name(), 'Kid1');
 });
 
+test('painting: a locked card, or one the proofread left as it is (a formula, a refused fix, own text), says it needs you instead of changed, with the reason on hover', async () => {
+  const h = await harness({ children: 1, plan: goodPlan });
+  const card = dom.element('div');
+  card.querySelector = () => null;
+  const make = card.createSpan.bind(card);
+  card.createSpan = value => { const span = make(value); Object.defineProperty(span, 'textContent', { get: () => span.text, set: v => { span.text = v; }, configurable: true }); return span; };
+  const kid = h.kids[0].id;
+  h.view.cardMarks.labelCard(card, 'Kid1');
+  const shown = { changed: new Set([kid]), affected: new Set() };
+  h.view.edgeLayer.shownChanges = () => shown;
+  const name = () => card.children.find(c => /vam-card-label/.test(c.cls)).text;
+  // The fake card keeps every span it was given: the newest one is the current mark.
+  const tag = () => card.children.filter(c => /vam-change-tag/.test(c.cls)).pop();
+  const hover = () => card.children.filter(c => /vam-change-why/.test(c.cls)).pop();
+
+  h.view.session.notes.get(kid).aiLocked = true;
+  h.view.cardMarks.paintTreeTag(card, kid);
+  assert.equal(card.dataset.treeChange, 'changed', 'the card keeps its change mark (the yellow look)');
+  assert.equal(tag().text, 'Locked');
+  assert.equal(hover().text, 'Locked for AI: the proofread does not change this card');
+  assert.ok(name().includes('Locked') && !name().includes('Changed'));
+
+  h.view.session.notes.get(kid).aiLocked = false;
+  h.view.treeProof.proof = { path: h.view.session.path, done: 0, total: 0, tags: new Map(), manual: new Map([[kid, 'refused']]) };
+  h.view.cardMarks.paintTreeTag(card, kid);
+  assert.equal(tag().text, 'Needs you');
+  assert.equal(hover().text, 'The proposed fix did not pass the checks, so the text stays as it is');
+  assert.ok(name().includes('Needs you') && !name().includes('Changed'), 'the same words are in the accessible name, once');
+
+  h.view.treeProof.proof = null;
+  h.view.cardMarks.paintTreeTag(card, kid);
+  assert.equal(tag().text, 'Changed', 'with no proofread on record the card is changed as before');
+});
+
 test('painting: only affected cards turn yellow; both renders paint the tag; the lines are marked; the words exist in every language', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
   assert.ok(css.includes('.vam-node[data-tree-change="affected"]:not([data-aim-kind])'));

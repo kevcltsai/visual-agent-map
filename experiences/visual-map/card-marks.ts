@@ -10,8 +10,16 @@ import { type CardTaskContext } from "./card-task-context";
 import { sessionFor } from "./clipboard-session";
 import { type MapCanvas } from "./map-canvas";
 import { type MapSession } from "./session/map-session";
-import { PROOF_TAGS, type TreeProofControl } from "./tree-proof-control";
+import { PROOF_TAGS, type ManualReason, type TreeProofControl } from "./tree-proof-control";
 import { type ChangeWhy } from "./tree-changes";
+/** Why a card the proofread keeps as it is is marked "needs you" (or "locked" for an AI-locked note). */
+const MANUAL_WHY = {
+  locked: "ui.tree_change_manual_why_locked",
+  calc: "ui.tree_change_manual_why_calc",
+  source: "ui.tree_change_manual_why_source",
+  refused: "ui.tree_change_manual_why_refused",
+  own: "ui.tree_change_manual_why_own"
+} as const;
 /** Unique ids for the hidden card labels; any view may render a card. */
 let cardLabelSequence = 0;
 const cardLabels = new WeakMap<HTMLElement, HTMLElement>();
@@ -160,22 +168,37 @@ export class CardMarks {
     const { changed, affected, why } = this.paintMarks ?? this.host.shownChanges();
     const kind = changed.has(id) ? "changed" : affected.has(id) ? "affected" : null;
     if (kind) {
-      const label = t(kind === "changed" ? "ui.tree_change_changed" : "ui.tree_change_affected");
-      const reason = why?.get(id) ? this.changeReason(why.get(id) as ChangeWhy) : null;
-      const text = reason ? `${label}：${reason.why}。${reason.next}` : label;
+      // A card the proofread keeps as it is every time says so instead: nothing it does would clear "changed" or "affected".
+      const manual = this.manualReasonOf(id);
+      const reason = manual || !why?.get(id) ? null : this.changeReason(why.get(id) as ChangeWhy);
+      const label = t(
+        manual === "locked"
+          ? "ui.tree_change_locked"
+          : manual
+            ? "ui.tree_change_manual"
+            : kind === "changed"
+              ? "ui.tree_change_changed"
+              : "ui.tree_change_affected"
+      );
+      const lines = manual ? [t(MANUAL_WHY[manual])] : reason ? [reason.why, reason.next] : [];
+      const text = lines.length ? `${label}：${lines.join("。")}` : label;
       card.dataset.treeChange = kind;
       card.dataset.treeChangeText = text;
       card.createSpan({ cls: `vam-change-tag is-${kind}`, text: label }).setAttr("aria-hidden", "true");
-      if (reason)
-        card
-          .createSpan({ cls: `vam-change-why is-${kind}`, text: `${reason.why}\n${reason.next}` })
-          .setAttr("aria-hidden", "true");
+      if (lines.length)
+        card.createSpan({ cls: `vam-change-why is-${kind}`, text: lines.join("\n") }).setAttr("aria-hidden", "true");
       if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, text));
     } else {
       delete card.dataset.treeChange;
       delete card.dataset.treeChangeText;
       if (named) this.labelCard(card, named);
     }
+  }
+  /** "locked" for an AI-locked note; otherwise the reason the last 全部校對 on this map left the card as it is, or null. */
+  private manualReasonOf(id: string): "locked" | ManualReason | null {
+    if (this.notes.get(id)?.aiLocked) return "locked";
+    const proof = this.treeProof.proof;
+    return proof?.path === this.path ? (proof.manual.get(id) ?? null) : null;
   }
   /** The title a change reason names a card by; a card with no title is left out. */
   private titleOf(id: string): string {

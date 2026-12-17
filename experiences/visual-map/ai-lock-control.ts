@@ -98,7 +98,7 @@ export class AiLockControl {
       const owner = note ? summaryOwner(note) : "none";
       const hash = note && (owner === "unknown" || owner === "ai") ? summaryTextHash(note.summary) : null;
       transaction = transaction.rewriteNote(target.path, (path, _attachment, scoped) =>
-        scoped.clearResearchOutline(path, hash)
+        scoped.updateNote(path, { researchOutline: false, ...(hash ? { summaryTextHash: hash } : {}) })
       );
     }
     const entry = await transaction

@@ -670,6 +670,8 @@ const CALLOUTS: Readonly<Record<string, readonly string[]>> = {
     "Trích dẫn"
   ]
 };
+/** Whether the callout titles of `language` are in the dictionary and not in {@link CALLOUTS}. */
+export const inDictionary = (language: LocalNameLanguage): language is "zh-TW" => language === "zh-TW";
 /** The title of each callout type in `language`. */
 export const localCalloutTitles = (language: Exclude<LocalNameLanguage, "zh-TW">): Map<string, string> =>
   new Map(

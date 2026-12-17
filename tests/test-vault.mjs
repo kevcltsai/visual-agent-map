@@ -360,11 +360,11 @@ test('session vaults get their own path, refuse reserved names and bad options b
   assert.throws(() => main(['--session=a', '--update-current']), /cannot be combined/);
 });
 
-test('session app profiles disable the CLI so a shared CLI socket never drives the wrong vault', t => {
+test('session app profiles enable the CLI; each test instance has its own HOME so its socket is its own', t => {
   const { vault } = environment(t);
   prepareTestVault({ vault });
-  const config = JSON.parse(readFileSync(join(prepareObsidianProfile(vault, undefined, { cli: false }), 'obsidian.json')));
-  assert.equal(config.cli, false);
+  const config = JSON.parse(readFileSync(join(prepareObsidianProfile(vault, undefined, { cli: true }), 'obsidian.json')));
+  assert.equal(config.cli, true);
   assert.equal(Object.keys(config.vaults).length, 1);
 });
 
@@ -1041,6 +1041,13 @@ test('session runtime profile reuses matching bytes, refuses running mismatch an
   assert.equal(readFileSync(asar, 'utf8'), 'tampered');
   ensureSessionProfile(vault, runtime);
   assert.deepEqual(readFileSync(asar), bytes);
+  // An older profile with the CLI off: a running instance keeps it, a stopped one is switched on.
+  const configPath = join(profile, 'obsidian.json');
+  writeFileSync(configPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, 'utf8')), cli: false }));
+  ensureSessionProfile(vault, runtime, { running: true });
+  assert.equal(JSON.parse(readFileSync(configPath, 'utf8')).cli, false);
+  ensureSessionProfile(vault, runtime);
+  assert.equal(JSON.parse(readFileSync(configPath, 'utf8')).cli, true);
 });
 
 test('session reload CDP guard really executes: only an idle correct instance is unloaded', async () => {

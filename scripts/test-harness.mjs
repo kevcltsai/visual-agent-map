@@ -224,13 +224,15 @@ export function ensureSessionProfile(vault, runtime, { running = false } = {}) {
   const profile = join(vault, ".vam-app");
   if (!existsSync(profile)) {
     if (running) throw new Error("Running session has no owned runtime profile.");
-    return prepareObsidianProfile(vault, runtime, { cli: false });
+    return prepareObsidianProfile(vault, runtime, { cli: true });
   }
   if (!lstatSync(profile).isDirectory() || lstatSync(profile).isSymbolicLink()) throw new Error("Invalid session runtime profile.");
   const configPath = join(profile, "obsidian.json");
   if (!existsSync(configPath) || !lstatSync(configPath).isFile() || lstatSync(configPath).isSymbolicLink()) throw new Error("Missing or invalid session profile configuration.");
   const config = json(configPath), entries = Object.values(config.vaults || {});
-  if (config.cli !== false || entries.length !== 1 || !entries[0]?.path || realpathSync(entries[0].path) !== realpathSync(vault)) throw new Error("Session profile does not identify only the owned vault.");
+  if (typeof config.cli !== "boolean" || entries.length !== 1 || !entries[0]?.path || realpathSync(entries[0].path) !== realpathSync(vault)) throw new Error("Session profile does not identify only the owned vault.");
+  // Profiles made before test instances got their own HOME have the CLI off; it is turned on at the next start (a running instance keeps its setting).
+  if (config.cli === false && !running) writeFileSync(configPath, JSON.stringify({ ...config, cli: true }));
   const name = "obsidian-" + runtime.version + ".asar";
   const current = join(profile, name);
   const compare = (a, b) => {

@@ -600,7 +600,7 @@ test('severity: the done line counts only must-fix items; advisory-only reads "N
   // a must-fix item (a needs-review chapter, an AI item still present) brings the old line, the old link and 再修一輪 back
   const hard = draw(aiData({ phase: 'done', aiProof: { a: slot({ done: true, open: [{ problem: 'p', reason: 'still_present' }, { problem: 'q', reason: 'source_unreachable' }] }) } }));
   assert.equal(hard.state.ai.open, 1); assert.equal(hard.state.ai.advisory, 1);
-  assert.equal(one(hard.bar, 'vam-book-done-counts').text, '4 章・AI 修了 0 處・仍有問題 1 項');
+  assert.equal(one(hard.bar, 'vam-book-done-counts').text, '還沒完成：1 項需要你看', 'a must-fix item: not finished');
   assert.equal(one(hard.bar, 'vam-book-open-issues').text, '看仍有問題');
   assert.equal(dom.findAll(hard.bar, i => i.cls?.includes('vam-book-fix-again')).length, 1);
   // a needs-review chapter stored by an older run with only picture tokens has no must cause: no open item, its pictures are the hint (as on the page)
@@ -667,9 +667,9 @@ test('B33-v bar: a chapter skipped as locked is not counted as still open; only 
   const partLocked = slot({ done: true, checked: 3, incomplete: true, locked: ['b'] });
   assert.match(counts(aiData({ phase: 'done', aiProof: proof, bookProof: partLocked, closingSkipped: true })), /· 0 still open$/, 'locked b, the rest solved: nothing open');
   const oneFailed = { ...proof, c: slot({ done: true, incomplete: true }) };
-  assert.match(counts(aiData({ phase: 'done', aiProof: oneFailed, bookProof: partLocked })), /· 1 still open$/, 'locked b and a failed c: only c');
+  assert.match(counts(aiData({ phase: 'done', aiProof: oneFailed, bookProof: partLocked })), /^Not finished: 1 to review$/, 'locked b and a failed c: only c, and a book with a must-fix problem is not "finished"');
   const notLocked = slot({ done: true, checked: 3, incomplete: true });
-  assert.match(counts(aiData({ phase: 'done', aiProof: proof, bookProof: notLocked })), /· 1 still open$/, 'an unfinished whole-book check with nothing locked is still open');
+  assert.match(counts(aiData({ phase: 'done', aiProof: proof, bookProof: notLocked })), /^Not finished: 1 to review$/, 'an unfinished whole-book check with nothing locked is still open');
   setUiLanguage('zh-TW');
 });
 test('B33-v bar: the en done counts are singular for 1 and plural for 2 (chapters, places); zh keeps its sentence', () => {

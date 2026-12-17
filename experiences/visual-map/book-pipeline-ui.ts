@@ -295,7 +295,7 @@ export function bookBarState(
     (!data.trial?.length ||
       sameIds(trialIds) ||
       (!!rootId && trialIds[0] !== rootId && sameIds([rootId, ...trialIds])));
-  const { must: mustItems, ...ai } = aiNumbers(data, order, stageOf, issueOf);
+  const { must: mustItems, ...ai } = aiNumbers(data, order, counts["needs-review"], stageOf, issueOf);
   // The card in work is named by its place in the book ("preface", "chapter 1", a section by name), not by its position in the order.
   const nowPlace =
     placed && structure && baseCurrent?.chapter ? structure.placeOf(order[baseCurrent.chapter - 1] ?? "") : undefined;
@@ -422,7 +422,9 @@ export function bookProgressOf(
   });
   // A finished run is "finished" only with no must-fix problem left (the closing page's "to fix"); notices alone never hold it back.
   if (model.say.code === "done" || model.say.code === "done_review") {
-    const open = aiNumbers(data, effectiveOrder(data), stageOf, issueOf).open;
+    const order = effectiveOrder(data);
+    const needsReview = (progress?.counts ?? countStages(order.map(stageOf)))["needs-review"];
+    const open = aiNumbers(data, order, needsReview, stageOf, issueOf).open;
     const code = open ? "unfinished" : "done";
     if (code !== model.say.code)
       return { ...model, say: { ...model.say, code, act: open > 0, ...(open ? { open } : {}) } };
@@ -559,6 +561,7 @@ const counted = (k: number, one: TranslationKey, many: TranslationKey): string =
 function aiNumbers(
   data: BookPipelineData,
   order: readonly string[],
+  needsReview: number,
   stageOf: (nodeId: string) => PipelineStage | undefined,
   issueOf?: (nodeId: string) => string | undefined
 ): BookBarState["ai"] & { must: BookMustItem[] } {
@@ -597,7 +600,9 @@ function aiNumbers(
     if (bookProofUnfinished(data.bookProof)) must.push({ source: "ai-proof", reason: "proof_incomplete", problem: "" });
     fixed += data.bookProof.fixed;
   }
-  return { fixing, open: must.length, advisory, fixed, must };
+  // Needs-review chapters the live counts know but `stageOf` does not name still count as open, as before.
+  const named = order.filter(id => stageOf(id) === "needs-review").length;
+  return { fixing, open: must.length + Math.max(0, needsReview - named), advisory, fixed, must };
 }
 
 /** Whether the map lists the book's chapters in the book's order (cards that are not chapters are skipped). */

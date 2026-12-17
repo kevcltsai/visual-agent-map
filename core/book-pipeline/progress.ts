@@ -284,8 +284,7 @@ export function bookProgress(input: BookProgressInput): BookProgressModel {
                       ? "plan"
                       : "global"
                   : "write";
-  const act =
-    code === "confirm" || code === "review" || code === "done_review" || code === "unfinished" || code === "stopped";
+  const act = code === "confirm" || code === "review" || code === "done_review" || code === "stopped";
   return {
     cards,
     jobs,

@@ -29,6 +29,7 @@ import { mediaModelFor } from "./model-choices";
 import type { Transaction } from "./map-transaction";
 import type { Action, MapSession } from "./session/map-session";
 import type { ModelChoice } from "../../ai/model-resolution";
+import type { ReasoningLevel } from "../../ai/types";
 
 type Written<T extends object = object> = ({ ok: true } & T) | { ok: false; reason: string };
 
@@ -104,11 +105,12 @@ export class ChatImageWrites {
   }
 
   /** See ChatImagePorts.models: the look at a found picture runs on the chat's model. */
-  models(): { search: string | null; look: string } {
-    const { model } = this.host.modelChoice();
+  models(): { search: string | null; look: string; lookReasoning: ReasoningLevel } {
+    const { model, reasoning } = this.host.modelChoice();
     return {
       search: this.host.plugin.settings.webResearch === false ? null : mediaModelFor("image", { model }),
-      look: model
+      look: model,
+      lookReasoning: reasoning
     };
   }
   /** Why a canvas picture cannot be checked at all (the model cannot read pictures), or null. Told before the search: no call was made. */
@@ -120,6 +122,7 @@ export class ChatImageWrites {
     query: string;
     request: string;
     model: string;
+    reasoning: ReasoningLevel;
     mime: string;
     data: ArrayBuffer;
     signal: AbortSignal;
@@ -143,7 +146,7 @@ export class ChatImageWrites {
         request: look.request || look.query,
         imageDataUrl,
         model: look.model,
-        reasoning: this.host.modelChoice().reasoning
+        reasoning: look.reasoning
       },
       { signal: look.signal }
     );

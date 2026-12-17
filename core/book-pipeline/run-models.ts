@@ -1,4 +1,5 @@
 /** The models and reasoning level a picture-book run starts with and keeps until it is done (Map.md `bookPipeline.models`). Pure. */
+import { normalizeReasoningLevel } from "../../ai/task-policy";
 import type { ReasoningLevel } from "../../ai/types";
 
 export interface BookRunModels {
@@ -10,6 +11,7 @@ export interface BookRunModels {
 }
 
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,199}$/;
+/** "auto" is what a run before the one shared level could start with; it goes on at "low". */
 const LEVELS: readonly unknown[] = ["auto", "low", "medium", "high"];
 
 /** Only the five known fields, or undefined: the map file can be edited by hand or come from someone else. */
@@ -18,7 +20,7 @@ export function bookRunModels(raw: unknown): BookRunModels | undefined {
   const { planModel, authorModel, imageModel, proofModel, reasoning } = raw as BookRunModels;
   const ids: unknown[] = [planModel, authorModel, imageModel, proofModel];
   if (!ids.every(id => typeof id === "string" && MODEL_ID.test(id)) || !LEVELS.includes(reasoning)) return undefined;
-  return { planModel, authorModel, imageModel, proofModel, reasoning };
+  return { planModel, authorModel, imageModel, proofModel, reasoning: normalizeReasoningLevel(reasoning) };
 }
 
 /**

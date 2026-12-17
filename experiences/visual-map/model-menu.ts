@@ -129,10 +129,13 @@ export class ModelMenu {
       for (const key of Array.from(foot.children)) if (key !== this.button) this.sizes?.observe(key);
     });
     this.refresh();
+    let watching = false;
     this.stopWatching = host.source.watch(() => {
       this.refresh();
-      host.changed?.();
+      // Known models can be told inside `watch` itself, while the host is still building its box.
+      if (watching) host.changed?.();
     });
+    watching = true;
   }
 
   /** Puts the button and an open menu back in step with the choice, the models and the interface language. */

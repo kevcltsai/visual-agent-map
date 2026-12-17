@@ -1,3 +1,4 @@
+import type { ModelChoice } from "../../ai/model-resolution";
 import { Notice } from "obsidian";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -191,7 +192,7 @@ export class ResearchLevels {
     if (!map || !node || this.host.closed() || this.isWriting(id)) return;
     const { path } = node;
     if (this.host.cardRuns().holds(node, "write")) return void new Notice(t("ui.research_all_already_running"));
-    const model = this.host.runAvailability().currentModelId();
+    const { model, reasoning } = this.host.runAvailability().runChoice();
     const live = (): boolean => !this.host.closed() && this.session.path === mapPath && this.session.map?.id === map.id;
     this.rewriting.add(path);
     this.host.render();
@@ -204,7 +205,7 @@ export class ResearchLevels {
         if (saved.aiLocked) return void new Notice(t("ui.card_action_off_ai_lock"));
         const researched = saved.status !== "idea" && saved.status !== "error";
         const content = researched ? proofBody(`${saved.preview}\n\n${saved.detail}`) : "";
-        const base = context.planRequestBase(model, context.batchLanguageSource());
+        const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
         const { signal } = new AbortController();
         const request = {
           ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
@@ -326,7 +327,7 @@ export class ResearchLevels {
 
   /** Calls of up to 12 cards at the same time, each with the whole tree to read; the covers are looked for after all text is written. */
   private async outline(trees: readonly LevelTree[], run: LevelRun): Promise<void> {
-    const model = this.host.runAvailability().currentModelId();
+    const { model, reasoning } = this.host.runAvailability().runChoice();
     const confirmed = await this.plugin.confirmAiUsage(model, async () => {
       this.writing = { path: run.path, ids: new Set(trees.flatMap(tree => tree.write)) };
       this.host.render();
@@ -351,7 +352,9 @@ export class ResearchLevels {
       };
       // The calls of all trees share one limit.
       const queue: Array<() => Promise<void>> = [];
-      const results = await Promise.all(trees.map(tree => this.outlineTree(tree, run, model, queue, covers, written)));
+      const results = await Promise.all(
+        trees.map(tree => this.outlineTree(tree, run, { model, reasoning }, queue, covers, written))
+      );
       const worker = async (): Promise<void> => {
         for (let next = queue.shift(); next && !run.signal.aborted; next = queue.shift()) await next();
       };
@@ -381,14 +384,14 @@ export class ResearchLevels {
   private async outlineTree(
     tree: LevelTree,
     { map, signal }: LevelRun,
-    model: string,
+    { model, reasoning }: ModelChoice,
     queue: Array<() => Promise<void>>,
     covers: CoverJob[],
     written: (path: string, name: string, change: { before: Note; after: Note }) => void
   ): Promise<LevelResult> {
     const result: LevelResult = { done: 0, skipped: 0, failed: 0, kept: 0 };
     const context = this.host.cardContext();
-    const base = context.planRequestBase(model, context.batchLanguageSource());
+    const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
     const pathOf = new Map(map.nodes.map(node => [node.id, node.path]));
     const runs = this.plugin.topicRuns;
     const { webResearch, mapChatFindImages } = this.plugin.settings;

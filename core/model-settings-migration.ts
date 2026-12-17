@@ -4,7 +4,7 @@ import type { ReasoningLevel } from "../ai/types";
 
 /** The settings that were separate until the app had one model and one reasoning level. */
 const OLD_KEYS = ["treeModel", "treeReasoning", "researchModel", "imageSearchModel"] as const;
-const BACKUP_KEYS = [...OLD_KEYS, "cliModel", "cliReasoning"] as const;
+const BACKUP_KEYS = [...OLD_KEYS, "cliModel", "cliReasoning", "mapChatModel"] as const;
 export type ModelSettingsBackup = Partial<Record<(typeof BACKUP_KEYS)[number], string>>;
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");

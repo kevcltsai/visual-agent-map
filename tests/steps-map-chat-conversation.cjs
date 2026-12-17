@@ -1296,7 +1296,7 @@ test('turn: a notice already accepted behaves as before: the build comes first, 
 test('topic chat: the usage notice of the content model is asked before the sources are condensed', () => {
   const view = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/topic-chat-request.ts'), 'utf8');
   const body = view.slice(view.indexOf('async buildTopicChatRequest('), view.indexOf('async runTopicChatAction('));
-  const choice = body.indexOf('const choice = this.plugin.currentModelChoice()');
+  const choice = body.indexOf('const choice = entry.runModel ??');
   assert.ok(choice > 0);
   assert.ok(body.indexOf('usageNoticePending?.(choice.model)') > choice);
   assert.ok(body.indexOf('confirmAiUsage(choice.model') < body.indexOf('chatMapSources(signal, choice)'), 'consent before the first AI call');

@@ -69,7 +69,7 @@ test('a new install and data without the old settings migrate nothing', () => {
 test('the notice stays until it is clicked away and names the new pair, the old ones and the dropped search models', () => {
   const shown = [];
   const { tellModelMigration } = load('experiences/visual-map/model-choices.ts', { obsidian: { ...obsidian, Notice: class { constructor(text, ms) { shown.push([text, ms]); } } } });
-  const plugin = { settings: settingsFromSaved({ ...owner, treeModel: '', treeReasoning: 'auto', researchModel: 'claude:haiku' }) };
+  const plugin = { modelDiscovery: { state: () => ({ models: [] }) }, settings: settingsFromSaved({ ...owner, treeModel: '', treeReasoning: 'auto', researchModel: 'claude:haiku' }) };
   tellModelMigration(plugin, null); assert.equal(shown.length, 0);
   tellModelMigration(plugin, migration.modelMigrationNotice({ ...owner, treeModel: '', treeReasoning: 'auto', researchModel: 'claude:haiku' }));
   assert.equal(shown.length, 1); assert.equal(shown[0][1], 0);
@@ -92,6 +92,13 @@ test('a model that cannot run at the current level moves it to one it has, in th
   await choices.setCurrentModel(plugin, 'gpt-c'); assert.equal(plugin.settings.cliReasoning, 'high', 'nothing known about the levels: kept');
 });
 
+test('a saved level the model cannot run at is sent as one it has; the setting itself stays', () => {
+  const plugin = choicePlugin({ 'gpt-a': ['low', 'medium'] });
+  plugin.settings.cliModel = 'gpt-a';
+  assert.deepEqual(plain(choices.currentModelChoice(plugin)), { model: 'gpt-a', reasoning: 'medium' });
+  assert.equal(plugin.settings.cliReasoning, 'high');
+});
+
 // ---- the menu ----
 const { ModelMenu } = load('experiences/visual-map/model-menu.ts', { obsidian });
 function menuFixture({ running = () => null, models = ['claude:opus', 'claude:sonnet', 'gpt-5.5'], levels = () => ['low', 'medium', 'high'] } = {}) {
@@ -112,6 +119,15 @@ function menuFixture({ running = () => null, models = ['claude:opus', 'claude:so
   const rows = group => dom.findAll(pop, item => item.dataset?.group === group);
   return { doc, menu, now, told, calls, changed, button, pop, rows, said: () => dom.texts(pop).join('|'), checked: group => rows(group).filter(row => row.attrs['aria-checked'] === 'true') };
 }
+
+test('menu: models told while it is being built redraw the menu but do not call the host, whose box is not ready', () => {
+  const doc = { activeElement: null, addEventListener() {}, removeEventListener() {} };
+  const box = dom.element('div'); box.root = doc; box.ownerDocument = doc;
+  let tell, hostCalls = 0;
+  const source = { current: () => ({ model: 'm', reasoning: 'low' }), models: () => ['m'], levels: () => ['low'], label: id => id, setModel: async () => {}, setReasoning: async () => {}, watch: fn => { tell = fn; fn(); return () => {}; } };
+  new ModelMenu(box, box.createDiv('foot'), { source, id: 'menu', running: () => null, changed: () => { hostCalls++; }, opening() {} });
+  assert.equal(hostCalls, 0); tell(); assert.equal(hostCalls, 1);
+});
 
 test('menu: the button says provider, model and level; the menu groups the models by service and marks the choice', () => {
   const f = menuFixture();
@@ -169,4 +185,11 @@ test('menu: a change made elsewhere shows at once, and a disposed menu stops lis
   const f = menuFixture(); f.now.model = 'claude:sonnet'; f.changed();
   assert.equal(f.button.children[1].text, 'Sonnet');
   f.menu.dispose(); assert.equal(f.told.size, 0);
+});
+
+test('a book run that started at the old level "automatic" goes on with its own models, at low', () => {
+  const { bookRunModels } = load('core/book-pipeline/run-models.ts');
+  const models = { planModel: 'claude:opus', authorModel: 'claude:opus', imageModel: 'claude:haiku', proofModel: 'claude:sonnet' };
+  assert.deepEqual(plain(bookRunModels({ ...models, reasoning: 'auto' })), { ...models, reasoning: 'low' });
+  assert.equal(bookRunModels({ ...models, reasoning: 'extreme' }), undefined);
 });

@@ -1,3 +1,5 @@
+import type { ModelChoice } from "../../ai/model-resolution";
+import type { ReasoningLevel } from "../../ai/types";
 import { errorMessage } from "../../core/error-message";
 import type { MapDocument } from "../../map-model";
 import { largeWikimediaThumbnail, type ImageCandidate } from "../../core/image-candidates";
@@ -115,7 +117,7 @@ export interface ChatImagePorts {
   /** Writes the picture (and the cover, when there is one) into the card's note as one undo step. */
   write(block: MapChatImages, candidate: ImageCandidate, alive: () => boolean, cover: CoverBytes): Promise<PlaceResult>;
   /** The models of a picture search: `search` goes online (null: web research is off, so nothing may), `look` checks a found picture. */
-  models(): { search: string | null; look: string };
+  models(): { search: string | null; look: string; lookReasoning: ReasoningLevel };
   /** Why a place_image may not start now (the map cannot take a canvas image), or null. */
   canvasPreflight(block: MapChatImages, model: string): string | null;
   /** Puts the downloaded picture on the canvas as an annotated image (one write, one undo step); the id of the new image. */
@@ -136,6 +138,7 @@ export interface ChatImagePorts {
     request: string;
     /** The model whose usage the user confirmed for this search. */
     model: string;
+    reasoning: ReasoningLevel;
     mime: string;
     data: ArrayBuffer;
     signal: AbortSignal;
@@ -340,7 +343,7 @@ export class ChatImageFinder {
     const generation = this.generation;
     if (!this.currentSession(chat, anchor, generation)) return { skipped: "ui.map_chat_skip_map_changed" };
     if (signal?.aborted) return { skipped: "ui.map_chat_skip_not_started" };
-    const { search: model, look: lookModel } = ports.models();
+    const { search: model, look: lookModel, lookReasoning } = ports.models();
     if (!model) return { skipped: "ui.research_needs_web" };
     const block: MapChatImages = {
       query,
@@ -389,7 +392,16 @@ export class ChatImageFinder {
     const placed = (async (): Promise<string | null> => {
       const acquired = await this.acquireSlot(controller.signal);
       try {
-        return acquired ? await this.runCanvas(block, controller, chat, model, lookModel, request || query) : null;
+        return acquired
+          ? await this.runCanvas(
+              block,
+              controller,
+              chat,
+              model,
+              { model: lookModel, reasoning: lookReasoning },
+              request || query
+            )
+          : null;
       } catch {
         return null;
       } finally {
@@ -408,7 +420,7 @@ export class ChatImageFinder {
     controller: AbortController,
     chat: MapChatPanel,
     model: string,
-    lookModel: string,
+    lookChoice: ModelChoice,
     request: string
   ): Promise<string | null> {
     const ports = this.ports;
@@ -430,7 +442,7 @@ export class ChatImageFinder {
     };
     if (!current()) return dropped();
     try {
-      const refused = this.webRefusal() ?? ports.canvasPreflight(block, lookModel);
+      const refused = this.webRefusal() ?? ports.canvasPreflight(block, lookChoice.model);
       if (refused) {
         ports.settle(chat, block, { state: "empty", reason: refused });
         return null;
@@ -468,7 +480,7 @@ export class ChatImageFinder {
           looked += 1;
           block.looking = true;
           ports.running(chat, block);
-          const verdict = await this.lookAt(block.query, request, lookModel, accepted.mime, data, controller.signal);
+          const verdict = await this.lookAt(block.query, request, lookChoice, accepted.mime, data, controller.signal);
           if (!current()) return dropped();
           if (verdict === "check-timeout" || verdict === "check-failed") {
             ports.settle(chat, block, { state: "failed", code: verdict });
@@ -509,7 +521,7 @@ export class ChatImageFinder {
   private async lookAt(
     query: string,
     request: string,
-    model: string,
+    choice: ModelChoice,
     mime: string,
     data: ArrayBuffer,
     signal: AbortSignal
@@ -531,7 +543,7 @@ export class ChatImageFinder {
     });
     try {
       const reply = (
-        this.ports.lookAtCanvasImage?.({ query, request, model, mime, data, signal: own.signal }) ??
+        this.ports.lookAtCanvasImage?.({ query, request, ...choice, mime, data, signal: own.signal }) ??
         Promise.reject(new Error("no look"))
       ).then(
         (verdict): "fits" | "no" => ("fits" in verdict && verdict.fits ? "fits" : "no"),

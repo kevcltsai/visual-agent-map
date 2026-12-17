@@ -5,7 +5,8 @@ import {
   refreshModelDiscovery,
   setCurrentModel,
   setCurrentReasoning,
-  tellModelMigration,
+  finishModelMigration,
+  withModelBackup,
   setUsageNoticeSeen,
   subscribeCurrentModel,
   bookRunConfig,
@@ -203,7 +204,6 @@ export {
   normalizeNoteStyleRecipeMarker,
   settingsFromSaved
 } from "./settings-from-saved";
-import { hasSplitModelSettings, modelMigrationNotice } from "./core/model-settings-migration";
 export { buildPreparedTaskContext } from "./ai/context-builder";
 export { extractJsonObject } from "./core/ai-task-service";
 export { executableCandidates } from "./core/ai-runtime-service";
@@ -1048,13 +1048,11 @@ export default class VisualAgentMapPlugin extends Plugin {
       .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
   }
   async onload(): Promise<void> {
-    const saved = (await this.loadData()) as Partial<Settings> | null;
+    const saved = withModelBackup(this.app, (await this.loadData()) as Partial<Settings> | null);
     this.settings = settingsFromSaved(saved, obsidianAppLanguage());
     setMapChatAutoMaxCalls(this.settings.maxAutoCalls);
-    // Removed model settings are migrated above; write the data back at once so it runs only once.
-    if (hasLegacyChatModel(saved) || hasSplitModelSettings(saved)) await this.saveSettings();
     setUiLanguage(this.settings.language);
-    tellModelMigration(this, modelMigrationNotice(saved));
+    await finishModelMigration(this, saved, hasLegacyChatModel(saved));
     this.applyReadingScale();
     registerInternalMarkerPresentation(this);
     // Facebook and Instagram videos in notes and card previews play in a card (Obsidian itself embeds only YouTube).

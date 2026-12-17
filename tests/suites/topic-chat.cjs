@@ -2465,6 +2465,21 @@ integrationTest('topic chat ask: map sources are sent first and read-only; a rep
   await n.host('a').submit('ask', 'rename'); await finished(n); assert.equal((await n.repo.readNote(n.node('a').path)).title, 'Direct');
 });
 
+integrationTest('a model or level change while a topic chat question works applies to the next one: what the reply starts keeps the choice of the question', async () => {
+  const h = await harness(); const expands = [], researches = [];
+  Object.assign(h.plugin.settings, { cliModel: 'claude:opus', cliReasoning: 'high' });
+  const change = () => Object.assign(h.plugin.settings, { cliModel: 'claude:haiku', cliReasoning: 'low' });
+  h.view.chatExpander.chatExpand = async (...args) => { expands.push(args[5]); return { status: 'succeeded', titles: ['X'] }; };
+  h.view.topicChatWork.runTopicChatResearch = async (...args) => { researches.push(args[10]); return { result: { summary: 'S', detail: 'D' }, media: '' }; };
+  mockChat(h, () => { change(); return answer([ACT.runMap('expand', [h.ids.a]), ACT.runMap('research_standard', [h.ids.a])]); });
+  await h.host('a').submit('ask', 'expand and research it'); await finished(h);
+  const pair = choice => [choice.model, choice.reasoning];
+  assert.deepEqual(h.requests.map(pair), [['claude:opus', 'high']]);
+  assert.deepEqual([...expands, ...researches].map(pair), [['claude:opus', 'high'], ['claude:opus', 'high']]);
+  await h.host('a').submit('expand', 'more'); await finished(h);
+  await h.host('a').submit('research', 'more'); await finished(h);
+  assert.deepEqual([expands[1], researches[1]].map(pair), [['claude:haiku', 'low'], ['claude:haiku', 'low']]);
+});
 // P5.8c: an ask whose expand action fails is told by one Notice (chatExpand's own), not two; a refusal of the chat itself is still told once.
 integrationTest('P5.8c: ask + a failing expand action with the window open gives exactly one Notice; a refused chat request still gives one', async () => {
   const h = await harness(); h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};

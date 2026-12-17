@@ -375,8 +375,8 @@ test('parity: the separate tree, web and picture settings live on only in the mi
 test('parity: the chat picture search chooses its model itself (none with web research off); a found picture is looked at on the chat\'s model', () => {
   const { ChatImageWrites } = S.load('experiences/visual-map/chat-image-writes.ts', { obsidian: { ...S.obsidian, Component: class {}, MarkdownRenderChild: class {} } });
   const models = (model, settings = {}) => ({ ...ChatImageWrites.prototype.models.call({ host: { plugin: { settings }, modelChoice: () => ({ model, reasoning: 'low' }) } }) });
-  assert.deepEqual(models('claude:opus'), { search: 'claude:sonnet', look: 'claude:opus' });
-  assert.deepEqual(models('claude:opus', { webResearch: false }), { search: null, look: 'claude:opus' });
+  assert.deepEqual(models('claude:opus'), { search: 'claude:sonnet', look: 'claude:opus', lookReasoning: 'low' });
+  assert.deepEqual(models('claude:opus', { webResearch: false }), { search: null, look: 'claude:opus', lookReasoning: 'low' });
 });
 
 // ---- the proofread of card research has one place (packet 4a) ----

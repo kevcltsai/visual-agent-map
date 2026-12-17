@@ -13,7 +13,8 @@ import {
   v2BookSidecarPath
 } from "../../core/book-pipeline/model";
 import { renderBookV2Bar } from "./book-v2";
-import { bookBarState, renderBookBar, runBookEntry, type BookMustView } from "./book-pipeline-ui";
+import { bookBarState, renderBookBar, runBookEntry } from "./book-pipeline-ui";
+import type { BookMustView } from "./book-must-list";
 import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
 import { ChatRecords } from "./chat-records";

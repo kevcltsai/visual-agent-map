@@ -28,6 +28,7 @@ import {
   type AiProofState,
   type BookLengthPlan,
   type BookPipelineData,
+  type FixAgainPlan,
   type PipelineStage,
   type PipelineStep
 } from "./model";
@@ -833,24 +834,8 @@ export function rekeyBookProof(data: BookPipelineData, from: string, to: string)
   next.revision++;
   return { state: next, accepted: true };
 }
-/**
- * What one more round would do to a finished book (pure; the button and its confirm card read it). `needsReview` is the number of chapters
- * whose own status is needs-review. `retry` of them are must-fix chapters that failed their check: the round writes and checks each again
- * ({@link BOOK_RETRY_CHAPTER_CALLS} calls at most); the rest (`statusItems`) are not touched. `calls` is one fix and one check per chapter (and for the book), plus the retries.
- */
-export function fixAgainPlan(
-  data: BookPipelineData,
-  needsReview: number,
-  retry = 0
-): {
-  chapters: number;
-  items: number;
-  calls: number;
-  stubborn: number;
-  statusItems: number;
-  retry: number;
-  book: boolean;
-} {
+/** What one more round would do to a finished book (pure; the button and its confirm card read it). `needsReview` chapters have that status; `retry` of them failed their check and are written again ({@link BOOK_RETRY_CHAPTER_CALLS} calls at most each), the rest (`statusItems`) are not touched. `calls`: a fix and a check per chapter (and the book), plus the retries. */
+export function fixAgainPlan(data: BookPipelineData, needsReview: number, retry = 0): FixAgainPlan {
   const retried = Math.max(0, Math.min(Math.trunc(retry) || 0, Math.trunc(needsReview) || 0));
   let chapters = 0;
   let items = 0;

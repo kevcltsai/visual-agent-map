@@ -31,7 +31,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.integration_failed": "整合失敗；已選議題仍保留。",
   "ui.synthesis_saved_refresh_failed": "新議題已儲存，但連結尚未更新。請重新開啟心智圖或執行工作區修復，不要重跑整合。",
   "ui.try_again": "重試",
-  "ui.ai_failure_next_steps": "既有內容未更新，輸入也仍保留。可重試，或在「模型與進階設定」切換模型。",
+  "ui.ai_failure_next_steps": "既有內容未更新，輸入也仍保留。可重試，或在對話框切換模型。",
   "ui.open_or_create_map_hint": "開啟現有心智圖，或建立新圖。",
   "ui.interface_language": "介面語言",
   "ui.interface_language_description": "只控制 VAM，和 Obsidian 的語言設定分開。既有筆記及對話內容會保留原文。",
@@ -409,7 +409,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.image_translate_replaced": "已用翻譯版圖片取代原圖（{0}）。",
   "ui.image_translate_added": "已在原圖下方新增翻譯圖片（{0}）。",
   "ui.image_translate_appended": "在筆記中找不到原圖的位置，翻譯圖片已加到筆記結尾（{0}）。",
-  "ui.context_ai_image_generation_codex": "生成翻譯圖片需要 Codex 模型，Claude 無法畫圖。請在設定選擇 Codex 模型。",
+  "ui.context_ai_image_generation_codex": "生成翻譯圖片需要 Codex 模型，Claude 無法畫圖。請在對話框選擇 Codex 模型。",
   "ui.context_ai_image_not_generated": "Codex 沒有回傳圖片，請再試一次。",
   "ui.context_ai_image_download_failed": "無法下載這張網路圖片給 AI。請確認網路連線，或把圖片存進 Vault 後再試一次。",
   "ui.context_ai_stop": "停止",
@@ -1960,8 +1960,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.unable_to_copy_the_debug_log": "無法複製偵錯日誌。",
   "ui.ai_exchanges": "AI 往返紀錄",
   "ui.add_diagrams_after_research": "研究後加入圖表",
-  "ui.add_diagrams_after_research_desc":
-    "開啟時，寫好的筆記或 AIM 結論如果還沒有 Mermaid 圖表，AI 可加入最多三張。關閉後不執行圖表步驟。未通過驗證的圖表不會加入。",
   "ui.record_ai_exchanges": "記錄 AI 往返內容",
   "ui.when_enabled_the_20_most_recent_full_requests_and_raw_replie":
     "開啟後，最近 1,000 次完整請求與原始回覆會保存在此 Vault 的外掛資料夾，可能包含私人筆記。可從偵錯日誌查看並清除。",
@@ -2747,16 +2745,16 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_quality_all_on": "全部開",
   "ui.settings_quality_all_off": "全部關",
   "ui.settings_quality_note":
-    "「全部開／全部關」會切換新子議題的簡要研究；時間上限和呼叫次數上限照你的選擇，不受影響。上網研究、找圖、找影片、圖表在心智圖上「全部研究」旁的箭頭切換。",
+    "「全部開／全部關」會切換匯入大綱後的簡短研究；時間上限和呼叫次數上限照你的選擇，不受影響。上網研究、找圖、找影片、圖表在心智圖上「全部研究」旁的箭頭切換。",
   "ui.settings_ai_task_timeout_cost": "調高讓長任務做完，但等得更久",
   "ui.settings_find_videos_name": "研究時找影片",
-  "ui.settings_auto_short_research_name": "新增子議題後自動做簡要研究",
+  "ui.settings_auto_short_research_name": "匯入大綱後自動做簡短研究",
   "ui.settings_auto_short_research_desc":
-    "展開議題或匯入大綱後，逐一替新議題做一次簡短研究。這是那些對話框裡勾選框的起始值，單次仍可更改。",
+    "逐一替新議題做一次簡短研究。這是匯入視窗裡勾選框的起始值，每次匯入仍可更改。",
   "ui.settings_auto_short_research_cost": "每個新議題最多增加 3 次 AI 呼叫：查資料、寫作、找圖；關閉上網研究時 1 次",
   "ui.settings_max_auto_calls_name": "一次自動作業最多幾次 AI 呼叫",
   "ui.settings_max_auto_calls_desc":
-    "心智圖對話自動執行到這個上限就會停下來問你；圖文書至少可用這麼多次（大型圖文書會依估算給更多）。",
+    "心智圖對話自動執行到大約這個次數就會停下來問你。次數是估算值，實際可能多幾次。圖文書至少可用這麼多次（大型圖文書會依估算給更多）。",
   "ui.settings_max_auto_calls_cost": "上限越高越能一次做完，用量也可能越多",
   "ui.settings_max_auto_calls_0": "{0} 次",
   "ui.settings_quality_note_style_note":
@@ -2904,7 +2902,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_model_in_chat": "在對話框調整。所有心智圖、對話、筆記和圖文書共用。",
   "ui.settings_ai_task_timeout_name": "AI 任務時間上限",
   "ui.settings_ai_task_timeout_desc":
-    "寫作一段時間；校對和修正合起來另有同樣長的時間。研究與對話任務執行超過這個時間會被中斷，未完成的結果不會套用。圖表、圖片檢查、卡片排序這類內部小步驟有自己較短的上限，心智圖對話自動作業整串最多等 30 分鐘。長任務可調高。",
+    "寫作一段時間；校對和修正合起來另有同樣長的時間。研究與對話任務執行超過這個時間會被中斷，未完成的結果不會套用。有些步驟有自己固定的上限，不受這裡影響：圖表、圖片檢查、卡片排序、圖文書的校對與找圖、圖片翻譯（6 分鐘）。心智圖對話自動作業整串最多等 30 分鐘。長任務可調高。",
   "ui.settings_ai_task_timeout_minutes_0": "{0} 分鐘",
   "ui.reading_size": "閱讀字級",
   "ui.reading_size_small": "小",
@@ -2924,7 +2922,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_note_style_page_desc": "AI 寫筆記用的風格，依議題類型設定。",
   "ui.settings_note_style_intro": "為每種議題類型選 AI 寫筆記的風格。在議題上或單次執行時另外選的風格，仍以那邊為準。",
   "ui.settings_selection_ai_name": "點圖片時提供「翻譯圖片」",
-  "ui.settings_selection_ai_desc": "點筆記裡的圖片時，提供翻譯成另一種語言的圖片。",
+  "ui.settings_selection_ai_desc": "點筆記裡的圖片時，提供翻譯成另一種語言的圖片。需要 Codex 模型，Claude 無法畫圖。",
   "ui.settings_map_chat_records_name": "保存心智圖 AI 對話",
   "ui.settings_map_chat_records_desc":
     "存在每張心智圖的資料夾裡，重新開啟後可以接著聊，也留作日後分析。內容包含你的筆記；VAM 不會上傳，但如果你有同步 Vault，紀錄會跟著同步。",
@@ -3012,7 +3010,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_rebuild_name": "重建 VAM 資料",
   "ui.settings_rebuild_desc": "重新掃描並重建索引，不覆寫原文。",
   "ui.settings_reconnect_desc": "找到後經你確認才重新連結。",
-  "ui.settings_web_research_name": "上網研究不依賴模型知識",
+  "ui.settings_web_research_name": "上網研究",
   "ui.settings_models_found": "可用的模型",
   "ui.topic_chat_label_0": "議題對話：{0}",
   "ui.topic_chat_title": "議題探索",

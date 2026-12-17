@@ -32,7 +32,7 @@ export const en = {
     "The new topic was saved, but links could not refresh. Reopen the map or run workspace recovery; do not retry the synthesis.",
   "ui.try_again": "Try again",
   "ui.ai_failure_next_steps":
-    "Existing content was not updated. Your input is still here: try again or choose another model under Model and advanced settings.",
+    "Existing content was not updated. Your input is still here: try again or choose another model in the chat box.",
   "ui.open_or_create_map_hint": "Open an existing mind map or create a new one.",
   "ui.interface_language": "Interface language",
   "ui.interface_language_description":
@@ -447,7 +447,7 @@ export const en = {
   "ui.image_translate_appended":
     "Could not find the original image in the note, so the translated image was added at the end ({0}).",
   "ui.context_ai_image_generation_codex":
-    "Translating an image needs a Codex model; Claude cannot draw images. Choose a Codex model in settings.",
+    "Translating an image needs a Codex model; Claude cannot draw images. Choose a Codex model in the chat box.",
   "ui.context_ai_image_not_generated": "Codex did not return an image. Try again.",
   "ui.context_ai_image_download_failed":
     "Could not download this web image for AI. Check the connection, or save the image into the vault and try again.",
@@ -2075,8 +2075,6 @@ export const en = {
   "ui.unable_to_copy_the_debug_log": "Unable to copy the debug log.",
   "ui.ai_exchanges": "AI exchanges",
   "ui.add_diagrams_after_research": "Add diagrams after research",
-  "ui.add_diagrams_after_research_desc":
-    "When on, after a note or an AIM conclusion is written without a Mermaid diagram, the AI may add up to three to it. When off, no diagram step runs. Diagrams that fail validation are never added.",
   "ui.record_ai_exchanges": "Record AI exchanges",
   "ui.when_enabled_the_20_most_recent_full_requests_and_raw_replie":
     "When enabled, the 1,000 most recent full requests and raw replies are saved in this Vault's plugin folder. They may contain private notes. View and clear them in the debug log.",
@@ -2915,17 +2913,17 @@ export const en = {
   "ui.settings_quality_all_on": "All on",
   "ui.settings_quality_all_off": "All off",
   "ui.settings_quality_note":
-    '"All on / All off" switches the short research of new subtopics. The time limit and the call limit stay as you chose. Web research, images, videos and charts are switched on the map, with the arrow beside "Research all".',
+    '"All on / All off" switches the short research after an outline import. The time limit and the call limit stay as you chose. Web research, images, videos and charts are switched on the map, with the arrow beside "Research all".',
   "ui.settings_ai_task_timeout_cost": "Higher lets long tasks finish but you wait longer",
   "ui.settings_find_videos_name": "Find videos while researching",
-  "ui.settings_auto_short_research_name": "Short research for new subtopics",
+  "ui.settings_auto_short_research_name": "Short research after an outline import",
   "ui.settings_auto_short_research_desc":
-    "After you expand a topic or import an outline, research each new topic once, briefly. This is the starting choice of the box in those windows; you can still change it for one run.",
+    "Researches each new topic once, briefly. This is only the starting choice of the box in the import window; you can still change it for one import.",
   "ui.settings_auto_short_research_cost":
     "Up to 3 extra AI calls per new topic: web look-up, writing and a picture search; 1 with web research off",
   "ui.settings_max_auto_calls_name": "Most AI calls in one automatic run",
   "ui.settings_max_auto_calls_desc":
-    "Map chat automatic runs stop at this many AI calls and ask you. A picture book gets at least this many (large books are given more, based on their estimate).",
+    "Map chat automatic runs stop at about this many AI calls and ask you. The count is an estimate, so a run can use a few more. A picture book gets at least this many (large books are given more, based on their estimate).",
   "ui.settings_max_auto_calls_cost": "A higher limit finishes more in one go and can use more",
   "ui.settings_max_auto_calls_0": "{0} calls",
   "ui.settings_quality_note_style_note":
@@ -3079,7 +3077,7 @@ export const en = {
   "ui.settings_model_in_chat": "Set them in the chat box. Every mind map, chat, note and picture book uses them.",
   "ui.settings_ai_task_timeout_name": "AI task time limit",
   "ui.settings_ai_task_timeout_desc":
-    "Writing gets this long; the proofread and fix together get the same amount again. A research or chat task running longer than this is interrupted and its incomplete result is not applied. Small internal steps (diagrams, picture checks, card ranking) keep their own shorter limits, and an automatic map chat run waits at most 30 minutes in total. Raise it for long tasks.",
+    "Writing gets this long; the proofread and fix together get the same amount again. A research or chat task running longer than this is interrupted and its incomplete result is not applied. Some steps keep their own limit, whatever you set here: diagrams, picture checks, card ranking, a picture book's proofreading and picture search, and image translation (6 minutes). An automatic map chat run waits at most 30 minutes in total. Raise it for long tasks.",
   "ui.settings_ai_task_timeout_minutes_0": "{0} minutes",
   "ui.reading_size": "Reading size",
   "ui.reading_size_small": "Small",
@@ -3100,7 +3098,8 @@ export const en = {
   "ui.settings_note_style_intro":
     "Pick the note style AI uses for each topic type. A style picked on a topic or for one run still wins.",
   "ui.settings_selection_ai_name": "Offer “Translate image” when clicking an image",
-  "ui.settings_selection_ai_desc": "Clicking an image in a note offers a translated version of it.",
+  "ui.settings_selection_ai_desc":
+    "Clicking an image in a note offers a translated version of it. Needs a Codex model; Claude cannot draw images.",
   "ui.settings_map_chat_records_name": "Save map AI conversations",
   "ui.settings_map_chat_records_desc":
     "Saved in each mind map's folder so you can pick up where you left off, and kept for later analysis. The content includes your notes; VAM does not upload it, but if you sync your vault, the records sync with it.",
@@ -3200,7 +3199,7 @@ export const en = {
   "ui.settings_rebuild_name": "Rebuild VAM data",
   "ui.settings_rebuild_desc": "Rescans and rebuilds the index; originals are not overwritten.",
   "ui.settings_reconnect_desc": "Reconnects only after you confirm.",
-  "ui.settings_web_research_name": "Web research, not relying on model knowledge",
+  "ui.settings_web_research_name": "Web research",
   "ui.settings_models_found": "Available models",
   "ui.topic_chat_label_0": "Topic chat: {0}",
   "ui.topic_chat_title": "Topic exploration",

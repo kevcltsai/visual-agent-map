@@ -155,7 +155,6 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     models: "",
     migrated: saved?.migrated === true,
     structureVersion: saved?.structureVersion ?? (saved ? 1 : DEFAULT_SETTINGS.structureVersion),
-    firstUseNoticeSeen: saved?.firstUseNoticeSeen === true,
     codexUsageNoticeSeen: saved?.codexUsageNoticeSeen === true,
     claudeUsageNoticeSeen: saved?.claudeUsageNoticeSeen === true,
     aiExchangeLoggingEnabled: saved?.aiExchangeLoggingEnabled === true,

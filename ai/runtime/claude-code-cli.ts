@@ -46,6 +46,7 @@ export interface ClaudeCodeCliOptions {
 }
 export interface ClaudeTaskControls {
   signal?: AbortSignal;
+  /** Above 0 turns web search on; the number itself is not a limit here (only Codex counts searches). */
   searchBudget?: number;
   webSearch?: boolean;
   /** False: Claude may search but not open pages (`WebSearch` without `WebFetch`). Default true. */

@@ -61,11 +61,11 @@ export interface Settings {
   mapChatOpen: boolean;
   /** The chat's switch "AI changes to a picture": show a preview first, or apply at once. Remembered between sessions. */
   mapChatImageMode: "preview" | "direct";
-  /** The research switch "web research" (settings page and map): on, every research searches the web; off, no AI action uses the web. On by default. */
+  /** The research switch "web research" (on the map): on, every research searches the web; off, no AI action uses the web. On by default. */
   webResearch: boolean;
-  /** The settings page switch "Find images while researching" (it began as the chat's switch; the key stays): every Standard research looks for pictures. On by default. */
+  /** The research switch "find images" (on the map; it began as the chat's switch, so the key stays): every Standard research looks for pictures. On by default. */
   mapChatFindImages: boolean;
-  /** The settings page switch "Find videos while researching": a Standard research asks for 1–2 YouTube videos it opened; off drops new video embeds. On by default. */
+  /** The research switch "find videos" (on the map): a Standard research asks for 1–2 YouTube videos it opened; off drops new video embeds. On by default. */
   findVideos: boolean;
   /** 「先做企劃再查」: every research lists each card's points first and looks them up one by one. Off by default. */
   planThenSearch: boolean;
@@ -75,8 +75,7 @@ export interface Settings {
   modelSettingsBackup?: ModelSettingsBackup;
   /** Wall-clock limit for one AI task that sets no limit of its own (map chat, topic chat, …): one of AI_TASK_TIMEOUT_CHOICES minutes. */
   aiTaskTimeoutMinutes: number;
-  /** How deep every research goes: fast (brief), normal (standard), deep (in-depth). Default normal. */
-  /** Default of the "short research for new subtopics" box in the expand and outline-import windows (a run can still change it). Off by default. */
+  /** Default of the short-research box in the outline-import window (an import can still change it). Off by default. */
   autoShortResearch: boolean;
   /** The most AI calls one automatic run may use: one of MAX_AUTO_CALLS_CHOICES (map chat auto-apply segment, floor of a picture book's call cap). */
   maxAutoCalls: number;
@@ -87,7 +86,6 @@ export interface Settings {
   models: string;
   migrated: boolean;
   structureVersion: number;
-  firstUseNoticeSeen: boolean;
   codexUsageNoticeSeen: boolean;
   claudeUsageNoticeSeen: boolean;
   aiExchangeLoggingEnabled: boolean;
@@ -133,7 +131,6 @@ export const DEFAULT_SETTINGS: Settings = {
   models: "",
   migrated: false,
   structureVersion: 2,
-  firstUseNoticeSeen: false,
   codexUsageNoticeSeen: false,
   claudeUsageNoticeSeen: false,
   aiExchangeLoggingEnabled: false,

@@ -124,3 +124,12 @@ test('the prompt asks for the AI’s own section names in the output language, o
   assert.match(aiDecidedNames('ja', anchor), /in Japanese/); assert.match(aiDecidedNames('same-as-input', anchor), /Le basilic/);
   for (const language of ['en', 'zh-TW', 'zh-CN']) assert.equal(aiDecidedNames(language, anchor), '');
 });
+
+test('a callout box without a title gets one in the language of the text', () => {
+  const write = (body, language, oldDetail = '') => composeWriteback({ mode: 'merge', oldDetail, aiDetail: `### Core conclusions\n\n> [!summary]\n> ${body}\n\n${body}\n\n> [!warning] Mine\n> x`, summary: 's', template: standardTemplate(language), language, now: new Date(2026, 11, 17) }).detail;
+  const titles = { ja: '要約', de: 'Zusammenfassung', 'zh-TW': '摘要' };
+  for (const [id, title] of Object.entries(titles)) assert.match(write(TEXT[id], 'en'), new RegExp(`^> \\[!summary\\] ${title}$`, 'm'), id);
+  assert.match(write(TEXT.ja, 'en'), /^> \[!warning\] Mine$/m, 'a title that is there stays');
+  assert.match(write(UNSURE.en, 'en'), /^> \[!summary\]$/m, 'English keeps the box of Obsidian');
+  assert.match(write(TEXT['zh-TW'], 'zh-TW'), /^> \[!summary\] 摘要$/m);
+});

@@ -5,17 +5,20 @@ import template from "./prompt.md";
 
 export interface ImageSearchInput {
   query: string;
+  /** What the user wrote when asking for the picture: what it names wins over `query`. */
+  request?: string;
 }
 
 /** Finds images anywhere on the web through the model's web search. Not localized. */
 export const imageSearchStep: StepDefinition<ImageSearchInput, ImageCandidate[]> = {
   id: "markdown.image-search",
-  version: 1,
-  render: ({ query }) => renderTemplate(template, { query: JSON.stringify(query) }),
+  version: 2,
+  render: ({ query, request = "" }) =>
+    renderTemplate(template, { query: JSON.stringify(query), request: JSON.stringify(request) }),
   parse: raw => parseImageCandidates(raw)
 };
 
-/** Keeps https image links (no credentials, no private or local address) with an https source page, without duplicates, at most `max`. */
+/** Leaves out the images the search itself says do not show the subject. Keeps https image links (no credentials, no private or local address) with an https source page, without duplicates, at most `max`. */
 export function parseImageCandidates(raw: string, max = 6): ImageCandidate[] {
   const start = raw.indexOf("{"),
     end = raw.lastIndexOf("}");
@@ -32,6 +35,7 @@ export function parseImageCandidates(raw: string, max = 6): ImageCandidate[] {
   const found: ImageCandidate[] = [];
   for (const item of images as Array<Record<string, unknown>>) {
     if (!item || typeof item.imageUrl !== "string" || typeof item.sourceUrl !== "string") continue;
+    if (item.matches === false) continue;
     try {
       const url = new URL(item.imageUrl.trim());
       const source = new URL(item.sourceUrl.trim());
@@ -46,6 +50,7 @@ export function parseImageCandidates(raw: string, max = 6): ImageCandidate[] {
         title,
         url: wikimediaThumbnail(url.href),
         source: source.href,
+        ...(item.matches === true ? { matches: true as const } : {}),
         ...(typeof item.slot === "number" ? { slot: item.slot } : {})
       });
     } catch {

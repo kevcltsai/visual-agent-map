@@ -93,6 +93,7 @@ test('web image search keeps https image and source links, drops invented or uns
   const images = [
     { title: 'Fried egg', imageUrl: 'https://example.org/egg.jpg', sourceUrl: 'https://example.org/eggs' },
     { title: 'Dup', imageUrl: 'https://example.org/egg.jpg', sourceUrl: 'https://example.org/other' },
+    { title: 'Boiled egg', imageUrl: 'https://example.org/boiled.jpg', sourceUrl: 'https://example.org/eggs', matches: false },
     { title: 'Plain http', imageUrl: 'http://example.org/a.png', sourceUrl: 'https://example.org/a' },
     { title: 'Local', imageUrl: 'https://localhost/a.png', sourceUrl: 'https://example.org/a' },
     { title: 'Private', imageUrl: 'https://192.168.1.5/a.png', sourceUrl: 'https://example.org/a' },
@@ -137,4 +138,13 @@ test('translated image is written in place of the clicked copy, below it, or at 
   assert.equal((await write(callout, one, 'new')).content, `> [!note]\n> ${embed}\n>\n> ![[egg-zh-TW.png]]\n\nAfter\n`);
   const table = `| a | b |\n| - | - |\n| ${embed} | x |\n| c | d |\n\nAfter\n`;
   assert.equal((await write(table, one, 'new')).content, `| a | b |\n| - | - |\n| ${embed} | x |\n| c | d |\n\n![[egg-zh-TW.png]]\n\nAfter\n`);
+});
+
+test('image search: the user\'s words are in the request, and what the search says about a picture is kept', () => {
+  const { parseImageCandidates, imageSearchStep } = load('core/steps/image-search/step.ts', {}, { URL });
+  assert.match(imageSearchStep.render({ query: '陽台香草', request: '找羅勒葉的照片' }), /"找羅勒葉的照片"[\s\S]*"陽台香草"/);
+  assert.doesNotMatch(imageSearchStep.render({ query: 'egg' }), /\{\{|undefined/);
+  const item = (title, matches) => ({ title, imageUrl: `https://example.org/${title}.jpg`, sourceUrl: 'https://example.org/p', ...(matches === undefined ? {} : { matches }) });
+  const found = parseImageCandidates(JSON.stringify({ images: [item('a', true), item('b', false), item('c')] }));
+  assert.deepEqual(Array.from(found, i => [i.title, i.matches]), [['a', true], ['c', undefined]]);
 });

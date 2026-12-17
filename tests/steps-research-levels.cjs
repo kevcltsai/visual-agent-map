@@ -337,6 +337,8 @@ test('stopped while the outline is written: nothing is written', async () => {
   assert.equal((await h.note(h.root)).researchOutline, undefined);
   assert.ok(!h.view.treeProof.levels.isWriting(h.root.id));
   assert.ok(notices.at(-1).includes('stopped'));
+  assert.match(notices.at(-1), /Not reached: \d+; nothing was written to them/);
+  assert.doesNotMatch(notices.at(-1), /Saved:/, 'nothing was finished');
 });
 
 test('the web switch off reaches both levels', async () => {
@@ -662,8 +664,7 @@ test('light research stopped during its look-up: no writing call, the note is as
   await run;
   await settled();
   assert.equal(h.asks.length, 0);
-  const bare = text => text.replace(/^updated:.*\n/m, '');
-  assert.equal(bare(await h.raw(h.kids[0])), bare(before));
+  assert.equal(await h.raw(h.kids[0]), before, 'the time of the last change too');
 });
 
 test('light research: a card changed during the look-up is not overwritten; material too long for one request goes to the look-up model in one call', async () => {
@@ -990,4 +991,13 @@ test('a deep research names a card that was deleted after it failed, and the car
   await RA(q);
   await ended(q);
   assert.match(notices.at(-1), /3 failed\. Failed: .*Kid1.*Kid2/);
+});
+
+test('the message of a stopped run says what is saved and what was not written', () => {
+  const { runReport } = load('experiences/visual-map/research-report.ts');
+  const say = input => runReport({ name: 'Run', total: 5, done: 2, failed: 0, reasons: [], stopped: true, ...input });
+  assert.equal(say({}), 'Run stopped, 5 cards: 2 done, 3 skipped, 0 failed. Saved: 2 finished. Not reached: 3; nothing was written to them and their content is unchanged.');
+  assert.match(say({ reasons: ['locked'] }), /AI[ -]locked 1.*Not reached: 2;/i, 'a card left for another reason keeps that reason');
+  assert.doesNotMatch(say({ done: 0 }), /Saved:/);
+  assert.doesNotMatch(say({ stopped: false }), /Saved:|Not reached: /);
 });

@@ -115,7 +115,8 @@ export class ChatActionStart {
           action.direction,
           targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids),
           batch,
-          continuation
+          continuation,
+          message
         );
     }
   }

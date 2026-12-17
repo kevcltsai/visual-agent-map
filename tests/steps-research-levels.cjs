@@ -750,7 +750,7 @@ test('the reply: what it says about the card instead of its subject goes; a card
 
 test('the reply: sentences that only look like it stay, and so does all that is written from a note', () => {
   const { withoutCardStatus } = load('core/steps/research-outline/card-status.ts');
-  for (const text of ['這張卡沒有年費，海外手續費 1.5%。', '這種藥的長期安全性尚未研究。', '政府尚未確定補助範圍。', '目前沒有可靠的結論，各研究差異大。', '讀的人只看標題，上下文常被截掉。', '沒有摘要或關鍵字會降低曝光。', '一張信用卡沒有任何資料外洩紀錄。', '這篇論文摘要沒有結論，常被退稿。', '沒有子卡的正卡年費較低。', '各分支尚未完成測試前，不應合併到主線。', '決策樹容易過擬合，這個決策樹無法判斷未見過的類別。', '其他卡牌遊戲尚未完成本地化。', '尚未確定研究問題，就不要急著收資料。', '目前沒有內容審查，貼文會直接公開。', 'Each node without content is skipped by the crawler.', 'No content moderation exists so far.', 'The card has no annual fee, 1,000 points a year.', '| 此卡尚未研究 | 1 |'])
+  for (const text of ['這張卡沒有年費，海外手續費 1.5%。', '這種藥的長期安全性尚未研究。', '政府尚未確定補助範圍。', '目前沒有可靠的結論，各研究差異大。', '讀的人只看標題，上下文常被截掉。', '沒有摘要或關鍵字會降低曝光。', '一張信用卡沒有任何資料外洩紀錄。', '這張卡沒有任何資料外洩紀錄。', '這張卡沒有內容審查的限制。', '這篇論文摘要沒有結論，常被退稿。', '沒有子卡的正卡年費較低。', '各分支尚未完成測試前，不應合併到主線。', '決策樹容易過擬合，這個決策樹無法判斷未見過的類別。', '其他卡牌遊戲尚未完成本地化。', '尚未確定研究問題，就不要急著收資料。', '目前沒有內容審查，貼文會直接公開。', 'Each node without content is skipped by the crawler.', 'No content moderation exists so far.', 'The card has no annual fee, 1,000 points a year.', '| 此卡尚未研究 | 1 |'])
     assert.equal(withoutCardStatus(text), text);
   const researched = { ...REQUEST, cards: [REQUEST.cards[0], { ...REQUEST.cards[1], content: 'Its note.' }] };
   assert.match(parse([row({ summary: '這份筆記沒有記錄盆器大小。' })], researched).get('a').summary, /^這份筆記沒有記錄盆器大小。/);

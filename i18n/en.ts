@@ -3938,10 +3938,14 @@ export const en = {
   "ui.research_skip_changed_0": "changed meanwhile {0}",
   "ui.research_skip_left_0": "not reached {0}",
   "ui.research_skip_vague_0": "title names no subject {0}",
+  "ui.research_skip_stopped_0": "stopped by you {0}",
   "ui.research_failed_cards_0": "Failed: {0}.",
   "ui.research_failed_cards_0_1": "Failed: {0} and others, {1} cards in all.",
+  "ui.research_cards_stopped_0": "You stopped {0}; its content is as it was.",
   "ui.plan_then_search": "Plan, then look up",
-  "ui.sentence_end": "."
+  "ui.sentence_end": ".",
+  "ui.other_language_0_1":
+    "The AI did not write {1} in {0}. The content is kept; for {0}, run it again or choose another model."
 } as const;
 
 export type TranslationKey = keyof typeof en;

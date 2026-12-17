@@ -2308,7 +2308,7 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     let stage = null;
     if (chip) { const c = card.createSpan({ cls: 'vam-status' }); stage = c.createSpan({ cls: 'vam-research-stage', text: 'Waiting for the model' }); }
     // The height follows the chip text (a wrapping header), so it changes at setText time, before any fitKindShape.
-    Object.defineProperty(card, 'offsetHeight', { get: () => (growTo !== null && stage && stage.textContent !== 'Waiting for the model' ? growTo : 100) });
+    Object.defineProperty(card, 'offsetHeight', { get: () => (growTo !== null && stage && stage.textContent !== 'Waiting for the model' ? growTo : 100), configurable: true });
     if (label) view.cardMarks.labelCard(card, 'Topic A: Waiting for the model, Researched');
     view.researchStageClock.researchSigs.set('a.md', view.researchStageClock.researchSig(store.get('a.md')));
     return { view, store, card, stage, log, grow: h => { growTo = h; } };
@@ -2335,6 +2335,15 @@ test('R2 M3: a stage or query change in a running research patches the card chip
   { // height change redraws the edges once
     const h = make(); h.grow(140); h.store.stage('a.md', 'x', 'reading', 2); h.view.researchPaint.onResearchProgress('a.md');
     assert.equal(h.log.renders, 0); assert.equal(h.log.edges, 1); assert.equal(h.log.settles, 1);
+  }
+  for (const painter of ['paintCardPreview', 'paintCardSources']) {
+    // A source list or an answer preview that makes the card taller gets its room at once, not at the next redraw.
+    const h = make(); let height = 100; Object.defineProperty(h.card, 'offsetHeight', { get: () => height });
+    h.view.researchPaint[painter] = () => { height = 140; };
+    h.view.researchPaint.onResearchProgress('a.md');
+    assert.equal(h.log.settles, 1, `${painter}: the grown card gets its room`); assert.equal(h.log.edges, 1); assert.equal(h.log.renders, 0);
+    h.view.researchPaint.onResearchProgress('a.md');
+    assert.equal(h.log.settles, 1, `${painter}: the same height settles nothing`);
   }
   // Transitions that keep the full redraw: end, slow, charts, and a stage leaving charts.
   for (const [name, apply] of [

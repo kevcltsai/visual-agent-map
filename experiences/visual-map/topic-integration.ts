@@ -104,7 +104,7 @@ export interface TopicIntegrationHost {
     node: MapNode,
     options: TaskOptions,
     direction: string,
-    failed: (message: string) => void,
+    failed: (message: string, stopped?: boolean) => void,
     accepted: () => void,
     observer?: SynthesisObserver & { onWritten?: () => void }
   ): Promise<void>;
@@ -294,7 +294,7 @@ export class TopicIntegration {
         : own
     );
     if (!planRun && unsure && done.outcome === "written") new Notice(t("ui.summary_unsure_backed_up_0", 1));
-    if (planned) session?.settle(id, done.outcome === "written" ? "written" : "failed");
+    if (planned) session?.settle(id, done.outcome === "none" ? "failed" : done.outcome);
     if (live()) await this.host.hydrate();
     return done.outcome;
   }
@@ -324,9 +324,10 @@ export class TopicIntegration {
       /** Starts the charts of the written note; absent: at once, on their own. */
       queueCharts?: (job: QueuedCharts) => void;
     } = {}
-  ): Promise<{ outcome: "written" | "failed" | "none"; message?: string }> {
+  ): Promise<{ outcome: ResearchAllParentOutcome; message?: string }> {
     let written = false;
     let failedRun = false;
+    let stopped = false;
     let message: string | undefined;
     if (extra.scope) {
       const { map, fullPaths } = extra.scope;
@@ -368,8 +369,9 @@ export class TopicIntegration {
           ...(extra.runOnce ? { runOnce: extra.runOnce } : {})
         },
         "",
-        failure => {
+        (failure, byUser) => {
           failedRun = true;
+          stopped = !!byUser;
           message = failure;
         },
         () => {},
@@ -394,7 +396,7 @@ export class TopicIntegration {
     return written
       ? { outcome: "written" }
       : failedRun
-        ? { outcome: "failed", ...(message ? { message } : {}) }
+        ? { outcome: stopped && !signal.aborted ? "stopped" : "failed", ...(message ? { message } : {}) }
         : { outcome: "none" };
   }
   async integrateChildren(

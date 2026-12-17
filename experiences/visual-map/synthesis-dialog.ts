@@ -99,7 +99,7 @@ export class SynthesisDialog {
     node: MapNode,
     options: TaskOptions,
     direction: string,
-    failed: (message: string) => void,
+    failed: (message: string, stopped?: boolean) => void,
     accepted: () => void,
     observer?: SynthesisObserver & { onWritten?: () => void }
   ): Promise<void> {

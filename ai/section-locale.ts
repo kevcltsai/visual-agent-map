@@ -1,4 +1,12 @@
-import { NOTE_LANGUAGES, translate } from "../i18n";
+import {
+  FOLLOW_INPUT_ID,
+  LANGUAGES,
+  NOTE_LANGUAGES,
+  OUTPUT_LANGUAGES,
+  translate,
+  type ContentLanguage,
+  type OutputLanguageEntry
+} from "../i18n";
 import {
   LOCAL_NOTHING_NEW,
   localNothingNew,
@@ -60,6 +68,12 @@ function prose(text: string): string {
 
 /** The language most of `text` is written in, when it is one of {@link LocalNameLanguage} and the text settles it. */
 export function localLanguageOf(text: string): LocalNameLanguage | undefined {
+  const written = writtenLanguageOf(text);
+  return written !== undefined && isLocalNameLanguage(written) ? written : undefined;
+}
+
+/** The id of the language most of `text` is written in (all Chinese is "zh-TW"), when the text settles it. */
+function writtenLanguageOf(text: string): string | undefined {
   const body = prose(text);
   const count = (pattern: RegExp): number => body.match(pattern)?.length ?? 0;
   const letters = count(/\p{L}/gu);
@@ -82,9 +96,38 @@ export function localLanguageOf(text: string): LocalNameLanguage | undefined {
     const hits = words.filter(word => common.has(word));
     return { id, share: hits.length / words.length, score: hits.reduce((sum, word) => sum + 1 / WEIGHT.get(word)!, 0) };
   }).sort((a, b) => b.score - a.score);
-  return first.share >= MIN_SHARE && first.score >= second.score * LEAD && isLocalNameLanguage(first.id)
-    ? first.id
-    : undefined;
+  return first.share >= MIN_SHARE && first.score >= second.score * LEAD ? first.id : undefined;
+}
+
+/** Below this many letters a reply is too short to say it is in the wrong language. */
+const MIN_REPLY_LETTERS = 60;
+/** A language with its own letters is missing from a text when fewer than this share of the letters are its own. */
+const ABSENT_SHARE = 0.05;
+
+/**
+ * Whether the AI plainly did not write `reply` in `wanted`. Only a clear case counts: a text that mixes languages or does
+ * not settle its own is not reported. `asked` is what the user wrote for this run (task, rules): when it names a language,
+ * the AI may have followed that instead, so nothing is said.
+ */
+export function wroteOtherLanguage(reply: string, wanted: ContentLanguage, asked: string): boolean {
+  const all: ReadonlyArray<Pick<OutputLanguageEntry, "id" | "label" | "name" | "prompt" | "detect">> = [
+    ...LANGUAGES,
+    ...OUTPUT_LANGUAGES
+  ];
+  const rows = all.filter(item => item.id !== FOLLOW_INPUT_ID);
+  const row = rows.find(item => item.id === wanted);
+  if (!row) return false;
+  const words = asked.toLocaleLowerCase();
+  const named = rows.flatMap(item => [item.label, item.name, item.prompt.zh.plain]);
+  if ([...named, "中文", "英語", "日語", "語言", "language"].some(name => words.includes(name.toLocaleLowerCase())))
+    return false;
+  const letters = prose(reply).match(/\p{L}/gu) ?? [];
+  if (letters.length < MIN_REPLY_LETTERS) return false;
+  const script = row.detect?.script;
+  if (script) return letters.filter(letter => script.test(letter)).length < letters.length * ABSENT_SHARE;
+  const written = writtenLanguageOf(reply);
+  const base = (id: string): string => id.split("-")[0];
+  return written !== undefined && base(written) !== base(wanted);
 }
 
 /**

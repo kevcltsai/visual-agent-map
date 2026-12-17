@@ -6,7 +6,7 @@ import { TreeAlignment } from "./tree-alignment";
 import { MapWrite } from "./map-write";
 import { PlanBlocks } from "./plan-blocks";
 import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
-import { runReport, type SkipReason } from "./research-report";
+import { runReport, stoppedAlone, type SkipReason } from "./research-report";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { RunAvailability } from "./run-availability";
 import { TopicIntegration } from "./topic-integration";
@@ -178,6 +178,7 @@ export class ResearchAllControl {
       if (outcome.kind !== "settled") return;
       for (const topic of outcome.topics ?? [])
         if (topic.status === "failed" && !except.includes(topic.id)) failedTitles.set(topic.id, topic.title);
+      for (const id of stoppedAlone(outcome)) leftAlone.set(id, "stopped");
     };
     const report = (done: number, failed: number, stopped: boolean): string =>
       runReport({

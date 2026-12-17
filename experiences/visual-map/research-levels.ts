@@ -20,7 +20,7 @@ import { namesNoSubject, withoutCardStatus } from "../../core/steps/research-out
 import { proofBody } from "../../core/steps/research-proof/step";
 import { coverFolderName } from "../../core/book-pipeline/cover";
 import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
-import { failedCards, runReport, skippedWhy, stoppedWhy, type SkipReason } from "./research-report";
+import { failedCards, runReport, skippedWhy, stoppedAlone, stoppedWhy, type SkipReason } from "./research-report";
 import type { ChatResearchOutcome } from "./map-chat-chain-run";
 import { errorNotice } from "./note-style-picker";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
@@ -250,7 +250,8 @@ export class ResearchLevels {
     if (outcome.kind !== "settled") return;
     const kept = outcome.succeeded ? own.size : 0;
     const failed = failedOf(outcome);
-    this.report(1, outcome.stopped > 0, outcome.succeeded, [], outcome.failed, kept, researchWebText(web), failed);
+    const stopped = outcome.stopped > 0 || stoppedAlone(outcome).length > 0;
+    this.report(1, stopped, outcome.succeeded, [], outcome.failed, kept, researchWebText(web), failed);
     if (!this.host.closed() && this.session.map?.id === map.id) await this.host.mapWrite().hydrate();
   }
   /** The cards whose summary is the user's, as their notes are now. */
@@ -426,6 +427,7 @@ export class ResearchLevels {
     // Every card left was locked or busy: nothing started, and the reasons say why.
     if (outcome.kind !== "settled" && blocked.length === ids.length) return this.report(total, false, 0, reasons, 0, 0);
     if (outcome.kind !== "settled") return void new Notice(t("ui.research_all_not_started"));
+    reasons.push(...stoppedAlone(outcome).map(() => "stopped" as const));
     const written = (outcome.topics ?? []).filter(topic => topic.status === "succeeded").map(topic => topic.id);
     this.report(
       total,

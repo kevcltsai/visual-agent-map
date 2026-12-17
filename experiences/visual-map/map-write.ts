@@ -56,6 +56,11 @@ export interface MapWriteHost {
 
 /** The open map's writes and reads: one change as one undo step, the conflict check against Map.md, reading the notes, and note edits. */
 export class MapWrite {
+  /**
+   * Where running batches put their cards. A card that {@link followGrowth} moves from such a place is still where the program
+   * put it, so the place follows; a card the user moved is no longer at it.
+   */
+  readonly batchPlaces = new Set<Map<string, { x: number; y: number }>>();
   constructor(private readonly host: MapWriteHost) {}
   private get session(): MapSession {
     return this.host.session();
@@ -214,19 +219,23 @@ export class MapWrite {
   ): Promise<GrowthMove | null> {
     if (!this.map) return null;
     const mapPath = this.path;
-    let before!: MapDocument, after!: MapDocument;
+    let start!: MapDocument, before!: MapDocument, after!: MapDocument;
     await this.beginMapTransaction()
       .editMap(mapPath, map => {
+        start = clone(map);
         for (const move of [...instead].reverse()) movePlaces(map, move.after, move.before);
         before = clone(map);
         change(map);
         after = clone(map);
       })
       .commit({ deferRebuild: true });
+    this.moveBatchPlaces(start, after);
     const go = async (from: MapDocument, to: MapDocument, scope?: Repository): Promise<void> => {
       const repo = scope ?? this.plugin.repo;
       const map = await repo.readMap(mapPath);
+      const was = clone(map);
       movePlaces(map, from, to);
+      this.moveBatchPlaces(was, map);
       await repo.saveMap(mapPath, map, { preserveViewport: true });
       if (mapPath === this.path) this.adoptSavedMap(map);
     };
@@ -241,6 +250,14 @@ export class MapWrite {
     this.updateHistoryButtons();
     this.render();
     return { before, after, step };
+  }
+  private moveBatchPlaces(from: MapDocument, to: MapDocument): void {
+    const was = new Map(from.nodes.map(node => [node.id, node]));
+    for (const places of this.batchPlaces)
+      for (const node of to.nodes) {
+        const [place, old] = [places.get(node.id), was.get(node.id)];
+        if (place && old && place.x === old.x && place.y === old.y) places.set(node.id, { x: node.x, y: node.y });
+      }
   }
   /** Compares Map.md on disk with the map in memory; when they differ the conflict window decides and history is cleared. */
   async resolveMapConflict(): Promise<boolean> {

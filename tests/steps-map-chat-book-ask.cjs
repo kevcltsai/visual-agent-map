@@ -369,7 +369,7 @@ test('05: both entries run the same check, the Claude switch is not a choice, th
   assert.match(choices, /settings\.cliModelChosen = true/);
   assert.match(choices, /useClaudeSonnet[\s\S]*cliModel = CLAUDE_ONLY_MODEL/);
   assert.doesNotMatch(choices.match(/export async function useClaudeSonnet[\s\S]*?\n}/)[0], /cliModelChosen/);
-  assert.match(read('experiences/visual-map/book-start.ts'), /this\.plugin\.bookAiBlocked\(\)/);
+  assert.match(read('experiences/visual-map/book-start.ts'), /this\.plugin\.bookAiBlocked\?\.\(\)/);
   assert.match(read('experiences/visual-map/view.ts'), /bookAiBlocked: \(\) => this\.plugin\.bookAiBlocked\(\)/);
   assert.match(read('experiences/visual-map/book-pipeline-start-modal.ts'), /claudeAuto[\s\S]*ui\.book_start_claude_auto/);
   const modal = read('ui/settings-tab.ts').match(/class BookAiSetupModal[\s\S]*?\n}\n/)[0];

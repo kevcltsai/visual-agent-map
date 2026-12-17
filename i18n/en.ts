@@ -3570,6 +3570,8 @@ export const en = {
     "{0} chapters still have {1} AI proofread problems. Each chapter gets one fix and one re-check, about {2} AI calls. If the call budget is short, the missing part is added.",
   "ui.book_fix_again_body_book_0_1":
     "The whole-book proofread still has {0} problems. It gets one fix and one re-check, about {1} AI calls. If the call budget is short, the missing part is added.",
+  "ui.book_fix_again_body_retry_0_1_2":
+    "{0} chapters did not pass their check. Each is written again and re-checked, and {1} AI proofread problems are fixed too, about {2} AI calls at most. If the call budget is short, the missing part is added.",
   "ui.book_fix_again_note_0_1":
     "{0} of them were already fixed for 2 rounds and may still not go away. {1} more are chapter statuses (proofread not passed, pictures that do not match); this round does not touch them.",
   "ui.book_fix_again_note_stubborn_0": "{0} of them were already fixed for 2 rounds and may still not go away.",

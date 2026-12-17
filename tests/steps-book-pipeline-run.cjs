@@ -5797,6 +5797,24 @@ test('P2 fix again: the runner tells the bar how far the round is (done / total)
   assert.equal(r.runs.getProgress(r.mapPath)?.again, undefined, 'after the round');
 });
 
+test('fix again: chapters that failed their check (no AI proofread problem at all) are written and checked again by the round; a chapter that passed is not touched', async () => {
+  const bad = new Set(); const st = { fail: true };
+  const r = await aiRig({ author: async (input, n) => { if (bad.has(input.nodeId) && st.fail) throw new Error('boom'); await input.admission.reserve(); const note = await r.repo.readNote(input.path); await r.repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return { outcome: 'written' }; } });
+  bad.add(r.nodes[1].id); bad.add(r.nodes[2].id);
+  await finishAi(r);
+  assert.equal(stageOf(r.raw(1)), 'needs-review'); assert.equal(stageOf(r.raw(2)), 'needs-review'); assert.equal(stageOf(r.raw(0)), 'checked');
+  const open = Object.values((await r.state()).aiProof ?? {}).reduce((sum, slot) => sum + (slot.open?.length ?? 0), 0);
+  assert.equal(open, 0, 'no AI proofread problem is open');
+  const plan = fixAgainPlan(await r.state(), 2, 2);
+  assert.deepEqual([plan.items, plan.retry, plan.calls], [0, 2, 20]);
+  const before = r.stat.author.slice(); st.fail = false;
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  const added = r.stat.author.slice(before.length);
+  assert.deepEqual([...new Set(added)].sort(), [r.nodes[1].id, r.nodes[2].id].sort(), 'only the failed chapters are written again');
+  assert.equal(stageOf(r.raw(1)), 'checked'); assert.equal(stageOf(r.raw(2)), 'checked');
+  assert.equal((await r.state()).phase, 'done');
+});
+
 test('P1 fix again: the only fixable chapter was changed by the reader (key differs): refused "nothing" with no call, no write, no limit change, the saved state untouched (R1 finding 3)', async () => {
   const { r, st } = await againRig();
   await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace(/Corrected\d+/, m => `${m} by the reader`), {});

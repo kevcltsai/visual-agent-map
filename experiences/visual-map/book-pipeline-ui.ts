@@ -97,7 +97,15 @@ export interface BookBarState {
   /** A "fix again" round is running (memory only): slots finished and slots to work on; the bar shows them with a stop button. */
   again?: { done: number; total: number };
   /** A finished book with AI proofread problems a round could fix: what the "fix again" button and its card say (absent: no button). */
-  fixAgain?: { chapters: number; items: number; calls: number; stubborn: number; statusItems: number; book: boolean };
+  fixAgain?: {
+    chapters: number;
+    items: number;
+    calls: number;
+    stubborn: number;
+    statusItems: number;
+    retry: number;
+    book: boolean;
+  };
   /** A finished book that has no closing page (every chapter AI-locked, nothing checked): the bar shows no button to it. */
   noClosingPage?: true;
   /** The plan review of a run with a length plan: the numbers and the three groups of the length block (absent for an older run). */
@@ -316,7 +324,10 @@ export function bookBarState(
       : undefined;
   const rerunning = !!progress?.active && !!progress.rerun && order.includes(progress.rerun.nodeId);
   const again = mode === "done" && progress?.active && progress.again ? progress.again : undefined;
-  const fixAgain = mode === "done" && !again && !rerunning ? fixAgainPlan(data, counts["needs-review"]) : undefined;
+  // A must-fix chapter that failed its check is done again by the round, so it counts even with no AI proofread problem left.
+  const failedChapters = mustItems.filter(item => item.source === "chapter").length;
+  const fixAgain =
+    mode === "done" && !again && !rerunning ? fixAgainPlan(data, counts["needs-review"], failedChapters) : undefined;
   return {
     mode,
     phase,
@@ -342,7 +353,7 @@ export function bookBarState(
     ...(workLine ? { workLine } : {}),
     ...(rerunning ? { rerun: true as const } : {}),
     ...(again ? { again: { ...again } } : {}),
-    ...(fixAgain?.items ? { fixAgain } : {}),
+    ...(fixAgain?.items || fixAgain?.retry ? { fixAgain } : {}),
     ...(mode === "done" && closingPageSkipped(data) ? { noClosingPage: true as const } : {}),
     ...(progress?.gateWaiting ? { gateWaiting: true as const } : {}),
     ...(mapChange ? { mapChange } : {}),
@@ -1338,9 +1349,11 @@ function renderFixAgainCard(
   card.setAttr("aria-label", title);
   card.createEl("b", { text: title });
   card.createEl("p", {
-    text: plan.chapters
-      ? t("ui.book_fix_again_body_0_1_2", plan.chapters, plan.items, plan.calls)
-      : t("ui.book_fix_again_body_book_0_1", plan.items, plan.calls)
+    text: plan.retry
+      ? t("ui.book_fix_again_body_retry_0_1_2", plan.retry, plan.items, plan.calls)
+      : plan.chapters
+        ? t("ui.book_fix_again_body_0_1_2", plan.chapters, plan.items, plan.calls)
+        : t("ui.book_fix_again_body_book_0_1", plan.items, plan.calls)
   });
   const note = plan.stubborn
     ? plan.statusItems

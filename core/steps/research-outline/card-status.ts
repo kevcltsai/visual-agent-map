@@ -10,16 +10,14 @@ const zh = (source: string): RegExp =>
   new RegExp([...source].map(char => (SIMPLIFIED.has(char) ? `(?:${char}|${SIMPLIFIED.get(char)})` : char)).join(""));
 
 /** Names the card or its note ("這張卡沒有年費" does too, so it counts only together with LACKS) … */
-const SELF = zh(
-  "此卡|本卡|(這|一)張[^，。；]{0,6}卡|這(份|篇)[^，。；]{0,4}(筆記|摘要|總覽)|未研究的卡|(其餘|其他)分支"
-);
+const SELF = zh("此卡|本卡|這張卡|有一張卡|這(份|篇)(筆記|摘要)|這份[^，。；]{0,4}總覽|未研究的卡|(其餘|其他)分支");
 /** … and says that its content is still missing. */
 const LACKS = zh(
   "(尚未|還沒有?|未)(被|經過?)?研究|待補|(沒有|尚無)[^，。；]{0,8}(摘要|筆記|要點|子卡|內容|結論|研究問題|任何資料)|只有(標題|一句)|僅能看出|(結論|內容)[^，。；]{0,2}無法(判斷|判定)"
 );
 /** The same with no subject: a whole clause that says only that. */
 const BARE = zh(
-  "^目前(還|仍|暫時)?(沒有|尚無)(任何|具體|實質|可[^，。；]{1,4}的)?(筆記|摘要|要點|子卡|內容)((、|或|與)[^，。；]{1,8})?(可供?[^，。；]{0,4})?[，。；]?$|^(沒有|尚無)子卡|^目前只有標題[，。；]?$|^(目前)?(尚未|還沒)(定義|寫明|確定)要討論的(問題|主題|議題)[，。；]?$"
+  "^目前(還|仍|暫時)?(沒有|尚無)(任何|具體|實質|可[^，。；]{1,4}的)?(筆記|摘要|要點|子卡|內容)((、|或|與)[^，。；]{1,8})?(可供?[^，。；]{0,4})?[，。；]?$|^(沒有|尚無)子卡([、，。；]|$)|^目前只有標題[，。；]?$|^(目前)?(尚未|還沒)(定義|寫明|確定)要討論的(問題|主題|議題)[，。；]?$"
 );
 const SELF_EN = /\bth(?:is|at) (?:card|note)\b/i;
 const LACKS_EN =
@@ -55,12 +53,16 @@ export function withoutCardStatus(text: string): string {
     .split("\n")
     .map(line => {
       if (line.includes("|")) return line;
-      let kept = line;
+      let kept = "";
+      let from = 0;
       for (const sentence of sentencesOf(line)) {
+        const at = line.indexOf(sentence, from);
         const cut = cutSentence(sentence);
-        if (cut !== sentence)
-          kept = kept.replace(cut ? sentence : sentence + (line.includes(`${sentence} `) ? " " : ""), () => cut);
+        kept += line.slice(from, at) + cut;
+        from = at + sentence.length;
+        if (!cut) while (line[from] === " ") from++;
       }
+      kept += line.slice(from);
       return kept === line ? line : kept.trim();
     })
     .join("\n");

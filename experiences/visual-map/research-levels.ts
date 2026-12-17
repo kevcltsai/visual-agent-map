@@ -134,8 +134,8 @@ const replacesOutline = (note: Note): boolean =>
 
 /**
  * What the summary of a researched card is written from: its preview and text, without the sentence an automatic preview starts
- * with. That is an old summary, maybe an older one than the card has now: a rewrite leaves the preview as it is. "" when there is
- * no text and the preview is not the user's: an automatic one without a text is what an earlier 深摘要 guessed from the titles.
+ * with. That is an old summary, maybe an older one than the card has now: a rewrite leaves the preview as it is. Without a text,
+ * what the AI is known to have written of the preview does not count: an earlier 深摘要 guessed it from the titles.
  */
 const noteContent = ({
   summary,
@@ -145,12 +145,12 @@ const noteContent = ({
   previewInitialized,
   detail
 }: Note): string => {
-  const automatic =
-    followedPreview(previewSection ?? "", "", previewAutoHash, previewInitialized === true).preview !== null;
+  const followed = followedPreview(previewSection ?? "", "", previewAutoHash, previewInitialized === true).preview;
   const own = preview.replace(summaryLead(summary), "");
-  const body = proofBody(detail);
-  if (automatic && !body) return "";
-  return proofBody(`${automatic ? own.replace(/^\s*[^\s#>|<!*+\-`][^\n]*(?=\n\s*\n|\s*$)/, "") : own}\n\n${detail}`);
+  if (!proofBody(detail)) return proofBody(previewAutoHash && followed !== null ? followed : own);
+  return proofBody(
+    `${followed !== null ? own.replace(/^\s*[^\s#>|<!*+\-`][^\n]*(?=\n\s*\n|\s*$)/, "") : own}\n\n${detail}`
+  );
 };
 
 /**

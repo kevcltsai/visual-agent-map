@@ -163,9 +163,11 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
         .filter(point => point && bare(point) !== bare(said));
       const preview = typeof row.preview === "string" ? row.preview : "";
       const written = onSubject(preview);
-      // One sentence alone may be misread: the card has no subject only when more of the reply says so.
-      const lead = onSubject(said) || said;
-      if (said && !onSubject(said) && (written !== preview || given.some(point => !onSubject(point)))) {
+      // One sentence alone may be misread: the card has no subject only when more of the reply says so. Otherwise the preview's
+      // first sentence takes its place.
+      const more = written !== preview || given.some(point => !onSubject(point));
+      const lead = onSubject(said) || (more ? "" : singleLine(sentencesOf(written)[0] ?? "", 200));
+      if (said && !lead) {
         texts.set(card.id, { summary: "", preview: "" });
         continue;
       }

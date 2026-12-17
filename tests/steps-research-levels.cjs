@@ -730,11 +730,11 @@ test('the reply: unknown and repeated cards are dropped, a context card is kept 
 });
 
 test('the reply: what it says about the card instead of its subject goes; a card it says nothing else about is left for the caller to skip', () => {
-  const full = extra => row({ summary: '迷迭香耐旱但怕積水。', points: ['澆水：土乾透再澆。', '排水：盆底要有孔。', '日照：每天六小時。'], preview: '根部泡水會缺氧。', ...extra });
+  const full = extra => row({ summary: '迷迭香耐旱但怕積水。', points: ['澆水：土乾透再澆。', '排水：盆底要有孔。', '日照：每天六小時。'], preview: '根部泡水會缺氧。梅雨季要少澆。', ...extra });
   const said = extra => parse([full(extra)]).get('a');
   for (const summary of ['此卡尚未研究，需要先補充資料。', '目前沒有任何筆記或摘要，此卡的結論尚無法判定。', '目前沒有可依據的內容，只是預留位置。', '尚未定義要討論的問題，需先釐清範圍。', '这张卡还没有研究。', 'This card has not been researched yet.', 'No content is available yet.'])
     assert.deepEqual({ ...said({ summary, preview: 'It keeps. This card has no content.' }) }, { summary: '', preview: '' }, summary);
-  assert.match(said({ summary: '此卡尚未研究，需要先補充資料。' }).summary, /^此卡尚未研究/, 'one sentence alone may be misread');
+  assert.match(said({ summary: '此卡尚未研究，需要先補充資料。' }).summary, /^根部泡水會缺氧。\n/, 'one sentence alone may be misread: the card is written');
   assert.equal(said({ summary: '陽台種香草先看日照，再控制澆水，其餘分支目前仍待補充。' }).summary.split('\n')[0], '陽台種香草先看日照，再控制澆水。');
   const cut = said({ preview: '根部泡水會缺氧。此卡只有一句，沒有記錄盆器。\n\n有一張卡尚未研究，無法判斷其內容。梅雨季要少澆。' });
   assert.equal(said({ preview: 'Keep it safe. This card has not been researched yet. Ask for it.' }).preview, 'Keep it safe. Ask for it.');
@@ -746,7 +746,7 @@ test('the reply: what it says about the card instead of its subject goes; a card
 
 test('the reply: sentences that only look like it stay, and so does all that is written from a note', () => {
   const { withoutCardStatus } = load('core/steps/research-outline/card-status.ts');
-  for (const text of ['這張卡沒有年費，海外手續費 1.5%。', '這種藥的長期安全性尚未研究。', '政府尚未確定補助範圍。', '目前沒有可靠的結論，各研究差異大。', '讀的人只看標題，上下文常被截掉。', '沒有摘要或關鍵字會降低曝光。', '各分支尚未完成測試前，不應合併到主線。', '決策樹容易過擬合，這個決策樹無法判斷未見過的類別。', '其他卡牌遊戲尚未完成本地化。', '尚未確定研究問題，就不要急著收資料。', '目前沒有內容審查，貼文會直接公開。', 'Each node without content is skipped by the crawler.', 'No content moderation exists so far.', 'The card has no annual fee, 1,000 points a year.', '| 此卡尚未研究 | 1 |'])
+  for (const text of ['這張卡沒有年費，海外手續費 1.5%。', '這種藥的長期安全性尚未研究。', '政府尚未確定補助範圍。', '目前沒有可靠的結論，各研究差異大。', '讀的人只看標題，上下文常被截掉。', '沒有摘要或關鍵字會降低曝光。', '一張信用卡沒有任何資料外洩紀錄。', '這篇論文摘要沒有結論，常被退稿。', '沒有子卡的正卡年費較低。', '各分支尚未完成測試前，不應合併到主線。', '決策樹容易過擬合，這個決策樹無法判斷未見過的類別。', '其他卡牌遊戲尚未完成本地化。', '尚未確定研究問題，就不要急著收資料。', '目前沒有內容審查，貼文會直接公開。', 'Each node without content is skipped by the crawler.', 'No content moderation exists so far.', 'The card has no annual fee, 1,000 points a year.', '| 此卡尚未研究 | 1 |'])
     assert.equal(withoutCardStatus(text), text);
   const researched = { ...REQUEST, cards: [REQUEST.cards[0], { ...REQUEST.cards[1], content: 'Its note.' }] };
   assert.match(parse([row({ summary: '這份筆記沒有記錄盆器大小。' })], researched).get('a').summary, /^這份筆記沒有記錄盆器大小。/);
@@ -817,6 +817,32 @@ test('a card called researched without text keeps a summary the user wrote; one 
   await h.view.treeProof.levels.start('outline');
   assert.match(content(), /My own view of rents/);
   assert.equal((await h.note(h.kids[1])).preview, 'My own view of rents.');
+});
+
+test('a preview somebody wrote on such a card is its text: it is read and stays, also when nothing says who wrote it', async () => {
+  const h = await tree();
+  const raw = change => Promise.all(h.kids.map(async kid => { await h.app.vault.process(h.app.vault.getAbstractFileByPath(kid.path), change); }));
+  for (const kid of h.kids) await h.repo.updateNote(kid.path, { summary: 'The AI said so.', status: 'completed', aiDetail: 'result' });
+  // An old note: a preview of one paragraph, and no record of the writer.
+  await raw(text => text.replace(/^preview-auto-hash:.*\n/m, '').replace(/(Preview\n)(?:>.*\n)+/, '$1> I measured pH 6 myself.\n'));
+  await h.sync();
+  assert.deepEqual([summaryOwner(await h.note(h.kids[0])), (await h.note(h.kids[0])).previewAutoHash], ['ai', '']);
+  const read = () => h.calls.flatMap(call => call.cards).filter(item => item.content).map(item => item.content.trim());
+  await h.view.treeProof.levels.start('outline');
+  assert.deepEqual(read(), ['I measured pH 6 myself.', 'I measured pH 6 myself.']);
+  for (const kid of h.kids) assert.equal((await h.note(kid)).preview, 'I measured pH 6 myself.');
+});
+
+test('a paragraph the user adds below the preview of a deep summary is the text of the card from then on', async () => {
+  const h = await tree();
+  await oneSentence(h, h.kids[0]);
+  await h.view.treeProof.levels.start('outline');
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.kids[0].path), text => text.replace(/(> Preview of .*\n)/, '$1>\n> I measured pH 6 myself.\n'));
+  await h.sync();
+  h.calls.length = 0;
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.calls.flatMap(call => call.cards).find(item => item.content).content.trim(), 'I measured pH 6 myself.');
+  assert.match((await h.note(h.kids[0])).preview, /I measured pH 6 myself\./);
 });
 
 test('rewrite of a card called researched without text looks up and writes its preview too', async () => {

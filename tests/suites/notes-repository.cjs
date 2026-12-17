@@ -766,7 +766,7 @@ integrationTest('the user\'s text survives every later write, also under an empt
     'an icon-font character': [note({ under: `MINE ${String.fromCharCode(0xe003)} one` }), `MINE ${String.fromCharCode(0xe003)} one`],
     'under both of two previews': [note({ under: 'MINE one\n\n> [!info]- 預覽\n> PV2\n\nMINE two' }), 'MINE one\n\nMINE two'],
     'under two previews, the other order': [note({ preview: '> [!info]- 預覽\n> PV', under: 'MINE one\n\n> [!info]- Preview\n> PV2\n\nMINE two' }), 'MINE one\n\nMINE two'],
-    'between two prompts': [note({ prompt: `${own}\n\n## Prompt\n\nTQ` }), own],
+    'between two prompts': [note({ prompt: `${own}\n\n## Prompt\n\nTQ` }), own, 'TQ'], // clearing the first prompt leaves the second one
     'a comment under the prompt': [note({ prompt: `<!-- mine -->\n\n${own}` }), `<!-- mine -->\n\n${own}`],
     'an own callout under the prompt': [note({ prompt: '> [!note] mine\n> MINE one' }), '> [!note] mine\n> MINE one'],
     'an own callout under the preview': [note({ under: '> [!note] mine\n> MINE one' }), '> [!note] mine\n> MINE one'],
@@ -775,7 +775,7 @@ integrationTest('the user\'s text survives every later write, also under an empt
     'a prompt above the Detail': [`# T\n\n## Current Summary\n\nSUM\n\n> [!info]- Prompt\n> TASK\n\n${own}\n\n## Detail\n\n${start}\nDET\n${end}\n`, own]
   };
   const research = { summary: 'S2', detail: 'D2', aiDetail: 'result' };
-  for (const [name, [body, mine]] of Object.entries(shapes)) {
+  for (const [name, [body, mine, clearedPrompt = '']] of Object.entries(shapes)) {
     const { repo, contents } = fixture('en'), n = await topicNote(repo, 'T');
     const head = contents.get(n.path).match(/^---\n[\s\S]*?\n---\n/)[0];
     contents.set(n.path, head + body);
@@ -788,7 +788,7 @@ integrationTest('the user\'s text survives every later write, also under an empt
         assert.doesNotMatch(file, /callout:end|code-line/, when);
       }
       assert.doesNotMatch([read.summary, read.preview, read.prompt, read.detail, read.rules, read.newFindings].join('\n'), /MINE|callout:end|code-line/, when);
-      for (const key of ['summary', 'preview', 'prompt', 'detail', 'rules', 'newFindings']) if (key in patch) assert.equal(read[key], patch[key], when);
+      for (const key of ['summary', 'preview', 'prompt', 'detail', 'rules', 'newFindings']) if (key in patch) assert.equal(read[key], key === 'prompt' && !patch.prompt ? clearedPrompt : patch[key], when);
       before = file;
     }
     await repo.updateNote(n.path, research);

@@ -2805,8 +2805,8 @@ export class VisualAgentMapView extends ItemView {
     // Outside paint(): the paint tail is pinned by the view.ts wiring tests (34, 42).
     this.noteLoading.lockWhileLoading();
     this.cardFit.settleCardHeights();
-    // A waiting suggestion's Adopt follows the cards and references on the map (a card merged or deleted greys it at once).
-    this.chat?.refreshPlan?.();
+    this.chat?.refreshPlan?.(); // A waiting suggestion's Adopt follows the cards (merged or deleted greys it at once).
+    this.reviewControl.treeProposalsWindow?.refresh(); // So does the open proposals list (an undo brings its rows back).
   }
   private paint(): void {
     // A hidden tab paints like any other (outline, title, canvas), so its other consumers stay live; its measures are 0, so it paints again when shown.

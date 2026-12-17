@@ -253,3 +253,35 @@ test('view.reviewControl.describeTreeProposal: a proposal saved before names wer
   const noBasisTitle = view.reviewControl.describeTreeProposal({ ...old, basis: { targetTitle: '', targetParentId: 'root' } }).title;
   assert.ok(!noBasisTitle.includes('“”'), noBasisTitle);
 });
+
+// ---- the open list follows the map: an undo that brings a card back un-greys its row ----
+test('proposals list: refresh() redraws the rows when the map changed under the open list (undo of a merge/delete)', () => {
+  const dom = require('./support-dom.cjs');
+  const { TreeProposalsModal } = load('experiences/visual-map/tree-proposals-modal.ts', { obsidian: { ...S.obsidian, Modal: dom.makeModal() } });
+  const { t } = load('i18n.ts');
+  const proposal = { kind: 'merge', targetId: 'b', mergeIntoId: 'a', reason: 'because', basis: { targetTitle: 'B', targetParentId: 'root' } };
+  let stale = t('ui.tree_proposal_stale_missing');
+  const modal = new TreeProposalsModal({}, {
+    proposals: () => [proposal], describe: () => ({ title: 'Merge “B” and “A”', note: 'because' }),
+    staleReason: () => stale, apply: async () => true, dismiss: () => {}, closed: () => {}
+  });
+  modal.open();
+  const apply = () => dom.findAll(modal.contentEl, i => i.tag === 'button' && /vam-structure-apply/.test(i.cls ?? i.attrs?.class ?? ''))[0];
+  assert.equal(apply().disabled, true, 'a card is gone: the row is out of date');
+  stale = null; // undo brought the card back
+  modal.refresh();
+  assert.equal(apply().disabled, false, 'the row is normal again without closing the list');
+  assert.ok(!dom.texts(modal.contentEl).join(' ').includes(t('ui.tree_proposal_stale_0', t('ui.tree_proposal_stale_missing'))));
+  stale = t('ui.tree_proposal_stale_missing'); modal.refresh();
+  assert.equal(apply().disabled, true, 'and out of date again when the card goes again (redo)');
+});
+
+test('view.render() refreshes the open proposals list', () => {
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const view = new VisualAgentMapView({ app: {} }, { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, pendingTreeProposals: new Map(), views: () => [] });
+  let refreshed = 0;
+  view.paint = () => {}; view.noteLoading = { lockWhileLoading() {} }; view.cardFit = { settleCardHeights() {} };
+  view.reviewControl.treeProposalsWindow = { refresh: () => { refreshed++; } };
+  view.render();
+  assert.equal(refreshed, 1);
+});

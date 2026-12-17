@@ -63,7 +63,26 @@ export class TreeProposalsModal extends Modal {
     );
   }
 
+  /** The map changed while the list is open (a card back by undo, one merged away): draw the rows again if any reads differently. */
+  refresh(): void {
+    if (this.done || !this.result) return;
+    const shape = this.shape();
+    if (shape === this.drawn) return;
+    const active = this.contentEl.ownerDocument?.activeElement;
+    const focused = !!active && this.result.contains(active);
+    this.renderRows();
+    if (focused) this.firstAction().focus();
+  }
+
+  private drawn = "";
+  private shape(): string {
+    return JSON.stringify(
+      this.host.proposals().map(proposal => [this.host.describe(proposal), this.host.staleReason(proposal)])
+    );
+  }
+
   private renderRows(): void {
+    this.drawn = this.shape();
     this.result.empty();
     const proposals = this.host.proposals();
     if (!proposals.length) {

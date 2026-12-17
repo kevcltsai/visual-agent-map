@@ -1233,7 +1233,6 @@ export const en = {
   "ui.model": "Model",
   "ui.codex_provider_label": "Codex",
   "ui.workspace_default": "Workspace default",
-  "ui.follow_default_model": "Follow default (now: {0})",
   "ui.follow_parent_topic_0": "Follow upper topic ({0})",
   "ui.this_node_s_note_is_missing_relink_an_unassigned_note_or_rem":
     "This node's note is missing. Relink an unassigned note or remove it from the map.",
@@ -2830,8 +2829,6 @@ export const en = {
     "The file always includes the original. Tick the languages to add: AI translates them when you press the save button, and nothing is translated before that.",
   "share.translate_original_0": "{0} (original)",
   "share.translate_unverified_0": "The quality of the {0} translation has not been checked by a native speaker.",
-  "share.translate_model_name": "Translation model",
-  "share.translate_model_desc": "The AI model that translates the notes.",
   "share.translate_button": "Translate and save…",
   "share.translate_estimate_0_1_2": "About {0}, {1} ({2}).",
   "share.translate_calls_0": "{0} AI calls",

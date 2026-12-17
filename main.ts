@@ -1009,9 +1009,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         service: this.shareTranslate,
         cache: this.shareTranslationCache,
         dom: obsidianTranslateDom(),
-        models: () => this.availableModels(),
         modelLabel: model => this.modelLabel(model),
-        defaultModel: () => this.currentModelChoice().model,
+        currentModel: () => this.currentModelChoice().model,
         reasoning: () => this.currentModelChoice().reasoning,
         confirmAiUsage: (model, run) => this.confirmAiUsage(model, run)
       }

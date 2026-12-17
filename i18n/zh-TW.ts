@@ -1160,7 +1160,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.model": "使用模型",
   "ui.codex_provider_label": "Codex",
   "ui.workspace_default": "工作區預設",
-  "ui.follow_default_model": "跟隨預設（目前：{0}）",
   "ui.follow_parent_topic_0": "沿用上層議題（{0}）",
   "ui.this_node_s_note_is_missing_relink_an_unassigned_note_or_rem":
     "此議題的筆記不存在，可重新連結未歸類筆記或從圖中移除。",
@@ -2671,8 +2670,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.translate_intro": "檔案一定包含原文。勾選要加入的語言：按下儲存按鈕後才由 AI 翻譯，在那之前不會翻譯任何內容。",
   "share.translate_original_0": "{0}（原文）",
   "share.translate_unverified_0": "{0}翻譯的品質尚未經母語人士檢查。",
-  "share.translate_model_name": "翻譯用的模型",
-  "share.translate_model_desc": "負責翻譯筆記的 AI 模型。",
   "share.translate_button": "翻譯並儲存…",
   "share.translate_estimate_0_1_2": "預估{0}、{1}（{2}）。",
   "share.translate_calls_0": "約 {0} 次 AI 呼叫",

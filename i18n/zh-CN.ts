@@ -1160,7 +1160,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.model": "使用模型",
   "ui.codex_provider_label": "Codex",
   "ui.workspace_default": "工作区默认",
-  "ui.follow_default_model": "跟随默认（当前：{0}）",
   "ui.follow_parent_topic_0": "沿用上层议题（{0}）",
   "ui.this_node_s_note_is_missing_relink_an_unassigned_note_or_rem":
     "此议题的笔记不存在，可重新链接未归类笔记或从图中移除。",
@@ -2671,8 +2670,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.translate_intro": "文件一定包含原文。勾选要加入的语言：按下保存按钮后才由 AI 翻译，在那之前不会翻译任何内容。",
   "share.translate_original_0": "{0}（原文）",
   "share.translate_unverified_0": "{0}翻译的质量尚未经母语人士检查。",
-  "share.translate_model_name": "翻译用的模型",
-  "share.translate_model_desc": "负责翻译笔记的 AI 模型。",
   "share.translate_button": "翻译并保存…",
   "share.translate_estimate_0_1_2": "预估{0}、{1}（{2}）。",
   "share.translate_calls_0": "约 {0} 次 AI 调用",

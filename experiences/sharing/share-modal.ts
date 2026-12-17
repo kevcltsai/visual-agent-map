@@ -1,6 +1,5 @@
 import { Modal, Notice, Setting, type App, type DropdownComponent, type ToggleComponent } from "obsidian";
 import type { ReasoningLevel } from "../../ai/types";
-import { FOLLOW_DEFAULT_MODEL } from "../../core/model-discovery";
 import { isFollowInputLanguage, supportedLanguageLabel, t } from "../../i18n";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
 import { detectContentLanguage } from "../../core/content-language";
@@ -83,9 +82,9 @@ export interface ShareTranslationHost {
   /** Session cache; the plugin owns it, so closing the dialog keeps what was translated. */
   cache: ShareTranslationCache;
   dom: ShareTranslateDom;
-  models(): string[];
   modelLabel(model: string): string;
-  defaultModel(): string;
+  /** The model picked in the chat box; translation has no choice of its own. */
+  currentModel(): string;
   reasoning(): ReasoningLevel;
   /** Checks the AI is ready and the usage notice was seen, then runs `run`; false when it did not run. */
   confirmAiUsage?(model: string, run: () => Promise<void>): Promise<boolean>;
@@ -162,7 +161,6 @@ export class ShareModal extends Modal {
   private fullToggle!: ToggleComponent;
   private readonly sourceLanguage: ShareOriginalLanguage;
   private picked = new Set<ShareTranslationLanguage>();
-  private modelChoice = FOLLOW_DEFAULT_MODEL;
   private defaultChoice = AUTO_LANGUAGE;
   private includeIncomplete = new Set<string>();
   private phase: TranslatePhase = "idle";
@@ -173,8 +171,6 @@ export class ShareModal extends Modal {
   private translateSource: ShareTranslateSource | null = null;
   private estimateMemo: { key: string; value: ShareTranslateEstimate | null } | null = null;
   private readonly languageToggles = new Map<ShareTranslationLanguage, { setting: Setting; toggle: ToggleComponent }>();
-  private modelSetting: Setting | null = null;
-  private modelDropdown: DropdownComponent | null = null;
   private translateInfoEl: HTMLElement | null = null;
   private openLangEl: HTMLElement | null = null;
   private openLangSetting: Setting | null = null;
@@ -321,8 +317,7 @@ export class ShareModal extends Modal {
     return !!this.options.translation && this.selected().length > 0;
   }
   private resolvedModel(): string {
-    const host = this.options.translation;
-    return !host || this.modelChoice === FOLLOW_DEFAULT_MODEL ? (host?.defaultModel() ?? "") : this.modelChoice;
+    return this.options.translation?.currentModel() ?? "";
   }
   private languageLabel(language: string): string {
     return language === SHARE_UNKNOWN_LANGUAGE ? t("share.viewer_original_text") : supportedLanguageLabel(language);
@@ -358,19 +353,6 @@ export class ShareModal extends Modal {
     }
     this.openLangEl = this.contentEl.createDiv();
     this.renderOpenLanguage();
-    this.modelSetting = new Setting(this.contentEl)
-      .setName(t("share.translate_model_name"))
-      .setDesc(t("share.translate_model_desc"))
-      .addDropdown(dropdown => {
-        this.modelDropdown = dropdown;
-        dropdown.addOption(FOLLOW_DEFAULT_MODEL, t("ui.follow_default_model", host.modelLabel(host.defaultModel())));
-        for (const id of host.models()) dropdown.addOption(id, host.modelLabel(id));
-        dropdown.setValue(this.modelChoice);
-        dropdown.onChange(value => {
-          this.modelChoice = value;
-          this.selectionChanged();
-        });
-      });
     this.translateInfoEl = this.contentEl.createDiv({ cls: "vam-share-translate", attr: { "aria-live": "polite" } });
   }
 
@@ -404,7 +386,7 @@ export class ShareModal extends Modal {
     this.openLangDropdown!.selectEl.disabled = locked;
   }
 
-  /** Languages or model changed: a finished translation no longer matches, so the file goes back to the original until it is translated again. */
+  /** Languages changed: a finished translation no longer matches, so the file goes back to the original until it is translated again. */
   private selectionChanged(): void {
     if (this.closed || this.translating) return;
     this.translateNote = "";
@@ -788,10 +770,8 @@ export class ShareModal extends Modal {
     this.lockToggle(this.imagesSetting, this.imagesToggle, locked || !this.includeDetail);
     for (const [language, { setting, toggle }] of this.languageToggles)
       this.lockToggle(setting, toggle, locked || language === this.sourceLanguage);
-    this.modelSetting?.setDisabled(locked);
     this.openLangSetting?.setDisabled(locked || !this.selected().length);
     if (this.openLangDropdown) this.openLangDropdown.selectEl.disabled = locked || !this.selected().length;
-    if (this.modelDropdown) this.modelDropdown.selectEl.disabled = locked;
     this.renderTranslation();
     this.statusEl.setText(this.savedText);
     this.saveButton.disabled = this.busy || this.saving || this.translating || this.failed || !result?.html;

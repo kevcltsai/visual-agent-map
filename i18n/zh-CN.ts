@@ -1161,7 +1161,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.codex_provider_label": "Codex",
   "ui.workspace_default": "工作区默认",
   "ui.follow_default_model": "跟随默认（当前：{0}）",
-  "ui.follow_parent_topic_0": "沿用上层议题（{0}）",
   "ui.this_node_s_note_is_missing_relink_an_unassigned_note_or_rem":
     "此议题的笔记不存在，可重新链接未归类笔记或从图中移除。",
   "ui.relink_note": "重新链接笔记",

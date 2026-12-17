@@ -55,6 +55,8 @@ export interface Settings {
   claudePath: string;
   /** The one AI model: chat, tree, outlines, notes and everything else. Chosen in the chat box only. The key keeps its first name so a saved choice carries over. */
   cliModel: string;
+  /** Set once the owner picks a model in the chat box; without it, a Claude-only install may switch the default model to Claude Sonnet. */
+  cliModelChosen?: boolean;
   /** Width in pixels of the map AI chat's side window (280 to 560); remembered between sessions. */
   mapChatWidth: number;
   /** Whether the side window was open when the map was last used; remembered between sessions. */

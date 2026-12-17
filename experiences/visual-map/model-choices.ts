@@ -6,6 +6,7 @@ import { resolveMediaModel, resolveTaskModel, type ModelChoice } from "../../ai/
 import { CLAUDE_MODEL_CHOICES, providerForModel } from "../../ai/providers/provider";
 import type { ReasoningLevel } from "../../ai/types";
 import { selectionOutputLanguage } from "../../core/content-language";
+import { CLAUDE_ONLY_MODEL } from "../../core/book-ai-tools";
 import { bookModels } from "../../core/book-pipeline/run-models";
 import type { BookRunConfig } from "./book-run-types";
 import type { AiRuntimeService } from "../../core/ai-runtime-service";
@@ -33,7 +34,15 @@ export interface ModelChoicePlugin {
 export async function setCurrentModel(plugin: ModelChoicePlugin, model: string): Promise<void> {
   if (typeof model !== "string" || !model.trim()) return;
   plugin.settings.cliModel = model.trim();
+  plugin.settings.cliModelChosen = true;
   plugin.settings.cliReasoning = currentModelChoice(plugin).reasoning;
+  await plugin.saveSettings();
+  plugin.rereadAllViews();
+  for (const listener of [...plugin.currentModelListeners]) listener();
+}
+/** Only Claude Code is installed and the owner never chose a model: the shared model becomes Claude Sonnet. It is not a choice, so a later one still wins. */
+export async function useClaudeSonnet(plugin: ModelChoicePlugin): Promise<void> {
+  plugin.settings.cliModel = CLAUDE_ONLY_MODEL;
   await plugin.saveSettings();
   plugin.rereadAllViews();
   for (const listener of [...plugin.currentModelListeners]) listener();

@@ -182,7 +182,10 @@ export class CardFit {
     // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).
     if (this.mapCanvas.zoomTier !== "normal") this.holdDetailHeights(false);
     // A zoom tier (overview / detail) changes card heights on purpose: that is never a reason to push a neighbour. Looked at again at normal zoom.
-    if (this.mapCanvas.zoomTier === "overview" || this.mapCanvas.zoomTier === "detail") return;
+    // The first look of a map opened zoomed out is the exception: the cards are held at the height they have at normal zoom, so
+    // their places can be settled now (a long summary no longer makes the boxes cover each other behind the titles).
+    const firstLook = this.mapLayout.heightsSeenMap !== this.map.id;
+    if ((this.mapCanvas.zoomTier === "overview" || this.mapCanvas.zoomTier === "detail") && !firstLook) return;
     // A chat reply or an active drag has not finished placing its cards. Preserve the previous heights until it is done.
     if (this.renderHold > 0 || this.history.grouping || this.canvasHold.dragging) return;
     const now = new Map<string, number>();
@@ -229,7 +232,7 @@ export class CardFit {
   private cardsPastOldClamp(): Set<string> {
     const past = new Set<string>();
     for (const [id, card] of this.mapCanvas.cardEls) {
-      if (card.style?.height) continue;
+      if (card.style?.height && !card.dataset?.detailHold) continue;
       const summary = card.querySelector?.<HTMLElement>(".vam-card-summary:not(.vam-book-points)");
       if (!summary?.offsetHeight) continue;
       const line = parseFloat(summary.ownerDocument.defaultView?.getComputedStyle(summary).lineHeight ?? "");

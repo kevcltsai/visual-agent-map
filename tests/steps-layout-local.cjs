@@ -518,20 +518,19 @@ test('first look: a long summary that covers the next card pushes it; a second l
   assert.equal(roomy.named('b').y, 300, 'room enough: nothing moves');
   assert.equal(roomy.view.history.past.length, 0);
 });
-test('first look: a map opened zoomed out gets it when the zoom comes back to normal', async () => {
+test('first look: a map opened zoomed out (under 60%) has no cards covering each other, and a later look moves nothing', async () => {
   const tall = new Set();
   const h = await openingHarness([['a', 'r', 380, 0], ['b', 'r', 380, 124]], tall);
   tall.add(h.named('a').id);
   h.view.mapCanvas.zoomTier = 'overview';
   h.view.cardFit.settleCardHeights();
-  await h.settled();
-  assert.equal(h.named('b').y, 124, 'nothing moves while zoomed out');
+  for (let i = 0; i < 12; i++) { await h.settled(); await new Promise(resolve => setTimeout(resolve, 2)); }
+  assert.equal(h.named('b').y >= 180, true, 'b is below the grown a already at the first look');
+  const after = h.named('b').y, writes = h.view.history.past.length;
   h.view.mapCanvas.zoomTier = 'normal';
   h.view.cardFit.settleFirstLookAfterTier();
-  for (let i = 0; i < 12; i++) { await h.settled(); await new Promise(resolve => setTimeout(resolve, 2)); }
-  assert.equal(h.named('b').y >= 180, true, 'b is below the grown a');
-  const after = h.named('b').y;
-  h.view.cardFit.settleFirstLookAfterTier();
+  h.view.cardFit.settleCardHeights();
   await h.settled();
   assert.equal(h.named('b').y, after);
+  assert.equal(h.view.history.past.length, writes, 'back at normal zoom nothing more is written');
 });

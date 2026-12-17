@@ -243,3 +243,37 @@ test('books: an older run without stored models goes on with the book settings o
   assert.equal(keepRunModels({ phase: 'chapters' }, config({})).state.models.authorModel, 'claude:opus', 'no backup: the model in use');
   assert.equal(keepRunModels({ phase: 'done' }, c).config.authorModel, 'claude:opus', 'a finished book: new work on the shared model');
 });
+
+test("books: this device's backup wins, key by key, over one that an older version on another device cut short or dropped", () => {
+  const { withModelBackup } = load('experiences/visual-map/model-choices.ts', { obsidian });
+  const { language: _language, ...old } = owner;
+  const full = { ...old, ...OLD_BOOKS, bookWriteModel: 'claude:haiku' };
+  const app = { loadLocalStorage: key => (key === 'vam-model-settings-backup' ? full : null) };
+  // The step before this one does not know the book keys: it drops them from the backup and writes its defaults back.
+  const synced = { cliModel: 'claude:opus', cliReasoning: 'medium', modelSettingsBackup: old, ...OLD_BOOKS, bookPlanModel: 'claude:sonnet' };
+  for (const saved of [synced, { ...synced, modelSettingsBackup: undefined }]) {
+    const read = withModelBackup(app, saved);
+    assert.deepEqual(save(settingsFromSaved(read)).modelSettingsBackup, full);
+    assert.equal(migration.modelMigrationNotice(read), null, 'told before');
+  }
+  const none = { loadLocalStorage: () => null };
+  assert.equal(withModelBackup(none, synced), synced); assert.equal(withModelBackup(app, null), null);
+});
+
+test('books: a started Claude book stays on Claude when the shared model is on Codex, also without the Claude usage notice; a service never used stays refused', () => {
+  const { bookRunConfig } = load('experiences/visual-map/model-choices.ts', { obsidian });
+  const { keepRunModels } = load('core/book-pipeline/run-models.ts');
+  const config = modelSettingsBackup => bookRunConfig({
+    settings: { ...DEFAULT_SETTINGS, modelSettingsBackup, claudeUsageNoticeSeen: false, codexUsageNoticeSeen: false }, currentModelChoice: () => ({ model: 'gpt-6-sol', reasoning: 'low' }),
+    aiRuntime: { runtimeFor: model => ({ capabilities: { id: model.startsWith('claude:') ? 'claude' : 'codex' } }) }
+  });
+  const claude = { planModel: 'claude:sonnet', authorModel: 'claude:opus', imageModel: 'claude:haiku', proofModel: 'claude:sonnet', reasoning: 'medium' };
+  assert.deepEqual(plain(keepRunModels({ phase: 'chapters', models: claude }, config(OLD_BOOKS)).state.models), claude);
+  assert.equal(keepRunModels({ phase: 'chapters' }, config(OLD_BOOKS)).config.authorModel, 'claude:opus');
+  assert.equal(keepRunModels({ phase: 'chapters', models: claude }, config(undefined)).config.authorModel, 'gpt-6-sol', 'a map from someone else cannot bring Claude');
+});
+
+test('books: data so old that the chat had its own model compares the books with the model that becomes the shared one', () => {
+  const saved = { mapChatModel: 'claude:opus', cliModel: 'gpt-6-sol', cliReasoning: 'low', ...OLD_BOOKS };
+  assert.equal(settingsFromSaved(saved).cliModel, 'claude:opus'); assert.equal(migration.modelMigrationNotice(saved), null, 'nothing changes: nothing to say');
+});

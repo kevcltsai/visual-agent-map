@@ -83,7 +83,9 @@ export function modelMigrationNotice(saved: unknown): ModelMigrationNotice | nul
 function bookModelsChange(old: Record<string, unknown>): boolean {
   const kept = old.modelSettingsBackup;
   if (kept && typeof kept === "object" && BOOK_KEYS.some(key => key in kept)) return false;
-  const { planModel, authorModel, imageModel, proofModel } = bookModels(text(old.cliModel) || FALLBACK_MODEL);
+  const { planModel, authorModel, imageModel, proofModel } = bookModels(
+    text(old.mapChatModel) || text(old.cliModel) || FALLBACK_MODEL
+  );
   const now = [planModel, authorModel, imageModel, proofModel];
   return BOOK_KEYS.some((key, at) => !!text(old[key]) && text(old[key]) !== now[at]);
 }

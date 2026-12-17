@@ -121,7 +121,12 @@ export function bookRunConfig(plugin: ModelChoicePlugin): BookRunConfig {
       : {}),
     language: selectionOutputLanguage(settings.language, ""),
     maxAutoCalls: settings.maxAutoCalls,
-    trusts: id => service(id) === service(model) || usageNoticeSeen(plugin, id)
+    // The old book settings count too: books already ran on those services, so a started one goes on there.
+    trusts: id =>
+      usageNoticeSeen(plugin, id) ||
+      [model, bookPlanModel, bookWriteModel, bookImageModel, bookProofModel].some(
+        own => !!own && service(own) === service(id)
+      )
   };
 }
 /** The quick model of the book's provider, for the grey suggestions of the start card. */
@@ -172,12 +177,15 @@ export function tellModelMigration(plugin: ModelChoicePlugin, told: ModelMigrati
 const MODEL_BACKUP_KEY = "vam-model-settings-backup";
 /**
  * The saved data with the backup of the old model settings this device keeps: a synced device on an older version drops the
- * backup from the settings file and writes the old keys back with defaults. Without it the old values would be lost and the notice told again.
+ * backup, or the part it does not know, from the settings file and writes the old keys back with defaults. Without it the old
+ * values would be lost and the notice told again, so this device's values win, key by key.
  */
 export function withModelBackup(app: App, saved: Partial<Settings> | null): Partial<Settings> | null {
-  if (!saved || saved.modelSettingsBackup) return saved;
+  if (!saved) return saved;
   const kept: unknown = app.loadLocalStorage(MODEL_BACKUP_KEY);
-  return kept && typeof kept === "object" ? { ...saved, modelSettingsBackup: kept } : saved;
+  return kept && typeof kept === "object"
+    ? { ...saved, modelSettingsBackup: { ...saved.modelSettingsBackup, ...kept } }
+    : saved;
 }
 /** Removed model settings were migrated while loading: write the data back at once so it runs only once, keep the backup on this device too, and tell the user. */
 export async function finishModelMigration(

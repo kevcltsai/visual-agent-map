@@ -1957,6 +1957,15 @@ async function notesRig(over = {}) {
 }
 const refusal = code => error => error instanceof BookPipelineRunError && error.code === code;
 
+test('apply notes: an unfinished book keeps the models it started with when the choice in the chat box changed since', async () => {
+  const r = await notesRig();
+  const { authorModel, reasoning } = (await r.state()).models;
+  const config = r.ports.config;
+  r.ports.config = path => ({ ...config(path), authorModel: 'other-author', reasoning: 'high' });
+  await r.runs.applyNotes(r.mapPath, r.nodes[1].id);
+  assert.deepEqual(r.calls.map(call => [call.model, call.reasoning]), [[authorModel, reasoning]]);
+});
+
 test('apply notes: rewrites the paragraph once, spends one unit, keeps phase and status, marks both neighbour seams, logs no content (no map tab open)', async () => {
   const r = await notesRig();
   const before = await r.state();

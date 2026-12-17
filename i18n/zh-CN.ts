@@ -1939,6 +1939,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.model_moved_before_0_1": "原本：对话 {0}；写内容 {1}。旧值有备份。",
   "ui.model_moved_media": "联网和找图改为自动选模型。",
   "ui.model_moved_fast": "快速（自动）",
+  "ui.model_moved_books": "新的图文书也用它策划和写稿，找图和校对自动选模型；已经开始的书照原本的模型写完。",
   "ui.no_recognizable_existing_vam_workspace_was_found": "找不到可辨识的既有 VAM 工作区。",
   "ui.choosing_a_workspace_only_reconnects_the_setting_it_does_not": "选择后只会重新链接设置，不会移动或改写内容。",
   "ui.reconnected_workspace_0": "已重新链接工作区：{0}",
@@ -2919,7 +2920,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_group_debug": "调试",
   "ui.settings_group_workspace": "工作区",
   "ui.settings_language_desc": "只影响 VAM，不改 Obsidian 的语言。",
-  "ui.settings_model_in_chat": "在对话框调整。所有思维导图、对话和笔记共用。",
+  "ui.settings_model_in_chat": "在对话框调整。所有思维导图、对话、笔记和图文书共用。",
   "ui.settings_ai_task_timeout_name": "AI 任务时间上限",
   "ui.settings_ai_task_timeout_desc":
     "写作一段时间；校对和修正合起来另有同样长的时间。研究与对话任务运行超过这个时间会被中断，未完成的结果不会应用。图表、图片检查、卡片排序这类内部小步骤有自己较短的上限，地图对话自动作业整串最多等 30 分钟。长任务可调高。",

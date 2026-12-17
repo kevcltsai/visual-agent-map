@@ -16,11 +16,6 @@ export const MAX_AUTO_CALLS_CHOICES = [100, 300, 600, 1000] as const;
 export const READING_SCALES = [0.9, 1, 1.15, 1.3] as const;
 
 export interface Settings {
-  /** Models of the picture-book pipeline's three roles (model ids as in `cliModel`). */
-  bookPlanModel: string;
-  bookWriteModel: string;
-  bookImageModel: string;
-  bookProofModel: string;
   /** Save every map AI conversation as a record file in the map folder (off by default). */
   mapChatRecords: boolean;
   /** Layout menu switch: folding or unfolding a card re-arranges the whole map and centres on that card (off by default). */
@@ -106,14 +101,6 @@ export interface Settings {
   /** Fingerprint of the recovery files the startup notice already reported; absent when none were left. */
   reportedRecoveryFiles?: string;
 }
-const BOOK_PLAN_MODEL = "claude:sonnet";
-const BOOK_WRITE_MODEL = "claude:opus";
-const BOOK_IMAGE_MODEL = "claude:haiku";
-/** The AI proofread model when none is set: not the author's own model and not weaker (opus: sonnet, sonnet: opus, haiku or unknown: sonnet). */
-export function defaultProofModel(authorModel: string): string {
-  return authorModel.includes("sonnet") ? "claude:opus" : "claude:sonnet";
-}
-const BOOK_PROOF_MODEL = defaultProofModel(BOOK_WRITE_MODEL);
 export const DEFAULT_SETTINGS: Settings = {
   detailTemplates: [],
   promptPresets: [],
@@ -137,10 +124,6 @@ export const DEFAULT_SETTINGS: Settings = {
   planThenSearch: false,
   mapChatRecords: false,
   autoTidyOnFold: false,
-  bookPlanModel: BOOK_PLAN_MODEL,
-  bookWriteModel: BOOK_WRITE_MODEL,
-  bookImageModel: BOOK_IMAGE_MODEL,
-  bookProofModel: BOOK_PROOF_MODEL,
   cliReasoning: "low",
   aiTaskTimeoutMinutes: 3,
   autoShortResearch: false,

@@ -1,6 +1,6 @@
 import type VisualAgentMapPlugin from "../main";
 import { SUPPORTED_LANGUAGES, t, type TranslationKey } from "../i18n";
-import { modelDiscoverySummary, syncModelSelect } from "../core/model-discovery";
+import { modelDiscoverySummary } from "../core/model-discovery";
 import { AI_TASK_TIMEOUT_CHOICES, MAX_AUTO_CALLS_CHOICES } from "../core/repository-settings";
 import { clampPreviewScale } from "./preview-utils";
 import { App, Modal, normalizePath, PluginSettingTab, Setting } from "obsidian";
@@ -574,68 +574,7 @@ export class ClaudeSetupModal extends Modal {
       );
   }
 }
-type BookModelKey = "bookPlanModel" | "bookWriteModel" | "bookImageModel" | "bookProofModel";
-export const BOOK_MODEL_SETTINGS: {
-  key: BookModelKey;
-  name: TranslationKey;
-  desc: TranslationKey;
-  cost: TranslationKey;
-}[] = [
-  {
-    key: "bookPlanModel",
-    name: "ui.settings_book_plan_name",
-    desc: "ui.settings_book_plan_desc",
-    cost: "ui.settings_book_plan_cost"
-  },
-  {
-    key: "bookWriteModel",
-    name: "ui.settings_book_write_name",
-    desc: "ui.settings_book_write_desc",
-    cost: "ui.settings_book_write_cost"
-  },
-  {
-    key: "bookImageModel",
-    name: "ui.settings_book_image_name",
-    desc: "ui.settings_book_image_desc",
-    cost: "ui.settings_book_image_cost"
-  },
-  {
-    key: "bookProofModel",
-    name: "ui.settings_book_proof_name",
-    desc: "ui.settings_book_proof_desc",
-    cost: "ui.settings_book_proof_cost"
-  }
-];
-/** One picture-book model dropdown: same model list, order and labels as the AI model dropdown; an unavailable value stays shown. */
-export function renderBookModelSetting(
-  setting: Setting,
-  plugin: VisualAgentMapPlugin,
-  spec: (typeof BOOK_MODEL_SETTINGS)[number],
-  track: (select: HTMLSelectElement) => void
-): void {
-  setting.setName(t(spec.name)).setDesc(t(spec.desc));
-  setting.addDropdown(dropdown => {
-    const select = (dropdown as unknown as { selectEl: HTMLSelectElement }).selectEl;
-    track(select);
-    select.setAttribute("aria-label", t(spec.name));
-    const selected = plugin.settings[spec.key];
-    select.add(new Option(selected, selected));
-    select.value = selected;
-    syncModelSelect(
-      select,
-      plugin.availableModels(),
-      id => plugin.modelLabel(id),
-      t("ui.current_model_is_unavailable")
-    );
-    dropdown.onChange(value => {
-      if (!value) return;
-      plugin.settings[spec.key] = value;
-      void plugin.saveSettings();
-    });
-  });
-}
 export class VisualAgentMapSettingTab extends PluginSettingTab {
-  private readonly bookModelSelects = new Set<HTMLSelectElement>();
   private readonly modelStatusEls = new Set<HTMLElement>();
   constructor(
     app: App,
@@ -643,16 +582,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
   ) {
     super(app, plugin);
     plugin.subscribeModelDiscovery(() => {
-      for (const select of [...this.bookModelSelects]) {
-        if (!select.isConnected) this.bookModelSelects.delete(select);
-        else
-          syncModelSelect(
-            select,
-            plugin.availableModels(),
-            id => plugin.modelLabel(id),
-            t("ui.current_model_is_unavailable")
-          );
-      }
       const codex = plugin.modelDiscoveryState("codex"),
         claude = plugin.modelDiscoveryState("claude");
       const status = modelDiscoverySummary(codex, claude);
@@ -960,22 +889,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
           {
             name: t("ui.settings_quality_note_style_note"),
             render: (setting: Setting) => setting.setName(t("ui.settings_quality_note_style_note"))
-          },
-          {
-            name: t("ui.settings_group_book"),
-            render: (setting: Setting) =>
-              setting.setName(t("ui.settings_group_book")).nameEl.addClass("vam-setting-subheading")
-          },
-          ...BOOK_MODEL_SETTINGS.map(spec => ({
-            name: t(spec.name),
-            render: (setting: Setting) => {
-              renderBookModelSetting(setting, this.plugin, spec, select => this.bookModelSelects.add(select));
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t(spec.cost) });
-            }
-          })),
-          {
-            name: t("ui.settings_book_note"),
-            render: (setting: Setting) => setting.setName(t("ui.settings_book_note"))
           }
         ]
       },

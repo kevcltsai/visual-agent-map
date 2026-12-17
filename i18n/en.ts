@@ -2052,6 +2052,8 @@ export const en = {
   "ui.model_moved_before_0_1": "Before: chat {0}; writing {1}. The old values are backed up.",
   "ui.model_moved_media": "Web and picture searches now choose their model automatically.",
   "ui.model_moved_fast": "Fast (automatic)",
+  "ui.model_moved_books":
+    "New picture books plan and write with it too, and choose the models for pictures and proofreading themselves. A book already started keeps its models.",
   "ui.no_recognizable_existing_vam_workspace_was_found": "No recognizable existing VAM Workspace was found.",
   "ui.choosing_a_workspace_only_reconnects_the_setting_it_does_not":
     "Choosing a Workspace only reconnects the setting; it does not move or rewrite content.",
@@ -3094,7 +3096,7 @@ export const en = {
   "ui.settings_group_debug": "Debugging",
   "ui.settings_group_workspace": "Workspace",
   "ui.settings_language_desc": "Only changes VAM, not Obsidian's language.",
-  "ui.settings_model_in_chat": "Set them in the chat box. Every mind map, chat and note uses them.",
+  "ui.settings_model_in_chat": "Set them in the chat box. Every mind map, chat, note and picture book uses them.",
   "ui.settings_ai_task_timeout_name": "AI task time limit",
   "ui.settings_ai_task_timeout_desc":
     "Writing gets this long; the proofread and fix together get the same amount again. A research or chat task running longer than this is interrupted and its incomplete result is not applied. Small internal steps (diagrams, picture checks, card ranking) keep their own shorter limits, and an automatic map chat run waits at most 30 minutes in total. Raise it for long tasks.",

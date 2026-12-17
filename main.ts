@@ -203,6 +203,7 @@ export {
   normalizeNoteStyleRecipeMarker,
   settingsFromSaved
 } from "./settings-from-saved";
+import { bookModels } from "./core/book-pipeline/run-models";
 import { hasSplitModelSettings, modelMigrationNotice } from "./core/model-settings-migration";
 export { buildPreparedTaskContext } from "./ai/context-builder";
 export { extractJsonObject } from "./core/ai-task-service";
@@ -2064,7 +2065,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       mapPath
     );
   }
-  /** The start card's grey suggestions: one text-only call on the picture model, in the book's language. The caller owns the timeout and the abort. */
+  /** The start card's grey suggestions: one text-only call on a fast model, in the book's language. The caller owns the timeout and the abort. */
   suggestBookSettings(
     input: { mapPath: string; title: string; summary: string; chapters: string[] },
     signal: AbortSignal
@@ -2074,7 +2075,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       {
         usageMapPath: input.mapPath,
         language: selectionOutputLanguage(this.settings.language, ""),
-        model: this.settings.bookImageModel,
+        model: bookModels(this.currentModelChoice().model).imageModel,
         reasoning: this.currentModelChoice().reasoning,
         bookTitle: input.title,
         summary: input.summary,

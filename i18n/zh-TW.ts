@@ -1940,6 +1940,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.model_moved_before_0_1": "原本：對話 {0}；寫內容 {1}。舊值有備份。",
   "ui.model_moved_media": "上網和找圖改為自動選模型。",
   "ui.model_moved_fast": "快速（自動）",
+  "ui.model_moved_books": "新的圖文書也用它企劃和寫稿，找圖和校對自動選模型；已經開始的書照原本的模型寫完。",
   "ui.no_recognizable_existing_vam_workspace_was_found": "找不到可辨識的既有 VAM 工作區。",
   "ui.choosing_a_workspace_only_reconnects_the_setting_it_does_not": "選擇後只會重新連結設定，不會搬移或改寫內容。",
   "ui.reconnected_workspace_0": "已重新連結工作區：{0}",
@@ -2920,7 +2921,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_group_debug": "偵錯",
   "ui.settings_group_workspace": "工作區",
   "ui.settings_language_desc": "只影響 VAM，不改 Obsidian 的語言。",
-  "ui.settings_model_in_chat": "在對話框調整。所有心智圖、對話和筆記共用。",
+  "ui.settings_model_in_chat": "在對話框調整。所有心智圖、對話、筆記和圖文書共用。",
   "ui.settings_ai_task_timeout_name": "AI 任務時間上限",
   "ui.settings_ai_task_timeout_desc":
     "寫作一段時間；校對和修正合起來另有同樣長的時間。研究與對話任務執行超過這個時間會被中斷，未完成的結果不會套用。圖表、圖片檢查、卡片排序這類內部小步驟有自己較短的上限，心智圖對話自動作業整串最多等 30 分鐘。長任務可調高。",

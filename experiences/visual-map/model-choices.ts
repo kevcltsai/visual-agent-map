@@ -5,6 +5,7 @@ import { resolveMediaModel, resolveTaskModel, type ModelChoice } from "../../ai/
 import { CLAUDE_MODEL_CHOICES, providerForModel } from "../../ai/providers/provider";
 import type { ReasoningLevel } from "../../ai/types";
 import { selectionOutputLanguage } from "../../core/content-language";
+import { bookModels } from "../../core/book-pipeline/run-models";
 import type { BookRunConfig } from "./book-run-types";
 import type { AiRuntimeService } from "../../core/ai-runtime-service";
 import type { ModelDiscovery, ModelDiscoveryState } from "../../core/model-discovery";
@@ -96,20 +97,26 @@ export function usageNoticePending(plugin: ModelChoicePlugin, model: string): bo
 /** What a picture-book run reads of the settings when it starts or resumes. */
 export function bookRunConfig(plugin: ModelChoicePlugin): BookRunConfig {
   const { settings } = plugin;
-  const models = {
-    planModel: settings.bookPlanModel,
-    authorModel: settings.bookWriteModel,
-    imageModel: settings.bookImageModel,
-    proofModel: settings.bookProofModel
-  };
-  const service = (model: string): string => plugin.aiRuntime.runtimeFor(model).capabilities.id;
-  const today = new Set(Object.values(models).map(service));
+  const { model, reasoning } = plugin.currentModelChoice();
+  const models = bookModels(model);
+  const { bookPlanModel, bookWriteModel, bookImageModel, bookProofModel } = settings.modelSettingsBackup ?? {};
+  const service = (id: string): string => plugin.aiRuntime.runtimeFor(id).capabilities.id;
   return {
     ...models,
-    reasoning: plugin.currentModelChoice().reasoning,
+    reasoning,
+    ...(bookPlanModel && bookWriteModel && bookImageModel && bookProofModel
+      ? {
+          before: {
+            planModel: bookPlanModel,
+            authorModel: bookWriteModel,
+            imageModel: bookImageModel,
+            proofModel: bookProofModel
+          }
+        }
+      : {}),
     language: selectionOutputLanguage(settings.language, ""),
     maxAutoCalls: settings.maxAutoCalls,
-    trusts: model => today.has(service(model)) || usageNoticeSeen(plugin, model)
+    trusts: id => service(id) === service(model) || usageNoticeSeen(plugin, id)
   };
 }
 function usageNoticeSeen(plugin: ModelChoicePlugin, model: string): boolean {
@@ -143,6 +150,7 @@ export function tellModelMigration(plugin: ModelChoicePlugin, told: ModelMigrati
     [
       t("ui.model_moved_0", pair({ model, reasoning })),
       before ? t("ui.model_moved_before_0_1", pair(before.chat), pair(before.content)) : "",
+      told.booksChanged ? t("ui.model_moved_books") : "",
       told.mediaReset ? t("ui.model_moved_media") : ""
     ]
       .filter(Boolean)

@@ -601,3 +601,22 @@ ${styles}</style><div class="modal vam-review-modal"><div class="modal-content">
     fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
+
+test('share dialog: the "Opens in" menu is held to the dialog width instead of pushing the content sideways (headless Chrome)', async t => {
+  const chrome = findChrome();
+  if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-share-open-'));
+  try {
+    const file = path.join(directory, 'dialog.html');
+    // Obsidian sizes a menu to its longest entry (here 230px) and lays the setting out as a flex row.
+    fs.writeFileSync(file, `<!doctype html><meta charset="utf-8"><style>.modal { box-sizing: border-box; width: 300px; padding: 16px; } .setting-item { display: flex; align-items: center; gap: 8px; padding: 12px 0; } .setting-item-info { flex: 1 1 auto; min-width: 0; } .setting-item-control { display: flex; flex: 1 1 auto; } select.dropdown { width: 400px; }
+${styles}</style><div class="modal vam-review-modal"><div class="modal-content"><div class="vam-share-open-language"><div class="setting-item"><div class="setting-item-info"></div><div class="setting-item-control"><select class="dropdown"><option>Automatic</option></select></div></div></div></div></div>`);
+    const seen = await withChrome(chrome, directory, pathToFileURL(file).href, async send => {
+      const { result } = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => { const content = document.querySelector('.modal-content'); return content.scrollWidth - content.clientWidth; })()` });
+      return result.value;
+    });
+    assert.equal(seen, 0);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});

@@ -1614,6 +1614,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-share-image-check-list li > span:first-child { overflow-wrap: anywhere; }
 .vam-share-image-chip { padding: 0 8px; border-radius: 9px; background: var(--background-modifier-hover); color: var(--text-normal); white-space: nowrap; }
 .vam-share-image-drop { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.vam-share-open-language .setting-item-control { min-width: 0; }
+.vam-share-open-language select.dropdown { max-width: 100%; }
 .vam-share-publish { margin-top: 10px; }
 .vam-share-publish-text { display: block; width: 100%; margin-top: 8px; font-size: var(--font-ui-smaller); }
 /* The "Edit relation" dialog (decision 35, P24). Every rule starts with .vam-topic-modal, which the share viewer does not collect (scripts/viewer-css.mjs). */

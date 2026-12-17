@@ -351,7 +351,7 @@ export class ShareModal extends Modal {
         this.languageToggles.set(language, { setting, toggle });
       });
     }
-    this.openLangEl = this.contentEl.createDiv();
+    this.openLangEl = this.contentEl.createDiv("vam-share-open-language");
     this.renderOpenLanguage();
     this.translateInfoEl = this.contentEl.createDiv({ cls: "vam-share-translate", attr: { "aria-live": "polite" } });
   }

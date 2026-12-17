@@ -31,6 +31,7 @@ import { type BookBar } from "./book-bar";
 import { type BookChapterReview } from "./book-chapter-review";
 import { type MapChatChainRunner } from "./map-chat-chain-run";
 import { Modal } from "obsidian";
+import { bookModels } from "../../core/book-pipeline/run-models";
 import { type ResearchRun } from "./research-run";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
@@ -196,6 +197,7 @@ export class BookStart {
     const startOrder = bookReadingOrder(map);
     const parentIds = new Map(map.nodes.map(node => [node.id, node.parentId]));
     const startStructure = bookStructure(startOrder, id => parentIds.get(id), root?.id ?? "");
+    const models = bookModels(this.plugin.currentModelChoice().model);
     const modal = new BookStartModal(this.app, {
       cards: startOrder.length,
       trialCards: startStructure.trialOf().length,
@@ -204,13 +206,11 @@ export class BookStart {
         sections: startStructure.chapters.reduce((sum, id) => sum + startStructure.sectionsOf(id).length, 0)
       },
       models: {
-        plan: settings.bookPlanModel,
-        write: settings.bookWriteModel,
-        images: settings.bookImageModel,
-        proof: settings.bookProofModel
+        plan: models.planModel,
+        write: models.authorModel,
+        images: models.imageModel,
+        proof: models.proofModel
       },
-      // Nothing is saved while the card is open: Start saves the picks (see onStart).
-      modelChoice: { ...this.bookBar.bookModelChoice(), onChange: () => undefined },
       settings: rootNote?.bookSettings ?? {},
       sourceCheck: rootNote?.bookSourceCheck ?? "summary",
       tokenLimit: rootNote?.bookTokenLimit,
@@ -227,24 +227,10 @@ export class BookStart {
         window.clearTimeout(suggestTimer);
         suggesting.abort();
       },
-      onStart: (patch, picked, sourceCheck, tokenLimit, minutes, kind) => {
+      onStart: (patch, sourceCheck, tokenLimit, minutes, kind) => {
         void this.bookBar.bookEntry(async () => {
           // A chat chain holding the map refuses before anything is written.
           if (this.bookPipelineBlocked()) throw new BookPipelineRunError("blocked");
-          // The models picked in the card are saved only now (a Cancel leaves the settings as they were).
-          const keys = {
-            plan: "bookPlanModel",
-            write: "bookWriteModel",
-            images: "bookImageModel",
-            proof: "bookProofModel"
-          } as const;
-          let modelsChanged = false;
-          for (const step of Object.keys(keys) as (keyof typeof keys)[])
-            if (picked[step] && this.plugin.settings[keys[step]] !== picked[step]) {
-              this.plugin.settings[keys[step]] = picked[step];
-              modelsChanged = true;
-            }
-          if (modelsChanged) await this.plugin.saveSettings();
           // Only the fields the owner changed are written, and only to the root topic; an empty field is left for the global plan.
           if (root && Object.keys(patch).length) await this.plugin.repo.writeBookSettings(root.path, patch);
           // The source check is stored on the root only when it changed (summary removes the key).

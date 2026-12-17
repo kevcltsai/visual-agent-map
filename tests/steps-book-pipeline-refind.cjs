@@ -110,6 +110,15 @@ const lineDiff = (a, b) => { const x = noBody(a).split('\n'), y = noBody(b).spli
 
 // ---- the runner ----
 
+test('refind: an unfinished book searches with the picture model it started with', async () => {
+  const r = await rig();
+  await r.ports.updateMap(r.mapPath, d => { d.bookPipeline.phase = 'gate2'; });
+  const config = r.ports.config;
+  r.ports.config = path => ({ ...config(path), imageModel: 'other-image' });
+  await r.refind();
+  assert.deepEqual(r.stat.searches.map(request => request.model), ['m4']);
+});
+
 test('refind: swaps only the picture block, its Sources entry, its slot record item and the body fingerprint; spends budget; backs up first', async () => {
   const r = await rig();
   const before = r.raw();

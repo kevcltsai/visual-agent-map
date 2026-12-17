@@ -4,6 +4,7 @@
  * model calls and writes once through the note port. Same rules as the run: after dispose nothing is written.
  */
 import { bookKindOf } from "../../core/book-pipeline/book-kind";
+import { keepRunModels } from "../../core/book-pipeline/run-models";
 import { isBudgetExhausted } from "../../core/admission";
 import { createBudgetAdmission, createStoreBudgetPort } from "../../core/book-pipeline/budget";
 import { bodyImageUrls } from "../../core/book-pipeline/body-safety";
@@ -278,7 +279,7 @@ export class BookNoteJobs {
       rootNode ? this.ports.readCard(rootNode.path) : undefined
     ]);
     refuseIfGone();
-    const config = this.ports.config(mapPath);
+    const { config } = keepRunModels(state, this.ports.config(mapPath));
     const request: ApplyNotesRequest = {
       language: config.language,
       model: config.authorModel,
@@ -391,7 +392,7 @@ export class BookNoteJobs {
     }
     refuseIfGone();
     if (card.aiLocked) throw new BookPipelineRunError("ai_locked");
-    const config = this.ports.config(mapPath);
+    const { config } = keepRunModels(state, this.ports.config(mapPath));
     const language = config.language;
     // Only a picture the fill placed and recorded, still where it wrote it: a picture the reader put in (or moved, or doubled) is theirs.
     const detail = detailBlockOf(raw) ?? "";

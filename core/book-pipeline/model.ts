@@ -688,7 +688,7 @@ export function readBookPipeline(map: { bookPipeline?: unknown }): BookPipelineR
     const { planOpening: _opening, ...rest } = data;
     data = rest;
   }
-  // Unreadable models are dropped too: the run then takes the ones chosen now, as an older run does.
+  // Unreadable models are dropped too: the run then gets its models as an older run does (`keepRunModels`).
   if (data.models !== undefined) {
     const { models, ...rest } = data;
     const known = bookRunModels(models);

@@ -99,7 +99,7 @@ function dialog({ exporter = fakeExporter(), runner = fakeRunner(), host = {}, c
   const confirmLog = [];
   const translation = {
     service: new ShareTranslateService(runner.run), cache, dom: html.makeDom(),
-    models: () => ['claude:sonnet', 'claude:opus'], modelLabel: id => `M(${id})`, defaultModel: () => 'claude:sonnet', reasoning: () => 'low',
+    modelLabel: id => `M(${id})`, currentModel: () => 'claude:sonnet', reasoning: () => 'low',
     confirmAiUsage: async (model, run) => { confirmLog.push(model); await run(); return true; },
     ...host
   };
@@ -199,7 +199,7 @@ test('share dialog T1: the default-language choice is carried into the file; a l
   assert.equal(JSON.parse(d.log.written[0].replace(/^<html>|<\/html>$/g, '')).defaultLanguage, 'ja');
 });
 
-test('share dialog T1: while AI works the switches and the model are locked and Cancel stops the translation, not the dialog', async () => {
+test('share dialog T1: while AI works the switches are locked and Cancel stops the translation, not the dialog', async () => {
   const runner = fakeRunner({ delay: 25 });
   const d = dialog({ runner, exporter: fakeExporter({ nodes: manyNodes(30) }) });
   await open(d);
@@ -211,15 +211,13 @@ test('share dialog T1: while AI works the switches and the model are locked and 
   assert.equal(d.Setting.all[0].toggle.input.disabled, true, 'full notes switch');
   assert.equal(d.Setting.all[1].toggle.input.disabled, true, 'images switch');
   for (const id of ['zh-TW', 'zh-CN', 'en', 'ja', 'ko', 'es']) assert.equal(d.lang(id).toggle.input.disabled, true, id);
-  assert.equal(d.setting('Translation model').dropdown.selectEl.disabled, true);
   d.button('Cancel translation').listeners.click();
   await until(() => d.button(translateLabel) && !d.button(translateLabel).disabled, 'stopped');
   assert.match(d.text(), /Translation cancelled\. Nothing was saved\./);
   assert.equal(d.log.picked, 0);
   assert.equal(d.log.downloads, 0);
   assert.deepEqual(d.exporter.calls.disposed, 0, 'the dialog stayed open');
-  assert.equal(d.setting('Translation model').dropdown.selectEl.disabled, false, 'controls are back');
-  assert.equal(d.lang('ja').toggle.input.disabled, false);
+  assert.equal(d.lang('ja').toggle.input.disabled, false, 'controls are back');
 });
 
 test('share dialog T1: after a cancel the next press translates only what is missing; unchanged settings need 0 calls', async () => {
@@ -256,21 +254,24 @@ test('share dialog T1: after a cancel the next press translates only what is mis
   assert.equal(d.log.picked, 0);
 });
 
-test('share dialog T1: another model translates again and the results list names that model', async () => {
+test('share dialog: no model menu; translation runs on the model of the chat box, and a later change there translates again', async () => {
+  let current = 'claude:sonnet';
   const runner = fakeRunner();
-  const d = dialog({ runner });
+  const d = dialog({ runner, host: { currentModel: () => current } });
   await open(d);
+  assert.deepEqual(d.Setting.all.filter(item => item.dropdown?.options.some(([id]) => /claude:|__follow/.test(id))), []);
   d.tick('en');
+  assert.match(d.text(), /\(M\(claude:sonnet\)\)/, 'the estimate names the model');
   d.button(translateLabel).listeners.click();
   await until(() => d.button(saveFileLabel), 'done');
   const first = runner.state.calls.length;
-  d.setting('Translation model').dropdown.fn('claude:opus');
-  assert.ok(d.button(translateLabel), 'changing the model asks to translate again');
-  assert.match(d.text(), /\(M\(claude:opus\)\)/);
+  current = 'claude:opus';
+  d.untick('en');
+  d.tick('en');
   d.button(translateLabel).listeners.click();
   await until(() => d.button(saveFileLabel), 'done again');
   assert.ok(runner.state.calls.length > first);
-  assert.ok(runner.state.calls.every((call, index) => index < first || call.model === 'claude:opus'));
+  assert.ok(runner.state.calls.every((call, index) => call.model === (index < first ? 'claude:sonnet' : 'claude:opus')));
   assert.match(d.text(), /Model: M\(claude:opus\)/);
   assert.deepEqual(plain(d.confirmLog), ['claude:sonnet', 'claude:opus']);
 });

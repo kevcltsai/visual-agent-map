@@ -227,9 +227,9 @@ test('find images setting: aiModeOptions (topic chat, subtopic follow-up) gives 
   assert.equal(aiModeOptions(false).visualMode, 'off');
   assert.equal(aiModeOptions().visualMode, 'on', 'the setting defaults to on');
 });
-test('quality group: All on / All off set short research; the research switches (on the map), model, level, time limit, call limit and the book models stay', async () => {
+test('quality group: All on / All off set short research; the research switches (on the map), model, level, time limit, and call limit stay', async () => {
   const { VisualAgentMapSettingTab } = load('main.ts', { obsidian });
-  const kept = { cliModel: 'claude:sonnet', cliReasoning: 'medium', aiTaskTimeoutMinutes: 45, maxAutoCalls: 600, bookPlanModel: 'claude:p', bookWriteModel: 'claude:w', bookImageModel: 'claude:i', bookProofModel: 'claude:r', webResearch: true, mapChatFindImages: true, findVideos: false, addDiagramsAfterResearch: true };
+  const kept = { cliModel: 'claude:sonnet', cliReasoning: 'medium', aiTaskTimeoutMinutes: 45, maxAutoCalls: 600, webResearch: true, mapChatFindImages: true, findVideos: false, addDiagramsAfterResearch: true };
   const plugin = { settings: { ...DEFAULT_SETTINGS, ...kept }, saveSettings: async () => {}, rereadAllViews() {} };
   const tab = { plugin, updateKeepingFocus() {} };
   await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, false);

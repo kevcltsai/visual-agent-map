@@ -10,6 +10,7 @@ import {
   setUsageNoticeSeen,
   subscribeCurrentModel,
   bookRunConfig,
+  bookSuggestModel,
   usageNoticePending,
   mediaModelFor
 } from "./experiences/visual-map/model-choices";
@@ -1008,9 +1009,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         service: this.shareTranslate,
         cache: this.shareTranslationCache,
         dom: obsidianTranslateDom(),
-        models: () => this.availableModels(),
         modelLabel: model => this.modelLabel(model),
-        defaultModel: () => this.currentModelChoice().model,
+        currentModel: () => this.currentModelChoice().model,
         reasoning: () => this.currentModelChoice().reasoning,
         confirmAiUsage: (model, run) => this.confirmAiUsage(model, run)
       }
@@ -2062,7 +2062,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       mapPath
     );
   }
-  /** The start card's grey suggestions: one text-only call on the picture model, in the book's language. The caller owns the timeout and the abort. */
+  /** The start card's grey suggestions: one text-only call on a fast model, in the book's language. The caller owns the timeout and the abort. */
   suggestBookSettings(
     input: { mapPath: string; title: string; summary: string; chapters: string[] },
     signal: AbortSignal
@@ -2072,8 +2072,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       {
         usageMapPath: input.mapPath,
         language: selectionOutputLanguage(this.settings.language, ""),
-        model: this.settings.bookImageModel,
-        reasoning: this.currentModelChoice().reasoning,
+        ...bookSuggestModel(this),
         bookTitle: input.title,
         summary: input.summary,
         chapters: input.chapters

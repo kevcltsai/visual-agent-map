@@ -10,7 +10,7 @@
 
 ### Changed
 
-- The AI model and the reasoning level (low, medium, high) are now set in one place: the button in the message box of map chat and topic chat. All AI work uses that choice, and work that is running keeps the one it started with. The settings no longer have separate models for chat, trees, web look-up and pictures; look-up and picture search pick a fast model themselves. Your old choices are backed up, the writing model becomes the shared one, and a notice says so once.
+- The AI model and the reasoning level (low, medium, high) are now set in one place: the button in the message box of map chat and topic chat. All AI work uses that choice, and work that is running keeps the one it started with. The settings no longer have separate models for chat, trees, web look-up, pictures and picture books, and the share dialog no longer has its own model for translations; look-up and picture search pick a fast model themselves. A picture book is planned and written by the shared model, and a book that is already running keeps its own models. Your old choices are backed up, the writing model becomes the shared one, and a notice says so once.
 - A summary you wrote or changed stays as it is at every research level, and the result says how many were kept. Empty it, or use "Rewrite summary with AI", to let the AI write it.
 - The web research and picture switches now apply to every level of Research all; with web research off, none of them goes online.
 - Light research now searches and reads sources with a web look-up model (Sonnet on Claude), then writes with the writing model. The card shows which model is working.

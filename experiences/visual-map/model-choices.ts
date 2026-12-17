@@ -5,6 +5,7 @@ import { resolveMediaModel, resolveTaskModel, type ModelChoice } from "../../ai/
 import { CLAUDE_MODEL_CHOICES, providerForModel } from "../../ai/providers/provider";
 import type { ReasoningLevel } from "../../ai/types";
 import { selectionOutputLanguage } from "../../core/content-language";
+import { bookModels } from "../../core/book-pipeline/run-models";
 import type { BookRunConfig } from "./book-run-types";
 import type { AiRuntimeService } from "../../core/ai-runtime-service";
 import type { ModelDiscovery, ModelDiscoveryState } from "../../core/model-discovery";
@@ -101,21 +102,37 @@ export function usageNoticePending(plugin: ModelChoicePlugin, model: string): bo
 /** What a picture-book run reads of the settings when it starts or resumes. */
 export function bookRunConfig(plugin: ModelChoicePlugin): BookRunConfig {
   const { settings } = plugin;
-  const models = {
-    planModel: settings.bookPlanModel,
-    authorModel: settings.bookWriteModel,
-    imageModel: settings.bookImageModel,
-    proofModel: settings.bookProofModel
-  };
-  const service = (model: string): string => plugin.aiRuntime.runtimeFor(model).capabilities.id;
-  const today = new Set(Object.values(models).map(service));
+  const { model, reasoning } = plugin.currentModelChoice();
+  const models = bookModels(model);
+  const { bookPlanModel, bookWriteModel, bookImageModel, bookProofModel } = settings.modelSettingsBackup ?? {};
+  const service = (id: string): string => plugin.aiRuntime.runtimeFor(id).capabilities.id;
   return {
     ...models,
-    reasoning: plugin.currentModelChoice().reasoning,
+    reasoning,
+    ...(bookPlanModel && bookWriteModel && bookImageModel && bookProofModel
+      ? {
+          before: {
+            planModel: bookPlanModel,
+            authorModel: bookWriteModel,
+            imageModel: bookImageModel,
+            proofModel: bookProofModel
+          }
+        }
+      : {}),
     language: selectionOutputLanguage(settings.language, ""),
     maxAutoCalls: settings.maxAutoCalls,
-    trusts: model => today.has(service(model)) || usageNoticeSeen(plugin, model)
+    // The old book settings count too: books already ran on those services, so a started one goes on there.
+    trusts: id =>
+      usageNoticeSeen(plugin, id) ||
+      [model, bookPlanModel, bookWriteModel, bookImageModel, bookProofModel].some(
+        own => !!own && service(own) === service(id)
+      )
   };
+}
+/** The quick model of the book's provider, for the grey suggestions of the start card. */
+export function bookSuggestModel(plugin: ModelChoicePlugin): { model: string; reasoning: ReasoningLevel } {
+  const { model, reasoning } = plugin.currentModelChoice();
+  return { model: bookModels(model).imageModel, reasoning };
 }
 function usageNoticeSeen(plugin: ModelChoicePlugin, model: string): boolean {
   return plugin.aiRuntime.runtimeFor(model).capabilities.id === "claude"
@@ -148,6 +165,7 @@ export function tellModelMigration(plugin: ModelChoicePlugin, told: ModelMigrati
     [
       t("ui.model_moved_0", pair({ model, reasoning })),
       before ? t("ui.model_moved_before_0_1", pair(before.chat), pair(before.content)) : "",
+      told.booksChanged ? t("ui.model_moved_books") : "",
       told.mediaReset ? t("ui.model_moved_media") : ""
     ]
       .filter(Boolean)
@@ -159,12 +177,15 @@ export function tellModelMigration(plugin: ModelChoicePlugin, told: ModelMigrati
 const MODEL_BACKUP_KEY = "vam-model-settings-backup";
 /**
  * The saved data with the backup of the old model settings this device keeps: a synced device on an older version drops the
- * backup from the settings file and writes the old keys back with defaults. Without it the old values would be lost and the notice told again.
+ * backup, or the part it does not know, from the settings file and writes the old keys back with defaults. Without it the old
+ * values would be lost and the notice told again, so this device's values win, key by key.
  */
 export function withModelBackup(app: App, saved: Partial<Settings> | null): Partial<Settings> | null {
-  if (!saved || saved.modelSettingsBackup) return saved;
+  if (!saved) return saved;
   const kept: unknown = app.loadLocalStorage(MODEL_BACKUP_KEY);
-  return kept && typeof kept === "object" ? { ...saved, modelSettingsBackup: kept } : saved;
+  return kept && typeof kept === "object"
+    ? { ...saved, modelSettingsBackup: { ...saved.modelSettingsBackup, ...kept } }
+    : saved;
 }
 /** Removed model settings were migrated while loading: write the data back at once so it runs only once, keep the backup on this device too, and tell the user. */
 export async function finishModelMigration(

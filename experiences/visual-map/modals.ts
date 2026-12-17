@@ -26,7 +26,6 @@ import {
 } from "../../repository";
 import type { ReasoningLevel, ResearchSwitches, Suggestion } from "../../ai/types";
 import { type OutlineNode } from "./outline-import";
-import { FOLLOW_DEFAULT_MODEL } from "../../core/model-discovery";
 import { styleChoiceField } from "./research-fields";
 import { errorNotice, stylePickerFor } from "./note-style-picker";
 import { type MapAiMode } from "./ai-mode";
@@ -125,7 +124,6 @@ export interface OutputLanguageMemory {
   /** Records the language picked by hand in this dialog; called once, when a run starts. */
   rememberOutputLanguage?: (language: ContentLanguage) => Promise<void>;
 }
-export { FOLLOW_DEFAULT_MODEL };
 export interface QuickOutline {
   /** Generates the outline for this topic; the outline's root is the topic itself. */
   generate: (

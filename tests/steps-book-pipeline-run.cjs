@@ -1004,7 +1004,7 @@ test('a map file cannot bring a provider the user never agreed to: the book then
 test('book run config: a stored model is trusted when its provider is in use for books today or its usage notice was accepted', () => {
   const { bookRunConfig } = S.load('experiences/visual-map/model-choices.ts', { obsidian: S.obsidian });
   const made = extra => bookRunConfig({
-    settings: { bookPlanModel: 'claude:sonnet', bookWriteModel: 'claude:opus', bookImageModel: 'claude:haiku', bookProofModel: 'claude:sonnet', codexUsageNoticeSeen: false, claudeUsageNoticeSeen: false, language: 'en', maxAutoCalls: 300, ...extra },
+    settings: { codexUsageNoticeSeen: false, claudeUsageNoticeSeen: false, language: 'en', maxAutoCalls: 300, ...extra },
     currentModelChoice: () => ({ model: 'claude:opus', reasoning: 'medium' }),
     aiRuntime: { runtimeFor: model => ({ capabilities: { id: model.startsWith('claude:') ? 'claude' : 'codex' } }) }
   });
@@ -1956,6 +1956,15 @@ async function notesRig(over = {}) {
   return r;
 }
 const refusal = code => error => error instanceof BookPipelineRunError && error.code === code;
+
+test('apply notes: an unfinished book keeps the models it started with when the choice in the chat box changed since', async () => {
+  const r = await notesRig();
+  const { authorModel, reasoning } = (await r.state()).models;
+  const config = r.ports.config;
+  r.ports.config = path => ({ ...config(path), authorModel: 'other-author', reasoning: 'high' });
+  await r.runs.applyNotes(r.mapPath, r.nodes[1].id);
+  assert.deepEqual(r.calls.map(call => [call.model, call.reasoning]), [[authorModel, reasoning]]);
+});
 
 test('apply notes: rewrites the paragraph once, spends one unit, keeps phase and status, marks both neighbour seams, logs no content (no map tab open)', async () => {
   const r = await notesRig();

@@ -1,4 +1,6 @@
 /** The models and reasoning level a picture-book run starts with and keeps until it is done (Map.md `bookPipeline.models`). Pure. */
+import { resolveMediaModel } from "../../ai/model-resolution";
+import { providerForModel } from "../../ai/providers/provider";
 import { normalizeReasoningLevel } from "../../ai/task-policy";
 import type { ReasoningLevel } from "../../ai/types";
 
@@ -8,6 +10,18 @@ export interface BookRunModels {
   imageModel: string;
   proofModel: string;
   reasoning: ReasoningLevel;
+}
+
+/** The models of a new book: the shared one plans and writes; pictures and the proofread get a fast, cheaper one of the same provider. */
+export function bookModels(model: string): Omit<BookRunModels, "reasoning"> {
+  const provider = providerForModel(model);
+  const auto = (task: "research" | "image"): string => resolveMediaModel({ task, model, chosen: false, provider });
+  return {
+    planModel: model,
+    authorModel: model,
+    imageModel: provider === "claude" ? "claude:haiku" : auto("image"),
+    proofModel: auto("research")
+  };
 }
 
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,199}$/;
@@ -25,17 +39,17 @@ export function bookRunModels(raw: unknown): BookRunModels | undefined {
 
 /**
  * The settings a stopped run goes on with: the models it started with, whatever is chosen now. An older run without them keeps
- * today's from here on (saved with its next commit), and so does one whose file names a model `config.trusts` refuses: a map file can
+ * the ones the book settings had then (`config.before`), or today's when there are none, from here on (saved with its next commit), and so does one whose file names a model `config.trusts` refuses: a map file can
  * come from someone else, and must not send the notes to a provider the user never agreed to. A finished book's reruns are new work: today's, and nothing is saved.
  */
 export function keepRunModels<
   S extends { phase: string; models?: BookRunModels },
-  C extends BookRunModels & { trusts?(model: string): boolean }
+  C extends BookRunModels & { before?: Omit<BookRunModels, "reasoning">; trusts?(model: string): boolean }
 >(state: S, config: C): { state: S; config: C } {
   if (state.phase === "done") return { state, config };
-  const { models: own } = state;
+  const own = state.models ?? (config.before && bookRunModels({ ...config.before, reasoning: config.reasoning }));
   if (own && [own.planModel, own.authorModel, own.imageModel, own.proofModel].every(id => config.trusts?.(id) ?? true))
-    return { state, config: { ...config, ...own } };
+    return { state: state.models ? state : { ...state, models: own }, config: { ...config, ...own } };
   const models = bookRunModels(config);
   return { state: models ? { ...state, models } : state, config };
 }

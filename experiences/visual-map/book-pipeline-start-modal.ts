@@ -1,4 +1,4 @@
-import { App, Modal, displayTooltip, setTooltip } from "obsidian";
+import { App, Modal } from "obsidian";
 import { t, type TranslationKey } from "../../i18n";
 import { modalActions } from "../../ui/modals/action-bar";
 import {
@@ -42,7 +42,6 @@ import {
   bookKindProfile,
   type BookKind
 } from "../../core/book-pipeline/book-kind";
-import { syncModelSelect } from "../../core/model-discovery";
 import { BOOK_POOL } from "./book-pipeline-run";
 import { KIND_PREVIEW_IMAGES } from "./book-kind-previews";
 import { TOKENS_PER_WAN, bookTokensNumber } from "./book-tokens-text";
@@ -361,34 +360,14 @@ export interface BookStartModels {
   images: string;
   proof: string;
 }
-/** The settings key of each step's model (the settings page uses the same keys). */
-export type BookModelKey = "bookPlanModel" | "bookWriteModel" | "bookImageModel" | "bookProofModel";
-const MODEL_ROWS: { key: BookModelKey; step: keyof BookStartModels; label: TranslationKey; tip: TranslationKey }[] = [
-  { key: "bookPlanModel", step: "plan", label: "ui.book_step_plan", tip: "ui.book_start_tip_plan" },
-  { key: "bookWriteModel", step: "write", label: "ui.book_step_write", tip: "ui.book_start_tip_write" },
-  { key: "bookImageModel", step: "images", label: "ui.book_progress_step_images", tip: "ui.book_start_tip_images" },
-  { key: "bookProofModel", step: "proof", label: "ui.book_step_ai_proof", tip: "ui.book_start_tip_proof" }
-];
-export interface BookModelChoiceInput {
-  /** The model id each step uses now. */
-  models: BookStartModels;
-  /** The same list and labels as the AI model dropdown. */
-  options: () => string[];
-  label: (model: string) => string;
-  /** The owner picked a model for a step: save it (the settings page keeps the same values). */
-  onChange: (key: BookModelKey, model: string) => void;
-}
-
 export interface BookStartInput {
   cards: number;
   /** How many of the cards the trial covers (`bookStructure().trialOf()`). */
   trialCards: number;
   /** The preface + chapters + sections (`bookStructure()`); no longer shown: the cost line names the card count only. */
   structure?: { chapters: number; sections: number };
-  /** The model ids the four steps use (from the settings). */
+  /** The model ids the four steps use: the estimate follows them. */
   models: BookStartModels;
-  /** Lists and labels for the four dropdowns, and where a pick is saved. */
-  modelChoice: Omit<BookModelChoiceInput, "models">;
   /** The root topic's current whole-book settings, shown in the fields. */
   settings: BookSettings;
   /** The book's source check as stored (absent = summary). */
@@ -407,12 +386,11 @@ export interface BookStartInput {
   deletedChapterTitles?: readonly string[];
   /** Titles of the chapters still on the map (a mention of one is not a mention of a deleted chapter inside it). */
   chapterTitles?: readonly string[];
-  /** Called once, after the card closed, with what the owner changed (possibly nothing), and the four models picked in the card (saved only now, never by a Cancel). */
+  /** Called once, after the card closed, with what the owner changed (possibly nothing). */
   /** `minutes`: the reading time chosen in the card (10-600); the caller saves it on the root before the run starts. */
   /** `tokenLimit`: the tokens the owner left in the field (typed in 10-thousands, held to 1 million..500 million), undefined when it is empty (automatic). */
   onStart: (
     patch: BookSettingsPatch,
-    models: BookStartModels,
     sourceCheck: BookSourceCheck,
     tokenLimit: number | undefined,
     minutes: number,
@@ -588,49 +566,6 @@ export function renderBookSettingsFields(
   };
 }
 
-/** The four model dropdowns (plan, author, pictures, proofread). Shared with the trial-confirmation screen. */
-export function renderBookModelChoice(parent: HTMLElement, input: BookModelChoiceInput): void {
-  let warning: HTMLElement | null = null;
-  // The AI proofread works best with a model other than the author's: a reminder (never a block) while they are the same.
-  const refreshWarning = (): void => {
-    warning?.setText(input.models.proof === input.models.write ? t("ui.book_start_proof_same_as_author") : "");
-  };
-  for (const row of MODEL_ROWS) {
-    const id = `vam-book-start-model-${row.step}`;
-    const name = t(row.label);
-    // The label and an ⓘ that says what the step does (hover, or keyboard focus).
-    const head = parent.createDiv({ cls: "vam-book-start-model-label" });
-    head.createEl("label", { text: name, attr: { for: id } });
-    const tip = t(row.tip);
-    const info = head.createSpan({
-      cls: "vam-book-start-info",
-      text: "ⓘ",
-      attr: { tabindex: "0", role: "img", "aria-label": tip }
-    });
-    setTooltip(info, tip);
-    info.addEventListener("focus", () => displayTooltip(info, tip));
-    const select = parent.createEl("select", {
-      cls: "dropdown vam-book-start-model",
-      attr: { id, "aria-label": name }
-    });
-    const selected = input.models[row.step];
-    select.add(new Option(selected, selected));
-    select.value = selected;
-    syncModelSelect(select, input.options(), input.label, t("ui.current_model_is_unavailable"));
-    select.addEventListener("change", () => {
-      if (!select.value) return;
-      input.models[row.step] = select.value;
-      refreshWarning();
-      input.onChange(row.key, select.value);
-    });
-    if (row.step === "proof") {
-      warning = parent.createSpan({ cls: "vam-book-start-model-warning" });
-      warning.setAttr("role", "status");
-    }
-  }
-  refreshWarning();
-}
-
 export class BookStartModal extends Modal {
   private started = false;
   private opened = false;
@@ -722,13 +657,6 @@ export class BookStartModal extends Modal {
     this.estimateEl = contentEl.createEl("p", { cls: "vam-book-start-estimate" });
     this.estimateEl.setAttr("role", "status");
     this.limitWarn = contentEl.createEl("p", { cls: "vam-book-start-limit-over is-empty" });
-    const choice = contentEl.createDiv({ cls: "vam-book-start-model-choice" });
-    renderBookModelChoice(choice, {
-      ...this.input.modelChoice,
-      models: this.input.models,
-      // A pick only changes this card's copy; it is saved when Start is pressed.
-      onChange: () => this.refreshEstimate()
-    });
     this.sourceCheck = this.input.sourceCheck === "open" ? "open" : "summary";
     this.renderSourceCheck(contentEl);
     this.renderTokenLimit(contentEl);
@@ -870,7 +798,6 @@ export class BookStartModal extends Modal {
     const value = Number(text);
     return Number.isFinite(value) ? clampBookTokenLimit(value * TOKENS_PER_WAN) : undefined;
   }
-  /** The estimate follows the models in the dropdowns. */
   private refreshEstimate(): void {
     const length = { minutes: this.minutes, unit: this.input.unit ?? ("字" as const) };
     const estimate = bookStartEstimate(
@@ -903,13 +830,6 @@ export class BookStartModal extends Modal {
     // An empty field stays empty: the global plan decides it (the grey suggestion was only a hint).
     const patch = bookSettingsPatch(this.input.settings, typed);
     this.close();
-    this.input.onStart(
-      patch,
-      { ...this.input.models },
-      this.sourceCheck,
-      this.currentTokenLimit(),
-      this.minutes,
-      this.kind
-    );
+    this.input.onStart(patch, this.sourceCheck, this.currentTokenLimit(), this.minutes, this.kind);
   }
 }

@@ -172,7 +172,6 @@ export type { OrganizeMove, OrganizePlan, MoveProgress } from "./core/repository
 export type { Status, ModelSource, TopicState, TopicCollection, Note, NotePatch } from "./core/repository-note-types";
 export {
   DEFAULT_SETTINGS,
-  defaultProofModel,
   resolveMapFolders,
   managedMapContainers,
   managedMapContainer,

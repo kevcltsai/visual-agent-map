@@ -578,3 +578,26 @@ ${styles}</style><div class="modal vam-review-modal"><div class="modal-content">
     fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
+
+test('review dialogs: a long style name, the conflict choices and the analysis mode buttons wrap instead of pushing the content sideways (headless Chrome)', async t => {
+  const chrome = findChrome();
+  if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-dialog-wrap-'));
+  try {
+    const file = path.join(directory, 'dialog.html');
+    // A 300px dialog; Obsidian's buttons do not wrap their text by default.
+    const long = 'Follow the topic type (general research) · current setting';
+    fs.writeFileSync(file, `<!doctype html><meta charset="utf-8"><style>:root { --input-height: 30px; } .modal { box-sizing: border-box; width: 300px; padding: 16px; } button { white-space: nowrap; height: 30px; }
+${styles}</style><div class="modal vam-review-modal"><div class="modal-content"><div class="vam-analysis-mode"><button>Use the open map</button><button>Give a topic only</button></div><button class="vam-picker-row"><span class="vam-picker-name">${long}</span></button><div class="vam-conflict-options"><div class="vam-conflict-option"><div class="vam-conflict-option-text"><strong>Use file contents</strong><span>Keep what is saved in the file and drop the changes on screen</span></div><button>Use file</button></div></div></div></div>`);
+    const seen = await withChrome(chrome, directory, pathToFileURL(file).href, async send => {
+      const { result } = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+        const content = document.querySelector('.modal-content');
+        return { sideways: content.scrollWidth - content.clientWidth, row: document.querySelector('.vam-picker-row').scrollWidth - document.querySelector('.vam-picker-row').clientWidth, mode: document.querySelector('.vam-analysis-mode').scrollWidth - document.querySelector('.vam-analysis-mode').clientWidth };
+      })()` });
+      return result.value;
+    });
+    assert.deepEqual(seen, { sideways: 0, row: 0, mode: 0 });
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});

@@ -1372,7 +1372,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 /* A destructive action inside a row of ordinary buttons. */
 .vam-danger-text { color: color-mix(in srgb, var(--color-red) 75%, var(--text-normal)); }
 /* Map conflict: two plain choices, hand-merging folded away. */
-.vam-conflict-options { display: grid; gap: 8px; margin: 12px 0; }
+.vam-conflict-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 12px 0; }
 .vam-conflict-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); }
 .vam-conflict-option-text { display: grid; gap: 2px; min-width: 0; }
 .vam-conflict-merge > summary { color: var(--text-muted); cursor: pointer; font-size: var(--font-ui-small); font-weight: 600; }
@@ -1784,7 +1784,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-picker-row { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; height: auto; min-height: 40px; padding: 12px 14px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); color: var(--text-normal); box-shadow: none; text-align: start; cursor: pointer; }
 .vam-picker-row[aria-checked="true"] { border-color: var(--interactive-accent); background: var(--background-modifier-active-hover); }
 .vam-picker-row:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
-.vam-picker-name { font-size: var(--font-ui-medium); color: var(--text-normal); }
+.vam-picker-name { font-size: var(--font-ui-medium); color: var(--text-normal); white-space: normal; text-align: start; }
 .vam-picker-desc { font-size: var(--font-ui-small); color: var(--text-muted); white-space: normal; }
 .vam-picker-more { margin-top: 10px; min-height: 40px; background: transparent; box-shadow: none; color: var(--text-muted); }
 .vam-picker-broken { flex-direction: row; align-items: center; justify-content: space-between; cursor: default; }
@@ -2334,7 +2334,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 
 /* Build Analysis Tree: review step */
 .vam-analysis-mode { display: flex; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); overflow: hidden; }
-.vam-analysis-mode button { flex: 1; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.vam-analysis-mode button { flex: 1; min-width: 0; height: auto; min-height: var(--input-height); white-space: normal; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .vam-analysis-mode button.is-active { background: var(--background-modifier-active-hover); color: var(--text-accent); font-weight: var(--font-semibold); }
 .vam-analysis-review { display: flex; flex-direction: column; gap: var(--size-4-2); margin-top: var(--size-4-3); max-width: 44rem; margin-inline: auto; width: 100%; }
 .vam-analysis-outline { display: flex; flex-direction: column; gap: var(--size-2-2); max-height: 40vh; overflow-y: auto; }

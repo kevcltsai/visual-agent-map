@@ -79,3 +79,24 @@ test('undo of a Japanese write gives the Chinese note its own headings back, and
   await step.redo();
   assert.equal(clock(h.contents.get(node.path)), now);
 });
+
+test('an old note that mixes English headings with a Chinese Preview label is not relabelled, and undo gives it back byte for byte', async () => {
+  const { noteUndoStep } = load('experiences/visual-map/note-undo.ts', { obsidian: require('./support.cjs').obsidian });
+  const h = fixture('zh-TW');
+  const node = await topicNote(h.repo, 'Old');
+  const mixed = h.contents.get(node.path)
+    .replace(/^## 目前摘要$/m, '## Current Summary').replace(/^## 詳細內容$/m, '## Detail')
+    .replace(/^(## Current Summary\n\n.*\n)/m, '$1\n> [!info]- 預覽\n> Old preview\n');
+  h.contents.set(node.path, mixed);
+  const clock = text => body(text).replace(/^updated: .*$/m, '');
+  const before = await h.repo.readNote(node.path);
+  assert.equal(before.headingLanguage, undefined);
+  await h.repo.updateNote(node.path, { ...JA, status: 'completed' }, { structure: outputStructure('ja') });
+  const written = h.contents.get(node.path);
+  assert.match(written, /^## Current Summary$/m);
+  assert.match(written, /^> \[!info\]- 預覽$/m, 'an old mixed note keeps its own labels');
+  assert.equal(previews(written), 1, written);
+  const step = noteUndoStep({ repo: h.repo, path: node.path, before, after: await h.repo.readNote(node.path), label: 'x' });
+  await step.undo();
+  assert.equal(clock(h.contents.get(node.path)), clock(mixed));
+});

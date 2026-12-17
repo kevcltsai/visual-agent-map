@@ -56,7 +56,6 @@ import {
   customDetailCallout,
   customDetailStructure,
   customDetailRule,
-  DECOMPOSE,
   DEFAULT_TASK,
   detailStructure,
   CONFLICT_RULE,
@@ -119,7 +118,7 @@ const LABEL_SYNTHESIZE_OUTLINE = {
 };
 
 /** Which task step a prompt is for; `default` is a request without a mode. */
-export type PromptStep = "research" | "quick" | "decompose" | "synthesize" | "merge" | "default";
+export type PromptStep = "research" | "quick" | "synthesize" | "merge" | "default";
 
 /** The zone of a template block a segment holds: its sections, or its format rules. */
 export type BlockPart = "sections" | "format";
@@ -163,7 +162,6 @@ export function promptStepOf(context: TaskContext): PromptStep {
   switch (context.mode) {
     case "task":
       return "research";
-    case "decompose":
     case "synthesize":
     case "merge":
       return context.mode;
@@ -454,23 +452,21 @@ export function assembleTaskPrompt(
       : updateMode === "fresh"
         ? GENERAL_TASK_FRESH
         : GENERAL_TASK
-    : step === "decompose"
-      ? DECOMPOSE
-      : step === "synthesize"
-        ? updateMode === "top"
+    : step === "synthesize"
+      ? updateMode === "top"
+        ? context.planBrief
+          ? SYNTHESIZE_PLAN_TOP
+          : SYNTHESIZE_TOP
+        : updateMode === "fresh"
           ? context.planBrief
-            ? SYNTHESIZE_PLAN_TOP
-            : SYNTHESIZE_TOP
-          : updateMode === "fresh"
-            ? context.planBrief
-              ? SYNTHESIZE_PLAN_FRESH
-              : SYNTHESIZE_FRESH
-            : context.planBrief
-              ? SYNTHESIZE_PLAN
-              : SYNTHESIZE
-        : step === "merge"
-          ? MERGE
-          : DEFAULT_TASK;
+            ? SYNTHESIZE_PLAN_FRESH
+            : SYNTHESIZE_FRESH
+          : context.planBrief
+            ? SYNTHESIZE_PLAN
+            : SYNTHESIZE
+      : step === "merge"
+        ? MERGE
+        : DEFAULT_TASK;
   const quick = step === "quick";
   const none = inLanguage(NONE, language);
   const topicAnchor: FollowAnchor = { kind: "topic", text: context.title };
@@ -553,25 +549,21 @@ export function assembleTaskPrompt(
     );
   else add(fixed(inLanguage(modeFragment, language), "step"));
   if (isGeneral && context.titleCheck) add(fixed(`\n\n${inLanguage(TITLE_CHECK, language)}`, "title-check"));
-  if (step === "decompose") add(fixed("", "template"));
-  else {
-    const pieces: Piece[][] = [];
-    // "AI suggested" (trusted context flag): the AI decides the sections of a first research, in place of the template's.
-    const aiDecides = context.aiSections === "decide" && isGeneral;
-    if (selection.template.adaptive)
-      pieces.push([fixed(inLanguage(ADAPTIVE_DETAIL_STRUCTURE, language), "adaptive-detail-structure")]);
-    else if (aiDecides) pieces.push([fixed(inLanguage(AI_DECIDED_SECTIONS, language), "ai-decided-sections")]);
-    else pieces.push(sectionPieces(parts, selection.template.id));
-    if (context.aiSections === "follow" && (isGeneral || step === "synthesize"))
-      pieces.push([fixed(inLanguage(AI_FOLLOWED_SECTIONS, language), "ai-followed-sections")]);
-    // A merge keeps the sources' own formatting; the syntax suggestions would invite callouts the sources lack.
-    if (readerFacingDetail(context) && step !== "merge") {
-      const text = format;
-      if (text)
-        pieces.push([[text, { kind: "block", category: "template", id: selection.template.id, part: "format" }]]);
-    }
-    add(...withSeparators(pieces));
+  const pieces: Piece[][] = [];
+  // "AI suggested" (trusted context flag): the AI decides the sections of a first research, in place of the template's.
+  const aiDecides = context.aiSections === "decide" && isGeneral;
+  if (selection.template.adaptive)
+    pieces.push([fixed(inLanguage(ADAPTIVE_DETAIL_STRUCTURE, language), "adaptive-detail-structure")]);
+  else if (aiDecides) pieces.push([fixed(inLanguage(AI_DECIDED_SECTIONS, language), "ai-decided-sections")]);
+  else pieces.push(sectionPieces(parts, selection.template.id));
+  if (context.aiSections === "follow" && (isGeneral || step === "synthesize"))
+    pieces.push([fixed(inLanguage(AI_FOLLOWED_SECTIONS, language), "ai-followed-sections")]);
+  // A merge keeps the sources' own formatting; the syntax suggestions would invite callouts the sources lack.
+  if (readerFacingDetail(context) && step !== "merge") {
+    const text = format;
+    if (text) pieces.push([[text, { kind: "block", category: "template", id: selection.template.id, part: "format" }]]);
   }
+  add(...withSeparators(pieces));
   add(fixed(quick ? quickGuidance(context, language) : researchGuidance(context, language), "research-guidance"));
   if (mapTreeWanted(context)) add(fixed(inLanguage(MAP_TREE_RULE, language), "map-tree-rule"));
   if (outlineWanted(context)) add(fixed(inLanguage(RESEARCH_OUTLINE, language), "research-outline"));
@@ -592,8 +584,7 @@ export function assembleTaskPrompt(
       : freshSynthesis
         ? LABEL_DETAIL_FRESH
         : LABEL_DETAIL;
-  const hideDetail =
-    step === "decompose" || (updateMode === "fresh" && (isGeneral || (step === "synthesize" && !context.detail)));
+  const hideDetail = updateMode === "fresh" && (isGeneral || (step === "synthesize" && !context.detail));
   add(input(!hideDetail ? `${inLanguage(detailLabel, language)}:\n${context.detail || none}` : "", "detail"));
   add(input(`${inLanguage(LABEL_RULES, language)}:\n${context.rules || none}`, "rules"));
   add(
@@ -640,9 +631,8 @@ export function assembleTaskPrompt(
     text: segments.map(segment => segment.text).join(""),
     segments,
     charts: partsAskForCharts(parts, selection, format, context.aiSections === "decide" && isGeneral),
-    // The decompose step carries no template, so a template that could not be read changes nothing there.
-    issues: step === "decompose" ? [] : parts.issues,
-    notices: step === "decompose" ? [] : parts.notices
+    issues: parts.issues,
+    notices: parts.notices
   };
 }
 

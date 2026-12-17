@@ -20,8 +20,6 @@ test('P1-b: reader-facing detail headings start at ### and never skip a level', 
   const expected = '### Route overview\n\ntext\n\n#### Meals\n\n- a\n\n```md\n## not a heading\n```\n\n### Checklist\n\n#### Deep';
   assert.equal((await ask({ mode: undefined, detailFormat: 'adaptive' }, written)).detail, expected);
   assert.equal((await ask({ mode: undefined, detailFormat: 'adaptive' }, '# Title\n\n## Part\n\n### Sub')).detail, '### Title\n\n#### Part\n\n##### Sub');
-  // Machine-read structures keep their headings.
-  assert.equal((await ask({ mode: 'decompose' }, written)).detail, written);
 });
 
 test('P0/P1-b: reader-facing prompts forbid internal IDs and review comments and ask for headings from ###', async () => {

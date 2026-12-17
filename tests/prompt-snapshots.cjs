@@ -49,17 +49,15 @@ test('collect snapshots: AiTaskService general task prompt', async () => {
     const mapTree = loadModule('experiences/visual-map/subtree-plan.ts').buildCardTree([{ id: 'r', parentId: null, title: 'Root', summary: '', researched: true }, { id: 'a', parentId: 'r', title: 'Topic T', summary: '', researched: true }, { id: 'b', parentId: 'r', title: 'Branch B', summary: '', researched: true }, { id: 'b1', parentId: 'b', title: 'Leaf B1', summary: '', researched: false }], 'a', language === 'en' ? 'en' : 'zh').text;
     await recordContext(`service.task-map-tree.${tag}`, 'AiTaskService instructions: mode task, web research, standard depth with the map tree (rule, outline-first step, outline in the schema)', language, { ...ctx, mapTree });
     await recordContext(`service.task-map-tree-fast.${tag}`, 'AiTaskService instructions: mode task, local research, fast depth with the map tree (rule only, no outline)', language, { ...ctx, researchMode: 'local', researchDepth: 'fast', mapTree });
-    await recordContext(`service.decompose-deep.${tag}`, 'AiTaskService instructions: mode decompose, deep research', language, { ...ctx, mode: 'decompose', researchDepth: 'deep' });
     await recordContext(`service.synthesize-local.${tag}`, 'AiTaskService instructions: mode synthesize, local, visual off', language, { ...ctx, mode: 'synthesize', researchMode: 'local', visualMode: 'off' });
     // Topic chat integration in Standard: the same synthesize prompt with web research on (the side-bar integration stays local).
     await recordContext(`service.synthesize-standard.${tag}`, 'AiTaskService instructions: mode synthesize, Standard (web research), visual off', language, { ...ctx, mode: 'synthesize', researchMode: 'research', visualMode: 'off' });
     await recordContext(`service.synthesize-summary-direction.${tag}`, 'AiTaskService instructions: mode synthesize with summary-bracket conclusion directions (summary-bracket P1, read-only)', language, { ...ctx, mode: 'synthesize', researchMode: 'local', visualMode: 'off', summaryDirections: language === 'en' ? '- B; C\n  Both point to excessive cost; recommend postponing' : '- B；C\n  兩者都指向成本過高，結論應建議延後' });
     // Prompt topics run-all (V1): the integration of a Prompt topic over its children's summaries: the note's own Prompt, then the default instruction (evidence, for and against, contradictions; no conclusion unless asked).
     await recordContext(`service.synthesize-prompt-default.${tag}`, 'AiTaskService instructions: mode synthesize, local, visual off, task = a Prompt topic integration (the Prompt then the default organise-only instruction)', language, { ...ctx, mode: 'synthesize', researchMode: 'local', visualMode: 'off', task: loadModule('experiences/visual-map/steps/fragments.ts').promptIntegrationTask(language, language === 'en' ? 'Compare the three vendors on price.' : '比較三家供應商的價格。') });
-    // Annotated image P5a: the fixed beef-cut case (plan Validation); research and expand (decompose) tasks carry the anchor section, read-only.
+    // Annotated image P5a: the fixed beef-cut case (plan Validation); research tasks carry the anchor section, read-only.
     const anchorContext = loadModule('experiences/visual-map/anchor-context.ts').anchorContextFor(ANCHOR_CASE_ITEMS[language === 'en' ? 'en' : 'zh'], 'rib', id => (language === 'en' ? 'Ribeye' : '肋眼'), language);
     await recordContext(`service.research-anchor-context.${tag}`, 'AiTaskService instructions: mode task, web research with an annotated-image anchorContext (two anchors, read-only data, not a source)', language, { ...ctx, anchorContext });
-    await recordContext(`service.decompose-anchor-context.${tag}`, 'AiTaskService instructions: mode decompose (expand) with an annotated-image anchorContext', language, { ...ctx, mode: 'decompose', researchDepth: 'deep', anchorContext });
     // Research editor S1a P2: a card's division of labour (planBrief) and the figures it owns; the integration text of a planned parent in each update mode. Existing cases above are unchanged.
     // The sample is the text buildCardBrief makes now (a card's question and the one figure it owns), not an older wording.
     const planBrief = language === 'en' ? 'This card:\n- Question to answer:What does the pilot cost?\n\nFigures this card finds or computes (only this card does):\n- Total cost' : '這張卡：\n- 要回答的問題：試辦要花多少錢？\n\n這張卡要查或算的數字（只在這張卡查、算）：\n- 總額';
@@ -148,7 +146,6 @@ test('collect snapshots: style combinations per step (safety net before the prom
     for (const [name, key, text] of research) await recordContext(`service.task-style-file-${name}.${tag}`, `AiTaskService instructions: mode task with a note style file (${text})`, language, withStyle(ctx, styles[key]));
     const steps = {
       quick: { ...ctx, researchMode: 'local', researchDepth: 'normal', visualMode: 'off', mapAiMode: 'quick' },
-      decompose: { ...ctx, mode: 'decompose', researchDepth: 'deep' },
       synthesize: { ...ctx, mode: 'synthesize', researchMode: 'local', visualMode: 'off' },
       merge: { ...ctx, mode: 'merge', researchMode: 'local', visualMode: 'off' }
     };
@@ -295,7 +292,6 @@ test('collect snapshots: Claude structured-output instruction (task, chart)', as
     const ctx = { ...base, outputLanguage: language };
     await recordContext(`claude.task-general.${tag}`, 'AiTaskService instructions for Claude: mode task, web research (StructuredOutput-first sentence)', language, ctx, claude);
     await recordContext(`claude.task-quick.${tag}`, 'AiTaskService instructions for Claude: Quick AI mode research (StructuredOutput-first sentence, no tools)', language, { ...ctx, researchMode: 'local', researchDepth: 'normal', visualMode: 'off', mapAiMode: 'quick' }, claude);
-    await recordContext(`claude.task-decompose.${tag}`, 'AiTaskService instructions for Claude: mode decompose', language, { ...ctx, mode: 'decompose', researchDepth: 'deep' }, claude);
     await recordContext(`claude.task-synthesize.${tag}`, 'AiTaskService instructions for Claude: mode synthesize, local', language, { ...ctx, mode: 'synthesize', researchMode: 'local', visualMode: 'off' }, claude);
   }
   const { chartStep } = loadModule('core/steps/chart/step.ts');

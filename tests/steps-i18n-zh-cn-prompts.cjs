@@ -48,7 +48,7 @@ const ISSUE_PAIRS = Object.keys(zhTW).filter(key => key.startsWith('ui.detail_co
 // Only the snapshots that quote count issues (the repair-counts prompt of a style file) may use these pairs. The list
 // is exact: service.task-style-file-sections plus the 21 style-file snapshots the prompt-assembler safety net added
 // (commit 3190387: task, quick, synthesize and merge variants, each with its numbered repair-counts prompt). Their
-// repair-counts line has the same shape as the original one. Decompose has no count repair, so it is not listed.
+// repair-counts line has the same shape as the original one.
 const ISSUE_BASE_LIST = new Set([
   'service.merge-style-file-callout-map.2',
   'service.merge-style-file-callouts-placed.2',
@@ -138,7 +138,7 @@ test('zh-CN prompt snapshots differ from zh-TW only on language names (one posit
   assert.ok(total > 0, 'the snapshots parameterise at least one language name');
 });
 
-test('zh-CN prompt snapshots: exactly 114 lines carry a research.* text that differs from zh-TW (the dictionary-sourced instructions)', () => {
+test('zh-CN prompt snapshots: exactly 104 lines carry a research.* text that differs from zh-TW (the dictionary-sourced instructions)', () => {
   const simplified = RESEARCH_KEYS.filter(key => zhCN[key] !== zhTW[key]).map(key => zhCN[key]);
   assert.ok(simplified.length > 0, 'some research.* texts are Simplified');
   const lines = bases.flatMap(base => fs.readFileSync(path.join(directory, cnFile(base)), 'utf8').split('\n').filter(line => simplified.some(text => line.includes(text))));
@@ -156,10 +156,11 @@ test('zh-CN prompt snapshots: exactly 114 lines carry a research.* text that dif
   // + the zh-CN snapshot service.task-knowledge-brief (tree kinds: the shared outline of a knowledge tree), one line = 119.
   // - the three zh-CN snapshots view.{guided,guided-empty-direction,synthesis-directions} (removed with the old subtopic and direction steps), one line each = 116.
   // - the two zh-CN argument map snapshots (removed with the argument map) = 114.
-  assert.equal(lines.length, 114);
+  // - the ten zh-CN decompose snapshots (removed with the old expansion mode), one line each = 104.
+  assert.equal(lines.length, 104);
 });
 
-test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 112 output-language sentences and 102 clauses, none in zh-TW', () => {
+test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 102 output-language sentences and 102 clauses, none in zh-TW', () => {
   const total = { rules: 0, clauses: 0 };
   for (const file of fs.readdirSync(directory).filter(name => /\.zh-CN(\.\d+)?\.txt$/.test(name))) {
     const found = stripVerbatim(fs.readFileSync(path.join(directory, file), 'utf8'));
@@ -186,5 +187,6 @@ test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 112 out
   // The zh-CN snapshot service.task-knowledge-brief (tree kinds) adds 1 sentence and 1 clause: 117 and 105.
   // The removed view.{guided,guided-empty-direction,synthesis-directions} zh-CN snapshots take 3 sentences and 1 clause: 114 and 104.
   // The removed argument map snapshots take 2 sentences and 2 clauses: 112 and 102.
-  assert.deepEqual(total, { rules: 112, clauses: 102 });
+  // The removed decompose snapshots take 10 sentences and no clause: 102 and 102.
+  assert.deepEqual(total, { rules: 102, clauses: 102 });
 });

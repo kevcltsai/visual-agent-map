@@ -134,7 +134,8 @@ const replacesOutline = (note: Note): boolean =>
 
 /**
  * What the summary of a researched card is written from: its preview and text, without the sentence an automatic preview starts
- * with. That is an old summary, maybe an older one than the card has now: a rewrite leaves the preview as it is.
+ * with. That is an old summary, maybe an older one than the card has now: a rewrite leaves the preview as it is. "" when there is
+ * no text and the preview is not the user's: an automatic one without a text is what an earlier 深摘要 guessed from the titles.
  */
 const noteContent = ({
   summary,
@@ -148,20 +149,16 @@ const noteContent = ({
     followedPreview(previewSection ?? "", "", previewAutoHash, previewInitialized === true).preview !== null;
   const own = preview.replace(summaryLead(summary), "");
   const body = proofBody(detail);
-  return proofBody(
-    `${automatic && body ? own.replace(/^\s*[^\s#>|<!*+\-`][^\n]*(?=\n\s*\n|\s*$)/, "") : own}\n\n${detail}`
-  );
+  if (automatic && !body) return "";
+  return proofBody(`${automatic ? own.replace(/^\s*[^\s#>|<!*+\-`][^\n]*(?=\n\s*\n|\s*$)/, "") : own}\n\n${detail}`);
 };
 
 /**
  * What 深摘要 writes a card from: the text of its note when it is researched. "" for a card that is not, and for one that is
- * called researched but whose note has nothing but its summary: both are written from the titles and the cards above and below. The
- * preview an earlier 深摘要 gave such a card is no text of its own either.
+ * called researched but whose note has nothing but its summary: both are written from the titles and the cards above and below.
  */
 const researchedContent = (note: Note): string =>
-  note.status === "idea" || note.status === "error" || (note.researchOutline && !proofBody(note.detail))
-    ? ""
-    : noteContent(note);
+  note.status === "idea" || note.status === "error" ? "" : noteContent(note);
 
 /** 全部研究深摘要 and 全部研究淺研究 on this map. They share 全部研究's run key, so its button shows them and stops them. */
 export class ResearchLevels {

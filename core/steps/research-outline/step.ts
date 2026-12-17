@@ -158,16 +158,18 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
       const said = singleLine(row.summary, 200);
       // Without a note the AI may write about the card ("not researched yet") instead of its subject.
       const onSubject = card.content ? (text: string) => text : withoutCardStatus;
-      const lead = onSubject(said);
-      if (said && !lead) {
+      const given = (Array.isArray(row.points) ? row.points : [])
+        .map(point => singleLine(point, 200).replace(/^(?:[-*•]|\d+[.)、])\s*/, ""))
+        .filter(point => point && bare(point) !== bare(said));
+      const preview = typeof row.preview === "string" ? row.preview : "";
+      const written = onSubject(preview);
+      // One sentence alone may be misread: the card has no subject only when more of the reply says so.
+      const lead = onSubject(said) || said;
+      if (said && !onSubject(said) && (written !== preview || given.some(point => !onSubject(point)))) {
         texts.set(card.id, { summary: "", preview: "" });
         continue;
       }
-      const given = (Array.isArray(row.points) ? row.points : [])
-        .map(point => singleLine(point, 200).replace(/^(?:[-*•]|\d+[.)、])\s*/, ""))
-        .filter(point => point && bare(point) !== bare(lead));
       const points = given.map(onSubject).filter(Boolean).slice(0, DEEP_SUMMARY_MAX_POINTS);
-      const written = typeof row.preview === "string" ? onSubject(row.preview) : "";
       // Points that went are made up for by the first sentences of the preview, which then does not say them again.
       if (given.length >= DEEP_SUMMARY_MIN_POINTS && points.length < DEEP_SUMMARY_MIN_POINTS)
         points.push(
@@ -178,8 +180,8 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
             .map(sentence => singleLine(sentence, 200))
             .slice(0, DEEP_SUMMARY_MIN_POINTS - points.length)
         );
-      const preview = card.content ? "" : previewWithout(written, [lead, ...points]);
-      if (!lead || points.length < DEEP_SUMMARY_MIN_POINTS || (!preview && !card.content)) continue;
+      const shown = card.content ? "" : previewWithout(written, [lead, ...points]);
+      if (!lead || points.length < DEEP_SUMMARY_MIN_POINTS || (!shown && !card.content)) continue;
       // Live (haiku): "true：cat cafe, domestic cat" — the switch said back, and a second choice.
       const cover =
         request.covers && !card.content
@@ -190,7 +192,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
           : "";
       texts.set(card.id, {
         summary: composeDeepSummary(lead, points),
-        preview,
+        preview: shown,
         // English words only: "none", an empty text or another script is no picture.
         ...(/^(?!none$)[\x20-\x7e]*[a-z]{3}/i.test(cover) ? { cover } : {})
       });

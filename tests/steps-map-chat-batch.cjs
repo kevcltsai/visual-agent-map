@@ -379,6 +379,7 @@ test('chat research: images the user asked for start the batch with imagesRequir
   assert.equal(starts[0].request.imageSearch, true);
   assert.equal(starts[0].request.imagesRequired, true, 'asked for images: VISUAL_ON, not "auto"');
   assert.equal(starts[0].request.batchModel, 'claude:opus', 'the batch is fixed to the model the chat menu shows when it starts');
+  assert.equal(starts[0].request.batchReasoning, 'low', 'and to its level');
   assert.equal('model' in starts[0].request, false, 'no model is picked for the run');
   assert.equal(chat.messages[0].batch.request.batchModel, 'claude:opus', 'kept with the batch for a rerun');
   // No images asked: nothing is required.
@@ -386,16 +387,20 @@ test('chat research: images the user asked for start the batch with imagesRequir
   await other.run();
   assert.equal(other.starts[0].request.imagesRequired, false);
 });
-test('chat research: a rerun keeps the batch model and the required images even after the menu changed', async () => {
+test('chat research: a rerun keeps the batch model, its level and the required images even after the menu changed', async () => {
   const { instance, starts } = await rig();
   instance.plugin.settings.cliModel = 'claude:sonnet';
-  const message = { batch: batchOf(4, 2, { request: { ...REQUEST, imageSearch: true, batchModel: 'claude:opus' } }) };
+  const message = { batch: batchOf(4, 2, { request: { ...REQUEST, imageSearch: true, batchModel: 'claude:opus', batchReasoning: 'high' } }) };
   await instance.chatResearch.rerunChatBatch(message);
   assert.equal(starts[0].request.batchModel, 'claude:opus');
+  assert.equal(starts[0].request.batchReasoning, 'high');
   assert.equal(starts[0].request.imagesRequired, true);
 });
 test('chat research: the batch model is read back from the record; a bad value is dropped', () => {
   const read = batchModel => restore([startLine(1), endLine(1), ev(1, 'research_batch', { topics: [{ id: 'a', title: 'A' }], request: { ...REQUEST, batchModel } })]).turns[0].batch.request;
   assert.equal(read('claude:opus').batchModel, 'claude:opus');
   for (const bad of [5, '', 'x'.repeat(201)]) assert.equal('batchModel' in read(bad), false, String(bad));
+  const level = batchReasoning => restore([startLine(1), endLine(1), ev(1, 'research_batch', { topics: [{ id: 'a', title: 'A' }], request: { ...REQUEST, batchReasoning } })]).turns[0].batch.request;
+  assert.equal(level('high').batchReasoning, 'high');
+  for (const bad of [undefined, 5, '', 'max', ['high']]) assert.equal('batchReasoning' in level(bad), false, String(bad));
 });

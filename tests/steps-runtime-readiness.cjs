@@ -304,6 +304,9 @@ test('A3 map chat: typing pre-starts the chat\'s own model with VAM\'s system pr
   plugin.treeModelChoice = () => ({ model: 'claude:haiku', reasoning: 'auto' });
   chat.prewarmMapChat();
   assert.equal(out.prewarm.length, 3, 'another model at once');
+  plugin.treeModelChoice = () => ({ model: 'claude:haiku', reasoning: 'high' });
+  chat.prewarmMapChat();
+  assert.equal(out.prewarm.length, 4, 'another level at once');
 });
 
 test('A3 a plugin folder that throws never fails the caller, starts nothing and releases nothing', () => {

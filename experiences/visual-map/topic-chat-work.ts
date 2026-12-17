@@ -133,7 +133,9 @@ export class TopicChatWork {
     steers: TopicChatSteers,
     depth: IntegrationDepth,
     live: () => boolean,
-    once: Partial<Pick<TaskOptions, "visualMode" | "videoMode">> = {}
+    once: Partial<Pick<TaskOptions, "visualMode" | "videoMode">> = {},
+    /** The model and level of the whole request. */
+    choice: RunOnceModel = this.runAvailability.runChoice()
   ): Promise<SubtreeChainOutcome> {
     const plan = this.cardContext.subtreePlanNodes();
     const steps: Array<{ kind: "research" | "integrate"; id: string }> = [];
@@ -188,7 +190,8 @@ export class TopicChatWork {
             undefined,
             undefined,
             false,
-            once
+            once,
+            choice
           );
           if (done.result) outcome.done++;
           tallyResearch(outcome.web, done.result);
@@ -204,6 +207,7 @@ export class TopicChatWork {
               researchMode: "local",
               subtreeIntegration: true,
               skipCharts: true,
+              runOnce: choice,
               signal: controller.signal,
               onProgress: () => {}
             },
@@ -249,7 +253,9 @@ export class TopicChatWork {
     steer?: ResearchSteer,
     charts = true,
     /** The chat's "this time" words for images and videos: they win over the settings for this run only and are never saved. */
-    once: Partial<Pick<TaskOptions, "visualMode" | "videoMode">> = {}
+    once: Partial<Pick<TaskOptions, "visualMode" | "videoMode">> = {},
+    /** The model and level of the whole request, its planning call included. */
+    choice: RunOnceModel = this.runAvailability.runChoice()
   ): Promise<{ result?: AiResult; failure?: string; media: string }> {
     let result: AiResult | undefined;
     let failure: string | undefined;
@@ -270,7 +276,7 @@ export class TopicChatWork {
     let stored: { text: string; figureNames: readonly string[] } | undefined;
     if (run.switches.plan) {
       try {
-        stored = await this.planOne(node, language, signal);
+        stored = await this.planOne(node, language, signal, choice);
       } catch (error) {
         this.planBlocks.noticePlanFailure(error, signal);
         return { failure: this.plugin.recordFailure("research-plan", error), media };
@@ -302,7 +308,7 @@ export class TopicChatWork {
         ...(stored?.figureNames.length ? { planFigureNames: [...stored.figureNames] } : {})
       },
       accepted,
-      undefined,
+      choice,
       steer
     );
     launched?.();
@@ -313,11 +319,11 @@ export class TopicChatWork {
   private async planOne(
     node: MapNode,
     language: ContentLanguage,
-    signal: AbortSignal
+    signal: AbortSignal,
+    { model, reasoning }: RunOnceModel
   ): Promise<{ text: string; figureNames: readonly string[] } | undefined> {
     const stored = await this.topicIntegration.storedBriefsFor([node], async () => language, signal, "each");
     if (stored.has(node.id)) return stored.get(node.id);
-    const model = this.runAvailability.currentModelId();
     let planned: { text: string; figureNames: readonly string[] } | undefined;
     await this.plugin.confirmAiUsage(model, async () => {
       const session = await planBatchTrees(
@@ -329,7 +335,7 @@ export class TopicChatWork {
           requirements: "",
           userWords: [],
           pointByPoint: true,
-          base: this.cardContext.planRequestBase(model, this.cardContext.batchLanguageSource()),
+          base: this.cardContext.planRequestBase(model, this.cardContext.batchLanguageSource(), reasoning),
           blocks: this.planBlocks.planBlockPorts(signal)
         },
         signal

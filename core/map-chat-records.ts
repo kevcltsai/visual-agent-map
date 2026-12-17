@@ -4,6 +4,7 @@
  * The writer lives in experiences/visual-map/map-chat-record-writer.ts; this file has the format, the path whitelist and the reading.
  */
 
+import type { ReasoningLevel } from "../ai/types";
 import { parseVersionedJsonLines, serializeVersionedJsonLine } from "./versioned-json-lines";
 import { parseChatBasis, type MapChatBasis } from "./map-chat-basis";
 import { MAP_CHAT_CHAIN_END_REASONS, resumeRound, type MapChatChainEndReason } from "./map-chat-chain";
@@ -418,6 +419,7 @@ export interface RestoredChainResume {
 
 const BATCH_TOPIC_LIMIT = 1000;
 const BATCH_TITLE_LIMIT = 200;
+const REASONING_LEVELS = new Set<ReasoningLevel>(["auto", "low", "medium", "high"]);
 /** A hand-edited file cannot put anything but known, typed values into a batch: every field is checked, unknown ones are dropped. */
 function restoredBatchRequest(raw: unknown): ChatBatchRequest {
   const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -436,6 +438,9 @@ function restoredBatchRequest(raw: unknown): ChatBatchRequest {
     ...(typeof value.model === "string" && value.model.length <= 200 ? { model: value.model } : {}),
     ...(typeof value.batchModel === "string" && value.batchModel && value.batchModel.length <= 200
       ? { batchModel: value.batchModel }
+      : {}),
+    ...(REASONING_LEVELS.has(value.batchReasoning as ReasoningLevel)
+      ? { batchReasoning: value.batchReasoning as ReasoningLevel }
       : {})
   };
 }

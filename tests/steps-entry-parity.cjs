@@ -389,7 +389,8 @@ function member(source, header) {
 const TREE_READ = /treeModelChoice\(\)|this\.modelFor\(|this\.cardContext\.modelFor\(|this\.host\.modelFor\(|this\.host\.treeModel\(\)|ports\.treeModel\(\)|settings\.treeModel/;
 // `note.model` is the content model; only the settings and the current-model resolution tell them apart.
 const CONTENT_SETTING = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning/;
-const CONTENT_READ = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning|note\.model\b|note\.reasoning\b/;
+// `runChoice()` is the content model and level, fixed for one run.
+const CONTENT_READ = /runAvailability\.runChoice\(\)|currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning|note\.model\b|note\.reasoning\b/;
 const TREE_NAMES = /treeModel|treeReasoning|this\.modelFor\(|this\.cardContext\.modelFor\(/;
 
 const TREE_ENTRIES = [

@@ -126,6 +126,9 @@ export class ResearchAllControl {
     const live = (): boolean => !this.closed && this.session.path === mapPath && this.session.map?.id === mapId;
     // The research switches of this whole run: a change while it runs applies from the next one.
     const settled = this.runAvailability.modeOptions();
+    // So are its model and level: every batch, plan and integration of the run uses these.
+    const choice = this.runAvailability.runChoice();
+    const batchChoice = { batchModel: choice.model, batchReasoning: choice.reasoning };
     let nothingLeft = false;
     // Older notes the planned parents' integrations read as summaries only.
     let summaryOnly = 0;
@@ -172,6 +175,7 @@ export class ResearchAllControl {
               {
                 requirements: "",
                 settled,
+                ...batchChoice,
                 ...(again || split.knowledgeIds.length >= 2 ? { rewrite: true } : {}),
                 ...(referenceGroups.length ? { referenceGroups } : {})
               },
@@ -227,7 +231,7 @@ export class ResearchAllControl {
           plan: async (cards, planSignal) => {
             let outcome: ResearchAllPlanOutcome = { kind: "planned" };
             // The usage notice comes first (once per model: the batches after it do not ask again).
-            const confirmed = await this.plugin.confirmAiUsage(this.runAvailability.currentModelId(), async () => {
+            const confirmed = await this.plugin.confirmAiUsage(choice.model, async () => {
               const tree = this.cardContext.subtreePlanNodes();
               const ids = [...cards.research, ...cards.integrate];
               const stopped = await preflight(cards, planSignal);
@@ -250,8 +254,9 @@ export class ResearchAllControl {
                     userWords: [],
                     pointByPoint: !!settled.switches?.plan,
                     base: this.cardContext.planRequestBase(
-                      this.runAvailability.currentModelId(),
-                      this.cardContext.batchLanguageSource()
+                      choice.model,
+                      this.cardContext.batchLanguageSource(),
+                      choice.reasoning
                     ),
                     blocks: this.planBlocks.planBlockPorts(planSignal)
                   },
@@ -289,6 +294,7 @@ export class ResearchAllControl {
                   {
                     requirements: "",
                     settled,
+                    ...batchChoice,
                     ...(rewrite ? { rewrite: true } : {}),
                     ...(referenceGroups.length ? { referenceGroups } : {})
                   },
@@ -374,7 +380,8 @@ export class ResearchAllControl {
               onSummaryOnly: count => {
                 summaryOnly += count;
               },
-              rewrite
+              rewrite,
+              runOnce: choice
             });
             if (outcome === "written") writtenIds.add(id);
             return outcome;
@@ -444,7 +451,7 @@ export class ResearchAllControl {
         if (treeAsked && this.zonesAllowed()) nothingLeft = true;
         else new Notice(t("ui.research_all_finished_0_1_2", 0, 0, 0));
       } else if (plan.leafIds.length && !split.knowledgeIds.length) await run();
-      else await this.plugin.confirmAiUsage(this.runAvailability.currentModelId(), run);
+      else await this.plugin.confirmAiUsage(choice.model, run);
     } catch (error) {
       errorNotice(error);
     } finally {

@@ -1272,6 +1272,19 @@ test('turn: a pending notice is accepted once, before the build; the build and t
   assert.deepEqual(r.state.builtWith, ['claude:sonnet']);
 });
 
+test('turn: the automatic rounds of one request keep the model and level it started with', async () => {
+  const r = turnRig({ choices: [{ model: 'claude:opus', reasoning: 'medium' }, { model: 'claude:haiku', reasoning: 'low' }] });
+  const run = { state: { round: 1, maxRounds: 3, remaining: 0, autoApply: false, calls: 0, phase: 'round' }, createdIds: new Set() };
+  r.state.run = run;
+  await start(r);
+  r.state.requests.at(-1).resolve(REPLY());
+  await r.sending;
+  r.panel.isBusy = false;
+  await start(r, { text: 'hello', chips: [], selectedIds: [], chain: { seq: 1, state: run.state, continuation: { round: 2, maxRounds: 3, remaining: 'x', lastResults: [], research: [] } } });
+  assert.deepEqual(r.state.builtWith, ['claude:opus', 'claude:opus']);
+  assert.equal(r.state.resolved, 1);
+});
+
 test('turn: a notice already accepted behaves as before: the build comes first, one confirm after it', async () => {
   const r = turnRig({});
   await start(r);

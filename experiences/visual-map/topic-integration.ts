@@ -19,7 +19,7 @@ import { type WritebackHooks, type QueuedCharts } from "./topic-run";
 import { buildSubtreeOutline, subtreeOutlineText } from "./subtree-plan";
 import { groupByRoot, singleCardBrief, type ResearchPlanSession, type CardOutcome } from "../../core/research-plan";
 import { childContribution } from "../../core/integration-content";
-import { TaskOptions, type SynthesisObserver } from "./modals";
+import { TaskOptions, type RunOnceModel, type SynthesisObserver } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession, Action } from "./session/map-session";
 import { describeCard, type CardTaskContext } from "./card-task-context";
@@ -234,6 +234,8 @@ export class TopicIntegration {
       map: { path: string; id: string };
       onSummaryOnly: (count: number) => void;
       rewrite: boolean;
+      /** The model and level the whole run started with. */
+      runOnce: RunOnceModel;
     }
   ): Promise<ResearchAllParentOutcome> {
     const node = this.map?.nodes.find(item => item.id === id);
@@ -263,7 +265,10 @@ export class TopicIntegration {
         outputLanguage = language;
       }
     }
-    const rewrite = planRun?.rewrite ? { rewrite: true } : {};
+    const rewrite = {
+      ...(planRun?.rewrite ? { rewrite: true } : {}),
+      ...(planRun ? { runOnce: planRun.runOnce } : {})
+    };
     const done = await this.integrateSubtree(
       node,
       signal,

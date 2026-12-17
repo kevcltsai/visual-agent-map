@@ -832,6 +832,18 @@ test('web switch off: 「先做企劃再查」 is greyed and counts as off, so n
   for (const node of [h.root, ...h.kids]) assert.match(await h.raw(node), /NEW-/);
 });
 
+test('model and level changed while 全部研究 runs: every card of the run keeps the ones it started with', async () => {
+  const h = await fast({ make: raHarness, children: 4, holds: ['look'] });
+  const [kid1, kid2, kid3, kid4] = h.kids;
+  kid2.parentId = kid1.id; kid4.parentId = kid3.id;
+  const run = h.view.researchAll.startResearchAll();
+  await until(() => h.looks.length === 2);
+  Object.assign(h.view.plugin.settings, { cliModel: 'gpt-6-sol', cliReasoning: 'high' });
+  h.view.plugin.currentModelChoice = () => ({ model: 'gpt-6-sol', reasoning: 'high' });
+  h.look.open(); await run; await raFinished(h);
+  assert.deepEqual([...new Set(h.asks.map(item => `${item.model}:${item.reasoning}`))], ['gpt-6-luna:low']);
+});
+
 test('web switch turned off while 全部研究 runs: the whole run keeps searching; the change is for the next one', async () => {
   const h = await fast({ make: raHarness, children: 4, holds: ['look'] });
   const [kid1, kid2, kid3, kid4] = h.kids;

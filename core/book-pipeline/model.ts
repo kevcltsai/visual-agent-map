@@ -7,6 +7,7 @@
  * A note or map without any of these keys reads and writes exactly as before.
  */
 
+import { bookRunModels, type BookRunModels } from "./run-models";
 import type { AppliedOp, StructureNode } from "./structure-edit";
 
 export const PIPELINE_STAGES = ["planned", "written", "checked", "needs-review"] as const;
@@ -315,6 +316,8 @@ export interface BookPipelineData {
   readThrough?: { done: boolean; chapters: string[] };
   /** The whole-book consistency check of the writing phase (one call). Absent: not asked yet (or older data). */
   consistency?: BookConsistency;
+  /** The models and reasoning level the run started with: a stopped run goes on with them, whatever the settings say now. Absent = an older run (it takes today's and keeps those). */
+  models?: BookRunModels;
   /** Raised by every owner stop; a step result carries the one it started under (absent = 0). */
   stopEpoch?: number;
   /** The last gate presses and what became of them, newest last (`<time> <action> <outcome> [wait=<ms>]`; codes and times only, never owner text). Written beside the state, kept by every state write. Absent = none. */
@@ -684,6 +687,12 @@ export function readBookPipeline(map: { bookPipeline?: unknown }): BookPipelineR
   if (data.planOpening !== undefined && (typeof data.planOpening !== "string" || data.planOpening.length > 2000)) {
     const { planOpening: _opening, ...rest } = data;
     data = rest;
+  }
+  // Unreadable models are dropped too: the run then takes the ones chosen now, as an older run does.
+  if (data.models !== undefined) {
+    const { models, ...rest } = data;
+    const known = bookRunModels(models);
+    data = known ? { ...rest, models: known } : rest;
   }
   if (data.structureEdit !== undefined && !structureEditShape(data.structureEdit)) {
     const { structureEdit: _dropped, ...rest } = data;

@@ -208,10 +208,12 @@ export class MultiResearch {
       (selected.length >= 2 ||
         (retryBatchKey !== undefined && this.batchRequests.get(retryBatchKey)?.rewrite === true));
     try {
-      // The model of the batch is taken once, here: a switch while it runs changes the next batch only (the reasoning level is
-      // still read when each card runs, as for any run-once model). It is never written to a topic (D4).
+      // The model and level of the batch are taken once, here: a switch while it runs changes the next batch only. They are never
+      // written to a topic (D4).
+      const now = this.runAvailability.runChoice();
       const current = {
-        model: request.model ?? request.batchModel ?? this.runAvailability.currentModelId(),
+        model: request.model ?? request.batchModel ?? now.model,
+        reasoning: request.batchReasoning ?? now.reasoning,
         ...(request.model ? {} : { followsCurrent: true })
       };
       await this.plugin.confirmAiUsage(current.model, async () => {
@@ -363,7 +365,7 @@ export class MultiResearch {
             sources.groups.some(group => group.documents.length)
           )
             return;
-          const base = this.cardContext.planRequestBase(current.model, languageSource);
+          const base = this.cardContext.planRequestBase(current.model, languageSource, current.reasoning);
           flow = new ResearchFlow({
             session,
             batchIds,
@@ -405,7 +407,7 @@ export class MultiResearch {
         const prepareOutline = async (planSignal: AbortSignal): Promise<void> => {
           await stopOnTwoBlocks(planSignal);
           await fillOutline(planSignal, plan!.outline!);
-          const base = this.cardContext.planRequestBase(current.model, languageSource);
+          const base = this.cardContext.planRequestBase(current.model, languageSource, current.reasoning);
           const ports = crossOf(base.model);
           if (ports)
             checks = new KnowledgeChecks(batchIds, { tree: plan!.outline!, titleOf, base, signal: planSignal }, ports);
@@ -446,7 +448,7 @@ export class MultiResearch {
                       pointByPoint: pointByPoint(),
                       requirements: request.requirements,
                       userWords: plan?.userWords ?? [],
-                      base: this.cardContext.planRequestBase(modelId, languageSource),
+                      base: this.cardContext.planRequestBase(modelId, languageSource, current.reasoning),
                       blocks: this.planBlocks.planBlockPorts(planSignal)
                     },
                     planSignal
@@ -462,7 +464,7 @@ export class MultiResearch {
                 startFlow(planSignal);
                 const proofTree = plan?.proofTree;
                 if (flow || !proofTree) return;
-                const base = this.cardContext.planRequestBase(current.model, languageSource);
+                const base = this.cardContext.planRequestBase(current.model, languageSource, current.reasoning);
                 const ports = crossOf(base.model);
                 if (ports)
                   checks = new KnowledgeChecks(batchIds, { tree: proofTree, titleOf, base, signal: planSignal }, ports);

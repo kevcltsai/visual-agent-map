@@ -17,6 +17,9 @@ import type { ContentLanguage } from "../../i18n";
 import { type ImageSlot } from "../../core/book-pipeline/image-slots";
 import { type CardPlanResult } from "../../core/steps/book-pipeline/card-plan";
 import { type AppliedOp, type StructureNode } from "../../core/book-pipeline/structure-edit";
+import { isProofFailure } from "../../core/book-pipeline/proof";
+import { isBookStepError } from "../../core/steps/book-pipeline/base";
+import { isBadRequest } from "../../ai/bad-request";
 import { ChapterPictures } from "./book-chapter-pictures";
 
 /** What one structure edit produced, for the caller to build the new run state from. */
@@ -302,6 +305,15 @@ export const BOOK_POOL = 8;
  * 8 writes that keeps the run at about 18 model calls at once, inside the 10 to 26 the old run already reached.
  */
 export const BOOK_POST_POOL = 10;
+
+export const reasonOf = (error: unknown): string =>
+  isProofFailure(error)
+    ? error.code
+    : isBookStepError(error)
+      ? "invalid_reply"
+      : isBadRequest(error)
+        ? "bad_request"
+        : "failed";
 
 export const code = (value: string): string => value.replace(/[^A-Za-z0-9_.:-]/g, "_").slice(0, 60) || "failed";
 

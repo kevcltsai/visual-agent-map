@@ -118,16 +118,16 @@ export class ChatControl {
     };
   }
   /** The last pre-start; forgotten when a turn is sent, which uses the process up. */
-  private prewarmed: { model: string; at: number } | null = null;
+  private prewarmed: { model: string; reasoning: string; at: number } | null = null;
   /** A message is being typed: an idle Claude CLI starts now, so sending only has to write the prompt. Makes no AI call. */
   prewarmMapChat(): void {
     try {
       const { model, reasoning } = this.plugin.treeModelChoice();
       // Finding the CLI blocks the window for some milliseconds, so this must not run on every key.
       const last = this.prewarmed;
-      if (last?.model === model && Date.now() - last.at < PREWARM_EVERY_MS) return;
+      if (last?.model === model && last.reasoning === reasoning && Date.now() - last.at < PREWARM_EVERY_MS) return;
       if (this.plugin.usageNoticePending(model)) return;
-      this.prewarmed = { model, at: Date.now() };
+      this.prewarmed = { model, reasoning, at: Date.now() };
       prewarmMapChat(this.plugin.aiCalls, model, reasoning);
     } catch {
       /* Pre-starting is an optimisation: the turn starts the process itself. */

@@ -397,13 +397,19 @@ export function removeSection(content: string, heading: NoteSection): string {
  * The `## User Notes` section when it holds pictures only: that is how the app stores a picture put on a card, and the
  * Preview takes it over. A section with words is the user's own and stays where it is.
  */
-export function pictureNotes(content: string): string {
+function pictureNotes(content: string): string {
   const value = section(content, "User Notes");
   const words = value
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/!\[\[[^\]\n]*\]\]|!\[[^\]\n]*\]\([^)\n]*\)/g, "")
     .trim();
   return words ? "" : value;
+}
+
+/** The Preview section as it stands, and with the note's dropped pictures. */
+export function notePreview(content: string): { preview: string; previewSection: string } {
+  const preview = previewSection(content);
+  return { preview: [preview, pictureNotes(content)].filter(Boolean).join("\n\n"), previewSection: preview };
 }
 
 export function ensurePreview(content: string, language: NoteLanguage, textLanguage: NoteLanguage = language): string {

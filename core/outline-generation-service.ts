@@ -28,7 +28,9 @@ export function providerOutlineRunner(aiCalls: AiCalls): OutlineGenerateRunner {
   return providerStepRunner<OutlineGenerateRequest, OutlineGenerateResult>(aiCalls, {
     name: "outline-generate",
     topic: request => `Outline · ${request.topic.trim().slice(0, 80)}`,
-    stopped: () => new OutlineGenerateError("stopped", "Outline generation stopped")
+    stopped: () => new OutlineGenerateError("stopped", "Outline generation stopped"),
+    // Without a tool, the CLI's own system prompt often made Haiku stop after the root heading.
+    ownSystemPrompt: true
   });
 }
 export class OutlineGenerationService {

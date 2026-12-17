@@ -129,7 +129,7 @@ for (const kind of Object.keys(KINDS)) {
     assert.equal(model, request.model.replace(/^claude:/, ''));
     assert.equal(effort, 'low');
     assert.equal(schema, spec.schema());
-    assert.equal(controls.textOnly, true); assert.ok(!controls.webSearch && !controls.webSearchOnly && !controls.optionalWebSearch && !controls.webFetch, 'no web tool');
+    assert.equal(controls.textOnly, true); assert.ok(!controls.webSearch && !controls.webSearchOnly && !controls.optionalWebSearch && !controls.webFetch, 'no web tool'); assert.equal(controls.ownSystemPrompt, true, 'VAM system prompt: with the CLI default one an offline outline often stopped at its root');
     assert.equal(controls.searchBudget, 0);
     assert.ok(controls.signal instanceof AbortSignal); assert.notEqual(controls.signal, external.signal);
     assert.equal(controls.stream, spec.stream ? true : undefined);

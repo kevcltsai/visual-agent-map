@@ -290,6 +290,7 @@ test('outline prompt: the summary contract comes after the preset and overrides 
   assert.ok(prompt.indexOf('Output contract') > prompt.indexOf('只輸出 Markdown 標題'));
   assert.match(prompt, /overrides any output-format wording in the preset/);
   assert.match(prompt, /EVERY heading line, including the root/);
+  assert.match(prompt, /A reply that stops at the root or at the main branches is incomplete\.\s*$/, 'the request ends by asking for the whole outline');
   assert.equal(outlineGenerateStep.version, 9);
 });
 

@@ -6,6 +6,8 @@ import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder, type Note } from "../../repository";
 import { summaryOwner } from "../../core/detail-ai-hash";
+import { summaryLead } from "../../core/deep-summary";
+import { followedPreview } from "../../core/repository-note-body";
 import { localDate } from "../../core/map-chat-transcript";
 import {
   RESEARCH_OUTLINE_CARDS,
@@ -40,21 +42,24 @@ interface LevelTree {
   write: string[];
 }
 
+interface SummaryChange {
+  id: string;
+  before: Note;
+  after: Note;
+}
 interface LevelResult {
+  /** The summary is new. */
   done: number;
+  /** The user's own summary stayed. */
+  kept: number;
   skipped: number;
   failed: number;
-  /** Of the done ones: the user's own summary stayed. */
-  kept: number;
   error?: unknown;
 }
 
-/** A researched card whose summary is still one line (not a list item): 深摘要 only adds the points under it. */
-const lacksPoints = (card: Pick<PlanNode, "summary">): boolean => !/[\r\n]|^[-*]\s/.test(card.summary.trim());
-
 /**
- * The trees of the chosen roots with the cards a level still has to write: never a final question. A researched card (a brief
- * counts) only gets the points of a 深摘要 when it has none.
+ * The trees of the chosen roots with the cards a level is for: never a final question. 深摘要 writes every card, each time it is
+ * run; 淺研究 those that are not researched yet (a brief counts).
  */
 export function levelTrees(
   nodes: readonly PlanNode[],
@@ -71,11 +76,7 @@ export function levelTrees(
       ];
       const cards = branch(root);
       const write = cards
-        .filter(
-          card =>
-            !isFinalQuestion(card.id) &&
-            (card.researched ? level === "outline" && lacksPoints(card) : !(level === "outline" && card.outlined))
-        )
+        .filter(card => !isFinalQuestion(card.id) && (level === "outline" || !card.researched))
         .map(card => card.id);
       return cards.length > 1 && write.length ? [{ cards, write }] : [];
     });
@@ -105,6 +106,32 @@ const webText = (web: ResearchWebTally): string =>
  */
 export const summaryRule = (note: Parameters<typeof summaryOwner>[0]): "keep" | "backup" | "replace" =>
   (({ user: "keep", unknown: "backup", ai: "replace", none: "replace" }) as const)[summaryOwner(note)];
+
+/** True for a card that is not researched and whose AI summary of an earlier 深摘要 is written anew. */
+const replacesOutline = (note: Note): boolean => note.researchOutline === true && summaryRule(note) !== "keep";
+
+/**
+ * What the summary of a researched card is written from: its preview and text, without the sentence an automatic preview starts
+ * with. That is an old summary, maybe an older one than the card has now: a rewrite leaves the preview as it is.
+ */
+const noteContent = ({
+  summary,
+  preview,
+  previewSection,
+  previewAutoHash,
+  previewInitialized,
+  detail
+}: Note): string => {
+  const automatic =
+    followedPreview(previewSection ?? "", "", previewAutoHash, previewInitialized === true).preview !== null;
+  const own = preview.replace(summaryLead(summary), "");
+  const body = proofBody(detail);
+  return (
+    proofBody(
+      `${automatic && body ? own.replace(/^\s*[^\s#>|<!*+\-`][^\n]*(?=\n\s*\n|\s*$)/, "") : own}\n\n${detail}`
+    ) || proofBody(preview)
+  );
+};
 
 /** 全部研究深摘要 and 全部研究淺研究 on this map. They share 全部研究's run key, so its button shows them and stops them. */
 export class ResearchLevels {
@@ -170,7 +197,7 @@ export class ResearchLevels {
       .runBriefs([id], tally => (web.searches += tally.searches), new AbortController().signal, `brief:${path}:${id}`);
     if (outcome.kind !== "settled") return;
     const kept = outcome.succeeded ? own.size : 0;
-    this.report("preview", outcome.stopped > 0, outcome.succeeded, 0, outcome.failed, kept, webText(web));
+    this.report(outcome.stopped > 0, outcome.succeeded, 0, outcome.failed, kept, webText(web));
     if (!this.host.closed() && this.session.map?.id === map.id) await this.host.mapWrite().hydrate();
   }
   /** The cards whose summary is the user's, as their notes are now. */
@@ -204,7 +231,7 @@ export class ResearchLevels {
         const saved = await this.plugin.repo.readNote(path, map);
         if (saved.aiLocked) return void new Notice(t("ui.card_action_off_ai_lock"));
         const researched = saved.status !== "idea" && saved.status !== "error";
-        const content = researched ? proofBody(`${saved.preview}\n\n${saved.detail}`) : "";
+        const content = researched ? noteContent(saved) : "";
         const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
         const { signal } = new AbortController();
         const request = {
@@ -231,23 +258,24 @@ export class ResearchLevels {
           signal
         );
         const text = reply.get(id);
+        const changes: SummaryChange[] = [];
         if (!text || !(await this.backup(path))) return void new Notice(t("ui.summary_rewrite_failed_0", saved.title));
         const wrote = await this.plugin.topicRuns.writeOutline({
           path,
           saved,
           summary: text.summary,
           preview: text.preview,
-          rewrite: true,
           map,
           origin: this.host.owner(),
           signal,
-          onWritten: change => {
-            if (!live()) return;
-            const label = t("ui.card_menu_rewrite_summary");
-            this.session.history.pushSolo(noteUndoStep({ repo: this.plugin.repo, path, ...change, label }));
-            this.host.updateHistoryButtons();
-          }
+          onWritten: change => changes.push({ id, ...change })
         });
+        await this.host.treeAlignment().followSummaries(map, changes);
+        if (changes.length && live()) {
+          const label = t("ui.card_menu_rewrite_summary");
+          const step = noteUndoStep({ repo: this.plugin.repo, path, ...changes[0], label });
+          this.pushUndo([{ name: saved.title, undo: step.undo, redo: step.redo }], label, map, changes);
+        }
         new Notice(
           t(wrote === "written" ? "ui.summary_rewritten_0" : "ui.summary_rewrite_changed_meanwhile_0", saved.title)
         );
@@ -260,6 +288,27 @@ export class ResearchLevels {
       this.rewriting.delete(path);
       if (!this.host.closed()) this.host.render();
     }
+  }
+  /** One undo step for the written cards; the marks of the cards built on them go back and forth with the summaries. */
+  private pushUndo(
+    items: readonly CardUndoItem[],
+    label: string,
+    map: MapDocument,
+    changes: readonly SummaryChange[]
+  ): void {
+    const step = joinCardUndo(items, label);
+    const { undo, redo } = step;
+    const back = changes.map(({ id, before, after }) => ({ id, before: after, after: before }));
+    step.undo = async scope => {
+      await undo(scope);
+      await this.host.treeAlignment().followSummaries(map, back, scope);
+    };
+    step.redo = async scope => {
+      await redo(scope);
+      await this.host.treeAlignment().followSummaries(map, changes, scope);
+    };
+    this.session.history.pushSolo(step);
+    this.host.updateHistoryButtons();
   }
   /** What the summaries look up before they are written. A failed look-up leaves nothing found; they are written all the same. */
   private async lookUp(
@@ -277,16 +326,8 @@ export class ResearchLevels {
       return "";
     }
   }
-  private report(
-    level: ResearchLevel,
-    stopped: boolean,
-    done: number,
-    skipped: number,
-    failed: number,
-    kept: number,
-    web = ""
-  ): void {
-    const name = t(level === "outline" ? "ui.research_all_outline" : "ui.research_all_preview");
+  private report(stopped: boolean, done: number, skipped: number, failed: number, kept: number, web = ""): void {
+    const name = t("ui.research_all_preview");
     new Notice(
       [
         t(
@@ -313,7 +354,6 @@ export class ResearchLevels {
     if (outcome.kind !== "settled") return void new Notice(t("ui.research_all_not_started"));
     const written = (outcome.topics ?? []).filter(topic => topic.status === "succeeded").map(topic => topic.id);
     this.report(
-      "preview",
       signal.aborted || outcome.stopped > 0,
       outcome.succeeded,
       ids.length - outcome.succeeded - outcome.failed,
@@ -335,8 +375,10 @@ export class ResearchLevels {
       // Set when the covers start; an undo after that takes the card's cover back too.
       let placing: CoverRun | undefined;
       const undo: CardUndoItem[] = [];
-      const written = (path: string, name: string, change: { before: Note; after: Note }): void => {
+      const changes: SummaryChange[] = [];
+      const written = (path: string, name: string, change: SummaryChange): void => {
         const { repo } = this.plugin;
+        changes.push(change);
         const step = noteUndoStep({ repo, path, ...change, label: t("ui.research_all_outline") });
         undo.push({
           name,
@@ -360,22 +402,38 @@ export class ResearchLevels {
       };
       await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, worker));
       if (run.signal.aborted)
-        results.forEach((item, at) => (item.skipped = trees[at].write.length - item.done - item.failed));
+        results.forEach((item, at) => (item.skipped = trees[at].write.length - item.done - item.kept - item.failed));
       const sum = (key: "done" | "skipped" | "failed" | "kept"): number =>
         results.reduce((total, item) => total + item[key], 0);
       const error = results.find(item => item.error !== undefined)?.error;
       if (error !== undefined && !run.signal.aborted) errorNotice(error);
-      this.report("outline", run.signal.aborted, sum("done"), sum("skipped"), sum("failed"), sum("kept"));
+      const [done, kept, skipped, failed] = [sum("done"), sum("kept"), sum("skipped"), sum("failed")];
+      const counts = [
+        t("ui.research_all_outline"),
+        done + kept + skipped + failed,
+        done,
+        kept,
+        skipped,
+        failed
+      ] as const;
+      new Notice(
+        [
+          run.signal.aborted
+            ? t("ui.research_outline_stopped_0_1_2_3_4_5", ...counts)
+            : t("ui.research_outline_finished_0_1_2_3_4_5", ...counts),
+          skipped ? t("ui.research_outline_skipped_why") : ""
+        ]
+          .filter(Boolean)
+          .join(" ")
+      );
       this.plugin.logs.appendLog(
         "info",
-        `research-level map=${run.map.id} level=2 written=${sum("done")} cards=${run.map.nodes.length}`
+        `research-level map=${run.map.id} level=2 written=${undo.length} cards=${run.map.nodes.length}`
       );
       if (covers.length && !run.signal.aborted) placing = this.plugin.researchCovers.start(covers);
+      await this.host.treeAlignment().followSummaries(run.map, changes);
       if (!run.live()) return;
-      if (undo.length) {
-        this.session.history.pushSolo(joinCardUndo(undo, t("ui.research_all_outline")));
-        this.host.updateHistoryButtons();
-      }
+      if (undo.length) this.pushUndo(undo, t("ui.research_all_outline"), run.map, changes);
       await this.host.mapWrite().hydrate();
     });
     if (!confirmed) new Notice(t("ui.research_all_not_started"));
@@ -387,7 +445,7 @@ export class ResearchLevels {
     { model, reasoning }: ModelChoice,
     queue: Array<() => Promise<void>>,
     covers: CoverJob[],
-    written: (path: string, name: string, change: { before: Note; after: Note }) => void
+    written: (path: string, name: string, change: SummaryChange) => void
   ): Promise<LevelResult> {
     const result: LevelResult = { done: 0, skipped: 0, failed: 0, kept: 0 };
     const context = this.host.cardContext();
@@ -409,8 +467,10 @@ export class ResearchLevels {
       const note = blocked ? null : await this.plugin.repo.readNote(node.path, map).catch(() => null);
       // By the file, not by what the map last showed: another window may have researched the card.
       const researched = !!note && note.status !== "idea" && note.status !== "error";
-      const content = researched && lacksPoints(note) ? proofBody(`${note.preview}\n\n${note.detail}`) : "";
-      if (note && !note.aiLocked && (content || !researched)) {
+      const content = researched ? noteContent(note) : "";
+      // The user's summary stays; a card that is not researched still gets its preview, once.
+      if (note && !note.aiLocked && summaryRule(note) === "keep" && (researched || note.researchOutline)) result.kept++;
+      else if (note && !note.aiLocked && (content || !researched)) {
         read.set(id, note);
         if (content) contents.set(id, content);
       } else result.skipped++;
@@ -453,8 +513,14 @@ export class ResearchLevels {
             model: base.model,
             reasoning: base.reasoning,
             title: map.title,
+            // Researched cards are written from their notes, not from the summaries that are being replaced. A card that has a
+            // deep summary from before is written anew too, not from that one.
             cards: cards.map(card =>
-              write.includes(card.id) && contents.has(card.id) ? { ...card, content: contents.get(card.id) } : card
+              contents.has(write[0]) && contents.has(card.id)
+                ? { ...card, summary: "", ...(write.includes(card.id) ? { content: contents.get(card.id) } : {}) }
+                : write.includes(card.id) && replacesOutline(read.get(card.id)!)
+                  ? { ...card, summary: "" }
+                  : card
             ),
             write,
             findings,
@@ -468,7 +534,7 @@ export class ResearchLevels {
           const text = reply.get(id);
           const saved = read.get(id)!;
           const path = pathOf.get(id)!;
-          const rule = contents.has(id) ? "backup" : summaryRule(saved);
+          const rule = summaryRule(saved);
           const wrote =
             !text || (rule === "backup" && !(await this.backup(path)))
               ? "failed"
@@ -480,12 +546,11 @@ export class ResearchLevels {
                   map,
                   origin: this.host.owner(),
                   signal,
-                  onWritten: change => written(path, saved.title, change)
+                  onWritten: change => written(path, saved.title, { id, ...change })
                 });
           left--;
           if (wrote === "written") {
-            result.done++;
-            if (rule === "keep") result.kept++;
+            result[rule === "keep" ? "kept" : "done"]++;
             if (text?.cover) covers.push({ path, title: saved.title, search: text.cover, folder });
           } else result[wrote]++;
         }

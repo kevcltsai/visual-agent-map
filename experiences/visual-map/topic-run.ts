@@ -597,15 +597,13 @@ export class TopicRuns {
   }
 
   /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). An unresearched card stays
-   * unresearched; a researched one only gets the points under the sentence it has, its preview and all else stay. */
+   * unresearched; a researched one only gets the new summary, its preview and all else stay. */
   async writeOutline(input: {
     path: string;
     saved: Note;
     /** Absent: the summary is the user's and stays; only the preview is written. */
     summary: string | undefined;
     preview: string;
-    /** 用 AI 重寫摘要: a researched card gets the whole new summary, not only its points. */
-    rewrite?: boolean;
     map: MapDocument;
     origin: unknown;
     signal: AbortSignal;

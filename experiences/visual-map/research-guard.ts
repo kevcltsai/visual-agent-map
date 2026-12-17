@@ -4,8 +4,8 @@ import type { ProofSkipReason } from "../../core/steps/research-proof/outcome";
 import { OVER_BUDGET_MESSAGE } from "../../core/steps/book-pipeline/base";
 import { aiWriteGate } from "../../core/ai-write-gate";
 import type { DetailTemplate } from "../../ai/detail-templates";
-import { isPlaceholder, type Note, type NotePatch } from "../../repository";
-import { composeDeepSummary, deepSummaryOf } from "../../core/deep-summary";
+import { type Note, type NotePatch } from "../../repository";
+import { deepSummaryOf } from "../../core/deep-summary";
 import { SUMMARY_MANUAL } from "../../core/detail-ai-hash";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import type { MapDocument } from "../../map-model";
@@ -104,25 +104,16 @@ export interface GuardedNoteStore {
 }
 
 /**
- * What 深摘要 and 用 AI 重寫摘要 write of one card. A researched card only gets the points under the sentence it has, or, with
- * `rewrite` or no summary, the whole new one. Undefined: never the write of an unresearched card for a researched one.
+ * What 深摘要 and 用 AI 重寫摘要 write of one card. Of a researched card only the summary is written.
+ * Undefined: never the write of an unresearched card for a researched one.
  */
 export function outlinePatch(
   saved: Note,
   researched: boolean,
-  input: { summary: string | undefined; preview: string; rewrite?: boolean }
+  input: { summary: string | undefined; preview: string }
 ): Pick<NotePatch, "summary" | "summaryTextHash" | "autoPreview" | "researchOutline" | "aiDetail"> | undefined {
   const { summary } = input;
-  if (researched) {
-    const deep = deepSummaryOf(summary ?? "");
-    const replace = !!input.rewrite || isPlaceholder(saved.summary);
-    return (
-      deep && {
-        summary: composeDeepSummary(replace ? deep.lead : saved.summary.trim(), deep.points),
-        aiDetail: replace ? "result" : "follow-up"
-      }
-    );
-  }
+  if (researched) return deepSummaryOf(summary ?? "") && { summary, aiDetail: "result" };
   return {
     summary: summary ?? saved.summary,
     autoPreview: neutralizeText(input.preview),

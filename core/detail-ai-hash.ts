@@ -60,15 +60,19 @@ export function patchSummaryHashes(
     if (patch.aiDetail !== "follow-up" || fm[key] === hashOf(before())) fm[key] = hashOf(after());
 }
 
-/** Whose text the Summary is. "none": there is no text, so the AI may write one. "unknown": a note from before the text was recorded. */
+/**
+ * Whose text the Summary is. "none": there is no text, so the AI may write one. "unknown": a note from before the text was recorded.
+ * A researched card with points and no record is such a note too: light research and 深摘要 wrote them without one.
+ */
 export function summaryOwner(
-  note: Partial<Pick<Note, "summary" | "summaryAiHash" | "summaryTextHash" | "researchOutline">>
+  note: Partial<Pick<Note, "summary" | "summaryAiHash" | "summaryTextHash" | "researchOutline">> & { status?: string }
 ): "none" | "ai" | "user" | "unknown" {
   const summary = note.summary ?? "";
   if (!summary.trim() || isPlaceholder(summary)) return "none";
   if (note.summaryTextHash) return note.summaryTextHash === summaryTextHash(summary) ? "ai" : "user";
   if (writtenBy(note.summaryAiHash, summaryAiHash(summary)) === "user") return "user";
-  return deepSummaryOf(summary) && !note.researchOutline ? "user" : "unknown";
+  const researched = !!note.status && note.status !== "idea" && note.status !== "error";
+  return deepSummaryOf(summary) && !note.researchOutline && !researched ? "user" : "unknown";
 }
 
 type DetailState = { detail: string; detailAiHash?: string };

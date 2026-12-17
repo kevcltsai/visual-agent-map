@@ -4,7 +4,7 @@
 
 ### Added
 
-- Research all has three deeper levels, in the menu beside the button: a deep summary (every card gets a sentence, 3 to 5 points and a preview, written in one go), light research (a short text of about 1,000 characters, no charts), and deep research. Each level skips the cards that already have it or more. A deep summary also adds the points, taken from the note itself, to researched cards that have only one sentence; their sentence, preview and text stay. One card can be given light research from its menu.
+- Research all has three deeper levels, in the menu beside the button: a deep summary (every card gets a sentence, 3 to 5 points and a preview, written in one go), light research (a short text of about 1,000 characters, no charts), and deep research. Light and deep research skip the cards that already have them or more. A deep summary writes every card anew each time you run it: a researched card gets its sentence and points from its own note, and its preview and text stay. Summaries you wrote and cards locked for the AI stay, and the result says how many cards were written, kept, skipped and failed. One card can be given light research from its menu.
 - A deep summary can come with a cover picture from Wikimedia Commons, shown with its source when you point at the card. It follows the web research and picture switches.
 - "Rewrite summary with AI" in a card's menu replaces a summary you wrote; the old note is backed up and one undo brings it back.
 

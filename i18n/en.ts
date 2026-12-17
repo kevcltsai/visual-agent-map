@@ -3902,6 +3902,12 @@ export const en = {
   "ui.research_level_kept_0": "Your own summaries kept: {0}.",
   "ui.research_outline_tag": "Preliminary",
   "ui.research_outline_tag_writing": "Summarizing",
+  "ui.research_outline_finished_0_1_2_3_4_5":
+    "{0} finished: {1} cards. {2} summaries written, {3} of your own kept, {4} skipped, {5} failed.",
+  "ui.research_outline_stopped_0_1_2_3_4_5":
+    "{0} stopped: {1} cards. {2} summaries written, {3} of your own kept, {4} skipped, {5} failed.",
+  "ui.research_outline_skipped_why":
+    "Skipped: locked for the AI, no text in the note, in use, changed meanwhile or not reached.",
   "ui.plan_then_search": "Plan, then look up"
 } as const;
 

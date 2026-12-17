@@ -3655,5 +3655,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_level_kept_0": "保留手寫摘要 {0} 張。",
   "ui.research_outline_tag": "初步",
   "ui.research_outline_tag_writing": "寫深摘要中",
+  "ui.research_outline_finished_0_1_2_3_4_5": "{0}結束，共 {1} 張：更新 {2}、保留手寫 {3}、略過 {4}、失敗 {5}。",
+  "ui.research_outline_stopped_0_1_2_3_4_5": "{0}已停止，共 {1} 張：更新 {2}、保留手寫 {3}、略過 {4}、失敗 {5}。",
+  "ui.research_outline_skipped_why": "略過的卡：已鎖定 AI、筆記沒有內文、正在處理、中途改過或還沒寫到。",
   "ui.plan_then_search": "先做企劃再查"
 };

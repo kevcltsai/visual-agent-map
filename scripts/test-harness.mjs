@@ -10,7 +10,7 @@ import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
 import { createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
 import { applyProviderGuard, parseLive } from "./provider-guard.mjs";
-import { assertOwnerIdle, ownerRunningWork, recordBusyReasons, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
+import { assertOwnerIdle, ownerRunningWork, recordBusyReasons, runningWorkExpression, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
 import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
 import { sourceFingerprint } from "./candidate-id.mjs";
@@ -291,6 +291,15 @@ export const vaultOpenInObsidian = (vault, readConfig = () => readFileSync(obsid
   try { return Object.values(JSON.parse(readConfig()).vaults ?? {}).some(entry => resolve(entry.path) === resolve(vault) && entry.open === true); } catch { return false; }
 };
 export const runObsidianCli = args => spawnSync(obsidianCliPath, args, { encoding: "utf8", timeout: 30_000 });
+// The CDP probe of owner-idle.mjs cannot see this instance (it has no DevTools port), so its busy list is read through the CLI too.
+// An answer that is not a list is an unknown state and counts as busy.
+export function ownerBusyViaCli(vault, runCli = runObsidianCli) {
+  const result = runCli([`vault=${basename(vault)}`, "eval", `code=${runningWorkExpression}`]);
+  let busy;
+  try { busy = JSON.parse(/\[[^\]]*\]/.exec(result.stdout)?.[0]); } catch { /* reported below */ }
+  if (result.error || result.status !== 0 || !Array.isArray(busy)) return [`問不到開著的 Obsidian 裡的外掛有沒有在跑 AI（${(result.error?.message || result.stderr || result.stdout || "沒有回應").trim().split("\n")[0]}）`];
+  return busy.length ? [`Obsidian 正在執行 AI 工作或寫入（${busy.join("、")}）`] : [];
+}
 export function reloadOwnerObsidian(vault, { isOpen = vaultOpenInObsidian, cliExists = () => existsSync(obsidianCliPath), runCli = runObsidianCli, waitIdle = () => {} } = {}) {
   if (!isOpen(vault)) return { open: false };
   waitIdle(); // files were replaced before this point: work that started since then finishes first
@@ -767,7 +776,7 @@ export function main(args = process.argv.slice(2)) {
     process.stdout.write(`${JSON.stringify({ vault: canonicalVault, version: record.version, hashes: record.hashes, updatedInPlace: true, appProfile }, null, 2)}\n`);
     if (!instanceRunning(appProfile)) {
       if (spawnSync("pgrep", ["-f", "--", `^${obsidianApp}/Contents/MacOS/Obsidian`]).status !== 0) return launchObsidian(appProfile);
-      const outcome = reloadOwnerObsidian(canonicalVault, { waitIdle: () => waitOwnerIdle(canonicalVault, { sleep: ms => spawnSync("sleep", [String(ms / 1000)]), timeoutMs: Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS }) });
+      const outcome = reloadOwnerObsidian(canonicalVault, { waitIdle: () => waitOwnerIdle(canonicalVault, { probe: ownerBusyViaCli, sleep: ms => spawnSync("sleep", [String(ms / 1000)]), timeoutMs: Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS }) });
       process.stdout.write(!outcome.open ? "The owner's vault is not open in Obsidian; the new files load when it is opened.\n" : outcome.enabled === false ? "The plugin is switched off in the running Obsidian; left off (the new files load when it is switched on).\n" : "Reloaded the plugin in the running Obsidian.\n");
       return;
     }

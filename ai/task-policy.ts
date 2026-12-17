@@ -6,15 +6,7 @@ import { inLanguage } from "../core/steps/_shared/fragments";
 import { LOOKUP_RULES } from "../core/steps/task/fragments";
 
 export function normalizeReasoningLevel(value: unknown): ReasoningLevel {
-  return value === "auto" || value === "medium" || value === "high" ? value : "low";
-}
-export function effectiveReasoningLevel(
-  context: TaskContext,
-  selected: ReasoningLevel
-): Exclude<ReasoningLevel, "auto"> {
-  if (selected !== "auto") return selected;
-  if (context.mode === "synthesize" || context.mode === "merge") return "medium";
-  return context.sourceContext && context.sourceContext.length > 6_000 ? "medium" : "low";
+  return value === "medium" || value === "high" ? value : "low";
 }
 
 /** A brief of a card is the 淺研究 (a short note); a pass over reference documents has no length limit. */

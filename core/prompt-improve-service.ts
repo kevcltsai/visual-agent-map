@@ -1,5 +1,4 @@
 import type { AiCalls } from "./ai-calls";
-import { stepEffort } from "./provider-step-runner";
 import { prepareStep } from "./step-runner";
 import { promptImproveStep, type PromptImproveRequest, type PromptImproveResult } from "./steps/prompt-improve/step";
 
@@ -19,7 +18,7 @@ export async function runPromptImprove(
     prepared,
     {
       model: request.model,
-      effort: stepEffort(request.reasoning),
+      effort: request.reasoning,
       topic: "Complete the chat prompt",
       taskName: "prompt-improve",
       signal,

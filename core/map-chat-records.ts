@@ -419,7 +419,7 @@ export interface RestoredChainResume {
 
 const BATCH_TOPIC_LIMIT = 1000;
 const BATCH_TITLE_LIMIT = 200;
-const REASONING_LEVELS = new Set<ReasoningLevel>(["auto", "low", "medium", "high"]);
+const REASONING_LEVELS = new Set<ReasoningLevel>(["low", "medium", "high"]);
 /** A hand-edited file cannot put anything but known, typed values into a batch: every field is checked, unknown ones are dropped. */
 function restoredBatchRequest(raw: unknown): ChatBatchRequest {
   const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;

@@ -125,9 +125,6 @@ export interface TopicRunPorts {
     language: UiLanguage;
     webResearch?: boolean;
     aiExchangeLoggingEnabled?: boolean;
-    cliModel: string;
-    researchModel: string;
-    imageSearchModel: string;
   };
   exchanges(): RunExchanges | null | undefined;
   recordFailure(context: string, error: unknown): string;

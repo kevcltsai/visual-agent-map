@@ -1,5 +1,6 @@
 import type { UiLanguage } from "../i18n";
 import type { ReasoningLevel } from "../ai/types";
+import type { ModelSettingsBackup } from "./model-settings-migration";
 import { FALLBACK_MODEL } from "../ai/model-resolution";
 import type { PromptPreset } from "../ai/prompt-presets";
 import type { StyleKind } from "../ai/note-style-recipe";
@@ -57,14 +58,8 @@ export interface Settings {
   mapId: string;
   codexPath: string;
   claudePath: string;
-  /** The model that writes content (research, integration, proofreading). The key keeps its first name so a saved choice carries over. */
+  /** The one AI model: chat, tree, outlines, notes and everything else. Chosen in the chat box only. The key keeps its first name so a saved choice carries over. */
   cliModel: string;
-  /** The model that draws the tree and answers the map and topic chats; "" is fast (automatic): the fast model of the content model's provider. */
-  treeModel: string;
-  /** The model of the web look-up (web search and videos); "" is automatic: Sonnet on Claude, the content model on Codex. */
-  researchModel: string;
-  /** The model of the picture search; "" is automatic: Sonnet on Claude, the fast model on Codex. */
-  imageSearchModel: string;
   /** Width in pixels of the map AI chat's side window (280 to 560); remembered between sessions. */
   mapChatWidth: number;
   /** Whether the side window was open when the map was last used; remembered between sessions. */
@@ -79,10 +74,10 @@ export interface Settings {
   findVideos: boolean;
   /** 「先做企劃再查」: every research lists each card's points first and looks them up one by one. Off by default. */
   planThenSearch: boolean;
-  /** The reasoning level of the content model (the key keeps its first name). */
+  /** The one reasoning level that goes with `cliModel` (the key keeps its first name). */
   cliReasoning: ReasoningLevel;
-  /** The reasoning level of the tree and chat model. Default low. */
-  treeReasoning: ReasoningLevel;
+  /** The model settings as they were before they became one model and one level; written once, never read by the app. */
+  modelSettingsBackup?: ModelSettingsBackup;
   /** Wall-clock limit for one AI task that sets no limit of its own (map chat, topic chat, …): one of AI_TASK_TIMEOUT_CHOICES minutes. */
   aiTaskTimeoutMinutes: number;
   /** How deep every research goes: fast (brief), normal (standard), deep (in-depth). Default normal. */
@@ -133,9 +128,6 @@ export const DEFAULT_SETTINGS: Settings = {
   codexPath: "codex",
   claudePath: "claude",
   cliModel: FALLBACK_MODEL,
-  treeModel: "",
-  researchModel: "",
-  imageSearchModel: "",
   mapChatWidth: MAP_CHAT_WIDTH_DEFAULT,
   mapChatOpen: true,
   mapChatImageMode: "preview",
@@ -150,7 +142,6 @@ export const DEFAULT_SETTINGS: Settings = {
   bookImageModel: BOOK_IMAGE_MODEL,
   bookProofModel: BOOK_PROOF_MODEL,
   cliReasoning: "low",
-  treeReasoning: "low",
   aiTaskTimeoutMinutes: 3,
   autoShortResearch: false,
   maxAutoCalls: 300,

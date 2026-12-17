@@ -1,6 +1,5 @@
 import type { AdmissionContext } from "./admission";
 import type { AiCalls } from "./ai-calls";
-import { stepEffort } from "./provider-step-runner";
 import { prepareStep } from "./step-runner";
 import { cardRankStep, type CardRankRequest } from "./steps/card-rank/step";
 
@@ -26,7 +25,7 @@ export async function runCardRank(
     prepared,
     {
       model: request.model,
-      effort: stepEffort(request.reasoning),
+      effort: request.reasoning,
       topic: "Rank found cards",
       taskName: "card-rank",
       signal: run.signal,

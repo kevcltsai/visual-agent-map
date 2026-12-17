@@ -3,13 +3,12 @@ import { t } from "../../i18n";
 import { Notice } from "obsidian";
 import { ResearchAllRuns } from "./research-all";
 import { classifyProviderError, otherProviderModel, providerOfFailure } from "../../ai/provider-error";
-import { FALLBACK_MODEL } from "../../ai/model-resolution";
 import { type MapDocument, type MapNode } from "../../map-model";
-import { normalizeReasoningLevel, type Note } from "../../repository";
+import type { Note } from "../../repository";
 import { bookCardLock, type PipelinePhase, readBookPipeline } from "../../core/book-pipeline/model";
 import { styleMayRepairCounts, type ResearchCallBasis } from "../../core/research-calls";
 import { aiLockBlock, type AiLockOp, type AiLockReason, managedNodeIds } from "../../core/ai-lock";
-import type { ModelChoices } from "./research-fields";
+import type { ChatChainRun } from "./map-chat-chain-run";
 import { aiModeOptions, researchArgs, type AiModeOptions } from "./ai-mode";
 import { TaskOptions, type RunOnceModel } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
@@ -24,6 +23,8 @@ export interface RunAvailabilityHost {
   cards(): CardTaskContext;
   mergeFlow(): MergeFlow;
   researchAllRuns(): ResearchAllRuns;
+  /** The chain the map chat is running now, or null. */
+  chatChain(): ChatChainRun | null;
 }
 
 /** Whether a card or the map may run AI now, what holds it (locks, merges, book run, running batches) and which model runs. */
@@ -41,17 +42,6 @@ export class RunAvailability {
   }
   private get notes(): Map<string, Note> {
     return this.host.session().notes;
-  }
-  modelChoices(): ModelChoices {
-    return {
-      list: () => this.plugin.availableModels().map(id => ({ id, label: this.plugin.modelLabel(id) })),
-      watch: changed => {
-        const unsubscribe = this.plugin.subscribeModelDiscovery(changed);
-        void this.plugin.refreshModelDiscovery("codex");
-        void this.plugin.refreshModelDiscovery("claude");
-        return unsubscribe;
-      }
-    };
   }
   /** True while an AI merge on this map still holds the card (running or being written): the card is locked. */
   isMerging(nodeId: string, except?: MergeTask): boolean {
@@ -222,11 +212,15 @@ export class RunAvailability {
     );
   }
   currentModelId(): string {
-    return this.plugin.settings.cliModel?.trim() || FALLBACK_MODEL;
+    return this.plugin.currentModelChoice().model;
   }
   /** The current model and level, taken once for a run of several calls: a change while it goes on applies from the next run. */
   runChoice(): Required<RunOnceModel> {
-    const reasoning = normalizeReasoningLevel(this.plugin.settings.cliReasoning);
-    return { model: this.currentModelId(), reasoning, followsCurrent: true };
+    return { ...this.plugin.currentModelChoice(), followsCurrent: true };
+  }
+  /** What a step of the map chat runs on: the model and level of the message it belongs to while that is being worked on, else the current ones. */
+  chatChoice(): Required<RunOnceModel> {
+    const choice = this.host.chatChain()?.choice;
+    return choice ? { ...choice, followsCurrent: true } : this.runChoice();
   }
 }

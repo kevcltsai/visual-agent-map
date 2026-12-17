@@ -236,7 +236,9 @@ export class TopicIntegration {
       rewrite: boolean;
       /** The model and level the whole run started with. */
       runOnce: RunOnceModel;
-    }
+    },
+    /** The model and level of the chat message a roll-up belongs to. */
+    runOnce: RunOnceModel | undefined = planRun?.runOnce
   ): Promise<ResearchAllParentOutcome> {
     const node = this.map?.nodes.find(item => item.id === id);
     if (!node) return "none";
@@ -267,7 +269,7 @@ export class TopicIntegration {
     }
     const rewrite = {
       ...(planRun?.rewrite ? { rewrite: true } : {}),
-      ...(planRun ? { runOnce: planRun.runOnce } : {})
+      ...(runOnce ? { runOnce } : {})
     };
     const done = await this.integrateSubtree(
       node,

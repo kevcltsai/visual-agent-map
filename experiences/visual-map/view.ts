@@ -80,6 +80,7 @@ import { CanvasHold } from "./canvas-hold";
 import { CardDragLines } from "./card-drag-lines";
 import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
+import { modelMenuSource } from "./model-menu";
 import { ChatReplyLoop } from "./chat-reply-loop";
 import { ChatReplyBatch } from "./chat-reply-batch";
 import { ChatReplyLayout } from "./chat-reply-layout";
@@ -464,6 +465,7 @@ export class VisualAgentMapView extends ItemView {
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       isMerging: nodeId => this.runAvailability.isMerging(nodeId),
       usageMapField: () => this.cardContext.usageMapField(),
+      modelChoice: () => this.runAvailability.chatChoice(),
       canvas: {
         canEditItems: () => this.canvasItemEdits.canEditCanvasItems(),
         obstacles: map => {
@@ -2330,7 +2332,8 @@ export class VisualAgentMapView extends ItemView {
       isFinalQuestion: id => this.cardContext.isFinalQuestionId(id),
       locked: id => !!this.runAvailability.aiLockReason("write", [id]),
       readSources: signal => this.cardContext.readMapSourceGroups(signal),
-      integrate: (id, signal, groups, alive) => this.topicIntegration.integrateOne(id, signal, groups, alive)
+      integrate: (id, signal, groups, alive) =>
+        this.topicIntegration.integrateOne(id, signal, groups, alive, undefined, this.runAvailability.chatChoice())
     }));
   }
   private mapSwitchState?: ChatMapSwitch;
@@ -4201,21 +4204,8 @@ export class VisualAgentMapView extends ItemView {
       send: () => this.chatControl.sendNewMapChat(),
       stop: () => this.mapChatConversation.stopMapChat(),
       steer: () => this.mapChatConversation.steerMapChat(),
-      modelChoices: () => this.chatModelChoices(),
-      model: () => this.plugin.settings.treeModel,
-      setModel: model => {
-        void this.plugin.setTreeModel(model);
-      },
-      watchModels: changed => {
-        const stopDiscovery = this.plugin.subscribeModelDiscovery(changed);
-        const stopCurrent = this.plugin.subscribeTreeModel(changed);
-        void this.plugin.refreshModelDiscovery("codex");
-        void this.plugin.refreshModelDiscovery("claude");
-        return () => {
-          stopDiscovery();
-          stopCurrent();
-        };
-      },
+      models: modelMenuSource(this.plugin),
+      runningModel: () => this.chatChainRunner.current?.choice ?? null,
       retry: origin => {
         void this.chatControl.sendMapChat(origin);
       },
@@ -4223,7 +4213,6 @@ export class VisualAgentMapView extends ItemView {
       rerunBatch: message => {
         void this.chatResearch.rerunChatBatch(message).catch(error => errorNotice(error));
       },
-      modelName: id => this.plugin.modelLabel(id || this.plugin.treeModelChoice().model),
       planReview: () => reviewRun(this.map) !== undefined || replanRun(this.map) !== undefined,
       resolveLink: link => {
         const file = this.app.metadataCache.getFirstLinkpathDest(
@@ -4272,20 +4261,6 @@ export class VisualAgentMapView extends ItemView {
       locateTopic: id => this.chatMapLinks.locateChatTopic(id)
     };
   }
-  /** The map chat's model list (the tree setting): fast (automatic), the settings page's list, plus the chosen model when it has gone from that list. */
-  private chatModelChoices(): { value: string; label: string; short?: string }[] {
-    const current = this.plugin.settings.treeModel;
-    const choices = [
-      { value: "", label: t("ui.settings_tree_model_auto") },
-      ...this.plugin.availableModels().map(id => ({ value: id, label: this.plugin.modelLabel(id) }))
-    ];
-    if (current && !choices.some(choice => choice.value === current))
-      choices.push({
-        value: current,
-        label: `${this.plugin.modelLabel(current)} (${t("ui.current_model_is_unavailable")})`
-      });
-    return choices;
-  }
   // ---- automatic continuation (the chain) ---------------------------------------------------------------------------------
 
   private chatChainPorts(): MapChatChainPorts {
@@ -4306,7 +4281,7 @@ export class VisualAgentMapView extends ItemView {
       finalFacts: input => this.chatRollup.finalFacts(input),
       rollupPlan: changed => this.chatRollup.plan(changed),
       rollupCard: (id, signal) => this.chatRollup.card(id, signal),
-      rollupModel: () => this.runAvailability.currentModelId(),
+      rollupModel: () => this.runAvailability.chatChoice().model,
       confirmUsage: (model, run) => this.plugin.confirmAiUsage(model, run),
       finalOpen: ids => this.chatRollup.finalQuestions().some(question => ids.includes(question.id) && question.open),
       refresh: async () => {
@@ -4372,7 +4347,7 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.noteLoading.notesLoading(),
       selectionIds: () => this.chatControl.chatSelectionIds(),
       imageId: () => this.chatPicture.chatImageId,
-      modelChoice: () => this.plugin.treeModelChoice(),
+      modelChoice: () => this.plugin.currentModelChoice(),
       usageNoticePending: model => this.plugin.usageNoticePending?.(model) ?? false,
       buildRequest: async (message, origin, signal, choice) => ({
         ...(await this.chatRequest.buildChatRequest(message, this.chat!, origin, signal, choice)),
@@ -4829,7 +4804,8 @@ export class VisualAgentMapView extends ItemView {
       session: () => this.session,
       cards: () => this.cardContext,
       mergeFlow: () => this.mergeFlow,
-      researchAllRuns: () => this.researchAllRuns
+      researchAllRuns: () => this.researchAllRuns,
+      chatChain: () => this.chatChainRunner?.current ?? null
     }));
   }
   private noteRecordState?: NoteWriteRecord;

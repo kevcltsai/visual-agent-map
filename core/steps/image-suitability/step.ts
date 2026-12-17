@@ -1,7 +1,6 @@
 import type { AdmissionContext } from "../../admission";
 import type { AiCalls } from "../../ai-calls";
 import type { ReasoningLevel } from "../../../ai/types";
-import { stepEffort } from "../../provider-step-runner";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import template from "./prompt.md";
 
@@ -61,7 +60,7 @@ export async function runImageSuitability(
     prepared,
     {
       model: request.model,
-      effort: stepEffort(request.reasoning),
+      effort: request.reasoning,
       topic: "Picture suitability check",
       taskName: "image-suitability",
       signal: run.signal,

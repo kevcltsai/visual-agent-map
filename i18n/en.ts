@@ -2044,6 +2044,20 @@ export const en = {
   "ui.model_status_ready": "ready",
   "ui.model_status_missing": "not found",
   "ui.model_status_error": "error",
+  "ui.model_menu_title": "Model and reasoning level",
+  "ui.model_menu_button_0": "Model and reasoning level: {0}",
+  "ui.model_menu_comma": ", ",
+  "ui.model_menu_level": "Reasoning level",
+  "ui.model_menu_level_0": "Chat, mind maps and notes all use {0}.",
+  "ui.model_menu_level_high": "Chat, mind maps and notes all use High: the slowest, and it uses the most.",
+  "ui.model_menu_level_fixed": "The level of this model cannot be changed.",
+  "ui.model_menu_shared":
+    "Shared by every mind map, chat and note. Web and picture searches choose their model automatically.",
+  "ui.model_menu_running_0": "This message still uses {0}. A new choice starts with the next one.",
+  "ui.model_moved_0": "The AI model and reasoning level are now set only in the chat box, for all work: {0}.",
+  "ui.model_moved_before_0_1": "Before: chat {0}; writing {1}. The old values are backed up.",
+  "ui.model_moved_media": "Web and picture searches now choose their model automatically.",
+  "ui.model_moved_fast": "Fast (automatic)",
   "ui.no_recognizable_existing_vam_workspace_was_found": "No recognizable existing VAM Workspace was found.",
   "ui.choosing_a_workspace_only_reconnects_the_setting_it_does_not":
     "Choosing a Workspace only reconnects the setting; it does not move or rewrite content.",
@@ -3100,6 +3114,7 @@ export const en = {
   "ui.settings_model_name": "Writing content: model",
   "ui.settings_model_desc":
     "Research, integration, proofreading and topic chat use this model. Your earlier choice is kept.",
+  "ui.settings_model_in_chat": "Set them in the chat box. Every mind map, chat and note uses them.",
   "ui.settings_reasoning_name": "Writing content: reasoning level",
   "ui.settings_reasoning_desc": "Auto: Low for simple tasks, Medium for complex synthesis.",
   "ui.settings_ai_task_timeout_name": "AI task time limit",
@@ -3233,6 +3248,7 @@ export const en = {
   "ui.settings_image_search_model_name": "Picture search: model",
   "ui.settings_image_search_model_desc":
     "The model that searches the web for pictures. Automatic uses Sonnet on Claude and the fast model on Codex. Only models of your content model's provider are used.",
+  "ui.settings_models_found": "Available models",
   "ui.topic_chat_label_0": "Topic chat: {0}",
   "ui.topic_chat_title": "Topic exploration",
   "ui.topic_chat_scope_text": "This topic and its subtree",

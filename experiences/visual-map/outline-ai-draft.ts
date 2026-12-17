@@ -91,8 +91,6 @@ export class OutlineAiDraft {
         };
         try {
           const settings = this.host.plugin.settings;
-          // The model menu's pick is for this generation only; drawing the tree uses the tree model (and its reasoning).
-          const current = this.host.plugin.treeModelChoice();
           const parent =
             request.placement?.kind === "under"
               ? this.host.session.map?.nodes.find(
@@ -107,10 +105,7 @@ export class OutlineAiDraft {
             new Notice(t("ui.ai_locked_notice"));
             throw new Error(t("ui.ai_locked_notice"));
           }
-          const { model, reasoning } = resolveTaskModel({
-            runOnce: request.model ? { model: request.model } : null,
-            current
-          });
+          const { model, reasoning } = this.host.plugin.currentModelChoice();
           const { placement: _placement, ...forService } = request;
           void _placement;
           // Under a card whose own title is the topic (the user did not change it): the new subtopics follow the card's note and do not

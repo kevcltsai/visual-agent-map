@@ -1,32 +1,44 @@
+import { Notice } from "obsidian";
 import { t } from "../../i18n";
 import { normalizeReasoningLevel, type Settings } from "../../repository";
-import { resolveMediaModel, resolveTaskModel, resolveTreeModel, type ModelChoice } from "../../ai/model-resolution";
+import { resolveMediaModel, resolveTaskModel, type ModelChoice } from "../../ai/model-resolution";
 import { CLAUDE_MODEL_CHOICES, providerForModel } from "../../ai/providers/provider";
+import type { ReasoningLevel } from "../../ai/types";
 import { selectionOutputLanguage } from "../../core/content-language";
 import type { BookRunConfig } from "./book-run-types";
 import type { AiRuntimeService } from "../../core/ai-runtime-service";
 import type { ModelDiscovery, ModelDiscoveryState } from "../../core/model-discovery";
+import type { ModelMigrationNotice, OldModelPair } from "../../core/model-settings-migration";
 
 /** What the model choices read and tell on the plugin. */
 export interface ModelChoicePlugin {
   settings: Settings;
   saveSettings(): Promise<void>;
   rereadAllViews(): void;
-  currentModelListeners: Set<(model: string) => void>;
-  treeModelListeners: Set<(model: string) => void>;
+  currentModelListeners: Set<() => void>;
   currentModelChoice(): ModelChoice;
   availableModels(): string[];
   modelDiscovery: ModelDiscovery;
   aiRuntime: AiRuntimeService;
 }
 
-/** The current model (settings page and chat menu share it): save it and tell every listener. */
+/** The current model, chosen in the chat box and used everywhere: save it and tell every listener. */
 export async function setCurrentModel(plugin: ModelChoicePlugin, model: string): Promise<void> {
   if (typeof model !== "string" || !model.trim()) return;
   plugin.settings.cliModel = model.trim();
+  // A level the new model cannot run at moves to the nearest one it has.
+  const levels = levelsOf(plugin.modelDiscovery.state("codex"), plugin.settings.cliModel);
+  const { cliReasoning } = plugin.settings;
+  if (!levels.includes(cliReasoning)) plugin.settings.cliReasoning = levels.includes("medium") ? "medium" : levels[0];
   await plugin.saveSettings();
   plugin.rereadAllViews();
-  for (const listener of [...plugin.currentModelListeners]) listener(plugin.settings.cliModel);
+  for (const listener of [...plugin.currentModelListeners]) listener();
+}
+const LEVELS: readonly ReasoningLevel[] = ["low", "medium", "high"];
+/** The levels a model can run at: what Codex reports for its model, else all. */
+export function levelsOf(codex: ModelDiscoveryState, model: string): readonly ReasoningLevel[] {
+  const own = LEVELS.filter(level => codex.reasoningEfforts?.[model]?.includes(level));
+  return own.length ? own : LEVELS;
 }
 /** The current model and reasoning level, resolved the one way every entry point shares (ADR-021). */
 export function currentModelChoice(plugin: ModelChoicePlugin): ModelChoice {
@@ -35,38 +47,14 @@ export function currentModelChoice(plugin: ModelChoicePlugin): ModelChoice {
   });
   return { model, reasoning };
 }
-/**
- * The model and reasoning for drawing the tree and chatting (map chat, topic chat, expanding, AI explore, outlines), resolved the one
- * way every tree entry shares; research and the other content work use {@link currentModelChoice}. Automatic follows the content
- * model's provider; a Codex fast model missing from a ready model list is not used.
- */
-export function treeModelChoice(plugin: ModelChoicePlugin): ModelChoice {
-  const content = plugin.currentModelChoice();
-  return resolveTreeModel({
-    content,
-    provider: plugin.aiRuntime.runtimeFor(content.model).capabilities.id,
-    model: plugin.settings.treeModel,
-    reasoning: normalizeReasoningLevel(plugin.settings.treeReasoning),
-    fastAvailable: model =>
-      plugin.aiRuntime.runtimeFor(model).capabilities.id === "claude" ||
-      plugin.modelDiscovery.state("codex").status !== "ready" ||
-      plugin.availableModels().includes(model)
-  });
-}
-/** The tree model (settings page and chat menu share it): "" is fast (automatic). Saves it and tells every listener. */
-export async function setTreeModel(plugin: ModelChoicePlugin, model: string): Promise<void> {
-  if (typeof model !== "string") return;
-  plugin.settings.treeModel = model.trim();
+/** The current reasoning level, set together with the model in the chat box: save it and tell every listener. */
+export async function setCurrentReasoning(plugin: ModelChoicePlugin, reasoning: ReasoningLevel): Promise<void> {
+  plugin.settings.cliReasoning = normalizeReasoningLevel(reasoning);
   await plugin.saveSettings();
-  for (const listener of [...plugin.treeModelListeners]) listener(plugin.settings.treeModel);
+  plugin.rereadAllViews();
+  for (const listener of [...plugin.currentModelListeners]) listener();
 }
-export function subscribeTreeModel(plugin: ModelChoicePlugin, listener: (model: string) => void): () => void {
-  plugin.treeModelListeners.add(listener);
-  return () => {
-    plugin.treeModelListeners.delete(listener);
-  };
-}
-export function subscribeCurrentModel(plugin: ModelChoicePlugin, listener: (model: string) => void): () => void {
+export function subscribeCurrentModel(plugin: ModelChoicePlugin, listener: () => void): () => void {
   plugin.currentModelListeners.add(listener);
   return () => {
     plugin.currentModelListeners.delete(listener);
@@ -135,24 +123,30 @@ export async function setUsageNoticeSeen(plugin: ModelChoicePlugin, model: strin
   await plugin.saveSettings();
 }
 
-/** The model of a web look-up (always its own setting) or picture search (its own setting unless a model was chosen by hand). */
-export function mediaModelFor(
-  settings: Pick<Settings, "researchModel" | "imageSearchModel">,
-  task: "research" | "image",
-  used: { model: string; chosen?: boolean }
-): string {
+/** The model of a web look-up or picture search: automatic, on the provider of the model the run uses (a model chosen by hand also searches its pictures). */
+export function mediaModelFor(task: "research" | "image", used: { model: string; chosen?: boolean }): string {
   return resolveMediaModel({
     task,
-    requested: used.model,
+    model: used.model,
     chosen: used.chosen === true,
-    // The model the run started with, not today's setting: a switch during the run moves none of its look-ups.
-    content: used.model,
-    setting: task === "research" ? settings.researchModel : settings.imageSearchModel,
-    provider: providerForModel(used.model),
-    providerOf: providerForModel
+    provider: providerForModel(used.model)
   });
 }
-
-/** The model that goes online for a call asked on `model`: the web look-up's, on the provider `model` runs on. */
-export const webModelFor = (settings: Parameters<typeof mediaModelFor>[0], model: string): string =>
-  mediaModelFor(settings, "research", { model, chosen: true });
+/** Says once, until it is clicked away, that the separate model settings became one choice in the chat box. */
+export function tellModelMigration(plugin: ModelChoicePlugin, told: ModelMigrationNotice | null): void {
+  if (!told) return;
+  const pair = ({ model, reasoning }: OldModelPair): string =>
+    `${model ? modelLabel(model) : t("ui.model_moved_fast")}${t("ui.model_menu_comma")}${t(reasoning ? `ui.${reasoning}` : "ui.auto")}`;
+  const { before } = told;
+  const { model, reasoning } = currentModelChoice(plugin);
+  new Notice(
+    [
+      t("ui.model_moved_0", pair({ model, reasoning })),
+      before ? t("ui.model_moved_before_0_1", pair(before.chat), pair(before.content)) : "",
+      told.mediaReset ? t("ui.model_moved_media") : ""
+    ]
+      .filter(Boolean)
+      .join(" "),
+    0
+  );
+}

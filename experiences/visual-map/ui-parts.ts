@@ -72,12 +72,9 @@ export class UiParts {
       this.restoreMapFocusSoon(nodeId);
     });
   }
-  /** The repair and edit-templates links beside a dialog's model and template fields. */
+  /** What a research dialog shows beside its fields. */
   fieldLinks(): FieldLinks {
-    return {
-      repair: model => this.plugin.repairConnection(model),
-      styles: this.stylePicker()
-    };
+    return { styles: this.stylePicker() };
   }
   /** A menu entry that opens a submenu; a menu without submenus (tests) lists the entries right after it instead. */
   addSubmenu(menu: Menu, title: string, icon: string, fill: (into: Menu) => void): void {

@@ -12,6 +12,8 @@ import { type MapChatComparison } from "../../core/map-chat-comparison";
 import type { MapChatUpgrade } from "../../core/steps/map-chat/step";
 import { type BookAsk } from "./map-chat-book-ask";
 import { clip as clipLine } from "../../core/clip";
+import type { ModelChoice } from "../../ai/model-resolution";
+import type { ModelMenuSource } from "./model-menu";
 
 /**
  * How much of each earlier round's reply a chain keeps in history. A chain has up to {@link MAP_CHAT_CHAIN_MAX_ROUNDS} rounds in one
@@ -552,16 +554,10 @@ export interface MapChatHost {
   openLink(href: string, newLeaf: boolean | "tab" | "split" | "window"): void;
   /** The element that has keyboard focus right now. */
   activeElement(): Element | null;
-  /** Models the chat can use (the current model is one of them, or an "unavailable" entry). */
-  modelChoices(): { value: string; label: string; short?: string }[];
-  /** The current model (shared with the settings page); "" is automatic, and `modelName("")` then names the model that really runs. */
-  model(): string;
-  /** The user picked a model: it becomes the current model everywhere. */
-  setModel(model: string): void;
-  /** Calls `changed` whenever the available models or the current model change, and starts a refresh; the returned function stops listening. */
-  watchModels(changed: () => void): () => void;
-  /** The name the model menu shows for a model id (without any "unavailable" note); absent: the menu entry's label is used. */
-  modelName?(id: string): string;
+  /** The AI model and reasoning level, shared by the whole app. */
+  models: ModelMenuSource;
+  /** The model and level of the message that is being worked on, or null. */
+  runningModel?(): ModelChoice | null;
   /** True while a book plan waits for the author: the chat speaks as the chief editor (label, hint of the field). */
   planReview?(): boolean;
   /** The panel opened, closed, folded to the narrow edge or went to the opening screen; the view makes room for it. */

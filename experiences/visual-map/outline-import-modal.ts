@@ -7,7 +7,7 @@ import {
   type OutlineNode,
   type OutlineSource
 } from "./outline-import";
-import { modelField, styleChoiceField, type FieldLinks, type ModelChoices } from "./research-fields";
+import { styleChoiceField, type FieldLinks } from "./research-fields";
 import { actionStatus, armDiscard, modalActions } from "../../ui/modals/action-bar";
 import type { Settings } from "../../repository";
 import {
@@ -44,8 +44,6 @@ export interface OutlineImportRequest {
   /** Runs inside the write queue just before the topics are added; throwing refuses the import (a tree proposal's locks and staleness). */
   guard?: () => void;
   shallowResearch: boolean;
-  /** Model for this import's shallow research only (never written to a topic); undefined uses the current model. */
-  model?: string;
   /**
    * A note style (`builtin:<id>` or `file:<name>`) for this import only: it shapes the imported root note and the shallow
    * research. It is never written to the map or to a created topic. Undefined: each topic follows its type.
@@ -62,7 +60,6 @@ export interface OutlineDraftInputs {
   placement: OutlinePlacement["kind"];
   target: OutlineImportTarget;
   shallow: boolean;
-  model?: string;
   noteStyle?: string;
 }
 
@@ -88,8 +85,6 @@ export interface OutlineGenerator {
     request: {
       topic: string;
       presetText: string;
-      /** The model picked in the research options (used for this generation only); absent: the current model. */
-      model?: string;
       /** Where the outline will go. */
       placement?: OutlinePlacement;
     },
@@ -109,9 +104,7 @@ export class OutlineImportModal extends Modal {
   private shallow!: HTMLInputElement;
   private nodes: OutlineNode[] = [];
   private submitting = false;
-  private model: () => string | undefined = () => undefined;
   private noteStyle: () => string | undefined = () => undefined;
-  private setModel: (id: string | undefined) => void = () => {};
   private setStyle: (style: string | undefined) => void = () => {};
   private syncResearchOptions: () => void = () => {};
   private restoreResult: () => void = () => {};
@@ -127,13 +120,10 @@ export class OutlineImportModal extends Modal {
   constructor(
     app: App,
     private create: (request: OutlineImportRequest) => Promise<void>,
-    private models: ModelChoices = { list: () => [], watch: () => () => {} },
     private target: OutlineImportTarget = { map: "none" },
     initialPlacement: OutlinePlacement["kind"] = "tree",
     private generator?: OutlineGenerator,
     private links: FieldLinks = {},
-    /** The text of the model menu's default entry: "Follow current model (X)". */
-    private defaultModelLabel?: string,
     /** Whether the "short research" box starts checked: the "short research for new subtopics" setting. This window never remembers it. */
     private shallowDefault = false
   ) {
@@ -174,15 +164,6 @@ export class OutlineImportModal extends Modal {
     this.shallow.checked = this.shallowDefault;
     shallowLabel.createSpan({ text: t("ui.outline_import_shallow") });
     const researchOptions = research.createDiv("vam-outline-research-options");
-    const model = modelField(
-      researchOptions,
-      this.models,
-      this.defaultModelLabel ?? t("ui.workspace_default"),
-      this.links.repair
-    );
-    this.model = model.value;
-    this.setModel = model.set;
-    this.unwatch = model.dispose;
     const style = styleChoiceField(researchOptions, {
       styles: this.links.styles,
       current: t("ui.note_style_follow_kind")
@@ -211,7 +192,6 @@ export class OutlineImportModal extends Modal {
   private restoreChoices(inputs: OutlineDraftInputs): void {
     this.shallow.checked = inputs.shallow;
     this.syncResearchOptions();
-    this.setModel(inputs.model);
     this.setStyle(inputs.noteStyle);
   }
 
@@ -381,7 +361,6 @@ export class OutlineImportModal extends Modal {
       status.setText(t("ui.outline_ai_running"));
       // Everything the window holds right now, kept by the host when AI starts so a reopened window matches it.
       const inputs = (): OutlineDraftInputs => {
-        const model = this.model();
         const noteStyle = this.noteStyle();
         return {
           topic: topic.value.trim(),
@@ -390,14 +369,8 @@ export class OutlineImportModal extends Modal {
           placement: this.placement,
           target: this.target,
           shallow: this.shallow.checked,
-          ...(model ? { model } : {}),
           ...(noteStyle ? { noteStyle } : {})
         };
-      };
-      // The model menu counts only while it shows (the research option is on); a hidden pick is not used.
-      const generationModel = (): { model?: string } => {
-        const picked = this.shallow.checked ? this.model() : undefined;
-        return picked ? { model: picked } : {};
       };
       // Unsaved edits in the preset box are used for this run only.
       void generator
@@ -405,8 +378,7 @@ export class OutlineImportModal extends Modal {
           {
             topic: topic.value.trim(),
             presetText: text.value,
-            placement: this.placementRequest(),
-            ...generationModel()
+            placement: this.placementRequest()
           },
           controller.signal,
           () => {
@@ -494,7 +466,6 @@ export class OutlineImportModal extends Modal {
     this.createButton.disabled = true;
     try {
       const shallowResearch = this.shallow.checked;
-      const model = shallowResearch ? this.model() : undefined;
       const noteStyle = shallowResearch ? this.noteStyle() : undefined;
       await this.create({
         nodes: this.nodes,
@@ -502,7 +473,6 @@ export class OutlineImportModal extends Modal {
         source: null,
         ...(this.aiText ? { aiGenerated: true } : {}),
         shallowResearch,
-        ...(model ? { model } : {}),
         ...(noteStyle ? { noteStyle } : {})
       });
       this.close();

@@ -392,7 +392,7 @@ export class NextStepModal extends Modal {
       }
     };
     try {
-      const model = this.plugin.settings.cliModel;
+      const model = this.plugin.currentModelChoice().model;
       const started = needsUsage
         ? await this.plugin.confirmAiUsage(model, start)
         : (await this.plugin.aiReadyForModel(model)) && (await start(), true);

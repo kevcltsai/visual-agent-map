@@ -9,7 +9,7 @@ import { t, type TranslationKey } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { clone, type MapDocument, type MapNode, visibleNodes } from "../../map-model";
 import { History } from "../../map-history";
-import { normalizeReasoningLevel, type NotePatch } from "../../repository";
+import type { NotePatch } from "../../repository";
 import { fitImageForInput } from "../../ui/fit-image-input";
 import { loadableImages } from "../../ui/image-candidates";
 import { appendImageEmbed, resolveCoverWithFrame, withCover } from "./card-cover";
@@ -28,6 +28,7 @@ import { toDataUri } from "./map-export";
 import { mediaModelFor } from "./model-choices";
 import type { Transaction } from "./map-transaction";
 import type { Action, MapSession } from "./session/map-session";
+import type { ModelChoice } from "../../ai/model-resolution";
 
 type Written<T extends object = object> = ({ ok: true } & T) | { ok: false; reason: string };
 
@@ -44,6 +45,8 @@ export interface ChatImageWritesHost {
   updateHistoryButtons(): void;
   isMerging(nodeId: string): boolean;
   usageMapField(): { usageMapPath?: string };
+  /** The model and level the chat works on now. */
+  modelChoice(): ModelChoice;
   canvas: {
     /** Pictures and drawings may be added to the canvas now. */
     canEditItems(): boolean;
@@ -100,13 +103,10 @@ export class ChatImageWrites {
     });
   }
 
-  /** See ChatImagePorts.models: the search has its own setting, the look at a found picture runs on the chat's (tree) model. */
+  /** See ChatImagePorts.models: the look at a found picture runs on the chat's model. */
   models(): { search: string | null; look: string } {
-    const { settings } = this.host.plugin;
-    return {
-      search: settings.webResearch === false ? null : mediaModelFor(settings, "image", { model: settings.cliModel }),
-      look: this.host.plugin.treeModelChoice().model
-    };
+    const { model } = this.host.modelChoice();
+    return { search: this.host.plugin.settings.webResearch === false ? null : mediaModelFor("image", { model }), look: model };
   }
   /** Why a canvas picture cannot be checked at all (the model cannot read pictures), or null. Told before the search: no call was made. */
   lookRefusal(model: string): string | null {
@@ -140,7 +140,7 @@ export class ChatImageWrites {
         request: look.request || look.query,
         imageDataUrl,
         model: look.model,
-        reasoning: normalizeReasoningLevel(plugin.settings.cliReasoning)
+        reasoning: this.host.modelChoice().reasoning
       },
       { signal: look.signal }
     );

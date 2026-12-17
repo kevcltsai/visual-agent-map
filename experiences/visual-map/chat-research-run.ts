@@ -315,7 +315,7 @@ export class ChatResearchRun {
     // Told once (see startMultiResearch), whichever way the batch ends or never starts; the conversation remembers what
     // it researched, and the continuation (if any) waits on the same promise.
     // The cards run on the model and level that are set now, in every rerun too (kept in the record).
-    const { model: batchModel, reasoning: batchReasoning } = this.runAvailability.runChoice();
+    const { model: batchModel, reasoning: batchReasoning } = this.runAvailability.chatChoice();
     const request: ChatBatchRequest = {
       ...chatResearchRequest(action, () => this.runAvailability.modeOptions()),
       ...(retryModel ? { model: retryModel } : {}),

@@ -63,7 +63,7 @@ export class ChatPicture {
    */
   chatImageNotice(): string | null {
     if (this.chatImage()?.kind !== "annotated") return null;
-    return this.host.plugin().aiCalls.capabilitiesFor(this.host.plugin().treeModelChoice().model).imageInput
+    return this.host.plugin().aiCalls.capabilitiesFor(this.host.plugin().currentModelChoice().model).imageInput
       ? null
       : t("ui.map_chat_image_unsupported");
   }

@@ -1,6 +1,5 @@
 import type { AdmissionContext } from "../../admission";
 import type { AiCallOptions, AiCalls } from "../../ai-calls";
-import { stepEffort } from "../../provider-step-runner";
 import { prepareStep, type StepDefinition } from "../../step-runner";
 import { isBadRequest, isProviderError, providerErrorText } from "../../../ai/bad-request";
 import { isBookStepError, type BookStepBase } from "./base";
@@ -38,7 +37,7 @@ export function textOnlyCall(
 ): AiCallOptions {
   return {
     model: request.model,
-    effort: stepEffort(call.reasoning ?? request.reasoning),
+    effort: call.reasoning ?? request.reasoning,
     topic: call.topic,
     taskName: call.taskName,
     signal: run.signal,

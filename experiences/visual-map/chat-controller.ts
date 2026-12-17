@@ -74,7 +74,7 @@ export class ChatControl {
   /** The map chat's "Complete my prompt": one call on the chat's current model; declining the usage notice closes it quietly (null). */
   async improveChatPrompt(draft: string, signal: AbortSignal): Promise<PromptImproveResult | null> {
     const settings = this.plugin.settings;
-    const { model, reasoning } = this.plugin.treeModelChoice();
+    const { model, reasoning } = this.plugin.currentModelChoice();
     let result: PromptImproveResult | null = null;
     await this.plugin.confirmAiUsage(model, async () => {
       result = await runPromptImprove(
@@ -122,7 +122,7 @@ export class ChatControl {
   /** A message is being typed: an idle Claude CLI starts now, so sending only has to write the prompt. Makes no AI call. */
   prewarmMapChat(): void {
     try {
-      const { model, reasoning } = this.plugin.treeModelChoice();
+      const { model, reasoning } = this.plugin.currentModelChoice();
       // Finding the CLI blocks the window for some milliseconds, so this must not run on every key.
       const last = this.prewarmed;
       if (last?.model === model && last.reasoning === reasoning && Date.now() - last.at < PREWARM_EVERY_MS) return;

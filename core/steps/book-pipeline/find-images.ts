@@ -1,7 +1,6 @@
 import type { AdmissionContext } from "../../admission";
 import type { AiCalls } from "../../ai-calls";
 import type { ImageCandidate } from "../../image-candidates";
-import { stepEffort } from "../../provider-step-runner";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { bySubject, fileSourceOf } from "../../book-pipeline/image-quality";
 import { COVER_INDEX } from "../../book-pipeline/cover";
@@ -179,7 +178,7 @@ export async function runFindImages(
       prepared,
       {
         model: request.model,
-        effort: stepEffort(request.reasoning),
+        effort: request.reasoning,
         topic: "Book pipeline images",
         taskName: "book-pipeline-images",
         signal: run.signal,

@@ -2,7 +2,7 @@ import { App, Modal } from "obsidian";
 import { t } from "../../i18n";
 import type { ReasoningLevel, ResearchDepth, ResearchMode } from "../../ai/types";
 import type { AiModeOptions } from "./ai-mode";
-import { modelField, styleChoiceField, type FieldLinks, type ModelChoices } from "./research-fields";
+import { styleChoiceField, type FieldLinks } from "./research-fields";
 import { modalActions } from "../../ui/modals/action-bar";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 
@@ -47,14 +47,12 @@ export interface MultiResearchRequest {
 
 export class MultiResearchModal extends Modal {
   private submitted = false;
-  private unwatch?: () => void;
 
   constructor(
     app: App,
     private names: string[],
     /** The most AI calls the batch makes (`researchCardCalls` per topic, on the settings as they are). */
     private maxCalls: number,
-    private models: ModelChoices,
     private submit: (request: MultiResearchRequest) => void,
     private links: FieldLinks = {},
     /** The run replaces the text the topics already have: the dialog says so. */
@@ -73,8 +71,6 @@ export class MultiResearchModal extends Modal {
     const topics = this.contentEl.createDiv("vam-integration-sources");
     topics.createEl("strong", { text: t("ui.multi_research_topics") });
     for (const name of this.names) topics.createDiv({ cls: "vam-multi-research-topic" }).createSpan({ text: name });
-    const model = modelField(this.contentEl, this.models, t("ui.multi_research_current_model"), this.links.repair);
-    this.unwatch = model.dispose;
     const style = styleChoiceField(this.contentEl, {
       styles: this.links.styles,
       current: t("ui.note_style_each_topic")
@@ -97,16 +93,10 @@ export class MultiResearchModal extends Modal {
       this.submitted = true;
       const request: MultiResearchRequest = {
         requirements: requirements.value.trim(),
-        ...(model.value() ? { model: model.value() } : {}),
         ...(style.style() ? { noteStyle: style.style() } : {})
       };
       this.close();
       this.submit(request);
     });
-  }
-
-  onClose(): void {
-    this.unwatch?.();
-    this.unwatch = undefined;
   }
 }

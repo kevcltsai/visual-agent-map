@@ -90,12 +90,10 @@ export class OutlineImport {
             summaries?.size ? { ...request, nodes: applyOutlineSummaries(request.nodes, summaries) } : request
           );
         },
-        this.runAvailability.modelChoices(),
         target,
         placement,
         this.outlineAi.outlineGenerator(prefill ? prefill.inputs.topic : target.selected?.title, prefill),
         this.uiParts.fieldLinks(),
-        this.outlineImportRun.outlineModelLabel(),
         this.plugin.settings.autoShortResearch === true
       )
     );

@@ -22,6 +22,7 @@ import {
 } from "./topic-chat";
 import { TopicChatSteers } from "./topic-chat-steer";
 import type { TopicChatEntry } from "./topic-chat-run";
+import { modelMenuSource } from "./model-menu";
 
 /** What the topic chat window of a map needs from the view that shows it. */
 export interface TopicChatWindowHost {
@@ -173,6 +174,8 @@ export class TopicChatWindows {
         return { card: card.getBoundingClientRect(), area: overlay.getBoundingClientRect(), controls };
       },
       session: () => entry.session,
+      models: modelMenuSource(this.plugin),
+      runningModel: () => (entry.session.running ? (entry.runModel ?? null) : null),
       subscribe: changed => {
         entry.watchers.add(changed);
         return () => {
@@ -336,7 +339,7 @@ export class TopicChatWindows {
     let started = false;
     // A question runs on the content model; an expansion draws the tree.
     const went = await this.plugin.confirmAiUsage(
-      kind === "expand" ? this.plugin.treeModelChoice().model : note.model,
+      kind === "expand" ? this.plugin.currentModelChoice().model : note.model,
       async () => {
         if (followUp) {
           text = followUp.takeQueued().join("\n\n");
@@ -356,6 +359,7 @@ export class TopicChatWindows {
         if (otherWays)
           entry.session.turns.push({ role: "ai", text: t("ui.topic_chat_quick_scope_0", otherWays.children) });
         entry.session.running = true;
+        entry.runModel = this.plugin.currentModelChoice();
         entry.runningTurnId = this.topicChatTurns.newTopicTurnId();
         // The owner of this run's additions, made in the same tick as `running = true`.
         const folded: string[] = [];

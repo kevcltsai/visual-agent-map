@@ -49,7 +49,7 @@ import {
   proofreadPreview,
   noteBody,
   normalizeBodyOrder,
-  pictureNotes,
+  notePreview,
   localizeHeadings
 } from "./core/repository-note-body";
 import {
@@ -725,8 +725,7 @@ export class Repository {
       fm["topic-state"],
       path.includes("/Archive/") ? "archived" : path.includes("/Unassigned/") ? "unassigned" : "active"
     );
-    const preview = previewSection(content),
-      contentLanguage = noteContentLanguage(fm),
+    const contentLanguage = noteContentLanguage(fm),
       bookSettings = readBookSettings(fm),
       topicKind = readTopicKind(fm),
       markers = readTopicMarkers(fm),
@@ -743,8 +742,7 @@ export class Repository {
       thinkingOrigin: readThinkingOrigin(content),
       visualReferences: section(content, "Visual References"),
       newFindings: section(content, "Working Findings") || section(content, "New Findings"),
-      preview: [preview, pictureNotes(content)].filter(Boolean).join("\n\n"),
-      previewSection: preview,
+      ...notePreview(content),
       previewInitialized: fm["preview-initialized"] === true,
       previewAutoHash: readPreviewAutoHash(fm["preview-auto-hash"]),
       detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]),

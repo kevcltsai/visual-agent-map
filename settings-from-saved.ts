@@ -7,6 +7,7 @@ import {
   MAX_AUTO_CALLS_CHOICES,
   READING_SCALES,
   DEFAULT_SETTINGS,
+  defaultProofModel,
   normalizeMapChatWidth,
   normalizeMapChatOpen,
   normalizeMapChatImageMode,
@@ -80,6 +81,11 @@ export function normalizeNoteStyleRecipeMarker(value: unknown): Settings["noteSt
       : {})
   };
 }
+/** A saved model id, or `fallback` when it is missing or not a non-empty string. */
+function savedModel(value: unknown, fallback: string): string {
+  return typeof value === "string" && value.trim() ? value.trim() : fallback;
+}
+
 /**
  * The settings in effect for what was saved: every field is checked, and a missing or invalid one takes its default. A new
  * install (no language saved) starts in `appLocale`, Obsidian's own language, when VAM has an interface in it.
@@ -88,6 +94,10 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
   const legacy: (Partial<Settings> & { cliPath?: string }) | null = saved;
   const savedWorkspace = saved?.workspaceFolder || DEFAULT_SETTINGS.workspaceFolder;
   const backup = modelSettingsBackup(saved);
+  // A version where books followed the shared model kept the book models only in the backup: they come back from there.
+  const bookModel = (key: "bookPlanModel" | "bookWriteModel" | "bookImageModel" | "bookProofModel", fallback: string) =>
+    savedModel(saved?.[key], savedModel(backup?.[key], fallback));
+  const bookWriteModel = bookModel("bookWriteModel", DEFAULT_SETTINGS.bookWriteModel);
   return {
     ...DEFAULT_SETTINGS,
     detailTemplates: normalizeTemplates(saved?.detailTemplates),
@@ -137,6 +147,10 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     planThenSearch: saved?.planThenSearch === true,
     mapChatRecords: saved?.mapChatRecords === true,
     autoTidyOnFold: saved?.autoTidyOnFold === true,
+    bookPlanModel: bookModel("bookPlanModel", DEFAULT_SETTINGS.bookPlanModel),
+    bookWriteModel,
+    bookImageModel: bookModel("bookImageModel", DEFAULT_SETTINGS.bookImageModel),
+    bookProofModel: bookModel("bookProofModel", defaultProofModel(bookWriteModel)),
     cliReasoning: normalizeReasoningLevel(saved?.cliReasoning),
     ...(backup ? { modelSettingsBackup: backup } : {}),
     aiTaskTimeoutMinutes: (AI_TASK_TIMEOUT_CHOICES as readonly number[]).includes(Number(saved?.aiTaskTimeoutMinutes))

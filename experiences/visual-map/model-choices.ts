@@ -7,7 +7,6 @@ import { CLAUDE_MODEL_CHOICES, providerForModel } from "../../ai/providers/provi
 import type { ReasoningLevel } from "../../ai/types";
 import { selectionOutputLanguage } from "../../core/content-language";
 import { CLAUDE_ONLY_MODEL } from "../../core/book-ai-tools";
-import { bookModels } from "../../core/book-pipeline/run-models";
 import type { BookRunConfig } from "./book-run-types";
 import type { AiRuntimeService } from "../../core/ai-runtime-service";
 import type { ModelDiscovery, ModelDiscoveryState } from "../../core/model-discovery";
@@ -119,37 +118,21 @@ export function usageNoticePending(plugin: ModelChoicePlugin, model: string): bo
 /** What a picture-book run reads of the settings when it starts or resumes. */
 export function bookRunConfig(plugin: ModelChoicePlugin): BookRunConfig {
   const { settings } = plugin;
-  const { model, reasoning } = plugin.currentModelChoice();
-  const models = bookModels(model);
-  const { bookPlanModel, bookWriteModel, bookImageModel, bookProofModel } = settings.modelSettingsBackup ?? {};
-  const service = (id: string): string => plugin.aiRuntime.runtimeFor(id).capabilities.id;
+  const models = {
+    planModel: settings.bookPlanModel,
+    authorModel: settings.bookWriteModel,
+    imageModel: settings.bookImageModel,
+    proofModel: settings.bookProofModel
+  };
+  const service = (model: string): string => plugin.aiRuntime.runtimeFor(model).capabilities.id;
+  const today = new Set(Object.values(models).map(service));
   return {
     ...models,
-    reasoning,
-    ...(bookPlanModel && bookWriteModel && bookImageModel && bookProofModel
-      ? {
-          before: {
-            planModel: bookPlanModel,
-            authorModel: bookWriteModel,
-            imageModel: bookImageModel,
-            proofModel: bookProofModel
-          }
-        }
-      : {}),
+    reasoning: plugin.currentModelChoice().reasoning,
     language: selectionOutputLanguage(settings.language, ""),
     maxAutoCalls: settings.maxAutoCalls,
-    // The old book settings count too: books already ran on those services, so a started one goes on there.
-    trusts: id =>
-      usageNoticeSeen(plugin, id) ||
-      [model, bookPlanModel, bookWriteModel, bookImageModel, bookProofModel].some(
-        own => !!own && service(own) === service(id)
-      )
+    trusts: model => today.has(service(model)) || usageNoticeSeen(plugin, model)
   };
-}
-/** The quick model of the book's provider, for the grey suggestions of the start card. */
-export function bookSuggestModel(plugin: ModelChoicePlugin): { model: string; reasoning: ReasoningLevel } {
-  const { model, reasoning } = plugin.currentModelChoice();
-  return { model: bookModels(model).imageModel, reasoning };
 }
 function usageNoticeSeen(plugin: ModelChoicePlugin, model: string): boolean {
   return plugin.aiRuntime.runtimeFor(model).capabilities.id === "claude"
@@ -182,7 +165,6 @@ export function tellModelMigration(plugin: ModelChoicePlugin, told: ModelMigrati
     [
       t("ui.model_moved_0", pair({ model, reasoning })),
       before ? t("ui.model_moved_before_0_1", pair(before.chat), pair(before.content)) : "",
-      told.booksChanged ? t("ui.model_moved_books") : "",
       told.mediaReset ? t("ui.model_moved_media") : ""
     ]
       .filter(Boolean)

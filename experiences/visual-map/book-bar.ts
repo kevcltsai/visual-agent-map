@@ -18,6 +18,7 @@ import type { BookMustView } from "./book-must-list";
 import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
 import { ChatRecords } from "./chat-records";
+import { type BookModelChoiceInput } from "./book-pipeline-start-modal";
 import { ResearchStageClock } from "./research-stage-clock";
 import { type App, Notice, TFile } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
@@ -350,6 +351,18 @@ export class BookBar {
       .getLeaf("tab")
       .openFile(file)
       .catch(() => undefined);
+  }
+  /** The lists, labels and save of the four model dropdowns (the start card and the trial screen share them with the settings page). */
+  bookModelChoice(): Omit<BookModelChoiceInput, "models"> {
+    return {
+      options: () => this.plugin.availableModels(),
+      label: model => this.plugin.modelLabel(model),
+      // The picks are the same settings as the settings page; they apply from this run on.
+      onChange: (key, model) => {
+        this.plugin.settings[key] = model;
+        void this.plugin.saveSettings();
+      }
+    };
   }
   /** "Read this book": opens the root note (the preface) in a tab. */
   private async openBookRoot(): Promise<void> {

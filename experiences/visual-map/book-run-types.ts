@@ -1,6 +1,5 @@
 import type { AdmissionContext } from "../../core/admission";
 import { type CardKindRule, type StoredBookKind } from "../../core/book-pipeline/book-kind";
-import { type BookRunModels } from "../../core/book-pipeline/run-models";
 import { type PipelineStore } from "../../core/book-pipeline/machine";
 import {
   type BookPipelineData,
@@ -71,8 +70,6 @@ export interface BookRunConfig {
   language: ContentLanguage;
   /** The "most AI calls in one automatic run" setting: the floor of the run's call cap; absent: 300. */
   maxAutoCalls?: number;
-  /** The four book models the user had picked before books followed the shared model: an older run without its own goes on with them. */
-  before?: Omit<BookRunModels, "reasoning">;
   /** May a model stored in the map file be used? Not when it belongs to a provider the user neither chose nor was told about. */
   trusts?(model: string): boolean;
 }

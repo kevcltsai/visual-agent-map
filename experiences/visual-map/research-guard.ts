@@ -5,7 +5,6 @@ import { OVER_BUDGET_MESSAGE } from "../../core/steps/book-pipeline/base";
 import { aiWriteGate } from "../../core/ai-write-gate";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { type Note, type NotePatch } from "../../repository";
-import { deepSummaryOf } from "../../core/deep-summary";
 import { SUMMARY_MANUAL } from "../../core/detail-ai-hash";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import type { MapDocument } from "../../map-model";
@@ -113,7 +112,7 @@ export function outlinePatch(
   input: { summary: string | undefined; preview: string }
 ): Pick<NotePatch, "summary" | "summaryTextHash" | "autoPreview" | "researchOutline" | "aiDetail"> | undefined {
   const { summary } = input;
-  if (researched) return deepSummaryOf(summary ?? "") && { summary, aiDetail: "result" };
+  if (researched) return summary?.trim() ? { summary, aiDetail: "result" } : undefined;
   return {
     summary: summary ?? saved.summary,
     autoPreview: neutralizeText(input.preview),

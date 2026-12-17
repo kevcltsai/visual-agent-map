@@ -4,6 +4,7 @@ import { contentHash } from "./content-hash";
 import { amountsIn } from "./evidence-tokens";
 import { deepSummaryOf } from "./deep-summary";
 import { isPlaceholder } from "./note-placeholder";
+import { isBookCardFrontmatter } from "./repository-note-body";
 import type { Note, NotePatch } from "./repository-note-types";
 
 /** Frontmatter: the hash of the whole Detail as the AI last wrote it. Any other change to Detail leaves it, so it no longer matches. */
@@ -26,10 +27,19 @@ export const SUMMARY_MANUAL = "manual";
 export const summaryTextHash = (summary: string): string => `v1:${contentHash(summary.trim())}`;
 export const readSummaryHashes = (
   fm: Record<string, unknown>
-): Required<Pick<Note, "summaryAiHash" | "summaryTextHash">> => ({
+): Required<Pick<Note, "summaryAiHash" | "summaryTextHash">> & Pick<Note, "summaryNeverWritten"> => ({
+  // A card an older version made for a book's structure is in that state too, with the AI's summary.
+  ...(fm["preview-initialized"] === false && !isBookCardFrontmatter(fm) ? { summaryNeverWritten: true } : {}),
   summaryAiHash: readDetailAiHash(fm[SUMMARY_AI_HASH_KEY]),
   summaryTextHash:
     fm[SUMMARY_TEXT_HASH_KEY] === SUMMARY_MANUAL ? SUMMARY_MANUAL : readDetailAiHash(fm[SUMMARY_TEXT_HASH_KEY])
+});
+
+/** The summary fields of a new note. The only summary a note is made with (in its body) is the AI's: a card of a book's structure. */
+export const newSummaryFields = (placeholderText: string, summary: string): Record<string, unknown> => ({
+  summary: placeholderText,
+  "preview-initialized": false,
+  ...(summary ? { [SUMMARY_TEXT_HASH_KEY]: summaryTextHash(summary) } : {})
 });
 
 /**

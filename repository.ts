@@ -106,8 +106,7 @@ import { normalizeReasoningLevel } from "./ai/task-policy";
 import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
 import {
   DETAIL_AI_HASH_KEY,
-  SUMMARY_TEXT_HASH_KEY,
-  summaryTextHash,
+  newSummaryFields,
   patchSummaryHashes,
   readSummaryHashes,
   detailAiHash,
@@ -746,8 +745,6 @@ export class Repository {
       preview: [preview, section(content, "User Notes")].filter(Boolean).join("\n\n"),
       previewSection: preview,
       previewInitialized: fm["preview-initialized"] === true,
-      // A card an older version made for a book's structure is in that state too, with the AI's summary.
-      ...(fm["preview-initialized"] === false && !isBookCardFrontmatter(fm) ? { summaryNeverWritten: true } : {}),
       previewAutoHash: readPreviewAutoHash(fm["preview-auto-hash"]),
       detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]),
       ...readSummaryHashes(fm),
@@ -1260,10 +1257,7 @@ export class Repository {
       "topic-state": "active",
       "agent-map-id": map.id,
       title,
-      summary: placeholder(this.noteLanguage),
-      "preview-initialized": false,
-      // The only summary a note is made with is the AI's (a card of a book's structure).
-      ...(initial.summary ? { [SUMMARY_TEXT_HASH_KEY]: summaryTextHash(withoutPlanMarkers(initial.summary)) } : {}),
+      ...newSummaryFields(placeholder(this.noteLanguage), withoutPlanMarkers(initial.summary ?? "")),
       model,
       "model-source": modelSource,
       ...(initial.researchMode ? { "research-mode": initial.researchMode } : {}),

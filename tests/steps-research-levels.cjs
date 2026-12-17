@@ -115,6 +115,17 @@ test('a second deep summary does not read the first summary that an automatic pr
   assert.match(contentOf(own), /My view of wages\.[\s\S]*Wages are 40k/);
 });
 
+test('a second deep summary of a card that is not researched does not show the AI its first one; a summary from elsewhere is shown', async () => {
+  const h = await tree();
+  await h.repo.updateNote(h.kids[0].path, { summary: 'What the rent is about.', aiDetail: 'result' });
+  await h.sync();
+  const shown = () => new Map(h.calls.at(-1).cards.map(card => [card.id, card.summary]));
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(shown().get(h.kids[0].id), 'What the rent is about.');
+  await h.view.treeProof.levels.start('outline');
+  assert.deepEqual([...shown().values()].join(''), '');
+});
+
 test('an older researched card with points and no record of who wrote them is backed up and written anew, not taken for the user\'s', async () => {
   const h = await tree();
   const old = 'Old sentence of 2024.\n\n- a\n- b\n- c';

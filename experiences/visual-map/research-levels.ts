@@ -107,6 +107,9 @@ const webText = (web: ResearchWebTally): string =>
 export const summaryRule = (note: Parameters<typeof summaryOwner>[0]): "keep" | "backup" | "replace" =>
   (({ user: "keep", unknown: "backup", ai: "replace", none: "replace" }) as const)[summaryOwner(note)];
 
+/** True for a card that is not researched and whose AI summary of an earlier 深摘要 is written anew. */
+const replacesOutline = (note: Note): boolean => note.researchOutline === true && summaryRule(note) !== "keep";
+
 /**
  * What the summary of a researched card is written from: its preview and text, without the sentence an automatic preview starts
  * with. That is an old summary, maybe an older one than the card has now: a rewrite leaves the preview as it is.
@@ -510,11 +513,14 @@ export class ResearchLevels {
             model: base.model,
             reasoning: base.reasoning,
             title: map.title,
-            // Researched cards are written from their notes, not from the summaries that are being replaced.
+            // Researched cards are written from their notes, not from the summaries that are being replaced. A card that has a
+            // deep summary from before is written anew too, not from that one.
             cards: cards.map(card =>
               contents.has(write[0]) && contents.has(card.id)
                 ? { ...card, summary: "", ...(write.includes(card.id) ? { content: contents.get(card.id) } : {}) }
-                : card
+                : write.includes(card.id) && replacesOutline(read.get(card.id)!)
+                  ? { ...card, summary: "" }
+                  : card
             ),
             write,
             findings,

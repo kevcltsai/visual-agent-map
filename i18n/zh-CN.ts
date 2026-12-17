@@ -1996,7 +1996,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.shallow_research_progress": "简短研究进度",
   "ui.shallow_research_stopped": "已停止",
   "ui.shallow_research_failed_0_1_2": "简短研究结束，有失败：共 {0} 张，完成 {1}、失败 {2}。",
-  "ui.shallow_research_top_left_0": "只研究了子议题，「{0}」不在这次范围内。",
+  "ui.shallow_research_top_left_0": "只研究了子议题，“{0}”不在这次范围内。",
   "ui.research_task": "研究任务",
   "ui.codex_cli_path": "Codex CLI 路径",
   "ui.vam_uses_this_executable_to_start_codex_app_server": "VAM 会以此启动 codex app-server。",

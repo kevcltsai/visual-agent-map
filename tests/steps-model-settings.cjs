@@ -17,7 +17,7 @@ test('separate settings become the content pair; the old values are backed up an
   const { language: _language, ...old } = owner;
   assert.deepEqual(plain(now.modelSettingsBackup), old);
   for (const key of OLD) assert.ok(!(key in now), `${key} is gone`);
-  assert.deepEqual(plain(migration.modelMigrationNotice(owner)), { before: { chat: { model: 'claude:opus', reasoning: 'low' }, content: { model: 'claude:opus', reasoning: 'medium' } }, mediaReset: false });
+  assert.deepEqual(plain(migration.modelMigrationNotice(owner)), { before: { chat: { model: 'claude:opus', reasoning: 'low' }, content: { model: 'claude:opus', reasoning: 'medium' } }, mediaReset: false, booksChanged: false });
 });
 
 test('the move runs once: saved data loads the same again, tells nothing, and a later change never touches the backup', () => {
@@ -69,7 +69,7 @@ test('a new install and data without the old settings migrate nothing', () => {
 test('the notice stays until it is clicked away and names the new pair, the old ones and the dropped search models', () => {
   const shown = [];
   const { tellModelMigration } = load('experiences/visual-map/model-choices.ts', { obsidian: { ...obsidian, Notice: class { constructor(text, ms) { shown.push([text, ms]); } } } });
-  const plugin = { settings: settingsFromSaved({ ...owner, treeModel: '', treeReasoning: 'auto', researchModel: 'claude:haiku' }) };
+  const plugin = { modelDiscovery: { state: () => ({ models: [] }) }, settings: settingsFromSaved({ ...owner, treeModel: '', treeReasoning: 'auto', researchModel: 'claude:haiku' }) };
   tellModelMigration(plugin, null); assert.equal(shown.length, 0);
   tellModelMigration(plugin, migration.modelMigrationNotice({ ...owner, treeModel: '', treeReasoning: 'auto', researchModel: 'claude:haiku' }));
   assert.equal(shown.length, 1); assert.equal(shown[0][1], 0);
@@ -92,6 +92,13 @@ test('a model that cannot run at the current level moves it to one it has, in th
   await choices.setCurrentModel(plugin, 'gpt-c'); assert.equal(plugin.settings.cliReasoning, 'high', 'nothing known about the levels: kept');
 });
 
+test('a saved level the model cannot run at is sent as one it has; the setting itself stays', () => {
+  const plugin = choicePlugin({ 'gpt-a': ['low', 'medium'] });
+  plugin.settings.cliModel = 'gpt-a';
+  assert.deepEqual(plain(choices.currentModelChoice(plugin)), { model: 'gpt-a', reasoning: 'medium' });
+  assert.equal(plugin.settings.cliReasoning, 'high');
+});
+
 // ---- the menu ----
 const { ModelMenu } = load('experiences/visual-map/model-menu.ts', { obsidian });
 function menuFixture({ running = () => null, models = ['claude:opus', 'claude:sonnet', 'gpt-5.5'], levels = () => ['low', 'medium', 'high'] } = {}) {
@@ -112,6 +119,15 @@ function menuFixture({ running = () => null, models = ['claude:opus', 'claude:so
   const rows = group => dom.findAll(pop, item => item.dataset?.group === group);
   return { doc, menu, now, told, calls, changed, button, pop, rows, said: () => dom.texts(pop).join('|'), checked: group => rows(group).filter(row => row.attrs['aria-checked'] === 'true') };
 }
+
+test('menu: models told while it is being built redraw the menu but do not call the host, whose box is not ready', () => {
+  const doc = { activeElement: null, addEventListener() {}, removeEventListener() {} };
+  const box = dom.element('div'); box.root = doc; box.ownerDocument = doc;
+  let tell, hostCalls = 0;
+  const source = { current: () => ({ model: 'm', reasoning: 'low' }), models: () => ['m'], levels: () => ['low'], label: id => id, setModel: async () => {}, setReasoning: async () => {}, watch: fn => { tell = fn; fn(); return () => {}; } };
+  new ModelMenu(box, box.createDiv('foot'), { source, id: 'menu', running: () => null, changed: () => { hostCalls++; }, opening() {} });
+  assert.equal(hostCalls, 0); tell(); assert.equal(hostCalls, 1);
+});
 
 test('menu: the button says provider, model and level; the menu groups the models by service and marks the choice', () => {
   const f = menuFixture();
@@ -169,4 +185,61 @@ test('menu: a change made elsewhere shows at once, and a disposed menu stops lis
   const f = menuFixture(); f.now.model = 'claude:sonnet'; f.changed();
   assert.equal(f.button.children[1].text, 'Sonnet');
   f.menu.dispose(); assert.equal(f.told.size, 0);
+});
+
+test('a book run that started at the old level "automatic" goes on with its own models, at low', () => {
+  const { bookRunModels } = load('core/book-pipeline/run-models.ts');
+  const models = { planModel: 'claude:opus', authorModel: 'claude:opus', imageModel: 'claude:haiku', proofModel: 'claude:sonnet' };
+  assert.deepEqual(plain(bookRunModels({ ...models, reasoning: 'auto' })), { ...models, reasoning: 'low' });
+  assert.equal(bookRunModels({ ...models, reasoning: 'extreme' }), undefined);
+});
+
+// Picture books (the last step of the move): the shared model plans and writes, pictures and the proofread follow its provider.
+const OLD_BOOKS = { bookPlanModel: 'claude:opus', bookWriteModel: 'claude:opus', bookImageModel: 'claude:haiku', bookProofModel: 'claude:sonnet' };
+
+test('books: the shared model plans and writes; pictures and the proofread get an automatic model of the same provider', () => {
+  const { bookModels } = load('core/book-pipeline/run-models.ts');
+  assert.deepEqual(plain(bookModels('claude:opus')), { planModel: 'claude:opus', authorModel: 'claude:opus', imageModel: 'claude:haiku', proofModel: 'claude:sonnet' });
+  assert.deepEqual(plain(bookModels('gpt-6-sol')), { planModel: 'gpt-6-sol', authorModel: 'gpt-6-sol', imageModel: 'gpt-5.6-luna', proofModel: 'gpt-6-sol' }, 'Codex never reaches a Claude model');
+});
+
+test('books: the four old settings are backed up and go; the notice speaks of books only when a new book runs on other models', () => {
+  const saved = { ...owner, ...OLD_BOOKS };
+  const now = save(settingsFromSaved(saved));
+  for (const key of Object.keys(OLD_BOOKS)) { assert.ok(!(key in now), `${key} is gone`); assert.equal(now.modelSettingsBackup[key], OLD_BOOKS[key]); }
+  assert.equal(now.modelSettingsBackup.treeReasoning, 'low');
+  assert.equal(migration.modelMigrationNotice(saved).booksChanged, false, 'the same four models as before');
+  assert.equal(migration.modelMigrationNotice({ ...saved, bookPlanModel: 'claude:sonnet' }).booksChanged, true);
+  assert.deepEqual(save(settingsFromSaved(now)), now, 'the second load changes nothing'); assert.equal(migration.modelMigrationNotice(now), null);
+});
+
+test('books: settings that already moved to one model keep that backup and choice, get the book values added, and are told about books only', () => {
+  const { cliModel, cliReasoning, language, ...kept } = owner;
+  const before = { cliModel: 'gpt-5.5', cliReasoning: 'medium', ...kept };
+  const saved = { cliModel: 'claude:opus', cliReasoning: 'high', language, modelSettingsBackup: before, ...OLD_BOOKS, bookPlanModel: 'claude:sonnet' };
+  const now = save(settingsFromSaved(saved));
+  assert.equal(now.cliModel, 'claude:opus'); assert.equal(now.cliReasoning, 'high');
+  assert.deepEqual(now.modelSettingsBackup, { ...before, ...OLD_BOOKS, bookPlanModel: 'claude:sonnet' });
+  assert.deepEqual(plain(migration.modelMigrationNotice(saved)), { mediaReset: false, booksChanged: true });
+  assert.equal(migration.modelMigrationNotice({ ...saved, bookPlanModel: 'claude:opus' }), null, 'nothing changes: nothing to say');
+  // The old keys come back from another device later: the backup keeps the first values, and nothing is said again.
+  const again = { ...now, ...OLD_BOOKS, bookWriteModel: 'claude:haiku' };
+  assert.deepEqual(save(settingsFromSaved(again)).modelSettingsBackup, now.modelSettingsBackup); assert.equal(migration.modelMigrationNotice(again), null);
+});
+
+test('books: an older run without stored models goes on with the book settings of then; a new book takes the shared model', () => {
+  const { bookRunConfig } = load('experiences/visual-map/model-choices.ts', { obsidian });
+  const { keepRunModels } = load('core/book-pipeline/run-models.ts');
+  const config = extra => bookRunConfig({
+    settings: { ...DEFAULT_SETTINGS, ...extra }, currentModelChoice: () => ({ model: 'claude:opus', reasoning: 'medium' }),
+    aiRuntime: { runtimeFor: model => ({ capabilities: { id: model.startsWith('claude:') ? 'claude' : 'codex' } }) }
+  });
+  const old = { ...OLD_BOOKS, bookPlanModel: 'claude:sonnet', bookWriteModel: 'claude:haiku' };
+  const c = config({ modelSettingsBackup: old });
+  assert.equal(c.planModel, 'claude:opus'); assert.equal(c.authorModel, 'claude:opus'); assert.equal(c.reasoning, 'medium');
+  const run = keepRunModels({ phase: 'chapters' }, c);
+  assert.deepEqual(plain(run.state.models), { planModel: 'claude:sonnet', authorModel: 'claude:haiku', imageModel: 'claude:haiku', proofModel: 'claude:sonnet', reasoning: 'medium' });
+  assert.equal(run.config.authorModel, 'claude:haiku');
+  assert.equal(keepRunModels({ phase: 'chapters' }, config({})).state.models.authorModel, 'claude:opus', 'no backup: the model in use');
+  assert.equal(keepRunModels({ phase: 'done' }, c).config.authorModel, 'claude:opus', 'a finished book: new work on the shared model');
 });

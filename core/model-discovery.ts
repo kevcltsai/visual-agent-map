@@ -17,24 +17,6 @@ interface CodexModelCatalog {
 /** Option value of a model select that means "follow the default" instead of pinning a model (shared by the topic dialogs and the share dialog). */
 export const FOLLOW_DEFAULT_MODEL = "__follow_default__";
 
-export function syncModelSelect(
-  select: HTMLSelectElement,
-  models: string[],
-  label: (id: string) => string,
-  missingLabel: string
-): void {
-  const selected = select.value;
-  select.replaceChildren();
-  const unique = [...new Set(models)];
-  for (const id of unique) select.add(new Option(label(id), id));
-  if (selected && !unique.includes(selected)) {
-    const unavailable = new Option(`${label(selected)} (${missingLabel})`, selected);
-    unavailable.disabled = true;
-    select.add(unavailable);
-  }
-  select.value = selected;
-}
-
 /** Shares in-flight discovery and keeps provider availability separate from model selection. */
 export class ModelDiscovery {
   private generation: Record<AiProviderId, number> = { codex: 0, claude: 0 };

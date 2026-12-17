@@ -7,7 +7,7 @@ import type { ReasoningLevel } from "../ai/types";
 const OLD_KEYS = ["treeModel", "treeReasoning", "researchModel", "imageSearchModel"] as const;
 /** The models of the four steps of a picture book, until books followed the shared model. */
 const BOOK_KEYS = ["bookPlanModel", "bookWriteModel", "bookImageModel", "bookProofModel"] as const;
-const BACKUP_KEYS = [...OLD_KEYS, "cliModel", "cliReasoning", ...BOOK_KEYS] as const;
+const BACKUP_KEYS = [...OLD_KEYS, "cliModel", "cliReasoning", "mapChatModel", ...BOOK_KEYS] as const;
 export type ModelSettingsBackup = Partial<Record<(typeof BACKUP_KEYS)[number], string>>;
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");

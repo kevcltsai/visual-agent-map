@@ -1004,7 +1004,7 @@ test('a map file cannot bring a provider the user never agreed to: the book then
 test('book run config: a stored model is trusted when its provider is in use for books today or its usage notice was accepted', () => {
   const { bookRunConfig } = S.load('experiences/visual-map/model-choices.ts', { obsidian: S.obsidian });
   const made = extra => bookRunConfig({
-    settings: { bookPlanModel: 'claude:sonnet', bookWriteModel: 'claude:opus', bookImageModel: 'claude:haiku', bookProofModel: 'claude:sonnet', codexUsageNoticeSeen: false, claudeUsageNoticeSeen: false, language: 'en', maxAutoCalls: 300, ...extra },
+    settings: { codexUsageNoticeSeen: false, claudeUsageNoticeSeen: false, language: 'en', maxAutoCalls: 300, ...extra },
     currentModelChoice: () => ({ model: 'claude:opus', reasoning: 'medium' }),
     aiRuntime: { runtimeFor: model => ({ capabilities: { id: model.startsWith('claude:') ? 'claude' : 'codex' } }) }
   });

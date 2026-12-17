@@ -29,7 +29,7 @@ function world(cardIds) {
     added: () => {},
     running: () => {},
     settle: (c, block, patch) => { Object.assign(block, patch); settles.push({ block, patch }); },
-    models: () => ({ search: 'claude:sonnet', look: 'claude:sonnet' }),
+    models: () => ({ search: 'claude:sonnet', look: 'claude:sonnet', lookReasoning: 'low' }),
     canvasPreflight: () => null,
     writeCanvas: async (block, candidate, file) => { writes.push(['canvas', block, candidate, file]); return { ok: true, id: 'img-1' }; }
   };
@@ -399,7 +399,7 @@ test('look: the confirmed model and this search\'s own message ride on the look 
   const pre = [];
   w.ports.canvasPreflight = (block, model) => { pre.push(model); return null; };
   let current = 'claude:sonnet';
-  w.ports.models = () => ({ search: 'claude:search', look: current });
+  w.ports.models = () => ({ search: 'claude:search', look: current, lookReasoning: 'low' });
   const f = await w.canvas('a red barn', newChatImageBatch(), undefined, 'show me a barn I can paint');
   current = 'claude:changed-later';
   await flush();
@@ -413,7 +413,7 @@ test('look: the confirmed model and this search\'s own message ride on the look 
 test('look: two searches interleaved each look with their own model and message', async () => {
   const w = lookWorld();
   let look = 'claude:one';
-  w.ports.models = () => ({ search: 'claude:search', look });
+  w.ports.models = () => ({ search: 'claude:search', look, lookReasoning: 'low' });
   const a = await w.canvas('barn', newChatImageBatch(), undefined, 'message one');
   look = 'claude:two';
   const b = await w.canvas('boat', newChatImageBatch(), undefined, 'message two');
@@ -608,11 +608,12 @@ test('models: both searches go online on the picture search model; only the look
   const w = lookWorld([{ fits: true }]);
   const asked = [];
   w.ports.confirmUsage = async model => { asked.push(model); return true; };
-  w.ports.models = () => ({ search: 'claude:sonnet', look: 'claude:haiku' });
+  w.ports.models = () => ({ search: 'claude:sonnet', look: 'claude:haiku', lookReasoning: 'high' });
   const f = await run(w);
   assert.equal(await f.placed, 'img-1');
   assert.equal(w.searches[0].model, 'claude:sonnet');
   assert.equal(w.looks[0].look.model, 'claude:haiku');
+  assert.equal(w.looks[0].look.reasoning, 'high', 'the level read together with the model');
   assert.equal(f.block.modelLabel, 'claude:sonnet');
   assert.deepEqual(asked, ['claude:sonnet', 'claude:haiku']);
   const v = world(['a']);
@@ -629,7 +630,7 @@ test('web research off: neither search starts or asks for a notice, and the reas
   const w = canvasWorld();
   let asked = 0;
   w.ports.confirmUsage = async () => { asked += 1; return true; };
-  w.ports.models = () => ({ search: null, look: 'claude:haiku' });
+  w.ports.models = () => ({ search: null, look: 'claude:haiku', lookReasoning: 'high' });
   assert.deepEqual(plainOf(await w.canvas()), { skipped: 'ui.research_needs_web' });
   const v = world(['a']);
   v.ports.models = w.ports.models;
@@ -642,7 +643,7 @@ test('web research switched off while a search waits its turn: it does not go on
   const w = world(['a', 'b', 'c', 'd']);
   const result = await w.find(['a', 'b', 'c', 'd']);
   await flush();
-  w.ports.models = () => ({ search: null, look: 'claude:haiku' });
+  w.ports.models = () => ({ search: null, look: 'claude:haiku', lookReasoning: 'high' });
   for (const s of [...w.searches]) s.resolve([]);
   await flush();
   assert.equal(w.searches.length, 3, 'the waiting search never started');

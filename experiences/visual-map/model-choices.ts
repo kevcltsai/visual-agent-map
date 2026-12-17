@@ -1,4 +1,4 @@
-import { Notice } from "obsidian";
+import { Notice, type App } from "obsidian";
 import { t } from "../../i18n";
 import { normalizeReasoningLevel, type Settings } from "../../repository";
 import { resolveMediaModel, resolveTaskModel, type ModelChoice } from "../../ai/model-resolution";
@@ -9,7 +9,12 @@ import { bookModels } from "../../core/book-pipeline/run-models";
 import type { BookRunConfig } from "./book-run-types";
 import type { AiRuntimeService } from "../../core/ai-runtime-service";
 import type { ModelDiscovery, ModelDiscoveryState } from "../../core/model-discovery";
-import type { ModelMigrationNotice, OldModelPair } from "../../core/model-settings-migration";
+import {
+  hasSplitModelSettings,
+  modelMigrationNotice,
+  type ModelMigrationNotice,
+  type OldModelPair
+} from "../../core/model-settings-migration";
 
 /** What the model choices read and tell on the plugin. */
 export interface ModelChoicePlugin {
@@ -27,10 +32,7 @@ export interface ModelChoicePlugin {
 export async function setCurrentModel(plugin: ModelChoicePlugin, model: string): Promise<void> {
   if (typeof model !== "string" || !model.trim()) return;
   plugin.settings.cliModel = model.trim();
-  // A level the new model cannot run at moves to the nearest one it has.
-  const levels = levelsOf(plugin.modelDiscovery.state("codex"), plugin.settings.cliModel);
-  const { cliReasoning } = plugin.settings;
-  if (!levels.includes(cliReasoning)) plugin.settings.cliReasoning = levels.includes("medium") ? "medium" : levels[0];
+  plugin.settings.cliReasoning = currentModelChoice(plugin).reasoning;
   await plugin.saveSettings();
   plugin.rereadAllViews();
   for (const listener of [...plugin.currentModelListeners]) listener();
@@ -46,7 +48,10 @@ export function currentModelChoice(plugin: ModelChoicePlugin): ModelChoice {
   const { model, reasoning } = resolveTaskModel({
     current: { model: plugin.settings.cliModel, reasoning: normalizeReasoningLevel(plugin.settings.cliReasoning) }
   });
-  return { model, reasoning };
+  // A level the model cannot run at becomes the nearest one it has.
+  const levels = levelsOf(plugin.modelDiscovery.state("codex"), model);
+  if (levels.includes(reasoning)) return { model, reasoning };
+  return { model, reasoning: levels.includes("medium") ? "medium" : levels[0] };
 }
 /** The current reasoning level, set together with the model in the chat box: save it and tell every listener. */
 export async function setCurrentReasoning(plugin: ModelChoicePlugin, reasoning: ReasoningLevel): Promise<void> {
@@ -119,6 +124,11 @@ export function bookRunConfig(plugin: ModelChoicePlugin): BookRunConfig {
     trusts: id => service(id) === service(model) || usageNoticeSeen(plugin, id)
   };
 }
+/** The quick model of the book's provider, for the grey suggestions of the start card. */
+export function bookSuggestModel(plugin: ModelChoicePlugin): { model: string; reasoning: ReasoningLevel } {
+  const { model, reasoning } = plugin.currentModelChoice();
+  return { model: bookModels(model).imageModel, reasoning };
+}
 function usageNoticeSeen(plugin: ModelChoicePlugin, model: string): boolean {
   return plugin.aiRuntime.runtimeFor(model).capabilities.id === "claude"
     ? plugin.settings.claudeUsageNoticeSeen
@@ -157,4 +167,26 @@ export function tellModelMigration(plugin: ModelChoicePlugin, told: ModelMigrati
       .join(" "),
     0
   );
+}
+
+const MODEL_BACKUP_KEY = "vam-model-settings-backup";
+/**
+ * The saved data with the backup of the old model settings this device keeps: a synced device on an older version drops the
+ * backup from the settings file and writes the old keys back with defaults. Without it the old values would be lost and the notice told again.
+ */
+export function withModelBackup(app: App, saved: Partial<Settings> | null): Partial<Settings> | null {
+  if (!saved || saved.modelSettingsBackup) return saved;
+  const kept: unknown = app.loadLocalStorage(MODEL_BACKUP_KEY);
+  return kept && typeof kept === "object" ? { ...saved, modelSettingsBackup: kept } : saved;
+}
+/** Removed model settings were migrated while loading: write the data back at once so it runs only once, keep the backup on this device too, and tell the user. */
+export async function finishModelMigration(
+  plugin: ModelChoicePlugin & { app: App },
+  saved: Partial<Settings> | null,
+  legacyChatModel: boolean
+): Promise<void> {
+  if (legacyChatModel || hasSplitModelSettings(saved)) await plugin.saveSettings();
+  const { modelSettingsBackup } = plugin.settings;
+  if (modelSettingsBackup) plugin.app.saveLocalStorage(MODEL_BACKUP_KEY, modelSettingsBackup);
+  tellModelMigration(plugin, modelMigrationNotice(saved));
 }

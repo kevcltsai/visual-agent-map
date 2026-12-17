@@ -356,7 +356,7 @@ export class TopicChatWindows {
       if (otherWays)
         entry.session.turns.push({ role: "ai", text: t("ui.topic_chat_quick_scope_0", otherWays.children) });
       entry.session.running = true;
-      entry.runModel = this.plugin.currentModelChoice();
+      entry.runModel = this.runAvailability.runChoice();
       entry.runningTurnId = this.topicChatTurns.newTopicTurnId();
       // The owner of this run's additions, made in the same tick as `running = true`.
       const folded: string[] = [];

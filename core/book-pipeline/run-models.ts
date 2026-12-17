@@ -25,6 +25,7 @@ export function bookModels(model: string): Omit<BookRunModels, "reasoning"> {
 }
 
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,199}$/;
+/** "auto" is what a run before the one shared level could start with; it goes on at "low". */
 const LEVELS: readonly unknown[] = ["auto", "low", "medium", "high"];
 
 /** Only the five known fields, or undefined: the map file can be edited by hand or come from someone else. */

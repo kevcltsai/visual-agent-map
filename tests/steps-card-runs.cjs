@@ -26,6 +26,7 @@ function fixture() {
   const plugin = {
     repo: { readNote: async () => { throw new Error('not busy'); } },
     settings: { ...DEFAULT_SETTINGS, language: 'en' },
+    currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning ?? 'low' }; },
     expansionBatches: new Map(), running: new Set(), quickExpandPending: new Set(),
     researchProgress: new ResearchProgressStore({ now: () => 0, setTimeout: () => 0, clearTimeout() {} }),
     abortChartJobs(path) { plugin.topicRuns.charts.abortCharts(path); }, addChartsAfterWrite() {}

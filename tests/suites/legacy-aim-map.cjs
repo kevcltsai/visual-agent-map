@@ -516,7 +516,7 @@ async function onloadShell(saved) {
     create: record('create'), createFolder: record('createFolder', folders), modify: record('modify'), process: record('process'), rename: record('rename'), trash: record('trash'), delete: record('delete')
   };
   plugin.app = { vault, fileManager: { trashFile: record('trashFile'), renameFile: record('renameFile') }, metadataCache: { on: () => ({}), getFileCache: () => null },
-    workspace: { onLayoutReady: callback => callback(), on: () => ({}), getLeaf: () => ({ setViewState: async () => {}, view: {} }), revealLeaf: async () => {}, requestSaveLayout() {}, getLeavesOfType: () => [], getActiveFile: () => null, getActiveViewOfType: () => null, layoutReady: true } };
+    workspace: { onLayoutReady: callback => callback(), on: () => ({}), getLeaf: () => ({ setViewState: async () => {}, view: {} }), revealLeaf: async () => {}, requestSaveLayout() {}, getLeavesOfType: () => [], getActiveFile: () => null, getActiveViewOfType: () => null, layoutReady: true }, loadLocalStorage: () => null, saveLocalStorage() {} };
   plugin.loadData = async () => saved;
   plugin.saveData = async () => {};
   plugin.addCommand = command => { commands.push(command); return command; };

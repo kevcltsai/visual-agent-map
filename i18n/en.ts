@@ -2914,18 +2914,6 @@ export const en = {
   "ui.clipboard_text_outline_line": "Line {0}: the pasted outline is not valid, so nothing was pasted.",
   "ui.clipboard_text_outline": "The pasted outline is not valid, so nothing was pasted.",
   "ui.settings_group_general": "General",
-  "ui.settings_group_book": "Models for picture books",
-  "ui.settings_book_plan_name": "Plan",
-  "ui.settings_book_plan_desc": "Writes the global plan and each card's plan. Few calls, short output.",
-  "ui.settings_book_write_name": "Author",
-  "ui.settings_book_write_desc": "Writes the body text and finds sources. Decides the quality of the result.",
-  "ui.settings_book_image_name": "Pictures (with cover)",
-  "ui.settings_book_image_desc":
-    "Searches the web for each chapter's pictures and suggests the start card's whole-book settings. A cheaper model is enough.",
-  "ui.settings_book_proof_name": "AI proofread (different from the author)",
-  "ui.settings_book_proof_desc":
-    "Checks each chapter's facts, numbers, consistency and citations and fixes what it finds. Best a different model from the author; Opus is suggested when the author is Sonnet.",
-  "ui.settings_book_note": "Changes apply from the next pipeline run; a run in progress is not affected.",
   "ui.settings_group_ai": "AI",
   "ui.settings_group_quality": "Quality, time and usage",
   "ui.settings_quality_all_on": "All on",
@@ -2946,10 +2934,6 @@ export const en = {
   "ui.settings_max_auto_calls_0": "{0} calls",
   "ui.settings_quality_note_style_note":
     "Note style (paragraph structure, tone, update method) also affects length and quality. Set it on the Note style page.",
-  "ui.settings_book_plan_cost": "Few calls, short output",
-  "ui.settings_book_write_cost": "Biggest share of usage: writes every chapter",
-  "ui.settings_book_image_cost": "Searches the web per chapter; skipped when Find images is off",
-  "ui.settings_book_proof_cost": "Reads every chapter again, so it uses a lot",
   "ui.settings_group_notes": "Notes",
   "ui.settings_group_map": "Map",
   "ui.settings_group_advanced": "Advanced",
@@ -3325,18 +3309,8 @@ export const en = {
   "ui.book_start_title": "Turn this map into a book with pictures",
   "ui.book_start_intro":
     "The AI plans, writes, finds pictures for and proofreads every chapter; after planning it stops so you can check the direction.",
-  "ui.book_start_tip_plan":
-    "Reads the whole map and decides the book's structure, what each chapter covers and how chapters connect. It needs deep thinking: the strongest model is best.",
-  "ui.book_start_tip_write":
-    "Writes each chapter's text from the plan; it decides how well the book reads. A strong model is best.",
-  "ui.book_start_tip_images":
-    "Thinks up picture search words for each chapter and judges whether the pictures found fit. A simple job: a fast, cheap model is enough.",
-  "ui.book_start_tip_proof":
-    "Checks each chapter's facts, sources and consistency. A model different from the author's catches more mistakes.",
   "ui.book_start_under_minute": "under 1 minute",
   "ui.book_start_minutes_0": "{0} minutes",
-  "ui.book_step_ai_proof": "AI proofread (different from the author)",
-  "ui.book_start_proof_same_as_author": "Best a different model from the author",
   "ui.book_start_suggesting":
     "The AI is thinking up suggestions from the subject; they show in grey in the empty fields when ready",
   "ui.book_start_asked_0_1": "For: {0} · {1} min",
@@ -3381,7 +3355,6 @@ export const en = {
   "ui.book_settings_view_reading_value_0": "At most about {0} minutes",
   "ui.book_settings_view_hint_length":
     'To change them, press Stop first, then tell the chief editor. To change the length, press Stop first, then press "Change settings and start over" and pick the time.',
-  "ui.book_progress_step_images": "Pictures",
   "ui.book_stage_planning": "Planning",
   "ui.book_stage_images": "Finding pictures",
   "ui.book_stage_proof": "Proofreading",

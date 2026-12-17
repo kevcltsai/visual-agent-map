@@ -330,6 +330,7 @@ export const en = {
   "ui.tree_proposal_gone": "This suggestion was already handled.",
   "ui.tree_proposal_busy": "A card it touches is being worked on. Try again when it is done.",
   "ui.tree_proposal_book_locked": "The tree cannot be changed while the book is being written.",
+  "ui.tree_proposal_card_gone": "a card no longer on the map",
   "ui.tree_proposals_found_0": "While researching, the AI suggested {0} changes to the tree.",
   "ui.support_uses_figure_0": "Uses the figure “{0}”",
   "ui.multi_research_skipped": "Skipped {0} topics that are already running AI.",

@@ -196,6 +196,9 @@ export class CardFit {
     for (const [id, height] of now) if (height) this.mapLayout.heightsKnown.set(this.mapLayout.foldKey(id), height);
     if (first) {
       this.cardCoverLayer.recordOpeningCovers(this.mapCanvas.cardEls);
+      // A map saved when summaries were cut at 3 lines has its cards placed for those heights. Cards whose summary now shows
+      // more lines are looked at once; only a card really covering another moves, so a map without overlap is not written.
+      for (const id of this.cardsPastOldClamp()) grew.add(id);
     }
     if (this.runsOver() && !this.settling) {
       for (const id of this.running?.ids ?? []) if (now.has(id)) grew.add(id);
@@ -207,6 +210,24 @@ export class CardFit {
       return;
     }
     this.queueSettle(new Set(grew), previous);
+  }
+  /**
+   * Cards of a free height whose summary runs over the lines it was cut at before it was shown whole (3; 2 on a diamond or an
+   * ellipse). A card with a set height keeps it, so it is never one of these.
+   */
+  private cardsPastOldClamp(): Set<string> {
+    const past = new Set<string>();
+    for (const [id, card] of this.mapCanvas.cardEls) {
+      if (card.style?.height) continue;
+      const summary = card.querySelector?.<HTMLElement>(".vam-card-summary:not(.vam-book-points)");
+      if (!summary?.offsetHeight) continue;
+      const line = parseFloat(summary.ownerDocument.defaultView?.getComputedStyle(summary).lineHeight ?? "");
+      if (!(line > 0)) continue;
+      const kind = card.dataset.topicKind;
+      const limit = kind === "hypothesis" || kind === "atomic" ? 2 : 3;
+      if (summary.offsetHeight > line * limit + 2) past.add(id);
+    }
+    return past;
   }
   /** The drawn card heights last seen, to give to {@link settleAgain}. */
   heights(): ReadonlyMap<string, number> {

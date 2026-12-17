@@ -2,6 +2,7 @@ import { sectionLookup, type DetailTemplate } from "../../../ai/detail-templates
 import { fencedLines } from "../../../ai/markdown-blocks";
 import { isResearchNotesHeading } from "../../../ai/section-aliases";
 import { translateNote, type ContentLanguage } from "../../../i18n";
+import { localSectionNames } from "../../../i18n/section-names";
 import { withoutHiddenCallouts } from "./program-callouts";
 import { linksOf, normalNumber, noteNumbers } from "../../evidence-tokens";
 import { carryForwardSources } from "./carry-sources";
@@ -38,7 +39,8 @@ export interface MergeCheckResult {
   added: string[];
 }
 
-const UPDATE_LOG_HEADING = /^(#{1,6})[ \t]+.*(?:更新紀錄|更新记录|Update log)/i;
+const UPDATE_LOG_NAMES = ["更新紀錄", "更新记录", "Update log", ...localSectionNames("Update log")];
+const UPDATE_LOG_HEADING = new RegExp(`^(#{1,6})[ \\t]+.*(?:${UPDATE_LOG_NAMES.join("|")})`, "i");
 const HEADING = /^(#{1,6})[ \t]+\S/;
 
 /** A section called Update log holds dated entries of its own; the merge replaces it with one new line. */

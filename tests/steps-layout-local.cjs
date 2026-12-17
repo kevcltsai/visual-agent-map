@@ -318,3 +318,123 @@ test('Tidy after fold: the Layout menu switch is saved; with it on, a fold or un
   assert.deepEqual(focused, [h.id('perf-b2'), h.id('perf-b2')], 'the camera centres on the clicked card each time');
   assert.deepEqual(overlapPairs(h), []);
 });
+
+// A card that grew because text was written into it: the cards below keep the usual space, and the move goes with the writing step.
+const grownHarness = async (spacing, rows) => {
+  const h = await harness([['r', null, 0, 0], ...rows], { layout: { direction: 'right', spacing } });
+  h.id = id => h.named(id).id;
+  const { view } = h;
+  // A drawn card is as tall as its summary: 100, or 120 and more for a long one.
+  const tall = id => { const text = view.notes.get(id)?.summary ?? ''; return text.startsWith('tall') ? Number(text.slice(5)) : 100; };
+  view.mapLayout.cardHeightOf = tall;
+  const draw = () => { view.mapCanvas.cardEls = new Map(view.map.nodes.map(n => [n.id, { isConnected: false, get offsetHeight() { return tall(n.id); } }])); view.cardFit.settleCardHeights(); };
+  view.render = draw; draw();
+  // Waits for the writes the settling queued.
+  h.still = async () => { for (let i = 0; i < 12; i++) { await h.settled(); await new Promise(resolve => setTimeout(resolve, 2)); } };
+  h.write = async (title, summary) => { await view.mapWrite.noteChange(h.named(title), { summary }); await h.still(); };
+  h.travel = async redo => { await view.historyTravel.travel(redo); await h.still(); };
+  h.ys = () => Object.fromEntries(['a', 'b', 'c'].map(title => [title, h.named(title).y]));
+  return h;
+};
+const ROWS = [['a', 'r', 380, 0], ['b', 'r', 380, 124], ['c', 'r', 380, 248]];
+test('a card that grew to 2px above the next one pushes the cards below to the usual space; one that still has room moves nothing', async () => {
+  const h = await grownHarness('standard', ROWS);
+  await h.write('a', 'tall 122');
+  assert.deepEqual(h.ys(), { a: 0, b: 146, c: 270 });
+  const roomy = await grownHarness('standard', [['a', 'r', 380, 0], ['b', 'r', 380, 300], ['c', 'r', 380, 410]]);
+  await roomy.write('a', 'tall 200');
+  assert.deepEqual(roomy.ys(), { a: 0, b: 300, c: 410 }, 'cards the user placed with room, and two close ones that did not grow, stay');
+});
+test('the usual space is that of the map (compact 12, spacious 48)', async () => {
+  for (const [spacing, gap] of [['compact', 12], ['spacious', 48]]) {
+    const h = await grownHarness(spacing, [['a', 'r', 380, 0], ['b', 'r', 380, 100 + gap], ['c', 'r', 380, 200 + 2 * gap]]);
+    await h.write('a', `tall ${98 + gap}`);
+    assert.deepEqual(h.ys(), { a: 0, b: 98 + 2 * gap, c: 198 + 3 * gap }, spacing);
+  }
+});
+test('one undo takes back the text and the places it moved, one redo brings both again; twice in a row too', async () => {
+  const h = await grownHarness('standard', ROWS);
+  const start = h.ys();
+  await h.write('a', 'tall 160'); const first = h.ys();
+  await h.write('a', 'tall 220'); const second = h.ys();
+  assert.notDeepEqual(first, start); assert.notDeepEqual(second, first);
+  await h.travel(false); assert.deepEqual(h.ys(), first);
+  await h.travel(false); assert.deepEqual(h.ys(), start);
+  assert.equal(h.view.history.canUndo, false, 'the moves left no step of their own');
+  await h.travel(true); assert.deepEqual(h.ys(), first);
+  await h.travel(true); assert.deepEqual(h.ys(), second);
+  await h.travel(false); await h.travel(false); assert.deepEqual(h.ys(), start);
+  assert.deepEqual(Object.fromEntries((await h.saved()).nodes.filter(n => n.parentId).map(n => [h.view.notes.get(n.id).title, n.y])), start, 'Map.md too');
+});
+test('a card moved by hand after it was pushed stays there when the text is undone', async () => {
+  const h = await grownHarness('standard', ROWS);
+  await h.write('a', 'tall 160');
+  h.named('c').y = 900; await h.view.mapWrite.persist();
+  await h.travel(false);
+  assert.deepEqual(h.ys(), { a: 0, b: 124, c: 900 });
+});
+test('a run that writes its undo step last takes the moves made while it wrote, not the moves of other steps', async () => {
+  const h = await grownHarness('standard', ROWS);
+  const writing = new Set([h.id('a')]);
+  h.view.treeProof.levels.isWriting = id => writing.has(id);
+  await h.write('c', 'tall 130');
+  const before = h.ys(), steps = h.view.history.past.length;
+  const { repo } = h;
+  const path = h.named('a').path;
+  await repo.updateNote(path, { summary: 'tall 160' });
+  await h.view.mapWrite.hydrate(); h.view.render(); await h.still();
+  assert.notDeepEqual(h.ys(), before, 'precondition: the card grew while the run was going');
+  assert.equal(h.view.history.past.length, steps, 'no step of its own');
+  h.view.history.pushSolo({ undo: () => repo.updateNote(path, { summary: '' }), redo: () => repo.updateNote(path, { summary: 'tall 160' }) }, [h.id('a')]);
+  await h.travel(false);
+  assert.deepEqual(h.ys(), before);
+  await h.travel(false);
+  assert.notEqual(h.view.notes.get(h.id('c')).summary, 'tall 130', 'the next undo is the step before the run');
+});
+test('cards the user had put over each other are over each other again after the undo', async () => {
+  const rows = [['a', 'r', 380, 0], ['b', 'r', 380, 80], ['c', 'r', 380, 248]];
+  const h = await grownHarness('standard', rows);
+  await h.write('a', 'tall 160');
+  assert.notEqual(h.ys().b, 80, 'precondition: the grown card pushed the other');
+  await h.travel(false);
+  assert.deepEqual(h.ys(), { a: 0, b: 80, c: 248 });
+});
+test('selection mode, where every card is a row taller, moves nothing; a card that grows in it still does', async () => {
+  const h = await grownHarness('standard', ROWS);
+  const { view } = h, plain = view.mapLayout.cardHeightOf;
+  let row = 0;
+  view.mapLayout.cardHeightOf = id => plain(id) + row;
+  view.render = () => { view.mapCanvas.cardEls = new Map(view.map.nodes.map(n => [n.id, { isConnected: false, get offsetHeight() { return plain(n.id) + row; } }])); view.cardFit.settleCardHeights(); };
+  const start = h.ys();
+  view.selection.toggleMultiSelect(); row = 19; view.render(); await h.still();
+  assert.deepEqual(h.ys(), start);
+  assert.equal(view.history.canUndo, false);
+  await h.write('a', 'tall 122');
+  assert.equal(h.ys().b, 122 + 19 + 24);
+  const there = h.ys();
+  view.selection.toggleMultiSelect(); row = 0; view.render(); await h.still();
+  assert.deepEqual(h.ys(), there);
+});
+test('the room a running card took for its progress is given back when the run ends; one undo brings the first layout back', async () => {
+  const h = await grownHarness('standard', ROWS);
+  const { view } = h, plain = view.mapLayout.cardHeightOf, start = h.ys(), running = new Set();
+  view.cardFit.host.workOn = id => ({ writing: false, running: running.has(id) });
+  const tall = id => plain(id) + (running.has(id) ? 84 : 0);
+  view.mapLayout.cardHeightOf = tall;
+  view.render = () => { view.mapCanvas.cardEls = new Map(view.map.nodes.map(n => [n.id, { isConnected: false, get offsetHeight() { return tall(n.id); } }])); view.cardFit.settleCardHeights(); };
+  for (const id of ['a', 'b']) running.add(h.id(id));
+  view.render(); await h.still();
+  assert.deepEqual(h.ys(), { a: 0, b: 208, c: 416 }, 'nothing is covered while they run');
+  running.delete(h.id('a')); await h.write('a', 'tall 120');
+  running.delete(h.id('b')); await h.write('b', 'tall 140');
+  assert.deepEqual(h.ys(), { a: 0, b: 144, c: 308 }, 'the usual space under the text that stays');
+  await h.travel(false);
+  assert.deepEqual(h.ys(), { a: 0, b: 144, c: 268 }, 'the other card keeps its text and its room');
+  await h.travel(false);
+  assert.deepEqual(h.ys(), start);
+  assert.equal(view.history.canUndo, false);
+  // A run that failed leaves no text: everything is where it was, with nothing to undo.
+  running.add(h.id('a')); view.render(); await h.still();
+  running.clear(); view.render(); await h.still();
+  assert.deepEqual(h.ys(), start);
+});

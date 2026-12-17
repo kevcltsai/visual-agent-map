@@ -11,10 +11,32 @@ import { createNoteReadContext } from "../../core/note-read-context";
 import { type Action, MapSession } from "./session/map-session";
 import { type PendingCard } from "./session/staged-edit";
 import { clone, type MapDocument, type MapNode } from "../../map-model";
-import { History } from "../../map-history";
+import { History, type FollowingMove } from "../../map-history";
 import { type Note, type NotePatch, type Repository } from "../../repository";
 import { MapConflictModal } from "./modals";
 
+/** Puts the cards and canvas items that still stand where `from` has them to where `to` has them. */
+function movePlaces(map: MapDocument, from: MapDocument, to: MapDocument): void {
+  const was = new Map(from.nodes.map(node => [node.id, node]));
+  const goes = new Map(to.nodes.map(node => [node.id, node]));
+  for (const node of map.nodes) {
+    const [old, next] = [was.get(node.id), goes.get(node.id)];
+    if (old && next && node.x === old.x && node.y === old.y) Object.assign(node, { x: next.x, y: next.y });
+  }
+  const items = new Map((from.canvasItems ?? []).map(item => [item.id, JSON.stringify(item)]));
+  const next = new Map((to.canvasItems ?? []).map(item => [item.id, item]));
+  if (map.canvasItems)
+    map.canvasItems = map.canvasItems.map(item =>
+      items.get(item.id) === JSON.stringify(item) ? clone(next.get(item.id) ?? item) : item
+    );
+}
+
+/** A move made by {@link MapWrite.followGrowth}: where the cards stood, where it put them, and its part of an undo step. */
+export interface GrowthMove {
+  before: MapDocument;
+  after: MapDocument;
+  step: FollowingMove;
+}
 /** What writing and reading the open map needs from the map view. */
 export interface MapWriteHost {
   session(): MapSession;
@@ -179,6 +201,46 @@ export class MapWrite {
   /** Returns the snapshots its history entry restores (taken after any conflict was resolved), or null when nothing ran. */
   async mapChange(change: (map: MapDocument) => void, rebuildDerivedData = true): Promise<void> {
     await this.mapChangeSnapshots(change, rebuildDerivedData);
+  }
+  /**
+   * Moves cards because others grew: no undo step of its own, it goes with the step that made them grow. Going back (or forth)
+   * moves only what still stands where this left it, so a card the user moved since stays. `instead`: earlier moves of this
+   * kind that are put back first, because what they made room for is gone (a running card's progress and preview).
+   */
+  async followGrowth(
+    change: (map: MapDocument) => void,
+    grown: { ids: ReadonlySet<string>; waits: boolean },
+    instead: readonly GrowthMove[] = []
+  ): Promise<GrowthMove | null> {
+    if (!this.map) return null;
+    const mapPath = this.path;
+    let before!: MapDocument, after!: MapDocument;
+    await this.beginMapTransaction()
+      .editMap(mapPath, map => {
+        for (const move of [...instead].reverse()) movePlaces(map, move.after, move.before);
+        before = clone(map);
+        change(map);
+        after = clone(map);
+      })
+      .commit({ deferRebuild: true });
+    const go = async (from: MapDocument, to: MapDocument, scope?: Repository): Promise<void> => {
+      const repo = scope ?? this.plugin.repo;
+      const map = await repo.readMap(mapPath);
+      movePlaces(map, from, to);
+      await repo.saveMap(mapPath, map, { preserveViewport: true });
+      if (mapPath === this.path) this.adoptSavedMap(map);
+    };
+    for (const move of instead) this.history.unfollow(move.step);
+    const step = {
+      ids: new Set(grown.ids),
+      waits: grown.waits,
+      undo: (scope?: Repository) => go(after, before, scope),
+      redo: (scope?: Repository) => go(before, after, scope)
+    };
+    this.history.follow(step);
+    this.updateHistoryButtons();
+    this.render();
+    return { before, after, step };
   }
   /** Compares Map.md on disk with the map in memory; when they differ the conflict window decides and history is cleared. */
   async resolveMapConflict(): Promise<boolean> {

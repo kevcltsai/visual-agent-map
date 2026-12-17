@@ -1,4 +1,4 @@
-import { NOTE_LANGUAGES, translate, type NoteLanguage } from "../i18n";
+import type { NoteLanguage } from "../i18n";
 import { BUILTIN_BLOCKS, builtinTemplateText } from "../core/blocks/builtin";
 import { parseTemplateBlock } from "../core/blocks/template-block";
 import {
@@ -10,7 +10,7 @@ import {
   type DetailTemplate
 } from "./detail-templates";
 import { fencedLines } from "./markdown-blocks";
-import { isNewSourcesHeading, isResearchNotesHeading, sectionAliasesFor } from "./section-aliases";
+import { isNewSourcesHeading, isResearchNotesHeading, sectionAliasesFor, updateLogKeys } from "./section-aliases";
 
 /**
  * The sections of a note's detail as a template ("AI suggested" style): the `###` headings the note already has, each
@@ -53,7 +53,7 @@ function builtinStructures(language: NoteLanguage): DetailTemplate[] {
   return templates;
 }
 
-const LOG_KEYS = new Set(NOTE_LANGUAGES.map(locale => key(translate(locale, "detail.update_log"))));
+const LOG_KEYS = updateLogKeys();
 
 /**
  * The template a detail's `###` headings make. A heading a built-in structure names (by name or alias) keeps that

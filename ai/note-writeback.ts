@@ -9,12 +9,14 @@
  * Pure functions (no obsidian import) plus `backupNote`, which talks to a small port.
  */
 import { bareCalloutLines, titleBareCallouts } from "./callout-titles";
-import { NOTE_LANGUAGES, translate, type NoteLanguage } from "../i18n";
+import { translate, type NoteLanguage } from "../i18n";
+import { headingsFollowText } from "../i18n/section-names";
 import { fencedLines, normalizeDetailHeadings } from "./markdown-blocks";
 import { neutralizeAiMarkdown } from "./markdown-neutralize";
 import { withoutSourceIdentity } from "./result-utils";
 import { sectionLookup, standardTemplate, type DetailTemplate } from "./detail-templates";
-import { isResearchNotesHeading } from "./section-aliases";
+import { isResearchNotesHeading, updateLogKeys } from "./section-aliases";
+import { inTextLanguage, nothingNewSentences } from "./section-locale";
 import { youtubeVideoId } from "../core/video-embeds";
 
 export type WritebackMode = "merge" | "top" | "fresh";
@@ -72,13 +74,7 @@ function formatTime(now: Date): string {
   return `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
 }
 
-const placeholderTexts = (): Set<string> =>
-  new Set([
-    ...NOTE_LANGUAGES.map(locale => translate(locale, "note.no_new_information").replace(/[.。]$/, "")),
-    "No new content this time",
-    "本次無新增內容"
-  ]);
-const isPlaceholder = (text: string): boolean => placeholderTexts().has(text.trim().replace(/[.。]$/, ""));
+const isPlaceholder = (text: string): boolean => nothingNewSentences().has(text.trim().replace(/[.。]$/, ""));
 
 /** A line that only says there is nothing new, also as a list item, a quote or a dated log line. */
 const saysNothingNew = (line: string): boolean => {
@@ -118,9 +114,7 @@ function classifier(template: DetailTemplate, language: NoteLanguage): Classifie
   const lookup = sectionLookup(template);
   const logIndex = template.sections.findIndex(section => section.role === "log");
   const sourcesIndex = template.sections.findIndex(section => section.role === "sources");
-  const logNames = new Set(
-    [...NOTE_LANGUAGES, language].map(locale => translate(locale, "detail.update_log").toLocaleLowerCase())
-  );
+  const logNames = updateLogKeys();
   return {
     classify(text) {
       const key = text.toLocaleLowerCase();
@@ -374,7 +368,7 @@ function arrangeReply(
   const headings = new Map(view.headings.map(heading => [heading.line, heading]));
   const definition = definitionLines(view);
   const inNote = new Set(old.headings.map(heading => heading.key));
-  const logNames = new Set(NOTE_LANGUAGES.map(locale => `h:${translate(locale, "detail.update_log").toLowerCase()}`));
+  const logNames = new Set([...updateLogKeys()].map(name => `h:${name}`));
   const plain = [...template.sections, ...standardTemplate(language).sections].find(
     section => section.role === "none"
   )!;
@@ -826,6 +820,10 @@ function withoutOldPictures(reply: string, old: string): string {
 export function composeWriteback(raw: WritebackInput): WritebackResult {
   const input = {
     ...raw,
+    // New headings are written in the language of the text; headings the note already has stay as they are.
+    template: headingsFollowText(raw.language)
+      ? inTextLanguage(raw.template, `${raw.oldDetail}\n${raw.aiDetail}`)
+      : raw.template,
     aiDetail: titleBareCallouts(raw.aiDetail, raw.language, bareCalloutLines(raw.oldDetail))
   };
   if (input.mode === "top")

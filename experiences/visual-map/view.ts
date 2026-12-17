@@ -1211,10 +1211,6 @@ export class VisualAgentMapView extends ItemView {
   }
   /** True only while refreshFromPlugin repaints (synchronously: every restorer it triggers runs inside that call). */
   private externalRefresh = false;
-  private firstCardId(): string | undefined {
-    for (const id of this.mapCanvas.cardEls.keys()) return id;
-    return undefined;
-  }
   syncOutline(): void {
     this.plugin.syncOutline(this.map, this.notes, this);
   }
@@ -1268,6 +1264,7 @@ export class VisualAgentMapView extends ItemView {
       session: () => this.session,
       plugin: () => this.plugin,
       mapWrite: () => this.mapWrite,
+      cardFit: () => this.cardFit,
       render: () => this.render(),
       chat: () => this.chat,
       contentEl: () => this.contentEl,
@@ -2781,7 +2778,7 @@ export class VisualAgentMapView extends ItemView {
       },
       render: () => this.render(),
       refocus: firstCard =>
-        this.mapCanvas.restoreMapFocus(this.mapCanvas.lastMapFocus, firstCard ? this.firstCardId() : undefined),
+        this.mapCanvas.restoreMapFocus(this.mapCanvas.lastMapFocus, firstCard ? this.mapCanvas.firstId : undefined),
       undoOne: () => this.historyTravel.travel(false),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     };
@@ -5030,6 +5027,8 @@ export class VisualAgentMapView extends ItemView {
   private cardFitState?: CardFit;
   private get cardFit(): CardFit {
     return (this.cardFitState ??= new CardFit({
+      workOn: id => this.treeProof.workOn(id),
+      selecting: () => this.selection.state.multiSelectMode,
       session: () => this.session,
       plugin: () => this.plugin,
       mapCanvas: () => this.mapCanvas,

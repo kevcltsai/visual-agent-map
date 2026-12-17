@@ -1,4 +1,4 @@
-import { summaryLead } from "../../core/deep-summary";
+import { cardSummary } from "../../core/deep-summary";
 import { type MapSession } from "./session/map-session";
 import { type MapCanvas } from "./map-canvas";
 import { type ResearchStageClock } from "./research-stage-clock";
@@ -36,7 +36,7 @@ export interface ResearchPaintHost {
 export function paintSummary(el: HTMLElement | null | undefined, summary: string): void {
   if (!el) return;
   el.removeClass("is-preview");
-  el.setText(summaryLead(summary));
+  el.setText(cardSummary(summary));
   el.title = summary;
 }
 

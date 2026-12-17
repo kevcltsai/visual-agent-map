@@ -1,4 +1,4 @@
-import { summaryLead } from "../../core/deep-summary";
+import { cardSummary } from "../../core/deep-summary";
 import { type App } from "obsidian";
 import { type MapNode } from "../../map-model";
 import { isPlaceholder } from "../../repository";
@@ -103,7 +103,7 @@ export class CoverEditor {
         if (isPlaceholder(note.summary)) summary.remove();
         else {
           summary.removeClass("is-preview");
-          summary.setText(summaryLead(note.summary));
+          summary.setText(cardSummary(note.summary));
           summary.removeAttribute("title");
         }
       }
@@ -115,7 +115,8 @@ export class CoverEditor {
     const card = createDiv({ cls: "vam-node" });
     if (node.width) card.style.width = `${node.width}px`;
     card.createEl("h3", { cls: "vam-card-title", text: note?.title ?? node.path });
-    if (note && !isPlaceholder(note.summary)) card.createEl("p", { cls: "vam-card-summary", text: note.summary });
+    if (note && !isPlaceholder(note.summary))
+      card.createEl("p", { cls: "vam-card-summary", text: cardSummary(note.summary) });
     return card;
   }
 }

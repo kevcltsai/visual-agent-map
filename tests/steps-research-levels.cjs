@@ -259,6 +259,19 @@ test('a hover shows the points also when the preview already has the sentence', 
   assert.equal(unsaidSummary('Rent is 30k.', 'Body.'), '');
 });
 
+test('a card never shows the mark of a list line: a short list after a sentence is in the hover, any other list gets bullets', () => {
+  const { cardSummary, deepSummaryOf, summaryLead, unsaidSummary } = load('core/deep-summary.ts', { obsidian });
+  const two = 'Basil dislikes cold.\n- It turns black below 10 degrees.\n- Pinch it before it flowers.';
+  assert.equal(cardSummary(two), 'Basil dislikes cold.');
+  assert.equal(unsaidSummary(two, ''), two);
+  assert.equal(cardSummary('* soil\n* a pot'), '• soil\n• a pot');
+  assert.equal(cardSummary('To buy:\n- soil\nand a pot - the big one'), 'To buy:\n• soil\nand a pot - the big one');
+  assert.equal(unsaidSummary('* soil\n* a pot', ''), '', 'the card says it all');
+  assert.equal(cardSummary('5 - 3 = 2'), '5 - 3 = 2');
+  assert.equal(deepSummaryOf(two), undefined, 'still no deep summary');
+  assert.equal(summaryLead(two), two, 'the AI reads all of it');
+});
+
 test('a long note is read whole when the call has room for it', () => {
   const ask = contents => researchOutlineStep.render({ ...REQUEST, cards: [REQUEST.cards[0], ...contents.map((content, at) => ({ ...REQUEST.cards[1], id: `c${at}`, content }))], write: ['c0'] });
   assert.ok(ask(['x'.repeat(9000) + 'THE END']).includes('THE END'));

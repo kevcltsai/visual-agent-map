@@ -52,6 +52,7 @@ import {
   PICTURE_SLOTS,
   ADAPTIVE_DETAIL_STRUCTURE,
   AI_DECIDED_SECTIONS,
+  aiDecidedNames,
   AI_FOLLOWED_SECTIONS,
   customDetailCallout,
   customDetailStructure,
@@ -554,7 +555,15 @@ export function assembleTaskPrompt(
   const aiDecides = context.aiSections === "decide" && isGeneral;
   if (selection.template.adaptive)
     pieces.push([fixed(inLanguage(ADAPTIVE_DETAIL_STRUCTURE, language), "adaptive-detail-structure")]);
-  else if (aiDecides) pieces.push([fixed(inLanguage(AI_DECIDED_SECTIONS, language), "ai-decided-sections")]);
+  else if (aiDecides)
+    pieces.push([
+      fixed(
+        [inLanguage(AI_DECIDED_SECTIONS, language), aiDecidedNames(language, { kind: "topic", text: context.title })]
+          .filter(Boolean)
+          .join("\n"),
+        "ai-decided-sections"
+      )
+    ]);
   else pieces.push(sectionPieces(parts, selection.template.id));
   if (context.aiSections === "follow" && (isGeneral || step === "synthesize"))
     pieces.push([fixed(inLanguage(AI_FOLLOWED_SECTIONS, language), "ai-followed-sections")]);

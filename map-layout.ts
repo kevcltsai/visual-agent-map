@@ -884,7 +884,9 @@ export function cardsOverlapAny(
   ids: ReadonlySet<string>,
   heightOf?: HeightOf,
   /** A card's drawn width when it is not the stored one (an image root is as wide as its picture); absent: stored width, else the card width. */
-  widthOf?: (id: string) => number | undefined
+  widthOf?: (id: string) => number | undefined,
+  /** Free space a card of `ids` needs under it: a card that stands closer below counts as covered. */
+  room = 0
 ): boolean {
   const shown = visibleNodes(nodes);
   const box = (node: MapNode) => ({
@@ -899,7 +901,7 @@ export function cardsOverlapAny(
     for (const other of shown) {
       if (other.id === node.id) continue;
       const b = box(other);
-      if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) return true;
+      if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom + room) return true;
     }
   }
   return false;

@@ -1,6 +1,8 @@
 import { sourcesHeadingKeys, type DetailTemplate } from "../../../ai/detail-templates";
 import { fencedLines } from "../../../ai/markdown-blocks";
+import { localLanguageOf } from "../../../ai/section-locale";
 import { type ContentLanguage, translateNote } from "../../../i18n";
+import { localSectionName, localSectionNames } from "../../../i18n/section-names";
 import { linksOf } from "../../evidence-tokens";
 import { findUrls } from "../../find-urls";
 
@@ -14,7 +16,9 @@ import { findUrls } from "../../find-urls";
  * text around it, so an earlier figure does not stand beside the new one.
  */
 const HEADING_KEY = "note.earlier_research_sources" as const;
-const ANY_HEADING = /^#{3,4}[ \t]+(?:先前研究的來源|Sources from earlier research)[ \t]*$/i;
+const ENGLISH_HEADING = "Sources from earlier research";
+const HEADINGS = ["先前研究的來源", ENGLISH_HEADING, ...localSectionNames(ENGLISH_HEADING)];
+const ANY_HEADING = new RegExp(`^#{3,4}[ \\t]+(?:${HEADINGS.join("|")})[ \\t]*$`, "i");
 const TOKEN = /!?\[\[[^\]]+\]\]|!?\[[^\]]*\]\(\s*<?[^)\s>]+[^)]*\)|<?https?:\/\/[^\s<>"'`)\]]+>?/g;
 
 function outsideCode(text: string): string[] {
@@ -126,7 +130,9 @@ export function carryForwardSources(
 ): string {
   const carried = carriedSourceLines(previousTexts, nextTexts, options);
   if (!carried.length) return detail;
-  const heading = translateNote(language, HEADING_KEY);
+  const english = translateNote(language, HEADING_KEY);
+  const local = localLanguageOf(detail);
+  const heading = (local && localSectionName(english, local)) ?? english;
   const lines = detail.split("\n");
   const code = fencedLines(lines);
   const existing = lines.findIndex((line, index) => !code[index] && ANY_HEADING.test(line));

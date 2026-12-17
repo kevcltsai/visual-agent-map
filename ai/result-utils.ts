@@ -7,6 +7,7 @@ import {
   type NoteLanguage,
   type ContentLanguage
 } from "../i18n";
+import { headingsFollowText } from "../i18n/section-names";
 import { fencedLines } from "./markdown-blocks";
 import { NEW_STANDARD_HEADING_KEYS } from "./section-aliases";
 import {
@@ -18,6 +19,7 @@ import {
   TEXTBOOK_TEMPLATE_ID,
   type DetailTemplate
 } from "./detail-templates";
+import { inTextLanguage, localNothingNewOf, nothingNewSentences } from "./section-locale";
 
 export { fencedLines } from "./markdown-blocks";
 
@@ -95,11 +97,7 @@ function textbookDetail(
   sourcesIndex: number
 ): string {
   // The note placeholder in both languages, plus the "No new content this time" wording the prompts ask the model to write.
-  const placeholders = new Set([
-    ...NOTE_LANGUAGES.map(locale => translate(locale, "note.no_new_information").replace(/[.。]$/, "")),
-    "No new content this time",
-    "本次無新增內容"
-  ]);
+  const placeholders = nothingNewSentences();
   if (footnotes.length && sourcesIndex >= 0) {
     const raw = (sections.get(sourcesIndex) ?? []).join("\n").trim();
     // A placeholder-only evidence section keeps its heading for the footnotes but drops the placeholder sentence.
@@ -156,11 +154,13 @@ export function normalizeOutputScriptHeadings(
 export function canonicalDetail(
   value: string,
   language: NoteLanguage = "zh-TW",
-  template: DetailTemplate = standardTemplate(language)
+  structure: DetailTemplate = standardTemplate(language)
 ): string {
   const detail = value.trim();
+  const template = headingsFollowText(language) ? inTextLanguage(structure, detail) : structure;
   const headings = template.sections.map(section => section.name);
   const aliases = sectionLookup(template);
+  const placeholders = nothingNewSentences();
   const sourcesIndex = template.sections.findIndex(section => section.role === "sources");
   const sections = new Map<number, string[]>();
   const leading: string[] = [];
@@ -192,10 +192,14 @@ export function canonicalDetail(
     const evidence = (sections.get(sourcesIndex) ?? []).join("\n").trim();
     sections.set(sourcesIndex, [[evidence, footnotes.join("\n")].filter(Boolean).join("\n\n")]);
   }
-  const empty = translate(language, "note.no_new_information");
-  const body = headings
-    .map((heading, index) => `### ${heading}\n\n${sections.get(index)?.join("\n").trim() || empty}`)
-    .join("\n\n");
+  const local = headingsFollowText(language) ? localNothingNewOf(detail) : undefined;
+  const empty = local ?? translate(language, "note.no_new_information");
+  // The sentence the prompt asks for is English: in a section of its own it is written in the language of the text.
+  const bodyOf = (index: number): string => {
+    const text = sections.get(index)?.join("\n").trim() ?? "";
+    return !text || (local && placeholders.has(text.replace(/[.。]$/, ""))) ? empty : text;
+  };
+  const body = headings.map((heading, index) => `### ${heading}\n\n${bodyOf(index)}`).join("\n\n");
   return footnotes.length && sourcesIndex < 0 ? `${body}\n\n${footnotes.join("\n")}` : body;
 }
 

@@ -1,4 +1,5 @@
 import { translate, type TranslationKey } from "../i18n";
+import { localSectionNames } from "../i18n/section-names";
 
 /**
  * Section names of the note style structures and the table of old names (0.29.0 and earlier) that still map onto them.
@@ -123,16 +124,22 @@ export function sectionAliasesFor(heading: string): string[] {
 /** True for a heading that is one of the new sources names (来源, 出處, References, ...), not the old "證據與來源". */
 export function isNewSourcesHeading(heading: string): boolean {
   const key = lowered(heading);
-  return sectionAliasRows()[0].names.some(entry => lowered(entry) === key);
+  return sectionAliasRows()[0]
+    .names.flatMap(entry => [entry, ...localSectionNames(entry)])
+    .some(entry => lowered(entry) === key);
 }
 
 /** True for a heading that is an open-questions section (待確認問題 / 待確認事項 / Open questions (to check), in any spelling). */
 export function isOpenQuestionsHeading(heading: string): boolean {
   const key = lowered(heading);
-  return [...spellings("detail.open_questions_to_check"), ...spellings("detail.open_questions")].some(
-    entry => lowered(entry) === key
-  );
+  return [...spellings("detail.open_questions_to_check"), ...spellings("detail.open_questions")]
+    .flatMap(entry => [entry, ...localSectionNames(entry)])
+    .some(entry => lowered(entry) === key);
 }
+
+/** Every name of the Update log section (the standard log name), lower-cased. */
+export const updateLogKeys = (): Set<string> =>
+  new Set([...spellings("detail.update_log"), ...localSectionNames(SECTION_NAME.log.en)].map(lowered));
 
 /** True for a heading that is one of the Research notes names (研究備註, 研究备注, Research notes). */
 export function isResearchNotesHeading(heading: string): boolean {

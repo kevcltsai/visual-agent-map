@@ -104,6 +104,18 @@ export class TreeProofControl {
   private updateHistoryButtons(): void {
     this.host.updateHistoryButtons();
   }
+  /** What an AI run does to this card now (see CardFitHost.workOn). Waiting in a batch counts as running: the card says so in a row of its own. */
+  workOn(id: string): { writing: boolean; running: boolean } {
+    const node = this.session.map?.nodes.find(item => item.id === id);
+    return {
+      writing: this.levels.isWriting(id),
+      running:
+        !!node &&
+        (this.cardRuns.holds(node, "write") ||
+          this.cardRuns.holds(node, "merge") ||
+          !!this.plugin.expansionCoordinator?.isQueued(node.path))
+    };
+  }
   treeProofLabel(): string {
     const count = this.treeAlignment.treeChanges().changed.size;
     return count ? t("ui.tree_proof_all_0", count) : t("ui.tree_proof_all");

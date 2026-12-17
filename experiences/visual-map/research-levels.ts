@@ -6,7 +6,7 @@ import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder, type Note } from "../../repository";
 import { summaryOwner } from "../../core/detail-ai-hash";
-import { deepSummaryOf, summaryLead } from "../../core/deep-summary";
+import { isDeepSummary, summaryLead } from "../../core/deep-summary";
 import { followedPreview } from "../../core/repository-note-body";
 import { localDate } from "../../core/map-chat-transcript";
 import {
@@ -129,7 +129,7 @@ export const summaryRule = (note: Parameters<typeof summaryOwner>[0]): "keep" | 
  * user removed it): a summary of the deep form that is the AI's own counts the same.
  */
 const replacesOutline = (note: Note): boolean =>
-  (note.researchOutline === true || (summaryOwner(note) === "ai" && !!deepSummaryOf(note.summary ?? ""))) &&
+  (note.researchOutline === true || (summaryOwner(note) === "ai" && isDeepSummary(note.summary ?? ""))) &&
   summaryRule(note) !== "keep";
 
 /**

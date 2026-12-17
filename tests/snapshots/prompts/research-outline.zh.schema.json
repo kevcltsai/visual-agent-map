@@ -14,14 +14,6 @@
           "summary": {
             "type": "string"
           },
-          "points": {
-            "type": "array",
-            "minItems": 3,
-            "maxItems": 5,
-            "items": {
-              "type": "string"
-            }
-          },
           "preview": {
             "type": "string"
           },
@@ -32,7 +24,6 @@
         "required": [
           "card",
           "summary",
-          "points",
           "preview",
           "cover"
         ]

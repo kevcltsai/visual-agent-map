@@ -854,7 +854,11 @@ export class ShareModal extends Modal {
     problem: FigureProblem;
   }[] {
     if (!this.includeDetail || !this.includeImages) return [];
-    const embedded = (this.exporter.embeddedFigureProblems?.() ?? []).map(item => ({
+    // A book's file always leaves unknown-licence pictures out (the exporter does it), so only the other problems are offered.
+    const book = isIllustratedBook(this.options.source);
+    const offered = <T extends { problem: FigureProblem }>(items: T[]): T[] =>
+      book ? items.filter(item => item.problem !== "unknown") : items;
+    const embedded = offered(this.exporter.embeddedFigureProblems?.() ?? []).map(item => ({
       topic: this.options.source.notes.get(item.id)?.title ?? "",
       id: item.id,
       index: item.index,
@@ -865,7 +869,7 @@ export class ShareModal extends Modal {
     const own = this.options.source.map.nodes.flatMap(node => {
       const note = this.options.source.notes.get(node.id);
       return figuresOf(shareNoteMarkdown(note)).flatMap(figure =>
-        figure.problem
+        figure.problem && !(book && figure.problem === "unknown")
           ? [
               {
                 topic: note?.title ?? "",

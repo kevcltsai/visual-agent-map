@@ -27,6 +27,7 @@
 
 ### Fixed
 
+- A shared picture book no longer carries traces of how it was made: the "Open questions" section, the production note on diagram captions ("drawn from this chapter's text…"), site-only "Source: domain" lines (the sites are listed once in the end notes) and the word "UNRELEASED" are left out of the file. A book's shared file always leaves out pictures of unknown licence; the share dialog no longer offers them. Your notes do not change.
 - In the research dialogs, the focus frame around "Use another style this time" and the text fields is no longer cut off at the edge.
 - In the other dialogs (name, choice, merge, style picker, book start and more), the focus frame of a field or button at the top or bottom edge is no longer cut off.
 - On a narrow window, a long style name in the note style picker, the file-or-screen choices of the changed-map dialog and the two mode buttons of the analysis tree dialog wrap instead of running past the edge.

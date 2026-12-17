@@ -1269,7 +1269,7 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
       const out = path.join(directory, `${args.length}.html`);
       execFileSync(process.execPath, [path.join(root, 'scripts/make-share-demo.mjs'), '--out', out, ...args], { cwd: root, stdio: 'pipe' });
       // The one line that follows the plugin's version (the license page's source label) is fixed before hashing.
-      const text = fs.readFileSync(out, 'utf8').replace(/<p>(?:Corresponding Source for release |UNRELEASED CANDIDATE )[^\n]*<\/p>/, '<p>SOURCE</p>');
+      const text = fs.readFileSync(out, 'utf8').replace(/<p>(?:Corresponding Source for (?:release|version) )[^\n]*<\/p>/, '<p>SOURCE</p>');
       return crypto.createHash('sha256').update(text).digest('hex');
     };
     // Re-taken when a card stopped showing the marks of a short list (viewer script) and the change tag moved onto the card's edge (viewer style); the rest is the same.

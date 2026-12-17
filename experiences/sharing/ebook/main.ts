@@ -169,6 +169,8 @@ export function startEbook(doc: Document): void {
   const view = doc.defaultView ?? window;
   const bookKind = readerBookKind(book.bookKind);
   let groupSeq = 0;
+  /** The sites of web pictures whose only credit line named the site (host -> page), listed once in the end notes. */
+  const imageSites = new Map<string, string>();
   const make = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
     cls?: string,
@@ -435,7 +437,25 @@ export function startEbook(doc: Document): void {
     // The shared note renderer loads pictures lazily; in a paged book a picture that arrives when its page comes near
     // re-flows every page after it, so the page number jumps while the reader turns pages. Load them all at once.
     for (const img of Array.from(el.querySelectorAll("img[loading]"))) img.removeAttribute("loading");
-    if (bookKind) dropRepeatedSources(el);
+    if (bookKind) {
+      dropRepeatedSources(el);
+      // A line that only names a site ("Source: commons.wikimedia.org") is no credit: it goes, and the site is listed once in the end notes.
+      // An atlas moves these lines into its own Sources list instead.
+      for (const line of bookKind === "atlas" ? [] : Array.from(el.querySelectorAll(".vam-image-source"))) {
+        const link = line.querySelector("a");
+        const host = (link?.textContent ?? "").trim();
+        if (link && host && !imageSites.has(host)) {
+          let site = "";
+          try {
+            site = new URL(link.getAttribute("href") ?? "").origin;
+          } catch {
+            site = "";
+          }
+          imageSites.set(host, site);
+        }
+        line.remove();
+      }
+    }
     hideDuplicates(el, node, title, chapter, isChapter);
     // A short paragraph that is bold from end to end is how the notes write a heading inside a section: show it as one.
     // (An atlas part closes with one bold sentence, and has its own layout.)
@@ -815,7 +835,7 @@ export function startEbook(doc: Document): void {
     const colophon = make("section", "eb-colophon");
     // The end matter opens with the colophon on a page of its own, then the invite, then the notes.
     endSection.append(endHeading, colophon, invite);
-    if (endNotes.some(entry => entry.folds.length)) {
+    if (endNotes.some(entry => entry.folds.length) || imageSites.size) {
       const notes = make("section", "eb-notes");
       notes.append(make("h3", "eb-notes-title", ui.notesAndSources));
       endNotes.forEach((entry, index) => {
@@ -836,6 +856,24 @@ export function startEbook(doc: Document): void {
         group.dataset.ebCount = String(total);
         notes.append(group);
       });
+      if (imageSites.size) {
+        const sites = make("div", "eb-notes-fold");
+        const list = make("ul");
+        for (const [host, href] of imageSites) {
+          const item = make("li");
+          const link = make("a", undefined, host);
+          if (/^https?:\/\//.test(href)) {
+            link.setAttribute("href", href);
+            link.setAttribute("target", "_blank");
+            link.setAttribute("rel", "noopener noreferrer");
+            link.setAttribute("referrerpolicy", "no-referrer");
+          }
+          item.append(link);
+          list.append(item);
+        }
+        sites.append(list);
+        notes.append(sites);
+      }
       endSection.append(notes);
     }
     colophon.append(make("p", "eb-col-title", bookTitle()));

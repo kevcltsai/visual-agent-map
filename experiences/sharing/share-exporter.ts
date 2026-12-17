@@ -72,6 +72,7 @@ import { externalForbiddenPaths, loadExternalSources } from "../visual-map/exter
 import { shareViewerUiFor } from "./share-viewer-text";
 import type { ShareTranslateDiagram, ShareTranslateSource } from "./share-translate-service";
 import { figuresOf, withoutFigures, type FigureProblem } from "./share-image-check";
+import { cleanBookForReader } from "./share-reader-clean";
 import { topLevelSvgs } from "./share-translate-segments";
 import { withoutPlanRegions } from "../../core/research-plan-region";
 
@@ -568,7 +569,12 @@ export class ShareExporter {
    */
   private renderSource(id: string): string {
     const raw = shareNoteMarkdown(this.source.notes.get(id));
-    const detail = withoutFigures(raw, this.dropped.get(id) ?? new Set());
+    const book = isIllustratedBook(this.source);
+    const drop = new Set(this.dropped.get(id));
+    // A book's file never carries a picture of unknown licence, whatever was ticked.
+    if (book) for (const figure of figuresOf(raw)) if (figure.problem === "unknown") drop.add(figure.index);
+    const kept = withoutFigures(raw, drop);
+    const detail = book ? cleanBookForReader(kept) : kept;
     const cover = this.source.covers?.get(id);
     if (!cover) return detail;
     const base = cover.split("/").pop() ?? cover;
@@ -614,6 +620,7 @@ export class ShareExporter {
     const found = new Map<string, string>();
     const isInternal = (path: string): boolean => this.isInternalFile(path);
     const drop = this.dropped.get(topicId) ?? new Set<number>();
+    const book = isIllustratedBook(this.source);
     const problems: EmbeddedFigure[] = [];
     let next = firstIndex;
     const plain = normalizeNewlines(detail);
@@ -653,8 +660,13 @@ export class ShareExporter {
           });
       content = withoutFigures(
         content,
-        new Set(figures.filter(item => drop.has(next + item.index)).map(item => item.index))
+        new Set(
+          figures
+            .filter(item => drop.has(next + item.index) || (book && item.problem === "unknown"))
+            .map(item => item.index)
+        )
       );
+      if (book) content = cleanBookForReader(content);
       content = anchorEmbeddedFiles(content, ref => {
         const found = this.locateFile(ref, file.path);
         return found && !isInternal(found.path) ? found.path : null;

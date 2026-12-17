@@ -7,7 +7,7 @@ import type { AdmissionContext } from "../core/admission";
 import type { ResearchProofOutcome } from "../core/steps/research-proof/outcome";
 import type { ResearchImageOutcome } from "../core/steps/research-image/outcome";
 
-export type ReasoningLevel = "auto" | "low" | "medium" | "high";
+export type ReasoningLevel = "low" | "medium" | "high";
 export type ResearchMode = "local" | "research";
 export type ResearchDepth = "fast" | "normal" | "deep";
 export type VisualMode = "auto" | "on" | "off";

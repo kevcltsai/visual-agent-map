@@ -57,11 +57,15 @@ function panelFixture(overrides = {}, windowValues = {}) {
   const topics = { a: 'Topic A', b: 'Topic B' };
   let selected = [];
   let visibleNote = null;
-  const prefs = { model: 'claude:haiku', saved: [], watchers: [] };
+  const prefs = { model: 'claude:haiku', reasoning: 'low', saved: [], watchers: [] };
   const host = {
-    modelChoices: () => [{ value: 'claude:haiku', label: 'Haiku' }, { value: 'gpt-6', label: 'GPT 6' }],
-    watchModels: changed => { prefs.watchers.push(changed); return () => { prefs.watchers.splice(prefs.watchers.indexOf(changed), 1); }; },
-    model: () => prefs.model, setModel: model => { prefs.model = model; prefs.saved.push(['model', model]); },
+    models: {
+      current: () => ({ model: prefs.model, reasoning: prefs.reasoning }), models: () => ['claude:haiku', 'gpt-6'], label: id => ({ 'claude:haiku': 'Haiku', 'gpt-6': 'GPT 6' })[id] ?? id,
+      levels: () => ['low', 'medium', 'high'],
+      setModel: async model => { prefs.model = model; prefs.saved.push(['model', model]); for (const told of [...prefs.watchers]) told(); },
+      setReasoning: async level => { prefs.reasoning = level; prefs.saved.push(['level', level]); for (const told of [...prefs.watchers]) told(); },
+      watch: changed => { prefs.watchers.push(changed); return () => { prefs.watchers.splice(prefs.watchers.indexOf(changed), 1); }; }
+    },
     topicTitle: id => topics[id] ?? null, selectedIds: () => selected, send: () => { calls.send++; }, stop: () => { calls.stop++; },
     resolveLink: link => ({ Note: 'Notes/Note.md', Other: 'Notes/Other.md' })[link] ?? null, activeNotePath: () => 'Notes/Active.md', visibleNotePath: () => visibleNote,
     openLink: (href, newLeaf) => { calls.links.push([href, newLeaf]); }, activeElement: () => p.doc.activeElement, layoutChanged: open => calls.layout.push(open), ...overrides
@@ -277,6 +281,8 @@ test('AI-01 chips: chips live inside the composer, above the field; a selection 
 
 // AI-02 (Map side): the ＋ menu. Reference items use the real visible note and the map context; suggestions only fill the editable field.
 const plusBtn = f => { f.panel.el.ownerDocument = f.page.doc; return f.panel.plusMenu.plusEl; };
+const modelBtn = panel => { for (const el of findAll(panel.el, i => hasClass(i, 'vam-model-menu') || hasClass(i, 'vam-model-button'))) el.ownerDocument = panel.el.root; return find(panel.el, i => hasClass(i, 'vam-model-button')); };
+const modelRows = panel => findAll(panel.el, i => hasClass(i, 'vam-model-menu-row'));
 const plusMenu = f => f.panel.plusMenu.plusMenuEl;
 const plusItems = f => findAll(plusMenu(f), i => i.attrs.role === 'menuitem');
 const plusItem = (f, name) => plusItems(f).find(i => i.children[0].text === name);
@@ -285,7 +291,7 @@ const plusKey = (f, k) => { let prevented = false, stopped = false; plusMenu(f).
 test('AI-02 plus: the key is in the composer, labelled, collapsed; a press opens one menu with the references and the five ways to explore, nothing is sent', () => {
   const f = panelFixture(); f.panel.setOpen(true);
   const box = find(f.panel.el, i => hasClass(i, 'vam-map-chat-composer'));
-  assert.equal(plusBtn(f).parent, box); assert.ok(box.children.indexOf(f.parts.input()) < box.children.indexOf(plusBtn(f)) && box.children.indexOf(plusBtn(f)) < box.children.indexOf(f.panel.modelEl.parent), 'Tab: field, plus, the foot with the model');
+  assert.equal(plusBtn(f).parent, box); assert.ok(box.children.indexOf(f.parts.input()) < box.children.indexOf(plusBtn(f)) && box.children.indexOf(plusBtn(f)) < box.children.indexOf(modelBtn(f.panel).parent), 'Tab: field, plus, the foot with the model');
   assert.equal(plusBtn(f).attrs['aria-label'], 'Add references or ways to explore'); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false'); assert.equal(plusMenu(f).hidden, true);
   plusBtn(f).click();
   assert.equal(plusBtn(f).attrs['aria-expanded'], 'true'); assert.equal(plusMenu(f).hidden, false);
@@ -395,8 +401,8 @@ const setKey = (f, k, extra = {}) => { let prevented = false, stopped = false; s
 const autoHost = (extra = {}) => { const s = { on: false, sets: [] }; const f = panelFixture({ autoApply: () => s.on, setAutoApply: v => { s.sets.push(v); s.on = v; }, ...extra }); f.panel.setOpen(true); return { ...f, s }; };
 
 test('AI-03 foot: the model, ⚙ and "Auto" share the foot beside the plus key; ⚙ is labelled, collapsed, and the popover says what Off and On do (owner 2026-12-03: no write scope line)', () => {
-  const f = autoHost(); const foot = f.panel.modelEl.parent;
-  assert.ok(hasClass(foot, 'vam-map-chat-foot')); assert.deepEqual(foot.children.map(c => c === f.panel.modelEl ? 'model' : c === setBtn(f) ? 'settings' : c === f.panel.settingsPopover.autoLabelEl ? 'auto' : '?'), ['model', 'settings', 'auto']);
+  const f = autoHost(); const foot = modelBtn(f.panel).parent;
+  assert.ok(hasClass(foot, 'vam-map-chat-foot')); assert.deepEqual(foot.children.map(c => c === modelBtn(f.panel) ? 'model' : c === setBtn(f) ? 'settings' : c === f.panel.settingsPopover.autoLabelEl ? 'auto' : '?'), ['model', 'settings', 'auto']);
   assert.equal(setBtn(f).attrs['aria-label'], 'Execution settings'); assert.equal(setBtn(f).attrs['aria-expanded'], 'false'); assert.equal(setMenu(f).hidden, true);
   setBtn(f).click(); assert.equal(setMenu(f).hidden, false); assert.equal(setBtn(f).attrs['aria-expanded'], 'true');
   const text = visibleText(setMenu(f)); assert.match(text, /Off: Changes you explicitly ask for are applied directly; other changes AI suggests are shown to you first, and nothing of those is written until you press Apply\./);
@@ -670,7 +676,7 @@ class MarkdownView {}
 async function harness({ aim = false, document = false, empty = false, realRender = false, viaSync = false, language = 'en', records = false } = {}) {
   const { repo, app, contents, files } = fixture('en');
   app.vault.configDir = '.obsidian';
-  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet', treeModel: 'claude:sonnet', mapChatRecords: records };
+  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet', mapChatRecords: records };
   repo.settings = settings;
   const mapDoc = { id: 'map-a', title: 'Sleep map', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
@@ -716,13 +722,11 @@ async function harness({ aim = false, document = false, empty = false, realRende
     saveSettings: async () => { control.saves = (control.saves ?? 0) + 1; },
     // The real plugin's methods (main.ts) on this stand-in, so the view is tested against the shipped current-model logic.
     currentModelListeners: new Set(),
-    treeModelListeners: new Set(),
     mapChatRecordWriters: new Set(),
     // The real switch on a stand-in whose `views` lists the one view under test (the plugin's own `views` is the other windows) and whose vault holds no record file (the keep/delete question is tested with the modal).
     setMapChatRecords: on => realPlugin.prototype.setMapChatRecords.call({ settings, app: { vault: { getFiles: () => [] } }, mapChatRecordWriters: plugin.mapChatRecordWriters, saveSettings: plugin.saveSettings, views: () => [ctx.view] }, on),
     setCurrentModel: model => realPlugin.prototype.setCurrentModel.call(plugin, model),
-    setTreeModel: model => realPlugin.prototype.setTreeModel.call(plugin, model),
-    subscribeTreeModel: listener => realPlugin.prototype.subscribeTreeModel.call(plugin, listener),
+    setCurrentReasoning: level => realPlugin.prototype.setCurrentReasoning.call(plugin, level),
     rereadAllViews() {},
     subscribeCurrentModel: listener => realPlugin.prototype.subscribeCurrentModel.call(plugin, listener),
     availableModels: () => control.claudeReady ? ['gpt-6-luna', 'claude:sonnet', 'claude:haiku'] : ['gpt-6-luna'], modelLabel: id => `label(${id})`,
@@ -1128,7 +1132,7 @@ integrationTest('map chat: F3 - two actions on the same card in one reply are no
 
 integrationTest('map chat: F4 - a chat-started expand asks the confirmation of the tree model first; when it is declined no AI call is made', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
-  h.plugin.treeModelChoice = () => ({ model: 'claude:opus', reasoning: 'low' });
+  h.plugin.currentModelChoice = () => ({ model: 'claude:opus', reasoning: 'low' });
   const models = []; let proposed = 0;
   h.plugin.confirmAiUsage = async (model, run) => { models.push(model); h.control.calls.push('confirm'); if (h.control.decline) return false; await run(); return true; };
   h.view.chatExpander.chatExpand = async () => { proposed++; };
@@ -1986,28 +1990,23 @@ test('map chat window tweaks: a reply is labelled with the model that was curren
 });
 
 test('map chat window tweaks: when no model name can be read the reply is labelled "AI", never empty or undefined', () => {
-  const f = panelFixture({ model: () => '' }); f.panel.setOpen(true);
+  const f = panelFixture(); f.prefs.model = ''; f.panel.setOpen(true);
   f.panel.begin('one'); f.panel.finish('first', []);
   const labelled = panel => findAll(panel.logEl, i => hasClass(i, 'vam-map-chat-role')).map(i => i.text);
   eq(labelled(f.panel), ['You', 'AI']);
-  const g = panelFixture({ model: () => 'claude:haiku', modelChoices: () => [{ value: 'claude:haiku', label: '   ' }] }); g.panel.setOpen(true);
+  const g = panelFixture(); g.panel.host.models.label = () => '   '; g.panel.setOpen(true);
   g.panel.begin('one'); g.panel.finish('first', []);
   eq(labelled(g.panel), ['You', 'AI'], 'a blank name falls back too');
   g.panel.messages[1].modelLabel = undefined; g.panel.relabel();
   eq(labelled(g.panel), ['You', 'AI'], 'a message saved without a model keeps the old label');
 });
 
-test('map chat C1: the model list has no follow-default entry, shows the current model, and a change is handed to the view', () => {
-  const f = panelFixture(); f.prefs.model = 'claude:haiku'; f.panel.detach(); f.panel.mount(f.overlay);
-  const select = f.panel.modelEl;
-  assert.equal(select.attrs['aria-label'], 'Model for the map chat and drawing the tree');
-  assert.equal(select.attrs.title, 'Model for the map chat and drawing the tree\nHaiku', 'the tooltip is the new label followed by the full model label');
-  eq(select.children.map(o => o.text), ['Haiku', 'GPT 6']); assert.ok(select.children.every(o => o.optionValue !== ''), 'no empty follow-default value');
-  assert.equal(select.value, 'claude:haiku', 'the current model is selected');
-  select.value = 'gpt-6'; select.change();
-  eq(f.prefs.saved, [['model', 'gpt-6']], 'a pick is handed to the view as that model id');
-  assert.equal(f.prefs.model, 'gpt-6');
-  f.panel.detach(); f.panel.mount(f.overlay); assert.equal(f.panel.modelEl.value, 'gpt-6', 'kept across a repaint');
+test('the model button of the chat shows the shared choice, hands a pick to the plugin, and keeps it across a repaint', () => {
+  const f = panelFixture(); f.panel.setOpen(true);
+  assert.equal(visibleText(modelBtn(f.panel)).replace(/\s+/g, ' ').trim(), 'Haiku · Low');
+  modelBtn(f.panel).click(); modelRows(f.panel).find(row => /GPT 6/.test(visibleText(row))).click();
+  eq(f.prefs.saved, [['model', 'gpt-6']]);
+  f.panel.detach(); f.panel.mount(f.overlay); assert.match(visibleText(modelBtn(f.panel)), /GPT 6/);
 });
 
 integrationTest('map chat C1: a normal send carries no style or redo field, on the current model, and the usage notice is asked for that model', async () => {
@@ -2018,33 +2017,14 @@ integrationTest('map chat C1: a normal send carries no style or redo field, on t
   eq(h.control.models, ['claude:sonnet']);
 });
 
-integrationTest('map chat C1: the tree model (treeModel) is what is sent and what the usage notice is asked about; automatic is the fast model of the content model\'s provider', async () => {
+integrationTest('map chat: the shared model and level are what is sent and what the usage notice is asked about', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
-  h.plugin.settings.treeModel = 'claude:haiku'; h.plugin.settings.treeReasoning = 'medium';
+  h.plugin.settings.cliModel = 'claude:haiku'; h.plugin.settings.cliReasoning = 'medium';
   h.type('hello'); await h.view.chatControl.sendMapChat();
   assert.equal(h.control.requests[0].model, 'claude:haiku'); assert.equal(h.control.requests[0].reasoning, 'medium'); eq(h.control.models, ['claude:haiku']);
-  h.plugin.settings.treeModel = 'claude:sonnet';
+  h.plugin.settings.cliModel = 'claude:sonnet'; h.plugin.settings.cliReasoning = 'high';
   h.type('again'); await h.view.chatControl.sendMapChat();
-  assert.equal(h.control.requests[1].model, 'claude:sonnet'); eq(h.control.models, ['claude:haiku', 'claude:sonnet']);
-  // Automatic: the content model is Claude, so the fast model is Haiku; the content setting is never read.
-  h.plugin.settings.treeModel = ''; h.plugin.settings.cliModel = 'claude:opus'; h.plugin.settings.cliReasoning = 'high';
-  h.type('third'); await h.view.chatControl.sendMapChat();
-  assert.equal(h.control.requests[2].model, 'claude:haiku'); assert.equal(h.control.requests[2].reasoning, 'medium'); eq(h.control.models.at(-1), 'claude:haiku');
-});
-
-integrationTest('map chat C1: the model pick in the menu is saved as the tree model and never touches the content model', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
-  chat.modelEl.value = 'claude:haiku'; chat.modelEl.change(); await tick();
-  assert.equal(h.plugin.settings.treeModel, 'claude:haiku', 'the menu pick is the tree model'); assert.equal(h.plugin.settings.cliModel, 'claude:sonnet', 'the content model is unchanged'); assert.equal(h.control.saves, 1);
-  chat.modelEl.value = ''; chat.modelEl.change(); await tick();
-  assert.equal(h.plugin.settings.treeModel, '', 'the automatic entry is saved as an empty value');
-});
-
-integrationTest('map chat C1: the chat model list is fast (automatic) then the settings list, and a tree model that is gone stays selectable', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
-  eq(h.view.chatModelChoices().map(c => c.value), ['', 'gpt-6-luna', 'claude:sonnet', 'claude:haiku']); assert.equal(h.view.chatModelChoices()[0].label, 'Fast (automatic)');
-  h.plugin.settings.treeModel = 'claude:gone';
-  eq(h.view.chatModelChoices().at(-1), { value: 'claude:gone', label: 'label(claude:gone) (Current model is unavailable)' });
+  assert.equal(h.control.requests[1].model, 'claude:sonnet'); assert.equal(h.control.requests[1].reasoning, 'high'); eq(h.control.models, ['claude:haiku', 'claude:sonnet']);
 });
 
 // ---- Packet C1 review fixes ----------------------------------------------------------------------------------------------------
@@ -2059,28 +2039,22 @@ test('map chat window tweaks: the prompt has no detailed or redo text, forbids c
   assert.match(zh, /"reply" 不可寫出將建立或修改的數量/);
 });
 
-test('map chat C1 F2: the panel listens for model changes while built, repaints its model list on a change, and stops on dispose', () => {
+test('map chat C1 F2: the panel listens for model changes while built and stops on dispose', () => {
   const f = panelFixture(); f.panel.setOpen(true);
   assert.equal(f.prefs.watchers.length, 1);
-  let choices = [{ value: 'claude:haiku', label: 'Haiku' }];
-  const host = f.panel.host; host.modelChoices = () => choices;
-  f.panel.refreshControls(); eq(f.panel.modelEl.children.map(o => o.text), ['Haiku']);
-  choices = [{ value: 'claude:haiku', label: 'Haiku' }, { value: 'gpt-6', label: 'GPT 6' }];
-  f.prefs.watchers[0]();
-  eq(f.panel.modelEl.children.map(o => o.text), ['Haiku', 'GPT 6'], 'the list was refreshed');
+  f.prefs.model = 'gpt-6'; f.prefs.watchers[0](); assert.match(visibleText(modelBtn(f.panel)), /GPT 6/);
   f.panel.dispose(); assert.equal(f.prefs.watchers.length, 0);
 });
 
 integrationTest('map chat C1 F2: model discovery going from idle to ready makes the Claude models appear; closing the view unsubscribes', async () => {
-  const h = await harness(); h.control.claudeReady = false; await h.view.mapWrite.hydrate(); const chat = h.open();
-  eq(chat.modelEl.children.map(o => o.optionValue), ['', 'gpt-6-luna', 'claude:sonnet']);
-  assert.equal(h.control.listeners.length, 1); assert.equal(h.plugin.treeModelListeners.size, 1); assert.ok(h.control.refreshes.includes('claude'), 'a refresh was started');
+  const h = await harness(); h.control.claudeReady = false; h.plugin.modelDiscoveryState = provider => ({ provider, status: 'idle', models: [], reasoningEfforts: {} }); await h.view.mapWrite.hydrate(); const chat = h.open();
+  modelBtn(chat).click();
+  assert.equal(h.control.listeners.length, 1); assert.equal(h.plugin.currentModelListeners.size, 1); assert.ok(h.control.refreshes.includes('claude'), 'a refresh was started');
+  const haiku = () => modelRows(chat).some(row => /claude:haiku/.test(visibleText(row)));
+  assert.equal(haiku(), false);
   h.control.claudeReady = true; for (const listener of [...h.control.listeners]) listener();
-  eq(chat.modelEl.children.map(o => o.optionValue), ['', 'gpt-6-luna', 'claude:sonnet', 'claude:haiku']);
-  h.plugin.settings.treeModel = 'gpt-6-luna'; chat.setOpen(false); chat.setOpen(true);
-  assert.equal(chat.modelEl.value, 'gpt-6-luna', 'the selected model follows treeModel when the window is opened');
-  assert.equal(chat.modelEl.attrs.title, 'Model for the map chat and drawing the tree\nlabel(gpt-6-luna)', 'the tooltip is the new label followed by the full model label');
-  await h.view.onClose(); assert.equal(h.control.listeners.length, 0); assert.equal(h.plugin.treeModelListeners.size, 0, 'both notifications are unsubscribed');
+  assert.equal(haiku(), true, 'the open menu lists it');
+  await h.view.onClose(); assert.equal(h.control.listeners.length, 0); assert.equal(h.plugin.currentModelListeners.size, 0, 'both notifications are unsubscribed');
 });
 
 test('map chat C1 F3: loading saved settings drops an old chat style and never carries a chat model key (MS-02)', () => {
@@ -2128,20 +2102,19 @@ integrationTest('MS-02 migration: migrating does not touch any note frontmatter 
   eq([...h.contents], [...before]);
 });
 
-integrationTest('MS-02: picking a model in the chat menu sets treeModel, saves once, and tells every listener; a closed view no longer hears it', async () => {
+integrationTest('picking a model or a level in the chat menu saves the shared setting once and tells every listener; a closed view no longer hears it', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
-  const heard = []; const stop = h.plugin.subscribeTreeModel(model => heard.push(model));
-  chat.modelEl.value = 'claude:haiku'; chat.modelEl.change(); await tick();
-  assert.equal(h.plugin.settings.treeModel, 'claude:haiku'); assert.equal(h.plugin.settings.cliModel, 'claude:sonnet'); assert.equal(h.control.saves, 1); eq(heard, ['claude:haiku']);
-  assert.equal(h.plugin.treeModelListeners.size, 2, 'the open view and this listener');
-  // A change made elsewhere (the settings page) refreshes the open menu.
-  await h.plugin.setTreeModel('gpt-6-luna'); assert.equal(chat.modelEl.value, 'gpt-6-luna'); eq(heard, ['claude:haiku', 'gpt-6-luna']);
-  await h.view.onClose(); assert.equal(h.plugin.treeModelListeners.size, 1, 'only the other listener is left');
-  const stale = chat.modelEl.value;
-  await h.plugin.setTreeModel('claude:sonnet'); assert.equal(chat.modelEl.value, stale, 'the closed view got no update'); eq(heard.at(-1), 'claude:sonnet');
-  // The content model keeps its own rule: an empty pick is refused.
-  for (const bad of ['', '  ', 7, null]) { const saves = h.control.saves; await h.plugin.setCurrentModel(bad); assert.equal(h.plugin.settings.cliModel, 'claude:sonnet'); assert.equal(h.control.saves, saves, 'an empty pick saves nothing'); }
-  stop(); assert.equal(h.plugin.treeModelListeners.size, 0);
+  const heard = []; const stop = h.plugin.subscribeCurrentModel(() => heard.push([h.plugin.settings.cliModel, h.plugin.settings.cliReasoning]));
+  modelBtn(chat).click(); modelRows(chat).find(row => /claude:haiku/.test(visibleText(row))).click(); await tick();
+  assert.equal(h.plugin.settings.cliModel, 'claude:haiku'); assert.equal(h.control.saves, 1);
+  findAll(chat.el, i => hasClass(i, 'vam-model-menu-level')).at(-1).click(); await tick();
+  eq(heard, [['claude:haiku', 'low'], ['claude:haiku', 'high']]); assert.equal(h.control.saves, 2);
+  // A change made in another window refreshes this one.
+  await h.plugin.setCurrentModel('gpt-6-luna'); assert.match(visibleText(modelBtn(chat)), /gpt-6-luna/);
+  await h.view.onClose(); assert.equal(h.plugin.currentModelListeners.size, 1, 'only the other listener is left');
+  // An empty pick is refused.
+  for (const bad of ['', '  ', 7, null]) { const saves = h.control.saves; await h.plugin.setCurrentModel(bad); assert.equal(h.plugin.settings.cliModel, 'gpt-6-luna'); assert.equal(h.control.saves, saves, 'an empty pick saves nothing'); }
+  stop(); assert.equal(h.plugin.currentModelListeners.size, 0);
 });
 
 // ---- Packet D1: only the note on screen is sent; the reply is laid out as Markdown --------------------------------
@@ -3631,12 +3604,11 @@ integrationTest('UX B6: on the opening screen the model menu is in the composer 
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; assert.equal(chat.isHero, true);
   const body = () => chat.bodyEl.children;
   if (chat.emptyMapEl.hidden === false) { assert.equal(body().at(-1), chat.heroActionsEl, 'the button row is last in the body (the head row now stays on top, AI-06)'); assert.equal(body()[0], chat.headEl, 'the head row is first'); assert.equal(chat.heroActionsEl.children[0], chat.examplesEl, 'the examples lead the row'); assert.equal(chat.heroActionsEl.children[1], chat.emptyMapEl, 'the empty-map button follows them'); }
-  assert.ok(chat.headEl.hasClass('is-hero'), 'the head row is hidden on the opening screen'); assert.equal(find(chat.headEl, i => i === chat.modelEl), undefined, 'the model menu is not in the head row');
-  const order = findAll(chat.bodyEl, i => i === chat.heroTitleEl || i === chat.inputEl || i === chat.modelEl).map(i => i === chat.heroTitleEl ? 'title' : i === chat.inputEl ? 'input' : 'model');
+  assert.ok(chat.headEl.hasClass('is-hero'), 'the head row is hidden on the opening screen'); assert.equal(find(chat.headEl, i => i === modelBtn(chat)), undefined, 'the model menu is not in the head row');
+  const order = findAll(chat.bodyEl, i => i === chat.heroTitleEl || i === chat.inputEl || i === modelBtn(chat)).map(i => i === chat.heroTitleEl ? 'title' : i === chat.inputEl ? 'input' : 'model');
   eq(order, ['title', 'input', 'model'], 'reading and Tab order: the question, the field, then the model');
   assert.equal(find(chat.headEl, i => hasClass(i, 'vam-map-chat-model-tag')), undefined, 'no "Model" tag any more');
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8'); const rule = sel => css.split('\n').find(line => line.startsWith(`${sel} {`)) ?? '';
-  assert.match(rule('.vam-map-chat-composer .vam-map-chat-model'), /border: 0; background-color: transparent;.*color: var\(--text-muted\); font-size: var\(--font-ui-smaller\)/, 'a small, borderless, muted menu');
   assert.equal(rule('.vam-map-chat-model-tag'), '', 'the tag rule is gone');
   h.control.reply = async () => ({ reply: 'ok', actions: [], rejected: [] }); h.type('Coffee'); await h.view.chatControl.sendMapChat();
   assert.equal(chat.isHero, false); assert.equal(chat.bodyEl.children[0], chat.headEl, 'in the window the head row is on top again'); assert.equal(chat.headEl.hasClass('is-hero'), false);
@@ -3983,7 +3955,7 @@ integrationTest('B1 ui: Escape on any control of the window folds it; the view\'
 integrationTest('B1 ui: Tab order follows the document: the reference chips, then the message field, then Send', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); chat.addTopicReference(h.ids.a);
   const focusable = findAll(chat.bodyEl, i => (i.tag === 'button' || i.tag === 'textarea' || i.tag === 'select') && !i.hidden && i.attrs.tabindex !== '-1' && !find(chat.settingsPopover.settingsMenuEl, x => x === i)); // a closed popover is not in the Tab order
-  const names = focusable.map(i => hasClass(i, 'vam-map-chat-chip-remove') ? 'chip' : i === chat.inputEl ? 'input' : hasClass(i, 'vam-map-chat-send') ? 'send' : hasClass(i, 'vam-map-chat-stop') ? 'stop' : hasClass(i, 'vam-map-chat-resume-open') ? 'resume' : hasClass(i, 'vam-map-chat-plus') ? 'plus' : hasClass(i, 'vam-map-chat-settings') ? 'settings' : i.tag === 'select' ? 'model' : i.text === 'Off' || i.text === 'On' ? 'switch' : 'other');
+  const names = focusable.map(i => hasClass(i, 'vam-map-chat-chip-remove') ? 'chip' : i === chat.inputEl ? 'input' : hasClass(i, 'vam-map-chat-send') ? 'send' : hasClass(i, 'vam-map-chat-stop') ? 'stop' : hasClass(i, 'vam-map-chat-resume-open') ? 'resume' : hasClass(i, 'vam-map-chat-plus') ? 'plus' : hasClass(i, 'vam-map-chat-settings') ? 'settings' : hasClass(i, 'vam-model-button') ? 'model' : i.text === 'Off' || i.text === 'On' ? 'switch' : 'other');
   const tail = names.slice(names.indexOf('chip')).filter(n => n !== 'stop'); eq(tail, ['chip', 'input', 'plus', 'model', 'settings', 'send'], 'the resume summary now lives in the header menu (closed: not in the Tab order); inside the box the reference chips come first, then the field, the plus menu key, the model menu, the settings key and Send (AI-01..03); the Off/On switch lives in the settings popover, not in the page');
   assert.ok(!focusable.some(i => i.attrs.tabindex && Number(i.attrs.tabindex) > 0), 'no positive tabindex');
 });
@@ -4490,19 +4462,6 @@ test('B2-0 F1: the deferred scroll is dropped when the window is folded again be
   const frames = []; log.win = { requestAnimationFrame: fn => { frames.push(fn); return frames.length; }, cancelAnimationFrame() {} };
   Object.assign(log, { scrollHeight: 0, clientHeight: 0, scrollTop: 0 });
   f.parts.toggle().click(); f.panel.collapseOverlay(); Object.assign(log, { scrollHeight: 1000, clientHeight: 300 }); frames.splice(0).forEach(run => run()); assert.equal(log.scrollTop, 0, 'folded again: nothing to scroll');
-});
-
-// ---- B2-0 F3: the model menu keeps its width at 340px --------------------------------------------------------------------
-integrationTest('B2-0 F3: the model select in the composer gives way to the send key (max-width, ellipsis), and every entry shows its full label (MS-02: no follow-default entry, no shortened default label)', async () => {
-  const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
-  const rule = css.split('\n').find(line => line.startsWith('.vam-map-chat-foot {')); assert.ok(rule);
-  // Chat layout: the menu sits in the composer; it gives way (max-width, ellipsis) to the send key instead of taking the head's width.
-  assert.match(rule, /max-width: calc\(100% - \d+px\);/); assert.match(css.split('\n').find(line => line.startsWith('.vam-map-chat-composer .vam-map-chat-model {')), /text-overflow: ellipsis/);
-  const h = await harness(); await h.view.mapWrite.hydrate(); h.plugin.settings.treeModel = 'gpt-6-luna'; h.plugin.modelLabel = id => id.startsWith('claude:') ? 'Claude Sonnet' : `OpenAI Codex · ${id}`;
-  const choices = h.view.chatModelChoices(); const current = choices.find(c => c.value === 'gpt-6-luna');
-  assert.equal(current.label, 'OpenAI Codex · gpt-6-luna', 'the full name is the label'); assert.equal(current.short, undefined);
-  // The tree setting has one automatic entry (empty value), first, with its full label and no shortened form; every other entry has a real model id.
-  eq(choices.filter(c => c.value === '').map(c => c.label), ['Fast (automatic)']); assert.equal(choices[0].value, ''); assert.equal(choices[0].short, undefined); assert.ok(choices.slice(1).every(c => c.value !== ''));
 });
 
 // ---- B2-0 F5: maps with the same name can be told apart in the list --------------------------------------------------------
@@ -6134,13 +6093,13 @@ integrationTest('MS-03 counter-example: a declined usage notice of a chat synthe
 integrationTest('MS-03: result rows end with the current model label, whatever an old card stored; merge, select and create_map rows are unchanged', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   const label = (action, extra) => h.view.chatReplyLater.chatActionLabel(ms03Act(action, extra.ids ?? [], extra.fields));
-  h.plugin.settings.imageSearchModel = 'claude:fable';
+  h.plugin.settings.cliModel = 'claude:opus';
   await ms03Old(h, 'a', 'gpt-x');
-  assert.equal(label('expand', { ids: [h.ids.a, h.ids.b] }), 'Expand subtopics for 2 topics (label(claude:sonnet))');
-  assert.match(label('research_standard', { ids: [h.ids.a] }), / \(label\(claude:sonnet\)\)$/);
-  assert.match(label('find_images', { ids: [h.ids.a], fields: { direction: 'x' } }), /^Start looking for pictures for “Body” \(label\(claude:fable\)\)$/, 'the picture search model');
-  assert.match(label('synthesize', { ids: [h.ids.a, h.ids.b] }), / \(label\(claude:sonnet\)\)$/);
-  assert.match(label('synthesize', { ids: [h.ids.a] }), / \(label\(claude:sonnet\)\)$/);
+  assert.equal(label('expand', { ids: [h.ids.a, h.ids.b] }), 'Expand subtopics for 2 topics (label(claude:opus))');
+  assert.match(label('research_standard', { ids: [h.ids.a] }), / \(label\(claude:opus\)\)$/);
+  assert.match(label('find_images', { ids: [h.ids.a], fields: { direction: 'x' } }), /^Start looking for pictures for “Body” \(label\(claude:sonnet\)\)$/, 'the picture search model');
+  assert.match(label('synthesize', { ids: [h.ids.a, h.ids.b] }), / \(label\(claude:opus\)\)$/);
+  assert.match(label('synthesize', { ids: [h.ids.a] }), / \(label\(claude:opus\)\)$/);
   assert.equal(label('merge', { ids: [h.ids.a, h.ids.b], fields: { title: 'Both' } }), 'Merge the selected topics into “Both”', 'merge is MS-05');
 });
 
@@ -6152,17 +6111,17 @@ integrationTest('MS-03: the result line a chat research shows carries the model 
 
 integrationTest('MS-03: every picture-search line (looking, placed, none, failed) ends with the label of the picture search model', async () => {
   const { h } = await imageHarness();
-  h.plugin.settings.imageSearchModel = 'claude:fable';
+  h.plugin.settings.cliModel = 'claude:opus';
   const gate = deferred(); h.control.search = async () => { await gate.promise; return imageItems(2); };
   const lines = await apply(h, [findAct(h, 'b')]);
-  assert.equal(lines[0].text, 'Looking for pictures: 0 of 1 done (label(claude:fable))', 'looking');
-  const block = lastImages(h); assert.equal(block.modelLabel, 'label(claude:fable)');
+  assert.equal(lines[0].text, 'Looking for pictures: 0 of 1 done (label(claude:sonnet))', 'looking');
+  const block = lastImages(h); assert.equal(block.modelLabel, 'label(claude:sonnet)');
   const { settledLine } = load('experiences/visual-map/map-chat.ts', { obsidian });
   gate.resolve(); await withTimeout(until(() => block.state === 'ready'));
-  assert.match(settledLine({ status: 'done', text: '', imageGroup: [block] }).text, /^Pictures put into 1 topic\(s\) \(label\(claude:fable\)\)$/);
+  assert.match(settledLine({ status: 'done', text: '', imageGroup: [block] }).text, /^Pictures put into 1 topic\(s\) \(label\(claude:sonnet\)\)$/);
   for (const state of ['empty', 'failed'])
-    assert.match(settledLine({ status: 'done', text: '', imageGroup: [{ ...block, state, reason: 'why', items: [] }] }).text, /^Pictures put into 0 topic\(s\), 1 not found \(label\(claude:fable\)\)$/, state);
-  assert.match(settledLine({ status: 'done', text: '', imageGroup: [block, { ...block, modelLabel: 'label(claude:sonnet)', state: 'empty', items: [] }] }).text, /\(label\(claude:fable\), label\(claude:sonnet\)\)$|\(label\(claude:fable\)\/label\(claude:sonnet\)\)$|label\(claude:fable\).*label\(claude:sonnet\)/, 'two models are both named');
+    assert.match(settledLine({ status: 'done', text: '', imageGroup: [{ ...block, state, reason: 'why', items: [] }] }).text, /^Pictures put into 0 topic\(s\), 1 not found \(label\(claude:sonnet\)\)$/, state);
+  assert.match(settledLine({ status: 'done', text: '', imageGroup: [block, { ...block, modelLabel: 'label(claude:haiku)', state: 'empty', items: [] }] }).text, /\(label\(claude:sonnet\), label\(claude:haiku\)\)$|\(label\(claude:sonnet\)\/label\(claude:haiku\)\)$|label\(claude:sonnet\).*label\(claude:haiku\)/, 'two models are both named');
 });
 
 integrationTest('MS-03 counter-example: a picture block saved without a model label (older conversation) keeps its line text without a model suffix in every state', async () => {
@@ -8341,6 +8300,17 @@ integrationTest('P3 e2e: one message builds a root and researches it, the resear
   eq(h.view.map.nodes.filter(n => n.parentId === rootId).length, 2); assert.equal(h.control.requests.length, 2, 'two requests, one message');
   eq(chat.turns(), [{ role: 'user', text: 'research and make the full knowledge tree' }, { role: 'assistant', text: 'Built the root and started the research.\n\n[Automatic continuation · round 2 of 8]\nAdded the subtopics.' }], 'ticket 06: the chain is one history turn, the user\'s own words and the rounds\' replies in order');
 });
+integrationTest('a model or level change while a message works applies to the next message: its later rounds keep the choice it started with', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); h.plugin.settings.cliModel = 'claude:sonnet'; h.plugin.settings.cliReasoning = 'high';
+  const { runs } = await researchChain(h, { second: undefined });
+  await h.plugin.setCurrentModel('claude:haiku'); await h.plugin.setCurrentReasoning('low');
+  eq([h.view.runAvailability.chatChoice().model, h.view.runAvailability.chatChoice().reasoning], ['claude:sonnet', 'high'], 'work the chain starts keeps it too');
+  chainReplies(h, say('Done.', [], ''));
+  settleRun(runs[0]); await until(() => h.view.chatChainRunner.current === null && h.control.requests.length === 2);
+  eq(h.control.requests.map(r => [r.model, r.reasoning]), [['claude:sonnet', 'high'], ['claude:sonnet', 'high']]);
+  h.control.reply = async () => ({ reply: 'ok', actions: [], rejected: [] }); h.type('next'); await h.view.chatControl.sendMapChat();
+  eq([h.control.requests[2].model, h.control.requests[2].reasoning], ['claude:haiku', 'low']);
+});
 integrationTest('P3 A5: partial research failure carries on and tells the failure in continuation.research; all failed, all stopped and not started each end the chain without hanging', async () => {
   for (const [label, run, reason] of [['all failed', run => settleRun(run, 'failed', 'quota'), 'research_failed'], ['all stopped', run => settleRun(run, 'stopped'), 'research_stopped'], ['never started', run => run.onOutcome({ kind: 'not_started' }), 'research_not_started']]) {
     const h = await harness(); await h.view.mapWrite.hydrate(); const { spy, runs } = await researchChain(h, reason === 'research_not_started' ? { actions: [researchAct({ nodeIds: [h.ids.a] })] } : {});
@@ -9465,20 +9435,20 @@ const planOf = (aiWork, extra = {}) => ({ reasons: ['r'], items: ['i1', 'i2'], g
 
 test('chat layout: the model menu is in the composer after the message field and before Send (Tab order), never in the head row; the head has no title or tag', () => {
   const f = panelFixture({ recordsEnabled: () => true, newConversation() {} }); f.panel.setOpen(true);
-  assert.equal(find(f.panel.headEl, i => i === f.panel.modelEl), undefined, 'the model select is not in headEl');
+  assert.equal(find(f.panel.headEl, i => i === modelBtn(f.panel)), undefined, 'the model select is not in headEl');
   eq(f.panel.headEl.children.map(cls0), ['vam-map-chat-title', 'vam-map-chat-menu-anchor', 'vam-map-chat-close'], 'the head row holds the title, the ⋯ menu and Close');
   eq(find(f.panel.headEl, i => hasClass(i, 'vam-map-chat-head-menu')).children.map(cls0), ['vam-map-chat-new', 'vam-map-chat-save'], 'New and Save live in the menu');
   assert.equal(findAll(f.panel.el, i => hasClass(i, 'vam-map-chat-model-tag')).length, 0, 'no model tag');
   const composer = find(f.panel.bodyEl, i => hasClass(i, 'vam-map-chat-composer'));
-  const order = composer.children.filter(c => [f.panel.inputEl, f.panel.modelEl.parent, f.panel.sendEl].includes(c)).map(c => c === f.panel.inputEl ? 'input' : c === f.panel.modelEl.parent ? 'model' : 'send');
+  const order = composer.children.filter(c => [f.panel.inputEl, modelBtn(f.panel).parent, f.panel.sendEl].includes(c)).map(c => c === f.panel.inputEl ? 'input' : c === modelBtn(f.panel).parent ? 'model' : 'send');
   eq(order, ['input', 'model', 'send'], 'Tab order: the field, the model, then Send');
-  assert.equal(f.panel.modelEl.attrs['aria-label'], 'Model for the map chat and drawing the tree', 'the select keeps its accessible name');
+  assert.equal(modelBtn(f.panel).attrs['aria-label'], 'Model and reasoning level: Haiku, Low');
   const plain = panelFixture(); plain.panel.setOpen(true); eq(plain.panel.headEl.children.map(cls0), ['vam-map-chat-title', 'vam-map-chat-menu-anchor', 'vam-map-chat-close']);
 });
 
 test('chat layout: the model menu is plain text at the bottom left of the composer and gives way to the steer hint, the stop key and the chain-waiting controls', () => {
-  const model = cssRule('.vam-map-chat-composer .vam-map-chat-model'); const foot = cssRule('.vam-map-chat-foot');
-  assert.match(foot, /position: absolute; left: 34px; bottom: 6px;/); assert.match(model, /border: 0; background-color: transparent;/); assert.match(model, /text-overflow: ellipsis;/);
+  const model = cssRule('.vam-topic-chat-foot button.vam-model-button'); const foot = cssRule('.vam-map-chat-foot');
+  assert.match(foot, /position: absolute; left: 34px; bottom: 6px;/); assert.match(model, /border: 0;.*background: transparent;/); assert.match(model, /text-overflow: ellipsis;/);
   assert.match(foot, /max-width: calc\(100% - 80px\);/, 'room kept for the plus key and the Send key; the model, the settings key and "Auto" share the foot');
   assert.match(cssRule('.vam-map-chat.has-steer-hint .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(100% - 188px\);/, 'room for the hint beside Stop');
   assert.match(cssRule('.vam-map-chat.is-chain-waiting .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(100% - 118px\);/, 'room for Stop beside Send');
@@ -9556,7 +9526,7 @@ test('chat layout: the composer box (not the textarea) holds the bottom room, so
   assert.match(cssRule('.vam-map-chat.is-hero .vam-map-chat-composer'), /padding-bottom: 36px;/);
   const hint = cssRule('.vam-map-chat-composer .vam-map-chat-steer-hint'); assert.match(hint, /min-height: 28px; display: flex; align-items: center; justify-content: flex-end;/, 'the hint is centred on the 28px keys'); assert.match(hint, /bottom: 6px;/);
   assert.match(cssRule('.vam-view .vam-map-chat .vam-map-chat-lines-summary button.vam-map-chat-undo-reply'), /min-height: 20px;/, 'a click target of at least 20px');
-  const f = panelFixture(); f.panel.setOpen(true); const box = f.panel.inputEl.parent; let focused = 0; f.panel.inputEl.focus = () => { focused++; }; box.fire('click', { target: f.panel.modelEl }); assert.equal(focused, 0, 'a click on a control does not steal focus'); box.fire('click', { target: box }); assert.equal(focused, 1, 'a click on the empty bottom strip focuses the field');
+  const f = panelFixture(); f.panel.setOpen(true); const box = f.panel.inputEl.parent; let focused = 0; f.panel.inputEl.focus = () => { focused++; }; box.fire('click', { target: modelBtn(f.panel) }); assert.equal(focused, 0, 'a click on a control does not steal focus'); box.fire('click', { target: box }); assert.equal(focused, 1, 'a click on the empty bottom strip focuses the field');
 });
 
 test('chat layout: opening View details on a waiting plan and then applying it leaves the applied result folded to one sentence; View details opens it again', () => {

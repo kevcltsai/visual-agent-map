@@ -7,13 +7,6 @@ import {
   type StylePicker
 } from "./note-style-picker";
 
-/** Live model choices: the list fills in as model discovery finishes. */
-export interface ModelChoices {
-  list(): { id: string; label: string }[];
-  /** Starts discovery and calls `changed` whenever it updates; returns the unsubscribe function. */
-  watch(changed: () => void): () => void;
-}
-
 /**
  * A field whose label row can carry a small link (edit, fix). A div, not a label: the link must not become the label's
  * control, so each select keeps its own aria-label.
@@ -34,49 +27,8 @@ export function fieldLink(head: HTMLElement, text: string, run: () => void): voi
   });
 }
 
-/**
- * Model select whose first option (empty value) is `defaultLabel`; returns the chosen model (or undefined) and a dispose
- * function. With `repair`, a "Fix connection…" link beside it checks the chosen model's AI service.
- */
-export function modelField(
-  parent: HTMLElement,
-  models: ModelChoices,
-  defaultLabel: string,
-  repair?: (model: string | undefined) => void
-): {
-  value: () => string | undefined;
-  set: (id: string | undefined) => void;
-  dispose: () => void;
-} {
-  const { field, head } = linkedField(parent, t("ui.model"));
-  const model = field.createEl("select");
-  model.setAttr("aria-label", t("ui.model"));
-  const fill = (): void => {
-    const selected = model.value;
-    model.replaceChildren();
-    model.createEl("option", { value: "", text: defaultLabel });
-    const choices = models.list();
-    for (const option of choices) model.createEl("option", { value: option.id, text: option.label });
-    model.value = choices.some(option => option.id === selected) ? selected : "";
-  };
-  fill();
-  if (repair) fieldLink(head, t("ui.connection_repair"), () => repair(model.value || undefined));
-  const dispose = models.watch(fill);
-  return {
-    value: () => model.value || undefined,
-    // A model that is not (yet) in the list stays selected as an extra option, so a restored choice is not lost.
-    set: id => {
-      if (id && !Array.from(model.children).some(option => (option as HTMLOptionElement).value === id))
-        model.createEl("option", { value: id, text: id });
-      model.value = id ?? "";
-    },
-    dispose
-  };
-}
-
-/** The small links a research dialog can show beside its model and template fields. */
+/** What a research dialog shows beside its fields. */
 export interface FieldLinks {
-  repair?: (model: string | undefined) => void;
   /** The styles for the one-line note-style choice. */
   styles?: StylePicker;
 }

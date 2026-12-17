@@ -1,7 +1,7 @@
 import type { ReasoningLevel } from "../ai/types";
 import type { CodexWebSearchEvent } from "../ai/runtime/codex-app-server";
 import type { AiCalls } from "./ai-calls";
-import { providerStepRunner, stepEffort } from "./provider-step-runner";
+import { providerStepRunner } from "./provider-step-runner";
 import { prepareStep } from "./step-runner";
 import { lookupText } from "./steps/research-lookup/step";
 import { researchOutlineLookupStep, type ResearchOutlineLookupRequest } from "./steps/research-outline-lookup/step";
@@ -43,7 +43,7 @@ export async function lookUpResearchOutline(
     prepared,
     {
       model: request.model,
-      effort: stepEffort(request.reasoning),
+      effort: request.reasoning,
       topic: "Research outline",
       taskName: "research-outline-lookup",
       signal,

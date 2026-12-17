@@ -47,7 +47,7 @@ export class EmptyMap {
       chat.awaitingConsent ||
       (chat.isBusy &&
         chat.stageKind === "preparing" &&
-        this.plugin.usageNoticePending?.(this.plugin.treeModelChoice().model))
+        this.plugin.usageNoticePending?.(this.plugin.currentModelChoice().model))
     )
       return "consent";
     if (chat.isBusy || this.mapChatConversation.applying) return "building";

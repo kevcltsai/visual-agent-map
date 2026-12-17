@@ -15,7 +15,7 @@ import {
   sourceBudgetTokens,
   SOURCE_CONTEXT_TOKEN_BUDGET
 } from "../ai/context-builder";
-import { effectiveReasoningLevel, normalizeReasoningLevel } from "../ai/task-policy";
+import { normalizeReasoningLevel } from "../ai/task-policy";
 import { canonicalDetail, normalizeOutputScriptHeadings } from "../ai/result-utils";
 import { normalizeDetailHeadings, normalizeMathDelimiters } from "../ai/markdown-blocks";
 import { checkCounts, countIssueText } from "../ai/detail-templates";
@@ -211,8 +211,7 @@ export class AiTaskService {
       ...request,
       today: request.today ?? this.options.today?.() ?? localDate(new Date())
     });
-    const level = normalizeReasoningLevel(reasoning ?? this.options.defaultReasoning());
-    const effort = level === "auto" ? "low" : level;
+    const effort = normalizeReasoningLevel(reasoning ?? this.options.defaultReasoning());
     const events: CodexWebSearchEvent[] = [];
     const exchanges = this.options.exchangeLoggingEnabled() ? this.options.exchanges() : null;
     const calls = this.callsIn(this.options.pluginDirectory(), exchanges);
@@ -465,10 +464,7 @@ export class AiTaskService {
         }
       : onWebSearchEvent;
     const providerStarted = Date.now();
-    const effort = effectiveReasoningLevel(
-      context,
-      normalizeReasoningLevel(reasoning ?? this.options.defaultReasoning())
-    );
+    const effort = normalizeReasoningLevel(reasoning ?? this.options.defaultReasoning());
     const exchanges = this.options.exchangeLoggingEnabled() ? this.options.exchanges() : null;
     let exchangeId = "";
 

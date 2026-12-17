@@ -4,14 +4,14 @@ import {
   modelLabel,
   refreshModelDiscovery,
   setCurrentModel,
-  setTreeModel,
+  setCurrentReasoning,
+  finishModelMigration,
+  withModelBackup,
   setUsageNoticeSeen,
   subscribeCurrentModel,
-  subscribeTreeModel,
-  treeModelChoice,
   bookRunConfig,
   usageNoticePending,
-  webModelFor
+  mediaModelFor
 } from "./experiences/visual-map/model-choices";
 import { MarkdownContextAi, type ImageSearchRun } from "./experiences/markdown-context/markdown-context-ai";
 import {
@@ -145,9 +145,8 @@ import {
   Repository,
   type Settings
 } from "./repository";
-import { effectiveReasoningLevel } from "./ai/task-policy";
 import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
-import type { AiResult, AiTaskKind, TaskContext } from "./ai/types";
+import type { AiResult, AiTaskKind, ReasoningLevel, TaskContext } from "./ai/types";
 import { setMapChatAutoMaxCalls } from "./core/map-chat-chain";
 import { fitImageForInput } from "./ui/fit-image-input";
 import { debugLog, LogManager } from "./log-manager";
@@ -273,7 +272,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     runtimeFor: model => this.aiRuntime.runtimeFor(model),
     exchanges: () => (this.settings.aiExchangeLoggingEnabled ? this.exchanges : null),
     releaseWarm: () => this.aiRuntime.releaseWarm(),
-    webModel: model => webModelFor(this.settings, model),
+    webModel: model => mediaModelFor("research", { model }),
     usage: () => this.usage
   });
   readonly activeTasks = this.aiCalls.activeTasks;
@@ -781,13 +780,13 @@ export default class VisualAgentMapPlugin extends Plugin {
     activeTasks: this.activeTasks,
     pluginDirectory: () => this.pluginDirectory(),
     language: () => this.settings.language,
-    defaultReasoning: () => this.settings.cliReasoning,
+    defaultReasoning: () => this.currentModelChoice().reasoning,
     exchangeLoggingEnabled: () => this.settings.aiExchangeLoggingEnabled,
     exchanges: () => this.exchanges,
     usage: () => this.usage,
     diagramsEnabled: () => this.settings.addDiagramsAfterResearch,
     webAllowed: () => this.settings.webResearch !== false,
-    webModel: (model: string) => webModelFor(this.settings, model),
+    webModel: (model: string) => mediaModelFor("research", { model }),
     codexRuntime: (directory: string, local: boolean) => this.runtime(directory, local),
     claudeRuntime: (directory: string) => this.claudeCli(directory),
     mermaidSyntax: this.mermaidSyntax,
@@ -817,8 +816,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   exchanges: AiExchangeLog | null = null;
   /** Token usage of every provider call (`ai-usage.json`); null until onload has the plugin folder. Views query and subscribe to it. */
   usage: AiUsageStore | null = null;
-  readonly currentModelListeners = new Set<(model: string) => void>();
-  readonly treeModelListeners = new Set<(model: string) => void>();
+  readonly currentModelListeners = new Set<() => void>();
   private readonly markdownAi: MarkdownContextAi = new MarkdownContextAi(this.aiCalls, {
     app: () => this.app,
     contextImage: (image, signal) => this.markdownContextImage(image, signal),
@@ -1050,12 +1048,11 @@ export default class VisualAgentMapPlugin extends Plugin {
       .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
   }
   async onload(): Promise<void> {
-    const saved = (await this.loadData()) as Partial<Settings> | null;
+    const saved = withModelBackup(this.app, (await this.loadData()) as Partial<Settings> | null);
     this.settings = settingsFromSaved(saved, obsidianAppLanguage());
     setMapChatAutoMaxCalls(this.settings.maxAutoCalls);
-    // The removed chat-model key is migrated into cliModel above; write the data back at once so it runs only once.
-    if (hasLegacyChatModel(saved)) await this.saveSettings();
     setUiLanguage(this.settings.language);
+    await finishModelMigration(this, saved, hasLegacyChatModel(saved));
     this.applyReadingScale();
     registerInternalMarkerPresentation(this);
     // Facebook and Instagram videos in notes and card previews play in a card (Obsidian itself embeds only YouTube).
@@ -1896,9 +1893,12 @@ export default class VisualAgentMapPlugin extends Plugin {
   subscribeModelDiscovery(listener: (state: ModelDiscoveryState) => void): () => void {
     return this.modelDiscovery.subscribe(listener);
   }
-  /** The current model (settings page and chat menu share it): save it and tell every listener. */
+  /** The current model, chosen in the chat box and used everywhere: save it and tell every listener. */
   setCurrentModel(model: string): Promise<void> {
     return setCurrentModel(this, model);
+  }
+  setCurrentReasoning(reasoning: ReasoningLevel): Promise<void> {
+    return setCurrentReasoning(this, reasoning);
   }
   /** Opens the read-only full-prompt preview; `trigger` gets the focus back when it closes. */
   openPromptPreview(trigger?: HTMLElement, styleOf?: () => RunStyle): void {
@@ -1912,22 +1912,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   currentModelChoice(): ModelChoice {
     return currentModelChoice(this);
   }
-  /**
-   * The model and reasoning for drawing the tree and chatting (map chat, topic chat, expanding, AI explore, outlines), resolved the one
-   * way every tree entry shares; research and the other content work use {@link currentModelChoice}. Automatic follows the content
-   * model's provider; a Codex fast model missing from a ready model list is not used.
-   */
-  treeModelChoice(): ModelChoice {
-    return treeModelChoice(this);
-  }
-  /** The tree model (settings page and chat menu share it): "" is fast (automatic). Saves it and tells every listener. */
-  setTreeModel(model: string): Promise<void> {
-    return setTreeModel(this, model);
-  }
-  subscribeTreeModel(listener: (model: string) => void): () => void {
-    return subscribeTreeModel(this, listener);
-  }
-  subscribeCurrentModel(listener: (model: string) => void): () => void {
+  subscribeCurrentModel(listener: () => void): () => void {
     return subscribeCurrentModel(this, listener);
   }
   refreshModelDiscovery(provider: "codex" | "claude"): Promise<ModelDiscoveryState> {
@@ -2394,7 +2379,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** The dialogs' "Fix connection…" link: the setup guide when the model's CLI is missing, otherwise a fresh check. */
   repairConnection(model?: string): void {
     // The other service is refreshed quietly too, so a CLI fixed meanwhile brings its models back to the picker.
-    if (this.runtimeIdFor(model || this.settings.cliModel) === "claude") {
+    if (this.runtimeIdFor(model || this.currentModelChoice().model) === "claude") {
       if (this.claudeDiagnostic().installed) void this.recheckClaude();
       else this.openClaudeSetupGuide();
       void this.refreshModelDiscovery("codex");
@@ -2708,11 +2693,9 @@ export default class VisualAgentMapPlugin extends Plugin {
   prewarmClaude(model: string, reasoning?: unknown, webSearch = true, mode?: AiTaskKind): void {
     if (this.unloaded) return;
     try {
-      const selected = normalizeReasoningLevel(reasoning ?? this.settings.cliReasoning);
-      // Same rule as the run itself (effectiveReasoningLevel): auto is low for a short-source task but medium for a
-      // synthesis. A long-source task resolves differently and starts cold.
+      const selected = normalizeReasoningLevel(reasoning ?? this.currentModelChoice().reasoning);
       this.aiCalls.prewarm(model, {
-        effort: effectiveReasoningLevel({ mode } as TaskContext, selected),
+        effort: selected,
         schema: localizedResponseSchema(this.settings.language),
         webSearch
       });

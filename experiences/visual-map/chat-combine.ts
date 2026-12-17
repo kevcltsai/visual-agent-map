@@ -106,6 +106,7 @@ export class ChatCombine {
     if (!nodes.length) return skipped("ui.map_chat_skip_unavailable");
     const settings = this.plugin.settings;
     const remembered = this.cardContext.outputLanguageMemory().outputLanguage;
+    const runOnce = this.host.runAvailability().chatChoice();
     // The same sources as a research this turn starts: the map's own plus what this turn attached (taken now, before any wait).
     const turnGroups = this.chatTurn.chatTurnReferences;
     if (nodes.length === 1) {
@@ -123,8 +124,8 @@ export class ChatCombine {
         ),
         referenceGroups: [...(await this.cardContext.readMapSourceGroups(new AbortController().signal)), ...turnGroups]
       });
-      return this.chatExpander.launchChatTask(note.model, (failed, accepted) =>
-        this.host.startSynthesis(node, options, message, failed, accepted)
+      return this.chatExpander.launchChatTask(runOnce.model, (failed, accepted) =>
+        this.host.startSynthesis(node, { ...options, runOnce }, message, failed, accepted)
       );
     }
     const synthesisState = this.plugin.topicRuns.synthesis.syntheses(this.host.owner());
@@ -139,8 +140,8 @@ export class ChatCombine {
     });
     // The run lives on the selection bar, so the sources are the selection while it runs.
     this.chatHighlight.chatSelect(nodes.map(node => node.id));
-    return this.chatExpander.launchChatTask(this.plugin.currentModelChoice().model, (failed, accepted) =>
-      this.selectionSynthesis.startSelectionSynthesis(nodes, options, message, failed, accepted)
+    return this.chatExpander.launchChatTask(runOnce.model, (failed, accepted) =>
+      this.selectionSynthesis.startSelectionSynthesis(nodes, { ...options, runOnce }, message, failed, accepted)
     );
   }
   /** The chat's "integrate" action: one card's children, or several cards, into one. */

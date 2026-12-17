@@ -27,6 +27,7 @@ function fixture({ anchor, submit, steer, stoppable, sources } = {}) {
   const watchers = [];
   const calls = { submit: [], steer: [], stop: 0, close: 0, opener: 0 };
   const host = {
+    models: { current: () => ({ model: 'm', reasoning: 'low' }), models: () => ['m'], label: id => id, levels: () => ['low', 'medium', 'high'], setModel: async () => {}, setReasoning: async () => {}, watch: () => () => {} },
     topicTitle: () => 'Premise',
     mapSourceCount: () => (sources ? sources() : 0),
     anchor: anchor ?? (() => null),
@@ -162,7 +163,7 @@ test('topic chat task tabs: research, expand, synthesize above the input; no ＋
   assert.ok(tabs.every(b => b.attrs['aria-pressed'] === 'false'));
   assert.deepEqual(f.ways(), [], 'no ways before a task');
   assert.equal(f.input.attrs.rows, '4', 'the box takes the ways row while none shows');
-  assert.equal(findAll(f.win.el, i => i.tag === 'select' || hasClass(i, 'vam-map-chat-model')).length, 0, 'no model control');
+  assert.equal(findAll(f.win.el, i => hasClass(i, 'vam-model-button')).length, 1, 'one model button');
   assert.equal(findAll(f.win.el, i => i.text === '⋯' || /head-menu/.test(i.cls ?? '')).length, 0, 'no ⋯');
   f.action('synthesize').click();
   assert.equal(f.session.draftKind, 'synthesize');
@@ -568,6 +569,7 @@ async function harness() {
       return result;
     },
     saveSettings: async () => {}, modelLabel: model => String(model),
+    availableModels: () => ['gpt-6-luna', 'claude:opus'], modelDiscoveryState: () => ({ status: 'ready', reasoningEfforts: {} }), refreshModelDiscovery: async () => {}, subscribeModelDiscovery: () => () => {}, subscribeCurrentModel: () => () => {},
     aiReadyForModel: async () => true,
     confirmAiUsage: async (model, run) => { control.usageAsks++; if (control.decline) return false; await run(); return true; },
     manifest: { version: '9.9.9' }
@@ -744,18 +746,14 @@ integrationTest('topic chat counterexample 4: expand makes the subtopics at once
   assert.equal((await h.saved()).length, before, 'one undo removes all of them');
 });
 
-integrationTest('topic chat expand: the usage notice names the tree model (automatic: the fast model of the content model\'s provider), asks once, and the generation runs on the model the notice named', async () => {
+integrationTest('topic chat expand: the usage notice names the current model, asks once, and the generation runs on the model and level the notice named', async () => {
   const h = await harness(); const asked = [], sent = [];
   h.plugin.confirmAiUsage = async (model, run) => { asked.push(model); await run(); return true; };
   h.plugin.outlineGeneration = { generate: async request => { sent.push(request); return outlineOf('# Body\n## Light'); } };
-  h.plugin.settings.cliModel = 'claude:opus'; h.plugin.settings.cliReasoning = 'high'; h.plugin.settings.treeModel = ''; h.plugin.settings.treeReasoning = 'medium';
+  h.plugin.settings.cliModel = 'claude:opus'; h.plugin.settings.cliReasoning = 'high';
   await h.host('a').submit('expand', 'split by cause'); await finished(h);
-  assert.deepEqual(asked, ['claude:haiku'], 'one notice, for the fast model of Claude (not the content model, not the card\'s model)');
-  assert.equal(sent.length, 1); assert.equal(sent[0].model, 'claude:haiku', 'the generation runs on the noticed model'); assert.equal(sent[0].reasoning, 'medium', 'with the tree reasoning, not the content reasoning');
-  asked.length = 0; sent.length = 0;
-  h.plugin.settings.treeModel = 'gpt-6-luna';
-  await h.host('a').submit('expand', 'again'); await finished(h);
-  assert.deepEqual(asked, ['gpt-6-luna']); assert.equal(sent[0].model, 'gpt-6-luna');
+  assert.deepEqual(asked, ['claude:opus']);
+  assert.equal(sent.length, 1); assert.equal(sent[0].model, 'claude:opus'); assert.equal(sent[0].reasoning, 'high');
 });
 
 integrationTest('an old card with a stored manual model (and a card under it) runs research, expand, integration and card chat on the settings\' models; its file keeps the old lines', async () => {
@@ -764,7 +762,7 @@ integrationTest('an old card with a stored manual model (and a card under it) ru
   h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
   h.plugin.confirmAiUsage = async (model, run) => { asked.push(model); await run(); return true; };
   h.plugin.outlineGeneration = { generate: async request => { outlines.push([request.model, request.reasoning]); return outlineOf('# Body\n## Light'); } };
-  Object.assign(h.plugin.settings, { cliModel: 'claude:sonnet', cliReasoning: 'medium', treeModel: 'claude:haiku', treeReasoning: 'low' });
+  Object.assign(h.plugin.settings, { cliModel: 'claude:sonnet', cliReasoning: 'medium' });
   await oldManualModel(h.repo, h.node('a').path, 'gpt-old', 'high'); await h.view.mapWrite.hydrate();
   const raw = key => h.app.vault.read(h.app.vault.getAbstractFileByPath(h.node(key).path));
   const before = await raw('a');
@@ -777,7 +775,7 @@ integrationTest('an old card with a stored manual model (and a card under it) ru
   await h.host('a').submit('ask', 'why?'); await finished(h);
   assert.equal(h.requests[0].model, 'claude:sonnet'); assert.equal(h.requests[0].reasoning, 'medium');
   await h.host('a').submit('expand', 'x'); await finished(h);
-  assert.deepEqual(outlines, [['claude:haiku', 'low']]);
+  assert.deepEqual(outlines, [['claude:sonnet', 'medium']]);
   const calls = [];
   h.plugin.askModel = async (context, model, reasoning) => { calls.push([context.mode, model, reasoning]); throw new Error('stop here'); };
   await h.host('a').submit('research', 'dig'); await finished(h);
@@ -2467,6 +2465,21 @@ integrationTest('topic chat ask: map sources are sent first and read-only; a rep
   await n.host('a').submit('ask', 'rename'); await finished(n); assert.equal((await n.repo.readNote(n.node('a').path)).title, 'Direct');
 });
 
+integrationTest('a model or level change while a topic chat question works applies to the next one: what the reply starts keeps the choice of the question', async () => {
+  const h = await harness(); const expands = [], researches = [];
+  Object.assign(h.plugin.settings, { cliModel: 'claude:opus', cliReasoning: 'high' });
+  const change = () => Object.assign(h.plugin.settings, { cliModel: 'claude:haiku', cliReasoning: 'low' });
+  h.view.chatExpander.chatExpand = async (...args) => { expands.push(args[5]); return { status: 'succeeded', titles: ['X'] }; };
+  h.view.topicChatWork.runTopicChatResearch = async (...args) => { researches.push(args[10]); return { result: { summary: 'S', detail: 'D' }, media: '' }; };
+  mockChat(h, () => { change(); return answer([ACT.runMap('expand', [h.ids.a]), ACT.runMap('research_standard', [h.ids.a])]); });
+  await h.host('a').submit('ask', 'expand and research it'); await finished(h);
+  const pair = choice => [choice.model, choice.reasoning];
+  assert.deepEqual(h.requests.map(pair), [['claude:opus', 'high']]);
+  assert.deepEqual([...expands, ...researches].map(pair), [['claude:opus', 'high'], ['claude:opus', 'high']]);
+  await h.host('a').submit('expand', 'more'); await finished(h);
+  await h.host('a').submit('research', 'more'); await finished(h);
+  assert.deepEqual([expands[1], researches[1]].map(pair), [['claude:haiku', 'low'], ['claude:haiku', 'low']]);
+});
 // P5.8c: an ask whose expand action fails is told by one Notice (chatExpand's own), not two; a refusal of the chat itself is still told once.
 integrationTest('P5.8c: ask + a failing expand action with the window open gives exactly one Notice; a refused chat request still gives one', async () => {
   const h = await harness(); h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};

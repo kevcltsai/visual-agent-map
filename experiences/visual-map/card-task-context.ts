@@ -393,9 +393,9 @@ export class CardTaskContext {
       existingNoteLanguage(note)
     );
   }
-  /** The model and reasoning a tree entry really uses: a run-once choice, otherwise the tree model. */
+  /** The model and reasoning a tree really uses: a run-once choice, otherwise the current one. */
   modelFor(runOnce?: RunOnceModel): ModelChoice {
-    return resolveTaskModel({ runOnce, current: this.plugin.treeModelChoice() });
+    return resolveTaskModel({ runOnce, current: this.plugin.currentModelChoice() });
   }
   /** The map's sources for an AI request: a stop (AbortError) is rethrown so nothing is sent; any other read failure gives no sources. */
   readMapSourceGroups(signal: AbortSignal): Promise<ReferenceGroup[]> {

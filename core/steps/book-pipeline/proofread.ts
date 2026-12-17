@@ -14,7 +14,6 @@ import {
 import type { AuthorGroup } from "../../book-pipeline/settings";
 import { applyProseChecks } from "../../book-pipeline/prose-checks";
 import { singleLine } from "../../book-pipeline/text";
-import { stepEffort } from "../../provider-step-runner";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { BookStepError, isBookStepError, languageInstruction, overBudget, type BookStepBase } from "./base";
 import { providerFailMessage } from "./run";
@@ -148,7 +147,7 @@ export async function runProofread(
     prepared,
     {
       model: request.model,
-      effort: stepEffort(request.reasoning),
+      effort: request.reasoning,
       topic: "Book pipeline proofread",
       taskName: "book-pipeline-proof",
       signal: run.signal,

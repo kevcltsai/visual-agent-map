@@ -237,7 +237,7 @@ export class TopicChatRequest {
         );
     // The condensing is an AI call on this model: it waits for this model's usage notice (the question's own notice may be the
     // topic's model, another provider).
-    const choice = this.plugin.currentModelChoice();
+    const choice = entry.runModel ?? this.runAvailability.runChoice();
     if (
       this.plugin.usageNoticePending?.(choice.model) &&
       !(await this.plugin.confirmAiUsage(choice.model, async () => {}))
@@ -296,15 +296,15 @@ export class TopicChatRequest {
     action: Extract<MapChatAction, { kind: "run_map_action" }>,
     targets: string[],
     language: ContentLanguage,
-    signal: AbortSignal
+    signal: AbortSignal,
+    /** The model and level of the question, for every topic it names. */
+    choice = this.runAvailability.runChoice()
   ): Promise<ChatOutcome> {
     let done = 0;
     let reason = t("ui.map_chat_skip_unavailable");
     // True while `reason` is one chatExpand already told by a Notice.
     let noticed = false;
     const web: ResearchWebTally = { searches: 0 };
-    // One model and level for every topic the request names.
-    const choice = this.runAvailability.runChoice();
     for (const id of targets) {
       if (signal.aborted) break;
       const target = this.map?.nodes.find(item => item.id === id);
@@ -344,10 +344,16 @@ export class TopicChatRequest {
         }
         tallyResearch(web, run.result);
       } else if (action.action === "expand") {
-        // The reply came from the content model; the expansion is its own call on the tree model, which asks for its usage notice.
         const expanded: { outcome?: ChatExpandOutcome } = {};
-        await this.plugin.confirmAiUsage(this.plugin.treeModelChoice().model, async () => {
-          expanded.outcome = await this.chatExpander.chatExpand(target, action.direction, signal);
+        await this.plugin.confirmAiUsage(choice.model, async () => {
+          expanded.outcome = await this.chatExpander.chatExpand(
+            target,
+            action.direction,
+            signal,
+            undefined,
+            [],
+            choice
+          );
         });
         const { outcome } = expanded;
         if (!outcome) {

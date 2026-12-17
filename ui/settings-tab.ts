@@ -1,6 +1,5 @@
 import type VisualAgentMapPlugin from "../main";
 import { SUPPORTED_LANGUAGES, t, type TranslationKey } from "../i18n";
-import { normalizeReasoningLevel } from "../repository";
 import { modelDiscoverySummary, syncModelSelect } from "../core/model-discovery";
 import { AI_TASK_TIMEOUT_CHOICES, MAX_AUTO_CALLS_CHOICES } from "../core/repository-settings";
 import { clampPreviewScale } from "./preview-utils";
@@ -636,12 +635,8 @@ export function renderBookModelSetting(
   });
 }
 export class VisualAgentMapSettingTab extends PluginSettingTab {
-  private readonly modelSelects = new Set<HTMLSelectElement>();
-  private readonly treeModelSelects = new Set<HTMLSelectElement>();
   private readonly bookModelSelects = new Set<HTMLSelectElement>();
-  private readonly mediaModelSelects = new Set<HTMLSelectElement>();
   private readonly modelStatusEls = new Set<HTMLElement>();
-  private unsubscribeCurrentModel: (() => void) | null = null;
   constructor(
     app: App,
     private plugin: VisualAgentMapPlugin
@@ -658,26 +653,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
             t("ui.current_model_is_unavailable")
           );
       }
-      for (const select of [...this.modelSelects]) {
-        if (!select.isConnected) {
-          this.modelSelects.delete(select);
-          continue;
-        }
-        syncModelSelect(
-          select,
-          plugin.availableModels(),
-          id => plugin.modelLabel(id),
-          t("ui.current_model_is_unavailable")
-        );
-      }
-      for (const select of [...this.treeModelSelects]) {
-        if (!select.isConnected) this.treeModelSelects.delete(select);
-        else this.showTreeModel(select, select.value);
-      }
-      for (const select of [...this.mediaModelSelects]) {
-        if (!select.isConnected) this.mediaModelSelects.delete(select);
-        else this.showMediaModel(select, select.value);
-      }
       const codex = plugin.modelDiscoveryState("codex"),
         claude = plugin.modelDiscoveryState("claude");
       const status = modelDiscoverySummary(codex, claude);
@@ -686,67 +661,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         else element.setText(status);
       }
     });
-  }
-  /** Shows the current model in one dropdown, keeping an unavailable id as a disabled entry. */
-  private showCurrentModel(select: HTMLSelectElement, model: string): void {
-    if (!Array.from(select.options).some(option => option.value === model)) select.add(new Option(model, model));
-    select.value = model;
-    syncModelSelect(
-      select,
-      this.plugin.availableModels(),
-      id => this.plugin.modelLabel(id),
-      t("ui.current_model_is_unavailable")
-    );
-    select.value = model;
-  }
-  /** Shows the tree model in one dropdown: "" is the first entry (fast, automatic), an unavailable id stays as a disabled entry. */
-  private showTreeModel(select: HTMLSelectElement, model: string): void {
-    if (!Array.from(select.options).some(option => option.value === model)) select.add(new Option(model, model));
-    select.value = model;
-    syncModelSelect(
-      select,
-      ["", ...this.plugin.availableModels()],
-      id => (id ? this.plugin.modelLabel(id) : t("ui.settings_tree_model_auto")),
-      t("ui.current_model_is_unavailable")
-    );
-    select.value = model;
-  }
-  /** Shows a media task's model in one dropdown: "" is the first entry (automatic), an unavailable id stays as a disabled entry. */
-  private showMediaModel(select: HTMLSelectElement, model: string): void {
-    if (!Array.from(select.options).some(option => option.value === model)) select.add(new Option(model, model));
-    select.value = model;
-    syncModelSelect(
-      select,
-      ["", ...this.plugin.availableModels()],
-      id => (id ? this.plugin.modelLabel(id) : t("ui.settings_media_model_auto")),
-      t("ui.current_model_is_unavailable")
-    );
-    select.value = model;
-  }
-  /** The chat menu and this page edit one value: follow it while the page is open, drop it when the page closes. */
-  private followCurrentModel(): void {
-    this.unsubscribeCurrentModel?.();
-    const stopContent = this.plugin.subscribeCurrentModel(model => {
-      for (const select of [...this.modelSelects]) {
-        if (!select.isConnected) this.modelSelects.delete(select);
-        else this.showCurrentModel(select, model);
-      }
-    });
-    const stopTree = this.plugin.subscribeTreeModel(model => {
-      for (const select of [...this.treeModelSelects]) {
-        if (!select.isConnected) this.treeModelSelects.delete(select);
-        else this.showTreeModel(select, model);
-      }
-    });
-    this.unsubscribeCurrentModel = () => {
-      stopContent();
-      stopTree();
-    };
-  }
-  hide(): void {
-    this.unsubscribeCurrentModel?.();
-    this.unsubscribeCurrentModel = null;
-    super.hide();
   }
   /** Set when the language select fired a change; the select is focused again once the switch is done and it is enabled. */
   private refocusLanguage = false;
@@ -799,6 +713,10 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
           name: t("ui.settings_ai_connection_intro"),
           searchable: false,
           render: setting => renderSettingsIntro(setting, t("ui.settings_ai_connection_intro"))
+        },
+        {
+          name: t("ui.settings_models_found"),
+          render: setting => this.renderModelDiscovery(setting)
         },
         this.cliGroup(
           "Codex",
@@ -987,113 +905,8 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                 )
           },
           {
-            name: t("ui.settings_tree_model_name"),
-            render: setting => {
-              this.followCurrentModel();
-              setting
-                .setName(t("ui.settings_tree_model_name"))
-                .setDesc(t("ui.settings_tree_model_desc"))
-                .addDropdown(dropdown => {
-                  const select = (dropdown as unknown as { selectEl: HTMLSelectElement }).selectEl;
-                  this.treeModelSelects.add(select);
-                  this.showTreeModel(select, this.plugin.settings.treeModel);
-                  dropdown.onChange(value => {
-                    void this.setControlValue("treeModel", value);
-                  });
-                });
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_tree_model_cost") });
-            }
-          },
-          {
-            name: t("ui.settings_tree_reasoning_name"),
-            render: setting => {
-              setting.setName(t("ui.settings_tree_reasoning_name")).addDropdown(dropdown => {
-                dropdown
-                  .addOptions({ auto: t("ui.auto"), low: t("ui.low"), medium: t("ui.medium"), high: t("ui.high") })
-                  .setValue(normalizeReasoningLevel(this.plugin.settings.treeReasoning))
-                  .onChange(value => {
-                    void this.setControlValue("treeReasoning", value);
-                  });
-              });
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_reasoning_cost") });
-            }
-          },
-          ...(["researchModel", "imageSearchModel"] as const).map(key => ({
-            name: t(
-              key === "researchModel" ? "ui.settings_research_model_name" : "ui.settings_image_search_model_name"
-            ),
-            render: (setting: Setting) => {
-              setting
-                .setName(
-                  t(key === "researchModel" ? "ui.settings_research_model_name" : "ui.settings_image_search_model_name")
-                )
-                .setDesc(
-                  t(key === "researchModel" ? "ui.settings_research_model_desc" : "ui.settings_image_search_model_desc")
-                )
-                .addDropdown(dropdown => {
-                  const select = (dropdown as unknown as { selectEl: HTMLSelectElement }).selectEl;
-                  this.mediaModelSelects.add(select);
-                  this.showMediaModel(select, this.plugin.settings[key]);
-                  dropdown.onChange(value => {
-                    void this.setControlValue(key, value);
-                  });
-                });
-            }
-          })),
-          {
-            name: t("ui.settings_model_name"),
-            render: setting => {
-              this.followCurrentModel();
-              setting
-                .setName(t("ui.settings_model_name"))
-                .setDesc(t("ui.settings_model_desc"))
-                .addDropdown(dropdown => {
-                  const select = (dropdown as unknown as { selectEl: HTMLSelectElement }).selectEl;
-                  this.modelSelects.add(select);
-                  const selected = this.plugin.settings.cliModel;
-                  this.showCurrentModel(select, selected);
-                  dropdown.setValue(selected);
-                  dropdown.onChange(value => {
-                    void this.setControlValue("cliModel", value);
-                  });
-                })
-                .addButton(button =>
-                  button.setButtonText(t("ui.check_again")).onClick(() => {
-                    void this.plugin.refreshModelDiscovery("codex");
-                    void this.plugin.refreshModelDiscovery("claude");
-                  })
-                );
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_model_cost") });
-              const statusEl = setting.descEl.createDiv({ cls: "vam-model-discovery-status" });
-              this.modelStatusEls.add(statusEl);
-              statusEl.setText(
-                modelDiscoverySummary(
-                  this.plugin.modelDiscoveryState("codex"),
-                  this.plugin.modelDiscoveryState("claude")
-                )
-              );
-              if (this.plugin.modelDiscoveryState("codex").status === "idle")
-                void this.plugin.refreshModelDiscovery("codex");
-              if (this.plugin.modelDiscoveryState("claude").status === "idle")
-                void this.plugin.refreshModelDiscovery("claude");
-            }
-          },
-          {
-            name: t("ui.settings_reasoning_name"),
-            render: setting => {
-              setting
-                .setName(t("ui.settings_reasoning_name"))
-                .setDesc(t("ui.settings_reasoning_desc"))
-                .addDropdown(dropdown => {
-                  dropdown
-                    .addOptions({ auto: t("ui.auto"), low: t("ui.low"), medium: t("ui.medium"), high: t("ui.high") })
-                    .setValue(normalizeReasoningLevel(this.plugin.settings.cliReasoning))
-                    .onChange(value => {
-                      void this.setControlValue("cliReasoning", value);
-                    });
-                });
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_reasoning_cost") });
-            }
+            name: t("ui.model_menu_title"),
+            render: setting => void setting.setName(t("ui.model_menu_title")).setDesc(t("ui.settings_model_in_chat"))
           },
           {
             name: t("ui.settings_ai_task_timeout_name"),
@@ -1307,9 +1120,24 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
       }
     };
   }
-  /** "All on" / "All off" of the quality, time and usage group: short research of new subtopics and reasoning level together; model, time limit, call limit and the research switches on the map stay. */
+  /** What each AI service offers now, and a button that looks again. */
+  private renderModelDiscovery(setting: Setting): void {
+    setting.setName(t("ui.settings_models_found")).addButton(button =>
+      button.setButtonText(t("ui.check_again")).onClick(() => {
+        void this.plugin.refreshModelDiscovery("codex");
+        void this.plugin.refreshModelDiscovery("claude");
+      })
+    );
+    const statusEl = setting.descEl.createDiv({ cls: "vam-model-discovery-status" });
+    this.modelStatusEls.add(statusEl);
+    statusEl.setText(
+      modelDiscoverySummary(this.plugin.modelDiscoveryState("codex"), this.plugin.modelDiscoveryState("claude"))
+    );
+    for (const provider of ["codex", "claude"] as const)
+      if (this.plugin.modelDiscoveryState(provider).status === "idle") void this.plugin.refreshModelDiscovery(provider);
+  }
+  /** "All on" / "All off" of the quality, time and usage group: short research of new subtopics; model and reasoning level, time limit, call limit and the research switches on the map stay. */
   async setQualityPreset(on: boolean): Promise<void> {
-    this.plugin.settings.cliReasoning = on ? "high" : "low";
     this.plugin.settings.autoShortResearch = on;
     await this.plugin.saveSettings();
     this.updateKeepingFocus();
@@ -1318,27 +1146,9 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
     if (key === "language") {
       await this.plugin.changeLanguage(value);
       return;
-    } else if (key === "cliModel") {
-      if (typeof value === "string") await this.plugin.setCurrentModel(value);
-      return;
-    } else if (key === "treeModel") {
-      if (typeof value === "string") await this.plugin.setTreeModel(value);
-      return;
-    } else if (key === "researchModel" || key === "imageSearchModel") {
-      if (typeof value === "string") this.plugin.settings[key] = value.trim();
-      await this.plugin.saveSettings();
-      return;
-    } else if (key === "treeReasoning") {
-      this.plugin.settings.treeReasoning = normalizeReasoningLevel(value);
-      await this.plugin.saveSettings();
-      return;
     } else if (typeof value === "string" && (key === "codexPath" || key === "claudePath"))
       this.plugin.settings[key] = value.trim();
-    else if (key === "cliReasoning") {
-      this.plugin.settings.cliReasoning = normalizeReasoningLevel(value);
-      // A card that follows the current reasoning level shows it from its note read.
-      this.plugin.rereadAllViews();
-    } else return;
+    else return;
     if (key === "codexPath") this.plugin.resetCodexRuntime();
     if (key === "claudePath") this.plugin.modelDiscovery.invalidate("claude");
     await this.plugin.saveSettings();

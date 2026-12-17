@@ -63,6 +63,7 @@ import { ChatBookAsk } from "./chat-book-ask";
 import { ChatTaskDetail } from "./chat-task-detail";
 import { ChatChips } from "./chat-chips";
 import { ChatTaskLine } from "./chat-task-line";
+import { ModelMenu } from "./model-menu";
 export * from "./map-chat-types";
 
 /** The lines that are results of actions (what the next round of a continuation is told), without the explanation notes. */
@@ -167,7 +168,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private statusEl!: HTMLElement;
   private inputEl!: HTMLTextAreaElement;
   private sendEl!: HTMLButtonElement;
-  private modelEl!: HTMLSelectElement;
+  private modelMenu?: ModelMenu;
   private guideTextEl!: HTMLElement;
   private guideTitleEl!: HTMLElement;
   private stopEl!: HTMLButtonElement;
@@ -188,7 +189,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** What the reader is told once the reply that is streaming now has ended (a picture search can end in the middle of it). */
   private spokenLater: string[] = [];
   private built = false;
-  private stopWatching: (() => void) | null = null;
   private stopWatchingImage: (() => void) | null = null;
   /** The rows of the ⚙ popover that follow the view's state: apply automatically, picture mode, flow, find images. */
   private readonly runSettings: MapChatRunSettings;
@@ -249,7 +249,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       built: () => this.built,
       ownerDocument: () => this.el.ownerDocument,
       activeElement: () => this.host.activeElement(),
-      closePlus: refocus => this.plusMenu.closePlus(refocus),
+      closePlus: refocus => {
+        this.modelMenu?.close(false);
+        this.plusMenu.closePlus(refocus);
+      },
       closeHeadMenu: refocus => this.headMenu.closeHeadMenu(refocus),
       runSettings: this.runSettings
     }));
@@ -265,7 +268,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       resumeOpenEl: () => this.resumeBlock.resumeOpenEl,
       ownerDocument: () => this.el.ownerDocument,
       activeElement: () => this.host.activeElement(),
-      closePlus: refocus => this.plusMenu.closePlus(refocus),
+      closePlus: refocus => {
+        this.modelMenu?.close(false);
+        this.plusMenu.closePlus(refocus);
+      },
       closeSettings: refocus => this.settingsPopover.closeSettings(refocus)
     }));
   }
@@ -276,7 +282,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       built: () => this.built,
       ownerDocument: () => this.el.ownerDocument,
       activeElement: () => this.host.activeElement(),
-      closeSettings: refocus => this.settingsPopover.closeSettings(refocus),
+      closeSettings: refocus => {
+        this.modelMenu?.close(false);
+        this.settingsPopover.closeSettings(refocus);
+      },
       closeHeadMenu: refocus => this.headMenu.closeHeadMenu(refocus),
       inputEl: () => this.inputEl,
       chips: () => this.chips,
@@ -718,8 +727,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.plusMenu.dispose();
     this.settingsPopover.dispose();
     this.headMenu.dispose();
-    this.stopWatching?.();
-    this.stopWatching = null;
+    this.modelMenu?.dispose();
     this.stopWatchingImage?.();
     this.stopWatchingImage = null;
     this.resizer.stopResizing?.();
@@ -1160,18 +1168,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (!active || (active as HTMLElement).tagName === "BODY" || this.el.contains(active)) return true;
     return (active as HTMLElement).isConnected === false;
   }
-  /** The model name written above a reply: the current model's menu name, or "" when there is none (the row then says "AI"). */
+  /** The model name written above a reply: the model the message runs on. */
   private replyModelLabel(): string {
-    if (this.host.planReview?.()) return t("ui.book_chief_editor");
-    const id = this.host.model();
-    if (!id && !this.host.modelName) return "";
-    return (this.host.modelName?.(id) ?? this.currentModelLabel()).trim();
+    return this.host.planReview?.() ? t("ui.book_chief_editor") : this.currentModelLabel().trim();
   }
   private currentModelLabel(): string {
-    const model = this.host.model();
-    // An empty pick is automatic: name the model that really runs.
-    if (!model && this.host.modelName) return this.host.modelName(model);
-    return this.host.modelChoices().find(choice => choice.value === model)?.label ?? model;
+    return this.host.models.label((this.host.runningModel?.() ?? this.host.models.current()).model);
   }
   /** The stage name, with the model that does the work after it; applying a plan is local work and names none. */
   private stageLabel(kind: MapChatStage): string {
@@ -1778,7 +1780,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.buildWindowEvents();
     this.renderLog();
     this.renderBusy();
-    this.stopWatching = this.host.watchModels(() => this.refreshControls());
     this.stopWatchingImage = this.host.watchImage?.(() => this.contextChips.refreshImage()) ?? null;
     this.runSettings.renderImageMode();
     this.runSettings.render();
@@ -1897,13 +1898,16 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.plusMenu.buildPlusMenu(box);
     // Then the foot: the model, the ⚙ key and "Auto" while it is on, beside the keys on the right.
     const foot = box.createDiv({ cls: "vam-map-chat-foot" });
-    this.modelEl = foot.createEl("select", {
-      cls: "vam-map-chat-model dropdown",
-      attr: { "aria-label": t("ui.map_chat_model_label") }
-    });
-    this.modelEl.addEventListener("change", () => {
-      this.host.setModel(this.modelEl.value);
-      this.refreshControls();
+    this.modelMenu = new ModelMenu(box, foot, {
+      source: this.host.models,
+      id: `${this.id}-model`,
+      running: () => this.host.runningModel?.() ?? null,
+      changed: () => this.refreshControls(),
+      opening: () => {
+        this.plusMenu.closePlus(false);
+        this.settingsPopover.closeSettings(false);
+        this.headMenu.closeHeadMenu(false);
+      }
     });
     this.settingsPopover.buildSettings(box, foot);
     this.steerHintEl = box.createSpan({ cls: "vam-map-chat-steer-hint", attr: { id: "vam-map-chat-steer-hint" } });
@@ -2032,7 +2036,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   relabel(): void {
     if (!this.built) return;
     this.bodyEl.setAttr("aria-label", t("ui.map_chat_title"));
-    this.modelEl.setAttr("aria-label", t("ui.map_chat_model_label"));
+    this.modelMenu?.refresh();
     this.settingsPopover.relabelSettings();
     this.closeEl.setAttr("aria-label", t("ui.map_chat_close"));
     this.headTitleEl.setText(t("ui.map_chat_header_title"));
@@ -2304,18 +2308,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** Puts the model list back in step with what the view remembers. */
   private refreshControls(): void {
     if (!this.built) return;
-    const choices = this.host.modelChoices();
-    this.modelEl.empty();
-    // A choice may carry a shorter list label; the full one is its tooltip.
-    for (const choice of choices)
-      this.modelEl.createEl("option", {
-        text: choice.short ?? choice.label,
-        value: choice.value,
-        attr: { title: choice.label }
-      });
-    this.modelEl.value = this.host.model();
-    const shown = choices.find(choice => choice.value === this.modelEl.value)?.label;
-    this.modelEl.setAttr("title", shown ? `${t("ui.map_chat_model_label")}\n${shown}` : t("ui.map_chat_model_label"));
     // The model decides whether a chosen picture can go along.
     this.renderChips();
   }

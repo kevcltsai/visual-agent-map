@@ -14,6 +14,7 @@ import type { MapChatLine } from "./map-chat";
 import type { TopicChatButtonKind, TopicChatChoice, TopicChatMode, TopicChatTurn, TopicChatWindow } from "./topic-chat";
 import { judgeTopicScope } from "./topic-chat-scope";
 import type { TopicChatSteers } from "./topic-chat-steer";
+import type { RunOnceModel } from "./modals";
 
 /** One topic's chat: the conversation lives here (not in the window), so a task that outlives a closed window can still tell its result. */
 export interface TopicChatEntry {
@@ -33,6 +34,8 @@ export interface TopicChatEntry {
     progress?: string;
   };
   watchers: Set<() => void>;
+  /** The model and level the current task started with. */
+  runModel?: Required<RunOnceModel>;
   /** The id of the turn whose result is not written yet (null when idle). */
   runningTurnId: string | null;
   /** True while a submit is between its checks and its start; a second window of this entry cannot send twice. */
@@ -77,7 +80,8 @@ export type TopicChatRunPorts = Pick<
     action: RunMapAction,
     targets: string[],
     language: ContentLanguage,
-    signal: AbortSignal
+    signal: AbortSignal,
+    choice: Required<RunOnceModel> | undefined
   ): Promise<ChatOutcome>;
   window(entry: TopicChatEntry): Pick<TopicChatWindow, "setInputText"> | null;
   notify(entry: TopicChatEntry): void;
@@ -171,7 +175,8 @@ export class TopicChatRun {
               context: request.context,
               topicScope: {
                 rootId: node.id,
-                run: (action, targets) => this.ports.runAction(action, targets, language, controller.signal)
+                run: (action, targets) =>
+                  this.ports.runAction(action, targets, language, controller.signal, entry.runModel)
               }
             }
           )

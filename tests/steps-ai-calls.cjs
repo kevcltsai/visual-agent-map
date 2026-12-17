@@ -567,5 +567,5 @@ test('only the known calls keep a web model of their own', () => {
     'experiences/markdown-context/markdown-context-ai.ts'
   ]);
   const main = require('node:fs').readFileSync(`${root}/main.ts`, 'utf8');
-  assert.equal(main.match(/webModelFor\(this\.settings, model\)/g).length, 2, 'both AiCalls of the plugin know the setting');
+  assert.equal(main.match(/webModel: .*mediaModelFor\("research", \{ model \}\)/g)?.length, 2, 'both AiCalls of the plugin search on the automatic research model');
 });

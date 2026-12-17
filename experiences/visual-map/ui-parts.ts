@@ -1,5 +1,4 @@
 import { Menu, type MenuItem, type Modal, setIcon } from "obsidian";
-import type VisualAgentMapPlugin from "../../main";
 import { type MapCanvas } from "./map-canvas";
 import { type StylePicker } from "./note-style-picker";
 import type { FieldLinks } from "./research-fields";
@@ -7,7 +6,6 @@ import { keepSubmenuBeside } from "./submenu-beside";
 
 export interface UiPartsHost {
   mapCanvas(): MapCanvas;
-  plugin(): VisualAgentMapPlugin;
   contentEl(): HTMLElement;
   stylePicker(): StylePicker | undefined;
 }
@@ -23,9 +21,6 @@ export class UiParts {
   constructor(private readonly host: UiPartsHost) {}
   private get mapCanvas(): MapCanvas {
     return this.host.mapCanvas();
-  }
-  private get plugin(): VisualAgentMapPlugin {
-    return this.host.plugin();
   }
   private get contentEl(): HTMLElement {
     return this.host.contentEl();
@@ -72,12 +67,9 @@ export class UiParts {
       this.restoreMapFocusSoon(nodeId);
     });
   }
-  /** The repair and edit-templates links beside a dialog's model and template fields. */
+  /** What a research dialog shows beside its fields. */
   fieldLinks(): FieldLinks {
-    return {
-      repair: model => this.plugin.repairConnection(model),
-      styles: this.stylePicker()
-    };
+    return { styles: this.stylePicker() };
   }
   /** A menu entry that opens a submenu; a menu without submenus (tests) lists the entries right after it instead. */
   addSubmenu(menu: Menu, title: string, icon: string, fill: (into: Menu) => void): void {

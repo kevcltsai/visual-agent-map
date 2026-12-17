@@ -14,6 +14,7 @@ import {
   resolveMapFolders,
   type Settings
 } from "./core/repository-settings";
+import { modelSettingsBackup } from "./core/model-settings-migration";
 import { initialUiLanguage } from "./i18n";
 import { clampPreviewScale, legacyPreviewScale } from "./ui/preview-utils";
 
@@ -93,6 +94,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
   const legacy: (Partial<Settings> & { cliPath?: string }) | null = saved;
   const savedWorkspace = saved?.workspaceFolder || DEFAULT_SETTINGS.workspaceFolder;
   const bookWriteModel = savedModel(saved?.bookWriteModel, DEFAULT_SETTINGS.bookWriteModel);
+  const backup = modelSettingsBackup(saved);
   return {
     ...DEFAULT_SETTINGS,
     detailTemplates: normalizeTemplates(saved?.detailTemplates),
@@ -132,11 +134,6 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     codexPath: saved?.codexPath || legacy?.cliPath || DEFAULT_SETTINGS.codexPath,
     claudePath: saved?.claudePath || DEFAULT_SETTINGS.claudePath,
     cliModel: migratedChatModel(saved) || saved?.cliModel || DEFAULT_SETTINGS.cliModel,
-    treeModel: typeof saved?.treeModel === "string" ? saved.treeModel.trim() : DEFAULT_SETTINGS.treeModel,
-    researchModel:
-      typeof saved?.researchModel === "string" ? saved.researchModel.trim() : DEFAULT_SETTINGS.researchModel,
-    imageSearchModel:
-      typeof saved?.imageSearchModel === "string" ? saved.imageSearchModel.trim() : DEFAULT_SETTINGS.imageSearchModel,
     mapChatWidth: normalizeMapChatWidth(saved?.mapChatWidth),
     mapChatOpen: normalizeMapChatOpen(saved?.mapChatOpen),
     mapChatImageMode: normalizeMapChatImageMode(saved?.mapChatImageMode),
@@ -151,7 +148,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     bookImageModel: savedModel(saved?.bookImageModel, DEFAULT_SETTINGS.bookImageModel),
     bookProofModel: savedModel(saved?.bookProofModel, defaultProofModel(bookWriteModel)),
     cliReasoning: normalizeReasoningLevel(saved?.cliReasoning),
-    treeReasoning: normalizeReasoningLevel(saved?.treeReasoning),
+    ...(backup ? { modelSettingsBackup: backup } : {}),
     aiTaskTimeoutMinutes: (AI_TASK_TIMEOUT_CHOICES as readonly number[]).includes(Number(saved?.aiTaskTimeoutMinutes))
       ? Number(saved?.aiTaskTimeoutMinutes)
       : DEFAULT_SETTINGS.aiTaskTimeoutMinutes,

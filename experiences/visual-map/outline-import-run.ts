@@ -310,25 +310,19 @@ export class OutlineImportRun {
     if (!children.length) return;
     // The import window closes once the topics exist; the research runs in the background (Stop is on the batch badge).
     void this.plugin
-      .confirmAiUsage(request.model ?? this.plugin.currentModelChoice().model, () =>
+      .confirmAiUsage(this.plugin.currentModelChoice().model, () =>
         this.researchRun.startShallowResearch(
           top,
           children,
           {
             ...this.runAvailability.modeOptions(),
             referenceGroups: [],
-            // The window's pick is for this research only; it is never written to a card.
-            ...(request.model ? { runOnce: { model: request.model } } : {}),
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
           },
           noticeGate
         )
       )
       .catch(error => errorNotice(error));
-  }
-  /** What the outline window's default model entry means: the tree model. */
-  outlineModelLabel(): string {
-    return t("ui.follow_current_model_0", this.plugin.modelLabel(this.plugin.treeModelChoice().model));
   }
   /** The import target a reopened window keeps: its selected topic while that topic is still on the map. */
   reopenedImportTarget(inputs: OutlineDraftInputs): OutlineImportTarget {

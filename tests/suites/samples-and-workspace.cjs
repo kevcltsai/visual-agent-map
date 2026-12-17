@@ -59,11 +59,7 @@ test('Obsidian 1.13 declarative settings expose workspace recovery and App Serve
   const definitions = settingsSource.slice(settingsSource.indexOf('getSettingDefinitions()'), settingsSource.indexOf('async setControlValue'));
   assert.match(definitions, /ui\.settings_workspace_location/);
   assert.match(definitions, /ui\.settings_repair_name/);
-  assert.match(definitions, /ui\.settings_reasoning_name/);
-  assert.match(definitions, /cliReasoning/);
-  assert.match(definitions, /low: t\("ui\.low"\)/);
-  assert.match(definitions, /medium: t\("ui\.medium"\)/);
-  assert.match(definitions, /high: t\("ui\.high"\)/);
+  assert.doesNotMatch(definitions, /cliReasoning|cliModel/, 'the model and level are set in the chat box only');
   assert.match(definitions, /ui\.settings_rebuild_name/);
   assert.match(definitions, /ui\.full_rebuild/);
   assert.match(definitions, /ui\.reconnect_existing_workspace/);

@@ -110,65 +110,17 @@ test('the stale check still compares the note itself: a run-once model does not 
 });
 
 
-// ---- P6c: the outline import window --------------------------------------------------------------------------------
-const modalFor = () => {
-  const Modal = dom.makeModal();
-  const mod = load('experiences/visual-map/outline-import-modal.ts', { obsidian: { ...obsidian, Modal, Notice: class {} } });
-  const requests = [], created = [];
-  const generator = { presets: { settings: { language: 'en', promptPresets: [] }, async saveSettings() {} }, initialTopic: 'Sleep', generate: async (request, _signal, started) => { requests.push(request); started(); return '# Sleep\n## A\n'; } };
-  const modal = new mod.OutlineImportModal({}, async request => { created.push(request); },
-    { list: () => [{ id: 'm1', label: 'Model One' }], watch: () => () => {} }, { map: 'editable', selected: { id: 'n1', title: 'Sleep' } }, 'tree', generator, {},
-    'Follow current model (cur)');
-  modal.open();
-  const model = () => dom.find(modal.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Model');
-  const radio = value => dom.find(modal.contentEl, i => i.tag === 'input' && i.type === 'radio' && i.value === value);
-  const choose = value => { radio(value).checked = true; radio(value).fire('change'); };
-  return { modal, model, choose, requests, created };
-};
-test('the default model entry names the current model at every import position', async () => {
-  const m = modalFor();
-  for (const place of ['under', 'tree']) {
-    m.choose(place); await dom.tick();
-    assert.equal(m.model().children[0].text, 'Follow current model (cur)');
-  }
-  assert.equal(m.model().children[0].value, '', 'the default entry still means "no pick"');
-});
-test('AI outline generation gets the picked model only when the research option shows it; no pick leaves the request model-free', async () => {
-  const m = modalFor();
-  const generate = () => dom.button(dom.find(m.modal.contentEl, i => i.tag === 'details' && dom.hasCls(i, 'vam-outline-ai')), 'Generate outline');
-  generate().click(); await dom.tick();
-  assert.equal('model' in m.requests[0], false);
-  const picked = modalFor();
-  picked.model().value = 'm1'; picked.model().fire('change');
-  const gen = () => dom.button(dom.find(picked.modal.contentEl, i => i.tag === 'details' && dom.hasCls(i, 'vam-outline-ai')), 'Generate outline');
-  gen().click(); await dom.tick();
-  assert.equal('model' in picked.requests[0], false, 'research option unchecked: the hidden menu is not used');
-  const shown = modalFor();
-  dom.find(shown.modal.contentEl, i => i.type === 'checkbox' && dom.hasCls(i.parent ?? {}, 'vam-outline-check')).checked = true;
-  shown.model().value = 'm1'; shown.model().fire('change');
-  dom.button(dom.find(shown.modal.contentEl, i => i.tag === 'details' && dom.hasCls(i, 'vam-outline-ai')), 'Generate outline').click(); await dom.tick();
-  assert.equal(shown.requests[0].model, 'm1');
-});
-test('the view generator runs the picked model once with the tree reasoning and asks usage for it; without a pick the tree model (never the content model)', async () => {
+// ---- The outline import window has no model of its own ----------------------------------------------------------------
+test('the import window runs on the current model and level, and asks usage for that model', async () => {
   const h = await harness([['Old root', 'parent-model', 'manual', 'high']]);
   const calls = [];
   h.host.outlineGeneration = { generate: async request => { calls.push(request); return { markdown: '# T\n', nodes: [] }; } };
-  h.host.currentModelChoice = () => ({ model: 'content-y', reasoning: 'high' });
-  h.host.treeModelChoice = () => ({ model: 'cur-x', reasoning: 'medium' });
+  h.host.currentModelChoice = () => ({ model: 'cur-x', reasoning: 'medium' });
   const inputs = () => ({ topic: 'T', presetId: 'p', presetText: 'p', placement: 'tree', target: { map: 'editable' }, shallow: false, mode: 'quick' });
-  const generator = h.view.outlineAi.outlineGenerator('T');
-  await generator.generate({ topic: 'T', presetText: 'p', model: 'm1' }, new AbortController().signal, inputs);
-  await generator.generate({ topic: 'T', presetText: 'p' }, new AbortController().signal, inputs);
-  assert.deepEqual(calls.map(c => [c.model, c.reasoning]), [['m1', 'medium'], ['cur-x', 'medium']]);
-  assert.deepEqual(h.confirms, ['m1', 'cur-x']);
+  await h.view.outlineAi.outlineGenerator('T').generate({ topic: 'T', presetText: 'p' }, new AbortController().signal, inputs);
+  assert.deepEqual(calls.map(c => [c.model, c.reasoning]), [['cur-x', 'medium']]);
+  assert.deepEqual(h.confirms, ['cur-x']);
   assert.equal(h.repo.settings.cliModel, 'gpt-6-luna', 'nothing is saved');
-});
-test('the host default label is the tree model', async () => {
-  const h = await harness([['Manual root', 'gpt-x', 'manual', 'high']]);
-  h.host.modelLabel = id => `L:${id}`;
-  h.host.currentModelChoice = () => ({ model: 'content-y', reasoning: 'low' });
-  h.host.treeModelChoice = () => ({ model: 'cur-x', reasoning: 'low' });
-  assert.equal(h.view.outlineImportRun.outlineModelLabel(), 'Follow current model (L:cur-x)');
 });
 // Find images is one setting (mapChatFindImages): every research entry's Standard research runs with visualMode on when it is on and off when
 // it is off; Quick never searches images. Only a chat reply where the user asked for pictures (imagesRequired) may force Standard on.
@@ -275,17 +227,16 @@ test('find images setting: aiModeOptions (topic chat, subtopic follow-up) gives 
   assert.equal(aiModeOptions(false).visualMode, 'off');
   assert.equal(aiModeOptions().visualMode, 'on', 'the setting defaults to on');
 });
-test('quality group: All on / All off set reasoning and short research together; the research switches (on the map), model, time limit, call limit and the book models stay', async () => {
+test('quality group: All on / All off set short research; the research switches (on the map), model, level, time limit, call limit and the book models stay', async () => {
   const { VisualAgentMapSettingTab } = load('main.ts', { obsidian });
-  const kept = { cliModel: 'claude:sonnet', aiTaskTimeoutMinutes: 45, maxAutoCalls: 600, bookPlanModel: 'claude:p', bookWriteModel: 'claude:w', bookImageModel: 'claude:i', bookProofModel: 'claude:r', webResearch: true, mapChatFindImages: true, findVideos: false, addDiagramsAfterResearch: true };
+  const kept = { cliModel: 'claude:sonnet', cliReasoning: 'medium', aiTaskTimeoutMinutes: 45, maxAutoCalls: 600, bookPlanModel: 'claude:p', bookWriteModel: 'claude:w', bookImageModel: 'claude:i', bookProofModel: 'claude:r', webResearch: true, mapChatFindImages: true, findVideos: false, addDiagramsAfterResearch: true };
   const plugin = { settings: { ...DEFAULT_SETTINGS, ...kept }, saveSettings: async () => {}, rereadAllViews() {} };
   const tab = { plugin, updateKeepingFocus() {} };
-  const group = () => [plugin.settings.cliReasoning, plugin.settings.autoShortResearch];
   await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, false);
-  assert.deepEqual(group(), ['low', false]);
+  assert.equal(plugin.settings.autoShortResearch, false);
   for (const key of Object.keys(kept)) assert.equal(plugin.settings[key], kept[key], `${key} unchanged by All off`);
   await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, true);
-  assert.deepEqual(group(), ['high', true]);
+  assert.equal(plugin.settings.autoShortResearch, true);
   for (const key of Object.keys(kept)) assert.equal(plugin.settings[key], kept[key], `${key} unchanged by All on`);
 });
 

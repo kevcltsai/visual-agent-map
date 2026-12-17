@@ -39,17 +39,16 @@ test('G-2: a pointerdown on a frame label chip does not start a pan; bare canvas
 // default entry says; reasoning stays the current model's (MS-06 D5).
 const { fixture, withExpansionCoordinator } = require('./support.cjs');
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
-// The outline window draws the tree: it reads the tree resolution (CURRENT here), never the content one (settings default gpt-5.6-luna, low).
+// The outline window runs on the one current model and level (CURRENT here).
 const CURRENT = { model: 'claude-sonnet-5-5', reasoning: 'high' };
 async function outlineHarness() {
   const { repo, app } = fixture('en');
-  repo.settings = { ...DEFAULT_SETTINGS, language: 'en' };
+  repo.settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: CURRENT.model, cliReasoning: CURRENT.reasoning };
   const doc = { id: 'map-a', title: 'A', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
   const calls = { confirm: [], outline: [] };
   const plugin = withExpansionCoordinator({
     repo, settings: repo.settings, running: new Set(), mutate: async work => work(), releaseOutline() {},
-    treeModelChoice: () => ({ ...CURRENT }),
     confirmAiUsage: async (model, run) => { calls.confirm.push(model); await run(); return true; },
     outlineGeneration: { generate: async request => { calls.outline.push(request); return { markdown: '# T\n', nodes: [] }; } }
   });
@@ -65,11 +64,10 @@ async function outlineHarness() {
   };
   return { run, calls, manual, plain };
 }
-test('M1: the default generates with the tree model and level, under an old manual topic too; a picked model wins', async () => {
+test('M1: the default generates with the current model and level, under an old manual topic too', async () => {
   const h = await outlineHarness();
   assert.equal((await h.run({ placement: { kind: 'tree' } })).model, CURRENT.model);
   assert.equal((await h.run({ placement: { kind: 'under', parentId: h.plain.id } })).model, CURRENT.model);
   const under = await h.run({ placement: { kind: 'under', parentId: h.manual.id } });
   assert.deepEqual([under.model, under.reasoning], [CURRENT.model, CURRENT.reasoning], 'the stored model and level are not used');
-  assert.equal((await h.run({ placement: { kind: 'under', parentId: h.manual.id }, model: 'picked-m' })).model, 'picked-m');
 });

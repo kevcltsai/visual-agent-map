@@ -22,6 +22,7 @@ import {
 } from "./topic-chat";
 import { TopicChatSteers } from "./topic-chat-steer";
 import type { TopicChatEntry } from "./topic-chat-run";
+import { modelMenuSource } from "./model-menu";
 
 /** What the topic chat window of a map needs from the view that shows it. */
 export interface TopicChatWindowHost {
@@ -173,6 +174,8 @@ export class TopicChatWindows {
         return { card: card.getBoundingClientRect(), area: overlay.getBoundingClientRect(), controls };
       },
       session: () => entry.session,
+      models: modelMenuSource(this.plugin),
+      runningModel: () => (entry.session.running ? (entry.runModel ?? null) : null),
       subscribe: changed => {
         entry.watchers.add(changed);
         return () => {
@@ -334,54 +337,51 @@ export class TopicChatWindows {
     }
     const controller = new AbortController();
     let started = false;
-    // A question runs on the content model; an expansion draws the tree.
-    const went = await this.plugin.confirmAiUsage(
-      kind === "expand" ? this.plugin.treeModelChoice().model : note.model,
-      async () => {
-        if (followUp) {
-          text = followUp.takeQueued().join("\n\n");
-          if (!text) return;
-          userTurn.text = text;
-        }
-        started = true;
-        // A card that was answered (or left for a new question) goes; its asking line is replaced by this run's own.
-        const pending = entry.session.choice;
-        if (pending) {
-          const at = entry.session.turns.indexOf(pending.turn);
-          if (depth !== undefined && at >= 0) entry.session.turns.splice(at, 1);
-          entry.session.choice = null;
-        }
-        entry.session.turns.push(userTurn);
-        entry.session.otherWays = otherWays;
-        if (otherWays)
-          entry.session.turns.push({ role: "ai", text: t("ui.topic_chat_quick_scope_0", otherWays.children) });
-        entry.session.running = true;
-        entry.runningTurnId = this.topicChatTurns.newTopicTurnId();
-        // The owner of this run's additions, made in the same tick as `running = true`.
-        const folded: string[] = [];
-        const steers = new TopicChatSteers({
-          onChange: () => {
-            this.topicChatTurns.syncTopicSteerTurn(userTurn, folded, steers);
-            this.topicChatRequest.notifyTopicChat(entry);
-          },
-          alive: () => !this.closed && this.map?.id === entry.mapId
-        });
-        entry.steers = steers;
-        entry.steerFolded = folded;
-        entry.steerEnd = null;
-        entry.controller = controller;
-        this.topicChatRequest.writeTopicChatLine(entry, {
-          type: "turn",
-          id: entry.runningTurnId,
-          at: new Date().toISOString(),
-          kind,
-          mode: entry.session.mode,
-          message: text
-        });
-        this.topicChatRequest.notifyTopicChat(entry);
-        void this.topicChatTurns.runTopicChatTask(entry, node, note, kind, text, controller, steers, userTurn, depth);
+    const went = await this.plugin.confirmAiUsage(this.plugin.currentModelChoice().model, async () => {
+      if (followUp) {
+        text = followUp.takeQueued().join("\n\n");
+        if (!text) return;
+        userTurn.text = text;
       }
-    );
+      started = true;
+      // A card that was answered (or left for a new question) goes; its asking line is replaced by this run's own.
+      const pending = entry.session.choice;
+      if (pending) {
+        const at = entry.session.turns.indexOf(pending.turn);
+        if (depth !== undefined && at >= 0) entry.session.turns.splice(at, 1);
+        entry.session.choice = null;
+      }
+      entry.session.turns.push(userTurn);
+      entry.session.otherWays = otherWays;
+      if (otherWays)
+        entry.session.turns.push({ role: "ai", text: t("ui.topic_chat_quick_scope_0", otherWays.children) });
+      entry.session.running = true;
+      entry.runModel = this.runAvailability.runChoice();
+      entry.runningTurnId = this.topicChatTurns.newTopicTurnId();
+      // The owner of this run's additions, made in the same tick as `running = true`.
+      const folded: string[] = [];
+      const steers = new TopicChatSteers({
+        onChange: () => {
+          this.topicChatTurns.syncTopicSteerTurn(userTurn, folded, steers);
+          this.topicChatRequest.notifyTopicChat(entry);
+        },
+        alive: () => !this.closed && this.map?.id === entry.mapId
+      });
+      entry.steers = steers;
+      entry.steerFolded = folded;
+      entry.steerEnd = null;
+      entry.controller = controller;
+      this.topicChatRequest.writeTopicChatLine(entry, {
+        type: "turn",
+        id: entry.runningTurnId,
+        at: new Date().toISOString(),
+        kind,
+        mode: entry.session.mode,
+        message: text
+      });
+      this.topicChatRequest.notifyTopicChat(entry);
+      void this.topicChatTurns.runTopicChatTask(entry, node, note, kind, text, controller, steers, userTurn, depth);
+    });
     return went !== false && started;
   }
 }

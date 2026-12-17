@@ -196,7 +196,7 @@ export class ChatRequest {
             cards: usable.map(item => ({ id: item.id, title: item.card.title, excerpt: item.excerpt })),
             language: settings.language,
             ...(contentLanguage ? { contentLanguage } : {}),
-            ...(this.chatTurn.chatTurnChoice ?? this.plugin.treeModelChoice())
+            ...(this.chatTurn.chatTurnChoice ?? this.plugin.currentModelChoice())
           },
           { signal, admission: turnAdmission(this.chatTurn.chatTurnCalls) }
         )
@@ -601,7 +601,7 @@ export class ChatRequest {
     origin: MapChatOrigin,
     signal: AbortSignal = new AbortController().signal,
     /** The model of this turn, resolved once by the conversation (after its usage notice): every AI call of the build uses it. */
-    choice: ModelChoice = this.plugin.treeModelChoice()
+    choice: ModelChoice = this.plugin.currentModelChoice()
   ): Promise<MapChatRequest> {
     this.chatTurn.chatTurnChoice = choice;
     const continuation = origin.chain?.continuation;

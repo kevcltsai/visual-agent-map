@@ -177,7 +177,7 @@ export class TopicChatTurns {
         return;
       }
       if (kind === "expand") {
-        const outcome = await this.chatExpander.chatExpand(node, text, controller.signal, steers);
+        const outcome = await this.chatExpander.chatExpand(node, text, controller.signal, steers, [], entry.runModel);
         // A failure was already told by chatExpand's own Notice; a success with the window closed is told here.
         if (outcome.status === "succeeded")
           this.settleTopicChat(
@@ -237,7 +237,8 @@ export class TopicChatTurns {
       endHooks,
       steers,
       true,
-      oneTimeMediaFrom(text)
+      oneTimeMediaFrom(text),
+      entry.runModel
     );
     endHooks();
     const stopped =
@@ -267,7 +268,7 @@ export class TopicChatTurns {
   private async runSynthesis(job: TopicChatJob): Promise<void> {
     const { entry, node, text, controller, steers, userTurn, depth, language, live, endHooks } = job;
     // Every step of this request runs on the model and level it started with.
-    const choice = this.runAvailability.runChoice();
+    const choice = entry.runModel ?? this.runAvailability.runChoice();
     // synthesize: subtopics that were never researched are researched first (same mode), then everything is integrated.
     const children = this.map?.nodes.filter(item => item.parentId === node.id).length ?? 0;
     // A chosen depth over a deeper subtree: the subtopics below are handled first, one step after the other, then the root.

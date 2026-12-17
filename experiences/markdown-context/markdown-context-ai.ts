@@ -2,7 +2,6 @@ import { attachmentPath } from "../visual-map/attachment-store";
 import type { PictureSlot } from "../../core/picture-slots";
 import { t } from "../../i18n";
 import { MarkdownView, requestUrl, TFile } from "obsidian";
-import { effectiveReasoningLevel } from "../../ai/task-policy";
 import { type ModelChoice } from "../../ai/model-resolution";
 import { fitImageForInput } from "../../ui/fit-image-input";
 import { type CodexWebSearchEvent } from "../../ai/runtime/codex-app-server";
@@ -135,10 +134,7 @@ export class MarkdownContextAi {
     if (signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
     // Fail before anything is registered or logged when there is no plugin directory (not desktop Obsidian).
     this.host.pluginDirectory();
-    const effort = effectiveReasoningLevel(
-      { title: "Selected Markdown text", summary: "", detail: "", rules: "", task: prepared.prompt, ancestors: "" },
-      this.host.currentModelChoice().reasoning
-    );
+    const effort = this.host.currentModelChoice().reasoning;
     // Selected-text AI writes into a note: its tokens count as "writeback".
     return await this.aiCalls.run(
       prepared,

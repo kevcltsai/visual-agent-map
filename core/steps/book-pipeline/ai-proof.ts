@@ -13,7 +13,6 @@ import {
 } from "../../book-pipeline/ai-proof";
 import { safeHref } from "../../book-pipeline/proof";
 import { singleLine } from "../../book-pipeline/text";
-import { stepEffort } from "../../provider-step-runner";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { arrayOf, fail, languageInstruction, overBudget, parseJson, recordOf, type BookStepBase } from "./base";
 import { planFailMessage, runPlanStep } from "./run";
@@ -169,7 +168,7 @@ export async function runAiProof(aiCalls: AiCalls, request: AiProofRequest, run:
     prepared,
     {
       model: request.model,
-      effort: stepEffort(request.reasoning),
+      effort: request.reasoning,
       topic: "Book pipeline AI proof",
       taskName: "book-pipeline-ai-proof",
       signal: run.signal,

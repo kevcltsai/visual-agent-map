@@ -267,10 +267,10 @@ function prewarmFixture() {
 
 test('A3 Claude: prewarmClaude starts the very command with the plugin folder, model id, effort, schema and web flag', () => {
   const { plugin, out } = prewarmFixture();
-  plugin.settings.cliReasoning = 'auto';
+  plugin.settings.cliReasoning = 'low';
   plugin.prewarmClaude('claude:sonnet', undefined);
   plugin.prewarmClaude('claude:opus', 'high', false, 'synthesize');
-  plugin.prewarmClaude('claude:sonnet', 'auto', true, 'synthesize');
+  plugin.prewarmClaude('claude:sonnet', 'medium', true, 'synthesize');
   const schemas = out.prewarm.map(call => call[3]);
   assert.ok(schemas.every(schema => schema && schema.type === 'object'));
   assert.deepEqual(out.prewarm.map(call => [call[0], call[1], call[2], call[4]]), [['/plugin', 'sonnet', 'low', true], ['/plugin', 'opus', 'high', false], ['/plugin', 'sonnet', 'medium', true]]);
@@ -289,7 +289,7 @@ test('A3 map chat: typing pre-starts the chat\'s own model with VAM\'s system pr
   const { plugin, out } = prewarmFixture();
   const { ChatControl } = S.load('experiences/visual-map/chat-controller.ts', { obsidian: S.obsidian });
   const chat = new ChatControl({ plugin: () => plugin, chatPicture: () => ({ chatImageNotice: () => null }), mapChatConversation: () => ({ sendMapChat: async () => {} }) });
-  plugin.treeModelChoice = () => ({ model: 'claude:opus', reasoning: 'auto' });
+  plugin.currentModelChoice = () => ({ model: 'claude:opus', reasoning: 'low' });
   plugin.settings.claudeUsageNoticeSeen = false;
   chat.prewarmMapChat();
   assert.equal(out.prewarm.length, 0);
@@ -301,10 +301,10 @@ test('A3 map chat: typing pre-starts the chat\'s own model with VAM\'s system pr
   chat.sendMapChat();
   chat.prewarmMapChat();
   assert.equal(out.prewarm.length, 2, 'the turn used the process up: typing the next message starts another');
-  plugin.treeModelChoice = () => ({ model: 'claude:haiku', reasoning: 'auto' });
+  plugin.currentModelChoice = () => ({ model: 'claude:haiku', reasoning: 'auto' });
   chat.prewarmMapChat();
   assert.equal(out.prewarm.length, 3, 'another model at once');
-  plugin.treeModelChoice = () => ({ model: 'claude:haiku', reasoning: 'high' });
+  plugin.currentModelChoice = () => ({ model: 'claude:haiku', reasoning: 'high' });
   chat.prewarmMapChat();
   assert.equal(out.prewarm.length, 4, 'another level at once');
 });

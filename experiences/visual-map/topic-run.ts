@@ -654,7 +654,7 @@ export class TopicRuns {
         language: input.language,
         ...(input.usageMapPath ? { usageMapPath: input.usageMapPath } : {})
       },
-      mediaModelFor(this.ports.settings(), "research", { model: input.model }),
+      mediaModelFor("research", { model: input.model }),
       input.reasoning,
       signal,
       () => undefined,
@@ -831,7 +831,7 @@ export class TopicRuns {
         ? (options.staged ?? (online ? lookThenWrite(context, this.ports.settings().language) : undefined))
         : undefined;
     const looksUp = staged && online;
-    const firstModel = looksUp ? mediaModelFor(this.ports.settings(), "research", used) : used.model;
+    const firstModel = looksUp ? mediaModelFor("research", used) : used.model;
     const progress = this.startProgress(path, firstModel, styleLabel, true);
     const observer = progress.observer ?? {};
     const releaseRun = (): void => {
@@ -936,7 +936,7 @@ export class TopicRuns {
     // The fast flow: each of its calls has its own overload retry, so a busy server never repeats a look-up that is done.
     const askStaged = async (staged: StagedResearch, ports: StagePorts): Promise<AiResult> => {
       const { signal } = controller;
-      const lookupModel = mediaModelFor(this.ports.settings(), "research", used);
+      const lookupModel = mediaModelFor("research", used);
       const web = job.context.switches?.web !== false;
       const write = (parts: Partial<TaskContext>): Promise<AiResult> => {
         // What follows the write (proofread, charts) reads the request without the looked-up material.
@@ -1213,7 +1213,7 @@ export class TopicRuns {
           result,
           context: context,
           model: used.model,
-          reasoning: used.reasoning ?? "auto",
+          reasoning: used.reasoning ?? "low",
           language: context.outputLanguage ?? this.ports.settings().language,
           template: writeContext.detailTemplate,
           record: mode === "top" ? composed.record : undefined,
@@ -1243,7 +1243,7 @@ export class TopicRuns {
       this.waits.picturesOnly(path);
       const imageId = this.guard.nextProgressId("image");
       const shown = this.ports.progress();
-      const imageModel = mediaModelFor(this.ports.settings(), "image", used);
+      const imageModel = mediaModelFor("image", used);
       shown?.begin(path, imageId, Date.now(), imageModel);
       shown?.stage(path, imageId, "image", Date.now());
       try {

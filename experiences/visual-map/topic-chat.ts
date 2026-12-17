@@ -3,6 +3,8 @@ import { t, type TranslationKey } from "../../i18n";
 import { renderChatMarkdown } from "../../core/map-chat-render";
 import { createProgressDisclosure } from "../../ui/progress-disclosure";
 import { INTEGRATION_DEPTHS as DEPTHS, type IntegrationDepth } from "./subtree-plan";
+import type { ModelChoice } from "../../ai/model-resolution";
+import { ModelMenu, type ModelMenuSource } from "./model-menu";
 
 /** The three buttons; a message typed without one is an "ask". */
 export type TopicChatButtonKind = "research" | "expand" | "synthesize";
@@ -71,6 +73,10 @@ export interface TopicChatHost {
     controls?: TopicChatRect | null;
   } | null;
   session(): TopicChatSession;
+  /** The AI model and reasoning level, shared by the whole app. */
+  models: ModelMenuSource;
+  /** The model and level the running task started with, or null. */
+  runningModel(): ModelChoice | null;
   /** Calls `changed` whenever the session changes; returns the unsubscribe function. */
   subscribe(changed: () => void): () => void;
   /** Remembers the unsent button and text so a repaint keeps them. */
@@ -163,6 +169,7 @@ export class TopicChatWindow {
   private submitting = false;
   private destroyed = false;
   private choiceShown = false;
+  private readonly modelMenu: ModelMenu;
   private readonly doc: Document | null;
 
   constructor(
@@ -205,6 +212,12 @@ export class TopicChatWindow {
     const foot = composer.createDiv("vam-topic-chat-foot");
     this.footEl = foot;
     const settingsId = `vam-topic-chat-settings-${labelSeq}`;
+    this.modelMenu = new ModelMenu(composer, foot, {
+      source: host.models,
+      id: `vam-topic-chat-model-${labelSeq}`,
+      running: () => host.runningModel(),
+      opening: () => this.closeSettings(false)
+    });
     this.settingsEl = foot.createEl("button", {
       cls: "vam-topic-chat-settings",
       attr: {
@@ -248,12 +261,14 @@ export class TopicChatWindow {
       event.stopPropagation?.();
       // An open ⚙ popover takes the first Escape, then an open depth card; only the next one closes the window.
       if (this.settingsOpen) this.closeSettings(true);
+      else if (this.modelMenu.opened) this.modelMenu.close(true);
       else if (this.host.session().choice) this.cancelChoice();
       else this.requestClose();
     });
     this.cleanups.push(
       host.subscribe(() => this.refresh()),
-      () => this.stopOutside?.()
+      () => this.stopOutside?.(),
+      () => this.modelMenu.dispose()
     );
     const draft = host.session();
     this.inputEl.value = draft.draftText;
@@ -499,6 +514,7 @@ export class TopicChatWindow {
 
   private openSettings(): void {
     if (this.settingsOpen || this.destroyed) return;
+    this.modelMenu.close(false);
     this.settingsOpen = true;
     this.settingsMenuEl.hidden = false;
     this.settingsEl.setAttr("aria-expanded", "true");

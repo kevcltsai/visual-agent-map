@@ -26,7 +26,7 @@ async function onloadWrites(saved, options = {}) {
   const plugin = new Proxy(bare, { get: (target, key, receiver) => key in target || typeof key !== 'string' || !/^(register|add)/.test(key) ? Reflect.get(target, key, receiver) : () => ({ setAttribute() {}, addClass() {}, addEventListener() {} }) });
   plugin.manifest = { id: 'visual-agent-map', version: '0.0.0-test', dir: '' };
   plugin.app = { vault, fileManager: { trashFile: record('trashFile'), renameFile: record('renameFile') }, metadataCache: { on: () => ({}), getFileCache: () => null },
-    workspace: { onLayoutReady: callback => { if (options.layoutReady === false) (options.callbacks ??= []).push(callback); else callback(); }, on: () => ({}), getLeavesOfType: () => [], getActiveFile: () => null, getActiveViewOfType: () => null, layoutReady: true }, loadLocalStorage: () => null, saveLocalStorage() {} };
+    workspace: { onLayoutReady: callback => { if (options.layoutReady === false) (options.callbacks ??= []).push(callback); else callback(); }, on: () => ({}), getLeavesOfType: () => [], getActiveFile: () => null, getActiveViewOfType: () => null, layoutReady: true }, loadLocalStorage: key => options.local?.get(key) ?? null, saveLocalStorage: (key, value) => { options.local?.set(key, value); } };
   plugin.loadData = async () => saved;
   plugin.saveData = async data => { if (options.failSave?.()) throw new Error('disk full'); options.saves?.push(JSON.parse(JSON.stringify(data))); };
   plugin.addCommand = command => command;
@@ -206,4 +206,17 @@ test('onload refreshes the style cache once the conversion is done: a file: styl
   assert.equal(got.label.styleName, 'Mix');
   assert.equal(got.issues.missing.length, 0);
   assert.deepEqual(writes.filter(([name]) => ['create', 'createFolder', 'trash', 'trashFile'].includes(name)), []);
+});
+
+test('a device on the old version that drops the backup of the old model settings from the synced file: this device puts it back', async () => {
+  const base = { migrated: true, structureVersion: 2, workspaceInitialized: true, noteStylesFolder: 'WS/Styles' };
+  const old = { cliModel: 'claude:opus', cliReasoning: 'medium', treeModel: 'claude:opus', treeReasoning: 'low', researchModel: '', imageSearchModel: '' };
+  const local = new Map(), first = [], second = [];
+  const { plugin } = await onloadWrites({ ...base, ...old }, { saves: first, local });
+  assert.deepEqual(JSON.parse(JSON.stringify(plugin.settings.modelSettingsBackup)), old);
+  // The old version keeps only the keys it knows and fills its own with defaults.
+  const { plugin: again } = await onloadWrites({ ...base, cliModel: 'claude:sonnet', cliReasoning: 'high', treeModel: '', treeReasoning: 'auto' }, { saves: second, local });
+  assert.deepEqual([again.settings.cliModel, again.settings.cliReasoning], ['claude:sonnet', 'high']);
+  assert.deepEqual(JSON.parse(JSON.stringify(again.settings.modelSettingsBackup)), old, 'the first values, not the defaults of the old version');
+  assert.deepEqual(second.at(-1).modelSettingsBackup, old);
 });

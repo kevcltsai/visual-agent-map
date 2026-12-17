@@ -18,6 +18,7 @@ import type { CardTaskContext } from "./card-task-context";
 import type { RunAvailability } from "./run-availability";
 import type { NoteWriteRecord } from "./note-write-record";
 import type { TopicSelection } from "./topic-selection";
+import { resolveTaskModel } from "../../ai/model-resolution";
 
 /** What synthesizing the selected topics needs from the map view. */
 export interface SelectionSynthesisHost {
@@ -139,7 +140,7 @@ export class SelectionSynthesisRun {
       mapPath: this.path,
       mapId,
       changed: () => this.host.render(),
-      model: () => this.plugin.currentModelChoice(),
+      model: () => resolveTaskModel({ runOnce: options.runOnce, current: this.plugin.currentModelChoice() }),
       readSources: (mode, language) => this.recombinationGroup(sources, refs, mode, language, listedRefs),
       startProgress: model => {
         return this.noteRecord.startTaskProgress(this.noteRecord.taskProgressKey("integration"), model);
@@ -239,7 +240,7 @@ export class SelectionSynthesisRun {
     if (this.notesLoading()) return;
     if (task.state !== "failed" && task.state !== "cancelled") return;
     // The stored options may carry the stopped run's aborted signal; a retry must start with its own.
-    const { signal: _staleSignal, onProgress: _staleProgress, ...retained } = task.options;
+    const { signal: _staleSignal, onProgress: _staleProgress, runOnce: _staleModel, ...retained } = task.options;
     void this.plugin
       .confirmAiUsage(this.plugin.currentModelChoice().model, async () => {
         await this.startSelectionSynthesis(

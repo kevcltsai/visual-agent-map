@@ -13,7 +13,7 @@ import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatExpandOutcome, type ChatRoundWork } from "./map-chat-chain-run";
 import { OUTLINE_NODE_LIMIT } from "./outline-import";
 import type { ResearchSteer } from "../../ai/research-observer";
-import { outlineProposals, proposalOutline } from "./modals";
+import { outlineProposals, proposalOutline, type RunOnceModel } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
 import type { ChatTurnState } from "./chat-turn-state";
@@ -81,7 +81,9 @@ export class ChatExpander {
     signal?: AbortSignal,
     steer?: ResearchSteer,
     /** What the map chat's turn attached; they join the map's sources in the outline request (the topic chat sends none). */
-    turnGroups: ReferenceGroup[] = []
+    turnGroups: ReferenceGroup[] = [],
+    /** The model and level of the message that asked for it. */
+    runOnce?: RunOnceModel
   ): Promise<ChatExpandOutcome> {
     // A batch that is still reading its sources has marked the parent but not registered yet.
     if (this.plugin.expansionCoordinator.isRunning(parent.path) || this.plugin.quickExpandPending.has(parent.path)) {
@@ -122,6 +124,7 @@ export class ChatExpander {
             this.map?.title
           ),
           byContent: true,
+          ...(runOnce ? { runOnce } : {}),
           ...(turnGroups.length ? { chatSources: turnGroups } : {})
         },
         controller.signal,
@@ -194,7 +197,7 @@ export class ChatExpander {
       .map(id => this.map?.nodes.find(node => node.id === id))
       .filter((node): node is MapNode => !!node && !this.runAvailability.aiLockReason("addChild", [node.id]));
     if (!parents.length) return skipped("ui.map_chat_skip_unavailable");
-    // The chat request is the confirmation of the changes, not of the AI call: the tree model's
+    // The chat request is the confirmation of the changes, not of the AI call: the model's
     // usage notice is asked first, like the expand button. The subtopics are then added without the review window.
     const infos = await Promise.all(
       parents.map(async parent => ({
@@ -202,6 +205,7 @@ export class ChatExpander {
         note: await this.plugin.repo.readNote(parent.path, this.map ?? undefined)
       }))
     );
+    const choice = this.runAvailability.chatChoice();
     const expandChat = this.chat;
     const expandTurns = expandChat?.transcript().length ?? 0;
     const expandRecord = this.chatTurn.chatLastRecord;
@@ -220,7 +224,7 @@ export class ChatExpander {
     for (const { parent, note } of infos) {
       const done = new Promise<ChatExpandOutcome>(resolve => {
         Promise.resolve(
-          this.plugin.confirmAiUsage(this.plugin.treeModelChoice().model, async () => {
+          this.plugin.confirmAiUsage(choice.model, async () => {
             if (work?.controller.signal.aborted) {
               resolve({ status: "stopped" });
               return;
@@ -230,7 +234,8 @@ export class ChatExpander {
               action.direction,
               work?.controller.signal,
               undefined,
-              expandGroups
+              expandGroups,
+              choice
             )) ?? {
               status: "succeeded" as const,
               titles: []

@@ -4,9 +4,6 @@ import type { ReasoningLevel } from "../ai/types";
 import type { AiCalls } from "./ai-calls";
 import type { PreparedStep } from "./step-runner";
 
-/** The effort a step runs with: the user's `auto` means low. A pre-started process has to be asked for the same value. */
-export const stepEffort = (reasoning: ReasoningLevel): string => (reasoning === "auto" ? "low" : reasoning);
-
 /**
  * What the model runtime reports while a step runs, passed straight down to its controls. `onFirstEvent` is Claude's first
  * stream event; `onActivity` is Codex's `started | searching | reading | writing`; `onText` is Codex's visible message text so
@@ -61,7 +58,7 @@ export function providerStepRunner<
       prepared,
       {
         model: request.model,
-        effort: stepEffort(request.reasoning),
+        effort: request.reasoning,
         topic: config.topic(request),
         taskName: config.name,
         signal,

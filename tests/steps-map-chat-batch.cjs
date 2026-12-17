@@ -245,7 +245,7 @@ async function rig(options = {}) {
   Object.assign(instance, {
     closed: false, chat, chatLogState: { session: { writer: null, last: null }, markResearchRecorded() {} }, map: { nodes },
     selection: { state: { multiSelected: new Set() }, chatSelect(list) { this.state.multiSelected = new Set(list); } },
-    plugin: { settings: { mapChatRecords: false }, expansionCoordinator: { isRunning: () => options.running === true } },
+    plugin: { settings: { mapChatRecords: false }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning ?? 'low' }; }, expansionCoordinator: { isRunning: () => options.running === true } },
     notes: new Map(nodes.map(node => [node.id, { title: node.title }])),
     multiResearchKey: () => 'k',
     canSelectTopics: () => true,

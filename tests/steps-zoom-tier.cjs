@@ -135,7 +135,7 @@ test('a tier change redraws the edges once but a height change it causes is neve
     v.map.id = 'm';
     v.mapCanvas.zoomTier = tier;
     v.mapLayout.cardHeightOf = id => heights[id];
-    v.mapCanvas.cardEls = new Map(Object.keys(heights).map(id => [id, { get offsetHeight() { return heights[id]; }, dataset: {}, style: { height: '' } }]));
+    v.mapCanvas.cardEls = new Map(Object.keys(heights).map(id => [id, { get offsetHeight() { return heights[id]; }, dataset: {}, style: { height: '' }, querySelector: () => null, createSpan() {}, toggleClass() {} }]));
     v.mapCanvas.hiddenTab = () => false; v.noteLoading.noteLoad = null; v.renderHold = 0; v.history = {}; v.canvasHold.dragging = false;
     v.mapLayout.ringTidyNeeded = () => false;
     v.mapLayout.heightsSeen = new Map(); v.mapLayout.heightsSeenMap = null; v.cardFit.settling = false;
@@ -159,7 +159,7 @@ test('stylesheet: tiers show only what the ticket says, the old 60% rules stay',
   assert.match(css, /\.vam-viewport\.is-zoom-overview[^{]*\.vam-node-stop[^{]*\{[^}]*scale\(calc\([^)]*var\(--vam-zoom/, 'the stop button is counter-scaled');
   assert.match(css, /\.vam-card-detail-line\s*\{[^}]*display:\s*none/, 'the detail line is built but hidden by default');
   assert.match(css, /\.vam-viewport\.is-zoom-detail \.vam-card-detail-line\s*\{[^}]*display:\s*block/);
-  assert.match(css, /\.vam-viewport\.is-zoom-detail[^{]*\.vam-card-summary[^{]*\{[^}]*-webkit-line-clamp:\s*8/);
+  assert.doesNotMatch(css, /\.vam-viewport\.is-zoom-detail[^{]*\.vam-card-summary[^{]*\{[^}]*-webkit-line-clamp/, 'the detail tier shows the summary whole too');
   assert.ok(css.includes('.vam-viewport.is-zoomed-out .vam-node-header > .vam-node-rerun'), 'is-zoomed-out rule kept');
   assert.match(read('experiences/visual-map/map-camera.ts'), /const TOOLS_MIN_ZOOM = 0\.6;/);
   assert.match(read('experiences/visual-map/map-camera.ts'), /const RELATION_LABEL_MIN_ZOOM = 0\.6;/);

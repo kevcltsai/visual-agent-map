@@ -488,3 +488,49 @@ test('the room a running card took for its progress is given back when the run e
   running.clear(); view.render(); await h.still();
   assert.deepEqual(h.ys(), start);
 });
+
+// A map saved when summaries were cut at 3 lines: on its first look, a card whose summary now shows whole and covers the next one pushes it once; a map with room is not written, and a second look moves nothing.
+const openingHarness = async (rows, tall) => {
+  const h = await harness([['r', null, 0, 0], ...rows], { layout: { direction: 'right', spacing: 'standard' } });
+  const { view } = h;
+  const ownerDocument = { defaultView: { getComputedStyle: () => ({ lineHeight: '20px' }) } };
+  const heightOf = id => (tall.has(h.named(view.notes.get(id)?.title ?? '')?.id) || tall.has(id) ? 180 : 100);
+  view.mapLayout.cardHeightOf = heightOf;
+  const cardsNow = () => new Map(view.map.nodes.map(n => [n.id, { isConnected: false, style: {}, dataset: {}, get offsetHeight() { return heightOf(n.id); }, querySelector: () => ({ ownerDocument, offsetHeight: tall.has(n.id) ? 140 : 40 }) }]));
+  view.mapCanvas.cardEls = cardsNow();
+  h.open = async () => { view.cardFit.settleCardHeights(); for (let i = 0; i < 12; i++) { await h.settled(); await new Promise(resolve => setTimeout(resolve, 2)); } };
+  return h;
+};
+test('first look: a long summary that covers the next card pushes it; a second look and a map with room write nothing', async () => {
+  const tall = new Set();
+  const h = await openingHarness([['a', 'r', 380, 0], ['b', 'r', 380, 124]], tall);
+  tall.add(h.named('a').id);
+  await h.open();
+  assert.equal(h.named('b').y >= 180, true, 'b is below the grown a');
+  const after = h.named('b').y, writes = h.view.history.past.length;
+  await h.open();
+  assert.equal(h.named('b').y, after);
+  assert.equal(h.view.history.past.length, writes, 'the second look writes nothing');
+  const ownerDocument = { defaultView: { getComputedStyle: () => ({ lineHeight: '20px' }) } };
+  const roomy = await openingHarness([['a', 'r', 380, 0], ['b', 'r', 380, 300]], new Set());
+  roomy.view.mapCanvas.cardEls.forEach(c => { c.querySelector = () => ({ ownerDocument, offsetHeight: 140 }); });
+  await roomy.open();
+  assert.equal(roomy.named('b').y, 300, 'room enough: nothing moves');
+  assert.equal(roomy.view.history.past.length, 0);
+});
+test('first look: a map opened zoomed out (under 60%) has no cards covering each other, and a later look moves nothing', async () => {
+  const tall = new Set();
+  const h = await openingHarness([['a', 'r', 380, 0], ['b', 'r', 380, 124]], tall);
+  tall.add(h.named('a').id);
+  h.view.mapCanvas.zoomTier = 'overview';
+  h.view.cardFit.settleCardHeights();
+  for (let i = 0; i < 12; i++) { await h.settled(); await new Promise(resolve => setTimeout(resolve, 2)); }
+  assert.equal(h.named('b').y >= 180, true, 'b is below the grown a already at the first look');
+  const after = h.named('b').y, writes = h.view.history.past.length;
+  h.view.mapCanvas.zoomTier = 'normal';
+  h.view.cardFit.settleFirstLookAfterTier();
+  h.view.cardFit.settleCardHeights();
+  await h.settled();
+  assert.equal(h.named('b').y, after);
+  assert.equal(h.view.history.past.length, writes, 'back at normal zoom nothing more is written');
+});

@@ -92,10 +92,11 @@ test("migrated card selectors carry no px literal in spacing, radius or font siz
   for (const selector of MIGRATED) assert.ok(seen.has(selector), `${selector} not found`);
 });
 
-test("card title keeps wrapping anywhere and the summary keeps its 3-line clamp", () => {
+test("card title keeps wrapping anywhere and the summary is not clamped", () => {
   const css = readFileSync(resolve(root, "styles.css"), "utf8");
   assert.match(css, /^\.vam-card-title \{[^}]*overflow-wrap: anywhere/m);
-  assert.match(css, /^\.vam-card-summary \{[^}]*-webkit-line-clamp: 3/m);
+  assert.doesNotMatch(css, /^\.vam-card-summary \{[^}]*-webkit-line-clamp/m);
+  assert.doesNotMatch(css, /vam-card-summary \{ -webkit-line-clamp/);
 });
 
 test('A4: resize handles show on selection or focus, never on hover (hover only changes the border)', () => {

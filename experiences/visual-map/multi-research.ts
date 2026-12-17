@@ -550,6 +550,8 @@ export class MultiResearch {
                       ...(rewrite ? { rewrite: true } : {}),
                       ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
                       ...(choices.runOnce ? { runOnce: choices.runOnce } : {}),
+                      queueCharts: job =>
+                        this.noteRecord.queueBatchCharts(job, flow?.watch(child.id), plan?.chartOwner),
                       scope: {
                         ...this.topicIntegration.integrationScopeOf(
                           session!,

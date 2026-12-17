@@ -26,7 +26,8 @@
 ### Fixed
 
 - With web research off, map chat no longer goes online to find a picture; it says that web research is needed. Research you ask for "with pictures" does not search for one either.
-- "At most N AI calls" counts the web look-up of each researched card, and no look-up or picture search with web research off.
+- "At most N AI calls" counts the web look-up of each researched card, the plan of each tree, the settled figures and the cross proofread, and no look-up or picture search with web research off. The text says that automatic resends after a failure are extra.
+- With diagrams on, a parent card integrated by Research all or by map chat when it brings results up to the question gets diagrams too, like a card integrated on its own.
 - Picture books find photos on Wikimedia Commons again: its new thumbnail addresses were refused, and a busy search counted as "no picture".
 - Map chat answers much sooner when it changes the map: a reply with cards is no longer written twice, and no longer spells out empty fields.
 - Map chat answers from what it already knows unless you ask for research; research that stopped is no longer started again by itself. A button starts it when you want it.

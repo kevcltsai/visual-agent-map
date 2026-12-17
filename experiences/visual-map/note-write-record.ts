@@ -14,6 +14,7 @@ import type { DetailTemplate } from "../../ai/detail-templates";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import { backupNoteFile } from "./note-backup";
 import { type QueuedCharts, type WritebackHooks } from "./topic-run";
+import type { CardWatch } from "./research-flow";
 import type { AiResult, TaskContext } from "../../ai/types";
 import type { ResearchObserver } from "../../ai/research-observer";
 import type { App } from "obsidian";
@@ -221,8 +222,15 @@ export class NoteWriteRecord {
   recordProofFix(path: string, before: Note, after: Note): void {
     this.recordNoteWrite(path, before, after, t("ui.proof_fix"));
   }
+  /** The charts of a card of a batch: after the cross proofread when `watch` is on the card, else now. Stopping `owner` ends them. */
+  queueBatchCharts(queued: QueuedCharts, watch: CardWatch | undefined, owner: AbortSignal | undefined): void {
+    const job = { ...queued, owner };
+    if (watch)
+      watch.holdCharts((saved, signal) => this.startHeldCharts({ ...job, saved, detail: saved.detail }, signal));
+    else this.queueCharts(job);
+  }
   /** Charts that waited for the rest of the batch: none are asked for a note that changed, was locked or has another run on it since. */
-  async startHeldCharts(job: QueuedCharts, signal: AbortSignal): Promise<void> {
+  private async startHeldCharts(job: QueuedCharts, signal: AbortSignal): Promise<void> {
     const latest = await this.plugin.repo.readNote(job.path, this.map ?? undefined);
     if (signal.aborted || latest.aiLocked || this.plugin.topicRuns.isBusy(job.path)) return;
     if (this.chartSnapshot(latest) === this.chartSnapshot(job.saved)) this.queueCharts(job);

@@ -375,7 +375,7 @@ export function finishRound(state: MapChatChainState, end: MapChatRoundEnd): Ste
 
 /** What a roll-up came to. */
 export interface MapChatRollupEnd {
-  /** AI calls the roll-up started (one per card integrated). */
+  /** AI calls the roll-up started (the integration of each card and its diagram call). */
   calls: number;
   /** A final question card was written. */
   wrote: boolean;

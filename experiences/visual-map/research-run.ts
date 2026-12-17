@@ -347,14 +347,7 @@ export class ResearchRun {
         this.noteRecord.recordNoteWrite(node.path, before, after, t("ui.research_image_undo"));
         watch?.changed(after);
       },
-      queueCharts: queued => {
-        const job = { ...queued, owner: chartOwner };
-        return watch
-          ? watch.holdCharts((saved, signal) =>
-              this.noteRecord.startHeldCharts({ ...job, saved, detail: saved.detail }, signal)
-            )
-          : this.noteRecord.queueCharts(job);
-      }
+      queueCharts: job => this.noteRecord.queueBatchCharts(job, watch, chartOwner)
     });
   }
 }

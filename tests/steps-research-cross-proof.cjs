@@ -217,18 +217,18 @@ test('4: the charts start after the cross proofread, from the fixed text; the ca
   assert.equal(h.charts.length, 0);
   h.cross.open(); await run; await h.done();
   assert.equal(h.live.size, 0);
-  assert.deepEqual(h.charts.map(job => job.path), h.kids.map(kid => kid.path), 'the cards that have charts today');
-  assert.match(h.charts[1].detail, /takes 77/);
+  assert.deepEqual(h.charts.map(job => job.path).sort(), [h.kids[0], h.root, h.kids[1]].map(node => node.path).sort(), 'the parent too');
+  assert.ok(h.charts.filter(job => job.path !== h.kids[0].path).every(job => /takes 77/.test(job.detail)));
   assert.ok(h.charts.every(job => job.detail === job.saved));
 });
 
 test('4: the charts still start when the cross proofread is not made, fails or has one note only, and not for a note locked or edited since', async () => {
   const failing = entry => { if (entry.title !== 'Kid1') throw new Error('broke'); return write(entry); };
   for (const [name, options, calls, want] of [
-    ['no port', { noPort: true }, 0, 2],
-    ['failed', { reply: () => { throw new Error('boom'); } }, 1, 2],
+    ['no port', { noPort: true }, 0, 3],
+    ['failed', { reply: () => { throw new Error('boom'); } }, 1, 3],
     ['one note', { ask: failing }, 0, 1],
-    ['present order', { lookUp: () => { throw new Error('no web'); } }, 1, 2]
+    ['present order', { lookUp: () => { throw new Error('no web'); } }, 1, 3]
   ]) {
     const h = await batch(options);
     await h.start(); await h.done();
@@ -241,7 +241,7 @@ test('4: the charts still start when the cross proofread is not made, fails or h
   await poll(() => !h.state().runningPaths.length);
   await h.repo.writeAiLocked(h.kids[0].path, true);
   h.cross.open(); await run; await h.done();
-  assert.deepEqual(h.charts.map(job => job.path), [h.kids[1].path]);
+  assert.deepEqual(h.charts.map(job => job.path).sort(), [h.root.path, h.kids[1].path].sort());
 });
 
 // The batch also records in `aligned-to` what a written parent rests on (tree changes); the rest of every file must stay as it was.
@@ -267,7 +267,7 @@ test('5: a failure, a time limit, a reply of no use or too much text: the notes 
     assert.match(line(), /cards were not proofread/, name);
     assert.doesNotMatch(line(), /no problems found/, name);
     assert.equal(h.state().succeeded, 3, name);
-    assert.equal(h.charts.length, 2, name);
+    assert.equal(h.charts.length, 3, name);
   }
 });
 

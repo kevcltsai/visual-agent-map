@@ -1,5 +1,6 @@
 import { type ReferenceGroup } from "../../ai/reference-materials";
-import { researchBatchCalls, researchCardCalls } from "../../core/research-calls";
+import { researchBatchCalls } from "../../core/research-calls";
+import { groupByRoot } from "../../core/research-plan";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapNode } from "../../map-model";
@@ -74,7 +75,10 @@ export class ResearchStatus {
       this.plugin.app,
       names,
       // At most: every topic's worst case on the settings as they are now.
-      researchBatchCalls(names.length, names.length * researchCardCalls(basis), basis.web),
+      researchBatchCalls(
+        [...groupByRoot(this.map.nodes, listed).values()].map(ids => ids.length),
+        basis
+      ),
       request =>
         void (async () => {
           // The dialog is closed while the map is written: keep the batch the dialog listed.

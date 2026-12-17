@@ -1,12 +1,12 @@
 import { t } from "../../i18n";
 
 /**
- * Why a card of the trees a run was for was not written. "final": a final question is worked out from the others. "empty": a
- * researched note without any text. "changed": its note changed while it was being written. "nothing": no researched card below it
+ * Why a card of the trees a run was for was not written. "final": a final question is worked out from the others. "vague": its
+ * title names no subject, so the AI had nothing to say about it. "changed": its note changed while it was being written. "nothing": no researched card below it
  * to write it from. "left": the run ended before it came to it.
  */
-export type SkipReason = "researched" | "final" | "locked" | "busy" | "empty" | "nothing" | "changed" | "left";
-const REASONS: readonly SkipReason[] = ["researched", "final", "locked", "busy", "empty", "nothing", "changed", "left"];
+export type SkipReason = "researched" | "final" | "locked" | "busy" | "vague" | "nothing" | "changed" | "left";
+const REASONS: readonly SkipReason[] = ["researched", "final", "locked", "busy", "vague", "nothing", "changed", "left"];
 
 /**
  * The reasons that happened in this run with how many cards each, adding up to `skipped`: cards without a known reason are the ones

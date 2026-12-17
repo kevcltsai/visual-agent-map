@@ -12,6 +12,7 @@ import {
   recordOf,
   type BookStepBase
 } from "../book-pipeline/base";
+import { withoutCardStatus } from "./card-status";
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
 
@@ -47,6 +48,7 @@ export interface ResearchOutlineRequest extends BookStepBase {
 }
 /** What one card gets: its 深摘要 (see core/deep-summary.ts), its preview, and the English words its cover is searched by. */
 export interface ResearchOutlineText {
+  /** Empty: the reply only says that the card has nothing yet, because its title names no subject. Nothing is to be written. */
   summary: string;
   /** Empty for a researched card: it keeps the preview it has. */
   preview: string;
@@ -110,7 +112,7 @@ function previewWithout(preview: string, said: readonly string[]): string {
 /** 全部研究深摘要: the summary, the preview and the cover words of each card of a tree; of a researched card only the summary counts. */
 export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, ResearchOutlineReply> = {
   id: "research-outline",
-  version: 5,
+  version: 6,
   render: request => {
     const { cards, write, language, title, findings, covers, today } = request;
     const codes = new Map(cards.map((card, index) => [card.id, `n${index + 1}`]));
@@ -153,14 +155,30 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
       const row = recordOf(item, "cards");
       const card = request.cards.find((_, index) => `n${index + 1}` === row.card);
       if (!card || texts.has(card.id)) continue;
-      const lead = singleLine(row.summary, 200);
-      const points = (Array.isArray(row.points) ? row.points : [])
+      const said = singleLine(row.summary, 200);
+      // Without a note the AI may write about the card ("not researched yet") instead of its subject.
+      const onSubject = card.content ? (text: string) => text : withoutCardStatus;
+      const lead = onSubject(said);
+      if (said && !lead) {
+        texts.set(card.id, { summary: "", preview: "" });
+        continue;
+      }
+      const given = (Array.isArray(row.points) ? row.points : [])
         .map(point => singleLine(point, 200).replace(/^(?:[-*•]|\d+[.)、])\s*/, ""))
-        .filter(point => point && bare(point) !== bare(lead))
-        .slice(0, DEEP_SUMMARY_MAX_POINTS);
-      const preview = card.content
-        ? ""
-        : previewWithout(typeof row.preview === "string" ? row.preview : "", [lead, ...points]);
+        .filter(point => point && bare(point) !== bare(lead));
+      const points = given.map(onSubject).filter(Boolean).slice(0, DEEP_SUMMARY_MAX_POINTS);
+      const written = typeof row.preview === "string" ? onSubject(row.preview) : "";
+      // Points that went are made up for by the first sentences of the preview, which then does not say them again.
+      if (given.length >= DEEP_SUMMARY_MIN_POINTS && points.length < DEEP_SUMMARY_MIN_POINTS)
+        points.push(
+          ...previewWithout(written, [lead, ...points])
+            .split("\n")
+            .filter(line => line.trim() && !line.includes("|"))
+            .flatMap(sentencesOf)
+            .map(sentence => singleLine(sentence, 200))
+            .slice(0, DEEP_SUMMARY_MIN_POINTS - points.length)
+        );
+      const preview = card.content ? "" : previewWithout(written, [lead, ...points]);
       if (!lead || points.length < DEEP_SUMMARY_MIN_POINTS || (!preview && !card.content)) continue;
       // Live (haiku): "true：cat cafe, domestic cat" — the switch said back, and a second choice.
       const cover =

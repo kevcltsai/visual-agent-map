@@ -729,6 +729,101 @@ test('the reply: unknown and repeated cards are dropped, a context card is kept 
   assert.ok(researchOutlineStep.render(researched).includes('"content":"Its note."'));
 });
 
+test('the reply: what it says about the card instead of its subject goes; a card it says nothing else about is left for the caller to skip', () => {
+  const full = extra => row({ summary: '迷迭香耐旱但怕積水。', points: ['澆水：土乾透再澆。', '排水：盆底要有孔。', '日照：每天六小時。'], preview: '根部泡水會缺氧。', ...extra });
+  const said = extra => parse([full(extra)]).get('a');
+  for (const summary of ['此卡尚未研究，需要先補充資料。', '目前沒有任何筆記或摘要，此卡的結論尚無法判定。', '目前沒有可依據的內容，只是預留位置。', '尚未定義要討論的問題，需先釐清範圍。', '这张卡还没有研究。', 'This card has not been researched yet.', 'No content is available yet.'])
+    assert.deepEqual({ ...said({ summary }) }, { summary: '', preview: '' }, summary);
+  assert.equal(said({ summary: '陽台種香草先看日照，再控制澆水，其餘分支目前仍待補充。' }).summary.split('\n')[0], '陽台種香草先看日照，再控制澆水。');
+  const cut = said({ preview: '根部泡水會缺氧。此卡只有一句，沒有記錄盆器。\n\n有一張卡尚未研究，無法判斷其內容。梅雨季要少澆。' });
+  assert.equal(cut.preview, '根部泡水會缺氧。\n\n梅雨季要少澆。');
+  // A point that goes is made up for from the preview, which then does not say it again.
+  const filled = said({ points: ['澆水：土乾透再澆。', '排水：盆底要有孔。', '現況：沒有子卡、說明或查詢結果可供判斷。'], preview: '根部泡水會缺氧。梅雨季要少澆。' });
+  assert.deepEqual([filled.summary, filled.preview], ['迷迭香耐旱但怕積水。\n\n- 澆水：土乾透再澆。\n- 排水：盆底要有孔。\n- 根部泡水會缺氧。', '梅雨季要少澆。']);
+});
+
+test('the reply: sentences that only look like it stay, and so does all that is written from a note', () => {
+  const { withoutCardStatus } = load('core/steps/research-outline/card-status.ts');
+  for (const text of ['這張卡沒有年費，海外手續費 1.5%。', '這種藥的長期安全性尚未研究。', '政府尚未確定補助範圍。', '目前沒有可靠的結論，各研究差異大。', '讀的人只看標題，上下文常被截掉。', '沒有摘要的論文較少被引用。', '這個題目看起來沒有什麼值得記錄。', 'The card has no annual fee, 1,000 points a year.', '| 此卡尚未研究 | 1 |'])
+    assert.equal(withoutCardStatus(text), text);
+  const researched = { ...REQUEST, cards: [REQUEST.cards[0], { ...REQUEST.cards[1], content: 'Its note.' }] };
+  assert.match(parse([row({ summary: '這份筆記沒有記錄盆器大小。' })], researched).get('a').summary, /^這份筆記沒有記錄盆器大小。/);
+});
+
+/** A card that is called researched, with one sentence and nothing else in its note, as an older version left them. */
+const oneSentence = async (h, card, summary = 'Dry soil, no standing water.') => {
+  await h.repo.updateNote(card.path, { summary, status: 'completed' });
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(card.path), text => text.replace(/^(summary-ai-hash|summary-text-hash|preview-auto-hash|preview-initialized):.*\n/gm, '').replace(/> \[!info\]- Preview\n(?:>.*\n)+\n/, ''));
+  await h.sync();
+};
+
+test('a card called researched whose note has no text is written like one that is not, each time it runs; undo brings it back', async () => {
+  let round = 0;
+  const h = await tree({ outline: async request => { const now = ++round; return new Map([...request.write].map(id => [id, { summary: `R${now} ${deep(id)}`, preview: `Preview ${now} of ${id}.` }])); } });
+  const steps = [];
+  h.view.session.history.pushSolo = step => steps.push(step);
+  const [card] = h.kids;
+  await oneSentence(h, card);
+  const before = await h.raw(card);
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.calls.length, 1, 'in the call of the other cards');
+  assert.equal(h.calls[0].findings, 'FOUND');
+  const asked = h.calls[0].cards.find(item => item.id === card.id);
+  assert.deepEqual([asked.summary, asked.content], ['Dry soil, no standing water.', undefined]);
+  let note = await h.note(card);
+  assert.deepEqual([note.summary, note.status, note.researchOutline], [`R1 ${deep(card.id)}`, 'completed', true]);
+  assert.match(note.preview, /Preview 1 of/);
+  assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('Dry soil, no standing water.')));
+  assert.ok(notices.at(-1).includes('3 cards. 3 summaries written, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
+  const file = async () => (await h.raw(card)).replace(/^updated:.*$/m, '');
+  const first = await file();
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.calls.length, 2, 'its first preview is not taken for its note');
+  assert.equal(h.calls[1].cards.find(item => item.id === card.id).summary, '');
+  note = await h.note(card);
+  assert.match(note.preview, /Preview 2 of/);
+  await steps[1].undo();
+  assert.equal(await file(), first);
+  await steps[0].undo();
+  assert.equal((await h.note(card)).summary, 'Dry soil, no standing water.');
+  assert.equal((await h.raw(card)).split('## Detail')[1], before.split('## Detail')[1]);
+  assert.ok(!(await h.raw(card)).includes('Preview'));
+});
+
+test('a card called researched without text keeps a summary the user wrote; one that got text since is written from it', async () => {
+  const h = await tree();
+  await oneSentence(h, h.kids[0]);
+  await typeSummary(h, h.kids[0], 'My own words');
+  await oneSentence(h, h.kids[1]);
+  await h.view.treeProof.levels.start('outline');
+  assert.equal((await h.note(h.kids[0])).summary, 'My own words');
+  await h.repo.updateNote(h.kids[1].path, { detail: 'Rent rose 5% a year.' });
+  await h.sync();
+  h.calls.length = 0;
+  await h.view.treeProof.levels.start('outline');
+  assert.match(h.calls.flatMap(call => call.cards).find(item => item.id === h.kids[1].id && item.content).content, /Rent rose 5%/);
+});
+
+test('rewrite of a card called researched without text looks up and writes its preview too', async () => {
+  const h = await tree();
+  await oneSentence(h, h.kids[0]);
+  await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
+  assert.equal(h.lookups.length, 1);
+  const note = await h.note(h.kids[0]);
+  assert.deepEqual([note.summary, note.researchOutline], [deep(h.kids[0].id), true]);
+  assert.match(note.preview, /Preview of/);
+});
+
+test('a card the reply has nothing to say about stays as it is and is counted with the reason; no call is added', async () => {
+  const h = await tree({ outline: async request => new Map([...request.write].map(id => [id, id === h.kids[0].id ? { summary: '', preview: '' } : replyTo(request).get(id)])) });
+  const before = await h.raw(h.kids[0]);
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.calls.length, 1);
+  assert.equal(await h.raw(h.kids[0]), before);
+  assert.ok(notices.at(-1).includes('2 summaries written, 0 of your own kept, 1 skipped, 0 failed.'), notices.at(-1));
+  assert.ok(notices.at(-1).includes('title names no subject 1'), notices.at(-1));
+});
+
 test('the reply: the preview never repeats the summary and has no chart; a cover is English words only', () => {
   const text = parse([row({ preview: 'One holds. Margin is 60%.\n\n```mermaid\ngraph TD\n```\n\n| a | b |\n|---|---|', cover: 'coffee roaster' })]).get('a');
   assert.ok(!text.preview.includes('One holds') && !text.preview.includes('mermaid'));

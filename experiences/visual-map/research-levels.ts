@@ -148,12 +148,20 @@ const noteContent = ({
     followedPreview(previewSection ?? "", "", previewAutoHash, previewInitialized === true).preview !== null;
   const own = preview.replace(summaryLead(summary), "");
   const body = proofBody(detail);
-  return (
-    proofBody(
-      `${automatic && body ? own.replace(/^\s*[^\s#>|<!*+\-`][^\n]*(?=\n\s*\n|\s*$)/, "") : own}\n\n${detail}`
-    ) || proofBody(preview)
+  return proofBody(
+    `${automatic && body ? own.replace(/^\s*[^\s#>|<!*+\-`][^\n]*(?=\n\s*\n|\s*$)/, "") : own}\n\n${detail}`
   );
 };
+
+/**
+ * What 深摘要 writes a card from: the text of its note when it is researched. "" for a card that is not, and for one that is
+ * called researched but whose note has nothing but its summary: both are written from the titles and the cards above and below. The
+ * preview an earlier 深摘要 gave such a card is no text of its own either.
+ */
+const researchedContent = (note: Note): string =>
+  note.status === "idea" || note.status === "error" || (note.researchOutline && !proofBody(note.detail))
+    ? ""
+    : noteContent(note);
 
 /** 全部研究深摘要 and 全部研究淺研究 on this map. They share 全部研究's run key, so its button shows them and stops them. */
 export class ResearchLevels {
@@ -264,8 +272,7 @@ export class ResearchLevels {
         const { webResearch } = this.plugin.settings;
         const saved = await this.plugin.repo.readNote(path, map);
         if (saved.aiLocked) return void new Notice(t("ui.card_action_off_ai_lock"));
-        const researched = saved.status !== "idea" && saved.status !== "error";
-        const content = researched ? noteContent(saved) : "";
+        const content = researchedContent(saved);
         const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
         const { signal } = new AbortController();
         const request = {
@@ -286,17 +293,19 @@ export class ResearchLevels {
         // Looked up for this card, with the cards right above and below it.
         const near = cards.filter(card => [card.id, card.parentId].includes(id) || card.id === node.parentId);
         const findings =
-          webResearch !== false && !researched ? await this.lookUp({ ...request, cards: near }, signal) : "";
+          webResearch !== false && !content ? await this.lookUp({ ...request, cards: near }, signal) : "";
         const reply = await this.plugin.topicRuns.outline(
           { ...request, cards, write: [id], findings, covers: false },
           signal
         );
         const text = reply.get(id);
         const changes: SummaryChange[] = [];
-        if (!text || !(await this.backup(path))) return void new Notice(t("ui.summary_rewrite_failed_0", saved.title));
+        if (!text?.summary || !(await this.backup(path)))
+          return void new Notice(t("ui.summary_rewrite_failed_0", saved.title));
         const wrote = await this.plugin.topicRuns.writeOutline({
           path,
           saved,
+          researched: !!content,
           summary: text.summary,
           preview: text.preview,
           map,
@@ -526,13 +535,13 @@ export class ResearchLevels {
       const note = blocked ? null : await this.plugin.repo.readNote(pathOf.get(id)!, map).catch(() => null);
       // By the file, not by what the map last showed: another window may have researched the card.
       const researched = !!note && note.status !== "idea" && note.status !== "error";
-      const content = researched ? noteContent(note) : "";
       // The user's summary stays; a card that is not researched still gets its preview, once.
       if (note && !note.aiLocked && summaryRule(note) === "keep" && (researched || note.researchOutline)) result.kept++;
-      else if (note && !note.aiLocked && (content || !researched)) {
+      else if (note && !note.aiLocked) {
         read.set(id, note);
+        const content = researchedContent(note);
         if (content) contents.set(id, content);
-      } else result.skipped.push(blocked ?? (note?.aiLocked ? "locked" : note ? "empty" : "left"));
+      } else result.skipped.push(blocked ?? (note ? "locked" : "left"));
     }
     const cards = tree.cards.map(card => {
       const summary = read.get(card.id)?.summary ?? card.summary;
@@ -568,6 +577,7 @@ export class ResearchLevels {
       result.failedTitles.push(read.get(id)!.title);
     };
     const writeOne = async (id: string, text: ResearchOutlineText): Promise<void> => {
+      if (!text.summary) return void result.skipped.push("vague");
       const saved = read.get(id)!;
       const path = pathOf.get(id)!;
       const rule = summaryRule(saved);
@@ -575,6 +585,7 @@ export class ResearchLevels {
       const wrote = await runs.writeOutline({
         path,
         saved,
+        researched: contents.has(id),
         summary: rule === "keep" ? undefined : text.summary,
         preview: text.preview,
         map,
@@ -617,7 +628,8 @@ export class ResearchLevels {
         );
         // A researched card is only ever written from its own content, which no other call read.
         for (const [id, text] of reply)
-          if (!write.includes(id) && ids.includes(id) && (online || !spare.has(id))) spare.set(id, text);
+          if (text.summary && !write.includes(id) && ids.includes(id) && (online || !spare.has(id)))
+            spare.set(id, text);
         for (const id of write) {
           if (signal.aborted) break;
           const text = reply.get(id);

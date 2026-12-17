@@ -2148,6 +2148,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-state.is-seam::before { background: var(--vam-warning, var(--color-orange)); }
 .vam-book-abandon-card { margin-top: var(--vam-space-2, 8px); padding: 10px var(--vam-space-3, 12px); border: 1px solid var(--vam-border, var(--background-modifier-border)); border-radius: var(--radius-m); background: var(--vam-surface, var(--background-primary)); }
 .vam-book-abandon-card p { margin: var(--vam-space-1, 4px) 0 var(--vam-space-2, 8px); color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-small); }
+.vam-book-unfinished { margin-top: var(--vam-space-2, 8px); display: flex; flex-direction: column; gap: var(--vam-space-1, 4px); }
+.vam-book-unfinished-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vam-space-2, 8px); font-size: var(--font-ui-small); }
+.vam-book-unfinished-text { color: var(--vam-muted, var(--text-muted)); }
 .vam-book-abandon-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .vam-node-header > .vam-node-rerun { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .vam-node-header > .vam-node-rerun .svg-icon { width: 12px; height: 12px; }

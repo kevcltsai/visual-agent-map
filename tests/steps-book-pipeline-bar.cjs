@@ -566,8 +566,10 @@ test('P8c bar: a finished book shows the chapters, what the AI fixed and the ope
   const calls = [];
   const bar = dom.element('div');
   bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues: () => calls.push('issues') });
-  assert.equal(bundle.bookTitleText(state), '圖文書：已完成');
-  assert.equal(one(bar, 'vam-book-done-counts').text, '4 章・AI 修了 6 處・仍有問題 2 項');
+  assert.equal(bundle.bookTitleText(state), '圖文書：還沒完成', 'a must-fix problem left: never "finished"');
+  assert.equal(one(bar, 'vam-book-done-counts').text, '還沒完成：2 項需要你看');
+  assert.equal(state.mustItems.length, state.ai.open, 'the list has as many items as the closing page\'s "to fix"');
+  assert.ok(!/已完成/.test(texts(bar).join('|')), 'no finished wording anywhere on the bar');
   const button = one(bar, 'vam-book-open-issues');
   assert.equal(button.text, '看仍有問題');
   button.click();

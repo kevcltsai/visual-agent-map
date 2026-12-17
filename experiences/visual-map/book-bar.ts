@@ -13,7 +13,7 @@ import {
   v2BookSidecarPath
 } from "../../core/book-pipeline/model";
 import { renderBookV2Bar } from "./book-v2";
-import { bookBarState, renderBookBar, runBookEntry } from "./book-pipeline-ui";
+import { bookBarState, renderBookBar, runBookEntry, type BookMustView } from "./book-pipeline-ui";
 import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
 import { ChatRecords } from "./chat-records";
@@ -241,8 +241,15 @@ export class BookBar {
         this.researchStageClock.trackResearchElapsed(element, startedAt);
       },
       openRoot: () => void this.openBookRoot(),
-      share: () => void this.host.openShare(false),
-      saveHtml: () => void this.host.openShare(true),
+      share: () => {
+        this.warnUnfinishedBeforeShare(path, state.mustItems);
+        void this.host.openShare(false);
+      },
+      saveHtml: () => {
+        this.warnUnfinishedBeforeShare(path, state.mustItems);
+        void this.host.openShare(true);
+      },
+      openChapter: nodeId => void this.openBookChapter(nodeId),
       openIssues: () => void this.openBookOpenIssues(),
       undoStructure: ids => void this.bookStructurePanel.undoBookStructure(path, ids),
       ...(state.length ? { length: this.bookStructurePanel.bookLengthControl() } : {}),
@@ -321,6 +328,27 @@ export class BookBar {
     if (asking) this.bookAbandonAsking = null;
     this.bookBarFocus = asking ? "again-cancel" : "again-opener";
     if (!this.closed) this.render();
+  }
+  /** Sharing a book that still has must-fix problems: one reminder per book and session, listing them; sharing is never blocked. */
+  private bookShareWarned = new Set<string>();
+  private warnUnfinishedBeforeShare(path: string, items: readonly BookMustView[] | undefined): void {
+    if (!items?.length || this.bookShareWarned.has(path)) return;
+    this.bookShareWarned.add(path);
+    const list = items.map(item => (item.chapter ? `${item.chapter}: ${item.text}` : item.text)).join("\n");
+    new Notice(t("ui.book_share_unfinished_0_1", items.length, list), 15000);
+  }
+  /** "Open this chapter": the chapter's note in a tab. */
+  private async openBookChapter(nodeId: string): Promise<void> {
+    const node = this.session.map?.nodes.find(n => n.id === nodeId);
+    const file = node ? this.app.vault.getAbstractFileByPath(node.path) : null;
+    if (!(file instanceof TFile)) {
+      new Notice(t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"));
+      return;
+    }
+    await this.app.workspace
+      .getLeaf("tab")
+      .openFile(file)
+      .catch(() => undefined);
   }
   /** "Read this book": opens the root note (the preface) in a tab. */
   private async openBookRoot(): Promise<void> {

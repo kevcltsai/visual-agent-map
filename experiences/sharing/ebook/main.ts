@@ -22,6 +22,8 @@ import {
   foldSources,
   formatChapterNumber,
   dropRepeatedSources,
+  dropSiteOnlyLines,
+  buildEndNotes,
   groupLeads,
   markSources,
   readerBookKind,
@@ -440,21 +442,7 @@ export function startEbook(doc: Document): void {
     if (bookKind) {
       dropRepeatedSources(el);
       // A line that only names a site ("Source: commons.wikimedia.org") is no credit: it goes, and the site is listed once in the end notes.
-      // An atlas moves these lines into its own Sources list instead.
-      for (const line of bookKind === "atlas" ? [] : Array.from(el.querySelectorAll(".vam-image-source"))) {
-        const link = line.querySelector("a");
-        const host = (link?.textContent ?? "").trim();
-        if (link && host && !imageSites.has(host)) {
-          let site = "";
-          try {
-            site = new URL(link.getAttribute("href") ?? "").origin;
-          } catch {
-            site = "";
-          }
-          imageSites.set(host, site);
-        }
-        line.remove();
-      }
+      dropSiteOnlyLines(el, imageSites, bookKind === "atlas");
     }
     hideDuplicates(el, node, title, chapter, isChapter);
     // A short paragraph that is bold from end to end is how the notes write a heading inside a section: show it as one.
@@ -836,44 +824,7 @@ export function startEbook(doc: Document): void {
     // The end matter opens with the colophon on a page of its own, then the invite, then the notes.
     endSection.append(endHeading, colophon, invite);
     if (endNotes.some(entry => entry.folds.length) || imageSites.size) {
-      const notes = make("section", "eb-notes");
-      notes.append(make("h3", "eb-notes-title", ui.notesAndSources));
-      endNotes.forEach((entry, index) => {
-        if (!entry.folds.length) return;
-        const group = make("section", "eb-notes-group");
-        group.id = notesId(index);
-        group.dataset.ebNotesGroup = entry.label;
-        group.tabIndex = -1;
-        group.append(make("h4", "eb-notes-chapter", `${entry.label} ${entry.title}`));
-        let total = 0;
-        for (const { fold, from } of entry.folds) {
-          const part = make("div", "eb-notes-fold");
-          if (from) part.append(make("p", "eb-notes-from", from));
-          part.append(...fold.nodes);
-          group.append(part);
-          total += fold.count;
-        }
-        group.dataset.ebCount = String(total);
-        notes.append(group);
-      });
-      if (imageSites.size) {
-        const sites = make("div", "eb-notes-fold");
-        const list = make("ul");
-        for (const [host, href] of imageSites) {
-          const item = make("li");
-          const link = make("a", undefined, host);
-          if (/^https?:\/\//.test(href)) {
-            link.setAttribute("href", href);
-            link.setAttribute("target", "_blank");
-            link.setAttribute("rel", "noopener noreferrer");
-            link.setAttribute("referrerpolicy", "no-referrer");
-          }
-          item.append(link);
-          list.append(item);
-        }
-        sites.append(list);
-        notes.append(sites);
-      }
+      const notes = buildEndNotes(make, endNotes, ui, imageSites, notesId);
       endSection.append(notes);
     }
     colophon.append(make("p", "eb-col-title", bookTitle()));

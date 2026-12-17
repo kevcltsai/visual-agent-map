@@ -29,6 +29,12 @@ export interface EbookUi {
   /** `{0}` is the number of notes and sources of the chapter. */
   chapterNotes: string;
   notesAndSources: string;
+  /** The end notes' own words for a Sources heading, a picture credit (`{0}` is its name, with and without "(cover)"), a link label and the way a link is wrapped (`{0}` is the label). */
+  sourcesLabel: string;
+  pictureEntry: string;
+  pictureCoverEntry: string;
+  linkLabel: string;
+  linkWrap: string;
   /** The small, quiet publisher mark on the title page. */
   imprint: string;
   /** The quiet line after the last chapter, with a link ({@link aboutVam}). */
@@ -83,6 +89,11 @@ export function ebookUiFor(language: ShareLanguage): EbookUi {
     figure: text("share.ebook_figure_0"),
     chapterNotes: text("share.ebook_chapter_notes_0"),
     notesAndSources: text("share.ebook_notes_and_sources"),
+    sourcesLabel: text("share.ebook_sources"),
+    pictureEntry: text("share.ebook_picture_entry_0"),
+    pictureCoverEntry: text("share.ebook_picture_cover_entry_0"),
+    linkLabel: text("share.ebook_link"),
+    linkWrap: text("share.ebook_link_wrap_0"),
     imprint: text("share.ebook_imprint"),
     invite: text("share.ebook_invite"),
     aboutVam: text("share.ebook_about_vam"),

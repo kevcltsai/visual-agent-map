@@ -4,6 +4,7 @@ import {
   modelLabel,
   refreshModelDiscovery,
   setCurrentModel,
+  useClaudeSonnet,
   setCurrentReasoning,
   finishModelMigration,
   withModelBackup,
@@ -138,11 +139,13 @@ import { DebugLogModal } from "./ui/modals/debug-log-modal";
 import {
   AiUsageModal,
   ClaudeSetupModal,
+  BookAiSetupModal,
   CodexSetupModal,
   VisualAgentMapSettingTab,
   CLAUDE_INSTALL_URL
 } from "./ui/settings-tab";
 import { join } from "node:path";
+import { checkBookAi } from "./core/book-ai-tools";
 import { type MapDocument } from "./map-model";
 import { chainRebase, touchedPaths, type RenamePair } from "./core/rename-batch";
 import {
@@ -1948,6 +1951,36 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.modelDiscovery.invalidate("codex");
     this.aiRuntime.reset();
   }
+  /**
+   * The check every book entry makes before it asks anything. Neither tool found: the setup card with both options opens and
+   * true comes back (the caller stops, keeping what the user typed). Only Claude Code found and no model chosen by the owner:
+   * the shared model becomes Claude Sonnet, and the start card says so.
+   */
+  bookAiBlocked(): boolean {
+    const check = checkBookAi({
+      codexInstalled: this.codexDiagnostic().installed,
+      claudeInstalled: this.claudeDiagnostic().installed,
+      settings: this.settings
+    });
+    if (check === "none") {
+      new BookAiSetupModal(
+        this.app,
+        { codex: this.codexDiagnostic().executable, claude: this.claudeDiagnostic().executable },
+        () => {
+          void this.refreshModelDiscovery("codex");
+          void this.refreshModelDiscovery("claude");
+        }
+      ).open();
+      return true;
+    }
+    if (check === "use-claude") {
+      this.bookClaudeAuto = true;
+      void useClaudeSonnet(this);
+    }
+    return false;
+  }
+  /** Set when {@link bookAiBlocked} switched the shared model to Claude Sonnet; the start card shows a line while that model stays. */
+  bookClaudeAuto = false;
   openCodexSetupGuide(): void {
     const diagnostic = this.codexDiagnostic();
     new CodexSetupModal(this.app, diagnostic.executable, () => {

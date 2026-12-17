@@ -3256,6 +3256,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_start_language": "书的语言",
   "ui.book_start_language_hint":
     "整本书（正文、序章、摘要、图说）都用这个语言写。默认依这张思维导图与标题判断，要换别的语言可以在这里改。",
+  "ui.book_start_claude_auto": "找不到 Codex，这本书改用 Claude Sonnet。可在聊天的模型菜单更换。",
   "ui.book_phase_plan_review": "全书企划好了，看方向对不对",
   "ui.book_struct_label": "总编辑的结构调整",
   "ui.book_struct_head_0": "{0} 处结构调整 ·",
@@ -3471,6 +3472,11 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_ai_reason_not_fixed": "AI 没有修到这处",
   "ui.book_ai_reason_not_fixed_in_time": "还没来得及修，最后一轮才查到",
   "ui.book_ai_reason_other": "AI 没办法处理",
+  "ui.book_ai_setup_title": "连接 AI 工具后才能做书",
+  "ui.book_ai_setup_intro":
+    "图文书由你电脑上的 AI 工具撰写。下面任选一个连接即可，不需要两个都装。你填的内容都会保留。",
+  "ui.book_ai_setup_codex": "选项 1：Codex（用 ChatGPT 账号登录）",
+  "ui.book_ai_setup_claude": "选项 2：Claude Code（用 Claude 账号登录）",
   "ui.book_note_review_handled_0": "已处理（你选了“{0}”）",
   "ui.book_note_add": "图文书：加备注",
   "ui.book_note_add_disabled_0": "图文书：加备注（{0}）",

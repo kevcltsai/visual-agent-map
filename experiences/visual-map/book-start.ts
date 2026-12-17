@@ -31,6 +31,7 @@ import { type BookBar } from "./book-bar";
 import { type BookChapterReview } from "./book-chapter-review";
 import { type MapChatChainRunner } from "./map-chat-chain-run";
 import { Modal } from "obsidian";
+import { CLAUDE_ONLY_MODEL } from "../../core/book-ai-tools";
 import { bookModels } from "../../core/book-pipeline/run-models";
 import { type ResearchRun } from "./research-run";
 import { type RunAvailability } from "./run-availability";
@@ -180,6 +181,8 @@ export class BookStart {
     if (!startable || roots.length !== 1 || map.nodes.length < 2)
       return this.bookBar.bookEntry(() => this.plugin.startBookPipeline(path));
     if (this.bookStartModal?.isShown) return;
+    // Before anything is asked: no AI tool found opens the setup with Codex and Claude Code; only Claude Code switches to Sonnet.
+    if (this.plugin.bookAiBlocked?.()) return;
     const root = roots.length === 1 ? roots[0] : undefined;
     const rootNote = root ? await this.plugin.repo.readNote(root.path).catch(() => null) : null;
     if (this.closed || this.bookStartModal?.isShown) return;
@@ -202,7 +205,8 @@ export class BookStart {
     const startOrder = bookReadingOrder(map);
     const parentIds = new Map(map.nodes.map(node => [node.id, node.parentId]));
     const startStructure = bookStructure(startOrder, id => parentIds.get(id), root?.id ?? "");
-    const models = bookModels(this.plugin.currentModelChoice().model);
+    const chosen = this.plugin.currentModelChoice().model;
+    const models = bookModels(chosen);
     const modal = new BookStartModal(this.app, {
       cards: startOrder.length,
       trialCards: startStructure.trialOf().length,
@@ -222,6 +226,7 @@ export class BookStart {
       ...(rootNote?.bookReadingMinutes !== undefined ? { readingMinutes: rootNote.bookReadingMinutes } : {}),
       ...(rootNote?.bookKind ? { kind: rootNote.bookKind } : {}),
       ...(options.prefill ? { prefill: options.prefill } : {}),
+      ...(this.plugin.bookClaudeAuto && chosen === CLAUDE_ONLY_MODEL ? { claudeAuto: true } : {}),
       unit: unitForLanguage(language),
       language,
       deletedChapterTitles: deletedChapterTitles(

@@ -26,6 +26,8 @@
 - Point at a card marked "Changed" or "Affected" to see why it is marked and what to do next.
 - A card locked for AI says "Locked" instead of "Changed" or "Affected". After Proofread all, a card the proofread cannot change (a formula, an outside source, a refused fix, your own text) says "Needs you" instead. Point at either to see why. The reason is kept on this device, so it stays after the map is closed and opened again; a card you change counts as changed again until the next proofread. Other changed or affected cards are marked as before.
 - The picture book's start card shows what the book is expected to cost: about how much in US dollars, about how long, and the tokens beside them, marked as an estimate and not a limit. It is calibrated on a measured 30-minute book (about 3.2 million tokens, US$7.8), where the old number was 3.5 times too high, and it follows the reading time you choose. The token limit and the pause rules are unchanged.
+- Starting a picture book first checks your AI tools, from both the toolbar button and the chat. With neither Codex nor Claude Code found, the first screen is a setup card that lists both ways to connect, before it asks who the book is for or how long you want to read; what you typed stays. With only Claude Code found and no model chosen by you, the shared model becomes Claude Sonnet and the start card says so; a model you chose is never changed.
+- A reading time you state in the chat ("30 minutes") reaches the start card even when the map already has chapters.
 
 ### Fixed
 

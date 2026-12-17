@@ -4174,6 +4174,7 @@ export class VisualAgentMapView extends ItemView {
       createEmptyMap: () => this.mapFiles.startBlankMap(),
       startBook: prefill => void this.startBookPipelineFromUi(prefill ? { prefill } : {}),
       hasChapters: () => !!this.map?.nodes.some(node => node.parentId),
+      bookAiBlocked: () => this.plugin.bookAiBlocked(),
       sendUpgrade: text => {
         const chat = this.chat;
         if (!chat || chat.isBusy || this.mapChatConversation.applying || this.closed) return;

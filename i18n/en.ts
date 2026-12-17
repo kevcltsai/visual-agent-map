@@ -3480,6 +3480,8 @@ export const en = {
   "ui.book_start_language": "Book language",
   "ui.book_start_language_hint":
     "The whole book is written in this language: chapters, preface, summaries and captions. Pre-filled from your mind map and its titles; change it if you want another.",
+  "ui.book_start_claude_auto":
+    "Codex was not found, so this book uses Claude Sonnet. Change it in the chat's model menu.",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",
   "ui.book_struct_label": "Editor's structure changes",
   "ui.book_struct_head_0": "{0} structure changes ·",
@@ -3710,6 +3712,11 @@ export const en = {
   "ui.book_ai_reason_not_fixed": "the AI did not fix this one",
   "ui.book_ai_reason_not_fixed_in_time": "found in the last check, no round left to fix it",
   "ui.book_ai_reason_other": "the AI could not handle it",
+  "ui.book_ai_setup_title": "Connect an AI tool to make a book",
+  "ui.book_ai_setup_intro":
+    "A picture book is written by an AI tool on your computer. Connect either one below; you do not need both. Nothing you typed is lost.",
+  "ui.book_ai_setup_codex": "Option 1: Codex (sign in with a ChatGPT account)",
+  "ui.book_ai_setup_claude": "Option 2: Claude Code (sign in with a Claude account)",
   "ui.book_note_review_handled_0": "Handled (you chose “{0}”)",
   "ui.book_note_add": "Picture book: add a note",
   "ui.book_note_add_disabled_0": "Picture book: add a note ({0})",

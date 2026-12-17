@@ -402,6 +402,8 @@ export interface BookStartInput {
   language?: ContentLanguage;
   /** Reader and reading time already answered (the chat's question before the outline): they win over the saved ones. */
   prefill?: { reader?: string; minutes?: number };
+  /** The shared model was switched to Claude Sonnet because only Claude Code was found: the card says so. */
+  claudeAuto?: boolean;
   /** Titles of chapters that were in the book and are no longer on the map: a field that names one gets a warning line (never blocks). */
   deletedChapterTitles?: readonly string[];
   /** Titles of the chapters still on the map (a mention of one is not a mention of a deleted chapter inside it). */
@@ -679,6 +681,8 @@ export class BookStartModal extends Modal {
       });
     }
     contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.book_start_intro") });
+    if (this.input.claudeAuto)
+      contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.book_start_claude_auto") });
     this.renderLanguage(contentEl);
     this.estimateEl = contentEl.createEl("p", { cls: "vam-book-start-estimate" });
     this.estimateEl.setAttr("role", "status");

@@ -154,7 +154,7 @@ test('item 3: the start card gets the answer as prefill from the offer button; a
   assert.deepEqual(JSON.parse(JSON.stringify(Ask.askPrefill({ reader: ' 上班族 ', minutes: 180 }))), { reader: '上班族', minutes: 180 });
   assert.deepEqual(JSON.parse(JSON.stringify(Ask.askPrefill({ reader: '', minutes: 30 }))), { minutes: 30 });
   const src = read('experiences/visual-map/map-chat.ts');
-  assert.match(src, /this\.host\.startBook\?\.\(this\.bookAnswer \? askPrefill\(this\.bookAnswer\) : undefined\)/);
+  assert.match(src, /this\.host\.startBook\?\.\(this\.bookFlow\.startPrefill\(\)\)/);
   const view = read('experiences/visual-map/view.ts');
   assert.match(view, /startBook: prefill => void this\.startBookPipelineFromUi\(prefill \? \{ prefill \} : \{\}\)/);
   assert.match(read('experiences/visual-map/book-start.ts'), /\.\.\.\(options\.prefill \? \{ prefill: options\.prefill \} : \{\}\)/);
@@ -296,4 +296,83 @@ test('item 5: the three languages carry every key; the css uses tokens only', ()
   const css = read('styles.css').split('\n').filter(line => line.includes('vam-map-chat-book-ask')).join('\n');
   assert.ok(css.length > 0);
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|\brgba?\(/);
+});
+
+// ---- book P0 05: the AI tools are checked before anything is asked ----
+const Tools = load('core/book-ai-tools.ts');
+const FALLBACK = load('ai/model-resolution.ts').FALLBACK_MODEL;
+
+test('05: no AI tool found: the setup opens first, nothing is asked, the typed message stays', () => {
+  let opened = 0;
+  const p = panel({ host: { bookAiBlocked: () => { opened += 1; return true; } } });
+  p.inputEl.value = BOOK;
+  assert.equal(ask(p), true, 'the message is consumed by the setup, not sent');
+  assert.equal(opened, 1);
+  assert.equal(p.messages.length, 0, 'no question and no turn');
+  assert.equal(p.bookAskTurn ?? null, null);
+  assert.equal(p.sent.length, 0);
+  assert.equal(p.inputEl.value, BOOK, 'what was typed is still in the field');
+  assert.equal(p.bookAnswer ?? null, null);
+});
+
+test('05: a tool is connected: the question appears as before', () => {
+  const p = panel({ host: { bookAiBlocked: () => false } });
+  assert.equal(ask(p), true);
+  assert.equal(p.messages.length, 2);
+  assert.ok(p.messages[1].bookAsk);
+});
+
+test('05: an answer already given survives the setup card, and a re-asked book is not asked again', () => {
+  let blocked = false;
+  const p = panel({ host: { bookAiBlocked: () => blocked } });
+  ask(p);
+  p.bookFlow.submitBookAsk(p.bookAskTurn, { reader: '上班族', minutes: 30 });
+  blocked = true; // the tool vanished; "Do this later" was pressed
+  assert.equal(ask(p), false, 'the answered map goes on without a new question');
+  assert.deepEqual(JSON.parse(JSON.stringify(p.bookAnswer)), { reader: '上班族', minutes: 30 });
+});
+
+test('05: the start card gets the answer; a stated time reaches it even with no question asked', () => {
+  const answered = panel();
+  answered.bookAnswer = { reader: '上班族', minutes: 30 };
+  assert.deepEqual(JSON.parse(JSON.stringify(answered.bookFlow.startPrefill())), { reader: '上班族', minutes: 30 });
+  const stated = panel({ chapters: true });
+  stated.noteSent('做一本圖文書，30 分鐘讀完');
+  assert.deepEqual(JSON.parse(JSON.stringify(stated.bookFlow.startPrefill())), { minutes: 30 });
+  const none = panel({ chapters: true });
+  none.noteSent('做一本圖文書');
+  assert.equal(none.bookFlow.startPrefill(), undefined);
+  none.noteSent('做一本圖文書，30 分鐘讀完');
+  none.noteSent('整理一下');
+  assert.equal(none.bookFlow.startPrefill(), undefined, 'a later message that is not a book clears it');
+});
+
+test('05: checkBookAi: both tools missing, only Claude, only Codex, both', () => {
+  const unchosen = { cliModel: FALLBACK };
+  const check = (codexInstalled, claudeInstalled, settings = unchosen) => Tools.checkBookAi({ codexInstalled, claudeInstalled, settings });
+  assert.equal(check(false, false), 'none');
+  assert.equal(check(false, true), 'use-claude');
+  assert.equal(check(true, false), 'ready');
+  assert.equal(check(true, true), 'ready');
+  assert.equal(Tools.CLAUDE_ONLY_MODEL, 'claude:sonnet');
+});
+
+test('05: a model the owner chose is never overwritten', () => {
+  assert.equal(Tools.checkBookAi({ codexInstalled: false, claudeInstalled: true, settings: { cliModel: 'claude:opus' } }), 'ready');
+  assert.equal(Tools.checkBookAi({ codexInstalled: false, claudeInstalled: true, settings: { cliModel: FALLBACK, cliModelChosen: true } }), 'ready');
+  assert.equal(Tools.modelChosenExplicitly({ cliModel: FALLBACK }), false);
+  assert.equal(Tools.modelChosenExplicitly({ cliModel: 'claude:sonnet' }), true);
+});
+
+test('05: both entries run the same check, the Claude switch is not a choice, the card says so', () => {
+  const choices = read('experiences/visual-map/model-choices.ts');
+  assert.match(choices, /settings\.cliModelChosen = true/);
+  assert.match(choices, /useClaudeSonnet[\s\S]*cliModel = CLAUDE_ONLY_MODEL/);
+  assert.doesNotMatch(choices.match(/export async function useClaudeSonnet[\s\S]*?\n}/)[0], /cliModelChosen/);
+  assert.match(read('experiences/visual-map/book-start.ts'), /this\.plugin\.bookAiBlocked\?\.\(\)/);
+  assert.match(read('experiences/visual-map/view.ts'), /bookAiBlocked: \(\) => this\.plugin\.bookAiBlocked\(\)/);
+  assert.match(read('experiences/visual-map/book-pipeline-start-modal.ts'), /claudeAuto[\s\S]*ui\.book_start_claude_auto/);
+  const modal = read('ui/settings-tab.ts').match(/class BookAiSetupModal[\s\S]*?\n}\n/)[0];
+  assert.match(modal, /CODEX_INSTALL_URL/);
+  assert.match(modal, /CLAUDE_INSTALL_URL/);
 });

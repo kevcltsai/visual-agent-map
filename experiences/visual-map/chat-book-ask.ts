@@ -3,6 +3,8 @@ import {
   BOOK_WORDS,
   asksForBook,
   askMinutes,
+  askPrefill,
+  statedMinutes,
   renderBookAsk,
   type BookAnswer,
   type BookAskUi
@@ -28,6 +30,8 @@ export interface ChatBookAskHost {
   send(): void;
   canStartBook(): boolean;
   hasChapters(): boolean | undefined;
+  /** No AI tool usable: the setup card has opened (see MapChatHost.bookAiBlocked). */
+  aiBlocked(): boolean;
   bookReady(): ReturnType<NonNullable<MapChatHost["bookReady"]>> | undefined;
 }
 
@@ -64,6 +68,8 @@ export class ChatBookAsk {
       this.host.hasChapters() !== false
     )
       return false;
+    // The tools come first: with none connected the setup card opens, nothing is asked, and the typed message stays in the field.
+    if (this.host.aiBlocked()) return true;
     const turn = this.host.beginPreparing(text);
     turn.assistant.bookAsk = { minutes: askMinutes(text) };
     this.bookAskTurn = turn;
@@ -108,7 +114,16 @@ export class ChatBookAsk {
   noteSent(text: string): void {
     // Each manual send decides the intent again from its own text: it lasts until the next manual send.
     this.bookIntent = BOOK_WORDS.test(text);
+    // A reading time the message states reaches the start card even when no question was asked (a map with chapters already).
+    this.bookStated = this.bookIntent ? statedMinutes(text) : undefined;
     this.bookOfferPending = null;
+  }
+  /** The one reading time the last book message stated, if any. */
+  private bookStated: number | undefined;
+  /** What the start card is given: the answer to the question, else the time the message stated, else nothing. */
+  startPrefill(): { reader?: string; minutes: number } | undefined {
+    if (this.bookAnswer) return askPrefill(this.bookAnswer);
+    return this.bookStated !== undefined ? { minutes: this.bookStated } : undefined;
   }
   /** The reply whose book offer waits for the end of its chain (see {@link settleBookOffer}). */
   bookOfferPending: MapChatMessage | null = null;

@@ -199,9 +199,27 @@ const guardPromptHeadings = (value: string): string => value.replace(/^(?= *## )
 const plainPromptHeadings = (value: string): string => value.replace(/^ (?= *## )/gm, "");
 /** Stands after a decoded callout that has the user's own text right under it; never saved ({@link normalizeBodyOrder} takes it out). */
 const CALLOUT_END = "<!-- visual-agent-map:callout:end -->";
+const CALLOUT_ENDS = new RegExp(`\\n*${CALLOUT_END}(?:[ \\t]*\\r?\\n)*`, "g");
+/** Stands before a "## " line of the user's own fenced code while a note is decoded, so it is no section heading; never saved. */
+const CODE_LINE = "\uE003";
+const userWords = (text: string): string => text.replaceAll(CALLOUT_END, "").replaceAll(CODE_LINE, "");
+/** Marks the "## " lines of closed fences. A fence that runs over the Detail block or to the end of the note was never closed by its writer. */
+function guardCodeHeadings(lines: string[], code: boolean[]): void {
+  for (let from = 0; from < lines.length; from++) {
+    if (!code[from]) continue;
+    let end = from;
+    while (end < lines.length && code[end]) end++;
+    const block = lines.slice(from, end);
+    if (!fencedLines([...block, ""])[block.length] && !block.some(line => line.trim() === DETAIL_START))
+      for (let index = from; index < end; index++)
+        if (lines[index].startsWith("## ")) lines[index] = CODE_LINE + lines[index];
+    from = end;
+  }
+}
 export function decodeCalloutSections(content: string): string {
   const lines = canonicalHeadings(content, noteHeadingSet(content) ?? CANONICAL_HEADINGS).split("\n");
   const code = fencedOutsideDetail(lines);
+  guardCodeHeadings(lines, code);
   const out: string[] = [];
   let inDetail = false;
   // Thinking Origin is quoted source text: a line there that looks like a callout title is still source text.
@@ -226,7 +244,7 @@ export function decodeCalloutSections(content: string): string {
     out.push(`## ${callout[1]}`, "", ...(callout[1] === "Prompt" ? text.map(guardPromptHeadings) : text), "");
     // Text the user wrote under the callout is not part of it.
     const next = lines.slice(end).find(item => item.trim());
-    if (next !== undefined && !/^(?:## |<!--|> \[!)/.test(next)) out.push(CALLOUT_END, "");
+    if (next !== undefined && !next.startsWith("## ") && !CALLOUT_SECTION.test(next)) out.push(CALLOUT_END, "");
     index = end - 1;
   }
   return out.join("\n");
@@ -279,13 +297,13 @@ function detailGap(content: string): { from: number; to: number } | null {
 export function detailLead(content: string): string {
   const body = content;
   const gap = detailGap(body);
-  return gap ? body.slice(gap.from, gap.to).trim() : "";
+  return gap ? userWords(body.slice(gap.from, gap.to)).trim() : "";
 }
 /** A rebuilt note keeps the text the owner typed between the Detail heading and the Detail block, where it was. */
 export function keepDetailLead(rebuilt: string, original: string): string {
   const body = original;
   const gap = detailGap(body);
-  const lead = gap ? body.slice(gap.from, gap.to) : "";
+  const lead = gap ? userWords(body.slice(gap.from, gap.to)) : "";
   const now = detailGap(rebuilt);
   return lead.trim() && now && !rebuilt.slice(now.from, now.to).trim()
     ? `${rebuilt.slice(0, now.from)}${lead}${rebuilt.slice(now.to)}`
@@ -305,7 +323,7 @@ export function detailWithOpenItems(content: string): string {
 
 export function section(content: string, heading: NoteSection): string {
   const bounds = sectionBounds(content, heading);
-  const value = bounds ? content.slice(bounds.start, bounds.end).trim() : "";
+  const value = bounds ? content.slice(bounds.start, bounds.end).replaceAll(CODE_LINE, "").trim() : "";
   return heading === "Prompt" ? plainPromptHeadings(value) : value;
 }
 
@@ -420,8 +438,15 @@ export function ensurePreview(content: string, language: NoteLanguage, textLangu
   // Written where it stands: the user's own sections keep their place by the section above them.
   const own = previewHeading(language);
   const other: NoteSection = own === "Preview" ? "預覽" : "Preview";
-  if (sectionBounds(clean, own)) clean = removeSection(clean, other);
-  else clean = clean.replace(new RegExp(`^## ${other}[ \\t]*$`, "m"), () => `## ${own}`);
+  const at = (heading: NoteSection): number => clean.search(new RegExp(`^## ${heading}[ \\t]*$`, "m"));
+  // A note with both keeps the first: text under the second then stands under the first, never under the section above.
+  if (at(other) >= 0) {
+    if (at(own) >= 0 && at(own) < at(other)) clean = removeSection(clean, other);
+    else {
+      if (at(own) >= 0) clean = removeSection(clean, own);
+      clean = clean.replace(new RegExp(`^## ${other}[ \\t]*$`, "m"), () => `## ${own}`);
+    }
+  }
   return replaceSection(clean, own, merged);
 }
 
@@ -838,8 +863,10 @@ export function noteBody(
       kept[""] ?? "",
       `## Current Summary\n\n${summary.trim() || placeholder(language)}`,
       kept["Current Summary"] ?? "",
-      preview.trim() && !isPlaceholder(preview.trim())
-        ? calloutSection(previewHeading(language), preview, calloutType)
+      // Text right under an empty Preview keeps the callout above it: without one it would read as part of the summary.
+      (preview.trim() && !isPlaceholder(preview.trim())) ||
+      (kept.Preview && !["## ", LEGACY_REGION_BEGIN].some(end => kept.Preview?.startsWith(end)))
+        ? calloutSection(previewHeading(language), preview.trim() || placeholder(language), calloutType)
         : "",
       kept.Preview ?? "",
       `## Detail\n\n${detailBlock}`,
@@ -894,9 +921,14 @@ function userText(content: string): { kept: UserText; leftover: string } {
   const rest: string[] = [];
   const managed = new RegExp(`^## (?:${MANAGED.map(([heading]) => heading).join("|")})[ \\t]*$`, "m");
   for (const [index, piece] of pieces.entries()) {
-    const text = (index ? piece.text : piece.text.replace(/^# .*$(?:\r?\n)*/m, "")).replaceAll(CALLOUT_END, "").trim();
-    if (!text) continue;
-    if (managed.test(text)) rest.push(text);
+    // The first line keeps its indent (it can be a code block); only blank lines around the text go.
+    const raw = (index ? piece.text : piece.text.replace(/^# .*$(?:\r?\n)*/m, ""))
+      .replace(CALLOUT_ENDS, "\n\n")
+      .replace(/^(?:[ \t]*\r?\n)+/, "")
+      .trimEnd();
+    if (!raw.trim()) continue;
+    const text = userWords(raw);
+    if (managed.test(raw)) rest.push(text);
     else kept[piece.place] = [kept[piece.place], text].filter(Boolean).join("\n\n");
   }
   return { kept, leftover: rest.join("\n\n") };
@@ -934,7 +966,9 @@ export function normalizeBodyOrder(
   // A note written before the answer-first layout (its Prompt sits above Detail) keeps its layout, so a write that
   // does not change its content leaves it byte-identical; new notes use the answer-first layout.
   const detailAt = clean.search(/^## Detail\s*$/m);
-  const legacy = /^## Prompt\s*$/m.test(detailAt >= 0 ? clean.slice(0, detailAt) : clean);
+  // (Not one with the user's text under a callout: as `## ` sections that text would read as part of them.)
+  const legacy =
+    !clean.includes(CALLOUT_END) && /^## Prompt\s*$/m.test(detailAt >= 0 ? clean.slice(0, detailAt) : clean);
   return noteBody(
     title,
     summary,

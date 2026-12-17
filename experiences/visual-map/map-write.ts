@@ -422,7 +422,7 @@ export class MapWrite {
       before: NotePatch = {};
     for (const key of Object.keys(patch) as (keyof Note)[]) (before as Record<string, unknown>)[key] = current[key];
     // A summary can rewrite the preview, so its undo restores the preview text and its bookkeeping too. The text is the
-    // merged preview (callout plus any unmerged legacy User Notes), since the write folds that section into the callout.
+    // merged preview (callout plus the pictures of a picture-only User Notes), since the write folds those into the callout.
     const followsSummary =
       patch.summary !== undefined && patch.preview === undefined && patch.previewSection === undefined;
     if (patch.summary !== undefined) {

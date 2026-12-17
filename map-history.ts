@@ -192,7 +192,8 @@ export class History<
       return held.length > 0 || !this.alone.has(step);
     });
     this.push(entry);
-    for (const move of moves) this.attach(entry, { ...move, waits: false });
+    // The same objects: whoever made a move takes it back out with it (see unfollow).
+    for (const move of moves) this.attach(entry, Object.assign(move, { waits: false }));
   }
   /** Entries that are only a move: there was no step yet when it was made. */
   private alone = new WeakSet<object>();

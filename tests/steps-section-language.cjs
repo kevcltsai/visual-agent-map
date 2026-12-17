@@ -133,3 +133,11 @@ test('a callout box without a title gets one in the language of the text', () =>
   assert.match(write(UNSURE.en, 'en'), /^> \[!summary\]$/m, 'English keeps the box of Obsidian');
   assert.match(write(TEXT['zh-TW'], 'zh-TW'), /^> \[!summary\] 摘要$/m);
 });
+
+test('picture sources added to a note without a Sources section: the heading is in the language of the note', () => {
+  const { addPictureSources } = load('core/book-pipeline/note-sections.ts');
+  const entry = { href: 'https://a.example/1', entry: '[1](https://a.example/1)' };
+  assert.match(addPictureSources('羅勒怕冷，氣溫低於十度葉子會變黑，冬天要移到室內。', [entry], 'zh-TW'), /^## 來源$/m);
+  const ja = addPictureSources(TEXT.ja, [entry], 'en');
+  assert.doesNotMatch(ja, /false|undefined/); assert.ok(ja.includes(`## ${load('i18n/section-names.ts').localSectionName('Sources', 'ja')}`));
+});

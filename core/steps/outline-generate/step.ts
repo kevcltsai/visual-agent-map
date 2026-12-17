@@ -230,14 +230,14 @@ export function parseOutlineReply(raw: string, language: ContentLanguage): Outli
  */
 export const outlineGenerateStep: StepDefinition<OutlineGenerateRequest, OutlineGenerateResult> = {
   id: "outline-generate",
-  version: 8,
+  version: 9,
   render: request => {
     const content = request.contentLanguage ?? request.language;
     const hasSource = !!sourceSection(request);
     const hasNote = !!noteSection(request);
     return renderTemplate(template, {
       noteSection: `${sourceSection(request)}${placeSection(request)}${noteSection(request)}`,
-      // The web is optional here (the AI decides); the date lets it tell what is recent.
+      // The outline is written offline; the date lets it place a recent topic.
       todayLine: request.today ? ` Today's date: ${request.today}.` : "",
       summaryBasis: hasSource ? summaryBasisSource : hasNote ? summaryBasisNote : summaryBasis,
       languageInstruction: inLanguageNaming({ zh: languageZh, en: languageEn }, content, { language: "region" }, "en", {

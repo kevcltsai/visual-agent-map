@@ -140,11 +140,11 @@ test('outline service: provider path sends the prompt with no schema, logs the s
   const today = prompt.match(/Today's date: (\d{4}-\d{2}-\d{2})\./)?.[1];
   assert.ok(today, 'the service puts the program date into the prompt (requirement change D-2026-12-02)');
   assert.equal(prompt, outline.buildOutlineGeneratePrompt({ ...outlineRequest(), today })); assert.equal(model, 'gpt-6-luna'); assert.equal(effort, 'low');
-  assert.match(prompt, /Search the web only to get the structure of a recent or unfamiliar topic right; when unsure, search\./); assert.match(prompt, /output only the outline: no explanation, and no new facts or numbers in the summaries/); assert.doesNotMatch(prompt, /do not research|Decide yourself whether to search/i, 'the outline prompt does not contradict itself');
-  // requirement change D-2026-12-02: the web is available but optional (web-only sandbox, not text-only, no retrieval required).
-  assert.equal(schema, undefined); assert.equal(controls.textOnly, undefined); assert.equal(controls.webSearch, true); assert.equal(controls.webSearchOnly, true); assert.equal(controls.optionalWebSearch, true); assert.equal(controls.webFetch, false); assert.equal(controls.searchBudget, 0);
+  assert.match(prompt, /Output only the outline: no explanation, and no new facts or numbers in the summaries/); assert.doesNotMatch(prompt, /\bsearch|the web/i, 'the prompt of an offline call does not send the model to the web');
+  // requirement change 2026-12-17: an outline never goes online.
+  assert.equal(schema, undefined); assert.equal(controls.textOnly, true); assert.ok(!controls.webSearch && !controls.webSearchOnly && !controls.webFetch); assert.equal(controls.searchBudget, 0);
   const [entry] = fx.log.getEntries();
-  assert.equal(entry.step, 'outline-generate@8'); assert.equal(entry.status, 'completed');
+  assert.equal(entry.step, 'outline-generate@9'); assert.equal(entry.status, 'completed');
 });
 
 test('outline service: invalid reply rejects with the typed error and nothing is returned; empty topic never reaches the provider', async () => {
@@ -290,7 +290,7 @@ test('outline prompt: the summary contract comes after the preset and overrides 
   assert.ok(prompt.indexOf('Output contract') > prompt.indexOf('只輸出 Markdown 標題'));
   assert.match(prompt, /overrides any output-format wording in the preset/);
   assert.match(prompt, /EVERY heading line, including the root/);
-  assert.equal(outlineGenerateStep.version, 8);
+  assert.equal(outlineGenerateStep.version, 9);
 });
 
 test('outline summaries: the bank finds each summary again by heading path; edited or typed headings stay empty', () => {

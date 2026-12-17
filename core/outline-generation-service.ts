@@ -24,14 +24,9 @@ export type OutlineGenerateRunner = ProviderStepRunner<OutlineGenerateRequest, O
 export function buildOutlineGeneratePrompt(request: OutlineGenerateRequest): string {
   return outlineGenerateStep.render(request);
 }
-export function providerOutlineRunner(
-  aiCalls: AiCalls,
-  switches: { webAllowed?: () => boolean } = {}
-): OutlineGenerateRunner {
+export function providerOutlineRunner(aiCalls: AiCalls): OutlineGenerateRunner {
   return providerStepRunner<OutlineGenerateRequest, OutlineGenerateResult>(aiCalls, {
     name: "outline-generate",
-    // Web switch on: the AI searches as it sees fit while it drafts the outline; off: no web tool at all.
-    web: () => switches.webAllowed?.() !== false,
     topic: request => `Outline · ${request.topic.trim().slice(0, 80)}`,
     stopped: () => new OutlineGenerateError("stopped", "Outline generation stopped")
   });

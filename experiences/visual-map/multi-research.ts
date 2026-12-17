@@ -25,7 +25,7 @@ import { type ResearchRequestWithReferences } from "./chat-research-sources";
 import { batchPlanModes, groupByRoot, planBatchTrees, type ResearchPlanSession } from "../../core/research-plan";
 import { KnowledgeChecks, ResearchFlow, citedWaits, type CrossPorts, type StagedParent } from "./research-flow";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
-import { MAX_BATCH_CONCURRENCY, type CardRun } from "./expansion-batch";
+import { CardStopped, isCardStopped, MAX_BATCH_CONCURRENCY, type CardRun } from "./expansion-batch";
 import { TaskOptions, type RunOnceModel } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -568,6 +568,7 @@ export class MultiResearch {
                   const staged = inFlow ? await flow!.parent(child.id, outputLanguage, batchSignal) : undefined;
                   let integrated = staged ? await integrate(staged.planBrief, staged) : undefined;
                   if (!integrated || staged?.redo) integrated = await integrate(inFlow ? presentBrief() : brief);
+                  if (integrated.outcome === "stopped") throw new CardStopped(integrated.message);
                   if (integrated.outcome !== "written")
                     throw new Error(integrated.message || t("ui.research_plan_parent_not_written"));
                   outcome = "written";
@@ -610,11 +611,12 @@ export class MultiResearch {
                     }
                   );
               } catch (error) {
-                session?.settle(child.id, batchSignal.aborted ? "stopped" : "failed");
+                const status = batchSignal.aborted || isCardStopped(error) ? "stopped" : "failed";
+                session?.settle(child.id, status);
                 come({
                   id: child.id,
                   title: note.title,
-                  status: batchSignal.aborted ? "stopped" : "failed",
+                  status,
                   error: errorMessage(error)
                 });
                 throw error;
@@ -647,6 +649,7 @@ export class MultiResearch {
                         state.failures.length,
                         skipped
                       ),
+                      state.stoppedPaths.length ? t("ui.research_cards_stopped_0", state.stoppedPaths.length) : "",
                       researchWebText(web),
                       ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])
                     ]

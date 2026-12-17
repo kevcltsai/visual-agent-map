@@ -45,15 +45,17 @@ export function backgroundResultNotice(
 }
 
 /**
- * A Notice about an upgrade: it stays until it is clicked away. Where Obsidian puts its notices it would lie on the buttons
+ * A Notice the user must not miss (an upgrade, a reply in another language): it stays until it is clicked away. Where Obsidian puts its notices it would lie on the buttons
  * of the map's header all that time, so it stands at the bottom right, above the zoom controls; several stand in a column.
  */
-export function upgradeNotice(message: string): void {
-  const el = new Notice(message, 0).containerEl as HTMLElement | undefined;
+export function upgradeNotice(message: string): Notice {
+  const notice = new Notice(message, 0);
+  const el = notice.containerEl as HTMLElement | undefined;
   // A host without the element (tests) keeps the plain Notice.
-  if (!el) return;
+  if (!el) return notice;
   const { body } = el.ownerDocument;
   (body.querySelector(".vam-upgrade-notices") ?? body.createDiv("vam-upgrade-notices")).appendChild(el);
+  return notice;
 }
 
 export interface BackgroundStatus {

@@ -133,8 +133,8 @@ export type ResearchAllLeafOutcome =
       parents?: readonly string[];
     };
 
-/** How one parent's integration came out: `written` (the note was rewritten), `failed`, or `none` (nothing written, no error). */
-export type ResearchAllParentOutcome = "written" | "failed" | "none";
+/** How one parent's integration came out: `written` (the note was rewritten), `failed`, `stopped` (by the user, this card alone), or `none` (nothing written, no error). */
+export type ResearchAllParentOutcome = "written" | "failed" | "stopped" | "none";
 
 /**
  * How the research plan of a run came out: `planned` (go on; the view keeps the plan), `not_started` (the usage notice was
@@ -178,7 +178,7 @@ export interface ResearchAllPorts {
   /** Integrates the node's children; never writes after the signal aborted. Refreshes the view's notes when it returns. */
   integrate(id: string, signal: AbortSignal): Promise<ResearchAllParentOutcome>;
   /** A card the run leaves alone, and why; every one of them is in the result's `skipped`. */
-  onSkip?(id: string, reason: "locked" | "busy" | "nothing"): void;
+  onSkip?(id: string, reason: "locked" | "busy" | "nothing" | "stopped"): void;
   /** Re-reads the view's notes (they lag the writes by a debounce); awaited after the leaf batch, before the parents are judged. */
   refresh(): Promise<void>;
 }
@@ -336,7 +336,7 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
     else if (outcome === "failed") result.failed++;
     else {
       result.skipped++;
-      ports.onSkip?.(id, "nothing");
+      ports.onSkip?.(id, outcome === "stopped" ? "stopped" : "nothing");
     }
   }
   return result;

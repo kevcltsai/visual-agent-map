@@ -251,7 +251,7 @@ export interface MapChatChainPorts {
   /** The cards a roll-up integrates, in order (the final question last), and which of them are final questions. */
   rollupPlan?(changed: ReadonlySet<string>): { cards: { id: string; title: string }[]; finals: string[] };
   /** Integrates one card; "skipped" for a card that is gone, locked or busy. Never writes after `signal` aborted. Refreshes the notes. */
-  rollupCard?(id: string, signal: AbortSignal): Promise<"written" | "failed" | "none" | "skipped">;
+  rollupCard?(id: string, signal: AbortSignal): Promise<"written" | "failed" | "stopped" | "none" | "skipped">;
   /** The model a roll-up runs on: the selected one. */
   rollupModel?(): string;
   /** Asks the usage notice of `model` once, then runs `run`; false when it was declined or the model is not ready (`run` never ran). */
@@ -878,7 +878,7 @@ export class MapChatChainRunner {
           callLimit = true;
           return;
         }
-        let outcome: "written" | "failed" | "none" | "skipped";
+        let outcome: "written" | "failed" | "stopped" | "none" | "skipped";
         try {
           outcome = await ports.rollupCard!(card.id, signal);
         } catch {

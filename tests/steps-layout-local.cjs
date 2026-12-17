@@ -426,6 +426,45 @@ test('selection mode, where every card is a row taller, moves nothing; a card th
   view.selection.toggleMultiSelect(); row = 0; view.render(); await h.still();
   assert.deepEqual(h.ys(), there);
 });
+test('the end of a brief research batch lays its cards out in the usual space, also the ones it moved while they ran; one over a card the user moved is not', async () => {
+  for (const dragged of [false, true]) {
+    const h = await grownHarness('standard', ROWS);
+    const { view } = h, plain = view.mapLayout.cardHeightOf, running = new Set([h.id('a'), h.id('b')]);
+    view.cardFit.host.workOn = id => ({ writing: false, running: running.has(id) });
+    const tall = id => plain(id) + (running.has(id) ? 84 : 0);
+    view.mapLayout.cardHeightOf = tall;
+    view.render = () => { view.mapCanvas.cardEls = new Map(view.map.nodes.map(n => [n.id, { isConnected: false, get offsetHeight() { return tall(n.id); } }])); view.cardFit.settleCardHeights(); };
+    let finish;
+    h.view.plugin.expansionBatches = new Map();
+    h.view.plugin.quickExpandPending = new Set();
+    h.view.plugin.expansionCoordinator = { start: (key, _children, _run, changed) => { h.view.plugin.expansionBatches.set(key, { status: 'running', failures: [] }); finish = () => { h.view.plugin.expansionBatches.get(key).status = 'completed'; changed(); }; } };
+    const cards = ['a', 'b'].map(title => h.named(title));
+    await view.researchRun.startShallowResearch(h.named('r'), cards, {});
+    view.render(); await h.still();
+    assert.deepEqual(h.ys(), { a: 0, b: 208, c: 416 }, 'precondition: they were moved while they ran');
+    if (dragged) { h.named('b').y = 150; await view.mapWrite.persist(); }
+    running.clear(); await h.write('a', 'tall 140');
+    finish(); await h.still();
+    const { a, b, c } = h.ys();
+    assert.ok(b >= a + 140 && c >= b + 100, `no overlap: ${JSON.stringify(h.ys())}`);
+    if (!dragged) assert.equal(b - a, 164, 'the usual space');
+  }
+});
+test('a card that got a longer text while no view showed the map gets its room when the map is opened again; opening moves nothing else', async () => {
+  const h = await grownHarness('standard', ROWS);
+  const { view } = h, open = async () => { view.mapLayout.heightsSeenMap = null; view.render(); await h.still(); };
+  const start = h.ys();
+  await open();
+  assert.deepEqual(h.ys(), start);
+  await h.repo.updateNote(h.named('a').path, { summary: 'tall 160' });
+  view.render = () => {}; await view.mapWrite.hydrate(); await h.still();
+  view.render = () => { view.mapCanvas.cardEls = new Map(view.map.nodes.map(n => [n.id, { isConnected: false, get offsetHeight() { return view.mapLayout.cardHeightOf(n.id); } }])); view.cardFit.settleCardHeights(); };
+  await open();
+  assert.deepEqual(h.ys(), { a: 0, b: 184, c: 308 });
+  h.named('b').y = 150; await view.mapWrite.persist();
+  await open();
+  assert.equal(h.ys().b, 150, 'a card the user put close stays');
+});
 test('the room a running card took for its progress is given back when the run ends; one undo brings the first layout back', async () => {
   const h = await grownHarness('standard', ROWS);
   const { view } = h, plain = view.mapLayout.cardHeightOf, start = h.ys(), running = new Set();

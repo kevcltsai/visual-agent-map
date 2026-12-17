@@ -38,6 +38,9 @@ export interface CardFitHost {
   selecting(): boolean;
 }
 
+/** The card heights each map was last drawn with since the plugin started, also by a view that is closed now (by plugin and map id). */
+const lastDrawn = new WeakMap<object, Map<string, ReadonlyMap<string, number>>>();
+
 /** The height of a drawn card: fitting its shape, marking what it cuts, and tidying the map when a card grew late. */
 export class CardFit {
   private settling = false;
@@ -170,6 +173,7 @@ export class CardFit {
    * the card is built. A card that ended up taller than it was and now covers another gets the map laid out again with the real
    * heights; when nothing is covered or crowded nothing moves. The first paint of a map only records heights, and so does a cover picture that
    * arrives for that first paint (opening or restoring a map never moves a card, so Map.md is not rewritten on every start).
+   * The exception is a card that got a longer text while no view showed the map: it is taller than it was last drawn, and gets its room now.
    */
   settleCardHeights(): void {
     if (!this.map || this.closed || !this.mapCanvas.cardEls || this.mapCanvas.hiddenTab()) return;
@@ -187,7 +191,9 @@ export class CardFit {
     const previous = this.mapLayout.heightsSeen;
     // Going in or out of selection mode changes every card's height: that moves nothing.
     const selecting = this.host.selecting();
-    const grew = cardsChangedHeight(first || selecting !== this.seenSelecting ? new Map() : previous, now);
+    const grew = first
+      ? this.grewUnseen(this.map.id, now)
+      : cardsChangedHeight(selecting !== this.seenSelecting ? new Map() : previous, now);
     this.seenSelecting = selecting;
     this.mapLayout.heightsSeenMap = this.map.id;
     this.mapLayout.heightsSeen = now;
@@ -200,6 +206,7 @@ export class CardFit {
       // more lines are looked at once; only a card really covering another moves, so a map without overlap is not written.
       for (const id of this.cardsPastOldClamp()) grew.add(id);
     }
+    if (!selecting) this.rememberDrawn(this.map.id, now);
     if (this.runsOver() && !this.settling) {
       for (const id of this.running?.ids ?? []) if (now.has(id)) grew.add(id);
     }
@@ -232,6 +239,25 @@ export class CardFit {
       if (summary.offsetHeight > line * limit + 2) past.add(id);
     }
     return past;
+  }
+  /** At a map's first paint: the cards that are taller than when a view last drew them. None for a map not drawn since the start. */
+  private grewUnseen(mapId: string, now: ReadonlyMap<string, number>): Set<string> {
+    const before = lastDrawn.get(this.plugin)?.get(mapId);
+    if (!before) return new Set();
+    return cardsChangedHeight(before, new Map([...now].filter(([id]) => before.has(id))));
+  }
+  /** A cover that has no picture yet makes its card shorter than it is: that height is not kept. */
+  private rememberDrawn(mapId: string, now: ReadonlyMap<string, number>): void {
+    const maps = lastDrawn.get(this.plugin) ?? new Map<string, ReadonlyMap<string, number>>();
+    lastDrawn.set(this.plugin, maps);
+    const kept = maps.get(mapId);
+    const heights = new Map<string, number>();
+    for (const [id, height] of now) {
+      const card = this.mapCanvas.cardEls.get(id);
+      const known = card && this.cardCoverLayer.unsized(card) ? kept?.get(id) : height;
+      if (known) heights.set(id, known);
+    }
+    maps.set(mapId, heights);
   }
   /** The drawn card heights last seen, to give to {@link settleAgain}. */
   heights(): ReadonlyMap<string, number> {

@@ -3,6 +3,12 @@ import type { MapNode } from "../../map-model";
 /** How many children of one batch hold a slot (are writing) at the same time (argument research allows up to 9). */
 export const MAX_BATCH_CONCURRENCY = 12;
 
+/** Thrown by a card's run when the user stopped this card alone: it is neither written nor failed, and the batch goes on. */
+export class CardStopped extends Error {
+  override name = "CardStopped";
+}
+export const isCardStopped = (error: unknown): boolean => (error as Error | null)?.name === "CardStopped";
+
 export interface ExpansionBatchState {
   parentPath: string;
   controller: AbortController;
@@ -19,6 +25,8 @@ export interface ExpansionBatchState {
   failures: string[];
   /** Note paths of children that threw while the batch was not aborted, parallel to `failures`. */
   failedPaths: string[];
+  /** Note paths of children the user stopped one by one while the batch went on. */
+  stoppedPaths: string[];
   status: "running" | "stopped" | "completed";
 }
 
@@ -106,6 +114,7 @@ export class ShallowExpansionCoordinator {
       runningPaths: [],
       failures: [],
       failedPaths: [],
+      stoppedPaths: [],
       status: "running"
     };
     this.activeTasks.set(parentPath, controller);
@@ -168,7 +177,8 @@ export class ShallowExpansionCoordinator {
           if (!acceptedChild) throw new Error("Shallow research did not start.");
           if (outcome !== "skipped" && (outcome === "written" || !controller.signal.aborted)) state.succeeded++;
         } catch (error) {
-          if (!controller.signal.aborted) {
+          if (isCardStopped(error) && !controller.signal.aborted) state.stoppedPaths.push(child.path);
+          else if (!controller.signal.aborted) {
             const message = error instanceof Error ? error.message : String(error);
             state.failures.push(`${child.path}: ${message}`);
             state.failedPaths.push(child.path);

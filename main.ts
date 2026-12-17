@@ -185,6 +185,7 @@ import type { ResearchObserver } from "./ai/research-observer";
 import { AiTaskService } from "./core/ai-task-service";
 import { mermaidSyntaxCheck } from "./ai/mermaid-safety";
 import { OutlineGenerationService, providerOutlineRunner } from "./core/outline-generation-service";
+import { otherLanguageNotice } from "./ui/other-language-notice";
 import { youtubePlayable } from "./experiences/visual-map/video-playable";
 import { AnalysisDraftService, providerAnalysisDraftRunner } from "./core/analysis-draft-service";
 import { ResearchPlanService, providerResearchFigures, providerResearchPlanRunner } from "./core/research-plan-service";
@@ -791,15 +792,11 @@ export default class VisualAgentMapPlugin extends Plugin {
     mermaidSyntax: this.mermaidSyntax,
     // Full-text requests: core/full-text.ts only asks for raw GitHub file addresses and caps size and time itself.
     fetchPage: async (request: { url: string; method: "GET"; throw: false; headers: Record<string, string> }) => {
-      const response = await requestUrl(request);
-      return {
-        status: response.status,
-        headers: response.headers,
-        text: response.text,
-        arrayBuffer: response.arrayBuffer
-      };
+      const { status, headers, text, arrayBuffer } = await requestUrl(request);
+      return { status, headers, text, arrayBuffer };
     },
     videoPlayable: youtubePlayable,
+    otherLanguage: otherLanguageNotice,
     // The same mermaid Obsidian renders with; a missing or failing parser refuses the diagram rather than trusting it.
     mermaidParses: async (code: string): Promise<boolean> => (await this.mermaidSyntax(code)) === "ok"
   };

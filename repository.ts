@@ -14,8 +14,6 @@ import { FolderMoves, type FolderMoveHost } from "./core/repository-folder-moves
 import { managedMapContainers, type Settings } from "./core/repository-settings";
 import {
   DETAIL_START,
-  REFERENCE_START,
-  REFERENCE_END,
   splitOpenItems,
   noteContentLanguage,
   placeholder,
@@ -38,6 +36,8 @@ import {
   replaceSummarySection,
   removeSection,
   ensurePreview,
+  splitAfterReferences,
+  joinAfterReferences,
   withoutReference,
   detailWithVisualReferences,
   initialPreview,
@@ -49,6 +49,7 @@ import {
   proofreadPreview,
   noteBody,
   normalizeBodyOrder,
+  notePreview,
   localizeHeadings
 } from "./core/repository-note-body";
 import {
@@ -734,8 +735,7 @@ export class Repository {
       fm["topic-state"],
       path.includes("/Archive/") ? "archived" : path.includes("/Unassigned/") ? "unassigned" : "active"
     );
-    const preview = previewSection(content),
-      contentLanguage = noteContentLanguage(fm),
+    const contentLanguage = noteContentLanguage(fm),
       bookSettings = readBookSettings(fm),
       topicKind = readTopicKind(fm),
       markers = readTopicMarkers(fm),
@@ -752,8 +752,7 @@ export class Repository {
       thinkingOrigin: readThinkingOrigin(content),
       visualReferences: section(content, "Visual References"),
       newFindings: section(content, "Working Findings") || section(content, "New Findings"),
-      preview: [preview, section(content, "User Notes")].filter(Boolean).join("\n\n"),
-      previewSection: preview,
+      ...notePreview(content),
       previewInitialized: fm["preview-initialized"] === true,
       previewAutoHash: readPreviewAutoHash(fm["preview-auto-hash"]),
       detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]),
@@ -1046,7 +1045,8 @@ export class Repository {
       patch.sourcePaths.length ? (fm["source-notes"] = patch.sourcePaths) : delete fm["source-notes"];
     if (!options.keepUpdated) fm.updated = new Date().toISOString();
     const withoutFrontmatter = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
-    let body = decodeCalloutSections(withoutFrontmatter);
+    const { note, after } = splitAfterReferences(withoutFrontmatter);
+    let body = decodeCalloutSections(note);
     // AIM notes carry their content language; every other note keeps following the interface language.
     const textLanguage = options.contentLanguage ?? noteContentLanguage(fm) ?? language;
     if (options.contentLanguage !== undefined && noteContentLanguage(fm) === undefined)
@@ -1138,13 +1138,14 @@ export class Repository {
       isBookCardFrontmatter(fm)
     );
     // Headings stay in the language the note was written in: a language switch never relabels an existing note.
-    const rendered = keepDetailLead(
+    const derived = keepDetailLead(
       localizeHeadings(
         withReferenceLinks(body, fm, language),
         writtenHeadingSet(content, this.headingsFor(textLanguage))
       ),
-      withoutFrontmatter
+      note
     );
+    const rendered = joinAfterReferences(derived, after);
     const file = (): string => `---\n${keepFrontmatterFormatting(content, stringifyYaml(fm))}---\n${rendered}`;
     // Undo and redo put the field back as it was ("" = none).
     if (patch.detailAiHash !== undefined)
@@ -2579,15 +2580,8 @@ export class Repository {
     // User paragraphs written after the references block are kept byte-identical in place: the rebuild only sees the
     // text up to the block, so they cannot fall into the Preview section once the block is taken out (B26).
     const raw = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
-    const referenceStart = raw.indexOf(REFERENCE_START);
-    const referenceEnd = referenceStart >= 0 ? raw.indexOf(REFERENCE_END, referenceStart) : -1;
-    const trailing = referenceEnd >= 0 ? raw.slice(referenceEnd + REFERENCE_END.length) : "";
-    const kept = trailing.trim() ? trailing : "";
-    let body = ensurePreview(
-      decodeCalloutSections(kept ? raw.slice(0, referenceEnd + REFERENCE_END.length) : raw),
-      language,
-      textLanguage
-    );
+    const { note, after } = splitAfterReferences(raw);
+    let body = ensurePreview(decodeCalloutSections(note), language, textLanguage);
     if (isPlaceholder(text(fm.summary))) fm.summary = placeholder(textLanguage);
     const topicId = text(fm["topic-id"]),
       topic = topics.get(topicId);
@@ -2631,7 +2625,7 @@ export class Repository {
       withReferenceLinks(body, fm, language),
       writtenHeadingSet(content, this.headingsFor(textLanguage))
     );
-    return `---\n${stringifyYaml(fm)}---\n${kept ? `${derived.trimEnd()}${kept}` : derived}`;
+    return `---\n${stringifyYaml(fm)}---\n${joinAfterReferences(derived, after)}`;
   }
 
   async ensureNodePresentation(): Promise<void> {

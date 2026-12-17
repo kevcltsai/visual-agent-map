@@ -673,7 +673,7 @@ const rateRun = async (line, name, { stop = false, stopBefore = false, quote = '
   notices.length = 0;
   h.select(allIds(h));
   await h.view.multiResearch.startMultiResearch({ requirements: 'Rate goes to 9% please', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
-  await new Promise(resolve => setTimeout(resolve, 200));
+  await h.finished();
   return { h, seen, root: (await h.repo.readPlanBlock(h.root.path)).lines.filter(line => /%/.test(line)) };
 };
 

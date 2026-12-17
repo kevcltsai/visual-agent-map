@@ -1380,6 +1380,19 @@ integrationTest('M1: an outline import with shallow research and an unreadable t
   assert.equal(h.contexts.length, 2, 'the shallow research really ran for both children');
   assert.equal(blockNotices(h.notices).length, 1, 'one operation, one Notice');
 });
+integrationTest('a research after an import that failed for a card ends in a Notice: the counts, the failed card and that the top topic was no part of it', async () => {
+  const h = await templateHarness({ language: 'en', reply: context => { if (context.title === 'Two') throw new Error('broken reply'); return { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] }; } });
+  h.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
+  const nodes = [{ title: 'Root', level: 1, parent: null, line: 1 }, { title: 'One', level: 2, parent: 0, line: 2 }, { title: 'Two', level: 2, parent: 0, line: 3 }];
+  const ended = () => h.notices.filter(text => /^Short research finished with failures/.test(text));
+  await h.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
+  await until(() => h.contexts.length === 2 && ended().length);
+  assert.deepEqual(plain(ended()), ['Short research finished with failures: 2 cards, 1 done, 1 failed. Failed: Two. Only the subtopics were researched; "Root" was not part of it.']);
+  h.notices.length = 0; h.contexts.length = 0;
+  await h.view.outlineImport.importOutline({ nodes: nodes.slice(0, 2), source: null, shallowResearch: true, placement: { kind: 'tree' } });
+  await until(() => h.contexts.length === 1 && !h.plugin.running.size);
+  assert.deepEqual(plain(ended()), [], 'nothing failed: no such Notice');
+});
 integrationTest('FB1 F2: an unreadable block with the output language different from the interface language falls back to the built-in template in the output language, and keeps file and line', async () => {
   const h = await templateHarness({ language: 'zh-TW', settings: badBlockSettings, reply: () => ({ summary: 'English summary', detail: '### Core conclusions\n\nC', visualReferences: [], suggestions: [] }) });
   await installBadBlock(h.plugin);

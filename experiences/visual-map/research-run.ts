@@ -7,6 +7,7 @@ import { type RunStyle } from "../../ai/note-style-store";
 import { type ResearchSteer } from "../../ai/research-observer";
 import { researchTopicTask } from "./steps/fragments";
 import { researchContext } from "./ai-mode";
+import { failedCards } from "./research-report";
 import { type AgentTaskHandle, type RunOnceModel, type TaskOptions } from "./modals";
 import { type ResearchStart } from "./topic-run";
 import { type CardWatch } from "./research-flow";
@@ -140,6 +141,12 @@ export class ResearchRun {
       if (node) placed.set(node.id, { x: node.x, y: node.y });
     }
     let respaced = false;
+    // Taken now: the map can be another one when the batch ends.
+    const titleOf = (node: MapNode): string =>
+      this.session.notes.get(node.id)?.title ?? node.path.slice(node.path.lastIndexOf("/") + 1).replace(/\.md$/, "");
+    const top = titleOf(parent);
+    const titles = new Map(children.map(child => [child.path, titleOf(child)]));
+    let anyAccepted = false;
     const gate = noticeGate ?? { shown: false };
     if (!self) this.plugin.quickExpandPending.add(parent.path);
     // The map's sources are read once before the batch starts and go to every child; too large for one request, they are condensed once.
@@ -159,7 +166,10 @@ export class ResearchRun {
         this.researchChild(
           child,
           batchSignal,
-          accepted,
+          () => {
+            anyAccepted = true;
+            accepted();
+          },
           { ...pendingOptions, sharedReferenceCondense: sources.sharedCondense },
           true,
           undefined,
@@ -178,6 +188,20 @@ export class ResearchRun {
         else this.plugin.quickExpandPending.delete(parent.path);
         if (state && state.status !== "running" && !respaced) {
           respaced = true;
+          // A batch that never started is told by the rejection of this call.
+          if (state.status === "completed" && state.failures.length && anyAccepted)
+            new Notice(
+              [
+                t("ui.shallow_research_failed_0_1_2", state.total, state.succeeded, state.failures.length),
+                failedCards(
+                  state.failedPaths.map(path => titles.get(path) ?? path),
+                  state.failures.length
+                ),
+                self ? "" : t("ui.shallow_research_top_left_0", top)
+              ]
+                .filter(Boolean)
+                .join(" ")
+            );
           void this.respaceBatch(parent, placed)
             .catch(() => undefined)
             .then(() => {

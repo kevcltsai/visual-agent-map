@@ -763,8 +763,20 @@ test('the reply: what a parent card says about its empty child cards is removed'
     '具體的澆水量與各品種的差異，這張卡沒有提供，需另外查證。', '不過這張卡沒有提供各品種的澆水量，這些部分需另外查證。', 'Two child cards are still empty.'])
     assert.equal(withoutCardStatus(text), '', text);
   assert.equal(withoutCardStatus('日照不足會讓香草徒長，澆水的分支也還有空卡。'), '日照不足會讓香草徒長。');
-  for (const text of ['這張卡沒有提供海外保險。', '有兩張信用卡尚未開卡。', '手上還有兩張卡尚未打出。', '各品種的澆水量尚未量化。', '賀卡尚未寄出。', '目前只有兩個分支通過測試。', '未填寫的問卷不計入。'])
+  assert.equal(withoutCardStatus('迷迭香耐旱，每週澆水一次即可；確切水量這張卡沒有提供，需另外查證。'), '迷迭香耐旱，每週澆水一次即可。');
+  for (const text of ['這張卡沒有提供海外保險。', '有兩張信用卡尚未開卡。', '手上還有兩張卡尚未打出。', '各品種的澆水量尚未量化。', '賀卡尚未寄出。', '目前只有兩個分支通過測試。', '未填寫的問卷不計入。', '悠遊卡掛失後，部分卡片尚未補發，期間無法搭車。', '有些卡片還沒填寫地址，寄出前要先檢查。', '信用卡附卡：子卡尚未補發前，正卡仍可使用。', '製作單字卡時，先準備五張空卡，再逐一填字。',
+    'Git 的功能分支已有部分內容合併到主線，要先處理衝突。', '目前只有兩個分支有內容衝突，其餘可直接合併。', '海外刷卡手續費 1.5%，這張卡沒有說明優惠期限，申辦前應向銀行查證。', '學生證遺失，這張卡沒有提供線上掛失，要到櫃台查證身分。', 'Sub-cards are empty until the parent card is activated.'])
     assert.equal(withoutCardStatus(text), text);
+});
+
+test('the reply: a parent card that speaks of its empty child cards more than once keeps its summary', () => {
+  for (const summary of ['目前只有澆水與日照兩個面向有內容，排水仍不確定。', '兩張子卡尚未補寫，但日照與澆水是香草存活的關鍵。', '其他分支尚未研究。']) {
+    const text = parse([row({ summary, points: ['日照要六小時。', '土乾再澆水。', '盆底要有排水孔。', '兩張子卡尚未補寫。'],
+      preview: '香草長得好不好，先看日照再看排水。根部泡水會缺氧。另有兩張子卡尚未寫內容。' })]).get('a');
+    assert.match(text.summary, /^香草長得好不好，先看日照再看排水。/, summary);
+    assert.equal(text.preview, '根部泡水會缺氧。');
+    assert.doesNotMatch(text.summary, /子卡/);
+  }
 });
 
 /** A card that is called researched, with one sentence and nothing else in its note, as an older version left them. */

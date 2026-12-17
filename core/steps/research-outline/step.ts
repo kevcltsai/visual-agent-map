@@ -12,7 +12,7 @@ import {
   recordOf,
   type BookStepBase
 } from "../book-pipeline/base";
-import { withoutCardStatus } from "./card-status";
+import { saysCardIsEmpty, withoutCardStatus } from "./card-status";
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
 
@@ -173,8 +173,8 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
       const written = onSubject(preview);
       // One sentence alone may be misread: the card has no subject only when more of the reply says so. Otherwise the preview's
       // first sentence takes its place.
-      const more = written !== preview || given.some(point => !onSubject(point));
-      const lead = onSubject(said) || (said && !more ? (proseOf(written, [])[0] ?? "") : "");
+      const vague = !card.content && saysCardIsEmpty(said) && [preview, ...given].some(saysCardIsEmpty);
+      const lead = onSubject(said) || (said && !vague ? (proseOf(written, [])[0] ?? "") : "");
       if (said && !lead) {
         texts.set(card.id, { summary: "", preview: "" });
         continue;

@@ -10,7 +10,7 @@ const zh = (source: string): RegExp =>
   new RegExp([...source].map(char => (SIMPLIFIED.has(char) ? `(?:${char}|${SIMPLIFIED.get(char)})` : char)).join(""));
 
 /** Names the card or its note ("這張卡沒有年費" does too, so it counts only together with LACKS) … */
-const SELF = zh("此卡|本卡|這張卡|有一張卡|這(份|篇)(筆記|摘要)|這份[^，。；]{0,4}總覽|未研究的卡|(其餘|其他)分支");
+const SELF = zh("此卡|本卡|這張卡|這(份|篇)(筆記|摘要)|這份[^，。；]{0,4}總覽|未研究的卡");
 /** … and says that its content is still missing. */
 const LACKS = zh(
   "(尚未|還沒有?|未)(被|經過?)?研究|待補|(沒有|尚無)[^，。；]{0,8}(摘要|筆記|要點|子卡|內容|結論|研究問題|任何資料)((、|或|與)[^，。；]{1,8})?(可供?[^，。；]{0,6})?([，。；]|$)|只有(標題|一句)|僅能看出|(結論|內容)[^，。；]{0,2}無法(判斷|判定)"
@@ -19,37 +19,55 @@ const LACKS = zh(
 const BARE = zh(
   "^目前(還|仍|暫時)?(沒有|尚無)(任何|具體|實質|可[^，。；]{1,4}的)?(筆記|摘要|要點|子卡|內容)((、|或|與)[^，。；]{1,8})?(可供?[^，。；]{0,4})?[，。；]?$|^(沒有|尚無)子卡([、，。；]|$)|^目前只有標題[，。；]?$|^(目前)?(尚未|還沒)(定義|寫明|確定)要討論的(問題|主題|議題)[，。；]?$"
 );
-/** Speaks of cards of the map that are still empty ("兩張子卡尚未補寫"). */
+/** Other cards of the map, with LACKS; and the plain ways to say that some of them are still empty ("兩張子卡尚未補寫"). */
+const OTHERS = zh("有一張卡|(其餘|其他)分支");
 const EMPTY_CARDS = zh(
-  "(張|些|部分|其他|其餘)(子卡|空?卡片?)[^，。；]{0,4}(尚未|還沒有?|仍未|尚待|仍待|有待|待)(被|經過?)?(補|寫|填|研究)|子卡[^，。；]{0,4}(尚未|還沒有?|仍未|尚待|仍待|有待)(被|經過?)?(補|寫|填|研究)|[兩三四五幾0-9]張空卡|(還|仍|尚)有(空卡|未完成的(子卡|卡片))|^目前只有[^，。；]{1,20}(面向|分支|子卡)有內容|分支[^，。；]{0,3}已有部分(說明|內容)"
+  "(子卡|張卡)(尚未|還沒有?|仍未|尚待|仍待|有待)(被|經過?)?(補寫|補充|填寫|寫內容|研究)([，。；或]|$)|(還|仍|尚|另)有[^，。；]{0,16}張空卡|(還|仍|尚)有(空卡|未完成的(子卡|卡片))([，。；]|$)|^目前只有[^，。；]{1,20}(面向|分支|子卡)有內容([，。；]|$)|分支[^，。；]{0,3}已有部分(說明|內容)([，。；]|$)"
 );
-/** "X, this card does not give it, look it up": the clause before it is no sentence by itself, so the whole one goes. */
-const NOT_GIVEN = zh("(此卡|本卡|這張卡)(並|也)?(沒有|未)(提供|涉及|說明|列出)[^。]*查證");
+/** "X, this card does not give it, look it up." */
+const NOT_GIVEN = zh("(此卡|本卡|這張卡)(並|也)?(沒有|未)(提供|涉及|說明|列出)");
+const LOOK_UP = zh("需要?(另外|另行)查證[。]?$");
+/** Such a clause that starts with the card and names nothing: what it does not give is the clause before it. */
+const NAMED_BEFORE = zh("^(此卡|本卡|這張卡)(並|也)?(沒有|未)(提供|涉及|說明|列出)[，；]?$");
 const SELF_EN = /\bth(?:is|at) (?:card|note)\b/i;
 const LACKS_EN =
   /\bnot (?:yet )?been researched\b|\b(?:is|still) (?:not (?:yet )?researched|unresearched)\b|\bhas no (?:content|notes?|summary|details?)\b/i;
 const EMPTY_CARDS_EN =
-  /\b(?:child |sub-?)cards? (?:(?:is|are|have|has) )?(?:still |yet )?(?:not (?:yet )?(?:been )?(?:written|filled|researched)|empty|unwritten|unresearched)\b/i;
+  /\b(?:child |sub-?)cards? (?:is|are|have|has) (?:still |yet )?(?:not (?:yet )?(?:been )?(?:written|filled|researched)|empty|unwritten|unresearched)(?: yet)?[.,;]?$/i;
 const BARE_EN =
   /^(?:there (?:is|are) |currently,? )?no (?:content|notes?|summary)(?: or [a-z]+)?(?: (?:is|are))?(?: available)?(?: yet| so far)?[.,;]?$/i;
 
-const aboutCard = (clause: string): boolean =>
+const aboutItself = (clause: string): boolean =>
   (SELF.test(clause) && LACKS.test(clause)) ||
   BARE.test(clause) ||
-  EMPTY_CARDS.test(clause) ||
-  EMPTY_CARDS_EN.test(clause) ||
   (SELF_EN.test(clause) && LACKS_EN.test(clause)) ||
   BARE_EN.test(clause);
+const aboutOthers = (clause: string): boolean =>
+  (OTHERS.test(clause) && LACKS.test(clause)) || EMPTY_CARDS.test(clause) || EMPTY_CARDS_EN.test(clause);
+
+const clausesOf = (sentence: string): string[] => sentence.split(/(?<=[，；：;:]|,\s)/);
+/** Whether a text says that the card itself has nothing yet; what it says about other cards does not count. */
+export const saysCardIsEmpty = (text: string): boolean =>
+  text
+    .split("\n")
+    .some(
+      line =>
+        !line.includes("|") && sentencesOf(line).some(one => clausesOf(one).some(clause => aboutItself(clause.trim())))
+    );
 
 const OPENS = zh("^(若|如果|雖|因|由於|除了)");
 const letters = (text: string): number => text.replace(/[^\p{L}\p{N}]/gu, "").length;
 
 /** A sentence up to the clause that speaks about the card; "" when nothing whole is left before it. */
 function cutSentence(sentence: string): string {
-  if (NOT_GIVEN.test(sentence)) return "";
-  const clauses = sentence.split(/(?<=[，；：;:]|,\s)/);
-  const at = clauses.findIndex(clause => aboutCard(clause.trim()));
+  const clauses = clausesOf(sentence);
+  const lookUp = LOOK_UP.test(sentence);
+  let at = clauses.findIndex(clause => {
+    const text = clause.trim();
+    return aboutItself(text) || aboutOthers(text) || (lookUp && NOT_GIVEN.test(text));
+  });
   if (at < 0) return sentence;
+  if (at > 0 && lookUp && NAMED_BEFORE.test(clauses[at].trim())) at--;
   const before = clauses.slice(0, at).join("").trim();
   if (/[：:]$/.test(before) || OPENS.test(before) || letters(before) < 8) return "";
   return before.replace(/[，；,;]$/, "") + (/[。.]$/.exec(sentence)?.[0] ?? "");

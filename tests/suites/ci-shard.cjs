@@ -176,3 +176,12 @@ test('ci.yml: the repeat report runs only when the gate has failed, after every 
   assert.equal(report.if, 'failure()');
   assert.match(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts['verify:push'], /npm run test:push/);
 });
+
+test('test:push lists only files that exist (node --test skips a missing one without failing) and adds map-chat for a chat change', async () => {
+  const { files, filesFor, chatSuite } = await import(pathToFileURL(path.join(root, 'scripts', 'test-push.mjs')));
+  assert.deepEqual([...files, chatSuite].filter(file => !fs.existsSync(path.join(root, file))), []);
+  assert.equal(new Set(files).size, files.length);
+  assert.ok(filesFor(['core/map-chat-plan.ts']).includes(chatSuite));
+  assert.ok(filesFor([chatSuite]).includes(chatSuite));
+  assert.ok(!filesFor(['main.ts', 'tests/steps-chat-record-codec.cjs']).includes(chatSuite));
+});

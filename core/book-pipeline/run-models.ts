@@ -23,14 +23,17 @@ export function bookRunModels(raw: unknown): BookRunModels | undefined {
 
 /**
  * The settings a stopped run goes on with: the models it started with, whatever is chosen now. An older run without them keeps
- * today's from here on (saved with its next commit). A finished book's reruns are new work: today's, and nothing is saved.
+ * today's from here on (saved with its next commit), and so does one whose file names a model `config.trusts` refuses: a map file can
+ * come from someone else, and must not send the notes to a provider the user never agreed to. A finished book's reruns are new work: today's, and nothing is saved.
  */
-export function keepRunModels<S extends { phase: string; models?: BookRunModels }, C extends BookRunModels>(
-  state: S,
-  config: C
-): { state: S; config: C } {
+export function keepRunModels<
+  S extends { phase: string; models?: BookRunModels },
+  C extends BookRunModels & { trusts?(model: string): boolean }
+>(state: S, config: C): { state: S; config: C } {
   if (state.phase === "done") return { state, config };
-  if (state.models) return { state, config: { ...config, ...state.models } };
+  const { models: own } = state;
+  if (own && [own.planModel, own.authorModel, own.imageModel, own.proofModel].every(id => config.trusts?.(id) ?? true))
+    return { state, config: { ...config, ...own } };
   const models = bookRunModels(config);
   return { state: models ? { ...state, models } : state, config };
 }

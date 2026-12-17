@@ -2,6 +2,8 @@ import { t } from "../../i18n";
 import { normalizeReasoningLevel, type Settings } from "../../repository";
 import { resolveMediaModel, resolveTaskModel, resolveTreeModel, type ModelChoice } from "../../ai/model-resolution";
 import { CLAUDE_MODEL_CHOICES, providerForModel } from "../../ai/providers/provider";
+import { selectionOutputLanguage } from "../../core/content-language";
+import type { BookRunConfig } from "./book-run-types";
 import type { AiRuntimeService } from "../../core/ai-runtime-service";
 import type { ModelDiscovery, ModelDiscoveryState } from "../../core/model-discovery";
 
@@ -102,6 +104,24 @@ export function modelLabel(model: string): string {
 /** True when running AI with this model first asks the user to confirm the usage notice. */
 export function usageNoticePending(plugin: ModelChoicePlugin, model: string): boolean {
   return !usageNoticeSeen(plugin, model);
+}
+/** What a picture-book run reads of the settings when it starts or resumes. */
+export function bookRunConfig(plugin: ModelChoicePlugin): BookRunConfig {
+  const { settings } = plugin;
+  const models = {
+    planModel: settings.bookPlanModel,
+    authorModel: settings.bookWriteModel,
+    imageModel: settings.bookImageModel,
+    proofModel: settings.bookProofModel
+  };
+  const today = new Set(Object.values(models).map(providerForModel));
+  return {
+    ...models,
+    reasoning: plugin.currentModelChoice().reasoning,
+    language: selectionOutputLanguage(settings.language, ""),
+    maxAutoCalls: settings.maxAutoCalls,
+    trusts: model => today.has(providerForModel(model)) || usageNoticeSeen(plugin, model)
+  };
 }
 function usageNoticeSeen(plugin: ModelChoicePlugin, model: string): boolean {
   return plugin.aiRuntime.runtimeFor(model).capabilities.id === "claude"

@@ -992,6 +992,27 @@ test('a book keeps the models and level it started with until it is done, whatev
   assert.equal((await r.state()).models.authorModel, 'author-A', 'the record of the book is not rewritten');
 });
 
+test('a map file cannot bring a provider the user never agreed to: the book then goes on with the models chosen now', async () => {
+  const cfg = { planModel: 'plan-A', authorModel: 'author-A', imageModel: 'image-A', proofModel: 'proof-A', reasoning: 'low', language: 'zh-TW', trusts: model => !model.startsWith('other') };
+  const r = await rig({ ports: { config: () => ({ ...cfg }) } });
+  await r.runs.start(r.mapPath);
+  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline.models.proofModel = 'other-1'; });
+  await confirmDone(r.runs, r.mapPath);
+  same((await r.state()).models, { planModel: 'plan-A', authorModel: 'author-A', imageModel: 'image-A', proofModel: 'proof-A', reasoning: 'low' });
+});
+
+test('book run config: a stored model is trusted when its provider is in use for books today or its usage notice was accepted', () => {
+  const { bookRunConfig } = S.load('experiences/visual-map/model-choices.ts', { obsidian: S.obsidian });
+  const made = extra => bookRunConfig({
+    settings: { bookPlanModel: 'claude:sonnet', bookWriteModel: 'claude:opus', bookImageModel: 'claude:haiku', bookProofModel: 'claude:sonnet', codexUsageNoticeSeen: false, claudeUsageNoticeSeen: false, language: 'en', maxAutoCalls: 300, ...extra },
+    currentModelChoice: () => ({ model: 'claude:opus', reasoning: 'medium' }),
+    aiRuntime: { runtimeFor: model => ({ capabilities: { id: model.startsWith('claude:') ? 'claude' : 'codex' } }) }
+  });
+  assert.equal(made({}).trusts('claude:fable'), true);
+  assert.equal(made({}).trusts('gpt-6-sol'), false);
+  assert.equal(made({ codexUsageNoticeSeen: true }).trusts('gpt-6-sol'), true);
+});
+
 test('a started book without stored models (older data, or unreadable ones) takes the ones chosen when it resumes and keeps those', async () => {
   for (const old of [undefined, { planModel: 'x' }]) {
     const cfg = { planModel: 'plan-A', authorModel: 'author-A', imageModel: 'image-A', proofModel: 'proof-A', reasoning: 'low', language: 'zh-TW' };

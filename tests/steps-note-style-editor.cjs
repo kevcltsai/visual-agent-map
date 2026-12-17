@@ -986,5 +986,5 @@ test('F1 R7: the sample has no scroll of its own, so the window is the only scro
   const rule = css.split('\n').find(line => line.startsWith('.vam-editor-example {'));
   assert.ok(rule && !/max-height|overflow-y/.test(rule), rule);
   assert.ok(css.indexOf('.vam-editor-example {') < css.indexOf('/* Map search'));
-  assert.match(css, /^\.vam-editor-modal \.modal-content \{ padding-bottom: var\(--size-4-3\); \}/m);
+  assert.match(css, /^\.vam-editor-modal \.modal-content \{ padding-bottom: calc\(var\(--size-4-3\) \+ 4px\); \}/m);
 });

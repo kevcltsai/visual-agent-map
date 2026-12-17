@@ -372,6 +372,9 @@ export function lengthRange(
   return { min: one.min, max: one.max, unit: one.unit };
 }
 
+/** The unit a book in this language is measured in: 字 for Chinese, Japanese and Korean (and when the language follows the text), else words. */
+export const unitForLanguage = (language: string | undefined): LengthUnit =>
+  !language || /^(?:zh|ja|ko|same-as-input)/i.test(language) ? "字" : "words";
 /** The length a chapter page is asked for: 600 to 1,000 字 (350 to 600 words); an owner's range already within it stays. */
 const PAGE_MAX: Record<LengthUnit, number> = { 字: 1000, words: 600 };
 const PAGE_RANGE: Record<LengthUnit, string> = { 字: "600–1000 字", words: "350–600 words" };
@@ -396,7 +399,7 @@ export function cardLengthSetting(
   }
   if (!chapterPage) return length;
   // No length asked for: a caller that knows the book language still holds a chapter page to its range.
-  if (!length?.trim() && language) return /^en/i.test(language) ? PAGE_RANGE.words : PAGE_RANGE.字;
+  if (!length?.trim() && language) return PAGE_RANGE[unitForLanguage(language)];
   const range = lengthRange(length);
   return range && range.max > PAGE_MAX[range.unit] ? PAGE_RANGE[range.unit] : length;
 }
@@ -439,7 +442,9 @@ export function imageCountRange(settings: BookSettings): ImageCountRange | undef
 }
 
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
-const LATIN_WORD = /[\p{Script=Latin}\p{N}]+(?:['’][\p{Script=Latin}]+)?/gu;
+/** Thai is written without spaces: about five letters make a word. */
+const WORD =
+  /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Arabic}\p{N}]+(?:['’][\p{Script=Latin}\p{Script=Cyrillic}]+)?|\p{Script=Thai}{1,5}/gu;
 /**
  * The text every length measurement reads, from a chapter body (`chapterBody`): the prose only. Pictures with their captions and source
  * lines and the reader's notes do not count (the recorded counting rule). The first verdict, the fix round's target and its check, and
@@ -455,7 +460,7 @@ export const lengthBody = (chapter: string, kind?: "illustrated" | "figures" | "
 };
 
 /**
- * How long a chapter text is in the unit: `字` = every CJK character plus every Latin or number word; `words` = Latin and number words
+ * How long a chapter text is in the unit: `字` = every CJK character plus every other word or number; `words` = words and numbers
  * (a text where CJK characters dominate counts them too, so a Chinese chapter is never "0 words" or a handful). The text is {@link lengthBody}
  * (prose only: notes, pictures and their captions are already out); here the link addresses, images, captions' syntax, picture markers, hidden records and the program's callouts go too.
  */
@@ -477,7 +482,7 @@ export function chapterLength(body: string, unit: LengthUnit): number {
     .replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
     .replace(/https?:\/\/\S+/g, " ");
   const cjk = (text.match(CJK) ?? []).length;
-  const words = (text.replace(CJK, " ").match(LATIN_WORD) ?? []).length;
+  const words = (text.replace(CJK, " ").match(WORD) ?? []).length;
   if (unit === "字") return cjk + words;
   // A chapter written mostly in CJK counts its characters too (plus the Latin words); one in Latin script counts words only.
   return cjk > words ? cjk + words : words || cjk;

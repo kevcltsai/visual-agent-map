@@ -113,8 +113,12 @@ integrationTest('selection dialog: the tone comes with the chosen note style (no
 integrationTest('selection dialog: the answer language follows the map title and remembered choice, and a manual choice still wins and is remembered once', async () => {
   const selectOf = h => findAll(find(h.modal.contentEl, i => hasCls(i, 'vam-next-language')), i => i.tag === 'select')[0];
   const langOf = h => selectOf(h).value;
-  assert.equal(langOf(nextStepHarness({ fields: { mapTitle: '要如何在陽台養香草' }, language: 'en' })), 'zh-TW', 'English UI + Chinese map title answers in Chinese');
-  assert.equal(langOf(nextStepHarness({ fields: { mapTitle: 'Balcony herbs' }, language: 'zh-TW' })), 'zh-TW', 'an English map title decides nothing: the interface language is kept');
+  const ranIn = async h => { skip(h).click(); await tick(); await tick(); return h.calls.synthesize[0].options.outputLanguage; };
+  const fresh = nextStepHarness({ fields: { mapTitle: '要如何在陽台養香草' }, language: 'en' });
+  assert.equal(langOf(fresh), 'auto', 'a map that remembers nothing is on automatic');
+  assert.match(summaryOf(fresh), /繁體中文/, 'the summary names the language automatic gives');
+  assert.equal(await ranIn(fresh), 'zh-TW', 'English UI + Chinese map title answers in Chinese');
+  assert.equal(await ranIn(nextStepHarness({ fields: { mapTitle: 'Balcony herbs' }, language: 'zh-TW' })), 'zh-TW', 'an English map title decides nothing: the interface language is kept');
   assert.equal(langOf(nextStepHarness({ fields: { outputLanguage: 'ja', mapTitle: '要如何在陽台養香草' }, language: 'en' })), 'ja', 'the map\'s remembered choice comes first');
   const remembered = [];
   const manual = nextStepHarness({ fields: { mapTitle: '要如何在陽台養香草', rememberOutputLanguage: async value => { remembered.push(value); } }, language: 'en' });
@@ -123,6 +127,10 @@ integrationTest('selection dialog: the answer language follows the map title and
   skip(manual).click(); await tick(); await tick();
   assert.equal(manual.calls.synthesize[0].options.outputLanguage, 'en', 'the manual choice wins');
   assert.deepEqual(remembered, ['en']);
+  const cleared = nextStepHarness({ fields: { outputLanguage: 'ja', mapTitle: '要如何在陽台養香草', rememberOutputLanguage: async value => { remembered.push(value); } }, language: 'en' });
+  const back = selectOf(cleared); back.value = 'auto'; back.fire('change');
+  assert.equal(await ranIn(cleared), 'zh-TW', 'back on automatic, this run already follows the map title');
+  assert.deepEqual(remembered, ['en', undefined], 'automatic clears what the map remembers');
 });
 integrationTest('selection dialog: synthesis stays on the original local policy at standard depth with no images and stores no AI mode (D-2026-10-229, 243); there is no model, AI-mode or reasoning field', async () => {
   const h = nextStepHarness();

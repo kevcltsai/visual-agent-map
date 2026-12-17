@@ -408,6 +408,7 @@ import { type RawAiEdit } from "../../core/book-pipeline/ai-fix";
 import { type CommonsFetch, type CommonsQueue } from "../../core/book-pipeline/commons-search";
 import type { CoverDownload, CoverSaved } from "../../core/book-pipeline/cover-download";
 import type { ContentLanguage } from "../../i18n";
+import { rememberedOutputLanguage } from "../../core/content-language";
 import { type BookStepBase } from "../../core/steps/book-pipeline/base";
 import { type DiagramDraft, type DrawDiagramsRequest } from "../../core/steps/book-pipeline/draw-diagrams";
 import { type ArrangePicturesRequest, type ArrangedPictures } from "../../core/steps/book-pipeline/arrange-pictures";
@@ -683,7 +684,10 @@ export class BookPipelineRuns {
             if (info) info.role = role;
           }
         // The reading time (root `book-reading-minutes`) as it is now, kept with the run like the token limit.
-        const unit = unitForLanguage(this.ports.config(mapPath).language);
+        // A new book is written in the language the map remembers, else the interface's; it keeps it whatever is chosen later.
+        const language = rememberedOutputLanguage(map) ?? drive.config.language;
+        drive.config = { ...drive.config, language };
+        const unit = unitForLanguage(language);
         const lengthPlan: BookLengthPlan | undefined =
           rootCard?.readingMinutes === undefined
             ? undefined
@@ -719,6 +723,7 @@ export class BookPipelineRuns {
           ]
         });
         state.models = bookRunModels(drive.config);
+        state.language = language;
         if (lengthPlan && Object.keys(carried).length) state.planWrote = carried;
         if (this.dead(drive)) return;
         // The old run's callouts go first; a failure is logged and the next map opening cleans what is left (other run id).
@@ -1359,7 +1364,7 @@ export class BookPipelineRuns {
     const doc = await this.ports.readMap(mapPath);
     const read = readBookPipeline(doc);
     if (read.kind !== "usable") return;
-    const language = this.ports.config(mapPath).language;
+    const language = read.data.language ?? this.ports.config(mapPath).language;
     for (const id of effectiveOrder(read.data)) {
       const path = doc.nodes.find(node => node.id === id)?.path;
       if (!path) continue;

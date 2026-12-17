@@ -7,6 +7,7 @@
  * A note or map without any of these keys reads and writes exactly as before.
  */
 
+import { isContentLanguage, type ContentLanguage } from "../../i18n";
 import { bookRunModels, type BookRunModels } from "./run-models";
 import type { AppliedOp, StructureNode } from "./structure-edit";
 
@@ -318,6 +319,8 @@ export interface BookPipelineData {
   consistency?: BookConsistency;
   /** The models and reasoning level the run started with: a stopped run goes on with them, whatever the settings say now. Absent = an older run (it takes today's and keeps those). */
   models?: BookRunModels;
+  /** The language the book is written in, taken at start and kept, also by the reruns of a finished book. Absent = an older run (the interface language). */
+  language?: ContentLanguage;
   /** Raised by every owner stop; a step result carries the one it started under (absent = 0). */
   stopEpoch?: number;
   /** The last gate presses and what became of them, newest last (`<time> <action> <outcome> [wait=<ms>]`; codes and times only, never owner text). Written beside the state, kept by every state write. Absent = none. */
@@ -694,11 +697,21 @@ export function readBookPipeline(map: { bookPipeline?: unknown }): BookPipelineR
     const known = bookRunModels(models);
     data = known ? { ...rest, models: known } : rest;
   }
+  if (data.language !== undefined && !isContentLanguage(data.language)) {
+    const { language: _language, ...rest } = data;
+    data = rest;
+  }
   if (data.structureEdit !== undefined && !structureEditShape(data.structureEdit)) {
     const { structureEdit: _dropped, ...rest } = data;
     return { kind: "usable", data: rest, structureUnreadable: true };
   }
   return { kind: "usable", data };
+}
+
+/** The language of the map's book: the one it started with, else (no book, or an older one) the interface's. */
+export function bookLanguage(map: { bookPipeline?: unknown } | null | undefined, ui: ContentLanguage): ContentLanguage {
+  const read = map ? readBookPipeline(map) : undefined;
+  return (read?.kind === "usable" && read.data.language) || ui;
 }
 
 /** Where the retired v2 engine kept a book's data: `Notes/book-data.json` in the map's folder. */

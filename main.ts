@@ -86,7 +86,15 @@ import { ResearchCovers } from "./experiences/visual-map/research-covers";
 import { withCover } from "./experiences/visual-map/card-cover";
 import { runSuggestSettings } from "./core/steps/book-pipeline/suggest-settings";
 import type { BookSettings } from "./core/book-pipeline/model";
-import { t, setUiLanguage, translate, languagePromptName, uiLocale, type TranslationKey } from "./i18n";
+import {
+  t,
+  setUiLanguage,
+  translate,
+  languagePromptName,
+  uiLocale,
+  type ContentLanguage,
+  type TranslationKey
+} from "./i18n";
 import {
   addIcon,
   FileSystemAdapter,
@@ -2064,14 +2072,14 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** The start card's grey suggestions: one text-only call on a fast model, in the book's language. The caller owns the timeout and the abort. */
   suggestBookSettings(
-    input: { mapPath: string; title: string; summary: string; chapters: string[] },
+    input: { mapPath: string; language: ContentLanguage; title: string; summary: string; chapters: string[] },
     signal: AbortSignal
   ): Promise<BookSettings> {
     return runSuggestSettings(
       this.aiCalls,
       {
         usageMapPath: input.mapPath,
-        language: selectionOutputLanguage(this.settings.language, ""),
+        language: input.language,
         ...bookSuggestModel(this),
         bookTitle: input.title,
         summary: input.summary,

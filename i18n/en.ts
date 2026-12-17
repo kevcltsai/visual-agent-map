@@ -9,7 +9,7 @@ export const en = {
     "Left a card note out of its map because its node id is missing or already used (a copy?): {0}",
   "ui.recovery_snapshots_found_0":
     'A save did not finish last time. VAM kept a copy of the original content in {0}; your notes were not changed. To recover it, follow "Interrupted Markdown writes" in INSTALL.',
-  "ui.output_language": "Answer language for this task",
+  "ui.output_language": "Answer language for this map",
   "ui.output_language_more": "More languages (answers only)",
   "ui.output_language_follow_input": "Same language as my text",
   "ui.select_proposal_0": "Select proposal: {0}",

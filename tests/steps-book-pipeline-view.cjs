@@ -685,7 +685,7 @@ test('suggestions: one call on the picture model\'s entry with only the root tit
   await dom.tick(); await dom.tick(); await dom.tick();
   assert.equal(h.ctl.calls.length, 1);
   const input = h.ctl.calls[0].input;
-  assert.deepEqual(Object.keys(input).sort(), ['chapters', 'mapPath', 'summary', 'title']);
+  assert.deepEqual(Object.keys(input).sort(), ['chapters', 'language', 'mapPath', 'summary', 'title']);
   assert.equal(input.mapPath, MAP);
   assert.equal(JSON.stringify(input.chapters), JSON.stringify(['a', 'b']));
   for (const [label, key] of [['讀者', 'reader'], ['學習目標', 'goal'], ['想看的角度', 'angle'], ['語氣', 'tone'], ['每章最多字數', 'length'], ['寫作風格', 'style']]) {

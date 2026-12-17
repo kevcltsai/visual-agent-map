@@ -47,6 +47,12 @@ test('lengthRange (review-b S6): to / and as separators, 左右 / 上下 as abou
   assert.deepEqual(range('簡短一點'), { value: undefined, heard: [] });
 });
 
+test('chapterLength: Russian, Arabic and Thai text is counted too', () => {
+  assert.equal(L.chapterLength('Это простая глава.', 'words'), 3);
+  assert.equal(L.chapterLength('هذا فصل بسيط', 'words'), 3);
+  assert.equal(L.chapterLength('สวัสดีครับ', 'words'), 2);
+});
+
 test('chapterLength (review-b M1): words with CJK characters dominating counts the characters plus the Latin words', () => {
   assert.equal(L.chapterLength('這是一個關於 AI 的章節，內容很長很長很長。', 'words'), 17 + 1);
   assert.equal(L.chapterLength('Mostly English words here 一點', 'words'), 4, 'Latin dominates: words only');

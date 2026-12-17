@@ -168,7 +168,7 @@ import {
   reviewRun,
   type BookPlanChatDeps
 } from "./book-plan-chat";
-import { readBookPipeline } from "../../core/book-pipeline/model";
+import { bookLanguage, readBookPipeline } from "../../core/book-pipeline/model";
 import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
 import { errorNotice, stylePickerFor, type StylePicker } from "./note-style-picker";
@@ -401,7 +401,7 @@ export class VisualAgentMapView extends ItemView {
       readCard: path => this.plugin.readBookCardForChat(path),
       updateNoteGuarded: (path, patch, options) =>
         this.plugin.repo.updateNoteGuarded(path, patch, { ...options, rejectAiCard: true }),
-      language: () => this.plugin.settings.language,
+      language: () => bookLanguage(this.map, this.plugin.settings.language),
       updateNoteRawGuarded: (path, transform, options) =>
         this.plugin.repo.updateNoteRawGuarded(path, transform, { ...options, rejectAiCard: true }),
       editStructure: (ops, expect, opening) => this.plugin.editBookStructureAtReview(this.path, ops, expect, opening)

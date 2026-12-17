@@ -363,15 +363,26 @@ test('output languages: the menu offers the follow-input row first, then registr
 
 test('output languages: a manual choice in the task menu is saved on the map when a run starts, from the dialog and the selection dialog', () => {
   const modals = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/modals.ts'), 'utf8');
-  assert.match(modals, /this\.manualOutputLanguage = languageSelect\.value as ContentLanguage/);
+  assert.match(modals, /this\.manualOutputLanguage = languageSelect\.value as ContentLanguage \| typeof AUTO_LANGUAGE/);
   assert.match(modals, /this\.selectionFlow\.fields\.rememberOutputLanguage/);
-  assert.match(modals, /defaultOutputLanguage\(\s*this\.plugin\.settings\.language,\s*"",\s*undefined,\s*selection\.fields\.outputLanguage,\s*selection\.fields\.mapTitle\s*\)/);
+  assert.match(modals, /defaultOutputLanguage\(\s*this\.plugin\.settings\.language,\s*"",\s*undefined,\s*undefined,\s*selection\.fields\.mapTitle\s*\)/);
   const view = ['view', 'card-task-context', 'topic-chat-turn', 'synthesis-dialog'].map(name => fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal((view.match(/\.\.\.this\.outputLanguageMemory\(\)/g) ?? []).length, 1, 'selection synthesis dialog (the topic chat window has no language control, D-2026-11-08 decision 4)');
   assert.match(view, /map\.outputLanguage = language/);
   // The topic chat turn takes the language the same way (the note's language, else the map's remembered one), with no control in its window.
   assert.match(view, /const language = defaultOutputLanguage\(\s*this\.plugin\.settings\.language,\s*note\.title,\s*existingNoteLanguage\(note\),\s*this\.(?:cardContext\.)?outputLanguageMemory\(\)\.outputLanguage,\s*this\.map\?\.title\s*\);\s*if \(kind === "ask"\)/);
   for (const call of ['request.topic']) assert.ok(view.includes(`outputLanguageForMap(this.map, settings.language, ${call})`), `map-level run: ${call}`);
+});
+
+test('output languages: automatic takes the remembered language off the map; a language puts it on', async () => {
+  const { CardTaskContext } = load('experiences/visual-map/card-task-context.ts', { obsidian: require('./support.cjs').obsidian });
+  const map = { title: 'M', outputLanguage: 'ja' };
+  const memory = () => CardTaskContext.prototype.outputLanguageMemory.call({ map, plugin: { mutate: work => work() }, host: { mapChange: async change => change(map) } });
+  assert.equal(memory().outputLanguage, 'ja');
+  await memory().rememberOutputLanguage(undefined);
+  assert.equal('outputLanguage' in map, false); assert.equal(memory().outputLanguage, undefined);
+  await memory().rememberOutputLanguage('en');
+  assert.equal(map.outputLanguage, 'en');
 });
 
 test('output languages: the Markdown annotations are wired to the selected text', () => {
@@ -589,7 +600,7 @@ test('card output language call sites use cardOutputLanguage with the map title'
   const view = ['view', 'card-task-context', 'chat-request', 'chat-expand', 'chat-combine', 'topic-chat-request', 'topic-chat-turn', 'map-write', 'tree-proof-control', 'history-travel'].map(name => fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal((view.match(/cardOutputLanguage\(\s*this\.map,\s*this\.plugin\.settings\.language,\s*(?:note|latest)\.title,\s*existingNoteLanguage\(note\)\s*\)/g) ?? []).length, 1, 'only the chat edit write-back (chatCanonicalDetailOf); rerunStandard and the old dialog call site are gone');
   assert.equal((view.match(/cardOutputLanguage\(\s*languageSource \?\? (?:this\.)?map,\s*this\.plugin\.settings\.language,\s*note\.title,\s*existingNoteLanguage\(note\)\s*\)/g) ?? []).length, 1, 'researchChild uses the batch snapshot');
-  assert.equal((view.match(/outputLanguageForMap\(/g) ?? []).length, 6, 'the whole-tree proofread adds one map-level use, the topic chat request another, KF-T9a the analysis tree draft another, the research plan request (planRequestBase) one more; P1.10a removed the goal-grading port\'s use');
+  assert.equal((view.match(/outputLanguageForMap\(/g) ?? []).length, 7, 'the book length in the chat request, the whole-tree proofread adds one map-level use, the topic chat request another, KF-T9a the analysis tree draft another, the research plan request (planRequestBase) one more; P1.10a removed the goal-grading port\'s use');
   assert.equal((view.match(/defaultOutputLanguage\(\s*this\.plugin\.settings\.language,\s*note\.title,\s*existingNoteLanguage\(note\),\s*this\.(?:cardContext\.)?outputLanguageMemory\(\)\.outputLanguage,\s*this\.map\?\.title\s*\)/g) ?? []).length, 2, 'the chat-expand call and the topic chat turn pass the map title');
   assert.equal((view.match(/defaultOutputLanguage\(\s*settings\.language,\s*note\.title,\s*existingNoteLanguage\(note\),\s*remembered,\s*map\.title\s*\)/g) ?? []).length, 1, 'chat synthesis passes the map title');
   assert.match(view, /outputLanguageMemory\(\): OutputLanguageMemory \{[^]*?\.\.\.\(this\.map\?\.title \? \{ mapTitle: this\.map\.title \} : \{\}\)/, 'the dialog memory carries the map title');

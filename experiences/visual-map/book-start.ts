@@ -1,4 +1,4 @@
-import { selectionOutputLanguage } from "../../core/content-language";
+import { outputLanguageForMap } from "../../core/content-language";
 import { refusedWithoutWeb } from "./web-switch";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
 import { bookStructure } from "../../core/book-pipeline/structure";
@@ -183,7 +183,8 @@ export class BookStart {
     const root = roots.length === 1 ? roots[0] : undefined;
     const rootNote = root ? await this.plugin.repo.readNote(root.path).catch(() => null) : null;
     if (this.closed || this.bookStartModal?.isShown) return;
-    const settings = this.plugin.settings;
+    // A new book takes the language the map remembers, else the interface's (the runner does the same).
+    const language = outputLanguageForMap(map, this.plugin.settings.language);
     // The grey suggestions: one call on the picture model, dropped when the card closes (Start, Cancel, view closed) or after 20 s.
     const suggesting = new AbortController();
     const suggestTimer = window.setTimeout(() => suggesting.abort(), BOOK_SUGGEST_TIMEOUT_MS);
@@ -217,7 +218,7 @@ export class BookStart {
       ...(rootNote?.bookReadingMinutes !== undefined ? { readingMinutes: rootNote.bookReadingMinutes } : {}),
       ...(rootNote?.bookKind ? { kind: rootNote.bookKind } : {}),
       ...(options.prefill ? { prefill: options.prefill } : {}),
-      unit: unitForLanguage(selectionOutputLanguage(settings.language, "")),
+      unit: unitForLanguage(language),
       deletedChapterTitles: deletedChapterTitles(
         existing.kind === "usable" ? existing.data.chapters : undefined,
         chapterTitles
@@ -264,7 +265,7 @@ export class BookStart {
           )
         ).filter(Boolean);
         return this.plugin.suggestBookSettings(
-          { mapPath: path, title: rootNote?.title ?? "", summary: rootNote?.summary ?? "", chapters },
+          { mapPath: path, language, title: rootNote?.title ?? "", summary: rootNote?.summary ?? "", chapters },
           suggesting.signal
         );
       })();

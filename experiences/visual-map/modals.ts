@@ -121,8 +121,8 @@ export interface OutputLanguageMemory {
   outputLanguage?: ContentLanguage;
   /** The map's title: a Latin card title in a map titled in another script is written in the map's language. */
   mapTitle?: string;
-  /** Records the language picked by hand in this dialog; called once, when a run starts. */
-  rememberOutputLanguage?: (language: ContentLanguage) => Promise<void>;
+  /** Records the choice made by hand in this dialog (undefined: automatic, the map remembers none); called once, when a run starts. */
+  rememberOutputLanguage?: (language: ContentLanguage | undefined) => Promise<void>;
 }
 export interface QuickOutline {
   /** Generates the outline for this topic; the outline's root is the topic itself. */
@@ -242,6 +242,8 @@ export interface TaskSourceSettings {
 }
 export { defaultOutputLanguage };
 
+/** The language menu's row for "this map remembers no language"; not a language id, never saved. */
+const AUTO_LANGUAGE = "auto";
 /** The multi-select synthesis dialog: setup, directions, draft and review all happen here. */
 export class NextStepModal extends Modal {
   private closed = false;
@@ -249,8 +251,8 @@ export class NextStepModal extends Modal {
   private detached = false;
   private backgroundBegan = false;
   private runPending = false;
-  /** The output language the person picked in this dialog; saved on the map when a run starts. */
-  private manualOutputLanguage?: ContentLanguage;
+  /** The output language the person picked in this dialog (or automatic); saved on the map when a run starts. */
+  private manualOutputLanguage?: ContentLanguage | typeof AUTO_LANGUAGE;
   private taskController?: AbortController;
   constructor(
     app: App,
@@ -327,7 +329,7 @@ export class NextStepModal extends Modal {
     if (manual !== undefined && remember) {
       this.manualOutputLanguage = undefined;
       try {
-        await remember(manual);
+        await remember(manual === AUTO_LANGUAGE ? undefined : manual);
       } catch (error) {
         this.manualOutputLanguage ??= manual;
         throw error;
@@ -594,7 +596,7 @@ export class NextStepModal extends Modal {
       const options: TaskOptions = {
         synthesisContent: content,
         referenceGroups,
-        outputLanguage: languageSelect.value as ContentLanguage,
+        outputLanguage: chosenLanguage(),
         requirements: this.requirements(),
         ...(noteStyle() ? { noteStyle: noteStyle() } : {}),
         // A synthesis arranges what the topics already hold: Quick policy text, no web (D-2026-10-229).
@@ -612,7 +614,7 @@ export class NextStepModal extends Modal {
     };
     const draftOptions = (signal: AbortSignal): TaskOptions => ({
       continuesDirections: true,
-      outputLanguage: languageSelect.value as ContentLanguage,
+      outputLanguage: chosenLanguage(),
       requirements: this.requirements(),
       researchMode: "local",
       researchDepth: "normal",
@@ -654,7 +656,8 @@ export class NextStepModal extends Modal {
     const languageLabel = compactSettings.createEl("label", { cls: "vam-next-language" });
     languageLabel.createSpan({ text: t("ui.output_language") });
     const languageSelect = languageLabel.createEl("select");
-    // Top row: the model follows the language of the user's text; not a language, so it sits above the list.
+    // Top rows, above the list because neither is a language: automatic (the map remembers none), and the model follows the user's text.
+    languageSelect.createEl("option", { value: AUTO_LANGUAGE, text: t("ui.auto") });
     languageSelect.createEl("option", { value: FOLLOW_INPUT_ID, text: supportedLanguageLabel(FOLLOW_INPUT_ID) });
     for (const option of SUPPORTED_LANGUAGES)
       languageSelect.createEl("option", { value: option.id, text: option.label });
@@ -662,16 +665,14 @@ export class NextStepModal extends Modal {
     const moreLanguages = languageSelect.createEl("optgroup", { attr: { label: t("ui.output_language_more") } });
     for (const option of OUTPUT_LANGUAGE_CHOICES)
       moreLanguages.createEl("option", { value: option.id, text: option.label });
-    languageSelect.value = defaultOutputLanguage(
-      this.plugin.settings.language,
-      "",
-      undefined,
-      selection.fields.outputLanguage,
-      selection.fields.mapTitle
-    );
+    languageSelect.value = selection.fields.outputLanguage ?? AUTO_LANGUAGE;
+    const chosenLanguage = (): ContentLanguage =>
+      languageSelect.value === AUTO_LANGUAGE
+        ? defaultOutputLanguage(this.plugin.settings.language, "", undefined, undefined, selection.fields.mapTitle)
+        : (languageSelect.value as ContentLanguage);
     languageSelect.setAttr("aria-label", t("ui.output_language"));
     languageSelect.addEventListener("change", () => {
-      this.manualOutputLanguage = languageSelect.value as ContentLanguage;
+      this.manualOutputLanguage = languageSelect.value as ContentLanguage | typeof AUTO_LANGUAGE;
     });
     const style = styleChoiceField(compactSettings, {
       styles: stylePickerFor(this.app, this.plugin),
@@ -680,7 +681,7 @@ export class NextStepModal extends Modal {
     });
     const noteStyle = style.style;
     const describeOutput = (): void => {
-      outputValue.setText([supportedLanguageLabel(languageSelect.value), style.label()].filter(Boolean).join(" · "));
+      outputValue.setText([supportedLanguageLabel(chosenLanguage()), style.label()].filter(Boolean).join(" · "));
     };
     const refreshSummary = (): void => {
       describeOutput();
@@ -690,7 +691,7 @@ export class NextStepModal extends Modal {
       }
       const parts: string[] = [
         t(synthesisContentSelect.value === "summary" ? "ui.next_summary_synth_summary" : "ui.next_summary_synth_full"),
-        supportedLanguageLabel(languageSelect.value)
+        supportedLanguageLabel(chosenLanguage())
       ];
       const styleName = style.name();
       if (styleName) parts.push(styleName);

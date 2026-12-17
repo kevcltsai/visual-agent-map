@@ -806,7 +806,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     mermaidParses: async (code: string): Promise<boolean> => (await this.mermaidSyntax(code)) === "ok"
   };
   readonly aiTasks = new AiTaskService(this.aiTaskOptions);
-  readonly outlineGeneration = new OutlineGenerationService(providerOutlineRunner(this.aiCalls, this.aiTaskOptions));
+  readonly outlineGeneration = new OutlineGenerationService(providerOutlineRunner(this.aiCalls));
   readonly analysisDraft = new AnalysisDraftService(providerAnalysisDraftRunner(this.aiCalls));
   readonly researchPlan = new ResearchPlanService(providerResearchPlanRunner(this.aiCalls));
   private readonly researchFigures = providerResearchFigures(this.aiCalls);

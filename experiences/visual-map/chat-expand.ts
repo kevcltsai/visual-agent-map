@@ -72,7 +72,7 @@ export class ChatExpander {
   /**
    * Expand from the chat: the multi-level outline expansion (the same generator and the same writer as the expansion),
    * with as many topics as the content needs, every topic accepted and no review window. The new topics are
-   * written without a research (`research-mode: local`, no task text); only the outline generation may search the web (the AI decides). Like the dialog's run, the card shows running and Stop
+   * written without a research (`research-mode: local`, no task text), and the outline generation never searches the web. Like the dialog's run, the card shows running and Stop
    * while the outline is generated.
    */
   async chatExpand(

@@ -864,7 +864,7 @@ function providerSpy(h) {
 const webAllowed = request => request.controls.webSearchOnly === true || (request.provider === 'claude' ? request.args.some(arg => /WebSearch|WebFetch/.test(arg)) : request.local !== true);
 const idle = (h, key) => waitFor(() => h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0 && !h.entry(key)?.session.running);
 
-integrationTest('E1b (requirement change D-2026-12-02): there is no web choice; the research and expand requests the provider gets can use the web (Claude and Codex), the integration request never does', async () => {
+integrationTest('E1b (requirement change D-2026-12-02): there is no web choice; the research requests the provider gets can use the web (Claude and Codex), the expand and integration requests never do, with the web switch on or off', async () => {
   for (const model of ['claude:sonnet', 'gpt-6-luna']) {
     const h = await harness(); h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
     h.plugin.settings.cliModel = model;
@@ -885,10 +885,16 @@ integrationTest('E1b (requirement change D-2026-12-02): there is no web choice; 
     assert.ok(seen.synthesize.length >= 2, `${model}: the subtopic research and the integration`);
     await run('b', 'expand', 'split by cause');
     assert.deepEqual(seen.research.map(webAllowed), seen.research.map(() => true), `${model} research: the web is available`);
-    // requirement change D-2026-12-02: the chat's expand goes through the outline generation step; its request has the web available but optional (web-only sandbox, not forced to search).
-    assert.deepEqual(seen.expand.map(webAllowed), seen.expand.map(() => true), `${model} expand: the web is available`);
-    for (const request of [...seen.research, ...seen.expand]) assert.ok(request.controls.webSearchOnly === true && request.controls.optionalWebSearch === true, `${model}: web-only sandbox, search optional`);
-    for (const request of seen.expand) assert.ok(/Search the web only to get the structure of a recent or unfamiliar topic right/.test(request.prompt) && /Today's date: \d{4}-\d{2}-\d{2}\./.test(request.prompt), `${model}: the outline prompt has its own short search line and today's date`);
+    // requirement change 2026-12-17: an expansion never goes online, whatever the web switch says.
+    const online = seen.expand;
+    h.plugin.settings.webResearch = false;
+    await run('b', 'expand', 'split by cost');
+    for (const request of [...online, ...seen.expand]) {
+      assert.equal(webAllowed(request), false, `${model} expand: no web tool`);
+      assert.ok(!request.controls.webSearch && !request.controls.optionalWebSearch && request.controls.textOnly === true, `${model} expand: text only`);
+    }
+    for (const request of seen.research) assert.ok(request.controls.webSearchOnly === true && request.controls.optionalWebSearch === true, `${model}: web-only sandbox, search optional`);
+    for (const request of seen.expand) assert.ok(!/search the web|when unsure, search/i.test(request.prompt) && /Today's date: \d{4}-\d{2}-\d{2}\./.test(request.prompt), `${model}: the outline prompt has today's date and no line about searching`);
     assert.equal(webAllowed(seen.synthesize.at(-1)), false, `${model}: the integration request carries no web tool`);
     assert.ok(seen.synthesize.slice(0, -1).every(webAllowed), `${model}: the subtopic research before it can use the web`);
   }

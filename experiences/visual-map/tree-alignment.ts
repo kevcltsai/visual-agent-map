@@ -147,6 +147,24 @@ export class TreeAlignment {
       // Not kept on this device: the marks last until the map is closed.
     }
   }
+  /** A value kept on this device under `slot` (null when none, or when the device keeps nothing). */
+  loadDeviceValue(slot: string): unknown {
+    const storage = this.app as unknown as { loadLocalStorage?(key: string): unknown };
+    try {
+      return storage.loadLocalStorage?.(slot) ?? null;
+    } catch {
+      return null;
+    }
+  }
+  /** Keeps a value on this device under `slot`; null removes it. A device that keeps nothing keeps none. */
+  saveDeviceValue(slot: string, data: unknown): void {
+    const storage = this.app as unknown as { saveLocalStorage?(key: string, data: unknown): void };
+    try {
+      storage.saveLocalStorage?.(slot, data);
+    } catch {
+      // Not kept on this device.
+    }
+  }
   private baselineStore(map: MapDocument) {
     const storage = this.app as {
       loadLocalStorage?(key: string): unknown;

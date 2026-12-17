@@ -364,14 +364,14 @@ test('05: a model the owner chose is never overwritten', () => {
   assert.equal(Choices.modelChosenExplicitly({ cliModel: 'claude:sonnet' }), true);
 });
 
-test('05: both entries run the same check, the Claude switch is not a choice, the card says so', () => {
+test('05: both entries run the same check, and the Claude switch is not a choice', () => {
   const choices = read('experiences/visual-map/model-choices.ts');
   assert.match(choices, /settings\.cliModelChosen = true/);
   assert.match(choices, /useClaudeSonnet[\s\S]*cliModel = CLAUDE_ONLY_MODEL/);
   assert.doesNotMatch(choices.match(/export async function useClaudeSonnet[\s\S]*?\n}/)[0], /cliModelChosen/);
   assert.match(read('experiences/visual-map/book-start.ts'), /this\.plugin\.bookAiBlocked\?\.\(\)/);
   assert.match(read('experiences/visual-map/view.ts'), /bookAiBlocked: \(\) => this\.plugin\.bookAiBlocked\(\)/);
-  assert.match(read('experiences/visual-map/book-pipeline-start-modal.ts'), /claudeAuto[\s\S]*ui\.book_start_claude_auto/);
+  assert.doesNotMatch(read('experiences/visual-map/book-pipeline-start-modal.ts'), /claudeAuto/, 'the start card shows the book models themselves');
   const modal = read('ui/settings-tab.ts').match(/class BookAiSetupModal[\s\S]*?\n}\n/)[0];
   assert.match(modal, /CODEX_INSTALL_URL/);
   assert.match(modal, /CLAUDE_INSTALL_URL/);

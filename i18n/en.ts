@@ -2064,8 +2064,6 @@ export const en = {
   "ui.model_moved_before_0_1": "Before: chat {0}; writing {1}. The old values are backed up.",
   "ui.model_moved_media": "Web and picture searches now choose their model automatically.",
   "ui.model_moved_fast": "Fast (automatic)",
-  "ui.model_moved_books":
-    "New picture books plan and write with it too, and choose the models for pictures and proofreading themselves. A book already started keeps its models.",
   "ui.no_recognizable_existing_vam_workspace_was_found": "No recognizable existing VAM Workspace was found.",
   "ui.choosing_a_workspace_only_reconnects_the_setting_it_does_not":
     "Choosing a Workspace only reconnects the setting; it does not move or rewrite content.",
@@ -3097,8 +3095,9 @@ export const en = {
   "ui.recipe_notice_switched_0_1": 'Topic types now using "{0}": {1}.',
   "ui.settings_group_debug": "Debugging",
   "ui.settings_group_workspace": "Workspace",
+  "ui.settings_group_book": "Models for picture books",
   "ui.settings_language_desc": "Only changes VAM, not Obsidian's language.",
-  "ui.settings_model_in_chat": "Set them in the chat box. Every mind map, chat, note and picture book uses them.",
+  "ui.settings_model_in_chat": "Set them in the chat box. Every mind map, chat and note uses them.",
   "ui.settings_ai_task_timeout_name": "AI task time limit",
   "ui.settings_ai_task_timeout_desc":
     "Writing gets this long; the proofread and fix together get the same amount again. A research or chat task running longer than this is interrupted and its incomplete result is not applied. Some steps keep their own limit, whatever you set here: diagrams, picture checks, card ranking, a picture book's proofreading and picture search, and image translation (6 minutes). An automatic map chat run waits at most 30 minutes in total. Raise it for long tasks.",
@@ -3225,6 +3224,21 @@ export const en = {
   "ui.settings_reconnect_desc": "Reconnects only after you confirm.",
   "ui.settings_web_research_name": "Web research",
   "ui.settings_models_found": "Available models",
+  "ui.settings_book_plan_name": "Plan",
+  "ui.settings_book_plan_desc": "Writes the global plan and each card's plan. Few calls, short output.",
+  "ui.settings_book_plan_cost": "Few calls, short output",
+  "ui.settings_book_write_name": "Author",
+  "ui.settings_book_write_desc": "Writes the body text and finds sources. Decides the quality of the result.",
+  "ui.settings_book_write_cost": "Biggest share of usage: writes every chapter",
+  "ui.settings_book_image_name": "Pictures (with cover)",
+  "ui.settings_book_image_desc":
+    "Searches the web for each chapter's pictures and suggests the start card's whole-book settings. A cheaper model is enough.",
+  "ui.settings_book_image_cost": "Searches the web per chapter; skipped when Find images is off",
+  "ui.settings_book_proof_name": "AI proofread (different from the author)",
+  "ui.settings_book_proof_desc":
+    "Checks each chapter's facts, numbers, consistency and citations and fixes what it finds. Best a different model from the author; Opus is suggested when the author is Sonnet.",
+  "ui.settings_book_proof_cost": "Reads every chapter again, so it uses a lot",
+  "ui.settings_book_note": "Changes apply from the next pipeline run; a run in progress is not affected.",
   "ui.topic_chat_label_0": "Topic chat: {0}",
   "ui.topic_chat_title": "Topic exploration",
   "ui.topic_chat_scope_text": "This topic and its subtree",
@@ -3489,8 +3503,15 @@ export const en = {
   "ui.book_start_language": "Book language",
   "ui.book_start_language_hint":
     "The whole book is written in this language: chapters, preface, summaries and captions. Pre-filled from your mind map and its titles; change it if you want another.",
-  "ui.book_start_claude_auto":
-    "Codex was not found, so this book uses Claude Sonnet. Change it in the chat's model menu.",
+  "ui.book_start_tip_plan":
+    "Reads the whole map and decides the book's structure, what each chapter covers and how chapters connect. It needs deep thinking: the strongest model is best.",
+  "ui.book_start_tip_write":
+    "Writes each chapter's text from the plan; it decides how well the book reads. A strong model is best.",
+  "ui.book_start_tip_images":
+    "Thinks up picture search words for each chapter and judges whether the pictures found fit. A simple job: a fast, cheap model is enough.",
+  "ui.book_start_tip_proof":
+    "Checks each chapter's facts, sources and consistency. A model different from the author's catches more mistakes.",
+  "ui.book_start_proof_same_as_author": "Best a different model from the author",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",
   "ui.book_struct_label": "Editor's structure changes",
   "ui.book_struct_head_0": "{0} structure changes ·",
@@ -3644,6 +3665,7 @@ export const en = {
   "ui.book_step_plan": "Planning",
   "ui.book_step_write": "Writing",
   "ui.book_step_proof": "Proofreading",
+  "ui.book_step_ai_proof": "AI proofread (different from the author)",
   "ui.book_reason_missing": "the card or root topic was not found",
   "ui.book_reason_card_removed": "the card was removed from the map",
   "ui.book_reason_backup_failed": "the backup failed, so the original was not rewritten",
@@ -3802,6 +3824,7 @@ export const en = {
   "ui.book_progress_line_fix_preface_0_1": "Fixing the preface · {0}/{1} cards done",
   "ui.book_progress_line_fix_card_0_1_2": "Fixing chapter {0} · {1}/{2} cards done",
   "ui.book_progress_line_fix_section_0_1_2": "Fixing “{0}” · {1}/{2} cards done",
+  "ui.book_progress_step_images": "Pictures",
   "ui.book_panel_rerun_card": "Rerun this card",
   "ui.book_panel_rerun_card_0": "Rerun this book card: {0} (plan → write → check)",
   "ui.book_seam_label": "Check seam",

@@ -6,7 +6,7 @@ import { BookAiSetupModal } from "../../ui/settings-tab";
 /**
  * The check every book entry makes before it asks anything. Neither tool found: the setup card with both options opens and
  * true comes back (the caller stops, keeping what the user typed). Only Claude Code found and no model chosen by the owner:
- * the shared model becomes Claude Sonnet, and the start card says so (`plugin.bookClaudeAuto`).
+ * the shared model becomes Claude Sonnet.
  */
 export function bookAiBlocked(plugin: VisualAgentMapPlugin): boolean {
   const check = checkBookAi({
@@ -25,9 +25,6 @@ export function bookAiBlocked(plugin: VisualAgentMapPlugin): boolean {
     ).open();
     return true;
   }
-  if (check === "use-claude") {
-    plugin.bookClaudeAuto = true;
-    void useClaudeSonnet(plugin);
-  }
+  if (check === "use-claude") void useClaudeSonnet(plugin);
   return false;
 }

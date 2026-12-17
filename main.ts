@@ -10,7 +10,6 @@ import {
   setUsageNoticeSeen,
   subscribeCurrentModel,
   bookRunConfig,
-  bookSuggestModel,
   usageNoticePending,
   mediaModelFor
 } from "./experiences/visual-map/model-choices";
@@ -1950,8 +1949,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   bookAiBlocked(): boolean {
     return bookAiBlocked(this);
   }
-  /** Set when {@link bookAiBlocked} switched the shared model to Claude Sonnet; the start card shows a line while that model stays. */
-  bookClaudeAuto = false;
   openCodexSetupGuide(): void {
     openCodexSetupGuide(this);
   }
@@ -2054,14 +2051,15 @@ export default class VisualAgentMapPlugin extends Plugin {
       mapPath
     );
   }
-  /** The start card's grey suggestions: one text-only call on a fast model, in the book's language. The caller owns the timeout and the abort. */
+  /** The start card's grey suggestions: one text-only call on the picture model, in the book's language. The caller owns the timeout and the abort. */
   suggestBookSettings(input: BookSuggestInput, signal: AbortSignal): Promise<BookSettings> {
     return runSuggestSettings(
       this.aiCalls,
       {
         usageMapPath: input.mapPath,
         language: input.language,
-        ...bookSuggestModel(this),
+        model: this.settings.bookImageModel,
+        reasoning: this.currentModelChoice().reasoning,
         bookTitle: input.title,
         summary: input.summary,
         chapters: input.chapters

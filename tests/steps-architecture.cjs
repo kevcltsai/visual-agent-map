@@ -234,7 +234,6 @@ const ACTIVE_TASKS_SET = /\bactiveTasks\s*\.\s*set\(/g;
 const PROVIDER_FOR_MODEL_ALLOWED = [
   { file: 'ai/providers/provider.ts', count: 2, reason: 'definition and providerModelId' },
   { file: 'core/ai-runtime-service.ts', count: 2, reason: 'import and aiRuntimeForModel' },
-  { file: 'core/book-pipeline/run-models.ts', count: 2, reason: 'import and bookModels: the provider of the shared model picks the picture and proofread models (a choice of names, no runtime call)' },
   { file: 'experiences/visual-map/model-choices.ts', count: 2, reason: 'import and the read in mediaModelFor: the provider of the model in use picks the automatic web look-up and picture search model (settings only, no runtime call)' },
   { file: 'experiences/visual-map/model-menu.ts', count: 2, reason: 'import and the grouping of the model list by service (display only, no runtime call)' }
 ];

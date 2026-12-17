@@ -26,6 +26,7 @@ const card = ({ settings = {}, sourceCheck, tokenLimit, onStart = () => {}, card
   const modal = new bundle.BookStartModal({}, {
     cards, trialCards: 2,
     models: { plan: 'a', write: 'b', images: 'c', proof: 'd' },
+    modelChoice: { options: () => ['a', 'b', 'c', 'd', 'e'], label: x => x, onChange() {} },
     settings,
     ...(sourceCheck ? { sourceCheck } : {}),
     ...(tokenLimit !== undefined ? { tokenLimit } : {}),
@@ -36,13 +37,13 @@ const card = ({ settings = {}, sourceCheck, tokenLimit, onStart = () => {}, card
   return modal;
 };
 
-test('start nl: no "say it in a sentence or two" box and no fold: the intro, the estimate and six settings are all open; no model to choose (the chat box sets it)', () => {
+test('start nl: no "say it in a sentence or two" box and no fold: the intro, the estimate, the models and six settings are all open', () => {
   const modal = card();
   assert.equal(dom.find(modal.modalEl, i => i.attrs.id === 'vam-book-chat-input'), undefined);
   assert.equal(byCls(modal, 'vam-book-start-ask').length, 0);
   assert.ok(!dom.texts(modal.modalEl).includes('想要什麼樣的書？用一兩句話說'));
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'textarea').length, 6);
-  assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'select').length, 0);
+  assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'select').length, 4);
   assert.equal(dom.focusedNow().text, '取消', 'the keyboard still starts on Cancel');
   assert.equal(dom.find(modal.modalEl, i => i.tag === 'details'), undefined);
   assert.ok(dom.texts(modal.modalEl).includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'));
@@ -52,15 +53,18 @@ test('start nl: no "say it in a sentence or two" box and no fold: the intro, the
 
 test('start nl: blank means the chief editor decides: Start never writes a grey suggestion; hand edits and a cleared field are written, untouched fields are not', () => {
   const got = [];
-  const modal = card({ settings: { reader: '原本的讀者', style: '原本的風格' }, onStart: patch => got.push({ patch }) });
+  const modal = card({ settings: { reader: '原本的讀者', style: '原本的風格' }, onStart: (patch, models) => got.push({ patch, models }) });
   modal.setSuggestions(SUGGEST);
   assert.equal(field(modal, '學習目標').value, '', 'the suggestion is only a placeholder');
   assert.equal(field(modal, '學習目標').attrs.placeholder, SUGGEST.goal);
   type(modal, '語氣', '手打語氣');
   type(modal, '寫作風格', '');
+  const select = dom.findAll(modal.modalEl, i => i.tag === 'select')[1];
+  select.value = 'e'; select.fire('change');
   startBtn(modal).click();
   assert.equal(got.length, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(got[0].patch)), { tone: '手打語氣', style: null });
+  assert.equal(got[0].models.write, 'e');
   assert.deepEqual(JSON.parse(JSON.stringify(bundle.bookSettingsPatch({}, { reader: '', goal: '', angle: '', tone: '', length: '', style: '' }))), {}, 'all blank: nothing is written');
 });
 
@@ -74,7 +78,7 @@ test('start nl: while the suggestions load, the line says they become grey hints
 
 test('start nl: reader and time answered in the map chat show as one summary line; 改 opens the two fields; the toolbar card keeps the fields', () => {
   const got = [];
-  const asked = card({ extra: { prefill: { reader: '進階的AI使用者', minutes: 15 } }, onStart: (p, s, l, minutes) => got.push([p.reader, minutes]) });
+  const asked = card({ extra: { prefill: { reader: '進階的AI使用者', minutes: 15 } }, onStart: (p, m, s, l, minutes) => got.push([p.reader, minutes]) });
   const line = byCls(asked, 'vam-book-start-asked')[0];
   assert.equal(byCls(asked, 'vam-book-start-asked-text')[0].text, '給：進階的AI使用者・15 分鐘');
   assert.ok(!shown(field(asked, '讀者')), 'the reader field is not asked again');
@@ -97,9 +101,9 @@ test('start nl: reader and time answered in the map chat show as one summary lin
   for (const lang of ['en', 'zh-CN']) { bundle.setUiLanguage(lang); for (const key of ['ui.book_start_asked_0_1', 'ui.book_start_asked_reader_blank', 'ui.book_start_asked_change']) assert.ok(bundle.t(key) && bundle.t(key) !== key, `${lang} ${key}`); }
   bundle.setUiLanguage('zh-TW');
 });
-test('start nl: the source check radio group (summary by default, hints, keyboard-reachable radios); a hand pick and Start hand it to onStart', () => {
+test('start nl: the source check radio group sits after the models (summary by default, hints, keyboard-reachable radios); a hand pick and Start hand it to onStart', () => {
   const got = [];
-  const modal = card({ onStart: (patch, sourceCheck) => got.push(sourceCheck) });
+  const modal = card({ onStart: (patch, models, sourceCheck) => got.push(sourceCheck) });
   const group = dom.find(modal.modalEl, i => i.attrs.role === 'radiogroup' && i.attrs['aria-labelledby'] === 'vam-book-source-check-label');
   assert.ok(group, 'a radiogroup');
   assert.equal(group.attrs['aria-labelledby'], 'vam-book-source-check-label');
@@ -118,7 +122,7 @@ test('start nl: the source check radio group (summary by default, hints, keyboar
 
 test('start nl: a stored "open" shows checked and Start hands it on', () => {
   const got = [];
-  const stored = card({ sourceCheck: 'open', onStart: (patch, sourceCheck) => got.push(sourceCheck) });
+  const stored = card({ sourceCheck: 'open', onStart: (patch, models, sourceCheck) => got.push(sourceCheck) });
   assert.deepEqual(dom.findAll(stored.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio' && i.attrs.name === 'vam-book-source-check').map(r => !!r.checked), [false, true], 'a stored open shows checked');
   dom.findAll(stored.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
   assert.deepEqual(got, ['open']);
@@ -144,7 +148,7 @@ test('start nl: the token limit field, empty with the automatic limit as its pla
 
 test('start nl: typing a limit updates the cost line at once; the warning shows only when the typed limit is below the estimate; empty again is automatic; Start hands tokens (typed 10-thousands, held to 1M..500M) or undefined', () => {
   const got = [];
-  const modal = card({ onStart: (patch, sourceCheck, tokenLimit) => got.push(tokenLimit) });
+  const modal = card({ onStart: (patch, models, sourceCheck, tokenLimit) => got.push(tokenLimit) });
   const box = limitBox(modal);
   const set = text => { box.value = text; box.fire('input'); };
   const line = estimateText(modal);
@@ -158,10 +162,10 @@ test('start nl: typing a limit updates the cost line at once; the warning shows 
   set(''); assert.equal(estimateText(modal), line); assert.equal(warnText(modal), '');
   set('3000'); startBtn(modal).click();
   assert.deepEqual(got, [30_000_000]);
-  const bare = card({ onStart: (patch, sourceCheck, tokenLimit) => got.push(tokenLimit) });
+  const bare = card({ onStart: (patch, models, sourceCheck, tokenLimit) => got.push(tokenLimit) });
   startBtn(bare).click();
   assert.deepEqual(got, [30_000_000, undefined], 'empty field: automatic, no number');
-  const stored = card({ tokenLimit: 80_000_000, onStart: (patch, sourceCheck, tokenLimit) => got.push(tokenLimit) });
+  const stored = card({ tokenLimit: 80_000_000, onStart: (patch, models, sourceCheck, tokenLimit) => got.push(tokenLimit) });
   assert.equal(limitBox(stored).value, '8000', 'a stored limit fills the field in 10-thousands');
   startBtn(stored).click();
   assert.equal(got[2], 80_000_000);
@@ -192,19 +196,19 @@ test('length first: the reader and the reading time sit above the intro and the 
 
 test('length first: a saved reading time is preselected (ready choice or custom with its number); the chat prefill wins; Start hands the minutes to onStart', () => {
   const got = [];
-  const saved = card({ extra: { readingMinutes: 180 }, onStart: (p, s, l, minutes) => got.push(minutes) });
+  const saved = card({ extra: { readingMinutes: 180 }, onStart: (p, m, s, l, minutes) => got.push(minutes) });
   assert.equal(readingNow(saved), 2); startWith(saved);
-  const odd = card({ extra: { readingMinutes: 95 }, onStart: (p, s, l, minutes) => got.push(minutes) });
+  const odd = card({ extra: { readingMinutes: 95 }, onStart: (p, m, s, l, minutes) => got.push(minutes) });
   assert.equal(readingNow(odd), 3, 'custom'); assert.equal(customBox(odd).value, '95'); assert.equal(customBox(odd).disabled, false); startWith(odd);
-  const pre = card({ extra: { readingMinutes: 180, prefill: { reader: '常熬夜的上班族', minutes: 30 } }, settings: { reader: '舊讀者' }, onStart: (p, s, l, minutes) => got.push([minutes, p.reader]) });
+  const pre = card({ extra: { readingMinutes: 180, prefill: { reader: '常熬夜的上班族', minutes: 30 } }, settings: { reader: '舊讀者' }, onStart: (p, m, s, l, minutes) => got.push([minutes, p.reader]) });
   assert.equal(readingNow(pre), 0, 'the chat answer beats the saved time'); assert.equal(field(pre, '讀者').value, '常熬夜的上班族'); startWith(pre);
-  const plain = card({ onStart: (p, s, l, minutes) => got.push(minutes) }); startWith(plain);
+  const plain = card({ onStart: (p, m, s, l, minutes) => got.push(minutes) }); startWith(plain);
   assert.deepEqual(got, [180, 95, [30, '常熬夜的上班族'], 60]);
 });
 
 test('length first: a custom time outside 10-600 is held to the range visibly (the field shows the clamped number); an empty or unreadable field keeps the last good time', () => {
   const got = [];
-  const modal = card({ onStart: (p, s, l, minutes) => got.push(minutes) });
+  const modal = card({ onStart: (p, m, s, l, minutes) => got.push(minutes) });
   pick(modal, 3);
   const box = customBox(modal);
   assert.equal(box.disabled, false);
@@ -325,7 +329,7 @@ test('book kinds: each radio is named by its kind and described by its line (ari
 
 test('book kinds: a saved kind is selected when the card opens; an unknown value reads as 插圖書; Start hands the chosen kind as the last argument', () => {
   const got = [];
-  const onStart = (...args) => got.push(args[4]);
+  const onStart = (...args) => got.push(args[5]);
   const saved = card({ extra: { kind: 'atlas' }, onStart });
   assert.equal(kindNow(saved), 2); startWith(saved);
   const odd = card({ extra: { kind: 'bogus' }, onStart });

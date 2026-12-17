@@ -39,7 +39,7 @@ import {
 } from "../../core/book-pipeline/body-safety";
 import { formatPipelineLog } from "../../core/book-pipeline/log";
 import { dedupeFigures } from "../../core/book-pipeline/refind-slot";
-import { composeOpenIssuesNote, needsReviewMustReasonOf } from "../../core/book-pipeline/open-issues";
+import { composeOpenIssuesNote } from "../../core/book-pipeline/open-issues";
 import {
   PipelineStore,
   addTokenBudget,
@@ -166,12 +166,6 @@ import {
   type ReadingUnit
 } from "../../core/book-pipeline/length-plan";
 import type { MapDocument } from "../../map-model";
-import {
-  decodeCalloutSections,
-  followedPreview,
-  PREVIEW_MANUAL,
-  previewSection
-} from "../../core/repository-note-body";
 import type { NotePatch } from "../../repository";
 import { markerPlaceLines, type ImageSlot, type SlotDiagram } from "../../core/book-pipeline/image-slots";
 import { untilAborted } from "../../core/abort";
@@ -205,6 +199,8 @@ import {
 import { type AtlasReservation, ChapterPictures, shortAtlasCard } from "./book-chapter-pictures";
 import { PROBE_PARALLEL, PROBE_PER_CHAPTER, bookStepBase } from "./book-picture-search";
 import { composeChapterFigures } from "./book-figure-compose";
+import { previewWithoutAuto } from "./book-preview-auto";
+import { failedChapterIds, redoFailedChapters } from "./book-fix-again-retry";
 
 import {
   stepCounts,
@@ -429,18 +425,6 @@ import { StructureUndo } from "./structure-undo";
 import { PlanEdit } from "./plan-edit";
 import { bookRunModels, keepRunModels, newBookConfig } from "../../core/book-pipeline/run-models";
 import { ProofStep } from "./proof-step";
-
-/** The Preview without what the program made from its Summary: text the owner wrote in it stays (then it is the owner's Preview). */
-const previewWithoutAuto = (
-  raw: string
-): Pick<NotePatch, "previewSection" | "previewInitialized" | "previewAutoHash"> => {
-  const hash = /^preview-auto-hash:[ \t]*["']?(v1:[0-9a-f]{14})\b/m.exec(raw)?.[1];
-  const rest = hash ? followedPreview(previewSection(decodeCalloutSections(raw)), "", hash, true).preview : null;
-  if (rest === null) return {};
-  return rest.trim()
-    ? { previewSection: rest.trim(), previewAutoHash: PREVIEW_MANUAL }
-    : { previewSection: "", previewInitialized: false, previewAutoHash: "" };
-};
 
 const DETAIL_START = "<!-- visual-agent-map:detail:start -->";
 const DETAIL_END = "<!-- visual-agent-map:detail:end -->";
@@ -1181,14 +1165,7 @@ export class BookPipelineRuns {
         throw new BookPipelineRunError("nothing");
       const data = await this.openSaved(drive, mapPath, { allowDone: true });
       if (data.phase !== "done") throw new BookPipelineRunError("not_gate");
-      // A must-fix chapter that failed its check (needs-review with a must cause) is done again by this round, with or without AI proofread problems.
-      const retryIds: string[] = [];
-      for (const id of effectiveOrder(data)) {
-        const info = drive.cards.get(id);
-        if (drive.stages.get(id) !== "needs-review" || !info) continue;
-        const card = await this.ports.readCard(info.path).catch(() => undefined);
-        if (card && needsReviewMustReasonOf(String(card.fields.pipelineIssue ?? "")) !== undefined) retryIds.push(id);
-      }
+      const retryIds = await failedChapterIds(data, drive, path => this.ports.readCard(path));
       if (!fixAgainPlan(data, 0).items && !retryIds.length) throw new BookPipelineRunError("nothing");
       // Only the units that will really run are counted (the same key check the round makes: a hand-edited chapter is skipped), so the limit is raised for them alone.
       // A locked chapter (ai-flows AI lock) is not a unit; a round left with nothing but locked units is refused as locked, before any call.
@@ -1298,23 +1275,11 @@ export class BookPipelineRuns {
               finished();
             }
           }
-          // The chapters that failed their check go through the card rerun's own steps (plan, write, check, then the AI proofread).
-          for (const id of retryIds) {
-            if (!live()) break;
-            drive.busy.add(id);
-            try {
-              drive.rerun = { nodeId: id, startedAt: Date.parse(this.ports.now()) };
-              try {
-                await this.runCardJob(drive, id, ["plan", "write", "proof"]);
-              } finally {
-                drive.rerun = undefined;
-              }
-              if (live()) await this.proofAfterRerun(drive, id);
-            } finally {
-              drive.busy.delete(id);
-              finished();
-            }
-          }
+          await redoFailedChapters(retryIds, drive, () => Date.parse(this.ports.now()), live, {
+            run: id => this.runCardJob(drive, id, ["plan", "write", "proof"]),
+            proof: id => this.proofAfterRerun(drive, id),
+            finished
+          });
         } finally {
           drive.again = undefined;
           if (!this.dead(drive)) {

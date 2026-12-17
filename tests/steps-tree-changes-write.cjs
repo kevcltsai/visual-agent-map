@@ -306,6 +306,89 @@ test('painting: a changed card has the tag and the words in its name, an affecte
   assert.equal(name(), 'Kid1');
 });
 
+test('painting: a locked card, or one the proofread left as it is (a formula, a refused fix, own text), says it needs you instead of changed, with the reason on hover', async () => {
+  const h = await harness({ children: 1, plan: goodPlan });
+  const card = dom.element('div');
+  card.querySelector = () => null;
+  const make = card.createSpan.bind(card);
+  card.createSpan = value => { const span = make(value); Object.defineProperty(span, 'textContent', { get: () => span.text, set: v => { span.text = v; }, configurable: true }); return span; };
+  const kid = h.kids[0].id;
+  h.view.cardMarks.labelCard(card, 'Kid1');
+  const shown = { changed: new Set([kid]), affected: new Set() };
+  h.view.edgeLayer.shownChanges = () => shown;
+  const name = () => card.children.find(c => /vam-card-label/.test(c.cls)).text;
+  // The fake card keeps every span it was given: the newest one is the current mark.
+  const tag = () => card.children.filter(c => /vam-change-tag/.test(c.cls)).pop();
+  const hover = () => card.children.filter(c => /vam-change-why/.test(c.cls)).pop();
+
+  h.view.session.notes.get(kid).aiLocked = true;
+  h.view.cardMarks.paintTreeTag(card, kid);
+  assert.equal(card.dataset.treeChange, 'changed', 'the card keeps its change mark (the yellow look)');
+  assert.equal(tag().text, 'Locked');
+  assert.equal(hover().text, 'Locked for AI: the proofread does not change this card');
+  assert.ok(name().includes('Locked') && !name().includes('Changed'));
+
+  h.view.session.notes.get(kid).aiLocked = false;
+  h.view.treeProof.saveManual(h.view.map, new Set(), [{ card: kid, reason: 'refused' }]);
+  h.view.cardMarks.paintTreeTag(card, kid);
+  assert.equal(tag().text, 'Needs you');
+  assert.equal(hover().text, 'The proposed fix did not pass the checks, so the text stays as it is');
+  assert.ok(name().includes('Needs you') && !name().includes('Changed'), 'the same words are in the accessible name, once');
+
+  h.view.treeProof.saveManual(h.view.map, new Set([kid]), []);
+  h.view.cardMarks.paintTreeTag(card, kid);
+  assert.equal(tag().text, 'Changed', 'with no proofread on record the card is changed as before');
+});
+
+test('proofread: a "needs you" card keeps its reason across a reopen; an edit of its text or of a card it is built on, or its removal, drops it', async () => {
+  const h = await researched();
+  const device = new Map();
+  h.app.loadLocalStorage = key => (device.has(key) ? JSON.parse(device.get(key)) : null);
+  h.app.saveLocalStorage = (key, value) => { value === null ? device.delete(key) : device.set(key, JSON.stringify(value)); };
+  const reopen = async () => {
+    h.view.treeProof.manualCache = null; h.view.treeProof.keysCache = null;
+    h.view.treeAlignment.alignBaseline = null; h.view.treeAlignment.treeChangeCache = null;
+    await sync(h); h.view.treeAlignment.takeAlignBaseline(h.view.map);
+  };
+  const slot = `vam-proof-manual:${h.view.map.id}`;
+  const stored = () => JSON.parse(device.get(slot) ?? 'null');
+  const [kid, root] = [h.kids[0].id, h.root.id];
+  await reopen();
+  h.view.treeProof.saveManual(h.view.map, new Set(), [{ card: kid, reason: 'calc' }, { card: root, reason: 'own' }, { card: h.kids[1].id, reason: 'locked' }]);
+  assert.deepEqual(Object.keys(stored()).sort(), [kid, root].sort(), 'only the manual reasons are kept');
+  await reopen();
+  assert.equal(h.view.treeProof.manualReasonOf(kid), 'calc', 'kept across a reopen');
+  assert.equal(h.view.treeProof.manualReasonOf(root), 'own');
+  assert.equal(h.view.treeProof.manualReasonOf(h.kids[1].id), null);
+
+  // An edit of the card's own text: the record no longer holds, and the next proofread removes it from the store.
+  await h.repo.updateNote(h.kids[0].path, { detail: 'D-edited' });
+  await sync(h);
+  assert.equal(h.view.treeProof.manualReasonOf(kid), null, 'a changed card counts again');
+  // An edit of a card the root is built on: the root's record no longer holds.
+  await h.repo.updateNote(h.kids[1].path, { detail: 'D-edited-too' });
+  await sync(h);
+  assert.equal(h.view.treeProof.manualReasonOf(root), null, 'a changed basis drops the record');
+  h.view.treeProof.saveManual(h.view.map, new Set(), []);
+  assert.deepEqual(stored(), null, 'a proofread prunes the stale records');
+
+  // A removed card: its record is not shown, and the next proofread drops it from the store.
+  await reopen();
+  h.view.treeProof.saveManual(h.view.map, new Set(), [{ card: kid, reason: 'source' }]);
+  assert.equal(h.view.treeProof.manualReasonOf(kid), 'source');
+  h.view.map = { ...h.view.map, nodes: h.view.map.nodes.filter(node => node.id !== kid) };
+  h.view.treeProof.manualCache = null;
+  assert.equal(h.view.treeProof.manualReasonOf(kid), null, 'a card no longer on the map is not marked');
+  h.view.treeProof.saveManual(h.view.map, new Set(), []);
+  assert.equal(stored(), null);
+
+  // Anything else in the slot counts as none.
+  device.set(slot, JSON.stringify({ [kid]: { reason: 'nonsense', key: 'k' }, [root]: 5 }));
+  await reopen();
+  assert.equal(h.view.treeProof.manualReasonOf(kid), null);
+  assert.equal(h.view.treeProof.manualReasonOf(root), null);
+});
+
 test('painting: only affected cards turn yellow; both renders paint the tag; the lines are marked; the words exist in every language', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
   assert.ok(css.includes('.vam-node[data-tree-change="affected"]:not([data-aim-kind])'));

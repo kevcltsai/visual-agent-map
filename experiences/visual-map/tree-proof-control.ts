@@ -17,7 +17,8 @@ import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import { type Note } from "../../repository";
 import { detailAiHash, summaryOwner, writtenBy } from "../../core/detail-ai-hash";
 import { errorNotice } from "./note-style-picker";
-import { runTreeProofs, type ProofCard } from "./tree-proof-run";
+import { runTreeProofs, type NotChangedReason, type ProofCard } from "./tree-proof-run";
+import { currentAlignment, hashOf } from "./tree-changes";
 import type VisualAgentMapPlugin from "../../main";
 
 /** What 全部校對 needs from the map view. */
@@ -55,6 +56,36 @@ export interface ProofState {
   tags: Map<string, keyof typeof PROOF_TAGS>;
 }
 
+/** The reasons a proofread leaves a card as it is every time: the card is marked "needs you", not "changed". */
+const MANUAL_REASONS = ["calc", "source", "refused", "own"] as const;
+export type ManualReason = (typeof MANUAL_REASONS)[number];
+const isManualReason = (reason: NotChangedReason): reason is ManualReason =>
+  (MANUAL_REASONS as readonly NotChangedReason[]).includes(reason);
+
+/** A "needs you" card as the last proofread left it, with the key it was judged on (its text and its basis's text, see `cardKeys`). */
+interface ManualRecord {
+  reason: ManualReason;
+  key: string;
+}
+/** The device storage slot of a map's "needs you" cards: kept across closing the map, like the baseline of the marks. */
+const manualSlot = (mapId: string): string => `vam-proof-manual:${mapId}`;
+
+/** The records read back from the device; anything else counts as none. */
+function readManual(raw: unknown): Map<string, ManualRecord> {
+  const entries = Object.entries(raw && typeof raw === "object" ? raw : {});
+  return new Map(
+    entries.flatMap(([id, value]): Array<[string, ManualRecord]> => {
+      const record = value as Partial<ManualRecord> | null;
+      return record &&
+        typeof record === "object" &&
+        MANUAL_REASONS.includes(record.reason as ManualReason) &&
+        typeof record.key === "string"
+        ? [[id, { reason: record.reason as ManualReason, key: record.key }]]
+        : [];
+    })
+  );
+}
+
 /** 全部校對 on this map: its menu label, the run over the picked trees, its stop and what it leaves on the cards. */
 export class TreeProofControl {
   readonly proofRuns = new ResearchAllRuns();
@@ -62,6 +93,10 @@ export class TreeProofControl {
   proof: ProofState | null = null;
   /** 全部研究大綱 and 全部研究預覽: whole-tree runs too, over the same parts of the view. */
   readonly levels: ResearchLevels;
+  /** The "needs you" records of the map on screen, read from the device once per map. */
+  private manualCache: { mapId: string; records: Map<string, ManualRecord> } | null = null;
+  /** The keys of the cards, made from the change list they were read with (the same object while nothing changed). */
+  private keysCache: { of: unknown; keys: Map<string, string> } | null = null;
   constructor(private readonly host: TreeProofControlHost) {
     this.levels = new ResearchLevels(host);
   }
@@ -172,6 +207,51 @@ export class TreeProofControl {
       if (!ran && this.proof === state) this.proof = null;
       if (live() || (!ran && !this.closed && this.session.path === path)) this.render();
     }
+  }
+  /** Why a proofread left this card as it is, while the card still reads as it did then; null otherwise (a changed text counts again). */
+  manualReasonOf(id: string): ManualReason | null {
+    const map = this.session.map;
+    const record = map ? this.manualRecords(map).get(id) : undefined;
+    return record && this.cardKeys().get(id) === record.key ? record.reason : null;
+  }
+  /** Each card's key now: its own text and the text of the cards it is built on, so either changing makes the key differ. */
+  private cardKeys(): Map<string, string> {
+    const changes = this.treeAlignment.treeChanges();
+    if (this.keysCache?.of === changes) return this.keysCache.keys;
+    const cards = this.treeAlignment.treeCardList();
+    const byId = new Map(cards.map(card => [card.id, card]));
+    const keys = new Map(cards.map(card => [card.id, `${hashOf(card)}|${currentAlignment(card, byId).join(";")}`]));
+    this.keysCache = { of: changes, keys };
+    return keys;
+  }
+  /** The records kept for this map, without those of cards no longer on it. */
+  private manualRecords(map: MapDocument): Map<string, ManualRecord> {
+    if (this.manualCache?.mapId !== map.id) {
+      const ids = new Set(map.nodes.map(node => node.id));
+      const raw = this.treeAlignment.loadDeviceValue(manualSlot(map.id));
+      this.manualCache = { mapId: map.id, records: new Map([...readManual(raw)].filter(([id]) => ids.has(id))) };
+    }
+    return this.manualCache.records;
+  }
+  /**
+   * Keeps what this proofread left as "needs you" and stores it on this device. The cards it judged take what it found now; the
+   * records whose card is gone or whose text changed since are dropped, so the store does not grow.
+   */
+  private saveManual(
+    map: MapDocument,
+    judged: ReadonlySet<string>,
+    notChanged: ReadonlyArray<{ card: string; reason: NotChangedReason }>
+  ): void {
+    const keys = this.cardKeys();
+    const kept = new Map(this.manualRecords(map));
+    for (const id of judged) kept.delete(id);
+    for (const { card, reason } of notChanged) {
+      const key = keys.get(card);
+      if (isManualReason(reason) && key) kept.set(card, { reason, key });
+    }
+    for (const [id, record] of [...kept]) if (keys.get(id) !== record.key) kept.delete(id);
+    this.manualCache = { mapId: map.id, records: kept };
+    this.treeAlignment.saveDeviceValue(manualSlot(map.id), kept.size ? Object.fromEntries(kept) : null);
   }
   /** Removes the tags of the last 全部校對 (a new run starts). */
   dropTreeProof(): void {
@@ -323,6 +403,7 @@ export class TreeProofControl {
       signal
     );
     if (!live()) return;
+    this.saveManual(map, scope, result.notChanged);
     // A run that changed no sentence leaves only its aligned-to bookkeeping: no undo step for that.
     const items: CardUndoItem[] = (result.changed.length ? [...touched] : [])
       .flatMap(([id, list]) => list.map(entry => [id, entry] as const))

@@ -483,7 +483,7 @@ export class ChatActionWriter {
           action.kind === "rename_topic"
             ? { title: sanitizeModelTitle(action.title) }
             : action.kind === "update_summary"
-              ? { summary: guardGivenMedia(action.summary, given, now?.summary) }
+              ? { summary: guardGivenMedia(action.summary, given, now?.summary), aiDetail: "result" }
               : // A picture the card shows already stays when the model writes the whole Detail again.
                 { detail: guardGivenMedia(detail, given, now?.detail) }
         );

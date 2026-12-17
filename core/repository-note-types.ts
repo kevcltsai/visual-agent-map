@@ -26,6 +26,8 @@ export interface Note extends PipelineFields {
   preview: string;
   previewSection?: string;
   previewInitialized?: boolean;
+  /** `preview-initialized` is still the `false` a new note starts with: every summary VAM or the AI writes turns it on. Read only. */
+  summaryNeverWritten?: boolean;
   /** `""` = no `preview-auto-hash` key; `"manual"` = the user owns the preview; `"v1:<hex>"` = hash of the last auto-written text. */
   previewAutoHash: string;
   /** Frontmatter `detail-ai-hash` (see core/detail-ai-hash.ts); `""` = none. */

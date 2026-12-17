@@ -26,6 +26,7 @@ import {
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import { dedupeImageEmbeds } from "../../core/image-keys";
+import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import type { AiResult } from "../../ai/types";
 import { aiLockedError, type AiLockReason } from "../../core/ai-lock";
 import { aiWriteGate } from "../../core/ai-write-gate";
@@ -772,7 +773,7 @@ export class MergeFlow {
             ? {
                 patch: {
                   summary: content.summary,
-                  ...(content.preview ? { autoPreview: content.preview } : {}),
+                  ...(content.preview ? { autoPreview: dropPlaceholderPictures(content.preview) } : {}),
                   // A new note: only an image repeated inside the merged Detail is dropped.
                   detail: this.mergedText(content, mergeTemplate, language),
                   visualReferences: visualReferencesMarkdown(content.visualReferences, noteLanguageOf(language)),
@@ -852,7 +853,7 @@ export class MergeFlow {
       const references = visualReferencesMarkdown(content.visualReferences, noteLanguageOf(language));
       patch = {
         summary: content.summary,
-        ...(content.preview ? { autoPreview: content.preview } : {}),
+        ...(content.preview ? { autoPreview: dropPlaceholderPictures(content.preview) } : {}),
         // The merge rewrites the target's Detail in full: only an image repeated inside the new Detail is dropped.
         detail: this.mergedText(content, detailTemplate, language),
         status: "completed",
@@ -921,9 +922,10 @@ export class MergeFlow {
     if (!content) this.mergeDoneNotice(name || sourceNotes[0].title, mergeStep);
     await this.finishMerge(target.id);
   }
-  /** The merged Detail as it is written: links guarded, sections in order, no repeated image. */
+  /** The merged Detail as it is written: links guarded, no promised picture, sections in order, no repeated image. */
   private mergedText(content: { detail: string }, template: DetailTemplate, language: ContentLanguage): string {
-    return dedupeImageEmbeds(canonicalDetail(guardInlineHtmlLinks(content.detail), noteLanguageOf(language), template));
+    const detail = dropPlaceholderPictures(guardInlineHtmlLinks(content.detail));
+    return dedupeImageEmbeds(canonicalDetail(detail, noteLanguageOf(language), template));
   }
   /** A merge by hand says it is done and offers the undo while it is still the newest step. */
   private mergeDoneNotice(title: string, mergeStep: TransactionEntry): void {

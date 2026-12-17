@@ -1,3 +1,4 @@
+import { SUMMARY_MANUAL } from "../../core/detail-ai-hash";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { descendants, type MapDocument, type MapNode } from "../../map-model";
@@ -86,7 +87,7 @@ export class TextMenu {
       await this.host.addNode(parent, [...title].slice(0, 80).join(""), false, false);
       const child = this.map.nodes.find(node => !before.has(node.id));
       if (!child) return;
-      await this.host.mapWrite().noteChange(child, { summary: text.text });
+      await this.host.mapWrite().noteChange(child, { summary: text.text, summaryTextHash: SUMMARY_MANUAL });
       // The text node (and its focus) is gone after this repaint: focus lands on the new card, not on body.
       this.host.mapCanvas().focusNodeId = child.id;
       await this.host.mapWrite().mapChange(map => {

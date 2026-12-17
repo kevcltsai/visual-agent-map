@@ -1122,3 +1122,9 @@ test('chat media guard: the brief of a final question (a new card, and set_topic
   assert.equal(outcome.status, 'done', JSON.stringify(outcome));
   assert.equal(made.only('addNode')[0][9], safe);
 });
+
+test('a summary the chat writes is marked as the AI\'s, so research may replace it without asking whose it is', async () => {
+  const w = lateWorld();
+  await apply(w, { kind: 'update_summary', nodeId: 'a', summary: 'AI' }, sent(w, ['a']));
+  assert.deepEqual(w.only('noteChange'), [['noteChange', 'a', { summary: 'AI', aiDetail: 'result' }]]);
+});

@@ -15,7 +15,7 @@ import type { UpdateMode } from "../../ai/note-style-recipe";
 import { backupNoteFile } from "./note-backup";
 import { type QueuedCharts, type WritebackHooks } from "./topic-run";
 import type { CardWatch } from "./research-flow";
-import type { AiResult, TaskContext } from "../../ai/types";
+import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import type { ResearchObserver } from "../../ai/research-observer";
 import type { App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
@@ -141,6 +141,7 @@ export class NoteWriteRecord {
     detail: string;
     formatIssues?: AiResult["formatIssues"];
     model: string;
+    reasoning?: ReasoningLevel;
     language: ContentLanguage;
     template?: DetailTemplate;
     updateMode?: UpdateMode;
@@ -158,6 +159,7 @@ export class NoteWriteRecord {
       detail: job.detail,
       countIssues: job.formatIssues,
       model: job.model,
+      reasoning: job.reasoning,
       owner: job.owner,
       apply: async charted => {
         if (this.plugin.topicRuns.isBusy(path)) return false;

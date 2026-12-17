@@ -5,7 +5,9 @@ import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
 import { MapWrite } from "./map-write";
 import { PlanBlocks } from "./plan-blocks";
-import { researchWebLines, type ResearchWebTally } from "./chat-research-run";
+import { addTally, researchWebLines, type ResearchWebTally } from "./chat-research-run";
+import { runReport, type SkipReason } from "./research-report";
+import { summaryOwner } from "../../core/detail-ai-hash";
 import { RunAvailability } from "./run-availability";
 import { TopicIntegration } from "./topic-integration";
 import { CardRuns } from "./card-runs";
@@ -139,26 +141,56 @@ export class ResearchAllControl {
       id => this.isQuestionRootId(id),
       roots
     );
+    // Every card of the trees this run is for, the ones it has nothing to do with included: what the last notice counts.
+    const nodesNow = this.cardContext.subtreePlanNodes();
+    const treeRoots = pickableTrees(
+      nodesNow,
+      id => this.isQuestionRootId(id),
+      id => this.cardContext.isFinalQuestionId(id)
+    )
+      .map(tree => tree.rootId)
+      .filter(id => !roots || roots.includes(id));
+    const cardsOf = (id: string): string[] => [
+      id,
+      ...nodesNow.filter(node => node.parentId === id).flatMap(node => cardsOf(node.id))
+    ];
+    const treeCards = treeRoots.flatMap(cardsOf);
+    const plan = planResearchAll(
+      again ? asUnresearched(nodesNow) : nodesNow,
+      this.cardContext.basisRelations(),
+      id => this.cardContext.isFinalQuestionId(id),
+      split.questionRoots,
+      onlyNew
+    );
+    const wanted = new Set([...split.knowledgeIds, ...plan.leafIds, ...plan.parentIds]);
+    // Why a card was left alone, as far as it is known.
+    const leftAlone = new Map<string, SkipReason>();
+    for (const id of treeCards)
+      if (!wanted.has(id)) leftAlone.set(id, this.cardContext.isFinalQuestionId(id) ? "final" : "researched");
+    // The cards this run wrote on the cards below them; they are marked when it ends.
+    const writtenIds = new Set<string>();
+    const report = (done: number, failed: number, stopped: boolean): string =>
+      runReport({
+        name: t(again ? "ui.research_all_again" : onlyNew ? "ui.research_all_notes" : "ui.research_all"),
+        stopped,
+        total: new Set([...treeCards, ...wanted]).size,
+        done,
+        failed,
+        reasons: [...leftAlone].filter(([id]) => !writtenIds.has(id)).map(([, reason]) => reason)
+      });
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
     const run = async (): Promise<void> => {
       const reportProposals = this.reviewControl.treeProposalsReporter();
       // The leaf batches' web tally, added up: research all posts the one notice, so the web lines belong in it.
       const web: ResearchWebTally = { searches: 0 };
-      const addWeb = (settled: ResearchWebTally): void => {
-        web.searches += settled.searches;
-        if (settled.media) web.media = settled.media;
-        if (settled.proof) (web.proof ??= []).push(...settled.proof);
-        if (settled.image) (web.image ??= []).push(...settled.image);
-      };
+      const addWeb = (settled: ResearchWebTally): void => addTally(web, settled);
       let referenceGroups: ReferenceGroup[] = [];
       try {
         referenceGroups = await this.cardContext.readMapSourceGroups(controller.signal);
       } catch {
         // A stop (or a read failure) while the sources are read: no sources; the chain halts on the signal below.
       }
-      if (controller.signal.aborted) return void new Notice(t("ui.research_all_stopped_0_1_2", 0, 0, 0));
-      // The cards this run wrote on the cards below them; they are marked when it ends.
-      const writtenIds = new Set<string>();
+      if (controller.signal.aborted) return void new Notice(report(0, 0, true));
       const settledIds = (outcome: ChatResearchOutcome): string[] =>
         outcome.kind === "settled"
           ? (outcome.topics ?? []).filter(topic => topic.status === "succeeded").map(topic => topic.id)
@@ -167,7 +199,10 @@ export class ResearchAllControl {
       const outline = this.cardContext.subtreePlanNodes();
       const blockedCards = split.knowledgeIds.filter(id => {
         const node = this.session.map?.nodes.find(item => item.id === id);
-        return !node || !!this.runAvailability.aiLockReason("write", [id]) || this.cardRuns.holds(node, "chat");
+        const locked = !!this.runAvailability.aiLockReason("write", [id]);
+        const blocked = !node || locked || this.cardRuns.holds(node, "chat");
+        if (blocked) leftAlone.set(id, locked ? "locked" : "busy");
+        return blocked;
       }).length;
       const knowledge: Promise<ResearchAllLeafOutcome> = split.knowledgeIds.length
         ? new Promise<ResearchAllLeafOutcome>(resolve => {
@@ -366,6 +401,7 @@ export class ResearchAllControl {
           refresh: async () => {
             if (live()) await this.mapWrite.hydrate();
           },
+          onSkip: (id, reason) => void leftAlone.set(id, reason),
           state: id => {
             const node = this.session.map?.nodes.find(item => item.id === id);
             if (!node) return "missing";
@@ -373,6 +409,7 @@ export class ResearchAllControl {
             return this.cardRuns.holds(node, "chat") ? "busy" : "ready";
           },
           integrate: async (id, signal) => {
+            const unsure = summaryOwner(this.session.notes.get(id) ?? {}) === "unknown";
             const outcome = await this.topicIntegration.integrateOne(id, signal, referenceGroups, live, {
               session,
               languageSource,
@@ -383,7 +420,10 @@ export class ResearchAllControl {
               rewrite,
               runOnce: choice
             });
-            if (outcome === "written") writtenIds.add(id);
+            if (outcome === "written") {
+              writtenIds.add(id);
+              if (unsure) web.unsure = (web.unsure ?? 0) + 1;
+            }
             return outcome;
           }
         };
@@ -414,12 +454,7 @@ export class ResearchAllControl {
       else
         new Notice(
           [
-            t(
-              result.stopped ? "ui.research_all_stopped_0_1_2" : "ui.research_all_finished_0_1_2",
-              result.done,
-              result.skipped,
-              result.failed
-            ),
+            report(result.done, result.failed, result.stopped),
             ...researchWebLines(web).map(line => line.text),
             ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])
           ].join(" ")
@@ -433,23 +468,19 @@ export class ResearchAllControl {
       } else if (writtenIds.size) await this.treeAlignment.markAligned([...writtenIds], { path: mapPath, id: mapId });
     };
     try {
-      const plan = planResearchAll(
-        this.cardContext.subtreePlanNodes(),
-        this.cardContext.basisRelations(),
-        id => this.cardContext.isFinalQuestionId(id),
-        split.questionRoots,
-        onlyNew
-      );
       // Leaves are confirmed by the batch itself (once per model); a plan with parents only, or both flows at once, asks for the current model here.
-      if (!split.knowledgeIds.length && !split.questionRoots.length) {
-        // Trees that are all researched have nothing left to research: where the trees get areas the arrow menu opens.
-        const treeAsked = pickableTrees(
-          this.cardContext.subtreePlanNodes(),
-          id => this.isQuestionRootId(id),
-          id => this.cardContext.isFinalQuestionId(id)
-        ).some(tree => !roots || roots.includes(tree.rootId));
-        if (treeAsked && this.zonesAllowed()) nothingLeft = true;
-        else new Notice(t("ui.research_all_finished_0_1_2", 0, 0, 0));
+      if (!wanted.size) {
+        // Every card is researched, or there is no tree: said at once, with what to choose to do them again where that is offered.
+        const offered = !!treeCards.length && this.zonesAllowed();
+        new Notice(
+          treeCards.length
+            ? [
+                t("ui.research_all_nothing_left_0", treeCards.length),
+                ...(offered ? [t("ui.research_all_redo_0", t("ui.research_all_again"))] : [])
+              ].join(" ")
+            : t("ui.research_all_no_tree")
+        );
+        nothingLeft = offered;
       } else if (plan.leafIds.length && !split.knowledgeIds.length) await run();
       else await this.plugin.confirmAiUsage(choice.model, run);
     } catch (error) {

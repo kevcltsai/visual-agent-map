@@ -62,17 +62,24 @@ export function patchSummaryHashes(
 
 /**
  * Whose text the Summary is. "none": there is no text, so the AI may write one. "unknown": a note from before the text was recorded.
+ * Text in a note that no summary was ever written to was typed into the file, so it is the user's.
  * A researched card with points and no record is such a note too: light research and 深摘要 wrote them without one.
  */
 export function summaryOwner(
-  note: Partial<Pick<Note, "summary" | "summaryAiHash" | "summaryTextHash" | "researchOutline">> & { status?: string }
+  note: Partial<
+    Pick<Note, "summary" | "summaryAiHash" | "summaryTextHash" | "researchOutline" | "summaryNeverWritten">
+  > & {
+    status?: string;
+  }
 ): "none" | "ai" | "user" | "unknown" {
   const summary = note.summary ?? "";
   if (!summary.trim() || isPlaceholder(summary)) return "none";
   if (note.summaryTextHash) return note.summaryTextHash === summaryTextHash(summary) ? "ai" : "user";
   if (writtenBy(note.summaryAiHash, summaryAiHash(summary)) === "user") return "user";
   const researched = !!note.status && note.status !== "idea" && note.status !== "error";
-  return deepSummaryOf(summary) && !note.researchOutline && !researched ? "user" : "unknown";
+  return (note.summaryNeverWritten || deepSummaryOf(summary)) && !note.researchOutline && !researched
+    ? "user"
+    : "unknown";
 }
 
 type DetailState = { detail: string; detailAiHash?: string };

@@ -177,6 +177,8 @@ export interface ResearchAllPorts {
   state(id: string): "missing" | "locked" | "busy" | "ready";
   /** Integrates the node's children; never writes after the signal aborted. Refreshes the view's notes when it returns. */
   integrate(id: string, signal: AbortSignal): Promise<ResearchAllParentOutcome>;
+  /** A card the run leaves alone, and why; every one of them is in the result's `skipped`. */
+  onSkip?(id: string, reason: "locked" | "busy" | "nothing"): void;
   /** Re-reads the view's notes (they lag the writes by a debounce); awaited after the leaf batch, before the parents are judged. */
   refresh(): Promise<void>;
 }
@@ -243,7 +245,10 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
   for (const id of plan.leafIds) {
     const state = ports.state(id);
     if (state === "ready") readyLeaves.push(id);
-    else if (state !== "missing") result.skipped++;
+    else if (state !== "missing") {
+      result.skipped++;
+      ports.onSkip?.(id, state);
+    }
   }
   // The parents that will integrate: a direct child is researched, in the leaf batch, or itself integrates (bottom-up order).
   const known = new Set(readyLeaves);
@@ -312,6 +317,7 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
     if (state === "missing") continue;
     if (state !== "ready" || !hasResearchedBasis(ports.nodes(), ports.relations?.() ?? [], id)) {
       result.skipped++;
+      ports.onSkip?.(id, state === "ready" ? "nothing" : state);
       continue;
     }
     let outcome: ResearchAllParentOutcome;
@@ -328,7 +334,10 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
     }
     if (outcome === "written") result.done++;
     else if (outcome === "failed") result.failed++;
-    else result.skipped++;
+    else {
+      result.skipped++;
+      ports.onSkip?.(id, "nothing");
+    }
   }
   return result;
 }

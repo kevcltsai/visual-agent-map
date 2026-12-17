@@ -299,15 +299,15 @@ test('draw-diagrams step: the prompt keys by slot, carries the chart rules and t
   assert.throws(() => parse('{"diagrams":5}'), /array/);
 });
 
-test('runDrawDiagrams: one tool-free call at low effort with the caller admission, no content log, schema sized to the asked slots', async () => {
+test('runDrawDiagrams: one tool-free call at the effort of the book with the caller admission, no content log, schema sized to the asked slots', async () => {
   const seen = [];
   const calls = { run: async (prepared, options, parse) => { seen.push({ prepared, options }); return parse('{"diagrams":[{"slot":2,"title":"T","mermaid":"pie\\n  title T\\n  \\"a\\" : 3"}]}'); } };
   const admission = { id: 'adm' };
   const out = await draw.runDrawDiagrams(calls, { chapter: 'c 3', slots: [{ index: 2, kind: 'chart', explains: 'x' }], language: 'en', model: 'author-model', reasoning: 'high', usageMapPath: 'Map.md' }, { signal: new AbortController().signal, admission });
   assert.equal(seen.length, 1);
   const { options, prepared } = seen[0];
-  assert.equal(options.model, 'author-model'); assert.equal(options.effort, 'low'); assert.equal(options.noContentLog, true); assert.equal(options.admission, admission);
-  assert.deepEqual(plain(options.task), { textOnly: true, searchBudget: 0, timeoutMs: 120000 });
+  assert.equal(options.model, 'author-model'); assert.equal(options.effort, 'high'); assert.equal(options.noContentLog, true); assert.equal(options.admission, admission);
+  assert.deepEqual(plain(options.task), { textOnly: true, searchBudget: 0, timeoutMs: 300000 });
   assert.equal(prepared.step.schema.properties.diagrams.maxItems, 1);
   assert.deepEqual(plain(out), [{ slot: 2, title: 'T', mermaid: 'pie\n  title T\n  "a" : 3' }]);
 });

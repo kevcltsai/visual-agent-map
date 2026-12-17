@@ -240,6 +240,12 @@ const withWarn = async work => {
 };
 const chartEntry = log => log.getEntries().find(entry => entry.step === 'chart.add@1');
 
+test('a chart is asked with the effort its run had, whatever the settings say', async () => {
+  const { calls, service, base } = fixture([chartReply()], { parses: async () => true });
+  await service.chartDetail({ input: base, detail: NOTE, model: 'claude:sonnet', reasoning: 'high' });
+  assert.equal(calls[0].effort, 'high');
+});
+
 test('a valid reply: two calls, the second uses the schema, low effort, no web and no tools; the detail gains the chart', async () => {
   const { calls, service, base, log } = fixture([TASK_REPLY(NOTE), chartReply()], { parses: async () => true });
   const result = await askAndChart(service, base, 'claude:sonnet', 'high');
@@ -248,7 +254,7 @@ test('a valid reply: two calls, the second uses the schema, low effort, no web a
   assert.equal(calls[1].effort, 'low'); assert.equal(calls[1].model, 'sonnet');
   assert.deepEqual(JSON.parse(JSON.stringify(calls[1].schema)), JSON.parse(JSON.stringify(CHART_SCHEMA)));
   assert.equal(calls[1].controls.webSearch, false); assert.equal(calls[1].controls.textOnly, true);
-  assert.equal(calls[1].controls.timeoutMs, 180_000);
+  assert.equal(calls[1].controls.timeoutMs, 300_000);
   assert.match(calls[1].prompt, /<detail>/);
   assert.match(result.detail, /```mermaid\ntimeline/);
   assert.equal(chartEntry(log).status, 'completed');

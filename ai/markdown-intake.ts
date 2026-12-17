@@ -1,6 +1,7 @@
 import { guardInlineHtmlLinks } from "./markdown-blocks";
 import { demoteUnparsableMermaid, neutralizeUnsafeMermaid, type MermaidSyntaxCheck } from "./mermaid-safety";
 import { dedupeImageEmbeds } from "../core/image-keys";
+import { dropPlaceholderPictures, type PictureCheck } from "../core/placeholder-pictures";
 import { neutralizeAiMarkdown, topicLineEnds } from "./markdown-neutralize";
 
 /**
@@ -11,19 +12,25 @@ import { neutralizeAiMarkdown, topicLineEnds } from "./markdown-neutralize";
  */
 type AiMarkdownTarget =
   /**
-   * guard -> compose (sync business steps of the caller) -> dedupe (images in `seenImages` and earlier in the text) ->
-   * disarm (nothing runs; web images and plain links stay).
+   * guard -> drop the pictures that were only promised -> compose (sync business steps of the caller) -> drop again (what compose put back) ->
+   * dedupe (images in `seenImages` and earlier in the text) -> disarm (nothing runs; web images and plain links stay).
+   * `pictures: false`: the caller has its own picture rules (the book pipeline).
    */
-  | { kind: "task-detail"; seenImages?: Iterable<string>; compose?: (guarded: string) => string }
+  | {
+      kind: "task-detail";
+      seenImages?: Iterable<string>;
+      compose?: (guarded: string) => string;
+      pictures?: PictureCheck | false;
+    }
   /** guard (frontmatter, inserted range [at, at + insertedLength)) -> dedupe (file, inserted range [at, length - tail)). */
   | { kind: "chat-file-edit"; at: number; insertedLength: number; tail: number };
 
 type CheckedAiMarkdownTarget =
   /**
-   * line ends -> guard -> compose (sync business step of the caller: the research's canonical Detail) -> dedupe ->
-   * neutralize -> disarm (nothing runs; web images and plain links stay) -> parser demote.
+   * line ends -> guard -> drop the pictures that were only promised -> compose (sync business step of the caller: the research's
+   * canonical Detail) -> dedupe -> neutralize -> disarm (nothing runs; web images and plain links stay) -> parser demote.
    */
-  | { kind: "chat-topic-detail"; compose?: (guarded: string) => string }
+  | { kind: "chat-topic-detail"; compose?: (guarded: string) => string; pictures?: PictureCheck }
   /** guard (frontmatter) -> dedupe (file) -> neutralize -> parser demote. */
   | { kind: "chat-new-file" }
   /** Only when the text mentions mermaid: neutralize -> parser demote; any other text is returned as it is. */
@@ -32,8 +39,10 @@ type CheckedAiMarkdownTarget =
 export function intakeAiMarkdown(text: string, target: AiMarkdownTarget): string {
   switch (target.kind) {
     case "task-detail": {
-      const guarded = guardInlineHtmlLinks(text);
-      const composed = target.compose ? target.compose(guarded) : guarded;
+      const { pictures } = target;
+      const real = (part: string): string => (pictures === false ? part : dropPlaceholderPictures(part, pictures));
+      const guarded = real(guardInlineHtmlLinks(text));
+      const composed = target.compose ? real(target.compose(guarded)) : guarded;
       const deduped = target.seenImages
         ? dedupeImageEmbeds(composed, { seen: target.seenImages })
         : dedupeImageEmbeds(composed);
@@ -56,21 +65,17 @@ export async function intakeAiMarkdownChecked(
   check: MermaidSyntaxCheck | undefined
 ): Promise<string> {
   switch (target.kind) {
-    case "chat-topic-detail":
+    case "chat-topic-detail": {
+      const guarded = dropPlaceholderPictures(guardInlineHtmlLinks(topicLineEnds(text)), target.pictures);
       // Disarm after the mermaid cleanup (its `<br>` -> space can put a backtick next to `= …`); both read the same lines.
       return demoteUnparsableMermaid(
         neutralizeAiMarkdown(
-          neutralizeUnsafeMermaid(
-            dedupeImageEmbeds(
-              target.compose
-                ? target.compose(guardInlineHtmlLinks(topicLineEnds(text)))
-                : guardInlineHtmlLinks(topicLineEnds(text))
-            )
-          ),
+          neutralizeUnsafeMermaid(dedupeImageEmbeds(target.compose ? target.compose(guarded) : guarded)),
           { topicCard: true }
         ),
         check
       );
+    }
     case "chat-new-file":
       return demoteUnparsableMermaid(
         neutralizeUnsafeMermaid(dedupeImageEmbeds(guardInlineHtmlLinks(text, { frontmatter: true }), { file: true })),

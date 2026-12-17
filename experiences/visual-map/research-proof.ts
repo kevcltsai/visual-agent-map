@@ -106,7 +106,10 @@ export class ResearchProof {
   }): Promise<Note | null> {
     const { path, saved, signal } = input;
     const fixed = applyCrossIssue(saved, input.issue, input.known);
-    if (!fixed || wakesMedia(fixed, saved)) return null;
+    // The user's own summary is not the batch's text to correct.
+    if (fixed && summaryOwner(saved) === "user") fixed.summary = saved.summary;
+    if (!fixed || wakesMedia(fixed, saved) || (fixed.summary === saved.summary && fixed.detail === saved.detail))
+      return null;
     const wrote = await this.host.guard().write(
       path,
       saved,

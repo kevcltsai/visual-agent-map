@@ -282,12 +282,13 @@ test('a card queued for research counts as busy', async () => {
   assert.ok(!h.requests.some(request => titles(request).includes('Rent')));
 });
 
-test('全部研究 on trees that are all researched says nothing was left, with no notice', async () => {
+test('全部研究 on trees that are all researched says that nothing was left and what to choose', async () => {
   const h = await tree();
   for (const node of h.view.map.nodes) delete node.treeKind;
   const start = notices.length;
   assert.equal(await h.view.researchAll.startResearchAll(), true);
-  assert.deepEqual(noticesFrom(start), []);
+  assert.equal(noticesFrom(start).length, 1);
+  assert.match(noticesFrom(start)[0], /7 cards are researched already.*Re-research all/);
 });
 
 test('writeAligned skipped for a locked head: the family is not reported as a failure, the lock stays', async () => {

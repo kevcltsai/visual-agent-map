@@ -1,5 +1,15 @@
-import { chartGuard, composeWrite, readOriginal, snapshotRaw } from "./research-write";
+import {
+  backupUnsure,
+  chartGuard,
+  composeWrite,
+  notePictures,
+  readOriginal,
+  readUnsure,
+  snapshotRaw
+} from "./research-write";
 import type { RunProgressHandle, RunRepository, TopicRunPorts } from "./topic-run-ports";
+import { SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
+import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { noteIdentity } from "./research-guard";
 import { aiLockedError, isAiLockedError } from "../../core/ai-lock";
 import { aiWriteGate } from "../../core/ai-write-gate";
@@ -76,6 +86,7 @@ export class IntegrateChildren {
     const detailTemplate = prepared.detailTemplate;
     this.host.abortCharts(path);
     let original: string | null = null;
+    let unsure: string | null = null;
     try {
       original = await readOriginal(prepared.updateMode ?? "merge", path, options);
       // A "fresh" write needs the file for its backup: when it cannot be read, stop before any AI call is spent.
@@ -83,6 +94,7 @@ export class IntegrateChildren {
         fail(t("ui.writeback_backup_failed"));
         return;
       }
+      if ((prepared.updateMode ?? "merge") !== "fresh") unsure = await readUnsure(note, path, options);
       await this.host.markRunning(repo, path);
       await options.onStarted?.();
     } catch (error) {
@@ -151,7 +163,11 @@ export class IntegrateChildren {
               path,
               oldDetail: latest.detail,
               // Appended on top: the old Detail stays, so an image it has is not embedded again.
-              aiDetail: intakeAiMarkdown(draft, { kind: "task-detail", seenImages: imageKeysIn(latest.detail) }),
+              aiDetail: intakeAiMarkdown(draft, {
+                kind: "task-detail",
+                seenImages: imageKeysIn(latest.detail),
+                pictures: notePictures(repo, path, latest.detail)
+              }),
               planned: !!context.planBrief,
               summary,
               template: detailTemplate,
@@ -173,6 +189,7 @@ export class IntegrateChildren {
             // a full rewrite: only a repeat inside the new Detail is dropped.
             const aiDetail = intakeAiMarkdown(draft, {
               kind: "task-detail",
+              pictures: notePictures(repo, path, latest.detail),
               compose: guarded => {
                 canonicalOnly = canonicalDetail(guarded, noteLanguage, detailTemplate);
                 // Links the parent's earlier research had and the rewrite dropped are kept (no AI call; part of the saved detail).
@@ -213,12 +230,18 @@ export class IntegrateChildren {
             written = composed.detail;
             record = composed.record;
           }
+          // As in a card's own research: a summary the user wrote stays, and the preview then says what was found.
+          // Read from the note before the run: its status says more than "running".
+          const owner = summaryOwner(note);
+          const own = owner === "user";
+          if (!(await backupUnsure(unsure, path, options))) throw new Error(t("ui.writeback_backup_failed"));
+          // The AI's preview only goes with the AI's own text: an edited summary or draft carries none.
+          const preview =
+            (summary === result.summary && draft === result.detail && result.preview) || (own ? summary : "");
           const patch: NotePatch = {
-            summary: neutralizeText(summary),
-            // The AI's preview only goes with the AI's own text: an edited summary or draft carries none.
-            ...(result.preview && summary === result.summary && draft === result.detail
-              ? { autoPreview: neutralizeText(result.preview) }
-              : {}),
+            summary: own ? latest.summary : neutralizeText(summary),
+            ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {}),
+            ...(preview ? { autoPreview: neutralizeText(dropPlaceholderPictures(preview)) } : {}),
             detail: neutralizeText(written),
             aiDetail: mode === "fresh" ? "rewrite" : "result",
             visualReferences: neutralizeText(references),
@@ -242,6 +265,8 @@ export class IntegrateChildren {
           } else await repo.updateNote(path, patch, { ...writeOptions, rejectAiCard: true });
           const saved = await repo.readNote(path, options.map());
           await options.onWritten({ before: { ...latest, status: note.status }, after: saved });
+          // A run over several cards says it once, at its end.
+          if (owner === "unknown" && !options.batched) options.notify?.(t("ui.summary_unsure_backed_up_0", 1));
           options.queueCharts?.({
             path,
             saved,
@@ -249,6 +274,7 @@ export class IntegrateChildren {
             detail: saved.detail,
             formatIssues: issues,
             model: used.model,
+            reasoning: used.reasoning,
             language: outputLanguage,
             template: detailTemplate,
             ...(mode === "top" && record ? chartGuard(mode, record) : {})

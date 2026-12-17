@@ -13,7 +13,7 @@ import { type MapDocument, type MapNode } from "../../map-model";
 import { History } from "../../map-history";
 import { synthesisGoalTask } from "./steps/fragments";
 import { type Note } from "../../repository";
-import { plannedUpdateMode } from "../../core/detail-ai-hash";
+import { plannedUpdateMode, summaryOwner } from "../../core/detail-ai-hash";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import { type WritebackHooks, type QueuedCharts } from "./topic-run";
 import { buildSubtreeOutline, subtreeOutlineText } from "./subtree-plan";
@@ -244,6 +244,7 @@ export class TopicIntegration {
   ): Promise<ResearchAllParentOutcome> {
     const node = this.map?.nodes.find(item => item.id === id);
     if (!node) return "none";
+    const unsure = summaryOwner(this.notes.get(id) ?? {}) === "unknown";
     const session = planRun?.session;
     const languageSource = planRun ? planRun.languageSource : this.host.cards().batchLanguageSource();
     // A planned parent gets its brief now, when it starts: the cards under it have reported by this point.
@@ -292,6 +293,7 @@ export class TopicIntegration {
           }
         : own
     );
+    if (!planRun && unsure && done.outcome === "written") new Notice(t("ui.summary_unsure_backed_up_0", 1));
     if (planned) session?.settle(id, done.outcome === "written" ? "written" : "failed");
     if (live()) await this.host.hydrate();
     return done.outcome;
@@ -459,6 +461,7 @@ export class TopicIntegration {
       outputLanguage: options?.outputLanguage,
       steer: options?.steer,
       ...(scope ? { sendAgain: true } : {}),
+      ...(options?.subtreeIntegration ? { batched: true } : {}),
       prepare: async (note, runSignal) => {
         if (!children.length && !selectedSources.some(group => group.documents.length))
           return t("ui.choose_another_note_source_first");

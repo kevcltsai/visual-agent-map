@@ -1,4 +1,4 @@
-import type { AiResult, TaskContext } from "../../ai/types";
+import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import { t } from "../../i18n";
 
 /** Chart steps that may run at once; further jobs wait in a first-in-first-out queue. */
@@ -12,6 +12,7 @@ export interface ChartTasks {
     detail: string;
     countIssues?: AiResult["formatIssues"];
     model: string;
+    reasoning?: ReasoningLevel;
     signal?: AbortSignal;
     onExchange?: (id: string) => void;
   }): Promise<string>;
@@ -32,6 +33,8 @@ export interface ChartJob {
   detail: string;
   countIssues?: AiResult["formatIssues"];
   model: string;
+  /** The effort the note was written with. */
+  reasoning?: ReasoningLevel;
   apply: (detail: string) => Promise<boolean>;
   /** Aborting it aborts this job, running or queued. */
   owner?: AbortSignal;
@@ -120,6 +123,7 @@ export class ResearchCharts {
           detail: job.detail,
           countIssues: job.countIssues,
           model: job.model,
+          reasoning: job.reasoning,
           signal: controller.signal,
           onExchange: id => {
             exchangeId = id;

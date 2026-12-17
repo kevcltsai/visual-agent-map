@@ -1,0 +1,51 @@
+import { t } from "../../i18n";
+
+/**
+ * Why a card of the trees a run was for was not written. "final": a final question is worked out from the others. "empty": a
+ * researched note without any text. "changed": its note changed while it was being written. "nothing": no researched card below it
+ * to write it from. "left": the run ended before it came to it.
+ */
+export type SkipReason = "researched" | "final" | "locked" | "busy" | "empty" | "nothing" | "changed" | "left";
+const REASONS: readonly SkipReason[] = ["researched", "final", "locked", "busy", "empty", "nothing", "changed", "left"];
+
+/**
+ * The reasons that happened in this run with how many cards each, adding up to `skipped`: cards without a known reason are the ones
+ * the run did not come to. "" when nothing was skipped.
+ */
+export function skippedWhy(reasons: Iterable<SkipReason>, skipped: number): string {
+  const counts = new Map<SkipReason, number>();
+  let left = skipped;
+  for (const reason of reasons) {
+    if (left <= 0) break;
+    counts.set(reason, (counts.get(reason) ?? 0) + 1);
+    left--;
+  }
+  if (left > 0) counts.set("left", (counts.get("left") ?? 0) + left);
+  if (!counts.size) return "";
+  const parts = REASONS.filter(reason => counts.has(reason)).map(reason =>
+    t(`ui.research_skip_${reason}_0`, counts.get(reason)!)
+  );
+  return t("ui.research_skipped_why_0", parts.join(t("ui.list_separator")));
+}
+
+/** How a run over whole trees ended: the counts add up to every card of the trees (`total`), and only the reasons that happened are told. */
+export function runReport(input: {
+  name: string;
+  stopped: boolean;
+  total: number;
+  done: number;
+  failed: number;
+  /** One for each skipped card whose reason is known. */
+  reasons: Iterable<SkipReason>;
+}): string {
+  const skipped = Math.max(0, input.total - input.done - input.failed);
+  const counts = [input.name, input.done + skipped + input.failed, input.done, skipped, input.failed] as const;
+  return [
+    input.stopped
+      ? t("ui.research_run_stopped_0_1_2_3_4", ...counts)
+      : t("ui.research_run_finished_0_1_2_3_4", ...counts),
+    skippedWhy(input.reasons, skipped)
+  ]
+    .filter(Boolean)
+    .join(" ");
+}

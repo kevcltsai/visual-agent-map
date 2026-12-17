@@ -7,6 +7,7 @@ import { arrangeNewTree, layoutOf } from "../../map-layout";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import { dedupeImageEmbeds } from "../../core/image-keys";
+import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { type SelectionSynthesisTask } from "./topic-synthesis";
 import { formatIssuesPatch } from "./note-write-helpers";
 import type { AiResult, TaskContext } from "../../ai/types";
@@ -121,9 +122,13 @@ export class IntegratedNode {
         complete: {
           patch: {
             summary: result.summary,
-            ...(result.preview ? { autoPreview: result.preview } : {}),
+            ...(result.preview ? { autoPreview: dropPlaceholderPictures(result.preview) } : {}),
             detail: dedupeImageEmbeds(
-              canonicalDetail(guardInlineHtmlLinks(result.detail), noteLanguageOf(language), detailTemplate)
+              canonicalDetail(
+                dropPlaceholderPictures(guardInlineHtmlLinks(result.detail)),
+                noteLanguageOf(language),
+                detailTemplate
+              )
             ),
             aiDetail: "result",
             visualReferences: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),

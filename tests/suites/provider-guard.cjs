@@ -188,6 +188,32 @@ integrationTest('(b) --live=sonnet: only claude with a sonnet model gets through
   } finally { process.env.PATH = beforePath; fs.rmSync(box.dir, { recursive: true, force: true }); }
 });
 
+// A test Obsidian runs with a HOME of its own (scripts/test-harness.mjs launchArgs), where the Claude CLI finds no login.
+integrationTest('--live from a test Obsidian: the named claude model runs with the real home; with no --live, another model, or codex, nothing real runs', async () => {
+  const { createTestVault } = await vaultLib();
+  const { parseLive } = await import(pathToFileURL(path.join(root, 'scripts', 'provider-guard.mjs')).href);
+  const box = sandbox();
+  const beforePath = process.env.PATH, beforeHome = process.env.HOME;
+  const realHome = path.join(box.dir, "owner's home"), testHome = path.join(box.dir, 'test home');
+  for (const name of ['claude', 'codex']) fs.writeFileSync(path.join(box.bin, name), `#!/bin/sh\necho "${name} home=$HOME args=$*" >> "${box.marker}"\n`, { mode: 0o755 });
+  try {
+    process.env.PATH = `${box.bin}:${beforePath}`;
+    process.env.HOME = realHome;
+    const live = path.join(box.dir, 'live'), stubbed = path.join(box.dir, 'stubbed');
+    createTestVault({ vault: live, profile: 'normal', live: parseLive('sonnet') });
+    createTestVault({ vault: stubbed, profile: 'normal' });
+    const call = (file, ...args) => spawnSync(file, args, { encoding: 'utf8', env: { ...process.env, HOME: testHome } });
+    assert.equal(call(settingsOf(live).claudePath, '--model', 'sonnet').status, 0);
+    assert.equal(marked(box), `claude home=${realHome} args=--model sonnet\n`);
+    for (const run of [call(settingsOf(live).claudePath, '--model', 'opus'), call(settingsOf(live).codexPath, '--model', 'sonnet'), call(settingsOf(stubbed).claudePath, '--model', 'sonnet'), call(settingsOf(stubbed).codexPath, 'exec')]) {
+      assert.equal(run.status, 97);
+      assert.match(run.stderr, /fail closed/);
+    }
+    assert.equal(marked(box).trim().split('\n').length, 1, 'only the sonnet call reached a real binary');
+    assert.ok(!fs.readFileSync(settingsOf(stubbed).claudePath, 'utf8').includes('HOME='), 'a vault with no --live never names the real home');
+  } finally { process.env.PATH = beforePath; process.env.HOME = beforeHome; fs.rmSync(box.dir, { recursive: true, force: true }); }
+});
+
 integrationTest('--live=opus,haiku: exactly the named claude models get through; another claude model, no model and codex stay blocked', async () => {
   const { createTestVault } = await vaultLib();
   const { parseLive } = await import(pathToFileURL(path.join(root, 'scripts', 'provider-guard.mjs')).href);

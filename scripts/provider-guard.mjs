@@ -48,10 +48,11 @@ export function installProviderGuard(configDir, { live = null, env = process.env
   copyFileSync(fileURLToPath(new URL("./provider-replay.mjs", import.meta.url)), replay);
   for (const provider of ["claude", "codex"]) {
     const shim = join(directory, provider);
+    // A test Obsidian has a HOME of its own, so it cannot take the owner's CLI socket; the Claude CLI finds its login only in the real one.
     const allow = provider === "claude" && live ? `model=""; prev=""
 for a in "$@"; do [ "$prev" = "--model" ] && model="$a"; prev="$a"; done
 lower=$(printf '%s' "$model" | tr 'A-Z' 'a-z')
-case "$lower" in ${live.model.split(",").map(name => `*${name}*`).join("|")}) printf 'claude\\t%s\\t%s\\n' "$*" "$PWD" >> ${quote(join(directory, "live.log"))}; exec ${quote(real)} "$@" ;; esac
+case "$lower" in ${live.model.split(",").map(name => `*${name}*`).join("|")}) printf 'claude\\t%s\\t%s\\n' "$*" "$PWD" >> ${quote(join(directory, "live.log"))}; export HOME=${quote(homedir())}; exec ${quote(real)} "$@" ;; esac
 ` : "";
     writeFileSync(shim, `#!/bin/sh
 [ -f ${quote(join(directory, "replay.json"))} ] && exec ${quote(process.execPath)} ${quote(replay)} ${provider} "$@"

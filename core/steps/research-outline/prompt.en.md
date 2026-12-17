@@ -12,7 +12,7 @@ Return one item for each card with `write: true` (copy its code into `card`); th
 Rules for all of them:
 - `summary` and `points` say what the card covers; `preview` says what there is to know. No sentence appears in both.
 - For a card with cards below it, say what they show together. {{root}} is the root of the tree: its `preview` is the conclusion of the whole: the answer or main direction, which parts matter most, and what is still uncertain.
-- A card with `content` is already researched, and `content` is its own note: copy its existing `summary`, or, when that is empty, write one sentence with the most important conclusion of `content`; its `points` say only the main points, conclusions and key numbers found in `content`, with no new facts, and what `content` calls assumed or unverified stays so; write `none` for its `preview` and `cover`.
+- A card with `content` is already researched, and `content` is its own note as it is now, the only source for this card: write its `summary` anew as one sentence with the most important conclusion of `content`, and its `points` as the main points, conclusions and key numbers found in `content`; neither holds a fact that `content` does not have, and what `content` calls assumed or unverified stays so; write `none` for its `preview` and `cover`.
 - Cards on the same level each make their own point: no repetition, no contradiction.
 - A card's existing `summary` may be the user's own: keep its premises, numbers and position, and only make it clearer.
 - You have no web access: write from what you know and from the web findings below. The findings come from search results that were not opened: use one where a main point depends on it, with its date, as reported rather than proven.

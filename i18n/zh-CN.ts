@@ -3653,5 +3653,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_level_kept_0": "保留手写摘要 {0} 张。",
   "ui.research_outline_tag": "初步",
   "ui.research_outline_tag_writing": "写深摘要中",
+  "ui.research_outline_finished_0_1_2_3_4_5": "{0}结束，共 {1} 张：更新 {2}、保留手写 {3}、略过 {4}、失败 {5}。",
+  "ui.research_outline_stopped_0_1_2_3_4_5": "{0}已停止，共 {1} 张：更新 {2}、保留手写 {3}、略过 {4}、失败 {5}。",
+  "ui.research_outline_skipped_why": "略过的卡：已锁定 AI、笔记没有正文、正在处理、中途改过或还没写到。",
   "ui.plan_then_search": "先做企划再查"
 };

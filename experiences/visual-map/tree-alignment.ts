@@ -1,7 +1,7 @@
 import { t } from "../../i18n";
 import { basisIds, withRootFallback, type BasisLink } from "./question-plan";
 import { type MapDocument, type MapNode, relationAllowed, setTopicRelations } from "../../map-model";
-import { type Note } from "../../repository";
+import { type Note, type Repository } from "../../repository";
 import { type PlanNode } from "./subtree-plan";
 import {
   affectedCards,
@@ -11,11 +11,13 @@ import {
   changeWhys,
   type ChangeWhy,
   fullAlignment,
+  hashOf,
   joinBaseline,
   savedBaseline,
   topCards,
   treeCardsOf
 } from "./tree-changes";
+import { deepSummaryOf } from "../../core/deep-summary";
 import { type ResearchPlanSession } from "../../core/research-plan";
 import { supportLinesFor } from "./support-lines";
 import type { App } from "obsidian";
@@ -126,11 +128,7 @@ export class TreeAlignment {
     if (!map || this.alignBaseline?.key === key) return;
     this.alignBaseline = { key, of: new Map() };
     const cards = this.treeCardList();
-    const storage = this.app as {
-      loadLocalStorage?(key: string): unknown;
-      saveLocalStorage?(key: string, data: unknown): void;
-    };
-    const slot = `vam-align-baseline:${map.id}`;
+    const { storage, slot } = this.baselineStore(map);
     const fresh = baselineOf(cards);
     this.alignBaseline.of = fresh;
     try {
@@ -147,6 +145,53 @@ export class TreeAlignment {
         storage.saveLocalStorage?.(slot, next.length ? Object.fromEntries(next) : null);
     } catch {
       // Not kept on this device: the marks last until the map is closed.
+    }
+  }
+  private baselineStore(map: MapDocument) {
+    const storage = this.app as {
+      loadLocalStorage?(key: string): unknown;
+      saveLocalStorage?(key: string, data: unknown): void;
+    };
+    return { storage, slot: `vam-align-baseline:${map.id}` };
+  }
+  /**
+   * These cards got another summary of the same note, which is nothing new for the cards built on them: a card that had seen the old
+   * text has seen the new one, in its `aligned-to` as in what this device remembers. A card that was behind stays behind.
+   */
+  async followSummaries(
+    map: MapDocument,
+    changes: ReadonlyArray<{ id: string; before: Note; after: Note }>,
+    repo: Repository = this.plugin.repo
+  ): Promise<void> {
+    const moved = new Map<string, string>(
+      changes.flatMap(({ id, before, after }) => {
+        const deep = deepSummaryOf(before.summary);
+        // As `treeCardsOf` reads them: an entry from before the card had its points holds too.
+        const seen = [before, ...(deep ? [{ summary: deep.lead, detail: before.detail }] : [])];
+        return seen.map(text => [`${id}:${hashOf(text)}`, `${id}:${hashOf(after)}`] as const);
+      })
+    );
+    const follow = (list: readonly string[]): string[] => list.map(item => moved.get(item) ?? item);
+    const followAll = (of: ReadonlyMap<string, readonly string[]>): Map<string, string[]> =>
+      new Map([...of].map(([id, list]) => [id, follow(list)]));
+    if (!moved.size) return;
+    for (const node of map.nodes) {
+      try {
+        const { alignedTo } = await repo.readNote(node.path, map);
+        if (alignedTo?.some(item => moved.has(item)))
+          await repo.writeAlignedTo(node.path, follow(alignedTo), { authorize: () => !this.host.writeHeld(node) });
+      } catch {
+        // A mark that could not be stored shows as it was.
+      }
+    }
+    if (this.alignBaseline?.key.endsWith(`|${map.id}`)) this.alignBaseline.of = followAll(this.alignBaseline.of);
+    this.treeChangeCache = null;
+    try {
+      const { storage, slot } = this.baselineStore(map);
+      const saved = savedBaseline(storage.loadLocalStorage?.(slot));
+      if (saved.size) storage.saveLocalStorage?.(slot, Object.fromEntries(followAll(saved)));
+    } catch {
+      // Not kept on this device.
     }
   }
   /** The map's nodes as the subtree plan reads them (title and summary from the note; a note not loaded counts as not researched). */

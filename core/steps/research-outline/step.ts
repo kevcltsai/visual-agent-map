@@ -17,7 +17,7 @@ import promptZh from "./prompt.zh.md";
 
 /** Most cards one call writes; a larger tree is written in several calls at the same time, each of which sees the whole tree. */
 export const RESEARCH_OUTLINE_CARDS = 12;
-/** Most researched cards one call adds points to: each brings its own content, up to this many characters. */
+/** Most researched cards one call writes: each brings its own content, up to this many characters (all of it when the call has room). */
 export const RESEARCHED_OUTLINE_CARDS = 6;
 export const RESEARCHED_CONTENT_MAX = 5000;
 /** The web searches of the one look-up a tree gets. */
@@ -29,7 +29,7 @@ export interface ResearchOutlineCard {
   title: string;
   parentId: string | null;
   summary: string;
-  /** A researched card: its own preview and detail, the only thing its points may say. */
+  /** A researched card: its own preview and detail, the only thing its summary may say. */
   content?: string;
 }
 export interface ResearchOutlineRequest extends BookStepBase {
@@ -104,13 +104,18 @@ function previewWithout(preview: string, said: readonly string[]): string {
     .slice(0, PREVIEW_MAX);
 }
 
-/** 全部研究深摘要: the summary, the preview and the cover words of each card of a tree; of a researched card only the points count. */
+/** 全部研究深摘要: the summary, the preview and the cover words of each card of a tree; of a researched card only the summary counts. */
 export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, ResearchOutlineReply> = {
   id: "research-outline",
-  version: 4,
+  version: 5,
   render: request => {
     const { cards, write, language, title, findings, covers, today } = request;
     const codes = new Map(cards.map((card, index) => [card.id, `n${index + 1}`]));
+    const contents = cards.reduce((sum, card) => sum + (card.content?.length ?? 0), 0);
+    const contentMax = Math.max(
+      RESEARCHED_CONTENT_MAX,
+      contents <= RESEARCHED_OUTLINE_CARDS * RESEARCHED_CONTENT_MAX ? contents : 0
+    );
     return renderTemplate(instructionLanguageOf(language) === "zh" ? promptZh : promptEn, {
       today,
       languageInstruction: languageInstruction(
@@ -128,7 +133,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
           parent: codes.get(card.parentId ?? "") ?? "",
           summary: singleLine(summaryLead(card.summary), 200),
           write: write.includes(card.id),
-          ...(card.content ? { content: card.content.slice(0, RESEARCHED_CONTENT_MAX) } : {})
+          ...(card.content ? { content: card.content.slice(0, contentMax) } : {})
         }))
       )
     });

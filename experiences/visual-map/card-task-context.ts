@@ -35,8 +35,7 @@ import {
 } from "./steps/fragments";
 import { type Note } from "../../repository";
 import { emptyNoteStyleStore, type NoteStyleStore, type RunStyle } from "../../ai/note-style-store";
-import { deepSummaryOf, summaryLead } from "../../core/deep-summary";
-import { summaryOwner } from "../../core/detail-ai-hash";
+import { summaryLead } from "../../core/deep-summary";
 import { UNRESEARCHED_MARK, type PlanNode } from "./subtree-plan";
 import { actionNotice, styleIssueText } from "./note-style-picker";
 import { type TopicKind, type HypothesisLeaning, type HypothesisStrength } from "../../note-values";
@@ -453,11 +452,7 @@ export class CardTaskContext {
         title: note?.title ?? item.path,
         summary: note?.summary ?? "",
         researched: !!note && note.status !== "idea" && note.status !== "error",
-        ...(note?.researchOverview ? { overview: true } : {}),
-        // The one-sentence outline of an older version is not a 深摘要 yet.
-        ...(note?.researchOutline && (deepSummaryOf(note.summary) || summaryOwner(note) === "user")
-          ? { outlined: true }
-          : {})
+        ...(note?.researchOverview ? { overview: true } : {})
       };
     });
   }

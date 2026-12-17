@@ -8,7 +8,6 @@ import { type OutlineAiDraft } from "./outline-ai-draft";
 import { type OutlineImportRun } from "./outline-import-run";
 import { type OutlineDraftPrefill, type OutlineImportRequest } from "./outline-import-modal";
 import { errorNotice } from "./note-style-picker";
-import { type RunAvailability } from "./run-availability";
 import { type MapQueue } from "./map-queue";
 import { type MapSession } from "./session/map-session";
 import { type UiParts } from "./ui-parts";
@@ -22,7 +21,6 @@ export interface OutlineImportHost {
   uiParts(): UiParts;
   mapQueue(): MapQueue;
   outlineImportRun(): OutlineImportRun;
-  runAvailability(): RunAvailability;
   outlineAi(): OutlineAiDraft;
   cardContext(): CardTaskContext;
   openMapInMutation(path: string): Promise<void>;
@@ -59,9 +57,6 @@ export class OutlineImport {
   }
   private get outlineImportRun(): OutlineImportRun {
     return this.host.outlineImportRun();
-  }
-  private get runAvailability(): RunAvailability {
-    return this.host.runAvailability();
   }
   private get outlineAi(): OutlineAiDraft {
     return this.host.outlineAi();

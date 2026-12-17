@@ -79,6 +79,7 @@ export class ModelMenu {
   private readonly sizes: ResizeObserver | null;
   private stopOutside: (() => void) | null = null;
   private isOpen = false;
+  private disposed = false;
 
   constructor(
     /** The positioned message box the menu hangs in. */
@@ -111,6 +112,11 @@ export class ModelMenu {
     });
     this.sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.fit());
     this.sizes?.observe(foot);
+    // The keys beside it (added after this one) can take its room too.
+    queueMicrotask(() => {
+      if (this.disposed) return;
+      for (const key of Array.from(foot.children)) if (key !== this.button) this.sizes?.observe(key);
+    });
     this.refresh();
     this.stopWatching = host.source.watch(() => {
       this.refresh();
@@ -149,6 +155,7 @@ export class ModelMenu {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.stopOutside?.();
     this.stopOutside = null;
     this.sizes?.disconnect();

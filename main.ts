@@ -145,7 +145,7 @@ import {
   type Settings
 } from "./repository";
 import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
-import type { AiResult, AiTaskKind, TaskContext } from "./ai/types";
+import type { AiResult, AiTaskKind, ReasoningLevel, TaskContext } from "./ai/types";
 import { setMapChatAutoMaxCalls } from "./core/map-chat-chain";
 import { fitImageForInput } from "./ui/fit-image-input";
 import { debugLog, LogManager } from "./log-manager";

@@ -1810,7 +1810,6 @@ export class VisualAgentMapView extends ItemView {
   get uiParts(): UiParts {
     return (this.uiPartsState ??= new UiParts({
       mapCanvas: () => this.mapCanvas,
-      plugin: () => this.plugin,
       contentEl: () => this.contentEl,
       stylePicker: () => this.stylePicker()
     }));
@@ -1858,7 +1857,6 @@ export class VisualAgentMapView extends ItemView {
       uiParts: () => this.uiParts,
       mapQueue: () => this.mapQueue,
       outlineImportRun: () => this.outlineImportRun,
-      runAvailability: () => this.runAvailability,
       outlineAi: () => this.outlineAi,
       cardContext: () => this.cardContext,
       openMapInMutation: path => this.openMapInMutation(path),

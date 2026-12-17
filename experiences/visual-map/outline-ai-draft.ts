@@ -4,7 +4,7 @@ import { t, type ContentLanguage } from "../../i18n";
 import { Notice } from "obsidian";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import { plainFailure } from "../../ai/plain-error";
-import { resolveTaskModel, type ModelChoice } from "../../ai/model-resolution";
+import type { ModelChoice } from "../../ai/model-resolution";
 import type { OutlineGenerateRequest } from "../../core/outline-generation-service";
 import { MapSession } from "./session/map-session";
 import { type MapNode } from "../../map-model";

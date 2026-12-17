@@ -118,7 +118,6 @@ test('chartEligible keeps its existing conditions first and does not throw on ot
   const format = noMermaid(STANDARD_FORMAT);
   assert.equal(service.chartEligible({ ...base('task'), ...withTemplate(M.builtinTemplateText('standard', 'en'), 'standard', format) }), false);
   assert.equal(service.chartEligible({ ...base('task') }), true);
-  assert.equal(service.chartEligible({ ...base('decompose') }), false);
   assert.equal(service.chartEligible({ ...base(undefined), mode: undefined }), false);
   assert.equal(service.chartEligible({ ...base('task'), countRepair: true }), false);
   assert.equal(service.chartEligible({ ...base('task'), addCharts: false }), false);

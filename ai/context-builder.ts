@@ -120,10 +120,6 @@ export function buildPreparedTaskContext(
     rules: dedupeRules(input.rules),
     ancestors: input.ancestors.replace(/^\s*AI 規則：.*(?:\n|$)/gm, "").trim()
   };
-  if (mode === "decompose") {
-    context.detail = "";
-    context.workingFindings = "";
-  }
   // A fresh write-back does not show the old Detail to the model; a fresh integration does (as one source among others).
   if (input.updateMode === "fresh" && mode !== "synthesize") context.detail = "";
   // anchorContext is cut last: it is small (the data layer limits it) and it is what the user marked on purpose.

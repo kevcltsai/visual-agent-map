@@ -118,7 +118,7 @@ test('only the unsafe mermaid block changes; safe blocks and other code stay as 
   assert.equal(parse('~~~md\n```mermaid\nflowchart LR\nA --> B\n```\n~~~'), '~~~md\n```mermaid\nflowchart LR\nA --> B\n```\n~~~');
 });
 
-test('reader-facing prompts carry the Obsidian syntax rules; decompose does not', async () => {
+test('reader-facing prompts carry the Obsidian syntax rules; an intermediate detail does not', async () => {
   const marker = { en: 'The detail is rendered in Obsidian.', 'zh-TW': 'detail 會在 Obsidian 中渲染' };
   const base = { title: 'T', summary: 'S', rules: '', detail: 'D', task: 'X', ancestors: '', researchMode: 'local', researchDepth: 'fast', visualMode: 'off' };
   const sent = async context => (await promptsFor(context, { language: context.outputLanguage })).at(-1).prompt;
@@ -128,7 +128,6 @@ test('reader-facing prompts carry the Obsidian syntax rules; decompose does not'
     assert.equal(await has({ mode: 'synthesize' }), true, `${language} synthesize`);
     assert.equal(await has({ mode: undefined, detailFormat: 'adaptive' }), true, `${language} adaptive`);
     assert.equal(await has({ mode: 'task', detailTemplate: { id: 'custom', name: 'C', sections: [{ name: 'A', description: '', role: 'body' }] } }), true, `${language} custom template`);
-    assert.equal(await has({ mode: 'decompose' }), false, `${language} decompose`);
     assert.equal(await has({ mode: 'task', intermediateDetail: true }), false, `${language} reference extraction`);
   }
 });
@@ -246,9 +245,6 @@ test('owner-note math pattern (synthetic) is fixed by the result path and AIM-fr
   assert.ok(result.detail.includes('所以 $t\\propto L^2/\\alpha$。'));
   assert.ok(!/\\[[\]()]/.test(result.detail));
   assert.equal(result.summary, '擴散時間 $t\\propto L^2/\\alpha$');
-  // A decompose request is not reader-facing and is left as the model wrote it.
-  const raw = await service.askModel({ title: 'T', summary: '', rules: '', detail: '', task: 'X', ancestors: '', mode: 'decompose', researchMode: 'local', researchDepth: 'fast', visualMode: 'off', outputLanguage: 'zh-TW' }, 'gpt-6-luna', 'low').catch(() => null);
-  if (raw) assert.ok(raw.detail.includes('\\[\n\\alpha'));
 });
 
 test('math normalizer keeps escaped link text; a prose regex bracket is a known LaTeX ambiguity', () => {

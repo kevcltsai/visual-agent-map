@@ -63,7 +63,6 @@ const base = { title: 'Topic T', summary: 'Current summary S', rules: 'Rule R', 
 const STEP_CONTEXTS = {
   research: { ...base },
   quick: { ...base, researchMode: 'local', visualMode: 'off', mapAiMode: 'quick' },
-  decompose: { ...base, mode: 'decompose', researchDepth: 'deep' },
   synthesize: { ...base, mode: 'synthesize', researchMode: 'local', visualMode: 'off' },
   merge: { ...base, mode: 'merge', researchMode: 'local', visualMode: 'off' }
 };
@@ -82,7 +81,7 @@ test('counter 1: format rules without the summary line produce prompts without [
       const selection = { ...m.selectionFromContext(context, language), format: { id: 'file:F', body: edited } };
       const { text, segments } = m.assembleTaskPrompt(selection, m.promptStepOf(context), context, language, 'codex');
       assert.equal(text.includes('[!summary]'), false, `${language} ${name}`);
-      if (name !== 'decompose' && name !== 'merge') {
+      if (name !== 'merge') {
         assert.ok(text.includes(format), `${language} ${name}: the other format lines stay`);
         assert.ok(text.includes('[!warning]'), `${language} ${name}`);
         assert.ok(segments.some(s => s.source.kind === 'block' && s.source.part === 'format'), `${language} ${name}`);
@@ -122,7 +121,7 @@ test('counter 3: the academic rigor tone equals no tone and adds no tone rule se
   }
 });
 
-test('counter 4: segments join into the text, none is empty, each has a source; decompose has no template or format, merge no format', () => {
+test('counter 4: segments join into the text, none is empty, each has a source; merge has no format', () => {
   const m = A();
   for (const language of LANGUAGES) {
     for (const provider of ['codex', 'claude']) {
@@ -135,10 +134,8 @@ test('counter 4: segments join into the text, none is empty, each has a source; 
             assert.ok(segment.text.length > 0);
             assert.ok(['block', 'fixed', 'input', 'separator'].includes(segment.source.kind));
           }
-          const categories = segments.filter(s => s.source.kind === 'block').map(s => s.source.category);
           const parts = segments.filter(s => s.source.kind === 'block' && s.source.category === 'template').map(s => s.source.part);
-          if (context.mode === 'decompose') assert.equal(categories.includes('template'), false);
-          else assert.ok(parts.includes('sections') || context.detailFormat === 'adaptive');
+          assert.ok(parts.includes('sections') || context.detailFormat === 'adaptive');
           // The sections text is cut into the block's own words (block segments) and the plugin's wrapper sentences (fixed segments).
           if (context.mode === 'merge') assert.deepEqual([...new Set(parts)], ['sections']);
           // F2: every block segment is a substring of the block's own text; the wrapper sentences are not in a block segment.
@@ -148,7 +145,7 @@ test('counter 4: segments join into the text, none is empty, each has a source; 
             if (segment.source.category === 'template') assert.ok((segment.source.part === 'format' ? m.inLanguage(m.OBSIDIAN_FORMAT, language) : template).includes(segment.text), `${language} ${name} ${segment.source.part}: ${segment.text.slice(0, 40)}`);
             else assert.equal(segment.text, segment.source.id === 'custom-legacy' ? context.toneText : M.lookupBuiltinBlock('tone', segment.source.id, language));
           }
-          if (!context.detailFormat && context.mode !== 'decompose') assert.ok(segments.some(s => s.source.kind === 'fixed' && s.source.id === 'detail-structure'));
+          if (!context.detailFormat) assert.ok(segments.some(s => s.source.kind === 'fixed' && s.source.id === 'detail-structure'));
           if (context.mode === 'synthesize' || context.mode === 'task') assert.ok(parts.includes('format'));
           if (context.intermediateDetail) assert.equal(parts.includes('format'), false);
         }
@@ -209,11 +206,10 @@ test('counter 7: selectionFromContext maps a known tone text to its built-in blo
   }
 });
 
-test('counter 8: promptStepOf covers all six values; a quick count repair is a research step', () => {
+test('counter 8: promptStepOf covers all five values; a quick count repair is a research step', () => {
   const m = A();
   assert.equal(m.promptStepOf(STEP_CONTEXTS.research), 'research');
   assert.equal(m.promptStepOf(STEP_CONTEXTS.quick), 'quick');
-  assert.equal(m.promptStepOf(STEP_CONTEXTS.decompose), 'decompose');
   assert.equal(m.promptStepOf(STEP_CONTEXTS.synthesize), 'synthesize');
   assert.equal(m.promptStepOf(STEP_CONTEXTS.merge), 'merge');
   assert.equal(m.promptStepOf({ ...base, mode: undefined }), 'default');
@@ -301,15 +297,12 @@ test('decision 22: the parsed built-in text gives the same prompt as today, in e
               '\n' + m.customDetailRule('log', language, { heading: `### ${log.name}` })
             ];
             const hasSections = parsedPath.text.includes(added[0]);
-            if (step === 'decompose') assert.equal(parsedPath.text, plain.text);
-            else {
-              assert.ok(hasSections, `${language} ${provider} ${name} ${id} the fixed structure text is added`);
-              assert.ok(parsedPath.text.includes(added[1]), `${language} ${provider} ${name} ${id} the fixed update log rule is added`);
-              const stripped = added.reduce((text, piece) => text.replace(piece, ''), parsedPath.text);
-              assert.equal(stripped, plain.text, `${language} ${provider} ${name} ${id} (parsed path, fixed segment excluded)`);
-              const blocks = result => JSON.stringify(result.segments.filter(segment => segment.source.kind === 'block'));
-              assert.equal(blocks(parsedPath), blocks(plain));
-            }
+            assert.ok(hasSections, `${language} ${provider} ${name} ${id} the fixed structure text is added`);
+            assert.ok(parsedPath.text.includes(added[1]), `${language} ${provider} ${name} ${id} the fixed update log rule is added`);
+            const stripped = added.reduce((text, piece) => text.replace(piece, ''), parsedPath.text);
+            assert.equal(stripped, plain.text, `${language} ${provider} ${name} ${id} (parsed path, fixed segment excluded)`);
+            const blocks = result => JSON.stringify(result.segments.filter(segment => segment.source.kind === 'block'));
+            assert.equal(blocks(parsedPath), blocks(plain));
           }
         }
       }
@@ -439,7 +432,6 @@ test('counter 13 (N1, decision 26): a custom template with a lead and no descrip
     const names = body.match(/^## (.+)$/gm).map(line => line.slice(3));
     for (const [name, context] of stepContexts(language)) {
       const step = m.promptStepOf(context);
-      if (step === 'decompose') continue; // a decompose prompt carries no template
       const selection = { ...m.selectionFromContext(context, language), template: { id: 'kids-note', body } };
       const { text, segments } = m.assembleTaskPrompt(selection, step, context, language, 'codex');
       for (const heading of names) assert.ok(text.includes(`### ${heading}`), `${language} ${name} lists ### ${heading}`);
@@ -469,9 +461,9 @@ test('06 P2 (decision 18): the request\'s own old template in the intro layout k
 });
 
 // Ticket 05: a template block that cannot be read falls back to the built-in one and is reported with its line.
-const STEPS = ['research', 'quick', 'decompose', 'synthesize', 'merge'];
+const STEPS = ['research', 'quick', 'synthesize', 'merge'];
 
-test('05 counter 1: a broken body of a built-in id gives the built-in text byte for byte, with the line reported (5 steps x 3 languages)', () => {
+test('05 counter 1: a broken body of a built-in id gives the built-in text byte for byte, with the line reported (4 steps x 3 languages)', () => {
   const m = A();
   for (const language of LANGUAGES) {
     for (const [name, raw] of stepContexts(language)) {
@@ -484,14 +476,11 @@ test('05 counter 1: a broken body of a built-in id gives the built-in text byte 
         const builtin = m.assembleTaskPrompt({ ...selection, template: { ...selection.template, id } }, step, context, language);
         assert.equal(got.text, builtin.text, `${language} ${name} ${id}`);
         assert.equal(got.charts, builtin.charts);
-        if (name === 'decompose') assert.equal(got.issues.length, 0, 'the decompose step carries no template');
-        else {
-          assert.equal(got.issues[0].line, 2, `${language} ${name} ${id}`);
-          assert.equal(got.issues[0].category, 'template');
-          assert.equal(got.issues[0].id, id);
-          assert.equal(got.issues[0].fileName, 'My.md');
-          assert.equal(got.issues[0].code, 'count_invalid');
-        }
+        assert.equal(got.issues[0].line, 2, `${language} ${name} ${id}`);
+        assert.equal(got.issues[0].category, 'template');
+        assert.equal(got.issues[0].id, id);
+        assert.equal(got.issues[0].fileName, 'My.md');
+        assert.equal(got.issues[0].code, 'count_invalid');
       }
       assert.equal(want.issues.length, 0);
     }
@@ -542,7 +531,7 @@ test('05 counter 4: an id without a body that is not a built-in still throws', (
   const m = A();
   const context = { ...base, outputLanguage: 'en' };
   const selection = m.selectionFromContext(context, 'en');
-  for (const step of STEPS) assert.throws(() => m.assembleTaskPrompt({ ...selection, template: { id: 'nope' } }, step === 'decompose' ? 'research' : step, context, 'en'), /Unknown built-in block/);
+  for (const step of STEPS) assert.throws(() => m.assembleTaskPrompt({ ...selection, template: { id: 'nope' } }, step, context, 'en'), /Unknown built-in block/);
   assert.throws(() => m.chartsWanted({ ...selection, template: { id: 'nope' } }, context, 'en'), /Unknown built-in block/);
 });
 

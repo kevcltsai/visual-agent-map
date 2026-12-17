@@ -6,7 +6,7 @@ import { quickKnowledge } from "../_shared/fragments";
 
 /** Whether the request's detail is written for the reader, so it gets the Obsidian syntax rules and heading levels. */
 export function readerFacingDetail(context: TaskContext): boolean {
-  return context.mode !== "decompose" && !context.intermediateDetail;
+  return !context.intermediateDetail;
 }
 
 /** Whether this request asks for the `preview` field: the opt-in flag, a reader-facing detail, no count repair. */

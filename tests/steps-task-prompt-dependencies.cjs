@@ -11,7 +11,7 @@ test('task prompt assembly depends on policy, not its rendering facade', () => {
   const policy = load('core/steps/task/prompt-policy.ts');
   const render = load('core/steps/task/render.ts');
   const base = { mode: 'task', mapAiMode: 'quick', researchMode: 'local', researchDepth: 'normal' };
-  for (const patch of [{}, { mode: 'synthesize' }, { mode: 'decompose' }, { countRepair: true }, { intermediateDetail: true }, { researchMode: 'research' }]) {
+  for (const patch of [{}, { mode: 'synthesize' }, { countRepair: true }, { intermediateDetail: true }, { researchMode: 'research' }]) {
     const context = { ...base, ...patch };
     assert.equal(render.isQuickTask(context), policy.isQuickTask(context));
     assert.equal(render.readerFacingDetail(context), policy.readerFacingDetail(context));

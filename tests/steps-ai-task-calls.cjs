@@ -870,17 +870,6 @@ test('research stopped during async Mermaid validation does not return a parsed 
 });
 
 // ---- 5. web-default (2026-12-06): optional web counts, today's date, helper runs stay off the web ----
-test('web-enabled expansion: web-only sandbox, search optional; no web count is reported either way (D-2026-12-02: no no-web label); retrievals stays absent', async () => {
-  const none = rig({ handler: call => answer(call) });
-  const quiet = await none.service.askModel(context({ mode: 'decompose', researchMode: 'research', researchDepth: 'normal' }), 'gpt-6-luna', 'low');
-  assert.equal(none.state.calls[0].controls.webSearch, true);
-  assert.equal(none.state.calls[0].controls.webSearchOnly, true, 'an expansion keeps the web-only sandbox'); assert.equal(none.state.calls[0].controls.optionalWebSearch, true, 'but is not forced to search');
-  assert.equal('webRetrievals' in quiet, false); assert.equal(quiet.retrievals, undefined);
-  const one = rig({ handler: call => { call.controls.onWebSearchEvent?.(webEvent); return answer(call); } });
-  const searched = await one.service.askModel(context({ mode: 'decompose', researchMode: 'research', researchDepth: 'normal' }), 'gpt-6-luna', 'low');
-  assert.equal('webRetrievals' in searched, false); assert.equal(searched.retrievals, undefined);
-});
-
 test('searchOptional research (brief research): no search is not a failure; retrievals still 0, no web count', async () => {
   const h = rig({ handler: call => answer(call) });
   const result = await h.service.askModel(context({ researchMode: 'research', researchDepth: 'fast', searchOptional: true }), 'gpt-6-luna', 'low');
@@ -901,7 +890,7 @@ test("every task prompt states today's date: the service fills the local date, a
   const pad = value => String(value).padStart(2, '0');
   const now = new Date();
   const local = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  for (const mode of ['task', 'decompose', 'synthesize', 'merge']) {
+  for (const mode of ['task', 'synthesize', 'merge']) {
     const h = rig({ handler: call => answer(call) });
     await h.service.askModel(context({ mode }), 'gpt-6-luna', 'low');
     assert.ok(h.state.calls[0].prompt.includes(`Today's date: ${local}.`), mode);

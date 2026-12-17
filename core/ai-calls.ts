@@ -61,7 +61,7 @@ export interface AiCallOptions {
   /** Controls forwarded to the runtime; `onMilestones` and `onRequest` are chained, not replaced. */
   task?: Omit<RuntimeTaskControls, "signal">;
   /** An online call that keeps `model` instead of {@link AiCallsOptions.webModel}: it has a model setting of its own (picture search), or it still reads and writes in one call. */
-  ownWebModel?: true;
+  ownWebModel?: boolean;
   /** Receives the entry id right after `begin`; not called when logging was off at the start. */
   onBegin?: (id: string) => void;
   /** The failed entry's message when the call throws; the error's own message when absent. Unused with `entryEnd: "caller"`. */

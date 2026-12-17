@@ -130,6 +130,20 @@ test('markdown call: the annotations run offers the web optionally (optionalWebS
   assert.deepEqual(seen, ['item/completed']);
 });
 
+test('markdown call: an annotation that may go online runs on the web look-up model in the same one call; the picture search keeps its own model, and nothing changes offline', async () => {
+  const ranOn = async (model, ...rest) => {
+    const h = setup();
+    await h.plugin.runMarkdownContextAi(h.prepared(), model, new AbortController().signal, undefined, ...rest);
+    assert.equal(h.state.runs.length, 1, 'one call');
+    return h.state.runs[0].model;
+  };
+  const offline = await ranOn('claude:opus');
+  assert.match(offline, /opus/, 'web research off: the shared model');
+  assert.match(await ranOn('claude:opus', false, false, () => undefined), /sonnet/, 'annotations');
+  assert.equal(await ranOn('claude:opus', true), offline, 'picture search');
+  assert.equal(await ranOn('gpt-6-luna', false, false, () => undefined), 'gpt-6-luna', 'Codex has no separate look-up model');
+});
+
 test("markdown call: the annotate prompt states today's date (an explicit one wins)", () => {
   const h = setup();
   assert.match(h.prepared().prompt, /Today's date: \d{4}-\d{2}-\d{2}\./);

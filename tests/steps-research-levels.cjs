@@ -743,8 +743,6 @@ test('the reply: what it says about the card instead of its subject goes; a card
   const researched = { ...REQUEST, cards: [REQUEST.cards[0], { ...REQUEST.cards[1], content: 'Its note.' }] };
   assert.throws(() => parse([full({ summary: '', preview: 'none' })], researched));
 });
-  assert.deepEqual([filled.summary, filled.preview], ['迷迭香耐旱但怕積水。\n\n- 澆水：土乾透再澆。\n- 排水：盆底要有孔。\n- 根部泡水會缺氧。', '梅雨季要少澆。']);
-});
 
 test('the reply: sentences that only look like it stay, and so does all that is written from a note', () => {
   const { withoutCardStatus } = load('core/steps/research-outline/card-status.ts');

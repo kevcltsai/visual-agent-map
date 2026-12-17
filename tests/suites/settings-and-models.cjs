@@ -582,3 +582,23 @@ test('settings page: all on and all off leave the model and the level alone', as
     assert.deepEqual([plugin.settings.autoShortResearch, plugin.settings.cliModel, plugin.settings.cliReasoning], [on, 'gpt-a', 'medium']);
   }
 });
+
+const runModels = load('core/book-pipeline/run-models.ts');
+const providerError = load('ai/provider-error.ts');
+test('a new user who never chose a model gets the Codex default, and no unchosen path reaches Claude Opus', () => {
+  const { settingsFromSaved } = load('settings-from-saved.ts');
+  for (const saved of [null, {}, { cliModel: '' }]) assert.equal(settingsFromSaved(saved, 'en').cliModel, modelResolution.FALLBACK_MODEL);
+  const book = runModels.bookModels(modelResolution.FALLBACK_MODEL);
+  assert.deepEqual(plain(book), { planModel: modelResolution.FALLBACK_MODEL, authorModel: modelResolution.FALLBACK_MODEL, imageModel: modelResolution.FALLBACK_MODEL, proofModel: modelResolution.FALLBACK_MODEL }, 'Codex stays on Codex');
+  const available = ['gpt-5.6-luna', 'claude:sonnet', 'claude:opus', 'claude:haiku'];
+  assert.equal(providerError.otherProviderModel('codex', available, modelResolution.FALLBACK_MODEL), 'claude:sonnet', 'a Codex failure moves a Claude-only user to Sonnet, never Opus');
+  assert.equal(providerError.otherProviderModel('codex', ['claude:opus', 'claude:haiku'], modelResolution.FALLBACK_MODEL), null);
+});
+test('a book on Claude: Sonnet when the user picked Sonnet, Opus only when the user picked Opus, pictures on Haiku, proofread on Sonnet', () => {
+  const sonnet = runModels.bookModels('claude:sonnet');
+  assert.deepEqual(plain(sonnet), { planModel: 'claude:sonnet', authorModel: 'claude:sonnet', imageModel: 'claude:haiku', proofModel: 'claude:sonnet' });
+  const opus = runModels.bookModels('claude:opus');
+  assert.deepEqual(plain(opus), { planModel: 'claude:opus', authorModel: 'claude:opus', imageModel: 'claude:haiku', proofModel: 'claude:sonnet' });
+  const { settingsFromSaved } = load('settings-from-saved.ts');
+  assert.equal(settingsFromSaved({ cliModel: 'claude:opus' }, 'en').cliModel, 'claude:opus', 'a saved choice is never overwritten');
+});

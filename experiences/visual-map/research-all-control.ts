@@ -33,7 +33,7 @@ import { MapSession } from "./session/map-session";
 import { treeKindOf } from "../../map-model";
 import { errorNotice } from "./note-style-picker";
 import { type ChatResearchOutcome } from "./map-chat-chain-run";
-import { batchPlanModes, planBatchTrees, plannedCardCount, type ResearchPlanSession } from "../../core/research-plan";
+import { batchPlanModes, planBatchTrees, plannedCards, type ResearchPlanSession } from "../../core/research-plan";
 import { pickableTrees } from "./tree-picker";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import type VisualAgentMapPlugin from "../../main";
@@ -169,11 +169,15 @@ export class ResearchAllControl {
       if (!wanted.has(id)) leftAlone.set(id, this.cardContext.isFinalQuestionId(id) ? "final" : "researched");
     // The cards this run wrote on the cards below them; they are marked when it ends.
     const writtenIds = new Set<string>();
-    const failedIds = new Set<string>();
+    // By title at the time: the card may be deleted before the run ends.
+    const failedTitles = new Map<string, string>();
+    const noteFailedIds = (ids: readonly string[]): void => {
+      for (const id of ids) failedTitles.set(id, this.cardContext.describeForReview(id)?.title ?? "");
+    };
     const noteFailed = (outcome: ChatResearchOutcome, except: readonly string[] = []): void => {
       if (outcome.kind !== "settled") return;
       for (const topic of outcome.topics ?? [])
-        if (topic.status === "failed" && !except.includes(topic.id)) failedIds.add(topic.id);
+        if (topic.status === "failed" && !except.includes(topic.id)) failedTitles.set(topic.id, topic.title);
     };
     const report = (done: number, failed: number, stopped: boolean): string =>
       runReport({
@@ -182,7 +186,7 @@ export class ResearchAllControl {
         total: new Set([...treeCards, ...wanted]).size,
         done,
         failed,
-        failedTitles: [...failedIds].map(id => this.cardContext.describeForReview(id)?.title ?? id),
+        failedTitles: [...failedTitles.values()].filter(Boolean),
         reasons: [...leftAlone].filter(([id]) => !writtenIds.has(id)).map(([, reason]) => reason)
       });
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
@@ -255,6 +259,10 @@ export class ResearchAllControl {
         let session: ResearchPlanSession | undefined;
         // Two or more cards in the run replace their old text, leaves and parents alike (see runMultiResearch).
         let rewrite = again;
+        const planFailed = (ids: string[]): ResearchAllPlanOutcome => {
+          noteFailedIds(ids);
+          return { kind: "failed", cards: ids.length };
+        };
         // Two plan blocks in any card of the run (research or integrate) or in its root stop it before any planning or AI call.
         const preflight = async (
           cards: { research: string[]; integrate: string[] },
@@ -262,9 +270,7 @@ export class ResearchAllControl {
         ): Promise<ResearchAllPlanOutcome> => {
           const ids = [...cards.research, ...cards.integrate];
           rewrite = again || ids.length >= 2;
-          return (await this.planBlocks.twoBlocksStop(ids, planSignal))
-            ? { kind: "failed", cards: ids.length }
-            : { kind: "planned" };
+          return (await this.planBlocks.twoBlocksStop(ids, planSignal)) ? planFailed(ids) : { kind: "planned" };
         };
         const ports: ResearchAllPorts = {
           roots: chainRoots,
@@ -277,9 +283,10 @@ export class ResearchAllControl {
             const confirmed = await this.plugin.confirmAiUsage(choice.model, async () => {
               const tree = this.cardContext.subtreePlanNodes();
               const ids = [...cards.research, ...cards.integrate];
-              const stopped = await preflight(cards, planSignal);
-              if (stopped.kind === "failed") {
-                outcome = { kind: "failed", cards: plannedCardCount(tree, ids, settled.switches?.plan ? 1 : 2) };
+              const covered = plannedCards(tree, ids, settled.switches?.plan ? 1 : 2);
+              rewrite = again || ids.length >= 2;
+              if (await this.planBlocks.twoBlocksStop(ids, planSignal)) {
+                outcome = planFailed(covered);
                 return;
               }
               try {
@@ -309,10 +316,7 @@ export class ResearchAllControl {
               } catch (error) {
                 this.planBlocks.noticePlanFailure(error, planSignal);
                 const code = (error as { code?: unknown } | null)?.code;
-                outcome =
-                  code === "stopped" || planSignal.aborted
-                    ? { kind: "stopped" }
-                    : { kind: "failed", cards: plannedCardCount(tree, ids, settled.switches?.plan ? 1 : 2) };
+                outcome = code === "stopped" || planSignal.aborted ? { kind: "stopped" } : planFailed(covered);
               }
             });
             return confirmed ? outcome : { kind: "not_started" };
@@ -422,20 +426,25 @@ export class ResearchAllControl {
           },
           integrate: async (id, signal) => {
             const unsure = summaryOwner(this.session.notes.get(id) ?? {}) === "unknown";
-            const outcome = await this.topicIntegration.integrateOne(id, signal, referenceGroups, live, {
-              session,
-              languageSource,
-              map: { path: mapPath, id: mapId },
-              onSummaryOnly: count => {
-                summaryOnly += count;
-              },
-              rewrite,
-              runOnce: choice
-            });
+            const outcome = await this.topicIntegration
+              .integrateOne(id, signal, referenceGroups, live, {
+                session,
+                languageSource,
+                map: { path: mapPath, id: mapId },
+                onSummaryOnly: count => {
+                  summaryOnly += count;
+                },
+                rewrite,
+                runOnce: choice
+              })
+              .catch((error: unknown) => {
+                noteFailedIds([id]);
+                throw error;
+              });
             if (outcome === "written") {
               writtenIds.add(id);
               if (unsure) web.unsure = (web.unsure ?? 0) + 1;
-            } else if (outcome === "failed") failedIds.add(id);
+            } else if (outcome === "failed") noteFailedIds([id]);
             return outcome;
           }
         };

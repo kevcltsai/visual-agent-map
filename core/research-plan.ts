@@ -577,11 +577,9 @@ export function groupByRoot(nodes: readonly TreeNode[], ids: readonly string[]):
   return groups;
 }
 
-/** How many of these cards a plan covers: those in a tree with two or more of them. */
-export function plannedCardCount(nodes: readonly TreeNode[], ids: readonly string[], fewest = 2): number {
-  let count = 0;
-  for (const group of groupByRoot(nodes, ids).values()) if (group.length >= fewest) count += group.length;
-  return count;
+/** Which of these cards a plan covers: those in a tree with two or more of them. */
+export function plannedCards(nodes: readonly TreeNode[], ids: readonly string[], fewest = 2): string[] {
+  return [...groupByRoot(nodes, ids).values()].filter(group => group.length >= fewest).flat();
 }
 
 /** The note blocks of the cards, read and written by the caller; the lines are the raw lines between the plan markers. */

@@ -177,7 +177,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
         ...(/^(?!none$)[\x20-\x7e]*[a-z]{3}/i.test(cover) ? { cover } : {})
       });
     }
-    if (!request.write.some(id => texts.has(id))) fail("The reply has no whole card");
+    if (!texts.size) fail("The reply has no whole card");
     return texts;
   }
 };

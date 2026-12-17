@@ -695,7 +695,7 @@ test('the reply: unknown and repeated cards are dropped, a context card is kept 
   assert.equal(reply.get('a').summary, 'One holds.\n\n- p1\n- p2\n- p3');
   assert.equal(reply.get('a').cover, undefined);
   assert.throws(() => parse([]));
-  assert.throws(() => parse([row({ card: 'n1' })]), undefined, 'none of the cards asked for');
+  assert.deepEqual([...parse([row({ card: 'n1' })]).keys()], [REQUEST.cards[0].id], 'kept even when none of its own cards is there');
   assert.throws(() => parse([row({ points: ['p1'] })]));
   assert.throws(() => parse([row({ preview: '' })]));
   const researched = { ...REQUEST, cards: [REQUEST.cards[0], { ...REQUEST.cards[1], content: 'Its note.' }] };
@@ -961,4 +961,33 @@ test('one topic researched alone (an outline of one title) runs, is counted as i
     assert.equal(h.host.quickExpandPending.size, 0);
   }
   assert.match((await h.note(h.kids[0])).detail, /NEW-Kid1/);
+});
+
+test('a call that failed but whose card another call answered for shows no error, and a first answer is kept', async () => {
+  const h = await twoCalls(async (request, at) => {
+    if (request.write.includes(at.root.id)) { await new Promise(resolve => { setTimeout(resolve, 5); }); throw new Error('timed out'); }
+    const reply = replyTo(request);
+    for (const card of [at.root, at.kids[1]]) reply.set(card.id, { summary: 'From the other call.\n\n- a\n- b\n- c', preview: 'P.' });
+    return reply;
+  });
+  const shown = notices.length;
+  await h.view.treeProof.levels.start('outline');
+  assert.ok(notices.at(-1).includes('3 summaries written, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
+  assert.ok(!notices.slice(shown).some(text => /timed out/.test(text)), notices.slice(shown).join(' | '));
+});
+
+test('a deep research names a card that was deleted after it failed, and the cards of a failed plan', async () => {
+  const h = await tree();
+  const research = h.view.researchRun.researchChild.bind(h.view.researchRun);
+  h.view.researchRun.researchChild = (child, ...rest) => child.id === h.kids[1].id ? Promise.reject(new Error('no reply')) : research(child, ...rest);
+  const describe = h.view.cardContext.describeForReview.bind(h.view.cardContext);
+  h.view.cardContext.describeForReview = id => id === h.kids[1].id ? undefined : describe(id);
+  await RA(h);
+  await ended(h);
+  assert.ok(notices.at(-1).includes('1 failed. Failed: Kid2.'), notices.at(-1));
+  const q = await tree({ knowledge: false });
+  q.view.planBlocks.twoBlocksStop = async () => true;
+  await RA(q);
+  await ended(q);
+  assert.match(notices.at(-1), /3 failed\. Failed: .*Kid1.*Kid2/);
 });

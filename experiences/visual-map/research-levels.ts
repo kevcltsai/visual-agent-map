@@ -454,8 +454,9 @@ export class ResearchLevels {
       const sum = (key: "done" | "failed" | "kept" | "unsure"): number =>
         results.reduce((total, item) => total + item[key], 0);
       const error = results.find(item => item.error !== undefined)?.error;
-      if (error !== undefined && !run.signal.aborted) errorNotice(error);
       const [done, kept, failed, unsure] = [sum("done"), sum("kept"), sum("failed"), sum("unsure")];
+      // A call that failed but whose cards another call answered for is no failure.
+      if (error !== undefined && failed && !run.signal.aborted) errorNotice(error);
       const total = trees.flatMap(tree => tree.cards).length;
       // A stop leaves cards without a reason of their own: they are the ones not written yet.
       const skipped = total - done - kept - failed;
@@ -612,7 +613,8 @@ export class ResearchLevels {
           signal
         );
         // A researched card is only ever written from its own content, which no other call read.
-        for (const [id, text] of reply) if (!write.includes(id) && ids.includes(id)) spare.set(id, text);
+        for (const [id, text] of reply)
+          if (!write.includes(id) && ids.includes(id) && (online || !spare.has(id))) spare.set(id, text);
         for (const id of write) {
           if (signal.aborted) break;
           const text = reply.get(id);

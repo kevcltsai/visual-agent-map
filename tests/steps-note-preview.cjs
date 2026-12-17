@@ -57,8 +57,8 @@ test('preview: the prompt rule is added in both instruction languages and only w
   assert.match(en.prompt, /must also have the field preview/);
 });
 
-test('preview: count repair, decompose, intermediate detail never ask for it', async () => {
-  for (const extra of [{ countRepair: true }, { mode: 'decompose' }, { intermediateDetail: true }]) {
+test('preview: count repair, intermediate detail never ask for it', async () => {
+  for (const extra of [{ countRepair: true }, { intermediateDetail: true }]) {
     const [call] = await promptsFor({ ...base, outputLanguage: 'en', notePreview: true, ...extra }, { language: 'en' });
     assert.equal(call.schema.properties.preview, undefined, JSON.stringify(extra));
     assert.doesNotMatch(call.prompt, /the field preview/, JSON.stringify(extra));

@@ -50,7 +50,7 @@ async function taskPrompts(scale) {
   const body = scale.paragraphs ? filler('note', scale.paragraphs, scale.sentence) : '', source = scale.paragraphs ? filler('source', scale.paragraphs, scale.sentence) : '';
   const base = { title: 'Topic T', summary: 'Current summary S', rules: 'Rule R', detail: body, task: 'Do task X', ancestors: 'Ancestor A', workingFindings: body ? 'Older finding F' : '', sourceContext: body ? `Source [S1]: ${source}` : '', mode: 'task', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', outputLanguage: 'en' };
   const rows = [];
-  for (const mode of ['task', 'decompose', 'synthesize']) rows.push({ phase: `task:${mode}`, ...summarize((await promptsFor({ ...base, mode }, { language: 'en' })).map(call => call.prompt)) });
+  for (const mode of ['task', 'synthesize']) rows.push({ phase: `task:${mode}`, ...summarize((await promptsFor({ ...base, mode }, { language: 'en' })).map(call => call.prompt)) });
   return rows;
 }
 

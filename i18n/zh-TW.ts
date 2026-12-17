@@ -2070,7 +2070,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.block_academic_note":
     "<!-- 專業是預設口吻：AI 只照外掛固定的中性、重證據規則寫，不另加口吻指示。\n     想換一種寫法，就在這段註解下面直接寫你要的口吻，例如「多用比喻，句子短一點」。 -->",
   "ui.preview_step_research": "研究主題",
-  "ui.preview_step_decompose": "拆成子主題",
   "ui.preview_step_synthesize": "整合子主題",
   "ui.preview_step_merge": "合併主題",
   "ui.preview_sample_title": "範例主題",

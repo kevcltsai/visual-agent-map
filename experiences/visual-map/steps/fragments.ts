@@ -3,14 +3,6 @@ import { renderTemplate } from "../../../core/step-runner";
 import { inLanguage, type FragmentPair } from "../../../core/steps/_shared/fragments";
 import ThinkingOriginLabelTemplate from "./thinking-origin-label.md";
 import ThinkingOriginSourceTemplate from "./thinking-origin-source.md";
-import AvoidDuplicatesZH from "./avoid-duplicates.zh.md";
-import AvoidDuplicatesEN from "./avoid-duplicates.en.md";
-import ExistingSubtopicsZH from "./existing-subtopics.zh.md";
-import ExistingSubtopicsEN from "./existing-subtopics.en.md";
-import ExpansionDirectionZH from "./expansion-direction.zh.md";
-import ExpansionDirectionEN from "./expansion-direction.en.md";
-import GuidedExpansionZH from "./guided-expansion.zh.md";
-import GuidedExpansionEN from "./guided-expansion.en.md";
 import LabelCurrentSummaryZH from "./label-current-summary.zh.md";
 import LabelCurrentSummaryEN from "./label-current-summary.en.md";
 import LabelFullKnowledgeZH from "./label-full-knowledge.zh.md";
@@ -40,10 +32,6 @@ import PromptIntegrationDefaultEN from "./prompt-integration-default.en.md";
 const text = (template: string): string => renderTemplate(template, {});
 const pair = (zh: string, en: string): FragmentPair => ({ zh: text(zh), en: text(en) });
 
-const AVOID_DUPLICATES: FragmentPair = pair(AvoidDuplicatesZH, AvoidDuplicatesEN);
-const EXISTING_SUBTOPICS: FragmentPair = pair(ExistingSubtopicsZH, ExistingSubtopicsEN);
-const EXPANSION_DIRECTION: FragmentPair = pair(ExpansionDirectionZH, ExpansionDirectionEN);
-const GUIDED_EXPANSION: FragmentPair = pair(GuidedExpansionZH, GuidedExpansionEN);
 const LABEL_CURRENT_SUMMARY: FragmentPair = pair(LabelCurrentSummaryZH, LabelCurrentSummaryEN);
 const LABEL_FULL_KNOWLEDGE: FragmentPair = pair(LabelFullKnowledgeZH, LabelFullKnowledgeEN);
 const LABEL_OLD_FINDINGS: FragmentPair = pair(LabelOldFindingsZH, LabelOldFindingsEN);
@@ -57,12 +45,6 @@ const PROMPT_INTEGRATION_DEFAULT: FragmentPair = pair(PromptIntegrationDefaultZH
 
 export const researchTopicTask = (language: ContentLanguage, title: string): string =>
   renderTemplate(inLanguage(RESEARCH_TOPIC, language), { title });
-
-/** The task for a guided expansion of a topic in the requested `direction`. */
-export function expansionTask(language: ContentLanguage, existing: string, direction: string | undefined): string {
-  const lead = direction || inLanguage(EXPANSION_DIRECTION, language);
-  return `${lead}\n${inLanguage(EXISTING_SUBTOPICS, language)}\n${existing}\n${inLanguage(AVOID_DUPLICATES, language)} ${inLanguage(GUIDED_EXPANSION, language)}`;
-}
 
 export const synthesisDirectionsTask = (language: ContentLanguage): string =>
   inLanguage(SYNTHESIS_DIRECTIONS, language);

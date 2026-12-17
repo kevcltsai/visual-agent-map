@@ -159,7 +159,7 @@ test('counter 3 (was: a changed override or a user block puts body and fileName 
   assert.equal(parsed.ok, true);
   assert.deepEqual(plain(resolved.template.sections), plain(parsed.template.sections));
   assert.deepEqual(plain(fields.detailTemplate.sections), plain(parsed.template.sections));
-  for (const step of M.PREVIEW_STEPS.filter(s => s.id !== 'decompose')) {
+  for (const step of M.PREVIEW_STEPS) {
     const text = M.previewPrompt(step.id, 'en', 'codex', fields).text;
     if (step.id !== 'merge') assert.ok(text.includes(item.line), step.id);
   }

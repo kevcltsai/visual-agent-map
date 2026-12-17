@@ -95,8 +95,8 @@ test('tone prompt: absent or academic is byte-identical; a tone adds the rule bl
   }
 });
 
-test('tone covers research, decompose and synthesize task modes', () => {
-  for (const mode of ['task', 'decompose', 'synthesize'])
+test('tone covers research and synthesize task modes', () => {
+  for (const mode of ['task', 'synthesize'])
     assert.ok(taskPrompt({ ...base, mode, toneText: 'TONE-TEXT' }, 'en').includes('TONE-TEXT'), mode);
 });
 

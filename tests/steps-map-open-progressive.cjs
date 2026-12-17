@@ -91,7 +91,7 @@ async function harness({ count = 3, running = [], gate = true, heights = 100 } =
   let chain = Promise.resolve(), mutateCalls = 0;
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(),
-    releaseOutline() {}, setOutlineActive() {}, detailsShown: () => true, closeStaleDetails() {}, releaseWarmClaude() {}, syncOutline() {},
+    releaseOutline() {}, setOutlineActive() {}, detailsShown: () => true, closeStaleDetails() {}, syncOutline() {},
     mutate: work => { mutateCalls++; return (chain = chain.then(work)); }
   });
   plugin.isNoteTaskBusy = p => Plugin.prototype.isNoteTaskBusy.call(plugin, p);

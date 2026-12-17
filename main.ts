@@ -2679,10 +2679,6 @@ export default class VisualAgentMapPlugin extends Plugin {
       observer
     );
   }
-  /** Kills the pre-started Claude process (dialog closed unused, run stopped). */
-  releaseWarmClaude(): void {
-    this.aiRuntime.releaseWarm();
-  }
   /** Aborts the background chart step of one note (a new run on that note replaces it), or of every note. */
   abortChartJobs(path?: string): void {
     this.topicRuns.charts.abortCharts(path);

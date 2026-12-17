@@ -230,7 +230,7 @@ export class AiRuntimeService {
     }
   }
 
-  /** Kills the pre-started Claude process, if any (unused dialog, Stop). */
+  /** Kills the pre-started Claude process, if any (the chosen model cannot pre-start). */
   releaseWarm(): void {
     this.warmPool.release();
   }

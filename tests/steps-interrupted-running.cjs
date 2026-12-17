@@ -34,7 +34,7 @@ async function harness({ count = 1 } = {}) {
   let pending = Promise.resolve();
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(),
-    releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false, closeStaleDetails() {}, releaseWarmClaude() {},
+    releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false, closeStaleDetails() {},
     mutate: work => (pending = Promise.resolve().then(work))
   });
   plugin.isNoteTaskBusy = p => Plugin.prototype.isNoteTaskBusy.call(plugin, p);

@@ -109,10 +109,18 @@ export class ResearchPaint {
         this.scheduleResearchRender();
       return;
     }
-    if (!this.map.nodes.some(node => node.path === path)) return;
+    const shown = this.map.nodes.find(node => node.path === path);
+    if (!shown) return;
     this.hoverPreview.paintHoverResearch();
+    const card = this.mapCanvas.cardEls?.get(shown.id);
+    const height = card?.offsetHeight;
     this.paintCardPreview(path);
     this.paintCardSources(path);
+    // A source list or a preview that made the card taller gets its room now, not at the next redraw.
+    if (card && card.offsetHeight !== height) {
+      this.edgeLayer.drawEdges();
+      this.cardFit.settleCardHeights();
+    }
     this.researchStageClock.announceResearchStage(path);
     const progress = this.plugin.researchProgress.get(path);
     const sig = this.researchStageClock.researchSig(progress);

@@ -1,12 +1,24 @@
 import { t } from "../../i18n";
+import { type ChatResearchOutcome } from "./map-chat-chain-run";
 
 /**
  * Why a card of the trees a run was for was not written. "final": a final question is worked out from the others. "empty": a
  * researched note without any text. "changed": its note changed while it was being written. "nothing": no researched card below it
- * to write it from. "left": the run ended before it came to it.
+ * to write it from. "stopped": the user stopped this card while the run went on. "left": the run ended before it came to it.
  */
-export type SkipReason = "researched" | "final" | "locked" | "busy" | "empty" | "nothing" | "changed" | "left";
-const REASONS: readonly SkipReason[] = ["researched", "final", "locked", "busy", "empty", "nothing", "changed", "left"];
+export type SkipReason =
+  "researched" | "final" | "locked" | "busy" | "empty" | "nothing" | "changed" | "stopped" | "left";
+const REASONS: readonly SkipReason[] = [
+  "researched",
+  "final",
+  "locked",
+  "busy",
+  "empty",
+  "nothing",
+  "changed",
+  "stopped",
+  "left"
+];
 
 /**
  * The reasons that happened in this run with how many cards each, adding up to `skipped`: cards without a known reason are the ones
@@ -26,6 +38,12 @@ export function skippedWhy(reasons: Iterable<SkipReason>, skipped: number): stri
     t(`ui.research_skip_${reason}_0`, counts.get(reason)!)
   );
   return t("ui.research_skipped_why_0", parts.join(t("ui.list_separator")));
+}
+
+/** The cards the user stopped one by one; none when the whole run was stopped (its cards are the ones it did not come to). */
+export function stoppedAlone(outcome: ChatResearchOutcome): string[] {
+  if (outcome.kind !== "settled" || outcome.stopped) return [];
+  return (outcome.topics ?? []).filter(topic => topic.status === "stopped").map(topic => topic.id);
 }
 
 /** Most failed cards a message names. */

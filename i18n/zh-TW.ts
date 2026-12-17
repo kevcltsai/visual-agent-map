@@ -3687,8 +3687,11 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_skip_nothing_0": "下層沒有可整合的內容 {0}",
   "ui.research_skip_changed_0": "中途改過 {0}",
   "ui.research_skip_left_0": "還沒寫到 {0}",
+  "ui.research_skip_stopped_0": "你已停止 {0}",
   "ui.research_failed_cards_0": "失敗的卡片：{0}。",
   "ui.research_failed_cards_0_1": "失敗的卡片：{0}等，共 {1} 張。",
+  "ui.research_cards_stopped_0": "你已停止 {0} 個，內容和原來一樣。",
   "ui.plan_then_search": "先做企劃再查",
-  "ui.sentence_end": "。"
+  "ui.sentence_end": "。",
+  "ui.other_language_0_1": "AI 沒有用{0}寫{1}。內容已保留；想要{0}的內容，請再執行一次，或改用別的模型。"
 };

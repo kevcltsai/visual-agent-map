@@ -25,7 +25,7 @@ export interface ChatRollupHost {
     signal: AbortSignal,
     referenceGroups: ReferenceGroup[],
     alive: () => boolean
-  ): Promise<"written" | "failed" | "none" | "skipped">;
+  ): Promise<"written" | "failed" | "stopped" | "none" | "skipped">;
 }
 
 /**
@@ -166,7 +166,7 @@ export class ChatRollup {
   }
   /** One card of the roll-up: skipped when it is gone, locked or busy; the map sources are read once per roll-up. */
   private readonly sources = new WeakMap<AbortSignal, Promise<ReferenceGroup[]>>();
-  async card(id: string, signal: AbortSignal): Promise<"written" | "failed" | "none" | "skipped"> {
+  async card(id: string, signal: AbortSignal): Promise<"written" | "failed" | "stopped" | "none" | "skipped"> {
     const node = this.host.session.map?.nodes.find(item => item.id === id);
     if (!node || this.host.locked(id) || this.host.runs.holds(node, "chat")) return "skipped";
     let sources = this.sources.get(signal);

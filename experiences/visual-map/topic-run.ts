@@ -98,7 +98,8 @@ export interface ResearchStart extends WritebackHooks {
   request?: Partial<TaskContext> & { runStyle?: RunStyle };
   runOnce?: RunOnceModel;
   done?: (result: AiResult) => void;
-  failed?: (message: string) => void;
+  /** `stopped`: the user (or the batch) stopped this run; it did not fail. */
+  failed?: (message: string, stopped?: boolean) => void;
   /** Shows a message when `failed` is not given. */
   notify?: (message: string) => void;
   /** Called once the AI accepted the request. */
@@ -262,7 +263,7 @@ export interface TopicSynthesisStart {
   mapId: string;
   options: TaskOptions;
   direction: string;
-  failed: (message: string) => void;
+  failed: (message: string, stopped?: boolean) => void;
   accepted: () => void;
   observer?: SynthesisObserver & { onWritten?: () => void };
   /** The view redraws. */
@@ -850,7 +851,7 @@ export class TopicRuns {
       handle.release();
     };
     const fail = (message: string): void => {
-      if (options.failed) options.failed(message);
+      if (options.failed) options.failed(message, controller.signal.aborted);
       else options.notify?.(message);
     };
     const releaseStartup = (): void => {
@@ -1034,7 +1035,7 @@ export class TopicRuns {
       else if (stale) {
         options.pipeline?.onDiscarded?.();
         fail(t("ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved"));
-      }
+      } else fail(t("ui.research_stopped_existing_content_was_preserved"));
       return;
     }
     // "AI suggested" first research: the sections the AI wrote are the template of everything written below (the
@@ -1446,7 +1447,7 @@ export class TopicRuns {
           task.progress = message;
         }
       }
-      failed(message);
+      failed(message, controller.signal.aborted);
     };
     try {
       await input.draft(

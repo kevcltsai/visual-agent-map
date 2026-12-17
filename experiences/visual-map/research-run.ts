@@ -2,11 +2,13 @@ import { Notice } from "obsidian";
 import { t, type ContentLanguage } from "../../i18n";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import { type MapDocument, type MapNode } from "../../map-model";
+import { cardsOverlapAny } from "../../map-layout";
 import { type AiResult, type TaskContext } from "../../ai/types";
 import { type RunStyle } from "../../ai/note-style-store";
 import { type ResearchSteer } from "../../ai/research-observer";
 import { researchTopicTask } from "./steps/fragments";
 import { researchContext } from "./ai-mode";
+import { CardStopped } from "./expansion-batch";
 import { failedCards } from "./research-report";
 import { type AgentTaskHandle, type RunOnceModel, type TaskOptions } from "./modals";
 import { type ResearchStart } from "./topic-run";
@@ -86,6 +88,7 @@ export class ResearchRun {
   /**
    * Quick research grows the cards after they were placed with estimated heights. Once the batch ends, the cards the
    * user has not moved are laid out again against the measured heights (one Map.md write, no undo step, no AI call).
+   * When that would put one over a card that stays, nothing moves: the cards already got their room as they grew.
    */
   private async respaceBatch(parent: MapNode, placed: Map<string, { x: number; y: number }>): Promise<void> {
     if (this.closed) return;
@@ -100,6 +103,8 @@ export class ResearchRun {
         if (!untouched.size) return;
         const current = this.session.map.nodes;
         const arranged = this.mapLayout.arrangeBranchNodes(parent.id, current, untouched);
+        const { cardHeightOf, cardWidthOf } = this.mapLayout;
+        if (cardsOverlapAny(arranged, untouched, cardHeightOf, cardWidthOf)) return;
         const target = new Map<string, { x: number; y: number }>();
         arranged.forEach((n, index) => {
           if (untouched.has(n.id) && (n.x !== current[index].x || n.y !== current[index].y))
@@ -140,6 +145,7 @@ export class ResearchRun {
       const node = this.session.map?.nodes.find(item => item.id === child.id);
       if (node) placed.set(node.id, { x: node.x, y: node.y });
     }
+    this.mapWrite.batchPlaces.add(placed);
     let respaced = false;
     // Taken now: the map can be another one when the batch ends.
     const titleOf = (node: MapNode): string =>
@@ -205,6 +211,7 @@ export class ResearchRun {
           void this.respaceBatch(parent, placed)
             .catch(() => undefined)
             .then(() => {
+              this.mapWrite.batchPlaces.delete(placed);
               if (!this.closed) this.render();
             });
           return;
@@ -248,6 +255,7 @@ export class ResearchRun {
     );
     let started = false;
     let failure: string | undefined;
+    let stopped = false;
     let written = false;
     const handle = await this.runAgent(
       child,
@@ -255,8 +263,9 @@ export class ResearchRun {
         written = true;
         onResult?.(result);
       },
-      message => {
+      (message, byUser) => {
         failure = message;
+        stopped = !!byUser;
       },
       {
         runStyle,
@@ -306,6 +315,8 @@ export class ResearchRun {
     );
     if (!started || !handle) throw new Error(failure ?? t("ui.shallow_research_did_not_start"));
     await handle.finished;
+    // Stopped from the card itself while the batch goes on: neither written nor failed.
+    if (stopped && !written && !batchSignal.aborted) throw new CardStopped(failure);
     if (failure && !batchSignal.aborted) throw new Error(failure);
     // A card whose note was written counts as done even when Stop came during its proofread.
     return written ? "written" : undefined;
@@ -318,7 +329,7 @@ export class ResearchRun {
   runAgent(
     node: MapNode,
     done?: (result: AiResult) => void,
-    failed?: (message: string) => void,
+    failed?: (message: string, stopped?: boolean) => void,
     request?: Partial<TaskContext> & { runStyle?: RunStyle },
     onLaunchAccepted?: () => void,
     runOnce?: RunOnceModel,

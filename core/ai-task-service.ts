@@ -65,6 +65,7 @@ import {
   videoUrlsInText,
   type VideoPlayableCheck
 } from "./video-embeds";
+import { wroteOtherLanguage } from "../ai/section-locale";
 import { repairCounts } from "./steps/task/fragments";
 import { createTaskStep, taskStepId, type TaskStepRole } from "./steps/task/step";
 import { chartStep, ChartRejected } from "./steps/chart/step";
@@ -136,6 +137,8 @@ export interface AiTaskServiceOptions {
   exchanges: () => AiExchangeLog | null;
   /** The plugin-wide registry shared with every other AiCalls consumer. */
   activeTasks?: Map<string, AbortController>;
+  /** Told when a reply is plainly not in the language that was asked for; the result is used all the same. */
+  otherLanguage?: (title: string, wanted: ContentLanguage) => void;
   /** Where each provider call's token usage is recorded (always on, unlike the exchange log). Absent or null: not recorded. */
   usage?: () => Pick<AiUsageStore, "record"> | null;
   codexRuntime: (directory: string, local: boolean) => CodexAppServerRuntime;
@@ -621,6 +624,14 @@ export class AiTaskService {
         return dropUnplayableVideos(kept, input.detail, this.options.videoPlayable, signal, restored);
       };
       if (videoUrls) result.detail = await filterVideos(result.detail, videoUrls);
+      // Read from the reply as it came, before the program adds sources in their own language. No second call: the user is told.
+      if (
+        readerFacingDetail(input) &&
+        role === undefined &&
+        !input.countRepair &&
+        wroteOtherLanguage(`${result.summary}\n${result.detail}`, outputLanguage, `${input.task}\n${input.rules}`)
+      )
+        this.options.otherLanguage?.(input.title, outputLanguage);
       if (readerFacingDetail(input)) {
         result.detail = normalizeMathDelimiters(normalizeDetailHeadings(result.detail));
         result.detail = normalizeOutputScriptHeadings(result.detail, outputLanguage, input.detailTemplate, input);

@@ -368,7 +368,7 @@ export class CardCoverLayer {
   /** True when the card has a cover that has no size yet (still a placeholder). */
   unsized(card: HTMLElement): boolean {
     const cover = cardCovers.get(card);
-    return !!cover && !cover.frame.classList.contains("is-sized");
+    return !!cover && !cover.frame.hasClass("is-sized");
   }
   /** Takes the card's picture from lazy loading so the caller can load it now; null when there is nothing to wait for. */
   takeUnsized(card: HTMLElement): HTMLImageElement | null {

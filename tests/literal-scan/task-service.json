@@ -29,6 +29,10 @@
       "file": "core/steps/book-pipeline/proofread.ts",
       "text": "Repetition also covers this chapter's own sections and sibli",
       "reason": "model-facing constant sentence of the chapter-group block of the proofread prompt; the only variable part is the plan's scope data, JSON-encoded and labelled as data, not instructions"
+    },
+    {
+      "file": "core/steps/research-outline/card-status.ts",
+      "reason": "patterns (and the Simplified forms of their characters) that find sentences about the card itself in a reply; matched against output, never sent to a model or shown"
     }
   ]
 }

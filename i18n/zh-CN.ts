@@ -3705,12 +3705,15 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_skip_final_0": "最终问题 {0}",
   "ui.research_skip_locked_0": "已锁定 AI {0}",
   "ui.research_skip_busy_0": "正在处理 {0}",
-  "ui.research_skip_empty_0": "笔记没有正文 {0}",
   "ui.research_skip_nothing_0": "下层没有可整合的内容 {0}",
   "ui.research_skip_changed_0": "中途改过 {0}",
   "ui.research_skip_left_0": "还没写到 {0}",
+  "ui.research_skip_vague_0": "标题看不出主题 {0}",
+  "ui.research_skip_stopped_0": "你已停止 {0}",
   "ui.research_failed_cards_0": "失败的卡片：{0}。",
   "ui.research_failed_cards_0_1": "失败的卡片：{0}等，共 {1} 张。",
+  "ui.research_cards_stopped_0": "你已停止 {0} 个，内容和原来一样。",
   "ui.plan_then_search": "先做企划再查",
-  "ui.sentence_end": "。"
+  "ui.sentence_end": "。",
+  "ui.other_language_0_1": "AI 没有用{0}写{1}。内容已保留；想要{0}的内容，请再执行一次，或改用别的模型。"
 };

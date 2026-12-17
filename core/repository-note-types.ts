@@ -13,6 +13,8 @@ export type TopicCollection = "Notes" | "Unassigned" | "Archive";
 export interface Note extends PipelineFields {
   /** The note's stored `content-language` frontmatter, when present. */
   contentLanguage?: NoteLanguage;
+  /** The language of the note's headings and labels when read (an undo puts it back). */
+  headingLanguage?: NoteLanguage;
   title: string;
   summary: string;
   prompt: string;

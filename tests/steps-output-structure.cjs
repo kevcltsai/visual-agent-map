@@ -64,3 +64,18 @@ test('only an output-only language has a structure of its own: English, from the
   for (const id of ['ja', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'ar', 'th', 'vi']) assert.equal(outputStructure(id), 'en', id);
   for (const id of ['zh-TW', 'zh-CN', 'en', 'same-as-input', undefined]) assert.equal(outputStructure(id), undefined, String(id));
 });
+
+test('undo of a Japanese write gives the Chinese note its own headings back, and redo the English ones', async () => {
+  const { noteUndoStep } = load('experiences/visual-map/note-undo.ts', { obsidian: require('./support.cjs').obsidian });
+  const h = fixture('zh-TW');
+  const node = await topicNote(h.repo, '羅勒');
+  const clock = text => body(text).replace(/^updated: .*$/m, '');
+  const was = clock(h.contents.get(node.path)), before = await h.repo.readNote(node.path);
+  await h.repo.updateNote(node.path, { ...JA, status: 'completed' }, { structure: outputStructure('ja') });
+  const now = clock(h.contents.get(node.path)), after = await h.repo.readNote(node.path);
+  const step = noteUndoStep({ repo: h.repo, path: node.path, before, after, label: 'x' });
+  await step.undo();
+  assert.equal(clock(h.contents.get(node.path)), was);
+  await step.redo();
+  assert.equal(clock(h.contents.get(node.path)), now);
+});

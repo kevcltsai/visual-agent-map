@@ -517,10 +517,7 @@ export class Repository {
     return this.noteScope?.acceptsHistory?.(file, current) ?? false;
   }
 
-  /**
-   * The language of a note's scaffolding (headings, labels, Preview title, placeholder, reference links): its own,
-   * else the UI language (a UI switch never relabels a note); an AI write in Japanese and the like sets `structure`.
-   */
+  /** A note's scaffolding language (headings, labels, Preview, references): its own, else the UI language; see `structure`. */
   scaffoldLanguage(content: string, fm: Record<string, unknown>): NoteLanguage {
     const headings = noteHeadingSet(content) ?? CANONICAL_HEADINGS;
     return (
@@ -770,6 +767,7 @@ export class Repository {
       ...(typeof fm.tone === "string" && fm.tone ? { toneId: fm.tone } : {}),
       ...(typeof fm["note-style"] === "string" && fm["note-style"] ? { noteStyle: fm["note-style"] } : {}),
       ...(contentLanguage ? { contentLanguage } : {}),
+      headingLanguage: this.scaffoldLanguage(content, fm),
       ...(readAiLocked(fm) || managedNodeIds(map).has(this.nodeAtPath(path, map, ctx)?.id ?? "")
         ? { aiLocked: true as const }
         : {}),

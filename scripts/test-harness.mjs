@@ -292,12 +292,13 @@ export const vaultOpenInObsidian = (vault, readConfig = () => readFileSync(obsid
 };
 export const runObsidianCli = args => spawnSync(obsidianCliPath, args, { encoding: "utf8", timeout: 30_000 });
 // The CDP probe of owner-idle.mjs cannot see this instance (it has no DevTools port), so its busy list is read through the CLI too.
-// An answer that is not a list is an unknown state and counts as busy.
+// A CLI that cannot reach the owner's Obsidian (no connection, vault not found, not a list) is not "busy": waiting would never help, so it
+// fails at once. The new files are already installed; the old plugin keeps running until Obsidian is restarted.
 export function ownerBusyViaCli(vault, runCli = runObsidianCli) {
   const result = runCli([`vault=${basename(vault)}`, "eval", `code=${runningWorkExpression}`]);
   let busy;
   try { busy = JSON.parse(/\[[^\]]*\]/.exec(result.stdout)?.[0]); } catch { /* reported below */ }
-  if (result.error || result.status !== 0 || !Array.isArray(busy)) return [`問不到開著的 Obsidian 裡的外掛有沒有在跑 AI（${(result.error?.message || result.stderr || result.stdout || "沒有回應").trim().split("\n")[0]}）`];
+  if (result.error || result.status !== 0 || !Array.isArray(busy)) throw notReloaded(`cannot connect to the owner's Obsidian through the CLI: ${(result.error?.message || result.stderr || result.stdout || "no answer").trim().split("\n")[0]}; a test Obsidian may be holding the CLI connection`);
   return busy.length ? [`Obsidian 正在執行 AI 工作或寫入（${busy.join("、")}）`] : [];
 }
 export function reloadOwnerObsidian(vault, { isOpen = vaultOpenInObsidian, cliExists = () => existsSync(obsidianCliPath), runCli = runObsidianCli, waitIdle = () => {} } = {}) {
@@ -364,7 +365,9 @@ export function ensureTestApp(source = obsidianApp, directory = join(homedir(), 
 
 // Electron writes its own log (V8 "Fatal error" lines included) into the test profile, so a renderer crash can be told apart: OOM vs. a product bug.
 // V8's "...AndDie" fatal errors go to stderr, not to Electron's log, so `open` sends the app's stderr into the test profile too.
-export const launchArgs = (app, appProfile) => ["-g", "-n", "-a", app, "--stderr", join(appProfile, "stderr.log"), "--args", `--user-data-dir=${appProfile}`, "--enable-logging=file", `--log-file=${join(appProfile, "electron.log")}`, "--remote-debugging-port=0", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", ...(app === obsidianApp ? [] : ["--use-mock-keychain", "--password-store=basic"])];
+// A test instance gets its own HOME: Obsidian binds ~/.obsidian-cli.sock at start and replaces the file, so a test instance would take the
+// owner's CLI connection over (and delete the file when it quits). The owner's own instance keeps the real HOME.
+export const launchArgs = (app, appProfile) => ["-g", "-n", ...(app === obsidianApp ? [] : ["--env", `HOME=${join(appProfile, "home")}`]), "-a", app, "--stderr", join(appProfile, "stderr.log"), "--args", `--user-data-dir=${appProfile}`, "--enable-logging=file", `--log-file=${join(appProfile, "electron.log")}`, "--remote-debugging-port=0", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", ...(app === obsidianApp ? [] : ["--use-mock-keychain", "--password-store=basic"])];
 
 function launchObsidian(appProfile) {
   if (!existsSync(obsidianApp)) throw new Error(`Obsidian app bundle not found at ${obsidianApp}.`);
@@ -381,6 +384,7 @@ function launchObsidian(appProfile) {
   keepProfile(appProfile); // left running on purpose for the owner; the end-of-run check must not stop it
   const app = ensureTestApp();
   const previous = frontApp();
+  mkdirSync(join(appProfile, "home"), { recursive: true });
   execFileSync("open", launchArgs(app, appProfile));
   startFocusWatcher(appProfile, previous, app);
 }

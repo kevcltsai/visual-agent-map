@@ -1147,6 +1147,8 @@ test('test Obsidian runs from a background-only copy with a mock keychain', { sk
   assert.equal(args[args.indexOf('-a') + 1], app);
   assert.ok(args.includes('--use-mock-keychain') && args.includes('--password-store=basic'));
   const ownerArgs = launchArgs('/Applications/Obsidian.app', '/Users/someone/vaults/vam-e2e-current/.vam-app');
+  assert.equal(args[args.indexOf('--env') + 1], 'HOME=/private/tmp/vam-e2e-x/.vam-app/home', 'a test instance binds its own CLI socket, not the owner\'s');
+  assert.ok(!ownerArgs.includes('--env'), 'the owner keeps the real HOME');
   assert.ok(!ownerArgs.includes('--use-mock-keychain') && !ownerArgs.includes('--password-store=basic'), 'the installed Obsidian keeps the real keychain');
   // Electron's log goes into this test profile only, after --args so it never reaches `open` itself.
   assert.ok(args.indexOf('--enable-logging=file') > args.indexOf('--args'));
@@ -1211,6 +1213,20 @@ test('the owner\'s busy list is read through the CLI, and an unreadable answer c
   const answer = (stdout, status = 0) => () => ({ status, stdout, stderr: '' });
   assert.deepEqual(ownerBusyViaCli('/x/v', answer('=> []\n')), []);
   assert.match(ownerBusyViaCli('/x/v', answer('=> ["activeTasks","writing"]'))[0], /activeTasks、writing/);
-  assert.equal(ownerBusyViaCli('/x/v', answer('Error: boom', 1)).length, 1);
-  assert.equal(ownerBusyViaCli('/x/v', answer('=> ok')).length, 1);
+  // Cannot connect / vault not found / not a list: fail at once with the install-done message, never "busy" (which would wait an hour).
+  const unreachable = { status: 1, stdout: '', stderr: 'The CLI is unable to find Obsidian.' };
+  assert.throws(() => ownerBusyViaCli('/x/v', () => unreachable), /installed.*not reloaded.*cannot connect.*unable to find Obsidian.*test Obsidian.*Restart Obsidian/s);
+  assert.throws(() => ownerBusyViaCli('/x/v', () => ({ status: null, error: new Error('ETIMEDOUT'), stdout: '' })), /ETIMEDOUT/);
+  assert.throws(() => ownerBusyViaCli('/x/v', answer('Error: boom', 1)), /cannot connect/);
+  assert.throws(() => ownerBusyViaCli('/x/v', answer('=> ok')), /cannot connect/);
+});
+
+test('an unreachable CLI fails the owner reload at once instead of waiting for idle', () => {
+  const unreachable = () => ({ status: 1, stdout: '', stderr: 'The CLI is unable to find Obsidian.' });
+  let slept = 0;
+  const waitIdle = () => waitOwnerIdle('/x/v', { probe: v => ownerBusyViaCli(v, unreachable), sleep: () => { slept++; }, timeoutMs: 3600000 });
+  assert.throws(() => reloadOwnerObsidian('/x/v', { isOpen: () => true, cliExists: () => true, runCli: unreachable, waitIdle }), /Restart Obsidian/);
+  assert.equal(slept, 0, 'no waiting');
+  // Vault not open: success-style message path, no CLI call. AI busy: waits (covered by waitOwnerIdle tests).
+  assert.deepEqual(reloadOwnerObsidian('/x/v', { isOpen: () => false, runCli: unreachable }), { open: false });
 });

@@ -2245,7 +2245,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-edge.vam-edge-prompt { stroke: var(--text-faint); stroke-width: 1.2; }
 /* D2-4: a selected AI card shows what it depends on. Run = an AI dependency (accent, heavier); read = an ordinary card it reads (dashed, muted). An overlay joins a pair that has no tree line drawn; semantic lines are never marked. */
 /* Question and knowledge trees: an area behind each tree with its name at the top left (drawn under the lines and the cards, ignores the pointer). The name grows as the map zooms out so it can still be read. The tag, count and kind-label rules below are no longer used by the map; they stay only because the share viewer's stylesheet is cut from this file and its output is held byte-identical. */
-.vam-tree-zones { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.vam-tree-zones { position: absolute; left: 0; top: 0; width: 1px; height: 1px; z-index: -3; overflow: visible; pointer-events: none; }
 .vam-tree-zone rect { fill: color-mix(in srgb, var(--text-muted) 14%, var(--background-primary)); }
 .vam-tree-zone.is-issue rect { fill: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary)); }
 .vam-tree-zone text { font-size: calc(16px * min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); font-weight: 700; dominant-baseline: hanging; fill: var(--text-muted); }

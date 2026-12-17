@@ -132,7 +132,10 @@ export class MapCamera {
       this.mapCanvas.viewportEl?.toggleClass("is-zoom-overview", tier === "overview");
       this.mapCanvas.viewportEl?.toggleClass("is-zoom-detail", tier === "detail");
       if (tier === "detail" && was !== "detail") this.cardFit.remeasureDetailClips();
-      if (tier === "normal" && (was === "overview" || was === "detail")) this.cardFit.releaseDetailHeights();
+      if (tier === "normal" && (was === "overview" || was === "detail")) {
+        this.cardFit.releaseDetailHeights();
+        this.cardFit.settleFirstLookAfterTier();
+      }
     }
   }
   /** The zoom the selected card's tool row was last fitted at. */

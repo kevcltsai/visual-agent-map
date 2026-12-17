@@ -211,6 +211,10 @@ export class CardFit {
     }
     this.queueSettle(new Set(grew), previous);
   }
+  /** A map opened zoomed out had no first look yet (settleCardHeights skips the zoom tiers): when the zoom returns to normal it gets it. */
+  settleFirstLookAfterTier(): void {
+    if (this.map && this.mapLayout.heightsSeenMap !== this.map.id) this.settleCardHeights();
+  }
   /**
    * Cards of a free height whose summary runs over the lines it was cut at before it was shown whole (3; 2 on a diamond or an
    * ellipse). A card with a set height keeps it, so it is never one of these.

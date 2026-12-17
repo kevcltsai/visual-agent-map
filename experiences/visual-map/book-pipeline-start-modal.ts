@@ -34,6 +34,10 @@ import {
   bookAutoTokenLimit,
   bookEstimatedCalls,
   bookEstimatedTokens,
+  bookExpectedTokens,
+  bookExpectedUsd,
+  bookModelPrice,
+  bookLengthFactor,
   bookWholeCalls
 } from "../../core/book-pipeline/estimate";
 import {
@@ -264,13 +268,15 @@ export interface BookStartEstimate {
   cards: number;
   /** The whole-book plan, then {@link bookChapterCalls} for each card, failed-step retries included. */
   calls: number;
-  /** `calls` in tokens ({@link bookEstimatedTokens}): the number the card shows. */
+  /** What the run is expected to use, input + output ({@link bookExpectedTokens}, calibrated on a measured book): the secondary number the card shows. The upper bound `calls` x 35,000 is {@link bookEstimatedTokens}; it is not shown. */
   tokens: number;
+  /** What the run is expected to cost in US dollars ({@link bookExpectedUsd}), at the chosen models' prices: the main number the card shows. */
+  usd: number;
   /** The run's one token limit: the owner's number, else {@link bookAutoTokenLimit} (the estimate, retries included). */
   limit: number;
   /** True when the limit is the owner's number and is below `tokens` (the run may stop early). */
   mayExceed: boolean;
-  /** True when the limit is the owner's number (the card shows it); else the card shows `tokens`, not the 10 million floor. */
+  /** True when the limit is the owner's number (its own field shows it; the estimate line never shows a limit). */
   ownerLimit: boolean;
   /** The plan, then the trial cards and the rest {@link BOOK_POOL} at a time, each card with its redo and both searches (no language retry). */
   seconds: number;
@@ -286,17 +292,31 @@ export function bookStartEstimate(
   trialCards: number,
   models?: BookStartModels,
   tokenLimit?: number,
-  /** The chosen reading time: it no longer changes the count, since every card of the outline stays in the book (owner 2026-12-09). */
+  /** The chosen reading time: it does not change the cards (every card of the outline stays, owner 2026-12-09), but it changes the words per card, so the cost, tokens and the writing time follow it. */
   _length?: { minutes: number; unit: ReadingUnit },
   /** The chosen kind of book: its extra calls are in the calls, tokens, limit and time; absent = illustrated (today's numbers). */
   kind?: BookKind
 ): BookStartEstimate {
   const n = Math.max(0, Math.floor(cards));
+  const lengthFactor = bookLengthFactor(n, _length?.minutes);
   const time = (step: keyof typeof BOOK_STEP_SECONDS): number => {
     const measured = BOOK_STEP_SECONDS[step];
     const model = step === "global" ? models?.plan : models?.[step];
-    return measured.seconds * (model ? bookModelSpeed(model) / bookModelSpeed(measured.model) : 1);
+    // The author's time follows the words per card (an assumption: the write step is measured at one length only).
+    return (
+      measured.seconds *
+      (model ? bookModelSpeed(model) / bookModelSpeed(measured.model) : 1) *
+      (step === "write" ? lengthFactor : 1)
+    );
   };
+  // The models' price against all-Sonnet (the measured book): the mean over the four steps (an assumption: no per-step split measured).
+  const price = models
+    ? (bookModelPrice(models.plan) +
+        bookModelPrice(models.write) +
+        bookModelPrice(models.images) +
+        bookModelPrice(models.proof)) /
+      4
+    : 1;
   const writes = 1 + MAX_AUTO_FIXES;
   // The AI proofread of a chapter (and of the whole book): one check, then per fix round one fix (the author) and one more check.
   // Not measured: each check is timed like one author's check and each fix like one write (an assumption).
@@ -316,23 +336,20 @@ export function bookStartEstimate(
     cards: n,
     // The whole-book plan and proofread, and every chapter's calls: an upper bound.
     calls: bookEstimatedCalls(n, kind),
-    tokens: bookEstimatedTokens(n, kind),
+    tokens: bookExpectedTokens(n, kind, _length?.minutes),
+    usd: bookExpectedUsd(n, kind, _length?.minutes, price),
     limit: tokenLimit ?? bookAutoTokenLimit(n, kind),
     mayExceed: tokenLimit !== undefined && tokenLimit < bookEstimatedTokens(n, kind),
     ownerLimit: tokenLimit !== undefined,
     seconds: time("global") + (n >= PLAN_EDIT_MIN_CARDS ? time("plan") : 0) + rounds * perCard + (n >= 2 ? aiProof : 0)
   };
 }
-/** The one cost line: cards, about how long and the one token number (the limit, retries included; no call count, no breakdown). */
+/** The one cost line: cards, about how long, about what it costs (the main numbers) and the tokens (secondary); it is an estimate, not a limit. */
 export function bookStartEstimateText(estimate: BookStartEstimate): string {
   const minutes = Math.round(estimate.seconds / 60);
   const time = minutes < 1 ? t("ui.book_start_under_minute") : t("ui.book_start_minutes_0", minutes);
-  return t(
-    "ui.book_start_estimate_0_1_2",
-    estimate.cards,
-    time,
-    bookTokensNumber(estimate.ownerLimit ? estimate.limit : estimate.tokens)
-  );
+  const usd = estimate.usd < 0.1 ? "<0.1" : estimate.usd.toFixed(1);
+  return t("ui.book_start_estimate_0_1_2_3", estimate.cards, time, usd, bookTokensNumber(estimate.tokens));
 }
 
 /**

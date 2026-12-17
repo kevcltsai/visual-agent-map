@@ -73,7 +73,7 @@ const resolve = (drafts, blocked = () => false) => plain(M.resolveTreeProposals(
 test('validation: valid merge, move, add and split are kept with the basis of the tree the model saw', () => {
   const kept = resolve([draft('merge', 'n4', 'n5', []), draft('move', 'n3', 'n5', []), draft('add', 'n5', '', ['New']), draft('split', 'n2', '', ['X', 'Y'])]);
   assert.deepEqual(kept.map(p => p.kind), ['merge', 'move', 'strengthen', 'split']);
-  assert.deepEqual(kept[0], { kind: 'merge', targetId: 'b', reason: 'because', mergeIntoId: 'c', basis: { targetTitle: 'B', targetParentId: 'root' } });
+  assert.deepEqual(kept[0], { kind: 'merge', targetId: 'b', reason: 'because', mergeIntoId: 'c', otherTitle: 'C', basis: { targetTitle: 'B', targetParentId: 'root' } });
   assert.equal(kept[2].title, 'New'); assert.deepEqual(kept[3].titles, ['X', 'Y']);
   assert.equal(M.isSuggestionStale(kept[0], [{ id: 'b', title: 'B', parentId: 'root' }, { id: 'c', title: 'C', parentId: 'root' }]), false);
   assert.equal(M.isSuggestionStale(kept[0], [{ id: 'b', title: 'B2', parentId: 'root' }, { id: 'c', title: 'C', parentId: 'root' }]), true);
@@ -216,4 +216,72 @@ test('view.reviewControl.keepTreeProposals: a pane that shows another map, no ma
   view.map = mk('map-A'); keep();
   assert.equal(store.get('map-A').length, 1, 'same map reopened is stored under A');
   assert.equal(store.has('map-B'), false);
+});
+
+// ---- the list names a card that was merged away or deleted since the proposal was made ----
+test('view.reviewControl.describeTreeProposal: a card gone from the map keeps its name in the row; cards still there are unchanged', () => {
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const map = { id: 'map-1', nodes: nodes.map(n => ({ ...n, x: 0, y: 0, path: `${n.id}.md` })), viewport: {} };
+  const view = new VisualAgentMapView({ app: {} }, { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, pendingTreeProposals: new Map(), views: () => [] });
+  view.map = map;
+  view.notes = new Map(nodes.map(n => [n.id, { aiLocked: false, title: n.id.toUpperCase() }]));
+  const shown = nodes.map(n => ({ ...n, title: n.id.toUpperCase(), summary: '', researched: true }));
+  view.reviewControl.keepTreeProposals([draft('merge', 'n4', 'n2', []), draft('move', 'n3', 'n5', []), draft('add', 'n5', '', ['X']), draft('split', 'n4', '', ['P', 'Q'])], refs, shown, 'map-1');
+  const [merge, move, add, split] = view.reviewControl.treeProposalsOfMap();
+  const rows = () => [merge, move, add, split].map(p => view.reviewControl.describeTreeProposal(p).title);
+  const before = rows();
+  assert.ok(before.every(title => !title.includes('“”')), before.join(' | '));
+  // b (merge/split target) and a (merge into) are gone from the map; c (move's new parent) too.
+  map.nodes = map.nodes.filter(n => !['b', 'a', 'c'].includes(n.id));
+  const after = rows();
+  assert.deepEqual(after, before, 'the rows read the same once the cards are gone');
+  assert.ok(after.every(title => !title.includes('“”')));
+  assert.ok(view.reviewControl.describeTreeProposal(merge).note.includes('because'));
+});
+
+test('view.reviewControl.describeTreeProposal: a proposal saved before names were kept says the card is gone, never empty quotes', () => {
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const map = { id: 'map-1', nodes: nodes.filter(n => n.id === 'root').map(n => ({ ...n, x: 0, y: 0, path: `${n.id}.md` })), viewport: {} };
+  const view = new VisualAgentMapView({ app: {} }, { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, pendingTreeProposals: new Map(), views: () => [] });
+  view.map = map;
+  view.notes = new Map();
+  const old = { kind: 'merge', targetId: 'b', mergeIntoId: 'a', reason: 'because', basis: { targetTitle: 'B', targetParentId: 'root' } };
+  assert.ok(M.isTreeProposal(old), 'a proposal saved by the earlier version still loads');
+  const { title, note } = view.reviewControl.describeTreeProposal(old);
+  assert.equal(title, 'Merge “B” and “a card no longer on the map”');
+  assert.ok(!title.includes('“”') && note.includes('because'));
+  const noBasisTitle = view.reviewControl.describeTreeProposal({ ...old, basis: { targetTitle: '', targetParentId: 'root' } }).title;
+  assert.ok(!noBasisTitle.includes('“”'), noBasisTitle);
+});
+
+// ---- the open list follows the map: an undo that brings a card back un-greys its row ----
+test('proposals list: refresh() redraws the rows when the map changed under the open list (undo of a merge/delete)', () => {
+  const dom = require('./support-dom.cjs');
+  const { TreeProposalsModal } = load('experiences/visual-map/tree-proposals-modal.ts', { obsidian: { ...S.obsidian, Modal: dom.makeModal() } });
+  const { t } = load('i18n.ts');
+  const proposal = { kind: 'merge', targetId: 'b', mergeIntoId: 'a', reason: 'because', basis: { targetTitle: 'B', targetParentId: 'root' } };
+  let stale = t('ui.tree_proposal_stale_missing');
+  const modal = new TreeProposalsModal({}, {
+    proposals: () => [proposal], describe: () => ({ title: 'Merge “B” and “A”', note: 'because' }),
+    staleReason: () => stale, apply: async () => true, dismiss: () => {}, closed: () => {}
+  });
+  modal.open();
+  const apply = () => dom.findAll(modal.contentEl, i => i.tag === 'button' && /vam-structure-apply/.test(i.cls ?? i.attrs?.class ?? ''))[0];
+  assert.equal(apply().disabled, true, 'a card is gone: the row is out of date');
+  stale = null; // undo brought the card back
+  modal.refresh();
+  assert.equal(apply().disabled, false, 'the row is normal again without closing the list');
+  assert.ok(!dom.texts(modal.contentEl).join(' ').includes(t('ui.tree_proposal_stale_0', t('ui.tree_proposal_stale_missing'))));
+  stale = t('ui.tree_proposal_stale_missing'); modal.refresh();
+  assert.equal(apply().disabled, true, 'and out of date again when the card goes again (redo)');
+});
+
+test('view.render() refreshes the open proposals list', () => {
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const view = new VisualAgentMapView({ app: {} }, { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, pendingTreeProposals: new Map(), views: () => [] });
+  let refreshed = 0;
+  view.paint = () => {}; view.noteLoading = { lockWhileLoading() {} }; view.cardFit = { settleCardHeights() {} };
+  view.reviewControl.treeProposalsWindow = { refresh: () => { refreshed++; } };
+  view.render();
+  assert.equal(refreshed, 1);
 });

@@ -23,7 +23,7 @@ export const en = {
   "ui.integration_running": "Integrating selected topics…",
   "ui.background_view": "View",
   "ui.background_review": "Review",
-  "ui.outline_ai_ready": "The AI outline is ready.",
+  "ui.outline_ai_ready_0": "The AI outline is ready for “{0}”.",
   "ui.outline_ai_bar_ready": "Outline ready",
   "ui.background_research_done_0": "Research finished: {0}",
   "ui.background_synthesis_directions_ready": "Synthesis directions are ready.",
@@ -330,6 +330,7 @@ export const en = {
   "ui.tree_proposal_gone": "This suggestion was already handled.",
   "ui.tree_proposal_busy": "A card it touches is being worked on. Try again when it is done.",
   "ui.tree_proposal_book_locked": "The tree cannot be changed while the book is being written.",
+  "ui.tree_proposal_card_gone": "a card no longer on the map",
   "ui.tree_proposals_found_0": "While researching, the AI suggested {0} changes to the tree.",
   "ui.support_uses_figure_0": "Uses the figure “{0}”",
   "ui.multi_research_skipped": "Skipped {0} topics that are already running AI.",
@@ -2001,6 +2002,8 @@ export const en = {
     "Looked at {0} pictures; none showed the parts that are needed clearly, so no picture was put in. Try other words, or paste your own picture.",
   "ui.map_chat_images_none_fit":
     "None of the pictures looked at showed the parts that are needed clearly, so no picture was put in. Try other words, or paste your own picture.",
+  "ui.map_chat_images_none_match":
+    "No picture was found that clearly shows what you asked for, so nothing was put in. Try other words.",
   "ui.map_chat_images_check_timeout": "Checking the picture took too long. No picture was put in.",
   "ui.map_chat_images_check_failed": "Checking the picture failed. No picture was put in.",
   "ui.map_chat_images_failed_0": "The picture search failed: {0}",
@@ -2132,6 +2135,8 @@ export const en = {
   "ui.stop_research": "Stop research",
   "ui.stop_expand": "Stop expanding",
   "ui.research_stopped_existing_content_was_preserved": "Research stopped. Existing content was preserved.",
+  "ui.research_stopped_saved_0": "Saved: {0} finished.",
+  "ui.research_stopped_untouched_0": "Not reached: {0}; nothing was written to them and their content is unchanged.",
   "ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved":
     "The AI result was not saved: this card was edited while AI was working, and saving would overwrite that edit. Your map was not changed. Run it again; it uses 1 more AI call.",
   "ui.select_the_parent_topic_before_its_child": "Select the parent topic before its child.",

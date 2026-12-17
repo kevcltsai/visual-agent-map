@@ -12,6 +12,8 @@ export interface TreeProposal extends Omit<StructureSuggestion, "kind"> {
   kind: TreeProposalKind;
   /** split: the 2-4 new subcards under `targetId`. */
   titles?: string[];
+  /** merge, move: the title of the card at `mergeIntoId` / `newParentId` when the proposal was made, for the row once that card is gone. */
+  otherTitle?: string;
 }
 export const TREE_PROPOSALS_PER_MAP = 30;
 const KINDS: readonly string[] = ["strengthen", "move", "merge", "split"];
@@ -88,7 +90,12 @@ function resolveOne(
     mergeIntoId: draft.kind === "merge" ? own(draft.toRef) : ""
   };
   const [suggestion] = parseStructureReview(JSON.stringify({ suggestions: [item] }), tree, "en").suggestions;
-  return (suggestion as TreeProposal | undefined) ?? null;
+  if (!suggestion) return null;
+  const proposal = suggestion as TreeProposal;
+  const other = tree.find(node => node.id === (proposal.mergeIntoId || proposal.newParentId));
+  return other && (proposal.kind === "merge" || proposal.kind === "move")
+    ? { ...proposal, otherTitle: other.title }
+    : proposal;
 }
 
 /** A stored proposal read back: anything not of this shape is skipped by the store, never blocks the others. */
@@ -105,6 +112,7 @@ export function isTreeProposal(value: unknown): value is TreeProposal {
     text(item.title) &&
     text(item.newParentId) &&
     text(item.mergeIntoId) &&
+    text(item.otherTitle) &&
     (item.titles === undefined ||
       (Array.isArray(item.titles) && (item.titles as unknown[]).every(title => typeof title === "string"))) &&
     typeof basis === "object" &&

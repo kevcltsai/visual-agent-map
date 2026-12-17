@@ -24,7 +24,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.integration_running": "正在整合已选议题…",
   "ui.background_view": "查看",
   "ui.background_review": "检阅",
-  "ui.outline_ai_ready": "AI 大纲已就绪。",
+  "ui.outline_ai_ready_0": "“{0}”的 AI 大纲已就绪。",
   "ui.outline_ai_bar_ready": "大纲已就绪",
   "ui.background_research_done_0": "研究完成：{0}",
   "ui.background_synthesis_directions_ready": "整合方向已就绪。",
@@ -309,6 +309,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.tree_proposal_gone": "这条建议已经处理过了。",
   "ui.tree_proposal_busy": "相关的卡片正在处理，完成后再采用。",
   "ui.tree_proposal_book_locked": "书正在写的时候，不能改动树的结构。",
+  "ui.tree_proposal_card_gone": "已不在思维导图上的卡片",
   "ui.tree_proposals_found_0": "研究时 AI 提出了 {0} 条树的调整建议。",
   "ui.support_uses_figure_0": "用“{0}”的数字",
   "ui.multi_research_skipped": "已略过 {0} 个正在运行 AI 的议题。",
@@ -1887,6 +1888,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_images_none_fit_0":
     "看了 {0} 张图，都看不清楚需要的部位，所以没有放图。可以换个说法再找，或贴上你自己的图。",
   "ui.map_chat_images_none_fit": "看过的图都看不清楚需要的部位，所以没有放图。可以换个说法再找，或贴上你自己的图。",
+  "ui.map_chat_images_none_match": "没有找到确定符合你要的图，所以没有放入。可以换个说法再找。",
   "ui.map_chat_images_check_timeout": "确认图片时等太久，没有放图。",
   "ui.map_chat_images_check_failed": "确认图片时发生错误，没有放图。",
   "ui.map_chat_images_failed_0": "找图失败：{0}",
@@ -2013,6 +2015,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.stop_research": "停止研究",
   "ui.stop_expand": "停止展开",
   "ui.research_stopped_existing_content_was_preserved": "研究已停止，原有内容保留。",
+  "ui.research_stopped_saved_0": "已完成的 {0} 张已保留。",
+  "ui.research_stopped_untouched_0": "还没写到的 {0} 张没有写入，内容和原来一样。",
   "ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved":
     "AI 结果没有保存：AI 作业期间这张卡被修改过，保存会盖掉修改。心智图没有被改动。可以重新执行；会再用 1 次 AI。",
   "ui.select_the_parent_topic_before_its_child": "请先勾选子议题的父议题。",

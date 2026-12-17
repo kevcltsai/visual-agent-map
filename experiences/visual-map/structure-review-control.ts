@@ -254,46 +254,59 @@ export class StructureReviewControl {
         });
     };
   }
+  /** One row of the proposals list: the line and the reason. */
+  describeTreeProposal(proposal: TreeProposal): { title: string; note: string } {
+    // A card merged away or deleted since the proposal was made keeps the name it had then; a proposal saved before names
+    // were kept says the card is no longer on the map instead of showing empty quotes.
+    const title = (id: string | undefined, kept: string | undefined): string =>
+      id ? this.host.describe(id)?.title || kept || t("ui.tree_proposal_card_gone") : "";
+    const reason = (extra: string): string => [proposal.reason, extra].filter(Boolean).join(" ");
+    switch (proposal.kind) {
+      case "merge":
+        return {
+          title: t(
+            "ui.tree_proposal_merge_0_1",
+            title(proposal.targetId, proposal.basis.targetTitle),
+            title(proposal.mergeIntoId, proposal.otherTitle)
+          ),
+          note: reason(t("ui.tree_proposal_merge_note"))
+        };
+      case "split":
+        return {
+          title: t("ui.tree_proposal_split_0", title(proposal.targetId, proposal.basis.targetTitle)),
+          note: reason(t("ui.tree_proposal_split_note_0", (proposal.titles ?? []).join(t("ui.list_separator"))))
+        };
+      case "move":
+        return {
+          title: t(
+            "ui.tree_proposal_move_0_1",
+            title(proposal.targetId, proposal.basis.targetTitle),
+            title(proposal.newParentId, proposal.otherTitle)
+          ),
+          note: reason("")
+        };
+      default:
+        return {
+          title: t(
+            "ui.tree_proposal_add_0_1",
+            title(proposal.targetId, proposal.basis.targetTitle),
+            proposal.title ?? ""
+          ),
+          note: reason("")
+        };
+    }
+  }
   /** Opens the list of tree proposals (a second call while it is open does nothing). */
   openTreeProposals(): void {
     if (this.closed || !this.map || this.treeProposalsWindow || !this.treeProposalsOfMap().length) return;
     const session = this.host.session();
-    const title = (id: string | undefined): string => (id ? (this.host.describe(id)?.title ?? "") : "");
-    const reason = (proposal: TreeProposal, extra: string): string =>
-      [proposal.reason, extra].filter(Boolean).join(" ");
     const stale = (proposal: TreeProposal): string | null => {
       if (!session()) return t("ui.tree_proposal_stale_missing");
       return this.treeProposalStale(proposal);
     };
     const modal: TreeProposalsModal = new TreeProposalsModal(this.app, {
       proposals: () => (session() ? this.treeProposalsOfMap() : []),
-      describe: proposal => {
-        switch (proposal.kind) {
-          case "merge":
-            return {
-              title: t("ui.tree_proposal_merge_0_1", title(proposal.targetId), title(proposal.mergeIntoId)),
-              note: reason(proposal, t("ui.tree_proposal_merge_note"))
-            };
-          case "split":
-            return {
-              title: t("ui.tree_proposal_split_0", title(proposal.targetId)),
-              note: reason(
-                proposal,
-                t("ui.tree_proposal_split_note_0", (proposal.titles ?? []).join(t("ui.list_separator")))
-              )
-            };
-          case "move":
-            return {
-              title: t("ui.tree_proposal_move_0_1", title(proposal.targetId), title(proposal.newParentId)),
-              note: reason(proposal, "")
-            };
-          default:
-            return {
-              title: t("ui.tree_proposal_add_0_1", title(proposal.targetId), proposal.title ?? ""),
-              note: reason(proposal, "")
-            };
-        }
-      },
+      describe: proposal => this.describeTreeProposal(proposal),
       staleReason: stale,
       apply: proposal => this.applyTreeProposal(proposal, session),
       dismiss: proposal => {

@@ -483,7 +483,7 @@ export class VisualAgentMapView extends ItemView {
     modelLabel: model => this.plugin.modelLabel(model),
     preflight: block => this.chatImages.preflight(block),
     confirmUsage: model => this.plugin.confirmAiUsage(model, async () => undefined),
-    searchImages: (query, model, signal) => this.plugin.searchImages(query, model, signal),
+    searchImages: (words, model, signal, said) => this.plugin.searchImages(words, model, signal, undefined, said),
     probe: (found, signal, minEdge) => this.chatImages.probe(found, signal, minEdge),
     usedImageKeys: () => this.chatImages.keysOfMap(),
     coverWanted: block => {
@@ -2806,8 +2806,8 @@ export class VisualAgentMapView extends ItemView {
     // Outside paint(): the paint tail is pinned by the view.ts wiring tests (34, 42).
     this.noteLoading.lockWhileLoading();
     this.cardFit.settleCardHeights();
-    // A waiting suggestion's Adopt follows the cards and references on the map (a card merged or deleted greys it at once).
-    this.chat?.refreshPlan?.();
+    this.chat?.refreshPlan?.(); // A waiting suggestion's Adopt follows the cards (merged or deleted greys it at once).
+    this.reviewControl.treeProposalsWindow?.refresh(); // So does the open proposals list (an undo brings its rows back).
   }
   private paint(): void {
     // A hidden tab paints like any other (outline, title, canvas), so its other consumers stay live; its measures are 0, so it paints again when shown.

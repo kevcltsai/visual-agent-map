@@ -391,6 +391,17 @@ test('a run that writes its undo step last takes the moves made while it wrote, 
   await h.travel(false);
   assert.notEqual(h.view.notes.get(h.id('c')).summary, 'tall 130', 'the next undo is the step before the run');
 });
+test('a move handed to the step of a run can still be taken back out of it', async () => {
+  const { History } = support.load('map-history.ts');
+  const history = new History(), did = [];
+  const move = { ids: new Set(['a']), waits: true, undo: async () => { did.push('undo move'); }, redo: async () => { did.push('redo move'); } };
+  history.push({ undo: async () => {}, redo: async () => {} });
+  history.follow(move);
+  history.pushSolo({ undo: async () => { did.push('undo run'); }, redo: async () => {} }, ['a']);
+  history.unfollow(move);
+  await history.undo().undo();
+  assert.deepEqual(did, ['undo run']);
+});
 test('cards the user had put over each other are over each other again after the undo', async () => {
   const rows = [['a', 'r', 380, 0], ['b', 'r', 380, 80], ['c', 'r', 380, 248]];
   const h = await grownHarness('standard', rows);

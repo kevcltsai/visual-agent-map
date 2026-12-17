@@ -40,7 +40,9 @@ export class ChatImagesStart {
     targets: string[],
     batch: ChatImageBatch,
     /** A continuation round of the chat: it reads researched web text like a research conversation. */
-    continuation: boolean
+    continuation: boolean,
+    /** The user's message: what it names is what the picture must show. */
+    message: string
   ): Promise<ChatOutcome> {
     const map = this.map;
     const chat = this.chat;
@@ -48,7 +50,7 @@ export class ChatImagesStart {
     const wanted = targets;
     if (!wanted.length) return skipped("ui.map_chat_skip_images_one_card");
     const readsResearch = this.chatTurn.chatStartedResearch || this.chatTurn.chatReadsSources || continuation;
-    const found = await this.chatImageFinder.find(map, chat, wanted, direction, readsResearch, batch);
+    const found = await this.chatImageFinder.find(map, chat, wanted, direction, readsResearch, batch, message);
     if ("skipped" in found) return skipped(found.skipped);
     if ("failed" in found) return { status: "failed", reason: found.failed };
     return { status: "done", images: found.blocks };

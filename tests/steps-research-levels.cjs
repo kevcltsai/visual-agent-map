@@ -729,21 +729,20 @@ test('the reply: unknown and repeated cards are dropped, a context card is kept 
 });
 
 test('the reply: what it says about the card instead of its subject goes; a card it says nothing else about is left for the caller to skip', () => {
-  const full = extra => row({ summary: '迷迭香耐旱但怕積水。', points: ['澆水：土乾透再澆。', '排水：盆底要有孔。', '日照：每天六小時。'], preview: '根部泡水會缺氧。梅雨季要少澆。', ...extra });
+  const full = extra => row({ summary: '迷迭香耐旱但怕積水。', preview: '根部泡水會缺氧。梅雨季要少澆。', ...extra });
   const said = extra => parse([full(extra)]).get('a');
   for (const summary of ['此卡尚未研究，需要先補充資料。', '目前沒有任何筆記或摘要，此卡的結論尚無法判定。', '目前沒有可依據的內容，只是預留位置。', '尚未定義要討論的問題，需先釐清範圍。', '这张卡还没有研究。', 'This card has not been researched yet.', 'No content is available yet.'])
     assert.deepEqual({ ...said({ summary, preview: 'It keeps. This card has no content.' }) }, { summary: '', preview: '' }, summary);
-  assert.match(said({ summary: '此卡尚未研究，需要先補充資料。' }).summary, /^根部泡水會缺氧。\n/, 'one sentence alone may be misread: the card is written');
-  assert.equal(said({ summary: '陽台種香草先看日照，再控制澆水，其餘分支目前仍待補充。' }).summary.split('\n')[0], '陽台種香草先看日照，再控制澆水。');
+  assert.match(said({ summary: '此卡尚未研究，需要先補充資料。' }).summary, /^根部泡水會缺氧。$/, 'one sentence alone may be misread: the card is written');
+  assert.equal(said({ summary: '陽台種香草先看日照，再控制澆水，其餘分支目前仍待補充。' }).summary, '陽台種香草先看日照，再控制澆水。');
   const cut = said({ preview: '根部泡水會缺氧。此卡只有一句，沒有記錄盆器。\n\n有一張卡尚未研究，無法判斷其內容。梅雨季要少澆。' });
   assert.equal(said({ preview: 'Keep it safe. This card has not been researched yet. Ask for it.' }).preview, 'Keep it safe. Ask for it.');
   assert.equal(cut.preview, '根部泡水會缺氧。\n\n梅雨季要少澆。');
-  assert.match(said({ summary: '此卡尚未研究。', preview: '| 品種 | 水 |\n|---|---|\n\n根部泡水會缺氧。梅雨季要少澆。' }).summary, /^根部泡水會缺氧。\n/, 'never a table');
+  assert.match(said({ summary: '此卡尚未研究。', preview: '| 品種 | 水 |\n|---|---|\n\n根部泡水會缺氧。梅雨季要少澆。' }).summary, /^根部泡水會缺氧。$/, 'never a table');
   assert.throws(() => said({ summary: '' }), 'no summary is made up for a reply without one');
   const researched = { ...REQUEST, cards: [REQUEST.cards[0], { ...REQUEST.cards[1], content: 'Its note.' }] };
   assert.throws(() => parse([full({ summary: '', preview: 'none' })], researched));
-  // A point that goes is made up for from the preview, which then does not say it again.
-  const filled = said({ points: ['澆水：土乾透再澆。', '排水：盆底要有孔。', '現況：沒有子卡、說明或查詢結果可供判斷。'], preview: '根部泡水會缺氧。梅雨季要少澆。' });
+});
   assert.deepEqual([filled.summary, filled.preview], ['迷迭香耐旱但怕積水。\n\n- 澆水：土乾透再澆。\n- 排水：盆底要有孔。\n- 根部泡水會缺氧。', '梅雨季要少澆。']);
 });
 
@@ -770,7 +769,7 @@ test('the reply: what a parent card says about its empty child cards is removed'
 
 test('the reply: a parent card that speaks of its empty child cards more than once keeps its summary', () => {
   for (const summary of ['目前只有澆水與日照兩個面向有內容，排水仍不確定。', '兩張子卡尚未補寫，但日照與澆水是香草存活的關鍵。', '其他分支尚未研究。']) {
-    const text = parse([row({ summary, points: ['日照要六小時。', '土乾再澆水。', '盆底要有排水孔。', '兩張子卡尚未補寫。'],
+    const text = parse([row({ summary,
       preview: '香草長得好不好，先看日照再看排水。根部泡水會缺氧。另有兩張子卡尚未寫內容。' })]).get('a');
     assert.match(text.summary, /^香草長得好不好，先看日照再看排水。/, summary);
     assert.equal(text.preview, '根部泡水會缺氧。');

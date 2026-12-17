@@ -576,8 +576,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-next-modal .modal-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 /* Review dialogs share the fixed action bar: content scrolls, actions stay in view. */
 .vam-review-modal { display: flex; flex-direction: column; max-height: 85vh; }
-/* The inline padding, taken back by the margin, leaves room for the 4px focus ring of a control that sits at the edge. */
-.vam-review-modal .modal-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; margin-inline: -4px; padding-inline: 4px; }
+/* The padding, taken back by the margin, leaves room for the 4px focus ring of a control that sits at an edge. */
+.vam-review-modal .modal-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: -4px; padding: 4px; }
 .vam-next-actions > .vam-discard { order: -2; color: color-mix(in srgb, var(--color-red) 40%, var(--text-normal)); }
 .vam-next-actions > .vam-next-status:empty { flex: 1 1 0; }
 .vam-next-actions > .vam-discard.mod-warning { color: var(--text-on-accent); }
@@ -1755,7 +1755,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-editor-mode { display: flex; align-items: flex-start; gap: var(--size-4-2); padding: var(--size-4-1) 0; }
 .vam-editor-mode input { margin-top: var(--size-4-1); }
 .vam-editor-mode-text { min-width: 0; }
-.vam-editor-modal .modal-content { padding-bottom: var(--size-4-3); }
+.vam-editor-modal .modal-content { padding-bottom: calc(var(--size-4-3) + 4px); }
 /* The sample has no scroll of its own (one scroll axis, the window's), so the button row never covers its end. */
 .vam-editor-example { overflow-x: auto; padding: var(--size-4-2) var(--size-4-3); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); color: var(--text-normal); }
 .vam-editor-example h2 { font-size: var(--font-ui-medium); }

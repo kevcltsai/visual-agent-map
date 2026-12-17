@@ -27,6 +27,7 @@
 ### Fixed
 
 - In the research dialogs, the focus frame around "Use another style this time" and the text fields is no longer cut off at the edge.
+- In the other dialogs (name, choice, merge, style picker, book start and more), the focus frame of a field or button at the top or bottom edge is no longer cut off.
 - With web research off, map chat no longer goes online to find a picture; it says that web research is needed. Research you ask for "with pictures" does not search for one either.
 - "At most N AI calls" counts the web look-up of each researched card, the plan of each tree, the settled figures and the cross proofread, and no look-up or picture search with web research off. The text says that automatic resends after a failure are extra.
 - With diagrams on, a parent card integrated by Research all or by map chat when it brings results up to the question gets diagrams too, like a card integrated on its own.

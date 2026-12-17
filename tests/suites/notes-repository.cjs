@@ -766,6 +766,7 @@ integrationTest('the user\'s text survives every later write, also under an empt
     'an icon-font character': [note({ under: `MINE ${String.fromCharCode(0xe003)} one` }), `MINE ${String.fromCharCode(0xe003)} one`],
     'under both of two previews': [note({ under: 'MINE one\n\n> [!info]- 預覽\n> PV2\n\nMINE two' }), 'MINE one\n\nMINE two'],
     'under two previews, the other order': [note({ preview: '> [!info]- 預覽\n> PV', under: 'MINE one\n\n> [!info]- Preview\n> PV2\n\nMINE two' }), 'MINE one\n\nMINE two'],
+    'between two prompts': [note({ prompt: `${own}\n\n## Prompt\n\nTQ` }), own],
     'a comment under the prompt': [note({ prompt: `<!-- mine -->\n\n${own}` }), `<!-- mine -->\n\n${own}`],
     'an own callout under the prompt': [note({ prompt: '> [!note] mine\n> MINE one' }), '> [!note] mine\n> MINE one'],
     'an own callout under the preview': [note({ under: '> [!note] mine\n> MINE one' }), '> [!note] mine\n> MINE one'],

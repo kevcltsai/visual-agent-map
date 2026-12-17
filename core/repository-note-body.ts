@@ -955,8 +955,8 @@ const MANAGED: ReadonlyArray<[NoteSection, UserTextPlace]> = [
   ["New Findings", "Working Findings"]
 ];
 /**
- * Everything in a decoded note that is no managed section, by the section it stands under. Text that itself holds a
- * second managed heading goes to the end (`leftover`), so it is never read as the managed section on the next write.
+ * Everything in a decoded note that is no managed section, by the section it stands under. From a second managed
+ * heading on it goes to the end (`leftover`), so it is never read as the managed section on the next write.
  */
 function userText(content: string): { kept: UserText; leftover: string } {
   const spans = MANAGED.flatMap(([heading, place]) => {
@@ -984,9 +984,10 @@ function userText(content: string): { kept: UserText; leftover: string } {
       .replace(/^\uFEFF?(?:[ \t]*\r?\n)*/, "")
       .trimEnd();
     if (!raw.trim()) continue;
-    const text = userWords(raw);
-    if (managed.test(raw)) rest.push(text);
-    else kept[piece.place] = [kept[piece.place], text].filter(Boolean).join("\n\n");
+    const second = raw.search(managed);
+    const own = second < 0 ? raw : raw.slice(0, second).trimEnd();
+    if (own.trim()) kept[piece.place] = [kept[piece.place], userWords(own)].filter(Boolean).join("\n\n");
+    if (second >= 0) rest.push(userWords(raw.slice(second)));
   }
   return { kept, leftover: rest.join("\n\n") };
 }

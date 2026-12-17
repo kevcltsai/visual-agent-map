@@ -7,6 +7,7 @@ import type { MapDocument } from "../../map-model";
 import { isPlaceholder, type Note } from "../../repository";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { summaryLead } from "../../core/deep-summary";
+import { followedPreview } from "../../core/repository-note-body";
 import { localDate } from "../../core/map-chat-transcript";
 import {
   RESEARCH_OUTLINE_CARDS,
@@ -106,10 +107,27 @@ const webText = (web: ResearchWebTally): string =>
 export const summaryRule = (note: Parameters<typeof summaryOwner>[0]): "keep" | "backup" | "replace" =>
   (({ user: "keep", unknown: "backup", ai: "replace", none: "replace" }) as const)[summaryOwner(note)];
 
-/** What the summary of a researched card is written from: its preview and text, without the old summary an automatic preview repeats. */
-const noteContent = ({ summary, preview, detail }: Note): string => {
+/**
+ * What the summary of a researched card is written from: its preview and text, without the sentence an automatic preview starts
+ * with. That is an old summary, maybe an older one than the card has now: a rewrite leaves the preview as it is.
+ */
+const noteContent = ({
+  summary,
+  preview,
+  previewSection,
+  previewAutoHash,
+  previewInitialized,
+  detail
+}: Note): string => {
+  const automatic =
+    followedPreview(previewSection ?? "", "", previewAutoHash, previewInitialized === true).preview !== null;
   const own = preview.replace(summaryLead(summary), "");
-  return proofBody(`${own}\n\n${detail}`) || proofBody(preview);
+  const body = proofBody(detail);
+  return (
+    proofBody(
+      `${automatic && body ? own.replace(/^\s*[^\s#>|<!*+\-`][^\n]*(?=\n\s*\n|\s*$)/, "") : own}\n\n${detail}`
+    ) || proofBody(preview)
+  );
 };
 
 /** 全部研究深摘要 and 全部研究淺研究 on this map. They share 全部研究's run key, so its button shows them and stops them. */

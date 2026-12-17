@@ -100,6 +100,21 @@ test('a researched card gets a whole new summary from its own note, in a call of
   assert.deepEqual((await Promise.all([h.root, ...h.kids].map(h.note))).map(item => item.summary), originals);
 });
 
+test('a second deep summary does not read the first summary that an automatic preview still starts with; a preview the user wrote is read whole', async () => {
+  const h = await tree();
+  const [auto, own] = h.kids;
+  for (const kid of h.kids) await h.repo.updateNote(kid.path, { summary: 'Wages are 10k.', detail: 'Wages are 40k.', status: 'completed', aiDetail: 'result' });
+  await h.repo.updateNote(own.path, { preview: 'My view of wages.' });
+  await h.sync();
+  await h.view.treeProof.levels.start('outline');
+  assert.match((await h.note(auto)).preview, /Wages are 10k/, 'the preview stays');
+  h.calls.length = 0;
+  await h.view.treeProof.levels.start('outline');
+  const contentOf = kid => h.calls.flatMap(call => call.cards).find(card => card.id === kid.id && card.content).content;
+  assert.equal(contentOf(auto).trim(), 'Wages are 40k.');
+  assert.match(contentOf(own), /My view of wages\.[\s\S]*Wages are 40k/);
+});
+
 test('an older researched card with points and no record of who wrote them is backed up and written anew, not taken for the user\'s', async () => {
   const h = await tree();
   const old = 'Old sentence of 2024.\n\n- a\n- b\n- c';

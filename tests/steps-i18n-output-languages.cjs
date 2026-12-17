@@ -151,7 +151,7 @@ test('output languages: the kana rule needs two kana besides の and kana plus H
 
 test('output languages: ja task prompt equals the en prompt except the language name and heading clauses', async () => {
   const base = { title: 'Topic T', summary: 'Current summary S', rules: 'Rule R', detail: 'Existing detail D', task: 'Do task X', ancestors: 'Ancestor A', workingFindings: 'Older finding F', sourceContext: 'Source [S1]: fact', mode: 'task', researchMode: 'research', researchDepth: 'normal', visualMode: 'auto' };
-  const variants = [{}, { visualMode: 'on' }, { researchMode: 'local', researchDepth: 'fast' }, { mode: 'decompose', researchDepth: 'deep' }, { mode: 'synthesize', researchMode: 'local', visualMode: 'off' }];
+  const variants = [{}, { visualMode: 'on' }, { researchMode: 'local', researchDepth: 'fast' }, { mode: 'synthesize', researchMode: 'local', visualMode: 'off' }];
   for (const [index, extra] of variants.entries()) {
     const en = await promptsFor({ ...base, ...extra, outputLanguage: 'en' }, { language: 'en' });
     const ja = await promptsFor({ ...base, ...extra, outputLanguage: 'ja' }, { language: 'en' });
@@ -179,7 +179,7 @@ test('output languages: ja outline prompts equal the en prompts except the langu
 
 test('output languages: same-as-input task prompts equal the en prompts except the clause where the language name was, and the heading clauses', async () => {
   const base = { title: 'Topic T', summary: 'Current summary S', rules: 'Rule R', detail: 'Existing detail D', task: 'Do task X', ancestors: 'Ancestor A', workingFindings: 'Older finding F', sourceContext: 'Source [S1]: fact', mode: 'task', researchMode: 'research', researchDepth: 'normal', visualMode: 'auto' };
-  const variants = [{}, { visualMode: 'on' }, { researchMode: 'local', researchDepth: 'fast' }, { mode: 'decompose', researchDepth: 'deep' }, { mode: 'synthesize', researchMode: 'local', visualMode: 'off' }];
+  const variants = [{}, { visualMode: 'on' }, { researchMode: 'local', researchDepth: 'fast' }, { mode: 'synthesize', researchMode: 'local', visualMode: 'off' }];
   for (const [index, extra] of variants.entries()) {
     const en = await promptsFor({ ...base, ...extra, outputLanguage: 'en' }, { language: 'en' });
     const follow = await promptsFor({ ...base, ...extra, outputLanguage: 'same-as-input' }, { language: 'en' });

@@ -1161,7 +1161,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.codex_provider_label": "Codex",
   "ui.workspace_default": "工作区默认",
   "ui.follow_default_model": "跟随默认（当前：{0}）",
-  "ui.follow_parent_topic_0": "沿用上层议题（{0}）",
   "ui.this_node_s_note_is_missing_relink_an_unassigned_note_or_rem":
     "此议题的笔记不存在，可重新链接未归类笔记或从图中移除。",
   "ui.relink_note": "重新链接笔记",
@@ -2075,7 +2074,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.block_academic_note":
     "<!-- 专业是默认口吻：AI 只照插件固定的中性、重证据规则写，不另加口吻指示。\n     想换一种写法，就在这段注释下面直接写你要的口吻，例如“多用比喻，句子短一点”。 -->",
   "ui.preview_step_research": "研究主题",
-  "ui.preview_step_decompose": "拆成子主题",
   "ui.preview_step_synthesize": "整合子主题",
   "ui.preview_step_merge": "合并主题",
   "ui.preview_sample_title": "示例主题",

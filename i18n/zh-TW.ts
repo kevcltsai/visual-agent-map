@@ -1161,7 +1161,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.codex_provider_label": "Codex",
   "ui.workspace_default": "工作區預設",
   "ui.follow_default_model": "跟隨預設（目前：{0}）",
-  "ui.follow_parent_topic_0": "沿用上層議題（{0}）",
   "ui.this_node_s_note_is_missing_relink_an_unassigned_note_or_rem":
     "此議題的筆記不存在，可重新連結未歸類筆記或從圖中移除。",
   "ui.relink_note": "重新連結筆記",
@@ -2076,7 +2075,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.block_academic_note":
     "<!-- 專業是預設口吻：AI 只照外掛固定的中性、重證據規則寫，不另加口吻指示。\n     想換一種寫法，就在這段註解下面直接寫你要的口吻，例如「多用比喻，句子短一點」。 -->",
   "ui.preview_step_research": "研究主題",
-  "ui.preview_step_decompose": "拆成子主題",
   "ui.preview_step_synthesize": "整合子主題",
   "ui.preview_step_merge": "合併主題",
   "ui.preview_sample_title": "範例主題",

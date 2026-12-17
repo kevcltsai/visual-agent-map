@@ -41,8 +41,6 @@ import TextbookDetailStructureZH from "./textbook-detail-structure.zh.md";
 import TextbookDetailStructureEN from "./textbook-detail-structure.en.md";
 import RepairCountsZH from "./repair-counts.zh.md";
 import RepairCountsEN from "./repair-counts.en.md";
-import DecomposeZH from "./decompose.zh.md";
-import DecomposeEN from "./decompose.en.md";
 import DefaultTaskZH from "./default-task.zh.md";
 import DefaultTaskEN from "./default-task.en.md";
 import DetailStructureZH from "./detail-structure.zh.md";
@@ -160,7 +158,6 @@ export const ADAPTIVE_DETAIL_STRUCTURE: FragmentPair = pair(AdaptiveDetailStruct
 /** "AI suggested" style: the AI decides the sections (first research), or keeps the note's own (later research). */
 export const AI_DECIDED_SECTIONS: FragmentPair = pair(AiDecidedSectionsZH, AiDecidedSectionsEN);
 export const AI_FOLLOWED_SECTIONS: FragmentPair = pair(AiFollowedSectionsZH, AiFollowedSectionsEN);
-export const DECOMPOSE: FragmentPair = pair(DecomposeZH, DecomposeEN);
 export const DEFAULT_TASK: FragmentPair = pair(DefaultTaskZH, DefaultTaskEN);
 /** A template, not text: {@link detailStructure} fills its `{{headings}}` placeholder. */
 const DETAIL_STRUCTURE_TEMPLATE: FragmentPair = { zh: DetailStructureZH, en: DetailStructureEN };

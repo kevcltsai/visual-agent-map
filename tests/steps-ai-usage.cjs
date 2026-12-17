@@ -211,10 +211,10 @@ test('Claude: a reported usage of 120 in / 45 out is recorded once, not estimate
   same({ ...h.records[0], durationMs: typeof h.records[0].durationMs }, { action: 'research', mapPath: 'A/map.vam', topic: 'Topic', provider: 'claude', model: 'claude:sonnet', inputTokens: 120, outputTokens: 45, estimated: false, durationMs: 'number' });
 });
 
-test('actions: decompose is expand, synthesize and merge are synthesize, every task (quick or local too) is research, a count repair is other', async () => {
+test('actions: synthesize and merge are synthesize, every task (quick or local too) is research, a count repair is other', async () => {
   const h = rig({ handler: call => { call.controls.onMilestones({ usage: { inputTokens: 1, outputTokens: 1 } }); return GOOD; } });
-  for (const mode of ['decompose', 'synthesize', 'merge', 'task']) await h.service.askModel(context({ mode }), 'claude:sonnet', 'low');
-  same(h.records.map(r => r.action), ['expand', 'synthesize', 'synthesize', 'research']);
+  for (const mode of ['synthesize', 'merge', 'task']) await h.service.askModel(context({ mode }), 'claude:sonnet', 'low');
+  same(h.records.map(r => r.action), ['synthesize', 'synthesize', 'research']);
   h.records.length = 0;
   await h.service.askModel(context({ countRepair: true }), 'claude:sonnet', 'low');
   assert.equal(h.records[0].action, 'other');
@@ -373,9 +373,9 @@ test('a provider-step call (outline) is recorded exactly once, under its map pat
 
 test('an AiTaskService task goes through AiCalls and is still recorded exactly once', async () => {
   const h = rig({ handler: call => { call.controls.onMilestones({ usage: { inputTokens: 120, outputTokens: 45 } }); return GOOD; } });
-  await h.service.askModel(context({ mode: 'decompose' }), 'claude:sonnet', 'low');
+  await h.service.askModel(context({ mode: 'synthesize' }), 'claude:sonnet', 'low');
   assert.equal(h.records.length, 1);
-  same([h.records[0].action, h.records[0].mapPath], ['expand', 'A/map.vam']);
+  same([h.records[0].action, h.records[0].mapPath], ['synthesize', 'A/map.vam']);
 });
 
 test('a data: URL reply (image generation) is never estimated as output; only the input is', async () => {

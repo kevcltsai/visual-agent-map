@@ -1234,7 +1234,6 @@ export const en = {
   "ui.codex_provider_label": "Codex",
   "ui.workspace_default": "Workspace default",
   "ui.follow_default_model": "Follow default (now: {0})",
-  "ui.follow_parent_topic_0": "Follow upper topic ({0})",
   "ui.this_node_s_note_is_missing_relink_an_unassigned_note_or_rem":
     "This node's note is missing. Relink an unassigned note or remove it from the map.",
   "ui.relink_note": "Relink note",
@@ -2199,7 +2198,6 @@ export const en = {
   "ui.block_academic_note":
     "<!-- Professional is the default voice: the AI follows the plugin's fixed neutral, evidence-first rules and gets no extra voice instruction.\n     To change the voice, write it below this comment, for example 'use more metaphors and shorter sentences'. -->",
   "ui.preview_step_research": "Research a topic",
-  "ui.preview_step_decompose": "Break into subtopics",
   "ui.preview_step_synthesize": "Synthesize subtopics",
   "ui.preview_step_merge": "Merge topics",
   "ui.preview_sample_title": "Sample topic",

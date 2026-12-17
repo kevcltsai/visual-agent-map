@@ -4,11 +4,10 @@ import { translate, type ContentLanguage, type TranslationKey } from "../../i18n
 import { assembledTaskPrompt } from "../steps/task/render";
 import type { AssembledPrompt, BlockIssue, PromptSegment } from "../steps/task/assemble";
 
-/** The four steps whose full prompt can be previewed, each with the translation key of its name. */
-export type PreviewStep = "research" | "decompose" | "synthesize" | "merge";
+/** The three steps whose full prompt can be previewed, each with the translation key of its name. */
+export type PreviewStep = "research" | "synthesize" | "merge";
 export const PREVIEW_STEPS: readonly { readonly id: PreviewStep; readonly nameKey: TranslationKey }[] = [
   { id: "research", nameKey: "ui.preview_step_research" },
-  { id: "decompose", nameKey: "ui.preview_step_decompose" },
   { id: "synthesize", nameKey: "ui.preview_step_synthesize" },
   { id: "merge", nameKey: "ui.preview_step_merge" }
 ];

@@ -159,7 +159,6 @@ export interface AiTaskServiceOptions {
 /** The usage action of a request: every task (quick or standard) is research, merge is a kind of synthesis; reference rounds and count repairs are "other"; chart calls name their own. */
 function usageActionOf(context: TaskContext, role?: TaskStepRole): UsageAction {
   if (role !== undefined || context.countRepair) return "other";
-  if (context.mode === "decompose") return "expand";
   if (context.mode === "synthesize" || context.mode === "merge") return "synthesize";
   return "research";
 }
@@ -485,10 +484,10 @@ export class AiTaskService {
               )
             }
           : {}),
-        // The web is offered but not required (searchOptional, expansion): keep the web-only tool sandbox, accept 0 retrievals.
+        // The web is offered but not required (searchOptional): keep the web-only tool sandbox, accept 0 retrievals.
         ...(requiresWeb
           ? { webSearchOnly: true }
-          : webEnabled && (context.mode === undefined || context.mode === "task" || context.mode === "decompose")
+          : webEnabled && (context.mode === undefined || context.mode === "task")
             ? { webSearchOnly: true, optionalWebSearch: true }
             : {}),
         // Codex honours webFetch only on its web-only thread, so both are set.
@@ -587,7 +586,7 @@ export class AiTaskService {
       let result = step.parse(raw);
       // What proves a page was opened: the events of this call and, after a look-up, the look-up's (never the model's own claim).
       const proofEvents = [...lookupEvents, ...webEvents];
-      const provesWeb = countsWeb || (withLookup && (context.mode ?? "task") !== "decompose");
+      const provesWeb = countsWeb || withLookup;
       if (countsWeb)
         result.retrievals = retrievals + lookupEvents.filter(event => event.method === "item/completed").length;
       const pagesOpened = provesWeb ? openedUrlsFromEvents(proofEvents) : [];
@@ -655,7 +654,6 @@ export class AiTaskService {
         template &&
         !aiDecides &&
         template.sections.some(section => section.count) &&
-        input.mode !== "decompose" &&
         input.detailFormat !== "adaptive" &&
         // A top reply holds only the new findings, so a count over the whole page means nothing.
         input.updateMode !== "top"
@@ -978,7 +976,7 @@ export class AiTaskService {
 
   /**
    * Whether a finished note of this request gets the background chart step: the request asked for charts, the setting
-   * is on, and it is a plain research task or synthesis (never a count repair, interim detail, AIM or decompose/merge).
+   * is on, and it is a plain research task or synthesis (never a count repair, interim detail, AIM or merge).
    */
   chartEligible(input: TaskContext): boolean {
     const language = input.outputLanguage ?? this.options.language();

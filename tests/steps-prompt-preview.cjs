@@ -44,11 +44,11 @@ test('counter 6: the preview text is the text the task step renders, and its sec
       combinations++;
     }
   }
-  assert.equal(combinations, 120);
+  assert.equal(combinations, 90);
 });
 
-test('counter 6 (sample inputs): the four steps map to their own prompt step, and the sample text is translated', () => {
-  const stepOf = { research: 'research', decompose: 'decompose', synthesize: 'synthesize', merge: 'merge' };
+test('counter 6 (sample inputs): the three steps map to their own prompt step, and the sample text is translated', () => {
+  const stepOf = { research: 'research', synthesize: 'synthesize', merge: 'merge' };
   assert.equal(M.PREVIEW_STEPS.map(step => step.id).join(), Object.keys(stepOf).join());
   for (const language of LANGUAGES) {
     const titles = new Set();
@@ -62,7 +62,7 @@ test('counter 6 (sample inputs): the four steps map to their own prompt step, an
     assert.equal(titles.size, 1);
   }
   assert.equal(M.sampleTaskContext('research', 'en', {}).searchOptional, true);
-  for (const mode of ['decompose', 'synthesize', 'merge']) assert.equal(M.sampleTaskContext(mode, 'en', {}).mode, mode);
+  for (const mode of ['synthesize', 'merge']) assert.equal(M.sampleTaskContext(mode, 'en', {}).mode, mode);
 });
 
 test('counter 7 and decision 7: the sections only regroup the text; group names and the sample section are not added to it', () => {
@@ -71,7 +71,7 @@ test('counter 7 and decision 7: the sections only regroup the text; group names 
     assert.equal(sections.map(section => section.text).join(''), text);
     const groups = sections.map(section => section.group);
     assert.ok(groups.includes('role') && groups.includes('fixed') && groups.includes('input') && groups.includes('tone'), `${step.id} ${language}`);
-    assert.equal(groups.includes('template'), step.id !== 'decompose', `${step.id} ${language}`);
+    assert.ok(groups.includes('template'), `${step.id} ${language}`);
     // neighbours of one group are joined
     groups.forEach((group, index) => { if (index) assert.notEqual(group, groups[index - 1]); });
     // the first part is the output-language rule, the last is the task input

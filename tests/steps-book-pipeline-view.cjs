@@ -364,6 +364,7 @@ async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', '
   setUiLanguage('zh-TW');
   const { VisualAgentMapView } = bundle;
   const entries = [];
+  const languages = [];
   const ctl = { calls: [], saves: [], impl: async () => ({}) };
   const plugin = support.withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
@@ -373,7 +374,7 @@ async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', '
     availableModels: () => ['claude:sonnet', 'claude:opus', 'claude:haiku'],
     saveSettings: async () => { ctl.saves.push({ ...settings }); },
     suggestBookSettings: (input, signal) => { ctl.calls.push({ input, signal }); return ctl.impl(input, signal); },
-    startBookPipeline: async (p, o) => { entries.push(o ? ['start', p, o] : ['start', p]); },
+    startBookPipeline: async (p, o) => { const { language, ...rest } = o ?? {}; languages.push(language); entries.push(Object.keys(rest).length ? ['start', p, rest] : ['start', p]); },
     stopBookPipeline: async p => { entries.push(['stop', p]); },
     resumeBookPipeline: async (p, o) => { entries.push(['resume', p, o]); },
     confirmBookGate1: async p => { entries.push(['confirm', p]); },
@@ -390,7 +391,7 @@ async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', '
   view.render = () => { view.rendered = (view.rendered ?? 0) + 1; };
   view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes));
   const paint = () => { view.mapCanvas.stageEl = dom.element('div'); view.mapCanvas.cardEls.clear(); for (const n of view.map.nodes) view.renderNode(n); return view.mapCanvas.stageEl; };
-  return { view, ids, paint, entries, notices, plugin, ctl };
+  return { view, ids, paint, entries, languages, notices, plugin, ctl };
 }
 /** The toolbar entry opens the start card; pressing its Start button runs the entry. */
 async function startFromCard(h) {
@@ -652,7 +653,7 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
   assert.equal(areas.length, 6);
   for (const area of areas) assert.ok(shown(area), 'each field is on screen');
-  assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'select').length, 0, 'no model dropdown');
+  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'select').map(i => i.attrs.id), ['vam-book-start-language'], 'no model dropdown; the only list is the book language');
   assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'button').map(b => b.text), ['取消', '開始']);
   // DOM order: intro, estimate, settings.
   const order = dom.findAll(modal.modalEl, () => true);
@@ -664,6 +665,23 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   cardButton(modal, '取消').click();
   assert.equal(modal.isOpen, false);
   assert.equal(h.entries.length, 0, 'Cancel starts nothing');
+});
+
+test('start card: the book language shows the content language by default (not the interface\'s); Start hands the shown or changed language to the run', async () => {
+  const h = await harness({ book: false });
+  const modal = await openCard(h);
+  const select = () => dom.findAll(modal.modalEl, i => i.tag === 'select' && i.attrs.id === 'vam-book-start-language')[0];
+  assert.equal(select().value, 'zh-TW');
+  cardButton(modal, '開始').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(h.languages, ['zh-TW']);
+  const again = await harness({ book: false });
+  const second = await openCard(again);
+  const pick = dom.findAll(second.modalEl, i => i.tag === 'select' && i.attrs.id === 'vam-book-start-language')[0];
+  pick.value = 'en'; pick.change();
+  cardButton(second, '開始').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(again.languages, ['en']);
 });
 
 test('start: a map with a root and no chapter cards opens no card; the entry gives its plain refusal', async () => {

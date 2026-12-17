@@ -3251,6 +3251,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_add_budget_0": "加額度繼續（約 {0} 萬 token）",
   "ui.book_budget_title_0_1": "額度快用完：寫好的 {0} 章已收尾，還差 {1} 章",
   "ui.book_start_estimate_0_1_2": "{0} 張卡 · 約 {1} · 約 {2} 萬 token（已含重試）",
+  "ui.book_start_language": "書的語言",
+  "ui.book_start_language_hint":
+    "整本書（正文、序章、摘要、圖說）都用這個語言寫。預設依這張心智圖與標題判斷，要換別的語言可以在這裡改。",
   "ui.book_phase_plan_review": "全書企劃好了，看方向對不對",
   "ui.book_struct_label": "總編輯的結構調整",
   "ui.book_struct_head_0": "{0} 處結構調整 ·",

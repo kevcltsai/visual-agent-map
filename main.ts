@@ -86,7 +86,15 @@ import { ResearchCovers } from "./experiences/visual-map/research-covers";
 import { withCover } from "./experiences/visual-map/card-cover";
 import { runSuggestSettings, type BookSuggestInput } from "./core/steps/book-pipeline/suggest-settings";
 import type { BookSettings } from "./core/book-pipeline/model";
-import { t, setUiLanguage, translate, languagePromptName, uiLocale, type TranslationKey } from "./i18n";
+import {
+  t,
+  setUiLanguage,
+  translate,
+  languagePromptName,
+  uiLocale,
+  type ContentLanguage,
+  type TranslationKey
+} from "./i18n";
 import {
   addIcon,
   FileSystemAdapter,
@@ -2040,7 +2048,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     for (const view of this.readingActions?.keys() ?? []) view.containerEl.setCssProps({ "--vam-read-scale": scale });
   }
   /** Picture-book pipeline entries (the screen and the commands call these; refusals are thrown as BookPipelineRunError). */
-  startBookPipeline(mapPath: string, options: { restart?: boolean } = {}): Promise<void> {
+  startBookPipeline(mapPath: string, options: { restart?: boolean; language?: ContentLanguage } = {}): Promise<void> {
     return this.bookPipelineRuns.start(mapPath, options);
   }
   /** Gives up a v2 book: drops its v2 `bookPipeline` key and moves the sidecar into the map's Archive folder (giveUpV2Book). */

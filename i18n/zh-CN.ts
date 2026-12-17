@@ -3249,6 +3249,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_add_budget_0": "加额度继续（约 {0} 万 token）",
   "ui.book_budget_title_0_1": "额度快用完：写好的 {0} 章已收尾，还差 {1} 章",
   "ui.book_start_estimate_0_1_2": "{0} 张卡 · 约 {1} · 约 {2} 万 token（已含重试）",
+  "ui.book_start_language": "书的语言",
+  "ui.book_start_language_hint":
+    "整本书（正文、序章、摘要、图说）都用这个语言写。默认依这张思维导图与标题判断，要换别的语言可以在这里改。",
   "ui.book_phase_plan_review": "全书企划好了，看方向对不对",
   "ui.book_struct_label": "总编辑的结构调整",
   "ui.book_struct_head_0": "{0} 处结构调整 ·",

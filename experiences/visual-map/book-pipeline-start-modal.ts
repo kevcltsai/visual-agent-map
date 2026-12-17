@@ -1,5 +1,5 @@
 import { App, Modal } from "obsidian";
-import { t, type TranslationKey } from "../../i18n";
+import { OUTPUT_LANGUAGE_CHOICES, SUPPORTED_LANGUAGES, t, type ContentLanguage, type TranslationKey } from "../../i18n";
 import { modalActions } from "../../ui/modals/action-bar";
 import {
   BOOK_SETTING_FIELDS,
@@ -22,6 +22,7 @@ import {
   cardTarget,
   clampReadingMinutes,
   lengthTotal,
+  unitForLanguage,
   type ReadingUnit
 } from "../../core/book-pipeline/length-plan";
 import { PLAN_EDIT_MIN_CARDS } from "../../core/book-pipeline/machine";
@@ -378,8 +379,10 @@ export interface BookStartInput {
   readingMinutes?: number;
   /** The kind the root saved (`book-kind`); absent = illustrated is preselected. */
   kind?: BookKind;
-  /** The unit of the book's language (字 or words); absent = 字. */
+  /** The unit of the book's language (字 or words); absent = 字. Follows `language` once it is set. */
   unit?: ReadingUnit;
+  /** The book's language the card shows first (the map's, else the titles', else the interface's); the owner may change it. */
+  language?: ContentLanguage;
   /** Reader and reading time already answered (the chat's question before the outline): they win over the saved ones. */
   prefill?: { reader?: string; minutes?: number };
   /** Titles of chapters that were in the book and are no longer on the map: a field that names one gets a warning line (never blocks). */
@@ -395,7 +398,9 @@ export interface BookStartInput {
     tokenLimit: number | undefined,
     minutes: number,
     /** The kind chosen in the card; the caller saves it on the root (illustrated removes the key) before the run starts. */
-    kind: BookKind
+    kind: BookKind,
+    /** The language shown in the card when Start was pressed (absent when the card was given none). */
+    language?: ContentLanguage
   ) => void;
   /** Called when the card closes for any reason: a suggestion still being made is dropped. */
   onClose?: () => void;
@@ -586,6 +591,8 @@ export class BookStartModal extends Modal {
   /** The reading time (always 10-600), its radios and the lines under it. */
   private minutes = DEFAULT_READING_MINUTES;
   private reading: ReadingChoice | null = null;
+  /** The language the card holds now (the book is written in it). */
+  private language: ContentLanguage | undefined;
   private fitEl: HTMLElement | null = null;
   private smallerEl: HTMLElement | null = null;
   constructor(
@@ -621,6 +628,7 @@ export class BookStartModal extends Modal {
       this.input.prefill?.minutes ?? this.input.readingMinutes ?? DEFAULT_READING_MINUTES
     );
     this.kind = bookKindOf(this.input.kind);
+    this.language = this.input.language;
     // The kind of book comes first, then reader and reading time (they decide the book).
     const top = contentEl.createDiv({ cls: "vam-book-start-top" });
     renderKindChoice(top, this.kind, kind => {
@@ -654,6 +662,7 @@ export class BookStartModal extends Modal {
       });
     }
     contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.book_start_intro") });
+    this.renderLanguage(contentEl);
     this.estimateEl = contentEl.createEl("p", { cls: "vam-book-start-estimate" });
     this.estimateEl.setAttr("role", "status");
     this.limitWarn = contentEl.createEl("p", { cls: "vam-book-start-limit-over is-empty" });
@@ -693,6 +702,29 @@ export class BookStartModal extends Modal {
       cancel.focus();
     }, 0);
   }
+  /** The book's language: a list of every language the book can be written in, showing the one the card was given; a change moves the unit (字 or words). */
+  private renderLanguage(parent: HTMLElement): void {
+    if (!this.language) return;
+    const group = parent.createDiv({ cls: "vam-book-start-language" });
+    const label = group.createEl("label", {
+      text: t("ui.book_start_language"),
+      attr: { for: "vam-book-start-language" }
+    });
+    label.addClass("vam-book-start-language-label");
+    const select = group.createEl("select", { attr: { id: "vam-book-start-language" } });
+    for (const option of [...SUPPORTED_LANGUAGES, ...OUTPUT_LANGUAGE_CHOICES])
+      select.createEl("option", { value: option.id, text: option.label });
+    select.value = this.language;
+    select.addEventListener("change", () => {
+      this.language = select.value as ContentLanguage;
+      this.refreshReading();
+    });
+    group.createEl("small", { cls: "vam-book-start-language-hint", text: t("ui.book_start_language_hint") });
+  }
+  /** The unit of the book's language as the card holds it now. */
+  private unit(): ReadingUnit {
+    return this.language ? unitForLanguage(this.language) : (this.input.unit ?? "字");
+  }
   /** The reading time: the shared choice (30 min, 1 hour, 3 hours, custom), then what it holds of the map and the "smaller wins" line. */
   private renderReading(parent: HTMLElement): void {
     const choice = renderReadingChoice(parent, this.minutes, minutes => {
@@ -709,7 +741,7 @@ export class BookStartModal extends Modal {
   }
   /** The reading time changed (or the per-chapter ceiling did): what it holds, the "smaller wins" line, the estimate. */
   private refreshReading(): void {
-    const unit = this.input.unit ?? "字";
+    const unit = this.unit();
     const { total } = bookStartFit(this.minutes, this.input.cards, unit);
     const text = kindTextCeiling(this.kind, total);
     const number = text.toLocaleString("en-US");
@@ -799,7 +831,7 @@ export class BookStartModal extends Modal {
     return Number.isFinite(value) ? clampBookTokenLimit(value * TOKENS_PER_WAN) : undefined;
   }
   private refreshEstimate(): void {
-    const length = { minutes: this.minutes, unit: this.input.unit ?? ("字" as const) };
+    const length = { minutes: this.minutes, unit: this.unit() };
     const estimate = bookStartEstimate(
       this.input.cards,
       this.input.trialCards,
@@ -830,6 +862,6 @@ export class BookStartModal extends Modal {
     // An empty field stays empty: the global plan decides it (the grey suggestion was only a hint).
     const patch = bookSettingsPatch(this.input.settings, typed);
     this.close();
-    this.input.onStart(patch, this.sourceCheck, this.currentTokenLimit(), this.minutes, this.kind);
+    this.input.onStart(patch, this.sourceCheck, this.currentTokenLimit(), this.minutes, this.kind, this.language);
   }
 }

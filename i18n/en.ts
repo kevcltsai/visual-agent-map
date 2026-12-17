@@ -1235,7 +1235,6 @@ export const en = {
   "ui.workspace_default": "Workspace default",
   "ui.follow_default_model": "Follow default (now: {0})",
   "ui.follow_current_model_0": "Follow current model ({0})",
-  "ui.follow_parent_topic_0": "Follow upper topic ({0})",
   "ui.this_node_s_note_is_missing_relink_an_unassigned_note_or_rem":
     "This node's note is missing. Relink an unassigned note or remove it from the map.",
   "ui.relink_note": "Relink note",
@@ -2542,7 +2541,6 @@ export const en = {
   "ui.research_stage_reading": "Reading sources",
   "ui.research_stage_writing": "Writing",
   "ui.progress_stage_with_model_0_1": "{0} ({1})",
-  "ui.card_model_override_0": "Model set for this topic: {0}",
   "ui.research_stage_charts": "Adding diagrams",
   "ui.research_slow_waiting": "Responding slowly, still waiting",
   "ui.research_announcement_0_1": "{0}: {1}",

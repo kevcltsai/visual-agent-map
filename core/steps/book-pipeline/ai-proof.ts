@@ -157,7 +157,7 @@ export interface AiProofRun {
 }
 
 /**
- * One AI proofread call: web search only (search budget 4) when the chapter lists sources, text only (no search, so no SearchNotPerformed) when it lists none; the opened-page events of this call collected. A source on a check is kept only
+ * One AI proofread call: web search only (a budget of 4 searches on Codex; Claude has no search count limit) when the chapter lists sources, text only (no search, so no SearchNotPerformed) when it lists none; the opened-page events of this call collected. A source on a check is kept only
  * when the chapter lists it and this call opened it. The exchange log never gets the chapter text or the reply (`noContentLog`).
  */
 export async function runAiProof(aiCalls: AiCalls, request: AiProofRequest, run: AiProofRun): Promise<AiProofReview> {

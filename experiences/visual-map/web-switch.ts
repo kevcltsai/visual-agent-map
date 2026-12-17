@@ -20,7 +20,7 @@ export interface ResearchSwitchItem {
   toggle: () => void;
 }
 
-/** The five research switches for the menu beside 全部研究, a narrow ⋯ and the chat's ⚙: one setting each, shared with the settings page. */
+/** The five research switches for the menu beside 全部研究, a narrow ⋯ and the chat's ⚙: one setting each, for all maps. */
 export function researchSwitchItems(
   plugin: {
     settings: ResearchSettings;

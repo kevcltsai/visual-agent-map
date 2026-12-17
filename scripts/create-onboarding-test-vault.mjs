@@ -102,7 +102,7 @@ if (requested !== "onboarding") {
   writeFileSync(join(plugin, "data.json"), JSON.stringify({
     language: "zh-TW", workspaceFolder: workspaceRoot, topicsFolder: `${workspaceRoot}/Topics`, inboxFolder: `${workspaceRoot}/Inbox`,
     notesFolder: `${workspaceRoot}/Nodes`, mapsFolder: `${workspaceRoot}/Maps`, migrated: true, structureVersion: 2,
-    workspaceInitialized: true, firstUseNoticeSeen: true, ...guardSettings
+    workspaceInitialized: true, ...guardSettings
   }, null, 2));
   if (requested === "reinstall") writeFileSync(join(config, "vam-reinstall-baseline.json"), JSON.stringify({ profile: requested, workspaceRoot, hashes: workspaceHashes(workspace) }, null, 2));
 }

@@ -404,7 +404,7 @@ test('research all: stopped while the plan is made: stopped, no research', async
     h.view.researchAll.stopResearchAll();
     await run;
     assert.equal(h.asks.length, 0);
-    assert.match(lastNotice(), /stopped, 3 cards: 0 done, 3 skipped, 0 failed\. Skipped: not reached 3\./);
+    assert.match(lastNotice(), /stopped, 3 cards: 0 done, 3 skipped, 0 failed\. Not reached: 3; nothing was written to them/);
   } finally { h.restore(); }
 });
 

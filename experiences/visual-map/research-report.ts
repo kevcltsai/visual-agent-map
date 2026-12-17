@@ -39,6 +39,21 @@ export function failedCards(titles: readonly string[], failed = titles.length): 
     : t("ui.research_failed_cards_0", names);
 }
 
+/**
+ * The end of a stopped run's message: why the other cards were left, that the finished ones are saved, and that the ones the run
+ * did not come to are as they were.
+ */
+export function stoppedWhy(done: number, reasons: readonly SkipReason[], skipped: number): string {
+  const left = Math.max(0, skipped - reasons.filter(reason => reason !== "left").length);
+  return [
+    left < skipped ? skippedWhy(reasons, skipped) : "",
+    done ? t("ui.research_stopped_saved_0", done) : "",
+    left ? t("ui.research_stopped_untouched_0", left) : ""
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** How a run over whole trees ended: the counts add up to every card of the trees (`total`), and only the reasons that happened are told. */
 export function runReport(input: {
   name: string;
@@ -58,7 +73,7 @@ export function runReport(input: {
       ? t("ui.research_run_stopped_0_1_2_3_4", ...counts)
       : t("ui.research_run_finished_0_1_2_3_4", ...counts),
     failedCards(input.failedTitles ?? [], input.failed),
-    skippedWhy(input.reasons, skipped)
+    input.stopped ? stoppedWhy(input.done, [...input.reasons], skipped) : skippedWhy(input.reasons, skipped)
   ]
     .filter(Boolean)
     .join(" ");

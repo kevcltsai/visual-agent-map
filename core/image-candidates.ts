@@ -5,6 +5,8 @@ export interface ImageCandidate {
   title: string;
   url: string;
   source: string;
+  /** The page that shows the picture says it shows what was asked for. */
+  matches?: true;
 }
 
 /** An address as it is written into a note: a backtick or backslash (which `new URL` leaves in a query or fragment) is percent-encoded, nothing else, so it cannot open an inline code span. */

@@ -807,7 +807,7 @@ export function addPictureSources(
   const items = fresh.map(({ entry }) => `- ${entry}${cr}`);
   const named = localLanguageOf(detail);
   const sourcesHeading =
-    (named && headingsFollowText(language) && localSectionName("Sources", named)) ??
+    (named && headingsFollowText(language) ? localSectionName("Sources", named) : undefined) ??
     translateNote(language as ContentLanguage, "detail.sources_heading");
   if (!section) return withImageBlock(lines, `## ${sourcesHeading}\n\n${items.join("\n")}`);
   const hidden = hiddenRanges(lines, fenced).find(range => range.start > section.at && range.start < section.end);

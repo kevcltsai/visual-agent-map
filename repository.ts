@@ -415,6 +415,16 @@ export type NewNoteInitial = Pick<NotePatch, "detail" | "thinkingOrigin" | "summ
 /** How long a rename stays in the set of moves whose Obsidian link update may still be pending (see RenameRepairWatch). */
 const RECENT_RENAME_MS = 10 * 60 * 1000;
 
+/** How a note is written, apart from what. */
+type NoteWriteOptions = {
+  contentLanguage?: NoteLanguage;
+  detailTemplate?: DetailTemplate;
+  /** New AI content: a visual reference whose image the Detail already has keeps its text, without the image line. */
+  newVisualReferences?: boolean;
+  /** The state of a run, not the note's content: `updated` stays. */
+  keepUpdated?: boolean;
+};
+
 export class Repository {
   readonly app: App;
   /** The guarded App for one note-write guard (none: the plain one). */
@@ -799,16 +809,7 @@ export class Repository {
    * `options.contentLanguage` is the AIM content language: it only chooses the language of generated placeholder text;
    * headings and the reference frame stay in the interface language. Notes created by AIM remember it in frontmatter.
    */
-  async updateNote(
-    path: string,
-    patch: NotePatch,
-    options: {
-      contentLanguage?: NoteLanguage;
-      detailTemplate?: DetailTemplate;
-      /** New AI content: a visual reference whose image the Detail already has keeps its text, without the image line. */
-      newVisualReferences?: boolean;
-    } = {}
-  ): Promise<void> {
+  async updateNote(path: string, patch: NotePatch, options: NoteWriteOptions = {}): Promise<void> {
     await this.updateNoteGuarded(path, patch, options);
   }
 
@@ -823,10 +824,7 @@ export class Repository {
   async updateNoteGuarded(
     path: string,
     patch: NotePatch,
-    options: {
-      contentLanguage?: NoteLanguage;
-      detailTemplate?: DetailTemplate;
-      newVisualReferences?: boolean;
+    options: NoteWriteOptions & {
       expectedContent?: string;
       /** Unintegrated AI writer: refuse even a flag-only card, using the actual bytes at commit. */
       rejectAiCard?: boolean;
@@ -947,6 +945,7 @@ export class Repository {
   /** Settle only the still-running managed note, without reverting a status the owner changed meanwhile. */
   async settleRunningNote(path: string, patch: Pick<NotePatch, "status" | "lastError">): Promise<void> {
     await this.updateNoteGuarded(path, patch, {
+      keepUpdated: true,
       authorize: current => {
         if (current === undefined) return false;
         const fm = frontmatter(current);
@@ -983,12 +982,7 @@ export class Repository {
     return done === null ? null : putPlanRegions(done, regions);
   }
 
-  private patchedNote(
-    path: string,
-    content: string,
-    patch: NotePatch,
-    options: { contentLanguage?: NoteLanguage; detailTemplate?: DetailTemplate; newVisualReferences?: boolean }
-  ): string {
+  private patchedNote(path: string, content: string, patch: NotePatch, options: NoteWriteOptions): string {
     // A plan marker inside a text field (AI or typed) would make a block of its own: it is cut out.
     const clean = Object.values(patch).some(
       value => typeof value === "string" && value.includes("visual-agent-map:plan:")
@@ -1006,12 +1000,7 @@ export class Repository {
     });
   }
 
-  private patchedNoteBody(
-    path: string,
-    content: string,
-    patch: NotePatch,
-    options: { contentLanguage?: NoteLanguage; detailTemplate?: DetailTemplate; newVisualReferences?: boolean }
-  ): string {
+  private patchedNoteBody(path: string, content: string, patch: NotePatch, options: NoteWriteOptions): string {
     const fm = frontmatter(content);
     // One decision for every label this write emits: the note's own scaffolding language (see scaffoldLanguage).
     const language = this.scaffoldLanguage(content, fm);
@@ -1054,7 +1043,7 @@ export class Repository {
         : delete fm["reference-materials"];
     if (patch.sourcePaths !== undefined)
       patch.sourcePaths.length ? (fm["source-notes"] = patch.sourcePaths) : delete fm["source-notes"];
-    fm.updated = new Date().toISOString();
+    if (!options.keepUpdated) fm.updated = new Date().toISOString();
     const withoutFrontmatter = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
     const { note, after } = splitAfterReferences(withoutFrontmatter);
     let body = decodeCalloutSections(note);

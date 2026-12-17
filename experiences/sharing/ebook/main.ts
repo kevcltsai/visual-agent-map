@@ -22,6 +22,8 @@ import {
   foldSources,
   formatChapterNumber,
   dropRepeatedSources,
+  dropBareSources,
+  localizeEndNotes,
   groupLeads,
   markSources,
   readerBookKind,
@@ -455,6 +457,9 @@ export function startEbook(doc: Document): void {
         }
         line.remove();
       }
+      // The same line as plain text ("來源：upload.wikimedia.org") goes too, its site listed once in the end notes.
+      if (bookKind !== "atlas")
+        dropBareSources(el, host => void (imageSites.has(host) || imageSites.set(host, `https://${host}`)));
     }
     hideDuplicates(el, node, title, chapter, isChapter);
     // A short paragraph that is bold from end to end is how the notes write a heading inside a section: show it as one.
@@ -849,6 +854,7 @@ export function startEbook(doc: Document): void {
         for (const { fold, from } of entry.folds) {
           const part = make("div", "eb-notes-fold");
           if (from) part.append(make("p", "eb-notes-from", from));
+          localizeEndNotes(fold.nodes, ui);
           part.append(...fold.nodes);
           group.append(part);
           total += fold.count;

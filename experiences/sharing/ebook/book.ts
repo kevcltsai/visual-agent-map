@@ -222,3 +222,100 @@ export function buildTree(nodes: readonly EbookNode[]): BookTree {
   const chapters = [...(root ? (childrenOf.get(root.id) ?? []) : []), ...tops.slice(1)];
   return { byId, root, chapters, childrenOf };
 }
+
+/**
+ * The site named by a credit line that holds nothing but a site ("來源：upload.wikimedia.org", "来源: www.x.org/a", "*Source: x.org*"; full or half-width colon,
+ * emphasis marks around it), lowercase and without "www."; null for any other line (an author, a title, a licence or a sentence after the site makes it a real credit).
+ */
+export function bareSourceHost(text: string): string | null {
+  const match =
+    /^[*_\s]*(?:(?:圖片|图片|資料|资料|數據|数据)?(?:來源|来源|出處|出处)|sources?)[ \t]*[:：][ \t]*[*_\s]*(?:https?:\/\/)?(?:www\.)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,})(?:\/[^\s/]{0,24}){0,2}\/?[*_\s]*$/i.exec(
+      text
+    );
+  return match ? match[1].toLowerCase() : null;
+}
+
+/**
+ * Takes the site-only credit lines out of `prose` (a paragraph, a figcaption, or the emphasis / text of a paragraph that also holds a picture)
+ * and gives each site to `found`. Real credits and sources lists (list items) stay.
+ */
+export function dropBareSources(prose: HTMLElement, found: (host: string) => void): void {
+  const picture = (el: Element): boolean => !!el.querySelector("img, svg, video, audio, canvas, iframe, picture");
+  for (const el of Array.from(prose.querySelectorAll("p, figcaption"))) {
+    if (el.closest("li, blockquote, .callout")) continue;
+    const host = bareSourceHost((el.textContent ?? "").trim());
+    if (host && !picture(el)) {
+      found(host);
+      el.remove();
+      continue;
+    }
+    if (!picture(el)) continue;
+    for (const child of Array.from(el.childNodes)) {
+      const ok = child.nodeType === 3 || (child.nodeType === 1 && /^(?:EM|I|STRONG|B|SPAN)$/.test(child.nodeName));
+      const own =
+        ok && !(child.nodeType === 1 && picture(child as Element))
+          ? bareSourceHost((child.textContent ?? "").trim())
+          : null;
+      if (!own) continue;
+      found(own);
+      const after = child.nextSibling;
+      child.remove();
+      if (after?.nodeName === "BR") after.remove();
+    }
+  }
+}
+
+/** The words the end notes carry in the book's language (see EbookUi). */
+export interface EndNoteWords {
+  sourcesLabel: string;
+  pictureEntry: string;
+  pictureCoverEntry: string;
+  linkLabel: string;
+  linkWrap: string;
+}
+
+/**
+ * The fixed English words a note's own Sources section may carry ("Sources", "Picture “x”: …", "(link)") written in the book's language.
+ * Only these exact forms change; anything the author wrote stays.
+ */
+export function localizeEndNotes(nodes: readonly Element[], words: EndNoteWords): void {
+  // A hand-edited file without these words keeps the notes as they are.
+  if (!words.sourcesLabel || !words.pictureEntry || !words.pictureCoverEntry || !words.linkLabel || !words.linkWrap)
+    return;
+  const fill = (template: string, value: string): string => template.replace("{0}", value);
+  const walk = (root: Element): void => {
+    if (
+      /^H[1-6]$/.test(root.tagName) &&
+      /^sources?\s*[:：]?$/i.test((root.textContent ?? "").trim()) &&
+      !root.children.length
+    )
+      root.textContent = words.sourcesLabel;
+    for (const item of Array.from(root.matches("li") ? [root] : root.querySelectorAll("li"))) {
+      const first = item.firstChild;
+      if (first?.nodeType === 3) {
+        const text = first.textContent ?? "";
+        const entry = /^Picture [“"]([^”"]*)[”"] \(cover\): /.exec(text);
+        const plain = entry ? null : /^Picture [“"]([^”"]*)[”"]: /.exec(text);
+        if (entry) first.textContent = fill(words.pictureCoverEntry, entry[1]) + text.slice(entry[0].length);
+        else if (plain) first.textContent = fill(words.pictureEntry, plain[1]) + text.slice(plain[0].length);
+      }
+      for (const link of Array.from(item.querySelectorAll("a"))) {
+        if ((link.textContent ?? "") !== "link") continue;
+        link.textContent = words.linkLabel;
+        const before = link.previousSibling;
+        const after = link.nextSibling;
+        if (
+          before?.nodeType === 3 &&
+          after?.nodeType === 3 &&
+          /\($/.test(before.textContent ?? "") &&
+          /^\)/.test(after.textContent ?? "")
+        ) {
+          const [open, close = ""] = words.linkWrap.split("{0}");
+          before.textContent = (before.textContent ?? "").replace(/\s*\($/, open);
+          after.textContent = (after.textContent ?? "").replace(/^\)/, close);
+        }
+      }
+    }
+  };
+  for (const node of nodes) walk(node);
+}

@@ -98,7 +98,8 @@ export interface ResearchStart extends WritebackHooks {
   request?: Partial<TaskContext> & { runStyle?: RunStyle };
   runOnce?: RunOnceModel;
   done?: (result: AiResult) => void;
-  failed?: (message: string) => void;
+  /** `stopped`: the user (or the batch) stopped this run; it did not fail. */
+  failed?: (message: string, stopped?: boolean) => void;
   /** Shows a message when `failed` is not given. */
   notify?: (message: string) => void;
   /** Called once the AI accepted the request. */
@@ -262,7 +263,7 @@ export interface TopicSynthesisStart {
   mapId: string;
   options: TaskOptions;
   direction: string;
-  failed: (message: string) => void;
+  failed: (message: string, stopped?: boolean) => void;
   accepted: () => void;
   observer?: SynthesisObserver & { onWritten?: () => void };
   /** The view redraws. */
@@ -604,11 +605,13 @@ export class TopicRuns {
     return runResearchOutline(ports.aiCalls(), request, signal);
   }
 
-  /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). An unresearched card stays
-   * unresearched; a researched one only gets the new summary, its preview and all else stay. */
+  /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). The status stays; a
+   * card written from its note only gets the new summary, its preview and all else stay. */
   async writeOutline(input: {
     path: string;
     saved: Note;
+    /** Written from the text of its own note. */
+    researched: boolean;
     /** Absent: the summary is the user's and stays; only the preview is written. */
     summary: string | undefined;
     preview: string;
@@ -617,8 +620,7 @@ export class TopicRuns {
     signal: AbortSignal;
     onWritten: (change: { before: Note; after: Note }) => void;
   }): Promise<"written" | "skipped"> {
-    const { path, summary, saved } = input;
-    const researched = saved.status !== "idea" && saved.status !== "error";
+    const { path, summary, saved, researched } = input;
     const patch = outlinePatch(saved, researched, {
       ...input,
       summary: summary && neutralizeText(summary),
@@ -850,7 +852,7 @@ export class TopicRuns {
       handle.release();
     };
     const fail = (message: string): void => {
-      if (options.failed) options.failed(message);
+      if (options.failed) options.failed(message, controller.signal.aborted);
       else options.notify?.(message);
     };
     const releaseStartup = (): void => {
@@ -1034,7 +1036,7 @@ export class TopicRuns {
       else if (stale) {
         options.pipeline?.onDiscarded?.();
         fail(t("ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved"));
-      }
+      } else fail(t("ui.research_stopped_existing_content_was_preserved"));
       return;
     }
     // "AI suggested" first research: the sections the AI wrote are the template of everything written below (the
@@ -1446,7 +1448,7 @@ export class TopicRuns {
           task.progress = message;
         }
       }
-      failed(message);
+      failed(message, controller.signal.aborted);
     };
     try {
       await input.draft(

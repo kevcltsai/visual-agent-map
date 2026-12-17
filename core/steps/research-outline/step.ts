@@ -12,6 +12,7 @@ import {
   recordOf,
   type BookStepBase
 } from "../book-pipeline/base";
+import { saysCardIsEmpty, withoutCardStatus } from "./card-status";
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
 
@@ -59,6 +60,7 @@ export interface ResearchOutlineRequest extends BookStepBase {
 }
 /** What one card gets: its 深摘要 (see core/deep-summary.ts), its preview, and the English words its cover is searched by. */
 export interface ResearchOutlineText {
+  /** Empty: the reply only says that the card has nothing yet, because its title names no subject. Nothing is to be written. */
   summary: string;
   /** Empty for a researched card: it keeps the preview it has. */
   preview: string;
@@ -113,6 +115,14 @@ function previewWithout(preview: string, said: readonly string[]): string {
     .slice(0, PREVIEW_MAX);
 }
 
+/** The sentences of a preview that are not said yet, without its table and charts. */
+const proseOf = (preview: string, said: readonly string[]): string[] =>
+  previewWithout(preview, said)
+    .split("\n")
+    .filter(line => !line.includes("|"))
+    .flatMap(sentencesOf)
+    .map(sentence => singleLine(sentence, 200));
+
 /** 全部研究深摘要: the summary, the preview and the cover words of each card of a tree; of a researched card only the summary counts. */
 export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, ResearchOutlineReply> = {
   id: "research-outline",
@@ -159,9 +169,22 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
       const row = recordOf(item, "cards");
       const card = request.cards.find((_, index) => `n${index + 1}` === row.card);
       if (!card || texts.has(card.id)) continue;
-      const summary = deepSummaryParagraph(row.summary);
-      const preview = card.content ? "" : previewWithout(typeof row.preview === "string" ? row.preview : "", [summary]);
-      if (!summary || (!preview && !card.content)) continue;
+      const said = singleLine(row.summary, 600);
+      // Without a note the AI may write about the card ("not researched yet") instead of its subject.
+      const onSubject = card.content ? (text: string) => text : withoutCardStatus;
+      const preview = typeof row.preview === "string" ? row.preview : "";
+      const written = onSubject(preview);
+      // The paragraph alone may be misread: the card has no subject only when the preview says so too. Otherwise the preview's
+      // first sentence takes its place.
+      const vague = !card.content && saysCardIsEmpty(said) && saysCardIsEmpty(preview);
+      const lead = onSubject(said) || (said && !vague ? (proseOf(written, [])[0] ?? "") : "");
+      if (said && !lead) {
+        texts.set(card.id, { summary: "", preview: "" });
+        continue;
+      }
+      const summary = deepSummaryParagraph(lead);
+      const shown = card.content ? "" : previewWithout(written, [summary]);
+      if (!summary || (!shown && !card.content)) continue;
       // Live (haiku): "true：cat cafe, domestic cat" — the switch said back, and a second choice.
       const cover =
         request.covers && !card.content
@@ -172,7 +195,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
           : "";
       texts.set(card.id, {
         summary,
-        preview,
+        preview: shown,
         // English words only: "none", an empty text or another script is no picture.
         ...(/^(?!none$)[\x20-\x7e]*[a-z]{3}/i.test(cover) ? { cover } : {})
       });

@@ -120,6 +120,8 @@ export class TopicIntegration {
   private readonly planUserTexts = new Map<string, string>();
   /** What a planned parent's integration is fenced to while it runs (kept per card like the brief, dropped when it ends). */
   private readonly integrationScopes = new Map<string, IntegrationScope>();
+  /** How a running integration's charts are started when the run it belongs to decides that (kept per card like the brief). */
+  private readonly chartQueues = new Map<string, (job: QueuedCharts) => void>();
   constructor(private readonly host: TopicIntegrationHost) {}
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
@@ -267,7 +269,9 @@ export class TopicIntegration {
         outputLanguage = language;
       }
     }
-    const rewrite = {
+    const own = {
+      // Stopping the run ends its charts too.
+      queueCharts: (job: QueuedCharts) => this.host.queueCharts({ ...job, owner: signal }),
       ...(planRun?.rewrite ? { rewrite: true } : {}),
       ...(runOnce ? { runOnce } : {})
     };
@@ -277,7 +281,7 @@ export class TopicIntegration {
       referenceGroups,
       planBrief
         ? {
-            ...rewrite,
+            ...own,
             planBrief,
             outputLanguage,
             scope:
@@ -286,7 +290,7 @@ export class TopicIntegration {
                 : undefined,
             keepUpdateMode: true
           }
-        : rewrite
+        : own
     );
     if (planned) session?.settle(id, done.outcome === "written" ? "written" : "failed");
     if (live()) await this.host.hydrate();
@@ -315,6 +319,8 @@ export class TopicIntegration {
       outputLanguage?: ContentLanguage;
       /** A planned parent: the map must still be the batch's, and some direct child must have content, else nothing is asked or written. */
       scope?: IntegrationScope;
+      /** Starts the charts of the written note; absent: at once, on their own. */
+      queueCharts?: (job: QueuedCharts) => void;
     } = {}
   ): Promise<{ outcome: "written" | "failed" | "none"; message?: string }> {
     let written = false;
@@ -340,6 +346,7 @@ export class TopicIntegration {
     }
     if (extra.planBrief) this.planBriefs.set(node.path, extra.planBrief);
     if (extra.planUserText) this.planUserTexts.set(node.path, extra.planUserText);
+    if (extra.queueCharts) this.chartQueues.set(node.path, extra.queueCharts);
     try {
       await this.host.startSynthesis(
         node,
@@ -350,7 +357,6 @@ export class TopicIntegration {
           }),
           researchMode: "local",
           subtreeIntegration: true,
-          skipCharts: true,
           signal,
           onProgress: () => {},
           ...(extra.rewrite ? { updateMode: "fresh" as const } : {}),
@@ -380,6 +386,7 @@ export class TopicIntegration {
       this.planBriefs.delete(node.path);
       this.planUserTexts.delete(node.path);
       this.integrationScopes.delete(node.path);
+      this.chartQueues.delete(node.path);
     }
     return written
       ? { outcome: "written" }
@@ -420,6 +427,7 @@ export class TopicIntegration {
       return;
     }
     const staged = scope?.staged;
+    const queueCharts = this.chartQueues.get(node.path) ?? ((job: QueuedCharts) => this.host.queueCharts(job));
     // The fast flow writes the batch cards below at the same time: only the other cards are read, waited for and compared.
     const read = staged ? children.filter(child => !staged.below.has(child.id)) : children;
     // `count`: the first read tells how many older notes went in as summaries only (the check read after it does not count again).
@@ -569,7 +577,7 @@ export class TopicIntegration {
         await this.host.hydrate();
         this.host.render();
       },
-      ...(options?.skipCharts ? {} : { queueCharts: job => this.host.queueCharts(job) }),
+      ...(options?.skipCharts ? {} : { queueCharts }),
       failed,
       notify: message => new Notice(message),
       onSettled: async () => {

@@ -4,7 +4,7 @@
  * below the direct subtopics that the root's integration prompt carries. No view, no I/O.
  */
 import { summaryLead } from "../../core/deep-summary";
-import { researchBatchCalls, researchCardCalls, type ResearchCallBasis } from "../../core/research-calls";
+import { researchBatchCalls, type ResearchCallBasis } from "../../core/research-calls";
 
 /** What the plan needs of one map node and its note. `researched` is false for a note whose status is idea or error. */
 export interface PlanNode {
@@ -101,7 +101,7 @@ export function subtreeStats(nodes: readonly PlanNode[], rootId: string): Subtre
 /**
  * AI calls a depth choice costs: quick = direct subtopics with subtopics + unresearched direct subtopics without subtopics (each a researched card, no chart) + 1;
  * bottom-up = nodes with subtopics; research-first = unresearched leaves (researched cards, no chart) + nodes with subtopics; each + 1 for the root's chart step
- * (intermediate steps queue none). A researched card costs `researchCardCalls` (proofread, fix and picture search included); integration steps are not proofread.
+ * (intermediate steps queue none). A researched card costs `researchBatchCalls` of one card (its plan, proofread, fix and picture search included); integration steps are not proofread.
  */
 export function integrationCalls(
   stats: SubtreeStats,
@@ -109,7 +109,7 @@ export function integrationCalls(
   research: ResearchCallBasis = {}
 ): number {
   // The leaves are researched one after the other, each on its own.
-  const leaf = researchBatchCalls(1, researchCardCalls({ ...research, diagrams: false }));
+  const leaf = researchBatchCalls([1], { ...research, diagrams: false });
   // An integration step is one writing call, which a style with section counts may follow with a repair call.
   const repair = research.countRepair ? 1 : 0;
   if (depth === "quick") return (stats.directParents + 1) * (1 + repair) + stats.directUnresearchedLeaves * leaf + 1;

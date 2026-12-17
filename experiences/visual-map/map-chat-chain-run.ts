@@ -24,7 +24,12 @@ import {
 import { pendingResearchCount, type MapChatContext, type MapChatContinuationInput } from "../../core/map-chat-context";
 import type { MapChatResult } from "../../core/map-chat-service";
 import type { MapChatAction } from "../../core/steps/map-chat/step";
-import { estimateChatCalls, researchTargetsOf, type ChatBuiltTree } from "../../core/map-chat-plan";
+import {
+  estimateChatCalls,
+  mapChatCallsPerTask,
+  researchTargetsOf,
+  type ChatBuiltTree
+} from "../../core/map-chat-plan";
 import type { ResearchCallBasis } from "../../core/research-calls";
 import type { ModelChoice } from "../../ai/model-resolution";
 import { t } from "../../i18n";
@@ -100,7 +105,8 @@ export const newChatWork = (): ChatRoundWork => ({
 /** What a finished round hands to its chain: the reply, what was applied, and the work it started. */
 export interface ChatRoundEnd {
   result: MapChatResult;
-  context: Pick<MapChatContext, "research" | "selectedCount">;
+  context: Pick<MapChatContext, "research" | "selectedCount"> &
+    Partial<Pick<MapChatContext, "parents" | "selectedIds">>;
   lines: MapChatLine[];
   work: ChatRoundWork;
   anchor: { path: string; id: string | undefined };
@@ -832,6 +838,8 @@ export class MapChatChainRunner {
     const waiting = { kinds: ["integrate" as const], total: plan.cards.length, settled: 0 };
     chat.setChainWaiting(waiting, run.state.remaining);
     run.waitShown = true;
+    const basis = ports.researchBasis();
+    const perCard = mapChatCallsPerTask(basis.diagrams !== false, basis.countRepair === true);
     let started = 0;
     let wrote = false;
     const arm = (): void => {
@@ -878,7 +886,7 @@ export class MapChatChainRunner {
         }
         // A result that lands after the chain moved on (Stop, a new message, a map change) is not counted and starts nothing.
         if (!alive()) return;
-        if (outcome !== "skipped") started++;
+        if (outcome !== "skipped") started += perCard;
         if (outcome === "written" && plan.finals.includes(card.id)) wrote = true;
         if (outcome === "failed") run.details.push(card.title);
         waiting.settled++;

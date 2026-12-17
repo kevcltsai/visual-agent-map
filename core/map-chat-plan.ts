@@ -2,7 +2,8 @@ import { toSimplifiedFold } from "../i18n/han-fold";
 import type { MapAiMode, ResearchDepth, ResearchMode } from "../ai/types";
 import type { MapChatContext } from "./map-chat-context";
 import { mapChatAutoMaxCalls } from "./map-chat-chain";
-import { researchBatchCalls, researchCardCalls, type ResearchCallBasis } from "./research-calls";
+import { costliestTrees, researchBatchCalls, type ResearchCallBasis } from "./research-calls";
+import { groupByRoot } from "./research-plan";
 import { BOOK_REQUEST, MAP_CHAT_NEW_PREFIX, type MapChatAction } from "./steps/map-chat/step";
 import { oneTimeMediaFrom } from "./one-time-media";
 import { videoUrlsInText, youtubeVideoId } from "./video-embeds";
@@ -316,7 +317,8 @@ export interface MapChatPlan {
   estimatedCalls: number;
 }
 
-type PlanContext = Pick<MapChatContext, "parents" | "selectedCount"> & Partial<Pick<MapChatContext, "research">>;
+type PlanContext = Pick<MapChatContext, "parents" | "selectedCount"> &
+  Partial<Pick<MapChatContext, "research" | "selectedIds">>;
 
 /** Number of cards a research or expand action works on: its own targets, or the selection at that point of the reply. */
 function targetCount(nodeIds: string[], selection: number): number {
@@ -361,7 +363,7 @@ const isPlaceImage = (action: MapChatAction): boolean => action.kind === "place_
  */
 export function estimateChatCalls(
   actions: readonly MapChatAction[],
-  context: Pick<PlanContext, "selectedCount"> & Partial<Pick<PlanContext, "parents">>,
+  context: Pick<PlanContext, "selectedCount"> & Partial<Pick<PlanContext, "parents" | "selectedIds">>,
   options: ResearchCallBasis = {}
 ): number {
   const perTask = mapChatCallsPerTask(options.diagrams !== false, options.countRepair === true);
@@ -369,20 +371,35 @@ export function estimateChatCalls(
   const web = options.web !== false;
   let calls = 0;
   let selection = context.selectedCount;
+  // The cards as the map and this reply place them: a batch is planned once per tree.
+  const nodes = Object.entries(context.parents ?? {}).map(([id, parentId]) => ({ id, parentId }));
+  for (const action of actions)
+    if (action.kind === "add_child" && action.ref)
+      nodes.push({ id: `${MAP_CHAT_NEW_PREFIX}${action.ref}`, parentId: action.parentId || null });
+  let selectedIds = context.selectedIds ?? [];
   for (const action of actions) {
-    if (action.kind === "select_topics") selection = action.nodeIds.length;
-    else if (action.kind === "place_image") calls += web ? PLACE_IMAGE_CALLS : 0;
+    if (action.kind === "select_topics") {
+      selection = action.nodeIds.length;
+      selectedIds = action.nodeIds;
+    } else if (action.kind === "place_image") calls += web ? PLACE_IMAGE_CALLS : 0;
     else if (action.kind === "run_map_action") {
-      if (action.nodeIds.length) selection = action.nodeIds.length;
+      if (action.nodeIds.length) {
+        selection = action.nodeIds.length;
+        selectedIds = action.nodeIds;
+      }
       switch (action.action) {
         case "research_standard": {
           // The worst case of a researched card; this action's own "images this time" words win over the setting.
           const cards = targetCount(action.nodeIds, selection);
-          const perCard = researchCardCalls({
+          const basis = {
             ...options,
             ...(action.images ? { images: true } : action.imagesOff ? { images: false } : {})
-          });
-          calls += researchBatchCalls(cards, cards * perCard, web);
+          };
+          const trees =
+            selectedIds.length === cards && selectedIds.every(id => nodes.some(node => node.id === id))
+              ? [...groupByRoot(nodes, selectedIds).values()].map(ids => ids.length)
+              : costliestTrees(cards, basis);
+          calls += researchBatchCalls(trees, basis);
           break;
         }
         case "expand":
@@ -508,7 +525,9 @@ export function planFor(
     reasons.push("many_actions");
   const research = researchTargetsOf(actions, context.selectedCount);
   // The roll-up rewrites the user listed on the plan are calls too: the user consents to them.
-  const calls = estimateChatCalls(actions, context, options) + (options.rollupRewrites ?? 0);
+  const calls =
+    estimateChatCalls(actions, context, options) +
+    (options.rollupRewrites ?? 0) * mapChatCallsPerTask(options.diagrams !== false, options.countRepair === true);
   const createsMap = actions.some(action => action.kind === "create_map");
   if (!auto && research > 0 && research + (options.chain?.researchSoFar ?? 0) >= MAP_CHAT_PLAN_RESEARCH_LIMIT)
     reasons.push("many_research");

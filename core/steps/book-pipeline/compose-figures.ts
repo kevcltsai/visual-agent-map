@@ -568,8 +568,7 @@ export function runComposeFigures(
       topic: "Book pipeline figure composition",
       taskName: "book-pipeline-compose-figures",
       failMessage: () => "failed",
-      reasoning: "low",
-      task: { timeoutMs: 3 * 60 * 1000 }
+      task: { timeoutMs: 5 * 60 * 1000 }
     }),
     raw => prepared.parse(raw)
   );

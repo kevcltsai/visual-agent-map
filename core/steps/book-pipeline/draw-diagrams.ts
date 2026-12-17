@@ -193,8 +193,7 @@ export function runDrawDiagrams(
       topic: "Book pipeline diagrams",
       taskName: "book-pipeline-diagrams",
       failMessage: () => "failed",
-      reasoning: "low",
-      task: { timeoutMs: 2 * 60 * 1000 }
+      task: { timeoutMs: 5 * 60 * 1000 }
     }),
     raw => prepared.parse(raw)
   );

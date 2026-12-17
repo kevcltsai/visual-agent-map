@@ -296,9 +296,9 @@ test('research all keeps its one notice and puts the leaf batches\' web lines in
   assert.ok(at > 0);
   const after = view.slice(at, at + 900);
   assert.equal((after.match(/new Notice\(/g) || []).length, 2, 'one not-started notice and one outcome notice');
-  assert.match(after, /ui\.research_all_finished_0_1_2[\s\S]*\.\.\.researchWebLines\(web\)/, 'the outcome notice carries the web lines');
+  assert.match(after, /report\(result\.done, result\.failed, result\.stopped\)[\s\S]*\.\.\.researchWebLines\(web\)/, 'the outcome notice carries the web lines');
   const start = view.slice(view.lastIndexOf('const run = async', at), at);
-  assert.match(start, /addWeb = \(settled[^)]*\)[^{]*\{\s*web\.searches \+= settled\.searches;[\s\S]*addWeb\(settledWeb\)/, 'each leaf batch adds its tally');
+  assert.match(start, /addWeb = \(settled[^)]*\)[^=]*=> addTally\(web, settled\);[\s\S]*addWeb\(settledWeb\)/, 'each leaf batch adds its tally');
 });
 
 // 研究總編輯 P3c: the plan port of research all.

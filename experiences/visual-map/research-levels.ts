@@ -16,7 +16,8 @@ import {
 } from "../../core/steps/research-outline/step";
 import { proofBody } from "../../core/steps/research-proof/step";
 import { coverFolderName } from "../../core/book-pipeline/cover";
-import { researchWebLines, type ResearchWebTally } from "./chat-research-run";
+import { addTally, researchWebLines, type ResearchWebTally } from "./chat-research-run";
+import { runReport, skippedWhy, type SkipReason } from "./research-report";
 import { errorNotice } from "./note-style-picker";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import { noteUndoStep } from "./note-undo";
@@ -40,6 +41,8 @@ interface LevelTree {
   cards: PlanNode[];
   /** The cards this level writes. */
   write: string[];
+  /** The other cards, each with why it is left alone. */
+  leave: SkipReason[];
 }
 
 interface SummaryChange {
@@ -52,13 +55,16 @@ interface LevelResult {
   done: number;
   /** The user's own summary stayed. */
   kept: number;
-  skipped: number;
   failed: number;
+  /** Of the kept and done ones, summaries nobody knows the writer of: replaced, the old note backed up. */
+  unsure: number;
+  /** Why each other card was left alone. */
+  skipped: SkipReason[];
   error?: unknown;
 }
 
 /**
- * The trees of the chosen roots with the cards a level is for: never a final question. 深摘要 writes every card, each time it is
+ * The trees of the chosen roots (a root with cards below it) with the cards a level is for: never a final question. 深摘要 writes every card, each time it is
  * run; 淺研究 those that are not researched yet (a brief counts).
  */
 export function levelTrees(
@@ -75,10 +81,13 @@ export function levelTrees(
         ...nodes.filter(node => node.parentId === top.id).flatMap(branch)
       ];
       const cards = branch(root);
-      const write = cards
-        .filter(card => !isFinalQuestion(card.id) && (level === "outline" || !card.researched))
-        .map(card => card.id);
-      return cards.length > 1 && write.length ? [{ cards, write }] : [];
+      const write: string[] = [];
+      const leave: SkipReason[] = [];
+      for (const card of cards)
+        if (isFinalQuestion(card.id)) leave.push("final");
+        else if (level === "preview" && card.researched) leave.push("researched");
+        else write.push(card.id);
+      return cards.length > 1 ? [{ cards, write, leave }] : [];
     });
 }
 
@@ -163,7 +172,18 @@ export class ResearchLevels {
     const trees = levelTrees(this.host.cardContext().subtreePlanNodes(), level, roots, id =>
       this.host.cardContext().isFinalQuestionId(id)
     );
-    if (!trees.length) return void new Notice(t("ui.research_level_nothing_left"));
+    if (!trees.length) return void new Notice(t("ui.research_all_no_tree"));
+    if (!trees.some(tree => tree.write.length))
+      return void new Notice(
+        [
+          t(
+            "ui.research_all_nothing_left_0",
+            trees.flatMap(tree => tree.leave.filter(reason => reason === "researched")).length
+          ),
+          t("ui.research_all_redo_summary_0", t("ui.research_all_outline")),
+          t("ui.research_all_redo_0", t("ui.research_all_again"))
+        ].join(" ")
+      );
     const key = this.host.runAvailability().researchAllKey();
     const controller = this.host.researchAllRuns().begin(key);
     if (!controller) return void new Notice(t("ui.research_all_already_running"));
@@ -194,10 +214,10 @@ export class ResearchLevels {
     const own = await this.ownSummaries([id], map);
     const outcome = await this.host
       .researchAll()
-      .runBriefs([id], tally => (web.searches += tally.searches), new AbortController().signal, `brief:${path}:${id}`);
+      .runBriefs([id], tally => addTally(web, tally), new AbortController().signal, `brief:${path}:${id}`);
     if (outcome.kind !== "settled") return;
     const kept = outcome.succeeded ? own.size : 0;
-    this.report(outcome.stopped > 0, outcome.succeeded, 0, outcome.failed, kept, webText(web));
+    this.report(1, outcome.stopped > 0, outcome.succeeded, [], outcome.failed, kept, webText(web));
     if (!this.host.closed() && this.session.map?.id === map.id) await this.host.mapWrite().hydrate();
   }
   /** The cards whose summary is the user's, as their notes are now. */
@@ -326,17 +346,18 @@ export class ResearchLevels {
       return "";
     }
   }
-  private report(stopped: boolean, done: number, skipped: number, failed: number, kept: number, web = ""): void {
-    const name = t("ui.research_all_preview");
+  private report(
+    total: number,
+    stopped: boolean,
+    done: number,
+    reasons: readonly SkipReason[],
+    failed: number,
+    kept: number,
+    web = ""
+  ): void {
     new Notice(
       [
-        t(
-          stopped ? "ui.research_level_stopped_0_1_2_3" : "ui.research_level_finished_0_1_2_3",
-          name,
-          done,
-          skipped,
-          failed
-        ),
+        runReport({ name: t("ui.research_all_preview"), stopped, total, done, failed, reasons }),
         kept ? t("ui.research_level_kept_0", kept) : "",
         web
       ]
@@ -345,18 +366,32 @@ export class ResearchLevels {
     );
   }
 
+  /** Why no run may write this card now; undefined when one may. */
+  private blockedBy(id: string, map: MapDocument): "locked" | "busy" | undefined {
+    if (this.host.runAvailability().aiLockReason("write", [id])) return "locked";
+    const node = map.nodes.find(item => item.id === id);
+    return !node || this.host.cardRuns().holds(node, "write") ? "busy" : undefined;
+  }
+
   /** Each card researched briefly once, from the outline of its tree: no plan, proofread, charts or videos. */
   private async preview(trees: readonly LevelTree[], { map, path, signal, live }: LevelRun): Promise<void> {
     const ids = trees.flatMap(tree => tree.write);
     const web: ResearchWebTally = { searches: 0 };
     const own = await this.ownSummaries(ids, map);
-    const outcome = await this.host.researchAll().runBriefs(ids, tally => (web.searches += tally.searches), signal);
+    // The batch leaves these out before it starts.
+    const blocked = ids.flatMap(id => this.blockedBy(id, map) ?? []);
+    const outcome = await this.host.researchAll().runBriefs(ids, tally => addTally(web, tally), signal);
+    const total = trees.flatMap(tree => tree.cards).length;
+    const reasons = [...trees.flatMap(tree => tree.leave), ...blocked];
+    // Every card left was locked or busy: nothing started, and the reasons say why.
+    if (outcome.kind !== "settled" && blocked.length === ids.length) return this.report(total, false, 0, reasons, 0, 0);
     if (outcome.kind !== "settled") return void new Notice(t("ui.research_all_not_started"));
     const written = (outcome.topics ?? []).filter(topic => topic.status === "succeeded").map(topic => topic.id);
     this.report(
+      total,
       signal.aborted || outcome.stopped > 0,
       outcome.succeeded,
-      ids.length - outcome.succeeded - outcome.failed,
+      reasons,
       outcome.failed,
       written.filter(id => own.has(id)).length,
       webText(web)
@@ -401,27 +436,25 @@ export class ResearchLevels {
         for (let next = queue.shift(); next && !run.signal.aborted; next = queue.shift()) await next();
       };
       await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, worker));
-      if (run.signal.aborted)
-        results.forEach((item, at) => (item.skipped = trees[at].write.length - item.done - item.kept - item.failed));
-      const sum = (key: "done" | "skipped" | "failed" | "kept"): number =>
+      const sum = (key: "done" | "failed" | "kept" | "unsure"): number =>
         results.reduce((total, item) => total + item[key], 0);
       const error = results.find(item => item.error !== undefined)?.error;
       if (error !== undefined && !run.signal.aborted) errorNotice(error);
-      const [done, kept, skipped, failed] = [sum("done"), sum("kept"), sum("skipped"), sum("failed")];
-      const counts = [
-        t("ui.research_all_outline"),
-        done + kept + skipped + failed,
-        done,
-        kept,
-        skipped,
-        failed
-      ] as const;
+      const [done, kept, failed, unsure] = [sum("done"), sum("kept"), sum("failed"), sum("unsure")];
+      const total = trees.flatMap(tree => tree.cards).length;
+      // A stop leaves cards without a reason of their own: they are the ones not written yet.
+      const skipped = total - done - kept - failed;
+      const counts = [t("ui.research_all_outline"), total, done, kept, skipped, failed] as const;
       new Notice(
         [
           run.signal.aborted
             ? t("ui.research_outline_stopped_0_1_2_3_4_5", ...counts)
             : t("ui.research_outline_finished_0_1_2_3_4_5", ...counts),
-          skipped ? t("ui.research_outline_skipped_why") : ""
+          skippedWhy(
+            results.flatMap((item, at) => [...trees[at].leave, ...item.skipped]),
+            skipped
+          ),
+          unsure ? t("ui.summary_unsure_backed_up_0", unsure) : ""
         ]
           .filter(Boolean)
           .join(" ")
@@ -447,7 +480,7 @@ export class ResearchLevels {
     covers: CoverJob[],
     written: (path: string, name: string, change: SummaryChange) => void
   ): Promise<LevelResult> {
-    const result: LevelResult = { done: 0, skipped: 0, failed: 0, kept: 0 };
+    const result: LevelResult = { done: 0, failed: 0, kept: 0, unsure: 0, skipped: [] };
     const context = this.host.cardContext();
     const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
     const pathOf = new Map(map.nodes.map(node => [node.id, node.path]));
@@ -461,10 +494,8 @@ export class ResearchLevels {
     const read = new Map<string, Note>();
     const contents = new Map<string, string>();
     for (const id of tree.write) {
-      const node = map.nodes.find(item => item.id === id);
-      const blocked =
-        !node || !!this.host.runAvailability().aiLockReason("write", [id]) || this.host.cardRuns().holds(node, "write");
-      const note = blocked ? null : await this.plugin.repo.readNote(node.path, map).catch(() => null);
+      const blocked = this.blockedBy(id, map);
+      const note = blocked ? null : await this.plugin.repo.readNote(pathOf.get(id)!, map).catch(() => null);
       // By the file, not by what the map last showed: another window may have researched the card.
       const researched = !!note && note.status !== "idea" && note.status !== "error";
       const content = researched ? noteContent(note) : "";
@@ -473,7 +504,7 @@ export class ResearchLevels {
       else if (note && !note.aiLocked && (content || !researched)) {
         read.set(id, note);
         if (content) contents.set(id, content);
-      } else result.skipped++;
+      } else result.skipped.push(blocked ?? (note?.aiLocked ? "locked" : note ? "empty" : "left"));
     }
     const cards = tree.cards.map(card => {
       const summary = read.get(card.id)?.summary ?? card.summary;
@@ -551,8 +582,10 @@ export class ResearchLevels {
           left--;
           if (wrote === "written") {
             result[rule === "keep" ? "kept" : "done"]++;
+            if (rule === "backup") result.unsure++;
             if (text?.cover) covers.push({ path, title: saved.title, search: text.cover, folder });
-          } else result[wrote]++;
+          } else if (wrote === "failed") result.failed++;
+          else result.skipped.push("changed");
         }
       } catch (error) {
         if (signal.aborted) return;

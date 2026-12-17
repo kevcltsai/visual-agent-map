@@ -10,6 +10,9 @@ import {
   snapshotRaw,
   type WritebackHooks,
   type RawSnapshot,
+  backupUnsure,
+  notePictures,
+  readUnsure,
   type QueuedCharts
 } from "./research-write";
 import type {
@@ -60,6 +63,7 @@ import type { ModelChoice } from "../../ai/model-resolution";
 import { mediaModelFor } from "./model-choices";
 import type { AgentTaskHandle, RunOnceModel, SynthesisObserver, TaskOptions } from "./modals";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
+import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { formatIssuesPatch, summaryForPrompt } from "./note-write-helpers";
 import { isBudgetExhausted } from "../../core/admission";
 import { plannedUpdateMode, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
@@ -195,6 +199,8 @@ export interface IntegrateChildrenStart extends WritebackHooks {
   queueCharts?: ResearchStart["queueCharts"];
   failed?: (message: string) => void;
   notify?: (message: string) => void;
+  /** One card of a run over several: that run tells at its end how many summaries of unknown writers were backed up. */
+  batched?: boolean;
   /** Runs after the topic was freed, before the run settles (the view reloads and redraws). */
   onSettled?: () => Promise<void>;
   /** Takes user additions while the main call runs. Absent: the run is exactly as before. */
@@ -342,6 +348,8 @@ interface ResearchJob {
   /** The interface language when the run started. */
   readonly language: UiLanguage;
   readonly raw: RawSnapshot | null;
+  /** The note file before the run, when nobody knows who wrote its summary: backed up before that summary is replaced. */
+  readonly unsure: string | null;
   readonly progress: RunProgressHandle;
   readonly observer: ResearchObserver;
   /** The exchange of the run's latest call; "" before it has one. */
@@ -611,7 +619,11 @@ export class TopicRuns {
   }): Promise<"written" | "skipped"> {
     const { path, summary, saved } = input;
     const researched = saved.status !== "idea" && saved.status !== "error";
-    const patch = outlinePatch(saved, researched, { ...input, summary: summary && neutralizeText(summary) });
+    const patch = outlinePatch(saved, researched, {
+      ...input,
+      summary: summary && neutralizeText(summary),
+      preview: dropPlaceholderPictures(input.preview)
+    });
     if (!patch) return "skipped";
     const wrote = await this.guard.write(
       path,
@@ -847,6 +859,7 @@ export class TopicRuns {
     };
     let startupStatusAttempted = false;
     let raw: RawSnapshot | null = null;
+    let unsure: string | null = null;
     try {
       startupStatusAttempted = true;
       const original = await readOriginal(context.updateMode ?? "merge", path, options);
@@ -856,6 +869,8 @@ export class TopicRuns {
         releaseStartup();
         return null;
       }
+      if (!options.pipeline && (context.updateMode ?? "merge") !== "fresh")
+        unsure = await readUnsure(note, path, options);
       await repo.updateNote(path, { status: "running" });
       await options.onStarted?.();
       raw = await snapshotRaw(original, path, options);
@@ -901,6 +916,7 @@ export class TopicRuns {
       context,
       language,
       raw,
+      unsure,
       progress,
       observer,
       exchangeId: "",
@@ -1036,6 +1052,7 @@ export class TopicRuns {
     const aiDetail = intakeAiMarkdown(result.detail, {
       kind: "task-detail",
       seenImages: mode === "top" ? imageKeysIn(latest.detail) : undefined,
+      pictures: options.pipeline ? false : notePictures(repo, path, latest.detail),
       compose: fresh => {
         let composed = mode === "top" ? fresh : canonicalDetail(fresh, writeLanguage, writeContext.detailTemplate);
         // "AI suggested" later research (or a note whose sections cannot be followed): the numbers and links the rewrite
@@ -1074,21 +1091,26 @@ export class TopicRuns {
       hooks: options,
       raw
     });
-    if (!composed.ok) {
+    if (!composed.ok || !(await backupUnsure(job.unsure, path, options))) {
       await this.settleRunning(repo, path, { status: note.status });
+      if (composed.ok) {
+        fail(t("ui.writeback_backup_failed"));
+        return;
+      }
       if (job.exchangeId) this.exchanges()?.failed(job.exchangeId, composed.message);
       if (composed.discarded) options.pipeline?.onDiscarded?.();
       fail(composed.message);
       return;
     }
     // Model text never makes a hidden callout (the stylesheet hides that type vault-wide); the pipeline writes its own after this.
-    // A summary the user wrote stays; the preview then says what was found.
-    const own = !options.pipeline && summaryOwner(latest) === "user";
+    // A summary the user wrote stays; the preview then says what was found. Read from the note before the run: its status says more than "running".
+    const owner = options.pipeline ? "ai" : summaryOwner(note);
+    const own = owner === "user";
     const preview = result.preview || (own ? result.summary : "");
     const patch: NotePatch = {
       ...(options.pipeline?.keepSummary ? {} : { summary: own ? latest.summary : neutralizeText(result.summary) }),
       ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {}),
-      ...(preview && !options.pipeline ? { autoPreview: neutralizeText(preview) } : {}),
+      ...(preview && !options.pipeline ? { autoPreview: neutralizeText(dropPlaceholderPictures(preview)) } : {}),
       detail: neutralizeText(composed.detail),
       aiDetail: mode === "fresh" ? "rewrite" : "result",
       visualReferences: neutralizeText(visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language))),
@@ -1177,6 +1199,8 @@ export class TopicRuns {
         console.error("Visual Agent Map tree proposals", error);
       }
     if (job.exchangeId) this.exchanges()?.completed(job.exchangeId);
+    // A batch says it once, at its end.
+    if (owner === "unknown" && !options.sendAgain) options.notify?.(t("ui.summary_unsure_backed_up_0", 1));
     // The web switch is on and nothing was retrieved: the note is kept, and the user is told. No retry.
     if (context.switches?.web && result.retrievals === 0) options.notify?.(t("ui.research_web_none"));
     this.ports.clearOtherHistory(options.origin);
@@ -1273,6 +1297,7 @@ export class TopicRuns {
         detail: written.detail,
         formatIssues: mode === "top" ? [] : result.formatIssues,
         model: used.model,
+        reasoning: used.reasoning,
         language: context.outputLanguage ?? this.ports.settings().language,
         template: writeContext.detailTemplate,
         ...(mode === "top" ? chartGuard(mode, composed.record) : {})

@@ -7,6 +7,7 @@ import { arrangeNewTree, layoutOf } from "../../map-layout";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import { dedupeImageEmbeds } from "../../core/image-keys";
+import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { type SelectionSynthesisTask } from "./topic-synthesis";
 import { formatIssuesPatch } from "./note-write-helpers";
 import type { AiResult, TaskContext } from "../../ai/types";
@@ -18,6 +19,7 @@ import { type NoteWriteRecord } from "./note-write-record";
 import { type SelectionSynthesisRun } from "./selection-synthesis";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
+import { notePictures } from "./research-write";
 
 /** What saving a synthesis as a new topic needs from the map view. */
 export interface IntegratedNodeHost {
@@ -121,9 +123,20 @@ export class IntegratedNode {
         complete: {
           patch: {
             summary: result.summary,
-            ...(result.preview ? { autoPreview: result.preview } : {}),
+            ...(result.preview ? { autoPreview: dropPlaceholderPictures(result.preview) } : {}),
             detail: dedupeImageEmbeds(
-              canonicalDetail(guardInlineHtmlLinks(result.detail), noteLanguageOf(language), detailTemplate)
+              canonicalDetail(
+                dropPlaceholderPictures(
+                  guardInlineHtmlLinks(result.detail),
+                  notePictures(
+                    this.plugin.repo,
+                    sources[0].path,
+                    latest.documents.map(document => document.content).join("\n\n")
+                  )
+                ),
+                noteLanguageOf(language),
+                detailTemplate
+              )
             ),
             aiDetail: "result",
             visualReferences: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
@@ -188,6 +201,7 @@ export class IntegratedNode {
           detail: savedNote.detail,
           formatIssues: result.formatIssues,
           model,
+          reasoning: task.reasoning,
           language,
           template: detailTemplate
         });

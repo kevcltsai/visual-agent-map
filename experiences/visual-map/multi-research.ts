@@ -1,3 +1,4 @@
+import { summaryOwner } from "../../core/detail-ai-hash";
 import { errorMessage } from "../../core/error-message";
 import { ResearchRun } from "./research-run";
 import { StructureReviewControl } from "./structure-review-control";
@@ -615,6 +616,7 @@ export class MultiResearch {
                 });
                 throw error;
               }
+              if (outcome && summaryOwner(note) === "unknown") web.unsure = (web.unsure ?? 0) + 1;
               session?.settle(child.id, batchSignal.aborted && !outcome ? "stopped" : "written");
               come({
                 id: child.id,

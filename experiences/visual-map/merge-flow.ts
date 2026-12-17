@@ -26,6 +26,7 @@ import {
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import { dedupeImageEmbeds } from "../../core/image-keys";
+import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import type { AiResult } from "../../ai/types";
 import { aiLockedError, type AiLockReason } from "../../core/ai-lock";
 import { aiWriteGate } from "../../core/ai-write-gate";
@@ -48,6 +49,7 @@ import type { ContentLanguage } from "../../i18n";
 import { formatIssuesPatch } from "./note-write-helpers";
 import type { App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
+import { notePictures } from "./research-write";
 
 /** How long the "merged, can undo" Notice stays, so its Undo button can be used. */
 export const MERGE_DONE_NOTICE_MS = 15000;
@@ -772,9 +774,9 @@ export class MergeFlow {
             ? {
                 patch: {
                   summary: content.summary,
-                  ...(content.preview ? { autoPreview: content.preview } : {}),
+                  ...(content.preview ? { autoPreview: dropPlaceholderPictures(content.preview) } : {}),
                   // A new note: only an image repeated inside the merged Detail is dropped.
-                  detail: this.mergedText(content, mergeTemplate, language),
+                  detail: this.mergedText(content, mergeTemplate, language, sources),
                   visualReferences: visualReferencesMarkdown(content.visualReferences, noteLanguageOf(language)),
                   prompt: mergeGoalTask(language),
                   sourcePaths: sources.map(source => source.path),
@@ -852,9 +854,9 @@ export class MergeFlow {
       const references = visualReferencesMarkdown(content.visualReferences, noteLanguageOf(language));
       patch = {
         summary: content.summary,
-        ...(content.preview ? { autoPreview: content.preview } : {}),
+        ...(content.preview ? { autoPreview: dropPlaceholderPictures(content.preview) } : {}),
         // The merge rewrites the target's Detail in full: only an image repeated inside the new Detail is dropped.
-        detail: this.mergedText(content, detailTemplate, language),
+        detail: this.mergedText(content, detailTemplate, language, sources),
         status: "completed",
         sourcePaths,
         ...(references.trim() ? { visualReferences: references } : {}),
@@ -921,9 +923,19 @@ export class MergeFlow {
     if (!content) this.mergeDoneNotice(name || sourceNotes[0].title, mergeStep);
     await this.finishMerge(target.id);
   }
-  /** The merged Detail as it is written: links guarded, sections in order, no repeated image. */
-  private mergedText(content: { detail: string }, template: DetailTemplate, language: ContentLanguage): string {
-    return dedupeImageEmbeds(canonicalDetail(guardInlineHtmlLinks(content.detail), noteLanguageOf(language), template));
+  /** The merged Detail as it is written: links guarded, no promised picture, sections in order, no repeated image. */
+  private mergedText(
+    content: { detail: string },
+    template: DetailTemplate,
+    language: ContentLanguage,
+    sources: readonly MapNode[]
+  ): string {
+    const old = sources.map(source => this.host.notes().get(source.id)?.detail ?? "").join("\n\n");
+    const detail = dropPlaceholderPictures(
+      guardInlineHtmlLinks(content.detail),
+      notePictures(this.plugin.repo, sources[0].path, old)
+    );
+    return dedupeImageEmbeds(canonicalDetail(detail, noteLanguageOf(language), template));
   }
   /** A merge by hand says it is done and offers the undo while it is still the newest step. */
   private mergeDoneNotice(title: string, mergeStep: TransactionEntry): void {

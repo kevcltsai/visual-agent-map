@@ -441,7 +441,8 @@ async function createOutlineNotes(
       // Pushed first: if the summary write throws, the caller's rollback still finds (and removes) this note.
       created.push(note);
       const summary = cleanOutlineSummary(node.summary);
-      if (summary) await repository.updateNote(note.path, { summary });
+      // Always the AI's one sentence (`OutlineNode.summary`): a heading of the user's own has none.
+      if (summary) await repository.updateNote(note.path, { summary, aiDetail: "result" });
     } catch (error) {
       return { created, failure: errorMessage(error) };
     }

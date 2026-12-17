@@ -1002,6 +1002,8 @@ export class AiTaskService {
     /** The count issues of the written note (`AiResult.formatIssues`); the diagrams must not change them. */
     countIssues?: ReturnType<typeof checkCounts>;
     model: string;
+    /** The effort the note was written with; absent: the one of the settings. */
+    reasoning?: unknown;
     signal?: AbortSignal;
     onExchange?: (id: string) => void;
   }): Promise<string> {
@@ -1013,6 +1015,7 @@ export class AiTaskService {
       request.input.outputLanguage ?? this.options.language(),
       this.runtimeIdFor(request.model),
       request.model,
+      normalizeReasoningLevel(request.reasoning ?? this.options.defaultReasoning()),
       request.signal,
       this.options.exchangeLoggingEnabled() ? this.options.exchanges() : null,
       request.onExchange
@@ -1076,6 +1079,7 @@ export class AiTaskService {
     language: ContentLanguage,
     provider: "claude" | "codex",
     model: string,
+    effort: ReasoningLevel,
     signal: AbortSignal | undefined,
     exchanges: AiExchangeLog | null,
     onExchange?: (id: string) => void
@@ -1108,7 +1112,7 @@ export class AiTaskService {
         step,
         {
           model,
-          effort: "low",
+          effort,
           topic: input.title,
           mode: input.mode ?? "task",
           taskName: "chart",
@@ -1121,8 +1125,8 @@ export class AiTaskService {
             aborted(error) ? (error instanceof Error ? error.message : String(error)) : notAdded(codeOf(error)),
           onBegin: onExchange,
           task: {
-            timeoutMs: 180_000,
-            timeoutMessage: translate(this.options.language(), "ui.ai_task_exceeded_0_minutes", 3),
+            timeoutMs: 300_000,
+            timeoutMessage: translate(this.options.language(), "ui.ai_task_exceeded_0_minutes", 5),
             webSearch: false,
             textOnly: true,
             searchBudget: 0

@@ -263,3 +263,28 @@ test('I11: a coordinates-only write after an import does not block undo (D-2026-
   assert.equal(h.notesIn('Unassigned').length, 3, 'the notes are parked');
   assert.deepEqual(h.orphans(), []);
 });
+
+test('the one-line summaries of an AI outline are the AI\'s on the cards too', async () => {
+  const h = await harness();
+  const nodes = [{ ...outline('R')[0], summary: 'The AI wrote this line.' }];
+  await h.view.outlineImportRun.importOutlineIntoMap(request(nodes), { kind: 'tree' });
+  const note = await h.repo.readNote(imported(h)[0].path);
+  assert.equal(note.summary, 'The AI wrote this line.');
+  assert.equal(load('core/detail-ai-hash.ts', { obsidian }).summaryOwner(note), 'ai');
+});
+
+test('the summary a note is made with is the AI\'s; text typed into the file of a new note is the user\'s, and of an older note nobody can tell', async () => {
+  const { repo, contents } = fixture('en');
+  const { summaryOwner } = load('core/detail-ai-hash.ts', { obsidian });
+  const { placeholder } = load('core/repository-note-body.ts', { obsidian });
+  const map = { id: 'm', title: 'M', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  const make = async (title, initial) => (await repo.createNote(title, 'm1', map, MAP, 'workspace', initial)).path;
+  const owner = async path => summaryOwner(await repo.readNote(path));
+  assert.equal(await owner(await make('Chapter', { summary: 'Written by the plan.' })), 'ai');
+  const typed = await make('Typed');
+  assert.equal(await owner(typed), 'none');
+  contents.set(typed, contents.get(typed).replaceAll(placeholder('en'), 'My own words.'));
+  assert.equal(await owner(typed), 'user');
+  contents.set(typed, contents.get(typed).replace(/^preview-initialized: .*\n/m, ''));
+  assert.equal(await owner(typed), 'unknown');
+});

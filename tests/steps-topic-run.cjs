@@ -1336,3 +1336,85 @@ test('research: a run without a plan has neither planBrief nor planFigureNames i
   await handle.finished;
   assert.ok(!('planBrief' in h.log.asks[0].context) && !('planFigureNames' in h.log.asks[0].context));
 });
+
+// ---- what a research may do with a summary, pictures it only promises, and the effort of its charts ----
+const files = backup => {
+  const log = [];
+  return { log, hooks: { readRaw: async file => `RAW ${file}`, backupNote: async (file, raw) => { log.push([file, raw]); return { ok: backup, path: backup ? 'Backup/A.md' : undefined }; } } };
+};
+const unsureNote = over => fakeNote({ summary: 'Words of unknown origin.', previewInitialized: true, ...over });
+
+test('research: a picture the AI only promised never reaches the note', async () => {
+  const h = researchRuns({ reply: { detail: 'Leaf.\n\n![羅勒葉緣變黑](待補)\n\nMore.', preview: 'Short.\n\n![x](待補)' } });
+  await (await h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'm1' } }))).finished;
+  assert.ok(h.log.writes.every(([, patch]) => !JSON.stringify(patch).includes('待補')));
+  assert.match(h.store.get('A.md').detail, /Leaf\.[\s\S]*More\./);
+});
+
+test('research: a summary typed into a note that no summary was ever written to stays, without a backup', async () => {
+  const f = files(true);
+  const h = researchRuns({ notes: { 'A.md': unsureNote({ summary: '我家的迷迭香去年悶死過一盆…先記著。', previewInitialized: false, summaryNeverWritten: true }) } });
+  await (await h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'm1' }, ...f.hooks }))).finished;
+  assert.equal(h.store.get('A.md').summary, '我家的迷迭香去年悶死過一盆…先記著。');
+  assert.equal(h.store.get('A.md').summaryTextHash, 'manual');
+  assert.equal(h.log.notices.filter(text => text.includes('not known')).length, 0);
+});
+
+test('research and integration: a summary of an unknown writer is replaced only after a backup, and the user is told', async () => {
+  for (const kind of ['research', 'integrateChildren']) {
+    const f = files(true);
+    const notes = { 'A.md': unsureNote() };
+    const h = kind === 'research' ? researchRuns({ notes }) : integrateRuns({ notes });
+    const said = [];
+    const extra = { ...f.hooks, notify: text => said.push(text) };
+    const run = await h.runs.start('A.md', kind, kind === 'research' ? h.options({ runOnce: { model: 'm1' }, ...extra }) : h.opts(extra));
+    await run?.finished;
+    assert.deepEqual(f.log, [['A.md', 'RAW A.md']], kind);
+    assert.notEqual(h.store.get('A.md').summary, 'Words of unknown origin.', kind);
+    assert.equal(said.filter(text => /writer is not known: 1\./.test(text)).length, 1, kind);
+  }
+});
+
+test('research and integration: no backup, no write', async () => {
+  for (const kind of ['research', 'integrateChildren']) {
+    const f = files(false);
+    const notes = { 'A.md': unsureNote({ detail: 'mine' }) };
+    const h = kind === 'research' ? researchRuns({ notes }) : integrateRuns({ notes });
+    const failed = [];
+    const run = await h.runs.start('A.md', kind, kind === 'research' ? h.options({ runOnce: { model: 'm1' }, ...f.hooks, failed: text => failed.push(text) }) : h.opts({ ...f.hooks, failed: text => failed.push(text) }));
+    await run?.finished;
+    const { summary, detail, status } = h.store.get('A.md');
+    assert.deepEqual([summary, detail], ['Words of unknown origin.', 'mine'], kind);
+    assert.notEqual(status, 'running', kind);
+    assert.equal(failed.length, 1, kind);
+    assert.equal(h.runs.isRunning('A.md'), false, kind);
+  }
+});
+
+test('integrateChildren: the summary the user wrote stays and the preview says what was found', async () => {
+  const h = integrateRuns({ notes: { 'A.md': fakeNote({ summary: 'Mine.', summaryNeverWritten: true }) } });
+  await h.runs.start('A.md', 'integrateChildren', h.opts());
+  assert.equal(h.store.get('A.md').summary, 'Mine.');
+  assert.equal(h.store.get('A.md').autoPreview, 'NS');
+});
+
+test('the charts of a research and of an integration are asked with the effort the run had', async () => {
+  const h = researchRuns();
+  await (await h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'm1', reasoning: 'high' } }))).finished;
+  assert.equal(h.log.charts[0].reasoning, 'high');
+  const i = integrateRuns();
+  await i.runs.start('A.md', 'integrateChildren', i.opts({ runOnce: { model: 'm1', reasoning: 'high' } }));
+  assert.equal(i.log.charts[0].reasoning, 'high');
+});
+
+test('the cross proofread corrects the AI\'s summary and leaves one the user wrote', async () => {
+  for (const [summaryTextHash, written] of [[S.load('core/detail-ai-hash.ts', { obsidian: S.obsidian }).summaryTextHash('Needs 70 cups.'), 1], ['manual', 0]]) {
+    const note = fakeNote({ summary: 'Needs 70 cups.', summaryTextHash, detail: 'D', status: 'completed' });
+    const writes = [];
+    const repo = { readNote: async () => ({ ...note }), updateNoteGuarded: async (_path, patch) => { writes.push(patch); Object.assign(note, patch); return 'written'; } };
+    const { runs } = researchRuns({ extra: { repository: () => repo } });
+    await runs.proof.applyCrossFix({ path: 'A.md', saved: { ...note }, issue: { id: 'A', card: 'A', old: '70 cups', new: '77 cups', why: '' }, known: { figures: [{ card: 'b', name: 'Cups', value: '77', note: '' }], others: [] }, map: undefined, origin: 'v', signal: new AbortController().signal, onWritten() {} });
+    assert.equal(writes.length, written, summaryTextHash);
+    assert.equal(note.summary, written ? 'Needs 77 cups.' : 'Needs 70 cups.');
+  }
+});

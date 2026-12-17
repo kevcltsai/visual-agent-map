@@ -20,6 +20,7 @@ import type { CardRuns } from "./card-runs";
 import type { RunAvailability } from "./run-availability";
 import type { PlanBlocks } from "./plan-blocks";
 import type { TopicChatRequest } from "./topic-chat-request";
+import { summaryOwner } from "../../core/detail-ai-hash";
 
 /** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
 export function researchMediaLine(
@@ -197,6 +198,8 @@ export class TopicChatWork {
           tallyResearch(outcome.web, done.result);
         } else {
           let written = false;
+          const unsure =
+            summaryOwner(await this.plugin.repo.readNote(target.path, this.map ?? undefined)) === "unknown";
           await this.startSynthesis(
             target,
             {
@@ -206,6 +209,7 @@ export class TopicChatWork {
               }),
               researchMode: "local",
               subtreeIntegration: true,
+              batched: true,
               skipCharts: true,
               runOnce: choice,
               signal: controller.signal,
@@ -225,6 +229,7 @@ export class TopicChatWork {
           if (written) {
             outcome.done++;
             outcome.rewritten++;
+            if (unsure) outcome.web.unsure = (outcome.web.unsure ?? 0) + 1;
           }
         }
       } catch {

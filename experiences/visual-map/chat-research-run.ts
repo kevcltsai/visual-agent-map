@@ -40,12 +40,23 @@ export interface ResearchWebTally {
   proof?: ResearchProofOutcome[];
   /** What the picture search of each researched card without a picture came to; nothing for a card that was not searched or allowed a search. */
   image?: ResearchImageOutcome[];
+  /** Cards whose summary was replaced although nobody knows who wrote it: the note as it was is in the backups. */
+  unsure?: number;
 }
 
 /** Adds what the proofread and the picture search of one researched card came to (nothing for a card that was not written). */
 export function tallyResearch(web: ResearchWebTally, result: Pick<AiResult, "proof" | "image"> | undefined): void {
   if (result?.proof) (web.proof ??= []).push(result.proof);
   if (result?.image) (web.image ??= []).push(result.image);
+}
+
+/** Adds the tally of one batch to that of the run it belongs to. */
+export function addTally(run: ResearchWebTally, batch: ResearchWebTally): void {
+  run.searches += batch.searches;
+  if (batch.media) run.media = batch.media;
+  if (batch.proof) (run.proof ??= []).push(...batch.proof);
+  if (batch.image) (run.image ??= []).push(...batch.image);
+  if (batch.unsure) run.unsure = (run.unsure ?? 0) + batch.unsure;
 }
 
 /** The line that says how many web searches a research batch made (none when the AI made no search). */
@@ -56,7 +67,8 @@ export function researchWebLines(web: ResearchWebTally): MapChatLine[] {
     ...(web.searches ? [{ status: "done" as const, text: t("ui.multi_research_searches_0", web.searches) }] : []),
     ...(web.media ? [{ status: "done" as const, text: web.media }] : []),
     ...(proof ? [{ status: "done" as const, text: proof }] : []),
-    ...(image ? [{ status: "done" as const, text: image }] : [])
+    ...(image ? [{ status: "done" as const, text: image }] : []),
+    ...(web.unsure ? [{ status: "done" as const, text: t("ui.summary_unsure_backed_up_0", web.unsure) }] : [])
   ];
 }
 

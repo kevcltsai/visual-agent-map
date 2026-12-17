@@ -459,8 +459,8 @@ test('chart success: begin(chart.add@1), ox, sent(request only), received, miles
   assert.equal(h.order[2][2], JSON.stringify({ via: 'fake', n: 1 }, null, 2));
   assert.deepEqual(h.ids, [begin[1]]);
   const call = h.state.calls[0], controls = call.controls;
-  assert.equal(call.effort, 'low'); assert.equal(controls.timeoutMs, 180_000);
-  assert.equal(controls.timeoutMessage, translate('en', 'ui.ai_task_exceeded_0_minutes', 3));
+  assert.equal(call.effort, 'low', 'no run effort given: the settings level'); assert.equal(controls.timeoutMs, 300_000);
+  assert.equal(controls.timeoutMessage, translate('en', 'ui.ai_task_exceeded_0_minutes', 5));
   assert.equal(controls.webSearch, false); assert.equal(controls.textOnly, true); assert.equal(controls.searchBudget, 0);
   assert.deepEqual(h.state.routes, [['codex', '/plugin', true]]);
   assert.equal(controls.signal.aborted, false);

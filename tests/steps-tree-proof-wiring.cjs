@@ -282,12 +282,13 @@ test('a card queued for research counts as busy', async () => {
   assert.ok(!h.requests.some(request => titles(request).includes('Rent')));
 });
 
-test('全部研究 on trees that are all researched says nothing was left, with no notice', async () => {
+test('全部研究 on trees that are all researched says that nothing was left and what to choose', async () => {
   const h = await tree();
   for (const node of h.view.map.nodes) delete node.treeKind;
   const start = notices.length;
   assert.equal(await h.view.researchAll.startResearchAll(), true);
-  assert.deepEqual(noticesFrom(start), []);
+  assert.equal(noticesFrom(start).length, 1);
+  assert.match(noticesFrom(start)[0], /7 cards are researched already.*Re-research all/);
 });
 
 test('writeAligned skipped for a locked head: the family is not reported as a failure, the lock stays', async () => {
@@ -563,4 +564,15 @@ test('R2 L3: a paint that fails while the run reports its progress does not end 
   assert.equal(h.view.treeProof.proofRuns.isRunning(h.view.researchAll.treeProofKey()), false, 'the run is released');
   await history(h)[0].undo();
   assert.match(raw(h, h.cost), /Total cost is 40\./);
+});
+
+test('a number in a summary the user typed on the card is not corrected; in one the AI wrote it is', async () => {
+  for (const [mark, expected] of [[{ summaryTextHash: 'manual' }, 'I counted 41.'], [{ aiDetail: 'result' }, 'I counted 36.']]) {
+    const h = await tree();
+    await h.repo.updateNote(h.cost.path, { summary: 'I counted 41.', ...mark });
+    await sync(h);
+    h.reply = request => ({ edits: request.cards.some(card => card.id === h.rent.id) ? [edit(h, h.cost, 'I counted 41.', 'I counted 36.')] : [], missing: [], lookup: [] });
+    await finish(h);
+    assert.equal((await h.repo.readNote(h.cost.path)).summary, expected, JSON.stringify(mark));
+  }
 });

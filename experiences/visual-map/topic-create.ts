@@ -171,7 +171,8 @@ export class TopicCreate {
         ? {
             complete: {
               patch: {
-                ...(start.summary ? { summary: start.summary } : {}),
+                // Only a chat reply starts a card with a summary: the text is the AI's.
+                ...(start.summary ? { summary: start.summary, aiDetail: "result" as const } : {}),
                 ...(start.prompt ? { prompt: start.prompt } : {})
               }
             }

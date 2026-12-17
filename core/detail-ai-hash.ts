@@ -4,6 +4,7 @@ import { contentHash } from "./content-hash";
 import { amountsIn } from "./evidence-tokens";
 import { deepSummaryOf } from "./deep-summary";
 import { isPlaceholder } from "./note-placeholder";
+import { isBookCardFrontmatter } from "./repository-note-body";
 import type { Note, NotePatch } from "./repository-note-types";
 
 /** Frontmatter: the hash of the whole Detail as the AI last wrote it. Any other change to Detail leaves it, so it no longer matches. */
@@ -26,10 +27,19 @@ export const SUMMARY_MANUAL = "manual";
 export const summaryTextHash = (summary: string): string => `v1:${contentHash(summary.trim())}`;
 export const readSummaryHashes = (
   fm: Record<string, unknown>
-): Required<Pick<Note, "summaryAiHash" | "summaryTextHash">> => ({
+): Required<Pick<Note, "summaryAiHash" | "summaryTextHash">> & Pick<Note, "summaryNeverWritten"> => ({
+  // A card an older version made for a book's structure is in that state too, with the AI's summary.
+  ...(fm["preview-initialized"] === false && !isBookCardFrontmatter(fm) ? { summaryNeverWritten: true } : {}),
   summaryAiHash: readDetailAiHash(fm[SUMMARY_AI_HASH_KEY]),
   summaryTextHash:
     fm[SUMMARY_TEXT_HASH_KEY] === SUMMARY_MANUAL ? SUMMARY_MANUAL : readDetailAiHash(fm[SUMMARY_TEXT_HASH_KEY])
+});
+
+/** The summary fields of a new note. The only summary a note is made with (in its body) is the AI's: a card of a book's structure. */
+export const newSummaryFields = (placeholderText: string, summary: string): Record<string, unknown> => ({
+  summary: placeholderText,
+  "preview-initialized": false,
+  ...(summary ? { [SUMMARY_TEXT_HASH_KEY]: summaryTextHash(summary) } : {})
 });
 
 /**
@@ -62,17 +72,24 @@ export function patchSummaryHashes(
 
 /**
  * Whose text the Summary is. "none": there is no text, so the AI may write one. "unknown": a note from before the text was recorded.
+ * Text in a note that no summary was ever written to was typed into the file, so it is the user's.
  * A researched card with points and no record is such a note too: light research and 深摘要 wrote them without one.
  */
 export function summaryOwner(
-  note: Partial<Pick<Note, "summary" | "summaryAiHash" | "summaryTextHash" | "researchOutline">> & { status?: string }
+  note: Partial<
+    Pick<Note, "summary" | "summaryAiHash" | "summaryTextHash" | "researchOutline" | "summaryNeverWritten">
+  > & {
+    status?: string;
+  }
 ): "none" | "ai" | "user" | "unknown" {
   const summary = note.summary ?? "";
   if (!summary.trim() || isPlaceholder(summary)) return "none";
   if (note.summaryTextHash) return note.summaryTextHash === summaryTextHash(summary) ? "ai" : "user";
   if (writtenBy(note.summaryAiHash, summaryAiHash(summary)) === "user") return "user";
   const researched = !!note.status && note.status !== "idea" && note.status !== "error";
-  return deepSummaryOf(summary) && !note.researchOutline && !researched ? "user" : "unknown";
+  return (note.summaryNeverWritten || deepSummaryOf(summary)) && !note.researchOutline && !researched
+    ? "user"
+    : "unknown";
 }
 
 type DetailState = { detail: string; detailAiHash?: string };

@@ -45,13 +45,14 @@ function menus(h) {
 const openArrow = h => h.view.treeProofMenu.openTreeProofMenu({}, dom.element('button'));
 const pick = (items, title) => items.find(item => item.title === title);
 
-test('全部研究 pressed with every card researched opens the menu instead of a notice; its entry researches every card again', async () => {
+test('全部研究 pressed with every card researched says so and what to choose, and opens the menu; its entry researches every card again', async () => {
   const h = await tree();
   const opened = menus(h);
   const start = notices.length;
   h.view.researchBar.pressResearchAll(dom.element('button'));
   await until(() => opened.length === 1, 'the menu opens');
-  assert.deepEqual(notices.slice(start), []);
+  assert.equal(notices.length, start + 1);
+  assert.ok(notices.at(-1).includes('3 cards') && notices.at(-1).includes(AGAIN), notices.at(-1));
   assert.equal(h.asks.length, 0);
   assert.ok(pick(opened[0], AGAIN), 'the entry is there');
   pick(opened[0], AGAIN).run();

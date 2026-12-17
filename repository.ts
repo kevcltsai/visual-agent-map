@@ -106,6 +106,7 @@ import { normalizeReasoningLevel } from "./ai/task-policy";
 import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
 import {
   DETAIL_AI_HASH_KEY,
+  newSummaryFields,
   patchSummaryHashes,
   readSummaryHashes,
   detailAiHash,
@@ -1256,8 +1257,7 @@ export class Repository {
       "topic-state": "active",
       "agent-map-id": map.id,
       title,
-      summary: placeholder(this.noteLanguage),
-      "preview-initialized": false,
+      ...newSummaryFields(placeholder(this.noteLanguage), withoutPlanMarkers(initial.summary ?? "")),
       model,
       "model-source": modelSource,
       ...(initial.researchMode ? { "research-mode": initial.researchMode } : {}),

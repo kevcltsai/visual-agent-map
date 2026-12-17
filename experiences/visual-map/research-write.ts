@@ -1,8 +1,10 @@
 import { t, type ContentLanguage, type NoteLanguage } from "../../i18n";
-import type { AiResult, TaskContext } from "../../ai/types";
+import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { type Note } from "../../repository";
 import type { UpdateMode } from "../../ai/note-style-recipe";
+import { summaryOwner } from "../../core/detail-ai-hash";
+import type { PictureCheck } from "../../core/placeholder-pictures";
 import { chartPreserves, composeWriteback, type WritebackMode, type WritebackRecord } from "../../ai/note-writeback";
 
 /** The backup and raw-read hooks the "fresh" write-back needs; the view builds them over the vault. */
@@ -27,6 +29,8 @@ export interface QueuedCharts {
   detail: string;
   formatIssues?: AiResult["formatIssues"];
   model: string;
+  /** The effort of the run that wrote the note: its charts are asked with the same. */
+  reasoning?: ReasoningLevel;
   language: ContentLanguage;
   template?: DetailTemplate;
   /** "top": the diagrams may only be applied when `preserve` accepts the diagrammed text. */
@@ -36,12 +40,35 @@ export interface QueuedCharts {
   owner?: AbortSignal;
 }
 
+/** What tells a picture of AI text for the note at `path` from one that is not there (`old`: the Detail the note has). */
+export const notePictures = (
+  repo: { linkedFileExists?(target: string, fromPath: string): boolean },
+  path: string,
+  old: string
+): PictureCheck => ({
+  ...(repo.linkedFileExists ? { exists: target => repo.linkedFileExists!(target, path) } : {}),
+  old
+});
+
 /** What the chart step needs to keep a "top" write-back's old text: the diagrammed text must still hold it, byte for byte. */
 export function chartGuard(
   mode: WritebackMode,
   record: WritebackRecord
 ): Pick<QueuedCharts, "updateMode" | "preserve"> {
   return { updateMode: mode, preserve: charted => chartPreserves(record, charted) };
+}
+
+/**
+ * The note file before a run whose write would replace a summary nobody knows the writer of; null when there is nothing to back up (or the
+ * host has no files). A file that cannot be read throws, so no AI call is spent on it.
+ */
+export async function readUnsure(note: Note, path: string, hooks: WritebackHooks): Promise<string | null> {
+  return hooks.readRaw && hooks.backupNote && summaryOwner(note) === "unknown" ? hooks.readRaw(path) : null;
+}
+
+/** Backs that file up; false: it failed, so the summary is not replaced. */
+export async function backupUnsure(content: string | null, path: string, hooks: WritebackHooks): Promise<boolean> {
+  return content === null || (await hooks.backupNote!(path, content).catch(() => ({ ok: false }))).ok;
 }
 
 /** "fresh" only: reads the whole note file before the run changes any field; null when it cannot be read. */

@@ -137,6 +137,7 @@ test('A4 promote: text becomes a card (first line title, full text summary) unde
   const note = await h.repo.readNote(created.path);
   assert.equal(note.title, 'Pricing idea');
   assert.match(note.summary, /second line/);
+  assert.equal(load('core/detail-ai-hash.ts', { obsidian }).summaryOwner(note), 'user', 'the text the user wrote is the user\'s on the card too');
   assert.equal(h.noteFiles(), files + 1);
   assert.equal(h.view.history.past.length, past + 1, 'one undo step');
   await h.view.historyTravel.travel(false);

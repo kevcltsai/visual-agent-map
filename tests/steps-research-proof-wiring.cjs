@@ -20,6 +20,8 @@ async function harness({ read = false, detail = read ? `${SENTENCE} [a](${READ})
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
   await app.vault.create(MAP, core.serializeMap(mapDoc));
+  // The picture the notes of these tests show.
+  await app.vault.create('attachments/a.png', '');
   const node = await repo.createNote('Tower', 'gpt-6-luna', mapDoc, MAP, 'workspace');
   await repo.updateNote(node.path, { prompt: 'Research the tower', detail: 'Old text.' });
   mapDoc.nodes.push(node);

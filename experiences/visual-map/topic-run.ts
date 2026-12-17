@@ -605,11 +605,13 @@ export class TopicRuns {
     return runResearchOutline(ports.aiCalls(), request, signal);
   }
 
-  /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). An unresearched card stays
-   * unresearched; a researched one only gets the new summary, its preview and all else stay. */
+  /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). The status stays; a
+   * card written from its note only gets the new summary, its preview and all else stay. */
   async writeOutline(input: {
     path: string;
     saved: Note;
+    /** Written from the text of its own note. */
+    researched: boolean;
     /** Absent: the summary is the user's and stays; only the preview is written. */
     summary: string | undefined;
     preview: string;
@@ -618,8 +620,7 @@ export class TopicRuns {
     signal: AbortSignal;
     onWritten: (change: { before: Note; after: Note }) => void;
   }): Promise<"written" | "skipped"> {
-    const { path, summary, saved } = input;
-    const researched = saved.status !== "idea" && saved.status !== "error";
+    const { path, summary, saved, researched } = input;
     const patch = outlinePatch(saved, researched, {
       ...input,
       summary: summary && neutralizeText(summary),

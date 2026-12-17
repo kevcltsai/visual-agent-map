@@ -12,6 +12,7 @@ import {
   recordOf,
   type BookStepBase
 } from "../book-pipeline/base";
+import { saysCardIsEmpty, withoutCardStatus } from "./card-status";
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
 
@@ -47,6 +48,7 @@ export interface ResearchOutlineRequest extends BookStepBase {
 }
 /** What one card gets: its 深摘要 (see core/deep-summary.ts), its preview, and the English words its cover is searched by. */
 export interface ResearchOutlineText {
+  /** Empty: the reply only says that the card has nothing yet, because its title names no subject. Nothing is to be written. */
   summary: string;
   /** Empty for a researched card: it keeps the preview it has. */
   preview: string;
@@ -107,10 +109,18 @@ function previewWithout(preview: string, said: readonly string[]): string {
     .slice(0, PREVIEW_MAX);
 }
 
+/** The sentences of a preview that are not said yet, without its table and charts. */
+const proseOf = (preview: string, said: readonly string[]): string[] =>
+  previewWithout(preview, said)
+    .split("\n")
+    .filter(line => !line.includes("|"))
+    .flatMap(sentencesOf)
+    .map(sentence => singleLine(sentence, 200));
+
 /** 全部研究深摘要: the summary, the preview and the cover words of each card of a tree; of a researched card only the summary counts. */
 export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, ResearchOutlineReply> = {
   id: "research-outline",
-  version: 5,
+  version: 6,
   render: request => {
     const { cards, write, language, title, findings, covers, today } = request;
     const codes = new Map(cards.map((card, index) => [card.id, `n${index + 1}`]));
@@ -153,15 +163,28 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
       const row = recordOf(item, "cards");
       const card = request.cards.find((_, index) => `n${index + 1}` === row.card);
       if (!card || texts.has(card.id)) continue;
-      const lead = singleLine(row.summary, 200);
-      const points = (Array.isArray(row.points) ? row.points : [])
+      const said = singleLine(row.summary, 200);
+      // Without a note the AI may write about the card ("not researched yet") instead of its subject.
+      const onSubject = card.content ? (text: string) => text : withoutCardStatus;
+      const given = (Array.isArray(row.points) ? row.points : [])
         .map(point => singleLine(point, 200).replace(/^(?:[-*•]|\d+[.)、])\s*/, ""))
-        .filter(point => point && bare(point) !== bare(lead))
-        .slice(0, DEEP_SUMMARY_MAX_POINTS);
-      const preview = card.content
-        ? ""
-        : previewWithout(typeof row.preview === "string" ? row.preview : "", [lead, ...points]);
-      if (!lead || points.length < DEEP_SUMMARY_MIN_POINTS || (!preview && !card.content)) continue;
+        .filter(point => point && bare(point) !== bare(said));
+      const preview = typeof row.preview === "string" ? row.preview : "";
+      const written = onSubject(preview);
+      // One sentence alone may be misread: the card has no subject only when more of the reply says so. Otherwise the preview's
+      // first sentence takes its place.
+      const vague = !card.content && saysCardIsEmpty(said) && [preview, ...given].some(saysCardIsEmpty);
+      const lead = onSubject(said) || (said && !vague ? (proseOf(written, [])[0] ?? "") : "");
+      if (said && !lead) {
+        texts.set(card.id, { summary: "", preview: "" });
+        continue;
+      }
+      const points = given.map(onSubject).filter(Boolean).slice(0, DEEP_SUMMARY_MAX_POINTS);
+      // Points that went are made up for by the first sentences of the preview, which then does not say them again.
+      if (given.length >= DEEP_SUMMARY_MIN_POINTS && points.length < DEEP_SUMMARY_MIN_POINTS)
+        points.push(...proseOf(written, [lead, ...points]).slice(0, DEEP_SUMMARY_MIN_POINTS - points.length));
+      const shown = card.content ? "" : previewWithout(written, [lead, ...points]);
+      if (!lead || points.length < DEEP_SUMMARY_MIN_POINTS || (!shown && !card.content)) continue;
       // Live (haiku): "true：cat cafe, domestic cat" — the switch said back, and a second choice.
       const cover =
         request.covers && !card.content
@@ -172,7 +195,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
           : "";
       texts.set(card.id, {
         summary: composeDeepSummary(lead, points),
-        preview,
+        preview: shown,
         // English words only: "none", an empty text or another script is no picture.
         ...(/^(?!none$)[\x20-\x7e]*[a-z]{3}/i.test(cover) ? { cover } : {})
       });

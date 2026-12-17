@@ -182,7 +182,10 @@ export class CardFit {
     // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).
     if (this.mapCanvas.zoomTier !== "normal") this.holdDetailHeights(false);
     // A zoom tier (overview / detail) changes card heights on purpose: that is never a reason to push a neighbour. Looked at again at normal zoom.
-    if (this.mapCanvas.zoomTier === "overview" || this.mapCanvas.zoomTier === "detail") return;
+    // The first look of a map opened zoomed out is the exception: the cards are held at the height they have at normal zoom, so
+    // their places can be settled now (a long summary no longer makes the boxes cover each other behind the titles).
+    const firstLook = this.mapLayout.heightsSeenMap !== this.map.id;
+    if ((this.mapCanvas.zoomTier === "overview" || this.mapCanvas.zoomTier === "detail") && !firstLook) return;
     // A chat reply or an active drag has not finished placing its cards. Preserve the previous heights until it is done.
     if (this.renderHold > 0 || this.history.grouping || this.canvasHold.dragging) return;
     const now = new Map<string, number>();
@@ -202,6 +205,9 @@ export class CardFit {
     for (const [id, height] of now) if (height) this.mapLayout.heightsKnown.set(this.mapLayout.foldKey(id), height);
     if (first) {
       this.cardCoverLayer.recordOpeningCovers(this.mapCanvas.cardEls);
+      // A map saved when summaries were cut at 3 lines has its cards placed for those heights. Cards whose summary now shows
+      // more lines are looked at once; only a card really covering another moves, so a map without overlap is not written.
+      for (const id of this.cardsPastOldClamp()) grew.add(id);
     }
     if (!selecting) this.rememberDrawn(this.map.id, now);
     if (this.runsOver() && !this.settling) {
@@ -214,6 +220,28 @@ export class CardFit {
       return;
     }
     this.queueSettle(new Set(grew), previous);
+  }
+  /** A map opened zoomed out had no first look yet (settleCardHeights skips the zoom tiers): when the zoom returns to normal it gets it. */
+  settleFirstLookAfterTier(): void {
+    if (this.map && this.mapLayout.heightsSeenMap !== this.map.id) this.settleCardHeights();
+  }
+  /**
+   * Cards of a free height whose summary runs over the lines it was cut at before it was shown whole (3; 2 on a diamond or an
+   * ellipse). A card with a set height keeps it, so it is never one of these.
+   */
+  private cardsPastOldClamp(): Set<string> {
+    const past = new Set<string>();
+    for (const [id, card] of this.mapCanvas.cardEls) {
+      if (card.style?.height && !card.dataset?.detailHold) continue;
+      const summary = card.querySelector?.<HTMLElement>(".vam-card-summary:not(.vam-book-points)");
+      if (!summary?.offsetHeight) continue;
+      const line = parseFloat(summary.ownerDocument.defaultView?.getComputedStyle(summary).lineHeight ?? "");
+      if (!(line > 0)) continue;
+      const kind = card.dataset.topicKind;
+      const limit = kind === "hypothesis" || kind === "atomic" ? 2 : 3;
+      if (summary.offsetHeight > line * limit + 2) past.add(id);
+    }
+    return past;
   }
   /** At a map's first paint: the cards that are taller than when a view last drew them. None for a map not drawn since the start. */
   private grewUnseen(mapId: string, now: ReadonlyMap<string, number>): Set<string> {

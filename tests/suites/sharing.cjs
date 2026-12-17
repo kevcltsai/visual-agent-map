@@ -1274,9 +1274,10 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
     };
     // Re-taken when a card stopped showing the marks of a short list (viewer script) and the change tag moved onto the card's edge (viewer style); the rest is the same.
     // Re-taken for the deep summary: a card shows its first sentence (viewer script) and a summary keeps its lines (viewer style).
+    // Re-taken when card summaries stopped being cut at 2 or 3 lines (viewer style).
     // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering); re-taken for the image root (A3): only the viewer script and style differ from the file built at 08e4e5a19; re-taken again for picture nesting in the viewer drag (same: only the viewer script and style differ); re-taken when a question tree follows the map direction (only the viewer script differs); re-taken for the side lines of a question tree laid out sideways (only the viewer script differs); re-taken when the argument map was removed (only its card styles left the viewer); re-taken when the change tag grew a reason line (only the card rules the viewer takes from styles.css differ).
-    assert.equal(hashOf([]), '3386c344db6a305419ae2c114442c78edf44ce4948e00eedf20e473859b49238');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'c2f83e01bef7309e0e038985746e6f1881d746c3da87e1599088059a8295c579');
+    assert.equal(hashOf([]), '12c44802b7f55fefc5ff6503377d0fdff109c4e36def66b995138b073a3ba464');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'ad16bd0e5d988528177c54835c041f10c102bb981949eb7a06aa193c399bd637');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

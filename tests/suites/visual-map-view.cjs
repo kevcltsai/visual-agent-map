@@ -3005,11 +3005,11 @@ integrationTest('hypothesis-evidence: atomic, evidence, conclusion and action ca
   for (const kind of ['atomic', 'hypothesis', 'evidence', 'conclusion', 'action']) assert.ok(css.includes(`[data-topic-kind="${kind}"].vam-node .vam-hypothesis-tag`), `${kind} tag rule`);
   assert.match(css, /\.vam-hypothesis-tag \{ color: color-mix\(in srgb, var\(--vam-kind-hue\) \d+%, var\(--text-normal\)\); \}/, 'the tag takes the type hue');
 });
-integrationTest('hypothesis-evidence: a hypothesis title clamps at 3 lines, a hypothesis or atomic summary at 2, an atomic title stays at 2, and the clipped text is in the title attribute (B2)', () => {
+integrationTest('hypothesis-evidence: a hypothesis title clamps at 3 lines, a hypothesis or atomic summary is shown whole, an atomic title stays at 2, and the clipped text is in the title attribute (B2)', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.match(css, /^\[data-topic-kind="hypothesis"\] \.vam-card-title \{[^}]*-webkit-line-clamp: 3;[^}]*overflow: hidden;/m);
   assert.match(css, /^\[data-topic-kind="atomic"\] \.vam-card-title \{[^}]*-webkit-line-clamp: 2;/m);
-  assert.match(css, /^\[data-topic-kind="hypothesis"\] \.vam-card-summary, \[data-topic-kind="atomic"\] \.vam-card-summary \{ -webkit-line-clamp: 2; \}/m);
+  assert.doesNotMatch(css, /^\[data-topic-kind="hypothesis"\] \.vam-card-summary, \[data-topic-kind="atomic"\] \.vam-card-summary \{ -webkit-line-clamp/m);
   const long = 'A long claim that would stretch the diamond far past the card height '.repeat(4).trim();
   const f = heFixture({ notes: heNotes([['fact', { title: long, summary: long.toUpperCase() }], ['hyp', heHyp('weak')], ['other', {}]]) });
   f.view.mapCanvas.stageEl = hePatch(dom.element('stage')); f.view.renderNode(f.view.map.nodes.find(n => n.id === 'fact'));

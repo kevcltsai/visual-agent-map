@@ -100,6 +100,9 @@ export function noteHeadingSet(content: string): NoteHeadings | undefined {
     CANONICAL_HEADINGS
   );
 }
+const SUMMARY_HEADING = new RegExp(
+  `^## (?:${NOTE_HEADING_SETS.map(set => set["Current Summary"]).join("|")})[ \\t]*\\r?$`
+);
 /**
  * Fenced-code lines of a note body, the Detail block left out: a fence the Detail text opens and never closes must not
  * turn every section after the block into code (it would hide their headings from decoding and encoding).
@@ -112,7 +115,24 @@ function fencedOutsideDetail(lines: string[]): boolean[] {
     if (line.trim() === DETAIL_END) inDetail = false;
     return value;
   });
-  return fencedLines(masked);
+  const code = fencedLines(masked);
+  // A fence that runs over the Detail block, over the note's only summary heading or to the end of the note was never
+  // closed by its writer: what follows it is still the note.
+  const summary = (index: number): boolean => SUMMARY_HEADING.test(lines[index]);
+  const summaryOutside = lines.some((_, index) => !code[index] && summary(index));
+  for (let from = 0; from < lines.length; from++) {
+    if (!code[from]) continue;
+    let end = from;
+    while (end < lines.length && code[end]) end++;
+    const open =
+      fencedLines([...masked.slice(from, end), ""])[end - from] ||
+      lines
+        .slice(from, end)
+        .some((line, at) => line.trim() === DETAIL_START || (!summaryOutside && summary(from + at)));
+    if (open) code.fill(false, from, end);
+    from = end;
+  }
+  return code;
 }
 /** The interface language whose headings a note is written with (for tests and diagnostics); English without a marker. */
 export function noteHeadingLanguage(content: string): UiLanguage {
@@ -201,25 +221,14 @@ const plainPromptHeadings = (value: string): string => value.replace(/^ (?= *## 
 const CALLOUT_END = "<!-- visual-agent-map:callout:end -->";
 const CALLOUT_ENDS = new RegExp(`\\n*${CALLOUT_END}(?:[ \\t]*\\r?\\n)*`, "g");
 /** Stands before a "## " line of the user's own fenced code while a note is decoded, so it is no section heading; never saved. */
-const CODE_LINE = "\uE003";
+const CODE_LINE = "<!-- visual-agent-map:code-line -->";
 const userWords = (text: string): string => text.replaceAll(CALLOUT_END, "").replaceAll(CODE_LINE, "");
-/** Marks the "## " lines of closed fences. A fence that runs over the Detail block or to the end of the note was never closed by its writer. */
-function guardCodeHeadings(lines: string[], code: boolean[]): void {
-  for (let from = 0; from < lines.length; from++) {
-    if (!code[from]) continue;
-    let end = from;
-    while (end < lines.length && code[end]) end++;
-    const block = lines.slice(from, end);
-    if (!fencedLines([...block, ""])[block.length] && !block.some(line => line.trim() === DETAIL_START))
-      for (let index = from; index < end; index++)
-        if (lines[index].startsWith("## ")) lines[index] = CODE_LINE + lines[index];
-    from = end;
-  }
-}
 export function decodeCalloutSections(content: string): string {
   const lines = canonicalHeadings(content, noteHeadingSet(content) ?? CANONICAL_HEADINGS).split("\n");
   const code = fencedOutsideDetail(lines);
-  guardCodeHeadings(lines, code);
+  lines.forEach((line, index) => {
+    if (code[index] && line.startsWith("## ")) lines[index] = CODE_LINE + line;
+  });
   const out: string[] = [];
   let inDetail = false;
   // Thinking Origin is quoted source text: a line there that looks like a callout title is still source text.
@@ -426,7 +435,8 @@ function pictureNotes(content: string): string {
 
 /** The Preview section as it stands, and with the note's dropped pictures. */
 export function notePreview(content: string): { preview: string; previewSection: string } {
-  const preview = previewSection(content);
+  const written = previewSection(content);
+  const preview = isPlaceholder(written) ? "" : written;
   return { preview: [preview, pictureNotes(content)].filter(Boolean).join("\n\n"), previewSection: preview };
 }
 
@@ -450,6 +460,47 @@ export function ensurePreview(content: string, language: NoteLanguage, textLangu
   return replaceSection(clean, own, merged);
 }
 
+const MANAGED_TITLE = new RegExp(
+  `^(?:## |> \\[!(?:info|vam-book)\\][+-]? )(?:${[
+    ...new Set(NOTE_HEADING_SETS.flatMap(set => Object.values(set))),
+    ...["預覽", "Preview", "Visual References", "New Findings", "User Notes"]
+  ].join("|")})[ \\t]*\\r?$`
+);
+/**
+ * The user's text after the references block, apart from the note above it: a write puts it back byte for byte, so it
+ * never reads as part of the last section once the block is taken out. A managed section down there stays in `note`.
+ */
+export function splitAfterReferences(raw: string): { note: string; after: string } {
+  const start = raw.indexOf(REFERENCE_START);
+  const found = start >= 0 ? raw.indexOf(REFERENCE_END, start) : -1;
+  const end = found + REFERENCE_END.length;
+  const after = found >= 0 ? raw.slice(end) : "";
+  const lines = after.split("\n");
+  const code = fencedLines(lines);
+  if (!after.trim() || after.includes(DETAIL_START) || lines.some((line, at) => !code[at] && MANAGED_TITLE.test(line)))
+    return { note: raw, after: "" };
+  return { note: raw.slice(0, end), after };
+}
+const OPEN_ENDED = new RegExp(
+  `^## (?:${NOTE_HEADING_SETS.flatMap(set => [set.Rules, set["Working Findings"]]).join("|")})[ \\t]*\\r?$`
+);
+/**
+ * The written note with that text back. Where the references block is gone, Rules and Working Findings have no end the
+ * text could stand after, so it goes above them.
+ */
+export function joinAfterReferences(written: string, after: string): string {
+  if (!after) return written;
+  const body = written.trimEnd();
+  if (body.endsWith(REFERENCE_END)) return body + after;
+  const text = after.replace(/^(?:[ \t]*\r?\n)+/, "");
+  const lines = body.split("\n");
+  const code = fencedOutsideDetail(lines);
+  const detail = lines.findIndex(line => line.trim() === DETAIL_END);
+  const open = lines.findIndex((line, index) => index > detail && !code[index] && OPEN_ENDED.test(line));
+  return open < 0
+    ? `${body}\n\n${text}`
+    : `${[...lines.slice(0, open), text.trimEnd(), "", ...lines.slice(open)].join("\n")}\n`;
+}
 export function withoutReference(content: string): string {
   const managed = new RegExp(`\\n?${REFERENCE_START}[\\s\\S]*?${REFERENCE_END}\\n?`, "m");
   if (managed.test(content)) return content.replace(managed, "\n");
@@ -924,7 +975,7 @@ function userText(content: string): { kept: UserText; leftover: string } {
     // The first line keeps its indent (it can be a code block); only blank lines around the text go.
     const raw = (index ? piece.text : piece.text.replace(/^# .*$(?:\r?\n)*/m, ""))
       .replace(CALLOUT_ENDS, "\n\n")
-      .replace(/^(?:[ \t]*\r?\n)+/, "")
+      .replace(/^\uFEFF?(?:[ \t]*\r?\n)*/, "")
       .trimEnd();
     if (!raw.trim()) continue;
     const text = userWords(raw);

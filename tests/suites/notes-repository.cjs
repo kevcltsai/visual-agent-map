@@ -752,6 +752,14 @@ integrationTest('the user\'s text survives every later write, also under an empt
   const shapes = {
     'under the preview': [note({ under: own }), own],
     'after the links block': [note({ prompt: links, last: own }), own],
+    'after the links block, Rules last': [note({ prompt: `## Rules\n\nRU\n\n${links}`, last: own }), own],
+    'after the links block, findings last': [note({ prompt: `## Working Findings\n\nWF\n\n${links}`, last: own }), own],
+    'after the links block, no preview': [note({ preview: '', prompt: links, last: own }), own],
+    'an unclosed fence under the title': [note({}).replace('# T\n', `# T\n\n\`\`\`\n${own}\n`), `\`\`\`\n${own}`],
+    'an unclosed fence under the preview': [note({ under: `\`\`\`\n${own}` }), `\`\`\`\n${own}`],
+    'two unclosed fences around the summary': [note({ under: `\`\`\`\nMINE two` }).replace('# T\n', `# T\n\n\`\`\`\nMINE one\n`), `\`\`\`\nMINE one`],
+    'after the links block, with a Rules heading in code above': [note({ detail: '~~~\n## Rules\nx\n~~~', prompt: links, last: own }), own],
+    'an icon-font character': [note({ under: `MINE ${String.fromCharCode(0xe003)} one` }), `MINE ${String.fromCharCode(0xe003)} one`],
     'under both of two previews': [note({ under: 'MINE one\n\n> [!info]- 預覽\n> PV2\n\nMINE two' }), 'MINE one\n\nMINE two'],
     'under two previews, the other order': [note({ preview: '> [!info]- 預覽\n> PV', under: 'MINE one\n\n> [!info]- Preview\n> PV2\n\nMINE two' }), 'MINE one\n\nMINE two'],
     'a comment under the prompt': [note({ prompt: `<!-- mine -->\n\n${own}` }), `<!-- mine -->\n\n${own}`],
@@ -767,14 +775,15 @@ integrationTest('the user\'s text survives every later write, also under an empt
     const head = contents.get(n.path).match(/^---\n[\s\S]*?\n---\n/)[0];
     contents.set(n.path, head + body);
     let before = '';
-    for (const patch of [{}, { title: 'T' }, research, { prompt: 'P2' }, { preview: 'P3' }, { preview: '' }, { summary: 'S3' }, { prompt: '' }, research, research]) {
+    for (const patch of [{}, { title: 'T' }, research, { prompt: 'P2' }, { preview: 'P3' }, { preview: '' }, { summary: 'S3' }, { rules: 'R2' }, { newFindings: 'W2' }, { prompt: '' }, research, research]) {
       if (patch.title !== undefined || Object.keys(patch).length) await repo.updateNote(n.path, patch);
       const file = contents.get(n.path), read = await repo.readNote(n.path), when = `${name}, after ${JSON.stringify(patch)}:\n${file}`;
       if (Object.keys(patch).length) {
         assert.equal(file.split(mine).length, 2, when);
-        assert.doesNotMatch(file, /callout:end|/, when);
+        assert.doesNotMatch(file, /callout:end|code-line/, when);
       }
-      assert.doesNotMatch([read.summary, read.preview, read.prompt, read.detail].join('\n'), /MINE|callout:end|/, when);
+      assert.doesNotMatch([read.summary, read.preview, read.prompt, read.detail, read.rules, read.newFindings].join('\n'), /MINE|callout:end|code-line/, when);
+      for (const key of ['summary', 'preview', 'prompt', 'detail', 'rules', 'newFindings']) if (key in patch) assert.equal(read[key], patch[key], when);
       before = file;
     }
     await repo.updateNote(n.path, research);

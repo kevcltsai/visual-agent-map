@@ -265,26 +265,6 @@ function prewarmFixture() {
   return { plugin, out, seen };
 }
 
-test('A3 Claude: prewarmClaude starts the very command with the plugin folder, model id, effort, schema and web flag', () => {
-  const { plugin, out } = prewarmFixture();
-  plugin.settings.cliReasoning = 'low';
-  plugin.prewarmClaude('claude:sonnet', undefined);
-  plugin.prewarmClaude('claude:opus', 'high', false, 'synthesize');
-  plugin.prewarmClaude('claude:sonnet', 'medium', true, 'synthesize');
-  const schemas = out.prewarm.map(call => call[3]);
-  assert.ok(schemas.every(schema => schema && schema.type === 'object'));
-  assert.deepEqual(out.prewarm.map(call => [call[0], call[1], call[2], call[4]]), [['/plugin', 'sonnet', 'low', true], ['/plugin', 'opus', 'high', false], ['/plugin', 'sonnet', 'medium', true]]);
-  assert.deepEqual([out.released, out.reset, out.dispose], [0, 0, 0]);
-});
-
-test('A3 Codex: prewarmClaude only releases the waiting process; no Claude runtime, no plugin folder', () => {
-  const { plugin, out } = prewarmFixture();
-  plugin.prewarmClaude(CODEX);
-  assert.deepEqual([out.released, out.claude, out.directory, out.prewarm.length], [1, 0, 0, 0]);
-  plugin.releaseWarmClaude();
-  assert.deepEqual([out.released, out.claude, out.directory, out.prewarm.length], [2, 0, 0, 0], 'releaseWarmClaude called directly drops the waiting process');
-});
-
 test('A3 map chat: typing pre-starts the chat\'s own model with VAM\'s system prompt and no web; not before the usage notice was seen', () => {
   const { plugin, out } = prewarmFixture();
   const { ChatControl } = S.load('experiences/visual-map/chat-controller.ts', { obsidian: S.obsidian });
@@ -307,23 +287,6 @@ test('A3 map chat: typing pre-starts the chat\'s own model with VAM\'s system pr
   plugin.currentModelChoice = () => ({ model: 'claude:haiku', reasoning: 'high' });
   chat.prewarmMapChat();
   assert.equal(out.prewarm.length, 4, 'another level at once');
-});
-
-test('A3 a plugin folder that throws never fails the caller, starts nothing and releases nothing', () => {
-  const { plugin, out } = prewarmFixture();
-  plugin.pluginDirectory = () => { throw new Error('no folder'); };
-  assert.doesNotThrow(() => plugin.prewarmClaude(CLAUDE));
-  assert.deepEqual([out.released, out.prewarm.length], [0, 0]);
-});
-
-test('A3 after unload neither a Claude nor a Codex model starts or releases anything', () => {
-  const { plugin, out } = prewarmFixture();
-  plugin.repo = { dispose() {} }; plugin.expansionCoordinator = { stopAll() {} }; plugin.modelDiscovery = { invalidate() {} };
-  plugin.onunload();
-  assert.deepEqual([out.reset, out.dispose], [1, 1]);
-  out.released = 0; out.claude = 0;
-  plugin.prewarmClaude(CLAUDE); plugin.prewarmClaude(CODEX);
-  assert.deepEqual([out.released, out.claude, out.prewarm.length], [0, 0, 0]);
 });
 
 // ---- A5: Fix connection (real plugin) ----

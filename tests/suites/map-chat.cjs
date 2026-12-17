@@ -4842,7 +4842,7 @@ const startedResearch = h => { const started = []; h.view.multiResearch.startMul
 const newCard = ref => ({ kind: 'add_child', parentId: '', title: `Card ${ref}`, summary: '', ref });
 
 // A chat batch also carries the model of the chat menu when it starts and whether the user asked for images (map-chat-hard-rules).
-const standardRequest = { mapAiMode: 'standard', researchMode: 'research', researchDepth: 'normal', requirements: '', imageSearch: false, batchModel: 'claude:sonnet', imagesRequired: false };
+const standardRequest = { mapAiMode: 'standard', researchMode: 'research', researchDepth: 'normal', requirements: '', imageSearch: false, batchModel: 'claude:sonnet', batchReasoning: 'low', imagesRequired: false };
 integrationTest('B2/D-231 research: a named mode, images and the extra requirement reach startMultiResearch; the named mode is ignored: every research runs with the web available (D-2026-12-02)', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const started = startedResearch(h);
   const lines = await apply(h, [

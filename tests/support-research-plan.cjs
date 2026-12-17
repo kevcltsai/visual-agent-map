@@ -47,7 +47,7 @@ async function harness({ children = 2, extraTree = false, plan, ask, language = 
     researchProgress: { get: () => undefined, begin() {}, newAttempt() {}, stage() {}, preview() {}, markSlow() {}, end() {} },
     askModel: async (context, model, reasoning, signal, _exchange, accepted) => {
       accepted?.();
-      const entry = { model, lookup: context.lookup, mode: context.mode, title: context.title, task: context.task, planBrief: context.planBrief, names: context.planFigureNames, updateMode: context.updateMode, groups: context.referenceGroups, context };
+      const entry = { model, reasoning, lookup: context.lookup, mode: context.mode, title: context.title, task: context.task, planBrief: context.planBrief, names: context.planFigureNames, updateMode: context.updateMode, groups: context.referenceGroups, context };
       order.push(`ask:${context.title}`);
       asks.push(entry);
       active++; peak = Math.max(peak, active);

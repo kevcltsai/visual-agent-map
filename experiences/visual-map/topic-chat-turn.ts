@@ -20,7 +20,7 @@ import { type TopicChatKind, type TopicChatTurn } from "./topic-chat";
 import { TopicChatSteers } from "./topic-chat-steer";
 import type { TopicChatRun, TopicChatEntry } from "./topic-chat-run";
 import { researchImageLine, researchProofLine } from "./research-proof-lines";
-import { TaskOptions, type BackgroundHooks, type SynthesisObserver } from "./modals";
+import { TaskOptions, type BackgroundHooks, type RunOnceModel, type SynthesisObserver } from "./modals";
 
 /** What running one topic chat request needs from the map view. */
 export interface TopicChatTurnHost {
@@ -266,6 +266,8 @@ export class TopicChatTurns {
   }
   private async runSynthesis(job: TopicChatJob): Promise<void> {
     const { entry, node, text, controller, steers, userTurn, depth, language, live, endHooks } = job;
+    // Every step of this request runs on the model and level it started with.
+    const choice = this.runAvailability.runChoice();
     // synthesize: subtopics that were never researched are researched first (same mode), then everything is integrated.
     const children = this.map?.nodes.filter(item => item.parentId === node.id).length ?? 0;
     // A chosen depth over a deeper subtree: the subtopics below are handled first, one step after the other, then the root.
@@ -279,7 +281,8 @@ export class TopicChatTurns {
         steers,
         depth,
         live,
-        oneTimeMediaFrom(text)
+        oneTimeMediaFrom(text),
+        choice
       );
       if (chain.halt) {
         endHooks();
@@ -308,7 +311,7 @@ export class TopicChatTurns {
       return (status === "idea" || status === "error") && !this.cardRuns.holds(item, "chat");
     });
     const web: ResearchWebTally = chain?.web ?? { searches: 0 };
-    const researchedFirst = toResearch.length ? await this.researchChildrenFirst(job, toResearch, web) : 0;
+    const researchedFirst = toResearch.length ? await this.researchChildrenFirst(job, toResearch, web, choice) : 0;
     if (researchedFirst === null) return;
     let direction = text;
     if (toResearch.length || chain) {
@@ -332,6 +335,7 @@ export class TopicChatTurns {
         }),
         // Only a chosen depth over a deeper subtree (the chain) sends the outline; a plain integration keeps its old form.
         ...(depth !== undefined ? { subtreeIntegration: true } : {}),
+        runOnce: choice,
         signal: controller.signal,
         onProgress: () => {},
         steer: steers
@@ -357,7 +361,8 @@ export class TopicChatTurns {
   private async researchChildrenFirst(
     job: TopicChatJob,
     toResearch: MapNode[],
-    web: ResearchWebTally
+    web: ResearchWebTally,
+    choice: RunOnceModel
   ): Promise<number | null> {
     const { entry, text, controller, steers, language, live, endHooks } = job;
     let researchedFirst = 0;
@@ -377,7 +382,8 @@ export class TopicChatTurns {
         undefined,
         undefined,
         true,
-        oneTimeMediaFrom(text)
+        oneTimeMediaFrom(text),
+        choice
       );
       if (done.result) researchedFirst++;
       tallyResearch(web, done.result);

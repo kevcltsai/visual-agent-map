@@ -961,14 +961,14 @@ test('chat "continue" confirms gate 1: the reply shows and the chat is free agai
   await r.runs.stop(r.mapPath); hold.resolve();
 });
 
-test('the config port is read on every start and resume, so a settings change applies to the next run and never to a drive in progress', async () => {
+test('a book keeps the models and level it started with until it is done, whatever is chosen meanwhile; the rerun of a finished chapter uses the choice of today', async () => {
   const cfg = { planModel: 'plan-A', authorModel: 'author-A', imageModel: 'image-A', proofModel: 'proof-A', reasoning: 'low', language: 'zh-TW' };
   const seen = [];
   const hold = defer();
   const r = await rig({
     ports: { config: () => ({ ...cfg }) },
     script: { author: async input => {
-      seen.push(input.model);
+      seen.push(`${input.model}:${input.reasoning}`);
       if (input.nodeId === r.nodes[0].id) await hold.promise;
       await input.admission.reserve(); const note = await r.repo.readNote(input.path);
       const out = await r.repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize });
@@ -976,14 +976,55 @@ test('the config port is read on every start and resume, so a settings change ap
     } }
   });
   await r.runs.start(r.mapPath);
-  cfg.authorModel = 'author-B'; // changed after start, before the writing drive begins: that drive is a new entry and reads it
+  same((await r.state()).models, { planModel: 'plan-A', authorModel: 'author-A', imageModel: 'image-A', proofModel: 'proof-A', reasoning: 'low' });
+  Object.assign(cfg, { authorModel: 'author-B', reasoning: 'high' }); // changed after start, before the writing drive begins
   const running = r.runs.confirmGate1(r.mapPath);
   await settle();
-  assert.deepEqual([...new Set(seen)], ['author-B']);
-  cfg.authorModel = 'author-C'; // changed while the drive is running: calls of this drive keep author-B
+  assert.deepEqual([...new Set(seen)], ['author-A:low']);
+  cfg.authorModel = 'author-C'; // changed while the drive is running
   hold.resolve(); await running;
   while (r.runs.isRunning(r.mapPath)) await tick();
-  assert.deepEqual([...new Set(seen)], ['author-B']);
+  assert.deepEqual([...new Set(seen)], ['author-A:low']);
+  assert.equal((await r.state()).phase, 'done');
+  seen.length = 0;
+  await rerun(r, 1);
+  assert.deepEqual([...new Set(seen)], ['author-C:high']);
+  assert.equal((await r.state()).models.authorModel, 'author-A', 'the record of the book is not rewritten');
+});
+
+test('a map file cannot bring a provider the user never agreed to: the book then goes on with the models chosen now', async () => {
+  const cfg = { planModel: 'plan-A', authorModel: 'author-A', imageModel: 'image-A', proofModel: 'proof-A', reasoning: 'low', language: 'zh-TW', trusts: model => !model.startsWith('other') };
+  const r = await rig({ ports: { config: () => ({ ...cfg }) } });
+  await r.runs.start(r.mapPath);
+  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline.models.proofModel = 'other-1'; });
+  await confirmDone(r.runs, r.mapPath);
+  same((await r.state()).models, { planModel: 'plan-A', authorModel: 'author-A', imageModel: 'image-A', proofModel: 'proof-A', reasoning: 'low' });
+});
+
+test('book run config: a stored model is trusted when its provider is in use for books today or its usage notice was accepted', () => {
+  const { bookRunConfig } = S.load('experiences/visual-map/model-choices.ts', { obsidian: S.obsidian });
+  const made = extra => bookRunConfig({
+    settings: { bookPlanModel: 'claude:sonnet', bookWriteModel: 'claude:opus', bookImageModel: 'claude:haiku', bookProofModel: 'claude:sonnet', codexUsageNoticeSeen: false, claudeUsageNoticeSeen: false, language: 'en', maxAutoCalls: 300, ...extra },
+    currentModelChoice: () => ({ model: 'claude:opus', reasoning: 'medium' }),
+    aiRuntime: { runtimeFor: model => ({ capabilities: { id: model.startsWith('claude:') ? 'claude' : 'codex' } }) }
+  });
+  assert.equal(made({}).trusts('claude:fable'), true);
+  assert.equal(made({}).trusts('gpt-6-sol'), false);
+  assert.equal(made({ codexUsageNoticeSeen: true }).trusts('gpt-6-sol'), true);
+});
+
+test('a started book without stored models (older data, or unreadable ones) takes the ones chosen when it resumes and keeps those', async () => {
+  for (const old of [undefined, { planModel: 'x' }]) {
+    const cfg = { planModel: 'plan-A', authorModel: 'author-A', imageModel: 'image-A', proofModel: 'proof-A', reasoning: 'low', language: 'zh-TW' };
+    const r = await rig({ ports: { config: () => ({ ...cfg }) } });
+    await r.runs.start(r.mapPath);
+    await r.repo.updateMap(r.mapPath, d => { if (old) d.bookPipeline.models = old; else delete d.bookPipeline.models; });
+    cfg.authorModel = 'author-B';
+    await confirmDone(r.runs, r.mapPath);
+    const state = await r.state();
+    assert.equal(state.phase, 'done');
+    assert.equal(state.models.authorModel, 'author-B');
+  }
 });
 
 // ---- T1: card content fixes (proof-result section, latest-only records, anchors, placeholders, models) ----

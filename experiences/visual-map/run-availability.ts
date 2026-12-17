@@ -5,13 +5,13 @@ import { ResearchAllRuns } from "./research-all";
 import { classifyProviderError, otherProviderModel, providerOfFailure } from "../../ai/provider-error";
 import { FALLBACK_MODEL } from "../../ai/model-resolution";
 import { type MapDocument, type MapNode } from "../../map-model";
-import { type Note } from "../../repository";
+import { normalizeReasoningLevel, type Note } from "../../repository";
 import { bookCardLock, type PipelinePhase, readBookPipeline } from "../../core/book-pipeline/model";
 import { styleMayRepairCounts, type ResearchCallBasis } from "../../core/research-calls";
 import { aiLockBlock, type AiLockOp, type AiLockReason, managedNodeIds } from "../../core/ai-lock";
 import type { ModelChoices } from "./research-fields";
 import { aiModeOptions, researchArgs, type AiModeOptions } from "./ai-mode";
-import { TaskOptions } from "./modals";
+import { TaskOptions, type RunOnceModel } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
 import type { CardTaskContext } from "./card-task-context";
@@ -223,5 +223,10 @@ export class RunAvailability {
   }
   currentModelId(): string {
     return this.plugin.settings.cliModel?.trim() || FALLBACK_MODEL;
+  }
+  /** The current model and level, taken once for a run of several calls: a change while it goes on applies from the next run. */
+  runChoice(): Required<RunOnceModel> {
+    const reasoning = normalizeReasoningLevel(this.plugin.settings.cliReasoning);
+    return { model: this.currentModelId(), reasoning, followsCurrent: true };
   }
 }

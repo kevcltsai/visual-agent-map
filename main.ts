@@ -9,6 +9,7 @@ import {
   subscribeCurrentModel,
   subscribeTreeModel,
   treeModelChoice,
+  bookRunConfig,
   usageNoticePending,
   webModelFor
 } from "./experiences/visual-map/model-choices";
@@ -696,15 +697,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       write: (path, transform) => this.bookNoteWriter(path, transform)
     },
     blocked: path => this.views().some(view => view.mapPath === path && view.bookPipelineBlocked()),
-    config: () => ({
-      planModel: this.settings.bookPlanModel,
-      authorModel: this.settings.bookWriteModel,
-      imageModel: this.settings.bookImageModel,
-      proofModel: this.settings.bookProofModel,
-      reasoning: this.currentModelChoice().reasoning,
-      language: selectionOutputLanguage(this.settings.language, ""),
-      maxAutoCalls: this.settings.maxAutoCalls
-    }),
+    config: () => bookRunConfig(this),
     modelLabel: model => this.modelLabel(model),
     now: () => new Date().toISOString(),
     newId: () => crypto.randomUUID(),

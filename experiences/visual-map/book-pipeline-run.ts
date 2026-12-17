@@ -131,7 +131,7 @@ import {
   parseCardPrompt,
   parseImageSlots
 } from "../../core/book-pipeline/plan-text";
-import { isProofFailure, type ProofResult } from "../../core/book-pipeline/proof";
+import { type ProofResult } from "../../core/book-pipeline/proof";
 import {
   bookExpandRequirements,
   cardLengthSetting,
@@ -155,7 +155,6 @@ import {
   stripCoverBlock,
   trustedCoverBlock
 } from "../../core/book-pipeline/cover-block";
-import { isBadRequest } from "../../ai/bad-request";
 import { LOOKS_PER_CHAPTER, bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
 import {
   effectiveCeilings,
@@ -173,7 +172,6 @@ import {
   previewSection
 } from "../../core/repository-note-body";
 import type { NotePatch } from "../../repository";
-import { isBookStepError } from "../../core/steps/book-pipeline/base";
 import { markerPlaceLines, type ImageSlot, type SlotDiagram } from "../../core/book-pipeline/image-slots";
 import { untilAborted } from "../../core/abort";
 import {
@@ -423,12 +421,13 @@ import { BOOK_POOL, BOOK_POST_POOL } from "./book-run-types";
 /** The run keeps this many gate-press trace lines (the newest). */
 const GATE_TRACE_MAX = 20;
 import { RunWrites } from "./run-writes";
-import { appliedIdsOf, code, replacementMapOf, replacementsOf } from "./book-run-types";
+import { appliedIdsOf, code, reasonOf, replacementMapOf, replacementsOf } from "./book-run-types";
 import { RunProof } from "./run-proof";
 import { planSummaryKept, RunPlan } from "./run-plan";
 import { RunGlobal } from "./run-global";
 import { StructureUndo } from "./structure-undo";
 import { PlanEdit } from "./plan-edit";
+import { bookRunModels, keepRunModels } from "../../core/book-pipeline/run-models";
 import { ProofStep } from "./proof-step";
 
 /** The Preview without what the program made from its Summary: text the owner wrote in it stays (then it is the owner's Preview). */
@@ -446,14 +445,6 @@ const previewWithoutAuto = (
 const DETAIL_START = "<!-- visual-agent-map:detail:start -->";
 const DETAIL_END = "<!-- visual-agent-map:detail:end -->";
 
-const reasonOf = (error: unknown): string =>
-  isProofFailure(error)
-    ? error.code
-    : isBookStepError(error)
-      ? "invalid_reply"
-      : isBadRequest(error)
-        ? "bad_request"
-        : "failed";
 const STEP_OF = { card_plan: "plan", card_write: "write", card_proof: "proof" } as const;
 const ACTION_OF = { plan: "card_plan", write: "card_write", proof: "card_proof" } as const;
 /** How many characters of one chapter's covers line the proofread gets (15 chapters stay a few thousand characters). */
@@ -727,6 +718,7 @@ export class BookPipelineRuns {
             ...new Set([...prior.filter(id => order.includes(id)), ...(lengthPlan ? [] : drive.missingRoles.keys())])
           ]
         });
+        state.models = bookRunModels(drive.config);
         if (lengthPlan && Object.keys(carried).length) state.planWrote = carried;
         if (this.dead(drive)) return;
         // The old run's callouts go first; a failure is logged and the next map opening cleans what is left (other run id).
@@ -1798,8 +1790,10 @@ export class BookPipelineRuns {
       read.data.lengthPlan ? (read.data.leftOutRoles ?? {}) : undefined
     );
     if (this.dead(drive)) throw new BookPipelineRunError("disposed");
+    const kept = keepRunModels(read.data, drive.config);
+    drive.config = kept.config;
     // Steps still marked were cut off by an unload: their attempts are given back (saved with the next commit).
-    this.attachStore(drive, recoverInflight(read.data));
+    this.attachStore(drive, recoverInflight(kept.state));
     if (read.structureUnreadable) this.progress.log(drive, "structure_unreadable", "-", "plan", "left_out");
     return read.data;
   }

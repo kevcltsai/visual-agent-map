@@ -1,4 +1,4 @@
-import type { MapAiMode, ResearchDepth, ResearchMode } from "../ai/types";
+import type { MapAiMode, ReasoningLevel, ResearchDepth, ResearchMode } from "../ai/types";
 
 /** What a chat-started research batch was asked to do (the fields `startMultiResearch` takes from the chat, plus a one-off model). */
 export interface ChatBatchRequest {
@@ -15,6 +15,8 @@ export interface ChatBatchRequest {
   model?: string;
   /** The current model when the batch first started: the cards run on it, a rerun too. */
   batchModel?: string;
+  /** The reasoning level when the batch first started, kept like `batchModel` (absent in older records: the current one). */
+  batchReasoning?: ReasoningLevel;
 }
 export interface ChatBatchTopic {
   id: string;

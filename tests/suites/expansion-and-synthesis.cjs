@@ -1191,7 +1191,7 @@ integrationTest('multi research with a chosen model runs each started topic on i
     const note = await h.repo.readNote(node.path);
     assert.notEqual(note.model, 'model-b'); assert.match(await h.repo.app.vault.read(h.repo.file(node.path)), /^model-source: workspace$/m, 'the picked model is for this run only');
   }
-  assert.deepEqual(plain(h.runs.map(run => run.runOnce)), [{ model: 'model-b' }, { model: 'model-b' }]);
+  assert.deepEqual(plain(h.runs.map(run => run.runOnce)), [{ model: 'model-b', reasoning: 'low' }, { model: 'model-b', reasoning: 'low' }], 'the level is fixed with the model');
   assert.equal((await h.repo.readNote(h.nodes[2].path)).model, h.repo.settings.cliModel, 'a workspace topic follows the current workspace model, not its creation snapshot');
   h.finish.get('A')(); h.finish.get('B')();
 });

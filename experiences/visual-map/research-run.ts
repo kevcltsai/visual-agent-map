@@ -36,7 +36,7 @@ export interface ResearchRunHost {
   batchSources(
     own: ReferenceGroup[],
     childCount: number,
-    model: string,
+    choice: RunOnceModel,
     signal: AbortSignal | undefined
   ): Promise<{ groups: ReferenceGroup[]; sharedCondense: ((signal: AbortSignal) => Promise<string>) | undefined }>;
   render(): void;
@@ -127,7 +127,9 @@ export class ResearchRun {
     noticeGate?: { shown: boolean }
   ): Promise<void> {
     const signal = options.signal;
-    // Everything that depends on the map as it is when the batch starts is taken before the sources are read.
+    // Everything that depends on the map or the model as they are when the batch starts is taken before the sources are read.
+    const now = this.runAvailability.runChoice();
+    const runOnce = options.runOnce ? { reasoning: now.reasoning, ...options.runOnce } : now;
     const languageSource = this.cardContext.batchLanguageSource();
     const placed = new Map<string, { x: number; y: number }>();
     for (const child of children) {
@@ -138,15 +140,11 @@ export class ResearchRun {
     const gate = noticeGate ?? { shown: false };
     this.plugin.quickExpandPending.add(parent.path);
     // The map's sources are read once before the batch starts and go to every child; too large for one request, they are condensed once.
-    const sources = await this.batchSources(
-      options.referenceGroups ?? [],
-      children.length,
-      options.runOnce?.model ?? this.runAvailability.currentModelId(),
-      signal
-    );
+    const sources = await this.batchSources(options.referenceGroups ?? [], children.length, runOnce, signal);
     // The overview of a newly expanded card is always the brief research (its note gets `research-overview`).
     const pendingOptions = this.runAvailability.researchChoices({
       ...options,
+      runOnce,
       researchDepth: "fast",
       referenceGroups: sources.groups
     });

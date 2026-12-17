@@ -1,6 +1,6 @@
 import { App, Modal } from "obsidian";
 import { t } from "../../i18n";
-import type { ResearchDepth, ResearchMode } from "../../ai/types";
+import type { ReasoningLevel, ResearchDepth, ResearchMode } from "../../ai/types";
 import type { AiModeOptions } from "./ai-mode";
 import { modelField, styleChoiceField, type FieldLinks, type ModelChoices } from "./research-fields";
 import { modalActions } from "../../ui/modals/action-bar";
@@ -34,6 +34,8 @@ export interface MultiResearchRequest {
    * takes the current model when the batch starts.
    */
   batchModel?: string;
+  /** The reasoning level that goes with `batchModel`, kept the same way. */
+  batchReasoning?: ReasoningLevel;
   /**
    * A note style (`builtin:<id>` or `file:<name>`) for every started topic, for this batch only (never written to a
    * topic); undefined keeps each topic's own style.

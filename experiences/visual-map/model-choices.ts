@@ -2,6 +2,8 @@ import { t } from "../../i18n";
 import { normalizeReasoningLevel, type Settings } from "../../repository";
 import { resolveMediaModel, resolveTaskModel, resolveTreeModel, type ModelChoice } from "../../ai/model-resolution";
 import { CLAUDE_MODEL_CHOICES, providerForModel } from "../../ai/providers/provider";
+import { selectionOutputLanguage } from "../../core/content-language";
+import type { BookRunConfig } from "./book-run-types";
 import type { AiRuntimeService } from "../../core/ai-runtime-service";
 import type { ModelDiscovery, ModelDiscoveryState } from "../../core/model-discovery";
 
@@ -103,6 +105,25 @@ export function modelLabel(model: string): string {
 export function usageNoticePending(plugin: ModelChoicePlugin, model: string): boolean {
   return !usageNoticeSeen(plugin, model);
 }
+/** What a picture-book run reads of the settings when it starts or resumes. */
+export function bookRunConfig(plugin: ModelChoicePlugin): BookRunConfig {
+  const { settings } = plugin;
+  const models = {
+    planModel: settings.bookPlanModel,
+    authorModel: settings.bookWriteModel,
+    imageModel: settings.bookImageModel,
+    proofModel: settings.bookProofModel
+  };
+  const service = (model: string): string => plugin.aiRuntime.runtimeFor(model).capabilities.id;
+  const today = new Set(Object.values(models).map(service));
+  return {
+    ...models,
+    reasoning: plugin.currentModelChoice().reasoning,
+    language: selectionOutputLanguage(settings.language, ""),
+    maxAutoCalls: settings.maxAutoCalls,
+    trusts: model => today.has(service(model)) || usageNoticeSeen(plugin, model)
+  };
+}
 function usageNoticeSeen(plugin: ModelChoicePlugin, model: string): boolean {
   return plugin.aiRuntime.runtimeFor(model).capabilities.id === "claude"
     ? plugin.settings.claudeUsageNoticeSeen
@@ -116,7 +137,7 @@ export async function setUsageNoticeSeen(plugin: ModelChoicePlugin, model: strin
 
 /** The model of a web look-up (always its own setting) or picture search (its own setting unless a model was chosen by hand). */
 export function mediaModelFor(
-  settings: Pick<Settings, "cliModel" | "researchModel" | "imageSearchModel">,
+  settings: Pick<Settings, "researchModel" | "imageSearchModel">,
   task: "research" | "image",
   used: { model: string; chosen?: boolean }
 ): string {
@@ -124,9 +145,10 @@ export function mediaModelFor(
     task,
     requested: used.model,
     chosen: used.chosen === true,
-    content: settings.cliModel,
+    // The model the run started with, not today's setting: a switch during the run moves none of its look-ups.
+    content: used.model,
     setting: task === "research" ? settings.researchModel : settings.imageSearchModel,
-    provider: providerForModel(settings.cliModel),
+    provider: providerForModel(used.model),
     providerOf: providerForModel
   });
 }

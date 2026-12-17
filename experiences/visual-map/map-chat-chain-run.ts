@@ -26,6 +26,7 @@ import type { MapChatResult } from "../../core/map-chat-service";
 import type { MapChatAction } from "../../core/steps/map-chat/step";
 import { estimateChatCalls, researchTargetsOf, type ChatBuiltTree } from "../../core/map-chat-plan";
 import type { ResearchCallBasis } from "../../core/research-calls";
+import type { ModelChoice } from "../../ai/model-resolution";
 import { t } from "../../i18n";
 import type { MapDocument } from "../../map-model";
 import {
@@ -111,6 +112,8 @@ export interface ChatChainRun {
   state: MapChatChainState;
   /** The map the chain belongs to; a create or open the chain performs moves it. */
   anchor: { path: string; id: string | undefined };
+  /** The model and level of the user's message: every round of the chain runs on them, whatever is chosen meanwhile. */
+  choice?: ModelChoice;
   /** The message every round asks: the user's words plus the follow-ups that went into earlier rounds. */
   message: string;
   /**

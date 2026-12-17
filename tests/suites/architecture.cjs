@@ -94,11 +94,11 @@ const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
   ['experiences/visual-map/view.ts', 5508],
   // ---
-  ['experiences/visual-map/book-pipeline-run.ts', 3307],
+  ['experiences/visual-map/book-pipeline-run.ts', 3301],
   // ---
   ['experiences/visual-map/map-chat.ts', 2789],
   // ---
-  ['main.ts', 2754],
+  ['main.ts', 2747],
   // ---
   ['repository.ts', 2861],
   // ---

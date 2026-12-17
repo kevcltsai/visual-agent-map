@@ -832,6 +832,50 @@ test('web switch off: 「先做企劃再查」 is greyed and counts as off, so n
   for (const node of [h.root, ...h.kids]) assert.match(await h.raw(node), /NEW-/);
 });
 
+const switchModel = h => {
+  Object.assign(h.view.plugin.settings, { cliModel: 'gpt-6-sol', cliReasoning: 'high' });
+  h.view.plugin.currentModelChoice = () => ({ model: 'gpt-6-sol', reasoning: 'high' });
+};
+const pairsOf = list => [...new Set(list.map(item => `${item.model}:${item.reasoning}`))];
+
+test('model and level changed while 全部研究 runs: every look-up and every card of the run keeps the ones it started with', async () => {
+  const h = await fast({ make: raHarness, knowledge: true, children: 14, holds: ['look'] });
+  const run = h.view.researchAll.startResearchAll();
+  await until(() => h.looks.length >= 2);
+  const before = h.looks.length;
+  switchModel(h);
+  h.look.open(); await run; await until(() => h.asks.length >= 14);
+  assert.ok(h.looks.length > before, 'some look-ups start after the change');
+  assert.deepEqual([...new Set(h.looks.map(item => item.model))], ['gpt-6-luna']);
+  assert.deepEqual(pairsOf(h.asks), ['gpt-6-luna:low']);
+});
+
+test('model and level changed while an integration is asked: its result is still written', async () => {
+  const h = await fast({ make: raHarness, children: 2, holds: ['ask'] });
+  const run = h.view.researchAll.startResearchAll();
+  for (const kid of ['Kid1', 'Kid2']) {
+    await until(() => h.write.hit.some(title => title.startsWith(kid)));
+    h.write.open(h.write.hit.find(title => title.startsWith(kid)));
+  }
+  await until(() => h.asks.some(item => item.title === 'Root'));
+  switchModel(h);
+  h.write.open(); await run; await raFinished(h);
+  assert.match(await h.raw(h.root), /NEW-Root/);
+  assert.deepEqual(pairsOf(h.asks), ['gpt-6-luna:low']);
+});
+
+test('an integration of 全部研究 that failed is tried again on the model and level chosen now', async () => {
+  let failing = true;
+  const h = await fast({ make: raHarness, children: 2, ask: entry => { if (entry.title === 'Root' && failing) throw new Error('usage limit reached'); return answer(entry); } });
+  await h.view.researchAll.startResearchAll(); await raFinished(h);
+  failing = false;
+  switchModel(h);
+  const before = h.asks.length;
+  h.view.synthesisDialog.retrySynthesis(h.root);
+  await until(() => h.asks.length > before);
+  assert.deepEqual(pairsOf(h.asks.slice(before)), ['gpt-6-sol:high']);
+});
+
 test('web switch turned off while 全部研究 runs: the whole run keeps searching; the change is for the next one', async () => {
   const h = await fast({ make: raHarness, children: 4, holds: ['look'] });
   const [kid1, kid2, kid3, kid4] = h.kids;

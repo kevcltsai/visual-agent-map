@@ -809,7 +809,7 @@ export class MapChatConversation {
     const notSent = (): string => t(again ? "ui.map_chat_not_sent_kept" : "ui.map_chat_not_sent_draft");
     // Building the request can call the AI (source condensing, past-card ranking): it starts only once this model's usage notice is
     // accepted. A notice already accepted opens nothing here, and the question below then asks nothing.
-    const choice = this.ports.modelChoice();
+    const choice = (run.choice ??= this.ports.modelChoice());
     if (this.ports.usageNoticePending(choice.model)) {
       let ready = false;
       try {

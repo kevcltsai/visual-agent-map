@@ -361,7 +361,9 @@ export class CardTaskContext {
   /** The fields every plan request of this map shares. */
   planRequestBase(
     model: string,
-    languageSource: ReturnType<CardTaskContext["batchLanguageSource"]>
+    languageSource: ReturnType<CardTaskContext["batchLanguageSource"]>,
+    /** The level a run of several calls started with; absent: the current one. */
+    reasoning = this.plugin.currentModelChoice().reasoning
   ): Pick<ResearchPlanRequest, "usageMapPath" | "language" | "contentLanguage" | "model" | "reasoning"> {
     return {
       ...this.usageMapField(),
@@ -372,7 +374,7 @@ export class CardTaskContext {
         this.map?.title ?? ""
       ),
       model,
-      reasoning: this.plugin.currentModelChoice().reasoning
+      reasoning
     };
   }
   /** The map's language inputs as they are when a batch starts: a copy, so a later map switch cannot change the batch. */

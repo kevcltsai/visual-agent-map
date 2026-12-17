@@ -78,7 +78,7 @@ test('the page has a Models for picture books sub-heading row (not a setHeading,
   assert.match(src, /setName\(t\("ui\.settings_group_book"\)\)\.nameEl\.addClass\("vam-setting-subheading"\)[\s\S]*BOOK_MODEL_SETTINGS\.map[\s\S]*ui\.settings_book_note/);
   assert.match(src, /key === "cliModel"\) \{\s*if \(typeof value === "string"\) await this\.plugin\.setCurrentModel\(value\)/);
   const main = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
-  assert.match(main, /config: \(\) => \(\{\s*planModel: this\.settings\.bookPlanModel/);
+  assert.match(main, /config: \(\) => bookRunConfig\(this\)/);
 });
 
 test('every new string exists in en, zh-TW and zh-CN; Chinese uses mind map wording only where it mentions the map', () => {

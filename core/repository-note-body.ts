@@ -468,18 +468,24 @@ const MANAGED_TITLE = new RegExp(
 );
 /**
  * The user's text after the references block, apart from the note above it: a write puts it back byte for byte, so it
- * never reads as part of the last section once the block is taken out. A managed section down there stays in `note`.
+ * never reads as part of the last section once the block is taken out. It ends at the first managed section down there:
+ * that one stays in `note`.
  */
 export function splitAfterReferences(raw: string): { note: string; after: string } {
   const start = raw.indexOf(REFERENCE_START);
   const found = start >= 0 ? raw.indexOf(REFERENCE_END, start) : -1;
   const end = found + REFERENCE_END.length;
-  const after = found >= 0 ? raw.slice(end) : "";
-  const lines = after.split("\n");
+  const lines = found >= 0 ? raw.slice(end).split("\n") : [];
   const code = fencedLines(lines);
-  if (!after.trim() || after.includes(DETAIL_START) || lines.some((line, at) => !code[at] && MANAGED_TITLE.test(line)))
-    return { note: raw, after: "" };
-  return { note: raw.slice(0, end), after };
+  const managed = lines.findIndex(
+    (line, at) => line.trim() === DETAIL_START || (!code[at] && MANAGED_TITLE.test(line))
+  );
+  const after = (managed < 0 ? lines : lines.slice(0, managed)).join("\n");
+  if (!after.trim()) return { note: raw, after: "" };
+  return {
+    note: managed < 0 ? raw.slice(0, end) : `${raw.slice(0, end)}\n\n${lines.slice(managed).join("\n")}`,
+    after
+  };
 }
 const OPEN_ENDED = new RegExp(
   `^## (?:${NOTE_HEADING_SETS.flatMap(set => [set.Rules, set["Working Findings"]]).join("|")})[ \\t]*\\r?$`

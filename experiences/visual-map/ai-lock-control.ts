@@ -9,6 +9,7 @@ import { type MapDocument, type MapNode, clone } from "../../map-model";
 import { type History } from "../../map-history";
 import { type Note } from "../../repository";
 import { t } from "../../i18n";
+import { frontmatter, setFrontmatterKeys } from "../../core/repository-frontmatter";
 import { summaryOwner, summaryTextHash } from "../../core/detail-ai-hash";
 import { setIcon } from "obsidian";
 
@@ -97,9 +98,13 @@ export class AiLockControl {
       const note = this.notes.get(target.id);
       const owner = note ? summaryOwner(note) : "none";
       const hash = note && (owner === "unknown" || owner === "ai") ? summaryTextHash(note.summary) : null;
-      transaction = transaction.rewriteNote(target.path, (path, _attachment, scoped) =>
-        scoped.updateNote(path, { researchOutline: false, ...(hash ? { summaryTextHash: hash } : {}) })
-      );
+      transaction = transaction.rewriteNote(target.path, async (path, _attachment, scoped) => {
+        await scoped.app.vault.process(scoped.file(path), content =>
+          frontmatter(content)["research-outline"] !== true
+            ? content
+            : setFrontmatterKeys(content, { "research-outline": null, ...(hash ? { "summary-text-hash": hash } : {}) })
+        );
+      });
     }
     const entry = await transaction
       .editMap(this.path, map => {

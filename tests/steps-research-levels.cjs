@@ -1004,6 +1004,11 @@ test('removing the 初步 mark keeps the summary, and the next deep summary stil
   await h.sync();
   await h.view.aiLockControl.clearResearchOutline([target, h.kids[1]]);
   await h.sync();
+  await h.view.history.undo().undo();
+  await h.sync();
+  assert.equal((await h.note(target)).researchOutline, true, 'one undo brings the mark back');
+  await h.view.history.redo().redo();
+  await h.sync();
   const cleared = await h.note(target);
   assert.equal(cleared.researchOutline, undefined, 'the mark is gone');
   assert.equal(cleared.summary, first.summary, 'the summary stays');

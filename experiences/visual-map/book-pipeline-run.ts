@@ -26,7 +26,7 @@ import {
   refusedReasons
 } from "../../core/book-pipeline/ai-fix";
 import { kindTextCeiling, bookKindProfile } from "../../core/book-pipeline/book-kind";
-import { isBudgetExhausted } from "../../core/admission";
+import { isBudgetExhausted, type AdmissionContext } from "../../core/admission";
 import { createBudgetAdmission, createStoreBudgetPort } from "../../core/book-pipeline/budget";
 import {
   bodyImageUrls,
@@ -397,7 +397,6 @@ export interface BookPipelinePorts {
   /** The program's callouts in the chapter notes (trial hint, review box). Absent: the notes are not touched. */
   callouts?: BookCalloutPort;
 }
-import type { AdmissionContext } from "../../core/admission";
 import type { FindImagesRequest, FoundImages } from "../../core/steps/book-pipeline/find-images";
 import type { ImageFit, ImageFitRequest } from "../../core/steps/book-pipeline/image-fit-check";
 import type { AiBookProofRequest, AiProofRequest, AiProofRun } from "../../core/steps/book-pipeline/ai-proof";
@@ -408,7 +407,6 @@ import { type RawAiEdit } from "../../core/book-pipeline/ai-fix";
 import { type CommonsFetch, type CommonsQueue } from "../../core/book-pipeline/commons-search";
 import type { CoverDownload, CoverSaved } from "../../core/book-pipeline/cover-download";
 import type { ContentLanguage } from "../../i18n";
-import { rememberedOutputLanguage } from "../../core/content-language";
 import { type BookStepBase } from "../../core/steps/book-pipeline/base";
 import { type DiagramDraft, type DrawDiagramsRequest } from "../../core/steps/book-pipeline/draw-diagrams";
 import { type ArrangePicturesRequest, type ArrangedPictures } from "../../core/steps/book-pipeline/arrange-pictures";
@@ -428,7 +426,7 @@ import { planSummaryKept, RunPlan } from "./run-plan";
 import { RunGlobal } from "./run-global";
 import { StructureUndo } from "./structure-undo";
 import { PlanEdit } from "./plan-edit";
-import { bookRunModels, keepRunModels } from "../../core/book-pipeline/run-models";
+import { bookRunModels, keepRunModels, newBookConfig } from "../../core/book-pipeline/run-models";
 import { ProofStep } from "./proof-step";
 
 /** The Preview without what the program made from its Summary: text the owner wrote in it stays (then it is the owner's Preview). */
@@ -684,10 +682,8 @@ export class BookPipelineRuns {
             if (info) info.role = role;
           }
         // The reading time (root `book-reading-minutes`) as it is now, kept with the run like the token limit.
-        // A new book is written in the language the map remembers, else the interface's; it keeps it whatever is chosen later.
-        const language = rememberedOutputLanguage(map) ?? drive.config.language;
-        drive.config = { ...drive.config, language };
-        const unit = unitForLanguage(language);
+        drive.config = newBookConfig(map, drive.config);
+        const unit = unitForLanguage(drive.config.language);
         const lengthPlan: BookLengthPlan | undefined =
           rootCard?.readingMinutes === undefined
             ? undefined
@@ -722,8 +718,7 @@ export class BookPipelineRuns {
             ...new Set([...prior.filter(id => order.includes(id)), ...(lengthPlan ? [] : drive.missingRoles.keys())])
           ]
         });
-        state.models = bookRunModels(drive.config);
-        state.language = language;
+        Object.assign(state, { models: bookRunModels(drive.config), language: drive.config.language });
         if (lengthPlan && Object.keys(carried).length) state.planWrote = carried;
         if (this.dead(drive)) return;
         // The old run's callouts go first; a failure is logged and the next map opening cleans what is left (other run id).

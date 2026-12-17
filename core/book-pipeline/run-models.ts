@@ -4,6 +4,8 @@ import { providerForModel } from "../../ai/providers/provider";
 import { normalizeReasoningLevel } from "../../ai/task-policy";
 import type { ReasoningLevel } from "../../ai/types";
 import type { ContentLanguage } from "../../i18n";
+import type { MapDocument } from "../../map-model";
+import { rememberedOutputLanguage } from "../content-language";
 
 export interface BookRunModels {
   planModel: string;
@@ -37,6 +39,12 @@ export function bookRunModels(raw: unknown): BookRunModels | undefined {
   if (!ids.every(id => typeof id === "string" && MODEL_ID.test(id)) || !LEVELS.includes(reasoning)) return undefined;
   return { planModel, authorModel, imageModel, proofModel, reasoning: normalizeReasoningLevel(reasoning) };
 }
+
+/** The settings a new book starts with: written in the language the map remembers, else the interface's. It keeps it whatever is chosen later. */
+export const newBookConfig = <C extends { language: ContentLanguage }>(map: MapDocument, config: C): C => ({
+  ...config,
+  language: rememberedOutputLanguage(map) ?? config.language
+});
 
 /**
  * The settings a saved run goes on with. The language is always the one the book started with (an older run has none: the interface's).

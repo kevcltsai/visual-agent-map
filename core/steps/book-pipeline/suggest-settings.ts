@@ -13,6 +13,14 @@ export interface SuggestSettingsRequest extends BookStepBase {
   summary: string;
   chapters: readonly string[];
 }
+/** The start card's own part of that request: the plugin adds the model. `language` is the new book's. */
+export interface BookSuggestInput {
+  mapPath: string;
+  language: SuggestSettingsRequest["language"];
+  title: string;
+  summary: string;
+  chapters: string[];
+}
 
 export const SUGGEST_MAX_CHAPTERS = 40;
 export const SUGGEST_CHAPTER_CHARS = 80;

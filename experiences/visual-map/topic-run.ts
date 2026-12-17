@@ -578,7 +578,7 @@ export class TopicRuns {
   }
 
   private async markRunning(repo: RunRepository, path: string): Promise<void> {
-    await repo.updateNote(path, { status: "running" });
+    await repo.updateNote(path, { status: "running" }, { keepUpdated: true });
   }
 
   private async settleRunning(
@@ -871,7 +871,7 @@ export class TopicRuns {
       }
       if (!options.pipeline && (context.updateMode ?? "merge") !== "fresh")
         unsure = await readUnsure(note, path, options);
-      await repo.updateNote(path, { status: "running" });
+      await repo.updateNote(path, { status: "running" }, { keepUpdated: true });
       await options.onStarted?.();
       raw = await snapshotRaw(original, path, options);
       if (controller.signal.aborted) {

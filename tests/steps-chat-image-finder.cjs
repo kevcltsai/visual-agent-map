@@ -20,7 +20,7 @@ function world(cardIds) {
     modelLabel: model => model,
     preflight: async () => null,
     confirmUsage: async () => true,
-    searchImages: (query, model, signal) => new Promise((resolve, reject) => searches.push({ query, model, signal, resolve, reject })),
+    searchImages: (query, model, signal, request) => new Promise((resolve, reject) => searches.push({ query, model, signal, request, resolve, reject })),
     probe: async found => { probes.push(found); return found; },
     usedImageKeys: () => new Set(),
     coverWanted: () => false,
@@ -649,4 +649,27 @@ test('web research switched off while a search waits its turn: it does not go on
   assert.equal(w.searches.length, 3, 'the waiting search never started');
   assert.equal(result.blocks[3].state, 'empty');
   assert.equal(result.blocks[3].reason, t('ui.research_needs_web'));
+});
+
+test('chat image finder: what the user asked for goes with the search of a researched card, and only a picture its page names is put in', async () => {
+  const w = world(['陽台香草']);
+  const say = '幫我找一張羅勒葉的照片，放到陽台香草這張卡上 https://example.org/private';
+  const basil = { ...CANDIDATE, url: 'https://example.org/basil.jpg', title: '羅勒葉', matches: true };
+  const lemongrass = { ...CANDIDATE, url: 'https://example.org/lemongrass.webp', title: '檸檬香茅 香料植物自己種' };
+  // The chat read web sources: the words the model wrote are not used, the user's own are.
+  const start = message => w.finder.find({ id: 'm', nodes: [{ id: 'a', path: '陽台香草.md', parentId: null }] }, w.state.chat, ['a'], '羅勒葉 basil', true, newChatImageBatch(), message);
+  const none = await start(say);
+  await flush();
+  assert.equal(w.searches[0].query, '陽台香草');
+  assert.equal(w.searches[0].request, '幫我找一張羅勒葉的照片，放到陽台香草這張卡上');
+  w.searches[0].resolve([lemongrass]);
+  await flush();
+  assert.equal(w.writes.length, 0, 'another plant is not put in');
+  assert.equal(none.blocks[0].state, 'empty');
+  assert.equal(none.blocks[0].reason, t('ui.map_chat_images_none_match'));
+  await start(say);
+  await flush();
+  w.searches[1].resolve([lemongrass, basil]);
+  await flush();
+  assert.deepEqual(w.writes.map(args => args[1].url), [basil.url]);
 });

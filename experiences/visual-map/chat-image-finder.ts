@@ -32,6 +32,8 @@ const CHAT_IMAGE_SEARCH_PARALLEL = 3;
 const chatImageTopicKey = (mapId: string, nodeId: string): string => `${mapId}\u0000${nodeId}`;
 /** The longest search words a picture search may carry. */
 const CHAT_IMAGE_QUERY_MAX = 80;
+/** The most of the user's message that goes along with the search words. */
+const CHAT_IMAGE_REQUEST_MAX = 300;
 /** How long the cover picture may take to download before the card keeps only the picture in its Detail. */
 const CHAT_IMAGE_DOWNLOAD_MS = 15000;
 /** How long one look at a picture (the suitability check) may take before the search stops. */
@@ -43,9 +45,9 @@ export const CANVAS_IMAGE_MIN_EDGE = 400;
 const CHAT_IMAGE_LOOK_CANDIDATES = 6;
 /**
  * The words of one picture search as they leave the program: a link, a domain, a line break or a control character the model (or
- * a researched web page) put in the direction never reaches the search engine. Cut to {@link CHAT_IMAGE_QUERY_MAX} characters.
+ * a researched web page) put in the direction never reaches the search engine. Cut to `max` characters.
  */
-export function cleanImageQuery(text: string): string {
+export function cleanImageQuery(text: string, max = CHAT_IMAGE_QUERY_MAX): string {
   const plain = Array.from(text, char => {
     const code = char.charCodeAt(0);
     return code < 32 || (code >= 127 && code <= 159) || code === 0x2028 || code === 0x2029 ? " " : char;
@@ -58,7 +60,7 @@ export function cleanImageQuery(text: string): string {
     .replace(/(?:[\p{L}\p{N}-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?/giu, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, CHAT_IMAGE_QUERY_MAX)
+    .slice(0, max)
     .trim();
 }
 
@@ -106,7 +108,8 @@ export interface ChatImagePorts {
   /** Why no search may start for the card of `block` (map switched, AI lock, being merged, an AI task on it), or null. */
   preflight(block: MapChatImages): Promise<string | null>;
   confirmUsage(model: string): Promise<boolean>;
-  searchImages(query: string, model: string, signal: AbortSignal): Promise<ImageCandidate[]>;
+  /** `request`: what the user wrote when asking; what it names wins over `query`. */
+  searchImages(query: string, model: string, signal: AbortSignal, request: string): Promise<ImageCandidate[]>;
   /** The thumbnail check of a search. */
   probe(found: ImageCandidate[], signal: AbortSignal, minEdge?: number): Promise<ImageCandidate[]>;
   /** The image keys of every picture in the Detail of this map's cards. */
@@ -199,9 +202,12 @@ export class ChatImageFinder {
     cards: string[],
     direction: string,
     readsResearch: boolean,
-    batch: ChatImageBatch
+    batch: ChatImageBatch,
+    /** The user's message of this search. */
+    message = ""
   ): Promise<ChatImageFind> {
     const ports = this.ports;
+    const request = cleanImageQuery(message, CHAT_IMAGE_REQUEST_MAX);
     const model = ports.models().search;
     if (!model) return { skipped: "ui.research_needs_web" };
     // A card is searched once per reply, and not again while a search of it in this map is queued or running.
@@ -307,7 +313,7 @@ export class ChatImageFinder {
       void (async (): Promise<void> => {
         const acquired = await this.acquireSlot(job.controller.signal);
         try {
-          if (acquired) await this.run(job.block, job.controller, chat, model);
+          if (acquired) await this.run(job.block, job.controller, chat, model, request);
         } finally {
           if (job.release) {
             job.controller.signal.removeEventListener("abort", job.release);
@@ -449,7 +455,14 @@ export class ChatImageFinder {
       }
       ports.running(chat, block);
       // Anchors are placed by looking at this picture, so a small thumbnail is never good enough.
-      const found = (await ports.searchImages(block.query, model, controller.signal)).map(item => ({
+      const found = (
+        await ports.searchImages(
+          block.query,
+          model,
+          controller.signal,
+          cleanImageQuery(request, CHAT_IMAGE_REQUEST_MAX)
+        )
+      ).map(item => ({
         ...item,
         url: largeWikimediaThumbnail(item.url)
       }));
@@ -604,10 +617,16 @@ export class ChatImageFinder {
   }
 
   /**
-   * Runs one card's picture search to its end: the first loadable picture is put into the card, or the block says why none was.
+   * Runs one card's picture search to its end: the first loadable picture of what was asked for is put into the card, or the block says why none was.
    * Nothing is written when the view, the panel or the map is not the same any more, or the search was stopped.
    */
-  async run(block: MapChatImages, controller: AbortController, chat: MapChatPanel, model: string): Promise<void> {
+  async run(
+    block: MapChatImages,
+    controller: AbortController,
+    chat: MapChatPanel,
+    model: string,
+    request = ""
+  ): Promise<void> {
     const ports = this.ports;
     const sameMap = (): boolean => {
       const here = ports.where();
@@ -629,8 +648,12 @@ export class ChatImageFinder {
       if (!current()) return dropped();
       if (refused) return ports.settle(chat, block, { state: "empty", reason: refused });
       ports.running(chat, block);
-      const found = await ports.searchImages(block.query, model, controller.signal);
+      const offered = await ports.searchImages(block.query, model, controller.signal, request);
       if (!current()) return dropped();
+      // Nobody looks at the picture before it is in the card: only one whose own page names the subject is put there.
+      const found = offered.filter(item => item.matches);
+      if (!found.length)
+        return ports.settle(chat, block, { state: "empty", reason: t("ui.map_chat_images_none_match") });
       // Web results can be stale or block hotlinking: only an image that actually loads is used.
       const loadable = (await ports.probe(found, controller.signal)).filter(item => item.url.startsWith("https://"));
       // A picture another card of this map already shows is taken only when every loadable one is used.

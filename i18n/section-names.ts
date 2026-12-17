@@ -553,3 +553,129 @@ export const headingsFollowText = (language: string): boolean => language !== "z
 export const localNothingNew = (language: LocalNameLanguage): string => NOTHING_NEW[ORDER.indexOf(language)];
 /** The "nothing new" sentences in every one of these languages, as they are written. */
 export const LOCAL_NOTHING_NEW: readonly string[] = NOTHING_NEW;
+
+/** The titles of callout boxes (`> [!summary]`) by type, in the order of {@link ORDER}; the Chinese ones are in the dictionary. */
+const CALLOUTS: Readonly<Record<string, readonly string[]>> = {
+  "summary,abstract,tldr": [
+    "要約",
+    "요약",
+    "Resumen",
+    "Résumé",
+    "Zusammenfassung",
+    "Resumo",
+    "Сводка",
+    "ملخص",
+    "สรุป",
+    "Tóm tắt"
+  ],
+  note: ["メモ", "메모", "Nota", "Note", "Notiz", "Nota", "Заметка", "ملاحظة", "บันทึก", "Ghi chú"],
+  info: [
+    "情報",
+    "정보",
+    "Información",
+    "Information",
+    "Information",
+    "Informação",
+    "Информация",
+    "معلومات",
+    "ข้อมูล",
+    "Thông tin"
+  ],
+  todo: [
+    "やること",
+    "할 일",
+    "Por hacer",
+    "À faire",
+    "Zu erledigen",
+    "A fazer",
+    "Нужно сделать",
+    "للتنفيذ",
+    "สิ่งที่ต้องทำ",
+    "Việc cần làm"
+  ],
+  "tip,hint": ["ヒント", "팁", "Consejo", "Conseil", "Tipp", "Dica", "Совет", "نصيحة", "เคล็ดลับ", "Mẹo"],
+  important: [
+    "重要",
+    "중요",
+    "Importante",
+    "Important",
+    "Wichtig",
+    "Importante",
+    "Важно",
+    "مهم",
+    "สำคัญ",
+    "Quan trọng"
+  ],
+  "success,check,done": [
+    "成功",
+    "성공",
+    "Correcto",
+    "Réussi",
+    "Erfolg",
+    "Sucesso",
+    "Успешно",
+    "نجاح",
+    "สำเร็จ",
+    "Thành công"
+  ],
+  "question,help,faq": [
+    "質問",
+    "질문",
+    "Pregunta",
+    "Question",
+    "Frage",
+    "Pergunta",
+    "Вопрос",
+    "سؤال",
+    "คำถาม",
+    "Câu hỏi"
+  ],
+  example: ["例", "예시", "Ejemplo", "Exemple", "Beispiel", "Exemplo", "Пример", "مثال", "ตัวอย่าง", "Ví dụ"],
+  "warning,caution,attention": [
+    "注意",
+    "주의",
+    "Atención",
+    "Attention",
+    "Achtung",
+    "Atenção",
+    "Внимание",
+    "تنبيه",
+    "ข้อควรระวัง",
+    "Chú ý"
+  ],
+  "failure,fail,missing": [
+    "失敗",
+    "실패",
+    "Fallo",
+    "Échec",
+    "Fehlgeschlagen",
+    "Falha",
+    "Неудача",
+    "فشل",
+    "ล้มเหลว",
+    "Thất bại"
+  ],
+  "danger,error": ["危険", "위험", "Peligro", "Danger", "Gefahr", "Perigo", "Опасно", "خطر", "อันตราย", "Nguy hiểm"],
+  bug: ["不具合", "버그", "Error", "Bogue", "Fehler", "Erro", "Ошибка", "خلل", "ข้อบกพร่อง", "Lỗi"],
+  "quote,cite": [
+    "引用",
+    "인용",
+    "Cita",
+    "Citation",
+    "Zitat",
+    "Citação",
+    "Цитата",
+    "اقتباس",
+    "คำพูดอ้างอิง",
+    "Trích dẫn"
+  ]
+};
+/** Whether the callout titles of `language` are in the dictionary and not in {@link CALLOUTS}. */
+export const inDictionary = (language: LocalNameLanguage): language is "zh-TW" => language === "zh-TW";
+/** The title of each callout type in `language`. */
+export const localCalloutTitles = (language: Exclude<LocalNameLanguage, "zh-TW">): Map<string, string> =>
+  new Map(
+    Object.entries(CALLOUTS).flatMap(([types, row]) =>
+      types.split(",").map(type => [type, row[ORDER.indexOf(language)]] as const)
+    )
+  );

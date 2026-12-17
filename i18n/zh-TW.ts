@@ -24,7 +24,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.integration_running": "正在整合已選議題…",
   "ui.background_view": "檢視",
   "ui.background_review": "檢閱",
-  "ui.outline_ai_ready": "AI 大綱已就緒。",
+  "ui.outline_ai_ready_0": "「{0}」的 AI 大綱已就緒。",
   "ui.outline_ai_bar_ready": "大綱已就緒",
   "ui.background_research_done_0": "研究完成：{0}",
   "ui.background_synthesis_directions_ready": "整合方向已就緒。",
@@ -1889,6 +1889,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_images_none_fit_0":
     "看了 {0} 張圖，都看不清楚需要的部位，所以沒有放圖。可以換個說法再找，或貼上你自己的圖。",
   "ui.map_chat_images_none_fit": "看過的圖都看不清楚需要的部位，所以沒有放圖。可以換個說法再找，或貼上你自己的圖。",
+  "ui.map_chat_images_none_match": "沒有找到確定符合你要的圖，所以沒有放入。可以換個說法再找。",
   "ui.map_chat_images_check_timeout": "確認圖片時等太久，沒有放圖。",
   "ui.map_chat_images_check_failed": "確認圖片時發生錯誤，沒有放圖。",
   "ui.map_chat_images_failed_0": "找圖失敗：{0}",
@@ -2015,6 +2016,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.stop_research": "停止研究",
   "ui.stop_expand": "停止展開",
   "ui.research_stopped_existing_content_was_preserved": "研究已停止，原有內容保留。",
+  "ui.research_stopped_saved_0": "已完成的 {0} 張已保留。",
+  "ui.research_stopped_untouched_0": "還沒寫到的 {0} 張沒有寫入，內容和原來一樣。",
   "ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved":
     "AI 結果沒有儲存：AI 作業期間這張卡被修改過，存檔會蓋掉修改。心智圖沒有被改動。可以重新執行；會再用 1 次 AI。",
   "ui.select_the_parent_topic_before_its_child": "請先勾選子議題的母議題。",

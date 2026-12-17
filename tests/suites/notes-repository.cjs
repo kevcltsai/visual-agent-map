@@ -3058,6 +3058,12 @@ integrationTest('a note snapshot carries the exact parsed content and settlement
   await repo.updateNote(note.path, { status: 'running' });
   await repo.settleRunningNote(note.path, { status: 'idea' });
   assert.equal((await repo.readNote(note.path)).status, 'idea');
+  // A run that is started and stopped changes no content, so the time of the last change stays.
+  contents.set(note.path, contents.get(note.path).replace(/^updated: .*$/m, 'updated: 2026-12-05T08:00:00.000Z'));
+  const untouched = contents.get(note.path);
+  await repo.updateNote(note.path, { status: 'running' }, { keepUpdated: true });
+  await repo.settleRunningNote(note.path, { status: 'idea' });
+  assert.equal(contents.get(note.path), untouched);
 });
 
 integrationTest('a note whose managed marker is removed before a rename commit is left alone', async () => {

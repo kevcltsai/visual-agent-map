@@ -29,6 +29,8 @@ type OutlineDraftTask = {
   /** The AI's summaries by heading path: the outline box only keeps headings, so the import finds them again here. */
   summaries?: OutlineSummaryBank;
   message?: string;
+  /** The message that the outline is ready: it goes when the outline is reviewed, dismissed or left with its map. */
+  notice?: Notice;
 };
 
 export interface OutlineAiDraftHost {
@@ -157,10 +159,7 @@ export class OutlineAiDraft {
               own.state = "done";
               own.markdown = result.markdown;
               own.summaries = outlineSummaryBank(result.nodes);
-              backgroundResultNotice(t("ui.outline_ai_ready"), {
-                label: t("ui.background_review"),
-                open: () => this.reopenOutlineDraft(own)
-              });
+              this.announce(own);
             } catch (error) {
               if (!session() || controller.signal.aborted || this.task !== own) return;
               own.state = "failed";
@@ -177,11 +176,29 @@ export class OutlineAiDraft {
       }
     };
   }
+  /** Says that the outline is ready. The message names its map and goes when another tab comes to the front; the status bar of the map keeps the outline. */
+  private announce(task: OutlineDraftTask): void {
+    const { workspace } = this.host.plugin.app,
+      leaf = this.host.plugin.views().find(view => view.path === task.mapPath)?.leaf;
+    task.notice = backgroundResultNotice(t("ui.outline_ai_ready_0", this.host.session.map?.title ?? ""), {
+      label: t("ui.background_review"),
+      open: () => {
+        if (leaf) void workspace.revealLeaf(leaf).then(() => this.reopenOutlineDraft(task));
+        else this.reopenOutlineDraft(task);
+      }
+    });
+    const left = workspace.on("active-leaf-change", next => {
+      if (next === leaf) return;
+      workspace.offref(left);
+      task.notice?.hide();
+    });
+  }
   /** Reopens the import window from a finished, failed or stopped AI outline; the waiting task is consumed. */
   private reopenOutlineDraft(task: OutlineDraftTask): void {
     if (this.task !== task || task.mapPath !== this.host.session.path || task.state === "running" || this.host.closed())
       return;
     this.task = null;
+    task.notice?.hide();
     this.host.render();
     this.host.openImport(
       {
@@ -273,6 +290,7 @@ export class OutlineAiDraft {
       onDismiss: () => {
         if (this.host.closed() || this.task !== draft || draft.mapPath !== this.host.session.path) return;
         this.task = null;
+        draft.notice?.hide();
         this.host.render();
       }
     });
@@ -290,5 +308,6 @@ export class OutlineAiDraft {
     this.starting = null;
     starting?.abort();
     task?.controller.abort();
+    task?.notice?.hide();
   }
 }

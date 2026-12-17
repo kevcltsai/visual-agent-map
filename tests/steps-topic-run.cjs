@@ -718,8 +718,8 @@ test('integrateChildren: a changed note field, children (view) or sources discar
   }
 });
 
-test('integrateChildren: the 11 note fields count, 12-field research fields (researchMode, visualMode) do not', async () => {
-  for (const [field, value, stale] of [['researchMode', 'research', false], ['visualMode', 'on', false], ['model', 'm2', true], ['sourcePaths', ['x.md'], true], ['referencePaths', [{ path: 'r' }], true], ['title', 'U', true], ['summary', 'S2', true], ['prompt', 'p2', true], ['rules', 'r2', true]]) {
+test('integrateChildren: the 9 note fields count; researchMode, visualMode and the model and level of the settings do not', async () => {
+  for (const [field, value, stale] of [['researchMode', 'research', false], ['visualMode', 'on', false], ['model', 'm2', false], ['reasoning', 'high', false], ['sourcePaths', ['x.md'], true], ['referencePaths', [{ path: 'r' }], true], ['title', 'U', true], ['summary', 'S2', true], ['prompt', 'p2', true], ['rules', 'r2', true]]) {
     const h = integrateRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); h.store.get('A.md')[field] = value; return { summary: 'NS', detail: 'ND', suggestions: [] }; } });
     await h.runs.start('A.md', 'integrateChildren', h.opts());
     assert.equal(h.fails.length, stale ? 1 : 0, field); assert.equal(h.store.get('A.md').summary === 'NS', !stale, field);

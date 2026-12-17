@@ -204,7 +204,6 @@ export const files = [
   "tests/steps-map-transaction-attachment.cjs",
   "tests/steps-markdown-ai-call.cjs",
   "tests/steps-markdown.cjs",
-  "tests/steps-model-follow-default.cjs",
   "tests/steps-note-style-kinds.cjs",
   "tests/steps-note-writeback.cjs",
   "tests/steps-outline-sources.cjs",

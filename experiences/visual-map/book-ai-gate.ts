@@ -1,4 +1,4 @@
-import { useClaudeSonnet } from "./model-choices";
+import { modelChosenExplicitly, useClaudeSonnet } from "./model-choices";
 import { checkBookAi } from "../../core/book-ai-tools";
 import type VisualAgentMapPlugin from "../../main";
 import { BookAiSetupModal } from "../../ui/settings-tab";
@@ -12,7 +12,7 @@ export function bookAiBlocked(plugin: VisualAgentMapPlugin): boolean {
   const check = checkBookAi({
     codexInstalled: plugin.codexDiagnostic().installed,
     claudeInstalled: plugin.claudeDiagnostic().installed,
-    settings: plugin.settings
+    modelChosen: modelChosenExplicitly(plugin.settings)
   });
   if (check === "none") {
     new BookAiSetupModal(

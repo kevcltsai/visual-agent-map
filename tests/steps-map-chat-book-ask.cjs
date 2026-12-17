@@ -300,6 +300,7 @@ test('item 5: the three languages carry every key; the css uses tokens only', ()
 
 // ---- book P0 05: the AI tools are checked before anything is asked ----
 const Tools = load('core/book-ai-tools.ts');
+const Choices = load('experiences/visual-map/model-choices.ts', { obsidian });
 const FALLBACK = load('ai/model-resolution.ts').FALLBACK_MODEL;
 
 test('05: no AI tool found: the setup opens first, nothing is asked, the typed message stays', () => {
@@ -348,8 +349,7 @@ test('05: the start card gets the answer; a stated time reaches it even with no 
 });
 
 test('05: checkBookAi: both tools missing, only Claude, only Codex, both', () => {
-  const unchosen = { cliModel: FALLBACK };
-  const check = (codexInstalled, claudeInstalled, settings = unchosen) => Tools.checkBookAi({ codexInstalled, claudeInstalled, settings });
+  const check = (codexInstalled, claudeInstalled, modelChosen = false) => Tools.checkBookAi({ codexInstalled, claudeInstalled, modelChosen });
   assert.equal(check(false, false), 'none');
   assert.equal(check(false, true), 'use-claude');
   assert.equal(check(true, false), 'ready');
@@ -358,10 +358,10 @@ test('05: checkBookAi: both tools missing, only Claude, only Codex, both', () =>
 });
 
 test('05: a model the owner chose is never overwritten', () => {
-  assert.equal(Tools.checkBookAi({ codexInstalled: false, claudeInstalled: true, settings: { cliModel: 'claude:opus' } }), 'ready');
-  assert.equal(Tools.checkBookAi({ codexInstalled: false, claudeInstalled: true, settings: { cliModel: FALLBACK, cliModelChosen: true } }), 'ready');
-  assert.equal(Tools.modelChosenExplicitly({ cliModel: FALLBACK }), false);
-  assert.equal(Tools.modelChosenExplicitly({ cliModel: 'claude:sonnet' }), true);
+  assert.equal(Tools.checkBookAi({ codexInstalled: false, claudeInstalled: true, modelChosen: Choices.modelChosenExplicitly({ cliModel: 'claude:opus' }) }), 'ready');
+  assert.equal(Tools.checkBookAi({ codexInstalled: false, claudeInstalled: true, modelChosen: Choices.modelChosenExplicitly({ cliModel: FALLBACK, cliModelChosen: true }) }), 'ready');
+  assert.equal(Choices.modelChosenExplicitly({ cliModel: FALLBACK }), false);
+  assert.equal(Choices.modelChosenExplicitly({ cliModel: 'claude:sonnet' }), true);
 });
 
 test('05: both entries run the same check, the Claude switch is not a choice, the card says so', () => {

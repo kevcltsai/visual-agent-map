@@ -2,7 +2,7 @@ import type { App } from "obsidian";
 import { upgradeNotice } from "../../ui/background-run";
 import { t } from "../../i18n";
 import { normalizeReasoningLevel, type Settings } from "../../repository";
-import { resolveMediaModel, resolveTaskModel, type ModelChoice } from "../../ai/model-resolution";
+import { FALLBACK_MODEL, resolveMediaModel, resolveTaskModel, type ModelChoice } from "../../ai/model-resolution";
 import { CLAUDE_MODEL_CHOICES, providerForModel } from "../../ai/providers/provider";
 import type { ReasoningLevel } from "../../ai/types";
 import { selectionOutputLanguage } from "../../core/content-language";
@@ -39,6 +39,13 @@ export async function setCurrentModel(plugin: ModelChoicePlugin, model: string):
   await plugin.saveSettings();
   plugin.rereadAllViews();
   for (const listener of [...plugin.currentModelListeners]) listener();
+}
+/**
+ * True when the owner picked the model themselves: the choice was saved from the chat box, or the saved model is not the
+ * default one (an older install may have chosen before the flag existed).
+ */
+export function modelChosenExplicitly(settings: { cliModel: string; cliModelChosen?: boolean }): boolean {
+  return settings.cliModelChosen === true || settings.cliModel !== FALLBACK_MODEL;
 }
 /** Only Claude Code is installed and the owner never chose a model: the shared model becomes Claude Sonnet. It is not a choice, so a later one still wins. */
 export async function useClaudeSonnet(plugin: ModelChoicePlugin): Promise<void> {

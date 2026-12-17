@@ -1233,7 +1233,6 @@ export const en = {
   "ui.model": "Model",
   "ui.codex_provider_label": "Codex",
   "ui.workspace_default": "Workspace default",
-  "ui.follow_parent_topic_0": "Follow upper topic ({0})",
   "ui.this_node_s_note_is_missing_relink_an_unassigned_note_or_rem":
     "This node's note is missing. Relink an unassigned note or remove it from the map.",
   "ui.relink_note": "Relink note",

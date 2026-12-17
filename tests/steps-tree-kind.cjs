@@ -201,3 +201,12 @@ test('a question tree an older version laid out downwards in a sideways map keep
   assert.equal(line(tree([[-260, 120], [-260, 480]]), 'left'), 'left');
   assert.equal(line(tree(below), 'fishbone'), 'fishbone');
 });
+
+test('the tree zones are painted under the boundary frames, which are under the canvas images', () => {
+  const css = readRoot('styles.css');
+  const z = re => Number((css.match(re) || [])[1]);
+  const zones = z(/\.vam-tree-zones \{[^}]*z-index:\s*(-?\d+)/);
+  const boundary = z(/\.vam-boundary::before \{[^}]*z-index:\s*(-?\d+)/);
+  const images = z(/\.vam-canvas-items \{[^}]*z-index:\s*(-?\d+)/);
+  assert.ok(zones < boundary && boundary < images, `zones ${zones}, boundary ${boundary}, images ${images}`);
+});

@@ -25,7 +25,7 @@ import { batchPlanModes, groupByRoot, planBatchTrees, type ResearchPlanSession }
 import { KnowledgeChecks, ResearchFlow, citedWaits, type CrossPorts, type StagedParent } from "./research-flow";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { MAX_BATCH_CONCURRENCY, type CardRun } from "./expansion-batch";
-import { TaskOptions } from "./modals";
+import { TaskOptions, type RunOnceModel } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
 
 /** What the research of several topics needs from the map view. */
@@ -242,7 +242,7 @@ export class MultiResearch {
         this.selection.exitMultiSelect("backgroundRun");
         if (!this.closed) this.render();
         // Too large for one request: condensed once for the whole batch, by the first topic that runs, and shared.
-        const sources = await this.batchSources(request.referenceGroups ?? [], nodes.length, current.model, signal);
+        const sources = await this.batchSources(request.referenceGroups ?? [], nodes.length, current, signal);
         const shared = {
           referenceGroups: sources.groups,
           requirements: request.requirements,
@@ -702,7 +702,7 @@ export class MultiResearch {
   async batchSources(
     own: ReferenceGroup[],
     childCount: number,
-    model: string,
+    { model, reasoning }: RunOnceModel,
     signal: AbortSignal | undefined
   ): Promise<{ groups: ReferenceGroup[]; sharedCondense: ((signal: AbortSignal) => Promise<string>) | undefined }> {
     let mapGroups: ReferenceGroup[] = [];
@@ -719,7 +719,7 @@ export class MultiResearch {
         this.plugin.aiTasks.condenseReferences(
           condenseRequest(this.session.map?.title ?? "", groups, this.cardContext.usageMapField()),
           model,
-          undefined,
+          reasoning,
           condenseSignal
         )
       )

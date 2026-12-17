@@ -1,7 +1,7 @@
 import { Notice, type App } from "obsidian";
 import { t, type ContentLanguage } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
-import { isManagedMapPath, normalizeReasoningLevel, type Note } from "../../repository";
+import { isManagedMapPath, type Note } from "../../repository";
 import {
   isSafeTopicNodeId,
   restoreTopicChat,
@@ -286,8 +286,8 @@ export class TopicChatRequest {
       context,
       language: settings.language,
       contentLanguage: outputLanguageForMap(map, settings.language, ...mapChatLanguageSources(message)),
-      model: settings.cliModel,
-      reasoning: normalizeReasoningLevel(settings.cliReasoning),
+      model: choice.model,
+      reasoning: choice.reasoning,
       ...this.cardContext.usageMapField()
     };
   }
@@ -303,6 +303,8 @@ export class TopicChatRequest {
     // True while `reason` is one chatExpand already told by a Notice.
     let noticed = false;
     const web: ResearchWebTally = { searches: 0 };
+    // One model and level for every topic the request names.
+    const choice = this.runAvailability.runChoice();
     for (const id of targets) {
       if (signal.aborted) break;
       const target = this.map?.nodes.find(item => item.id === id);
@@ -332,7 +334,8 @@ export class TopicChatRequest {
           {
             ...(action.images ? { visualMode: "on" as const } : action.imagesOff ? { visualMode: "off" as const } : {}),
             ...(action.videos ? { videoMode: "on" as const } : action.videosOff ? { videoMode: "off" as const } : {})
-          }
+          },
+          choice
         );
         if (run.result) done++;
         else if (run.failure) {
@@ -365,6 +368,7 @@ export class TopicChatRequest {
               referenceGroups: await this.cardContext.readMapSourceGroups(signal)
             }),
             signal,
+            runOnce: choice,
             onProgress: () => {}
           },
           action.direction,

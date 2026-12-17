@@ -52,6 +52,7 @@ export class IntegrateChildren {
       return;
     }
     const used = this.host.modelOf(note, options.runOnce);
+    // `item.model` and `item.reasoning` are the settings of the moment, not the note: a change of them is no edit of the card.
     const noteSnapshot = (item: Note): string =>
       JSON.stringify([
         item.title,
@@ -59,8 +60,6 @@ export class IntegrateChildren {
         item.detail,
         item.prompt,
         item.rules,
-        item.model,
-        item.reasoning,
         item.sourcePaths,
         item.referencePaths,
         item.thinkingOrigin,

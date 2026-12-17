@@ -135,11 +135,13 @@ export class SynthesisDialog {
     if (this.noteLoading.notesLoading()) return;
     const task = this.plugin.topicRuns.synthesis.syntheses(this.host.owner()).topics.get(node.path);
     if (!task || (task.state !== "failed" && task.state !== "cancelled")) return;
+    // Trying again is a new request: it takes the model and level chosen now, unless the failed run's model was picked by hand.
+    const picked = task.options.runOnce?.followsCurrent ? undefined : task.options.runOnce;
     void this.plugin.repo.readNote(node.path, this.map ?? undefined).then(note =>
-      this.plugin.confirmAiUsage(task.options.runOnce?.model || note.model, async () => {
+      this.plugin.confirmAiUsage(picked?.model || note.model, async () => {
         await this.startSynthesis(
           node,
-          task.options,
+          { ...task.options, runOnce: picked },
           task.direction,
           message => new Notice(message),
           () => {}

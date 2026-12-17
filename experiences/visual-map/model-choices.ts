@@ -114,13 +114,14 @@ export function bookRunConfig(plugin: ModelChoicePlugin): BookRunConfig {
     imageModel: settings.bookImageModel,
     proofModel: settings.bookProofModel
   };
-  const today = new Set(Object.values(models).map(providerForModel));
+  const service = (model: string): string => plugin.aiRuntime.runtimeFor(model).capabilities.id;
+  const today = new Set(Object.values(models).map(service));
   return {
     ...models,
     reasoning: plugin.currentModelChoice().reasoning,
     language: selectionOutputLanguage(settings.language, ""),
     maxAutoCalls: settings.maxAutoCalls,
-    trusts: model => today.has(providerForModel(model)) || usageNoticeSeen(plugin, model)
+    trusts: model => today.has(service(model)) || usageNoticeSeen(plugin, model)
   };
 }
 function usageNoticeSeen(plugin: ModelChoicePlugin, model: string): boolean {
@@ -136,7 +137,7 @@ export async function setUsageNoticeSeen(plugin: ModelChoicePlugin, model: strin
 
 /** The model of a web look-up (always its own setting) or picture search (its own setting unless a model was chosen by hand). */
 export function mediaModelFor(
-  settings: Pick<Settings, "cliModel" | "researchModel" | "imageSearchModel">,
+  settings: Pick<Settings, "researchModel" | "imageSearchModel">,
   task: "research" | "image",
   used: { model: string; chosen?: boolean }
 ): string {
@@ -144,9 +145,10 @@ export function mediaModelFor(
     task,
     requested: used.model,
     chosen: used.chosen === true,
-    content: settings.cliModel,
+    // The model the run started with, not today's setting: a switch during the run moves none of its look-ups.
+    content: used.model,
     setting: task === "research" ? settings.researchModel : settings.imageSearchModel,
-    provider: providerForModel(settings.cliModel),
+    provider: providerForModel(used.model),
     providerOf: providerForModel
   });
 }

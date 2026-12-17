@@ -491,8 +491,9 @@ test('parity: topic chat asks the usage notice of the content model for a questi
 
 test('parity: topic chat sends its question on the content setting', () => {
   const body = member(TOPIC_CHAT, /^ {2}async buildTopicChatRequest\(/m);
-  assert.match(body, /model: settings\.cliModel,/);
-  assert.match(body, /reasoning: normalizeReasoningLevel\(settings\.cliReasoning\)/);
+  assert.match(body, /model: choice\.model,/);
+  assert.match(body, /reasoning: choice\.reasoning,/);
+  assert.match(body, /const choice = this\.plugin\.currentModelChoice\(\);/);
   assert.doesNotMatch(body, TREE_NAMES);
 });
 

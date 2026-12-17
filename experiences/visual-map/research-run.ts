@@ -36,7 +36,7 @@ export interface ResearchRunHost {
   batchSources(
     own: ReferenceGroup[],
     childCount: number,
-    model: string,
+    choice: RunOnceModel,
     signal: AbortSignal | undefined
   ): Promise<{ groups: ReferenceGroup[]; sharedCondense: ((signal: AbortSignal) => Promise<string>) | undefined }>;
   render(): void;
@@ -140,7 +140,7 @@ export class ResearchRun {
     const gate = noticeGate ?? { shown: false };
     this.plugin.quickExpandPending.add(parent.path);
     // The map's sources are read once before the batch starts and go to every child; too large for one request, they are condensed once.
-    const sources = await this.batchSources(options.referenceGroups ?? [], children.length, runOnce.model, signal);
+    const sources = await this.batchSources(options.referenceGroups ?? [], children.length, runOnce, signal);
     // The overview of a newly expanded card is always the brief research (its note gets `research-overview`).
     const pendingOptions = this.runAvailability.researchChoices({
       ...options,

@@ -109,6 +109,14 @@ function previewWithout(preview: string, said: readonly string[]): string {
     .slice(0, PREVIEW_MAX);
 }
 
+/** The sentences of a preview that are not said yet, without its table and charts. */
+const proseOf = (preview: string, said: readonly string[]): string[] =>
+  previewWithout(preview, said)
+    .split("\n")
+    .filter(line => !line.includes("|"))
+    .flatMap(sentencesOf)
+    .map(sentence => singleLine(sentence, 200));
+
 /** 全部研究深摘要: the summary, the preview and the cover words of each card of a tree; of a researched card only the summary counts. */
 export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, ResearchOutlineReply> = {
   id: "research-outline",
@@ -166,7 +174,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
       // One sentence alone may be misread: the card has no subject only when more of the reply says so. Otherwise the preview's
       // first sentence takes its place.
       const more = written !== preview || given.some(point => !onSubject(point));
-      const lead = onSubject(said) || (more ? "" : singleLine(sentencesOf(written)[0] ?? "", 200));
+      const lead = onSubject(said) || (said && !more ? (proseOf(written, [])[0] ?? "") : "");
       if (said && !lead) {
         texts.set(card.id, { summary: "", preview: "" });
         continue;
@@ -174,14 +182,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
       const points = given.map(onSubject).filter(Boolean).slice(0, DEEP_SUMMARY_MAX_POINTS);
       // Points that went are made up for by the first sentences of the preview, which then does not say them again.
       if (given.length >= DEEP_SUMMARY_MIN_POINTS && points.length < DEEP_SUMMARY_MIN_POINTS)
-        points.push(
-          ...previewWithout(written, [lead, ...points])
-            .split("\n")
-            .filter(line => line.trim() && !line.includes("|"))
-            .flatMap(sentencesOf)
-            .map(sentence => singleLine(sentence, 200))
-            .slice(0, DEEP_SUMMARY_MIN_POINTS - points.length)
-        );
+        points.push(...proseOf(written, [lead, ...points]).slice(0, DEEP_SUMMARY_MIN_POINTS - points.length));
       const shown = card.content ? "" : previewWithout(written, [lead, ...points]);
       if (!lead || points.length < DEEP_SUMMARY_MIN_POINTS || (!shown && !card.content)) continue;
       // Live (haiku): "true：cat cafe, domestic cat" — the switch said back, and a second choice.

@@ -739,6 +739,10 @@ test('the reply: what it says about the card instead of its subject goes; a card
   const cut = said({ preview: '根部泡水會缺氧。此卡只有一句，沒有記錄盆器。\n\n有一張卡尚未研究，無法判斷其內容。梅雨季要少澆。' });
   assert.equal(said({ preview: 'Keep it safe. This card has not been researched yet. Ask for it.' }).preview, 'Keep it safe. Ask for it.');
   assert.equal(cut.preview, '根部泡水會缺氧。\n\n梅雨季要少澆。');
+  assert.match(said({ summary: '此卡尚未研究。', preview: '| 品種 | 水 |\n|---|---|\n\n根部泡水會缺氧。梅雨季要少澆。' }).summary, /^根部泡水會缺氧。\n/, 'never a table');
+  assert.throws(() => said({ summary: '' }), 'no summary is made up for a reply without one');
+  const researched = { ...REQUEST, cards: [REQUEST.cards[0], { ...REQUEST.cards[1], content: 'Its note.' }] };
+  assert.throws(() => parse([full({ summary: '', preview: 'none' })], researched));
   // A point that goes is made up for from the preview, which then does not say it again.
   const filled = said({ points: ['澆水：土乾透再澆。', '排水：盆底要有孔。', '現況：沒有子卡、說明或查詢結果可供判斷。'], preview: '根部泡水會缺氧。梅雨季要少澆。' });
   assert.deepEqual([filled.summary, filled.preview], ['迷迭香耐旱但怕積水。\n\n- 澆水：土乾透再澆。\n- 排水：盆底要有孔。\n- 根部泡水會缺氧。', '梅雨季要少澆。']);

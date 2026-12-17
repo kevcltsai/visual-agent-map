@@ -20,11 +20,6 @@ export function deepSummaryOf(summary: string): { lead: string; points: string[]
   const found = sentenceWithList(summary);
   return found && found.points.length >= DEEP_SUMMARY_MIN_POINTS ? found : undefined;
 }
-/** A summary of this many characters or more is a 深摘要 paragraph, not the one sentence of 展開 (45 characters at most). */
-export const DEEP_SUMMARY_PARAGRAPH_MIN = 60;
-/** An AI summary of a card that is no one sentence: the old list form, or the paragraph of today. */
-export const isDeepSummary = (summary: string): boolean =>
-  !!deepSummaryOf(summary) || summary.trim().length >= DEEP_SUMMARY_PARAGRAPH_MIN;
 export const composeDeepSummary = (lead: string, points: readonly string[]): string =>
   `${lead}\n\n${points.map(point => `- ${point}`).join("\n")}`;
 /** What the AI, or one line of a list, reads of a summary: the sentence of a deep summary, any other summary as it is. */

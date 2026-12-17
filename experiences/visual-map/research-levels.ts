@@ -6,7 +6,7 @@ import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder, type Note } from "../../repository";
 import { summaryOwner } from "../../core/detail-ai-hash";
-import { isDeepSummary, summaryLead } from "../../core/deep-summary";
+import { deepSummaryOf, summaryLead } from "../../core/deep-summary";
 import { followedPreview } from "../../core/repository-note-body";
 import { localDate } from "../../core/map-chat-transcript";
 import {
@@ -123,6 +123,12 @@ const failedOf = (outcome: ChatResearchOutcome): string[] =>
  */
 export const summaryRule = (note: Parameters<typeof summaryOwner>[0]): "keep" | "backup" | "replace" =>
   (({ user: "keep", unknown: "backup", ai: "replace", none: "replace" }) as const)[summaryOwner(note)];
+
+/** A 深摘要 paragraph is at least this long; the one sentence of 展開 is 45 characters at most. */
+const DEEP_SUMMARY_PARAGRAPH_MIN = 60;
+/** An AI summary that is no one sentence: the old list form, or the paragraph of today. */
+const isDeepSummary = (summary: string): boolean =>
+  !!deepSummaryOf(summary) || summary.trim().length >= DEEP_SUMMARY_PARAGRAPH_MIN;
 
 /**
  * True for a card that is not researched and whose AI summary of an earlier 深摘要 is written anew. The mark may be gone (the

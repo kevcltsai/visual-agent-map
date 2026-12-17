@@ -3248,7 +3248,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_abandoned": "已变回普通心智图，章节正文没有被改动，只去掉了图文书的提示框。",
   "ui.book_add_budget_0": "加额度继续（约 {0} 万 token）",
   "ui.book_budget_title_0_1": "额度快用完：写好的 {0} 章已收尾，还差 {1} 章",
-  "ui.book_start_estimate_0_1_2": "{0} 张卡 · 约 {1} · 约 {2} 万 token（已含重试）",
+  "ui.book_start_estimate_0_1_2_3": "{0} 张卡 · 约 {1} · 约 US${2} · 约 {3} 万 token（估算值，不是上限）",
   "ui.book_phase_plan_review": "全书企划好了，看方向对不对",
   "ui.book_struct_label": "总编辑的结构调整",
   "ui.book_struct_head_0": "{0} 处结构调整 ·",

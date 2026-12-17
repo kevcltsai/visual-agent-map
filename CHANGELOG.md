@@ -24,6 +24,7 @@
 - Building a mind map in map chat no longer starts research on its own; the reply offers a "Research this tree" button instead.
 - Point at a card marked "Changed" or "Affected" to see why it is marked and what to do next.
 - A card locked for AI says "Locked" instead of "Changed" or "Affected". After Proofread all, a card the proofread cannot change (a formula, an outside source, a refused fix, your own text) says "Needs you" instead. Point at either to see why. The reason is kept on this device, so it stays after the map is closed and opened again; a card you change counts as changed again until the next proofread. Other changed or affected cards are marked as before.
+- The picture book's start card shows what the book is expected to cost: about how much in US dollars, about how long, and the tokens beside them, marked as an estimate and not a limit. It is calibrated on a measured 30-minute book (about 3.2 million tokens, US$7.8), where the old number was 3.5 times too high, and it follows the reading time you choose. The token limit and the pause rules are unchanged.
 
 ### Fixed
 

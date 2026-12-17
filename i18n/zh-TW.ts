@@ -3250,7 +3250,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_abandoned": "已變回一般心智圖，章節正文沒有被更動，只拿掉了圖文書的提示框。",
   "ui.book_add_budget_0": "加額度繼續（約 {0} 萬 token）",
   "ui.book_budget_title_0_1": "額度快用完：寫好的 {0} 章已收尾，還差 {1} 章",
-  "ui.book_start_estimate_0_1_2": "{0} 張卡 · 約 {1} · 約 {2} 萬 token（已含重試）",
+  "ui.book_start_estimate_0_1_2_3": "{0} 張卡 · 約 {1} · 約 US${2} · 約 {3} 萬 token（估計值，不是上限）",
   "ui.book_phase_plan_review": "全書企劃好了，看方向對不對",
   "ui.book_struct_label": "總編輯的結構調整",
   "ui.book_struct_head_0": "{0} 處結構調整 ·",

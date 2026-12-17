@@ -134,7 +134,7 @@ test('start nl: the token limit field, empty with the automatic limit as its pla
   const box = limitBox(modal);
   assert.ok(box); assert.equal(box.value, ''); assert.equal(box.attrs.placeholder, '1,000', 'the automatic limit in 萬'); assert.equal(box.attrs.step, '100');
   assert.ok(shown(box));
-  assert.match(estimateText(modal), /約 238 萬 token（已含重試）$/, 'automatic: the book own estimate with retries (68 x 35k), not the 10M floor; 68 = ceil(1.2 x 56), 56 = 8 whole-book calls + 16 x 3 chapters');
+  assert.match(estimateText(modal), /約 US\$4\.7 · 約 195 萬 token（估計值，不是上限）$/, 'automatic: the expected run (28 of the 68 bound calls, 27,800 tokens each, one hour for 3 cards), not the 10M floor');
   assert.ok(!/次/.test(estimateText(modal)), 'no call count');
   assert.equal(warnText(modal), '');
   assert.ok(dom.texts(modal.modalEl).includes('萬 token'));
@@ -147,14 +147,15 @@ test('start nl: typing a limit updates the cost line at once; the warning shows 
   const modal = card({ onStart: (patch, sourceCheck, tokenLimit) => got.push(tokenLimit) });
   const box = limitBox(modal);
   const set = text => { box.value = text; box.fire('input'); };
-  set('500'); assert.match(estimateText(modal), /約 500 萬 token（已含重試）$/); assert.equal(warnText(modal), '');
-  set('200'); assert.match(estimateText(modal), /約 200 萬 token（已含重試）$/); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
+  const line = estimateText(modal);
+  set('500'); assert.equal(estimateText(modal), line, 'the estimate does not follow the typed limit'); assert.equal(warnText(modal), '');
+  set('200'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
   set('237'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。', '2,370,000 is below the estimate 2,380,000 (68 calls with retries)');
   set('238'); assert.equal(warnText(modal), '', '2,380,000 is not below the estimate: no warning');
-  set('5'); assert.match(estimateText(modal), /約 100 萬 token（已含重試）$/, 'held to the minimum 1M'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
-  set('99999999'); assert.match(estimateText(modal), /約 50,000 萬 token（已含重試）$/);
-  set('abc'); assert.match(estimateText(modal), /約 238 萬 token（已含重試）$/, 'not a number reads as automatic');
-  set(''); assert.match(estimateText(modal), /約 238 萬 token（已含重試）$/); assert.equal(warnText(modal), '');
+  set('5'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
+  set('99999999'); assert.equal(estimateText(modal), line);
+  set('abc'); assert.equal(estimateText(modal), line, 'not a number reads as automatic');
+  set(''); assert.equal(estimateText(modal), line); assert.equal(warnText(modal), '');
   set('3000'); startBtn(modal).click();
   assert.deepEqual(got, [30_000_000]);
   const bare = card({ onStart: (patch, sourceCheck, tokenLimit) => got.push(tokenLimit) });
@@ -240,7 +241,7 @@ test('length first: the cost line counts every card of the map, whatever the tim
   const modal = card({ cards: 24 });
   pick(modal, 0);
   assert.match(estimateText(modal), /^24 張卡 · 約 \d+ 分鐘/, 'every card, no "about"');
-  assert.ok(estimateText(modal).endsWith(`約 ${Math.round(bundle.bookEstimatedTokens(24) / 10_000)} 萬 token（已含重試）`.replace(/(\d)(?=(\d{3})+ )/g, '$1,')), estimateText(modal));
+  assert.match(estimateText(modal), /萬 token（估計值，不是上限）$/, estimateText(modal));
   const small = estimateText(modal);
   pick(modal, 2);
   assert.match(estimateText(modal), /^24 張卡 · /);
@@ -367,7 +368,8 @@ test('book kinds: the cost line and the automatic limit use the chosen kind (mor
   const modal = card({ cards: 10 });
   const tokensOf = text => Number(/約 ([\d,.]+) 萬 token/.exec(text)[1].replace(/,/g, ''));
   const planned = 10;
-  const shownTokens = kind => tokensOf(`約 ${bundle.bookTokensNumber(bundle.bookEstimatedTokens(planned, kind))} 萬 token`);
+  // The card shows the expected tokens (the bound's calls x 0.41 x 27,800), at the card's reading time (one hour, 10 cards).
+  const shownTokens = kind => tokensOf(`約 ${bundle.bookTokensNumber(bundle.bookStartEstimate(planned, 2, undefined, undefined, { minutes: 60, unit: '字' }, kind).tokens)} 萬 token`);
   const plain = estimateText(modal), plainLimit = limitBox(modal).attrs.placeholder;
   assert.equal(tokensOf(plain), shownTokens(undefined));
   pickKind(modal, 1);

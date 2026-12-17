@@ -125,12 +125,18 @@ const failedOf = (outcome: ChatResearchOutcome): string[] =>
 export const summaryRule = (note: Parameters<typeof summaryOwner>[0]): "keep" | "backup" | "replace" =>
   (({ user: "keep", unknown: "backup", ai: "replace", none: "replace" }) as const)[summaryOwner(note)];
 
+/** A 深摘要 paragraph is at least this long; the one sentence of 展開 is 45 characters at most. */
+const DEEP_SUMMARY_PARAGRAPH_MIN = 60;
+/** An AI summary that is no one sentence: the old list form, or the paragraph of today. */
+const isDeepSummary = (summary: string): boolean =>
+  !!deepSummaryOf(summary) || summary.trim().length >= DEEP_SUMMARY_PARAGRAPH_MIN;
+
 /**
  * True for a card that is not researched and whose AI summary of an earlier 深摘要 is written anew. The mark may be gone (the
  * user removed it): a summary of the deep form that is the AI's own counts the same.
  */
 const replacesOutline = (note: Note): boolean =>
-  (note.researchOutline === true || (summaryOwner(note) === "ai" && !!deepSummaryOf(note.summary ?? ""))) &&
+  (note.researchOutline === true || (summaryOwner(note) === "ai" && isDeepSummary(note.summary ?? ""))) &&
   summaryRule(note) !== "keep";
 
 /** The cards that only hold a place: no text, no summary about a subject, no card below, and a title that names nothing. */

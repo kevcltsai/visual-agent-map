@@ -1,7 +1,7 @@
 import { instructionLanguageOf } from "../../../i18n";
 import { sentencesOf } from "../../book-pipeline/prose-checks";
 import { singleLine } from "../../book-pipeline/text";
-import { composeDeepSummary, DEEP_SUMMARY_MAX_POINTS, DEEP_SUMMARY_MIN_POINTS, summaryLead } from "../../deep-summary";
+import { summaryLead } from "../../deep-summary";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import {
   arrayOf,
@@ -24,6 +24,18 @@ export const RESEARCHED_CONTENT_MAX = 5000;
 /** The web searches of the one look-up a tree gets. */
 export const RESEARCH_OUTLINE_SEARCHES = 5;
 const PREVIEW_MAX = 1500;
+/** The 深摘要 is a short paragraph of about 100 characters (90–110 asked for); whole sentences past this are cut. */
+export const DEEP_SUMMARY_MAX_CHARS = 140;
+/** The paragraph the AI wrote, as one line without list marks; sentences past DEEP_SUMMARY_MAX_CHARS are cut, the first stays whatever its length. */
+export function deepSummaryParagraph(text: unknown): string {
+  const one = singleLine(text, 600).replace(/^(?:[-*•]|\d+[.)、])\s*/, "");
+  let kept = "";
+  for (const sentence of sentencesOf(one)) {
+    if (kept && kept.length + sentence.length > DEEP_SUMMARY_MAX_CHARS) break;
+    kept += (/[\x20-\x7e]$/.test(kept) ? " " : "") + sentence;
+  }
+  return kept || one;
+}
 
 export interface ResearchOutlineCard {
   id: string;
@@ -73,16 +85,10 @@ export const RESEARCH_OUTLINE_SCHEMA = {
         properties: {
           card: { type: "string" },
           summary: { type: "string" },
-          points: {
-            type: "array",
-            minItems: DEEP_SUMMARY_MIN_POINTS,
-            maxItems: DEEP_SUMMARY_MAX_POINTS,
-            items: { type: "string" }
-          },
           preview: { type: "string" },
           cover: { type: "string" }
         },
-        required: ["card", "summary", "points", "preview", "cover"]
+        required: ["card", "summary", "preview", "cover"]
       }
     }
   },
@@ -144,7 +150,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
           card: codes.get(card.id),
           title: singleLine(card.title, 120),
           parent: codes.get(card.parentId ?? "") ?? "",
-          summary: singleLine(summaryLead(card.summary), 200),
+          summary: singleLine(summaryLead(card.summary), 240),
           write: write.includes(card.id),
           ...(card.content ? { content: card.content.slice(0, contentMax) } : {})
         }))
@@ -163,28 +169,22 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
       const row = recordOf(item, "cards");
       const card = request.cards.find((_, index) => `n${index + 1}` === row.card);
       if (!card || texts.has(card.id)) continue;
-      const said = singleLine(row.summary, 200);
+      const said = singleLine(row.summary, 600);
       // Without a note the AI may write about the card ("not researched yet") instead of its subject.
       const onSubject = card.content ? (text: string) => text : withoutCardStatus;
-      const given = (Array.isArray(row.points) ? row.points : [])
-        .map(point => singleLine(point, 200).replace(/^(?:[-*•]|\d+[.)、])\s*/, ""))
-        .filter(point => point && bare(point) !== bare(said));
       const preview = typeof row.preview === "string" ? row.preview : "";
       const written = onSubject(preview);
-      // One sentence alone may be misread: the card has no subject only when more of the reply says so. Otherwise the preview's
+      // The paragraph alone may be misread: the card has no subject only when the preview says so too. Otherwise the preview's
       // first sentence takes its place.
-      const vague = !card.content && saysCardIsEmpty(said) && [preview, ...given].some(saysCardIsEmpty);
+      const vague = !card.content && saysCardIsEmpty(said) && saysCardIsEmpty(preview);
       const lead = onSubject(said) || (said && !vague ? (proseOf(written, [])[0] ?? "") : "");
       if (said && !lead) {
         texts.set(card.id, { summary: "", preview: "" });
         continue;
       }
-      const points = given.map(onSubject).filter(Boolean).slice(0, DEEP_SUMMARY_MAX_POINTS);
-      // Points that went are made up for by the first sentences of the preview, which then does not say them again.
-      if (given.length >= DEEP_SUMMARY_MIN_POINTS && points.length < DEEP_SUMMARY_MIN_POINTS)
-        points.push(...proseOf(written, [lead, ...points]).slice(0, DEEP_SUMMARY_MIN_POINTS - points.length));
-      const shown = card.content ? "" : previewWithout(written, [lead, ...points]);
-      if (!lead || points.length < DEEP_SUMMARY_MIN_POINTS || (!shown && !card.content)) continue;
+      const summary = deepSummaryParagraph(lead);
+      const shown = card.content ? "" : previewWithout(written, [summary]);
+      if (!summary || (!shown && !card.content)) continue;
       // Live (haiku): "true：cat cafe, domestic cat" — the switch said back, and a second choice.
       const cover =
         request.covers && !card.content
@@ -194,7 +194,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
               .trim()
           : "";
       texts.set(card.id, {
-        summary: composeDeepSummary(lead, points),
+        summary,
         preview: shown,
         // English words only: "none", an empty text or another script is no picture.
         ...(/^(?!none$)[\x20-\x7e]*[a-z]{3}/i.test(cover) ? { cover } : {})

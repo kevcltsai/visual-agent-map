@@ -7,7 +7,7 @@ const { summaryOwner } = load('core/detail-ai-hash.ts', { obsidian });
 const { placeholder } = load('core/repository-note-body.ts', { obsidian });
 const { answer, fast, raHarness, poll: until, settled, notices } = require('./support-research-plan.cjs');
 
-const deep = id => `OUT-${id}.\n\n- one ${id}\n- two ${id}\n- three ${id}`;
+const deep = id => `OUT-${id} is one short paragraph that explains the one idea, and why it is so.`;
 const replyTo = (request, extra = {}) => new Map([...request.write].map(id => [id, { summary: deep(id), preview: `Preview of ${id}.`, ...extra }]));
 
 const ended = async h => { await until(() => !h.view.researchBar.researchAllRunning(), 'the run ends'); await settled(); };
@@ -78,7 +78,7 @@ test('a researched card gets a whole new summary from its own note, in a call of
   assert.equal(h.lookups.length, 1);
   assert.equal(h.calls[1].covers, false);
   const note = await h.note(h.kids[0]);
-  assert.match(note.summary, new RegExp(`^R\\d OUT-${id}\\.\\n\\n- one`));
+  assert.match(note.summary, new RegExp(`^R\\d OUT-${id} is one short paragraph`));
   const rest = item => [item.preview, item.previewAutoHash, item.detail, item.detailAiHash, item.status, item.researchOutline, item.cover];
   assert.deepEqual(rest(note), rest(before));
   assert.equal(summaryOwner(note), 'ai');
@@ -256,7 +256,7 @@ test('a preview the user writes while the points are written stays the user\'s, 
   await h.repo.updateNote(h.kids[0].path, { summary: 'Rent is 30k.', detail: 'Rent rose 5% a year.', status: 'completed', aiDetail: 'result' });
   await h.sync();
   await h.view.treeProof.levels.start('outline');
-  const state = async () => { const note = await h.note(h.kids[0]); return [note.summary.split('\n').length > 1, note.preview, note.previewAutoHash]; };
+  const state = async () => { const note = await h.note(h.kids[0]); return [note.summary.startsWith('OUT-'), note.preview, note.previewAutoHash]; };
   assert.deepEqual(await state(), [true, 'My own preview.', 'manual']);
   await steps[0].undo();
   assert.deepEqual(await state(), [false, 'My own preview.', 'manual']);
@@ -264,16 +264,16 @@ test('a preview the user writes while the points are written stays the user\'s, 
   assert.deepEqual(await state(), [true, 'My own preview.', 'manual']);
 });
 
-test('a researched card whose summary is a list item, or whose reply has no points, is never written as an unresearched one', async () => {
-  const h = await tree({ outline: async request => replyTo(request, request.cards.some(card => card.content) ? { summary: 'No points.' } : {}) });
+test('a researched card, whatever form its summary has, only gets a new summary: no preview, no mark', async () => {
+  const h = await tree();
   for (const [kid, summary] of [[h.kids[0], '- Rent is 30k.'], [h.kids[1], 'Rent is 30k.']])
     await h.repo.updateNote(kid.path, { summary, detail: 'Rent rose 5% a year.', status: 'completed', aiDetail: 'result' });
   await h.sync();
   const before = await Promise.all(h.kids.map(h.note));
   await h.view.treeProof.levels.start('outline');
-  assert.deepEqual(h.calls.map(call => call.write.join()).sort(), [h.root.id, h.kids.map(kid => kid.id).join()].sort());
   const after = await Promise.all(h.kids.map(h.note));
-  assert.deepEqual(after.map(note => [note.summary, note.preview, note.researchOutline]), before.map(note => [note.summary, note.preview, undefined]));
+  assert.deepEqual(after.map(note => [note.preview, note.researchOutline, note.status]), before.map(note => [note.preview, undefined, 'completed']));
+  assert.ok(after.every(note => !note.summary.includes('\n- ')), 'no list in a new summary');
 });
 
 test('a hover shows the points also when the preview already has the sentence', () => {
@@ -462,7 +462,7 @@ test('the look-up of a deep summary: search only, on the web look-up model; the 
     webModel: () => 'claude:sonnet',
     runtimeFor: model => ({ capabilities: mod.CLAUDE_CAPABILITIES, prewarm() {}, run: async request => {
       sent.push([model, request.controls]);
-      if (!request.controls.webSearch) return JSON.stringify({ cards: [{ card: 'n2', summary: 'One holds.', points: ['p1', 'p2', 'p3'], preview: 'Body text.', cover: 'none' }] });
+      if (!request.controls.webSearch) return JSON.stringify({ cards: [{ card: 'n2', summary: 'One holds.', preview: 'Body text.', cover: 'none' }] });
       request.controls.onWebSearchEvent({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', query: 'q', urls: ['https://a.example/1'], structured: true } } } });
       return JSON.stringify(reply);
     } })
@@ -499,7 +499,7 @@ test('words the user changed stay at every level, also when no number changed; t
   await h.view.treeProof.levels.start('outline');
   await typeSummary(h, h.kids[0], 'My own words');
   const file = [...h.contents.keys()].find(key => key === h.kids[1].path);
-  h.contents.set(file, h.contents.get(file).replaceAll(`OUT-${h.kids[1].id}.`, 'Edited in the note itself.'));
+  h.contents.set(file, h.contents.get(file).replaceAll(deep(h.kids[1].id), 'Edited in the note itself.'));
   await h.sync();
   await h.view.treeProof.levels.start('outline');
   assert.equal((await h.note(h.kids[0])).summary, 'My own words');
@@ -712,40 +712,36 @@ test('light research: a card changed during the look-up is not overwritten; mate
 
 const { researchOutlineStep } = load('core/steps/research-outline/step.ts', { obsidian });
 const REQUEST = { title: 'M', cards: [{ id: 'r', title: 'R', parentId: null, summary: '' }, { id: 'a', title: 'A', parentId: 'r', summary: '' }], write: ['a'], findings: '', covers: true, today: '2026-01-15', language: 'en', model: 'm', reasoning: 'low' };
-const row = extra => ({ card: 'n2', summary: 'One holds.', points: ['p1', 'p2', 'p3'], preview: 'Body text.', cover: 'none', ...extra });
+const row = extra => ({ card: 'n2', summary: 'One holds.', preview: 'Body text.', cover: 'none', ...extra });
 const parse = (rows, request = REQUEST) => researchOutlineStep.parse(JSON.stringify({ cards: rows }), request);
 
-test('the reply: unknown and repeated cards are dropped, a context card is kept for the caller; one without points or a preview is left out; an empty reply is refused', () => {
+test('the reply: unknown and repeated cards are dropped, a context card is kept for the caller; one without a preview is left out; an empty reply is refused', () => {
   const reply = parse([row(), row({ summary: 'Two' }), row({ card: 'n1' }), row({ card: 'n9' })]);
   assert.deepEqual([...reply.keys()].sort(), [REQUEST.cards[0].id, 'a'].sort());
-  assert.equal(reply.get('a').summary, 'One holds.\n\n- p1\n- p2\n- p3');
+  assert.equal(reply.get('a').summary, 'One holds.');
   assert.equal(reply.get('a').cover, undefined);
   assert.throws(() => parse([]));
   assert.deepEqual([...parse([row({ card: 'n1' })]).keys()], [REQUEST.cards[0].id], 'kept even when none of its own cards is there');
-  assert.throws(() => parse([row({ points: ['p1'] })]));
   assert.throws(() => parse([row({ preview: '' })]));
   const researched = { ...REQUEST, cards: [REQUEST.cards[0], { ...REQUEST.cards[1], content: 'Its note.' }] };
-  assert.deepEqual({ ...parse([row({ preview: 'none', cover: 'espresso machine' })], researched).get('a') }, { summary: 'One holds.\n\n- p1\n- p2\n- p3', preview: '' });
+  assert.deepEqual({ ...parse([row({ preview: 'none', cover: 'espresso machine' })], researched).get('a') }, { summary: 'One holds.', preview: '' });
   assert.ok(researchOutlineStep.render(researched).includes('"content":"Its note."'));
 });
 
 test('the reply: what it says about the card instead of its subject goes; a card it says nothing else about is left for the caller to skip', () => {
-  const full = extra => row({ summary: '迷迭香耐旱但怕積水。', points: ['澆水：土乾透再澆。', '排水：盆底要有孔。', '日照：每天六小時。'], preview: '根部泡水會缺氧。梅雨季要少澆。', ...extra });
+  const full = extra => row({ summary: '迷迭香耐旱但怕積水。', preview: '根部泡水會缺氧。梅雨季要少澆。', ...extra });
   const said = extra => parse([full(extra)]).get('a');
   for (const summary of ['此卡尚未研究，需要先補充資料。', '目前沒有任何筆記或摘要，此卡的結論尚無法判定。', '目前沒有可依據的內容，只是預留位置。', '尚未定義要討論的問題，需先釐清範圍。', '这张卡还没有研究。', 'This card has not been researched yet.', 'No content is available yet.'])
     assert.deepEqual({ ...said({ summary, preview: 'It keeps. This card has no content.' }) }, { summary: '', preview: '' }, summary);
-  assert.match(said({ summary: '此卡尚未研究，需要先補充資料。' }).summary, /^根部泡水會缺氧。\n/, 'one sentence alone may be misread: the card is written');
-  assert.equal(said({ summary: '陽台種香草先看日照，再控制澆水，其餘分支目前仍待補充。' }).summary.split('\n')[0], '陽台種香草先看日照，再控制澆水。');
+  assert.match(said({ summary: '此卡尚未研究，需要先補充資料。' }).summary, /^根部泡水會缺氧。$/, 'one sentence alone may be misread: the card is written');
+  assert.equal(said({ summary: '陽台種香草先看日照，再控制澆水，其餘分支目前仍待補充。' }).summary, '陽台種香草先看日照，再控制澆水。');
   const cut = said({ preview: '根部泡水會缺氧。此卡只有一句，沒有記錄盆器。\n\n有一張卡尚未研究，無法判斷其內容。梅雨季要少澆。' });
   assert.equal(said({ preview: 'Keep it safe. This card has not been researched yet. Ask for it.' }).preview, 'Keep it safe. Ask for it.');
   assert.equal(cut.preview, '根部泡水會缺氧。\n\n梅雨季要少澆。');
-  assert.match(said({ summary: '此卡尚未研究。', preview: '| 品種 | 水 |\n|---|---|\n\n根部泡水會缺氧。梅雨季要少澆。' }).summary, /^根部泡水會缺氧。\n/, 'never a table');
+  assert.match(said({ summary: '此卡尚未研究。', preview: '| 品種 | 水 |\n|---|---|\n\n根部泡水會缺氧。梅雨季要少澆。' }).summary, /^根部泡水會缺氧。$/, 'never a table');
   assert.throws(() => said({ summary: '' }), 'no summary is made up for a reply without one');
   const researched = { ...REQUEST, cards: [REQUEST.cards[0], { ...REQUEST.cards[1], content: 'Its note.' }] };
   assert.throws(() => parse([full({ summary: '', preview: 'none' })], researched));
-  // A point that goes is made up for from the preview, which then does not say it again.
-  const filled = said({ points: ['澆水：土乾透再澆。', '排水：盆底要有孔。', '現況：沒有子卡、說明或查詢結果可供判斷。'], preview: '根部泡水會缺氧。梅雨季要少澆。' });
-  assert.deepEqual([filled.summary, filled.preview], ['迷迭香耐旱但怕積水。\n\n- 澆水：土乾透再澆。\n- 排水：盆底要有孔。\n- 根部泡水會缺氧。', '梅雨季要少澆。']);
 });
 
 test('the reply: sentences that only look like it stay, and so does all that is written from a note', () => {
@@ -771,7 +767,7 @@ test('the reply: what a parent card says about its empty child cards is removed'
 
 test('the reply: a parent card that speaks of its empty child cards more than once keeps its summary', () => {
   for (const summary of ['目前只有澆水與日照兩個面向有內容，排水仍不確定。', '兩張子卡尚未補寫，但日照與澆水是香草存活的關鍵。', '其他分支尚未研究。']) {
-    const text = parse([row({ summary, points: ['日照要六小時。', '土乾再澆水。', '盆底要有排水孔。', '兩張子卡尚未補寫。'],
+    const text = parse([row({ summary,
       preview: '香草長得好不好，先看日照再看排水。根部泡水會缺氧。另有兩張子卡尚未寫內容。' })]).get('a');
     assert.match(text.summary, /^香草長得好不好，先看日照再看排水。/, summary);
     assert.equal(text.preview, '根部泡水會缺氧。');

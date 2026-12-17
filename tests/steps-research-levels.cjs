@@ -904,6 +904,10 @@ test('a card that only holds a place ("待補", the default name) is not sent to
   assert.ok(h.calls.some(call => call.cards.some(card => card.id === second.id)), 'one with text stays');
   assert.equal(await h.raw(first), before);
   assert.ok(notices.at(-1).includes('1 skipped, 0 failed.') && notices.at(-1).includes('title names no subject 1'), notices.at(-1));
+  await typeSummary(h, first, 'Shop A asks 30k, shop B 35k. This card has not been researched.');
+  h.calls.length = 0;
+  await h.view.treeProof.levels.start('outline');
+  assert.ok(h.calls.some(call => call.cards.some(card => card.id === first.id && card.summary.includes('30k'))), 'what the user knows about it is still told');
   const { namesNoSubject } = load('core/steps/research-outline/card-status.ts');
   for (const title of ['新議題', '新議題 3', '待補', '待补', '未研究的卡', '未命名主題', 'Untitled', 'TBD']) assert.ok(namesNoSubject(title), title);
   for (const title of ['待補貨流程', '未研究的領域有哪些', '舊版總覽', '其他', '空白卡片教學法', 'Todo apps']) assert.ok(!namesNoSubject(title), title);

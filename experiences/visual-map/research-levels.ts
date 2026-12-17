@@ -16,7 +16,7 @@ import {
   type ResearchOutlineReply,
   type ResearchOutlineText
 } from "../../core/steps/research-outline/step";
-import { namesNoSubject, saysCardIsEmpty } from "../../core/steps/research-outline/card-status";
+import { namesNoSubject, withoutCardStatus } from "../../core/steps/research-outline/card-status";
 import { proofBody } from "../../core/steps/research-proof/step";
 import { coverFolderName } from "../../core/book-pipeline/cover";
 import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
@@ -141,7 +141,7 @@ const emptyPlaces = (
   return new Set(
     cards
       .filter(card => !card.content && !parents.has(card.id) && namesNoSubject(card.title))
-      .filter(card => !card.summary || saysCardIsEmpty(card.summary))
+      .filter(card => !withoutCardStatus(card.summary).trim())
       .map(card => card.id)
   );
 };

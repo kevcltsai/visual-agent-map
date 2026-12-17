@@ -556,9 +556,10 @@ test('review dialogs: the focus ring of a control at either edge of the content 
   try {
     const file = path.join(directory, 'dialog.html');
     // The modal box as Obsidian draws it (16px padding, its own scrolling) around the one-line note style choice and a full-width field.
-    fs.writeFileSync(file, `<!doctype html><meta charset="utf-8"><style>.modal { box-sizing: border-box; width: 560px; padding: 16px; overflow: auto; } textarea { box-sizing: border-box; }
+    fs.writeFileSync(file, `<!doctype html><meta charset="utf-8"><style>:root { --interactive-accent: #7852ee; } .modal { box-sizing: border-box; width: 560px; padding: 16px; overflow: auto; } textarea { box-sizing: border-box; }
 ${styles}</style><div class="modal vam-review-modal"><div class="modal-content"><div class="vam-style-choice"><div class="vam-style-choice-line"><span class="vam-style-choice-text">Note style</span><button class="vam-field-link">Use another style this time</button></div></div><label class="vam-field"><textarea></textarea></label></div></div>`);
     const seen = await withChrome(chrome, directory, pathToFileURL(file).href, async send => {
+      await send('Emulation.setFocusEmulationEnabled', { enabled: true }); // without it the page has no focus and :focus-visible never matches
       const { result } = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
         const modal = document.querySelector('.modal'), content = document.querySelector('.modal-content'), box = content.getBoundingClientRect();
         const button = document.querySelector('button'), area = document.querySelector('textarea');

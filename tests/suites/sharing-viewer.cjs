@@ -239,12 +239,16 @@ test('AGPL distribution: plugin and share HTML carry both license texts and the 
     assert.match(output, /Corresponding Source/);
     assert.ok(output.includes(version));
     assert.ok(output.includes(`releases/download/${version}/visual-agent-map-${version}-source.tar.gz`));
+    // The plugin bundle keeps its channel banner; the shared file never says "UNRELEASED" to a reader.
     const channelMarker = isRelease
       ? index === 0
         ? `Visual Agent Map release ${version}`
         : `Corresponding Source for release ${version}`
-      : `UNRELEASED CANDIDATE ${version}`;
+      : index === 0
+        ? `UNRELEASED CANDIDATE ${version}`
+        : `Corresponding Source for version ${version}`;
     assert.ok(output.includes(channelMarker));
+    if (index === 1) assert.ok(!/UNRELEASED/.test(output), 'a shared file never says UNRELEASED');
   }
   const escape = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   for (const file of ['LICENSE', 'LICENSES/Apache-2.0.txt']) assert.ok(shell.includes(escape(read(file))), `${file} full text is embedded`);

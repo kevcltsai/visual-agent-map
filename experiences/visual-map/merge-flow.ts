@@ -3,7 +3,7 @@ import { type MergeDraftPorts, MergeDrafts, type ChatReplyStep, type MergeTask }
 import { MergeDraftModal } from "./merge-draft-modal";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
 import { backgroundResultNotice } from "../../ui/background-run";
-import { noteLanguageOf, t } from "../../i18n";
+import { noteLanguageOf, outputStructure, t } from "../../i18n";
 import { Notice } from "obsidian";
 import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
@@ -783,7 +783,11 @@ export class MergeFlow {
                   status: "completed",
                   ...formatIssuesPatch(content.formatIssues, language)
                 },
-                options: { detailTemplate: mergeTemplate, newVisualReferences: true }
+                options: {
+                  detailTemplate: mergeTemplate,
+                  newVisualReferences: true,
+                  structure: outputStructure(language)
+                }
               }
             : {
                 patch: { sourcePaths: sources.map(source => source.path), status: mergedStatus(detail) }
@@ -875,7 +879,11 @@ export class MergeFlow {
       const tx = this.host.write.beginMapTransaction().rewriteNote(
         target.path,
         async (path, _attachment, scoped) => {
-          await scoped.updateNote(path, patch, { detailTemplate, newVisualReferences: true });
+          await scoped.updateNote(path, patch, {
+            detailTemplate,
+            newVisualReferences: true,
+            structure: outputStructure(language)
+          });
           if (book) await scoped.app.vault.process(scoped.file(path), bookMergeStampRaw);
           if (mergedAiLocked(sourceNotes)) await scoped.writeAiLocked(path, true);
           if (asked) await scoped.writeTopicAppearance(path, asked);

@@ -1216,3 +1216,17 @@ test('a picture already in the text keeps its source link over rewrite after rew
     assert.equal(count(left, 'https://img.example/a.png'), 0, `${mode} left out`);
   }
 });
+
+test('research and integration in an output-only language give the note its English structure, never the interface labels', async () => {
+  const integrate = w => w.view.topicIntegration.integrateChildren(w.node, { referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: 'x' }] }], outputLanguage: 'ja', researchMode: 'local' }, '', async (_r, write, summary, detail) => { await write(summary, detail); }, message => w.calls.failed.push(message));
+  for (const go of [w => w.run({ outputLanguage: 'ja' }), integrate]) {
+    const w = await wiring({ kind: 'topic', reply: () => reply('### 主な結論\n\n新しい結論', { summary: '新しい要約' }) });
+    assert.match(w.raw(), /^## 目前摘要$/m);
+    await go(w);
+    assert.deepEqual(w.calls.failed, []);
+    const body = w.raw().replace(/^---\n[\s\S]*?\n---\n/, '');
+    assert.doesNotMatch(body, /目前摘要|詳細內容|預覽|關聯連結/, body);
+    assert.match(body, /^## Current Summary\n\n新しい要約$/m);
+    assert.match(body, /新しい結論/);
+  }
+});

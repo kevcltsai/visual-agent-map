@@ -101,6 +101,15 @@ export function verbatimHeadingLanguage(output: ContentLanguage): NoteLanguage |
   const note = noteLanguageOf(output);
   return note === output ? null : note;
 }
+/**
+ * The note structure a write in output language `output` gets over the note's own: the registry's note language of an
+ * output-only language (Japanese, Korean…: English). Undefined for an interface language and for "same as the input",
+ * whose notes keep the structure they were written with.
+ */
+export function outputStructure(output: ContentLanguage | undefined): NoteLanguage | undefined {
+  if (output === undefined || isUiLanguage(output) || isFollowInputLanguage(output)) return undefined;
+  return noteLanguageOf(output);
+}
 /** How a prompt written in `instruction` names language `locale`, in the given `form`. */
 export function languagePromptName(
   locale: ContentLanguage,

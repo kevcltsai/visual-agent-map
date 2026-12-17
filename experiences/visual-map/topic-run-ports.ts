@@ -1,7 +1,7 @@
 import { type ProofPorts } from "./research-proof";
 import { type ImagePorts } from "./research-image";
 import { type ChartProgress, type ChartTasks } from "./research-charts";
-import { type ContentLanguage, type UiLanguage } from "../../i18n";
+import { type ContentLanguage, type NoteLanguage, type UiLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import {
@@ -53,6 +53,7 @@ export interface RunRepository {
       detailTemplate?: DetailTemplate;
       newVisualReferences?: boolean;
       rejectAiCard?: boolean;
+      structure?: NoteLanguage;
       keepUpdated?: boolean;
     }
   ): Promise<void>;
@@ -64,6 +65,7 @@ export interface RunRepository {
       detailTemplate?: DetailTemplate;
       newVisualReferences?: boolean;
       rejectAiCard?: boolean;
+      structure?: NoteLanguage;
       expectedContent?: string;
       authorize?: (current?: string) => boolean;
       finalize?: (content: string) => string | null;
@@ -172,3 +174,20 @@ export interface RunProgressHandle {
   setModel?: (model: string) => void;
   end: () => void;
 }
+
+/** 全部研究深摘要's write of one card (TopicRuns.writeOutline). */
+export type OutlineWrite = {
+  path: string;
+  saved: Note;
+  /** Written from the text of its own note. */
+  researched: boolean;
+  /** Absent: the summary is the user's and stays; only the preview is written. */
+  summary: string | undefined;
+  preview: string;
+  /** The language the summary was written in. */
+  language: ContentLanguage;
+  map: MapDocument;
+  origin: unknown;
+  signal: AbortSignal;
+  onWritten: (change: { before: Note; after: Note }) => void;
+};

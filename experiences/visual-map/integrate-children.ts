@@ -13,7 +13,7 @@ import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { noteIdentity } from "./research-guard";
 import { aiLockedError, isAiLockedError } from "../../core/ai-lock";
 import { aiWriteGate } from "../../core/ai-write-gate";
-import { noteLanguageOf, t } from "../../i18n";
+import { noteLanguageOf, outputStructure, t } from "../../i18n";
 import type { AiResult, ReasoningLevel } from "../../ai/types";
 import { checkCounts } from "../../ai/detail-templates";
 import { steerObserver } from "../../ai/research-observer";
@@ -252,7 +252,11 @@ export class IntegrateChildren {
             researchOverview: false,
             ...formatIssuesPatch(issues, language)
           };
-          const writeOptions = { detailTemplate, newVisualReferences: true };
+          const writeOptions = {
+            detailTemplate,
+            newVisualReferences: true,
+            structure: outputStructure(outputLanguage)
+          };
           if (signal.aborted || prepared.viewChanged()) throw changed();
           if (repo.updateNoteGuarded) {
             const outcome = await repo.updateNoteGuarded(path, patch, {

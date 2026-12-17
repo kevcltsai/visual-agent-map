@@ -4,6 +4,7 @@ import type { ProofSkipReason } from "../../core/steps/research-proof/outcome";
 import { OVER_BUDGET_MESSAGE } from "../../core/steps/book-pipeline/base";
 import { aiWriteGate } from "../../core/ai-write-gate";
 import type { DetailTemplate } from "../../ai/detail-templates";
+import type { NoteLanguage } from "../../i18n";
 import { type Note, type NotePatch } from "../../repository";
 import { SUMMARY_MANUAL } from "../../core/detail-ai-hash";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
@@ -95,6 +96,7 @@ export interface GuardedNoteStore {
       detailTemplate?: DetailTemplate;
       newVisualReferences?: boolean;
       rejectAiCard?: boolean;
+      structure?: NoteLanguage;
       expectedContent?: string;
       authorize?: (current?: string) => boolean;
       finalize?: (content: string) => string | null;
@@ -155,6 +157,8 @@ export class ResearchGuard {
       options: { map?: MapDocument; origin?: unknown };
       /** The preview stays as it is now, also what the user wrote in it since `saved`, and does not follow the summary. */
       keepPreview?: boolean;
+      /** The note structure of an output-only language the AI wrote this in (the repository's write option). */
+      structure?: NoteLanguage;
     },
     signal: AbortSignal,
     why: (error: unknown) => ProofSkipReason,
@@ -201,6 +205,7 @@ export class ResearchGuard {
           detailTemplate: input.template,
           expectedContent: snapshot.content,
           rejectAiCard: true,
+          structure: input.structure,
           authorize: () => !signal.aborted && !busy()
         }
       );

@@ -3476,6 +3476,9 @@ export const en = {
   "ui.book_add_budget_0": "Add budget and continue (about {0}M tokens)",
   "ui.book_budget_title_0_1": "Budget almost used up: {0} chapters wrapped up, {1} to go",
   "ui.book_start_estimate_0_1_2": "{0} cards · about {1} · about {2}M tokens (retries included)",
+  "ui.book_start_language": "Book language",
+  "ui.book_start_language_hint":
+    "The whole book is written in this language: chapters, preface, summaries and captions. Pre-filled from your mind map and its titles; change it if you want another.",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",
   "ui.book_struct_label": "Editor's structure changes",
   "ui.book_struct_head_0": "{0} structure changes ·",

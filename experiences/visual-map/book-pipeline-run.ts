@@ -646,7 +646,7 @@ export class BookPipelineRuns {
   }
 
   /** Starts a new run (writes `bookPipeline` to the map file) and drives it until it ends, pauses or reaches a gate. */
-  async start(mapPath: string, options: { restart?: boolean } = {}): Promise<void> {
+  async start(mapPath: string, options: { restart?: boolean; language?: ContentLanguage } = {}): Promise<void> {
     // A restart (the stopped bar's "reconfigure and start over") may replace a run that is stopped in any phase before done; nothing else.
     const replaceable = (data: BookPipelineData): boolean =>
       data.phase === "done" || (options.restart === true && data.status === "stopped");
@@ -682,7 +682,11 @@ export class BookPipelineRuns {
             if (info) info.role = role;
           }
         // The reading time (root `book-reading-minutes`) as it is now, kept with the run like the token limit.
-        drive.config = newBookConfig(map, drive.config);
+        // The language: the start card's choice, else the map's, else the one the titles are written in, else the interface's.
+        drive.config = newBookConfig(map, drive.config, {
+          chosen: options.language,
+          titles: [...new Set([drive.rootId, ...order])].flatMap(id => drive.cards.get(id)?.title ?? [])
+        });
         const unit = unitForLanguage(drive.config.language);
         const lengthPlan: BookLengthPlan | undefined =
           rootCard?.readingMinutes === undefined

@@ -320,7 +320,7 @@ test('book kinds: each radio is named by its kind and described by its line (ari
 
 test('book kinds: a saved kind is selected when the card opens; an unknown value reads as 插圖書; Start hands the chosen kind as the last argument', () => {
   const got = [];
-  const onStart = (...args) => got.push(args.at(-1));
+  const onStart = (...args) => got.push(args[4]);
   const saved = card({ extra: { kind: 'atlas' }, onStart });
   assert.equal(kindNow(saved), 2); startWith(saved);
   const odd = card({ extra: { kind: 'bogus' }, onStart });

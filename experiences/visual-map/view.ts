@@ -62,7 +62,7 @@ import { CanvasItemEdits } from "./canvas-item-edits";
 import { TextNodeLayer } from "./text-node-layer";
 import { CardCoverLayer } from "./card-cover-layer";
 import { IntegratedNode } from "./integrated-node";
-import { BookStart } from "./book-start";
+import { BookStart, bookReadiness } from "./book-start";
 import { CardToolbar, cardToolbars } from "./card-toolbar";
 import { CardKeys } from "./card-keys";
 import { CardMenu } from "./card-menu";
@@ -168,7 +168,7 @@ import {
   reviewRun,
   type BookPlanChatDeps
 } from "./book-plan-chat";
-import { bookLanguage, readBookPipeline } from "../../core/book-pipeline/model";
+import { bookLanguage } from "../../core/book-pipeline/model";
 import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
 import { errorNotice, stylePickerFor, type StylePicker } from "./note-style-picker";
@@ -4182,15 +4182,7 @@ export class VisualAgentMapView extends ItemView {
         this.chatTurn.aiTargets = null;
         void this.chatControl.sendMapChat({ text, chips: [], selectedIds: [] });
       },
-      bookReady: () => {
-        const map = this.map;
-        const roots = map?.nodes.filter(node => !node.parentId) ?? [];
-        // One root topic with chapter cards under it, and no book run on the map yet; otherwise the first thing in the way.
-        if (roots.length !== 1) return { ok: false, reason: "root" };
-        if (!map?.nodes.some(node => node.parentId === roots[0].id)) return { ok: false, reason: "empty" };
-        if (readBookPipeline(map).kind !== "absent") return { ok: false, reason: "exists" };
-        return { ok: true };
-      },
+      bookReady: () => bookReadiness(this.map),
       topicTitle: id => this.chatMapLinks.chatTopicTitle(id),
       comparisonSaveBlock: (comparison, anchor) => this.comparisons.block(comparison, anchor),
       saveComparison: (comparison, anchor) => this.comparisons.save(comparison, anchor),

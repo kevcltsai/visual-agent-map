@@ -28,6 +28,7 @@ import { TaskOptions } from "./modals";
 import { type App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import { type BookBar } from "./book-bar";
+import type { MapDocument } from "../../map-model";
 import { type BookChapterReview } from "./book-chapter-review";
 import { type MapChatChainRunner } from "./map-chat-chain-run";
 import { Modal } from "obsidian";
@@ -378,4 +379,15 @@ export class BookStart {
   offForBook(availability: CardAvailability): boolean {
     return !availability.ok && availability.reasonKey === CARD_ACTION_REASONS.bookLock;
   }
+}
+
+/** Whether the open map can become a book: one root topic with chapter cards under it, and no book run on the map yet; otherwise the first thing in the way. */
+export function bookReadiness(
+  map: MapDocument | null | undefined
+): { ok: true } | { ok: false; reason: "root" | "empty" | "exists" } {
+  const roots = map?.nodes.filter(node => !node.parentId) ?? [];
+  if (roots.length !== 1) return { ok: false, reason: "root" };
+  if (!map?.nodes.some(node => node.parentId === roots[0].id)) return { ok: false, reason: "empty" };
+  if (readBookPipeline(map).kind !== "absent") return { ok: false, reason: "exists" };
+  return { ok: true };
 }

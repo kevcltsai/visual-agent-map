@@ -90,7 +90,6 @@ import {
   type StepToken
 } from "../../core/book-pipeline/machine";
 import {
-  BOOK_RETRY_CHAPTER_CALLS,
   MAX_STEP_ATTEMPTS,
   attemptsOf,
   effectiveOrder,
@@ -200,7 +199,7 @@ import { type AtlasReservation, ChapterPictures, shortAtlasCard } from "./book-c
 import { PROBE_PARALLEL, PROBE_PER_CHAPTER, bookStepBase } from "./book-picture-search";
 import { composeChapterFigures } from "./book-figure-compose";
 import { previewWithoutAuto } from "./book-preview-auto";
-import { failedChapterIds, redoFailedChapters } from "./book-fix-again-retry";
+import { bookRoundAllLocked, failedChapterIds, fixAgainCalls, redoFailedChapters } from "./book-fix-again-retry";
 
 import {
   stepCounts,
@@ -1194,20 +1193,13 @@ export class BookPipelineRuns {
       const input = await this.proof.bookProofInput(drive).catch(() => undefined);
       const reopened = input !== undefined ? reopenAiRound(data, undefined, keyOf(input)) : undefined;
       let withBook = !!reopened?.accepted;
-      // The book's round sends only its targets outside locked chapters: with none left it is refused as locked, not run as a bare re-check.
-      if (
-        withBook &&
-        (reopened?.state.bookProof?.pending ?? []).every(t => input?.chapters[(t.chapter ?? 1) - 1]?.locked)
-      ) {
+      if (withBook && bookRoundAllLocked(reopened?.state.bookProof?.pending ?? [], input)) {
         withBook = false;
         lockedOut = true;
       }
       if (!chapterIds.length && !withBook && !retryIds.length)
         throw new BookPipelineRunError(lockedOut ? "ai_locked" : "nothing");
-      // The card says about 2 calls per unit; a step may be tried up to MAX_STEP_ATTEMPTS times, so the limit leaves room for
-      // those retries (it is a cap, not a spend) and one failed call does not pause the round on "budget used up".
-      const calls =
-        (2 * chapterIds.length + (withBook ? 2 : 0) + BOOK_RETRY_CHAPTER_CALLS * retryIds.length) * MAX_STEP_ATTEMPTS;
+      const calls = fixAgainCalls(chapterIds.length, withBook, retryIds.length);
       await drive.store.commit(state => {
         const next = resumeRun(topUpBudget(state, calls));
         return { state: next ?? state, accepted: true };

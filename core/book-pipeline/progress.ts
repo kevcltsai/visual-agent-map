@@ -52,6 +52,8 @@ export type SayCode =
   | "book_proof"
   | "done"
   | "done_review"
+  /** The run is over but a must-fix problem is still open: never "finished" (the bar sets it from its must-fix count). */
+  | "unfinished"
   | "stopped";
 export interface BookSay {
   code: SayCode;
@@ -59,6 +61,8 @@ export interface BookSay {
   act: boolean;
   /** The whole-book job in work, for its live clock. */
   job?: { key: "global" | "chief" | "bookProof"; startedAt: number };
+  /** `unfinished` only: the must-fix problems still open. */
+  open?: number;
 }
 export interface BookProgressModel {
   cards: CardLights[];

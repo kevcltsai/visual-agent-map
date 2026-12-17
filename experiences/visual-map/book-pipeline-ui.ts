@@ -1,5 +1,5 @@
 import type { TranslationKey } from "../../i18n";
-import { t } from "../../i18n";
+import { getUiLanguage, t } from "../../i18n";
 import { TOKENS_PER_WAN, bookTokensNumber } from "./book-tokens-text";
 import { isBookStepError } from "../../core/steps/book-pipeline/base";
 import { splitLengthIssue, type LengthReason } from "../../core/book-pipeline/settings";
@@ -18,7 +18,12 @@ import {
 import type { LengthSummary } from "../../core/book-pipeline/length-summary";
 import { isPictureNoticeToken, splitPictureIssue } from "../../core/book-pipeline/image-slots";
 import { addTokensToPass, fixAgainPlan, wrapUpCalls } from "../../core/book-pipeline/machine";
-import { advisoryReasonsOf, needsReviewMustReasonOf, severityOf } from "../../core/book-pipeline/open-issues";
+import {
+  advisoryReasonsOf,
+  needsReviewMustReasonOf,
+  reasonText,
+  severityOf
+} from "../../core/book-pipeline/open-issues";
 import {
   bookProgress,
   type BookProgressModel,
@@ -87,6 +92,8 @@ export interface BookBarState {
    * closing page: open findings, unfinished proofreads, chapters that still need a look).
    */
   ai: { fixing: number; open: number; advisory: number; fixed: number };
+  /** A finished run with must-fix problems left (as many as `ai.open`, the closing page's "to fix"): the bar is not "finished" and lists them. */
+  mustItems?: BookMustView[];
   /** A "fix again" round is running (memory only): slots finished and slots to work on; the bar shows them with a stop button. */
   again?: { done: number; total: number };
   /** A finished book with AI proofread problems a round could fix: what the "fix again" button and its card say (absent: no button). */
@@ -107,6 +114,34 @@ export interface BookBarState {
    */
   workLine?: { at: string; done: string };
 }
+/** One must-fix problem of the book (`nodeId`: its chapter card, absent for a whole-book item). */
+interface BookMustItem {
+  source: "ai-proof" | "chapter";
+  reason: string;
+  problem: string;
+  nodeId?: string;
+}
+/** One must-fix problem as the bar lists it: the chapter, what is wrong in plain words (the book's language), and the chapter to open. */
+export interface BookMustView {
+  nodeId?: string;
+  chapter: string;
+  text: string;
+}
+function mustItemView(
+  item: BookMustItem,
+  data: BookPipelineData,
+  titleOf?: (nodeId: string) => string | undefined
+): BookMustView {
+  const language = data.language ?? getUiLanguage();
+  const chapter = (item.nodeId && titleOf?.(item.nodeId)) || "";
+  const sentence = reasonText(item, language);
+  return {
+    ...(item.nodeId ? { nodeId: item.nodeId } : {}),
+    chapter,
+    text: item.problem ? `${item.problem} ${sentence}` : sentence
+  };
+}
+
 /** One structure change as the gate lists it. Every text here is the editor's own (untrusted): it is drawn as plain text only. */
 export interface BookStructureItem {
   id: string;
@@ -260,7 +295,7 @@ export function bookBarState(
     (!data.trial?.length ||
       sameIds(trialIds) ||
       (!!rootId && trialIds[0] !== rootId && sameIds([rootId, ...trialIds])));
-  const ai = aiNumbers(data, order, counts["needs-review"], stageOf, issueOf);
+  const { must: mustItems, ...ai } = aiNumbers(data, order, counts["needs-review"], stageOf, issueOf);
   // The card in work is named by its place in the book ("preface", "chapter 1", a section by name), not by its position in the order.
   const nowPlace =
     placed && structure && baseCurrent?.chapter ? structure.placeOf(order[baseCurrent.chapter - 1] ?? "") : undefined;
@@ -291,6 +326,9 @@ export function bookBarState(
     ...(mode === "budget" ? { budgetWrap: budgetWrapOf(data, budget, counts, total, order) } : {}),
     globalDone: data.globalPlanned === true,
     ai,
+    ...(mode === "done" && !again && mustItems.length
+      ? { mustItems: mustItems.map(item => mustItemView(item, data, titleOf)) }
+      : {}),
     model: bookProgressOf(data, progress, stageOf, issueOf, resolved),
     ...(placed && structure
       ? {
@@ -370,7 +408,7 @@ export function bookProgressOf(
 ): BookProgressModel {
   const phase = livePhase(data, progress);
   const status = phase === "done" && data.phase === "done" ? data.status : (progress?.status ?? data.status);
-  return bookProgress({
+  const model = bookProgress({
     data,
     phase,
     status,
@@ -382,6 +420,16 @@ export function bookProgressOf(
     // The time left is shown only while a drive runs the book (a stopped run or a gate has no speed to go by).
     ...(progress?.active && progress.etaSeconds !== undefined ? { etaSeconds: progress.etaSeconds } : {})
   });
+  // A finished run is "finished" only with no must-fix problem left (the closing page's "to fix"); notices alone never hold it back.
+  if (model.say.code === "done" || model.say.code === "done_review") {
+    const order = effectiveOrder(data);
+    const needsReview = (progress?.counts ?? countStages(order.map(stageOf)))["needs-review"];
+    const open = aiNumbers(data, order, needsReview, stageOf, issueOf).open;
+    const code = open ? "unfinished" : "done";
+    if (code !== model.say.code)
+      return { ...model, say: { ...model.say, code, act: open > 0, ...(open ? { open } : {}) } };
+  }
+  return model;
 }
 
 /** The gate's structure list: one item per applied change (reading the saved ops and the tree before), or nothing when the editor changed and refused nothing. */
@@ -516,15 +564,21 @@ function aiNumbers(
   needsReview: number,
   stageOf: (nodeId: string) => PipelineStage | undefined,
   issueOf?: (nodeId: string) => string | undefined
-): BookBarState["ai"] {
+): BookBarState["ai"] & { must: BookMustItem[] } {
   let fixing = 0;
-  let open = needsReview;
   let advisory = 0;
   let fixed = 0;
-  const sorted = (items: readonly { reason: string }[]): void => {
+  const must: BookMustItem[] = [];
+  const sorted = (items: readonly { reason: string; problem?: string }[], nodeId?: string): void => {
     for (const item of items) {
       if (severityOf({ source: "ai-proof", reason: item.reason }) === "advisory") advisory++;
-      else open++;
+      else
+        must.push({
+          source: "ai-proof",
+          reason: item.reason,
+          problem: item.problem ?? "",
+          ...(nodeId ? { nodeId } : {})
+        });
     }
   };
   for (const id of order) {
@@ -532,20 +586,23 @@ function aiNumbers(
     if (/(?:^|\s)cover:off(?=\s|$)/.test(notice)) advisory++;
     // The same rule as the page: a needs-review chapter is must-fix only with a must cause; its picture hints are advisory.
     advisory += advisoryReasonsOf(notice).length;
-    if (stageOf(id) === "needs-review" && needsReviewMustReasonOf(notice) === undefined) open--;
+    const found = stageOf(id) === "needs-review" ? needsReviewMustReasonOf(notice) : undefined;
+    if (found !== undefined) must.push({ source: "chapter", reason: found, problem: "", nodeId: id });
     const slot = data.aiProof?.[id];
     if (!slot) continue;
     if (!slot.done && slot.step === "fix") fixing++;
-    sorted(slot.open);
-    if (slot.incomplete) open++;
+    sorted(slot.open, id);
+    if (slot.incomplete) must.push({ source: "ai-proof", reason: "proof_incomplete", problem: "", nodeId: id });
     fixed += slot.fixed;
   }
   if (data.bookProof) {
     sorted(data.bookProof.open);
-    if (bookProofUnfinished(data.bookProof)) open++;
+    if (bookProofUnfinished(data.bookProof)) must.push({ source: "ai-proof", reason: "proof_incomplete", problem: "" });
     fixed += data.bookProof.fixed;
   }
-  return { fixing, open, advisory, fixed };
+  // Needs-review chapters the live counts know but `stageOf` does not name still count as open, as before.
+  const named = order.filter(id => stageOf(id) === "needs-review").length;
+  return { fixing, open: must.length + Math.max(0, needsReview - named), advisory, fixed, must };
 }
 
 /** Whether the map lists the book's chapters in the book's order (cards that are not chapters are skipped). */
@@ -634,6 +691,8 @@ export interface BookBarActions {
   saveHtml?: () => void;
   /** A finished book: "see what is still open" (opens the closing page). */
   openIssues?: () => void;
+  /** A not-finished book's list: "open this chapter" (a chapter card by id). */
+  openChapter?: (nodeId: string) => void;
   /** A finished book with fixable AI proofread problems: "fix again" and its in-bar confirmation card; a bar drawn without it shows no such button. */
   fixAgain?: { asking: boolean; ask: () => void; cancel: () => void; confirm: () => void };
   /** Gate 2 or done: a card rerun found a hand-edited chapter; the bar asks once before it overwrites it (decision G). */
@@ -683,7 +742,9 @@ export function bookTitleText(state: BookBarState): string {
           ? t("ui.book_phase_plan_review")
           : state.again
             ? t("ui.book_phase_fix_again")
-            : t(PHASE_KEY[state.mode]);
+            : state.mode === "done" && state.ai.open > 0
+              ? t("ui.book_phase_unfinished")
+              : t(PHASE_KEY[state.mode]);
   return t("ui.book_bar_title_0", word);
 }
 
@@ -746,18 +807,20 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       cls: "vam-book-bar-counts vam-book-done-counts",
       text: state.again
         ? t("ui.book_bar_fix_again_0_1_2", state.again.done, state.again.total, state.ai.open)
-        : state.ai.open === 0 && state.ai.advisory > 0
-          ? t(
-              "ui.book_bar_done_hints_0_1",
-              counted(state.structure?.chapters ?? total, "ui.book_bar_chapters_one", "ui.book_bar_chapters_0"),
-              state.ai.advisory
-            )
-          : t(
-              "ui.book_bar_done_0_1_2",
-              counted(state.structure?.chapters ?? total, "ui.book_bar_chapters_one", "ui.book_bar_chapters_0"),
-              counted(state.ai.fixed, "ui.book_bar_places_one", "ui.book_bar_places_0"),
-              state.ai.open
-            )
+        : state.ai.open > 0
+          ? t("ui.book_bar_unfinished_0", state.ai.open)
+          : state.ai.open === 0 && state.ai.advisory > 0
+            ? t(
+                "ui.book_bar_done_hints_0_1",
+                counted(state.structure?.chapters ?? total, "ui.book_bar_chapters_one", "ui.book_bar_chapters_0"),
+                state.ai.advisory
+              )
+            : t(
+                "ui.book_bar_done_0_1_2",
+                counted(state.structure?.chapters ?? total, "ui.book_bar_chapters_one", "ui.book_bar_chapters_0"),
+                counted(state.ai.fixed, "ui.book_bar_places_one", "ui.book_bar_places_0"),
+                state.ai.open
+              )
     });
     if (state.readMinutes && !state.again)
       top.createSpan({
@@ -766,7 +829,9 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       });
     if (state.again) makeButton(buttons, t("ui.book_stop"), "vam-book-stop", actions.stop);
     else {
-      if (actions.openRoot) makeButton(buttons, t("ui.book_bar_read"), "mod-cta vam-book-read", actions.openRoot);
+      const unfinishedFix = state.ai.open > 0 && !!state.fixAgain && !!actions.fixAgain;
+      if (actions.openRoot)
+        makeButton(buttons, t("ui.book_bar_read"), `${unfinishedFix ? "" : "mod-cta "}vam-book-read`, actions.openRoot);
       if (actions.saveHtml) makeButton(buttons, t("ui.book_bar_save_html"), "vam-book-save-html", actions.saveHtml);
       if (actions.share) makeButton(buttons, t("ui.book_bar_share"), "vam-book-share", actions.share);
       if (actions.openIssues && !state.noClosingPage)
@@ -777,7 +842,12 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
           actions.openIssues
         );
       if (actions.fixAgain && state.fixAgain) {
-        const again = makeButton(buttons, t("ui.book_fix_again"), "vam-book-fix-again", actions.fixAgain.ask);
+        const again = makeButton(
+          buttons,
+          t("ui.book_fix_again"),
+          `${state.ai.open > 0 ? "mod-cta " : ""}vam-book-fix-again`,
+          actions.fixAgain.ask
+        );
         again.setAttr("aria-expanded", String(actions.fixAgain.asking));
       }
     }
@@ -846,6 +916,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
   }
   if (actions.fixAgain?.asking && !actions.abandon?.asking && state.fixAgain && !state.again)
     renderFixAgainCard(bar, state.fixAgain, actions.fixAgain);
+  if (state.mode === "done" && state.mustItems?.length) renderMustList(bar, state.mustItems, actions);
   if (state.mode === "gate1" && state.planReview)
     bar.createDiv("vam-book-plan-hint").createEl("b", { text: t("ui.book_bar_plan_hint") });
   if (state.mode === "gate1" && state.planReview && state.length) renderLengthBlock(bar, state.length, actions);
@@ -968,6 +1039,8 @@ export function bookSayText(model: BookProgressModel): { main: string; sub: stri
         main: t("ui.book_say_done_review_0", warn),
         sub: t("ui.book_say_done_review_sub_0", model.cards.length - warn)
       };
+    case "unfinished":
+      return { main: t("ui.book_say_unfinished_0", model.say.open ?? 0), sub: t("ui.book_say_unfinished_sub") };
     case "stopped":
       return { main: t("ui.book_say_stopped"), sub: t("ui.book_say_stopped_sub") };
   }
@@ -1232,6 +1305,24 @@ function renderLengthBlock(bar: HTMLElement, summary: LengthSummary, actions: Bo
     const line = groups.createDiv("vam-book-structure-status is-failed");
     line.setAttr("role", "status");
     line.setText(t("ui.book_struct_failed"));
+  }
+}
+
+/** The must-fix list of a book that is not finished: one row per problem (chapter, what is wrong), and the chapter to open. */
+function renderMustList(bar: HTMLElement, items: readonly BookMustView[], actions: BookBarActions): void {
+  const list = bar.createDiv("vam-book-unfinished");
+  list.setAttr("role", "list");
+  list.setAttr("aria-label", t("ui.book_bar_unfinished_0", items.length));
+  for (const item of items) {
+    const row = list.createDiv("vam-book-unfinished-item");
+    row.setAttr("role", "listitem");
+    if (item.chapter) row.createEl("b", { cls: "vam-book-unfinished-chapter", text: item.chapter });
+    row.createSpan({ cls: "vam-book-unfinished-text", text: item.text });
+    const { nodeId } = item;
+    if (nodeId && actions.openChapter)
+      makeButton(row, t("ui.book_unfinished_open_chapter"), "vam-book-unfinished-open", () =>
+        actions.openChapter?.(nodeId)
+      );
   }
 }
 

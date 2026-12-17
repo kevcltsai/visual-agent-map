@@ -15,7 +15,7 @@ import { noteUndoStep, sameForUndo } from "./note-undo";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import { type Note } from "../../repository";
-import { detailAiHash, summaryOwner, writtenBy } from "../../core/detail-ai-hash";
+import { detailAiHash, summaryLeftByProof, summaryOwner, writtenBy } from "../../core/detail-ai-hash";
 import { errorNotice } from "./note-style-picker";
 import { runTreeProofs, type NotChangedReason, type ProofCard } from "./tree-proof-run";
 import { currentAlignment, hashOf } from "./tree-changes";
@@ -317,7 +317,7 @@ export class TreeProofControl {
           if (!node) return null;
           try {
             const note = await repo.readNote(node.path, map);
-            const owner = summaryOwner(note);
+            const by = summaryLeftByProof(note) ? "user" : summaryOwner(note) === "ai" ? "ai" : undefined;
             return {
               summary: note.summary,
               detail: note.detail,
@@ -325,7 +325,7 @@ export class TreeProofControl {
               locked: note.aiLocked === true,
               detailBy: writtenBy(note.detailAiHash, detailAiHash(note.detail)),
               preview: note.preview,
-              ...(owner === "user" || owner === "ai" ? { summaryBy: owner } : {})
+              ...(by ? { summaryBy: by } : {})
             };
           } catch {
             return null;

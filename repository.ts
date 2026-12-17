@@ -49,6 +49,7 @@ import {
   proofreadPreview,
   noteBody,
   normalizeBodyOrder,
+  pictureNotes,
   localizeHeadings
 } from "./core/repository-note-body";
 import {
@@ -742,7 +743,7 @@ export class Repository {
       thinkingOrigin: readThinkingOrigin(content),
       visualReferences: section(content, "Visual References"),
       newFindings: section(content, "Working Findings") || section(content, "New Findings"),
-      preview: [preview, section(content, "User Notes")].filter(Boolean).join("\n\n"),
+      preview: [preview, pictureNotes(content)].filter(Boolean).join("\n\n"),
       previewSection: preview,
       previewInitialized: fm["preview-initialized"] === true,
       previewAutoHash: readPreviewAutoHash(fm["preview-auto-hash"]),

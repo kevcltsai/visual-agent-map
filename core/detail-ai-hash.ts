@@ -29,8 +29,10 @@ export const summaryTextHash = (summary: string): string => `v1:${contentHash(su
 export const readSummaryHashes = (
   fm: Record<string, unknown>
 ): Required<Pick<Note, "summaryAiHash" | "summaryTextHash">> & Pick<Note, "summaryNeverWritten"> => ({
-  // A card an older version made for a book's structure is in that state too, with the AI's summary.
-  ...(fm["preview-initialized"] === false && !isBookCardFrontmatter(fm) ? { summaryNeverWritten: true } : {}),
+  // A card an older version made for a book's structure, or as an AI card, is in that state too, with the AI's summary.
+  ...(fm["preview-initialized"] === false && !isBookCardFrontmatter(fm) && fm["ai-card"] !== true
+    ? { summaryNeverWritten: true }
+    : {}),
   summaryAiHash: readDetailAiHash(fm[SUMMARY_AI_HASH_KEY]),
   summaryTextHash:
     fm[SUMMARY_TEXT_HASH_KEY] === SUMMARY_MANUAL ? SUMMARY_MANUAL : readDetailAiHash(fm[SUMMARY_TEXT_HASH_KEY])
@@ -71,22 +73,31 @@ export function patchSummaryHashes(
     if (patch.aiDetail !== "follow-up" || fm[key] === hashOf(before())) fm[key] = hashOf(after());
 }
 
+type SummaryState = Partial<
+  Pick<Note, "title" | "summary" | "summaryAiHash" | "summaryTextHash" | "researchOutline" | "summaryNeverWritten">
+> & { status?: string };
+
+/**
+ * A Summary from before the text was recorded whose numbers are not the ones the AI wrote last. The user changed them, or the map
+ * chat of an older version did, which left the record as it was: no proof of who, so a rewrite backs the note up first.
+ */
+const numbersChanged = (note: SummaryState): boolean =>
+  !note.summaryTextHash && writtenBy(note.summaryAiHash, summaryAiHash(note.summary ?? "")) === "user";
+/** A proofread makes no backup: it leaves a Summary alone that is, or may be, the user's. */
+export const summaryLeftByProof = (note: SummaryState): boolean =>
+  summaryOwner(note) === "user" || numbersChanged(note);
+
 /**
  * Whose text the Summary is. "none": there is no text, so the AI may write one. "unknown": a note from before the text was recorded.
  * Text in a note that no summary was ever written to was typed into the file, so it is the user's.
  * A researched card with points and no record is such a note too: light research and 深摘要 wrote them without one.
+ * Text that only repeats the card's title was put there by an older version with the card.
  */
-export function summaryOwner(
-  note: Partial<
-    Pick<Note, "summary" | "summaryAiHash" | "summaryTextHash" | "researchOutline" | "summaryNeverWritten">
-  > & {
-    status?: string;
-  }
-): "none" | "ai" | "user" | "unknown" {
+export function summaryOwner(note: SummaryState): "none" | "ai" | "user" | "unknown" {
   const summary = note.summary ?? "";
   if (!summary.trim() || isPlaceholder(summary)) return "none";
   if (note.summaryTextHash) return note.summaryTextHash === summaryTextHash(summary) ? "ai" : "user";
-  if (writtenBy(note.summaryAiHash, summaryAiHash(summary)) === "user") return "user";
+  if (numbersChanged(note) || note.title?.trim().endsWith(summary.trim())) return "unknown";
   const researched = !!note.status && note.status !== "idea" && note.status !== "error";
   return (note.summaryNeverWritten || deepSummaryOf(summary)) && !note.researchOutline && !researched
     ? "user"

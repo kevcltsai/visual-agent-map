@@ -47,10 +47,18 @@ test('an indented block, <pre> and code over two lines are code; a picture below
   assert.equal(drop('It costs $5 and ![x](待補)$6.', { exists }).includes('待補'), false);
 });
 
-test('a very long line takes no long time', () => {
-  const at = Date.now();
-  for (const piece of ['`', '![', '$a', '![[', '<img ', '（圖', '![x](', '``` `']) drop(piece.repeat(40000), { exists });
-  assert.ok(Date.now() - at < 20000, `${Date.now() - at} ms`);
+test('the time grows with the length of a line, not with its square', () => {
+  for (const piece of ['a`', '![[a`', '![a', '$a', '![[', '![](a.png)<img ', '![[a', '（圖', '![[x($', '![]($$a']) {
+    const time = count => {
+      const start = process.hrtime.bigint();
+      drop(`![[a.png]]${piece.repeat(count)}`, { exists });
+      return Number(process.hrtime.bigint() - start);
+    };
+    time(20000);
+    const short = Math.min(time(20000), time(20000), time(20000));
+    const long = Math.min(time(160000), time(160000));
+    assert.ok(long < short * 30, `${piece}: ${short} -> ${long}`);
+  }
 });
 
 test('what the note already had stays, a placeholder excepted', () => {

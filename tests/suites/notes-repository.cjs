@@ -702,17 +702,46 @@ integrationTest('full auto layout can be undone without changing parent links', 
   await view.historyTravel.travel(false);
   assert.deepEqual(plain((await repo.readMap(file)).nodes), before);
 });
-integrationTest('legacy User Notes move to preview without losing either section or duplicating on save', async () => {
-  const { repo, contents } = fixture(), n = await topicNote(repo, 'Legacy preview');
-  await repo.updateNote(n.path, { preview: 'New preview' });
-  contents.set(n.path, contents.get(n.path).replace('## 詳細內容', '## User Notes\n\nLegacy text\n\n## 詳細內容'));
-  assert.equal((await repo.readNote(n.path)).preview, 'New preview\n\nLegacy text');
-  await repo.updateNote(n.path, { summary: 'AI summary' });
-  await repo.updateNote(n.path, { detail: 'AI detail' });
-  assert.equal((await repo.readNote(n.path)).preview, 'New preview\n\nLegacy text');
-  assert.doesNotMatch(contents.get(n.path), /## User Notes/);
-  await repo.updateNote(n.path, { preview: '' });
-  assert.equal((await repo.readNote(n.path)).preview, '');
+integrationTest('the user\'s own sections and paragraphs stay where they are, word for word, through research writes, a preview edit and the rebuild on opening a map', async () => {
+  for (const language of ['en', 'zh-TW']) {
+    const { repo, contents } = fixture(language), n = await topicNote(repo, 'Own words');
+    const file = () => contents.get(n.path);
+    await repo.updateNote(n.path, { summary: 'First', detail: 'D1', prompt: 'Task', preview: 'P1' });
+    const own = {
+      title: 'Under the title.',
+      summary: '## User Notes\n\nMy note: keep this.\n\n![[mine.png]]',
+      preview: 'A line right under the preview box.\n\n### A small heading\n\n- a\n- b',
+      detail: '## My thoughts\n\n```js\n// code\n```\n\nText[^1]\n\n[^1]: A footnote.',
+      prompt: '### After the task\n\nLast words.'
+    };
+    const detailHeading = /^## (?:Detail|詳細內容)$/m.exec(file())[0];
+    const summaryHeading = /^## (?:Current Summary|目前摘要)$/m.exec(file())[0];
+    contents.set(n.path, file()
+      .replace(summaryHeading, `${own.title}\n\n${summaryHeading}`)
+      .replace(/^> \[!info\]- (?:Preview|預覽)$/m, match => `${own.summary}\n\n${match}`)
+      .replace(detailHeading, `${own.preview}\n\n${detailHeading}`)
+      .replace(/^> \[!info\]- (?:Prompt|提示)$/m, match => `${own.detail}\n\n${match}`)
+      .replace('> Task', `> Task\n\n${own.prompt}`));
+    const places = () => Object.values(own).map(text => file().indexOf(text));
+    const stays = when => {
+      const at = places();
+      const marks = [0, ...[summaryHeading, '> [!info]- ', detailHeading, '> Task'].map(text => file().indexOf(text))];
+      assert.ok(at.every(index => index > 0), `${language}, ${when}: ${file()}`);
+      const marksOf = [[file().indexOf('# Own words'), marks[1]], [marks[1], marks[2]], [marks[2], marks[3]], [marks[3], marks[4]], [marks[4], file().length]];
+      at.forEach((index, i) => assert.ok(index > marksOf[i][0] && index < marksOf[i][1], `${language}, ${when}: part ${i} moved\n${file()}`));
+      assert.doesNotMatch(file(), /callout:end/);
+    };
+    stays('as typed');
+    const read = await repo.readNote(n.path);
+    assert.deepEqual([read.summary, read.preview, read.prompt, read.detail].map(text => text.replace(/\s*## User Notes[\s\S]*/, '')), ['First', 'P1', 'Task', 'D1']);
+    await repo.updateNote(n.path, { summary: 'Second', detail: 'D2', aiDetail: 'result' });
+    stays('after a research');
+    await repo.updateNote(n.path, { preview: 'P2' });
+    stays('after a preview edit');
+    const once = file().replace(/^updated:.*\n/m, '');
+    await repo.updateNote(n.path, { summary: 'Second' });
+    assert.equal(file().replace(/^updated:.*\n/m, ''), once, 'writing the same again changes nothing');
+  }
 });
 integrationTest('first AI answer seeds summary and image in preview, later answers follow it until the user clears it', async () => {
   const { repo } = fixture(), n = await topicNote(repo, 'Preview default');
@@ -850,7 +879,7 @@ integrationTest('counterexample: undo of a card summary change keeps a preview t
   assert.equal(undone.preview, '第二次，我自己改的', 'the user preview survives undo');
   assert.equal(undone.previewAutoHash, edited.previewAutoHash, 'the hash is left alone with it');
 });
-integrationTest('counterexample: undo of a card summary change keeps a User Notes section added afterwards inside the preview (packet 1-fix2 R2-M1)', async () => {
+integrationTest('counterexample: undo of a card summary change keeps a User Notes section added afterwards, heading and all (packet 1-fix2 R2-M1)', async () => {
   const { repo, app, contents } = fixture(), n = await topicNote(repo, 'Undo new usernotes');
   await repo.updateNote(n.path, { summary: '第一次' });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
@@ -862,8 +891,7 @@ integrationTest('counterexample: undo of a card summary change keeps a User Note
   await view.historyTravel.travel(false);
   const undone = await repo.readNote(n.path);
   assert.equal(undone.summary, '第一次');
-  assert.match(undone.preview, /後來手加的內容/, 'the new User Notes text survives undo');
-  assert.match(contents.get(n.path), /後來手加的內容/);
+  assert.match(contents.get(n.path), /\n## User Notes\n\n後來手加的內容\n/);
 });
 integrationTest('AI answer cannot replace preview edited while task was running', async () => {
   const { repo } = fixture(), n = await topicNote(repo, 'Manual preview');

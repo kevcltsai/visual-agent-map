@@ -197,6 +197,8 @@ export const isBookCardFrontmatter = (fm: Record<string, unknown>): boolean =>
  */
 const guardPromptHeadings = (value: string): string => value.replace(/^(?= *## )/gm, " ");
 const plainPromptHeadings = (value: string): string => value.replace(/^ (?= *## )/gm, "");
+/** Stands after a decoded callout that has the user's own text right under it; never saved ({@link normalizeBodyOrder} takes it out). */
+const CALLOUT_END = "<!-- visual-agent-map:callout:end -->";
 export function decodeCalloutSections(content: string): string {
   const lines = canonicalHeadings(content, noteHeadingSet(content) ?? CANONICAL_HEADINGS).split("\n");
   const code = fencedOutsideDetail(lines);
@@ -222,6 +224,9 @@ export function decodeCalloutSections(content: string): string {
     while (end < lines.length && lines[end].startsWith(">") && !CALLOUT_SECTION.test(lines[end])) end++;
     const text = lines.slice(index + 1, end).map(item => item.replace(/^> ?/, "").replace(/\r$/, ""));
     out.push(`## ${callout[1]}`, "", ...(callout[1] === "Prompt" ? text.map(guardPromptHeadings) : text), "");
+    // Text the user wrote under the callout is not part of it.
+    const next = lines.slice(end).find(item => item.trim());
+    if (next !== undefined && !/^(?:## |<!--|> \[!)/.test(next)) out.push(CALLOUT_END, "");
     index = end - 1;
   }
   return out.join("\n");
@@ -251,7 +256,9 @@ function sectionBounds(content: string, heading: NoteSection): { start: number; 
   const living = [LEGACY_REGION_BEGIN, LEGACY_REGION_END].map(mark => content.indexOf(mark, start)).filter(i => i >= 0);
   // A hidden work-record callout (`> [!vam-book]- ...`, the proofread result) after a section is no part of it: Preview and Prompt callouts were turned into `## ` sections before.
   const hidden = HIDDEN_AFTER.has(heading) ? /^> \[!vam-book\]/m.exec(content.slice(start)) : null;
+  const calloutEnd = HIDDEN_AFTER.has(heading) ? content.indexOf(CALLOUT_END, start) : -1;
   const candidates = [
+    calloutEnd >= 0 ? calloutEnd : content.length,
     next ? start + next.index : content.length,
     reference >= 0 ? reference : content.length,
     ...living,
@@ -386,12 +393,30 @@ export function removeSection(content: string, heading: NoteSection): string {
   return `${content.slice(0, headingMatch.index).trimEnd()}\n\n${content.slice(bounds.end).trimStart()}`;
 }
 
+/**
+ * The `## User Notes` section when it holds pictures only: that is how the app stores a picture put on a card, and the
+ * Preview takes it over. A section with words is the user's own and stays where it is.
+ */
+export function pictureNotes(content: string): string {
+  const value = section(content, "User Notes");
+  const words = value
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/!\[\[[^\]\n]*\]\]|!\[[^\]\n]*\]\([^)\n]*\)/g, "")
+    .trim();
+  return words ? "" : value;
+}
+
 export function ensurePreview(content: string, language: NoteLanguage, textLanguage: NoteLanguage = language): string {
-  const legacy = section(content, "User Notes");
+  const pictures = pictureNotes(content);
   const preview = previewSection(content);
-  const merged = [isPlaceholder(preview) ? placeholder(textLanguage) : preview, legacy].filter(Boolean).join("\n\n");
-  const clean = removeSection(removeSection(removeSection(content, "User Notes"), "預覽"), "Preview");
-  return replaceSection(clean, previewHeading(language), merged);
+  const merged = [isPlaceholder(preview) ? placeholder(textLanguage) : preview, pictures].filter(Boolean).join("\n\n");
+  let clean = pictures ? removeSection(content, "User Notes") : content;
+  // Written where it stands: the user's own sections keep their place by the section above them.
+  const own = previewHeading(language);
+  const other: NoteSection = own === "Preview" ? "預覽" : "Preview";
+  if (sectionBounds(clean, own)) clean = removeSection(clean, other);
+  else clean = clean.replace(new RegExp(`^## ${other}[ \\t]*$`, "m"), () => `## ${own}`);
+  return replaceSection(clean, own, merged);
 }
 
 export function withoutReference(content: string): string {
@@ -767,7 +792,9 @@ export function noteBody(
   leftover = "",
   layout: "answer-first" | "legacy" = "answer-first",
   calloutType = "info",
-  coverBlock = ""
+  coverBlock = "",
+  /** The user's own text, by the section it stands under ("" = the title). */
+  kept: UserText = {}
 ): string {
   if (layout === "legacy") {
     const legacyBlock = `${DETAIL_START}\n${detailWithVisualReferences(detail, visualReferences, standardTemplate(language))}\n${DETAIL_END}`;
@@ -775,12 +802,19 @@ export function noteBody(
       [
         `# ${title}`,
         coverBlock,
+        kept[""] ?? "",
         `## Current Summary\n\n${summary.trim() || placeholder(language)}`,
+        kept["Current Summary"] ?? "",
         `## Prompt\n\n${guardPromptHeadings(prompt.trim())}`,
+        kept.Prompt ?? "",
         rules.trim() ? `## Rules\n\n${rules.trim()}` : "",
+        kept.Rules ?? "",
         `## ${previewHeading(language)}\n\n${preview.trim()}`,
+        kept.Preview ?? "",
         `## Detail\n\n${legacyBlock}`,
+        kept.Detail ?? "",
         newFindings.trim() ? `## Working Findings\n\n${newFindings.trim()}` : "",
+        kept["Working Findings"] ?? "",
         leftover.trim()
       ]
         .filter(Boolean)
@@ -795,19 +829,71 @@ export function noteBody(
     [
       `# ${title}`,
       coverBlock,
+      kept[""] ?? "",
       `## Current Summary\n\n${summary.trim() || placeholder(language)}`,
+      kept["Current Summary"] ?? "",
       preview.trim() && !isPlaceholder(preview.trim())
         ? calloutSection(previewHeading(language), preview, calloutType)
         : "",
+      kept.Preview ?? "",
       `## Detail\n\n${detailBlock}`,
+      kept.Detail ?? "",
       prompt.trim() ? calloutSection("Prompt", prompt, calloutType) : "",
+      kept.Prompt ?? "",
       rules.trim() ? `## Rules\n\n${rules.trim()}` : "",
+      kept.Rules ?? "",
       newFindings.trim() ? `## Working Findings\n\n${newFindings.trim()}` : "",
+      kept["Working Findings"] ?? "",
       leftover.trim()
     ]
       .filter(Boolean)
       .join("\n\n") + "\n"
   );
+}
+
+type UserTextPlace = "" | "Current Summary" | "Preview" | "Detail" | "Prompt" | "Rules" | "Working Findings";
+type UserText = Partial<Record<UserTextPlace, string>>;
+const MANAGED: ReadonlyArray<[NoteSection, UserTextPlace]> = [
+  ["Current Summary", "Current Summary"],
+  ["Prompt", "Prompt"],
+  ["Rules", "Rules"],
+  ["預覽", "Preview"],
+  ["Preview", "Preview"],
+  ["Detail", "Detail"],
+  ["Visual References", "Detail"],
+  ["Working Findings", "Working Findings"],
+  ["New Findings", "Working Findings"]
+];
+/**
+ * Everything in a decoded note that is no managed section, by the section it stands under. Text that itself holds a
+ * second managed heading goes to the end (`leftover`), so it is never read as the managed section on the next write.
+ */
+function userText(content: string): { kept: UserText; leftover: string } {
+  const spans = MANAGED.flatMap(([heading, place]) => {
+    const bounds = sectionBounds(content, heading);
+    if (!bounds) return [];
+    const title = new RegExp(`^## ${heading.replace(" ", "\\s+")}\\s*$`, "m").exec(content.slice(0, bounds.start));
+    const marked = heading === "Detail" && content.startsWith(DETAIL_END, bounds.end);
+    const from = title?.index ?? (marked ? content.indexOf(DETAIL_START) : bounds.start);
+    return [{ from, to: marked ? bounds.end + DETAIL_END.length : bounds.end, place }];
+  }).sort((a, b) => a.from - b.from);
+  const pieces: Array<{ place: UserTextPlace; text: string }> = [];
+  let at = 0;
+  let place: UserTextPlace = "";
+  for (const span of [...spans, { from: content.length, to: content.length, place: "" as UserTextPlace }]) {
+    if (span.from >= at) pieces.push({ place, text: content.slice(at, span.from) });
+    if (span.to > at) [at, place] = [span.to, span.place];
+  }
+  const kept: UserText = {};
+  const rest: string[] = [];
+  const managed = new RegExp(`^## (?:${MANAGED.map(([heading]) => heading).join("|")})[ \\t]*$`, "m");
+  for (const [index, piece] of pieces.entries()) {
+    const text = (index ? piece.text : piece.text.replace(/^# .*$(?:\r?\n)*/m, "")).replaceAll(CALLOUT_END, "").trim();
+    if (!text) continue;
+    if (managed.test(text)) rest.push(text);
+    else kept[piece.place] = [kept[piece.place], text].filter(Boolean).join("\n\n");
+  }
+  return { kept, leftover: rest.join("\n\n") };
 }
 
 export function normalizeBodyOrder(
@@ -834,22 +920,10 @@ export function normalizeBodyOrder(
     standardTemplate(language)
   );
   const newFindings = section(clean, "Working Findings") || section(clean, "New Findings");
-  let leftover = clean.replace(/^# .*$(?:\r?\n)*/m, "");
-  // An open-items marker saved after the Detail block is left over once Detail is removed; it goes back beside Detail.
-  const openItems = splitOpenItems(leftover);
-  leftover = openItems.text;
-  for (const heading of [
-    "Current Summary",
-    "Prompt",
-    "Rules",
-    "預覽",
-    "Preview",
-    "Detail",
-    "Visual References",
-    "Working Findings",
-    "New Findings"
-  ] as NoteSection[])
-    leftover = removeSection(leftover, heading);
+  const user = userText(clean);
+  // An open-items marker saved after the Detail block goes back beside Detail.
+  const openItems = splitOpenItems(user.kept.Detail ?? "");
+  const kept: UserText = { ...user.kept, Detail: openItems.text };
   const withMarker = openItems.marker && !splitOpenItems(detail).marker ? `${detail}\n\n${openItems.marker}` : detail;
   // A note written before the answer-first layout (its Prompt sits above Detail) keeps its layout, so a write that
   // does not change its content leaves it byte-identical; new notes use the answer-first layout.
@@ -865,9 +939,10 @@ export function normalizeBodyOrder(
     withMarker,
     "",
     newFindings,
-    leftover,
+    user.leftover,
     legacy && !book ? "legacy" : "answer-first",
     book ? "vam-book" : "info",
-    coverBlock
+    coverBlock,
+    kept
   );
 }

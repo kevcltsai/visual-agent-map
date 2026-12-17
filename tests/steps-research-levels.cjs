@@ -141,6 +141,32 @@ test('an older researched card with points and no record of who wrote them is ba
   assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('Old sentence of 2024.')));
 });
 
+test('a summary whose numbers are not the recorded ones, with no record of its text, is backed up and written anew; a proofread still leaves it alone', async () => {
+  const { summaryLeftByProof } = load('core/detail-ai-hash.ts');
+  const h = await tree();
+  const changed = 'It costs 40 a month since the map chat looked again.';
+  await h.repo.updateNote(h.kids[0].path, { summary: 'It costs 50 a month.', detail: 'Rent rose 5% a year.', status: 'completed', aiDetail: 'result' });
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.kids[0].path), text => text.replace(/^summary-text-hash:.*\n/m, '').replaceAll('It costs 50 a month.', changed));
+  await h.sync();
+  const note = await h.note(h.kids[0]);
+  assert.equal(note.summary, changed);
+  assert.equal(summaryOwner(note), 'unknown');
+  assert.equal(summaryLeftByProof(note), true);
+  await h.view.treeProof.levels.start('outline');
+  assert.equal((await h.note(h.kids[0])).summary, deep(h.kids[0].id));
+  assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes(changed)));
+});
+
+test('text that only repeats the title, and the text of an old AI card, are not taken for the user\'s; other typed text is', () => {
+  const { readSummaryHashes, summaryLeftByProof } = load('core/detail-ai-hash.ts');
+  const owner = (note, fm = {}) => summaryOwner({ ...readSummaryHashes({ 'preview-initialized': false, ...fm }), status: 'idea', ...note });
+  assert.equal(owner({ title: 'Question · Which herb first?', summary: 'Which herb first?' }), 'unknown');
+  assert.equal(owner({ title: 'Herbs', summary: 'Which herb first?' }), 'user');
+  assert.equal(owner({ title: 'Herbs', summary: 'Mint grows fast.' }, { 'ai-card': true }), 'unknown');
+  assert.equal(owner({ title: 'Herbs', summary: 'Herbs' }, { 'summary-text-hash': 'manual' }), 'user', 'typed on the card');
+  assert.equal(summaryLeftByProof({ title: 'Herbs', summary: 'Mint grows fast.', summaryTextHash: 'manual' }), true);
+});
+
 test('the numbers of the report add up to the cards of the tree: written, kept, skipped, failed', async () => {
   const h = await tree({ children: 6, outline: async request => { const reply = replyTo(request); reply.delete(h.kids[4].id); return reply; } });
   for (const kid of h.kids.slice(0, 5)) await h.repo.updateNote(kid.path, { summary: 'Old.\n\n- a\n- b\n- c', detail: 'Its note.', status: 'completed', aiDetail: 'result' });
@@ -450,8 +476,7 @@ test('the look-up of a deep summary: search only, on the web look-up model; the 
 test('a summary the user changed stays; only its preview is written', async () => {
   const h = await tree();
   await h.repo.updateNote(h.kids[0].path, { summary: 'Rent is 30k', aiDetail: 'result' });
-  await h.repo.updateNote(h.kids[0].path, { summary: 'Rent is 45k' });
-  await h.sync();
+  await typeSummary(h, h.kids[0], 'Rent is 45k');
   await h.view.treeProof.levels.start('outline');
   const note = await h.note(h.kids[0]);
   assert.equal(note.summary, 'Rent is 45k');

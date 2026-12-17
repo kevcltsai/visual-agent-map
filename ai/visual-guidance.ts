@@ -16,13 +16,13 @@ import type { TaskContext } from "./types";
 /** Whether a reply of this task may carry `visualReferences`: a merge never does, a search-free task does only to pass sources' pictures on (synthesis). */
 export function mayReturnVisualReferences(context: TaskContext): boolean {
   if (context.mode === "merge") return false;
-  const maySearch = context.researchMode !== "local" && context.mode !== "decompose" && context.visualMode !== "off";
+  const maySearch = context.researchMode !== "local" && context.visualMode !== "off";
   return maySearch || context.mode === "synthesize";
 }
 
 export function visualGuidance(context: TaskContext, language: ContentLanguage): string[] {
   const synthesis = context.mode === "synthesize";
-  const maySearch = context.researchMode !== "local" && context.mode !== "decompose" && context.visualMode !== "off";
+  const maySearch = context.researchMode !== "local" && context.visualMode !== "off";
   const mayReuse = synthesis || context.mode === "merge";
   const instructions: string[] = [];
   if (!maySearch) {

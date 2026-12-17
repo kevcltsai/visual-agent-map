@@ -46,14 +46,12 @@ test('the conflict rule names the five elements in zh and en: keep both, date an
   for (const word of ['keep both', 'date and source', 'current judgment', 'Open questions to check', 'side by side', 'one line in the update log', 'Disagrees with an earlier conclusion']) assert.ok(en.includes(word), word);
 });
 
-test('the other steps have no conflict rule and no update-mode text: decompose, merge, default', () => {
+test('the other steps have no conflict rule and no update-mode text: merge, default', () => {
   for (const language of LANGUAGES) {
     const rule = text(M.CONFLICT_RULE, language);
-    for (const mode of ['decompose', 'merge']) {
-      const prompt = promptOf(language, { mode, updateMode: 'top' }).text;
-      assert.ok(!prompt.includes(rule), `${language} ${mode}`);
-      assert.ok(!prompt.includes(text(M.GENERAL_TASK_TOP, language)));
-    }
+    const prompt = promptOf(language, { mode: 'merge', updateMode: 'top' }).text;
+    assert.ok(!prompt.includes(rule), language);
+    assert.ok(!prompt.includes(text(M.GENERAL_TASK_TOP, language)));
     const merge = promptOf(language, { mode: 'merge' }).text;
     assert.equal(merge, promptOf(language, { mode: 'merge', updateMode: 'fresh' }).text, 'merge mode ignores updateMode');
   }

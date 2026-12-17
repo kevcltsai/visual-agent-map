@@ -33,7 +33,7 @@ integrationTest('AI prompt defaults to the selected language across task modes',
   plugin.runtime = () => ({ runTask: async prompt => { prompts.push(prompt); return '{"summary":"done","detail":"details","suggestions":[],"visualReferences":[]}'; } });
   const context = { title: 'English topic', summary: 'English summary', rules: '', detail: '', task: 'Expand the map', ancestors: '', researchMode: 'local', researchDepth: 'fast', visualMode: 'off' };
   plugin.settings.language = 'en';
-  for (const mode of ['task', 'decompose', 'synthesize']) await plugin.askModel({ ...context, mode }, 'test-model', 'low');
+  for (const mode of ['task', 'synthesize']) await plugin.askModel({ ...context, mode }, 'test-model', 'low');
   for (const prompt of prompts) {
     assert.match(prompt, /Write newly generated content in English by default/);
     assert.doesNotMatch(prompt, /[一-龥]/);
@@ -44,8 +44,8 @@ integrationTest('AI prompt defaults to the selected language across task modes',
   assert.doesNotMatch(prompts[0], /detail 必須是完整繁體中文/);
   plugin.settings.language = 'zh-TW';
   await plugin.askModel({ ...context, mode: 'task' }, 'test-model', 'low');
-  assert.match(prompts[3], /新產生的內容預設使用繁體中文/);
-  assert.match(prompts[3], /### 核心結論/);
+  assert.match(prompts[2], /新產生的內容預設使用繁體中文/);
+  assert.match(prompts[2], /### 核心結論/);
 });
 integrationTest('Claude Code uses the shared task prompt and structured result parser without provider fallback', async () => {
   const { default: Plugin } = load('main.ts', { obsidian });
@@ -909,7 +909,7 @@ integrationTest('Quick prompt: the Quick source-safety and knowledge texts repla
 });
 integrationTest('Quick prompt guards: a helper request, a count repair or an intermediate extraction keeps the original source-safety and local-research text even with mapAiMode quick', () => {
   const cases = {
-    synthesize: { mode: 'synthesize' }, merge: { mode: 'merge' }, decompose: { mode: 'decompose' },
+    synthesize: { mode: 'synthesize' }, merge: { mode: 'merge' }, 
     countRepair: { countRepair: true }, intermediateDetail: { intermediateDetail: true }
   };
   for (const [name, patch] of Object.entries(cases)) for (const language of ['en', 'zh-TW']) {
@@ -1047,8 +1047,6 @@ integrationTest('A web research, expansion or brief research that carries refere
     const whole = await ask(model, { ...quickBase, sourceContext: undefined, ...aiModeOptions('research'), task: '把 SKILL.md 全文放進去', outputLanguage: 'zh-TW', referenceGroups });
     assert.ok(whole.result.detail.includes('全文未取得：這次帶有你的參考資料'), `${model}: a full-text request says why the file is missing`);
     assert.equal(whole.main.prompt.includes(load('i18n.ts').translate('zh-TW', 'research.full_text')), false, `${model}: it is not told to open the file`);
-    const expansion = await ask(model, { ...quickBase, sourceContext: undefined, ...aiModeOptions('research'), mode: 'decompose', referenceGroups }).catch(error => assert.fail(String(error)));
-    assert.equal(expansion.main.options.webFetch, false, `${model}: an expansion too`);
   }
 });
 // Ticket 03: research write-back is new AI text, so an angle-bracket link inside an inline tag is rewritten; the old Detail is not touched.

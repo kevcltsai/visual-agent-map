@@ -82,12 +82,11 @@ test('explicit source context survives long existing Markdown', () => {
   assert.match(prepared.context.sourceContext, /verified evidence/);
   assert.ok(prepared.context.detail.length < context.detail.length);
 });
-test('general tasks retain existing Detail while decompose uses lightweight context', () => {
+test('general tasks retain existing Detail', () => {
   const { buildPreparedTaskContext } = load('ai/context-builder.ts');
   const { extractJsonObject } = load('core/ai-task-service.ts', { obsidian });
   const input = { title: 'Topic', summary: 'Existing summary', detail: 'Existing Detail', rules: '', task: 'Research the topic', ancestors: '', mode: 'task' };
   assert.equal(buildPreparedTaskContext(input, 'gpt-5.6-luna').context.detail, 'Existing Detail');
-  assert.equal(buildPreparedTaskContext({ ...input, mode: 'decompose' }, 'gpt-5.6-luna').context.detail, '');
   assert.deepEqual(JSON.parse(extractJsonObject('我會先查核。\n{"summary":"ok","detail":"brace } in string"}\n完成。')), { summary: 'ok', detail: 'brace } in string' });
   assert.throws(() => extractJsonObject('沒有結構化回應'), /JSON object/);
 });

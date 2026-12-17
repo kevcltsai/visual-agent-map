@@ -408,7 +408,7 @@ test('P2a kinds: general research and Textbook give prompts byte-equal to a run 
     const { store } = await world({ language });
     const general = store.runStyle({ kind: 'topic', outputLanguage: language });
     assert.deepEqual(plain(general.contextFields), {});
-    for (const step of ['research', 'synthesize', 'decompose']) assert.equal(promptOf(general, language, step), M.assembleTaskPrompt(M.selectionFromContext(contextOf(language), language), step, contextOf(language), language).text, `${language} ${step}`);
+    for (const step of ['research', 'synthesize']) assert.equal(promptOf(general, language, step), M.assembleTaskPrompt(M.selectionFromContext(contextOf(language), language), step, contextOf(language), language).text, `${language} ${step}`);
     const textbook = (await world({ language, noteStyleByKind: { topic: 'builtin:textbook' } })).store.runStyle({ kind: 'topic', outputLanguage: language });
     assert.deepEqual(plain(textbook.contextFields), {});
     assert.equal(promptOf(textbook, language), baseText(language, M.textbookTemplate(language === 'en' ? 'en' : 'zh-TW', language)), language);

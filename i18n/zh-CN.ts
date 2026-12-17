@@ -2070,7 +2070,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.block_academic_note":
     "<!-- 专业是默认口吻：AI 只照插件固定的中性、重证据规则写，不另加口吻指示。\n     想换一种写法，就在这段注释下面直接写你要的口吻，例如“多用比喻，句子短一点”。 -->",
   "ui.preview_step_research": "研究主题",
-  "ui.preview_step_decompose": "拆成子主题",
   "ui.preview_step_synthesize": "整合子主题",
   "ui.preview_step_merge": "合并主题",
   "ui.preview_sample_title": "示例主题",

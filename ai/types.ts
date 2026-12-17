@@ -62,7 +62,7 @@ export interface TreeProposalDraft {
   titles: string[];
   reason: string;
 }
-export type AiTaskKind = "task" | "decompose" | "synthesize" | "merge";
+export type AiTaskKind = "task" | "synthesize" | "merge";
 /** One figure a research card reported for the plan it owns. */
 export interface PlanFigureReport {
   name: string;
@@ -171,7 +171,7 @@ export interface TaskContext {
   /**
    * Trusted opt-in (never serialized): the reply may carry an optional `preview`, the longer converged content for the card's
    * preview. Set only by the research, child synthesis, multi-select synthesis and AI merge requests; a count repair
-   * and a decompose request never ask for it, whatever this says.
+   * never asks for it, whatever this says.
    */
   notePreview?: true;
   /** internal: this request is the single count repair. */

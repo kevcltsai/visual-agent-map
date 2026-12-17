@@ -101,7 +101,7 @@ test('hook: ai-task-service filters task-mode details with the opened urls of co
   const source = fs.readFileSync(path.join(__dirname, '..', 'core', 'ai-task-service.ts'), 'utf8');
   // A writing call after a look-up proves its pages with the look-up's events; a run without one has only its own.
   assert.match(source, /const proofEvents = \[\.\.\.lookupEvents, \.\.\.webEvents\]/);
-  assert.match(source, /const provesWeb = countsWeb \|\| \(withLookup && /);
+  assert.match(source, /const provesWeb = countsWeb \|\| withLookup;/);
   assert.match(source, /const pagesOpened = provesWeb \? openedUrlsFromEvents\(proofEvents\) : \[\]/);
   assert.match(
     source,

@@ -10,9 +10,9 @@ integrationTest('Thinking Origin survives managed updates and hostile Markdown h
   await repo.updateNote(n.path,{detail:'New research',summary:'Updated summary',preview:'User preview'});
   assert.equal((await repo.readNote(n.path)).thinkingOrigin,origin); assert.equal((await repo.readNote(n.path)).detail,'New research');
 });
-test('Visual Map origin is source context including decomposition and rejects silent omission', () => {
+test('Visual Map origin is source context and rejects silent omission', () => {
   const { withThinkingOrigin } = load('experiences/visual-map/thinking-origin.ts');
-  const context = {title:'Question',summary:'',detail:'',task:'Expand',ancestors:'',rules:'',mode:'decompose',sourceContext:'Selected sources'};
+  const context = {title:'Question',summary:'',detail:'',task:'Expand',ancestors:'',rules:'',mode:'task',sourceContext:'Selected sources'};
   const joined = withThinkingOrigin(context, {thinkingOrigin:'Candidate analogy with limits'});
   assert.match(joined.sourceContext, /Selected sources/); assert.match(joined.sourceContext,/Candidate analogy/); assert.equal(joined.rules,'');
   const prepared = load('ai/context-builder.ts').buildPreparedTaskContext(joined,'m'); assert.match(prepared.context.sourceContext,/Candidate analogy/);

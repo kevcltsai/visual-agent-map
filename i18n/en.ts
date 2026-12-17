@@ -2192,7 +2192,6 @@ export const en = {
   "ui.block_academic_note":
     "<!-- Professional is the default voice: the AI follows the plugin's fixed neutral, evidence-first rules and gets no extra voice instruction.\n     To change the voice, write it below this comment, for example 'use more metaphors and shorter sentences'. -->",
   "ui.preview_step_research": "Research a topic",
-  "ui.preview_step_decompose": "Break into subtopics",
   "ui.preview_step_synthesize": "Synthesize subtopics",
   "ui.preview_step_merge": "Merge topics",
   "ui.preview_sample_title": "Sample topic",

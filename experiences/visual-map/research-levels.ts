@@ -16,6 +16,7 @@ import {
   type ResearchOutlineReply,
   type ResearchOutlineText
 } from "../../core/steps/research-outline/step";
+import { namesNoSubject, saysCardIsEmpty } from "../../core/steps/research-outline/card-status";
 import { proofBody } from "../../core/steps/research-proof/step";
 import { coverFolderName } from "../../core/book-pipeline/cover";
 import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
@@ -131,6 +132,19 @@ export const summaryRule = (note: Parameters<typeof summaryOwner>[0]): "keep" | 
 const replacesOutline = (note: Note): boolean =>
   (note.researchOutline === true || (summaryOwner(note) === "ai" && !!deepSummaryOf(note.summary ?? ""))) &&
   summaryRule(note) !== "keep";
+
+/** The cards that only hold a place: no text, no summary about a subject, no card below, and a title that names nothing. */
+const emptyPlaces = (
+  cards: ReadonlyArray<{ id: string; title: string; parentId: string | null; summary: string; content?: unknown }>
+): Set<string> => {
+  const parents = new Set(cards.map(card => card.parentId));
+  return new Set(
+    cards
+      .filter(card => !card.content && !parents.has(card.id) && namesNoSubject(card.title))
+      .filter(card => !card.summary || saysCardIsEmpty(card.summary))
+      .map(card => card.id)
+  );
+};
 
 /**
  * What the summary of a researched card is written from: its preview and text, without the sentence an automatic preview starts
@@ -280,13 +294,15 @@ export class ResearchLevels {
           title: map.title,
           today: localDate(new Date())
         };
-        const cards = treeOf(nodes, id).map(card => ({
+        const tree = treeOf(nodes, id).map(card => ({
           id: card.id,
           title: card.title,
           parentId: card.parentId,
           summary: card.id === id || isPlaceholder(card.summary) ? "" : card.summary,
           ...(card.id === id && content ? { content } : {})
         }));
+        const empty = emptyPlaces(tree);
+        const cards = tree.filter(card => card.id === id || !empty.has(card.id));
         // Looked up for this card, with the cards right above and below it.
         const near = cards.filter(card => [card.id, card.parentId].includes(id) || card.id === node.parentId);
         const findings =
@@ -540,7 +556,7 @@ export class ResearchLevels {
         if (content) contents.set(id, content);
       } else result.skipped.push(blocked ?? (note ? "locked" : "left"));
     }
-    const cards = tree.cards.map(card => {
+    const listed = tree.cards.map(card => {
       const summary = read.get(card.id)?.summary ?? card.summary;
       return {
         id: card.id,
@@ -549,6 +565,19 @@ export class ResearchLevels {
         summary: isPlaceholder(summary) ? "" : summary
       };
     });
+    // Nothing can be written from a card that only holds a place, and the cards above would speak of it.
+    const empty = emptyPlaces(
+      listed.map(card => {
+        const note = read.get(card.id);
+        return contents.has(card.id)
+          ? { ...card, content: true }
+          : note && replacesOutline(note)
+            ? { ...card, summary: "" }
+            : card;
+      })
+    );
+    const cards = listed.filter(card => !empty.has(card.id));
+    for (const id of empty) if (read.delete(id)) result.skipped.push("vague");
     const ids = [...read.keys()].filter(id => !contents.has(id));
     const today = localDate(new Date());
     // One look-up for the whole tree: its first call starts it, the others wait for it.

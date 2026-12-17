@@ -892,6 +892,23 @@ test('a card the reply has nothing to say about stays as it is and is counted wi
   assert.ok(notices.at(-1).includes('title names no subject 1'), notices.at(-1));
 });
 
+test('a card that only holds a place ("待補", the default name) is not sent to the AI and the other cards do not hear of it', async () => {
+  const h = await tree();
+  const [first, second] = h.kids;
+  await h.repo.updateNote(first.path, { title: '待補' });
+  await h.repo.updateNote(second.path, { title: 'New topic 2', status: 'completed', detail: 'Rent rose 5% a year.' });
+  await h.sync();
+  const before = await h.raw(first);
+  await h.view.treeProof.levels.start('outline');
+  assert.ok(h.calls.length && h.calls.every(call => !call.write.includes(first.id) && !call.cards.some(card => card.id === first.id)));
+  assert.ok(h.calls.some(call => call.cards.some(card => card.id === second.id)), 'one with text stays');
+  assert.equal(await h.raw(first), before);
+  assert.ok(notices.at(-1).includes('1 skipped, 0 failed.') && notices.at(-1).includes('title names no subject 1'), notices.at(-1));
+  const { namesNoSubject } = load('core/steps/research-outline/card-status.ts');
+  for (const title of ['新議題', '新議題 3', '待補', '待补', '未研究的卡', '未命名主題', 'Untitled', 'TBD']) assert.ok(namesNoSubject(title), title);
+  for (const title of ['待補貨流程', '未研究的領域有哪些', '舊版總覽', '其他', '空白卡片教學法', 'Todo apps']) assert.ok(!namesNoSubject(title), title);
+});
+
 test('the reply: the preview never repeats the summary and has no chart; a cover is English words only', () => {
   const text = parse([row({ preview: 'One holds. Margin is 60%.\n\n```mermaid\ngraph TD\n```\n\n| a | b |\n|---|---|', cover: 'coffee roaster' })]).get('a');
   assert.ok(!text.preview.includes('One holds') && !text.preview.includes('mermaid'));

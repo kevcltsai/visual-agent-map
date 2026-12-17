@@ -1,4 +1,5 @@
 import { sentencesOf } from "../../book-pipeline/prose-checks";
+import { isPlaceholderTopicTitle } from "../../default-names";
 
 /** The patterns are written in Traditional Chinese; a map may be in Simplified: each character with its other form. */
 const SIMPLIFIED = new Map(
@@ -96,3 +97,11 @@ export function withoutCardStatus(text: string): string {
     })
     .join("\n");
 }
+
+const NO_SUBJECT = zh(
+  "^(未命名|未命名的?(主題|議題|卡片)|待補(充|寫)?|待定|待研究|(尚)?未研究(的(卡|卡片|議題))?|空白?卡片?|(這|此)?卡片?待補)\\s*[0-9]*$"
+);
+const NO_SUBJECT_EN = /^(?:untitled(?: (?:topic|card))?|tbd|to ?do|empty card|placeholder)\s*\d*$/i;
+/** Whether a title only holds a place ("新議題", "待補", "未研究的卡"): nothing can be written from it. */
+export const namesNoSubject = (title: string): boolean =>
+  isPlaceholderTopicTitle(title) || NO_SUBJECT.test(title.trim()) || NO_SUBJECT_EN.test(title.trim());

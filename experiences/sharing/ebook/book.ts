@@ -319,3 +319,86 @@ export function localizeEndNotes(nodes: readonly Element[], words: EndNoteWords)
   };
   for (const node of nodes) walk(node);
 }
+
+/**
+ * Takes the site-only credit lines out of a chapter: the web pictures' `.vam-image-source` lines and the same line as plain text ("來源：upload.wikimedia.org").
+ * Each site is added once to `sites` (host -> page), to be listed in the end notes. An atlas keeps its own Sources list, so it is left alone.
+ */
+export function dropSiteOnlyLines(prose: HTMLElement, sites: Map<string, string>, atlas: boolean): void {
+  if (atlas) return;
+  for (const line of Array.from(prose.querySelectorAll(".vam-image-source"))) {
+    const link = line.querySelector("a");
+    const host = (link?.textContent ?? "").trim();
+    if (link && host && !sites.has(host)) {
+      let site = "";
+      try {
+        site = new URL(link.getAttribute("href") ?? "").origin;
+      } catch {
+        site = "";
+      }
+      sites.set(host, site);
+    }
+    line.remove();
+  }
+  dropBareSources(prose, host => void (sites.has(host) || sites.set(host, `https://${host}`)));
+}
+
+/** Makes an element (tag, class, text): the reader's own element maker, passed in so this file stays free of the DOM. */
+export type MakeElement = <K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  cls?: string,
+  text?: string
+) => HTMLElementTagNameMap[K];
+
+/** The end notes' list of the sites collected by `dropSiteOnlyLines`; only http(s) pages become links. */
+function siteListFold(make: MakeElement, sites: Map<string, string>): HTMLElement {
+  const fold = make("div", "eb-notes-fold");
+  const list = make("ul");
+  for (const [host, href] of sites) {
+    const item = make("li");
+    const link = make("a", undefined, host);
+    if (/^https?:\/\//.test(href)) {
+      link.setAttribute("href", href);
+      link.setAttribute("target", "_blank");
+      link.setAttribute("rel", "noopener noreferrer");
+      link.setAttribute("referrerpolicy", "no-referrer");
+    }
+    item.append(link);
+    list.append(item);
+  }
+  fold.append(list);
+  return fold;
+}
+
+/** The end notes: one group per chapter that has folded sources (`id(index)` is its anchor), then the sites of the pictures. */
+export function buildEndNotes(
+  make: MakeElement,
+  chapters: ReadonlyArray<{ label: string; title: string; folds: ReadonlyArray<{ fold: Fold; from: string }> }>,
+  ui: EndNoteWords & { notesAndSources: string },
+  sites: Map<string, string>,
+  id: (index: number) => string
+): HTMLElement {
+  const notes = make("section", "eb-notes");
+  notes.append(make("h3", "eb-notes-title", ui.notesAndSources));
+  chapters.forEach((entry, index) => {
+    if (!entry.folds.length) return;
+    const group = make("section", "eb-notes-group");
+    group.id = id(index);
+    group.dataset.ebNotesGroup = entry.label;
+    group.tabIndex = -1;
+    group.append(make("h4", "eb-notes-chapter", `${entry.label} ${entry.title}`));
+    let total = 0;
+    for (const { fold, from } of entry.folds) {
+      const part = make("div", "eb-notes-fold");
+      if (from) part.append(make("p", "eb-notes-from", from));
+      localizeEndNotes(fold.nodes, ui);
+      part.append(...fold.nodes);
+      group.append(part);
+      total += fold.count;
+    }
+    group.dataset.ebCount = String(total);
+    notes.append(group);
+  });
+  if (sites.size) notes.append(siteListFold(make, sites));
+  return notes;
+}

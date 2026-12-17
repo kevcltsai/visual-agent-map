@@ -1162,7 +1162,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.workspace_default": "工作区默认",
   "ui.follow_default_model": "跟随默认（当前：{0}）",
   "ui.follow_current_model_0": "跟随当前模型（{0}）",
-  "ui.follow_parent_topic_0": "沿用上层议题（{0}）",
   "ui.this_node_s_note_is_missing_relink_an_unassigned_note_or_rem":
     "此议题的笔记不存在，可重新链接未归类笔记或从图中移除。",
   "ui.relink_note": "重新链接笔记",
@@ -2397,7 +2396,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_stage_reading": "阅读来源",
   "ui.research_stage_writing": "撰写中",
   "ui.progress_stage_with_model_0_1": "{0}・{1}",
-  "ui.card_model_override_0": "此议题指定的模型：{0}",
   "ui.research_stage_charts": "加入图表中",
   "ui.research_slow_waiting": "响应较慢，仍在等待",
   "ui.research_announcement_0_1": "{0}：{1}",

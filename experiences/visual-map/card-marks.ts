@@ -197,8 +197,7 @@ export class CardMarks {
   /** "locked" for an AI-locked note; otherwise the reason the last 全部校對 on this map left the card as it is, or null. */
   private manualReasonOf(id: string): "locked" | ManualReason | null {
     if (this.notes.get(id)?.aiLocked) return "locked";
-    const proof = this.treeProof.proof;
-    return proof?.path === this.path ? (proof.manual.get(id) ?? null) : null;
+    return this.treeProof.manualReasonOf(id);
   }
   /** The title a change reason names a card by; a card with no title is left out. */
   private titleOf(id: string): string {

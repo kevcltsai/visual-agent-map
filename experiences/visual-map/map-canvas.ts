@@ -187,6 +187,10 @@ export class MapCanvas {
       if (!this.editingTextId) this.restoreMapFocus(anchor);
     };
   }
+  /** The card drawn first. */
+  get firstId(): string | undefined {
+    return [...this.cardEls.keys()][0];
+  }
   /**
    * Gives focus back to the map when it has been lost (on the page body, or on an element that left the document). Order: the
    * same control (new element), the card a removed text block hung from, `fallbackNodeId`, the selected card, the canvas.

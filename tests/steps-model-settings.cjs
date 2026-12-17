@@ -76,6 +76,22 @@ test('the notice stays until it is clicked away and names the new pair, the old 
   assert.match(shown[0][0], /Claude · Opus, Medium.*chat Fast \(automatic\), Auto.*writing Claude · Opus, Medium.*Web and picture/s);
 });
 
+test('an upgrade notice is taken off the header buttons to the bottom right; a second one joins it', () => {
+  const { upgradeNotice } = load('ui/background-run.ts', { obsidian: { ...obsidian, Notice: class { constructor() { this.containerEl = { ownerDocument: { body } }; made.push(this.containerEl); } } } });
+  const made = [], places = [];
+  const body = { querySelector: selector => places.find(place => selector === `.${place.cls}`) ?? null, createDiv: cls => { const place = { cls, held: [], appendChild(el) { this.held.push(el); } }; places.push(place); return place; } };
+  upgradeNotice('one'); upgradeNotice('two');
+  assert.equal(places.length, 1); assert.deepEqual(places[0].held, made);
+  const rule = require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles.css'), 'utf8').match(/\.vam-upgrade-notices \{([^}]*)\}/)[1];
+  assert.match(rule, /position: fixed; right: 12px; bottom: 96px;/); assert.doesNotMatch(rule, /top:/);
+});
+test('the cost of a setting is set apart from its description', () => {
+  const { costNote } = load('ui/settings-tab.ts', { obsidian });
+  const said = [];
+  costNote({ descEl: { appendText: text => said.push(text), createDiv: ({ text }) => said.push(text) } }, 'Higher takes longer');
+  assert.deepEqual(said, [' ', 'Higher takes longer']);
+});
+
 // ---- the choice ----
 function choicePlugin(efforts = {}) {
   const plugin = { settings: { cliModel: 'claude:opus', cliReasoning: 'high' }, currentModelListeners: new Set(), saves: 0, saveSettings: async () => { plugin.saves++; }, rereadAllViews() {}, views: () => [], modelDiscovery: { state: () => ({ status: 'ready', models: [], reasoningEfforts: efforts }) } };

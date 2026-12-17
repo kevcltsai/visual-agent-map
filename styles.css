@@ -2331,6 +2331,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 
 .vam-merge-draft-text { width: 100%; font-family: var(--font-monospace); font-size: var(--font-ui-small); }
 /* A Notice with actions: the message on its own block, the buttons on the next line (a Notice sits outside .vam-view, so the token carries its fallback). */
+.vam-upgrade-notices { position: fixed; right: 12px; bottom: 96px; z-index: var(--layer-notice); display: flex; flex-direction: column; align-items: flex-end; pointer-events: none; }
 .vam-background-notice-text { display: block; }
 .vam-background-notice-action { margin-top: var(--vam-space-2, 8px); margin-right: var(--vam-space-2, 8px); }
 
@@ -2477,14 +2478,14 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 body { --vam-hot-bg: #ffefb8; --vam-hot-border: #b87a00; --vam-hot-ink: #4d3a10; --vam-hot-tag: #805400; --vam-hot-tag-ink: #fff; }
 body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-ink: #f0dfb5; --vam-hot-tag: #e0aa35; --vam-hot-tag-ink: #241a00; }
 .vam-view .vam-node[data-tree-change="affected"]:not([data-aim-kind]) { --vam-card-bg: var(--vam-hot-bg); color: var(--vam-hot-ink); outline: 3px solid var(--vam-hot-border); outline-offset: -3px; }
-.vam-change-tag { position: absolute; right: 8px; top: -18px; font-size: 13px; line-height: 22px; padding: 0 8px; border-radius: 99px; white-space: nowrap; pointer-events: none; background: #7553dc; color: #fff; }
+.vam-change-tag { position: absolute; right: 8px; top: -10px; font-size: 12px; line-height: 18px; padding: 0 8px; border-radius: 99px; white-space: nowrap; pointer-events: none; background: #7553dc; color: #fff; }
 /* The reason shows on hover only: cards stand 12 to 48px apart, so it would cover the card above. Not on a selected card, whose tools use that space. */
 .vam-change-why { position: absolute; z-index: 4; left: 8px; right: 8px; bottom: calc(100% + 20px); padding: 4px 10px; border-radius: 12px; font-size: 12px; line-height: 1.4; white-space: pre-line; pointer-events: none; opacity: 0; background: #7553dc; color: #fff; }
 .vam-change-why.is-affected { background: var(--vam-hot-tag); color: var(--vam-hot-tag-ink); }
 .vam-viewport:not(.is-zoom-overview) .vam-node:hover:not(.is-selected):not(:focus-within) > .vam-change-why { opacity: 1; }
 .vam-change-tag.is-affected { background: var(--vam-hot-tag); color: var(--vam-hot-tag-ink); }
 .vam-view .vam-edge.vam-edge-hot, .vam-view .vam-relation.vam-relation-hot { stroke: var(--vam-hot-border); stroke-width: 3; }
-.vam-proof-tag { position: absolute; left: 8px; top: -18px; font-size: 13px; line-height: 22px; padding: 0 8px; border-radius: 99px; white-space: nowrap; pointer-events: none; background: var(--background-modifier-border); color: var(--text-normal); }
+.vam-proof-tag { position: absolute; left: 8px; top: -10px; font-size: 12px; line-height: 18px; padding: 0 8px; border-radius: 99px; white-space: nowrap; pointer-events: none; background: var(--background-modifier-border); color: var(--text-normal); }
 .vam-proof-tag.is-checking { background: color-mix(in srgb, var(--interactive-accent) 18%, var(--background-primary)); color: var(--interactive-accent); }
 .vam-proof-tag.is-answer { background: var(--interactive-accent); color: var(--text-on-accent); }
 .vam-proof-tag.is-outdated { background: var(--vam-hot-tag); color: var(--vam-hot-tag-ink); }

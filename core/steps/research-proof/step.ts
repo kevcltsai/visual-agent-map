@@ -1,7 +1,7 @@
 import type { AdmissionContext } from "../../admission";
-import { isNewSourcesHeading, isResearchNotesHeading } from "../../../ai/section-aliases";
+import { isNewSourcesHeading, isResearchNotesHeading, updateLogKeys } from "../../../ai/section-aliases";
 import { fencedLines } from "../../../ai/markdown-blocks";
-import { instructionLanguageOf, NOTE_LANGUAGES, translate, type ContentLanguage } from "../../../i18n";
+import { instructionLanguageOf, type ContentLanguage } from "../../../i18n";
 import type { AiCalls } from "../../ai-calls";
 import { numbersIn } from "../../argument-map/source-proof";
 import { webUrlKey } from "../../web-sources";
@@ -43,7 +43,7 @@ type Parts = readonly [string, string];
 
 const ONLY_PICTURE = /^\s*(?:!\[\[[^\]\n]*\]\]|!\[[^\]\n]*\]\([^)\n]*\))\s*$/;
 const HEADING = /^[ \t]{0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/;
-const LOG_NAMES = new Set(NOTE_LANGUAGES.map(locale => translate(locale, "detail.update_log").toLocaleLowerCase()));
+const LOG_NAMES = updateLogKeys();
 const isSystemHeading = (name: string, sources: boolean): boolean =>
   LOG_NAMES.has(name.trim().toLocaleLowerCase()) ||
   isResearchNotesHeading(name) ||

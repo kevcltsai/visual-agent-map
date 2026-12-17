@@ -1,4 +1,5 @@
-import { Notice, type App } from "obsidian";
+import type { App } from "obsidian";
+import { upgradeNotice } from "../../ui/background-run";
 import { t } from "../../i18n";
 import { normalizeReasoningLevel, type Settings } from "../../repository";
 import { resolveMediaModel, resolveTaskModel, type ModelChoice } from "../../ai/model-resolution";
@@ -161,7 +162,7 @@ export function tellModelMigration(plugin: ModelChoicePlugin, told: ModelMigrati
     `${model ? modelLabel(model) : t("ui.model_moved_fast")}${t("ui.model_menu_comma")}${t(reasoning ? `ui.${reasoning}` : "ui.auto")}`;
   const { before } = told;
   const { model, reasoning } = currentModelChoice(plugin);
-  new Notice(
+  upgradeNotice(
     [
       t("ui.model_moved_0", pair({ model, reasoning })),
       before ? t("ui.model_moved_before_0_1", pair(before.chat), pair(before.content)) : "",
@@ -169,8 +170,7 @@ export function tellModelMigration(plugin: ModelChoicePlugin, told: ModelMigrati
       told.mediaReset ? t("ui.model_moved_media") : ""
     ]
       .filter(Boolean)
-      .join(" "),
-    0
+      .join(" ")
   );
 }
 

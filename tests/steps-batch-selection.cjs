@@ -29,7 +29,7 @@ async function harness(spec, language = 'en') {
   let pending = Promise.resolve();
   const plugin = support.withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: work => (pending = Promise.resolve().then(work))
+    mutate: work => (pending = pending.catch(() => {}).then(work)) // one at a time, as the real queue
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');

@@ -1,5 +1,6 @@
 import type { UpdateMode } from "../ai/note-style-recipe";
 import { NOTE_LANGUAGES, translate } from "../i18n";
+import { LOCAL_NOTHING_NEW } from "../i18n/section-names";
 import { contentHash } from "./content-hash";
 import { amountsIn } from "./evidence-tokens";
 import { deepSummaryOf } from "./deep-summary";
@@ -106,7 +107,8 @@ export const isPureAiDetail = (note: DetailState): boolean =>
       line =>
         !line ||
         isPlaceholder(line) ||
-        NOTE_LANGUAGES.some(language => translate(language, "note.no_new_information") === line)
+        NOTE_LANGUAGES.some(language => translate(language, "note.no_new_information") === line) ||
+        LOCAL_NOTHING_NEW.includes(line)
     );
 
 /** A planned run may merge only into a pure AI Detail; any other Detail stays as it is and gets the new findings on top. */

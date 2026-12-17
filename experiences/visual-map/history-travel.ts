@@ -1,6 +1,7 @@
 import { type MapSession, type Action } from "./session/map-session";
 import { type NoteStyleStore } from "../../ai/note-style-store";
 import { type MapWrite } from "./map-write";
+import { type CardFit } from "./card-fit";
 import { type MapChatPanel } from "./map-chat";
 import { type CardTaskContext } from "./card-task-context";
 import { type ChatUndo } from "./chat-undo";
@@ -17,6 +18,7 @@ export interface HistoryTravelHost {
   session(): MapSession;
   plugin(): VisualAgentMapPlugin;
   mapWrite(): MapWrite;
+  cardFit(): CardFit;
   render(): void;
   chat(): MapChatPanel | null;
   contentEl(): HTMLElement;
@@ -91,9 +93,11 @@ export class HistoryTravel {
     const action = redo ? this.history.redo() : this.history.undo();
     if (!action) return;
     try {
+      const heights = this.host.cardFit().heights();
       await (redo ? action.redo() : action.undo());
       await this.mapWrite.hydrate();
       this.render();
+      this.host.cardFit().settleAgain(this.history.grownIn(action), heights);
       // A run's step goes on without the cards that changed since: say which stay as they are.
       const kept = (action as { skipped?: string[] }).skipped;
       if (kept?.length) new Notice(t("ui.history_kept_cards_0", [...new Set(kept)].join(t("ui.proof_join"))));

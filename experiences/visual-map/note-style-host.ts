@@ -6,6 +6,7 @@ import {
   type SaveRecipeResult,
   type StyleFilePort
 } from "../../ai/note-style-store";
+import { upgradeNotice } from "../../ui/background-run";
 import type { PartCategory } from "../../ai/note-style-recipe";
 import type { Repository, Settings } from "../../repository";
 import type { App } from "obsidian";
@@ -107,7 +108,7 @@ export async function migrateNoteStyles(plugin: NoteStylePlugin): Promise<void> 
       ]
         .filter(Boolean)
         .join(" ");
-      new Notice(text, 0);
+      upgradeNotice(text);
     }
   } catch (error) {
     plugin.logs.appendLog(

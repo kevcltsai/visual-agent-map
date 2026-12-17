@@ -9,8 +9,10 @@ import {
   isNewSourcesHeading,
   isOpenQuestionsHeading,
   isResearchNotesHeading,
-  SECTION_NAME
+  updateLogKeys
 } from "../../ai/section-aliases";
+import { localLanguageOf, nothingNewSentences } from "../../ai/section-locale";
+import { headingsFollowText, localSectionName } from "../../i18n/section-names";
 import { NOTE_LANGUAGES, translate, translateNote, type ContentLanguage } from "../../i18n";
 import type { BookRole } from "./model";
 import {
@@ -320,21 +322,12 @@ function hideResearchSection(text: string): string {
   }
 }
 
-const updateLogNames = (): Set<string> =>
-  new Set(
-    [
-      SECTION_NAME.log.zh,
-      SECTION_NAME.log.en,
-      ...NOTE_LANGUAGES.map(locale => translate(locale, "detail.update_log"))
-    ].map(name => name.trim().toLowerCase())
-  );
-
 /**
  * The write-back's own "update log" section (a `###` heading over nothing but dated log lines) moved into the hidden callout as its
  * lines; a section with any other text is the author's and stays.
  */
 function hideUpdateLog(text: string, own?: (line: string) => boolean): string {
-  const names = updateLogNames();
+  const names = updateLogKeys();
   let lines = text.split("\n");
   const moved: string[] = [];
   for (let from = 0; ;) {
@@ -735,8 +728,7 @@ export function removeBookPlanCallout(content: string): string {
   return gone.size ? lines.filter((_, i) => !gone.has(i)).join("\n") : content;
 }
 
-const isUpdateLogHeading = (text: string): boolean =>
-  [SECTION_NAME.log.zh, SECTION_NAME.log.en].some(name => name.toLowerCase() === text.trim().toLowerCase());
+const isUpdateLogHeading = (text: string): boolean => updateLogKeys().has(text.trim().toLowerCase());
 /** The "### 圖像" section the system writes after the picture search (its captions are not chapter facts). */
 export const IMAGES_HEADING = { zh: "圖像", en: "Images" };
 const isImagesHeading = (text: string): boolean =>
@@ -813,11 +805,11 @@ export function addPictureSources(
   });
   if (!fresh.length) return detail;
   const items = fresh.map(({ entry }) => `- ${entry}${cr}`);
-  if (!section)
-    return withImageBlock(
-      lines,
-      `## ${translateNote(language as ContentLanguage, "detail.sources_heading")}\n\n${items.join("\n")}`
-    );
+  const named = localLanguageOf(detail);
+  const sourcesHeading =
+    (named && headingsFollowText(language) && localSectionName("Sources", named)) ??
+    translateNote(language as ContentLanguage, "detail.sources_heading");
+  if (!section) return withImageBlock(lines, `## ${sourcesHeading}\n\n${items.join("\n")}`);
   const hidden = hiddenRanges(lines, fenced).find(range => range.start > section.at && range.start < section.end);
   let at = hidden?.start ?? section.end;
   while (at > section.at + 1 && !lines[at - 1].trim()) at--;
@@ -1012,12 +1004,7 @@ export function replaceProofSection(content: string, heading: string, body: stri
 }
 
 /** "Nothing new" sentences the app and its prompts write into an empty section, in every language (without the final full stop). */
-const PLACEHOLDERS = (): Set<string> =>
-  new Set([
-    ...NOTE_LANGUAGES.map(locale => translate(locale, "note.no_new_information").replace(/[.。]$/, "")),
-    "No new content this time",
-    "本次無新增內容"
-  ]);
+const PLACEHOLDERS = nothingNewSentences;
 
 /**
  * A text without its `###`-or-deeper sections that hold nothing but the "no new information" sentence (heading and sentence both

@@ -289,8 +289,16 @@ export class MapLayout {
       !!this.map?.canvasItems?.some(item => item.kind === "text" && (item as TextItem).id === id)
     );
   }
+  /** The free space the arrangement keeps between two cards of a column, less what rounding of drawn heights can take. */
+  private roomUnder(map: MapDocument): number {
+    return resolveLayout(layoutOf(map)).gap - 1;
+  }
+  /** True when a card that grew covers another card or left it less than the usual space (the tag above it needs that too). */
+  crowded(map: MapDocument, grown: ReadonlySet<string>): boolean {
+    return cardsOverlapAny(map.nodes, grown, this.cardHeightOf, this.cardWidthOf, this.roomUnder(map));
+  }
   /** Pushes apart what the cards `moving` (grown or just unfolded, at their stored places) cover, with the siblings after it; every other card keeps its x and y. */
-  pushFrom(map: MapDocument, moving: ReadonlySet<string>): void {
+  pushFrom(map: MapDocument, moving: ReadonlySet<string>, room = 0): void {
     const items = map.canvasItems ?? [];
     const hints = pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls);
     map.nodes = pushAffected(map.nodes, moving, {
@@ -299,7 +307,8 @@ export class MapLayout {
       heightOf: this.cardHeightOf,
       decorations: hints.decorations ?? [],
       layout: { direction: layoutOf(map).direction, gap: resolveLayout(layoutOf(map)).gap },
-      settleMoving: true
+      settleMoving: true,
+      room
     }).nodes;
   }
   /** True when new, unfolded or grown cards are placed locally (right, left, balanced, down, up); radial, timeline and fishbone maps lay the whole map out (decision #18). */
@@ -455,8 +464,8 @@ export class MapLayout {
     });
   }
   /**
-   * After a chat reply changed what cards show: cards that grew and now cover another card get the whole map laid out again
-   * (the same layout "Auto layout" does); when nothing overlaps nothing moves, so a position the user set stays. A card that
+   * After cards grew: one that now covers another card, or stands closer to it than the arrangement would, pushes it on (or
+   * the whole map is laid out again, as "Auto layout" does); when there is room nothing moves, so a position the user set stays. A card that
    * moved away from a parent had its old branch closed up already, at the move.
    */
   tidyAfterResize(map: MapDocument, resized: ReadonlySet<string>, resizedImages?: ReadonlySet<string>): boolean {
@@ -464,9 +473,9 @@ export class MapLayout {
     // A ring card is judged by its ring (below); every other card by the old rule.
     const members = ringMemberIds(map.nodes, items);
     const plain = members.size ? new Set([...resized].filter(id => !members.has(id))) : resized;
-    if (plain.size && cardsOverlapAny(map.nodes, plain, this.cardHeightOf, this.cardWidthOf)) {
-      // Where cards are placed locally, only what a grown card covers (and the siblings after it) is pushed.
-      if (this.placesLocally(map)) this.pushFrom(map, plain);
+    if (plain.size && this.crowded(map, plain)) {
+      // Where cards are placed locally, only what a grown card covers or crowds (and the siblings after it) is pushed.
+      if (this.placesLocally(map)) this.pushFrom(map, plain, this.roomUnder(map));
       // A card that still covers another (a card under its own parent, a push that found no sibling to move) falls back to the whole layout.
       if (!this.placesLocally(map) || cardsOverlapAny(map.nodes, plain, this.cardHeightOf, this.cardWidthOf))
         this.arrangeAll(map);

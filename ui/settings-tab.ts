@@ -244,6 +244,11 @@ export function kindStyleTags(item: RecipeListItem): { text: string; cls: string
   return tags;
 }
 
+/** What a setting costs, beside its description. The description ends without a space, so one goes in between. */
+export function costNote(setting: Setting, text: string): void {
+  setting.descEl.appendText(" ");
+  setting.descEl.createDiv({ cls: "vam-setting-cost", text });
+}
 /** The topic-type rows that are on screen, by plugin; each draws itself again from the store. */
 const kindRows = new WeakMap<VisualAgentMapPlugin, Set<{ el: HTMLElement; redraw: () => void }>>();
 
@@ -851,7 +856,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                     await this.plugin.saveSettings();
                   });
                 });
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_ai_task_timeout_cost") });
+              costNote(setting, t("ui.settings_ai_task_timeout_cost"));
             }
           },
           {
@@ -866,7 +871,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                     await this.plugin.saveSettings();
                   })
                 );
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_auto_short_research_cost") });
+              costNote(setting, t("ui.settings_auto_short_research_cost"));
             }
           },
           {
@@ -883,7 +888,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                     await this.plugin.saveSettings();
                   });
                 });
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_max_auto_calls_cost") });
+              costNote(setting, t("ui.settings_max_auto_calls_cost"));
             }
           },
           {

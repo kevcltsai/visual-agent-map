@@ -29,6 +29,8 @@ export interface PushOptions {
    * sibling order (the later one with its later siblings), and one that grew over its own child pushes that child's subtree on.
    */
   settleMoving?: boolean;
+  /** Free space a moving card needs under it: a card that stands closer below it is pushed as if it were covered. */
+  room?: number;
 }
 
 export interface PushResult {
@@ -52,7 +54,7 @@ interface Item {
 }
 
 const DEFAULT_HEIGHT = 180;
-const cross = (a: Rect, b: Rect): boolean => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+const cross = (a: Rect, b: Rect, room = 0): boolean => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b + room;
 
 /**
  * Pushes apart the cards that the freshly placed `movingIds` (with their brackets and frames) overlap. For each overlap the
@@ -154,7 +156,9 @@ export function pushAffected(nodes: MapNode[], movingIds: Iterable<string>, opts
   // The items sorted by top edge, so the ones that can touch a rect are found without reading all of them; rebuilt after a push.
   let byTop: { item: Item; index: number; r: Rect }[] | null = null;
   let tallest = 0;
-  const near = (ra: Rect): Item[] => {
+  const isCard = (item: Item): boolean => byId.has(item.key);
+  const roomOf = (a: Item, b: Item): number => (opts.room && isCard(a) && isCard(b) ? opts.room : 0);
+  const near = (a: Item, ra: Rect): Item[] => {
     if (!byTop) {
       byTop = items.map((item, index) => ({ item, index, r: rectOfItem(item) })).sort((x, y) => x.r.t - y.r.t);
       tallest = byTop.reduce((most, entry) => Math.max(most, entry.r.b - entry.r.t), 0);
@@ -167,8 +171,8 @@ export function pushAffected(nodes: MapNode[], movingIds: Iterable<string>, opts
       else hi = mid;
     }
     const found: { item: Item; index: number }[] = [];
-    for (let at = lo; at < byTop.length && byTop[at].r.t < ra.b; at++)
-      if (cross(ra, byTop[at].r)) found.push(byTop[at]);
+    for (let at = lo; at < byTop.length && byTop[at].r.t < ra.b + (opts.room ?? 0); at++)
+      if (cross(ra, byTop[at].r, roomOf(a, byTop[at].item))) found.push(byTop[at]);
     return found.sort((x, y) => x.index - y.index).map(entry => entry.item);
   };
   const underFixed = (item: Item): boolean => item.members.some(id => chain(id).some(up => opts.fixed?.has(up)));
@@ -191,13 +195,13 @@ export function pushAffected(nodes: MapNode[], movingIds: Iterable<string>, opts
         rescan = false;
         if (!hasAny(a, moving)) break;
         const ra = rectOfItem(a);
-        for (const b of near(ra)) {
+        for (const b of near(a, ra)) {
           if (b === a) continue;
           const rb = rectOfItem(b);
           if (a.members.some(id => b.members.includes(id))) continue;
           const pair = `${a.key}|${b.key}`;
           if (ignored.has(pair)) continue;
-          if (!hasAny(a, original) && !hasAny(b, original) && cross(a.rect(none), b.rect(none))) continue;
+          if (!hasAny(a, original) && !hasAny(b, original) && cross(a.rect(none), b.rect(none), roomOf(a, b))) continue;
           if (!opts.settleMoving && hasAny(a, original) && hasAny(b, original)) continue;
           const ma = a.members.find(id => moving.has(id)) ?? a.members[0];
           const mb = b.members[0];

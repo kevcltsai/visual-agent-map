@@ -7,6 +7,7 @@ import {
   type FollowAnchor
 } from "../i18n";
 import { fencedLines } from "./markdown-blocks";
+import { localSectionNames } from "../i18n/section-names";
 import { sectionAliasesFor } from "./section-aliases";
 import { headingsVerbatim } from "../core/steps/_shared/fragments";
 import {
@@ -158,6 +159,13 @@ const headingKey = (value: string) => value.trim().toLocaleLowerCase();
  */
 export function sectionLookup(template: DetailTemplate): Map<string, number> {
   const lookup = new Map<string, number>();
+  // The built-in names in the other output languages (section-names.ts) come first, so any name below wins over them.
+  template.sections.forEach((section, index) =>
+    [...section.aliases, section.name]
+      .flatMap(localSectionNames)
+      .map(headingKey)
+      .forEach(key => lookup.set(key, index))
+  );
   template.sections.forEach((section, index) =>
     section.aliases.map(headingKey).forEach(key => key && lookup.set(key, index))
   );

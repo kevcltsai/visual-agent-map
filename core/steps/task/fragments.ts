@@ -4,6 +4,7 @@ import { inLanguage, languageVariables, type FragmentPair } from "../_shared/fra
 import {
   instructionLanguageOf,
   isFollowInputLanguage,
+  OUTPUT_LANGUAGES,
   verbatimHeadingLanguage,
   type FollowAnchor
 } from "../../../i18n";
@@ -15,6 +16,8 @@ import AdaptiveDetailStructureZH from "./adaptive-detail-structure.zh.md";
 import AdaptiveDetailStructureEN from "./adaptive-detail-structure.en.md";
 import AiDecidedSectionsZH from "./ai-decided-sections.zh.md";
 import AiDecidedSectionsEN from "./ai-decided-sections.en.md";
+import AiDecidedNamesZH from "./ai-decided-names.zh.md";
+import AiDecidedNamesEN from "./ai-decided-names.en.md";
 import AiFollowedSectionsZH from "./ai-followed-sections.zh.md";
 import AiFollowedSectionsEN from "./ai-followed-sections.en.md";
 import CustomDetailStructureZH from "./custom-detail-structure.zh.md";
@@ -157,6 +160,15 @@ const pair = (zh: string, en: string): FragmentPair => ({ zh: text(zh), en: text
 export const ADAPTIVE_DETAIL_STRUCTURE: FragmentPair = pair(AdaptiveDetailStructureZH, AdaptiveDetailStructureEN);
 /** "AI suggested" style: the AI decides the sections (first research), or keeps the note's own (later research). */
 export const AI_DECIDED_SECTIONS: FragmentPair = pair(AiDecidedSectionsZH, AiDecidedSectionsEN);
+const AI_DECIDED_NAMES: FragmentPair = { zh: AiDecidedNamesZH, en: AiDecidedNamesEN };
+/** The list above is English; in a language without its own list the AI's own section names follow the text. */
+export const aiDecidedNames = (language: ContentLanguage, anchor: FollowAnchor): string =>
+  OUTPUT_LANGUAGES.some(row => row.id === language)
+    ? renderTemplate(
+        inLanguage(AI_DECIDED_NAMES, language),
+        languageVariables(language, { language: "plain" }, language, undefined, anchor)
+      )
+    : "";
 export const AI_FOLLOWED_SECTIONS: FragmentPair = pair(AiFollowedSectionsZH, AiFollowedSectionsEN);
 export const DEFAULT_TASK: FragmentPair = pair(DefaultTaskZH, DefaultTaskEN);
 /** A template, not text: {@link detailStructure} fills its `{{headings}}` placeholder. */

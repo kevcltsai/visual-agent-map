@@ -19,6 +19,7 @@ import {
 import { isPlaceholderMapTitle, isPlaceholderTopicTitle, PLACEHOLDER_MAP_NAMES } from "./default-names";
 import { hanScriptVotes } from "../i18n/han-fold";
 import { LATIN_TEXT_DETECTION } from "../i18n/languages";
+import { localSectionNames } from "../i18n/section-names";
 
 /**
  * What {@link detectContentLanguage} can name: an output-only language (including the follow-the-input row), a Han
@@ -170,7 +171,10 @@ export function noteLanguageFromBody(body: string | undefined): NoteLanguage | u
       .filter((heading): heading is string => heading !== undefined)
   );
   const found = NOTE_LANGUAGES.filter(language =>
-    STANDARD_HEADING_KEYS.some(key => headings.has(translate(language, key)))
+    STANDARD_HEADING_KEYS.some(key => {
+      const name = translate(language, key);
+      return [name, ...localSectionNames(name)].some(spelling => headings.has(spelling));
+    })
   );
   return found.length === 1 ? found[0] : undefined;
 }

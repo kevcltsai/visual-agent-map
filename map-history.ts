@@ -62,6 +62,16 @@ export function joinCardUndo(
   const entry = { label, skipped: [] as string[], undo: step(false), redo: step(true) };
   return entry;
 }
+/**
+ * A move the plugin made because cards (`ids`) grew. It is no step of its own: it goes back and forth with the step whose text
+ * made them grow. `waits`: that step is still being written, so it is not in the history yet (see {@link History.pushSolo}).
+ */
+export interface FollowingMove {
+  ids: ReadonlySet<string>;
+  waits: boolean;
+  undo: (scope?: Repository) => Promise<void>;
+  redo: (scope?: Repository) => Promise<void>;
+}
 export class History<
   T extends {
     undo: (scope?: Repository) => Promise<void>;
@@ -81,6 +91,8 @@ export class History<
   private owning = 0;
   /** Entries that stay a step of their own when collapseSince folds the ones around them (a closed group's step). */
   private solo = new WeakSet<object>();
+  /** The moves that go back and forth with an entry, oldest first. */
+  private following = new WeakMap<object, FollowingMove[]>();
   /** True while a group is open (a chat reply is being applied). */
   get grouping(): boolean {
     return this.grouped !== null;
@@ -163,10 +175,69 @@ export class History<
       this.owning--;
     }
   }
-  /** Pushes `entry` as a step that collapseSince never folds into another one. */
-  pushSolo(entry: T): void {
+  /**
+   * Pushes `entry` as a step that collapseSince never folds into another one. `ids`: the cards it wrote; the moves that waited
+   * for it now go with it.
+   */
+  pushSolo(entry: T, ids: readonly string[] = []): void {
     this.solo.add(entry);
+    const own = (move: FollowingMove): boolean => move.waits && ids.some(id => move.ids.has(id));
+    const moves: FollowingMove[] = [];
+    this.past = this.past.filter(step => {
+      const held = this.following.get(step);
+      if (!held?.some(own)) return true;
+      moves.push(...held.filter(own));
+      held.splice(0, held.length, ...held.filter(move => !own(move)));
+      // A move with no step to go with had an entry of its own.
+      return held.length > 0 || !this.alone.has(step);
+    });
     this.push(entry);
+    for (const move of moves) this.attach(entry, { ...move, waits: false });
+  }
+  /** Entries that are only a move: there was no step yet when it was made. */
+  private alone = new WeakSet<object>();
+  /** Adds `move` to the newest step, or as a step of its own when there is none. Redo stays possible: no content changed. */
+  follow(move: FollowingMove): void {
+    let top = this.undoEntry;
+    if (!top) {
+      const nothing = async (): Promise<void> => {};
+      top = { undo: nothing, redo: nothing } as unknown as T;
+      this.alone.add(top);
+      this.past.push(top);
+    }
+    this.attach(top, move);
+  }
+  /** Takes `move` back out of the step it went with (it was put back itself). */
+  unfollow(move: FollowingMove): void {
+    this.past = this.past.filter(step => {
+      const held = this.following.get(step);
+      if (!held?.includes(move)) return true;
+      held.splice(held.indexOf(move), 1);
+      return held.length > 0 || !this.alone.has(step);
+    });
+    for (const step of this.future) {
+      const held = this.following.get(step);
+      if (held?.includes(move)) held.splice(held.indexOf(move), 1);
+    }
+  }
+  /** The cards whose growth moved others in the step `entry`. */
+  grownIn(entry: T): Set<string> {
+    return new Set((this.following.get(entry) ?? []).flatMap(move => [...move.ids]));
+  }
+  private attach(entry: T, move: FollowingMove): void {
+    const held = this.following.get(entry);
+    if (held) return void held.push(move);
+    const moves = [move];
+    this.following.set(entry, moves);
+    const { undo, redo } = entry;
+    entry.undo = async scope => {
+      await undo.call(entry, scope);
+      for (const item of [...moves].reverse()) await item.undo(scope);
+    };
+    entry.redo = async scope => {
+      await redo.call(entry, scope);
+      for (const item of moves) await item.redo(scope);
+    };
   }
   /** Removes `entry` when it is the newest undo step (nothing else changes); false when it is not. */
   dropTop(entry: T): boolean {

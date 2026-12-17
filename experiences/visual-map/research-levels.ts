@@ -327,7 +327,10 @@ export class ResearchLevels {
       await redo(scope);
       await this.host.treeAlignment().followSummaries(map, changes, scope);
     };
-    this.session.history.pushSolo(step);
+    this.session.history.pushSolo(
+      step,
+      changes.map(change => change.id)
+    );
     this.host.updateHistoryButtons();
   }
   /** What the summaries look up before they are written. A failed look-up leaves nothing found; they are written all the same. */

@@ -1,6 +1,6 @@
 import { hasSvgShape, shapeInsets } from "./topic-kind-shape";
 import { clampCardHeight } from "../../map-graph";
-import { cardsChangedHeight, cardsOverlapAny } from "../../map-layout";
+import { cardsChangedHeight } from "../../map-layout";
 import { type TopicKind } from "../../note-values";
 import type VisualAgentMapPlugin from "../../main";
 import { type CanvasHold } from "./canvas-hold";
@@ -11,7 +11,7 @@ import { type CardTaskContext } from "./card-task-context";
 import { type CardCoverLayer } from "./card-cover-layer";
 import { type MapCanvas } from "./map-canvas";
 import { type MapLayout } from "./map-layout";
-import { type MapWrite } from "./map-write";
+import { type GrowthMove, type MapWrite } from "./map-write";
 import { type MapSession } from "./session/map-session";
 
 /** What fitting and measuring cards needs from the map view. */
@@ -29,11 +29,22 @@ export interface CardFitHost {
   renderHold(): number;
   noteLoading(): NoteLoading;
   edgeLayer(): EdgeLayer;
+  /**
+   * What an AI run does to this card now. "writing": its text is still being written. "running": its progress and preview
+   * are shown on the card, which makes it taller for that time.
+   */
+  workOn(id: string): { writing: boolean; running: boolean };
+  /** True in selection mode, where every card has a row more (its checkbox). */
+  selecting(): boolean;
 }
 
 /** The height of a drawn card: fitting its shape, marking what it cuts, and tidying the map when a card grew late. */
 export class CardFit {
   private settling = false;
+  /** The moves made while cards were running. When the runs are over they are put back, and the cards get the room their text needs. */
+  private running: { mapId: string; ids: Set<string>; moves: GrowthMove[] } | null = null;
+  /** Whether the heights last seen were those of selection mode. */
+  private seenSelecting = false;
   /** Cards that grew while a settle write was waiting (see settleCardHeights). */
   private settleLater = new Set<string>();
   constructor(private readonly host: CardFitHost) {}
@@ -157,7 +168,7 @@ export class CardFit {
   /**
    * A layout runs before a card is drawn at its final size: a cover's picture arrives later, a diamond's padding is fitted after
    * the card is built. A card that ended up taller than it was and now covers another gets the map laid out again with the real
-   * heights; when nothing is covered nothing moves. The first paint of a map only records heights, and so does a cover picture that
+   * heights; when nothing is covered or crowded nothing moves. The first paint of a map only records heights, and so does a cover picture that
    * arrives for that first paint (opening or restoring a map never moves a card, so Map.md is not rewritten on every start).
    */
   settleCardHeights(): void {
@@ -174,7 +185,10 @@ export class CardFit {
     for (const [id, card] of this.mapCanvas.cardEls) now.set(id, card.offsetHeight);
     const first = this.mapLayout.heightsSeenMap !== this.map.id;
     const previous = this.mapLayout.heightsSeen;
-    const grew = cardsChangedHeight(first ? new Map() : previous, now);
+    // Going in or out of selection mode changes every card's height: that moves nothing.
+    const selecting = this.host.selecting();
+    const grew = cardsChangedHeight(first || selecting !== this.seenSelecting ? new Map() : previous, now);
+    this.seenSelecting = selecting;
     this.mapLayout.heightsSeenMap = this.map.id;
     this.mapLayout.heightsSeen = now;
     // Remembered past a fold: a card unfolded again is laid out at the height it had, not a guess.
@@ -182,6 +196,9 @@ export class CardFit {
     for (const [id, height] of now) if (height) this.mapLayout.heightsKnown.set(this.mapLayout.foldKey(id), height);
     if (first) {
       this.cardCoverLayer.recordOpeningCovers(this.mapCanvas.cardEls);
+    }
+    if (this.runsOver() && !this.settling) {
+      for (const id of this.running?.ids ?? []) if (now.has(id)) grew.add(id);
     }
     if (!grew.size) return;
     if (this.settling) {
@@ -191,17 +208,31 @@ export class CardFit {
     }
     this.queueSettle(new Set(grew), previous);
   }
+  /** The drawn card heights last seen, to give to {@link settleAgain}. */
+  heights(): ReadonlyMap<string, number> {
+    return this.mapLayout.heightsSeen;
+  }
+  /**
+   * Looks at cards again after an undo or redo moved their neighbours: one that kept its longer text (no shorter than in
+   * `before`) still needs its room. A card that went back to its old text is where it was, also when the user had put it over another.
+   */
+  settleAgain(ids: ReadonlySet<string>, before: ReadonlyMap<string, number>): void {
+    const seen = this.mapLayout.heightsSeen;
+    const kept = new Set([...ids].filter(id => (seen.get(id) ?? 0) >= (before.get(id) ?? Infinity)));
+    if (kept.size && !this.settling && this.mapCanvas.zoomTier === "normal") this.queueSettle(kept, seen);
+  }
+  /** True when moves were made for running cards and none of those runs goes on. */
+  private runsOver(): boolean {
+    if (this.running && this.running.mapId !== this.map?.id) this.running = null;
+    return !!this.running && ![...this.running.ids].some(id => this.host.workOn(id).running);
+  }
   private queueSettle(grew: Set<string>, previous: Map<string, number>): void {
     if (!this.map) return;
-    if (
-      !cardsOverlapAny(this.map.nodes, grew, this.mapLayout.cardHeightOf, this.mapLayout.cardWidthOf) &&
-      !this.mapLayout.ringTidyNeeded(grew)
-    )
-      return;
+    if (!this.runsOver() && !this.mapLayout.crowded(this.map, grew) && !this.mapLayout.ringTidyNeeded(grew)) return;
     this.settling = true;
     const mapId = this.map.id;
-    // One write at a time with every other Map.md write: it waits in the plugin queue. With no step of the
-    // user's or the AI's behind it (opening, a cover arriving) it is an undo step of its own.
+    // One write at a time with every other Map.md write: it waits in the plugin queue. Undo takes it back together with the
+    // step that made the cards grow.
     void this.plugin
       .mutate(async () => {
         if (!this.map || this.closed || this.map.id !== mapId) return;
@@ -213,27 +244,32 @@ export class CardFit {
         }
         for (const id of this.settleLater) grew.add(id);
         this.settleLater.clear();
-        // What was seen may be stale after the wait (another job moved cards): write only for an overlap that is still there.
-        if (
-          !cardsOverlapAny(this.map.nodes, grew, this.mapLayout.cardHeightOf, this.mapLayout.cardWidthOf) &&
-          !this.mapLayout.ringTidyNeeded(grew)
-        )
-          return;
+        // What was seen may be stale after the wait (another job moved cards): write only when a card is still in the way.
+        const over = this.runsOver() ? this.running : null;
+        if (!over && !this.mapLayout.crowded(this.map, grew) && !this.mapLayout.ringTidyNeeded(grew)) return;
+        for (const id of over?.ids ?? []) grew.add(id);
         // With "tidy map after fold / unfold" on, a card that grew late (a cover picture) tidies the whole map too.
-        await this.mapWrite.mapChange(
+        const move = await this.mapWrite.followGrowth(
           map =>
             this.plugin.settings.autoTidyOnFold
               ? this.mapLayout.arrangeAll(map)
               : this.mapLayout.tidyAfterResize(map, grew),
-          false
+          { ids: grew, waits: [...grew].some(id => this.host.workOn(id).writing) },
+          over?.moves
         );
+        if (over) this.running = null;
+        else if (move && (this.running || [...grew].some(id => this.host.workOn(id).running))) {
+          this.running ??= { mapId, ids: new Set(), moves: [] };
+          for (const id of grew) this.running.ids.add(id);
+          this.running.moves.push(move);
+        }
       })
       .catch(() => {
         // Only the tidy-up failed; the user can lay the map out by hand.
       })
       .finally(() => {
         this.settling = false;
-        if (!this.settleLater.size || this.map?.id !== mapId) return;
+        if (this.map?.id !== mapId || (!this.settleLater.size && !this.runsOver())) return;
         const later = new Set(this.settleLater);
         this.settleLater.clear();
         this.queueSettle(later, this.mapLayout.heightsSeen);

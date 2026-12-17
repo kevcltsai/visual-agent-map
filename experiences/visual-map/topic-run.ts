@@ -24,7 +24,8 @@ import type {
   TopicRunKind,
   TopicRunPorts,
   RunExchanges,
-  StagedResearch
+  StagedResearch,
+  OutlineWrite
 } from "./topic-run-ports";
 export type {
   RunExchanges,
@@ -46,7 +47,14 @@ import { ResearchImage } from "./research-image";
 import { ResearchCharts } from "./research-charts";
 import { treeFoundFrom, type TreeFound } from "../../core/steps/tree-proof/step";
 import { aiWriteGate } from "../../core/ai-write-gate";
-import { noteLanguageOf, t, type ContentLanguage, instructionLanguageOf, type UiLanguage } from "../../i18n";
+import {
+  noteLanguageOf,
+  outputStructure,
+  t,
+  type ContentLanguage,
+  instructionLanguageOf,
+  type UiLanguage
+} from "../../i18n";
 import type { AiResult, ReasoningLevel, Suggestion, TaskContext, TreeProposalDraft } from "../../ai/types";
 import { type DetailTemplate, standardTemplate } from "../../ai/detail-templates";
 import { type ReferenceGroup } from "../../ai/reference-materials";
@@ -607,20 +615,9 @@ export class TopicRuns {
 
   /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). The status stays; a
    * card written from its note only gets the new summary, its preview and all else stay. */
-  async writeOutline(input: {
-    path: string;
-    saved: Note;
-    /** Written from the text of its own note. */
-    researched: boolean;
-    /** Absent: the summary is the user's and stays; only the preview is written. */
-    summary: string | undefined;
-    preview: string;
-    map: MapDocument;
-    origin: unknown;
-    signal: AbortSignal;
-    onWritten: (change: { before: Note; after: Note }) => void;
-  }): Promise<"written" | "skipped"> {
+  async writeOutline(input: OutlineWrite): Promise<"written" | "skipped"> {
     const { path, summary, saved, researched } = input;
+    const structure = outputStructure(input.language);
     const patch = outlinePatch(saved, researched, {
       ...input,
       summary: summary && neutralizeText(summary),
@@ -631,7 +628,7 @@ export class TopicRuns {
       path,
       saved,
       patch,
-      { template: undefined, options: { map: input.map, origin: input.origin }, keepPreview: researched },
+      { template: undefined, options: { map: input.map, origin: input.origin }, keepPreview: researched, structure },
       input.signal,
       () => "stopped",
       input.onWritten,
@@ -1129,7 +1126,8 @@ export class TopicRuns {
       // (the write is guarded, so a title edited meanwhile means nothing is written at all).
       ...(context.titleCheck ? { titleSuggestion: titleSuggestionToStore(result.titleSuggestion, latest.title) } : {})
     };
-    const writeOptions = { detailTemplate: writeContext.detailTemplate, newVisualReferences: true };
+    const structure = outputStructure(writeContext.outputLanguage);
+    const writeOptions = { detailTemplate: writeContext.detailTemplate, newVisualReferences: true, structure };
     const guard = options.pipeline;
     // A refusal by the pipeline's own `finalize` (no chapter text, unsafe body) is not a stale topic: it is logged as what it is.
     let refused = false;

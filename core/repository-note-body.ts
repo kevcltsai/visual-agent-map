@@ -149,6 +149,20 @@ export function writtenHeadingSet(content: string, fallback: NoteHeadings): Note
     ? CANONICAL_HEADINGS
     : fallback;
 }
+/**
+ * `language` when the note's headings are that language's set (or it has none of its own), else undefined: an old note may
+ * mix English headings with Chinese labels, and such a note is never relabelled, so an undo can give it back as it was.
+ */
+export function ownLanguage<L>(
+  content: string,
+  language: L,
+  headingsFor: (language: L) => NoteHeadings
+): L | undefined {
+  const headings = headingsFor(language),
+    set = writtenHeadingSet(content, headings);
+  const same = set.Detail === headings.Detail && set["Current Summary"] === headings["Current Summary"];
+  return same ? language : undefined;
+}
 const CALLOUT_TITLE = /^(> \[!(?:info|vam-book)\][+-]? )(.+?)([ \t]*\r?)$/;
 /**
  * Walks a note body's lines outside fenced code, the Detail block and the quoted Thinking Origin text (the places

@@ -50,7 +50,8 @@ import {
   noteBody,
   normalizeBodyOrder,
   notePreview,
-  localizeHeadings
+  localizeHeadings,
+  ownLanguage
 } from "./core/repository-note-body";
 import {
   REFERENCE_TEXT,
@@ -408,7 +409,7 @@ export type NewNoteInitial = Pick<NotePatch, "detail" | "thinkingOrigin" | "summ
    */
   complete?: {
     patch: NotePatch;
-    options?: { detailTemplate?: DetailTemplate; newVisualReferences?: boolean };
+    options?: { detailTemplate?: DetailTemplate; newVisualReferences?: boolean; structure?: NoteLanguage };
   };
 };
 
@@ -418,6 +419,7 @@ const RECENT_RENAME_MS = 10 * 60 * 1000;
 /** How a note is written, apart from what. */
 type NoteWriteOptions = {
   contentLanguage?: NoteLanguage;
+  structure?: NoteLanguage;
   detailTemplate?: DetailTemplate;
   /** New AI content: a visual reference whose image the Detail already has keeps its text, without the image line. */
   newVisualReferences?: boolean;
@@ -516,11 +518,7 @@ export class Repository {
     return this.noteScope?.acceptsHistory?.(file, current) ?? false;
   }
 
-  /**
-   * The single decision of which language a note's derived scaffolding (relationship labels, Preview heading, summary
-   * placeholder, Reference Links) is written in: the language it already has, else the current UI language. Every writer
-   * of such text uses this, so no write path can relabel a note just because the UI language differs.
-   */
+  /** A note's scaffolding language (headings, labels, Preview, references): its own, else the UI language; see `structure`. */
   scaffoldLanguage(content: string, fm: Record<string, unknown>): NoteLanguage {
     const headings = noteHeadingSet(content) ?? CANONICAL_HEADINGS;
     return (
@@ -770,6 +768,7 @@ export class Repository {
       ...(typeof fm.tone === "string" && fm.tone ? { toneId: fm.tone } : {}),
       ...(typeof fm["note-style"] === "string" && fm["note-style"] ? { noteStyle: fm["note-style"] } : {}),
       ...(contentLanguage ? { contentLanguage } : {}),
+      headingLanguage: ownLanguage(raw, this.scaffoldLanguage(raw, fm), language => this.headingsFor(language)),
       ...(readAiLocked(fm) || managedNodeIds(map).has(this.nodeAtPath(path, map, ctx)?.id ?? "")
         ? { aiLocked: true as const }
         : {}),
@@ -1002,8 +1001,9 @@ export class Repository {
 
   private patchedNoteBody(path: string, content: string, patch: NotePatch, options: NoteWriteOptions): string {
     const fm = frontmatter(content);
-    // One decision for every label this write emits: the note's own scaffolding language (see scaffoldLanguage).
-    const language = this.scaffoldLanguage(content, fm);
+    const own = this.scaffoldLanguage(content, fm),
+      structure = ownLanguage(content, own, language => this.headingsFor(language)) && options.structure,
+      language = structure ?? own;
     ensureNoteCssClass(fm);
     if (Array.isArray(fm["agent-map-references"]))
       fm["agent-map-references"] = fm["agent-map-references"].map(value => localizeReference(String(value), language));
@@ -1048,7 +1048,7 @@ export class Repository {
     const { note, after } = splitAfterReferences(withoutFrontmatter);
     let body = decodeCalloutSections(note);
     // AIM notes carry their content language; every other note keeps following the interface language.
-    const textLanguage = options.contentLanguage ?? noteContentLanguage(fm) ?? language;
+    const textLanguage = options.contentLanguage ?? structure ?? noteContentLanguage(fm) ?? language;
     if (options.contentLanguage !== undefined && noteContentLanguage(fm) === undefined)
       fm["content-language"] = options.contentLanguage;
     body = ensurePreview(body, language, textLanguage);
@@ -1137,11 +1137,11 @@ export class Repository {
       textLanguage,
       isBookCardFrontmatter(fm)
     );
-    // Headings stay in the language the note was written in: a language switch never relabels an existing note.
+    // Headings stay in the language the note was written in (a language switch never relabels it), but for `structure`.
     const derived = keepDetailLead(
       localizeHeadings(
         withReferenceLinks(body, fm, language),
-        writtenHeadingSet(content, this.headingsFor(textLanguage))
+        structure ? this.headingsFor(language) : writtenHeadingSet(content, this.headingsFor(textLanguage))
       ),
       note
     );

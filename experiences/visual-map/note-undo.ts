@@ -86,7 +86,9 @@ export function noteUndoStep(input: {
     if (guarded.some(field => differs(valueOf(latest, field), valueOf(from, field)))) throw refused();
     // `aligned-to` goes back through the same key-only write that made it (a card that had none loses the key: an empty list), so the bytes are the ones it had.
     const { alignedTo, ...rest } = valuesOf(to, fields) as NotePatch;
-    if (Object.keys(rest).length) await repo.updateNote(path, rest);
+    // A write in another output language relabels the headings (see `structure`): they go back with the text.
+    const structure = to.headingLanguage !== latest.headingLanguage ? to.headingLanguage : undefined;
+    if (Object.keys(rest).length || structure) await repo.updateNote(path, rest, structure ? { structure } : {});
     // The user's undo: a lock is against the AI, so it does not hold the mark back.
     if (changed.has("alignedTo")) {
       if ((await repo.writeAlignedTo(path, alignedTo ?? [], { byUser: true })) === "skipped") throw refused();

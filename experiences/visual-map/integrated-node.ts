@@ -1,4 +1,4 @@
-import { noteLanguageOf, t, type ContentLanguage } from "../../i18n";
+import { noteLanguageOf, outputStructure, t, type ContentLanguage } from "../../i18n";
 import { Notice } from "obsidian";
 import { documentsSnapshot } from "../../ai/reference-materials";
 import { sanitizeModelTitle } from "../../core/title-safety";
@@ -146,7 +146,7 @@ export class IntegratedNode {
             status: "completed",
             ...formatIssuesPatch(result.formatIssues, this.plugin.settings.language)
           },
-          options: { detailTemplate, newVisualReferences: true }
+          options: { detailTemplate, newVisualReferences: true, structure: outputStructure(language) }
         }
       }
     );

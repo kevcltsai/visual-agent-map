@@ -2,7 +2,7 @@ import { isLegacyAiCard } from "../../core/legacy-ai-card";
 import { frontmatter } from "../../core/repository-frontmatter";
 import { MERGE_DONE_NOTICE_MS } from "./merge-flow";
 import { backgroundResultNotice } from "../../ui/background-run";
-import { noteLanguageOf, t, type ContentLanguage } from "../../i18n";
+import { noteLanguageOf, outputStructure, t, type ContentLanguage } from "../../i18n";
 import { Notice, TFile } from "obsidian";
 import { noteUndoStep } from "./note-undo";
 import { type MapDocument } from "../../map-model";
@@ -180,7 +180,12 @@ export class NoteWriteRecord {
               : canonicalDetail(guardInlineHtmlLinks(charted), noteLanguageOf(job.language), job.template),
             aiDetail: "follow-up"
           },
-          { detailTemplate: job.template, expectedContent, rejectAiCard: true }
+          {
+            detailTemplate: job.template,
+            expectedContent,
+            rejectAiCard: true,
+            structure: outputStructure(job.language)
+          }
         );
         if (outcome !== "written") return false;
         const after = await this.plugin.repo.readNote(path, map);

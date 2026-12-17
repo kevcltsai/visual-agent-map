@@ -237,18 +237,22 @@ test('length first (owner 2026-12-09): every card stays; when the floor per card
   modal.close();
 });
 
-test('length first: the cost line counts every card of the map, whatever the time (owner 2026-12-09); only the making time changes with it', () => {
+test('length first: the card count stays whatever the time; cost, making time and tokens follow the reading time (revised 2026-12-09 rule, per BookMaster 2026-12-18)', () => {
   const modal = card({ cards: 24 });
   pick(modal, 0);
-  assert.match(estimateText(modal), /^24 張卡 · 約 \d+ 分鐘/, 'every card, no "about"');
-  assert.match(estimateText(modal), /萬 token（估計值，不是上限）$/, estimateText(modal));
   const small = estimateText(modal);
-  pick(modal, 2);
-  assert.match(estimateText(modal), /^24 張卡 · /);
-  assert.equal(estimateText(modal), small, 'the time does not change the cards, calls or tokens');
+  assert.match(small, /^24 張卡 · 約 \d+ 分鐘/, 'every card, no "about"');
+  assert.match(small, /萬 token（估計值，不是上限）$/, small);
+  const parts = text => { const m = /^24 張卡 · 約 (\d+) 分鐘 · 約 US\$([\d.]+) · 約 ([\d,]+) 萬 token/.exec(text); assert.ok(m, text); return { minutes: Number(m[1]), usd: Number(m[2]), tokens: Number(m[3].replace(/,/g, '')) }; };
   const at = box => limitBox(box).attrs.placeholder;
-  pick(modal, 0); const placeholder30 = at(modal); pick(modal, 2);
-  assert.equal(at(modal), placeholder30, 'the automatic limit counts every card, whatever the time');
+  const placeholder30 = at(modal);
+  pick(modal, 2);
+  const long = estimateText(modal);
+  assert.match(long, /^24 張卡 · /, 'the cards do not change');
+  const a = parts(small), b = parts(long);
+  assert.ok(b.usd > a.usd && b.tokens > a.tokens && b.minutes > a.minutes, `3 hours costs more than 30 minutes: ${small} -> ${long}`);
+  assert.ok(b.usd / a.usd <= 4.01, 'the length factor is capped at 4x');
+  assert.equal(at(modal), placeholder30, 'the automatic limit is the upper bound: it counts every card, whatever the time');
   modal.close();
 });
 

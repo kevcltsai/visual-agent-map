@@ -238,3 +238,18 @@ test('view.reviewControl.describeTreeProposal: a card gone from the map keeps it
   assert.ok(after.every(title => !title.includes('“”')));
   assert.ok(view.reviewControl.describeTreeProposal(merge).note.includes('because'));
 });
+
+test('view.reviewControl.describeTreeProposal: a proposal saved before names were kept says the card is gone, never empty quotes', () => {
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const map = { id: 'map-1', nodes: nodes.filter(n => n.id === 'root').map(n => ({ ...n, x: 0, y: 0, path: `${n.id}.md` })), viewport: {} };
+  const view = new VisualAgentMapView({ app: {} }, { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, pendingTreeProposals: new Map(), views: () => [] });
+  view.map = map;
+  view.notes = new Map();
+  const old = { kind: 'merge', targetId: 'b', mergeIntoId: 'a', reason: 'because', basis: { targetTitle: 'B', targetParentId: 'root' } };
+  assert.ok(M.isTreeProposal(old), 'a proposal saved by the earlier version still loads');
+  const { title, note } = view.reviewControl.describeTreeProposal(old);
+  assert.equal(title, 'Merge “B” and “a card no longer on the map”');
+  assert.ok(!title.includes('“”') && note.includes('because'));
+  const noBasisTitle = view.reviewControl.describeTreeProposal({ ...old, basis: { targetTitle: '', targetParentId: 'root' } }).title;
+  assert.ok(!noBasisTitle.includes('“”'), noBasisTitle);
+});

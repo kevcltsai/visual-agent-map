@@ -256,9 +256,10 @@ export class StructureReviewControl {
   }
   /** One row of the proposals list: the line and the reason. */
   describeTreeProposal(proposal: TreeProposal): { title: string; note: string } {
-    // A card merged away or deleted since the proposal was made keeps the name it had then.
+    // A card merged away or deleted since the proposal was made keeps the name it had then; a proposal saved before names
+    // were kept says the card is no longer on the map instead of showing empty quotes.
     const title = (id: string | undefined, kept: string | undefined): string =>
-      id ? (this.host.describe(id)?.title ?? kept ?? "") : "";
+      id ? this.host.describe(id)?.title || kept || t("ui.tree_proposal_card_gone") : "";
     const reason = (extra: string): string => [proposal.reason, extra].filter(Boolean).join(" ");
     switch (proposal.kind) {
       case "merge":

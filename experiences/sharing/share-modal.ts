@@ -17,6 +17,7 @@ import {
 import {
   ShareExporter,
   isIllustratedBook,
+  shareTitleOf,
   type ShareLayout,
   type ShareBuildResult,
   type ShareProgress,
@@ -927,7 +928,7 @@ export class ShareModal extends Modal {
     this.warnDroppedOpenLanguage();
     this.saving = true;
     this.render();
-    const name = shareFileName(this.options.source.map.title);
+    const name = shareFileName(shareTitleOf(this.options.source));
     try {
       const outcome = await saveShareFile(
         html,

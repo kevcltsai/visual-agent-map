@@ -105,6 +105,18 @@ export interface ShareOptionsInput {
   layout?: ShareLayout;
 }
 
+/** The book's title: the root card's title (empty when the root has none, then the map's name is used). */
+export function illustratedBookTitle(source: Pick<ShareSource, "map" | "notes">): string {
+  const root = source.map.nodes.find(node => !node.parentId);
+  const note = root ? source.notes.get(root.id) : undefined;
+  return plainWikilinks(note?.title ?? "").trim();
+}
+
+/** The name the share file is suggested under: an illustrated book's title, else (or when untitled) the map's name. */
+export function shareTitleOf(source: Pick<ShareSource, "map" | "notes">): string {
+  return (isIllustratedBook(source) ? illustratedBookTitle(source) : "") || source.map.title;
+}
+
 /**
  * An illustrated book: the map carries a book pipeline, or any card has a book role. The pipeline is the state of the
  * writing run (an abandoned or restarted book loses it); the roles stay on the notes.
@@ -1092,11 +1104,8 @@ export class ShareExporter {
     };
   }
 
-  /** The book's title: the root card's title (empty when the root has none, then the map's name is used). */
   private bookTitle(): string {
-    const root = this.source.map.nodes.find(node => !node.parentId);
-    const note = root ? this.source.notes.get(root.id) : undefined;
-    return plainWikilinks(note?.title ?? "").trim();
+    return illustratedBookTitle(this.source);
   }
 
   private buildPayload(options: ShareOptionsInput): {

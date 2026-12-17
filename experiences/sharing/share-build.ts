@@ -148,7 +148,7 @@ export function shareFileName(title: string): string {
     .trim()
     .replace(/^\.+/, "")
     .slice(0, 80)
-    .trim();
+    .replace(/[\s.]+$/, "");
   return `${base || "map"}.html`;
 }
 

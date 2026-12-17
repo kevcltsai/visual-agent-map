@@ -229,8 +229,7 @@ test('multi research modal: no per-topic depth radios (no web/no-web switch, req
   const requests = [];
   const styles = { refresh: async () => {}, recipes: () => [alphaStyle], openRecipe: async () => {} };
   let models = [], changed = null, unwatched = 0;
-  const live = { list: () => models, watch: fn => { changed = fn; return () => { unwatched++; }; } };
-  const modal = new mod.MultiResearchModal({}, ['Alpha', 'Beta'], 8, live, request => requests.push(request), { styles }); modal.open();
+  const modal = new mod.MultiResearchModal({}, ['Alpha', 'Beta'], 8, request => requests.push(request), { styles }); modal.open();
   assert.ok(find(modal.contentEl, i => i.text === 'Alpha')); assert.ok(find(modal.contentEl, i => i.text === 'Beta'));
   // D-2026-10-233 / D-2026-12-02: no web, image, depth or mode choice at all.
   assert.equal(find(modal.contentEl, i => i.tag === 'input' && i.type === 'checkbox'), undefined);
@@ -244,10 +243,7 @@ test('multi research modal: no per-topic depth radios (no web/no-web switch, req
   const rows = dom.findAll(modal.contentEl, i => i.cls === 'vam-multi-research-topic').map(row => row.children.map(c => c.text));
   assert.deepEqual(rows, [['Alpha'], ['Beta']], 'the list shows names only');
   assert.equal(find(modal.contentEl, i => /vam-multi-research-mode\b(?!-note)/.test(i.cls ?? '') && !/-note/.test(i.cls)), undefined, 'no per-row mode label');
-  const model = () => find(modal.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Model'); assert.equal(model().value, '');
-  assert.deepEqual(plain(model().children.map(c => c.value)), ['']);
-  models = [{ id: 'm1', label: 'Model One' }, { id: 'm2', label: 'Model Two' }]; changed();
-  assert.deepEqual(plain(model().children.map(c => [c.value, c.text])), [['', 'Current model'], ['m1', 'Model One'], ['m2', 'Model Two']]);
+  assert.equal(find(modal.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Model'), undefined, 'the model is chosen in the chat box only');
   // One line "Note style: Each topic's own setting"; opened, its select lists Keep (X), then the user's style files (was: the Note style select with five presets and template blocks).
   assert.equal(find(modal.contentEl, i => /vam-style-choice-text/.test(i.cls)).children.map(c => c.text).join(''), "Note style: Each topic's own setting");
   find(modal.contentEl, i => i.tag === 'button' && i.text === 'Use another style this time').listeners.click({ preventDefault() {} });
@@ -257,24 +253,23 @@ test('multi research modal: no per-topic depth radios (no web/no-web switch, req
   templateSelect.value = ''; templateSelect.listeners.change();
   const start = find(modal.modalEl, i => i.tag === 'button' && i.text === 'Start research (2)');
   start.listeners.click(); start.listeners.click();
-  assert.equal(modal.closed, 1); assert.equal(requests.length, 1); modal.onClose(); assert.equal(unwatched, 1);
+  assert.equal(modal.closed, 1); assert.equal(requests.length, 1);
   assert.deepEqual(plain(requests[0]), { requirements: '' }, 'the request sets no mode, depth or images: every topic takes the quality settings (the web is always available)');
-  const second = []; const m2 = new mod.MultiResearchModal({}, ['A'], 8, { list: () => [{ id: 'm1', label: 'Model One' }], watch: () => () => {} }, r => second.push(r), { styles }); m2.open();
-  find(m2.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Model').value = 'm1';
+  const second = []; const m2 = new mod.MultiResearchModal({}, ['A'], 8, r => second.push(r), { styles }); m2.open();
   // A style file is picked in the one-line choice itself.
   find(m2.contentEl, i => i.tag === 'button' && i.text === 'Use another style this time').listeners.click({ preventDefault() {} });
   const style2 = find(m2.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Note style for this run'); style2.value = 'file:Alpha style'; style2.listeners.change();
   find(m2.contentEl, i => i.tag === 'textarea').value = '  only 2025  ';
   find(m2.modalEl, i => i.tag === 'button' && i.text === 'Start research (1)').listeners.click();
-  assert.deepEqual(plain(second[0]), { requirements: 'only 2025', model: 'm1', noteStyle: 'file:Alpha style' }, 'no mode choice: the request carries only what the dialog asks');
+  assert.deepEqual(plain(second[0]), { requirements: 'only 2025', noteStyle: 'file:Alpha style' }, 'no mode choice: the request carries only what the dialog asks');
   // Two topics: the same single start entry, no mode of any kind (requirement change D-2026-12-02: the downgrade reminder is gone with the switch).
-  const third = []; const m3 = new mod.MultiResearchModal({}, ['A', 'B'], 8, { list: () => [], watch: () => () => {} }, r => third.push(r), { styles }); m3.open();
+  const third = []; const m3 = new mod.MultiResearchModal({}, ['A', 'B'], 8, r => third.push(r), { styles }); m3.open();
   assert.equal(find(m3.contentEl, i => /vam-multi-research-mode/.test(i.cls ?? '')), undefined, 'no mode switch or reminder');
   assert.equal(find(m3.modalEl, i => i.tag === 'button' && (i.text === 'Web' || i.text === 'No web')), undefined, 'no Web / No web buttons');
   find(m3.modalEl, i => i.tag === 'button' && i.text === 'Start research (2)').listeners.click();
   for (const key of ['researchMode', 'researchDepth', 'imageSearch']) assert.equal(key in third[0], false, `no ${key}: the batch takes the quality settings`);
   // Cancel: nothing submitted.
-  const m5 = []; const cancelled = new mod.MultiResearchModal({}, ['A'], 8, { list: () => [], watch: () => () => {} }, r => m5.push(r), { styles }); cancelled.open();
+  const m5 = []; const cancelled = new mod.MultiResearchModal({}, ['A'], 8, r => m5.push(r), { styles }); cancelled.open();
   find(cancelled.modalEl, i => i.tag === 'button' && i.text === 'Cancel').listeners.click();
   assert.equal(m5.length, 0); assert.equal(cancelled.closed, 1);
 });
@@ -352,7 +347,7 @@ integrationTest('merge dialog (the shared synthesis dialog) names the topic afte
   class Modal { constructor() { this.modalEl = element('modal'); this.titleEl = element('title'); this.contentEl = element('content'); this.modalEl.children.push(this.contentEl); } close() { this.closed = true; this.onClose?.(); } }
   class Component { load() {} unload() {} addChild(child) { return child; } removeChild() {} }
   const { NextStepModal } = load('experiences/visual-map/modals.ts', { obsidian: { ...obsidian, Modal, Component, MarkdownRenderer: { render: async () => {} }, setIcon: () => {} } });
-  const plugin = { settings: { language: 'en', cliModel: 'gpt-test', codexUsageNoticeSeen: true }, aiReadyForModel: async () => true, confirmAiUsage: async (_model, run) => { await run(); return true; }, activeTasks: new Map() };
+  const plugin = { settings: { language: 'en', cliModel: 'gpt-test', codexUsageNoticeSeen: true }, currentModelChoice: () => ({ model: 'gpt-test', reasoning: 'low' }), aiReadyForModel: async () => true, confirmAiUsage: async (_model, run) => { await run(); return true; }, activeTasks: new Map() };
   const sources = { mapSources: async () => [] };
   const open = (names, title, calls) => {
     const modal = new NextStepModal({}, plugin, async (options, direction, _failed, accepted) => { calls.push({ options, direction }); accepted(); },
@@ -1282,7 +1277,7 @@ integrationTest('New mind map (header button beside the title) makes a map at on
   const opened = [], menus = [];
   class Modal { constructor(app) { this.app = app; } open() { opened.push(this); } close() {} }
   class Menu { constructor() { this.items = []; menus.push(this); } addItem(callback) { const item = { title: '', icon: '', click: null, setTitle(value) { this.title = value; return this; }, setIcon(value) { this.icon = value; return this; }, setWarning() { return this; }, onClick(handler) { this.click = handler; return this; } }; callback(item); this.items.push(item); return this; } addSeparator() { return this; } showAtMouseEvent() { return this; } }
-  const { view } = selectionView(load, { treeModelChoice: () => ({ model: 'gpt-x', reasoning: 'auto' }), modelLabel: model => model }, { ...obsidian, Modal, Menu });
+  const { view } = selectionView(load, { currentModelChoice: () => ({ model: 'gpt-x', reasoning: 'auto' }), modelLabel: model => model }, { ...obsidian, Modal, Menu });
   let made = 0; view.mapFiles.openNewMindMapModal = () => { made++; };
   const toolbar = dom.element('div');
   view.headerBar.renderNewMapButton(toolbar);

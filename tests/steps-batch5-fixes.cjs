@@ -49,7 +49,6 @@ async function outlineHarness() {
   const calls = { confirm: [], outline: [] };
   const plugin = withExpansionCoordinator({
     repo, settings: repo.settings, running: new Set(), mutate: async work => work(), releaseOutline() {},
-    treeModelChoice: () => ({ ...CURRENT }),
     confirmAiUsage: async (model, run) => { calls.confirm.push(model); await run(); return true; },
     outlineGeneration: { generate: async request => { calls.outline.push(request); return { markdown: '# T\n', nodes: [] }; } }
   });

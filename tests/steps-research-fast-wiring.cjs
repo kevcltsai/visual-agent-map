@@ -164,10 +164,10 @@ test('7: every card, an old manual one too, looks up and writes with the content
   assert.notEqual(modelOf(h.looks, 'Kid2'), 'gpt-6-sol');
 });
 
-test('7b: the look-up of a batch card follows the web look-up setting, not the content model', async () => {
+test('7b: the look-up of a batch card has its automatic model, not the model in use', async () => {
   const h = await fast();
-  const settings = h.view.plugin.settings;
-  settings.cliModel = 'claude:opus'; settings.researchModel = '';
+  h.view.plugin.settings.cliModel = 'claude:opus';
+  h.view.plugin.currentModelChoice = () => ({ model: 'claude:opus', reasoning: 'low' });
   await h.start(); await h.finished();
   assert.ok(h.looks.length >= 2);
   for (const look of h.looks) assert.equal(look.model, 'claude:sonnet', 'automatic: the content model Opus is not used for the look-up');

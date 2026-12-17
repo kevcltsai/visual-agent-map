@@ -34,6 +34,7 @@ function fixture(findImages = true, findVideos = true, researchDepth = 'normal',
   const calls = [];
   const view = Object.assign(Object.create(VisualAgentMapView.prototype), {
     plugin: {
+      currentModelChoice: () => ({ model: 'm', reasoning: 'low' }),
       settings: { ...S.DEFAULT_SETTINGS, language: 'zh-TW', cliModel: 'm', mapChatFindImages: findImages, findVideos, researchDepth, webResearch, addDiagramsAfterResearch: true },
       repo: { readNote: async () => NOTE, readPlanBlock: async () => ({ kind: 'none' }) },
       topicRuns: { isBusy: () => false },
@@ -347,168 +348,35 @@ test('topic chat one-time words behave like the map chat: images/imagesOff/video
   assert.match(src, /request\.imagesOff && !request\.imagesRequired \? \{ visualMode: "off" as const \}/);
 });
 
-// ---- Tree setting vs content setting ------------------------------------------------------------------------------
-// Every AI entry reads exactly one of the two settings.
-//   Tree (treeModel / treeReasoning): drawing the tree and the map chat (chat, helpers, picker, the look at a found picture),
-//   outline window, quickOutline, AI explore and chat expand.
-//   Content (cliModel / cliReasoning): topic chat's question, every research (also one started from a chat), integration, merge,
-//   the book. A subtopic expansion started from topic chat is a tree entry.
-//   Picture search (imageSearchModel): find_images and the search of place_image.
-// The check reads the source of each entry, so an entry that moves to the other setting fails here by name.
+// ---- One model and one reasoning level -----------------------------------------------------------------------------
+// Every AI entry uses the one shared pair, read through currentModelChoice() (or a choice fixed from it for a run).
 const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
-const VIEW = read('experiences/visual-map/view.ts');
-const OUTLINE_IMPORT_RUN = read('experiences/visual-map/outline-import-run.ts');
-const TOPIC_CHAT = read('experiences/visual-map/topic-chat-request.ts');
-const TOPIC_WORK = read('experiences/visual-map/topic-chat-work.ts');
-const TOPIC_TURN = read('experiences/visual-map/topic-chat-turn.ts');
-const TOPIC_WINDOW = read('experiences/visual-map/topic-chat-window.ts');
-const MAIN = read('main.ts');
-const RUN = read('experiences/visual-map/topic-run.ts');
-const OUTLINE_AI = read('experiences/visual-map/outline-ai-draft.ts');
-const CHAT_PICTURE = read('experiences/visual-map/chat-picture.ts');
-const MERGE_FLOW = read('experiences/visual-map/merge-flow.ts');
-const CARD_CONTEXT = read('experiences/visual-map/card-task-context.ts');
-const RUN_AVAILABILITY = read('experiences/visual-map/run-availability.ts');
-const CHAT_REQUEST = read('experiences/visual-map/chat-request.ts');
-const RESEARCH_RUN = read('experiences/visual-map/research-run.ts');
-const MULTI_RESEARCH = read('experiences/visual-map/multi-research.ts');
-const RESEARCH_ALL = read('experiences/visual-map/research-all-control.ts');
+const productFiles = () => {
+  const walk = dir => fs.readdirSync(path.resolve(__dirname, '..', dir), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(`${dir}/${entry.name}`) : entry.name.endsWith('.ts') ? [`${dir}/${entry.name}`] : []);
+  return ['ai', 'core', 'experiences', 'ui'].flatMap(walk).concat(fs.readdirSync(path.resolve(__dirname, '..')).filter(name => name.endsWith('.ts')));
+};
 
-/** The text of one class member: from its header line to the class's next closing line `  }` (members sit at two spaces). */
-function member(source, header) {
-  const at = source.search(header);
-  assert.ok(at >= 0, `entry not found: ${header}`);
-  const end = source.slice(at).search(/^ {2}\};?$/m);
-  assert.ok(end > 0, `entry end not found: ${header}`);
-  return source.slice(at, at + end);
-}
+test('parity: only the settings and their resolver read the stored model and level; everything else asks for the current choice', () => {
+  const owners = ['experiences/visual-map/model-choices.ts', 'core/repository-settings.ts', 'core/model-settings-migration.ts', 'settings-from-saved.ts',
+    // New notes are stamped with the model they are made under.
+    'repository.ts', 'experiences/visual-map/book-structure-port.ts'];
+  const readers = productFiles().filter(file => /\bcliModel\b|\bcliReasoning\b/.test(read(file)));
+  assert.deepEqual(readers.filter(file => !owners.includes(file)), []);
+  assert.deepEqual(owners.filter(file => !readers.includes(file)), [], 'an owner that no longer reads them leaves this list');
+});
 
-// What a tree entry may use / what only a content entry may use.
-const TREE_READ = /treeModelChoice\(\)|this\.modelFor\(|this\.cardContext\.modelFor\(|this\.host\.modelFor\(|this\.host\.treeModel\(\)|ports\.treeModel\(\)|settings\.treeModel/;
-// `note.model` is the content model; only the settings and the current-model resolution tell them apart.
-const CONTENT_SETTING = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning/;
-// `runChoice()` is the content model and level, fixed for one run.
-const CONTENT_READ = /runAvailability\.runChoice\(\)|currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning|note\.model\b|note\.reasoning\b/;
-const TREE_NAMES = /treeModel|treeReasoning|this\.modelFor\(|this\.cardContext\.modelFor\(/;
+test('parity: the separate tree, web and picture settings live on only in the migration', () => {
+  const left = productFiles().filter(file => /\btreeModel\b|\btreeReasoning\b|\bresearchModel\b|\bimageSearchModel\b|treeModelChoice/.test(read(file)));
+  assert.deepEqual(left, ['core/model-settings-migration.ts']);
+});
 
-const TREE_ENTRIES = [
-  ['map chat request', CHAT_REQUEST, /^ {2}async buildChatRequest\(/m],
-  ['map chat: past-card ranking', CHAT_REQUEST, /^ {2}private async rankPastCards\(/m],
-  ['map chat: Complete my prompt', read('experiences/visual-map/chat-controller.ts'), /^ {2}async improveChatPrompt\(/m],
-  ['map chat: image notice', CHAT_PICTURE, /^ {2}chatImageNotice\(/m],
-  ['map chat: model picker', VIEW, /^ {2}private chatModelChoices\(/m],
-  ['outline window: generator', OUTLINE_AI, /^ {2}outlineGenerator\(/m],
-  ['outline window: model label', OUTLINE_IMPORT_RUN, /^ {2}outlineModelLabel\(/m],
-  ['quickOutline', OUTLINE_AI, /^ {2}quickOutline\(/m],
-  ['tree model for a run (AI explore, chat expand)', CARD_CONTEXT, /^ {2}modelFor\(/m]
-];
-
-for (const [name, source, header] of TREE_ENTRIES) {
-  test(`parity: the tree entry "${name}" reads the tree setting and never the content setting`, () => {
-    const body = member(source, header);
-    assert.match(body, TREE_READ, `${name} must read the tree setting`);
-    const bad = body.split('\n').filter(line => CONTENT_SETTING.test(line) && !/^\s*\/\//.test(line));
-    assert.deepEqual(bad, [], `${name} reads the content setting`);
-  });
-}
-
-test('parity: the chat picture searches use the picture search setting (none with web research off); a found picture is looked at on the tree model', () => {
-  assert.match(VIEW, /^ {4}models: \(\) => this\.chatImages\.models\(\),$/m);
+test('parity: the chat picture search chooses its model itself (none with web research off); a found picture is looked at on the chat\'s model', () => {
   const { ChatImageWrites } = S.load('experiences/visual-map/chat-image-writes.ts', { obsidian: { ...S.obsidian, Component: class {}, MarkdownRenderChild: class {} } });
-  const models = settings => {
-    const plugin = { settings: { cliModel: 'claude:opus', imageSearchModel: '', ...settings }, treeModelChoice: () => ({ model: 'claude:haiku' }) };
-    return { ...ChatImageWrites.prototype.models.call({ host: { plugin } }) };
-  };
-  assert.deepEqual(models({}), { search: 'claude:sonnet', look: 'claude:haiku' });
-  assert.deepEqual(models({ imageSearchModel: 'claude:fable' }), { search: 'claude:fable', look: 'claude:haiku' });
-  assert.deepEqual(models({ webResearch: false }), { search: null, look: 'claude:haiku' });
-});
-
-// The request's own steps live in their own methods: they are held to the same rule as the entry itself.
-for (const name of ['summaryOf', 'titleOf', 'failureOf', 'outlineRows', 'researchNotesNow', 'readAttachments', 'ownFilesToSend', 'markBrief']) {
-  test(`parity: the map chat request step "${name}" never reads the content setting`, () => {
-    const body = member(CHAT_REQUEST, new RegExp(`^ {2}private (async )?${name}\\(`, 'm'));
-    const bad = body.split('\n').filter(line => CONTENT_SETTING.test(line) && !/^\s*\/\//.test(line));
-    assert.deepEqual(bad, [], `${name} reads the content setting`);
-  });
-}
-
-test('parity: the map chat picker edits the tree setting, not the content one', () => {
-  const block = VIEW.slice(VIEW.indexOf('modelChoices: () => this.chatModelChoices()'), VIEW.indexOf('modelName: id =>'));
-  assert.ok(block.length > 100);
-  assert.match(block, /model: \(\) => this\.plugin\.settings\.treeModel/);
-  assert.match(block, /this\.plugin\.setTreeModel\(model\)/);
-  assert.match(block, /this\.plugin\.subscribeTreeModel\(changed\)/);
-  assert.doesNotMatch(block, /setCurrentModel|subscribeCurrentModel|settings\.cliModel/);
-});
-
-const CONTENT_ENTRIES = [
-  ['topic chat: the question request', TOPIC_CHAT, /^ {2}async buildTopicChatRequest\(/m],
-  ['topic chat: a research started from the chat', TOPIC_WORK, /^ {2}async runTopicChatResearch\(/m, 'delegates'],
-  ['research: shallow', RESEARCH_RUN, /^ {2}async startShallowResearch\(/m],
-  ['research: all', RESEARCH_ALL, /^ {2}async startResearchAll\(/m],
-  ['research: several cards (also from a chat)', MULTI_RESEARCH, /^ {2}private async runMultiResearch\(/m],
-  ['picture search (the caller gives the model)', MAIN, /^ {2}async searchImages\(/m, 'delegates'],
-  ['book: settings suggestion', MAIN, /^ {2}suggestBookSettings\(/m],
-  ['book: auto resume', MAIN, /^ {2}private async autoResumeBooks\(/m, 'delegates']
-];
-
-// 'delegates': the entry hands the model choice to a caller or runner, so only the absence of the tree setting is checked here
-// (the callers, and the callers' own entries above, hold the positive check).
-for (const [name, source, header, delegates] of CONTENT_ENTRIES) {
-  test(`parity: the content entry "${name}" reads the content setting and never the tree setting`, () => {
-    const body = member(source, header);
-    assert.doesNotMatch(body, TREE_NAMES, `${name} reads the tree setting`);
-    if (!delegates) assert.match(body, CONTENT_READ, `${name} must read the content setting`);
-  });
-}
-
-test('parity: integration and research in topic-run.ts never read the tree model', () => {
-  // Every file that left topic-run.ts is read too, so a tree-model read cannot hide in one of them.
-  const left = ['research-charts', 'topic-synthesis', 'research-guard', 'research-proof', 'research-image', 'research-write', 'topic-run-ports', 'selection-synthesis-run', 'integrate-children'].map(name => read(`experiences/visual-map/${name}.ts`)).join('\n');
-  assert.ok(left.length > 1000);
-  assert.doesNotMatch(RUN + left, /ports\.treeModel\(\)|\.treeModel\(\)/);
-});
-
-test('parity: the research path resolves its model with no tree model (the run-once choice, else the content model)', () => {
-  const choose = member(RUN, /^ {2}private modelOf\(/m);
-  assert.match(choose, /ports\.resolveModel\(runOnce\)/);
-  assert.match(choose, /note\.model/);
-  assert.doesNotMatch(choose, /treeModel/);
-  const prelude = member(RUN, /^ {2}private async researchPrelude\(/m);
-  assert.match(prelude, /ports\.resolveModel\(options\.runOnce\)/);
-  assert.doesNotMatch(prelude, /treeModel/);
-});
-
-test('parity: topic chat asks the usage notice of the content model for a question and of the tree model for an expansion', () => {
-  const ask = TOPIC_WINDOW.indexOf('// A question runs on the content model; an expansion draws the tree.');
-  assert.ok(ask > 0);
-  const call = TOPIC_WINDOW.slice(ask, ask + 260);
-  assert.match(call, /kind === "expand" \? this\.plugin\.treeModelChoice\(\)\.model : note\.model/, 'expansion: tree; question: content');
-});
-
-test('parity: topic chat sends its question on the content setting', () => {
-  const body = member(TOPIC_CHAT, /^ {2}async buildTopicChatRequest\(/m);
-  assert.match(body, /model: choice\.model,/);
-  assert.match(body, /reasoning: choice\.reasoning,/);
-  assert.match(body, /const choice = this\.plugin\.currentModelChoice\(\);/);
-  assert.doesNotMatch(body, TREE_NAMES);
-});
-
-test('parity: topic chat expands through the tree entry (chatExpand), not through a content resolution', () => {
-  const body = member(TOPIC_TURN, /^ {2}private async runTopicChatBody\(/m);
-  const at = body.indexOf('if (kind === "expand") {');
-  assert.ok(at > 0);
-  const branch = body.slice(at, at + 400);
-  assert.match(branch, /this\.chatExpander\.chatExpand\(node, text, controller\.signal, steers\)/);
-  assert.doesNotMatch(branch, CONTENT_SETTING);
-  assert.doesNotMatch(branch, /note\.model\b/);
-});
-
-test('parity: a chat-started expansion asks the tree model\'s usage notice (map chat reply, expand batch)', () => {
-  assert.ok((`${VIEW}\n${TOPIC_CHAT}\n${read('experiences/visual-map/chat-expand.ts')}`.match(/confirmAiUsage\(\s*this\.plugin\.treeModelChoice\(\)\.model/g) ?? []).length >= 2, 'both chat-started expansion paths');
+  const models = (model, settings = {}) => ({ ...ChatImageWrites.prototype.models.call({ host: { plugin: { settings }, modelChoice: () => ({ model, reasoning: 'low' }) } }) });
+  assert.deepEqual(models('claude:opus'), { search: 'claude:sonnet', look: 'claude:opus' });
+  assert.deepEqual(models('claude:opus', { webResearch: false }), { search: null, look: 'claude:opus' });
 });
 
 // ---- the proofread of card research has one place (packet 4a) ----

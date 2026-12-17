@@ -1,5 +1,5 @@
 // MS-05 P5b: manual add-topic, AI outline generation and structure review take their model from the one
-// resolution (plugin.currentModelChoice() for the content entries, plugin.treeModelChoice() for the tree entries), never from settings directly.
+// resolution (plugin.currentModelChoice()), never from settings directly.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,8 +9,6 @@ const { load, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator } = 
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
 // The settings model and the resolved model differ on purpose: only the resolved one may reach a task.
 const CURRENT = { model: 'claude-sonnet-5-5', reasoning: 'high' };
-// The tree entries (drawing the tree, structure review) read the tree resolution: a third model, so a content-setting read is seen.
-const TREE = { model: 'tree-model-resolved', reasoning: 'medium' };
 
 async function harness() {
   const { repo, app } = fixture('en');
@@ -21,7 +19,6 @@ async function harness() {
   const plugin = withExpansionCoordinator({
     repo, settings: repo.settings, running: new Set(), mutate: async work => work(), releaseOutline() {},
     currentModelChoice: () => ({ ...CURRENT }),
-    treeModelChoice: () => ({ ...TREE }),
     confirmAiUsage: async (model, run) => { calls.confirm.push(model); await run(); return true; },
     outlineGeneration: { generate: async request => { calls.outline.push(request); return { markdown: '# T\n', nodes: [] }; } }
   });
@@ -51,12 +48,12 @@ test('addNode under a parent takes the current model, whatever model an old pare
   assert.equal(await addAndCaptureModel(h, manual), CURRENT.model);
 });
 
-test('the AI outline generator sends the tree model and reasoning, not the content ones', async () => {
+test('the AI outline generator sends the current model and reasoning', async () => {
   const h = await harness();
   await h.view.outlineAi.outlineGenerator('T').generate({ topic: 'T', presetText: 'p' }, new AbortController().signal, () => ({ topic: 'T', presetId: 'knowledge-tree', presetText: 'p', placement: 'tree', target: { map: 'editable' }, shallow: false, mode: 'quick' }));
-  assert.equal(h.calls.outline[0].model, TREE.model);
-  assert.equal(h.calls.outline[0].reasoning, TREE.reasoning);
-  assert.deepEqual(h.calls.confirm, [TREE.model], 'the usage notice is asked for the same model');
+  assert.equal(h.calls.outline[0].model, CURRENT.model);
+  assert.equal(h.calls.outline[0].reasoning, CURRENT.reasoning);
+  assert.deepEqual(h.calls.confirm, [CURRENT.model], 'the usage notice is asked for the same model');
 });
 
 test('share translation defaults to the one resolution (#27)', () => {
@@ -71,8 +68,6 @@ test('share translation defaults to the one resolution (#27)', () => {
 test('selection AI and image translation take their reasoning from the one resolution (#22, #23)', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '..', 'experiences', 'markdown-context', 'markdown-context-ai.ts'), 'utf8');
   assert.match(fs.readFileSync(path.resolve(__dirname, '..', 'main.ts'), 'utf8'), /currentModelChoice: \(\) => this\.currentModelChoice\(\)/);
-  const from = source.indexOf('task: prepared.prompt'); assert.ok(from >= 0);
-  const call = source.slice(from, source.indexOf(');', from));
-  assert.match(call, /this\.host\.currentModelChoice\(\)\.reasoning/);
-  assert.doesNotMatch(call, /settings\.cliReasoning/);
+  assert.match(source, /const effort = this\.host\.currentModelChoice\(\)\.reasoning;/);
+  assert.doesNotMatch(source, /settings\.cliReasoning/);
 });

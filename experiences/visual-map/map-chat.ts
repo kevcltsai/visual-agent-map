@@ -1170,7 +1170,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** The model name written above a reply: the model the message runs on. */
   private replyModelLabel(): string {
-    return this.host.planReview?.() ? t("ui.book_chief_editor") : this.currentModelLabel();
+    return this.host.planReview?.() ? t("ui.book_chief_editor") : this.currentModelLabel().trim();
   }
   private currentModelLabel(): string {
     return this.host.models.label((this.host.runningModel?.() ?? this.host.models.current()).model);

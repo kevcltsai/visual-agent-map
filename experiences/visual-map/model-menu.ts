@@ -77,9 +77,12 @@ export class ModelMenu {
   private readonly levelEl: HTMLElement;
   private readonly stopWatching: () => void;
   private readonly sizes: ResizeObserver | null;
+  private readonly listeners: (() => void)[] = [];
   private stopOutside: (() => void) | null = null;
   private isOpen = false;
   private disposed = false;
+  /** The chosen row of each group, as last drawn. */
+  private checked: { model?: HTMLElement; level?: HTMLElement } = {};
 
   constructor(
     /** The positioned message box the menu hangs in. */
@@ -97,23 +100,31 @@ export class ModelMenu {
     this.levelEl = this.button.createSpan({ cls: "vam-model-button-level" });
     this.menu = box.createDiv({ cls: "vam-model-menu", attr: { id, role: "dialog", tabindex: "-1" } });
     this.menu.hidden = true;
-    this.button.addEventListener("click", () => (this.isOpen ? this.close(true) : this.open()));
+    const listen = <K extends keyof HTMLElementEventMap>(
+      el: HTMLElement,
+      name: K,
+      act: (event: HTMLElementEventMap[K]) => void
+    ): void => {
+      el.addEventListener(name, act);
+      this.listeners.push(() => el.removeEventListener(name, act));
+    };
+    listen(this.button, "click", () => (this.isOpen ? this.close(true) : this.open()));
     for (const el of [this.button, this.menu])
-      el.addEventListener("keydown", event => {
+      listen(el, "keydown", event => {
         if (event.isComposing || !this.isOpen || event.key !== "Escape") return;
         // Closes the menu only; the window keeps its place.
         event.preventDefault();
         event.stopPropagation();
         this.close(true);
       });
-    this.menu.addEventListener("focusout", event => {
+    listen(this.menu, "focusout", event => {
       const next = event.relatedTarget as Node | null;
       if (next && !this.menu.contains(next) && !this.button.contains(next)) this.close(false);
     });
     this.sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.fit());
     this.sizes?.observe(foot);
     // The keys beside it (added after this one) can take its room too.
-    queueMicrotask(() => {
+    void Promise.resolve().then(() => {
       if (this.disposed) return;
       for (const key of Array.from(foot.children)) if (key !== this.button) this.sizes?.observe(key);
     });
@@ -158,6 +169,7 @@ export class ModelMenu {
     this.disposed = true;
     this.stopOutside?.();
     this.stopOutside = null;
+    for (const stop of this.listeners) stop();
     this.sizes?.disconnect();
     this.stopWatching();
   }
@@ -189,11 +201,7 @@ export class ModelMenu {
     };
     doc.addEventListener("pointerdown", outside, true);
     this.stopOutside = () => doc.removeEventListener("pointerdown", outside, true);
-    (this.checked("model") ?? this.menu).focus();
-  }
-
-  private checked(group: "model" | "level"): HTMLElement | null {
-    return this.menu.querySelector<HTMLElement>(`[data-group="${group}"][aria-checked="true"]`);
+    (this.checked.model ?? this.menu).focus();
   }
 
   private paint(): void {
@@ -203,6 +211,7 @@ export class ModelMenu {
     const inside = active && this.menu.contains(active) ? active.dataset.group : undefined;
     const now = source.current();
     this.menu.empty();
+    this.checked = {};
     const running = this.host.running();
     if (running && (running.model !== now.model || running.reasoning !== now.reasoning))
       this.menu.createDiv({
@@ -215,7 +224,7 @@ export class ModelMenu {
     this.paintModels(now);
     this.paintLevels(now);
     this.menu.createDiv({ cls: "vam-model-menu-foot", text: t("ui.model_menu_shared") });
-    if (inside === "model" || inside === "level") (this.checked(inside) ?? this.menu).focus();
+    if (inside === "model" || inside === "level") (this.checked[inside] ?? this.menu).focus();
   }
 
   private paintModels(now: ModelChoice): void {
@@ -279,6 +288,7 @@ export class ModelMenu {
       el.dataset.group = group;
       el.setAttr("role", "radio");
       el.setAttr("aria-checked", String(index === at));
+      if (index === at) this.checked[group] = el;
       el.setAttr("tabindex", index === Math.max(at, 0) ? "0" : "-1");
       el.addEventListener("click", () => {
         el.focus();

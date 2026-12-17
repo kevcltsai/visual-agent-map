@@ -197,7 +197,7 @@ export class ChatExpander {
       .map(id => this.map?.nodes.find(node => node.id === id))
       .filter((node): node is MapNode => !!node && !this.runAvailability.aiLockReason("addChild", [node.id]));
     if (!parents.length) return skipped("ui.map_chat_skip_unavailable");
-    // The chat request is the confirmation of the changes, not of the AI call: the tree model's
+    // The chat request is the confirmation of the changes, not of the AI call: the model's
     // usage notice is asked first, like the expand button. The subtopics are then added without the review window.
     const infos = await Promise.all(
       parents.map(async parent => ({

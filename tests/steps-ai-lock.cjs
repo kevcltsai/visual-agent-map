@@ -918,7 +918,7 @@ const outlineModal = (create, generate, locked = false) => {
   const Modal = dom.makeModal();
   const mod = S.load('experiences/visual-map/outline-import-modal.ts', { obsidian: { ...obsidian, Modal, Notice: class {} } });
   const generator = { presets: { settings: { language: 'en', promptPresets: [] }, async saveSettings() {} }, initialTopic: 'Sleep', generate };
-  const modal = new mod.OutlineImportModal({}, create, { list: () => [], watch: () => () => {} }, { map: 'editable', selected: { id: 'n1', title: 'Sleep' } }, 'under', generator, {}, async () => 'cur');
+  const modal = new mod.OutlineImportModal({}, create, { map: 'editable', selected: { id: 'n1', title: 'Sleep' } }, 'under', generator, {});
   modal.open();
   const button = text => dom.find(modal.modalEl, i => i.tag === 'button' && i.text === text);
   return { modal, button, area: () => dom.find(modal.contentEl, i => i.tag === 'textarea' && i.cls?.includes('vam-outline-text')) };

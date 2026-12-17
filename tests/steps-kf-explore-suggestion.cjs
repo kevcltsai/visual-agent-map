@@ -14,6 +14,7 @@ function windowFor(title, path) {
   const session = { turns: [], mode: 'quick', running: false, draftKind: null, draftText: '' };
   const submits = [];
   const host = {
+    models: { current: () => ({ model: 'm', reasoning: 'low' }), models: () => ['m'], label: id => id, levels: () => ['low', 'medium', 'high'], setModel: async () => {}, setReasoning: async () => {}, watch: () => () => {} },
     topicTitle: () => title, ...(path ? { suggestionPath: () => path } : {}), mapSourceCount: () => 0, anchor: () => null,
     session: () => session, subscribe: () => () => {}, setMode() {},
     setDraft: (kind, text) => { session.draftKind = kind; session.draftText = text; },

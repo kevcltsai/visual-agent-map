@@ -33,8 +33,7 @@ integrationTest('multi-select research dialog: the line says each topic keeps it
   const Modal = dom.makeModal();
   const { MultiResearchModal } = load('experiences/visual-map/multi-research-modal.ts', { obsidian: { ...obsidian, Modal } });
   const submitted = [];
-  const models = { list: () => [], watch: () => () => {} };
-  const modal = new MultiResearchModal({}, ['A', 'B'], 8, models, request => submitted.push(request));
+  const modal = new MultiResearchModal({}, ['A', 'B'], 8, request => submitted.push(request));
   modal.open();
   assert.equal(find(modal.contentEl, i => hasCls(i, 'vam-modal-intro')).text, 'Research 2 selected topics in the background, up to 12 at a time. This uses AI quota: at most 8 AI calls (condensing very long reference documents is extra).', 'the intro says the most AI calls the batch makes');
   // The separate "Writing tone" select is gone: the tone comes with the chosen note style.
@@ -42,7 +41,7 @@ integrationTest('multi-select research dialog: the line says each topic keeps it
   assert.equal(styleLine(modal.contentEl), "Note style: Each topic's own setting");
   button(modal.modalEl, 'Start research (2)').click();
   noStyleKeys(submitted[0]);
-  const second = new MultiResearchModal({}, ['A', 'B'], 8, models, request => submitted.push(request));
+  const second = new MultiResearchModal({}, ['A', 'B'], 8, request => submitted.push(request));
   second.open(); pick(openStyle(second.contentEl), 'builtin:textbook'); button(second.modalEl, 'Start research (2)').click();
   assert.equal(submitted[1].noteStyle, 'builtin:textbook');
   assert.equal('toneId' in submitted[1], false); assert.equal('detailTemplateId' in submitted[1], false);
@@ -50,23 +49,21 @@ integrationTest('multi-select research dialog: the line says each topic keeps it
 integrationTest('tone picker: the research dialog has no tone library link any more', () => {
   const Modal = dom.makeModal();
   const { MultiResearchModal } = load('experiences/visual-map/multi-research-modal.ts', { obsidian: { ...obsidian, Modal } });
-  const models = { list: () => [], watch: () => () => {} };
-  const modal = new MultiResearchModal({}, ['A', 'B'], 8, models, () => {});
+  const modal = new MultiResearchModal({}, ['A', 'B'], 8, () => {});
   modal.open();
   assert.equal(byLabel(modal.contentEl, 'Writing tone'), undefined, 'no tone select: the tone comes with the note style');
   assert.equal(button(modal.contentEl, 'Edit tones…'), undefined);
 });
 
-integrationTest('style and model pickers: a style file with a problem offers Open this file, the chosen style has no edit link any more, the fix link checks the chosen model (was: the edit link opened the template; D3)', () => {
+integrationTest('style picker: a style file with a problem offers Open this file, the chosen style has no edit link any more, and there is no model field (was: the edit link opened the template; D3)', () => {
   const Modal = dom.makeModal();
   const { MultiResearchModal } = load('experiences/visual-map/multi-research-modal.ts', { obsidian: { ...obsidian, Modal } });
-  const models = { list: () => [{ id: 'gpt-a', label: 'Codex · gpt-a' }], watch: () => () => {} };
-  const opened = [], repaired = [];
+  const opened = [];
   const part = name => ({ name });
   const recipes = [{ ref: 'file:Mine', kind: 'file', name: 'Mine', fileName: 'Mine.md', structure: part('Standard'), voice: part('Academic rigor'), format: part('Standard'), update: 'merge', issues: [] },
     { ref: 'file:Broken', kind: 'file', name: 'Broken', fileName: 'Broken.md', structure: part('Standard'), voice: part('Academic rigor'), format: part('Standard'), update: 'merge', issues: [{ line: 3, code: 'ui.detail_template_error_section_name_taken', values: [2], message: 'x' }] }];
   const styles = { refresh: async () => {}, recipes: () => recipes, openRecipe: async ref => { opened.push(ref); } };
-  const modal = new MultiResearchModal({}, ['A', 'B'], 8, models, () => {}, { repair: model => repaired.push(model), styles });
+  const modal = new MultiResearchModal({}, ['A', 'B'], 8, () => {}, { styles });
   modal.open();
   // The template and tone selects are gone, and so is "Edit this style": a problem row opens its file instead.
   assert.equal(byLabel(modal.contentEl, 'Content template'), undefined);
@@ -75,10 +72,8 @@ integrationTest('style and model pickers: a style file with a problem offers Ope
   assert.equal(openStyle(modal.contentEl).children.length > 0, true);
   button(modal.contentEl, 'Open this file').click();
   assert.deepEqual(plain(opened), ['file:Broken'], 'the style file with the problem opens');
-  byLabel(modal.contentEl, 'Model').value = 'gpt-a';
-  button(modal.contentEl, 'Fix connection…').click();
-  assert.deepEqual(repaired, ['gpt-a'], 'the fix link checks the chosen model');
-  const bare = new MultiResearchModal({}, ['A'], 8, models, () => {}); bare.open();
+  assert.equal(byLabel(modal.contentEl, 'Model'), undefined, 'the model is chosen in the chat box only');
+  const bare = new MultiResearchModal({}, ['A'], 8, () => {}); bare.open();
   assert.equal(button(bare.contentEl, 'Open this file'), undefined, 'no file link without a style folder');
   assert.equal(button(bare.contentEl, 'Fix connection…'), undefined);
 });
@@ -89,7 +84,7 @@ function nextStepHarness({ settings = {}, flow = {}, fields = {}, names = ['Chil
   const { NextStepModal, NoteStyleFileError } = load('tests/support-main-entry.ts', { obsidian: { ...obsidian, Modal, setIcon: () => {}, Notice: class { constructor(message) { notices.push(message); } hide() {} } } }, { createFragment: dom.createFragment });
   const sources = { mapSources: async () => [], synthesisTopics: names };
   const plugin = { settings: { codexUsageNoticeSeen: true, claudeUsageNoticeSeen: true, models: 'gpt-test', cliModel: 'gpt-test', cliReasoning: 'low', language, ...settings },
-    aiReadyForModel: async () => true, confirmAiUsage: async (_model, run) => { await run(); return true; }, saveSettings: async () => {}, activeTasks: new Map(), availableModels: () => ['gpt-test'], modelLabel: model => model, ...pluginOverrides };
+    currentModelChoice: () => ({ model: 'gpt-test', reasoning: 'low' }), aiReadyForModel: async () => true, confirmAiUsage: async (_model, run) => { await run(); return true; }, saveSettings: async () => {}, activeTasks: new Map(), availableModels: () => ['gpt-test'], modelLabel: model => model, ...pluginOverrides };
   const calls = { synthesize: [] };
   const selectionFlow = { names, initialTitle: 'Merged topic', defaultDirection: 'Find shared conclusions', fields: { sources, ...fields }, ...flow };
   const modal = new NextStepModal({}, plugin,
@@ -171,7 +166,7 @@ integrationTest('no mode switch in the Next Step dialog or outline import (requi
   const modal = new outline.OutlineImportModal({}, async () => {}); modal.open();
   assert.equal(radios(modal.contentEl).length, 0, 'the outline window has no mode switch');
   const multi = load('experiences/visual-map/multi-research-modal.ts', { obsidian: { ...obsidian, Modal } });
-  const dialog = new multi.MultiResearchModal({}, ['A'], 8, { list: () => [], watch: () => () => {} }, () => {}); dialog.open();
+  const dialog = new multi.MultiResearchModal({}, ['A'], 8, () => {}); dialog.open();
   assert.equal(radios(dialog.contentEl).length, 0, 'multi-research has no mode switch');
   const d = nextStepHarness();
   assert.equal(radios(d.modal.contentEl).length, 0, 'the Next Step dialog has no mode switch');
@@ -224,7 +219,7 @@ async function synthesisHarness({ language = 'en' } = {}) {
   let view;
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS, language, cliModel: 'model-a' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), quickExpandFailures: new Map(),
     rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, views: () => [view], recordFailure: (_label, error) => error.message,
-    aiReadyForModel: async () => true, confirmAiUsage: async (_model, run) => { await run(); return true; }, saveSettings: async () => {}, availableModels: () => ['model-a'], modelLabel: model => model,
+    currentModelChoice: () => ({ model: 'gpt-test', reasoning: 'low' }), aiReadyForModel: async () => true, confirmAiUsage: async (_model, run) => { await run(); return true; }, saveSettings: async () => {}, availableModels: () => ['model-a'], modelLabel: model => model,
     modelDiscoveryState: modelState, subscribeModelDiscovery: () => () => {}, refreshModelDiscovery: async provider => modelState(provider),
     askModel: async (context, _model, _reasoning, signal, _exchange, onAccepted) => {
       if (signal?.aborted) throw abortError();
@@ -514,8 +509,8 @@ integrationTest('Next Step: an older topic setting shows as the X of the line, a
 integrationTest('multi-select research dialog: one style line "Each topic\'s own setting"; a built-in sends noteStyle only (was: presets sent both values)', () => {
   const Modal = dom.makeModal();
   const { MultiResearchModal } = load('experiences/visual-map/multi-research-modal.ts', { obsidian: { ...obsidian, Modal } });
-  const submitted = []; const models = { list: () => [], watch: () => () => {} };
-  const modal = new MultiResearchModal({}, ['A', 'B'], 8, models, request => submitted.push(request));
+  const submitted = [];
+  const modal = new MultiResearchModal({}, ['A', 'B'], 8, request => submitted.push(request));
   modal.open();
   assert.equal(findAll(modal.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Note style for this run').length, 1);
   assert.equal(styleSelect(modal.contentEl).children[0].text, "Keep (Each topic's own setting)");
@@ -527,7 +522,7 @@ integrationTest('outline import dialog: the line says "Follow the topic type"; t
   const { OutlineImportModal } = load('experiences/visual-map/outline-import-modal.ts', { obsidian: { ...obsidian, Modal } });
   const requests = [];
   const open = (shallowOn, value, prefill) => {
-    const modal = new OutlineImportModal({ vault: { getMarkdownFiles: () => [] } }, async request => { requests.push(request); }, undefined, { map: 'none' }, 'tree');
+    const modal = new OutlineImportModal({ vault: { getMarkdownFiles: () => [] } }, async request => { requests.push(request); }, { map: 'none' }, 'tree');
     modal.open();
     if (value) pick(openStyle(modal.contentEl), value);
     const textarea = find(modal.contentEl, i => i.tag === 'textarea'); textarea.value = '# R\n## A'; textarea.fire('input');
@@ -614,7 +609,10 @@ integrationTest('B2 synthesize (chat): the options equal what the integration di
   await until(() => selDialogSeen.length === 1);
   const selChat = await synthesisHarness(); const selChatSeen = spyOptions(selChat);
   await chatApply(selChat, [synth(selChat.kids.map(k => k.id))], 'x'); await until(() => selChatSeen.length === 1);
-  assert.deepEqual(selChatSeen[0].options, selDialogSeen[0].options, 'selection: same TaskOptions, including the new topic\'s default name');
+  // The chat run carries the model it started with; the dialog takes the same current one when it starts.
+  const { runOnce, ...chatOptions } = selChatSeen[0].options;
+  assert.equal(runOnce.followsCurrent, true);
+  assert.deepEqual(chatOptions, selDialogSeen[0].options, 'selection: same TaskOptions, including the new topic\'s default name');
   console.log('B2 integration default options (selection):', JSON.stringify(selChatSeen[0].options));
 });
 

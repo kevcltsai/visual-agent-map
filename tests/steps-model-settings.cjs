@@ -1,0 +1,172 @@
+// One model and one reasoning level for all AI work: the move from the separate settings, and the menu in the chat box.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load, obsidian, plain, DEFAULT_SETTINGS } = require('./support.cjs');
+const dom = require('./support-dom.cjs');
+
+const { settingsFromSaved } = load('main.ts', { obsidian });
+const migration = load('core/model-settings-migration.ts');
+const save = settings => JSON.parse(JSON.stringify(settings));
+const OLD = ['treeModel', 'treeReasoning', 'researchModel', 'imageSearchModel'];
+// The old format, as version 0.38 wrote it.
+const owner = { cliModel: 'claude:opus', cliReasoning: 'medium', treeModel: 'claude:opus', treeReasoning: 'low', researchModel: '', imageSearchModel: '', language: 'zh-TW' };
+
+test('separate settings become the content pair; the old values are backed up and the old keys go', () => {
+  const now = settingsFromSaved(owner);
+  assert.equal(now.cliModel, 'claude:opus'); assert.equal(now.cliReasoning, 'medium'); assert.equal(now.language, 'zh-TW');
+  const { language: _language, ...old } = owner;
+  assert.deepEqual(plain(now.modelSettingsBackup), old);
+  for (const key of OLD) assert.ok(!(key in now), `${key} is gone`);
+  assert.deepEqual(plain(migration.modelMigrationNotice(owner)), { before: { chat: { model: 'claude:opus', reasoning: 'low' }, content: { model: 'claude:opus', reasoning: 'medium' } }, mediaReset: false });
+});
+
+test('the move runs once: saved data loads the same again, tells nothing, and a later change never touches the backup', () => {
+  const first = save(settingsFromSaved(owner));
+  assert.equal(migration.hasSplitModelSettings(first), false); assert.equal(migration.modelMigrationNotice(first), null);
+  assert.deepEqual(save(settingsFromSaved(first)), first);
+  const changed = save(settingsFromSaved({ ...first, cliModel: 'gpt-5.5', cliReasoning: 'high' }));
+  assert.equal(changed.cliModel, 'gpt-5.5'); assert.equal(changed.cliReasoning, 'high');
+  assert.deepEqual(changed.modelSettingsBackup, first.modelSettingsBackup);
+});
+
+test('old keys that come back from an older version on another device do not overwrite the backup or the choice, and say nothing again', () => {
+  const synced = { ...save(settingsFromSaved(owner)), cliModel: 'claude:sonnet', treeModel: 'claude:haiku', treeReasoning: 'high' };
+  const now = settingsFromSaved(synced);
+  assert.equal(now.cliModel, 'claude:sonnet'); assert.equal(now.modelSettingsBackup.treeModel, 'claude:opus');
+  assert.equal(migration.modelMigrationNotice(synced), null);
+});
+
+test('every old combination of models and levels lands on the content model, and on its level (automatic becomes low)', () => {
+  for (const cliModel of ['claude:opus', 'gpt-5.5', 'custom-model'])
+    for (const treeModel of ['', 'claude:haiku', 'gpt-5.5', cliModel])
+      for (const cliReasoning of ['auto', 'low', 'medium', 'high'])
+        for (const treeReasoning of ['auto', 'low', 'medium', 'high']) {
+          const old = { cliModel, cliReasoning, treeModel, treeReasoning };
+          const now = settingsFromSaved(old);
+          assert.deepEqual([now.cliModel, now.cliReasoning], [cliModel, cliReasoning === 'auto' ? 'low' : cliReasoning], JSON.stringify(old));
+          assert.deepEqual(plain(now.modelSettingsBackup), old);
+          const told = migration.modelMigrationNotice(old);
+          const same = treeModel === cliModel && treeReasoning === cliReasoning && cliReasoning !== 'auto';
+          assert.equal(!told.before, same, `old values are told only when some work changes: ${JSON.stringify(old)}`);
+        }
+});
+
+test('missing and broken old values fall back without an error; own web and picture models are told as dropped', () => {
+  const broken = settingsFromSaved({ cliModel: 7, cliReasoning: null, treeModel: {}, treeReasoning: 3, researchModel: ['x'] });
+  assert.equal(typeof broken.cliReasoning, 'string'); assert.deepEqual(plain(broken.modelSettingsBackup), {});
+  assert.equal(migration.modelMigrationNotice({ ...owner, imageSearchModel: 'claude:haiku' }).mediaReset, true);
+  assert.equal(migration.modelMigrationNotice({ cliModel: 'claude:opus', cliReasoning: 'auto' }).before.chat.reasoning, '', 'data from before the tree setting');
+});
+
+test('a new install and data without the old settings migrate nothing', () => {
+  for (const saved of [null, undefined, {}, { cliModel: 'claude:opus', cliReasoning: 'high' }]) {
+    assert.equal(migration.hasSplitModelSettings(saved), false); assert.equal(migration.modelMigrationNotice(saved), null);
+    assert.ok(!settingsFromSaved(saved).modelSettingsBackup);
+  }
+  assert.deepEqual([DEFAULT_SETTINGS.cliModel, DEFAULT_SETTINGS.cliReasoning], ['gpt-5.6-luna', 'low']);
+});
+
+test('the notice stays until it is clicked away and names the new pair, the old ones and the dropped search models', () => {
+  const shown = [];
+  const { tellModelMigration } = load('experiences/visual-map/model-choices.ts', { obsidian: { ...obsidian, Notice: class { constructor(text, ms) { shown.push([text, ms]); } } } });
+  const plugin = { settings: settingsFromSaved({ ...owner, treeModel: '', treeReasoning: 'auto', researchModel: 'claude:haiku' }) };
+  tellModelMigration(plugin, null); assert.equal(shown.length, 0);
+  tellModelMigration(plugin, migration.modelMigrationNotice({ ...owner, treeModel: '', treeReasoning: 'auto', researchModel: 'claude:haiku' }));
+  assert.equal(shown.length, 1); assert.equal(shown[0][1], 0);
+  assert.match(shown[0][0], /Claude · Opus, Medium.*chat Fast \(automatic\), Auto.*writing Claude · Opus, Medium.*Web and picture/s);
+});
+
+// ---- the choice ----
+function choicePlugin(efforts = {}) {
+  const plugin = { settings: { cliModel: 'claude:opus', cliReasoning: 'high' }, currentModelListeners: new Set(), saves: 0, saveSettings: async () => { plugin.saves++; }, rereadAllViews() {}, views: () => [], modelDiscovery: { state: () => ({ status: 'ready', models: [], reasoningEfforts: efforts }) } };
+  return plugin;
+}
+const choices = load('experiences/visual-map/model-choices.ts', { obsidian: { ...obsidian, Notice: class {} } });
+test('a model that cannot run at the current level moves it to one it has, in the same save', async () => {
+  const plugin = choicePlugin({ 'gpt-a': ['low', 'medium'], 'gpt-b': ['low', 'medium', 'high'], 'gpt-c': ['minimal'] });
+  const heard = []; choices.subscribeCurrentModel(plugin, () => heard.push({ ...plugin.settings }));
+  await choices.setCurrentModel(plugin, 'gpt-a');
+  assert.deepEqual([plugin.settings.cliModel, plugin.settings.cliReasoning, plugin.saves, heard.length], ['gpt-a', 'medium', 1, 1]);
+  await choices.setCurrentReasoning(plugin, 'high'); await choices.setCurrentModel(plugin, 'gpt-b');
+  assert.equal(plugin.settings.cliReasoning, 'high', 'a level the model has stays');
+  await choices.setCurrentModel(plugin, 'gpt-c'); assert.equal(plugin.settings.cliReasoning, 'high', 'nothing known about the levels: kept');
+});
+
+// ---- the menu ----
+const { ModelMenu } = load('experiences/visual-map/model-menu.ts', { obsidian });
+function menuFixture({ running = () => null, models = ['claude:opus', 'claude:sonnet', 'gpt-5.5'], levels = () => ['low', 'medium', 'high'] } = {}) {
+  const doc = { activeElement: null, listeners: {}, addEventListener(name, fn) { (this.listeners[name] ??= []).push(fn); }, removeEventListener(name, fn) { this.listeners[name] = this.listeners[name].filter(f => f !== fn); } };
+  const box = dom.element('div'); box.root = doc; box.ownerDocument = doc;
+  const foot = box.createDiv('foot');
+  const now = { model: 'claude:opus', reasoning: 'medium' }, told = new Set(), calls = [];
+  const changed = () => { for (const tell of [...told]) tell(); };
+  const source = {
+    current: () => ({ ...now }), models: () => models, levels,
+    label: id => ({ 'claude:opus': 'Claude · Opus', 'claude:sonnet': 'Claude · Sonnet', 'gpt-5.5': 'Codex · gpt-5.5' })[id] ?? id,
+    setModel: async model => { calls.push(model); now.model = model; changed(); }, setReasoning: async level => { calls.push(level); now.reasoning = level; changed(); },
+    watch: tell => { told.add(tell); return () => told.delete(tell); }
+  };
+  const menu = new ModelMenu(box, foot, { source, id: 'menu', running, opening: () => calls.push('opening') });
+  const button = foot.children[0], pop = box.children.find(item => dom.hasCls(item, 'vam-model-menu'));
+  for (const el of [button, pop]) el.ownerDocument = doc;
+  const rows = group => dom.findAll(pop, item => item.dataset?.group === group);
+  return { doc, menu, now, told, calls, changed, button, pop, rows, said: () => dom.texts(pop).join('|'), checked: group => rows(group).filter(row => row.attrs['aria-checked'] === 'true') };
+}
+
+test('menu: the button says provider, model and level; the menu groups the models by service and marks the choice', () => {
+  const f = menuFixture();
+  assert.equal(f.button.children.map(part => part.text).join(''), 'Claude Opus · Medium');
+  assert.equal(f.button.attrs['aria-label'], 'Model and reasoning level: Claude Opus, Medium');
+  assert.equal(f.pop.hidden, true);
+  f.button.click();
+  assert.equal(f.pop.hidden, false); assert.equal(f.button.attrs['aria-expanded'], 'true'); assert.deepEqual(f.calls, ['opening']);
+  assert.deepEqual(f.rows('model').map(row => row.children[0].text), ['Opus', 'Sonnet', 'gpt-5.5']);
+  assert.deepEqual(f.rows('level').map(row => row.text), ['Low', 'Medium', 'High'], 'no automatic level');
+  assert.equal(f.checked('model').length, 1); assert.equal(f.checked('level')[0].text, 'Medium');
+  assert.equal(f.doc.activeElement, f.checked('model')[0], 'the focus starts on the chosen model');
+});
+
+test('menu: a pick is saved, the menu stays open, and the focus goes to the new choice; picking the same one saves nothing', () => {
+  const f = menuFixture(); f.button.click();
+  f.rows('model')[0].click(); assert.deepEqual(f.calls, ['opening']);
+  f.rows('model')[2].click();
+  assert.deepEqual(f.calls, ['opening', 'gpt-5.5']); assert.equal(f.pop.hidden, false); assert.equal(f.doc.activeElement, f.checked('model')[0]);
+  f.rows('level')[2].click();
+  assert.equal(f.calls.at(-1), 'high'); assert.equal(f.doc.activeElement, f.checked('level')[0]); assert.match(f.said(), /uses the most/);
+  assert.equal(f.button.children.map(part => part.text).join(''), 'Codex gpt-5.5 · High');
+});
+
+test('menu: the arrow keys choose and wrap around, Escape closes only the menu and returns to the button, a press outside closes it', () => {
+  const f = menuFixture(); f.button.click();
+  f.rows('level')[1].keydown({ key: 'ArrowRight' }); assert.equal(f.now.reasoning, 'high');
+  f.rows('level')[2].keydown({ key: 'ArrowRight' }); assert.equal(f.now.reasoning, 'low');
+  f.rows('model')[0].keydown({ key: 'ArrowUp' }); assert.equal(f.now.model, 'gpt-5.5');
+  let stopped = 0; f.pop.keydown({ key: 'Escape', stopPropagation: () => stopped++ });
+  assert.equal(f.pop.hidden, true); assert.equal(stopped, 1); assert.equal(f.doc.activeElement, f.button);
+  f.button.click();
+  for (const fn of [...f.doc.listeners.pointerdown]) fn({ target: dom.element('div') });
+  assert.equal(f.pop.hidden, true); assert.equal(f.doc.listeners.pointerdown.length, 0);
+});
+
+test('menu: while a message runs on another pair it says so; with the same pair, or nothing running, it does not', () => {
+  let run = { model: 'claude:opus', reasoning: 'medium' };
+  const f = menuFixture({ running: () => run }); f.button.click();
+  assert.doesNotMatch(f.said(), /still uses/);
+  f.rows('level')[0].click(); assert.match(f.said(), /This message still uses Claude Opus · Medium\. A new choice starts with the next one\./);
+  run = null; f.changed(); assert.doesNotMatch(f.said(), /still uses/);
+});
+
+test('menu: a model that is not offered any more stays listed and says so; a model with one level cannot change it; unsupported levels are left out', () => {
+  const gone = menuFixture({ models: ['gpt-5.5'] }); gone.button.click();
+  assert.equal(gone.rows('model').length, 2); assert.match(gone.said(), /unavailable/i);
+  const one = menuFixture({ levels: () => ['medium'] }); one.button.click();
+  assert.equal(one.rows('level').length, 0); assert.match(one.said(), /cannot be changed/); assert.equal(one.button.children[2].text, '');
+  const two = menuFixture({ levels: () => ['low', 'medium'] }); two.button.click();
+  assert.deepEqual(two.rows('level').map(row => row.text), ['Low', 'Medium']);
+});
+
+test('menu: a change made elsewhere shows at once, and a disposed menu stops listening', () => {
+  const f = menuFixture(); f.now.model = 'claude:sonnet'; f.changed();
+  assert.equal(f.button.children[1].text, 'Sonnet');
+  f.menu.dispose(); assert.equal(f.told.size, 0);
+});

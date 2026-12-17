@@ -440,7 +440,7 @@ test('light research of one card: one brief, with its own batch', async () => {
 /** The light research on Claude, with the web look-up model left on automatic; `shown` is what the card's progress line named, in order. */
 async function light(options) {
   const h = await tree(options);
-  Object.assign(h.host.settings, { cliModel: 'claude:opus', researchModel: '', planThenSearch: false });
+  Object.assign(h.host.settings, { cliModel: 'claude:opus', planThenSearch: false });
   h.host.currentModelChoice = () => ({ model: 'claude:opus', reasoning: 'low' });
   const { ResearchProgressStore } = load('experiences/visual-map/research-progress.ts');
   h.host.researchProgress = new ResearchProgressStore();
@@ -463,15 +463,14 @@ test('light research looks up on the web look-up model, then writes on the writi
   }
 });
 
-test('light research: the look-up setting is followed by every card, and an old card that stored a model writes on the settings model too', async () => {
+test('light research: the automatic look-up model is used for every card, and an old card that stored a model writes on the settings model too', async () => {
   const h = await light();
-  h.host.settings.researchModel = 'claude:haiku';
   await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.kids[1].path), text => text.replace(/^model(-source)?:.*\n/gm, '').replace(/^---\n/, '---\nmodel: claude:fable\nmodel-source: manual\n'));
   await h.sync();
   await h.view.treeProof.levels.start('preview');
   await settled();
   const models = list => Object.fromEntries(list.map(entry => [entry.title, entry.model]));
-  assert.deepEqual(models(h.looks), { Root: 'claude:haiku', Kid1: 'claude:haiku', Kid2: 'claude:haiku' });
+  assert.deepEqual(models(h.looks), { Root: 'claude:sonnet', Kid1: 'claude:sonnet', Kid2: 'claude:sonnet' });
   assert.deepEqual(models(h.asks), { Root: 'claude:opus', Kid1: 'claude:opus', Kid2: 'claude:opus' });
 });
 

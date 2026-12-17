@@ -40,6 +40,8 @@ const WEIGHT = new Map<string, number>();
 for (const { words } of WORDS) for (const word of words) WEIGHT.set(word, (WEIGHT.get(word) ?? 0) + 1);
 /** A text needs this many words, this share of common ones, and this lead over the next language. */
 const MIN_WORDS = 12;
+/** In scripts read by their letters, this many letters. A few words do not settle the language. */
+const MIN_LETTERS = 12;
 const MIN_SHARE = 0.2;
 const LEAD = 1.4;
 
@@ -60,8 +62,9 @@ function prose(text: string): string {
 export function localLanguageOf(text: string): LocalNameLanguage | undefined {
   const body = prose(text);
   const count = (pattern: RegExp): number => body.match(pattern)?.length ?? 0;
-  const half = count(/\p{L}/gu) / 2;
-  if (!half) return undefined;
+  const letters = count(/\p{L}/gu);
+  if (letters < MIN_LETTERS) return undefined;
+  const half = letters / 2;
   const kana = count(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu);
   const han = count(/\p{Script=Han}/gu);
   if (kana + han > half) return kana >= 0.25 * (kana + han) ? "ja" : "zh-TW";

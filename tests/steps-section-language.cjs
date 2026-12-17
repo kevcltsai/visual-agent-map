@@ -75,6 +75,8 @@ test('a Japanese detail gets Japanese headings, an English or Chinese one keeps 
   assert.equal(canonicalDetail(written, 'en'), written, 'a second write changes nothing');
   assert.equal(headings(canonicalDetail(`### Core conclusions\n\n${UNSURE.en}`, 'en'))[0], 'Core conclusions');
   assert.equal(headings(canonicalDetail(`### 核心結論\n\n${TEXT['zh-TW']}`, 'zh-TW'))[0], '核心結論');
+  for (const few of ['中文結論', 'バジル'])
+    assert.equal(headings(canonicalDetail(`### Core conclusions\n\n${few}`, 'en'))[0], 'Core conclusions', 'a few words settle nothing');
   assert.equal(headings(canonicalDetail(`### Core conclusions\n\n${UNSURE.it}`, 'en'))[0], 'Core conclusions', 'not sure: left as it is');
   assert.deepEqual(headings(canonicalDetail(`### Core conclusions\n\n${TEXT['zh-TW']}`, 'en')), ['核心結論', '背景與機制', '不同看法與限制', '待確認問題', '來源', '更新紀錄'], 'the AI wrote Chinese although another language was asked for');
 });

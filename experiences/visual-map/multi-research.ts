@@ -6,7 +6,7 @@ import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
 import { researchMediaLine } from "./topic-chat-work";
 import { PlanBlocks } from "./plan-blocks";
-import { researchWebLines, type ResearchWebTally } from "./chat-research-run";
+import { researchWebText, type ResearchWebTally } from "./chat-research-run";
 import { NoteWriteRecord } from "./note-write-record";
 import { RunAvailability } from "./run-availability";
 import { TopicIntegration } from "./topic-integration";
@@ -295,7 +295,8 @@ export class MultiResearch {
           const choices = choicesFor();
           web.media = researchMediaLine(choices, {
             images: !!(request.imagesRequired || request.imagesOff),
-            videos: !!(request.videosRequired || request.videosOff)
+            videos: !!(request.videosRequired || request.videosOff),
+            light
           });
         }
         // The research plan of this batch (research editor): made once before any card starts, one per tree of two or more cards,
@@ -583,7 +584,9 @@ export class MultiResearch {
                       if (result.proof) (web.proof ??= []).push(result.proof);
                       if (result.image) (web.image ??= []).push(result.image);
                       if (!choices.switches?.web || result.retrievals === undefined) return;
-                      web.searches += result.retrievals;
+                      const searches = result.searches ?? result.retrievals;
+                      web.searches += searches;
+                      web.opened = (web.opened ?? 0) + result.retrievals - searches;
                     },
                     gate,
                     languageSource,
@@ -644,9 +647,11 @@ export class MultiResearch {
                         state.failures.length,
                         skipped
                       ),
-                      ...researchWebLines(web).map(line => line.text),
+                      researchWebText(web),
                       ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])
-                    ].join(" ")
+                    ]
+                      .filter(Boolean)
+                      .join(" ")
                   );
                 if (!batchKey) reportProposals();
                 onSettled?.(web, summaryOnly);

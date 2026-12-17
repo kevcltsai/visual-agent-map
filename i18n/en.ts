@@ -279,7 +279,8 @@ export const en = {
     "Write the outline as Markdown headings only, with no other text.\n- Use exactly one # heading for the main topic.\n- Use ## for first-level subtopics, ### for the next level, and so on.\n- Do not use bold text or bullet lists instead of headings.\n- Use at most 100 headings in total.\nOutput only the outline.",
   "ui.outline_import_preview_count": "{0} topics, {1} levels",
   "ui.outline_import_preview_empty": "Paste or generate an outline to see the preview.",
-  "ui.outline_import_shallow": "Run short research on each topic after creation (uses AI quota)",
+  "ui.outline_import_shallow":
+    "Research each subtopic briefly after creating (a single topic is researched itself; uses AI)",
   "ui.outline_import_add": "Add to mind map",
   "ui.outline_import_placement": "Put it in",
   "ui.outline_import_placement_tree": "This mind map, as a new tree",
@@ -357,12 +358,14 @@ export const en = {
   "ui.multi_research_not_started": "The research did not start because the map could not be saved.",
   "ui.multi_research_finished": "Research finished: {0} of {1} succeeded, {2} failed, {3} skipped.",
   "ui.multi_research_searches_0": "Web searches made: {0}.",
+  "ui.multi_research_searches_0_pages_1": "Web searches made: {0}; pages opened: {1}.",
   "ui.research_media_on": "on",
   "ui.research_media_off": "off",
   "ui.research_media_settings": "research switches",
   "ui.research_media_chat": "this chat request",
   "ui.research_media_line_0_1_2_3": "Find images: {0} ({1}) · Find videos: {2} ({3})",
   "ui.research_media_web_off": "Web research is off: no images or videos were looked for.",
+  "ui.research_media_light_0_1": "Find images: {0} ({1}) · A light research does not look for videos",
   "ui.multi_research_stopped": "Research stopped: {0} of {1} succeeded, {2} failed, {3} skipped.",
   "ui.outline_import_partial": "Created {0} of {1} topics: {2}",
   "ui.outline_ai_generate": "Generate an outline with AI",
@@ -2918,7 +2921,7 @@ export const en = {
   "ui.settings_find_videos_name": "Find videos while researching",
   "ui.settings_auto_short_research_name": "Short research after an outline import",
   "ui.settings_auto_short_research_desc":
-    "Researches each new topic once, briefly. This is only the starting choice of the box in the import window; you can still change it for one import.",
+    "Researches each new subtopic once, briefly (an outline of one topic: that topic). This is only the starting choice of the box in the import window; you can still change it for one import.",
   "ui.settings_auto_short_research_cost":
     "Up to 3 extra AI calls per new topic: web look-up, writing and a picture search; 1 with web research off",
   "ui.settings_max_auto_calls_name": "Most AI calls in one automatic run",
@@ -3918,7 +3921,10 @@ export const en = {
   "ui.research_skip_nothing_0": "no researched subtopic to write from {0}",
   "ui.research_skip_changed_0": "changed meanwhile {0}",
   "ui.research_skip_left_0": "not reached {0}",
-  "ui.plan_then_search": "Plan, then look up"
+  "ui.research_failed_cards_0": "Failed: {0}.",
+  "ui.research_failed_cards_0_1": "Failed: {0} and others, {1} cards in all.",
+  "ui.plan_then_search": "Plan, then look up",
+  "ui.sentence_end": "."
 } as const;
 
 export type TranslationKey = keyof typeof en;

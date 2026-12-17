@@ -53,7 +53,10 @@ export interface ResearchOutlineText {
   /** Absent: the card needs no picture. */
   cover?: string;
 }
-/** The text of each card written, by card id. A card without a whole text is left out. */
+/**
+ * The text of each card written, by card id. A card without a whole text is left out. A call sometimes answers for a card of the
+ * tree it was only shown: that text is kept too, for the caller to use when the card's own call leaves it out.
+ */
 export type ResearchOutlineReply = Map<string, ResearchOutlineText>;
 
 export const RESEARCH_OUTLINE_SCHEMA = {
@@ -149,7 +152,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
     for (const item of arrayOf(value.cards, "cards")) {
       const row = recordOf(item, "cards");
       const card = request.cards.find((_, index) => `n${index + 1}` === row.card);
-      if (!card || !request.write.includes(card.id) || texts.has(card.id)) continue;
+      if (!card || texts.has(card.id)) continue;
       const lead = singleLine(row.summary, 200);
       const points = (Array.isArray(row.points) ? row.points : [])
         .map(point => singleLine(point, 200).replace(/^(?:[-*•]|\d+[.)、])\s*/, ""))
@@ -174,7 +177,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
         ...(/^(?!none$)[\x20-\x7e]*[a-z]{3}/i.test(cover) ? { cover } : {})
       });
     }
-    if (!texts.size) fail("The reply has no whole card");
+    if (!request.write.some(id => texts.has(id))) fail("The reply has no whole card");
     return texts;
   }
 };

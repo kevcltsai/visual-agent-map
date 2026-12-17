@@ -655,6 +655,15 @@ integrationTest('importOutline under the selected topic with shallow research: r
   assert.deepEqual(h.confirms, [h.repo.settings.cliModel]);
 });
 
+integrationTest('importOutline of one title with short research: that topic is researched, as a new tree and under a topic', async () => {
+  for (const kind of ['tree', 'under']) {
+    const h = await placementHarness();
+    await h.view.outlineImport.importOutline({ nodes: api.parseOutline('# Alone').nodes, source: null, shallowResearch: true, placement: kind === 'tree' ? { kind } : { kind, parentId: h.oldRoot.id } });
+    const made = (await h.repo.readMap(h.mapPath)).nodes.find(item => ![h.oldRoot.id, h.oldChild.id].includes(item.id));
+    assert.deepEqual(plain(h.researched.map(({ parent, children }) => ({ parent, children }))), [{ parent: made.id, children: [made.id] }], kind);
+  }
+});
+
 // Fixture trashFile is a no-op; a real one moves the file out of the vault, as Obsidian's trash does.
 function realTrash(h) { h.app.fileManager.trashFile = async file => { await h.app.vault.rename(file, `.trash/${file.path}`); }; }
 

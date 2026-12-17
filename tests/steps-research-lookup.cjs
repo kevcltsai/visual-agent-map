@@ -58,6 +58,7 @@ test('1: the writing call has no web tool, and a page the look-up opened is not 
   assert.ok(result.detail.includes(`[report](${OPENED})`));
   assert.ok(result.detail.includes(MARKER), 'an address nobody opened is still marked');
   assert.ok(result.retrievals >= 2, 'the look-up retrievals are counted');
+  assert.equal(result.searches, 1, 'of them the search; the opened page is not one');
 });
 
 test('2: an address the model says it opened but no event shows is not verified and is not offered to the proofreader', async () => {

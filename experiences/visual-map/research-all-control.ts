@@ -5,7 +5,7 @@ import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
 import { MapWrite } from "./map-write";
 import { PlanBlocks } from "./plan-blocks";
-import { addTally, researchWebLines, type ResearchWebTally } from "./chat-research-run";
+import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
 import { runReport, type SkipReason } from "./research-report";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { RunAvailability } from "./run-availability";
@@ -169,6 +169,12 @@ export class ResearchAllControl {
       if (!wanted.has(id)) leftAlone.set(id, this.cardContext.isFinalQuestionId(id) ? "final" : "researched");
     // The cards this run wrote on the cards below them; they are marked when it ends.
     const writtenIds = new Set<string>();
+    const failedIds = new Set<string>();
+    const noteFailed = (outcome: ChatResearchOutcome, except: readonly string[] = []): void => {
+      if (outcome.kind !== "settled") return;
+      for (const topic of outcome.topics ?? [])
+        if (topic.status === "failed" && !except.includes(topic.id)) failedIds.add(topic.id);
+    };
     const report = (done: number, failed: number, stopped: boolean): string =>
       runReport({
         name: t(again ? "ui.research_all_again" : onlyNew ? "ui.research_all_notes" : "ui.research_all"),
@@ -176,6 +182,7 @@ export class ResearchAllControl {
         total: new Set([...treeCards, ...wanted]).size,
         done,
         failed,
+        failedTitles: [...failedIds].map(id => this.cardContext.describeForReview(id)?.title ?? id),
         reasons: [...leftAlone].filter(([id]) => !writtenIds.has(id)).map(([, reason]) => reason)
       });
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
@@ -218,6 +225,7 @@ export class ResearchAllControl {
               addWeb,
               outcome => {
                 for (const id of settledIds(outcome)) writtenIds.add(id);
+                noteFailed(outcome);
                 resolve(
                   outcome.kind === "settled"
                     ? {
@@ -362,6 +370,10 @@ export class ResearchAllControl {
                       topic.id
                     ))
               );
+              noteFailed(
+                outcome,
+                unran.map(topic => topic.id)
+              );
               return {
                 kind: "settled",
                 succeeded: outcome.succeeded,
@@ -423,7 +435,7 @@ export class ResearchAllControl {
             if (outcome === "written") {
               writtenIds.add(id);
               if (unsure) web.unsure = (web.unsure ?? 0) + 1;
-            }
+            } else if (outcome === "failed") failedIds.add(id);
             return outcome;
           }
         };
@@ -455,9 +467,11 @@ export class ResearchAllControl {
         new Notice(
           [
             report(result.done, result.failed, result.stopped),
-            ...researchWebLines(web).map(line => line.text),
+            researchWebText(web),
             ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])
-          ].join(" ")
+          ]
+            .filter(Boolean)
+            .join(" ")
         );
       reportProposals();
       if (live()) {

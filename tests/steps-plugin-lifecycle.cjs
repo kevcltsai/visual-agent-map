@@ -56,20 +56,6 @@ test('one external delete batch scans the maps once, however many notes were del
   plugin.onunload();
 });
 
-test('W2c plugin: prewarmClaude uses the current level, or the one it is given, for every mode', () => {
-  const plugin = newPlugin();
-  const calls = [];
-  plugin.pluginDirectory = () => '/plugin';
-  plugin.aiRuntime.claude = () => ({ prewarm: (...args) => { calls.push([args[0], args[1], args[3]]); return true; } });
-  plugin.settings.cliReasoning = 'medium';
-  plugin.prewarmClaude('claude:sonnet', undefined, false, 'synthesize');
-  plugin.prewarmClaude('claude:sonnet', undefined, true, 'task');
-  plugin.prewarmClaude('claude:sonnet', 'high', true, 'synthesize');
-  plugin.prewarmClaude('claude:sonnet', 'low', true, 'synthesize');
-  assert.deepEqual(calls.map(call => call[1]), ['medium', 'medium', 'high', 'low']);
-  assert.equal(calls[0][2], false, 'the web setting follows the dialog');
-});
-
 test('app quit (window beforeunload, no onunload) stops every running AI call so its child process cannot outlive Obsidian', () => {
   const plugin = newPlugin();
   const registered = [];

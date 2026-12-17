@@ -140,14 +140,13 @@ import { chainRebase, touchedPaths, type RenamePair } from "./core/rename-batch"
 import {
   DEFAULT_SETTINGS,
   isManagedMapPath,
-  normalizeReasoningLevel,
   rebaseMapNotePaths,
   type Note,
   Repository,
   type Settings
 } from "./repository";
 import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
-import type { AiResult, AiTaskKind, ReasoningLevel, TaskContext } from "./ai/types";
+import type { AiResult, ReasoningLevel, TaskContext } from "./ai/types";
 import { setMapChatAutoMaxCalls } from "./core/map-chat-chain";
 import { fitImageForInput } from "./ui/fit-image-input";
 import { debugLog, LogManager } from "./log-manager";
@@ -185,7 +184,6 @@ import { createPageFetch } from "./experiences/visual-map/page-transport";
 import type { ResearchObserver } from "./ai/research-observer";
 import { AiTaskService } from "./core/ai-task-service";
 import { mermaidSyntaxCheck } from "./ai/mermaid-safety";
-import { localizedResponseSchema } from "./core/steps/task/schemas";
 import { OutlineGenerationService, providerOutlineRunner } from "./core/outline-generation-service";
 import { youtubePlayable } from "./experiences/visual-map/video-playable";
 import { AnalysisDraftService, providerAnalysisDraftRunner } from "./core/analysis-draft-service";
@@ -281,7 +279,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   get chartJobs(): ReadonlyMap<string, AbortController> {
     return this.topicRuns.charts.chartJobs;
   }
-  /** Set by onunload; a late dialog event must not start a pre-warmed process after it. */
+  /** Set by onunload; a write or sync that arrives after it is refused. */
   private unloaded = false;
   /** Stage, elapsed time and the unsaved answer preview of research and chart steps in flight, keyed by note path. */
   /** Map views with a pan or zoom not yet written (waiting for the debounce or queued); unload sends them at once. */
@@ -2161,7 +2159,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     // A share build still running must not leave its wrapper on Obsidian's shared Mermaid object.
     releaseMermaidCapture();
     this.resetCodexRuntime();
-    // After this no late dialog event can start a pre-warmed process.
+    // After this a late write or sync is refused.
     this.unloaded = true;
     this.aiRuntime.dispose();
     // Pending usage writes finish; later calls are no longer recorded.
@@ -2680,24 +2678,6 @@ export default class VisualAgentMapPlugin extends Plugin {
       onWebSearchEvent,
       observer
     );
-  }
-  /**
-   * Starts an idle Claude CLI while the research dialog is open, so confirming only has to write the prompt. No model
-   * call happens until then; a run with different settings starts cold and leaves it for the dialog. A runtime that
-   * cannot pre-start drops a waiting process instead (AiCalls).
-   */
-  prewarmClaude(model: string, reasoning?: unknown, webSearch = true, mode?: AiTaskKind): void {
-    if (this.unloaded) return;
-    try {
-      const selected = normalizeReasoningLevel(reasoning ?? this.currentModelChoice().reasoning);
-      this.aiCalls.prewarm(model, {
-        effort: selected,
-        schema: localizedResponseSchema(this.settings.language),
-        webSearch
-      });
-    } catch {
-      /* Pre-starting is an optimisation: the run starts the process itself. */
-    }
   }
   /** Kills the pre-started Claude process (dialog closed unused, run stopped). */
   releaseWarmClaude(): void {

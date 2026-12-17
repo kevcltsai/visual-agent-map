@@ -98,7 +98,7 @@ const OVERSIZED = new Map([
   // ---
   ['experiences/visual-map/map-chat.ts', 2781],
   // ---
-  ['main.ts', 2726],
+  ['main.ts', 2706],
   // ---
   ['repository.ts', 2860],
   // ---

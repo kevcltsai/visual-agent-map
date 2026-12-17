@@ -280,7 +280,7 @@ export const en = {
   "ui.outline_import_preview_count": "{0} topics, {1} levels",
   "ui.outline_import_preview_empty": "Paste or generate an outline to see the preview.",
   "ui.outline_import_shallow":
-    "Research each subtopic briefly after creating (a single topic is researched itself; uses AI)",
+    "After creating, run short research for each subtopic one at a time, not for the top topic (a single topic is researched itself; uses AI quota)",
   "ui.outline_import_add": "Add to mind map",
   "ui.outline_import_placement": "Put it in",
   "ui.outline_import_placement_tree": "This mind map, as a new tree",
@@ -300,7 +300,7 @@ export const en = {
   "ui.batch_failed_count": "{0} failed",
   "ui.multi_research_running_names": "{0} running: {1}",
   "ui.multi_research_running_names_more": "{0} running: {1} and more",
-  "ui.shallow_research_counts": "Short research: {0} of {1} done",
+  "ui.shallow_research_counts": "Short research of the subtopics: {0} of {1} done",
   "ui.shallow_research_current": "researching: {0}",
   "ui.retry_failed_topics": "Retry failed topics ({0})",
   "ui.retry_with_other_provider_0": "Retry with {0}",
@@ -2115,6 +2115,8 @@ export const en = {
   "ui.shallow_research_did_not_start": "Short research did not start.",
   "ui.shallow_research_progress": "Short research",
   "ui.shallow_research_stopped": "stopped",
+  "ui.shallow_research_failed_0_1_2": "Short research finished with failures: {0} cards, {1} done, {2} failed.",
+  "ui.shallow_research_top_left_0": 'Only the subtopics were researched; "{0}" was not part of it.',
   "ui.research_task": "Research task",
   "ui.codex_cli_path": "Codex CLI path",
   "ui.vam_uses_this_executable_to_start_codex_app_server": "VAM uses this executable to start codex app-server.",
@@ -3945,10 +3947,13 @@ export const en = {
   "ui.research_level_kept_0": "Your own summaries kept: {0}.",
   "ui.research_outline_tag": "Preliminary",
   "ui.research_outline_tag_writing": "Summarizing",
+  "ui.research_outline_tag_help":
+    'Preliminary: a summary the AI wrote from the whole tree, not yet checked card by card. It goes away once you research this card; you can also right-click and choose "Remove the Preliminary tag".',
   "ui.research_outline_finished_0_1_2_3_4_5":
     "{0} finished: {1} cards. {2} summaries written, {3} of your own kept, {4} skipped, {5} failed.",
   "ui.research_outline_stopped_0_1_2_3_4_5":
     "{0} stopped: {1} cards. {2} summaries written, {3} of your own kept, {4} skipped, {5} failed.",
+  "ui.research_outline_remove": 'Remove the "Preliminary" tag',
   "ui.research_run_finished_0_1_2_3_4": "{0} finished, {1} cards: {2} done, {3} skipped, {4} failed.",
   "ui.research_run_stopped_0_1_2_3_4": "{0} stopped, {1} cards: {2} done, {3} skipped, {4} failed.",
   "ui.research_skipped_why_0": "Skipped: {0}.",

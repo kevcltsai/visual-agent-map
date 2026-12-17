@@ -2656,6 +2656,7 @@ export class VisualAgentMapView extends ItemView {
       synthesize: () => this.selectionSynthesis.integrateSelected(),
       addFrame: () => this.chatMapLinks.openAddBoundary(),
       setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.aiLockControl.setAiLock(nodes, locked)),
+      clearResearchOutline: nodes => this.mapQueue.enqueue(() => this.aiLockControl.clearResearchOutline(nodes)),
       removeSelected: () => this.topicRemoval.confirmRemoveSelected(),
       finishSelection: () => this.selectionState.applySelectionChange(this.selection.toggleMultiSelect()),
       exploreImage: id => this.imageActions.exploreImage(id)

@@ -2491,6 +2491,7 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-change-tag.is-affected { background: var(--vam-hot-tag); color: var(--vam-hot-tag-ink); }
 .vam-view .vam-edge.vam-edge-hot, .vam-view .vam-relation.vam-relation-hot { stroke: var(--vam-hot-border); stroke-width: 3; }
 .vam-proof-tag { position: absolute; left: 8px; top: -10px; font-size: 12px; line-height: 18px; padding: 0 8px; border-radius: 99px; white-space: nowrap; pointer-events: none; background: var(--background-modifier-border); color: var(--text-normal); }
+.vam-proof-tag.is-outline { pointer-events: auto; cursor: default; }
 .vam-proof-tag.is-checking { background: color-mix(in srgb, var(--interactive-accent) 18%, var(--background-primary)); color: var(--interactive-accent); }
 .vam-proof-tag.is-answer { background: var(--interactive-accent); color: var(--text-on-accent); }
 .vam-proof-tag.is-outdated { background: var(--vam-hot-tag); color: var(--vam-hot-tag-ink); }

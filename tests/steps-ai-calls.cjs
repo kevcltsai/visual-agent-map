@@ -559,13 +559,14 @@ test('only the known calls keep a web model of their own', () => {
   const root = require('node:path').resolve(__dirname, '..');
   const files = execFileSync('git', ['grep', '-lE', 'ownWebModel: true', '--', '*.ts'], { cwd: root, encoding: 'utf8' }).trim().split('\n').sort();
   assert.deepEqual(files, [
-    // A book chapter, its proofread and its pictures; the note annotations. The picture search of research and of the
-    // map chat shares the annotations' call but is no exception: its callers give the picture search setting (steps-entry-parity).
+    // A book chapter, its proofread and its pictures.
     'core/ai-task-service.ts',
     'core/steps/book-pipeline/ai-proof.ts',
-    'core/steps/book-pipeline/find-images.ts',
-    'experiences/markdown-context/markdown-context-ai.ts'
+    'core/steps/book-pipeline/find-images.ts'
   ]);
+  // The picture search of research and of the map chat shares the annotations' call; its callers choose its model (steps-entry-parity).
+  const others = execFileSync('git', ['grep', '-hE', 'ownWebModel: [^t]', '--', '*.ts'], { cwd: root, encoding: 'utf8' }).trim().split('\n').map(line => line.trim());
+  assert.deepEqual(others, ['ownWebModel: webSearch,']);
   const main = require('node:fs').readFileSync(`${root}/main.ts`, 'utf8');
   assert.equal(main.match(/webModel: .*mediaModelFor\("research", \{ model \}\)/g)?.length, 2, 'both AiCalls of the plugin search on the automatic research model');
 });

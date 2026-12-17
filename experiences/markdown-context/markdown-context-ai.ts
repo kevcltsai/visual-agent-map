@@ -145,7 +145,8 @@ export class MarkdownContextAi {
         taskName: "markdown-context",
         signal,
         localCodex: !searching,
-        ownWebModel: true,
+        // The picture search has a model of its own; annotations take the web look-up model while they may go online.
+        ownWebModel: webSearch,
         usage: { action: "writeback", ...(own?.usageMapPath ? { mapPath: own.usageMapPath } : {}) },
         ...(own?.admission ? { admission: own.admission } : {}),
         task: {

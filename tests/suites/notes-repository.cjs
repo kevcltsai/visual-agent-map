@@ -702,17 +702,111 @@ integrationTest('full auto layout can be undone without changing parent links', 
   await view.historyTravel.travel(false);
   assert.deepEqual(plain((await repo.readMap(file)).nodes), before);
 });
-integrationTest('legacy User Notes move to preview without losing either section or duplicating on save', async () => {
-  const { repo, contents } = fixture(), n = await topicNote(repo, 'Legacy preview');
-  await repo.updateNote(n.path, { preview: 'New preview' });
-  contents.set(n.path, contents.get(n.path).replace('## 詳細內容', '## User Notes\n\nLegacy text\n\n## 詳細內容'));
-  assert.equal((await repo.readNote(n.path)).preview, 'New preview\n\nLegacy text');
-  await repo.updateNote(n.path, { summary: 'AI summary' });
-  await repo.updateNote(n.path, { detail: 'AI detail' });
-  assert.equal((await repo.readNote(n.path)).preview, 'New preview\n\nLegacy text');
-  assert.doesNotMatch(contents.get(n.path), /## User Notes/);
-  await repo.updateNote(n.path, { preview: '' });
-  assert.equal((await repo.readNote(n.path)).preview, '');
+integrationTest('the user\'s own sections and paragraphs stay where they are, word for word, through research writes, a preview edit and the rebuild on opening a map', async () => {
+  for (const language of ['en', 'zh-TW']) {
+    const { repo, contents } = fixture(language), n = await topicNote(repo, 'Own words');
+    const file = () => contents.get(n.path);
+    await repo.updateNote(n.path, { summary: 'First', detail: 'D1', prompt: 'Task', preview: 'P1' });
+    const own = {
+      title: 'Under the title.',
+      summary: '## User Notes\n\nMy note: keep this.\n\n![[mine.png]]',
+      preview: 'A line right under the preview box.\n\n### A small heading\n\n- a\n- b',
+      detail: '## My thoughts\n\n```js\n// code\n```\n\nText[^1]\n\n[^1]: A footnote.',
+      prompt: '### After the task\n\nLast words.'
+    };
+    const detailHeading = /^## (?:Detail|詳細內容)$/m.exec(file())[0];
+    const summaryHeading = /^## (?:Current Summary|目前摘要)$/m.exec(file())[0];
+    contents.set(n.path, file()
+      .replace(summaryHeading, `${own.title}\n\n${summaryHeading}`)
+      .replace(/^> \[!info\]- (?:Preview|預覽)$/m, match => `${own.summary}\n\n${match}`)
+      .replace(detailHeading, `${own.preview}\n\n${detailHeading}`)
+      .replace(/^> \[!info\]- (?:Prompt|提示)$/m, match => `${own.detail}\n\n${match}`)
+      .replace('> Task', `> Task\n\n${own.prompt}`));
+    const places = () => Object.values(own).map(text => file().indexOf(text));
+    const stays = when => {
+      const at = places();
+      const marks = [0, ...[summaryHeading, '> [!info]- ', detailHeading, '> Task'].map(text => file().indexOf(text))];
+      assert.ok(at.every(index => index > 0), `${language}, ${when}: ${file()}`);
+      const marksOf = [[file().indexOf('# Own words'), marks[1]], [marks[1], marks[2]], [marks[2], marks[3]], [marks[3], marks[4]], [marks[4], file().length]];
+      at.forEach((index, i) => assert.ok(index > marksOf[i][0] && index < marksOf[i][1], `${language}, ${when}: part ${i} moved\n${file()}`));
+      assert.doesNotMatch(file(), /callout:end/);
+    };
+    stays('as typed');
+    const read = await repo.readNote(n.path);
+    assert.deepEqual([read.summary, read.preview, read.prompt, read.detail].map(text => text.replace(/\s*## User Notes[\s\S]*/, '')), ['First', 'P1', 'Task', 'D1']);
+    await repo.updateNote(n.path, { summary: 'Second', detail: 'D2', aiDetail: 'result' });
+    stays('after a research');
+    await repo.updateNote(n.path, { preview: 'P2' });
+    stays('after a preview edit');
+    const once = file().replace(/^updated:.*\n/m, '');
+    await repo.updateNote(n.path, { summary: 'Second' });
+    assert.equal(file().replace(/^updated:.*\n/m, ''), once, 'writing the same again changes nothing');
+  }
+});
+integrationTest('the user\'s text survives every later write, also under an emptied Preview, after the links block, under two previews, in code and in comments', async () => {
+  const start = '<!-- visual-agent-map:detail:start -->', end = '<!-- visual-agent-map:detail:end -->';
+  const links = '<!-- visual-agent-map:references:start -->\n## Reference Links\n\n- x\n<!-- visual-agent-map:references:end -->';
+  const note = ({ preview = '> [!info]- Preview\n> PV', under = '', detail = '', prompt = '', last = '' }) =>
+    ['# T', '## Current Summary\n\nSUM', preview, under, `## Detail\n\n${start}\nDET\n${end}`, detail, '> [!info]- Prompt\n> TASK', prompt, last].filter(Boolean).join('\n\n') + '\n';
+  const own = 'MINE one\n\nMINE two';
+  const shapes = {
+    'under the preview': [note({ under: own }), own],
+    'after the links block': [note({ prompt: links, last: own }), own],
+    'after the links block, Rules last': [note({ prompt: `## Rules\n\nRU\n\n${links}`, last: own }), own],
+    'after the links block, findings last': [note({ prompt: `## Working Findings\n\nWF\n\n${links}`, last: own }), own],
+    'after the links block, no preview': [note({ preview: '', prompt: links, last: own }), own],
+    'after the links block, above a dropped picture, Rules last': [note({ prompt: `## Rules\n\nRU\n\n${links}`, last: `${own}\n\n## User Notes\n\n![[a.png]]` }), own],
+    'after the links block, above a dropped picture, findings last': [note({ prompt: `## Working Findings\n\nWF\n\n${links}`, last: `${own}\n\n## User Notes\n\n![[a.png]]` }), own],
+    'after the links block, above a dropped picture, no preview': [note({ preview: '', prompt: links, last: `${own}\n\n## User Notes\n\n![[a.png]]` }), own],
+    'after the links block, a managed heading in code': [note({ under: 'x', prompt: links, last: `\`\`\`md\n## Current Summary\nMINE\n\`\`\`` }), `\`\`\`md\n## Current Summary\nMINE\n\`\`\``],
+    'an unclosed fence under the title': [note({}).replace('# T\n', `# T\n\n\`\`\`\n${own}\n`), `\`\`\`\n${own}`],
+    'an unclosed fence under the preview': [note({ under: `\`\`\`\n${own}` }), `\`\`\`\n${own}`],
+    'two unclosed fences around the summary': [note({ under: `\`\`\`\nMINE two` }).replace('# T\n', `# T\n\n\`\`\`\nMINE one\n`), `\`\`\`\nMINE one`],
+    'after the links block, with a Rules heading in code above': [note({ detail: '~~~\n## Rules\nx\n~~~', prompt: links, last: own }), own],
+    'an icon-font character': [note({ under: `MINE ${String.fromCharCode(0xe003)} one` }), `MINE ${String.fromCharCode(0xe003)} one`],
+    'under both of two previews': [note({ under: 'MINE one\n\n> [!info]- 預覽\n> PV2\n\nMINE two' }), 'MINE one\n\nMINE two'],
+    'under two previews, the other order': [note({ preview: '> [!info]- 預覽\n> PV', under: 'MINE one\n\n> [!info]- Preview\n> PV2\n\nMINE two' }), 'MINE one\n\nMINE two'],
+    'between two prompts': [note({ prompt: `${own}\n\n## Prompt\n\nTQ` }), own, 'TQ'], // clearing the first prompt leaves the second one
+    'a comment under the prompt': [note({ prompt: `<!-- mine -->\n\n${own}` }), `<!-- mine -->\n\n${own}`],
+    'an own callout under the prompt': [note({ prompt: '> [!note] mine\n> MINE one' }), '> [!note] mine\n> MINE one'],
+    'an own callout under the preview': [note({ under: '> [!note] mine\n> MINE one' }), '> [!note] mine\n> MINE one'],
+    'managed headings in code': [note({ under: '## Mine\n\n```md\n## Detail\nMINE one\n## Preview\n## Prompt\n```\n\nMINE two' }), '## Mine\n\n```md\n## Detail\nMINE one\n## Preview\n## Prompt\n```\n\nMINE two'],
+    'an indented code block': [note({ detail: '    MINE one\n      MINE two' }), '\n    MINE one\n      MINE two'],
+    'a prompt above the Detail': [`# T\n\n## Current Summary\n\nSUM\n\n> [!info]- Prompt\n> TASK\n\n${own}\n\n## Detail\n\n${start}\nDET\n${end}\n`, own]
+  };
+  const research = { summary: 'S2', detail: 'D2', aiDetail: 'result' };
+  for (const [name, [body, mine, clearedPrompt = '']] of Object.entries(shapes)) {
+    const { repo, contents } = fixture('en'), n = await topicNote(repo, 'T');
+    const head = contents.get(n.path).match(/^---\n[\s\S]*?\n---\n/)[0];
+    contents.set(n.path, head + body);
+    let before = '';
+    for (const patch of [{}, { title: 'T' }, research, { prompt: 'P2' }, { preview: 'P3' }, { preview: '' }, { summary: 'S3' }, { rules: 'R2' }, { newFindings: 'W2' }, { prompt: '' }, research, research]) {
+      if (patch.title !== undefined || Object.keys(patch).length) await repo.updateNote(n.path, patch);
+      const file = contents.get(n.path), read = await repo.readNote(n.path), when = `${name}, after ${JSON.stringify(patch)}:\n${file}`;
+      if (Object.keys(patch).length) {
+        assert.equal(file.split(mine).length, 2, when);
+        assert.doesNotMatch(file, /callout:end|code-line/, when);
+      }
+      assert.doesNotMatch([read.summary, read.preview, read.prompt, read.detail, read.rules, read.newFindings].join('\n'), /MINE|callout:end|code-line/, when);
+      for (const key of ['summary', 'preview', 'prompt', 'detail', 'rules', 'newFindings']) if (key in patch) assert.equal(read[key], key === 'prompt' && !patch.prompt ? clearedPrompt : patch[key], when);
+      before = file;
+    }
+    await repo.updateNote(n.path, research);
+    assert.equal(contents.get(n.path).replace(/^updated:.*\n/m, ''), before.replace(/^updated:.*\n/m, ''), `${name}: the same write again changes nothing`);
+  }
+});
+integrationTest('text typed under the preview survives undo and redo of the summary change above it', async () => {
+  const { repo, app, contents } = fixture('zh-TW'), n = await topicNote(repo, 'Undo');
+  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
+  const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {}, topicRuns: { stopTask() {} } });
+  view.refreshCard = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.map = map([n]);
+  await view.mapWrite.noteChange(n, { summary: 'First summary' });
+  contents.set(n.path, contents.get(n.path).replace('> First summary', '> First summary\n\nMINE'));
+  for (const redo of [false, true]) {
+    await view.historyTravel.travel(redo);
+    assert.match(contents.get(n.path), /\nMINE\n/);
+    assert.doesNotMatch((await repo.readNote(n.path)).summary, /MINE/);
+  }
 });
 integrationTest('first AI answer seeds summary and image in preview, later answers follow it until the user clears it', async () => {
   const { repo } = fixture(), n = await topicNote(repo, 'Preview default');
@@ -850,7 +944,7 @@ integrationTest('counterexample: undo of a card summary change keeps a preview t
   assert.equal(undone.preview, '第二次，我自己改的', 'the user preview survives undo');
   assert.equal(undone.previewAutoHash, edited.previewAutoHash, 'the hash is left alone with it');
 });
-integrationTest('counterexample: undo of a card summary change keeps a User Notes section added afterwards inside the preview (packet 1-fix2 R2-M1)', async () => {
+integrationTest('counterexample: undo of a card summary change keeps a User Notes section added afterwards, heading and all (packet 1-fix2 R2-M1)', async () => {
   const { repo, app, contents } = fixture(), n = await topicNote(repo, 'Undo new usernotes');
   await repo.updateNote(n.path, { summary: '第一次' });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
@@ -862,8 +956,7 @@ integrationTest('counterexample: undo of a card summary change keeps a User Note
   await view.historyTravel.travel(false);
   const undone = await repo.readNote(n.path);
   assert.equal(undone.summary, '第一次');
-  assert.match(undone.preview, /後來手加的內容/, 'the new User Notes text survives undo');
-  assert.match(contents.get(n.path), /後來手加的內容/);
+  assert.match(contents.get(n.path), /\n## User Notes\n\n後來手加的內容\n/);
 });
 integrationTest('AI answer cannot replace preview edited while task was running', async () => {
   const { repo } = fixture(), n = await topicNote(repo, 'Manual preview');
@@ -3058,6 +3151,12 @@ integrationTest('a note snapshot carries the exact parsed content and settlement
   await repo.updateNote(note.path, { status: 'running' });
   await repo.settleRunningNote(note.path, { status: 'idea' });
   assert.equal((await repo.readNote(note.path)).status, 'idea');
+  // A run that is started and stopped changes no content, so the time of the last change stays.
+  contents.set(note.path, contents.get(note.path).replace(/^updated: .*$/m, 'updated: 2026-12-05T08:00:00.000Z'));
+  const untouched = contents.get(note.path);
+  await repo.updateNote(note.path, { status: 'running' }, { keepUpdated: true });
+  await repo.settleRunningNote(note.path, { status: 'idea' });
+  assert.equal(contents.get(note.path), untouched);
 });
 
 integrationTest('a note whose managed marker is removed before a rename commit is left alone', async () => {

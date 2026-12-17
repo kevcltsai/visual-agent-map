@@ -2511,12 +2511,12 @@ export default class VisualAgentMapPlugin extends Plugin {
     query: string,
     model: string,
     signal: AbortSignal,
-    run?: ImageSearchRun
+    run?: ImageSearchRun,
+    request?: string
   ): Promise<ImageCandidate[]> {
-    const prepared = prepareImageSearch(query, run?.slots);
-    return prepared.parse(
-      await this.runMarkdownContextAi(prepared, model, signal, undefined, true, false, undefined, run)
-    );
+    const prepared = prepareImageSearch(query, run?.slots, request);
+    const raw = await this.runMarkdownContextAi(prepared, model, signal, undefined, true, false, undefined, run);
+    return prepared.parse(raw);
   }
   /** The picture suitability check of a place_image: one small call with the picture attached (the caller has asked for the usage notice). A provider error rejects. */
   checkImageSuitability(request: ImageSuitabilityRequest, run: { signal: AbortSignal }): Promise<ImageLook> {

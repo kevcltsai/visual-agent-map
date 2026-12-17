@@ -1,4 +1,4 @@
-import { setIcon } from "obsidian";
+import { setIcon, setTooltip } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
 import { type MapDocument } from "../../map-model";
@@ -163,8 +163,10 @@ export class CardMarks {
     // 全部研究大綱: the cards it writes now, and those that have only its sentence so far.
     else if (this.treeProof.levels.isWriting(id))
       card.createSpan({ cls: "vam-proof-tag is-checking", text: t("ui.research_outline_tag_writing") });
-    else if (this.notes.get(id)?.researchOutline)
-      card.createSpan({ cls: "vam-proof-tag is-outline", text: t("ui.research_outline_tag") });
+    else if (this.notes.get(id)?.researchOutline) {
+      const outline = card.createSpan({ cls: "vam-proof-tag is-outline", text: t("ui.research_outline_tag") });
+      setTooltip(outline, t("ui.research_outline_tag_help"), { placement: "top" });
+    }
     const { changed, affected, why } = this.paintMarks ?? this.host.shownChanges();
     const kind = changed.has(id) ? "changed" : affected.has(id) ? "affected" : null;
     if (kind) {

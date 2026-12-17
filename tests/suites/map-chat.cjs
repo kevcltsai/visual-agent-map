@@ -746,7 +746,7 @@ async function harness({ aim = false, document = false, empty = false, realRende
     // The switch reaches the writers a view registered (main.ts keeps the set; this stand-in keeps a list).
     registerMapChatRecordWriter: writer => { control.writers.push(writer); plugin.mapChatRecordWriters.add(writer); writer.setEnabled(settings.mapChatRecords); return () => { control.writers.splice(control.writers.indexOf(writer), 1); plugin.mapChatRecordWriters.delete(writer); }; },
     // B3: the web image search of the Markdown quick action; the thumbnail check is stubbed on the view below.
-    searchImages: async (query, model, signal) => { control.calls.push('search'); control.searches.push({ query, model, signal }); return control.search(query, model, signal); }
+    searchImages: async (query, model, signal, _run, request) => { control.calls.push('search'); control.searches.push({ query, model, signal, request }); return control.search(query, model, signal); }
   });
   const leaves = []; let activeMarkdown = null;
   const handlers = []; const linkOpens = [];
@@ -5059,7 +5059,7 @@ integrationTest('B2 synthesize: the plan card keeps the user\'s message as the i
 // ---- B3-feat: find_images (automatic placement, lifecycle) and "save as a note" ----------------------------------------
 // Owner decision 2026-11-07: every target card gets the first loadable picture in its own note, by itself - no candidate list, no click, no question.
 const { localDate, transcriptMarkdown } = load('core/map-chat-transcript.ts');
-const imageItems = count => Array.from({ length: count }, (_, i) => ({ title: `Pic ${i}`, url: `https://img.example/${i}.jpg`, source: `https://page.example/${i}` }));
+const imageItems = count => Array.from({ length: count }, (_, i) => ({ title: `Pic ${i}`, url: `https://img.example/${i}.jpg`, source: `https://page.example/${i}`, matches: true }));
 const findAct = (h, key, extra = {}) => ({ kind: 'run_map_action', action: 'find_images', nodeIds: key ? [h.ids[key]] : [], title: '', goal: '', direction: 'espresso', depth: '', images: false, ...extra });
 const allImages = h => h.view.chat.transcript().at(-1).images ?? [];
 const lastImages = (h, at = 0) => allImages(h)[at];
@@ -5069,7 +5069,7 @@ const imageRows = h => findAll(h.view.chat.logEl, i => hasClass(i, 'vam-map-chat
 const noteFile = (h, key) => h.node(key).path;
 const imageEmbed = i => `![Pic ${i}](<https://img.example/${i}.jpg>)\n\n[Pic ${i}](<https://page.example/${i}>)`;
 /** A search that answers each query with its own picture, so a note shows which search wrote it. */
-const perQuery = async query => [{ title: `Pic ${query}`, url: `https://img.example/${encodeURIComponent(query)}.jpg`, source: `https://page.example/${encodeURIComponent(query)}` }];
+const perQuery = async query => [{ title: `Pic ${query}`, url: `https://img.example/${encodeURIComponent(query)}.jpg`, source: `https://page.example/${encodeURIComponent(query)}`, matches: true }];
 /** A conversation with one open turn (the reply is still "streaming"), as while a reply's actions are applied. */
 async function imageHarness(options) {
   const h = await harness(options); await h.view.mapWrite.hydrate();
@@ -5166,7 +5166,7 @@ integrationTest('B3 find_images: a failed search says why, in words, on its row'
   assert.match(visibleText(h.view.chat.logEl), /The picture search failed: quota used up/); assert.equal(lastImages(h).reason, 'quota used up');
 });
 integrationTest('B3 find_images: nothing that loads (or only non-https results) puts nothing into the card and says so on its row', async () => {
-  for (const arrange of [h => { h.control.probe = async () => []; }, h => { h.control.search = async () => [{ title: 'Plain', url: 'http://img.example/p.jpg', source: 'https://page.example/p' }]; }]) {
+  for (const arrange of [h => { h.control.probe = async () => []; }, h => { h.control.search = async () => [{ title: 'Plain', url: 'http://img.example/p.jpg', source: 'https://page.example/p', matches: true }]; }]) {
     const { h } = await imageHarness(); h.control.search = async () => imageItems(3); arrange(h); const file = noteFile(h, 'a'); const before = h.contents.get(file);
     await apply(h, [findAct(h, 'a')]); await waitImages(h); const block = lastImages(h);
     assert.equal(block.state, 'empty'); assert.equal(block.items.length, 0); assert.match(visibleText(h.view.chat.logEl), /No loadable picture was found\. Nothing was put in\./);
@@ -5326,7 +5326,7 @@ integrationTest('R1-9 save: a card that was refused (locked, busy) is written wi
   saveButton(h).click(); await withTimeout(until(() => savedPaths(h).length === 1)); const text = h.contents.get(savedPaths(h)[0]);
   assert.match(text, /\*\*Pictures for Body\*\*\n\n[^\n]*locked/i); assert.doesNotMatch(text, /Pictures for Body\*\*\n\nNo loadable picture/); assert.doesNotMatch(text, /candidate/i); assert.match(text, /\*\*Pictures for Mind\*\*/);
   const { h: h2, chat: chat2 } = await imageHarness(); h2.control.probe = async () => []; const l2 = await apply(h2, [findAct(h2, 'a')]); await waitImages(h2); chat2.finish('Looking.', l2);
-  saveButton(h2).click(); await withTimeout(until(() => savedPaths(h2).length === 1)); assert.match(h2.contents.get(savedPaths(h2)[0]), /Pictures for Body\*\*\n\nNo loadable picture was found/, 'a plain miss keeps its sentence');
+  saveButton(h2).click(); await withTimeout(until(() => savedPaths(h2).length === 1)); assert.match(h2.contents.get(savedPaths(h2)[0]), /Pictures for Body\*\*\n\nNo picture was found that clearly shows what you asked for/, 'a plain miss keeps its sentence');
 });
 integrationTest('R1-10 find_images: one action per card (what the model sends) is ONE result line and one progress line - no row per action, no 0/1 each', async () => {
   const { h, chat } = await imageHarness(); const gate = deferred(); h.control.search = async query => { await gate.promise; return perQuery(query); };
@@ -5344,7 +5344,7 @@ integrationTest('B3 results stay under the reply that asked for them when the ne
   assert.equal(chat.transcript()[1].images[0], block); assert.equal(imageRows(h).length, 1, 'still on screen');
 });
 integrationTest('B3 find_images: the placed picture\'s source and title are text; a title with HTML or brackets adds no extra picture to the card and is cleaned by imageMarkdown', async () => {
-  const { h } = await imageHarness(); h.control.search = async () => [{ title: '<img src=x onerror=alert(1)> [b] \\ c', url: 'https://img.example/p.jpg', source: 'https://page.example/p' }];
+  const { h } = await imageHarness(); h.control.search = async () => [{ title: '<img src=x onerror=alert(1)> [b] \\ c', url: 'https://img.example/p.jpg', source: 'https://page.example/p', matches: true }];
   await apply(h, [findAct(h, 'a')]); await waitImages(h);
   const detail = (await h.note('a')).detail;
   assert.equal((detail.match(/<img/gi) ?? []).length, 0); assert.equal((detail.match(/!\[/g) ?? []).length, 1, 'exactly one picture embed');
@@ -5398,7 +5398,7 @@ integrationTest('R1-1 find_images: the search words never carry a link or a doma
 });
 integrationTest('R1-2 find_images: the picture title that goes into the note is a whitelist - no backtick, %, $, =, brackets, <, >, backslash, |, ! or # reaches the note, and the text after it is untouched', async () => {
   for (const title of ['A `$= dv.x()` tail', '%% hidden %% end', '![[x]] and ![[y|z]] #tag a=b $c', '<img src=x> [b] \\ c | d', '`$=`', '%%']) {
-    const { h } = await imageHarness(); h.control.search = async () => [{ title, url: 'https://img.example/p.jpg', source: 'https://page.example/p' }];
+    const { h } = await imageHarness(); h.control.search = async () => [{ title, url: 'https://img.example/p.jpg', source: 'https://page.example/p', matches: true }];
     await h.repo.updateNote(noteFile(h, 'a'), { detail: 'Body detail text' }); await h.view.mapWrite.hydrate();
     await apply(h, [findAct(h, 'a')]); await waitImages(h); assert.equal(lastImages(h).state, 'ready', title);
     const text = h.contents.get(noteFile(h, 'a')); const detail = (await h.note('a')).detail;
@@ -5424,7 +5424,7 @@ integrationTest('R1-4 record: every card that got no picture is written to the c
   const record = new MapChatTurnRecord({ conversationId: 'c1', write: line => written.push({ v: 1, at: 'a', ...line }) }, 'c1', 1, answer, () => {});
   record.end('done', { lines: answer.lines }); record.relines();
   for (const out of [written.find(l => l.type === 'turn_end').lines, written.find(l => l.type === 'lines').lines]) {
-    const texts = out.map(l => l.text); assert.ok(texts.some(t => /^Body: .*locked/i.test(t)), JSON.stringify(texts)); assert.ok(texts.some(t => /^Mind: .*quota used up/.test(t)), JSON.stringify(texts)); assert.ok(texts.some(t => /^REM: No loadable picture was found/.test(t)), JSON.stringify(texts));
+    const texts = out.map(l => l.text); assert.ok(texts.some(t => /^Body: .*locked/i.test(t)), JSON.stringify(texts)); assert.ok(texts.some(t => /^Mind: .*quota used up/.test(t)), JSON.stringify(texts)); assert.ok(texts.some(t => /^REM: No picture was found that clearly/.test(t)), JSON.stringify(texts));
     assert.ok(!texts.some(t => /^Sleep: /.test(t)), 'the card that got a picture adds no failure row');
   }
   const restored = restoreConversation('c1', [{ v: 1, type: 'turn_start', turn: 1, at: 'a', message: 'm' }, ...written]);
@@ -9423,7 +9423,7 @@ integrationTest('R2-L find_images: a bare IP address never reaches the search wo
   assert.equal(h2.control.searches.length, 0, 'nothing is searched'); assert.equal(lastImages(h2).state, 'empty'); assert.ok(lastImages(h2).reason, 'the row says why');
 });
 integrationTest('R2-L place: a combining mark in the picture title survives the whitelist', async () => {
-  const { h } = await imageHarness(); h.control.search = async () => [{ title: 'Caf\u0065\u0301 \u0e01\u0e34\u0e19', url: 'https://img.example/p.jpg', source: 'https://page.example/p' }];
+  const { h } = await imageHarness(); h.control.search = async () => [{ title: 'Caf\u0065\u0301 \u0e01\u0e34\u0e19', url: 'https://img.example/p.jpg', source: 'https://page.example/p', matches: true }];
   await apply(h, [findAct(h, 'a')]); await waitImages(h); assert.ok((await h.note('a')).detail.includes('Caf\u0065\u0301 \u0e01\u0e34\u0e19'));
 });
 

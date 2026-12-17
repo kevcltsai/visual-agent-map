@@ -856,6 +856,7 @@ async function draftHarness() {
   class Modal extends Base { open() { modals.push(this); super.open(); } }
   const h = await placementHarness({}, { Modal, Notice, FuzzySuggestModal: class {} }, { createFragment: dom.createFragment });
   Object.assign(h.plugin, { availableModels: () => ['model-x'], modelLabel: model => model, subscribeModelDiscovery: () => () => {}, refreshModelDiscovery: async () => {} });
+  h.plugin.app = { ...h.plugin.app, workspace: { on: () => ({}), offref() {} } }; h.plugin.views = () => [];
   const gates = [], calls = [];
   const ignoreAbort = { value: false };
   h.plugin.outlineGeneration = { generate: (request, signal) => new Promise((resolve, reject) => {
@@ -947,6 +948,33 @@ integrationTest('outline AI in the background: closing the window before AI star
   assert.equal(h.calls[0].signal.aborted, false, 'the hidden run is not tied to the window any more');
   await assert.rejects(h.view.outlineAi.outlineGenerator('T').generate({ topic: 'T2', presetText: 'p' }, new AbortController().signal, () => draftInputs()), /running/i);
   h.gates[0].resolve('# T\n'); await second.run;
+});
+integrationTest('outline AI in the background: the message that the outline is ready goes with it: reviewed, dismissed or the map left', async () => {
+  for (const end of [h => h.press('Review'), h => dom.button(h.bar(), 'Review').click(), h => dom.button(h.bar(), '×').click(), h => h.view.mapQueue.dropMapBackground()]) {
+    const h = await draftHarness();
+    const { run } = await h.start();
+    h.gates[0].resolve('# T\n## A\n'); await run;
+    const [notice] = h.Notice.all; assert.equal(notice.hidden, false, 'there while the outline waits');
+    end(h); assert.equal(h.view.outlineAi.task, null); assert.equal(notice.hidden, true, String(end));
+  }
+});
+integrationTest('outline AI in the background: on another tab the message goes, the outline waits with its map; Review brings that map to the front first', async () => {
+  const h = await draftHarness(), order = [], leaf = { id: 'map' }; let changed;
+  h.view.leaf = leaf; h.plugin.views = () => [h.view];
+  Object.assign(h.plugin.app.workspace, { on: (name, run) => { changed = run; return run; }, offref: ref => { if (ref === changed) changed = undefined; }, revealLeaf: async to => { order.push(to); } });
+  const { run } = await h.start();
+  h.gates[0].resolve('# T\n## A\n'); await run;
+  const [notice] = h.Notice.all; assert.ok(String(h.log[0]).includes(h.view.map.title), 'the message names its map');
+  changed(leaf); assert.equal(notice.hidden, false, 'the map itself');
+  h.press('Review'); await dom.tick(); await dom.tick();
+  assert.deepEqual(order, [leaf]); assert.equal(h.modals.length, 1);
+  const other = await draftHarness();
+  other.view.leaf = leaf; other.plugin.views = () => [other.view];
+  Object.assign(other.plugin.app.workspace, { on: (name, run) => { changed = run; return run; }, offref: () => { changed = undefined; } });
+  const second = await other.start(); other.gates[0].resolve('# T\n## A\n'); await second.run;
+  changed({ id: 'another' });
+  assert.equal(other.Notice.all[0].hidden, true); assert.equal(other.view.outlineAi.task.state, 'done'); assert.ok(dom.button(other.bar(), 'Review'), 'the outline can still be reviewed on its map');
+  assert.equal(changed, undefined, 'listens once');
 });
 integrationTest('outline AI in the background: view close or another map aborts the run and clears the status (g)', async () => {
   const h = await draftHarness();

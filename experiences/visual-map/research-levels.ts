@@ -6,7 +6,7 @@ import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder, type Note } from "../../repository";
 import { summaryOwner } from "../../core/detail-ai-hash";
-import { summaryLead } from "../../core/deep-summary";
+import { deepSummaryOf, summaryLead } from "../../core/deep-summary";
 import { followedPreview } from "../../core/repository-note-body";
 import { localDate } from "../../core/map-chat-transcript";
 import {
@@ -19,7 +19,7 @@ import {
 import { proofBody } from "../../core/steps/research-proof/step";
 import { coverFolderName } from "../../core/book-pipeline/cover";
 import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
-import { failedCards, runReport, skippedWhy, type SkipReason } from "./research-report";
+import { failedCards, runReport, skippedWhy, stoppedWhy, type SkipReason } from "./research-report";
 import type { ChatResearchOutcome } from "./map-chat-chain-run";
 import { errorNotice } from "./note-style-picker";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
@@ -124,8 +124,13 @@ const failedOf = (outcome: ChatResearchOutcome): string[] =>
 export const summaryRule = (note: Parameters<typeof summaryOwner>[0]): "keep" | "backup" | "replace" =>
   (({ user: "keep", unknown: "backup", ai: "replace", none: "replace" }) as const)[summaryOwner(note)];
 
-/** True for a card that is not researched and whose AI summary of an earlier 深摘要 is written anew. */
-const replacesOutline = (note: Note): boolean => note.researchOutline === true && summaryRule(note) !== "keep";
+/**
+ * True for a card that is not researched and whose AI summary of an earlier 深摘要 is written anew. The mark may be gone (the
+ * user removed it): a summary of the deep form that is the AI's own counts the same.
+ */
+const replacesOutline = (note: Note): boolean =>
+  (note.researchOutline === true || (summaryOwner(note) === "ai" && !!deepSummaryOf(note.summary ?? ""))) &&
+  summaryRule(note) !== "keep";
 
 /**
  * What the summary of a researched card is written from: its preview and text, without the sentence an automatic preview starts
@@ -460,6 +465,7 @@ export class ResearchLevels {
       const total = trees.flatMap(tree => tree.cards).length;
       // A stop leaves cards without a reason of their own: they are the ones not written yet.
       const skipped = total - done - kept - failed;
+      const reasons = results.flatMap((item, at) => [...trees[at].leave, ...item.skipped]);
       const counts = [t("ui.research_all_outline"), total, done, kept, skipped, failed] as const;
       new Notice(
         [
@@ -467,10 +473,7 @@ export class ResearchLevels {
             ? t("ui.research_outline_stopped_0_1_2_3_4_5", ...counts)
             : t("ui.research_outline_finished_0_1_2_3_4_5", ...counts),
           failedCards(results.flatMap(item => item.failedTitles)),
-          skippedWhy(
-            results.flatMap((item, at) => [...trees[at].leave, ...item.skipped]),
-            skipped
-          ),
+          run.signal.aborted ? stoppedWhy(done, reasons, skipped) : skippedWhy(reasons, skipped),
           unsure ? t("ui.summary_unsure_backed_up_0", unsure) : ""
         ]
           .filter(Boolean)

@@ -141,6 +141,32 @@ test('an older researched card with points and no record of who wrote them is ba
   assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('Old sentence of 2024.')));
 });
 
+test('a summary whose numbers are not the recorded ones, with no record of its text, is backed up and written anew; a proofread still leaves it alone', async () => {
+  const { summaryLeftByProof } = load('core/detail-ai-hash.ts');
+  const h = await tree();
+  const changed = 'It costs 40 a month since the map chat looked again.';
+  await h.repo.updateNote(h.kids[0].path, { summary: 'It costs 50 a month.', detail: 'Rent rose 5% a year.', status: 'completed', aiDetail: 'result' });
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.kids[0].path), text => text.replace(/^summary-text-hash:.*\n/m, '').replaceAll('It costs 50 a month.', changed));
+  await h.sync();
+  const note = await h.note(h.kids[0]);
+  assert.equal(note.summary, changed);
+  assert.equal(summaryOwner(note), 'unknown');
+  assert.equal(summaryLeftByProof(note), true);
+  await h.view.treeProof.levels.start('outline');
+  assert.equal((await h.note(h.kids[0])).summary, deep(h.kids[0].id));
+  assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes(changed)));
+});
+
+test('text that only repeats the title, and the text of an old AI card, are not taken for the user\'s; other typed text is', () => {
+  const { readSummaryHashes, summaryLeftByProof } = load('core/detail-ai-hash.ts');
+  const owner = (note, fm = {}) => summaryOwner({ ...readSummaryHashes({ 'preview-initialized': false, ...fm }), status: 'idea', ...note });
+  assert.equal(owner({ title: 'Question · Which herb first?', summary: 'Which herb first?' }), 'unknown');
+  assert.equal(owner({ title: 'Herbs', summary: 'Which herb first?' }), 'user');
+  assert.equal(owner({ title: 'Herbs', summary: 'Mint grows fast.' }, { 'ai-card': true }), 'unknown');
+  assert.equal(owner({ title: 'Herbs', summary: 'Herbs' }, { 'summary-text-hash': 'manual' }), 'user', 'typed on the card');
+  assert.equal(summaryLeftByProof({ title: 'Herbs', summary: 'Mint grows fast.', summaryTextHash: 'manual' }), true);
+});
+
 test('the numbers of the report add up to the cards of the tree: written, kept, skipped, failed', async () => {
   const h = await tree({ children: 6, outline: async request => { const reply = replyTo(request); reply.delete(h.kids[4].id); return reply; } });
   for (const kid of h.kids.slice(0, 5)) await h.repo.updateNote(kid.path, { summary: 'Old.\n\n- a\n- b\n- c', detail: 'Its note.', status: 'completed', aiDetail: 'result' });
@@ -337,6 +363,8 @@ test('stopped while the outline is written: nothing is written', async () => {
   assert.equal((await h.note(h.root)).researchOutline, undefined);
   assert.ok(!h.view.treeProof.levels.isWriting(h.root.id));
   assert.ok(notices.at(-1).includes('stopped'));
+  assert.match(notices.at(-1), /Not reached: \d+; nothing was written to them/);
+  assert.doesNotMatch(notices.at(-1), /Saved:/, 'nothing was finished');
 });
 
 test('the web switch off reaches both levels', async () => {
@@ -450,8 +478,7 @@ test('the look-up of a deep summary: search only, on the web look-up model; the 
 test('a summary the user changed stays; only its preview is written', async () => {
   const h = await tree();
   await h.repo.updateNote(h.kids[0].path, { summary: 'Rent is 30k', aiDetail: 'result' });
-  await h.repo.updateNote(h.kids[0].path, { summary: 'Rent is 45k' });
-  await h.sync();
+  await typeSummary(h, h.kids[0], 'Rent is 45k');
   await h.view.treeProof.levels.start('outline');
   const note = await h.note(h.kids[0]);
   assert.equal(note.summary, 'Rent is 45k');
@@ -662,8 +689,7 @@ test('light research stopped during its look-up: no writing call, the note is as
   await run;
   await settled();
   assert.equal(h.asks.length, 0);
-  const bare = text => text.replace(/^updated:.*\n/m, '');
-  assert.equal(bare(await h.raw(h.kids[0])), bare(before));
+  assert.equal(await h.raw(h.kids[0]), before, 'the time of the last change too');
 });
 
 test('light research: a card changed during the look-up is not overwritten; material too long for one request goes to the look-up model in one call', async () => {
@@ -990,4 +1016,37 @@ test('a deep research names a card that was deleted after it failed, and the car
   await RA(q);
   await ended(q);
   assert.match(notices.at(-1), /3 failed\. Failed: .*Kid1.*Kid2/);
+});
+
+test('removing the 初步 mark keeps the summary, and the next deep summary still replaces it and marks it again', async () => {
+  let round = 0;
+  const h = await tree({ outline: async request => { const now = ++round; return new Map([...request.write].map(id => [id, { summary: `R${now} ${deep(id)}`, preview: `Preview of ${id}.` }])); } });
+  await h.view.treeProof.levels.start('outline');
+  const target = h.kids[0];
+  const first = await h.note(target);
+  assert.equal(first.researchOutline, true);
+  // An older note: the AI's summary with no record of who wrote it.
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(target.path), text => text.replace(/^summary-text-hash:.*\n/m, ''));
+  await h.sync();
+  await h.view.aiLockControl.clearResearchOutline([target, h.kids[1]]);
+  await h.sync();
+  const cleared = await h.note(target);
+  assert.equal(cleared.researchOutline, undefined, 'the mark is gone');
+  assert.equal(cleared.summary, first.summary, 'the summary stays');
+  assert.ok(cleared.summaryTextHash, 'the AI summary is recorded as the AI\'s');
+  assert.equal((await h.note(h.kids[1])).researchOutline, undefined, 'every selected card');
+  await h.view.treeProof.levels.start('outline');
+  const again = await h.note(target);
+  assert.notEqual(again.summary, first.summary, 'the sentence is written anew');
+  assert.equal(again.researchOutline, true, 'and the mark is back');
+  assert.ok(h.calls.at(-1).cards.every(card => card.summary !== first.summary || !h.calls.at(-1).write.includes(card.id)), 'the old sentence is not shown to the AI');
+});
+
+test('the message of a stopped run says what is saved and what was not written', () => {
+  const { runReport } = load('experiences/visual-map/research-report.ts');
+  const say = input => runReport({ name: 'Run', total: 5, done: 2, failed: 0, reasons: [], stopped: true, ...input });
+  assert.equal(say({}), 'Run stopped, 5 cards: 2 done, 3 skipped, 0 failed. Saved: 2 finished. Not reached: 3; nothing was written to them and their content is unchanged.');
+  assert.match(say({ reasons: ['locked'] }), /AI[ -]locked 1.*Not reached: 2;/i, 'a card left for another reason keeps that reason');
+  assert.doesNotMatch(say({ done: 0 }), /Saved:/);
+  assert.doesNotMatch(say({ stopped: false }), /Saved:|Not reached: /);
 });

@@ -483,7 +483,7 @@ export class VisualAgentMapView extends ItemView {
     modelLabel: model => this.plugin.modelLabel(model),
     preflight: block => this.chatImages.preflight(block),
     confirmUsage: model => this.plugin.confirmAiUsage(model, async () => undefined),
-    searchImages: (query, model, signal) => this.plugin.searchImages(query, model, signal),
+    searchImages: (words, model, signal, said) => this.plugin.searchImages(words, model, signal, undefined, said),
     probe: (found, signal, minEdge) => this.chatImages.probe(found, signal, minEdge),
     usedImageKeys: () => this.chatImages.keysOfMap(),
     coverWanted: block => {
@@ -2656,6 +2656,7 @@ export class VisualAgentMapView extends ItemView {
       synthesize: () => this.selectionSynthesis.integrateSelected(),
       addFrame: () => this.chatMapLinks.openAddBoundary(),
       setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.aiLockControl.setAiLock(nodes, locked)),
+      clearResearchOutline: nodes => this.mapQueue.enqueue(() => this.aiLockControl.clearResearchOutline(nodes)),
       removeSelected: () => this.topicRemoval.confirmRemoveSelected(),
       finishSelection: () => this.selectionState.applySelectionChange(this.selection.toggleMultiSelect()),
       exploreImage: id => this.imageActions.exploreImage(id)

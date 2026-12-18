@@ -77,7 +77,6 @@ test('showing a tab writes nothing: Map.md and every note stay byte for byte, an
   assert.ok(shown.every(node => node.height === undefined));
   assert.match(h.pv.summaryOf(h.kids[0].id), /^白話：原文/);
   assert.match(h.pv.previewOf(h.kids[0].id), /^白話預覽：/);
-  assert.equal(h.pv.nameOf(h.kids[0].id), 'Plain');
   assert.ok(h.pv.holds(h.kids[0].id));
   await h.pv.select(h.root.id, null);
   await h.pv.select(h.root.id, 'plain');
@@ -404,9 +403,11 @@ test('the tab bar offers the list of cards without a plain version and a retry',
   assert.match(bar, /plain_missing_retry_0/);
 });
 
-test('a card of a tab can be edited by the user: a button and a double click open the editor, the text is stored as the user\'s own', () => {
+test('a card of a tab can be edited by the user: the ⋯ list and a double click open the editor, the text is stored as the user\'s own; the card itself has no buttons', () => {
   const body = read('experiences/visual-map/card-body.ts');
-  assert.match(body, /vam-plain-edit-button/);
+  assert.doesNotMatch(body, /createEl\("button"|vam-plain-mark|paintPlainDetail/, 'no always-on button or tab-name text on the card');
+  assert.match(read('experiences/visual-map/card-actions.ts'), /id: "plain-edit",[\s\S]{0,700}ctx\.host\.plainEdit/);
+  assert.match(read('experiences/visual-map/view.ts'), /plainEdit: card => this\.treeProof\.plain\.editText\(card\.id\)/);
   assert.match(body, /addEventListener\("dblclick"[\s\S]{0,120}plainView\.editText\(node\.id\)/);
   assert.match(read('experiences/visual-map/plain-detail-reader.ts'), /plain_edit_open/);
   const store = load('core/plain-language/note-store.ts', { obsidian });

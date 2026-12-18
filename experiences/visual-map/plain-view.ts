@@ -198,13 +198,6 @@ export class PlainView {
       preview: plain.preview || `*${t("ui.plain_mark_original")}*\n\n${note.preview}`
     };
   }
-  /** The name of the tab this card shows. */
-  nameOf(id: string): string | undefined {
-    const root = this.held.get(id);
-    const tab = root ? this.active.get(root) : undefined;
-    return root && tab ? this.tabsOf(root).find(item => item.id === tab)?.name : undefined;
-  }
-
   /** Reads the plain version of every card of a tree for a tab. True when something differs from what was held. */
   private async load(rootId: string, tab: string): Promise<boolean> {
     const map = this.map;

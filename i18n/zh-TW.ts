@@ -3836,7 +3836,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_card_make": "產生這一張",
   "ui.plain_card_edited": "你改過",
   "ui.plain_card_kept": "這張的白話版是你改過的（或筆記已鎖定），維持原樣。",
-  "ui.plain_card_retry": "重試這一張",
   "ui.plain_card_why_empty": "這張卡的原文是空的，沒有東西可以改寫。",
   "ui.plain_card_why_locked": "這張卡已鎖定，不給 AI 動。",
   "ui.plain_card_why_numbers": "試了兩次都沒寫成：白話版出現原文沒有的數字（為了不改動事實，沒有寫入）。",
@@ -3880,10 +3879,6 @@ export const zhTW: Record<TranslationKey, string> = {
     "「{0}」：查資料並寫內容，用這個分頁的語氣，只寫進這個分頁的這張卡，原版不會被改。約 2 次 AI 呼叫（查資料、寫內容），不做大綱、圖或封面。",
   "ui.plain_research_confirm_0":
     "「{0}」：寫內容，用這個分頁的語氣，只寫進這個分頁的這張卡，原版不會被改。網路搜尋已關閉，約 1 次 AI 呼叫，不做大綱、圖或封面。",
-  "ui.plain_consent_claude":
-    "為了寫白話版，VAM 會把這棵樹各張卡的文字（以及這個分頁的語氣）透過這台電腦上登入的 Claude Code 送到 Claude，並使用你的 Claude 帳號額度；可用多少依你的 Claude 方案而定。",
-  "ui.plain_consent_codex":
-    "為了寫白話版，VAM 會把這棵樹各張卡的文字（以及這個分頁的語氣）透過你登入的 Codex 帳號送到 Codex，並使用該帳號的 Codex 額度；可用多少依你的 ChatGPT 方案而定。",
   "ui.plain_missing_0": "有 {0} 張沒產生",
   "ui.plain_missing_hint": "這些卡沒有白話版。點一張會展開並移到那張卡，那裡看得到原因和「重試這一張」。",
   "ui.plain_missing_retry_0": "重試這 {0} 張",

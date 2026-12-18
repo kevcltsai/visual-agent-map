@@ -122,6 +122,10 @@ const TABLE = [
   ['research', 'context', 'a', 'ok ro ok al pr ms bk ok'],
   ['brief-research', 'context', 'a', 'ok ro ok al pr ms bk ok'],
   // Offered only for a summary that is not known to be the AI's.
+  // A card of a shown 白話 tab (plainHeld): its research and edit run without whenEditing, so the plain-tab lock does not stop them.
+  ['plain-detail', 'more', 'b', 'ok ro ok ok pr ms ok ok', { plainHeld: () => true }],
+  ['plain-edit', 'more', 'b', 'ok ro ok ok pr ms ok ok', { plainHeld: () => true }],
+  ['plain-make', 'context', 'b', 'ok ro ok ok pr ms ok ok', { plainMissing: () => true }],
   ['rewrite-summary', 'context', 'b', 'ok ro ok ok pr ms bk ok', { note: () => ({ prompt: '', summary: 'Mine', summaryTextHash: 'manual' }) }],
   ['toggle-collapse', 'context', 'a', 'ok ro ok ok pr ms ok ok'],
   ['open-note', 'context', 'a', 'ok ro ok ok pr ms ok ok'],
@@ -175,6 +179,22 @@ test('card actions: available matches every current entry under each context', (
       eq(availability(id, surface, ctxFor(target, state, extra)), CODE[codes[index]], `${id} on ${surface} (${state})`)
     );
   }
+});
+
+test('plain-tab actions: offered only on a card of a shown 白話 tab, and open there while the tree itself is locked', () => {
+  const names = (surface, extra) => actionsFor(surface, ctxFor('b', 'normal', extra)).map(entry => entry.action.id);
+  for (const id of ['plain-detail', 'plain-edit', 'plain-make']) assert.ok(!names('more', {}).includes(id), id);
+  assert.ok(names('more', { plainHeld: () => true }).includes('plain-detail'));
+  assert.ok(names('more', { plainHeld: () => true }).includes('plain-edit'));
+  assert.ok(!names('more', { plainHeld: () => true }).includes('plain-make'));
+  assert.ok(names('more', { plainMissing: () => true }).includes('plain-make'));
+  // Not on the toolbar row: the card toolbar stays AI explore | Style | Note | ⋯.
+  eq(CARD_TOOLBAR.card, ['research', 'style', 'open-note']);
+  const plainTab = { ...ctxFor('b', 'normal', { plainHeld: () => true }), readOnly: 'plain' };
+  for (const id of ['plain-detail', 'plain-edit']) assert.deepEqual(S.plain(availability(id, 'more', plainTab)), { ok: true }, id);
+  // The ones that change the tree stay off in a plain tab.
+  assert.equal(availability('research', 'context', plainTab).ok, false);
+  assert.ok(action('plain-detail').direct && action('plain-edit').direct && action('plain-make').direct);
 });
 
 test('rewrite summary: offered for a summary the levels keep and for an emptied one of a researched card, not for the AI\'s own', () => {

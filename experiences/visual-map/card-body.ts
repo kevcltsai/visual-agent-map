@@ -110,7 +110,7 @@ export class CardBody {
         );
     }
   }
-  /** On a card of a 白話 tab: "older" when its original changed since, "edited" when the plain version is the user's, and the button that writes this one card. */
+  /** On a card of a 白話 tab: a small mark when its plain version is the user's ("edited") or was not written (with the reason); the actions are in the card's toolbar ⋯. */
   private paintPlainState(card: HTMLElement, id: string): void {
     const state = this.plainView.stateOf(id);
     if (!state || state === "fresh" || state === "older") return;
@@ -126,45 +126,6 @@ export class CardBody {
         cls: "vam-plain-why",
         text: t(`ui.plain_card_why_${why}` as TranslationKey)
       });
-    // Nothing to write for an empty or locked card: no button that would only refuse.
-    if (why === "empty" || why === "locked") return;
-    const button = row.createEl("button", {
-      cls: "vam-plain-card-button",
-      text: t(why ? "ui.plain_card_retry" : "ui.plain_card_make"),
-      attr: { type: "button" }
-    });
-    for (const type of ["pointerdown", "mousedown", "dblclick"])
-      button.addEventListener(type, event => event.stopPropagation());
-    button.addEventListener("click", event => {
-      event.stopPropagation();
-      void this.plainView.regenerate(id);
-    });
-  }
-  /** On a card of a 白話 tab: the button that opens its 白話 Detail (written only when the user asks, for this card). */
-  private paintPlainDetail(card: HTMLElement, id: string): void {
-    const button = card.createEl("button", {
-      cls: "vam-plain-card-button vam-plain-detail-button",
-      text: t("ui.plain_detail_open"),
-      attr: { type: "button" }
-    });
-    for (const type of ["pointerdown", "mousedown", "dblclick"])
-      button.addEventListener(type, event => event.stopPropagation());
-    button.addEventListener("click", event => {
-      event.stopPropagation();
-      this.plainView.openDetail(id);
-    });
-    // The summary and preview of this tab are the user's to change.
-    const edit = card.createEl("button", {
-      cls: "vam-plain-card-button vam-plain-edit-button",
-      text: t("ui.plain_edit_open"),
-      attr: { type: "button" }
-    });
-    for (const type of ["pointerdown", "mousedown", "dblclick"])
-      edit.addEventListener(type, event => event.stopPropagation());
-    edit.addEventListener("click", event => {
-      event.stopPropagation();
-      this.plainView.editText(id);
-    });
   }
   paintBody(card: HTMLElement, node: MapNode, note: Note | undefined, paint: CardBodyPaint): void {
     const { kind, research, loading, bookCard } = paint;
@@ -222,12 +183,7 @@ export class CardBody {
     }
     if (held) {
       card.addClass("vam-plain-held");
-      card.createSpan({
-        cls: "vam-plain-mark",
-        text: plainSummary ? (this.plainView.nameOf(node.id) ?? "") : t("ui.plain_mark_original")
-      });
       this.paintPlainState(card, node.id);
-      this.paintPlainDetail(card, node.id);
     }
     if (note && bookCard.issueText && this.runAvailability.hasBookPipeline())
       card.createEl("p", { cls: "vam-card-book-issue", text: bookCard.issueText });

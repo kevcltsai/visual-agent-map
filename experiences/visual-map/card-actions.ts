@@ -18,6 +18,9 @@ export type CardActionId =
   | "edge-add-topic"
   | "add-sibling"
   | "research"
+  | "plain-detail"
+  | "plain-edit"
+  | "plain-make"
   | "brief-research"
   | "rewrite-summary"
   | "style"
@@ -91,6 +94,10 @@ export interface CardActionHost {
   briefResearch(node: MapNode): void;
   /** 用 AI 重寫摘要: the AI writes this card's summary anew, also over the user's own (backed up, undoable). */
   rewriteSummary(node: MapNode): void;
+  /** A card of a shown 白話 tab: look up and write its content (this tab only), and edit its summary, preview and content. */
+  plainDetail(node: MapNode): void;
+  plainEdit(node: MapNode): void;
+  plainMake(node: MapNode): void;
   /** The Style popover (style-popover.ts) under the card's toolbar Style button (`opener`). */
   openStyle(node: MapNode, opener?: HTMLElement): void;
   rename(node: MapNode): void;
@@ -165,6 +172,10 @@ export interface CardActionContext {
   /** Where the card stands in a question tree: its root, one of its other cards, or null (a knowledge tree). */
   analysisRole?(id: string): "root" | "member" | null;
   note(id: string): PromptNoteRef | undefined;
+  /** This card belongs to a tree that shows a 白話 tab (the two plain-tab actions apply only there). */
+  plainHeld?(id: string): boolean;
+  /** This card of a shown 白話 tab has no plain version (and could get one): the tab's "write this card" applies. */
+  plainMissing?(id: string): boolean;
   isMerging(id: string): boolean;
   /** The cards' titles as one list, joined with the language's list separator. */
   titles(ids: readonly string[]): string;
@@ -209,6 +220,8 @@ export interface CardAction {
   /** A menu separator falls between two actions of different groups. */
   group: number;
   warning?: boolean;
+  /** Runs without whenEditing: a plain-tab action that writes only the tab's own text, not the tree. */
+  direct?: boolean;
   /** Whether the action belongs to this card at all (it has subtopics, it is an AI card…); one that does not is not offered. */
   applies?(ctx: CardActionContext): boolean;
   available(ctx: CardActionContext): CardAvailability;
@@ -312,6 +325,55 @@ export const CARD_ACTIONS: readonly CardAction[] = [
         ctx.note(card(ctx).id)?.aiLocked ? off(CARD_ACTION_REASONS.aiLock) : OK
       ),
     run: (ctx, options) => ctx.host.research(card(ctx), options?.opener)
+  },
+  {
+    id: "plain-detail",
+    titleKey: "ui.plain_detail_open",
+    icon: "sparkles",
+    scope: ["card"],
+    surfaces: ["more", "context"],
+    order: 31,
+    group: 2,
+    direct: true,
+    // Only on a card of a shown 白話 tab: the research writes this tab's content of the card (the tree and the original stay).
+    applies: ctx => !!ctx.node && !!ctx.plainHeld?.(ctx.node.id),
+    available: ctx =>
+      then(gate(ctx, ["presentation", "multiSelect"]), () =>
+        ctx.readOnly === true ? off(CARD_ACTION_REASONS.readOnly) : OK
+      ),
+    run: ctx => ctx.host.plainDetail(card(ctx))
+  },
+  {
+    id: "plain-edit",
+    titleKey: "ui.plain_edit_open",
+    icon: "pencil",
+    scope: ["card"],
+    surfaces: ["more", "context"],
+    order: 32,
+    group: 2,
+    direct: true,
+    applies: ctx => !!ctx.node && !!ctx.plainHeld?.(ctx.node.id),
+    available: ctx =>
+      then(gate(ctx, ["presentation", "multiSelect"]), () =>
+        ctx.readOnly === true ? off(CARD_ACTION_REASONS.readOnly) : OK
+      ),
+    run: ctx => ctx.host.plainEdit(card(ctx))
+  },
+  {
+    id: "plain-make",
+    titleKey: "ui.plain_card_make",
+    icon: "refresh-cw",
+    scope: ["card"],
+    surfaces: ["more", "context"],
+    order: 33,
+    group: 2,
+    direct: true,
+    applies: ctx => !!ctx.node && !!ctx.plainMissing?.(ctx.node.id),
+    available: ctx =>
+      then(gate(ctx, ["presentation", "multiSelect"]), () =>
+        ctx.readOnly === true ? off(CARD_ACTION_REASONS.readOnly) : OK
+      ),
+    run: ctx => ctx.host.plainMake(card(ctx))
   },
   {
     id: "style",

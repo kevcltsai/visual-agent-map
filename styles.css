@@ -2273,11 +2273,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-plain-tree-name { color: var(--text-faint); font-weight: 600; margin-right: 0.4em; }
 .vam-plain-why { color: var(--text-muted); }
 .vam-plain-preset.is-active { border-color: var(--interactive-accent); box-shadow: 0 0 0 1px var(--interactive-accent); }
-.vam-plain-mark { display: block; font-size: 0.75em; color: var(--text-faint); margin-top: 0.25em; }
 .vam-plain-state { display: flex; align-items: center; gap: 0.5em; margin-top: 0.25em; font-size: 0.75em; color: var(--text-faint); }
 .vam-plain-older { color: var(--text-warning, var(--text-muted)); font-weight: 600; }
-.vam-plain-card-button { font: inherit; font-size: inherit; height: auto; padding: 0.1em 0.6em; cursor: pointer; }
-.vam-plain-detail-button { display: block; margin-top: 0.25em; font-size: 0.75em; }
 .vam-plain-detail-body { max-height: 60vh; overflow-y: auto; margin-bottom: 12px; }
 .vam-plain-held .vam-card-resize, .vam-plain-held .vam-card-resize-y, .vam-plain-held .vam-card-resize-corner { display: none; }
 .vam-plain-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }

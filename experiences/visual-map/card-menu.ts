@@ -151,11 +151,15 @@ export class CardMenu {
         action.run(ctx, { menu });
         continue;
       }
-      const run = (newTab: boolean, target?: Menu): void =>
-        this.host.whenEditing(() => {
+      const run = (newTab: boolean, target?: Menu): void => {
+        const go = (): void => {
           const now = { ...contextNow(), surface };
           if (action.available(now).ok) action.run(now, { newTab, menu: target });
-        });
+        };
+        // A plain-tab action writes only the tab's own text: whenEditing would refuse it there.
+        if (action.direct) go();
+        else this.host.whenEditing(go);
+      };
       let sub: Menu | undefined;
       menu.addItem(item => {
         item.setTitle(t(titleKeyFor(action, surface, ctx))).setIcon(action.iconFor?.(ctx) ?? action.icon);

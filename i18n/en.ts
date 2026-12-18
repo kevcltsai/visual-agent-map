@@ -1226,6 +1226,7 @@ export const en = {
   "ui.card_action_off_multi_select": "Not available while selecting several topics",
   "ui.card_action_off_no_lockable": "None of the selected cards can be locked",
   "ui.card_action_off_deeper": "This card already has deep research",
+  "ui.card_action_off_plain_tab": "A plain-language tab only edits text; change the tree on the original tab",
   "ui.selection_locked_one_0":
     "△ 1 of them is locked or being merged ({0}), so this group cannot change color, size, position or merge. Take it out of the selection, or unlock it first.",
   "ui.selection_locked_0_1":

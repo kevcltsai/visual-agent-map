@@ -199,7 +199,7 @@ test('card actions: the table covers every action, and every unavailable answer 
   reasons.add('ui.select_at_least_two_topics').add('ui.multi_research_already_running').add('ui.card_action_off_no_lockable');
   for (const key of [...reasons, ...Object.values(R)])
     for (const [name, dictionary] of [['en', en], ['zh-TW', zhTW], ['zh-CN', zhCN]]) assert.ok(dictionary[key]?.trim(), `${key} in ${name}`);
-  assert.equal(Object.keys(R).length, 7);
+  assert.equal(Object.keys(R).length, 8);
   assert.equal(zhTW[R.aiLock], '這張卡已鎖定，不讓 AI 修改；先在工具列解除鎖定');
 });
 
@@ -587,4 +587,18 @@ test('map chat is not offered AI card actions and drops them from a reply', () =
   ] });
   const parsed = step.mapChatStep.parse(reply, { message: 'hi', language: 'en', context: { json: '{}', ids: ['x'], parents: {}, sourcePaths: [] } });
   assert.deepEqual(JSON.parse(JSON.stringify(parsed.actions.map(item => [item.kind, 'livingPrompt' in item]))), [['add_child', false]]);
+});
+
+test('a 白話 tab greys every structure action with its own reason; notes still loading keeps the old one', () => {
+  const structure = ['remove', 'edge-add-topic', 'add-topic'].map(id => CARD_ACTIONS.find(action => action.id === id)).filter(Boolean);
+  assert.ok(structure.length >= 2);
+  for (const action of structure) {
+    const ctx = action.scope.includes('card') ? ctxFor('b', 'normal') : ctxFor(null, 'normal');
+    assert.equal(action.available({ ...ctx, readOnly: 'plain' }).reasonKey, R.plainTab, action.id);
+    assert.equal(action.available({ ...ctx, readOnly: true }).reasonKey, R.readOnly, action.id);
+  }
+  assert.equal(R.plainTab, 'ui.card_action_off_plain_tab');
+  assert.notEqual(en[R.plainTab], en[R.readOnly]);
+  assert.match(zhTW[R.plainTab], /白話分頁/);
+  assert.match(read('experiences/visual-map/view.ts'), /readOnly: this\.noteLoading\.notesLoading\(\) \|\| \(this\.treeProof\.plain\.any\(\) && "plain"\),/);
 });

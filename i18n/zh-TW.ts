@@ -1152,6 +1152,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_action_off_multi_select": "選取多個議題時無法使用",
   "ui.card_action_off_no_lockable": "選取的卡都不能鎖定",
   "ui.card_action_off_deeper": "這張卡已有深研究",
+  "ui.card_action_off_plain_tab": "白話分頁只能改內容，樹的結構請到原版分頁改",
   "ui.selection_locked_one_0":
     "△ 其中 1 張已鎖定或正在合併（{0}），這一組不能改顏色、尺寸、位置或合併。把它移出選取，或先解除鎖定。",
   "ui.selection_locked_0_1":

@@ -1152,6 +1152,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.card_action_off_multi_select": "选择多个议题时无法使用",
   "ui.card_action_off_no_lockable": "选取的卡都不能锁定",
   "ui.card_action_off_deeper": "这张卡已有深研究",
+  "ui.card_action_off_plain_tab": "白话分页只能改内容，树的结构请到原版分页改",
   "ui.selection_locked_one_0":
     "△ 其中 1 张已锁定或正在合并（{0}），这一组不能改颜色、尺寸、位置或合并。把它移出选取，或先解除锁定。",
   "ui.selection_locked_0_1":

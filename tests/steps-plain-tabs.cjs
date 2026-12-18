@@ -419,7 +419,7 @@ test('a card of a tab can be edited by the user: a button and a double click ope
 test('the tree of a tab is read-only: every entry that changes the tree waits for the original tab (actions, keys, menus, clipboard, add entries, drag)', () => {
   const view = read('experiences/visual-map/view.ts');
   assert.match(view, /private whenEditing[\s\S]{0,300}this\.treeProof\.plain\.any\(\)\) return;/, 'the add-topic entries and card tools');
-  assert.match(view, /readOnly: this\.noteLoading\.notesLoading\(\) \|\| this\.treeProof\.plain\.any\(\),/, 'every card action (keys, ⋯, right click, palette: remove, add, rename, move...) reads it as read-only');
+  assert.match(view, /readOnly: this\.noteLoading\.notesLoading\(\) \|\| \(this\.treeProof\.plain\.any\(\) && "plain"\),/, 'every card action (keys, ⋯, right click, palette: remove, add, rename, move...) reads it as read-only');
   assert.match(view, /readOnly: \(\) => this\.clipboardReadOnly\(\) \|\| this\.treeProof\.plain\.any\(\),/, 'cut and paste');
   assert.match(view, /pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.holds\(node\.id\)/, 'a card of a tab is pinned: it cannot be dragged');
   assert.match(read('styles.css'), /\.vam-node\.vam-plain-held > \.vam-card-edge \{ display: none; \}/);

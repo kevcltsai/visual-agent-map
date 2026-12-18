@@ -84,10 +84,7 @@ function withoutSection(content: string, tab: string): string {
 
 /** The text of a preview as stored: it may not hold the marker lines or headings that would end its own section early. */
 const safePreview = (preview: string): string =>
-  preview
-    .replace(/<!--\s*\/?vam-plain:[^>]*-->/g, "")
-    .replace(/^## /gm, "### ")
-    .trim();
+  preview.replace(/<!--/g, "<\u200b!--").replace(/^## /gm, "### ").trim();
 
 /**
  * The note with the 白话版 of `tab` written (or removed when `stored` is undefined). `heading` is the visible title of the section

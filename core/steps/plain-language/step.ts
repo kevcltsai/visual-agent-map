@@ -1,3 +1,4 @@
+import { neutralizeAiMarkdown } from "../../../ai/markdown-neutralize";
 import { instructionLanguageOf } from "../../../i18n";
 import { singleLine } from "../../book-pipeline/text";
 import { newNumbers } from "../../plain-language/numbers";
@@ -14,6 +15,10 @@ import {
 } from "../book-pipeline/base";
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
+import previewOffEn from "./preview-off.en.md";
+import previewOffZh from "./preview-off.zh.md";
+import previewOnEn from "./preview-on.en.md";
+import previewOnZh from "./preview-on.zh.md";
 
 /** Most cards one call rewrites (a 63-card tree is about 9 calls). */
 export const PLAIN_LANGUAGE_CARDS = 7;
@@ -71,13 +76,9 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
   version: 1,
   render: request => {
     const codes = new Map(request.cards.map((card, index) => [card.id, `n${index + 1}`]));
-    const previewRule = request.rewritePreview
-      ? zh(request)
-        ? "把卡片的 `preview` 用同樣方式改寫，段落結構照原文；原文沒有預覽時寫空字串。"
-        : "the card's `preview` rewritten the same way, with the paragraphs of the original; an empty string when the original has none."
-      : zh(request)
-        ? "一律寫空字串。"
-        : "always an empty string.";
+    const previewRule = (
+      request.rewritePreview ? (zh(request) ? previewOnZh : previewOnEn) : zh(request) ? previewOffZh : previewOffEn
+    ).trim();
     return renderTemplate(zh(request) ? promptZh : promptEn, {
       languageInstruction: languageInstruction(
         request.language,
@@ -110,10 +111,12 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
       const card = request.cards.find((_, index) => `n${index + 1}` === row.card);
       if (!card || reply.texts.has(card.id) || reply.rejected.has(card.id)) continue;
       const summary =
-        typeof row.summary === "string" ? row.summary.replace(/\s+/g, " ").trim().slice(0, SUMMARY_MAX) : "";
+        typeof row.summary === "string"
+          ? neutralizeAiMarkdown(row.summary.replace(/\s+/g, " ").trim().slice(0, SUMMARY_MAX))
+          : "";
       const preview =
         request.rewritePreview && typeof row.preview === "string"
-          ? row.preview.replace(/\r\n?/g, "\n").trim().slice(0, PREVIEW_MAX)
+          ? neutralizeAiMarkdown(row.preview.replace(/\r\n?/g, "\n").trim().slice(0, PREVIEW_MAX))
           : "";
       if (!summary) {
         reply.rejected.set(card.id, "empty");

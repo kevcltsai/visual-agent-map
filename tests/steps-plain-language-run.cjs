@@ -16,7 +16,7 @@ async function tree({ plainReply, children = 2 } = {}) {
   h.calls = [];
   h.confirms = [];
   h.view.treeProof.levels.plainRun.confirm = async text => { h.confirms.push(text); return true; };
-  h.host.topicRuns.plain = async (request, signal) => {
+  h.view.treeProof.levels.plainRun.call = async (request, signal) => {
     h.calls.push(request);
     if (plainReply) return plainReply(request, signal);
     return { texts: new Map(request.cards.map(card => [card.id, plainOf(card.summary)])), rejected: new Map() };
@@ -65,7 +65,7 @@ test('the second run backs the note up first; the undo step brings every note ba
   h.view.session.history.pushSolo = entry => steps.push(entry);
   await h.view.treeProof.levels.start('plain');
   const first = await Promise.all([h.root, ...h.kids].map(h.raw));
-  h.host.topicRuns.plain = async request => ({ texts: new Map(request.cards.map(card => [card.id, plainOf(card.summary, ' 第二次')])), rejected: new Map() });
+  h.view.treeProof.levels.plainRun.call = async request => ({ texts: new Map(request.cards.map(card => [card.id, plainOf(card.summary, ' 第二次')])), rejected: new Map() });
   const backups = () => [...h.contents.keys()].filter(file => /Backup/i.test(file)).length;
   const saved = backups();
   await h.view.treeProof.levels.start('plain');
@@ -142,4 +142,15 @@ test('the step: a number the original does not have rejects the card; the style 
   assert.deepEqual(plain([...reply.rejected.entries()]), [['b', 'numbers']]);
   assert.deepEqual(plain(numbers.newNumbers('3.2% 與 2024', '漲 3.2%')), []);
   assert.deepEqual(plain(numbers.newNumbers('3.2%', '漲 3.5%')), ['3.5']);
+});
+
+test('the AI text is neutralized before it is stored: no comment opener, no live image or tag', () => {
+  const raw = JSON.stringify({ cards: [{ card: 'n1', summary: '白話 ![x](http://e.com/a.png) 3', preview: '<!-- /vam-plain:plain -->\n<!--x-->\n![a](http://e.com/b.png)' }] });
+  const reply = step.plainLanguageStep.parse(raw, { rewritePreview: true, cards: [{ id: 'c', title: 't', parentId: null, summary: '原文 3', preview: '' }] });
+  const text = reply.texts.get('c');
+  assert.ok(text, JSON.stringify([...reply.rejected]));
+  assert.ok(!/(^|[^\\])!\[/.test(text.summary + text.preview), 'no live picture');
+  const out = store.writePlain('---\n---\n\n# t\n', { id: 'plain' }, { ...text, source: '', hash: '' }, '白話');
+  assert.ok(!out.includes('<!--x-->'));
+  assert.equal(out.split('<!-- /vam-plain:plain -->').length, 2);
 });

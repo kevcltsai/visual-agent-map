@@ -13,7 +13,12 @@ import {
   type PlainStored
 } from "../../core/plain-language/note-store";
 import { defaultPlainTab, readPlainTabs, withPlainTabs, type PlainTab } from "../../core/plain-language/tabs";
-import { PLAIN_LANGUAGE_CARDS } from "../../core/steps/plain-language/step";
+import { runPlainLanguage } from "../../core/plain-language-service";
+import {
+  PLAIN_LANGUAGE_CARDS,
+  type PlainLanguageReply,
+  type PlainLanguageRequest
+} from "../../core/steps/plain-language/step";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import { errorNotice } from "./note-style-picker";
 import type { PlanNode } from "./subtree-plan";
@@ -77,6 +82,9 @@ interface PlainTally {
  */
 export class PlainLanguageRun {
   /** Asks whether to start; a test replaces it. */
+  /** One AI call of a few cards; a test replaces it. */
+  call = (request: PlainLanguageRequest, signal: AbortSignal): Promise<PlainLanguageReply> =>
+    runPlainLanguage(this.plugin.aiCalls, request, signal);
   confirm: (text: { title: string; body: string }) => Promise<boolean> = text =>
     new Promise<boolean>(resolve => new PlainConfirm(this.plugin.app, text, resolve).open());
   constructor(private readonly host: TreeProofControlHost) {}
@@ -167,7 +175,7 @@ export class PlainLanguageRun {
       const batch = ids.slice(from, from + PLAIN_LANGUAGE_CARDS);
       queue.push(async () => {
         try {
-          const reply = await this.plugin.topicRuns.plain(
+          const reply = await this.call(
             {
               ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
               language,

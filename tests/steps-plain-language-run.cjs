@@ -247,7 +247,7 @@ test('no other AI flow reads the text of a tab: the note a flow reads has none o
   await h.rewrite();
   assert.ok(!JSON.stringify(plain(await h.note(h.root))).includes('白話'));
   const root = path.resolve(__dirname, '..');
-  const allowed = new Set(['core/plain-language/note-store.ts', 'experiences/visual-map/plain-language-run.ts', 'experiences/visual-map/plain-view.ts', 'experiences/visual-map/node-details-sidebar.ts']);
+  const allowed = new Set(['core/plain-language/note-store.ts', 'experiences/visual-map/plain-language-run.ts', 'experiences/visual-map/plain-view.ts', 'experiences/visual-map/node-details-sidebar.ts', 'experiences/markdown-context/internal-markers.ts']);
   const walk = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(entry => {
     const rel = `${dir}/${entry.name}`;
     if (entry.isDirectory()) return entry.name === 'node_modules' || entry.name === 'tests' || entry.name === '.claude' ? [] : walk(rel);
@@ -284,6 +284,23 @@ test('the step: a number, link or address the original does not have rejects tha
   assert.equal(reply.rejected.get('c'), 'empty', 'a part the original has and the reply left out');
   assert.deepEqual(plain(numbers.newNumbers('3.2% 與 2024', '漲 3.2%')), []);
   assert.deepEqual(plain(numbers.newNumbers('3.2%', '漲 3.5%')), ['3.5']);
+});
+
+test('the step: links go out as short names and come back as they were, also with Chinese right after them; nothing new gets through', () => {
+  const long = `https://a.example/${'%E6%99%AF'.repeat(30)}/`;
+  const text = `升息了（[甲](https://b.example/x_(1)/y)）。接著看[乙](<${long}>)，完。`;
+  const cards = [card('a', '', '', text)];
+  const prompt = step.plainLanguageStep.render(ask(cards));
+  assert.ok(prompt.includes('[甲](L1)') && prompt.includes('[乙](L2)') && !prompt.includes('%E6'));
+  const ok = parse(cards, [{ content: '利率變高囉（[甲](L1)）。再來看看[乙](L2)，就這樣。' }]);
+  assert.equal(ok.texts.get('a')?.content, `利率變高囉（[甲](https://b.example/x_(1)/y)）。再來看看[乙](<${long}>)，就這樣。`);
+  const copied = parse(cards, [{ content: '高了（[甲](https://b.example/x_(1)/y)）。換句話說。' }]);
+  assert.ok(copied.texts.get('a'), 'an address copied whole is the same link');
+  for (const bad of ['看[丙](L3)', '看[甲](https://b.example/other)', '看[甲](https://b.example/x_(1)/y)與 https://evil.example/z', '看[甲](https://b.example/x_(1)/y)[乙](javascript:alert(1))', '看[甲](https://b.example.evil.example/x_(1)/y)', '看[甲](<https://b.example/x_(1)/y evil>)', '看[甲](L1)[乙](<obsidian://open>)', '看[甲](https://b.example\\@evil.example/x)']) {
+    assert.equal(parse(cards, [{ content: bad }]).texts.has('a'), false, bad);
+  }
+  const bare = [card('a', '', '', '見[甲](https://b.example)。好')];
+  assert.equal(parse(bare, [{ content: '看[甲](https://b.example)。evil.example' }]).texts.has('a'), false, 'a host with no slash after it keeps the strict reading');
 });
 
 test('a summary of one sentence and a list keeps its lines, through the note and back, so the card shows its first sentence like the original', async () => {

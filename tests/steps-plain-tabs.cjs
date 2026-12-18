@@ -221,7 +221,7 @@ test('the tree of a tab is read-only: every entry that changes the tree waits fo
   assert.match(view, /readOnly: this\.noteLoading\.notesLoading\(\) \|\| \(this\.treeProof\.plain\.any\(\) && "plain"\),/, 'every card action (keys, ⋯, right click, palette: remove, add, rename, move...) reads it as read-only');
   assert.match(view, /readOnly: \(\) => this\.clipboardReadOnly\(\) \|\| this\.treeProof\.plain\.any\(\),/, 'cut and paste');
   assert.match(view, /pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.any\(\)/, 'a card of a tab is pinned: it cannot be dragged');
-  assert.match(read('styles.css'), /\.vam-plain-held > \.vam-card-edge\.vam-card-edge \{ visibility: hidden; pointer-events: none; \}/);
+  assert.match(read('styles.css'), /\.vam-plain-held > \.vam-card-edge\.vam-card-edge \{ display: none; \}/);
   assert.match(read('experiences/visual-map/card-text-edit.ts'), /startCardTitleEdit[\s\S]{0,400}this\.host\.tabSummary\(node\)\) return;/, 'no title typing in place');
 });
 

@@ -1,7 +1,7 @@
 import { neutralizeAiMarkdown } from "../../../ai/markdown-neutralize";
 import { instructionLanguageOf } from "../../../i18n";
 import { singleLine } from "../../book-pipeline/text";
-import { newDestinations } from "../../plain-language/links";
+import { longLinks, newDestinations, shortLinks } from "../../plain-language/links";
 import { newNumbers } from "../../plain-language/numbers";
 import { PLAIN_INSTRUCTION_MAX } from "../../plain-language/tabs";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
@@ -102,6 +102,15 @@ function outlineText(nodes: PlainLanguageRequest["outline"]): string {
     })
     .join("\n");
 }
+/** The texts of a card with short names for its link addresses, and the addresses. */
+function named(card: Pick<PlainLanguageRequest["cards"][number], "summary" | "preview" | "content">) {
+  const addresses: string[] = [];
+  const short = (text: string): string => shortLinks(text, addresses);
+  return {
+    text: { summary: short(card.summary), preview: short(card.preview), content: short(card.content) },
+    addresses
+  };
+}
 const reads = (value: unknown): string => (typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim() : "");
 const safe = (text: string): string => noComment(neutralizeAiMarkdown(text));
 
@@ -118,13 +127,10 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
       style: JSON.stringify(singleLine(request.style, PLAIN_INSTRUCTION_MAX)),
       outline: JSON.stringify(outlineText(request.outline)),
       cards: JSON.stringify(
-        request.cards.map((card, index) => ({
-          card: `n${index + 1}`,
-          title: singleLine(card.title, 120),
-          summary: card.summary,
-          preview: card.preview,
-          content: card.content
-        }))
+        request.cards.map((card, index) => {
+          const short = named(card);
+          return { card: `n${index + 1}`, title: singleLine(card.title, 120), ...short.text };
+        })
       )
     }),
   schema: PLAIN_LANGUAGE_SCHEMA,
@@ -146,15 +152,17 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
       const problem = (from: readonly string[], to: readonly string[]): string => {
         if (from.some((text, index) => text.trim() && !to[index])) return "empty";
         const original = from.join("\n");
-        const written = to.join("\n");
-        const numbers = newNumbers(original, written);
+        const answer = to.join("\n");
+        const numbers = newNumbers(original, answer);
         if (numbers.length) return `numbers ${numbers.join(" ")}`;
-        const links = newDestinations(original, written);
+        const links = newDestinations(original, answer);
         return links.length ? `links ${links.join(" ")}` : "";
       };
-      const summary = card.summary.trim() ? safe(reads(row.summary)) : "";
-      const preview = card.preview.trim() ? safe(reads(row.preview)) : "";
-      const content = card.content.trim() ? safe(reads(row.content)) : "";
+      const { addresses } = named(card);
+      const written = (from: string, to: unknown): string => (from.trim() ? safe(longLinks(reads(to), addresses)) : "");
+      const summary = written(card.summary, row.summary);
+      const preview = written(card.preview, row.preview);
+      const content = written(card.content, row.content);
       const face = problem([card.summary, card.preview], [summary, preview]);
       const body = problem([card.content], [content]);
       const text = {

@@ -157,14 +157,13 @@ test('stylesheet: tiers show only what the ticket says, the old 60% rules stay',
   assert.match(css, /\.vam-viewport\.is-zoom-overview[^{]*\.vam-status-error/, 'anomaly labels stay');
   assert.match(css, /\.vam-viewport\.is-zoom-overview \.vam-node > \.vam-card-title \{[^}]*min\([^)]*var\(--vam-zoom[^}]*zoom:[^}]*position:\s*absolute[^}]*-webkit-line-clamp:\s*2/, 'the overview title grows as the map zooms out, two lines at most, placed over the card so the card keeps its size');
   assert.match(css, /\.vam-viewport\.is-zoom-overview[^{]*\.vam-node-stop[^{]*\{[^}]*scale\(calc\([^)]*var\(--vam-zoom/, 'the stop button is counter-scaled');
-  assert.match(css, /\.vam-card-detail-line\s*\{[^}]*display:\s*none/, 'the detail line is built but hidden by default');
-  assert.match(css, /\.vam-viewport\.is-zoom-detail \.vam-card-detail-line\s*\{[^}]*display:\s*block/);
+  assert.ok(!css.includes('vam-card-detail-line'), 'no links / type / sub-topics line at the bottom of a card');
   assert.doesNotMatch(css, /\.vam-viewport\.is-zoom-detail[^{]*\.vam-card-summary[^{]*\{[^}]*-webkit-line-clamp/, 'the detail tier shows the summary whole too');
   assert.ok(css.includes('.vam-viewport.is-zoomed-out .vam-node-header > .vam-node-rerun'), 'is-zoomed-out rule kept');
   assert.match(read('experiences/visual-map/map-camera.ts'), /const TOOLS_MIN_ZOOM = 0\.6;/);
   assert.match(read('experiences/visual-map/map-camera.ts'), /const RELATION_LABEL_MIN_ZOOM = 0\.6;/);
   assert.match(read('experiences/visual-map/map-camera.ts'), /toggleClass\("is-zoomed-out", zoom < TOOLS_MIN_ZOOM\)/);
-  assert.ok(read('experiences/visual-map/card-body.ts').includes('vam-card-detail-line'), 'renderNode builds the detail line');
+  assert.ok(!read('experiences/visual-map/card-body.ts').includes('vam-card-detail-line'), 'a card is not built with a detail line');
   assert.ok(read('experiences/visual-map/card-run-face.ts').includes('"vam-node-stop"'), 'the stop buttons carry vam-node-stop');
 });
 

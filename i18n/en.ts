@@ -1010,7 +1010,6 @@ export const en = {
   "ui.zoom_level_0_reset": "Zoom {0}, reset to 100%",
   "ui.zoom_tier_overview": "Overview",
   "ui.zoom_tier_detail": "Detail",
-  "ui.card_detail_line_0_1_2": "🔗 {0} · {1} · {2} sub-topics",
   "ui.new_map": "New mind map",
   "ui.tree_kind_topdown": "Knowledge tree",
   "ui.tree_kind_analysis": "Issue tree",

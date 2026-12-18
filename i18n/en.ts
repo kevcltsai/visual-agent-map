@@ -4147,10 +4147,6 @@ export const en = {
     "“{0}”: look things up and write the content in this tab's tone, only into this tab's card; the original is not changed. About 2 AI calls (look-up, writing); no outline, pictures or cover.",
   "ui.plain_research_confirm_0":
     "“{0}”: write the content in this tab's tone, only into this tab's card; the original is not changed. Web search is off: about 1 AI call; no outline, pictures or cover.",
-  "ui.plain_consent_claude":
-    "To write the plain version, VAM sends the text of this tree's cards (and this tab's tone) to Claude through the Claude Code sign-in on this computer. It uses your Claude account's usage; how much you can use depends on your Claude plan.",
-  "ui.plain_consent_codex":
-    "To write the plain version, VAM sends the text of this tree's cards (and this tab's tone) to Codex through your signed-in Codex account. It uses that account's Codex usage; how much you can use depends on your ChatGPT plan.",
   "ui.plain_missing_0": "{0} cards not written",
   "ui.plain_missing_hint":
     "These cards have no plain version. Pick one to unfold and go to it: its reason and the retry button are there.",

@@ -3829,5 +3829,24 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_card_redo": "重新產生這一張",
   "ui.plain_card_make": "產生這一張",
   "ui.plain_card_edited": "你改過",
-  "ui.plain_card_kept": "這張的白話版是你改過的（或筆記已鎖定），維持原樣。"
+  "ui.plain_card_kept": "這張的白話版是你改過的（或筆記已鎖定），維持原樣。",
+  "ui.plain_detail_gone": "這張卡的筆記已被移動或刪除。",
+  "ui.plain_detail_locked": "這張卡已鎖定不給 AI 動，所以沒有產生白話內容。",
+  "ui.plain_detail_empty": "這張卡還沒有內容可以改寫。",
+  "ui.plain_detail_long_0": "內容超過 {0} 字，不送出（截斷會漏掉事實）。",
+  "ui.plain_detail_kept": "這份白話內容是你改過的，維持原樣。",
+  "ui.plain_detail_confirm_0":
+    "要產生「{0}」的白話內容嗎？只用 1 次 AI 呼叫，只做這一張；原文內容不會動，舊的白話版會先備份。",
+  "ui.plain_detail_working_0": "正在產生「{0}」的白話內容…",
+  "ui.plain_detail_rejected_numbers_0": "沒有寫入：白話內容出現原文沒有的數字（{0}）。可以再按一次重試。",
+  "ui.plain_detail_rejected_links_0": "沒有寫入：白話內容出現原文沒有的網址（{0}）。可以再按一次重試。",
+  "ui.plain_detail_rejected_empty_0": "沒有寫入：AI 沒有回覆文字，可以再按一次重試。{0}",
+  "ui.plain_detail_done_0": "「{0}」的白話內容寫好了，可以復原。",
+  "ui.plain_detail_not_written": "「{0}」的白話內容沒有寫入：筆記在這段時間被改過或已鎖定。",
+  "ui.plain_detail_heading_0": "白話內容 · {0}",
+  "ui.plain_detail_undo": "白話內容",
+  "ui.plain_detail_open": "白話內容",
+  "ui.plain_detail_make": "產生白話內容",
+  "ui.plain_detail_redo": "重新產生白話內容",
+  "ui.plain_detail_older": "原文內容在這份白話版寫好之後又改過了。"
 };

@@ -4090,7 +4090,29 @@ export const en = {
   "ui.plain_card_redo": "Write this one again",
   "ui.plain_card_make": "Write this one",
   "ui.plain_card_edited": "Edited by you",
-  "ui.plain_card_kept": "This plain version is yours (you edited it or the note is locked), so it stays as it is."
+  "ui.plain_card_kept": "This plain version is yours (you edited it or the note is locked), so it stays as it is.",
+  "ui.plain_detail_gone": "This card's note was moved or deleted.",
+  "ui.plain_detail_locked": "This card is locked against the AI, so no plain content was written.",
+  "ui.plain_detail_empty": "This card has no content to rewrite yet.",
+  "ui.plain_detail_long_0":
+    "The content is longer than {0} characters; it is not sent, because a cut text would lose facts.",
+  "ui.plain_detail_kept": "You edited this plain content, so it stays as it is.",
+  "ui.plain_detail_confirm_0":
+    "Write the plain content of {0}? It is one AI call for this card only; the original content is not changed, and an earlier plain version is backed up first.",
+  "ui.plain_detail_working_0": "Writing the plain content of {0}…",
+  "ui.plain_detail_rejected_numbers_0":
+    "Nothing was written: the plain content had numbers the original does not have ({0}).",
+  "ui.plain_detail_rejected_links_0":
+    "Nothing was written: the plain content had addresses the original does not have ({0}).",
+  "ui.plain_detail_rejected_empty_0": "Nothing was written: the AI sent back no text. You can try again.{0}",
+  "ui.plain_detail_done_0": "Plain content of {0} is written. You can undo it.",
+  "ui.plain_detail_not_written": "The plain content of {0} was not written: the note changed meanwhile or is locked.",
+  "ui.plain_detail_heading_0": "Plain content · {0}",
+  "ui.plain_detail_undo": "Plain content",
+  "ui.plain_detail_open": "Plain content",
+  "ui.plain_detail_make": "Write plain content",
+  "ui.plain_detail_redo": "Write plain content again",
+  "ui.plain_detail_older": "The original content changed after this plain version was written."
 } as const;
 
 export type TranslationKey = keyof typeof en;

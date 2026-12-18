@@ -1,5 +1,8 @@
 import { outputLanguageForMap } from "../../core/content-language";
 import { ResearchLevels } from "./research-levels";
+import { readPlainDetail } from "../../core/plain-language/note-store";
+import { PlainDetailReader, plainDetailState } from "./plain-detail-reader";
+import { PlainDetailRun, originalDetailOf } from "./plain-detail-run";
 import { PlainView } from "./plain-view";
 import { PlainTabBar } from "./plain-tab-bar";
 import type { MapLayout } from "./map-layout";
@@ -12,7 +15,7 @@ import { NoteWriteRecord } from "./note-write-record";
 import { RunAvailability } from "./run-availability";
 import { CardRuns } from "./card-runs";
 import { t } from "../../i18n";
-import { Notice } from "obsidian";
+import { Notice, TFile, type Component } from "obsidian";
 import { ResearchAllRuns } from "./research-all";
 import { MapSession } from "./session/map-session";
 import { noteUndoStep, sameForUndo } from "./note-undo";
@@ -106,8 +109,11 @@ export class TreeProofControl {
   /** The tab each knowledge tree shows: the tree itself or a 白話 tab (plain-view.ts), and the bar that switches them. */
   readonly plain: PlainView;
   readonly plainBar: PlainTabBar;
+  /** The 白話 Detail of one card (plain-detail-run.ts). */
+  readonly detailRun: PlainDetailRun;
   constructor(private readonly host: TreeProofControlHost) {
     this.levels = new ResearchLevels(host);
+    this.detailRun = new PlainDetailRun(host);
     this.plain = new PlainView({
       session: () => host.session(),
       mapWrite: () => host.mapWrite(),
@@ -125,6 +131,26 @@ export class TreeProofControl {
               .catch(() => null)
           : null;
         return note ? { summary: note.summary, preview: note.previewSection ?? "", usable: !note.aiLocked } : null;
+      },
+      openDetail: (rootId, tab, cardId) => {
+        const map = host.session().map;
+        const node = map?.nodes.find(item => item.id === cardId);
+        if (!map || !node) return;
+        const title = host.session().notes.get(cardId)?.title ?? node.path;
+        const read = async () => {
+          const vault = host.noteRecord().vault();
+          const file = vault.getAbstractFileByPath(node.path);
+          const raw = file instanceof TFile ? await vault.read(file) : "";
+          const note = await host
+            .plugin()
+            .repo.readNote(node.path, map)
+            .catch(() => null);
+          const plain = readPlainDetail(raw, tab.id);
+          return { state: plainDetailState(plain, originalDetailOf(note?.detail ?? "")), text: plain?.text ?? "" };
+        };
+        new PlainDetailReader(host.plugin().app, host.owner() as Component, title, tab.name, node.path, read, () =>
+          this.detailRun.run(rootId, tab.id, cardId)
+        ).open();
       },
       render: () => host.render(),
       closed: () => host.closed()

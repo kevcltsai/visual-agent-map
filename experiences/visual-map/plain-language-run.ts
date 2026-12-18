@@ -29,8 +29,8 @@ import type { TreeProofControlHost } from "./tree-proof-control";
 /** The calls a tree of `cards` cards takes (one call is up to {@link PLAIN_LANGUAGE_CARDS} cards). */
 export const plainCalls = (cards: number): number => Math.ceil(cards / PLAIN_LANGUAGE_CARDS);
 
-type PlainMode = "missing" | "all";
-interface PlainAsk {
+export type PlainMode = "missing" | "all";
+export interface PlainAsk {
   title: string;
   body: string;
   /** Cards without an up-to-date plain version (or whose last try failed), and every card the run may write. */
@@ -38,7 +38,7 @@ interface PlainAsk {
   all: number;
 }
 
-class PlainConfirm extends Modal {
+export class PlainConfirm extends Modal {
   private settled = false;
   constructor(
     app: App,

@@ -1,0 +1,203 @@
+import { Notice, TFile, parseYaml } from "obsidian";
+import { noteTextAiLocked } from "../../note-values";
+import { t } from "../../i18n";
+import type VisualAgentMapPlugin from "../../main";
+import { joinCardUndo } from "../../map-history";
+import { isPlaceholder } from "../../repository";
+import { splitOpenItems } from "../../core/repository-note-body";
+import {
+  plainDetailHash,
+  plainDetailSafe,
+  readPlainDetail,
+  writePlainDetail,
+  type PlainDetailStored
+} from "../../core/plain-language/note-store";
+import { defaultPlainTab, readPlainTabs } from "../../core/plain-language/tabs";
+import { runPlainDetail } from "../../core/plain-language-service";
+import {
+  PLAIN_DETAIL_MAX,
+  withoutPictures,
+  type PlainDetailReply,
+  type PlainDetailRequest
+} from "../../core/steps/plain-detail/step";
+import { errorNotice } from "./note-style-picker";
+import { PlainConfirm, type PlainAsk, type PlainMode } from "./plain-language-run";
+import type { TreeProofControlHost } from "./tree-proof-control";
+
+const refuse = (message: string): false => {
+  new Notice(message);
+  return false;
+};
+
+/** What the original Detail of a card is for the 白話 Detail: the text without its picture lines and its open-items marker. */
+export const originalDetailOf = (detail: string): string => withoutPictures(splitOpenItems(detail).text);
+
+/**
+ * The 白話 Detail of ONE card (W4): written only when the user asks for it on that card, after the use is confirmed. It is stored
+ * beside the original Detail (core/plain-language/note-store.ts), which is never changed. The user's own text stays, an earlier
+ * version is backed up first, and the write is one undo step.
+ */
+export class PlainDetailRun {
+  /** One AI call; a test replaces it. */
+  call = (request: PlainDetailRequest, signal: AbortSignal): Promise<PlainDetailReply> =>
+    runPlainDetail(this.plugin.aiCalls, request, signal);
+  /** Asks whether to start; a test replaces it. */
+  confirm: (ask: PlainAsk) => Promise<PlainMode | null> = ask =>
+    new Promise<PlainMode | null>(resolve => new PlainConfirm(this.plugin.app, ask, resolve).open());
+  private readonly busy = new Set<string>();
+  constructor(private readonly host: TreeProofControlHost) {}
+  private get plugin(): VisualAgentMapPlugin {
+    return this.host.plugin();
+  }
+  isBusy(id: string): boolean {
+    return this.busy.has(id);
+  }
+
+  /** True when this card's 白話 Detail of the tab was written. */
+  async run(rootId: string, tabId: string, cardId: string): Promise<boolean> {
+    const session = this.host.session();
+    const map = session.map;
+    const node = map?.nodes.find(item => item.id === cardId);
+    if (!map || !node || this.host.closed() || this.busy.has(cardId)) return false;
+    const tab =
+      readPlainTabs(map.plainTabs, rootId).find(item => item.id === tabId) ??
+      (tabId === "plain"
+        ? defaultPlainTab(t("ui.plain_default_tab_name"), t("ui.plain_default_instruction"))
+        : undefined);
+    if (!tab) return false;
+    const vault = this.host.noteRecord().vault();
+    const file = vault.getAbstractFileByPath(node.path);
+    if (!(file instanceof TFile)) return refuse(t("ui.plain_detail_gone"));
+    const note = await this.plugin.repo.readNote(node.path, map).catch(() => null);
+    const raw = await vault.read(file);
+    if (!note || note.aiLocked || noteTextAiLocked(raw, parseYaml)) return refuse(t("ui.plain_detail_locked"));
+    const detail = originalDetailOf(note.detail);
+    if (!detail || isPlaceholder(detail)) return refuse(t("ui.plain_detail_empty"));
+    if (detail.length > PLAIN_DETAIL_MAX) return refuse(t("ui.plain_detail_long_0", PLAIN_DETAIL_MAX));
+    const old = readPlainDetail(raw, tab.id);
+    // Q5: a plain version the user changed is theirs and stays.
+    if (old && old.hash && old.hash !== plainDetailHash(old.text)) return refuse(t("ui.plain_detail_kept"));
+    const mode = await this.confirm({
+      title: t("ui.plain_confirm_title"),
+      body: t("ui.plain_detail_confirm_0", note.title),
+      missing: 1,
+      all: 1
+    });
+    if (!mode) return false;
+    const { model, reasoning } = this.host.runAvailability().runChoice();
+    const live = (): boolean => !this.host.closed() && this.host.session().map?.id === map.id;
+    this.busy.add(cardId);
+    this.host.render();
+    let wrote = false;
+    try {
+      const confirmed = await this.plugin.confirmAiUsage(model, async () => {
+        const context = this.host.cardContext();
+        const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
+        const progress = new Notice(t("ui.plain_detail_working_0", note.title), 0);
+        let reply: PlainDetailReply;
+        try {
+          reply = await this.call(
+            {
+              ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
+              language: base.contentLanguage ?? base.language,
+              model: base.model,
+              reasoning: base.reasoning,
+              title: note.title,
+              summary: note.summary,
+              style: tab.instruction,
+              detail
+            },
+            new AbortController().signal
+          );
+        } finally {
+          progress.hide?.();
+        }
+        if (reply.kind === "rejected") {
+          return void new Notice(
+            t(`ui.plain_detail_rejected_${reply.why}_0` as const, reply.blocked.slice(0, 4).join("、"))
+          );
+        }
+        wrote = await this.write(
+          node.path,
+          raw,
+          plainDetailSafe(reply.text),
+          detail,
+          tab.id,
+          t("ui.plain_detail_heading_0", tab.name),
+          old,
+          note.title
+        );
+        new Notice(t(wrote ? "ui.plain_detail_done_0" : "ui.plain_detail_not_written", note.title));
+        if (wrote && live()) await this.host.mapWrite().hydrate();
+      });
+      if (!confirmed) new Notice(t("ui.research_all_not_started"));
+    } catch (error) {
+      errorNotice(error);
+    } finally {
+      this.busy.delete(cardId);
+      if (!this.host.closed()) this.host.render();
+    }
+    return wrote;
+  }
+
+  private async write(
+    path: string,
+    seen: string,
+    text: string,
+    detail: string,
+    tab: string,
+    heading: string,
+    old: PlainDetailStored | undefined,
+    name: string
+  ): Promise<boolean> {
+    const vault = this.host.noteRecord().vault();
+    const stored: PlainDetailStored = { text, source: plainDetailHash(detail), hash: plainDetailHash(text) };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const file = vault.getAbstractFileByPath(path);
+      if (!(file instanceof TFile)) return false;
+      const raw = attempt === 0 ? seen : await vault.read(file);
+      if (noteTextAiLocked(raw, parseYaml)) return false;
+      const now = readPlainDetail(raw, tab);
+      if (now && now.hash && now.hash !== plainDetailHash(now.text)) return false;
+      if ((old || now) && !(await this.backup(path))) return false;
+      const next = writePlainDetail(raw, tab, stored, heading);
+      let done = false;
+      await vault.process(file, current => {
+        if (current !== raw) return current;
+        done = true;
+        return next;
+      });
+      if (!done) continue;
+      const step = joinCardUndo(
+        [{ name, undo: () => this.swap(path, next, raw), redo: () => this.swap(path, raw, next) }],
+        t("ui.plain_detail_undo")
+      );
+      this.host.session().history.pushSolo(step, []);
+      this.host.updateHistoryButtons();
+      return true;
+    }
+    return false;
+  }
+
+  private async swap(path: string, from: string, to: string): Promise<void> {
+    const vault = this.host.noteRecord().vault();
+    const file = vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) throw new Error(path);
+    let swapped = false;
+    await vault.process(file, current => {
+      if (current !== from) return current;
+      swapped = true;
+      return to;
+    });
+    if (!swapped) throw new Error(path);
+  }
+
+  private async backup(path: string): Promise<boolean> {
+    try {
+      const record = this.host.noteRecord();
+      return (await record.bookBackupNote(path, await record.writebackHooks().readRaw!(path))).ok;
+    } catch {
+      return false;
+    }
+  }
+}

@@ -152,7 +152,7 @@ test('no other AI flow reads a plain version: the note a flow reads has none of 
   const note = await h.note(h.root);
   assert.ok(!JSON.stringify(plain(note)).includes('白話'));
   const root = path.resolve(__dirname, '..');
-  const allowed = new Set(['core/plain-language/note-store.ts', 'experiences/visual-map/plain-language-run.ts', 'core/plain-language/tabs.ts', 'experiences/visual-map/plain-view.ts']);
+  const allowed = new Set(['core/plain-language/note-store.ts', 'experiences/visual-map/plain-language-run.ts', 'core/plain-language/tabs.ts', 'experiences/visual-map/plain-view.ts', 'experiences/visual-map/plain-detail-run.ts', 'experiences/visual-map/plain-detail-reader.ts', 'experiences/visual-map/tree-proof-control.ts']);
   const walk = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(entry => {
     const rel = `${dir}/${entry.name}`;
     if (entry.isDirectory()) return entry.name === 'node_modules' || entry.name === 'tests' || entry.name === '.claude' ? [] : walk(rel);

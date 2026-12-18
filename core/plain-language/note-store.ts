@@ -34,21 +34,26 @@ export const plainSourceHash = (summary: string, preview: string): string =>
   hashOf(`${summary.trim()}\n\n${preview.trim()}`);
 export const plainTextHash = (text: PlainText): string => plainSourceHash(text.summary, text.preview);
 
-const open = (tab: string) => `<!-- vam-plain:${tab} -->`;
-const close = (tab: string) => `<!-- /vam-plain:${tab} -->`;
+type Part = "plain" | "plain-detail";
+const open = (tab: string, part: Part = "plain") => `<!-- vam-${part}:${tab} -->`;
+const close = (tab: string, part: Part = "plain") => `<!-- /vam-${part}:${tab} -->`;
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
 /** Where the section of a tab is in a note: from its heading line to the end of its closing marker. */
-function sectionBounds(content: string, tab: string): { from: number; to: number; body: string } | undefined {
-  const start = content.indexOf(open(tab));
+function sectionBounds(
+  content: string,
+  tab: string,
+  part: Part = "plain"
+): { from: number; to: number; body: string } | undefined {
+  const start = content.indexOf(open(tab, part));
   if (start < 0) return undefined;
-  const end = content.indexOf(close(tab), start);
+  const end = content.indexOf(close(tab, part), start);
   if (end < 0) return undefined;
-  const bodyFrom = start + open(tab).length;
+  const bodyFrom = start + open(tab, part).length;
   const before = content.slice(0, start);
   const heading = /(?:^|\n)(## [^\n]*\n+)$/.exec(before);
   const from = heading ? start - heading[1].length : start;
-  return { from, to: end + close(tab).length, body: content.slice(bodyFrom, end).trim() };
+  return { from, to: end + close(tab, part).length, body: content.slice(bodyFrom, end).trim() };
 }
 
 /** The stored 白話版 of a tab; undefined when the card has none (an older note, or one never written for this tab). */
@@ -74,8 +79,8 @@ export function plainTabsIn(content: string): string[] {
 }
 
 /** The note with this tab's section taken out (and the blank lines it left). */
-function withoutSection(content: string, tab: string): string {
-  const bounds = sectionBounds(content, tab);
+function withoutSection(content: string, tab: string, part: Part = "plain"): string {
+  const bounds = sectionBounds(content, tab, part);
   if (!bounds) return content;
   const head = content.slice(0, bounds.from).replace(/\n+$/, "");
   const tail = content.slice(bounds.to).replace(/^\n+/, "");
@@ -107,6 +112,51 @@ export function writePlain(content: string, tab: string, stored: PlainStored | u
   const preview = safePreview(stored.preview);
   if (!preview) return withKeys;
   const block = `## ${heading.replace(/\s+/g, " ").trim()}\n\n${open(tab)}\n${preview}\n${close(tab)}`;
+  const reference = withKeys.indexOf(REFERENCE_START);
+  if (reference < 0) return `${withKeys.replace(/\n*$/, "")}\n\n${block}\n`;
+  return `${withKeys.slice(0, reference).replace(/\n*$/, "")}\n\n${block}\n\n${withKeys.slice(reference)}`;
+}
+
+/**
+ * The 白話 Detail of one card for one tab (W4): written only when the user asks for it on that one card. It sits beside the
+ * original Detail, which is never touched: frontmatter `plain-detail-source-<tab>` (hash of the original Detail it was written from)
+ * and `plain-detail-hash-<tab>` (hash of the text as written; any other text is the user's), and a section between two markers.
+ */
+export interface PlainDetailStored {
+  text: string;
+  /** `v1:<hash>` of the original Detail this was written from; "" = unknown. */
+  source: string;
+  /** `v1:<hash>` of the text as written; "" = unknown. */
+  hash: string;
+}
+const detailKeys = (tab: string) => ({ source: `plain-detail-source-${tab}`, hash: `plain-detail-hash-${tab}` });
+/** The text as it is stored (no marker, `##` heading or callout that could end its own section); hash this, not the raw reply. */
+export const plainDetailSafe = (text: string): string => safePreview(text);
+export const plainDetailHash = (text: string): string => hashOf(text);
+
+export function readPlainDetail(content: string, tab: string): PlainDetailStored | undefined {
+  if (!isPlainTabId(tab)) return undefined;
+  const body = sectionBounds(content, tab, "plain-detail")?.body;
+  if (!body) return undefined;
+  const fm = frontmatter(content);
+  const k = detailKeys(tab);
+  return { text: body, source: text(fm[k.source]), hash: text(fm[k.hash]) };
+}
+
+/** The note with this tab's 白話 Detail written (or removed when `stored` is undefined). Only its two keys and its section change. */
+export function writePlainDetail(
+  content: string,
+  tab: string,
+  stored: PlainDetailStored | undefined,
+  heading: string
+): string {
+  if (!isPlainTabId(tab)) throw new Error("Invalid plain tab id");
+  const k = detailKeys(tab);
+  const bare = withoutSection(content, tab, "plain-detail");
+  if (!stored) return setFrontmatterKeys(bare, { [k.source]: null, [k.hash]: null });
+  const withKeys = setFrontmatterKeys(bare, { [k.source]: stored.source, [k.hash]: stored.hash });
+  const body = safePreview(stored.text);
+  const block = `## ${heading.replace(/\s+/g, " ").trim()}\n\n${open(tab, "plain-detail")}\n${body}\n${close(tab, "plain-detail")}`;
   const reference = withKeys.indexOf(REFERENCE_START);
   if (reference < 0) return `${withKeys.replace(/\n*$/, "")}\n\n${block}\n`;
   return `${withKeys.slice(0, reference).replace(/\n*$/, "")}\n\n${block}\n\n${withKeys.slice(reference)}`;

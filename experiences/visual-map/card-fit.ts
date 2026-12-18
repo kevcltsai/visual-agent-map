@@ -344,17 +344,17 @@ export class CardFit {
     if (!this.mapCanvas.cardEls) return;
     // Reads first, writes after: no layout is forced between two cards.
     const held: Array<[HTMLElement, number]> = [];
-    const unknown: HTMLElement[] = [];
+    const unknown: Array<[HTMLElement, number]> = [];
+    const seen = this.mapLayout.heightsSeenMap === this.map?.id ? this.mapLayout.heightsSeen : undefined;
     for (const [id, card] of this.mapCanvas.cardEls) {
       if (card.dataset.detailHold || card.style.height !== "") continue;
-      const height = live
-        ? card.offsetHeight
-        : // The seen heights are the original's; a card of a tab has its own texts and is measured.
-          this.mapLayout.heightsSeenMap === this.map?.id && !card.classList?.contains("vam-plain-held")
-          ? this.mapLayout.heightsSeen.get(id)
-          : undefined;
-      if (height) held.push([card, height]);
-      else if (!live) unknown.push(card);
+      // The seen heights are the original's. A card of a tab has its own texts and is measured, but in the overview it is never
+      // held lower than the original: the title needs that room, and the original's places leave it free.
+      const onTab = !!card.classList?.contains("vam-plain-held");
+      const least = (onTab && this.mapCanvas.zoomTier === "overview" && seen?.get(id)) || 0;
+      const height = live ? card.offsetHeight : onTab ? undefined : seen?.get(id);
+      if (height) held.push([card, Math.max(height, least)]);
+      else if (!live) unknown.push([card, least]);
     }
     // A map opened already zoomed out (or in) has no normal-zoom height yet: read it with the tier class off for one layout.
     const tierClass = this.mapCanvas.zoomTier === "overview" ? "is-zoom-overview" : "is-zoom-detail";
@@ -365,7 +365,7 @@ export class CardFit {
       this.mapCanvas.zoomTierEl === this.mapCanvas.viewportEl
     ) {
       this.mapCanvas.viewportEl.toggleClass(tierClass, false);
-      for (const card of unknown) if (card.offsetHeight) held.push([card, card.offsetHeight]);
+      for (const [card, least] of unknown) if (card.offsetHeight) held.push([card, Math.max(card.offsetHeight, least)]);
       this.mapCanvas.viewportEl.toggleClass(tierClass, true);
     }
     for (const [card, height] of held) {

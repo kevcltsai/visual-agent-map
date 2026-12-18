@@ -284,7 +284,7 @@ test('overview: a map opened already zoomed out (no normal height seen yet) stil
   assert.ok(on.has('is-zoom-overview'), 'the tier class is back on');
 });
 
-test('overview: the cards of a tab are held at the height of their own texts (not the original\'s), so their titles show; nothing is recorded or tidied', () => {
+test('overview: the cards of a tab are held at the height of their own texts, and never lower than the original, so their titles show whole; nothing is recorded or tidied', () => {
   const { view, cards } = detailView({ a: 59 });
   const card = cards.a;
   card.classList = { contains: name => name === 'vam-plain-held' };
@@ -296,7 +296,14 @@ test('overview: the cards of a tab are held at the height of their own texts (no
   view.mapCanvas.zoomTier = 'overview'; view.mapCanvas.zoomTierEl = view.mapCanvas.viewportEl; view.mapCanvas.viewportEl.toggleClass('is-zoom-overview', true);
   view.mapCanvas.hiddenTab = () => false; view.noteLoading.noteLoad = null; view.cardFit.measureClippedBatch = () => {};
   view.cardFit.settleCardHeights();
-  assert.equal(card.offsetHeight, 59);
+  assert.equal(card.offsetHeight, 119, 'a card without text has the room of the original');
+  const again = () => { view.cardFit.releaseDetailHeights(); view.cardFit.settleCardHeights(); return card.offsetHeight; };
+  card.natural = 150 - 33;
+  assert.equal(again(), 150, 'a longer text keeps its own height');
+  card.natural = 59 - 33;
+  view.mapLayout.heightsSeenMap = 'another map';
+  assert.equal(again(), 59, 'nothing known of the original: the height of the card itself');
+  view.mapLayout.heightsSeenMap = 'm';
   assert.equal(view.mapLayout.heightsSeen.get('a'), 119, 'what is known of the original stays');
 });
 

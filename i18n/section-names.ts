@@ -536,6 +536,47 @@ const NOTHING_NEW: readonly string[] = [
   "本次無新增內容。"
 ];
 
+/**
+ * The fixed phrases the English prompts ask the AI to write ("To check:", "Insufficient information"), and the colon after
+ * them, in the order of {@link ORDER}. The Chinese ones are the phrases the Chinese prompts ask for.
+ */
+const PHRASES: Readonly<Record<string, readonly string[]>> = {
+  "To check": [
+    "要確認",
+    "확인 필요",
+    "Por verificar",
+    "À vérifier",
+    "Zu prüfen",
+    "A verificar",
+    "Требует проверки",
+    "يحتاج إلى تحقق",
+    "ต้องตรวจสอบ",
+    "Cần kiểm tra",
+    "待查"
+  ],
+  "Insufficient information": [
+    "情報不足",
+    "정보 부족",
+    "Información insuficiente",
+    "Informations insuffisantes",
+    "Unzureichende Informationen",
+    "Informação insuficiente",
+    "Недостаточно информации",
+    "معلومات غير كافية",
+    "ข้อมูลไม่เพียงพอ",
+    "Không đủ thông tin",
+    "現有資料不足"
+  ],
+  ":": ["：", ": ", ": ", " : ", ": ", ": ", ": ", ": ", ": ", ": ", "："]
+};
+/** The phrase `english` ("To check", "Insufficient information" or ":") in `language`. */
+export const localPhrase = (
+  english: "To check" | "Insufficient information" | ":",
+  language: LocalNameLanguage
+): string => PHRASES[english][ORDER.indexOf(language)];
+/** "To check" in every one of these languages, as a summary that is still open starts with it. */
+export const LOCAL_TO_CHECK: readonly string[] = PHRASES["To check"];
+
 const keyOf = (name: string): string => name.trim().toLocaleLowerCase();
 const byEnglish = new Map(Object.entries(ROWS).map(([english, row]) => [keyOf(english), row]));
 

@@ -6,6 +6,7 @@ import type { ChatChainRun } from "./map-chat-chain-run";
 import { basisIds, rollupOrder, supportOf, type BasisLink } from "./question-plan";
 import type { MapSession } from "./session/map-session";
 import type { PlanNode } from "./subtree-plan";
+import { LOCAL_TO_CHECK } from "../../i18n/section-names";
 
 export interface ChatRollupHost {
   session: MapSession;
@@ -189,7 +190,9 @@ export class ChatRollup {
   finalQuestions(): MapChatFinalQuestion[] {
     const nodes = this.host.planNodes();
     const relations = this.host.basisRelations();
-    const stillOpen = /^(待查|尚未確定|To check|Not settled)/;
+    // A summary that is still open starts with "To check", in the language it is written in.
+    const stillOpen = (summary: string): boolean =>
+      ["尚未確定", "To check", "Not settled", ...LOCAL_TO_CHECK].some(start => summary.startsWith(start));
     return (this.host.session.map?.nodes ?? []).flatMap(node => {
       if (!this.host.isFinalQuestion(node.id)) return [];
       const note = this.host.session.notes.get(node.id);
@@ -208,7 +211,7 @@ export class ChatRollup {
           brief: note.prompt,
           uses: basisIds(nodes, relations, node.id),
           unresearched,
-          open: note.status === "idea" || note.status === "error" || stillOpen.test(note.summary.trim())
+          open: note.status === "idea" || note.status === "error" || stillOpen(note.summary.trim())
         }
       ];
     });

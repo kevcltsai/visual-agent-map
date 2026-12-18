@@ -22,7 +22,15 @@ import { checkCounts, countIssueText } from "../ai/detail-templates";
 import { decidedTemplateFromDetail, demoteUnknownHeadings } from "../ai/detail-sections";
 import type { AiResult, ReasoningLevel, TaskContext } from "../ai/types";
 import { isSearchNotPerformed } from "../ai/search-not-performed";
-import { noteLanguageOf, translate, translateNote, t, type ContentLanguage, type UiLanguage } from "../i18n";
+import {
+  noteLanguageOf,
+  outputStructure,
+  translate,
+  translateNote,
+  t,
+  type ContentLanguage,
+  type UiLanguage
+} from "../i18n";
 import { claudeModelChoice } from "../ai/providers/provider";
 import type { CodexAppServerRuntime, CodexWebSearchEvent } from "../ai/runtime/codex-app-server";
 import type { ClaudeCodeCliRuntime } from "../ai/runtime/claude-code-cli";
@@ -65,7 +73,8 @@ import {
   videoUrlsInText,
   type VideoPlayableCheck
 } from "./video-embeds";
-import { wroteOtherLanguage } from "../ai/section-locale";
+import { inTextPhrases, wroteOtherLanguage } from "../ai/section-locale";
+import { bareCalloutLines, titleBareCallouts } from "../ai/callout-titles";
 import { repairCounts } from "./steps/task/fragments";
 import { createTaskStep, taskStepId, type TaskStepRole } from "./steps/task/step";
 import { chartStep, ChartRejected } from "./steps/chart/step";
@@ -643,6 +652,22 @@ export class AiTaskService {
       else if (result.preview !== undefined) {
         result.preview = normalizeMathDelimiters(result.preview);
         if (referenceGroups.length) result.preview = resolveSummaryReferences(result.preview, referenceGroups);
+      }
+      if (readerFacingDetail(input)) {
+        // A run in Japanese and the like is asked in English: the phrases the prompt fixes follow the text. Callouts the
+        // prompt leaves bare get a title in the note's language (the user's own bare ones stay).
+        if (outputStructure(outputLanguage)) {
+          const sample = `${result.summary}\n${result.detail}`;
+          const own = (text = ""): Set<string> => new Set(text.split("\n"));
+          result.summary = inTextPhrases(result.summary, sample, own(input.summary));
+          result.detail = inTextPhrases(result.detail, sample, own(input.detail));
+          if (result.preview !== undefined) result.preview = inTextPhrases(result.preview, sample, own(input.summary));
+        }
+        result.detail = titleBareCallouts(
+          result.detail,
+          noteLanguageOf(outputLanguage),
+          bareCalloutLines(input.detail ?? "")
+        );
       }
       // Runs without sources too, so a source footnote kept from the previous detail keeps its definition.
       if (referenceGroups.length || /\[\^/.test(result.detail))

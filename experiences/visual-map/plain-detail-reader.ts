@@ -2,7 +2,7 @@ import { MarkdownRenderer, Modal, Setting, type App, type Component } from "obsi
 import { t } from "../../i18n";
 import { plainDetailHash, type PlainDetailStored } from "../../core/plain-language/note-store";
 
-/** How a card's 白話 Detail stands: written for today's original, for an earlier one, the user's own, or not written. */
+/** How a card's content of a tab stands: written for today's original, for an earlier one, the user's own, or not written. */
 export type PlainDetailState = "none" | "fresh" | "older" | "edited";
 
 export function plainDetailState(plain: PlainDetailStored | undefined, originalDetail: string): PlainDetailState {
@@ -18,7 +18,7 @@ export interface PlainDetailView {
 }
 
 /**
- * The enlarged view of one card's 白話 Detail in a tab: shows it, or offers to write it (only for this card, after the use is
+ * The enlarged view of one card's 白話 Detail in a tab: shows it, or offers to look up and write it (only for this card, after the use is
  * confirmed). The original Detail is not shown or changed here.
  */
 export class PlainDetailReader extends Modal {
@@ -29,7 +29,8 @@ export class PlainDetailReader extends Modal {
     private readonly tabName: string,
     private readonly path: string,
     private readonly read: () => Promise<PlainDetailView>,
-    private readonly make: () => Promise<boolean>
+    private readonly make: () => Promise<boolean>,
+    private readonly edit: () => Promise<boolean>
   ) {
     super(app);
   }
@@ -43,14 +44,18 @@ export class PlainDetailReader extends Modal {
     this.contentEl.empty();
     if (view.state === "edited")
       this.contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.plain_card_edited") });
-    if (view.state === "older")
-      this.contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.plain_detail_older") });
     if (view.text) {
       const body = this.contentEl.createDiv({ cls: "vam-plain-detail-body markdown-rendered" });
       await MarkdownRenderer.render(this.app, view.text, body, this.path, this.owner);
     }
     const actions = new Setting(this.contentEl);
     actions.addButton(button => button.setButtonText(t("ui.close")).onClick(() => this.close()));
+    if (view.state !== "none")
+      actions.addButton(button =>
+        button.setButtonText(t("ui.plain_edit_open")).onClick(async () => {
+          if (await this.edit()) await this.paint();
+        })
+      );
     // The user's own text is never replaced from here.
     if (view.state !== "edited")
       actions.addButton(button =>

@@ -283,3 +283,61 @@ test('the dialog counts every card of the tree and names the ones that stay as t
   assert.equal(ask.all, 2);
   assert.notEqual(raw, undefined);
 });
+
+test('a card that fails is tried once more on its own; one that comes back is written and nothing is reported as failed', async () => {
+  let first = true;
+  const h = await tree({ plainReply: request => {
+    const texts = new Map(request.cards.map(card => [card.id, plainOf(card.summary)]));
+    if (first) { first = false; const gone = request.cards[0].id; texts.delete(gone); return { texts, rejected: new Map([[gone, 'numbers']]) }; }
+    return { texts, rejected: new Map() };
+  } });
+  await h.view.treeProof.levels.start('plain');
+  assert.equal(h.calls.length, 2, 'the first call and one retry of the card that failed');
+  assert.equal(h.calls[1].cards.length, 1);
+  const written = (await Promise.all([h.root, ...h.kids].map(h.raw))).filter(raw => store.readPlain(raw, 'plain'));
+  assert.equal(written.length, 3);
+  assert.match(notices.at(-1), /失敗 0|0 failed/, notices.at(-1));
+  assert.match(notices.at(-1), /2 次|2 AI calls/, notices.at(-1));
+});
+
+test('a card that fails again after its retry is not tried a third time; its reason is kept for the card', async () => {
+  const h = await tree({ plainReply: request => ({ texts: new Map(request.cards.slice(1).map(card => [card.id, plainOf(card.summary)])), rejected: new Map([[request.cards[0].id, 'numbers']]) }) });
+  await h.view.treeProof.levels.start('plain');
+  assert.equal(h.calls.length, 2);
+  assert.equal([...h.view.treeProof.levels.plainRun.failures.values()].join(), 'numbers');
+  assert.match(notices.at(-1), /失敗 1|1 failed/);
+});
+
+test('one box asks for the use and the usage notice: the start button also agrees, and the notice is not asked again', async () => {
+  const h = await tree();
+  const plugin = h.view.treeProof.levels.plainRun.plugin;
+  let seen = false;
+  plugin.usageNoticePending = () => !seen;
+  plugin.setUsageNoticeSeen = async () => { seen = true; };
+  plugin.aiRuntime = { runtimeFor: () => ({ capabilities: { id: 'claude' } }) };
+  await h.view.treeProof.levels.start('plain');
+  assert.ok(h.confirms[0].consent, 'the box carries the usage notice');
+  assert.ok(h.confirms[0].lines.some(line => /Haiku|Claude|Codex|gpt/i.test(line)), 'and the model it will use');
+  assert.equal(seen, true);
+});
+
+test('the button of a list of cards (differ / missing) writes exactly those cards: the box counts them, not the whole tree', async () => {
+  let blockedId;
+  const failedFirst = request => ({ ...(blockedId = request.cards[0].id) && {},
+    texts: new Map(request.cards.slice(1).map(card => [card.id, plainOf(card.summary)])),
+    rejected: new Map([[request.cards[0].id, 'numbers']]),
+    blocked: new Map([[request.cards[0].id, ['0.25']]])
+  });
+  const h = await tree({ plainReply: failedFirst });
+  await h.view.treeProof.levels.start('plain');
+  h.calls.length = 0;
+  h.view.treeProof.levels.plainRun.call = async request => { h.calls.push(request); return { texts: new Map(request.cards.map(card => [card.id, plainOf(card.summary, ' 補')])), rejected: new Map() }; };
+  h.mode = 'missing';
+  await h.view.treeProof.levels.start('plain', [h.root.id], { tabId: 'plain', cards: [blockedId] });
+  const ask = h.confirms.at(-1);
+  assert.deepEqual([ask.missing, ask.all], [1, 1], 'the box counts the one card the button named, not the 3 of the tree');
+  assert.deepEqual(plain(h.calls.flatMap(call => call.cards.map(card => card.id))), [blockedId]);
+  const bar = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/plain-tab-bar.ts'), 'utf8');
+  assert.match(bar, /view\.update\(\s*rootId,\s*activeTab\.id,\s*differ\.map/);
+  assert.match(bar, /view\.update\(\s*rootId,\s*activeTab\.id,\s*missing\.map/);
+});

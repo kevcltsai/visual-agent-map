@@ -1485,7 +1485,7 @@ integrationTest('AIM canvas treats superseded interim results as hidden (behavio
   assert.equal(view.keyboardNav.keyboardNeighbor(r, 'ArrowRight').id, 'C', 'keyboard skips hidden nodes');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const navSource = fs.readFileSync(path.join(root, 'experiences/visual-map/keyboard-nav.ts'), 'utf8');
-  assert.equal(((source + navSource).match(/visibleNodes\(this\.map/g) ?? []).length, 1, 'only canvasNodes() calls visibleNodes on the map');
+  assert.equal(((source + navSource).match(/visibleNodes\((this\.map|this\.host\.plain\(\)\.folded\(this\.map)/g) ?? []).length, 1, 'only canvasNodes() calls visibleNodes on the map');
   assert.equal((source.match(/arrangeMap\(map\.nodes\)/g) ?? []).length, 0, 'every arrangeMap call passes the hidden set');
 });
 

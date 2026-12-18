@@ -139,10 +139,12 @@ export class UsageControl {
     if (today.status === "unreadable") {
       this.numberEl.setText("–");
       button.setAttr("aria-label", t("ui.usage_button_unavailable"));
+      button.setAttr("title", t("ui.usage_button_unavailable"));
     } else {
       const label = mark(sum(today.value), today.value.incomplete);
       this.numberEl.setText(label);
       button.setAttr("aria-label", t("ui.usage_button_today_0", label));
+      button.setAttr("title", `${t("ui.usage_button_today_0", label)}\n${t("ui.usage_button_hint")}`);
     }
     if (this.isOpen && this.parts) this.fillPanel(this.parts);
   }

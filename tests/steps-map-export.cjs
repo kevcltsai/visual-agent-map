@@ -146,6 +146,24 @@ test('card-height export: a clipped card whose lines all fit still ends with an 
   assert.ok(!none.includes('…'));
 });
 
+test('a card that grows with its summary draws every summary line, none ends in an ellipsis (measured: card 80..203, summary top 149, 3 lines of 17px at size 11)', () => {
+  const summary = { lines: ['line one', 'line two', 'line three'], x: 14, y: 69, size: 11 };
+  const grown = ex.buildMapSvg({ ...base, cards: [{ x: 0, y: 80, w: 280, h: 123, title: ['T'], summary: { ...summary, y: 149 } }] });
+  for (const line of summary.lines) assert.match(grown, new RegExp(`>${line}<`));
+  assert.ok(!grown.includes('…'), 'no ellipsis');
+  // The same lines on a short card still all appear: a card is as tall as its text, so nothing is cut.
+  const tall = ex.buildMapSvg({ ...base, cards: [{ x: 0, y: 0, w: 280, h: 60, title: ['T'], summary }] });
+  assert.match(tall, />line three</);
+});
+
+test('a fixed-height (clipped) card keeps cutting its summary at the frame; the last line that fits is counted exactly', () => {
+  const card = { x: 0, y: 80, w: 280, h: 123, title: ['T'], clipped: true, summary: { lines: ['one', 'two', 'three'], x: 14, y: 149, size: 11 } };
+  const fits = ex.buildMapSvg({ ...base, cards: [card] });
+  assert.match(fits, />three</, 'the third baseline (149+11+34=194) is inside the frame (203-8)');
+  const cut = ex.buildMapSvg({ ...base, cards: [{ ...card, h: 100 }] });
+  assert.ok(!cut.includes('>three<') && cut.includes('…'), 'a shorter frame cuts and ends in an ellipsis');
+});
+
 test('persona 15: the outline carries each summary and imports back with the same structure (round trip)', () => {
   const nodes = [{ id: 'r', parentId: null }, { id: 'a', parentId: 'r' }, { id: 'a1', parentId: 'a' }, { id: 'b', parentId: 'r' }];
   const titles = { r: 'Root', a: 'Alpha', a1: 'Deep', b: 'Beta' };

@@ -245,7 +245,12 @@ export function buildMapSvg(scene: MapScene): string {
       const sumSize = numberIn(sum.size, 8, 40) ?? 12;
       const sumStep = Math.max(14, Math.round(sumSize * 1.5));
       const sumLines = textLines(sum.lines).filter(line => line.length > 0);
-      const room = Math.max(0, Math.floor((box[1] + box[3] - 8 - sumY) / sumStep));
+      // A card that grows with its summary shows all of it; only a fixed-height (clipped) card cuts at the frame. Line n sits
+      // at sumY + size + (n - 1) * step, so room counts the first line without its step.
+      const room =
+        card.clipped === true
+          ? Math.max(0, Math.floor((box[1] + box[3] - 8 - sumY - sumSize) / sumStep) + 1)
+          : sumLines.length;
       sumLines.slice(0, room).forEach((line, i, drawn) => {
         const cut = i === drawn.length - 1 && drawn.length < sumLines.length ? "…" : "";
         out.push(

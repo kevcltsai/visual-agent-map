@@ -2530,4 +2530,4 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 
 .vam-plain-edit-modal .vam-plain-edit-text { width: 100%; resize: vertical; margin-bottom: 8px; }
 .vam-plain-edit-modal .vam-plain-edit-label { display: block; font-weight: 600; margin: 4px 0; }
-.vam-plain-held > .vam-card-edge.vam-card-edge { display: none; }
+.vam-plain-held > .vam-card-edge.vam-card-edge { visibility: hidden; pointer-events: none; }

@@ -4140,7 +4140,10 @@ export const en = {
   "ui.plain_menu_delete_0": "Delete “{0}”",
   "ui.plain_calls_0_1": "Used {0} AI calls (retries: {1}).",
   "ui.plain_original_updated": "The original was updated; this plain version is old.",
-  "ui.plain_update_button": "Update plain version"
+  "ui.plain_update_button": "Update plain version",
+  "ui.plain_differ_0": "{0} cards differ from the original",
+  "ui.plain_differ_hint": "The original changed after this plain version was written. Nothing is rewritten on its own.",
+  "ui.plain_differ_redo_0": "Write these {0} again"
 } as const;
 
 export type TranslationKey = keyof typeof en;

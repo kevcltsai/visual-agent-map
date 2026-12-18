@@ -50,7 +50,12 @@ export class PlainTabBar {
       bar.style.top = `${zone.rect.y + 4}px`;
       const tabs = view.tabsOf(zone.rootId);
       const active = view.activeTab(zone.rootId) ?? "";
-      const signature = JSON.stringify([tabs.map(tab => [tab.id, tab.name]), active, this.host.editable()]);
+      const signature = JSON.stringify([
+        tabs.map(tab => [tab.id, tab.name]),
+        active,
+        this.host.editable(),
+        view.differing(zone.rootId).length
+      ]);
       if (bar.dataset.signature === signature) continue;
       bar.dataset.signature = signature;
       this.fill(bar, zone.rootId, tabs, active);
@@ -85,6 +90,27 @@ export class PlainTabBar {
     for (const item of tabs) {
       const button = tab(item.name, item.id);
       if (item.id === active) button.addEventListener("dblclick", () => void this.edit(rootId, item.id));
+    }
+    const differ = view.differing(rootId);
+    if (differ.length) {
+      const chip = bar.createEl("button", {
+        cls: "vam-plain-differ",
+        text: t("ui.plain_differ_0", differ.length),
+        attr: { title: t("ui.plain_differ_hint"), type: "button" }
+      });
+      chip.addEventListener("click", event => {
+        event.stopPropagation();
+        const menu = new Menu();
+        for (const card of differ.slice(0, 15)) menu.addItem(item => item.setTitle(card.title).setDisabled(true));
+        if (activeTab && this.host.editable())
+          menu.addItem(item =>
+            item
+              .setTitle(t("ui.plain_differ_redo_0", differ.length))
+              .setIcon("refresh-cw")
+              .onClick(() => void view.update(rootId, activeTab.id))
+          );
+        menu.showAtMouseEvent(event);
+      });
     }
     const more = bar.createEl("button", {
       cls: "vam-plain-more",

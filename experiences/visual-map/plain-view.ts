@@ -275,22 +275,18 @@ export class PlainView {
     const tab = root && tabId ? this.tabsOf(root).find(item => item.id === tabId) : undefined;
     if (root && tab && !this.host.closed()) this.host.openDetail(root, tab, id);
   }
-  /** Said once per tab until its cards are up to date again: the original changed (a research ran on it), so the plain version is old. */
-  private told = new Set<string>();
-  private tellOlder(): void {
+  /** The cards of this tree whose original changed after the shown tab's plain version was written (the tab says how many; the user decides). */
+  differing(rootId: string): Array<{ id: string; title: string }> {
+    const tab = this.active.get(rootId);
+    if (!tab) return [];
     const roots = this.map ? this.rootsOf(this.map.nodes) : new Map<string, string>();
-    for (const [root, tab] of this.active) {
-      const key = `${root}:${tab}`;
-      const older = [...this.cache].some(
-        ([id, cached]) => roots.get(id) === root && cached.tab === tab && cached.state === "older"
-      );
-      if (!older) this.told.delete(key);
-      else if (!this.told.has(key)) {
-        this.told.add(key);
-        offerPlainAction(t("ui.plain_original_updated"), t("ui.plain_update_button"), () => this.update(root, tab));
-      }
-    }
+    const result: Array<{ id: string; title: string }> = [];
+    for (const [id, cached] of this.cache)
+      if (roots.get(id) === rootId && cached.tab === tab && cached.state === "older")
+        result.push({ id, title: this.host.session().notes.get(id)?.title ?? id });
+    return result;
   }
+  private differKey = "";
   /** Writes the plain version again for the cards that are old or have none (the ones the user edited stay). */
   async update(rootId: string, tabId: string): Promise<void> {
     if (this.host.closed()) return;
@@ -313,13 +309,15 @@ export class PlainView {
     let changed = false;
     for (const [root, tab] of this.active) changed = (await this.load(root, tab)) || changed;
     if (token !== this.token || this.host.closed()) return;
-    this.tellOlder();
+    const differ = [...this.active.keys()].map(root => this.differing(root).length).join(",");
+    const differs = differ !== this.differKey;
+    this.differKey = differ;
     if (changed) {
       this.placedFor = "";
       this.host.render();
       return;
     }
-    if (this.place()) this.host.render();
+    if (this.place() || differs) this.host.render();
   }
 
   /**

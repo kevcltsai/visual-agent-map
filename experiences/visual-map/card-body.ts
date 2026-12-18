@@ -113,7 +113,7 @@ export class CardBody {
   /** On a card of a 白話 tab: "older" when its original changed since, "edited" when the plain version is the user's, and the button that writes this one card. */
   private paintPlainState(card: HTMLElement, id: string): void {
     const state = this.plainView.stateOf(id);
-    if (!state || state === "fresh") return;
+    if (!state || state === "fresh" || state === "older") return;
     const row = card.createDiv({ cls: "vam-plain-state" });
     row.setAttr("data-plain-state", state);
     if (state === "edited") {
@@ -128,15 +128,9 @@ export class CardBody {
       });
     // Nothing to write for an empty or locked card: no button that would only refuse.
     if (why === "empty" || why === "locked") return;
-    if (state === "older")
-      row.createSpan({
-        cls: "vam-plain-older",
-        text: t("ui.plain_card_older"),
-        attr: { title: t("ui.plain_card_older_hint") }
-      });
     const button = row.createEl("button", {
       cls: "vam-plain-card-button",
-      text: t(state === "older" ? "ui.plain_card_redo" : why ? "ui.plain_card_retry" : "ui.plain_card_make"),
+      text: t(why ? "ui.plain_card_retry" : "ui.plain_card_make"),
       attr: { type: "button" }
     });
     for (const type of ["pointerdown", "mousedown", "dblclick"])

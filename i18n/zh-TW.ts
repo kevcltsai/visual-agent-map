@@ -3872,5 +3872,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_menu_delete_0": "刪除「{0}」",
   "ui.plain_calls_0_1": "共用 {0} 次 AI 呼叫（其中重試 {1} 次）。",
   "ui.plain_original_updated": "原版已更新，白話版是舊的。",
-  "ui.plain_update_button": "更新白話"
+  "ui.plain_update_button": "更新白話",
+  "ui.plain_differ_0": "有 {0} 張和原版不一樣了",
+  "ui.plain_differ_hint": "原文在白話版寫好之後改過。不會自動重寫，由你決定。",
+  "ui.plain_differ_redo_0": "把這 {0} 張重新產生"
 };

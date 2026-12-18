@@ -3870,5 +3870,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_menu_delete_0": "删除“{0}”",
   "ui.plain_calls_0_1": "共用 {0} 次 AI 调用（其中重试 {1} 次）。",
   "ui.plain_original_updated": "原版已更新，白话版是旧的。",
-  "ui.plain_update_button": "更新白话"
+  "ui.plain_update_button": "更新白话",
+  "ui.plain_differ_0": "有 {0} 张和原版不一样了",
+  "ui.plain_differ_hint": "原文在白话版写好之后改过。不会自动重写，由你决定。",
+  "ui.plain_differ_redo_0": "把这 {0} 张重新生成"
 };

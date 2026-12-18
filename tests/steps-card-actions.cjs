@@ -597,6 +597,8 @@ test('a 白話 tab greys every structure action with its own reason; notes still
     assert.equal(action.available({ ...ctx, readOnly: 'plain' }).reasonKey, R.plainTab, action.id);
     assert.equal(action.available({ ...ctx, readOnly: true }).reasonKey, R.readOnly, action.id);
   }
+  const fold = CARD_ACTIONS.find(action => action.id === 'toggle-collapse');
+  assert.equal(fold.available({ ...ctxFor('a', 'normal'), readOnly: 'plain' }).ok, true, 'folding is of the view');
   assert.equal(R.plainTab, 'ui.card_action_off_plain_tab');
   assert.notEqual(en[R.plainTab], en[R.readOnly]);
   assert.match(zhTW[R.plainTab], /分頁只換語氣.*原版/);

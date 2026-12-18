@@ -217,10 +217,23 @@ test('share and export never read a tab: only the plain modules and the view kno
 
 test('the tree of a tab is read-only: every entry that changes the tree waits for the original tab (actions, keys, menus, clipboard, add entries, drag)', () => {
   const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /private whenEditing[\s\S]{0,300}this\.treeProof\.plain\.any\(\)\) return;/, 'the add-topic entries and card tools');
+  assert.match(view, /private whenEditing[\s\S]{0,300}!this\.treeProof\.plain\.refuses\(\)\) action\(\);/, 'the add-topic entries and card tools');
   assert.match(view, /readOnly: this\.noteLoading\.notesLoading\(\) \|\| \(this\.treeProof\.plain\.any\(\) && "plain"\),/, 'every card action (keys, ⋯, right click, palette: remove, add, rename, move...) reads it as read-only');
   assert.match(view, /readOnly: \(\) => this\.clipboardReadOnly\(\) \|\| this\.treeProof\.plain\.any\(\),/, 'cut and paste');
   assert.match(view, /pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.any\(\)/, 'a card of a tab is pinned: it cannot be dragged');
   assert.match(read('styles.css'), /\.vam-plain-held > \.vam-card-edge\.vam-card-edge \{ visibility: hidden; pointer-events: none; \}/);
   assert.match(read('experiences/visual-map/card-text-edit.ts'), /startCardTitleEdit[\s\S]{0,400}this\.host\.tabSummary\(node\)\) return;/, 'no title typing in place');
+});
+
+test('a press that changes the tree says why it does nothing on a tab; folding a card still works there', async () => {
+  const h = await tree();
+  assert.equal(h.pv.refuses(), false);
+  await h.add();
+  const before = notices.length;
+  assert.equal(h.pv.refuses(), true);
+  assert.equal(notices.length, before + 1);
+  assert.match(translate('zh-TW', 'ui.card_action_off_plain_tab'), /分頁只換語氣/);
+  const view = read('experiences/visual-map/view.ts');
+  assert.match(view, /if \(folding \|\| !this\.treeProof\.plain\.refuses\(\)\) action\(\);/);
+  assert.equal(view.match(/toggleCollapsed\(node\)(;\s*\})?, true\)/g)?.length, 2, 'the button and the key');
 });

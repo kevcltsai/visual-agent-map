@@ -157,6 +157,11 @@ export class PlainView {
   summaryOf(id: string): string | undefined {
     return this.entry(id)?.plain?.summary;
   }
+  /** True while a tab is shown, and says why what was pressed is not done there. */
+  refuses(): boolean {
+    if (this.any()) new Notice(t("ui.card_action_off_plain_tab"));
+    return this.any();
+  }
   /** True when the card has no summary to show: in a tab, when the tab has none; else when the original is the placeholder. */
   lacksSummary(id: string, original: string): boolean {
     return this.holds(id) ? !this.summaryOf(id) : isPlaceholder(original);

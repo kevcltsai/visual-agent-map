@@ -2073,10 +2073,10 @@ export class VisualAgentMapView extends ItemView {
           .onClick(() => this.mapExport.exportExchange(format))
       );
   }
-  /** Runs a card-tool action unless a presentation or a 白話 tab is on: both are read-only, so these entries do nothing. */
-  private whenEditing(action: () => void): void {
-    if (this.presentationSession.presentation || this.noteLoading.notesLoading() || this.treeProof.plain.any()) return;
-    action();
+  /** Runs a card-tool action unless a presentation (these entries do nothing) or a tab (it says why; a fold is of the view) is on. */
+  private whenEditing(action: () => void, folding = false): void {
+    if (this.presentationSession.presentation || this.noteLoading.notesLoading()) return;
+    if (folding || !this.treeProof.plain.refuses()) action();
   }
   private knowledgeRefLayerState?: KnowledgeRefLayer;
   /** The references to other-map cards (knowledge-ref-layer.ts). */
@@ -2378,7 +2378,7 @@ export class VisualAgentMapView extends ItemView {
     this.whenEditing(() => {
       this.mapCanvas.focusNodeId = node.id;
       this.layoutControls.toggleCollapsed(node);
-    });
+    }, true);
   }
   private onCanvasContextMenu(event: MouseEvent): void {
     const hit = event.target as Element | null;
@@ -3348,7 +3348,7 @@ export class VisualAgentMapView extends ItemView {
       if (shownNode.collapsed) {
         // A folded branch keeps its count on the card; expanding is a header button.
         const collapse = this.uiParts.button(header, t("ui.expand_0", count), () =>
-          this.whenEditing(() => this.layoutControls.toggleCollapsed(node))
+          this.whenEditing(() => this.layoutControls.toggleCollapsed(node), true)
         );
         collapse.addClass("vam-collapse-button", "is-collapsed");
         collapse.setAttr("aria-expanded", "false");

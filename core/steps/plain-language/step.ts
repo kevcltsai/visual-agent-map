@@ -152,7 +152,7 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
         const links = newDestinations(original, written);
         return links.length ? `links ${links.join(" ")}` : "";
       };
-      const summary = card.summary.trim() ? safe(reads(row.summary).replace(/\s+/g, " ")) : "";
+      const summary = card.summary.trim() ? safe(reads(row.summary)) : "";
       const preview = card.preview.trim() ? safe(reads(row.preview)) : "";
       const content = card.content.trim() ? safe(reads(row.content)) : "";
       const face = problem([card.summary, card.preview], [summary, preview]);

@@ -286,6 +286,17 @@ test('the step: a number, link or address the original does not have rejects tha
   assert.deepEqual(plain(numbers.newNumbers('3.2%', '漲 3.5%')), ['3.5']);
 });
 
+test('a summary of one sentence and a list keeps its lines, through the note and back, so the card shows its first sentence like the original', async () => {
+  const { cardSummary } = load('core/deep-summary.ts', { obsidian });
+  const lines = '白話一句。\n\n- 第一點。\n- 第二點。';
+  const h = await tree({ reply: request => ({ texts: new Map(request.cards.map(card => [card.id, { summary: step.plainLanguageStep.parse(JSON.stringify({ cards: [{ card: 'n1', summary: lines, preview: '', content: '' }] }), ask([{ id: 'a', title: 'a', summary: '原文', preview: '', content: '' }])).texts.get('a').summary, preview: '預覽', content: '' }])), rejected: new Map() }) });
+  await h.rewrite();
+  const stored = store.readPlain(await h.raw(h.kids[0]), 'kid');
+  assert.equal(stored.summary, lines);
+  assert.equal(store.plainEdited(stored), false);
+  assert.equal(cardSummary(stored.summary), '白話一句。');
+});
+
 test('the step: a part the original does not have is dropped even when the AI writes one', () => {
   const text = parse([card('a', '原文')], [{ summary: '白話', preview: '多寫的', content: '多寫的' }]).texts.get('a');
   assert.deepEqual(plain(text), { summary: '白話', preview: '', content: '' });

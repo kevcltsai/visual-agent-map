@@ -600,7 +600,8 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     order: 170,
     group: 5,
     applies: hasChildren,
-    available: ctx => gate(ctx, CARD),
+    // On a tab a fold is of the view only, so it is not a change of the tree.
+    available: ctx => gate(ctx.readOnly === "plain" ? { ...ctx, readOnly: false } : ctx, CARD),
     run: ctx => ctx.host.toggleCollapse(card(ctx), ctx.surface !== "context")
   },
   {

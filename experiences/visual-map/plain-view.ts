@@ -39,6 +39,8 @@ export interface PlainViewHost {
   originalOf(path: string): Promise<{ summary: string; preview: string; usable: boolean } | null>;
   /** Opens the enlarged view of one card's 白話 Detail in a tab (it may write it, for this card only). */
   openDetail(rootId: string, tab: { id: string; name: string }, cardId: string): void;
+  /** Opens the dialog that edits this card's plain summary and preview in a tab. */
+  editText(rootId: string, tab: { id: string; name: string }, cardId: string): void;
   /** Shows a card on screen: unfolds the cards above it (this view only) and moves the camera to it. */
   focus(node: MapNode): void;
   /** Why the last run left this card without a plain version (after its one retry), if it did. */
@@ -269,6 +271,19 @@ export class PlainView {
     this.cache.delete(id);
     this.placedFor = "";
     this.host.render();
+  }
+  /** Opens the dialog that edits this card's plain summary and preview in the tab its tree shows. */
+  editText(id: string): void {
+    const root = this.held.get(id);
+    const tabId = root ? this.active.get(root) : undefined;
+    const tab = root && tabId ? this.tabsOf(root).find(item => item.id === tabId) : undefined;
+    if (root && tab && !this.host.closed()) this.host.editText(root, tab, id);
+  }
+  /** The card's plain version was written outside a run: read it again and show it. */
+  changed(id: string): void {
+    this.cache.delete(id);
+    this.placedFor = "";
+    if (!this.host.closed()) this.host.render();
   }
   /** Opens the 白話 Detail of this card in the tab its tree shows. */
   openDetail(id: string): void {

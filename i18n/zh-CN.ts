@@ -3883,5 +3883,12 @@ export const zhCN: Record<TranslationKey, string> = {
     "为了写白话版，VAM 会把这棵树各张卡的文字（以及这个分页的语气）通过你登录的 Codex 账号发送到 Codex，并使用该账号的 Codex 额度；可用多少取决于你的 ChatGPT 方案。",
   "ui.plain_missing_0": "有 {0} 张没生成",
   "ui.plain_missing_hint": "这些卡没有白话版。点一张会展开并移到那张卡，那里能看到原因和“重试这一张”。",
-  "ui.plain_missing_retry_0": "重试这 {0} 张"
+  "ui.plain_missing_retry_0": "重试这 {0} 张",
+  "ui.plain_edit_open": "编辑",
+  "ui.plain_edit_title_0_1": "编辑“{0}”的{1}",
+  "ui.plain_edit_summary": "摘要",
+  "ui.plain_edit_preview": "预览（可留空）",
+  "ui.plain_edit_content": "内容",
+  "ui.plain_edit_saved_0": "“{0}”存成你自己的版本了（原来的有备份）",
+  "ui.plain_edit_not_saved_0": "“{0}”没有存成（备份失败，或笔记刚被改过）"
 };

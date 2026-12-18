@@ -1,6 +1,15 @@
 import { outputLanguageForMap } from "../../core/content-language";
 import { ResearchLevels } from "./research-levels";
-import { readPlainDetail } from "../../core/plain-language/note-store";
+import {
+  plainDetailSafe,
+  plainSourceHash,
+  plainStoredText,
+  readPlain,
+  readPlainDetail,
+  writePlain,
+  writePlainDetail
+} from "../../core/plain-language/note-store";
+import { PLAIN_USER_HASH, askPlainEdit, editNote } from "./plain-edit";
 import { PlainDetailReader, plainDetailState } from "./plain-detail-reader";
 import { PlainDetailRun, originalDetailOf } from "./plain-detail-run";
 import { PlainView } from "./plain-view";
@@ -114,6 +123,90 @@ export class TreeProofControl {
   constructor(private readonly host: TreeProofControlHost) {
     this.levels = new ResearchLevels(host);
     this.detailRun = new PlainDetailRun(host);
+    const backup = async (path: string, raw: string): Promise<boolean> => {
+      try {
+        return (await host.noteRecord().bookBackupNote(path, raw)).ok;
+      } catch {
+        return false;
+      }
+    };
+    const saved = (title: string, ok: boolean): void => {
+      new Notice(t(ok ? "ui.plain_edit_saved_0" : "ui.plain_edit_not_saved_0", title));
+    };
+    /** The user changes the plain summary and preview of one card: the old text is backed up and the card then shows 「你改過」. */
+    const editText = async (tab: { id: string; name: string }, cardId: string): Promise<void> => {
+      const map = host.session().map;
+      const node = map?.nodes.find(item => item.id === cardId);
+      if (!map || !node) return;
+      const title = host.session().notes.get(cardId)?.title ?? node.path;
+      const vault = host.noteRecord().vault();
+      const file = vault.getAbstractFileByPath(node.path);
+      if (!(file instanceof TFile)) return;
+      const old = readPlain(await vault.read(file), tab.id);
+      const answer = await askPlainEdit(host.plugin().app, t("ui.plain_edit_title_0_1", title, tab.name), [
+        { label: t("ui.plain_edit_summary"), value: old?.summary ?? "", rows: 5 },
+        { label: t("ui.plain_edit_preview"), value: old?.preview ?? "", rows: 8 }
+      ]);
+      const summary = answer?.[0]?.trim() ?? "";
+      if (!answer || !summary) return;
+      const original = await host
+        .plugin()
+        .repo.readNote(node.path, map)
+        .catch(() => null);
+      const text = plainStoredText({ summary, preview: answer[1] ?? "" });
+      const ok = await editNote(
+        vault,
+        node.path,
+        raw =>
+          writePlain(
+            raw,
+            tab.id,
+            {
+              ...text,
+              source: old?.source || plainSourceHash(original?.summary ?? "", original?.previewSection ?? ""),
+              hash: PLAIN_USER_HASH
+            },
+            t("ui.plain_heading_0", tab.name)
+          ),
+        backup
+      );
+      saved(title, ok);
+      this.plain.changed(cardId);
+    };
+    /** The user changes the content of one card in a tab: backed up, then it shows 「你改過」. */
+    const editContent = async (
+      _rootId: string,
+      tab: { id: string; name: string },
+      cardId: string
+    ): Promise<boolean> => {
+      const map = host.session().map;
+      const node = map?.nodes.find(item => item.id === cardId);
+      if (!map || !node) return false;
+      const title = host.session().notes.get(cardId)?.title ?? node.path;
+      const vault = host.noteRecord().vault();
+      const file = vault.getAbstractFileByPath(node.path);
+      if (!(file instanceof TFile)) return false;
+      const old = readPlainDetail(await vault.read(file), tab.id);
+      const answer = await askPlainEdit(host.plugin().app, t("ui.plain_edit_title_0_1", title, tab.name), [
+        { label: t("ui.plain_edit_content"), value: old?.text ?? "", rows: 16 }
+      ]);
+      const body = plainDetailSafe(answer?.[0] ?? "");
+      if (!answer || !body) return false;
+      const ok = await editNote(
+        vault,
+        node.path,
+        raw =>
+          writePlainDetail(
+            raw,
+            tab.id,
+            { text: body, source: old?.source ?? "", hash: PLAIN_USER_HASH },
+            t("ui.plain_detail_heading_0", tab.name)
+          ),
+        backup
+      );
+      saved(title, ok);
+      return ok;
+    };
     this.plain = new PlainView({
       session: () => host.session(),
       mapWrite: () => host.mapWrite(),
@@ -159,7 +252,8 @@ export class TreeProofControl {
             tab.name,
             node.path,
             read,
-            () => this.detailRun.run(rootId, tab.id, cardId)
+            () => this.detailRun.run(rootId, tab.id, cardId),
+            () => editContent(rootId, tab, cardId)
           ).open();
         // A card with no content of this tab yet: the button starts the research (after its confirmation); otherwise it shows the content.
         void read().then(async view => {
@@ -167,6 +261,7 @@ export class TreeProofControl {
           if (await this.detailRun.run(rootId, tab.id, cardId)) reader();
         });
       },
+      editText: (_rootId, tab, cardId) => void editText(tab, cardId),
       focus: node => host.plainPorts().focus(node),
       failureOf: id => this.levels.plainRun.failures.get(id),
       render: () => host.render(),

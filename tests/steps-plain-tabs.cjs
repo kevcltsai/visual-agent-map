@@ -403,3 +403,15 @@ test('the tab bar offers the list of cards without a plain version and a retry',
   assert.match(bar, /view\.reveal\(card\.id\)/);
   assert.match(bar, /plain_missing_retry_0/);
 });
+
+test('a card of a tab can be edited by the user: a button and a double click open the editor, the text is stored as the user\'s own', () => {
+  const body = read('experiences/visual-map/card-body.ts');
+  assert.match(body, /vam-plain-edit-button/);
+  assert.match(body, /addEventListener\("dblclick"[\s\S]{0,120}plainView\.editText\(node\.id\)/);
+  assert.match(read('experiences/visual-map/plain-detail-reader.ts'), /plain_edit_open/);
+  const store = load('core/plain-language/note-store.ts', { obsidian });
+  const written = store.writePlain('---\ntitle: A\n---\n\n## S\n\nx\n', 'p1', { summary: '我自己寫的', preview: '', source: 'v1:old', hash: 'v1:user' }, 'Plain');
+  const back = store.readPlain(written, 'p1');
+  assert.equal(back.summary, '我自己寫的');
+  assert.notEqual(back.hash, store.plainTextHash(back), 'a card with the user\'s hash is shown as edited, so no run replaces it');
+});

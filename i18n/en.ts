@@ -4154,7 +4154,14 @@ export const en = {
   "ui.plain_missing_0": "{0} cards not written",
   "ui.plain_missing_hint":
     "These cards have no plain version. Pick one to unfold and go to it: its reason and the retry button are there.",
-  "ui.plain_missing_retry_0": "Retry these {0} cards"
+  "ui.plain_missing_retry_0": "Retry these {0} cards",
+  "ui.plain_edit_open": "Edit",
+  "ui.plain_edit_title_0_1": "Edit {0} · {1}",
+  "ui.plain_edit_summary": "Summary",
+  "ui.plain_edit_preview": "Preview (may be empty)",
+  "ui.plain_edit_content": "Content",
+  "ui.plain_edit_saved_0": "Saved {0} as your own version (the earlier one is backed up)",
+  "ui.plain_edit_not_saved_0": "{0} was not saved (the backup failed, or the note changed meanwhile)"
 } as const;
 
 export type TranslationKey = keyof typeof en;

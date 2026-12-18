@@ -3885,5 +3885,12 @@ export const zhTW: Record<TranslationKey, string> = {
     "為了寫白話版，VAM 會把這棵樹各張卡的文字（以及這個分頁的語氣）透過你登入的 Codex 帳號送到 Codex，並使用該帳號的 Codex 額度；可用多少依你的 ChatGPT 方案而定。",
   "ui.plain_missing_0": "有 {0} 張沒產生",
   "ui.plain_missing_hint": "這些卡沒有白話版。點一張會展開並移到那張卡，那裡看得到原因和「重試這一張」。",
-  "ui.plain_missing_retry_0": "重試這 {0} 張"
+  "ui.plain_missing_retry_0": "重試這 {0} 張",
+  "ui.plain_edit_open": "編輯",
+  "ui.plain_edit_title_0_1": "編輯「{0}」的{1}",
+  "ui.plain_edit_summary": "摘要",
+  "ui.plain_edit_preview": "預覽（可留空）",
+  "ui.plain_edit_content": "內容",
+  "ui.plain_edit_saved_0": "「{0}」存成你自己的版本了（原來的有備份）",
+  "ui.plain_edit_not_saved_0": "「{0}」沒有存成（備份失敗，或筆記剛被改過）"
 };

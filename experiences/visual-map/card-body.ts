@@ -153,6 +153,18 @@ export class CardBody {
       event.stopPropagation();
       this.plainView.openDetail(id);
     });
+    // The summary and preview of this tab are the user's to change.
+    const edit = card.createEl("button", {
+      cls: "vam-plain-card-button vam-plain-edit-button",
+      text: t("ui.plain_edit_open"),
+      attr: { type: "button" }
+    });
+    for (const type of ["pointerdown", "mousedown", "dblclick"])
+      edit.addEventListener(type, event => event.stopPropagation());
+    edit.addEventListener("click", event => {
+      event.stopPropagation();
+      this.plainView.editText(id);
+    });
   }
   paintBody(card: HTMLElement, node: MapNode, note: Note | undefined, paint: CardBodyPaint): void {
     const { kind, research, loading, bookCard } = paint;
@@ -195,6 +207,12 @@ export class CardBody {
         }
       });
       if (textEditable) summaryText.addClass("is-inline-editable");
+      // In a 白話 tab a double click on the text opens its editor, as it opens one in the original.
+      else if (held)
+        summaryText.addEventListener("dblclick", event => {
+          event.stopPropagation();
+          this.plainView.editText(node.id);
+        });
       // Screen-only prefix ("this chapter will cover" / "what it covers"); the note's summary is not changed.
       if (note && bookCard.summaryPrefix && this.runAvailability.hasBookPipeline())
         summaryText.insertBefore(

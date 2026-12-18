@@ -29,7 +29,8 @@ export class PlainDetailReader extends Modal {
     private readonly tabName: string,
     private readonly path: string,
     private readonly read: () => Promise<PlainDetailView>,
-    private readonly make: () => Promise<boolean>
+    private readonly make: () => Promise<boolean>,
+    private readonly edit: () => Promise<boolean>
   ) {
     super(app);
   }
@@ -49,6 +50,12 @@ export class PlainDetailReader extends Modal {
     }
     const actions = new Setting(this.contentEl);
     actions.addButton(button => button.setButtonText(t("ui.close")).onClick(() => this.close()));
+    if (view.state !== "none")
+      actions.addButton(button =>
+        button.setButtonText(t("ui.plain_edit_open")).onClick(async () => {
+          if (await this.edit()) await this.paint();
+        })
+      );
     // The user's own text is never replaced from here.
     if (view.state !== "edited")
       actions.addButton(button =>

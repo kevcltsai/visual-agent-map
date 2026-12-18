@@ -289,14 +289,14 @@ export class PlainView {
     return result;
   }
   private differKey = "";
-  /** The cards of this tree the shown tab has no version for, and why (nothing to write, locked, or the last failure). */
+  /** The cards of this tree the shown tab has no version for (the card says why, or offers to make it). */
   missing(rootId: string): Array<{ id: string; title: string }> {
     const tab = this.active.get(rootId);
     if (!tab) return [];
     const roots = this.map ? this.rootsOf(this.map.nodes) : new Map<string, string>();
     const result: Array<{ id: string; title: string }> = [];
     for (const [id, cached] of this.cache)
-      if (roots.get(id) === rootId && cached.tab === tab && cached.state === "none" && cached.why)
+      if (roots.get(id) === rootId && cached.tab === tab && cached.state === "none")
         result.push({ id, title: this.host.session().notes.get(id)?.title ?? id });
     return result;
   }

@@ -49,6 +49,8 @@ export interface PlainLanguageText {
 export interface PlainLanguageReply {
   texts: Map<string, PlainLanguageText>;
   rejected: Map<string, "numbers" | "empty">;
+  /** The numbers that stopped a card: what the plain text said and the original did not. */
+  blocked?: Map<string, string[]>;
 }
 
 export const PLAIN_LANGUAGE_SCHEMA = {
@@ -107,7 +109,7 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
   },
   parse: (raw, request) => {
     const value = parseJson(raw);
-    const reply: PlainLanguageReply = { texts: new Map(), rejected: new Map() };
+    const reply: PlainLanguageReply = { texts: new Map(), rejected: new Map(), blocked: new Map() };
     for (const item of arrayOf(value.cards, "cards")) {
       const row = recordOf(item, "cards");
       const card = request.cards.find((_, index) => `n${index + 1}` === row.card);
@@ -125,8 +127,10 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
         continue;
       }
       // The facts and figures are the original's: a new number means the AI added something.
-      if (newNumbers(`${card.summary}\n${card.preview}`, `${summary}\n${preview}`).length) {
+      const added = newNumbers(`${card.summary}\n${card.preview}`, `${summary}\n${preview}`);
+      if (added.length) {
         reply.rejected.set(card.id, "numbers");
+        reply.blocked?.set(card.id, added);
         continue;
       }
       reply.texts.set(card.id, { summary, preview });

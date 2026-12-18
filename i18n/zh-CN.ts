@@ -3742,6 +3742,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_confirm_body_0_1_2":
     "“{0}”共 {1} 张卡，预估约 {2} 次 AI 调用。原文的摘要与预览不会被改动，白话版另外存放；之前生成过的会先备份，可以还原。要开始吗？",
   "ui.plain_confirm_start": "开始生成",
+  "ui.plain_confirm_again_0_1_2_3_4_5":
+    "“{0}”共 {1} 张卡，其中 {2} 张已经有白话版。只补还没有（或上次失败）的：{3} 张，约 {4} 次 AI 调用；全部重做 {1} 张：约 {5} 次，旧版会先备份，可以还原。",
+  "ui.plain_confirm_missing_0": "只补没有的（{0} 张）",
+  "ui.plain_confirm_all": "全部重做",
   "ui.plain_progress_0_1": "白话版 {0}/{1}",
   "ui.plain_finished_0_1_2_3": "白话版完成：共 {0} 张，新增 {1}、保留你改过的 {2}、失败 {3}。可以撤销。",
   "ui.plain_stopped_0_1_2_3":

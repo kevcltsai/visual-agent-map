@@ -15,7 +15,8 @@ async function tree({ plainReply, children = 2 } = {}) {
   const h = await fast({ make: raHarness, knowledge: true, children });
   h.calls = [];
   h.confirms = [];
-  h.view.treeProof.levels.plainRun.confirm = async text => { h.confirms.push(text); return true; };
+  h.mode = 'all';
+  h.view.treeProof.levels.plainRun.confirm = async text => { h.confirms.push(text); return h.mode; };
   h.view.treeProof.levels.plainRun.call = async (request, signal) => {
     h.calls.push(request);
     if (plainReply) return plainReply(request, signal);
@@ -52,7 +53,7 @@ test('a run asks first, writes each card beside its original, and leaves the ori
 
 test('a refused confirmation changes nothing: the notes and Map.md stay byte for byte', async () => {
   const h = await tree();
-  h.view.treeProof.levels.plainRun.confirm = async () => false;
+  h.view.treeProof.levels.plainRun.confirm = async () => null;
   const files = [...h.contents.entries()];
   await h.view.treeProof.levels.start('plain');
   assert.equal(h.calls.length, 0);
@@ -205,4 +206,35 @@ test('a note locked against the AI while the call ran is not written', async () 
   } });
   await h.view.treeProof.levels.start('plain');
   assert.ok(!(await h.raw(h.kids[0])).includes('plain-summary-plain'));
+});
+
+test('a second run offers "only the missing" first and "redo all": the dialog counts both, the missing one calls only for the cards without a plain version', async () => {
+  let blockedId;
+  const failedFirst = request => ({ ...(blockedId = request.cards[0].id) && {},
+    texts: new Map(request.cards.slice(1).map(card => [card.id, plainOf(card.summary)])),
+    rejected: new Map([[request.cards[0].id, 'numbers']]),
+    blocked: new Map([[request.cards[0].id, ['0.25']]])
+  });
+  const h = await tree({ plainReply: failedFirst });
+  await h.view.treeProof.levels.start('plain');
+  assert.match(notices.at(-1), /0\.25/, 'the blocked number is named');
+  assert.equal(h.confirms.at(-1).missing, h.confirms.at(-1).all, 'first run: nothing is there yet');
+  const first = await Promise.all([h.root, ...h.kids].map(h.raw));
+  h.calls.length = 0;
+  h.view.treeProof.levels.plainRun.call = async request => { h.calls.push(request); return { texts: new Map(request.cards.map(card => [card.id, plainOf(card.summary, ' 補')])), rejected: new Map() }; };
+  h.mode = 'missing';
+  await h.view.treeProof.levels.start('plain');
+  const ask = h.confirms.at(-1);
+  assert.deepEqual([ask.missing, ask.all], [1, 3]);
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(plain(h.calls[0].cards.map(card => card.id)), [blockedId], 'only the card that failed is sent');
+  const second = await Promise.all([h.root, ...h.kids].map(h.raw));
+  const nodes = [h.root, ...h.kids];
+  nodes.forEach((node, at) => node.id === blockedId ? assert.ok(store.readPlain(second[at], 'plain').summary.endsWith('補')) : assert.equal(second[at], first[at], 'a card that is up to date is not touched'));
+  // Everything is up to date: only "redo all" is left to ask for, and it backs the old versions up.
+  h.calls.length = 0;
+  h.mode = 'all';
+  await h.view.treeProof.levels.start('plain');
+  assert.deepEqual([h.confirms.at(-1).missing, h.confirms.at(-1).all], [0, 3]);
+  assert.equal(h.calls.reduce((n, call) => n + call.cards.length, 0), 3);
 });

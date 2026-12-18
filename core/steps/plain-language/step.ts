@@ -1,6 +1,7 @@
 import { neutralizeAiMarkdown } from "../../../ai/markdown-neutralize";
 import { instructionLanguageOf } from "../../../i18n";
 import { singleLine } from "../../book-pipeline/text";
+import { newDestinations } from "../../plain-language/links";
 import { newNumbers } from "../../plain-language/numbers";
 import { PLAIN_INSTRUCTION_MAX } from "../../plain-language/tabs";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
@@ -48,8 +49,8 @@ export interface PlainLanguageText {
 /** The text of every card that came back whole and passed the number check, by card id; `rejected` holds the ids that did not and why. */
 export interface PlainLanguageReply {
   texts: Map<string, PlainLanguageText>;
-  rejected: Map<string, "numbers" | "empty">;
-  /** The numbers that stopped a card: what the plain text said and the original did not. */
+  rejected: Map<string, "numbers" | "links" | "empty">;
+  /** What stopped a card: the numbers or links the plain text had and the original did not. */
   blocked?: Map<string, string[]>;
 }
 
@@ -131,6 +132,13 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
       if (added.length) {
         reply.rejected.set(card.id, "numbers");
         reply.blocked?.set(card.id, added);
+        continue;
+      }
+      // Nor may it carry a link or address the original does not have: where a click goes is the original's too.
+      const links = newDestinations(`${card.summary}\n${card.preview}`, `${summary}\n${preview}`);
+      if (links.length) {
+        reply.rejected.set(card.id, "links");
+        reply.blocked?.set(card.id, links);
         continue;
       }
       reply.texts.set(card.id, { summary, preview });

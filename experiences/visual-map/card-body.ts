@@ -138,6 +138,20 @@ export class CardBody {
       void this.plainView.regenerate(id);
     });
   }
+  /** On a card of a 白話 tab: the button that opens its 白話 Detail (written only when the user asks, for this card). */
+  private paintPlainDetail(card: HTMLElement, id: string): void {
+    const button = card.createEl("button", {
+      cls: "vam-plain-card-button vam-plain-detail-button",
+      text: t("ui.plain_detail_open"),
+      attr: { type: "button" }
+    });
+    for (const type of ["pointerdown", "mousedown", "dblclick"])
+      button.addEventListener(type, event => event.stopPropagation());
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      this.plainView.openDetail(id);
+    });
+  }
   paintBody(card: HTMLElement, node: MapNode, note: Note | undefined, paint: CardBodyPaint): void {
     const { kind, research, loading, bookCard } = paint;
     // An unresearched topic's placeholder summary repeats its status, so the frontier card stays quiet.
@@ -193,6 +207,7 @@ export class CardBody {
         text: plainSummary ? (this.plainView.nameOf(node.id) ?? "") : t("ui.plain_mark_original")
       });
       this.paintPlainState(card, node.id);
+      this.paintPlainDetail(card, node.id);
     }
     if (note && bookCard.issueText && this.runAvailability.hasBookPipeline())
       card.createEl("p", { cls: "vam-card-book-issue", text: bookCard.issueText });

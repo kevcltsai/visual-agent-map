@@ -36,6 +36,8 @@ export interface PlainViewHost {
   ): Promise<void>;
   /** The original summary and preview of a card's note as they are now; `usable` is false for a note locked against the AI. Null: unreadable. */
   originalOf(path: string): Promise<{ summary: string; preview: string; usable: boolean } | null>;
+  /** Opens the enlarged view of one card's 白話 Detail in a tab (it may write it, for this card only). */
+  openDetail(rootId: string, tab: { id: string; name: string }, cardId: string): void;
   render(): void;
   closed(): boolean;
 }
@@ -231,6 +233,13 @@ export class PlainView {
     this.placedFor = "";
     this.host.render();
   }
+  /** Opens the 白話 Detail of this card in the tab its tree shows. */
+  openDetail(id: string): void {
+    const root = this.held.get(id);
+    const tabId = root ? this.active.get(root) : undefined;
+    const tab = root && tabId ? this.tabsOf(root).find(item => item.id === tabId) : undefined;
+    if (root && tab && !this.host.closed()) this.host.openDetail(root, tab, id);
+  }
   private hasText(rootId: string): boolean {
     const roots = this.map ? this.rootsOf(this.map.nodes) : new Map<string, string>();
     for (const [id, cached] of this.cache) if (roots.get(id) === rootId && cached.plain) return true;
@@ -377,15 +386,20 @@ export class PlainView {
    * way back for a tab's deletion or new settings does not depend on it.
    */
   private offerUndo(message: string, undo: () => Promise<void>): void {
-    const notice = new Notice(message, PLAIN_UNDO_MS);
-    const button = (notice as { messageEl?: HTMLElement }).messageEl?.createEl("button", {
-      cls: "vam-plain-notice-undo",
-      text: t("ui.undo"),
-      attr: { type: "button" }
-    });
-    button?.addEventListener("click", () => {
-      button.disabled = true;
-      void undo().finally(() => notice.hide?.());
-    });
+    offerPlainUndo(message, undo);
   }
+}
+
+/** A notice with an Undo button that stays for a while (see {@link PlainView.offerUndo}); the plain Detail run uses it too. */
+export function offerPlainUndo(message: string, undo: () => Promise<void>): void {
+  const notice = new Notice(message, PLAIN_UNDO_MS);
+  const button = (notice as { messageEl?: HTMLElement }).messageEl?.createEl("button", {
+    cls: "vam-plain-notice-undo",
+    text: t("ui.undo"),
+    attr: { type: "button" }
+  });
+  button?.addEventListener("click", () => {
+    button.disabled = true;
+    void undo().finally(() => notice.hide?.());
+  });
 }

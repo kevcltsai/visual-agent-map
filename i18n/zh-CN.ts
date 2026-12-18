@@ -3759,6 +3759,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_why_write_0": "{0} 张写入失败（找不到文件或备份失败）",
   "ui.plain_why_error_0": "{0} 张的 AI 调用失败",
   "ui.plain_why_unfinished_0": "{0} 张停止时还没有回复",
+  "ui.plain_why_links_0": "{0} 张出现原文没有的链接或网址（为了不改动链接，没有写入）",
   "ui.plain_group_aud": "读者是谁",
   "ui.plain_group_tone": "语气",
   "ui.plain_group_ex": "生活案例",
@@ -3827,5 +3828,24 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_card_redo": "重新生成这一张",
   "ui.plain_card_make": "生成这一张",
   "ui.plain_card_edited": "你改过",
-  "ui.plain_card_kept": "这张的白话版是你改过的（或笔记已锁定），保持原样。"
+  "ui.plain_card_kept": "这张的白话版是你改过的（或笔记已锁定），保持原样。",
+  "ui.plain_detail_gone": "这张卡的笔记已被移动或删除。",
+  "ui.plain_detail_locked": "这张卡已锁定不让 AI 改动，所以没有生成白话内容。",
+  "ui.plain_detail_empty": "这张卡还没有内容可以改写。",
+  "ui.plain_detail_long_0": "内容超过 {0} 字，不发送（截断会漏掉事实）。",
+  "ui.plain_detail_kept": "这份白话内容是你改过的，保持原样。",
+  "ui.plain_detail_confirm_0":
+    "要生成“{0}”的白话内容吗？只用 1 次 AI 调用，只做这一张；原文内容不会动，旧的白话版会先备份。",
+  "ui.plain_detail_working_0": "正在生成“{0}”的白话内容…",
+  "ui.plain_detail_rejected_numbers_0": "没有写入：白话内容出现原文没有的数字（{0}）。可以再按一次重试。",
+  "ui.plain_detail_rejected_links_0": "没有写入：白话内容出现原文没有的网址（{0}）。可以再按一次重试。",
+  "ui.plain_detail_rejected_empty_0": "没有写入：AI 没有回复文字，可以再按一次重试。{0}",
+  "ui.plain_detail_done_0": "“{0}”的白话内容写好了，可以撤销。",
+  "ui.plain_detail_not_written": "“{0}”的白话内容没有写入：笔记在这段时间被改过或已锁定。",
+  "ui.plain_detail_heading_0": "白话内容 · {0}",
+  "ui.plain_detail_undo": "白话内容",
+  "ui.plain_detail_open": "白话内容",
+  "ui.plain_detail_make": "生成白话内容",
+  "ui.plain_detail_redo": "重新生成白话内容",
+  "ui.plain_detail_older": "原文内容在这份白话版写好之后又改过了。"
 };

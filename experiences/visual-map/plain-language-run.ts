@@ -20,6 +20,7 @@ import {
   writePlain,
   writePlainDetail
 } from "../../core/plain-language/note-store";
+import { withoutPictures } from "../../core/plain-language/links";
 import type { PlainTab } from "../../core/plain-language/tabs";
 import { runPlainLanguage } from "../../core/plain-language-service";
 import {
@@ -59,14 +60,13 @@ interface PlainCard extends PlainLanguageText {
   path: string;
 }
 
-/** The content of a card is its text: picture lines and the open-items marker stay with the original. */
-const originalContent = (detail: string): string =>
-  splitOpenItems(detail)
-    .text.split("\n")
-    .filter(line => !/^\s*!\[[^\]]*\]\([^)]*\)\s*$|^\s*!\[\[[^\]]*\]\]\s*$/.test(line))
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+/** The content of a card without the open-items marker; a content that is only pictures has nothing to rewrite. */
+const originalContent = (detail: string): string => {
+  const text = splitOpenItems(detail).text.trim();
+  return withoutPictures(text) ? text : "";
+};
+/** What the stored text was made from: a picture added to or taken from the original changes no word of it. */
+const contentSource = (content: string): string => plainDetailHash(withoutPictures(content));
 
 /**
  * 全部改寫 of a tab: every text the cards of the tree already have (summary, preview, content) rewritten in the tone of the tab,
@@ -193,7 +193,7 @@ export class PlainLanguageRun {
       face?.source === plainSourceHash(note.summary, preview) &&
       (!summary || !!face.summary.trim()) &&
       (!preview || !!face.preview);
-    const bodyFresh = !redo && body?.source === plainDetailHash(content);
+    const bodyFresh = !redo && body?.source === contentSource(content);
     const writeFace = !!(summary || preview) && !faceEdited && !faceFresh;
     const writeBody = !!content && !bodyEdited && !bodyFresh;
     if (!writeFace && !writeBody) return faceEdited || bodyEdited ? "edited" : "same";
@@ -243,7 +243,7 @@ export class PlainLanguageRun {
             tab.id,
             {
               text: text.content,
-              source: plainDetailHash(card.content),
+              source: contentSource(card.content),
               hash: plainDetailHash(plainDetailSafe(text.content))
             },
             t("ui.plain_detail_heading_0", tab.name)

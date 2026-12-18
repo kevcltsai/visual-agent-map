@@ -3182,7 +3182,7 @@ export class VisualAgentMapView extends ItemView {
     this.mapCamera.transform();
     this.edgeLayer.drawEdges();
     restoreChatFocus();
-    this.topicChatWindows.remountTopicChat(topicChatHeld);
+    this.topicChatWindows.remountTopicChat(topicChatHeld, this.treeProof.plain.any());
     this.cardStyle.remountStylePopover(styleHeld);
     this.treeProofMenu.remountTreePicker(pickerHeld);
     keepMapFocus();

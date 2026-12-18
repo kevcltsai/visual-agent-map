@@ -46,7 +46,6 @@ test('the AI gets the outline, the tone, and the summary, preview and content of
   assert.ok(request.outline.every(card => !('summary' in card) && !('content' in card)), 'only titles and structure');
   const sent = request.cards.find(card => card.id === h.kids[0].id);
   assert.match(sent.content, /^原文內容/);
-  assert.ok(!sent.content.includes('a.png'), 'pictures stay with the original');
   for (const [at, node] of h.nodes.entries()) {
     const raw = await h.raw(node);
     assert.equal(store.readPlain(raw, 'kid').summary, `白話：${before[at].summary}`);
@@ -301,6 +300,18 @@ test('the step: links go out as short names and come back as they were, also wit
   }
   const bare = [card('a', '', '', '見[甲](https://b.example)。好')];
   assert.equal(parse(bare, [{ content: '看[甲](https://b.example)。evil.example' }]).texts.has('a'), false, 'a host with no slash after it keeps the strict reading');
+});
+
+test('the step: a picture line goes out as a name and the original line comes back in its place; the AI can add no picture', () => {
+  const original = '前文\n\n![圖](https://a.example/p.png)\n圖：說明\n\n![[b.png]]\n\n後文';
+  const cards = [card('a', '', '', original)];
+  const prompt = step.plainLanguageStep.render(ask(cards));
+  assert.ok(prompt.includes('[P1]') && prompt.includes('[P2]') && !prompt.includes('p.png') && !prompt.includes('b.png'));
+  const reply = parse(cards, [{ content: '白話前文\n\n[P1]\n圖：說明\n\n[P2]\n\n[P3]\n\n![假](L1)\n\n白話後文' }]);
+  assert.equal(reply.texts.has('a'), false, 'a picture the AI wrote itself, with an address the original does not have');
+  const text = parse(cards, [{ content: '白話前文\n\n[P1]\n圖：說明\n\n[P2]\n\n白話後文 ![假](https://a.example/p.png)' }]).texts.get('a').content;
+  assert.ok(text.startsWith('白話前文\n\n![圖](https://a.example/p.png)\n圖：說明\n\n![[b.png]]\n\n白話後文'));
+  assert.ok(text.includes('\\\\![假]'.slice(1)), 'one the AI placed itself is not live: ' + text);
 });
 
 test('a summary of one sentence and a list keeps its lines, through the note and back, so the card shows its first sentence like the original', async () => {

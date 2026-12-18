@@ -5,6 +5,19 @@
 const INLINE_WEB_LINK =
   /\]\((https?:\/\/[^\s()<>\\/?#]+\/(?:[^\s()<>\\]|\([^\s()<>\\]*\))*|<https?:\/\/[^\s<>\\/?#]+\/[^\s<>\\]*>)\)/gi;
 
+/** A line that is one picture and nothing else. */
+const PICTURE_LINE = /^[ \t]*(?:!\[[^\]\n]*\]\([^)\n]*\)|!\[\[[^\]\n]*\]\])[ \t]*$/gm;
+export const withoutPictures = (text: string): string =>
+  text
+    .replace(PICTURE_LINE, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+/** `text` with each picture line as `[P1]`: the AI keeps its place, and the original's own line, never the AI's, comes back there. */
+export const shortPictures = (text: string, pictures: string[]): string =>
+  text.replace(PICTURE_LINE, line => `[P${pictures.push(line)}]`);
+export const longPictures = (text: string, pictures: readonly string[]): string =>
+  text.replace(/^[ \t]*\[P(\d+)\][ \t]*$/gm, (name, at: string) => pictures[Number(at) - 1] ?? name);
+
 /** `text` with each such address as a short name (`L1`), which the AI copies without a mistake; {@link longLinks} puts them back. */
 export function shortLinks(text: string, addresses: string[]): string {
   return text.replace(INLINE_WEB_LINK, (_, address: string) => {

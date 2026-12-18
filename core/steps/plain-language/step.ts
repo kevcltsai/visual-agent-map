@@ -1,7 +1,7 @@
 import { neutralizeAiMarkdown } from "../../../ai/markdown-neutralize";
 import { instructionLanguageOf } from "../../../i18n";
 import { singleLine } from "../../book-pipeline/text";
-import { longLinks, newDestinations, shortLinks } from "../../plain-language/links";
+import { longLinks, longPictures, newDestinations, shortLinks, shortPictures } from "../../plain-language/links";
 import { newNumbers } from "../../plain-language/numbers";
 import { PLAIN_INSTRUCTION_MAX } from "../../plain-language/tabs";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
@@ -102,14 +102,13 @@ function outlineText(nodes: PlainLanguageRequest["outline"]): string {
     })
     .join("\n");
 }
-/** The texts of a card with short names for its link addresses, and the addresses. */
+/** The texts of a card with short names for its link addresses and the pictures of its content, and what they stand for. */
 function named(card: Pick<PlainLanguageRequest["cards"][number], "summary" | "preview" | "content">) {
   const addresses: string[] = [];
+  const pictures: string[] = [];
   const short = (text: string): string => shortLinks(text, addresses);
-  return {
-    text: { summary: short(card.summary), preview: short(card.preview), content: short(card.content) },
-    addresses
-  };
+  const content = short(shortPictures(card.content, pictures));
+  return { text: { summary: short(card.summary), preview: short(card.preview), content }, addresses, pictures };
 }
 const reads = (value: unknown): string => (typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim() : "");
 const safe = (text: string): string => noComment(neutralizeAiMarkdown(text));
@@ -158,11 +157,12 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
         const links = newDestinations(original, answer);
         return links.length ? `links ${links.join(" ")}` : "";
       };
-      const { addresses } = named(card);
+      const { addresses, pictures } = named(card);
       const written = (from: string, to: unknown): string => (from.trim() ? safe(longLinks(reads(to), addresses)) : "");
       const summary = written(card.summary, row.summary);
       const preview = written(card.preview, row.preview);
-      const content = written(card.content, row.content);
+      // After the AI's own text was made safe: these lines are the original's.
+      const content = longPictures(written(card.content, row.content), pictures);
       const face = problem([card.summary, card.preview], [summary, preview]);
       const body = problem([card.content], [content]);
       const text = {

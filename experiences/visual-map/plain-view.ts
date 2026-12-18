@@ -39,6 +39,8 @@ export interface PlainViewHost {
   originalOf(path: string): Promise<{ summary: string; preview: string; usable: boolean } | null>;
   /** Opens the enlarged view of one card's 白話 Detail in a tab (it may write it, for this card only). */
   openDetail(rootId: string, tab: { id: string; name: string }, cardId: string): void;
+  /** Shows a card on screen: unfolds the cards above it (this view only) and moves the camera to it. */
+  focus(node: MapNode): void;
   /** Why the last run left this card without a plain version (after its one retry), if it did. */
   failureOf(id: string): string | undefined;
   render(): void;
@@ -287,6 +289,36 @@ export class PlainView {
     return result;
   }
   private differKey = "";
+  /** The cards of this tree the shown tab has no version for, and why (nothing to write, locked, or the last failure). */
+  missing(rootId: string): Array<{ id: string; title: string }> {
+    const tab = this.active.get(rootId);
+    if (!tab) return [];
+    const roots = this.map ? this.rootsOf(this.map.nodes) : new Map<string, string>();
+    const result: Array<{ id: string; title: string }> = [];
+    for (const [id, cached] of this.cache)
+      if (roots.get(id) === rootId && cached.tab === tab && cached.state === "none" && cached.why)
+        result.push({ id, title: this.host.session().notes.get(id)?.title ?? id });
+    return result;
+  }
+  /** Unfolds the cards above this one (this view only) and brings it on screen, so its reason and its retry button can be seen. */
+  reveal(id: string): void {
+    const nodes = this.map?.nodes ?? [];
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    const target = byId.get(id);
+    if (!target || !this.held.has(id)) return;
+    for (
+      let up = byId.get(target.parentId ?? ""), guard = 0;
+      up && guard < 10000;
+      up = byId.get(up.parentId ?? ""), guard++
+    )
+      if (this.folds.get(up.id) ?? up.collapsed) this.folds.set(up.id, false);
+    this.placedFor = "";
+    this.host.render();
+    window.setTimeout(() => {
+      const node = this.map?.nodes.find(item => item.id === id);
+      if (node && !this.host.closed()) this.host.focus(this.display([node])[0] ?? node);
+    }, 300);
+  }
   /** Writes the plain version again for the cards that are old or have none (the ones the user edited stay). */
   async update(rootId: string, tabId: string): Promise<void> {
     if (this.host.closed()) return;
@@ -309,7 +341,9 @@ export class PlainView {
     let changed = false;
     for (const [root, tab] of this.active) changed = (await this.load(root, tab)) || changed;
     if (token !== this.token || this.host.closed()) return;
-    const differ = [...this.active.keys()].map(root => this.differing(root).length).join(",");
+    const differ = [...this.active.keys()]
+      .map(root => `${this.differing(root).length}/${this.missing(root).length}`)
+      .join(",");
     const differs = differ !== this.differKey;
     this.differKey = differ;
     if (changed) {

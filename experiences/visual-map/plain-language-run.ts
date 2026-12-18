@@ -59,8 +59,8 @@ export function plainAskExtras(
     lines,
     consent: t(
       claude
-        ? "ui.vam_runs_ai_tasks_through_your_claude_code_account_and_uses"
-        : "ui.vam_runs_ai_tasks_through_your_signed_in_codex_account_and_u"
+        ? "ui.plain_consent_claude"
+        : "ui.plain_consent_codex"
     )
   };
 }

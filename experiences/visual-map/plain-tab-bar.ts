@@ -54,7 +54,8 @@ export class PlainTabBar {
         tabs.map(tab => [tab.id, tab.name]),
         active,
         this.host.editable(),
-        view.differing(zone.rootId).length
+        view.differing(zone.rootId).length,
+        view.missing(zone.rootId).length
       ]);
       if (bar.dataset.signature === signature) continue;
       bar.dataset.signature = signature;
@@ -106,6 +107,28 @@ export class PlainTabBar {
           menu.addItem(item =>
             item
               .setTitle(t("ui.plain_differ_redo_0", differ.length))
+              .setIcon("refresh-cw")
+              .onClick(() => void view.update(rootId, activeTab.id))
+          );
+        menu.showAtMouseEvent(event);
+      });
+    }
+    const missing = view.missing(rootId);
+    if (missing.length) {
+      const chip = bar.createEl("button", {
+        cls: "vam-plain-differ vam-plain-missing",
+        text: t("ui.plain_missing_0", missing.length),
+        attr: { title: t("ui.plain_missing_hint"), type: "button" }
+      });
+      chip.addEventListener("click", event => {
+        event.stopPropagation();
+        const menu = new Menu();
+        for (const card of missing.slice(0, 15))
+          menu.addItem(item => item.setTitle(card.title).onClick(() => view.reveal(card.id)));
+        if (activeTab && this.host.editable())
+          menu.addItem(item =>
+            item
+              .setTitle(t("ui.plain_missing_retry_0", missing.length))
               .setIcon("refresh-cw")
               .onClick(() => void view.update(rootId, activeTab.id))
           );

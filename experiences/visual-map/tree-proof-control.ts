@@ -41,7 +41,7 @@ export interface TreeProofControlHost {
   treeAlignment(): TreeAlignment;
   researchAllRuns(): ResearchAllRuns;
   /** What the 白話 tabs need of the view: the layout, the canvas, and whether a presentation is open. */
-  plainPorts(): { mapLayout: MapLayout; mapCanvas: MapCanvas; presentation: boolean };
+  plainPorts(): { mapLayout: MapLayout; mapCanvas: MapCanvas; presentation: boolean; focus(node: MapNode): void };
   render(): void;
   closed(): boolean;
   updateHistoryButtons(): void;
@@ -167,6 +167,7 @@ export class TreeProofControl {
           if (await this.detailRun.run(rootId, tab.id, cardId)) reader();
         });
       },
+      focus: node => host.plainPorts().focus(node),
       failureOf: id => this.levels.plainRun.failures.get(id),
       render: () => host.render(),
       closed: () => host.closed()

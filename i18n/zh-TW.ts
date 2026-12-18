@@ -3708,7 +3708,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_all_redo_summary_0": "只要重寫摘要，請選「{0}」。",
   "ui.research_all_no_tree": "沒有可以研究的樹：卡片底下要先有子議題。",
   "ui.research_all_plain": "白話版",
-  "ui.research_all_plain_pick_title": "選擇要產生白話版的知識樹",
   "ui.research_needs_web": "需要上網研究。請先打開「上網研究」。",
   "ui.research_web_none": "這次沒有查到網路資料。",
   "ui.research_switches_scope": "套用到所有研究",
@@ -3879,5 +3878,12 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_research_confirm_web_0":
     "「{0}」：查資料並寫內容，用這個分頁的語氣，只寫進這個分頁的這張卡，原版不會被改。約 2 次 AI 呼叫（查資料、寫內容），不做大綱、圖或封面。",
   "ui.plain_research_confirm_0":
-    "「{0}」：寫內容，用這個分頁的語氣，只寫進這個分頁的這張卡，原版不會被改。網路搜尋已關閉，約 1 次 AI 呼叫，不做大綱、圖或封面。"
+    "「{0}」：寫內容，用這個分頁的語氣，只寫進這個分頁的這張卡，原版不會被改。網路搜尋已關閉，約 1 次 AI 呼叫，不做大綱、圖或封面。",
+  "ui.plain_consent_claude":
+    "為了寫白話版，VAM 會把這棵樹各張卡的文字（以及這個分頁的語氣）透過這台電腦上登入的 Claude Code 送到 Claude，並使用你的 Claude 帳號額度；可用多少依你的 Claude 方案而定。",
+  "ui.plain_consent_codex":
+    "為了寫白話版，VAM 會把這棵樹各張卡的文字（以及這個分頁的語氣）透過你登入的 Codex 帳號送到 Codex，並使用該帳號的 Codex 額度；可用多少依你的 ChatGPT 方案而定。",
+  "ui.plain_missing_0": "有 {0} 張沒產生",
+  "ui.plain_missing_hint": "這些卡沒有白話版。點一張會展開並移到那張卡，那裡看得到原因和「重試這一張」。",
+  "ui.plain_missing_retry_0": "重試這 {0} 張"
 };

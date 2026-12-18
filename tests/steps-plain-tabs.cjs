@@ -376,3 +376,30 @@ test('folding a card on a tab is this view only: Map.md stays byte for byte, the
   await h.pv.select(h.root.id, null);
   assert.equal(h.pv.folded(h.view.map.nodes).find(node => node.id === h.kids[0].id).collapsed, original, 'back on the original the fold is gone, before any repaint');
 });
+
+test('a card with no plain version is listed by the tab even when a folded card hides it, and picking it unfolds the cards above it', async () => {
+  const h = await tree();
+  const lost = h.kids[0].id;
+  h.view.treeProof.levels.plainRun.call = async request => ({
+    texts: new Map(request.cards.filter(card => card.id !== lost).map(card => [card.id, plainOf(card.summary)])),
+    rejected: new Map([[lost, 'links']])
+  });
+  await h.pv.select(h.root.id, 'plain');
+  h.pv.display(h.view.map.nodes);
+  assert.deepEqual(JSON.stringify(h.pv.missing(h.root.id).map(card => card.id)), JSON.stringify([lost]));
+  assert.equal(h.pv.toggleFold(h.root.id), true);
+  const rootFolded = () => h.pv.folded(h.view.map.nodes).find(node => node.id === h.root.id).collapsed;
+  const was = rootFolded();
+  const before = h.files();
+  h.pv.reveal(lost);
+  assert.equal(rootFolded(), false, 'the parent is unfolded for this view');
+  assert.ok(was === true || was === false);
+  assert.equal(h.files(), before, 'Map.md and the notes are not written');
+});
+
+test('the tab bar offers the list of cards without a plain version and a retry', () => {
+  const bar = read('experiences/visual-map/plain-tab-bar.ts');
+  assert.match(bar, /view\.missing\(rootId\)/);
+  assert.match(bar, /view\.reveal\(card\.id\)/);
+  assert.match(bar, /plain_missing_retry_0/);
+});

@@ -3708,7 +3708,8 @@ export class VisualAgentMapView extends ItemView {
       plainPorts: () => ({
         mapLayout: this.mapLayout,
         mapCanvas: this.mapCanvas,
-        presentation: !!this.presentationSession.presentation
+        presentation: !!this.presentationSession.presentation,
+        focus: node => this.mapCamera.focusNode(node, false)
       }),
       render: () => this.render(),
       closed: () => this.closed,
@@ -4395,7 +4396,6 @@ export class VisualAgentMapView extends ItemView {
     };
   }
   // ---- conversation records (the settings switch "save map AI conversations") -----------------------------------------
-
   /** The relation text of a reference end: "<card title> · ↗ Reference from “<map>”", or the unavailable text. Resolved data only. */
   private knowledgeRefLabel(id: string): string | null {
     // Any stored entry counts, shown or not (a hidden or malformed one still never reaches the user as its id).

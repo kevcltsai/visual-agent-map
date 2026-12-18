@@ -111,6 +111,9 @@ function named(card: Pick<PlainLanguageRequest["cards"][number], "summary" | "pr
   return { text: { summary: short(card.summary), preview: short(card.preview), content }, addresses, pictures };
 }
 const reads = (value: unknown): string => (typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim() : "");
+/** A summary is drawn as plain text: the highlight and bold marks the original does not have would be read as signs. Before `safe`: taking a mark out can join what stood beside it. */
+const unmarked = (text: string, original: string): string =>
+  ["==", "**"].reduce((out, mark) => (original.includes(mark) ? out : out.replaceAll(mark, "")), text);
 const safe = (text: string): string => noComment(neutralizeAiMarkdown(text));
 
 export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLanguageReply> = {
@@ -159,7 +162,7 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
       };
       const { addresses, pictures } = named(card);
       const written = (from: string, to: unknown): string => (from.trim() ? safe(longLinks(reads(to), addresses)) : "");
-      const summary = written(card.summary, row.summary);
+      const summary = written(card.summary, unmarked(reads(row.summary), card.summary));
       const preview = written(card.preview, row.preview);
       // After the AI's own text was made safe: these lines are the original's.
       const content = longPictures(written(card.content, row.content), pictures);

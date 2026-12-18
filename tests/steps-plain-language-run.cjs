@@ -325,6 +325,13 @@ test('a summary of one sentence and a list keeps its lines, through the note and
   assert.equal(cardSummary(stored.summary), '白話一句。');
 });
 
+test('the step: a summary is plain text, so a highlight or bold the original does not have is taken out, before the text is made safe', () => {
+  const parse = (original, summary) => step.plainLanguageStep.parse(JSON.stringify({ cards: [{ card: 'n1', summary, preview: '', content: '' }] }), ask([{ id: 'a', title: 'a', summary: original, preview: '', content: '' }])).texts.get('a').summary;
+  assert.equal(parse('成長型為主', '主要放==成長型==，**很多**'), '主要放成長型，很多');
+  assert.equal(parse('==成長型==為主', '主要放==成長型=='), '主要放==成長型==', 'the original\'s own stays');
+  assert.ok(!parse('原文', '字<!**-- 藏').includes('<!--'), 'taking a mark out makes no comment');
+});
+
 test('the step: a part the original does not have is dropped even when the AI writes one', () => {
   const text = parse([card('a', '原文')], [{ summary: '白話', preview: '多寫的', content: '多寫的' }]).texts.get('a');
   assert.deepEqual(plain(text), { summary: '白話', preview: '', content: '' });

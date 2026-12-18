@@ -17,7 +17,8 @@ import { runPlainLanguage } from "../../core/plain-language-service";
 import {
   PLAIN_LANGUAGE_CARDS,
   type PlainLanguageReply,
-  type PlainLanguageRequest
+  type PlainLanguageRequest,
+  type PlainLanguageText
 } from "../../core/steps/plain-language/step";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import { errorNotice } from "./note-style-picker";
@@ -69,10 +70,13 @@ interface PlainTree {
   cards: PlanNode[];
   write: string[];
 }
+type PlainWhy = "numbers" | "missing" | "changed" | "write" | "error";
 interface PlainTally {
   done: number;
   kept: number;
   failed: number;
+  /** How many cards failed for each reason, to tell the user why and what to do. */
+  why: Partial<Record<PlainWhy, number>>;
 }
 
 /**
@@ -138,7 +142,11 @@ export class PlainLanguageRun {
     const language = base.contentLanguage ?? base.language;
     const pathOf = new Map(map.nodes.map(node => [node.id, node.path]));
     const vault = this.host.noteRecord().vault();
-    const tally: PlainTally = { done: 0, kept: 0, failed: 0 };
+    const tally: PlainTally = { done: 0, kept: 0, failed: 0, why: {} };
+    const fail = (why: PlainWhy, count = 1): void => {
+      tally.failed += count;
+      tally.why[why] = (tally.why[why] ?? 0) + count;
+    };
     const undo: CardUndoItem[] = [];
     const heading = t("ui.plain_heading_0", tab.name);
     const total = tree.write.length;
@@ -152,7 +160,7 @@ export class PlainLanguageRun {
       const path = pathOf.get(id);
       const file = path ? vault.getAbstractFileByPath(path) : null;
       if (!(file instanceof TFile)) {
-        tally.failed++;
+        fail("write");
         continue;
       }
       const note = await this.plugin.repo.readNote(file.path, map).catch(() => null);
@@ -196,52 +204,20 @@ export class PlainLanguageRun {
             },
             signal
           );
+          // A reply that came back is written even when a stop was pressed meanwhile: its call is paid for and the write is local.
           for (const id of batch) {
-            if (signal.aborted) return;
             const text = reply.texts.get(id);
             if (!text) {
-              tally.failed++;
+              fail(reply.rejected.get(id) === "numbers" ? "numbers" : "missing");
               continue;
             }
-            const source = read.get(id)!;
-            const path = pathOf.get(id)!;
-            const file = vault.getAbstractFileByPath(path);
-            if (!(file instanceof TFile)) {
-              tally.failed++;
-              continue;
-            }
-            const stored: PlainStored = {
-              ...text,
-              source: plainSourceHash(source.summary, source.preview),
-              hash: plainTextHash(text)
-            };
-            // An earlier plain version is replaced only after the note is backed up.
-            if (readPlain(source.raw, tab.id) && !(await this.backup(path))) {
-              tally.failed++;
-              continue;
-            }
-            const next = writePlain(source.raw, tab.id, stored, heading);
-            let wrote = false;
-            await vault.process(file, current => {
-              if (current !== source.raw) return current;
-              wrote = true;
-              return next;
-            });
-            if (!wrote) {
-              tally.failed++;
-              continue;
-            }
-            tally.done++;
-            undo.push({
-              name: source.title,
-              undo: async () => this.swap(path, next, source.raw),
-              redo: async () => this.swap(path, source.raw, next)
-            });
+            await this.writeCard(text, read.get(id)!, pathOf.get(id)!, tab, heading, tally, fail, undo);
           }
         } catch (error) {
-          if (!signal.aborted) {
+          // A call stopped by the stop button is not a failure: its cards are the ones not written yet.
+          if (!signal.aborted && (error as { name?: string })?.name !== "AbortError") {
             errorNotice(error);
-            tally.failed += batch.length;
+            fail("error", batch.length);
           }
         } finally {
           tick();
@@ -254,13 +230,76 @@ export class PlainLanguageRun {
     await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, worker));
     progress.hide?.();
     const counts = [total, tally.done, tally.kept, tally.failed] as const;
-    new Notice(t(signal.aborted ? "ui.plain_stopped_0_1_2_3" : "ui.plain_finished_0_1_2_3", ...counts));
+    const unfinished = signal.aborted ? Math.max(0, total - tally.done - tally.kept - tally.failed) : 0;
+    new Notice(
+      t(signal.aborted ? "ui.plain_stopped_0_1_2_3" : "ui.plain_finished_0_1_2_3", ...counts) +
+        this.whyText(tally, unfinished)
+    );
     if (undo.length && live()) {
       const step = joinCardUndo(undo, t("ui.research_all_plain"));
       this.host.session().history.pushSolo(step, []);
       this.host.updateHistoryButtons();
     }
     if (live()) await this.host.mapWrite().hydrate();
+  }
+
+  /**
+   * One card's plain version into its note. The note is read again when it changed since the run began (only this tab's keys and
+   * section are touched, so the rest of the new text stays); a plain version the user edited is kept; an earlier one is backed up first.
+   */
+  private async writeCard(
+    text: PlainLanguageText,
+    source: { raw: string; title: string; summary: string; preview: string },
+    path: string,
+    tab: PlainTab,
+    heading: string,
+    tally: PlainTally,
+    fail: (why: PlainWhy) => void,
+    undo: CardUndoItem[]
+  ): Promise<void> {
+    const vault = this.host.noteRecord().vault();
+    const stored: PlainStored = {
+      ...text,
+      source: plainSourceHash(source.summary, source.preview),
+      hash: plainTextHash(text)
+    };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const file = vault.getAbstractFileByPath(path);
+      if (!(file instanceof TFile)) return fail("write");
+      const raw = attempt === 0 ? source.raw : await vault.read(file);
+      const old = readPlain(raw, tab.id);
+      if (old && old.hash && old.hash !== plainTextHash(old)) {
+        tally.kept++;
+        return;
+      }
+      // An earlier plain version is replaced only after the note is backed up.
+      if (old && !(await this.backup(path))) return fail("write");
+      const next = writePlain(raw, tab.id, stored, heading);
+      let wrote = false;
+      await vault.process(file, current => {
+        if (current !== raw) return current;
+        wrote = true;
+        return next;
+      });
+      if (!wrote) continue;
+      tally.done++;
+      undo.push({
+        name: source.title,
+        undo: async () => this.swap(path, next, raw),
+        redo: async () => this.swap(path, raw, next)
+      });
+      return;
+    }
+    fail("changed");
+  }
+
+  /** The reasons cards were not written, and that running the version again retries them; empty when every card was written or kept. */
+  private whyText(tally: PlainTally, unfinished: number): string {
+    const parts = (Object.entries(tally.why) as Array<[PlainWhy, number]>).map(([why, count]) =>
+      t(`ui.plain_why_${why}_0` as const, count)
+    );
+    if (unfinished) parts.push(t("ui.plain_why_unfinished_0", unfinished));
+    return parts.length ? ` ${t("ui.plain_why_0", parts.join("；"))}` : "";
   }
 
   /** Puts `to` in the note, only while it still holds `from` (the text a step wrote); otherwise the note changed since and stays. */

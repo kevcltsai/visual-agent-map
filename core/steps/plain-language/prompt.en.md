@@ -8,7 +8,7 @@ Answer one item for every card in the `cards` array (copy `card` exactly). Each 
 - `preview`: {{previewRule}}
 
 Rules for rewriting:
-- Facts, numbers, units, dates, names, sources, conditions and how sure the original is stay as in the original: add nothing, drop nothing that changes the meaning, change no number. Explain a technical term the first time it appears, in brackets or one sentence; an everyday comparison is fine, but a comparison holds no new number.
+- Facts, numbers, units, dates, names, sources, conditions and how sure the original is stay as in the original: add nothing, drop nothing that changes the meaning, change no number. Explain a technical term the first time it appears, in brackets or one sentence; an everyday comparison is fine, but neither a comparison nor an explanation of a term holds a number the original does not have (do not say what a unit of the term equals in figures).
 - Use only the text of the card. Look nothing up and add nothing the original does not say.
 - No headings, list marks, links, footnotes, addresses or code blocks; a Markdown table in the original `preview` keeps its structure and numbers.
 - Each card must be understood on its own: no "as above" or "the earlier point".

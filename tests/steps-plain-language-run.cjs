@@ -96,22 +96,53 @@ test('a failed card is counted and the others still go', async () => {
   assert.match(notices.at(-1), /失敗 1|1 failed/);
 });
 
-test('a stop keeps the cards already written and the other calls write nothing more', async () => {
-  let stopped = false;
+test('a stop keeps every batch that came back; a call stopped on the way is "no reply yet", not a failure', async () => {
   const h = await tree({ children: 9, plainReply: async (request, signal) => {
     const texts = new Map(request.cards.map(card => [card.id, plainOf(card.summary)]));
     if (request.cards.some(card => card.parentId === null)) return { texts, rejected: new Map() };
     await until(() => h.written > 0, 'first call written');
     h.view.researchAll.stopResearchAll();
-    stopped = signal.aborted;
-    return { texts, rejected: new Map() };
+    throw Object.assign(new Error('stopped'), { name: 'AbortError' });
   } });
   Object.defineProperty(h, 'written', { get: () => [...h.contents.values()].filter(raw => typeof raw === 'string' && raw.includes('plain-summary-plain')).length });
   await h.view.treeProof.levels.start('plain');
-  assert.equal(stopped, true);
-  assert.equal(h.calls.length, 2);
   assert.equal(h.written, 7, 'the seven cards of the first call stay');
   assert.match(notices.at(-1), /停止|stopped/);
+  assert.match(notices.at(-1), /失敗 0|0 failed/, notices.at(-1));
+  assert.match(notices.at(-1), /還沒有回覆|no reply yet/, notices.at(-1));
+});
+
+test('a reply that is back when the stop is pressed is still written', async () => {
+  const h = await tree({ children: 6, plainReply: async request => {
+    h.view.researchAll.stopResearchAll();
+    return { texts: new Map(request.cards.map(card => [card.id, plainOf(card.summary)])), rejected: new Map() };
+  } });
+  await h.view.treeProof.levels.start('plain');
+  const written = (await Promise.all([h.root, ...h.kids].map(h.raw))).filter(raw => raw.includes('plain-summary-plain')).length;
+  assert.equal(written, 7);
+});
+
+test('the notice says why cards were not written, and that running again retries them', async () => {
+  const h = await tree({ plainReply: async request => ({
+    texts: new Map(request.cards.slice(1).map(card => [card.id, plainOf(card.summary)])),
+    rejected: new Map([[request.cards[0].id, 'numbers']])
+  }) });
+  await h.view.treeProof.levels.start('plain');
+  assert.match(notices.at(-1), /失敗 1|1 failed/);
+  assert.match(notices.at(-1), /數字|number/, notices.at(-1));
+  assert.match(notices.at(-1), /再執行|again/, notices.at(-1));
+});
+
+test('a note that changed while the run went still gets its plain version, without losing the change', async () => {
+  const h = await tree({ plainReply: async request => {
+    const node = h.kids[0];
+    await h.app.vault.process(h.app.vault.getAbstractFileByPath(node.path), raw => `${raw}\n\n新增的一行\n`);
+    return { texts: new Map(request.cards.map(card => [card.id, plainOf(card.summary)])), rejected: new Map() };
+  } });
+  await h.view.treeProof.levels.start('plain');
+  const raw = await h.raw(h.kids[0]);
+  assert.match(raw, /新增的一行/);
+  assert.match(raw, /plain-summary-plain/);
 });
 
 test('no other AI flow reads a plain version: the note a flow reads has none of it, and only the plain modules know its keys', async () => {

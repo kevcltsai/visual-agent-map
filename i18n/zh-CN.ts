@@ -3750,5 +3750,12 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_default_tab_name": "白话",
   "ui.plain_default_instruction":
     "用日常说法，让第一次接触这个主题的人读得懂；专有名词第一次出现时用一句话解释，可以用生活中的比喻。",
-  "ui.plain_heading_0": "白话预览 · {0}"
+  "ui.plain_heading_0": "白话预览 · {0}",
+  "ui.plain_why_0": "原因：{0}。再执行一次“白话版”就会重试。",
+  "ui.plain_why_numbers_0": "{0} 张出现原文没有的数字（为了不改动事实，没有写入）",
+  "ui.plain_why_missing_0": "{0} 张 AI 没有回复文字",
+  "ui.plain_why_changed_0": "{0} 张在产生期间被修改（没有覆盖）",
+  "ui.plain_why_write_0": "{0} 张写入失败（找不到文件或备份失败）",
+  "ui.plain_why_error_0": "{0} 张的 AI 调用失败",
+  "ui.plain_why_unfinished_0": "{0} 张停止时还没有回复"
 };

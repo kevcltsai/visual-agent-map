@@ -3752,5 +3752,12 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_default_tab_name": "白話",
   "ui.plain_default_instruction":
     "用日常說法，讓第一次接觸這個主題的人讀得懂；專有名詞第一次出現時用一句話解釋，可以用生活中的比喻。",
-  "ui.plain_heading_0": "白話預覽 · {0}"
+  "ui.plain_heading_0": "白話預覽 · {0}",
+  "ui.plain_why_0": "原因：{0}。再執行一次「白話版」就會重試。",
+  "ui.plain_why_numbers_0": "{0} 張出現原文沒有的數字（為了不改動事實，沒有寫入）",
+  "ui.plain_why_missing_0": "{0} 張 AI 沒有回覆文字",
+  "ui.plain_why_changed_0": "{0} 張在產生期間被修改（沒有覆蓋）",
+  "ui.plain_why_write_0": "{0} 張寫入失敗（找不到檔案或備份失敗）",
+  "ui.plain_why_error_0": "{0} 張的 AI 呼叫失敗",
+  "ui.plain_why_unfinished_0": "{0} 張停止時還沒有回覆"
 };

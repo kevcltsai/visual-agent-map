@@ -4011,7 +4011,14 @@ export const en = {
   "ui.plain_default_tab_name": "Plain",
   "ui.plain_default_instruction":
     "Use everyday words so someone new to the subject can follow; explain a technical term in one sentence the first time it appears; a comparison from daily life is fine.",
-  "ui.plain_heading_0": "Plain version · {0}"
+  "ui.plain_heading_0": "Plain version · {0}",
+  "ui.plain_why_0": "Why: {0}. Run the plain-language version again to retry them.",
+  "ui.plain_why_numbers_0": "{0} had a number the original does not have (nothing was written, so no fact changes)",
+  "ui.plain_why_missing_0": "{0} came back without a text",
+  "ui.plain_why_changed_0": "{0} changed while the run was going (not overwritten)",
+  "ui.plain_why_write_0": "{0} could not be written (file missing or backup failed)",
+  "ui.plain_why_error_0": "{0} had an AI call that failed",
+  "ui.plain_why_unfinished_0": "{0} had no reply yet when the run was stopped"
 } as const;
 
 export type TranslationKey = keyof typeof en;

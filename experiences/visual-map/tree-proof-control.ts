@@ -21,7 +21,7 @@ import { MapSession } from "./session/map-session";
 import { noteUndoStep, sameForUndo } from "./note-undo";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { joinCardUndo, type CardUndoItem } from "../../map-history";
-import { type Note } from "../../repository";
+import { isPlaceholder, type Note } from "../../repository";
 import { detailAiHash, summaryLeftByProof, summaryOwner, writtenBy } from "../../core/detail-ai-hash";
 import { errorNotice } from "./note-style-picker";
 import { runTreeProofs, type NotChangedReason, type ProofCard } from "./tree-proof-run";
@@ -146,12 +146,18 @@ export class TreeProofControl {
             .repo.readNote(node.path, map)
             .catch(() => null);
           const plain = readPlainDetail(raw, tab.id);
-          return { state: plainDetailState(plain, originalDetailOf(note?.detail ?? "")), text: plain?.text ?? "" };
+          const original = originalDetailOf(note?.detail ?? "");
+          return {
+            state: plainDetailState(plain, original),
+            text: plain?.text ?? "",
+            empty: !original || isPlaceholder(original)
+          };
         };
         new PlainDetailReader(host.plugin().app, host.owner() as Component, title, tab.name, node.path, read, () =>
           this.detailRun.run(rootId, tab.id, cardId)
         ).open();
       },
+      failureOf: id => this.levels.plainRun.failures.get(id),
       render: () => host.render(),
       closed: () => host.closed()
     });

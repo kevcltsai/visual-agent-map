@@ -15,7 +15,7 @@ import { type TopicLinks } from "./topic-links";
 import { type PlainView } from "./plain-view";
 import { type MapNode } from "../../map-model";
 import { type Note, isPlaceholder } from "../../repository";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "../../i18n";
 import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import { TOPIC_KIND_SHAPES } from "./topic-kind-shape";
 
@@ -120,6 +120,14 @@ export class CardBody {
       row.createSpan({ text: t("ui.plain_card_edited"), attr: { title: t("ui.plain_card_kept") } });
       return;
     }
+    const why = this.plainView.whyOf(id);
+    if (state === "none" && why)
+      row.createSpan({
+        cls: "vam-plain-why",
+        text: t(`ui.plain_card_why_${why}` as TranslationKey)
+      });
+    // Nothing to write for an empty or locked card: no button that would only refuse.
+    if (why === "empty" || why === "locked") return;
     if (state === "older")
       row.createSpan({
         cls: "vam-plain-older",
@@ -128,7 +136,7 @@ export class CardBody {
       });
     const button = row.createEl("button", {
       cls: "vam-plain-card-button",
-      text: t(state === "older" ? "ui.plain_card_redo" : "ui.plain_card_make"),
+      text: t(state === "older" ? "ui.plain_card_redo" : why ? "ui.plain_card_retry" : "ui.plain_card_make"),
       attr: { type: "button" }
     });
     for (const type of ["pointerdown", "mousedown", "dblclick"])

@@ -283,3 +283,40 @@ test('the dialog counts every card of the tree and names the ones that stay as t
   assert.equal(ask.all, 2);
   assert.notEqual(raw, undefined);
 });
+
+test('a card that fails is tried once more on its own; one that comes back is written and nothing is reported as failed', async () => {
+  let first = true;
+  const h = await tree({ plainReply: request => {
+    const texts = new Map(request.cards.map(card => [card.id, plainOf(card.summary)]));
+    if (first) { first = false; const gone = request.cards[0].id; texts.delete(gone); return { texts, rejected: new Map([[gone, 'numbers']]) }; }
+    return { texts, rejected: new Map() };
+  } });
+  await h.view.treeProof.levels.start('plain');
+  assert.equal(h.calls.length, 2, 'the first call and one retry of the card that failed');
+  assert.equal(h.calls[1].cards.length, 1);
+  const written = (await Promise.all([h.root, ...h.kids].map(h.raw))).filter(raw => store.readPlain(raw, 'plain'));
+  assert.equal(written.length, 3);
+  assert.match(notices.at(-1), /失敗 0|0 failed/, notices.at(-1));
+  assert.match(notices.at(-1), /2 次|2 AI calls/, notices.at(-1));
+});
+
+test('a card that fails again after its retry is not tried a third time; its reason is kept for the card', async () => {
+  const h = await tree({ plainReply: request => ({ texts: new Map(request.cards.slice(1).map(card => [card.id, plainOf(card.summary)])), rejected: new Map([[request.cards[0].id, 'numbers']]) }) });
+  await h.view.treeProof.levels.start('plain');
+  assert.equal(h.calls.length, 2);
+  assert.equal([...h.view.treeProof.levels.plainRun.failures.values()].join(), 'numbers');
+  assert.match(notices.at(-1), /失敗 1|1 failed/);
+});
+
+test('one box asks for the use and the usage notice: the start button also agrees, and the notice is not asked again', async () => {
+  const h = await tree();
+  const plugin = h.view.treeProof.levels.plainRun.plugin;
+  let seen = false;
+  plugin.usageNoticePending = () => !seen;
+  plugin.setUsageNoticeSeen = async () => { seen = true; };
+  plugin.aiRuntime = { runtimeFor: () => ({ capabilities: { id: 'claude' } }) };
+  await h.view.treeProof.levels.start('plain');
+  assert.ok(h.confirms[0].consent, 'the box carries the usage notice');
+  assert.ok(h.confirms[0].lines.some(line => /Haiku|Claude|Codex|gpt/i.test(line)), 'and the model it will use');
+  assert.equal(seen, true);
+});

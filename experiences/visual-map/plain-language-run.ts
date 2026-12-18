@@ -23,6 +23,7 @@ import {
   type PlainLanguageText
 } from "../../core/steps/plain-language/step";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
+import { modelLabel } from "./model-choices";
 import { errorNotice } from "./note-style-picker";
 import type { PlanNode } from "./subtree-plan";
 import type { TreeProofControlHost } from "./tree-proof-control";
@@ -37,6 +38,34 @@ export interface PlainAsk {
   /** Cards without an up-to-date plain version (or whose last try failed), and every card the run may write. */
   missing: number;
   all: number;
+  /** More lines under the body: the model and the calls, and the usage notice when it still has to be read (one box asks for both). */
+  lines?: string[];
+  /** The usage notice's text while it has not been read yet; the start button then says that it also agrees. */
+  consent?: string;
+}
+
+/** The lines every plain run's confirmation adds: the model it will use, and (once per provider) the usage notice that used to be a second box. */
+export function plainAskExtras(
+  plugin: VisualAgentMapPlugin,
+  model: string,
+  calls: number,
+  retry = true
+): Pick<PlainAsk, "lines" | "consent"> {
+  const lines = [
+    retry
+      ? t("ui.plain_confirm_model_0_1", modelLabel(model), calls * 2)
+      : t("ui.plain_confirm_model_0", modelLabel(model))
+  ];
+  if (!plugin.usageNoticePending?.(model)) return { lines };
+  const claude = plugin.aiRuntime.runtimeFor(model).capabilities.id === "claude";
+  return {
+    lines,
+    consent: t(
+      claude
+        ? "ui.vam_runs_ai_tasks_through_your_claude_code_account_and_uses"
+        : "ui.vam_runs_ai_tasks_through_your_signed_in_codex_account_and_u"
+    )
+  };
 }
 
 export class PlainConfirm extends Modal {
@@ -51,6 +80,8 @@ export class PlainConfirm extends Modal {
   onOpen(): void {
     this.titleEl.setText(this.text.title);
     this.contentEl.createEl("p", { text: this.text.body, cls: "vam-modal-intro" });
+    for (const line of this.text.lines ?? []) this.contentEl.createEl("p", { text: line, cls: "vam-modal-intro" });
+    if (this.text.consent) this.contentEl.createEl("p", { text: this.text.consent, cls: "vam-modal-intro" });
     const finish = (mode: PlainMode | null): void => {
       this.settled = true;
       this.close();
@@ -63,7 +94,7 @@ export class PlainConfirm extends Modal {
     if (this.text.missing === this.text.all)
       setting.addButton(button =>
         button
-          .setButtonText(t("ui.plain_confirm_start"))
+          .setButtonText(t(this.text.consent ? "ui.plain_confirm_start_consent" : "ui.plain_confirm_start"))
           .setCta()
           .onClick(() => finish("all"))
       );
@@ -94,7 +125,7 @@ interface PlainTree {
   cards: PlanNode[];
   write: string[];
 }
-type PlainWhy = "numbers" | "links" | "missing" | "changed" | "write" | "error";
+export type PlainWhy = "numbers" | "links" | "missing" | "changed" | "write" | "error";
 interface PlainCard {
   raw: string;
   title: string;
@@ -118,6 +149,9 @@ interface PlainTally {
   why: Partial<Record<PlainWhy, number>>;
   /** Which numbers stopped which cards, for the notice. */
   detail: string[];
+  /** AI calls made, and how many of them were the one retry of cards that failed the first time. */
+  calls: number;
+  retried: number;
 }
 
 /**
@@ -132,6 +166,8 @@ export class PlainLanguageRun {
     runPlainLanguage(this.plugin.aiCalls, request, signal);
   confirm: (text: PlainAsk) => Promise<PlainMode | null> = text =>
     new Promise<PlainMode | null>(resolve => new PlainConfirm(this.plugin.app, text, resolve).open());
+  /** Why a card has no plain version after the last run (the one retry included); the card says it and offers to try again. */
+  readonly failures = new Map<string, PlainWhy>();
   constructor(private readonly host: TreeProofControlHost) {}
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
@@ -194,9 +230,12 @@ export class PlainLanguageRun {
                   plainCalls(all)
                 )) + keptText,
         missing: only?.redo ? all : missing,
-        all
+        all,
+        ...plainAskExtras(this.plugin, model, plainCalls(only?.cards ? 1 : only?.redo ? all : missing))
       });
       if (!mode) continue;
+      // The usage notice was part of the box the user just agreed to: it is not asked again.
+      if (this.plugin.usageNoticePending?.(model)) await this.plugin.setUsageNoticeSeen(model);
       const confirmed = await this.plugin.confirmAiUsage(model, async () => {
         if (!saved && run.live()) {
           await this.host.mapWrite().mapChange(map => {
@@ -262,7 +301,16 @@ export class PlainLanguageRun {
     const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
     const language = base.contentLanguage ?? base.language;
     const pathOf = new Map(map.nodes.map(node => [node.id, node.path]));
-    const tally: PlainTally = { done: 0, kept: prepared.kept, failed: 0, same: 0, why: {}, detail: [] };
+    const tally: PlainTally = {
+      done: 0,
+      kept: prepared.kept,
+      failed: 0,
+      same: 0,
+      why: {},
+      detail: [],
+      calls: 0,
+      retried: 0
+    };
     const fail = (why: PlainWhy, count = 1): void => {
       tally.failed += count;
       tally.why[why] = (tally.why[why] ?? 0) + count;
@@ -278,65 +326,84 @@ export class PlainLanguageRun {
       progress.setMessage?.(t("ui.plain_progress_0_1", tally.done + tally.kept + tally.failed, total));
     };
     const ids = [...read.keys()];
-    const queue: Array<() => Promise<void>> = [];
-    for (let from = 0; from < ids.length; from += PLAIN_LANGUAGE_CARDS) {
-      const batch = ids.slice(from, from + PLAIN_LANGUAGE_CARDS);
-      queue.push(async () => {
-        try {
-          const reply = await this.call(
-            {
-              ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
-              language,
-              model: base.model,
-              reasoning: base.reasoning,
-              title: map.title,
-              style: tab.instruction,
-              rewritePreview: tab.preview,
-              cards: tree.cards
-                .filter(card => batch.includes(card.id))
-                .map(card => ({
-                  id: card.id,
-                  title: read.get(card.id)!.title,
-                  parentId: card.parentId,
-                  summary: read.get(card.id)!.summary,
-                  preview: read.get(card.id)!.preview
-                }))
-            },
-            signal
-          );
-          // A reply that came back is written even when a stop was pressed meanwhile: its call is paid for and the write is local.
-          for (const id of batch) {
-            const text = reply.texts.get(id);
-            if (!text) {
-              const why = reply.rejected.get(id);
-              if (why === "numbers" || why === "links") {
-                fail(why);
-                tally.detail.push(`${read.get(id)!.title}：${(reply.blocked?.get(id) ?? []).join("、")}`);
-              } else fail("missing");
-              continue;
+    /** A card that failed the first time, with why: it gets one more try (once per card, A3), and is counted as failed only after it. */
+    const again = new Map<string, { why: PlainWhy; detail?: string }>();
+    const pass = async (cardIds: string[], final: boolean): Promise<void> => {
+      const queue: Array<() => Promise<void>> = [];
+      const miss = (id: string, why: PlainWhy, detail?: string): void => {
+        if (!final) return void again.set(id, { why, ...(detail ? { detail } : {}) });
+        fail(why);
+        if (detail) tally.detail.push(detail);
+        this.failures.set(id, why);
+      };
+      for (let from = 0; from < cardIds.length; from += PLAIN_LANGUAGE_CARDS) {
+        const batch = cardIds.slice(from, from + PLAIN_LANGUAGE_CARDS);
+        queue.push(async () => {
+          try {
+            tally.calls++;
+            if (final) tally.retried++;
+            const reply = await this.call(
+              {
+                ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
+                language,
+                model: base.model,
+                reasoning: base.reasoning,
+                title: map.title,
+                style: tab.instruction,
+                rewritePreview: tab.preview,
+                cards: tree.cards
+                  .filter(card => batch.includes(card.id))
+                  .map(card => ({
+                    id: card.id,
+                    title: read.get(card.id)!.title,
+                    parentId: card.parentId,
+                    summary: read.get(card.id)!.summary,
+                    preview: read.get(card.id)!.preview
+                  }))
+              },
+              signal
+            );
+            // A reply that came back is written even when a stop was pressed meanwhile: its call is paid for and the write is local.
+            for (const id of batch) {
+              const text = reply.texts.get(id);
+              if (!text) {
+                const why = reply.rejected.get(id);
+                if (why === "numbers" || why === "links")
+                  miss(id, why, `${read.get(id)!.title}：${(reply.blocked?.get(id) ?? []).join("、")}`);
+                else miss(id, "missing");
+                continue;
+              }
+              this.failures.delete(id);
+              await this.writeCard(text, read.get(id)!, pathOf.get(id)!, tab, heading, tally, fail, undo);
             }
-            await this.writeCard(text, read.get(id)!, pathOf.get(id)!, tab, heading, tally, fail, undo);
+          } catch (error) {
+            // A call stopped by the stop button is not a failure: its cards are the ones not written yet.
+            if (!signal.aborted && (error as { name?: string })?.name !== "AbortError") {
+              if (final) errorNotice(error);
+              for (const id of batch) miss(id, "error");
+            }
+          } finally {
+            tick();
           }
-        } catch (error) {
-          // A call stopped by the stop button is not a failure: its cards are the ones not written yet.
-          if (!signal.aborted && (error as { name?: string })?.name !== "AbortError") {
-            errorNotice(error);
-            fail("error", batch.length);
-          }
-        } finally {
-          tick();
-        }
-      });
-    }
-    const worker = async (): Promise<void> => {
-      for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) await next();
+        });
+      }
+      const worker = async (): Promise<void> => {
+        for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) await next();
+      };
+      await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, worker));
     };
-    await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, worker));
+    await pass(ids, false);
+    if (again.size && !signal.aborted) {
+      const retry = new Map(again);
+      again.clear();
+      await pass([...retry.keys()], true);
+    }
     progress.hide?.();
     const counts = [total, tally.done, tally.kept, tally.failed] as const;
     const unfinished = signal.aborted ? Math.max(0, total - tally.done - tally.kept - tally.failed) : 0;
     new Notice(
       t(signal.aborted ? "ui.plain_stopped_0_1_2_3" : "ui.plain_finished_0_1_2_3", ...counts) +
+        t("ui.plain_calls_0_1", tally.calls, tally.retried) +
         this.whyText(tally, unfinished) +
         (tally.same ? ` ${t("ui.plain_same_0", tally.same)}` : "")
     );

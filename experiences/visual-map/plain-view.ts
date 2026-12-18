@@ -1,6 +1,7 @@
 import { Notice, TFile, type Vault } from "obsidian";
 import { t } from "../../i18n";
 import type { MapNode } from "../../map-model";
+import { isPlaceholder } from "../../repository";
 import { plainSourceHash, plainTextHash, readPlain, type PlainStored } from "../../core/plain-language/note-store";
 import {
   PLAIN_TABS_MAX,
@@ -38,6 +39,8 @@ export interface PlainViewHost {
   originalOf(path: string): Promise<{ summary: string; preview: string; usable: boolean } | null>;
   /** Opens the enlarged view of one card's 白話 Detail in a tab (it may write it, for this card only). */
   openDetail(rootId: string, tab: { id: string; name: string }, cardId: string): void;
+  /** Why the last run left this card without a plain version (after its one retry), if it did. */
+  failureOf(id: string): string | undefined;
   render(): void;
   closed(): boolean;
 }
@@ -56,6 +59,8 @@ export type PlainState = "fresh" | "older" | "edited" | "none";
 interface Cached {
   tab: string;
   state: PlainState;
+  /** Why a card without a plain version has none: the key of the sentence the card shows (nothing to write, locked, or the last failure). */
+  why?: string;
   /** What the file looked like when it was read (modification time and size); "" when the file cannot say. */
   stamp: string;
   plain?: PlainStored;
@@ -198,17 +203,29 @@ export class PlainView {
       if (old && old.tab === tab && stamp && old.stamp === stamp) continue;
       const plain = readPlain(await vault.read(file), tab);
       const state = await this.stateFor(node.path, plain);
+      const why = plain ? undefined : await this.whyNone(node.id, node.path);
       if (
         !old ||
         old.tab !== tab ||
         old.state !== state ||
+        old.why !== why ||
         old.plain?.summary !== plain?.summary ||
         old.plain?.preview !== plain?.preview
       )
         changed = true;
-      this.cache.set(node.id, { tab, stamp, state, ...(plain ? { plain } : {}) });
+      this.cache.set(node.id, { tab, stamp, state, ...(why ? { why } : {}), ...(plain ? { plain } : {}) });
     }
     return changed;
+  }
+  private async whyNone(id: string, path: string): Promise<string | undefined> {
+    const original = await this.host.originalOf(path);
+    if (original && !original.usable) return "locked";
+    if (original && (!original.summary.trim() || isPlaceholder(original.summary))) return "empty";
+    return this.host.failureOf(id);
+  }
+  /** Why this card of a tab has no plain version: "empty" (nothing to rewrite), "locked", or the failure of the last run; undefined when it just has not been written. */
+  whyOf(id: string): string | undefined {
+    return this.held.has(id) ? this.entry(id)?.why : undefined;
   }
   /** Q5: the user's own text is theirs (its hash is no longer the one written); otherwise it is older when the original changed since. */
   private async stateFor(path: string, plain: PlainStored | undefined): Promise<PlainState> {
@@ -240,6 +257,31 @@ export class PlainView {
     const tab = root && tabId ? this.tabsOf(root).find(item => item.id === tabId) : undefined;
     if (root && tab && !this.host.closed()) this.host.openDetail(root, tab, id);
   }
+  /** Said once per tab until its cards are up to date again: the original changed (a research ran on it), so the plain version is old. */
+  private told = new Set<string>();
+  private tellOlder(): void {
+    const roots = this.map ? this.rootsOf(this.map.nodes) : new Map<string, string>();
+    for (const [root, tab] of this.active) {
+      const key = `${root}:${tab}`;
+      const older = [...this.cache].some(
+        ([id, cached]) => roots.get(id) === root && cached.tab === tab && cached.state === "older"
+      );
+      if (!older) this.told.delete(key);
+      else if (!this.told.has(key)) {
+        this.told.add(key);
+        offerPlainAction(t("ui.plain_original_updated"), t("ui.plain_update_button"), () => this.update(root, tab));
+      }
+    }
+  }
+  /** Writes the plain version again for the cards that are old or have none (the ones the user edited stay). */
+  async update(rootId: string, tabId: string): Promise<void> {
+    if (this.host.closed()) return;
+    await this.host.startRun(rootId, tabId, false);
+    if (this.host.closed()) return;
+    this.cache.clear();
+    this.placedFor = "";
+    this.host.render();
+  }
   private hasText(rootId: string): boolean {
     const roots = this.map ? this.rootsOf(this.map.nodes) : new Map<string, string>();
     for (const [id, cached] of this.cache) if (roots.get(id) === rootId && cached.plain) return true;
@@ -253,6 +295,7 @@ export class PlainView {
     let changed = false;
     for (const [root, tab] of this.active) changed = (await this.load(root, tab)) || changed;
     if (token !== this.token || this.host.closed()) return;
+    this.tellOlder();
     if (changed) {
       this.placedFor = "";
       this.host.render();
@@ -391,11 +434,15 @@ export class PlainView {
 }
 
 /** A notice with an Undo button that stays for a while (see {@link PlainView.offerUndo}); the plain Detail run uses it too. */
-export function offerPlainUndo(message: string, undo: () => Promise<void>): void {
+export const offerPlainUndo = (message: string, undo: () => Promise<void>): void =>
+  offerPlainAction(message, t("ui.undo"), undo);
+
+/** A notice with one button that stays for a while. */
+export function offerPlainAction(message: string, label: string, undo: () => Promise<void>): void {
   const notice = new Notice(message, PLAIN_UNDO_MS);
   const button = (notice as { messageEl?: HTMLElement }).messageEl?.createEl("button", {
     cls: "vam-plain-notice-undo",
-    text: t("ui.undo"),
+    text: label,
     attr: { type: "button" }
   });
   button?.addEventListener("click", () => {

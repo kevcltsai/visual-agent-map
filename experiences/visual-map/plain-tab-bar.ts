@@ -1,4 +1,4 @@
-import { Notice, type App } from "obsidian";
+import { Menu, Notice, type App } from "obsidian";
 import { t } from "../../i18n";
 import { PLAIN_TABS_MAX } from "../../core/plain-language/tabs";
 import { PlainTabModal, type PlainTabAnswer } from "./plain-tab-modal";
@@ -78,29 +78,49 @@ export class PlainTabBar {
       });
       return button;
     };
-    tab(t("ui.tree_kind_topdown"), null);
+    // The first tab is the tree as it is (the original); the tree's own name is a label beside it, not a tab.
+    bar.createSpan({ cls: "vam-plain-tree-name", text: t("ui.tree_kind_topdown") });
+    tab(t("ui.plain_tab_original"), null);
+    const activeTab = tabs.find(item => item.id === active);
     for (const item of tabs) {
       const button = tab(item.name, item.id);
-      if (item.id !== active) continue;
-      button.addEventListener("dblclick", () => void this.edit(rootId, item.id));
-      const gear = bar.createEl("button", {
-        cls: "vam-plain-gear",
-        text: "⚙",
-        attr: { "aria-label": t("ui.plain_tab_settings"), type: "button" }
-      });
-      gear.addEventListener("click", event => {
-        event.stopPropagation();
-        void this.edit(rootId, item.id);
-      });
+      if (item.id === active) button.addEventListener("dblclick", () => void this.edit(rootId, item.id));
     }
-    const add = bar.createEl("button", {
-      cls: "vam-plain-add",
-      text: "＋",
-      attr: { "aria-label": t("ui.plain_tab_add"), type: "button" }
+    const more = bar.createEl("button", {
+      cls: "vam-plain-more",
+      text: "⋯",
+      attr: { "aria-label": t("ui.plain_more"), title: t("ui.plain_more"), type: "button" }
     });
-    add.addEventListener("click", event => {
+    more.addEventListener("click", event => {
       event.stopPropagation();
-      void this.add(rootId);
+      const menu = new Menu();
+      menu.addItem(item =>
+        item
+          .setTitle(t("ui.plain_menu_add"))
+          .setIcon("plus")
+          .onClick(() => void this.add(rootId))
+      );
+      if (activeTab) {
+        menu.addItem(item =>
+          item
+            .setTitle(t("ui.plain_menu_update"))
+            .setIcon("refresh-cw")
+            .onClick(() => void view.update(rootId, activeTab.id))
+        );
+        menu.addItem(item =>
+          item
+            .setTitle(t("ui.plain_menu_settings_0", activeTab.name))
+            .setIcon("settings")
+            .onClick(() => void this.edit(rootId, activeTab.id))
+        );
+        menu.addItem(item =>
+          item
+            .setTitle(t("ui.plain_menu_delete_0", activeTab.name))
+            .setIcon("trash")
+            .onClick(() => void view.deleteTab(rootId, activeTab.id))
+        );
+      }
+      menu.showAtMouseEvent(event);
     });
   }
 

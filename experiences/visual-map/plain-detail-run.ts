@@ -22,7 +22,7 @@ import {
 } from "../../core/steps/plain-detail/step";
 import { errorNotice } from "./note-style-picker";
 import { offerPlainUndo } from "./plain-view";
-import { PlainConfirm, type PlainAsk, type PlainMode } from "./plain-language-run";
+import { PlainConfirm, plainAskExtras, type PlainAsk, type PlainMode } from "./plain-language-run";
 import type { TreeProofControlHost } from "./tree-proof-control";
 
 const refuse = (message: string): false => {
@@ -82,10 +82,12 @@ export class PlainDetailRun {
       title: t("ui.plain_confirm_title"),
       body: t("ui.plain_detail_confirm_0", note.title),
       missing: 1,
-      all: 1
+      all: 1,
+      ...plainAskExtras(this.plugin, this.host.runAvailability().runChoice().model, 1, false)
     });
     if (!mode) return false;
     const { model, reasoning } = this.host.runAvailability().runChoice();
+    if (this.plugin.usageNoticePending?.(model)) await this.plugin.setUsageNoticeSeen(model);
     const live = (): boolean => !this.host.closed() && this.host.session().map?.id === map.id;
     this.busy.add(cardId);
     this.host.render();

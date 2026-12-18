@@ -1154,6 +1154,7 @@ export const en = {
   "ui.layout_button_tip": "Layout (Tidy map: T)",
   "ui.usage_button_today_0": "Token usage: today {0}",
   "ui.usage_button_unavailable": "Token usage: unavailable",
+  "ui.usage_button_hint": "Tokens VAM’s AI requests used today. Click for details.",
   "ui.usage_panel_title": "Token usage",
   "ui.usage_filter_label": "Filter by provider",
   "ui.usage_filter_total": "Total",
@@ -3998,11 +3999,15 @@ export const en = {
   "ui.plain_confirm_body_0_1_2":
     "“{0}” has {1} cards, about {2} AI calls. The original summaries and previews are not changed; the plain version is stored apart. An earlier plain version is backed up first and can be restored. Start?",
   "ui.plain_confirm_start": "Start",
+  "ui.plain_confirm_start_consent": "Agree and start",
   "ui.plain_confirm_again_0_1_2_3_4_5":
     "“{0}” has {1} cards; {2} already have a plain version. Fill in only the missing ones (or those that failed last time): {3} cards, about {4} AI calls. Or redo every card that can be written: about {5} calls, the older plain versions are backed up first and can be restored.",
   "ui.plain_confirm_missing_0": "Only the missing ({0})",
   "ui.plain_confirm_all": "Redo all",
   "ui.plain_confirm_kept_0": " {0} of them are ones you edited, locked or that have no summary; they stay as they are.",
+  "ui.plain_confirm_model_0_1":
+    "Model: {0} (the one you picked now). A card that fails is retried once on its own, so up to about {1} calls.",
+  "ui.plain_confirm_model_0": "Model: {0} (the one you picked now).",
   "ui.plain_progress_0_1": "Plain version {0}/{1}",
   "ui.plain_finished_0_1_2_3":
     "Plain version done: {0} cards, {1} written, {2} left as you edited them, {3} failed. You can undo it.",
@@ -4013,7 +4018,7 @@ export const en = {
   "ui.plain_default_instruction":
     "Use everyday words so someone new to the subject can follow; explain a technical term in one sentence the first time it appears; a comparison from daily life is fine.",
   "ui.plain_heading_0": "Plain version · {0}",
-  "ui.plain_why_0": "Why: {0}. Run the plain-language version again to retry them.",
+  "ui.plain_why_0": "Why: {0}. The card says why and has a “Try this one again” button.",
   "ui.plain_why_numbers_0": "{0} had a number the original does not have (nothing was written, so no fact changes)",
   "ui.plain_why_missing_0": "{0} came back without a text",
   "ui.plain_why_changed_0": "{0} changed while the run was going (not overwritten)",
@@ -4068,10 +4073,11 @@ export const en = {
   "ui.plain_tab_deleted_0": 'Deleted the tab "{0}". Undo brings it back.',
   "ui.plain_tab_no_text": "No card of this tab has a plain version yet.",
   "ui.plain_tab_saved_0": 'Saved the settings of "{0}".',
+  "ui.plain_tab_original": "Original",
   "ui.plain_dialog_add_title": "New plain-language tab",
   "ui.plain_dialog_add": "Add and write",
   "ui.plain_dialog_edit_title": "Tab settings",
-  "ui.plain_dialog_start": "Start from",
+  "ui.plain_dialog_start": "Pick a template",
   "ui.plain_dialog_name": "Name",
   "ui.plain_dialog_extra": "One more note (optional)",
   "ui.plain_dialog_extra_ph": "For example: use cooking as the example",
@@ -4093,9 +4099,21 @@ export const en = {
   "ui.plain_card_make": "Write this one",
   "ui.plain_card_edited": "Edited by you",
   "ui.plain_card_kept": "This plain version is yours (you edited it or the note is locked), so it stays as it is.",
+  "ui.plain_card_retry": "Try this one again",
+  "ui.plain_card_why_empty": "This card’s original has no summary, so there is nothing to rewrite.",
+  "ui.plain_card_why_locked": "This card is locked against the AI.",
+  "ui.plain_card_why_numbers":
+    "Failed twice: the rewrite had numbers the original does not (not written, to keep the facts).",
+  "ui.plain_card_why_links": "Failed twice: the rewrite had a link the original does not (not written).",
+  "ui.plain_card_why_missing": "Failed twice: the AI sent no text for this card.",
+  "ui.plain_card_why_error": "Failed twice: the AI call failed.",
+  "ui.plain_card_why_write": "Not written: the note could not be saved.",
+  "ui.plain_card_why_changed": "Not written: the note changed while it ran.",
   "ui.plain_detail_gone": "This card's note was moved or deleted.",
   "ui.plain_detail_locked": "This card is locked against the AI, so no plain content was written.",
   "ui.plain_detail_empty": "This card has no content to rewrite yet.",
+  "ui.plain_detail_empty_note":
+    "This card’s original has no detail text, so there is nothing to rewrite. Nothing is broken.",
   "ui.plain_detail_long_0":
     "The content is longer than {0} characters; it is not sent, because a cut text would lose facts.",
   "ui.plain_detail_kept": "You edited this plain content, so it stays as it is.",
@@ -4114,7 +4132,15 @@ export const en = {
   "ui.plain_detail_open": "Plain content",
   "ui.plain_detail_make": "Write plain content",
   "ui.plain_detail_redo": "Write plain content again",
-  "ui.plain_detail_older": "The original content changed after this plain version was written."
+  "ui.plain_detail_older": "The original content changed after this plain version was written.",
+  "ui.plain_more": "Plain-language options",
+  "ui.plain_menu_add": "Add another plain version…",
+  "ui.plain_menu_update": "Update plain version (old and missing cards)",
+  "ui.plain_menu_settings_0": "Settings of “{0}”…",
+  "ui.plain_menu_delete_0": "Delete “{0}”",
+  "ui.plain_calls_0_1": "Used {0} AI calls (retries: {1}).",
+  "ui.plain_original_updated": "The original was updated; this plain version is old.",
+  "ui.plain_update_button": "Update plain version"
 } as const;
 
 export type TranslationKey = keyof typeof en;

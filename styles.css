@@ -2269,7 +2269,10 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-plain-bar button { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
 .vam-plain-bar button:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 .vam-plain-bar button.is-active { color: var(--text-on-accent); background: var(--interactive-accent); }
-.vam-plain-bar .vam-plain-gear, .vam-plain-bar .vam-plain-add { padding: 0.15em 0.45em; }
+.vam-plain-bar .vam-plain-more { padding: 0.15em 0.55em; }
+.vam-plain-tree-name { color: var(--text-faint); font-weight: 600; margin-right: 0.4em; }
+.vam-plain-why { color: var(--text-muted); }
+.vam-plain-preset.is-active { border-color: var(--interactive-accent); box-shadow: 0 0 0 1px var(--interactive-accent); }
 .vam-plain-mark { display: block; font-size: 0.75em; color: var(--text-faint); margin-top: 0.25em; }
 .vam-plain-state { display: flex; align-items: center; gap: 0.5em; margin-top: 0.25em; font-size: 0.75em; color: var(--text-faint); }
 .vam-plain-older { color: var(--text-warning, var(--text-muted)); font-weight: 600; }
@@ -2280,7 +2283,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-plain-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .vam-plain-preset { display: flex; flex-direction: column; align-items: flex-start; height: auto; padding: 8px 10px; text-align: left; max-width: 15em; }
 .vam-plain-preset span { color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: normal; }
-.vam-plain-instruction { color: var(--text-muted); font-size: var(--font-ui-small); background: var(--background-secondary); border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; user-select: text; }
 /* Bottom-up analysis trees: purple conclusion frame, conclusion / evidence tags, the evidence count, a kind label over each root, and purple lines with an arrow at the parent's end. */
 .vam-edge.vam-edge-analysis { stroke: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-normal)); stroke-width: 2; }
 .vam-analysis-arrow { fill: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-normal)); stroke: none; }

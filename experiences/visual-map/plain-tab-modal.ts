@@ -2,10 +2,9 @@ import { Modal, Setting, type App, type ButtonComponent } from "obsidian";
 import { t, type TranslationKey } from "../../i18n";
 import {
   PLAIN_EXTRA_MAX,
-  PLAIN_GROUPS,
-  PLAIN_GROUP_KEYS,
   PLAIN_PRESETS,
   PLAIN_PRESET_IDS,
+  PLAIN_GROUP_KEYS,
   choiceOptions,
   composeInstruction,
   readChoices,
@@ -38,7 +37,7 @@ export class PlainTabModal extends Modal {
   private nameTouched: boolean;
   private dirty = false;
   private settled = false;
-  private instructionEl: HTMLElement | null = null;
+  private preset: PlainPreset;
   private nameInput: HTMLInputElement | null = null;
   private okButton: ButtonComponent | null = null;
   constructor(
@@ -53,6 +52,11 @@ export class PlainTabModal extends Modal {
     this.preview = tab?.preview ?? true;
     this.name = tab?.name ?? t("ui.plain_preset_plain");
     this.nameTouched = !!tab;
+    // The template a stored tab was made from: the one whose choices it still has, else "custom".
+    this.preset =
+      PLAIN_PRESET_IDS.find(
+        id => id !== "custom" && PLAIN_GROUP_KEYS.every(group => PLAIN_PRESETS[id][group] === this.choices[group])
+      ) ?? "custom";
   }
   private compose(): string {
     return composeInstruction(this.choices, this.extra, plainWords());
@@ -71,7 +75,6 @@ export class PlainTabModal extends Modal {
     );
   }
   private refresh(): void {
-    this.instructionEl?.setText(this.compose());
     const label = !this.tab
       ? "ui.plain_dialog_add"
       : this.rewrites()
@@ -81,6 +84,7 @@ export class PlainTabModal extends Modal {
   }
   private applyPreset(id: PlainPreset): void {
     this.choices = { ...PLAIN_PRESETS[id] };
+    this.preset = id;
     this.dirty = true;
     if (!this.nameTouched) {
       this.name = t(`ui.plain_preset_${id}` as TranslationKey).slice(0, PLAIN_NAME_MAX);
@@ -92,15 +96,13 @@ export class PlainTabModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     this.titleEl.setText(t(this.tab ? "ui.plain_dialog_edit_title" : "ui.plain_dialog_add_title"));
-    if (!this.tab) {
-      contentEl.createEl("p", { text: t("ui.plain_dialog_start"), cls: "vam-modal-intro" });
-      const presets = contentEl.createDiv("vam-plain-presets");
-      for (const id of PLAIN_PRESET_IDS) {
-        const chip = presets.createEl("button", { cls: "vam-plain-preset" });
-        chip.createEl("strong", { text: t(`ui.plain_preset_${id}` as TranslationKey) });
-        chip.createSpan({ text: t(`ui.plain_preset_${id}_note` as TranslationKey) });
-        chip.addEventListener("click", () => this.applyPreset(id));
-      }
+    contentEl.createEl("p", { text: t("ui.plain_dialog_start"), cls: "vam-modal-intro" });
+    const presets = contentEl.createDiv("vam-plain-presets");
+    for (const id of PLAIN_PRESET_IDS) {
+      const chip = presets.createEl("button", { cls: `vam-plain-preset${id === this.preset ? " is-active" : ""}` });
+      chip.createEl("strong", { text: t(`ui.plain_preset_${id}` as TranslationKey) });
+      chip.createSpan({ text: t(`ui.plain_preset_${id}_note` as TranslationKey) });
+      chip.addEventListener("click", () => this.applyPreset(id));
     }
     new Setting(contentEl).setName(t("ui.plain_dialog_name")).addText(text => {
       this.nameInput = text.inputEl;
@@ -113,17 +115,6 @@ export class PlainTabModal extends Modal {
         })
         .inputEl.setAttr("maxlength", String(PLAIN_NAME_MAX));
     });
-    for (const group of PLAIN_GROUP_KEYS) {
-      new Setting(contentEl).setName(t(`ui.plain_group_${group}` as TranslationKey)).addDropdown(dropdown => {
-        for (const value of PLAIN_GROUPS[group])
-          dropdown.addOption(value, t(`ui.plain_opt_${group}_${value}` as TranslationKey));
-        dropdown.setValue(this.choices[group]).onChange(value => {
-          this.choices[group] = value;
-          this.dirty = true;
-          this.refresh();
-        });
-      });
-    }
     new Setting(contentEl).setName(t("ui.plain_dialog_extra")).addText(text => {
       text
         .setPlaceholder(t("ui.plain_dialog_extra_ph"))
@@ -142,9 +133,6 @@ export class PlainTabModal extends Modal {
         this.refresh();
       })
     );
-    contentEl.createEl("p", { text: t("ui.plain_dialog_instruction"), cls: "vam-modal-intro" });
-    this.instructionEl = contentEl.createDiv("vam-plain-instruction");
-    this.refresh();
     if (this.tab) contentEl.createEl("p", { text: t("ui.plain_dialog_rewrite_note"), cls: "vam-modal-intro" });
     const buttons = new Setting(contentEl);
     if (this.tab)

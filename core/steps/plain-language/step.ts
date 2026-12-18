@@ -69,6 +69,8 @@ export const PLAIN_LANGUAGE_SCHEMA = {
 };
 
 const zh = (request: PlainLanguageRequest): boolean => instructionLanguageOf(request.language) === "zh";
+/** No comment opener survives, so the text can never open or close a marker of the note. */
+const noComment = (text: string): string => text.replace(/<!--/g, "<\u200b!--");
 const cleanStyle = (style: string): string => singleLine(style, PLAIN_INSTRUCTION_MAX);
 
 export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLanguageReply> = {
@@ -112,11 +114,11 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
       if (!card || reply.texts.has(card.id) || reply.rejected.has(card.id)) continue;
       const summary =
         typeof row.summary === "string"
-          ? neutralizeAiMarkdown(row.summary.replace(/\s+/g, " ").trim().slice(0, SUMMARY_MAX))
+          ? noComment(neutralizeAiMarkdown(row.summary.replace(/\s+/g, " ").trim().slice(0, SUMMARY_MAX)))
           : "";
       const preview =
         request.rewritePreview && typeof row.preview === "string"
-          ? neutralizeAiMarkdown(row.preview.replace(/\r\n?/g, "\n").trim().slice(0, PREVIEW_MAX))
+          ? noComment(neutralizeAiMarkdown(row.preview.replace(/\r\n?/g, "\n").trim().slice(0, PREVIEW_MAX)))
           : "";
       if (!summary) {
         reply.rejected.set(card.id, "empty");

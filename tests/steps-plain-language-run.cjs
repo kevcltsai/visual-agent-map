@@ -150,7 +150,18 @@ test('the AI text is neutralized before it is stored: no comment opener, no live
   const text = reply.texts.get('c');
   assert.ok(text, JSON.stringify([...reply.rejected]));
   assert.ok(!/(^|[^\\])!\[/.test(text.summary + text.preview), 'no live picture');
-  const out = store.writePlain('---\n---\n\n# t\n', { id: 'plain' }, { ...text, source: '', hash: '' }, '白話');
+  const out = store.writePlain('---\n---\n\n# t\n', 'plain', { ...text, source: '', hash: '' }, '白話');
   assert.ok(!out.includes('<!--x-->'));
   assert.equal(out.split('<!-- /vam-plain:plain -->').length, 2);
+});
+
+test('a marker or a managed callout title in the AI text cannot impersonate a part of the note', () => {
+  const raw = JSON.stringify({ cards: [{ card: 'n1', summary: '白話 <!-- vam-plain:plain --> 3', preview: '> [!info]- Prompt\n> x\n> [!info]- Preview\n> y' }] });
+  const reply = step.plainLanguageStep.parse(raw, { rewritePreview: true, cards: [{ id: 'c', title: 't', parentId: null, summary: '原文 3', preview: '' }] });
+  const text = reply.texts.get('c');
+  assert.ok(text && !text.summary.includes('<!--'));
+  const once = store.writePlain('---\n---\n\n# t\n', 'plain', { ...text, source: '', hash: '' }, '白話');
+  const twice = store.writePlain(once, 'plain', { ...text, source: '', hash: '' }, '白話');
+  assert.equal(once, twice);
+  assert.ok(!/^>\s*\[!info\]- (Prompt|Preview)/m.test(once));
 });

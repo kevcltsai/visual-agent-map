@@ -374,6 +374,5 @@ test('folding a card on a tab is this view only: Map.md stays byte for byte, the
   assert.equal(!!stored.collapsed, original, 'the map itself is not changed');
   assert.equal(h.files(), before, 'nothing written');
   await h.pv.select(h.root.id, null);
-  h.pv.display(h.view.map.nodes);
-  assert.equal(h.pv.folded(h.view.map.nodes).find(node => node.id === h.kids[0].id).collapsed, original, 'back on the original the fold is gone');
+  assert.equal(h.pv.folded(h.view.map.nodes).find(node => node.id === h.kids[0].id).collapsed, original, 'back on the original the fold is gone, before any repaint');
 });

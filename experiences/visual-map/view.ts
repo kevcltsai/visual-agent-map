@@ -3346,7 +3346,7 @@ export class VisualAgentMapView extends ItemView {
     if (meta) tools.appendChild(meta);
     const count = this.cardPaintPass.paintBranchSize?.(node.id) ?? descendants(this.map!.nodes, node.id).size;
     if (count) {
-      if (node.collapsed) {
+      if (shownNode.collapsed) {
         // A folded branch keeps its count on the card; expanding is a header button.
         const collapse = this.uiParts.button(header, t("ui.expand_0", count), () =>
           this.whenEditing(() => this.layoutControls.toggleCollapsed(node))

@@ -358,6 +358,7 @@ export class PlainView {
     if (this.map) this.followMap(this.map.id);
     if (tabId === null) {
       if (!this.active.delete(rootId)) return;
+      for (const [id, root] of this.rootsOf(this.map?.nodes ?? [])) if (root === rootId) this.folds.delete(id);
       this.positions.clear();
       this.placedFor = "";
       this.host.render();

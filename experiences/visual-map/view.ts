@@ -4259,7 +4259,6 @@ export class VisualAgentMapView extends ItemView {
     };
   }
   // ---- automatic continuation (the chain) ---------------------------------------------------------------------------------
-
   private chatChainPorts(): MapChatChainPorts {
     return {
       panel: () => this.chat,
@@ -4922,8 +4921,7 @@ export class VisualAgentMapView extends ItemView {
       focusNode: (target, persist) => this.mapCamera.focusNode(target, persist),
       paintCards: ids => this.selectionState.paintCards(ids),
       selectMapNode: node => this.selectionState.selectMapNode(node),
-      plainDisplay: nodes => this.treeProof.plain.display(nodes),
-      plainFolded: nodes => this.treeProof.plain.folded(nodes)
+      plain: () => this.treeProof.plain
     }));
   }
   private panSelectState?: PanSelect;

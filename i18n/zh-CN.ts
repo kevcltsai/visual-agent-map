@@ -3756,7 +3756,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_default_instruction":
     "用日常说法，让第一次接触这个主题的人读得懂；专有名词第一次出现时用一句话解释，可以用生活中的比喻。",
   "ui.plain_heading_0": "白话预览 · {0}",
-  "ui.plain_why_0": "原因：{0}。卡片上写了原因，可以按「重试这一张」。",
+  "ui.plain_why_0": "原因：{0}。卡片上写了原因，可以按“重试这一张”。",
   "ui.plain_why_numbers_0": "{0} 张出现原文没有的数字（为了不改动事实，没有写入）",
   "ui.plain_why_missing_0": "{0} 张 AI 没有回复文字",
   "ui.plain_why_changed_0": "{0} 张在产生期间被修改（没有覆盖）",
@@ -3866,8 +3866,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_more": "白话版选项",
   "ui.plain_menu_add": "新增另一种白话版…",
   "ui.plain_menu_update": "更新白话（补上旧的与没有的）",
-  "ui.plain_menu_settings_0": "「{0}」的设置…",
-  "ui.plain_menu_delete_0": "删除「{0}」",
+  "ui.plain_menu_settings_0": "“{0}”的设置…",
+  "ui.plain_menu_delete_0": "删除“{0}”",
   "ui.plain_calls_0_1": "共用 {0} 次 AI 调用（其中重试 {1} 次）。",
   "ui.plain_original_updated": "原版已更新，白话版是旧的。",
   "ui.plain_update_button": "更新白话"

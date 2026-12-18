@@ -176,7 +176,8 @@ test('the wiring: a tab freezes cards (no drag, no handles, no settle write), an
   const view = read('experiences/visual-map/view.ts');
   assert.match(view, /const pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.holds\(node\.id\)/);
   assert.match(read('styles.css'), /\.vam-plain-held \.vam-card-resize, \.vam-plain-held \.vam-card-resize-y, \.vam-plain-held \.vam-card-resize-corner \{ display: none; \}/);
-  assert.match(view, /plainDisplay: nodes => this\.treeProof\.plain\.display\(nodes\)/);
+  assert.match(view, /plain: \(\) => this\.treeProof\.plain\b/);
+  assert.match(read('experiences/visual-map/keyboard-nav.ts'), /this\.host\.plain\(\)\.display\(placed\)/);
   assert.match(read('experiences/visual-map/card-fit.ts'), /querySelector\?\.\("\.vam-plain-held"\)\) return;/);
   assert.match(read('experiences/visual-map/edge-layer.ts'), /this\.host\.plainTabBar\(\)\.paint\(zones\)/);
   assert.match(read('experiences/visual-map/card-body.ts'), /plainSummary \|\|/);

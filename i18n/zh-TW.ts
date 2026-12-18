@@ -945,7 +945,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.zoom_level_0_reset": "目前縮放 {0}，按一下重設為 100%",
   "ui.zoom_tier_overview": "全局",
   "ui.zoom_tier_detail": "細節",
-  "ui.card_detail_line_0_1_2": "🔗 {0} · {1} · {2} 個子議題",
   "ui.new_map": "新增心智圖",
   "ui.tree_kind_topdown": "知識樹",
   "ui.tree_kind_analysis": "問題樹",

@@ -1645,8 +1645,7 @@ export class VisualAgentMapView extends ItemView {
       hoverPreview: () => this.hoverPreview,
       researchPaint: () => this.researchPaint,
       runAvailability: () => this.runAvailability,
-      plainView: () => this.treeProof.plain,
-      topicLinks: () => this.topicLinks
+      plainView: () => this.treeProof.plain
     }));
   }
   private selectionStateState?: SelectionState;
@@ -3395,7 +3394,7 @@ export class VisualAgentMapView extends ItemView {
     // title or the picture) as the dblclick target.
     if (note && !this.selection.state.multiSelectMode)
       card.addEventListener("dblclick", event => this.cardKeys.onCardDoubleClick(event, card, title, node));
-    this.cardBody.paintBody(card, node, note, { kind, research, loading, bookCard });
+    this.cardBody.paintBody(card, node, note, { research, loading, bookCard });
     if (errorDetails.length) {
       const error = card.createEl("p", { cls: "vam-card-error", text: errorDetails[0] });
       error.setAttr("title", errorDetails.join("\n"));

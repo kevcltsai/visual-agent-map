@@ -4082,7 +4082,15 @@ export const en = {
     "Changing the style writes every card again; the old versions are backed up and one undo brings them back.",
   "ui.plain_mark_original": "Original",
   "ui.plain_same_0":
-    "{0} came back with the same text as before, so the tone may not have changed. Try a stronger setting or a sentence of your own."
+    "{0} came back with the same text as before, so the tone may not have changed. Try a stronger setting or a sentence of your own.",
+  "ui.plain_card_confirm_0":
+    "Write the plain version of “{0}”: 1 card, 1 AI call. The original is not changed; an earlier plain version is backed up first and can be restored. Start?",
+  "ui.plain_card_older": "Older",
+  "ui.plain_card_older_hint": "The original changed after this plain version was written.",
+  "ui.plain_card_redo": "Write this one again",
+  "ui.plain_card_make": "Write this one",
+  "ui.plain_card_edited": "Edited by you",
+  "ui.plain_card_kept": "This plain version is yours (you edited it or the note is locked), so it stays as it is."
 } as const;
 
 export type TranslationKey = keyof typeof en;

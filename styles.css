@@ -2271,6 +2271,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-plain-bar button.is-active { color: var(--text-on-accent); background: var(--interactive-accent); }
 .vam-plain-bar .vam-plain-gear, .vam-plain-bar .vam-plain-add { padding: 0.15em 0.45em; }
 .vam-plain-mark { display: block; font-size: 0.75em; color: var(--text-faint); margin-top: 0.25em; }
+.vam-plain-state { display: flex; align-items: center; gap: 0.5em; margin-top: 0.25em; font-size: 0.75em; color: var(--text-faint); }
+.vam-plain-older { color: var(--text-warning, var(--text-muted)); font-weight: 600; }
+.vam-plain-card-button { font: inherit; font-size: inherit; height: auto; padding: 0.1em 0.6em; cursor: pointer; }
 .vam-plain-held .vam-card-resize, .vam-plain-held .vam-card-resize-y, .vam-plain-held .vam-card-resize-corner { display: none; }
 .vam-plain-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .vam-plain-preset { display: flex; flex-direction: column; align-items: flex-start; height: auto; padding: 8px 10px; text-align: left; max-width: 15em; }

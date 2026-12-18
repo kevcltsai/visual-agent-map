@@ -213,7 +213,7 @@ export class ResearchLevels {
     level: ResearchLevel,
     roots?: readonly string[],
     /** 白話版 of one tab (`redo`: every card again) instead of the tree's first. */
-    plain?: { tabId: string; redo?: boolean; draft?: Omit<PlainTab, "id"> }
+    plain?: { tabId: string; redo?: boolean; draft?: Omit<PlainTab, "id">; cards?: readonly string[] }
   ): Promise<void> {
     const map = this.session.map;
     const researchAll = this.host.researchAll();

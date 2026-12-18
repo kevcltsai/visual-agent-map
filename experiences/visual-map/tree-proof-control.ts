@@ -114,7 +114,18 @@ export class TreeProofControl {
       mapLayout: () => host.plainPorts().mapLayout,
       mapCanvas: () => host.plainPorts().mapCanvas,
       vault: () => host.noteRecord().vault(),
-      startRun: (rootId, tabId, redo, draft) => this.levels.start("plain", [rootId], { tabId, redo, draft }),
+      startRun: (rootId, tabId, redo, draft, cards) =>
+        this.levels.start("plain", [rootId], { tabId, redo, draft, ...(cards ? { cards } : {}) }),
+      originalOf: async path => {
+        const map = host.session().map;
+        const note = map
+          ? await host
+              .plugin()
+              .repo.readNote(path, map)
+              .catch(() => null)
+          : null;
+        return note ? { summary: note.summary, preview: note.previewSection ?? "", usable: !note.aiLocked } : null;
+      },
       render: () => host.render(),
       closed: () => host.closed()
     });

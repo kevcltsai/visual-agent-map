@@ -253,3 +253,105 @@ test('"Save and write again" is one action: refusing its confirmation leaves the
   assert.equal(h.pv.tabsOf(h.root.id)[0].name, '新名字', 'saved with the run once confirmed');
   assert.equal(h.calls.at(-1).style, '新風格 國中生');
 });
+
+// W3: older / edited / new cards of a tab.
+const raw = (h, node) => h.app.vault.read(h.app.vault.getAbstractFileByPath(node.path));
+async function shown(h) {
+  await h.pv.select(h.root.id, 'plain');
+  h.pv.display(h.view.map.nodes);
+  await h.pv.afterPaint();
+}
+
+test('a card whose original summary was written again is "older"; writing that one card calls once, backs the old one up and is one undo step', async () => {
+  const h = await tree();
+  await shown(h);
+  assert.equal(h.pv.stateOf(h.kids[0].id), 'fresh');
+  assert.equal(h.pv.stateOf(h.kids[1].id), 'fresh');
+  await h.repo.updateNote(h.kids[0].path, { summary: '原文 新的一版', autoPreview: '原文預覽 新的一版' });
+  h.view.notes.set(h.kids[0].id, await h.repo.readNote(h.kids[0].path, h.view.map));
+  h.pv.cache.clear(); // the test vault's files keep one modification time; a real edit changes it
+  await h.pv.afterPaint();
+  assert.equal(h.pv.stateOf(h.kids[0].id), 'older');
+  assert.equal(h.pv.stateOf(h.kids[1].id), 'fresh', 'only the changed card is older');
+  const others = [await raw(h, h.root), await raw(h, h.kids[1])];
+  const steps = [];
+  h.view.session.history.pushSolo = entry => steps.push(entry);
+  const callsBefore = h.calls.length;
+  const backups = () => [...h.contents.keys()].filter(file => /Backup/i.test(file)).length;
+  const saved = backups();
+  const old = await raw(h, h.kids[0]);
+  await h.pv.regenerate(h.kids[0].id);
+  assert.equal(h.confirms.at(-1).all, 1);
+  assert.equal(h.calls.length, callsBefore + 1);
+  assert.deepEqual([...h.calls.at(-1).cards.map(card => card.id)], [h.kids[0].id], 'only that card is sent');
+  assert.ok(backups() > saved, 'the old plain version was backed up');
+  assert.deepEqual([await raw(h, h.root), await raw(h, h.kids[1])], others, 'no other card changes');
+  await h.pv.afterPaint();
+  assert.equal(h.pv.stateOf(h.kids[0].id), 'fresh');
+  assert.match(h.pv.summaryOf(h.kids[0].id), /新的一版/);
+  assert.equal(steps.length, 1);
+  await steps[0].undo();
+  assert.equal(await raw(h, h.kids[0]), old);
+});
+
+test('cancelling the question of one card changes nothing', async () => {
+  const h = await tree();
+  await shown(h);
+  await h.repo.updateNote(h.kids[0].path, { summary: '原文 新的一版', autoPreview: '原文預覽 新的一版' });
+  const before = h.files();
+  h.mode = null;
+  const callsBefore = h.calls.length;
+  await h.pv.regenerate(h.kids[0].id);
+  assert.equal(h.calls.length, callsBefore);
+  assert.equal(h.files(), before);
+});
+
+test('a plain version the user edited is "edited": writing that card asks nothing, calls nothing and leaves it; a whole rewrite skips it and says so', async () => {
+  const h = await tree();
+  await shown(h);
+  const file = h.app.vault.getAbstractFileByPath(h.kids[0].path);
+  await h.app.vault.process(file, text => text.replace('白話：', '我改過的：'));
+  await h.repo.updateNote(h.kids[0].path, { summary: '原文 又改了', autoPreview: '原文預覽 又改了' });
+  h.view.notes.set(h.kids[0].id, await h.repo.readNote(h.kids[0].path, h.view.map));
+  h.pv.cache.clear();
+  await h.pv.afterPaint();
+  assert.equal(h.pv.stateOf(h.kids[0].id), 'edited', 'edited wins over older');
+  const mine = await raw(h, h.kids[0]);
+  const asked = h.confirms.length;
+  const callsBefore = h.calls.length;
+  await h.pv.regenerate(h.kids[0].id);
+  assert.equal(h.confirms.length, asked);
+  assert.equal(h.calls.length, callsBefore);
+  assert.equal(await raw(h, h.kids[0]), mine);
+  await h.view.treeProof.levels.start('plain', [h.root.id], { tabId: 'plain', redo: true });
+  assert.equal(await raw(h, h.kids[0]), mine, 'the whole rewrite leaves it');
+  assert.match(h.confirms.at(-1).body, /edited|改過/);
+});
+
+test('a card added after the tab was written has no plain version: it shows the original and "write this one" writes only it', async () => {
+  const h = await tree();
+  await shown(h);
+  const extra = h.kids[1];
+  const text = await raw(h, extra);
+  const file = h.app.vault.getAbstractFileByPath(extra.path);
+  await h.app.vault.process(file, current => current.replace(/^plain-[a-z]+-plain:.*\n/gm, '').replace(/<!-- vam-plain:plain -->[\s\S]*?<!-- \/vam-plain:plain -->/, ''));
+  assert.notEqual(await raw(h, extra), text);
+  h.pv.cache.delete(extra.id);
+  await h.pv.afterPaint();
+  assert.equal(h.pv.stateOf(extra.id), 'none');
+  assert.equal(h.pv.summaryOf(extra.id), undefined);
+  const callsBefore = h.calls.length;
+  await h.pv.regenerate(extra.id);
+  assert.equal(h.calls.length, callsBefore + 1);
+  assert.deepEqual([...h.calls.at(-1).cards.map(card => card.id)], [extra.id]);
+  await h.pv.afterPaint();
+  assert.equal(h.pv.stateOf(extra.id), 'fresh');
+});
+
+test('a map nobody gave a tab, and the original notes, are untouched by all of this', async () => {
+  const h = await tree();
+  const before = h.files();
+  h.pv.display(h.view.map.nodes);
+  assert.equal(h.pv.stateOf(h.kids[0].id), undefined, 'no tab shown: no state, no button');
+  assert.equal(h.files(), before);
+});

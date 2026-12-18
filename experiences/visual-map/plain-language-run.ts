@@ -151,10 +151,12 @@ export class PlainLanguageRun {
   async run(
     trees: readonly PlainTree[],
     run: PlainRun,
-    only?: { tabId: string; redo?: boolean; draft?: Omit<PlainTab, "id"> }
+    only?: { tabId: string; redo?: boolean; draft?: Omit<PlainTab, "id">; cards?: readonly string[] }
   ): Promise<void> {
     const { model, reasoning } = this.host.runAvailability().runChoice();
-    for (const tree of trees) {
+    for (const whole of trees) {
+      // One card (the "write this one" button of a card) is a run over a tree that writes only that card.
+      const tree = only?.cards ? { ...whole, write: whole.write.filter(id => only.cards!.includes(id)) } : whole;
       if (run.signal.aborted) return;
       if (!tree.write.length) {
         new Notice(t("ui.plain_nothing"));
@@ -168,23 +170,28 @@ export class PlainLanguageRun {
       const prepared = await this.readCards(tree, tab, run.map);
       const all = prepared.read.size;
       const missing = [...prepared.read.values()].filter(card => !card.fresh).length;
+      if (only?.cards && !all) {
+        new Notice(t("ui.plain_card_kept"));
+        continue;
+      }
       // The count the user sees is the tree's: cards that stay as they are (edited, locked, no summary) are counted and named.
       const shown = all + prepared.kept;
       const keptText = prepared.kept ? t("ui.plain_confirm_kept_0", prepared.kept) : "";
       const mode = await this.confirm({
         title: t("ui.plain_confirm_title"),
-        body:
-          (missing === all || only?.redo
-            ? t("ui.plain_confirm_body_0_1_2", root.title, shown, plainCalls(all))
-            : t(
-                "ui.plain_confirm_again_0_1_2_3_4_5",
-                root.title,
-                shown,
-                all - missing,
-                missing,
-                plainCalls(missing),
-                plainCalls(all)
-              )) + keptText,
+        body: only?.cards
+          ? t("ui.plain_card_confirm_0", [...prepared.read.values()][0].title)
+          : (missing === all || only?.redo
+              ? t("ui.plain_confirm_body_0_1_2", root.title, shown, plainCalls(all))
+              : t(
+                  "ui.plain_confirm_again_0_1_2_3_4_5",
+                  root.title,
+                  shown,
+                  all - missing,
+                  missing,
+                  plainCalls(missing),
+                  plainCalls(all)
+                )) + keptText,
         missing: only?.redo ? all : missing,
         all
       });

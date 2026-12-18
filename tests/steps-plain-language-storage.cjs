@@ -1,0 +1,95 @@
+// 白話版 storage (W1 step 1): the plain text of a card lives in its own note (frontmatter keys + one marked section per tab) and the
+// tab list in the map's data. A note that never had one is byte-identical; writing or removing one changes nothing else; the
+// writers of the note that run later (summary, preview, detail) keep it.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const S = require('./support.cjs');
+const store = S.load('core/plain-language/note-store.ts', { obsidian: S.obsidian });
+const tabs = S.load('core/plain-language/tabs.ts');
+const { core, fixture, plain } = S;
+
+const HEAD = '白話預覽 · 白話';
+async function note() {
+  const { repo, app, contents } = fixture('zh-TW');
+  const created = await S.topicNote(repo, '核心 CPI');
+  await repo.updateNote(created.path, { summary: '核心 CPI 排除食品與能源，2024 年為 3.2%。', detail: '詳細內容 1\n\n## 使用者自己的小節\n\n我自己寫的字' });
+  return { repo, app, contents, path: created.path };
+}
+
+test('a note without 白話版 reads as none and is not changed by a read', async () => {
+  const { contents, path } = await note();
+  const before = contents.get(path);
+  assert.equal(store.readPlain(before, 'plain'), undefined);
+  assert.deepEqual(plain(store.plainTabsIn(before)), []);
+  assert.equal(contents.get(path), before);
+});
+
+test('write then remove returns the note byte for byte; the write changes only its keys and section', async () => {
+  const { contents, path } = await note();
+  const before = contents.get(path);
+  const stored = { summary: '核心 CPI 是拿掉物價最會亂跳的食品和能源後的物價指數，2024 年漲 3.2%。', preview: '第一段\n\n第二段 3.2%', source: 'v1:aaaaaaaaaaaaaa', hash: 'v1:bbbbbbbbbbbbbb' };
+  const written = store.writePlain(before, 'plain', stored, HEAD);
+  assert.notEqual(written, before);
+  assert.deepEqual(plain(store.readPlain(written, 'plain')), stored);
+  assert.deepEqual(plain(store.plainTabsIn(written)), ['plain']);
+  assert.equal(store.writePlain(written, 'plain', undefined, HEAD), before, 'removing it restores every byte');
+  // rewriting the same tab replaces it, never repeats it
+  const again = store.writePlain(written, 'plain', { ...stored, preview: '新的預覽' }, HEAD);
+  assert.equal(again.split('vam-plain:plain').length, 3);
+  assert.equal(store.readPlain(again, 'plain').preview, '新的預覽');
+  // the other text of the note is still there
+  for (const keep of ['我自己寫的字', '詳細內容 1', '## 使用者自己的小節']) assert.ok(again.includes(keep), keep);
+});
+
+test('two tabs are independent; a preview cannot end its own section or fake a marker', async () => {
+  const { contents, path } = await note();
+  const base = contents.get(path);
+  let text = store.writePlain(base, 'plain', { summary: 'A', preview: 'pa', source: '', hash: '' }, HEAD);
+  text = store.writePlain(text, 'kid', { summary: 'B', preview: 'pb\n## 假標題\n<!-- /vam-plain:kid -->x', source: '', hash: '' }, '白話預覽 · 十歲小孩');
+  assert.equal(store.readPlain(text, 'plain').preview, 'pa');
+  assert.ok(!store.readPlain(text, 'kid').preview.includes('<!--'));
+  assert.ok(!/^## 假標題/m.test(text));
+  assert.deepEqual(plain(store.plainTabsIn(text).sort()), ['kid', 'plain']);
+  assert.equal(store.writePlain(store.writePlain(text, 'kid', undefined, ''), 'plain', undefined, ''), base);
+});
+
+test('the later writers of the note keep it: summary, preview, detail and a status write', async () => {
+  const { repo, contents, path } = await note();
+  const file = repo.app.vault.getAbstractFileByPath(path);
+  const stored = { summary: '白話摘要 3.2%', preview: '白話預覽內容', source: 'v1:aaaaaaaaaaaaaa', hash: 'v1:bbbbbbbbbbbbbb' };
+  await repo.app.vault.process(file, text => store.writePlain(text, 'plain', stored, HEAD));
+  await repo.updateNote(path, { summary: '新的原文摘要 3.3%' });
+  await repo.updateNote(path, { autoPreview: '新的原文預覽' });
+  await repo.updateNote(path, { detail: '新的內容' });
+  await repo.updateNote(path, { status: 'completed' });
+  assert.deepEqual(plain(store.readPlain(contents.get(path), 'plain')), stored);
+  const read = await repo.readNote(path);
+  assert.equal(read.summary.includes('3.3%'), true, 'the original summary is the one that changed');
+  assert.ok(!read.summary.includes('白話'));
+  assert.ok(!read.preview.includes('白話預覽內容') && !read.detail.includes('白話預覽內容'), 'the plain preview is not part of the original preview or detail');
+});
+
+test('Map.md: plainTabs round-trips; a map without it is byte-identical; other trees and unreadable values stay', () => {
+  const base = { version: 1, id: 'm', title: 'm', nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  const old = core.serializeMap(base);
+  assert.equal(core.serializeMap(core.parseMap(old)), old);
+  const stored = { r1: [{ id: 'plain', name: '白話', instruction: '用日常說法', preview: true }], r2: 'something a newer version wrote' };
+  const text = core.serializeMap({ ...base, plainTabs: stored });
+  const back = core.parseMap(text);
+  assert.deepEqual(plain(back.plainTabs), stored);
+  assert.equal(core.serializeMap(back), text);
+  assert.deepEqual(plain(tabs.readPlainTabs(back.plainTabs, 'r1')).map(tab => tab.name), ['白話']);
+  assert.deepEqual(plain(tabs.readPlainTabs(back.plainTabs, 'r2')), []);
+  const changed = tabs.withPlainTabs(back.plainTabs, 'r1', []);
+  assert.deepEqual(plain(changed), { r2: stored.r2 });
+  assert.equal(tabs.withPlainTabs({ r1: stored.r1 }, 'r1', []), undefined);
+});
+
+test('tabs: at most 3, ids and names checked, the instruction cut to its limit', () => {
+  const list = Array.from({ length: 5 }, (_, i) => ({ id: `t${i}`, name: `N${i}`, instruction: 'x'.repeat(400), preview: i % 2 === 0 }));
+  const read = tabs.readPlainTabs({ r: [{ id: 'Bad Id', name: 'x', instruction: '' }, { id: 't0', name: '', instruction: '' }, ...list, list[0]] }, 'r');
+  assert.equal(read.length, tabs.PLAIN_TABS_MAX);
+  assert.equal(read[0].instruction.length, tabs.PLAIN_INSTRUCTION_MAX);
+  assert.equal(tabs.isPlainTabId('plain'), true);
+  assert.equal(tabs.isPlainTabId('../x'), false);
+});

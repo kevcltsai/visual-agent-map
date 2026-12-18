@@ -1,0 +1,113 @@
+import { contentHash } from "../content-hash";
+import { frontmatter, setFrontmatterKeys } from "../repository-frontmatter";
+import { REFERENCE_START } from "../repository-note-body";
+import { isPlainTabId } from "./tabs";
+
+/**
+ * The 白話版 of one card for one tab, kept in the card's own note and nowhere else:
+ * frontmatter `plain-summary-<tab>`, `plain-source-<tab>` (hash of the original summary and preview it was written from) and
+ * `plain-hash-<tab>` (hash of the text as written: any other text is the user's); the preview is a section `## … · <tab>` between
+ * two markers. Writing touches only these keys and this section: every other byte of the note stays.
+ * Nothing in the AI flows reads these (see PLAIN_KEY_PREFIX users).
+ */
+export const PLAIN_KEY_PREFIX = "plain-";
+const keys = (tab: string) => ({
+  summary: `plain-summary-${tab}`,
+  source: `plain-source-${tab}`,
+  hash: `plain-hash-${tab}`
+});
+
+export interface PlainText {
+  summary: string;
+  /** Empty = the tab has no preview for this card. */
+  preview: string;
+}
+export interface PlainStored extends PlainText {
+  /** `v1:<hash>` of the original summary and preview this was written from; "" = unknown. */
+  source: string;
+  /** `v1:<hash>` of the text as written; "" = unknown. */
+  hash: string;
+}
+
+const hashOf = (text: string): string => `v1:${contentHash(text.trim())}`;
+export const plainSourceHash = (summary: string, preview: string): string =>
+  hashOf(`${summary.trim()}\n\n${preview.trim()}`);
+export const plainTextHash = (text: PlainText): string => plainSourceHash(text.summary, text.preview);
+
+const open = (tab: string) => `<!-- vam-plain:${tab} -->`;
+const close = (tab: string) => `<!-- /vam-plain:${tab} -->`;
+const text = (value: unknown): string => (typeof value === "string" ? value : "");
+
+/** Where the section of a tab is in a note: from its heading line to the end of its closing marker. */
+function sectionBounds(content: string, tab: string): { from: number; to: number; body: string } | undefined {
+  const start = content.indexOf(open(tab));
+  if (start < 0) return undefined;
+  const end = content.indexOf(close(tab), start);
+  if (end < 0) return undefined;
+  const bodyFrom = start + open(tab).length;
+  const before = content.slice(0, start);
+  const heading = /(?:^|\n)(## [^\n]*\n+)$/.exec(before);
+  const from = heading ? start - heading[1].length : start;
+  return { from, to: end + close(tab).length, body: content.slice(bodyFrom, end).trim() };
+}
+
+/** The stored 白話版 of a tab; undefined when the card has none (an older note, or one never written for this tab). */
+export function readPlain(content: string, tab: string): PlainStored | undefined {
+  if (!isPlainTabId(tab)) return undefined;
+  const fm = frontmatter(content);
+  const k = keys(tab);
+  const summary = text(fm[k.summary]);
+  if (!summary.trim()) return undefined;
+  return {
+    summary,
+    preview: sectionBounds(content, tab)?.body ?? "",
+    source: text(fm[k.source]),
+    hash: text(fm[k.hash])
+  };
+}
+
+/** The ids of every tab a note holds a 白話版 for. */
+export function plainTabsIn(content: string): string[] {
+  return Object.keys(frontmatter(content))
+    .map(key => /^plain-summary-([a-z][a-z0-9]{0,15})$/.exec(key)?.[1])
+    .filter((id): id is string => !!id);
+}
+
+/** The note with this tab's section taken out (and the blank lines it left). */
+function withoutSection(content: string, tab: string): string {
+  const bounds = sectionBounds(content, tab);
+  if (!bounds) return content;
+  const head = content.slice(0, bounds.from).replace(/\n+$/, "");
+  const tail = content.slice(bounds.to).replace(/^\n+/, "");
+  return tail ? `${head}\n\n${tail}` : `${head}\n`;
+}
+
+/** The text of a preview as stored: it may not hold the marker lines or headings that would end its own section early. */
+const safePreview = (preview: string): string =>
+  preview
+    .replace(/<!--/g, "<\u200b!--")
+    .replace(/^## /gm, "### ")
+    .replace(/^(\s*>\s*)\[!/gm, "$1\\[!")
+    .trim();
+
+/**
+ * The note with the 白话版 of `tab` written (or removed when `stored` is undefined). `heading` is the visible title of the section
+ * (it ends with the tab's name). Only the three keys and the section change.
+ */
+export function writePlain(content: string, tab: string, stored: PlainStored | undefined, heading: string): string {
+  if (!isPlainTabId(tab)) throw new Error("Invalid plain tab id");
+  const k = keys(tab);
+  const bare = withoutSection(content, tab);
+  if (!stored) return setFrontmatterKeys(bare, { [k.summary]: null, [k.source]: null, [k.hash]: null });
+  const withKeys = setFrontmatterKeys(bare, {
+    [k.summary]: stored.summary.trim(),
+    [k.source]: stored.source,
+    [k.hash]: stored.hash
+  });
+  const preview = safePreview(stored.preview);
+  if (!preview) return withKeys;
+  const block = `## ${heading.replace(/\s+/g, " ").trim()}\n\n${open(tab)}\n${preview}\n${close(tab)}`;
+  const reference = withKeys.indexOf(REFERENCE_START);
+  if (reference < 0) return `${withKeys.replace(/\n*$/, "")}\n\n${block}\n`;
+  return `${withKeys.slice(0, reference).replace(/\n*$/, "")}\n\n${block}\n\n${withKeys.slice(reference)}`;
+}

@@ -140,11 +140,13 @@ export class ResearchBar {
             ? "ui.research_all_again_pick_title"
             : level === "outline"
               ? "ui.research_all_outline_pick_title"
-              : level === "preview"
-                ? "ui.research_all_preview_pick_title"
-                : onlyNew
-                  ? "ui.research_all_notes_pick_title"
-                  : "ui.research_all_pick_title"
+              : level === "plain"
+                ? "ui.research_all_plain_pick_title"
+                : level === "preview"
+                  ? "ui.research_all_preview_pick_title"
+                  : onlyNew
+                    ? "ui.research_all_notes_pick_title"
+                    : "ui.research_all_pick_title"
       ),
       buttonText: t(proof ? "ui.tree_proof_pick_start" : "ui.research_all_pick_start"),
       trees,
@@ -196,7 +198,8 @@ export class ResearchBar {
       ...(this.proofOffered()
         ? [
             { title: t("ui.research_all_outline"), icon: "list-tree", run: press(false, "outline") },
-            { title: t("ui.research_all_preview"), icon: "scan-text", run: press(false, "preview") }
+            { title: t("ui.research_all_preview"), icon: "scan-text", run: press(false, "preview") },
+            { title: t("ui.research_all_plain"), icon: "book-open", run: press(false, "plain") }
           ]
         : []),
       { title: t("ui.research_all_notes"), icon: "flask-conical", run: press(true) }

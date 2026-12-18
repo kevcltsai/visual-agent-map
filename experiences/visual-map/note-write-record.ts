@@ -17,7 +17,7 @@ import { type QueuedCharts, type WritebackHooks } from "./topic-run";
 import type { CardWatch } from "./research-flow";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import type { ResearchObserver } from "../../ai/research-observer";
-import type { App } from "obsidian";
+import type { App, Vault } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession, Action } from "./session/map-session";
 import type { CardTaskContext } from "./card-task-context";
@@ -199,6 +199,10 @@ export class NoteWriteRecord {
     this.runTexts.set(path, { summary: after.summary, detail: after.detail });
     this.history.push(noteUndoStep({ repo: this.plugin.repo, path, before, after, label, followsAligned }));
     this.host.updateHistoryButtons();
+  }
+  /** The vault the notes are in. */
+  vault(): Vault {
+    return this.host.app().vault;
   }
   /** Byte-exact backup of a card's text before the pipeline rewrites it (never overwrites an earlier backup). */
   async bookBackupNote(path: string, content: string): Promise<{ ok: true; path: string } | { ok: false }> {

@@ -3961,6 +3961,8 @@ export const en = {
   "ui.research_all_redo_0": "To do all of them again, choose “{0}”.",
   "ui.research_all_redo_summary_0": "To write only the summaries again, choose “{0}”.",
   "ui.research_all_no_tree": "No tree to research: a tree is a card with subtopics below it.",
+  "ui.research_all_plain": "Plain-language version",
+  "ui.research_all_plain_pick_title": "Pick the trees to write a plain-language version for",
   "ui.research_needs_web": "This needs web research. Turn “Web research” on first.",
   "ui.research_web_none": "No web material was found this time.",
   "ui.research_switches_scope": "Applies to all research",
@@ -3991,7 +3993,33 @@ export const en = {
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":
-    "The AI did not write {1} in {0}. The content is kept; for {0}, run it again or choose another model."
+    "The AI did not write {1} in {0}. The content is kept; for {0}, run it again or choose another model.",
+  "ui.plain_confirm_title": "Write a plain-language version",
+  "ui.plain_confirm_body_0_1_2":
+    "“{0}” has {1} cards, about {2} AI calls. The original summaries and previews are not changed; the plain version is stored apart. An earlier plain version is backed up first and can be restored. Start?",
+  "ui.plain_confirm_start": "Start",
+  "ui.plain_confirm_again_0_1_2_3_4_5":
+    "“{0}” has {1} cards; {2} already have a plain version. Fill in only the missing ones (or those that failed last time): {3} cards, about {4} AI calls. Or redo every card that can be written: about {5} calls, the older plain versions are backed up first and can be restored.",
+  "ui.plain_confirm_missing_0": "Only the missing ({0})",
+  "ui.plain_confirm_all": "Redo all",
+  "ui.plain_confirm_kept_0": " {0} of them are ones you edited, locked or that have no summary; they stay as they are.",
+  "ui.plain_progress_0_1": "Plain version {0}/{1}",
+  "ui.plain_finished_0_1_2_3":
+    "Plain version done: {0} cards, {1} written, {2} left as you edited them, {3} failed. You can undo it.",
+  "ui.plain_stopped_0_1_2_3":
+    "Plain version stopped: {0} cards, {1} written before the stop, {2} left as you edited them, {3} failed. What was written stays and can be undone.",
+  "ui.plain_nothing": "This tree has no card to write a plain version for.",
+  "ui.plain_default_tab_name": "Plain",
+  "ui.plain_default_instruction":
+    "Use everyday words so someone new to the subject can follow; explain a technical term in one sentence the first time it appears; a comparison from daily life is fine.",
+  "ui.plain_heading_0": "Plain version · {0}",
+  "ui.plain_why_0": "Why: {0}. Run the plain-language version again to retry them.",
+  "ui.plain_why_numbers_0": "{0} had a number the original does not have (nothing was written, so no fact changes)",
+  "ui.plain_why_missing_0": "{0} came back without a text",
+  "ui.plain_why_changed_0": "{0} changed while the run was going (not overwritten)",
+  "ui.plain_why_write_0": "{0} could not be written (file missing or backup failed)",
+  "ui.plain_why_error_0": "{0} had an AI call that failed",
+  "ui.plain_why_unfinished_0": "{0} had no reply yet when the run was stopped"
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -80,6 +80,11 @@ export interface MapDocument {
    * which entries are usable. Absent on every map that has none (the key is removed with the last entry).
    */
   knowledgeRefs?: unknown;
+  /**
+   * 白話版 tabs by root card id of a knowledge tree (core/plain-language/tabs.ts `readPlainTabs` decides which are usable). Carried
+   * through parse and serialize untouched; absent on every map that has none.
+   */
+  plainTabs?: unknown;
 }
 /**
  * Semantic links between topics; none of them changes the parent/child tree. `from` is A and `to` is B for every kind

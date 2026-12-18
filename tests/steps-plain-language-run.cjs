@@ -196,3 +196,13 @@ test('a marker or a managed callout title in the AI text cannot impersonate a pa
   assert.equal(once, twice);
   assert.ok(!/^>\s*\[!info\]- (Prompt|Preview)/m.test(once));
 });
+
+test('a note locked against the AI while the call ran is not written', async () => {
+  const h = await tree({ plainReply: async request => {
+    const file = h.app.vault.getAbstractFileByPath(h.kids[0].path);
+    await h.app.vault.process(file, raw => raw.replace(/^---\n/, '---\nai-locked: true\n'));
+    return { texts: new Map(request.cards.map(card => [card.id, plainOf(card.summary)])), rejected: new Map() };
+  } });
+  await h.view.treeProof.levels.start('plain');
+  assert.ok(!(await h.raw(h.kids[0])).includes('plain-summary-plain'));
+});

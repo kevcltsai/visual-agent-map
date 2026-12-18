@@ -1,5 +1,6 @@
 import type { ModelChoice } from "../../ai/model-resolution";
-import { Modal, Notice, Setting, TFile, type App } from "obsidian";
+import { Modal, Notice, Setting, TFile, parseYaml, type App } from "obsidian";
+import { noteTextAiLocked } from "../../note-values";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { joinCardUndo, type CardUndoItem } from "../../map-history";
@@ -267,6 +268,11 @@ export class PlainLanguageRun {
       const file = vault.getAbstractFileByPath(path);
       if (!(file instanceof TFile)) return fail("write");
       const raw = attempt === 0 ? source.raw : await vault.read(file);
+      // A note locked against the AI while the call ran stays as it is.
+      if (noteTextAiLocked(raw, parseYaml)) {
+        tally.kept++;
+        return;
+      }
       const old = readPlain(raw, tab.id);
       if (old && old.hash && old.hash !== plainTextHash(old)) {
         tally.kept++;

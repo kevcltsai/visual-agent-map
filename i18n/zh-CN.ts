@@ -3821,7 +3821,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_mark_original": "原文",
   "ui.plain_same_0": "{0} 张写出来和上一版一模一样，语气可能没变；可以换更明显的设置，或自己补一句。",
   "ui.plain_card_confirm_0":
-    "为「{0}」写白话版：1 张卡、1 次 AI 调用。原文不会被改；旧的白话版会先备份，可以撤销。开始吗？",
+    "为“{0}”写白话版：1 张卡、1 次 AI 调用。原文不会被改；旧的白话版会先备份，可以撤销。开始吗？",
   "ui.plain_card_older": "较旧",
   "ui.plain_card_older_hint": "原文在这份白话版写好之后又改过了。",
   "ui.plain_card_redo": "重新生成这一张",

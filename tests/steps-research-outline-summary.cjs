@@ -36,3 +36,12 @@ test('the preview does not say the summary again', () => {
   const out = parse({ summary: text, preview: `${text}另一句預覽。` }).get('a');
   assert.equal(out.preview, '另一句預覽。');
 });
+
+test('the deep summary prompt gives no tone: the same voice as the ordinary summary, only longer', () => {
+  for (const language of ['zh-TW', 'en']) {
+    const prompt = JSON.stringify(researchOutlineStep.render({ ...request, language, model: 'm', reasoning: 'low' }));
+    for (const word of ['口語', '朋友', '不懂的人', '白話', 'spoken', 'friend', 'knows nothing', 'everyday language']) {
+      assert.ok(!prompt.includes(word), `${language} prompt has the tone word ${word}`);
+    }
+  }
+});

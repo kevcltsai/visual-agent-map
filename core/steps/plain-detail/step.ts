@@ -39,25 +39,27 @@ const noComment = (text: string): string => text.replace(/<!--/g, "<​!--");
  * original, so the AI can keep the original's links and add none; an unreadable construct is judged by what it looks like.
  */
 export function newDestinations(original: string, text: string): string[] {
-  const parts = (source: string): string[] => [
-    ...(source.match(/[a-z][a-z0-9+.-]*:\/\/\S+/gi) ?? []),
-    ...(source.match(/\b(?:mailto|obsidian|file|javascript|data|tel|vbscript):\S+/gi) ?? []),
-    ...[...source.matchAll(/\]\(\s*(\S*)/g)].map(match => match[1]),
-    ...[...source.matchAll(/\]:\s*(\S+)/g)].map(match => match[1]),
-    ...(source.match(/<[a-z][a-z0-9+.-]*:[^\s>]*>|<[^\s<>@]+@[^\s<>]+>/gi) ?? []),
-    ...(source.match(/\b(?:href|src)\s*=\s*\S+/gi) ?? []),
-    ...(source.match(/&#?[a-z0-9]+;/gi) ?? [])
-  ];
+  // Read the way a renderer would: no backslash escapes, no quote or list prefixes at the start of a line.
+  const plain = (source: string): string =>
+    source
+      .replace(/\\([^\w\s])/g, "$1")
+      .split("\n")
+      .map(line => line.replace(/^(?:\s*(?:>|[-*+]|\d{1,9}[.)]))+\s*/, ""))
+      .join("\n");
   const trim = (item: string): string => item.replace(/[.,;:!?。，；：！？)）」』>]+$/u, "");
-  const known = parts(original).map(trim);
-  const has = (item: string): boolean => known.some(entry => entry === item) || original.includes(item);
-  return [
-    ...new Set(
-      parts(text)
-        .map(trim)
-        .filter(item => item && !has(item))
-    )
-  ];
+  // A link or definition with nothing readable after it is counted as "(empty)": it is never one the original had.
+  const parts = (source: string): string[] =>
+    [
+      ...(source.match(/[a-z][a-z0-9+.-]*:\/\/\S+/gi) ?? []),
+      ...(source.match(/\b(?:mailto|obsidian|file|javascript|data|tel|vbscript):\S+/gi) ?? []),
+      ...[...source.matchAll(/\]\(\s*<?(\S*)/g)].map(match => match[1] || "(empty)"),
+      ...[...source.matchAll(/\]:\s*<?(\S*)/g)].map(match => match[1] || "(empty)"),
+      ...(source.match(/<[a-z][a-z0-9+.-]*:[^\s>]*>|<[^\s<>@]+@[^\s<>]+>/gi) ?? []),
+      ...(source.match(/\b(?:href|src)\s*=\s*\S+/gi) ?? []),
+      ...(source.match(/&#?[a-z0-9]+;/gi) ?? [])
+    ].map(item => trim(item) || "(empty)");
+  const known = new Set(parts(plain(original)));
+  return [...new Set(parts(plain(text)).filter(item => !known.has(item)))];
 }
 /** Picture lines are not rewritten: they are taken out of what the AI sees and of what it writes. */
 export const withoutPictures = (text: string): string =>

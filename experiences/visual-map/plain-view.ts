@@ -1,7 +1,7 @@
 import { Notice, TFile, type Vault } from "obsidian";
 import { t } from "../../i18n";
 import type { MapNode } from "../../map-model";
-import { readPlain, type PlainStored } from "../../core/plain-language/note-store";
+import { plainSourceHash, plainTextHash, readPlain, type PlainStored } from "../../core/plain-language/note-store";
 import {
   PLAIN_TABS_MAX,
   defaultPlainTab,
@@ -27,7 +27,15 @@ export interface PlainViewHost {
   mapCanvas(): MapCanvas;
   vault(): Vault;
   /** 白話版 of one tab of a tree (every card again when `redo`), with its confirmation of the use. */
-  startRun(rootId: string, tabId: string, redo: boolean, draft?: PlainTabDraft): Promise<void>;
+  startRun(
+    rootId: string,
+    tabId: string,
+    redo: boolean,
+    draft?: PlainTabDraft,
+    cards?: readonly string[]
+  ): Promise<void>;
+  /** The original summary and preview of a card's note as they are now; `usable` is false for a note locked against the AI. Null: unreadable. */
+  originalOf(path: string): Promise<{ summary: string; preview: string; usable: boolean } | null>;
   render(): void;
   closed(): boolean;
 }
@@ -40,8 +48,12 @@ export interface PlainTabDraft {
   options: Record<string, string>;
 }
 
+/** What a card's plain version is: written for today's original, written for an earlier one, the user's own, or missing. */
+export type PlainState = "fresh" | "older" | "edited" | "none";
+
 interface Cached {
   tab: string;
+  state: PlainState;
   /** What the file looked like when it was read (modification time and size); "" when the file cannot say. */
   stamp: string;
   plain?: PlainStored;
@@ -177,17 +189,47 @@ export class PlainView {
       const old = this.cache.get(node.id);
       if (!(file instanceof TFile)) {
         if (old?.plain) changed = true;
-        this.cache.set(node.id, { tab, stamp: "" });
+        this.cache.set(node.id, { tab, stamp: "", state: "none" });
         continue;
       }
       const stamp = file.stat ? `${file.stat.mtime}:${file.stat.size}` : "";
       if (old && old.tab === tab && stamp && old.stamp === stamp) continue;
       const plain = readPlain(await vault.read(file), tab);
-      if (!old || old.tab !== tab || old.plain?.summary !== plain?.summary || old.plain?.preview !== plain?.preview)
+      const state = await this.stateFor(node.path, plain);
+      if (
+        !old ||
+        old.tab !== tab ||
+        old.state !== state ||
+        old.plain?.summary !== plain?.summary ||
+        old.plain?.preview !== plain?.preview
+      )
         changed = true;
-      this.cache.set(node.id, { tab, stamp, ...(plain ? { plain } : {}) });
+      this.cache.set(node.id, { tab, stamp, state, ...(plain ? { plain } : {}) });
     }
     return changed;
+  }
+  /** Q5: the user's own text is theirs (its hash is no longer the one written); otherwise it is older when the original changed since. */
+  private async stateFor(path: string, plain: PlainStored | undefined): Promise<PlainState> {
+    if (!plain) return "none";
+    if (plain.hash && plain.hash !== plainTextHash(plain)) return "edited";
+    const original = await this.host.originalOf(path);
+    if (!original || !plain.source) return "fresh";
+    return plain.source === plainSourceHash(original.summary, original.preview) ? "fresh" : "older";
+  }
+  /** How this card's plain version stands in the tab it shows; undefined when its tree shows no tab. */
+  stateOf(id: string): PlainState | undefined {
+    return this.held.has(id) ? (this.entry(id)?.state ?? "none") : undefined;
+  }
+  /** Writes (or writes again) the plain version of this one card after its confirmation; the old one is backed up and the run is one undo step. */
+  async regenerate(id: string): Promise<void> {
+    const root = this.held.get(id);
+    const tab = root ? this.active.get(root) : undefined;
+    if (!root || !tab || this.host.closed()) return;
+    await this.host.startRun(root, tab, false, undefined, [id]);
+    if (this.host.closed()) return;
+    this.cache.delete(id);
+    this.placedFor = "";
+    this.host.render();
   }
   private hasText(rootId: string): boolean {
     const roots = this.map ? this.rootsOf(this.map.nodes) : new Map<string, string>();

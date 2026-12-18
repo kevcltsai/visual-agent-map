@@ -110,6 +110,34 @@ export class CardBody {
         );
     }
   }
+  /** On a card of a 白話 tab: "older" when its original changed since, "edited" when the plain version is the user's, and the button that writes this one card. */
+  private paintPlainState(card: HTMLElement, id: string): void {
+    const state = this.plainView.stateOf(id);
+    if (!state || state === "fresh") return;
+    const row = card.createDiv({ cls: "vam-plain-state" });
+    row.setAttr("data-plain-state", state);
+    if (state === "edited") {
+      row.createSpan({ text: t("ui.plain_card_edited"), attr: { title: t("ui.plain_card_kept") } });
+      return;
+    }
+    if (state === "older")
+      row.createSpan({
+        cls: "vam-plain-older",
+        text: t("ui.plain_card_older"),
+        attr: { title: t("ui.plain_card_older_hint") }
+      });
+    const button = row.createEl("button", {
+      cls: "vam-plain-card-button",
+      text: t(state === "older" ? "ui.plain_card_redo" : "ui.plain_card_make"),
+      attr: { type: "button" }
+    });
+    for (const type of ["pointerdown", "mousedown", "dblclick"])
+      button.addEventListener(type, event => event.stopPropagation());
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      void this.plainView.regenerate(id);
+    });
+  }
   paintBody(card: HTMLElement, node: MapNode, note: Note | undefined, paint: CardBodyPaint): void {
     const { kind, research, loading, bookCard } = paint;
     // An unresearched topic's placeholder summary repeats its status, so the frontier card stays quiet.
@@ -164,6 +192,7 @@ export class CardBody {
         cls: "vam-plain-mark",
         text: plainSummary ? (this.plainView.nameOf(node.id) ?? "") : t("ui.plain_mark_original")
       });
+      this.paintPlainState(card, node.id);
     }
     if (note && bookCard.issueText && this.runAvailability.hasBookPipeline())
       card.createEl("p", { cls: "vam-card-book-issue", text: bookCard.issueText });

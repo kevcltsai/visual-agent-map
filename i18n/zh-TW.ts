@@ -3821,5 +3821,13 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_dialog_delete": "刪除這個分頁",
   "ui.plain_dialog_rewrite_note": "改了風格會重新產生每一張卡；舊版會先備份，一次復原就能回去。",
   "ui.plain_mark_original": "原文",
-  "ui.plain_same_0": "{0} 張寫出來和上一版一模一樣，語氣可能沒變；可以換更明顯的設定，或自己補一句。"
+  "ui.plain_same_0": "{0} 張寫出來和上一版一模一樣，語氣可能沒變；可以換更明顯的設定，或自己補一句。",
+  "ui.plain_card_confirm_0":
+    "為「{0}」寫白話版：1 張卡、1 次 AI 呼叫。原文不會被改；舊的白話版會先備份，可以復原。開始嗎？",
+  "ui.plain_card_older": "較舊",
+  "ui.plain_card_older_hint": "原文在這份白話版寫好之後又改過了。",
+  "ui.plain_card_redo": "重新產生這一張",
+  "ui.plain_card_make": "產生這一張",
+  "ui.plain_card_edited": "你改過",
+  "ui.plain_card_kept": "這張的白話版是你改過的（或筆記已鎖定），維持原樣。"
 };

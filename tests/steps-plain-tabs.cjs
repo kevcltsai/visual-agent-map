@@ -274,6 +274,7 @@ test('a card whose original summary was written again is "older"; writing that o
   await h.pv.afterPaint();
   assert.equal(h.pv.stateOf(h.kids[0].id), 'older');
   assert.equal(h.pv.stateOf(h.kids[1].id), 'fresh', 'only the changed card is older');
+  assert.ok(notices.some(text => /原版已更新|original (was )?updated/i.test(text)), 'Z2: the original changed, so the tab says its plain version is old: ' + JSON.stringify(notices.slice(-3)));
   const others = [await raw(h, h.root), await raw(h, h.kids[1])];
   const steps = [];
   h.view.session.history.pushSolo = entry => steps.push(entry);

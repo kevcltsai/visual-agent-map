@@ -224,7 +224,7 @@ export class PlainView {
    */
   private place(): boolean {
     const map = this.map;
-    if (!map || !this.held.size || this.host.mapCanvas().zoomTier !== "normal") return false;
+    if (!map || !this.held.size) return false;
     const cards = this.host.mapCanvas().cardEls;
     const heights = [...this.held.keys()].map(id => cards.get(id)?.offsetHeight ?? 0).join(",");
     const key = `${mapSignature(map)}|${[...this.active].join(",")}|${[...this.folds].join(",")}|${heights}`;

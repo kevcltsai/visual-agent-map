@@ -178,7 +178,11 @@ export class CardFit {
   settleCardHeights(): void {
     if (!this.map || this.closed || !this.mapCanvas.cardEls || this.mapCanvas.hiddenTab()) return;
     // A knowledge tree that shows a 白話 tab: its longer texts are a picture, never a reason to move cards in Map.md.
-    if (this.mapCanvas.stageEl?.querySelector?.(".vam-plain-held")) return;
+    // Zoomed out its cards still need their normal height: the overview title hangs in it.
+    if (this.mapCanvas.stageEl?.querySelector?.(".vam-plain-held")) {
+      if (!this.noteLoading.noteLoad && this.mapCanvas.zoomTier !== "normal") this.holdDetailHeights(false);
+      return;
+    }
     // Notes are still being read: cards are not at their final size, so nothing is recorded or tidied. The final paint is this map's first look.
     if (this.noteLoading.noteLoad) return;
     // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).
@@ -345,7 +349,8 @@ export class CardFit {
       if (card.dataset.detailHold || card.style.height !== "") continue;
       const height = live
         ? card.offsetHeight
-        : this.mapLayout.heightsSeenMap === this.map?.id
+        : // The seen heights are the original's; a card of a tab has its own texts and is measured.
+          this.mapLayout.heightsSeenMap === this.map?.id && !card.classList?.contains("vam-plain-held")
           ? this.mapLayout.heightsSeen.get(id)
           : undefined;
       if (height) held.push([card, height]);

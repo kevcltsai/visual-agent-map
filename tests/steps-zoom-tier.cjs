@@ -284,6 +284,22 @@ test('overview: a map opened already zoomed out (no normal height seen yet) stil
   assert.ok(on.has('is-zoom-overview'), 'the tier class is back on');
 });
 
+test('overview: the cards of a tab are held at the height of their own texts (not the original\'s), so their titles show; nothing is recorded or tidied', () => {
+  const { view, cards } = detailView({ a: 59 });
+  const card = cards.a;
+  card.classList = { contains: name => name === 'vam-plain-held' };
+  // The overview class takes the title out of the flow: unheld, the card collapses to its padding.
+  let on = false;
+  view.mapCanvas.viewportEl.toggleClass = (name, yes) => { if (name === 'is-zoom-overview' && on !== yes) { on = yes; card.natural += yes ? -33 : 33; } };
+  view.map.id = 'm'; view.mapLayout.heightsSeenMap = 'm'; view.mapLayout.heightsSeen = new Map([['a', 119]]);
+  view.mapCanvas.stageEl = { querySelector: () => card };
+  view.mapCanvas.zoomTier = 'overview'; view.mapCanvas.zoomTierEl = view.mapCanvas.viewportEl; view.mapCanvas.viewportEl.toggleClass('is-zoom-overview', true);
+  view.mapCanvas.hiddenTab = () => false; view.noteLoading.noteLoad = null; view.cardFit.measureClippedBatch = () => {};
+  view.cardFit.settleCardHeights();
+  assert.equal(card.offsetHeight, 59);
+  assert.equal(view.mapLayout.heightsSeen.get('a'), 119, 'what is known of the original stays');
+});
+
 test('B12-x: a card painted inside the detail tier is held at its last normal height', () => {
   const { view, cards } = detailView({ a: 119 });
   view.map.id = 'm'; view.mapLayout.heightsSeen = new Map([['a', 119]]); view.mapLayout.heightsSeenMap = 'm';

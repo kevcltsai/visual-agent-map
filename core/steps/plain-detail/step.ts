@@ -40,12 +40,12 @@ const noComment = (text: string): string => text.replace(/<!--/g, "<​!--");
  */
 export function newDestinations(original: string, text: string): string[] {
   // Read the way a renderer would: no backslash escapes, no quote or list prefixes at the start of a line.
-  const plain = (source: string): string =>
+  const unprefixed = (source: string): string =>
     source
-      .replace(/\\([^\w\s])/g, "$1")
       .split("\n")
       .map(line => line.replace(/^(?:\s*(?:>|[-*+]|\d{1,9}[.)]))+\s*/, ""))
       .join("\n");
+  const plain = (source: string): string => unprefixed(source).replace(/\\([^\w\s])/g, "$1");
   const trim = (item: string): string => item.replace(/[.,;:!?。，；：！？)）」』>]+$/u, "");
   // A link or definition with nothing readable after it is counted as "(empty)": it is never one the original had.
   const parts = (source: string): string[] =>
@@ -61,11 +61,11 @@ export function newDestinations(original: string, text: string): string[] {
   const known = new Set(parts(plain(original)));
   // An angle-bracket destination can hide where it ends (spaces, escapes): it is kept only when the very same line stands in the original.
   const angled = (source: string): string[] => source.match(/(?:\]\(|\]:)\s*<[^\n]*/g) ?? [];
-  const sameAngles = new Set(angled(original));
+  const sameAngles = new Set(angled(unprefixed(original)));
   return [
     ...new Set([
       ...parts(plain(text)).filter(item => !known.has(item)),
-      ...angled(text).filter(item => !sameAngles.has(item))
+      ...angled(unprefixed(text)).filter(item => !sameAngles.has(item))
     ])
   ];
 }

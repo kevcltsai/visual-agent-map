@@ -34,19 +34,31 @@ export const PLAIN_DETAIL_SCHEMA = {
 const zh = (request: PlainDetailRequest): boolean => instructionLanguageOf(request.language) === "zh";
 const noComment = (text: string): string => text.replace(/<!--/g, "<​!--");
 /**
- * Every destination a text can send the reader to: addresses of any scheme (case-insensitive, also obsidian:, file:, mailto: and
- * the like), the target of an inline link or of a reference definition, and a protocol-relative one. A plain text may keep the
- * original's destinations and add none.
+ * What in `text` could send the reader somewhere or hide where: every link, reference definition, autolink, address of any scheme,
+ * HTML link attribute and character entity. Each is taken whole (up to the next space) and must stand word for word in the
+ * original, so the AI can keep the original's links and add none; an unreadable construct is judged by what it looks like.
  */
-const destinationsOf = (text: string): string[] => {
-  const found = [
-    ...(text.match(/[a-z][a-z0-9+.-]*:\/\/[^\s)\]>"`]+/gi) ?? []),
-    ...(text.match(/\b(?:mailto|obsidian|file|javascript|data|tel|vbscript):[^\s)\]>"`]+/gi) ?? []),
-    ...[...text.matchAll(/\]\(\s*<?([^)\s>]+)/g)].map(match => match[1]),
-    ...[...text.matchAll(/^\s*\[[^\]]+\]:\s*<?(\S+?)>?\s*$/gm)].map(match => match[1])
+export function newDestinations(original: string, text: string): string[] {
+  const parts = (source: string): string[] => [
+    ...(source.match(/[a-z][a-z0-9+.-]*:\/\/\S+/gi) ?? []),
+    ...(source.match(/\b(?:mailto|obsidian|file|javascript|data|tel|vbscript):\S+/gi) ?? []),
+    ...[...source.matchAll(/\]\(\s*(\S*)/g)].map(match => match[1]),
+    ...[...source.matchAll(/\]:\s*(\S+)/g)].map(match => match[1]),
+    ...(source.match(/<[a-z][a-z0-9+.-]*:[^\s>]*>|<[^\s<>@]+@[^\s<>]+>/gi) ?? []),
+    ...(source.match(/\b(?:href|src)\s*=\s*\S+/gi) ?? []),
+    ...(source.match(/&#?[a-z0-9]+;/gi) ?? [])
   ];
-  return [...new Set(found.map(item => item.replace(/[.,;]+$/, "")))];
-};
+  const trim = (item: string): string => item.replace(/[.,;:!?。，；：！？)）」』>]+$/u, "");
+  const known = parts(original).map(trim);
+  const has = (item: string): boolean => known.some(entry => entry === item) || original.includes(item);
+  return [
+    ...new Set(
+      parts(text)
+        .map(trim)
+        .filter(item => item && !has(item))
+    )
+  ];
+}
 /** Picture lines are not rewritten: they are taken out of what the AI sees and of what it writes. */
 export const withoutPictures = (text: string): string =>
   text
@@ -86,8 +98,7 @@ export const plainDetailStep: StepDefinition<PlainDetailRequest, PlainDetailRepl
     const original = `${request.summary}\n${request.detail}`;
     const numbers = newNumbers(original, text);
     if (numbers.length) return { kind: "rejected", why: "numbers", blocked: numbers };
-    const known = new Set(destinationsOf(original));
-    const links = destinationsOf(text).filter(url => !known.has(url));
+    const links = newDestinations(original, text);
     if (links.length) return { kind: "rejected", why: "links", blocked: links };
     return { kind: "text", text };
   }

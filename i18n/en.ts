@@ -4161,7 +4161,9 @@ export const en = {
   "ui.plain_edit_preview": "Preview (may be empty)",
   "ui.plain_edit_content": "Content",
   "ui.plain_edit_saved_0": "Saved {0} as your own version (the earlier one is backed up)",
-  "ui.plain_edit_not_saved_0": "{0} was not saved (the backup failed, or the note changed meanwhile)"
+  "ui.plain_edit_not_saved_0": "{0} was not saved (the backup failed, or the note changed meanwhile)",
+  "ui.plain_cards_confirm_0_1":
+    "Write the plain version of these {0} cards: about {1} AI calls. The original is not changed; the earlier plain version is backed up first and can be undone. Start?"
 } as const;
 
 export type TranslationKey = keyof typeof en;

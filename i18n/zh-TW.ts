@@ -3892,5 +3892,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_edit_preview": "預覽（可留空）",
   "ui.plain_edit_content": "內容",
   "ui.plain_edit_saved_0": "「{0}」存成你自己的版本了（原來的有備份）",
-  "ui.plain_edit_not_saved_0": "「{0}」沒有存成（備份失敗，或筆記剛被改過）"
+  "ui.plain_edit_not_saved_0": "「{0}」沒有存成（備份失敗，或筆記剛被改過）",
+  "ui.plain_cards_confirm_0_1":
+    "為這 {0} 張卡寫白話版：約 {1} 次 AI 呼叫。原文不會被改；舊的白話版會先備份，可以復原。開始嗎？"
 };

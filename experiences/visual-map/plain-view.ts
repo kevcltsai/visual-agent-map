@@ -335,9 +335,9 @@ export class PlainView {
     }, 300);
   }
   /** Writes the plain version again for the cards that are old or have none (the ones the user edited stay). */
-  async update(rootId: string, tabId: string): Promise<void> {
+  async update(rootId: string, tabId: string, cards?: readonly string[]): Promise<void> {
     if (this.host.closed()) return;
-    await this.host.startRun(rootId, tabId, false);
+    await this.host.startRun(rootId, tabId, false, undefined, cards);
     if (this.host.closed()) return;
     this.cache.clear();
     this.placedFor = "";

@@ -108,7 +108,14 @@ export class PlainTabBar {
             item
               .setTitle(t("ui.plain_differ_redo_0", differ.length))
               .setIcon("refresh-cw")
-              .onClick(() => void view.update(rootId, activeTab.id))
+              .onClick(
+                () =>
+                  void view.update(
+                    rootId,
+                    activeTab.id,
+                    differ.map(card => card.id)
+                  )
+              )
           );
         menu.showAtMouseEvent(event);
       });
@@ -130,7 +137,14 @@ export class PlainTabBar {
             item
               .setTitle(t("ui.plain_missing_retry_0", missing.length))
               .setIcon("refresh-cw")
-              .onClick(() => void view.update(rootId, activeTab.id))
+              .onClick(
+                () =>
+                  void view.update(
+                    rootId,
+                    activeTab.id,
+                    missing.map(card => card.id)
+                  )
+              )
           );
         menu.showAtMouseEvent(event);
       });

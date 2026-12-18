@@ -320,3 +320,24 @@ test('one box asks for the use and the usage notice: the start button also agree
   assert.ok(h.confirms[0].lines.some(line => /Haiku|Claude|Codex|gpt/i.test(line)), 'and the model it will use');
   assert.equal(seen, true);
 });
+
+test('the button of a list of cards (differ / missing) writes exactly those cards: the box counts them, not the whole tree', async () => {
+  let blockedId;
+  const failedFirst = request => ({ ...(blockedId = request.cards[0].id) && {},
+    texts: new Map(request.cards.slice(1).map(card => [card.id, plainOf(card.summary)])),
+    rejected: new Map([[request.cards[0].id, 'numbers']]),
+    blocked: new Map([[request.cards[0].id, ['0.25']]])
+  });
+  const h = await tree({ plainReply: failedFirst });
+  await h.view.treeProof.levels.start('plain');
+  h.calls.length = 0;
+  h.view.treeProof.levels.plainRun.call = async request => { h.calls.push(request); return { texts: new Map(request.cards.map(card => [card.id, plainOf(card.summary, ' 補')])), rejected: new Map() }; };
+  h.mode = 'missing';
+  await h.view.treeProof.levels.start('plain', [h.root.id], { tabId: 'plain', cards: [blockedId] });
+  const ask = h.confirms.at(-1);
+  assert.deepEqual([ask.missing, ask.all], [1, 1], 'the box counts the one card the button named, not the 3 of the tree');
+  assert.deepEqual(plain(h.calls.flatMap(call => call.cards.map(card => card.id))), [blockedId]);
+  const bar = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/plain-tab-bar.ts'), 'utf8');
+  assert.match(bar, /view\.update\(\s*rootId,\s*activeTab\.id,\s*differ\.map/);
+  assert.match(bar, /view\.update\(\s*rootId,\s*activeTab\.id,\s*missing\.map/);
+});

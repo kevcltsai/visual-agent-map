@@ -3890,5 +3890,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_edit_preview": "预览（可留空）",
   "ui.plain_edit_content": "内容",
   "ui.plain_edit_saved_0": "“{0}”存成你自己的版本了（原来的有备份）",
-  "ui.plain_edit_not_saved_0": "“{0}”没有存成（备份失败，或笔记刚被改过）"
+  "ui.plain_edit_not_saved_0": "“{0}”没有存成（备份失败，或笔记刚被改过）",
+  "ui.plain_cards_confirm_0_1":
+    "为这 {0} 张卡写白话版：约 {1} 次 AI 调用。原文不会被改；旧的白话版会先备份，可以恢复。开始吗？"
 };

@@ -105,10 +105,6 @@ export class Summaries {
   /** Detaches the open bracket editor without saving and returns its draft, so a repaint can reopen it. */
   suspendSummaryEdit: (() => { id: string; value: string }) | null = null;
   summaryEditDraft: { id: string; value: string } | null = null;
-  growSummaryInput(area: HTMLTextAreaElement): void {
-    area.setCssProps({ "--vam-summary-height": "auto" });
-    area.setCssProps({ "--vam-summary-height": `${area.scrollHeight}px` });
-  }
   /** Rects of the drawn cards that are not in `members`: a frame keeps its padding off them (ticket 31). */
   otherCardRects(members: readonly string[]): { x: number; y: number; w: number; h: number }[] {
     const own = new Set(members);

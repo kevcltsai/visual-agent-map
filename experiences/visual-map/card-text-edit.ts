@@ -13,8 +13,12 @@ import { type MapWrite } from "./map-write";
 import { type NoteLoading } from "./note-loading";
 import { type PresentationState } from "./presentation-mode";
 import { type TopicSelection } from "./topic-selection";
-import { type Summaries } from "./summaries";
 import { type MapSession } from "./session/map-session";
+
+const growSummaryInput = (area: HTMLTextAreaElement): void => {
+  area.setCssProps({ "--vam-summary-height": "auto" });
+  area.setCssProps({ "--vam-summary-height": `${area.scrollHeight}px` });
+};
 
 /** What typing a name or summary in place needs from the map view. */
 export interface CardTextEditHost {
@@ -30,7 +34,6 @@ export interface CardTextEditHost {
   noteLoading(): NoteLoading;
   presentation(): PresentationState | null;
   selection(): TopicSelection;
-  summaries(): Summaries;
   render(): void;
   travel(redo: boolean): Promise<void>;
   /** The summary of a card whose tree shows a tab, and how to save it; undefined when it shows the original. */
@@ -110,9 +113,6 @@ export class CardTextEdit {
   }
   private get selection(): TopicSelection {
     return this.host.selection();
-  }
-  private get summaries(): Summaries {
-    return this.host.summaries();
   }
   private get contentEl(): HTMLElement {
     return this.host.contentEl();
@@ -249,7 +249,7 @@ export class CardTextEdit {
       area.focus({ preventScroll: true });
       const at = Math.min(this.inlineSummary.caret ?? area.value.length, area.value.length);
       area.setSelectionRange?.(at, at);
-      this.summaries.growSummaryInput(area);
+      growSummaryInput(area);
     } finally {
       this.mapCanvas.restoringFocus = false;
       this.canvasHold.keepCanvasOnFieldRestore = false;
@@ -447,7 +447,7 @@ export class CardTextEdit {
     area.addEventListener("input", () => {
       state.draft = area.value;
       state.caret = undefined;
-      this.summaries.growSummaryInput(area);
+      growSummaryInput(area);
     });
     area.addEventListener("keydown", event => {
       // The field owns its keys: shortcuts, arrows and Delete must not reach the canvas.

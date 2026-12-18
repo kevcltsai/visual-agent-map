@@ -5114,7 +5114,6 @@ export class VisualAgentMapView extends ItemView {
       presentation: () => this.presentationSession.presentation,
       render: () => this.render(),
       selection: () => this.selection,
-      summaries: () => this.summaries,
       travel: forward => this.historyTravel.travel(forward),
       tabSummary: node => this.treeProof.tabSummary(node)
     }));

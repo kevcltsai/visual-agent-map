@@ -153,6 +153,11 @@ export class PlainTabModal extends Modal {
     this.refresh();
   }
   private draft(): PlainTabDraft {
+    // The name is what the field shows now (a value set without a typing event counts too).
+    if (this.nameInput && this.nameInput.value !== this.name) {
+      this.name = this.nameInput.value;
+      this.nameTouched = true;
+    }
     return {
       name: this.name.replace(/\s+/g, " ").trim().slice(0, PLAIN_NAME_MAX),
       instruction: this.compose(),

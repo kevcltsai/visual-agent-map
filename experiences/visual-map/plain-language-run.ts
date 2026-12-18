@@ -165,7 +165,7 @@ export class PlainLanguageRun {
       const mode = await this.confirm({
         title: t("ui.plain_confirm_title"),
         body:
-          (missing === all
+          (missing === all || only?.redo
             ? t("ui.plain_confirm_body_0_1_2", root.title, shown, plainCalls(all))
             : t(
                 "ui.plain_confirm_again_0_1_2_3_4_5",

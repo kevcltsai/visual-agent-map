@@ -57,11 +57,7 @@ export function plainAskExtras(
   const claude = plugin.aiRuntime.runtimeFor(model).capabilities.id === "claude";
   return {
     lines,
-    consent: t(
-      claude
-        ? "ui.plain_consent_claude"
-        : "ui.plain_consent_codex"
-    )
+    consent: t(claude ? "ui.plain_consent_claude" : "ui.plain_consent_codex")
   };
 }
 

@@ -41,4 +41,5 @@ export function newDestinations(original: string, text: string): string[] {
  * name new web sources but nothing else, so a reply with any of these is not written.
  */
 export const nonWebDestinations = (text: string): string[] =>
-  newDestinations("", text).filter(item => !/^https?:\/\/[^\s<>"'\\]+$/i.test(item));
+  // Fail closed: an item runs up to the next space, so a second link glued to it ("](", ")[") shows as a bracket and fails.
+  newDestinations("", text).filter(item => !/^https?:\/\/[^\s<>"'\\[\]]+$/i.test(item));

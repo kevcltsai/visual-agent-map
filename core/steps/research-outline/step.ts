@@ -126,7 +126,7 @@ const proseOf = (preview: string, said: readonly string[]): string[] =>
 /** 全部研究深摘要: the summary, the preview and the cover words of each card of a tree; of a researched card only the summary counts. */
 export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, ResearchOutlineReply> = {
   id: "research-outline",
-  version: 6,
+  version: 7,
   render: request => {
     const { cards, write, language, title, findings, covers, today } = request;
     const codes = new Map(cards.map((card, index) => [card.id, `n${index + 1}`]));

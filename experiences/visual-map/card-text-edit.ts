@@ -55,7 +55,14 @@ export class CardTextEdit {
     caret?: number | null;
   } | null = null;
   /** The card summary being typed in place. `original` is what the card showed when the edit opened (blank for a placeholder). */
-  inlineSummary: { id: string; draft: string; original: string; caret?: number | null } | null = null;
+  inlineSummary: {
+    id: string;
+    draft: string;
+    original: string;
+    caret?: number | null;
+    /** The tab the text belongs to, fixed when the field opens: it is never saved to another tab or the original. */
+    tab: ReturnType<CardTextEditHost["tabSummary"]>;
+  } | null = null;
   suspendInlineSummary: (() => void) | null = null;
   inlineSummaryInput: HTMLTextAreaElement | null = null;
   /** Ends the live in-place name field without saving (a repaint is about to replace it); the draft stays in `inlineName`. */
@@ -402,8 +409,9 @@ export class CardTextEdit {
     const note = this.notes.get(node.id);
     if (!note || !this.cardTextEditable() || this.inlineSummary || this.inlineName) return;
     this.canvasHold.clickPan?.stop();
-    const original = this.host.tabSummary(node)?.text ?? (isPlaceholder(note.summary) ? "" : note.summary);
-    this.inlineSummary = { id: node.id, draft: original, original, caret };
+    const tab = this.host.tabSummary(node);
+    const original = tab?.text ?? (isPlaceholder(note.summary) ? "" : note.summary);
+    this.inlineSummary = { id: node.id, draft: original, original, caret, tab };
     this.host.render();
   }
   /** Draws the card summary's field in place of the summary text. */
@@ -428,7 +436,7 @@ export class CardTextEdit {
     const finish = (save: boolean, keepFocus = false): void => {
       if (!live) return;
       const value = area.value.trim();
-      const tab = this.host.tabSummary(node);
+      const { tab } = state;
       release();
       this.inlineSummary = null;
       this.inlineSummaryInput = null;
@@ -478,7 +486,8 @@ export class CardTextEdit {
     node: MapNode,
     wasSelected: boolean
   ): boolean {
-    if (!this.cardTextEditable() || !this.notes.has(node.id)) return false;
+    // Zoomed out only the title is drawn: the hidden summary under it is not what was clicked.
+    if (!this.cardTextEditable() || !this.notes.has(node.id) || this.mapCanvas.zoomTier === "overview") return false;
     const target = point.target as Element | null;
     if (target?.closest?.("button, input, textarea")) return false;
     const hit = (el: HTMLElement | null): boolean => {

@@ -33,8 +33,20 @@ export const PLAIN_DETAIL_SCHEMA = {
 
 const zh = (request: PlainDetailRequest): boolean => instructionLanguageOf(request.language) === "zh";
 const noComment = (text: string): string => text.replace(/<!--/g, "<​!--");
-const URL = /https?:\/\/[^\s)\]>"'`]+/g;
-const urlsOf = (text: string): string[] => [...new Set(text.match(URL) ?? [])];
+/**
+ * Every destination a text can send the reader to: addresses of any scheme (case-insensitive, also obsidian:, file:, mailto: and
+ * the like), the target of an inline link or of a reference definition, and a protocol-relative one. A plain text may keep the
+ * original's destinations and add none.
+ */
+const destinationsOf = (text: string): string[] => {
+  const found = [
+    ...(text.match(/[a-z][a-z0-9+.-]*:\/\/[^\s)\]>"`]+/gi) ?? []),
+    ...(text.match(/\b(?:mailto|obsidian|file|javascript|data|tel|vbscript):[^\s)\]>"`]+/gi) ?? []),
+    ...[...text.matchAll(/\]\(\s*<?([^)\s>]+)/g)].map(match => match[1]),
+    ...[...text.matchAll(/^\s*\[[^\]]+\]:\s*<?(\S+?)>?\s*$/gm)].map(match => match[1])
+  ];
+  return [...new Set(found.map(item => item.replace(/[.,;]+$/, "")))];
+};
 /** Picture lines are not rewritten: they are taken out of what the AI sees and of what it writes. */
 export const withoutPictures = (text: string): string =>
   text
@@ -74,8 +86,8 @@ export const plainDetailStep: StepDefinition<PlainDetailRequest, PlainDetailRepl
     const original = `${request.summary}\n${request.detail}`;
     const numbers = newNumbers(original, text);
     if (numbers.length) return { kind: "rejected", why: "numbers", blocked: numbers };
-    const known = new Set(urlsOf(original));
-    const links = urlsOf(text).filter(url => !known.has(url));
+    const known = new Set(destinationsOf(original));
+    const links = destinationsOf(text).filter(url => !known.has(url));
     if (links.length) return { kind: "rejected", why: "links", blocked: links };
     return { kind: "text", text };
   }

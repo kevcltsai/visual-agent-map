@@ -86,6 +86,9 @@ test('the step rejects a new number or a new address, drops picture lines, and t
   assert.equal(parse('物價漲 3.2%\n![x](a.png)\n見 https://example.com/cpi').text, '物價漲 3.2%\n見 https://example.com/cpi');
   assert.deepEqual(plain(parse('漲了 9.9%')), { kind: 'rejected', why: 'numbers', blocked: ['9.9'] });
   assert.equal(parse('見 https://evil.example/x').why, 'links');
+  for (const bad of ['[點](obsidian://open?vault=x)', 'HTTPS://evil.example/x', '[a](//evil.example)', '[a](file:///etc/hosts)', '[x][a]\n\n[a]: mailto:a@b.c', '[a](javascript:alert)'])
+    assert.equal(parse(`物價 ${bad}`).why, 'links', bad);
+  assert.equal(parse('[來源](https://example.com/cpi)').kind, 'text');
   assert.equal(parse('  ').why, 'empty');
   assert.throws(() => step.plainDetailStep.policy(prompt, { ...request, detail: 'x'.repeat(step.PLAIN_DETAIL_MAX + 1) }));
 });

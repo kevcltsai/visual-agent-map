@@ -372,11 +372,13 @@ export class PlainView {
       await this.load(rootId, tabId);
       if (!this.hasText(rootId)) {
         // A tab just added and not confirmed (or that wrote nothing) is not left behind as an empty tab.
-        if (discardEmpty)
-          return void (await this.saveTabs(
+        if (discardEmpty) {
+          await this.saveTabs(
             rootId,
             this.tabsOf(rootId).filter(item => item.id !== tabId)
-          ));
+          );
+          return void this.host.render();
+        }
         return void new Notice(t("ui.plain_tab_no_text"));
       }
     }

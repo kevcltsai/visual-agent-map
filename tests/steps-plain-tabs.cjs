@@ -204,8 +204,11 @@ test('a new tab whose confirmation is refused is not left behind; refusing for a
   const before = h.files();
   h.mode = null;
   const count = h.pv.tabsOf(h.root.id).length;
+  let repaints = 0;
+  h.view.render = () => repaints++;
   await h.pv.addTab(h.root.id, { name: 'B', instruction: '風格B 十歲小孩', preview: true, options: {} });
   assert.equal(h.pv.tabsOf(h.root.id).length, count, 'no empty tab after a cancel');
+  assert.ok(repaints > 0, 'Z2: the tab bar is painted again, so the cancelled tab is not shown');
   assert.equal(h.pv.any(), false);
   assert.equal(h.files().includes('風格B'), false);
   assert.equal(h.calls.length, 0);

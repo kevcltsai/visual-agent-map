@@ -169,32 +169,53 @@ export const nothingNewSentences = (): Set<string> =>
     "本次無新增內容"
   ]);
 
+const HAN_OR_KANA = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+/** Inline code, wikilinks and link targets: names, not prose. */
+const NAMES = /(`[^`]*`|\[\[[^\]]*\]\]|\]\([^)]*\))/;
+
 /**
  * The fixed phrases the English prompts ask for ("To check:", "Insufficient information"), in the language `sample` is
  * written in: a run in Japanese and the like is asked in English, and the AI copies them into Japanese text. Text whose
- * language is not settled, and code, keep them as written.
+ * language is not settled, code, links, and lines in `keepLines` (the user's own, as the note had them) keep them as written.
  */
-export function inTextPhrases(text: string, sample: string): string {
+export function inTextPhrases(text: string, sample: string, keepLines: ReadonlySet<string> = new Set()): string {
   const language = localLanguageOf(sample);
   if (!language) return text;
-  const colon = localPhrase(":", language);
+  const colon = localPhrase(":", language),
+    colonMark = colon.trimEnd(),
+    colonSpace = colon.slice(colonMark.length);
+  // A phrase in Han or kana runs on into the Han or kana text around it; elsewhere spaces stay between words.
+  const runOn = (phrase: string): boolean => HAN_OR_KANA.test(phrase);
+  const prose = (part: string): string =>
+    part.replace(
+      /((?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[ \t]+)?\b(To check|Insufficient information)\b(?:(:)([*_]*)[ \t]*|([ \t]+(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])))?/gu,
+      (
+        match: string,
+        before: string | undefined,
+        english: "To check" | "Insufficient information",
+        mark?: string,
+        markup?: string,
+        space?: string,
+        offset?: number
+      ) => {
+        if (english === "To check" && !mark) return match;
+        const phrase = localPhrase(english, language);
+        const end = (offset ?? 0) + match.length >= part.length;
+        // The colon's space goes after closing emphasis (`**To check:** x`), and not at the end of the text.
+        const tail = mark ? `${colonMark}${markup ?? ""}${end ? "" : colonSpace}` : runOn(phrase) ? "" : (space ?? "");
+        return `${runOn(phrase) ? "" : (before ?? "")}${phrase}${tail}`;
+      }
+    );
   const lines = text.split("\n");
   const code = fencedLines(lines);
   return lines
     .map((line, index) =>
-      code[index]
+      code[index] || keepLines.has(line)
         ? line
         : line
-            .replace(/\bTo check:[ \t]*/g, `${localPhrase("To check", language)}${colon}`)
-            .replace(
-              /((?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[ \t]+)?\bInsufficient information\b(:[ \t]*)?([ \t]+(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]))?/gu,
-              (_, before?: string, after?: string, space?: string) => {
-                const phrase = localPhrase("Insufficient information", language);
-                // Spaces stay between words; a phrase in Han or kana runs on into the Han or kana text around it.
-                const runOn = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(phrase);
-                return `${runOn ? "" : (before ?? "")}${phrase}${after ? colon : runOn ? "" : (space ?? "")}`;
-              }
-            )
+            .split(NAMES)
+            .map((part, at) => (at % 2 ? part : prose(part)))
+            .join("")
     )
     .join("\n");
 }

@@ -658,9 +658,10 @@ export class AiTaskService {
         // prompt leaves bare get a title in the note's language (the user's own bare ones stay).
         if (outputStructure(outputLanguage)) {
           const sample = `${result.summary}\n${result.detail}`;
-          result.summary = inTextPhrases(result.summary, sample);
-          result.detail = inTextPhrases(result.detail, sample);
-          if (result.preview !== undefined) result.preview = inTextPhrases(result.preview, sample);
+          const own = (text = ""): Set<string> => new Set(text.split("\n"));
+          result.summary = inTextPhrases(result.summary, sample, own(input.summary));
+          result.detail = inTextPhrases(result.detail, sample, own(input.detail));
+          if (result.preview !== undefined) result.preview = inTextPhrases(result.preview, sample, own(input.summary));
         }
         result.detail = titleBareCallouts(
           result.detail,

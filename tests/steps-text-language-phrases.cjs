@@ -28,6 +28,8 @@ test('a Japanese reply gets the fixed phrases and the callout titles in Japanese
   assert.match(result.detail, /^To check: code stays$/m);
   assert.doesNotMatch(result.detail.replace(/```[\s\S]*?```/g, ''), /To check|Insufficient information/);
   if (result.preview !== undefined) assert.match(result.preview, /^要確認：/);
+  const mine = await run(JA_SUMMARY, `${JA_DETAIL}\n\nTo check: invoice 42`, 'ja', { detail: '### 主な結論\n\nTo check: invoice 42' });
+  assert.match(mine.detail, /^To check: invoice 42$/m, 'a line the note already had is the user\'s');
 });
 
 test('a Chinese reply to a Japanese run gets the Chinese phrases', async () => {
@@ -67,6 +69,19 @@ test('the phrases are rewritten once: a second pass changes nothing', () => {
   assert.match(inTextPhrases(ja2, ja2), /これらは情報不足として扱う。/);
   const es = 'La albahaca y el romero necesitan sol y una maceta que drene bien; Insufficient information sobre el frío que soporta cada una.';
   assert.match(inTextPhrases(es, es), /; Información insuficiente sobre el frío/);
+});
+
+test('emphasis, links, inline code and the user\'s own lines keep what they are', () => {
+  const { inTextPhrases } = S.load('ai/section-locale.ts');
+  const es = 'La albahaca y el romero necesitan sol y una maceta que drene bien, pero no soportan el mismo frío.';
+  assert.equal(inTextPhrases('**To check:** el precio', es), '**Por verificar:** el precio');
+  assert.equal(inTextPhrases('**Insufficient information:** x', es), '**Información insuficiente:** x');
+  assert.equal(inTextPhrases('To check:', es), 'Por verificar:');
+  const ja = JA_SUMMARY + JA_DETAIL;
+  assert.equal(inTextPhrases('詳しくは [[Insufficient information]] と `To check:` を参照。', ja), '詳しくは [[Insufficient information]] と `To check:` を参照。');
+  assert.equal(inTextPhrases('[Insufficient information](Insufficient information.md)', ja), '[情報不足](Insufficient information.md)');
+  assert.equal(inTextPhrases('To check: invoice\nTo check: 価格', ja, new Set(['To check: invoice'])), 'To check: invoice\n要確認：価格');
+  assert.equal(inTextPhrases('To check the soil, water it.', ja), 'To check the soil, water it.', 'only the phrase with its colon');
 });
 
 test('a final-question card whose summary starts with the Japanese "to check" is still open', () => {

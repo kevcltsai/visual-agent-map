@@ -355,3 +355,20 @@ test('a map nobody gave a tab, and the original notes, are untouched by all of t
   assert.equal(h.pv.stateOf(h.kids[0].id), undefined, 'no tab shown: no state, no button');
   assert.equal(h.files(), before);
 });
+
+test('folding a card on a tab is this view only: Map.md stays byte for byte, the original tree still writes its folds, and going back drops them', async () => {
+  const h = await tree();
+  const stored = h.view.map.nodes.find(node => node.id === h.kids[0].id);
+  const original = !!stored.collapsed;
+  assert.equal(h.pv.toggleFold(h.kids[0].id), false, 'with no tab shown the fold is the usual written one');
+  await h.pv.select(h.root.id, 'plain');
+  h.pv.display(h.view.map.nodes);
+  const before = h.files();
+  assert.equal(h.pv.toggleFold(h.kids[0].id), true);
+  assert.equal(h.pv.folded(h.view.map.nodes).find(node => node.id === h.kids[0].id).collapsed, !original, 'drawn folded the other way');
+  assert.equal(!!stored.collapsed, original, 'the map itself is not changed');
+  assert.equal(h.files(), before, 'nothing written');
+  await h.pv.select(h.root.id, null);
+  h.pv.display(h.view.map.nodes);
+  assert.equal(h.pv.folded(h.view.map.nodes).find(node => node.id === h.kids[0].id).collapsed, original, 'back on the original the fold is gone');
+});

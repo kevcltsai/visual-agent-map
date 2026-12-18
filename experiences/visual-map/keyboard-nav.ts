@@ -37,6 +37,8 @@ export interface KeyboardNavHost {
   selectMapNode(node: MapNode): void;
   /** The cards as a tree that shows a 白話 tab draws them (positions and heights are for the screen only). */
   plainDisplay(nodes: MapNode[]): MapNode[];
+  /** The nodes with the folds of a 白話 tab applied (this view only). */
+  plainFolded(nodes: MapNode[]): MapNode[];
 }
 
 /** The cards the canvas draws, the arrow-key walk between them, the card keys' actions and the keyboard focus move. */
@@ -68,7 +70,7 @@ export class KeyboardNav {
     if (!this.map) return [];
     const superseded = supersededAimNodeIds(this.map);
     const open = this.mapFind.searchOpen;
-    const shown = visibleNodes(this.map.nodes, {
+    const shown = visibleNodes(this.host.plainFolded(this.map.nodes), {
       ...(this.branchFocus.branchFocus ? { rootId: this.branchFocus.branchFocus.id } : {}),
       ...(open ? { expand: open.expanded } : {})
     });

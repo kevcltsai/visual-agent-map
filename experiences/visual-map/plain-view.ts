@@ -78,6 +78,8 @@ export class PlainView {
   private cache = new Map<string, Cached>();
   private positions = new Map<string, { x: number; y: number }>();
   private placedFor = "";
+  /** Cards folded or unfolded while a tab shows: this view only, Map.md is not written (node id → folded). */
+  private folds = new Map<string, boolean>();
   private mapId = "";
   private token = 0;
   constructor(private readonly host: PlainViewHost) {}
@@ -126,6 +128,7 @@ export class PlainView {
     this.mapId = id;
     this.active.clear();
     this.cache.clear();
+    this.folds.clear();
   }
 
   /** The cards to draw: those of a tree that shows a tab are free in height and stand where the tab's layout puts them. */
@@ -138,6 +141,7 @@ export class PlainView {
       if (!this.tabsOf(root).some(item => item.id === tab)) this.active.delete(root);
     this.held.clear();
     if (!this.active.size) {
+      this.folds.clear();
       this.positions.clear();
       this.placedFor = "";
       return nodes;
@@ -151,6 +155,20 @@ export class PlainView {
     });
   }
 
+  /** The stored nodes with this view's folds applied (what is drawn and what is laid out); the nodes themselves are not touched. */
+  folded(nodes: MapNode[]): MapNode[] {
+    if (!this.folds.size) return nodes;
+    return nodes.map(node => (this.folds.has(node.id) ? { ...node, collapsed: !!this.folds.get(node.id) } : node));
+  }
+  /** Folds or unfolds a card of a tree that shows a tab, in this view only. False when the card's tree shows no tab (the fold is written as usual). */
+  toggleFold(id: string): boolean {
+    const node = this.map?.nodes.find(item => item.id === id);
+    if (!node || !this.held.has(id)) return false;
+    this.folds.set(id, !(this.folds.get(id) ?? !!node.collapsed));
+    this.placedFor = "";
+    this.host.render();
+    return true;
+  }
   private entry(id: string): Cached | undefined {
     const root = this.held.get(id);
     const tab = root ? this.active.get(root) : undefined;
@@ -313,14 +331,18 @@ export class PlainView {
     if (!map || !this.held.size || this.host.mapCanvas().zoomTier !== "normal") return false;
     const cards = this.host.mapCanvas().cardEls;
     const heights = [...this.held.keys()].map(id => cards.get(id)?.offsetHeight ?? 0).join(",");
-    const key = `${mapSignature(map)}|${[...this.active].join(",")}|${heights}`;
+    const key = `${mapSignature(map)}|${[...this.active].join(",")}|${[...this.folds].join(",")}|${heights}`;
     if (key === this.placedFor) return false;
     this.placedFor = key;
     if (!heights.split(",").some(value => Number(value) > 0)) return false;
     const grew = new Set(this.held.keys());
     const layout = this.host.mapLayout();
     const { positions } = computeTidy(map, copy => {
-      for (const node of copy.nodes) if (grew.has(node.id)) delete node.height;
+      for (const node of copy.nodes) {
+        if (grew.has(node.id)) delete node.height;
+        const fold = this.folds.get(node.id);
+        if (fold !== undefined) node.collapsed = fold;
+      }
       layout.tidyAfterResize(copy, grew);
     });
     const same =

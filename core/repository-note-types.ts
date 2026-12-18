@@ -49,7 +49,7 @@ export interface Note extends PipelineFields {
    */
   researchOverview?: boolean;
   /**
-   * Frontmatter `research-outline: true`: the summary is a sentence of 全部研究大綱 and the card is not researched yet (its card says 初步).
+   * Frontmatter `research-outline: true`: the summary is a sentence of 全部研究大綱 and the card is not researched yet. Kept as internal state; no card shows it.
    * Absent = false. Any later write of the summary removes the key. Never shared, exported or sent to an AI.
    */
   researchOutline?: boolean;

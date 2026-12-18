@@ -389,6 +389,16 @@ test('tags: 答案已改變 on the root and 已校對 on the others after the ru
   for (const node of h.all) assert.equal(tagOf(node.id), undefined, `${node.path} has no tag after leaving`);
 });
 
+test('a card that holds only a deep summary (research-outline) shows no tag', async () => {
+  const h = await tree();
+  await h.repo.updateNote(h.cost.path, { researchOutline: true });
+  await sync(h);
+  assert.equal((await h.repo.readNote(h.cost.path, h.view.map)).researchOutline, true, 'the field is kept as internal state');
+  const card = dom.element('div');
+  h.view.cardMarks.paintTreeTag(card, h.cost.id);
+  assert.equal(dom.find(card, item => item.cls?.includes('vam-proof-tag')), undefined);
+});
+
 test('the guard refused the only edit: nothing is written and the head is not 已校對', async () => {
   const h = await tree();
   h.reply = request => request.cards.some(card => card.id === h.rent.id)

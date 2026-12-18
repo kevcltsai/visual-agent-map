@@ -8,6 +8,7 @@
 - A deep summary can come with a cover picture from Wikimedia Commons, shown with its source when you point at the card. It follows the web research and picture switches.
 - "Rewrite summary with AI" in a card's menu replaces a summary you wrote; the old note is backed up and one undo brings it back.
 - A knowledge tree has tabs at its top left: the tree as it is, and up to three plain-language tabs. Pick a tab to see the plain summary on each card (and the plain preview when you point at it); the cards grow with the text and nothing is written to the map or the notes while you switch. ＋ adds a tab (choose a starting point and six settings, plus one sentence of your own), and the gear changes a tab's settings; "Save and write again" backs up the old plain text first. The share page and the export still show the original.
+- On a plain-language tab each card has a "Plain content" button. It opens an enlarged view where you can write the plain version of that one card's content (after a confirmation of one AI call); the original content is never changed, an earlier plain version is backed up first, your own edits stay, and the write is one undo step. The AI flows, the share page and the export still read only the original.
 
 ### Changed
 

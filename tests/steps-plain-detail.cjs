@@ -143,3 +143,17 @@ test('a card whose original has no Detail gets its own content in the tab; the o
   await steps[0].undo();
   assert.equal(await h.raw(node), raw0);
 });
+
+test('a tab card may name new web sources, but a reply with any other kind of destination is not written', async () => {
+  const bad = ['[點](obsidian://open?vault=x)', '[a](javascript:alert)', '[a](file:///etc/hosts)', '[x][a]\n\n[a]: mailto:a@b.c', '<obsidian://open?vault=x>', '[a](<https://e.example/with space>)', '&#x68;ttps://e.example', '<a href=x>a</a>', '[a](//evil.example)'];
+  for (const text of bad) {
+    const h = await tree();
+    h.detailReply = () => ({ summary: 's', detail: `物價 ${text}`, suggestions: [], visualReferences: [] });
+    const before = h.files();
+    assert.equal(await h.view.treeProof.detailRun.run(h.root.id, 'plain', h.kids[0].id), false, text);
+    assert.equal(h.files(), before, `nothing written for ${text}`);
+  }
+  const h = await tree();
+  h.detailReply = () => ({ summary: 's', detail: '見 [新來源](https://new.example/a) 與 https://other.example/b', suggestions: [], visualReferences: [] });
+  assert.equal(await h.view.treeProof.detailRun.run(h.root.id, 'plain', h.kids[0].id), true);
+});

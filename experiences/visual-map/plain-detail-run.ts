@@ -13,6 +13,7 @@ import {
   writePlainDetail,
   type PlainDetailStored
 } from "../../core/plain-language/note-store";
+import { nonWebDestinations } from "../../core/plain-language/links";
 import { defaultPlainTab, readPlainTabs } from "../../core/plain-language/tabs";
 import { retryOverloaded } from "../../core/overload-retry";
 import type { AiResult, TaskContext } from "../../ai/types";
@@ -168,6 +169,9 @@ export class PlainDetailRun {
           neutralizeAiMarkdown(withoutPictures(reply.detail.replace(/\r\n?/g, "\n").trim()))
         );
         if (!text) return void new Notice(t("ui.plain_detail_rejected_empty_0", ""));
+        // New web sources are fine (this is research); any other kind of destination is not written.
+        const odd = nonWebDestinations(text);
+        if (odd.length) return void new Notice(t("ui.plain_detail_rejected_links_0", odd.slice(0, 3).join(", ")));
         wrote = await this.write(
           node.path,
           raw,

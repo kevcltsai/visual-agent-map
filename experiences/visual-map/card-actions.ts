@@ -98,6 +98,10 @@ export interface CardActionHost {
   plainDetail(node: MapNode): void;
   plainEdit(node: MapNode): void;
   plainMake(node: MapNode): void;
+  /** The card belongs to a tree that shows a 白話 tab (the plain-tab actions apply only there). */
+  plainHeld(id: string): boolean;
+  /** The card of a shown 白話 tab has no plain version and could get one. */
+  plainMissing(id: string): boolean;
   /** The Style popover (style-popover.ts) under the card's toolbar Style button (`opener`). */
   openStyle(node: MapNode, opener?: HTMLElement): void;
   rename(node: MapNode): void;
@@ -172,10 +176,6 @@ export interface CardActionContext {
   /** Where the card stands in a question tree: its root, one of its other cards, or null (a knowledge tree). */
   analysisRole?(id: string): "root" | "member" | null;
   note(id: string): PromptNoteRef | undefined;
-  /** This card belongs to a tree that shows a 白話 tab (the two plain-tab actions apply only there). */
-  plainHeld?(id: string): boolean;
-  /** This card of a shown 白話 tab has no plain version (and could get one): the tab's "write this card" applies. */
-  plainMissing?(id: string): boolean;
   isMerging(id: string): boolean;
   /** The cards' titles as one list, joined with the language's list separator. */
   titles(ids: readonly string[]): string;
@@ -336,7 +336,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     group: 2,
     direct: true,
     // Only on a card of a shown 白話 tab: the research writes this tab's content of the card (the tree and the original stay).
-    applies: ctx => !!ctx.node && !!ctx.plainHeld?.(ctx.node.id),
+    applies: ctx => !!ctx.node && !!ctx.host.plainHeld(ctx.node.id),
     available: ctx =>
       then(gate(ctx, ["presentation", "multiSelect"]), () =>
         ctx.readOnly === true ? off(CARD_ACTION_REASONS.readOnly) : OK
@@ -352,7 +352,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     order: 32,
     group: 2,
     direct: true,
-    applies: ctx => !!ctx.node && !!ctx.plainHeld?.(ctx.node.id),
+    applies: ctx => !!ctx.node && !!ctx.host.plainHeld(ctx.node.id),
     available: ctx =>
       then(gate(ctx, ["presentation", "multiSelect"]), () =>
         ctx.readOnly === true ? off(CARD_ACTION_REASONS.readOnly) : OK
@@ -368,7 +368,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     order: 33,
     group: 2,
     direct: true,
-    applies: ctx => !!ctx.node && !!ctx.plainMissing?.(ctx.node.id),
+    applies: ctx => !!ctx.node && !!ctx.host.plainMissing(ctx.node.id),
     available: ctx =>
       then(gate(ctx, ["presentation", "multiSelect"]), () =>
         ctx.readOnly === true ? off(CARD_ACTION_REASONS.readOnly) : OK

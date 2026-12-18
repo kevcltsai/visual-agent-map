@@ -407,7 +407,7 @@ test('a card of a tab can be edited by the user: the ⋯ list and a double click
   const body = read('experiences/visual-map/card-body.ts');
   assert.doesNotMatch(body, /createEl\("button"|vam-plain-mark|paintPlainDetail/, 'no always-on button or tab-name text on the card');
   assert.match(read('experiences/visual-map/card-actions.ts'), /id: "plain-edit",[\s\S]{0,700}ctx\.host\.plainEdit/);
-  assert.match(read('experiences/visual-map/view.ts'), /plainEdit: card => this\.treeProof\.plain\.editText\(card\.id\)/);
+  assert.match(read('experiences/visual-map/plain-view.ts'), /plainEdit: card => this\.editText\(card\.id\)/);
   assert.match(body, /addEventListener\("dblclick"[\s\S]{0,120}plainView\.editText\(node\.id\)/);
   assert.match(read('experiences/visual-map/plain-detail-reader.ts'), /plain_edit_open/);
   const store = load('core/plain-language/note-store.ts', { obsidian });

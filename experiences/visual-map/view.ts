@@ -2622,10 +2622,7 @@ export class VisualAgentMapView extends ItemView {
         this.mapQueue.enqueue(() =>
           this.topicCreate.addNode(this.map?.nodes.find(item => item.id === card.parentId) ?? null)
         ),
-      ...this.treeProof.levels.cardActions,
-      plainDetail: card => this.treeProof.plain.openDetail(card.id),
-      plainEdit: card => this.treeProof.plain.editText(card.id),
-      plainMake: card => void this.treeProof.plain.regenerate(card.id),
+      ...this.treeProof.cardActions,
       research: (card, opener) => this.topicChatWindows.openTopicChatWithReadiness(card, opener),
       openStyle: (card, opener) => this.cardStyle.openStyleFor(card, opener),
       rename: card => this.cardTextEdit.startCardTitleEdit(card, { select: true }),
@@ -2686,10 +2683,6 @@ export class VisualAgentMapView extends ItemView {
       },
       analysisRole: id => analysisRoles(this.map?.nodes ?? []).get(id) ?? null,
       note: id => this.notes.get(id),
-      plainHeld: id => this.treeProof.plain.holds(id),
-      plainMissing: id =>
-        this.treeProof.plain.stateOf(id) === "none" &&
-        !["empty", "locked"].includes(this.treeProof.plain.whyOf(id) ?? ""),
       isMerging: id => this.runAvailability.isMerging(id),
       titles: ids => ids.map(id => this.notes.get(id)?.title ?? id).join(t("ui.list_separator")),
       stylesEditable: !!node && this.topicProperties.markersEditable(node),

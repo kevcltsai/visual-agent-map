@@ -68,6 +68,8 @@ function ctxFor(target, state, extra = {}) {
     ...extra
   };
 }
+const HELD = { plainHeld: () => true, plainMissing: () => false };
+const MISSING = { plainHeld: () => true, plainMissing: () => true };
 const R = CARD_ACTION_REASONS;
 const CODE = { ok: { ok: true }, ro: { ok: false, reasonKey: R.readOnly }, mg: { ok: false, reasonKey: R.merging }, al: { ok: false, reasonKey: R.aiLock }, pr: { ok: false, reasonKey: R.presentation }, ms: { ok: false, reasonKey: R.multiSelect }, bk: { ok: false, reasonKey: R.bookLock }, lk: { ok: false, reasonKey: 'ui.selection_locked_0_1', reasonArgs: [2, 'A, D'] } };
 const action = id => CARD_ACTIONS.find(item => item.id === id);
@@ -123,9 +125,9 @@ const TABLE = [
   ['brief-research', 'context', 'a', 'ok ro ok al pr ms bk ok'],
   // Offered only for a summary that is not known to be the AI's.
   // A card of a shown 白話 tab (plainHeld): its research and edit run without whenEditing, so the plain-tab lock does not stop them.
-  ['plain-detail', 'more', 'b', 'ok ro ok ok pr ms ok ok', { plainHeld: () => true }],
-  ['plain-edit', 'more', 'b', 'ok ro ok ok pr ms ok ok', { plainHeld: () => true }],
-  ['plain-make', 'context', 'b', 'ok ro ok ok pr ms ok ok', { plainMissing: () => true }],
+  ['plain-detail', 'more', 'b', 'ok ro ok ok pr ms ok ok', { host: HELD }],
+  ['plain-edit', 'more', 'b', 'ok ro ok ok pr ms ok ok', { host: HELD }],
+  ['plain-make', 'context', 'b', 'ok ro ok ok pr ms ok ok', { host: MISSING }],
   ['rewrite-summary', 'context', 'b', 'ok ro ok ok pr ms bk ok', { note: () => ({ prompt: '', summary: 'Mine', summaryTextHash: 'manual' }) }],
   ['toggle-collapse', 'context', 'a', 'ok ro ok ok pr ms ok ok'],
   ['open-note', 'context', 'a', 'ok ro ok ok pr ms ok ok'],
@@ -183,14 +185,14 @@ test('card actions: available matches every current entry under each context', (
 
 test('plain-tab actions: offered only on a card of a shown 白話 tab, and open there while the tree itself is locked', () => {
   const names = (surface, extra) => actionsFor(surface, ctxFor('b', 'normal', extra)).map(entry => entry.action.id);
-  for (const id of ['plain-detail', 'plain-edit', 'plain-make']) assert.ok(!names('more', {}).includes(id), id);
-  assert.ok(names('more', { plainHeld: () => true }).includes('plain-detail'));
-  assert.ok(names('more', { plainHeld: () => true }).includes('plain-edit'));
-  assert.ok(!names('more', { plainHeld: () => true }).includes('plain-make'));
-  assert.ok(names('more', { plainMissing: () => true }).includes('plain-make'));
+  for (const id of ['plain-detail', 'plain-edit', 'plain-make']) assert.ok(!names('more', { host: { plainHeld: () => false, plainMissing: () => false } }).includes(id), id);
+  assert.ok(names('more', { host: HELD }).includes('plain-detail'));
+  assert.ok(names('more', { host: HELD }).includes('plain-edit'));
+  assert.ok(!names('more', { host: HELD }).includes('plain-make'));
+  assert.ok(names('more', { host: MISSING }).includes('plain-make'));
   // Not on the toolbar row: the card toolbar stays AI explore | Style | Note | ⋯.
   eq(CARD_TOOLBAR.card, ['research', 'style', 'open-note']);
-  const plainTab = { ...ctxFor('b', 'normal', { plainHeld: () => true }), readOnly: 'plain' };
+  const plainTab = { ...ctxFor('b', 'normal', { host: HELD }), readOnly: 'plain' };
   for (const id of ['plain-detail', 'plain-edit']) assert.deepEqual(S.plain(availability(id, 'more', plainTab)), { ok: true }, id);
   // The ones that change the tree stay off in a plain tab.
   assert.equal(availability('research', 'context', plainTab).ok, false);

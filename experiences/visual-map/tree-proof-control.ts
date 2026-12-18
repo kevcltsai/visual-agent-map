@@ -117,6 +117,10 @@ export class TreeProofControl {
   private keysCache: { of: unknown; keys: Map<string, string> } | null = null;
   /** The tab each knowledge tree shows: the tree itself or a 白話 tab (plain-view.ts), and the bar that switches them. */
   readonly plain: PlainView;
+  /** What the card actions run that belong to a 白話 tree or its research levels. */
+  get cardActions(): ResearchLevels["cardActions"] & PlainView["cardActions"] {
+    return { ...this.levels.cardActions, ...this.plain.cardActions };
+  }
   readonly plainBar: PlainTabBar;
   /** The 白話 Detail of one card (plain-detail-run.ts). */
   readonly detailRun: PlainDetailRun;

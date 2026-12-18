@@ -14,6 +14,7 @@ import {
 } from "../../core/plain-language/tabs";
 import { computeTidy, mapSignature } from "./layout-preview";
 import type { MapCanvas } from "./map-canvas";
+import type { CardActionHost } from "./card-actions";
 import type { MapLayout } from "./map-layout";
 import type { MapWrite } from "./map-write";
 import type { MapSession } from "./session/map-session";
@@ -87,6 +88,15 @@ export class PlainView {
   private mapId = "";
   private token = 0;
   constructor(private readonly host: PlainViewHost) {}
+  /** What the card actions of a card of a shown tab run (card-actions.ts): its content, its text, writing it, and when each applies. */
+  readonly cardActions: Pick<CardActionHost, "plainDetail" | "plainEdit" | "plainMake" | "plainHeld" | "plainMissing"> =
+    {
+      plainDetail: card => this.openDetail(card.id),
+      plainEdit: card => this.editText(card.id),
+      plainMake: card => void this.regenerate(card.id),
+      plainHeld: id => this.holds(id),
+      plainMissing: id => this.stateOf(id) === "none" && !["empty", "locked"].includes(this.whyOf(id) ?? "")
+    };
 
   private get map() {
     return this.host.session().map;

@@ -4065,6 +4065,7 @@ export const en = {
   "ui.plain_tab_limit": "A tree can have at most 3 plain-language tabs. Delete one first.",
   "ui.plain_tab_deleted_0": 'Deleted the tab "{0}". Undo brings it back.',
   "ui.plain_tab_no_text": "No card of this tab has a plain version yet.",
+  "ui.plain_tab_saved_0": 'Saved the settings of "{0}".',
   "ui.plain_dialog_add_title": "New plain-language tab",
   "ui.plain_dialog_add": "Add and write",
   "ui.plain_dialog_edit_title": "Tab settings",
@@ -4079,7 +4080,9 @@ export const en = {
   "ui.plain_dialog_delete": "Delete this tab",
   "ui.plain_dialog_rewrite_note":
     "Changing the style writes every card again; the old versions are backed up and one undo brings them back.",
-  "ui.plain_mark_original": "Original"
+  "ui.plain_mark_original": "Original",
+  "ui.plain_same_0":
+    "{0} came back with the same text as before, so the tone may not have changed. Try a stronger setting or a sentence of your own."
 } as const;
 
 export type TranslationKey = keyof typeof en;

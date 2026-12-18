@@ -3804,6 +3804,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_tab_limit": "一棵树最多 3 个白话分页，请先删除一个。",
   "ui.plain_tab_deleted_0": "已删除分页“{0}”，撤销可以找回。",
   "ui.plain_tab_no_text": "这个分页还没有任何一张卡有白话版。",
+  "ui.plain_tab_saved_0": "已保存分页“{0}”的设置。",
   "ui.plain_dialog_add_title": "新增白话分页",
   "ui.plain_dialog_add": "新增并生成",
   "ui.plain_dialog_edit_title": "分页设置",
@@ -3817,5 +3818,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_dialog_save_name": "保存",
   "ui.plain_dialog_delete": "删除这个分页",
   "ui.plain_dialog_rewrite_note": "改了风格会重新生成每一张卡；旧版会先备份，一次撤销就能回去。",
-  "ui.plain_mark_original": "原文"
+  "ui.plain_mark_original": "原文",
+  "ui.plain_same_0": "{0} 张写出来和上一版一模一样，语气可能没变；可以换更明显的设置，或自己补一句。"
 };

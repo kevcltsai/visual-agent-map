@@ -3806,6 +3806,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_tab_limit": "一棵樹最多 3 個白話分頁，請先刪除一個。",
   "ui.plain_tab_deleted_0": "已刪除分頁「{0}」，復原可以找回。",
   "ui.plain_tab_no_text": "這個分頁還沒有任何一張卡有白話版。",
+  "ui.plain_tab_saved_0": "已儲存分頁「{0}」的設定。",
   "ui.plain_dialog_add_title": "新增白話分頁",
   "ui.plain_dialog_add": "新增並產生",
   "ui.plain_dialog_edit_title": "分頁設定",
@@ -3819,5 +3820,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_dialog_save_name": "儲存",
   "ui.plain_dialog_delete": "刪除這個分頁",
   "ui.plain_dialog_rewrite_note": "改了風格會重新產生每一張卡；舊版會先備份，一次復原就能回去。",
-  "ui.plain_mark_original": "原文"
+  "ui.plain_mark_original": "原文",
+  "ui.plain_same_0": "{0} 張寫出來和上一版一模一樣，語氣可能沒變；可以換更明顯的設定，或自己補一句。"
 };

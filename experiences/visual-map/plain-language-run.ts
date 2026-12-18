@@ -111,6 +111,8 @@ interface PlainTally {
   done: number;
   kept: number;
   failed: number;
+  /** Cards written again with the same text the earlier version had. */
+  same: number;
   /** How many cards failed for each reason, to tell the user why and what to do. */
   why: Partial<Record<PlainWhy, number>>;
   /** Which numbers stopped which cards, for the notice. */
@@ -240,7 +242,7 @@ export class PlainLanguageRun {
     const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
     const language = base.contentLanguage ?? base.language;
     const pathOf = new Map(map.nodes.map(node => [node.id, node.path]));
-    const tally: PlainTally = { done: 0, kept: prepared.kept, failed: 0, why: {}, detail: [] };
+    const tally: PlainTally = { done: 0, kept: prepared.kept, failed: 0, same: 0, why: {}, detail: [] };
     const fail = (why: PlainWhy, count = 1): void => {
       tally.failed += count;
       tally.why[why] = (tally.why[why] ?? 0) + count;
@@ -314,7 +316,8 @@ export class PlainLanguageRun {
     const unfinished = signal.aborted ? Math.max(0, total - tally.done - tally.kept - tally.failed) : 0;
     new Notice(
       t(signal.aborted ? "ui.plain_stopped_0_1_2_3" : "ui.plain_finished_0_1_2_3", ...counts) +
-        this.whyText(tally, unfinished)
+        this.whyText(tally, unfinished) +
+        (tally.same ? ` ${t("ui.plain_same_0", tally.same)}` : "")
     );
     if (undo.length && live()) {
       const step = joinCardUndo(undo, t("ui.research_all_plain"));
@@ -369,6 +372,7 @@ export class PlainLanguageRun {
       });
       if (!wrote) continue;
       tally.done++;
+      if (old && old.summary === text.summary && old.preview === text.preview) tally.same++;
       undo.push({
         name: source.title,
         undo: async () => this.swap(path, next, raw),

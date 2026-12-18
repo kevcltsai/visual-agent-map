@@ -197,3 +197,42 @@ test('share and export never read a tab: only the plain modules and the view kno
   walk('experiences');
   assert.equal(offenders.length, 0, offenders.join());
 });
+
+test('a new tab whose confirmation is refused is not left behind; refusing for an existing tab keeps its settings', async () => {
+  const h = await tree();
+  const before = h.files();
+  h.mode = null;
+  const count = h.pv.tabsOf(h.root.id).length;
+  await h.pv.addTab(h.root.id, { name: 'B', instruction: '風格B 十歲小孩', preview: true, options: {} });
+  assert.equal(h.pv.tabsOf(h.root.id).length, count, 'no empty tab after a cancel');
+  assert.equal(h.pv.any(), false);
+  assert.equal(h.files().includes('風格B'), false);
+  assert.equal(h.calls.length, 0);
+  assert.equal(before.includes('風格B'), false);
+});
+
+test('a deleted tab or new settings come back from the notice button, not from the map history', async () => {
+  const h = await tree();
+  const shown = [];
+  await h.pv.select(h.root.id, 'plain');
+  const tab = h.pv.tabsOf(h.root.id)[0];
+  const undos = [];
+  h.pv.offerUndo = (message, undo) => { shown.push(message); undos.push(undo); };
+  await h.pv.editTab(h.root.id, 'plain', { ...tab, name: '新名字' }, false);
+  await h.pv.deleteTab(h.root.id, 'plain');
+  assert.equal(h.pv.tabsOf(h.root.id).length, 0);
+  assert.equal(shown.length, 2);
+  await undos[1]();
+  assert.equal(h.pv.tabsOf(h.root.id).length, 1, 'the deleted tab is back');
+  assert.equal(h.pv.tabsOf(h.root.id)[0].name, '新名字');
+  await undos[0]();
+  assert.equal(h.pv.tabsOf(h.root.id)[0].name, tab.name, 'the old settings are back');
+});
+
+test('writing a tab again says when the cards came back with the text they already had', async () => {
+  const h = await tree();
+  await h.pv.select(h.root.id, 'plain');
+  const tab = h.pv.tabsOf(h.root.id)[0];
+  await h.pv.editTab(h.root.id, 'plain', { ...tab, instruction: '另一個風格 說明' }, true);
+  assert.match(notices.find(text => /same text|一模一樣/.test(text)) ?? '', /3/);
+});

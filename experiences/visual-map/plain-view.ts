@@ -17,6 +17,9 @@ import type { MapLayout } from "./map-layout";
 import type { MapWrite } from "./map-write";
 import type { MapSession } from "./session/map-session";
 
+/** How long the Undo notice of a tab's deletion or new settings stays. */
+const PLAIN_UNDO_MS = 15000;
+
 export interface PlainViewHost {
   session(): MapSession;
   mapWrite(): MapWrite;
@@ -233,8 +236,8 @@ export class PlainView {
     return !same;
   }
 
-  /** Shows a tab of a tree, or the tree itself (`tabId` null). A tab with no text yet is written first, after its confirmation. */
-  async select(rootId: string, tabId: string | null): Promise<void> {
+  /** Shows a tab of a tree, or the tree itself (`tabId` null). A tab with no text yet is written first, after its confirmation (`discardEmpty`: a new tab that still has none is removed again). */
+  async select(rootId: string, tabId: string | null, discardEmpty = false): Promise<void> {
     if (this.host.closed()) return;
     if (this.map) this.followMap(this.map.id);
     if (tabId === null) {
@@ -251,7 +254,15 @@ export class PlainView {
       if (this.host.closed()) return;
       this.cache.clear();
       await this.load(rootId, tabId);
-      if (!this.hasText(rootId)) return void new Notice(t("ui.plain_tab_no_text"));
+      if (!this.hasText(rootId)) {
+        // A tab just added and not confirmed (or that wrote nothing) is not left behind as an empty tab.
+        if (discardEmpty)
+          return void (await this.saveTabs(
+            rootId,
+            this.tabsOf(rootId).filter(item => item.id !== tabId)
+          ));
+        return void new Notice(t("ui.plain_tab_no_text"));
+      }
     }
     this.active.set(rootId, tabId);
     this.positions.clear();
@@ -271,18 +282,31 @@ export class PlainView {
     if (tabs.length >= PLAIN_TABS_MAX) return void new Notice(t("ui.plain_tab_limit"));
     const tab: PlainTab = { id: newPlainTabId(tabs.map(item => item.id)), ...draft };
     await this.saveTabs(rootId, [...tabs, tab]);
-    await this.select(rootId, tab.id);
+    await this.select(rootId, tab.id, true);
   }
 
   /** Saves a tab's name and settings; `rewrite` writes every card again (the old versions are backed up by that run). */
   async editTab(rootId: string, tabId: string, draft: PlainTabDraft, rewrite: boolean): Promise<void> {
     const tabs = this.tabsOf(rootId);
     if (!tabs.some(item => item.id === tabId)) return;
+    const before = tabs.find(item => item.id === tabId)!;
     await this.saveTabs(
       rootId,
       tabs.map(item => (item.id === tabId ? { id: tabId, ...draft } : item))
     );
-    if (!rewrite) return void this.host.render();
+    if (!rewrite) {
+      this.host.render();
+      this.offerUndo(t("ui.plain_tab_saved_0", draft.name), async () => {
+        const now = this.tabsOf(rootId);
+        if (!now.some(item => item.id === tabId)) return;
+        await this.saveTabs(
+          rootId,
+          now.map(item => (item.id === tabId ? before : item))
+        );
+        this.host.render();
+      });
+      return;
+    }
     await this.host.startRun(rootId, tabId, true);
     if (this.host.closed()) return;
     this.cache.clear();
@@ -291,12 +315,35 @@ export class PlainView {
 
   async deleteTab(rootId: string, tabId: string): Promise<void> {
     const tabs = this.tabsOf(rootId);
-    const gone = tabs.find(item => item.id === tabId);
-    if (!gone) return;
+    const at = tabs.findIndex(item => item.id === tabId);
+    if (at < 0) return;
+    const gone = tabs[at];
     await this.saveTabs(
       rootId,
       tabs.filter(item => item.id !== tabId)
     );
-    new Notice(t("ui.plain_tab_deleted_0", gone.name));
+    this.offerUndo(t("ui.plain_tab_deleted_0", gone.name), async () => {
+      const now = this.tabsOf(rootId);
+      if (now.some(item => item.id === gone.id) || now.length >= PLAIN_TABS_MAX) return;
+      await this.saveTabs(rootId, [...now.slice(0, at), gone, ...now.slice(at)]);
+      this.host.render();
+    });
+  }
+
+  /**
+   * A notice with an Undo button that stays for a while. The map's undo history is cleared by any outside change to Map.md, so the
+   * way back for a tab's deletion or new settings does not depend on it.
+   */
+  private offerUndo(message: string, undo: () => Promise<void>): void {
+    const notice = new Notice(message, PLAIN_UNDO_MS);
+    const button = (notice as { messageEl?: HTMLElement }).messageEl?.createEl("button", {
+      cls: "vam-plain-notice-undo",
+      text: t("ui.undo"),
+      attr: { type: "button" }
+    });
+    button?.addEventListener("click", () => {
+      button.disabled = true;
+      void undo().finally(() => notice.hide?.());
+    });
   }
 }

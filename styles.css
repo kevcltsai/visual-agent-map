@@ -2264,8 +2264,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 /* The tabs of a knowledge tree sit where its name is written: the tree itself, its 白話 tabs, and "+" (plain-tab-bar.ts). */
 .vam-tree-zone.is-knowledge text { visibility: hidden; }
 .vam-plain-tabs { position: absolute; left: 0; top: 0; width: 1px; height: 1px; z-index: -2; overflow: visible; pointer-events: none; }
-.vam-plain-bar { position: absolute; display: flex; align-items: center; gap: 0.25em; pointer-events: auto; font-size: calc(14px * min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); white-space: nowrap; }
+.vam-plain-bar { position: absolute; display: flex; align-items: center; gap: 0.25em; flex-wrap: wrap; width: max-content; max-width: 22em; translate: 0 calc(-100% + 1.8em); pointer-events: auto; font-size: calc(14px * min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); white-space: nowrap; }
 .vam-plain-bar button { background: transparent; border: 1px solid transparent; box-shadow: none; color: var(--text-muted); font: inherit; font-weight: 600; padding: 0.15em 0.7em; height: auto; border-radius: 0.5em; cursor: pointer; }
+.vam-plain-bar button { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
 .vam-plain-bar button:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 .vam-plain-bar button.is-active { color: var(--text-on-accent); background: var(--interactive-accent); }
 .vam-plain-bar .vam-plain-gear, .vam-plain-bar .vam-plain-add { padding: 0.15em 0.45em; }

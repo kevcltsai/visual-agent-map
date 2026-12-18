@@ -11,7 +11,6 @@ import { type CardPaintPass } from "./card-paint-pass";
 import { type CardTextEdit } from "./card-text-edit";
 import { type ResearchPaint } from "./research-paint";
 import { type RunAvailability } from "./run-availability";
-import { type TopicLinks } from "./topic-links";
 import { type PlainView } from "./plain-view";
 import { type MapNode } from "../../map-model";
 import { type Note, isPlaceholder } from "../../repository";
@@ -30,13 +29,11 @@ export interface CardBodyHost {
   hoverPreview(): HoverCard;
   researchPaint(): ResearchPaint;
   runAvailability(): RunAvailability;
-  topicLinks(): TopicLinks;
   plainView(): PlainView;
 }
 
 /** What one paint of the card already worked out. */
 export interface CardBodyPaint {
-  kind: ReturnType<CardTaskContext["topicKindOf"]>;
   research: ResearchProgress | undefined;
   loading: boolean;
   bookCard: ReturnType<typeof bookCardView>;
@@ -72,9 +69,6 @@ export class CardBody {
   private get runAvailability(): RunAvailability {
     return this.host.runAvailability();
   }
-  private get topicLinks(): TopicLinks {
-    return this.host.topicLinks();
-  }
   private get plainView(): PlainView {
     return this.host.plainView();
   }
@@ -83,7 +77,7 @@ export class CardBody {
     header: HTMLElement,
     node: MapNode,
     note: Note | undefined,
-    kind: CardBodyPaint["kind"],
+    kind: ReturnType<CardTaskContext["topicKindOf"]>,
     analysisRole: unknown
   ): void {
     // A hypothesis: quiet "Hypothesis · strength" tag; every non-ordinary type sets `data-topic-kind` and is named in the card's accessible name.
@@ -153,7 +147,7 @@ export class CardBody {
     });
   }
   paintBody(card: HTMLElement, node: MapNode, note: Note | undefined, paint: CardBodyPaint): void {
-    const { kind, research, loading, bookCard } = paint;
+    const { research, loading, bookCard } = paint;
     // An unresearched topic's placeholder summary repeats its status, so the frontier card stays quiet.
     // While a run streams its answer, the unsaved summary preview takes the place of the stored summary.
     // The summary text (and, for a card with none, the faint "add a summary" line) opens its field on a plain click.
@@ -221,15 +215,5 @@ export class CardBody {
       card.createEl("p", { cls: "vam-card-summary-add", text: t("ui.card_summary_add_hint") });
     else if (this.cardTextEdit.inlineSummary?.id === node.id && !textEditable) this.cardTextEdit.inlineSummary = null;
     this.cardMarks.paintCardImageRelations(card, node.id);
-    // Built for every card and shown by the stylesheet only in the detail zoom tier, so a zoom change repaints nothing.
-    card.createEl("p", {
-      cls: "vam-card-detail-line",
-      text: t(
-        "ui.card_detail_line_0_1_2",
-        this.topicLinks.linksOf(node.id).length,
-        t(TOPIC_KIND_SHAPES[kind].labelKey),
-        this.cardPaintPass.paintChildren?.get(node.id)?.length ?? 0
-      )
-    });
   }
 }

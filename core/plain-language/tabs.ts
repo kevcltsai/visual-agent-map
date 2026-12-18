@@ -79,9 +79,19 @@ export function readPlainTabs(stored: unknown, treeId: string): PlainTab[] {
 }
 
 /** The stored value with the tabs of one tree replaced; other trees' entries (also ones this version cannot read) stay as they are. No tabs left: the key is removed (undefined). */
-export function withPlainTabs(stored: unknown, treeId: string, tabs: readonly PlainTab[]): unknown {
+export function withPlainTabs(
+  stored: unknown,
+  treeId: string,
+  tabs: readonly PlainTab[],
+  /** True when the user deleted the last tab: the empty list stays, so the default tab is not offered again. */
+  keepEmpty = false
+): unknown {
   const rest: Record<string, unknown> = isRecord(stored) ? { ...stored } : {};
-  if (tabs.length) rest[treeId] = tabs.slice(0, PLAIN_TABS_MAX);
+  if (tabs.length || keepEmpty) rest[treeId] = tabs.slice(0, PLAIN_TABS_MAX);
   else delete rest[treeId];
   return Object.keys(rest).length ? rest : undefined;
 }
+
+/** True when the tree has a stored list of tabs (also an empty one: every tab was deleted). Without one the tree is offered the default tab. */
+export const hasPlainTabs = (stored: unknown, treeId: string): boolean =>
+  isRecord(stored) && Array.isArray(stored[treeId]);

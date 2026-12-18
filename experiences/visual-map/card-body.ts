@@ -12,6 +12,7 @@ import { type CardTextEdit } from "./card-text-edit";
 import { type ResearchPaint } from "./research-paint";
 import { type RunAvailability } from "./run-availability";
 import { type TopicLinks } from "./topic-links";
+import { type PlainView } from "./plain-view";
 import { type MapNode } from "../../map-model";
 import { type Note, isPlaceholder } from "../../repository";
 import { t } from "../../i18n";
@@ -30,6 +31,7 @@ export interface CardBodyHost {
   researchPaint(): ResearchPaint;
   runAvailability(): RunAvailability;
   topicLinks(): TopicLinks;
+  plainView(): PlainView;
 }
 
 /** What one paint of the card already worked out. */
@@ -73,6 +75,9 @@ export class CardBody {
   private get topicLinks(): TopicLinks {
     return this.host.topicLinks();
   }
+  private get plainView(): PlainView {
+    return this.host.plainView();
+  }
   paintKind(
     card: HTMLElement,
     header: HTMLElement,
@@ -110,7 +115,10 @@ export class CardBody {
     // An unresearched topic's placeholder summary repeats its status, so the frontier card stays quiet.
     // While a run streams its answer, the unsaved summary preview takes the place of the stored summary.
     // The summary text (and, for a card with none, the faint "add a summary" line) opens its field on a plain click.
-    const textEditable = !!note && this.cardTextEdit.cardTextEditable();
+    // A card of a tree that shows a 白話 tab shows that tab's summary; the summary is not edited there.
+    const held = this.plainView.holds(node.id);
+    const plainSummary = held ? this.plainView.summaryOf(node.id) : undefined;
+    const textEditable = !!note && this.cardTextEdit.cardTextEditable() && !held;
     if (textEditable && this.cardTextEdit.inlineSummary?.id === node.id)
       this.cardTextEdit.paintCardSummaryEdit(card, node);
     else if (research?.preview?.summary) {
@@ -134,9 +142,12 @@ export class CardBody {
     } else if (!note || !isPlaceholder(note.summary)) {
       const summaryText = card.createEl("p", {
         cls: "vam-card-summary",
-        text: cardSummary(note?.summary ?? "") || t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"),
+        text:
+          plainSummary ||
+          cardSummary(note?.summary ?? "") ||
+          t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"),
         attr: {
-          title: note?.summary || t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from")
+          title: plainSummary || note?.summary || t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from")
         }
       });
       if (textEditable) summaryText.addClass("is-inline-editable");
@@ -146,6 +157,13 @@ export class CardBody {
           summaryText.createSpan({ cls: "vam-book-summary-prefix", text: bookCard.summaryPrefix }),
           summaryText.firstChild
         );
+    }
+    if (held) {
+      card.addClass("vam-plain-held");
+      card.createSpan({
+        cls: "vam-plain-mark",
+        text: plainSummary ? (this.plainView.nameOf(node.id) ?? "") : t("ui.plain_mark_original")
+      });
     }
     if (note && bookCard.issueText && this.runAvailability.hasBookPipeline())
       card.createEl("p", { cls: "vam-card-book-issue", text: bookCard.issueText });

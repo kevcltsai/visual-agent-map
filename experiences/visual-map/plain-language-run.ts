@@ -111,6 +111,8 @@ interface PlainTally {
   done: number;
   kept: number;
   failed: number;
+  /** Cards written again with the same text the earlier version had. */
+  same: number;
   /** How many cards failed for each reason, to tell the user why and what to do. */
   why: Partial<Record<PlainWhy, number>>;
   /** Which numbers stopped which cards, for the notice. */
@@ -135,14 +137,22 @@ export class PlainLanguageRun {
   }
 
   /** The tab a run writes: the tree's first, or the default one (saved with the map only once the run is confirmed). */
-  private tabFor(map: MapDocument, rootId: string): { tab: PlainTab; saved: boolean } {
-    const tab = readPlainTabs(map.plainTabs, rootId)[0];
+  private tabFor(map: MapDocument, rootId: string, tabId?: string): { tab: PlainTab; saved: boolean } {
+    const tabs = readPlainTabs(map.plainTabs, rootId);
+    const tab = tabId ? tabs.find(item => item.id === tabId) : tabs[0];
+    // "plain" is the id of the default tab, which is saved with the map only when its first run is confirmed.
+    if (tabId && !tab && tabId !== "plain") throw new Error("Unknown plain tab");
     return tab
       ? { tab, saved: true }
       : { tab: defaultPlainTab(t("ui.plain_default_tab_name"), t("ui.plain_default_instruction")), saved: false };
   }
 
-  async run(trees: readonly PlainTree[], run: PlainRun): Promise<void> {
+  /** `only`: write this tab (else the tree's first); `redo`: write every card again (the settings of the tab changed). */
+  async run(
+    trees: readonly PlainTree[],
+    run: PlainRun,
+    only?: { tabId: string; redo?: boolean; draft?: Omit<PlainTab, "id"> }
+  ): Promise<void> {
     const { model, reasoning } = this.host.runAvailability().runChoice();
     for (const tree of trees) {
       if (run.signal.aborted) return;
@@ -151,7 +161,10 @@ export class PlainLanguageRun {
         continue;
       }
       const root = tree.cards[0];
-      const { tab, saved } = this.tabFor(run.map, root.id);
+      const found = this.tabFor(run.map, root.id, only?.tabId);
+      // New settings of a tab are used for this run and saved with it, only once the user has confirmed.
+      const tab = only?.draft ? { ...found.tab, ...only.draft } : found.tab;
+      const saved = found.saved && !only?.draft;
       const prepared = await this.readCards(tree, tab, run.map);
       const all = prepared.read.size;
       const missing = [...prepared.read.values()].filter(card => !card.fresh).length;
@@ -161,7 +174,7 @@ export class PlainLanguageRun {
       const mode = await this.confirm({
         title: t("ui.plain_confirm_title"),
         body:
-          (missing === all
+          (missing === all || only?.redo
             ? t("ui.plain_confirm_body_0_1_2", root.title, shown, plainCalls(all))
             : t(
                 "ui.plain_confirm_again_0_1_2_3_4_5",
@@ -172,14 +185,19 @@ export class PlainLanguageRun {
                 plainCalls(missing),
                 plainCalls(all)
               )) + keptText,
-        missing,
+        missing: only?.redo ? all : missing,
         all
       });
       if (!mode) continue;
       const confirmed = await this.plugin.confirmAiUsage(model, async () => {
         if (!saved && run.live()) {
           await this.host.mapWrite().mapChange(map => {
-            map.plainTabs = withPlainTabs(map.plainTabs, root.id, [tab]);
+            const tabs = readPlainTabs(map.plainTabs, root.id);
+            map.plainTabs = withPlainTabs(
+              map.plainTabs,
+              root.id,
+              tabs.some(item => item.id === tab.id) ? tabs.map(item => (item.id === tab.id ? tab : item)) : [tab]
+            );
           }, false);
         }
         await this.writeTree(tree, tab, run, { model, reasoning }, prepared, mode);
@@ -236,7 +254,7 @@ export class PlainLanguageRun {
     const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
     const language = base.contentLanguage ?? base.language;
     const pathOf = new Map(map.nodes.map(node => [node.id, node.path]));
-    const tally: PlainTally = { done: 0, kept: prepared.kept, failed: 0, why: {}, detail: [] };
+    const tally: PlainTally = { done: 0, kept: prepared.kept, failed: 0, same: 0, why: {}, detail: [] };
     const fail = (why: PlainWhy, count = 1): void => {
       tally.failed += count;
       tally.why[why] = (tally.why[why] ?? 0) + count;
@@ -310,7 +328,8 @@ export class PlainLanguageRun {
     const unfinished = signal.aborted ? Math.max(0, total - tally.done - tally.kept - tally.failed) : 0;
     new Notice(
       t(signal.aborted ? "ui.plain_stopped_0_1_2_3" : "ui.plain_finished_0_1_2_3", ...counts) +
-        this.whyText(tally, unfinished)
+        this.whyText(tally, unfinished) +
+        (tally.same ? ` ${t("ui.plain_same_0", tally.same)}` : "")
     );
     if (undo.length && live()) {
       const step = joinCardUndo(undo, t("ui.research_all_plain"));
@@ -365,6 +384,7 @@ export class PlainLanguageRun {
       });
       if (!wrote) continue;
       tally.done++;
+      if (old && old.summary === text.summary && old.preview === text.preview) tally.same++;
       undo.push({
         name: source.title,
         undo: async () => this.swap(path, next, raw),

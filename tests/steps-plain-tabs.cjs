@@ -1,0 +1,255 @@
+// 白話 tabs (W2): the choices a tab is made of, the tab a tree shows, and what showing it may and may not touch. The picture only; Map.md and the notes stay.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { load, obsidian } = require('./support.cjs');
+const { fast, raHarness, settled, notices } = require('./support-research-plan.cjs');
+const opts = load('core/plain-language/style-options.ts', { obsidian });
+const tabs = load('core/plain-language/tabs.ts', { obsidian });
+const root = path.join(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+
+const words = {
+  group: g => `G-${g}`, value: (g, v) => `V-${g}-${v}`, line: (g, v) => `${g}=${v}.`, extra: x => `EXTRA ${x}.`, facts: 'FACTS.'
+};
+
+test('the instruction is composed from the six choices, the extra sentence and the rule that facts stay, within the limit', () => {
+  const text = opts.composeInstruction(opts.PLAIN_PRESETS.kid, '多用做菜當例子', words);
+  assert.match(text, /^G-aud=V-aud-kid\. G-tone=V-tone-gentle\./);
+  assert.ok(text.includes('EXTRA 多用做菜當例子.'));
+  assert.ok(text.endsWith('FACTS.'));
+  assert.ok(text.length <= tabs.PLAIN_INSTRUCTION_MAX);
+  assert.ok(opts.composeInstruction(opts.PLAIN_PRESETS.plain, 'x'.repeat(500), words).length <= tabs.PLAIN_INSTRUCTION_MAX);
+  assert.ok(!opts.composeInstruction(opts.PLAIN_PRESETS.plain, '  ', words).includes('EXTRA'));
+});
+
+test('stored choices come back, anything unknown falls back to the Plain preset, and the extra sentence is cut', () => {
+  const back = opts.readChoices(opts.choiceOptions({ ...opts.PLAIN_PRESETS.kid, tone: 'nonsense' }, 'abc'));
+  assert.equal(back.choices.aud, 'kid');
+  assert.equal(back.choices.tone, opts.PLAIN_PRESETS.plain.tone);
+  assert.equal(back.extra, 'abc');
+  assert.deepEqual(opts.readChoices(undefined).choices, opts.PLAIN_PRESETS.plain);
+  assert.equal(opts.readChoices({ extra: 'y'.repeat(500) }).extra.length, opts.PLAIN_EXTRA_MAX);
+});
+
+test('deleting the last tab keeps an empty list, so the tree is not offered the default tab again; other trees stay', () => {
+  const t = { id: 'plain', name: 'P', instruction: 'i', preview: true };
+  const stored = tabs.withPlainTabs(undefined, 'r1', [t]);
+  assert.equal(tabs.hasPlainTabs(stored, 'r1'), true);
+  assert.equal(tabs.hasPlainTabs(stored, 'r2'), false);
+  assert.equal(tabs.withPlainTabs(stored, 'r1', []), undefined, 'without keepEmpty the key goes');
+  const kept = tabs.withPlainTabs(tabs.withPlainTabs(stored, 'r2', [t]), 'r1', [], true);
+  assert.equal(tabs.hasPlainTabs(kept, 'r1'), true);
+  assert.equal(tabs.readPlainTabs(kept, 'r1').length, 0);
+  assert.equal(tabs.readPlainTabs(kept, 'r2').length, 1);
+});
+
+const plainOf = (summary, tag = '白話') => ({ summary: `${tag}：${summary} 整整一大段話`, preview: `${tag}預覽：${summary}` });
+async function tree({ children = 2 } = {}) {
+  const h = await fast({ make: raHarness, knowledge: true, children });
+  h.calls = [];
+  h.confirms = [];
+  h.mode = 'all';
+  h.view.treeProof.levels.plainRun.confirm = async text => { h.confirms.push(text); return h.mode; };
+  h.view.treeProof.levels.plainRun.call = async request => {
+    h.calls.push(request);
+    return { texts: new Map(request.cards.map(card => [card.id, plainOf(card.summary)])), rejected: new Map() };
+  };
+  h.sync = async () => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map)); };
+  h.view.mapWrite.hydrate = h.sync;
+  for (const node of [h.root, ...h.kids]) await h.repo.updateNote(node.path, { summary: `原文 ${node.id}`, autoPreview: `原文預覽 ${node.id}` });
+  await h.sync();
+  h.view.render = () => {};
+  h.pv = h.view.treeProof.plain;
+  h.files = () => JSON.stringify([...h.contents.entries()]);
+  return h;
+}
+
+test('showing a tab writes nothing: Map.md and every note stay byte for byte, and going back draws the cards as they were', async () => {
+  const h = await tree();
+  await h.pv.select(h.root.id, 'plain');
+  assert.equal(h.confirms.length, 1, JSON.stringify([notices, h.calls.length]));
+  assert.equal(h.pv.activeTab(h.root.id), 'plain');
+  const before = h.files();
+  const nodes = h.view.map.nodes.map(node => ({ ...node }));
+  const shown = h.pv.display(h.view.map.nodes);
+  assert.ok(shown.every(node => node.height === undefined));
+  assert.match(h.pv.summaryOf(h.kids[0].id), /^白話：原文/);
+  assert.match(h.pv.previewOf(h.kids[0].id), /^白話預覽：/);
+  assert.equal(h.pv.nameOf(h.kids[0].id), 'Plain');
+  assert.ok(h.pv.holds(h.kids[0].id));
+  await h.pv.select(h.root.id, null);
+  await h.pv.select(h.root.id, 'plain');
+  assert.equal(h.confirms.length, 1, 'after that a click is enough: no second question');
+  await h.pv.select(h.root.id, null);
+  assert.equal(h.pv.any(), false);
+  assert.equal(JSON.stringify(h.pv.display(h.view.map.nodes)), JSON.stringify(h.view.map.nodes));
+  assert.equal(JSON.stringify(h.view.map.nodes), JSON.stringify(nodes), 'the map in memory is the same');
+  assert.equal(h.files(), before, 'Map.md and the notes did not change');
+  assert.equal(h.pv.holds(h.kids[0].id), false);
+});
+
+test('a refused confirmation shows nothing and changes nothing', async () => {
+  const h = await tree();
+  h.mode = null;
+  const before = h.files();
+  await h.pv.select(h.root.id, 'plain');
+  assert.equal(h.pv.any(), false);
+  assert.equal(h.files(), before);
+  assert.match(notices.at(-1), /plain version yet|還沒有/);
+});
+
+test('the hover preview shows the tab\'s preview; a card with none shows the original, marked', async () => {
+  const h = await tree();
+  await h.pv.select(h.root.id, 'plain');
+  h.pv.display(h.view.map.nodes);
+  const note = { summary: 'S', preview: 'ORIGINAL' };
+  const shown = h.pv.previewNote(h.kids[0].id, note);
+  assert.match(shown.preview, /^白話預覽/);
+  assert.match(shown.summary, /^白話/);
+  assert.equal(h.pv.previewNote('someone-else', note), note);
+});
+
+test('a tab added with the dialog is saved with the map, written after its own confirmation, and at most three per tree', async () => {
+  const h = await tree();
+  const draft = n => ({ name: n, instruction: `風格${n} 十歲小孩`, preview: true, options: { aud: 'kid' } });
+  await h.pv.addTab(h.root.id, draft('B'));
+  assert.equal(h.pv.tabsOf(h.root.id).length, 2, 'the default tab is kept beside the new one');
+  assert.equal(h.calls.at(-1).style, '風格B 十歲小孩');
+  assert.equal(h.pv.activeTab(h.root.id), h.pv.tabsOf(h.root.id)[1].id);
+  await h.pv.addTab(h.root.id, draft('C'));
+  assert.equal(h.pv.tabsOf(h.root.id).length, 3);
+  const calls = h.calls.length;
+  await h.pv.addTab(h.root.id, draft('D'));
+  assert.equal(h.pv.tabsOf(h.root.id).length, 3);
+  assert.equal(h.calls.length, calls, 'no call for a fourth tab');
+  assert.match(notices.at(-1), /3/);
+});
+
+test('changing the style writes every card again; changing only the name does not', async () => {
+  const h = await tree();
+  await h.pv.select(h.root.id, 'plain');
+  const calls = h.calls.length;
+  const tab = h.pv.tabsOf(h.root.id)[0];
+  await h.pv.editTab(h.root.id, 'plain', { ...tab, name: '新名字' }, false);
+  assert.equal(h.pv.tabsOf(h.root.id)[0].name, '新名字');
+  assert.equal(h.calls.length, calls);
+  await h.pv.editTab(h.root.id, 'plain', { ...tab, instruction: '新風格 說明' }, true);
+  assert.equal(h.calls.length, calls + 1);
+  assert.equal(h.calls.at(-1).cards.length, 3, 'every card, not only the missing ones');
+  assert.equal(h.confirms.at(-1).missing, h.confirms.at(-1).all, 'one way to start: the whole tree');
+});
+
+test('deleting a tab removes it and the picture goes back to the tree; the default tab does not come back', async () => {
+  const h = await tree();
+  await h.pv.select(h.root.id, 'plain');
+  await h.pv.deleteTab(h.root.id, 'plain');
+  h.pv.display(h.view.map.nodes);
+  assert.equal(h.pv.any(), false);
+  assert.equal(h.pv.tabsOf(h.root.id).length, 0);
+  assert.equal(h.pv.holds(h.kids[0].id), false);
+});
+
+test('the cards are placed on a copy for the longer texts: only what a taller card covers moves, and the map itself is never changed', async () => {
+  const h = await tree();
+  await h.pv.select(h.root.id, 'plain');
+  const before = JSON.stringify(h.view.map.nodes);
+  const cards = new Map();
+  for (const node of h.view.map.nodes) cards.set(node.id, { offsetHeight: 600, offsetWidth: 320 });
+  h.view.mapCanvas.cardEls = cards;
+  h.view.mapCanvas.zoomTier = 'normal';
+  h.pv.display(h.view.map.nodes);
+  let painted = 0;
+  h.view.render = () => painted++;
+  await h.pv.afterPaint();
+  const shown = h.pv.display(h.view.map.nodes);
+  assert.ok(painted >= 1, 'a paint follows the new places');
+  assert.ok(shown.some((node, at) => node.y !== h.view.map.nodes[at].y), 'a card moved on screen');
+  assert.equal(JSON.stringify(h.view.map.nodes), before, 'the stored places did not');
+  painted = 0;
+  await h.pv.afterPaint();
+  assert.equal(painted, 0, 'the same places and heights paint nothing more');
+});
+
+test('the wiring: a tab freezes cards (no drag, no handles, no settle write), and the zone bar and the tab texts are drawn', () => {
+  const view = read('experiences/visual-map/view.ts');
+  assert.match(view, /const pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.holds\(node\.id\)/);
+  assert.match(read('styles.css'), /\.vam-plain-held \.vam-card-resize, \.vam-plain-held \.vam-card-resize-y, \.vam-plain-held \.vam-card-resize-corner \{ display: none; \}/);
+  assert.match(view, /plainDisplay: nodes => this\.treeProof\.plain\.display\(nodes\)/);
+  assert.match(read('experiences/visual-map/card-fit.ts'), /querySelector\?\.\("\.vam-plain-held"\)\) return;/);
+  assert.match(read('experiences/visual-map/edge-layer.ts'), /this\.host\.plainTabBar\(\)\.paint\(zones\)/);
+  assert.match(read('experiences/visual-map/card-body.ts'), /plainSummary \|\|/);
+});
+
+test('share and export never read a tab: only the plain modules and the view know the plain keys', () => {
+  const offenders = [];
+  const walk = dir => {
+    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name.startsWith('.') || entry.name === 'tests') continue;
+      const rel = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(rel);
+      else if (/^(experiences\/sharing|.*export.*)\.ts$/.test(rel) || rel.startsWith('experiences/sharing')) {
+        if (/plain-summary|plainTabs|readPlain|PlainView/.test(read(rel))) offenders.push(rel);
+      }
+    }
+  };
+  walk('experiences');
+  assert.equal(offenders.length, 0, offenders.join());
+});
+
+test('a new tab whose confirmation is refused is not left behind; refusing for an existing tab keeps its settings', async () => {
+  const h = await tree();
+  const before = h.files();
+  h.mode = null;
+  const count = h.pv.tabsOf(h.root.id).length;
+  await h.pv.addTab(h.root.id, { name: 'B', instruction: '風格B 十歲小孩', preview: true, options: {} });
+  assert.equal(h.pv.tabsOf(h.root.id).length, count, 'no empty tab after a cancel');
+  assert.equal(h.pv.any(), false);
+  assert.equal(h.files().includes('風格B'), false);
+  assert.equal(h.calls.length, 0);
+  assert.equal(before.includes('風格B'), false);
+});
+
+test('a deleted tab or new settings come back from the notice button, not from the map history', async () => {
+  const h = await tree();
+  const shown = [];
+  await h.pv.select(h.root.id, 'plain');
+  const tab = h.pv.tabsOf(h.root.id)[0];
+  const undos = [];
+  h.pv.offerUndo = (message, undo) => { shown.push(message); undos.push(undo); };
+  await h.pv.editTab(h.root.id, 'plain', { ...tab, name: '新名字' }, false);
+  await h.pv.deleteTab(h.root.id, 'plain');
+  assert.equal(h.pv.tabsOf(h.root.id).length, 0);
+  assert.equal(shown.length, 2);
+  await undos[1]();
+  assert.equal(h.pv.tabsOf(h.root.id).length, 1, 'the deleted tab is back');
+  assert.equal(h.pv.tabsOf(h.root.id)[0].name, '新名字');
+  await undos[0]();
+  assert.equal(h.pv.tabsOf(h.root.id)[0].name, tab.name, 'the old settings are back');
+});
+
+test('writing a tab again says when the cards came back with the text they already had', async () => {
+  const h = await tree();
+  await h.pv.select(h.root.id, 'plain');
+  const tab = h.pv.tabsOf(h.root.id)[0];
+  await h.pv.editTab(h.root.id, 'plain', { ...tab, instruction: '另一個風格 說明' }, true);
+  assert.match(notices.find(text => /same text|一模一樣/.test(text)) ?? '', /3/);
+});
+
+test('"Save and write again" is one action: refusing its confirmation leaves the settings and the files as they were', async () => {
+  const h = await tree();
+  await h.pv.select(h.root.id, 'plain');
+  const tab = h.pv.tabsOf(h.root.id)[0];
+  const stored = () => JSON.stringify(h.view.map.plainTabs);
+  const mapBefore = stored();
+  const filesBefore = h.files();
+  h.mode = null;
+  await h.pv.editTab(h.root.id, 'plain', { ...tab, name: '新名字', instruction: '新風格 國中生' }, true);
+  assert.equal(stored(), mapBefore, 'the settings are not saved');
+  assert.equal(h.files(), filesBefore, 'Map.md and the notes keep their bytes');
+  h.mode = 'all';
+  await h.pv.editTab(h.root.id, 'plain', { ...tab, name: '新名字', instruction: '新風格 國中生' }, true);
+  assert.equal(h.pv.tabsOf(h.root.id)[0].name, '新名字', 'saved with the run once confirmed');
+  assert.equal(h.calls.at(-1).style, '新風格 國中生');
+});

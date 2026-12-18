@@ -7,6 +7,7 @@
 - Research all has three deeper levels, in the menu beside the button: a deep summary (every card gets a short paragraph of about 100 characters that makes one idea clear, and a preview, written in one go), light research (a short text of about 1,000 characters, no charts), and deep research. Light and deep research skip the cards that already have them or more. A deep summary writes every card anew each time you run it: a researched card gets its paragraph from its own note, and its preview and text stay. Summaries you wrote and cards locked for the AI stay, and the result says how many cards were written, kept, skipped and failed. One card can be given light research from its menu.
 - A deep summary can come with a cover picture from Wikimedia Commons, shown with its source when you point at the card. It follows the web research and picture switches.
 - "Rewrite summary with AI" in a card's menu replaces a summary you wrote; the old note is backed up and one undo brings it back.
+- A knowledge tree has tabs at its top left: the tree as it is, and up to three plain-language tabs. Pick a tab to see the plain summary on each card (and the plain preview when you point at it); the cards grow with the text and nothing is written to the map or the notes while you switch. ＋ adds a tab (choose a starting point and six settings, plus one sentence of your own), and the gear changes a tab's settings; "Save and write again" backs up the old plain text first. The share page and the export still show the original.
 
 ### Changed
 

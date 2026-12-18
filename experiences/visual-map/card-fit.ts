@@ -177,6 +177,8 @@ export class CardFit {
    */
   settleCardHeights(): void {
     if (!this.map || this.closed || !this.mapCanvas.cardEls || this.mapCanvas.hiddenTab()) return;
+    // A knowledge tree that shows a 白話 tab: its longer texts are a picture, never a reason to move cards in Map.md.
+    if (this.mapCanvas.stageEl?.querySelector?.(".vam-plain-held")) return;
     // Notes are still being read: cards are not at their final size, so nothing is recorded or tidied. The final paint is this map's first look.
     if (this.noteLoading.noteLoad) return;
     // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).

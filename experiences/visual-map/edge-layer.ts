@@ -15,6 +15,7 @@ import { imageRootBar, imageRoots } from "./image-root";
 import { ringMembers } from "./image-ring";
 import { relationPairKey } from "./relation-editor";
 import { branchDirectionResolver, edgeBoxReader, lineKind, treeDepthResolver } from "./tree-edge-rules";
+import type { PlainTabBar } from "./plain-tab-bar";
 import { ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTree } from "./tree-zones";
 import {
   edgePathData,
@@ -51,6 +52,7 @@ export interface EdgeLayerHost {
   canvasNodes(): MapNode[];
   relationsEnabled(): boolean;
   treeProofMenu(): TreeProofMenu;
+  plainTabBar(): PlainTabBar;
 }
 
 /**
@@ -103,6 +105,7 @@ export class EdgeLayer {
     this.zonesEl.setAttribute("aria-hidden", "true");
     this.mapCanvas.zoneEls.clear();
     stage.appendChild(this.zonesEl);
+    this.host.plainTabBar().mount(stage);
   }
   /** What the map shows: the true sets, empty while 全部研究 or a batch runs. */
   shownChanges(): { changed: Set<string>; affected: Set<string>; why: Map<string, ChangeWhy> } {
@@ -211,6 +214,7 @@ export class EdgeLayer {
       els.label.setAttribute("x", String(zone.rect.x + ZONE_PAD));
       els.label.setAttribute("y", String(zone.rect.y + 6));
     }
+    this.host.plainTabBar().paint(zones);
   }
   drawEdges(): void {
     if (!this.mapCanvas.edgesEl || !this.mapCanvas.stageEl || !this.map) return;

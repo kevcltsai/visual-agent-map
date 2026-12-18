@@ -1644,6 +1644,7 @@ export class VisualAgentMapView extends ItemView {
       hoverPreview: () => this.hoverPreview,
       researchPaint: () => this.researchPaint,
       runAvailability: () => this.runAvailability,
+      plainView: () => this.treeProof.plain,
       topicLinks: () => this.topicLinks
     }));
   }
@@ -2805,6 +2806,7 @@ export class VisualAgentMapView extends ItemView {
     // Outside paint(): the paint tail is pinned by the view.ts wiring tests (34, 42).
     this.noteLoading.lockWhileLoading();
     this.cardFit.settleCardHeights();
+    if (this.treeProof.plain.any()) void this.treeProof.plain.afterPaint();
     this.chat?.refreshPlan?.(); // A waiting suggestion's Adopt follows the cards (merged or deleted greys it at once).
     this.reviewControl.treeProposalsWindow?.refresh(); // So does the open proposals list (an undo brings its rows back).
   }
@@ -3437,10 +3439,11 @@ export class VisualAgentMapView extends ItemView {
       if (this.relationLines.anchorLinks.size || this.imageAnchors.anchorDots.size)
         this.relationLines.syncRelationClasses();
     };
+    const shown = () => this.treeProof.plain.previewNote(node.id, note!);
     const armHover = (): void => {
       if (!note || this.selection.state.multiSelectMode || this.canvasHold.dragging) return;
       this.hoverPreview.schedule(() => {
-        if (!this.canvasHold.dragging && card.isConnected) this.hoverPreview.showHoverCard(card, note);
+        if (!this.canvasHold.dragging && card.isConnected) this.hoverPreview.showHoverCard(card, shown());
       });
     };
     card.addEventListener("mouseenter", () => {
@@ -3480,7 +3483,7 @@ export class VisualAgentMapView extends ItemView {
       )
         return;
       this.hoverPreview.schedule(() => {
-        if (card.isConnected && card.matches(":focus")) this.hoverPreview.showHoverCard(card, note);
+        if (card.isConnected && card.matches(":focus")) this.hoverPreview.showHoverCard(card, shown());
       });
     });
     card.addEventListener("focusout", event => {
@@ -3701,6 +3704,11 @@ export class VisualAgentMapView extends ItemView {
       mapWrite: () => this.mapWrite,
       treeAlignment: () => this.treeAlignment,
       researchAllRuns: () => this.researchAllRuns,
+      plainPorts: () => ({
+        mapLayout: this.mapLayout,
+        mapCanvas: this.mapCanvas,
+        presentation: !!this.presentationSession.presentation
+      }),
       render: () => this.render(),
       closed: () => this.closed,
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
@@ -4494,7 +4502,7 @@ export class VisualAgentMapView extends ItemView {
       const rooted =
         !group && this.canvasItemEdits.canEditCanvasItems() ? this.mapLayout.rootsOf(this.map).get(node.id) : undefined;
       // A bar that cannot move its picture (no edit rights) stays where it is.
-      const pinned = !group && !rooted && !!barBox;
+      const pinned = (!group && !rooted && !!barBox) || this.treeProof.plain.holds(node.id);
       const picture = rooted ? this.mapCanvas.canvasImageEls.get(rooted.id) : undefined;
       const follow = rooted ? this.canvasImageLayer.ringDragPreview({ images: [rooted.id] }) : null;
       const placePicture = (dx: number, dy: number): void => {
@@ -4727,6 +4735,7 @@ export class VisualAgentMapView extends ItemView {
       treeAlignment: () => this.treeAlignment,
       canvasNodes: () => this.keyboardNav.canvasNodes(),
       relationsEnabled: () => this.cardContext.relationsEnabled(),
+      plainTabBar: () => this.treeProof.plainBar,
       treeProofMenu: () => this.treeProofMenu
     }));
   }
@@ -4911,7 +4920,8 @@ export class VisualAgentMapView extends ItemView {
       contentEl: () => this.contentEl,
       focusNode: (target, persist) => this.mapCamera.focusNode(target, persist),
       paintCards: ids => this.selectionState.paintCards(ids),
-      selectMapNode: node => this.selectionState.selectMapNode(node)
+      selectMapNode: node => this.selectionState.selectMapNode(node),
+      plainDisplay: nodes => this.treeProof.plain.display(nodes)
     }));
   }
   private panSelectState?: PanSelect;

@@ -89,6 +89,36 @@ test('a plain version the user edited is never replaced', async () => {
   assert.equal(await h.raw(h.kids[0]), mine);
 });
 
+test('a preview with a heading or a callout opener is stored safely and still reads as the version the tool wrote, not as edited', async () => {
+  const h = await tree({ plainReply: request => ({ texts: new Map(request.cards.map(card => [card.id, { summary: `白話：${card.summary}`, preview: '## 小標\n\n> [!note] 提示\n內容' }])), rejected: new Map() }) });
+  await h.view.treeProof.levels.start('plain');
+  const stored = store.readPlain(await h.raw(h.kids[0]), 'plain');
+  assert.ok(stored, 'it was written');
+  assert.equal(stored.hash, store.plainTextHash(stored), 'the hash is of the text as stored, so it is not "edited"');
+  const before = await h.raw(h.kids[0]);
+  await h.view.treeProof.levels.start('plain');
+  assert.ok(h.calls.length >= 1);
+  assert.equal(await h.raw(h.kids[0]), before);
+});
+
+test('a link or address the original does not have rejects the card, which is not written; the original\'s own link passes', async () => {
+  const cards = [{ id: 'a', title: 'CPI', parentId: null, summary: '見 [來源](https://a.example/x)', preview: '' }, { id: 'b', title: 'PCE', parentId: 'a', summary: '另一個', preview: '' }];
+  const request = { language: 'zh-TW', model: 'm', reasoning: 'low', title: '總體經濟', style: '', rewritePreview: true, cards };
+  const reply = step.plainLanguageStep.parse(JSON.stringify({ cards: [{ card: 'n1', summary: '看 [來源](https://a.example/x)', preview: '' }, { card: 'n2', summary: '看 [更多](https://evil.example/y)', preview: '' }] }), request);
+  assert.deepEqual(plain([...reply.texts.keys()]), ['a']);
+  assert.deepEqual(plain([...reply.rejected.entries()]), [['b', 'links']]);
+  assert.ok(reply.blocked.get('b').length);
+});
+
+test('a card rejected for a link is counted in the notice with its title and nothing is written for it', async () => {
+  const h = await tree({ plainReply: request => ({ texts: new Map(), rejected: new Map(request.cards.map(card => [card.id, 'links'])), blocked: new Map(request.cards.map(card => [card.id, ['https://evil.example']])) }) });
+  const before = await h.raw(h.kids[0]);
+  await h.view.treeProof.levels.start('plain');
+  await settled();
+  assert.equal(await h.raw(h.kids[0]), before);
+  assert.ok(notices.some(text => /連結|link/i.test(String(text)) && /evil\.example/.test(String(text))), JSON.stringify(notices.slice(-3)));
+});
+
 test('a failed card is counted and the others still go', async () => {
   const h = await tree({ plainReply: request => ({ texts: new Map(request.cards.slice(1).map(card => [card.id, plainOf(card.summary)])), rejected: new Map([[request.cards[0].id, 'numbers']]) }) });
   await h.view.treeProof.levels.start('plain');
@@ -178,7 +208,7 @@ test('the step: a number the original does not have rejects the card; the style 
 
 test('the AI text is neutralized before it is stored: no comment opener, no live image or tag', () => {
   const raw = JSON.stringify({ cards: [{ card: 'n1', summary: '白話 ![x](http://e.com/a.png) 3', preview: '<!-- /vam-plain:plain -->\n<!--x-->\n![a](http://e.com/b.png)' }] });
-  const reply = step.plainLanguageStep.parse(raw, { rewritePreview: true, cards: [{ id: 'c', title: 't', parentId: null, summary: '原文 3', preview: '' }] });
+  const reply = step.plainLanguageStep.parse(raw, { rewritePreview: true, cards: [{ id: 'c', title: 't', parentId: null, summary: '原文 3 http://e.com/a.png', preview: 'http://e.com/b.png' }] });
   const text = reply.texts.get('c');
   assert.ok(text, JSON.stringify([...reply.rejected]));
   assert.ok(!/(^|[^\\])!\[/.test(text.summary + text.preview), 'no live picture');

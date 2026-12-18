@@ -386,15 +386,20 @@ export class PlainView {
    * way back for a tab's deletion or new settings does not depend on it.
    */
   private offerUndo(message: string, undo: () => Promise<void>): void {
-    const notice = new Notice(message, PLAIN_UNDO_MS);
-    const button = (notice as { messageEl?: HTMLElement }).messageEl?.createEl("button", {
-      cls: "vam-plain-notice-undo",
-      text: t("ui.undo"),
-      attr: { type: "button" }
-    });
-    button?.addEventListener("click", () => {
-      button.disabled = true;
-      void undo().finally(() => notice.hide?.());
-    });
+    offerPlainUndo(message, undo);
   }
+}
+
+/** A notice with an Undo button that stays for a while (see {@link PlainView.offerUndo}); the plain Detail run uses it too. */
+export function offerPlainUndo(message: string, undo: () => Promise<void>): void {
+  const notice = new Notice(message, PLAIN_UNDO_MS);
+  const button = (notice as { messageEl?: HTMLElement }).messageEl?.createEl("button", {
+    cls: "vam-plain-notice-undo",
+    text: t("ui.undo"),
+    attr: { type: "button" }
+  });
+  button?.addEventListener("click", () => {
+    button.disabled = true;
+    void undo().finally(() => notice.hide?.());
+  });
 }

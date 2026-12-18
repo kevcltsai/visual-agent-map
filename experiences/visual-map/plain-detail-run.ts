@@ -21,6 +21,7 @@ import {
   type PlainDetailRequest
 } from "../../core/steps/plain-detail/step";
 import { errorNotice } from "./note-style-picker";
+import { offerPlainUndo } from "./plain-view";
 import { PlainConfirm, type PlainAsk, type PlainMode } from "./plain-language-run";
 import type { TreeProofControlHost } from "./tree-proof-control";
 
@@ -127,7 +128,12 @@ export class PlainDetailRun {
           old,
           note.title
         );
-        new Notice(t(wrote ? "ui.plain_detail_done_0" : "ui.plain_detail_not_written", note.title));
+        if (wrote) {
+          const heading = t("ui.plain_detail_heading_0", tab.name);
+          offerPlainUndo(t("ui.plain_detail_done_0", note.title), () =>
+            this.restore(node.path, tab.id, heading, old, plainDetailSafe(reply.text))
+          );
+        } else new Notice(t("ui.plain_detail_not_written", note.title));
         if (wrote && live()) await this.host.mapWrite().hydrate();
       });
       if (!confirmed) new Notice(t("ui.research_all_not_started"));
@@ -169,7 +175,13 @@ export class PlainDetailRun {
       });
       if (!done) continue;
       const step = joinCardUndo(
-        [{ name, undo: () => this.swap(path, next, raw), redo: () => this.swap(path, raw, next) }],
+        [
+          {
+            name,
+            undo: () => this.restore(path, tab, heading, old, text),
+            redo: () => this.restore(path, tab, heading, stored, old?.text ?? null)
+          }
+        ],
         t("ui.plain_detail_undo")
       );
       this.host.session().history.pushSolo(step, []);
@@ -179,17 +191,30 @@ export class PlainDetailRun {
     return false;
   }
 
-  private async swap(path: string, from: string, to: string): Promise<void> {
+  /**
+   * Puts this card's 白話 Detail of the tab back to `target` (none = removed) on the note as it is NOW, so a re-save of the note
+   * since the write (the rest of the note is not ours to compare) does not stop it. Only when the plain text still is the one
+   * `expect` (null = none) names; text the user changed since is never overwritten.
+   */
+  private async restore(
+    path: string,
+    tab: string,
+    heading: string,
+    target: PlainDetailStored | undefined,
+    expect: string | null
+  ): Promise<void> {
     const vault = this.host.noteRecord().vault();
     const file = vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) throw new Error(path);
-    let swapped = false;
+    let done = false;
     await vault.process(file, current => {
-      if (current !== from) return current;
-      swapped = true;
-      return to;
+      const now = readPlainDetail(current, tab);
+      if ((now?.text ?? null) !== expect) return current;
+      done = true;
+      return writePlainDetail(current, tab, target, heading);
     });
-    if (!swapped) throw new Error(path);
+    if (!done) throw new Error(path);
+    if (!this.host.closed()) await this.host.mapWrite().hydrate();
   }
 
   private async backup(path: string): Promise<boolean> {

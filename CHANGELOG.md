@@ -8,7 +8,7 @@
 - A deep summary can come with a cover picture from Wikimedia Commons, shown with its source when you point at the card. It follows the web research and picture switches.
 - "Rewrite summary with AI" in a card's menu replaces a summary you wrote; the old note is backed up and one undo brings it back.
 - A knowledge tree has tabs at its top left: the tree as it is, and up to three plain-language tabs. Pick a tab to see the plain summary on each card (and the plain preview when you point at it); the cards grow with the text and nothing is written to the map or the notes while you switch. ＋ adds a tab (choose a starting point and six settings, plus one sentence of your own), and the gear changes a tab's settings; "Save and write again" backs up the old plain text first. The share page and the export still show the original.
-- On a plain-language tab each card has a "Plain content" button. It opens an enlarged view where you can write the plain version of that one card's content (after a confirmation of one AI call); the original content is never changed, an earlier plain version is backed up first, your own edits stay, and the write is one undo step. The AI flows, the share page and the export still read only the original.
+- On a plain-language tab each card has a "Plain content" button. It opens an enlarged view where you can write the plain version of that one card's content (after a confirmation of one AI call); the original content is never changed, an earlier plain version is backed up first, your own edits stay, and when it finishes a notice with an Undo button (15 seconds) brings the card back even if the note was re-saved meanwhile. The AI flows, the share page and the export still read only the original.
 
 ### Changed
 
@@ -36,6 +36,7 @@
 
 ### Fixed
 
+- A plain-language version whose preview had a heading or a callout was shown as "edited by you" and never refreshed; it now reads as the version the tool wrote. A plain version that adds a link or address the original does not have is not written (the notice names the card and the link).
 - The suggested file name when saving or downloading an illustrated book is now its title (the root card), not the map name; an untitled root card still uses the map name.
 - An illustrated book shared as an ebook (or mind-map file) is titled by its root card on the cover, in the browser tab and on the copyright page, instead of the map name ("New mind map"). An untitled root card still falls back to the map name.
 - A shared picture book no longer carries traces of how it was made: the "Open questions" section, the production note on diagram captions ("drawn from this chapter's text…"), site-only "Source: domain" lines (the sites are listed once in the end notes) and the word "UNRELEASED" are left out of the file. A book's shared file always leaves out pictures of unknown licence; the share dialog no longer offers them. Your notes do not change.

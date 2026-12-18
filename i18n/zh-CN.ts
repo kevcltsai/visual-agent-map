@@ -3759,6 +3759,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_why_write_0": "{0} 张写入失败（找不到文件或备份失败）",
   "ui.plain_why_error_0": "{0} 张的 AI 调用失败",
   "ui.plain_why_unfinished_0": "{0} 张停止时还没有回复",
+  "ui.plain_why_links_0": "{0} 张出现原文没有的链接或网址（为了不改动链接，没有写入）",
   "ui.plain_group_aud": "读者是谁",
   "ui.plain_group_tone": "语气",
   "ui.plain_group_ex": "生活案例",

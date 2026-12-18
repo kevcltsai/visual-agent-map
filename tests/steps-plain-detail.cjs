@@ -55,6 +55,26 @@ test('asking for one card writes its plain Detail beside the original, calls onc
   assert.equal(await h.raw(h.kids[0]), raw0, 'one undo step restores the note');
 });
 
+test('undo still restores the card after the note was re-saved, but never over text the user changed', async () => {
+  const h = await tree();
+  const steps = [];
+  h.view.session.history.pushSolo = entry => steps.push(entry);
+  const raw0 = await h.raw(h.kids[0]);
+  await h.view.treeProof.detailRun.run(h.root.id, 'plain', h.kids[0].id);
+  const file = h.app.vault.getAbstractFileByPath(h.kids[0].path);
+  await h.app.vault.process(file, text => text.replace(/\n---\n/, '\nresaved: 1\n---\n'));
+  await steps[0].undo();
+  assert.equal(store.readPlainDetail(await h.raw(h.kids[0]), 'plain'), undefined, 'the plain Detail is gone');
+  assert.match(await h.raw(h.kids[0]), /resaved: 1/, 'the other change stays');
+  assert.equal((await h.raw(h.kids[0])).replace('resaved: 1\n', ''), raw0);
+  await steps[0].redo();
+  assert.ok(store.readPlainDetail(await h.raw(h.kids[0]), 'plain'));
+  await h.app.vault.process(file, text => text.replace('白話內容：物價漲了', '我自己改的：物價漲了'));
+  const mine = await h.raw(h.kids[0]);
+  await assert.rejects(steps[0].undo());
+  assert.equal(await h.raw(h.kids[0]), mine, 'the user\'s own text is not overwritten');
+});
+
 test('cancelling the question writes and calls nothing; rewriting backs the old one up; the user\'s own text stays', async () => {
   const h = await tree();
   const before = h.files();

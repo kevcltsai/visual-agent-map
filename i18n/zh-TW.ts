@@ -3761,6 +3761,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_why_write_0": "{0} 張寫入失敗（找不到檔案或備份失敗）",
   "ui.plain_why_error_0": "{0} 張的 AI 呼叫失敗",
   "ui.plain_why_unfinished_0": "{0} 張停止時還沒有回覆",
+  "ui.plain_why_links_0": "{0} 張出現原文沒有的連結或網址（為了不改動連結，沒有寫入）",
   "ui.plain_group_aud": "讀者是誰",
   "ui.plain_group_tone": "語氣",
   "ui.plain_group_ex": "生活案例",

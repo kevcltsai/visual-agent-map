@@ -33,6 +33,11 @@ const hashOf = (text: string): string => `v1:${contentHash(text.trim())}`;
 export const plainSourceHash = (summary: string, preview: string): string =>
   hashOf(`${summary.trim()}\n\n${preview.trim()}`);
 export const plainTextHash = (text: PlainText): string => plainSourceHash(text.summary, text.preview);
+/** The text as it is stored (see {@link writePlain}): hash this, not the raw reply, or reading it back looks like an edit. */
+export const plainStoredText = (text: PlainText): PlainText => ({
+  summary: text.summary.trim(),
+  preview: safePreview(text.preview)
+});
 
 type Part = "plain" | "plain-detail";
 const open = (tab: string, part: Part = "plain") => `<!-- vam-${part}:${tab} -->`;

@@ -8,6 +8,7 @@ import type { MapDocument } from "../../map-model";
 import { isPlaceholder } from "../../repository";
 import {
   plainSourceHash,
+  plainStoredText,
   plainTextHash,
   readPlain,
   writePlain,
@@ -93,7 +94,7 @@ interface PlainTree {
   cards: PlanNode[];
   write: string[];
 }
-type PlainWhy = "numbers" | "missing" | "changed" | "write" | "error";
+type PlainWhy = "numbers" | "links" | "missing" | "changed" | "write" | "error";
 interface PlainCard {
   raw: string;
   title: string;
@@ -307,8 +308,9 @@ export class PlainLanguageRun {
           for (const id of batch) {
             const text = reply.texts.get(id);
             if (!text) {
-              if (reply.rejected.get(id) === "numbers") {
-                fail("numbers");
+              const why = reply.rejected.get(id);
+              if (why === "numbers" || why === "links") {
+                fail(why);
                 tally.detail.push(`${read.get(id)!.title}：${(reply.blocked?.get(id) ?? []).join("、")}`);
               } else fail("missing");
               continue;
@@ -364,7 +366,7 @@ export class PlainLanguageRun {
     const stored: PlainStored = {
       ...text,
       source: plainSourceHash(source.summary, source.preview),
-      hash: plainTextHash(text)
+      hash: plainTextHash(plainStoredText(text))
     };
     for (let attempt = 0; attempt < 3; attempt++) {
       const file = vault.getAbstractFileByPath(path);
@@ -407,7 +409,9 @@ export class PlainLanguageRun {
     const parts = (Object.entries(tally.why) as Array<[PlainWhy, number]>).map(
       ([why, count]) =>
         t(`ui.plain_why_${why}_0` as const, count) +
-        (why === "numbers" && tally.detail.length ? `（${tally.detail.slice(0, 4).join("；")}）` : "")
+        (why === (tally.why.numbers ? "numbers" : "links") && tally.detail.length
+          ? `（${tally.detail.slice(0, 4).join("；")}）`
+          : "")
     );
     if (unfinished) parts.push(t("ui.plain_why_unfinished_0", unfinished));
     return parts.length ? ` ${t("ui.plain_why_0", parts.join("；"))}` : "";

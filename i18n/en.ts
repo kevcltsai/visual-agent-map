@@ -4020,6 +4020,8 @@ export const en = {
   "ui.plain_why_write_0": "{0} could not be written (file missing or backup failed)",
   "ui.plain_why_error_0": "{0} had an AI call that failed",
   "ui.plain_why_unfinished_0": "{0} had no reply yet when the run was stopped",
+  "ui.plain_why_links_0":
+    "{0} had a link or address the original does not have (nothing was written, so no link changes)",
   "ui.plain_group_aud": "Reader",
   "ui.plain_group_tone": "Tone",
   "ui.plain_group_ex": "Everyday examples",

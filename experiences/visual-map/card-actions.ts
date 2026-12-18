@@ -53,7 +53,6 @@ export type CardActionId =
   | "add-frame"
   | "summary-add-selected"
   | "ai-lock-selected"
-  | "clear-research-outline"
   | "remove-selected"
   | "finish-selection"
   | "image-explore";
@@ -130,7 +129,6 @@ export interface CardActionHost {
   synthesize(): void;
   addFrame(): void;
   setAiLock(nodes: readonly MapNode[], locked: boolean): void;
-  clearResearchOutline(nodes: readonly MapNode[]): void;
   removeSelected(): void;
   finishSelection(): void;
   /** P5.3 Image exploration (exploreImage): an annotated image goes to the map chat; a plain one is converted first, if the user agrees. */
@@ -268,13 +266,6 @@ function lockState(ctx: CardActionContext): { nodes: MapNode[]; all: boolean } {
     .filter((node): node is MapNode => !!node && !!ctx.note(node.id));
   return { nodes, all: nodes.length > 0 && nodes.every(node => ctx.note(node.id)?.aiLocked === true) };
 }
-
-/** The cards acted on that carry the 「初步」 mark. */
-const outlineNodes = (ctx: CardActionContext): MapNode[] =>
-  (ctx.node
-    ? [ctx.node]
-    : (ctx.ids.map(id => ctx.nodes.find(node => node.id === id)).filter(Boolean) as MapNode[])
-  ).filter(node => ctx.note(node.id)?.researchOutline === true);
 
 /** The card acted on stands in an analysis tree: its menu leaves out what a conclusion and its evidence never use. */
 const inAnalysisTree = (ctx: CardActionContext): boolean => !!ctx.node && !!ctx.analysisRole?.(ctx.node.id);
@@ -822,19 +813,6 @@ export const CARD_ACTIONS: readonly CardAction[] = [
       const { nodes, all } = lockState(ctx);
       ctx.host.setAiLock(nodes, !all);
     }
-  },
-  {
-    id: "clear-research-outline",
-    titleKey: "ui.research_outline_remove",
-    icon: "tag",
-    scope: ["card", "multi"],
-    surfaces: ["more", "context"],
-    order: 375,
-    group: 1,
-    // Only where a card holds the 「初步」 mark; locked cards too (the user's own action).
-    applies: ctx => outlineNodes(ctx).length > 0,
-    available: ctx => gate(ctx, ["presentation", "readOnly"]),
-    run: ctx => ctx.host.clearResearchOutline(outlineNodes(ctx))
   },
   {
     id: "remove-selected",

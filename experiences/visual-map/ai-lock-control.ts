@@ -9,7 +9,6 @@ import { type MapDocument, type MapNode, clone } from "../../map-model";
 import { type History } from "../../map-history";
 import { type Note } from "../../repository";
 import { t } from "../../i18n";
-import { summaryOwner, summaryTextHash } from "../../core/detail-ai-hash";
 import { setIcon } from "obsidian";
 
 /** The AI lock button of each locked card, so a repaint replaces it instead of adding a second. */
@@ -80,32 +79,6 @@ export class AiLockControl {
         map.viewport = clone(viewport);
       })
       .commit({ deferRebuild: true, label: t("ui.ai_lock") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-  }
-  /**
-   * Removes the 「初步」 mark of the topics that have it, in one undoable step. The summary stays; one the AI wrote gets its
-   * `summary-text-hash` so the next 深摘要 still replaces it. Locked cards too: this is the user's own action.
-   */
-  async clearResearchOutline(nodes: readonly MapNode[]): Promise<void> {
-    if (!this.map) return;
-    const targets = nodes.filter(node => this.notes.get(node.id)?.researchOutline === true);
-    if (!targets.length) return;
-    const viewport = clone(this.map.viewport);
-    let transaction = this.mapWrite.beginMapTransaction();
-    for (const target of targets) {
-      const note = this.notes.get(target.id);
-      const owner = note ? summaryOwner(note) : "none";
-      const hash = note && (owner === "unknown" || owner === "ai") ? summaryTextHash(note.summary) : null;
-      transaction = transaction.rewriteNote(target.path, (path, _attachment, scoped) =>
-        scoped.updateNote(path, { researchOutline: false, ...(hash ? { summaryTextHash: hash } : {}) })
-      );
-    }
-    const entry = await transaction
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.research_outline_remove") });
     this.history.push(entry);
     await this.mapWrite.refreshAfterSavedChange();
   }

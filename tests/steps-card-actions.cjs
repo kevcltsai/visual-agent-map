@@ -158,8 +158,6 @@ const TABLE = [
   ['add-frame', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['summary-add-selected', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['ai-lock-selected', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
-  ['clear-research-outline', 'more', ['a', 'd'], 'ok ro ok ok pr ok ok ok', { note: () => ({ prompt: '', researchOutline: true }) }],
-  ['clear-research-outline', 'more', 'a', 'ok ro ok ok pr ok ok ok', { note: () => ({ prompt: '', researchOutline: true }) }],
   ['remove-selected', 'more', ['a', 'd'], 'ok ok mg ok ok ok ok bk'], // confirmRemoveSelected refuses merging branches
   // Right-click on a selection (the !single branch): canEditSummary.
   ['summary-add-selected', 'context', ['a', 'd'], 'ok ro ok ok pr ok ok ok'],

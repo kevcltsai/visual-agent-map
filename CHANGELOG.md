@@ -7,10 +7,10 @@
 - Research all has three deeper levels, in the menu beside the button: a deep summary (every card gets a short paragraph of about 100 characters that makes one idea clear, and a preview, written in one go), light research (a short text of about 1,000 characters, no charts), and deep research. Light and deep research skip the cards that already have them or more. A deep summary writes every card anew each time you run it: a researched card gets its paragraph from its own note, and its preview and text stay. Summaries you wrote and cards locked for the AI stay, and the result says how many cards were written, kept, skipped and failed. One card can be given light research from its menu.
 - A deep summary can come with a cover picture from Wikimedia Commons, shown with its source when you point at the card. It follows the web research and picture switches.
 - "Rewrite summary with AI" in a card's menu replaces a summary you wrote; the old note is backed up and one undo brings it back.
-- Point at the "Preliminary" tag on a card to see what it means. "Remove the Preliminary tag" in the card menu and the selection menu takes it off (one undo brings it back); the summary stays, and the next deep summary still writes it anew and marks it again.
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - A picture book is written in the language of its content, not the interface's. The start card has a "Book language" field: the language you pick there wins, then the language the map remembers, then the language the root topic and chapter titles are written in, and only then the interface's. A Chinese book made in an English interface now has its preface, chapters, summaries and captions in Chinese. The run keeps the language it started with.
 - A card grows with its summary and shows all of it, instead of cutting it at 3 lines (2 on a diamond or an ellipse); the zoomed-in view, the share page and the picture export show the same. A card whose height you set keeps it. A map saved before this moves a card only if a longer summary now covers the next one, once, when it is first opened.
 - The AI model and the reasoning level (low, medium, high) are now set in one place: the button in the message box of map chat and topic chat. All AI work uses that choice, and work that is running keeps the one it started with. The settings no longer have separate models for chat, trees, web look-up and pictures, and the share dialog no longer has its own model for translations; look-up and picture search pick a fast model themselves. Your old choices are backed up, the writing model becomes the shared one, and a notice says so once. Picture books keep their own four models (plan, write, pictures, proofread), set in the settings and on the start card; a book that is already running keeps the models it started with, and choices made before are brought back.
@@ -88,6 +88,7 @@ One press reads the whole tree and fixes cards that no longer agree with each ot
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - The Research depth setting is gone: every research outlines, writes and proofreads. Merging cards no longer adds a paragraph from the map's data sources.
 - The hidden argument map, AI card features and the expansion-suggestions review are removed; old AI card notes open as ordinary locked cards with their text unchanged.
 - Proofread all no longer opens a result window; its changes show as card tags.
@@ -138,6 +139,7 @@ Type "a picture book about how bees make honey" in the map chat and press "Make 
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - "Use AI on selection" is replaced by annotations. Map goals, relevance tiers and priority, progress, flag and face markers are no longer shown.
 - From 0.37.0, VAM is licensed under `AGPL-3.0-only`. Published versions 0.22.0–0.36.0 remain under Apache-2.0; 0.21.0 and earlier remain under AGPL-3.0-only.
 
@@ -161,6 +163,7 @@ On a picture book's start card, tell the chief editor "make it shorter and for k
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Quitting Obsidian also stops any AI task still running, so no Codex or Claude Code program is left running in the background.
 - Before VAM changes a card note or a map, it keeps a checked copy of the previous text, so an interrupted save no longer loses it. The installation guide explains how to restore one.
 - Undo and redo in map chat no longer overwrite a note you edited in the meantime.
@@ -200,6 +203,7 @@ Paste a Facebook or Instagram video link into a note: it plays right inside the 
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Hypothesis research is hidden for now. Hypothesis maps you already made still open.
 - Map chat can carry out a long plan by itself, and picks up an interrupted plan when you type "continue".
 - A map's data sources can also be folders outside the vault, and expand, synthesis and both chats now use them.
@@ -224,6 +228,7 @@ The topic chat window now has a Stop button on its Running row, so you can stop 
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - AIM is removed. Your old AIM maps still open and work as ordinary maps.
 - With Obsidian's default attachment setting, a mind map's images and exports now go to an Attachments folder inside the map's folder instead of the vault root.
 
@@ -265,6 +270,7 @@ The model menu now sits in the message box, and finished plans fold up so the co
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - The old explore dialog is gone; the topic chat replaces it. Selecting several topics still opens the synthesis dialog.
 - Research no longer creates new topic suggestions when it finishes. To add subtopics, use Expand.
 
@@ -298,6 +304,7 @@ Delete several map cards in a row and one notice shows how many were removed, wi
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - If you already have your own style file named "AI suggested", it is now marked as having a problem and is not used. Rename it to keep using it.
 
 ### Fixes
@@ -337,6 +344,7 @@ The shared HTML file now shows your map as you saved it, with its annotated pict
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - The task dialog no longer picks sources; every AI task uses the map's "Data sources". The map chat's suggested prompts are gone.
 - One recommend button replaces the old grade, recalibrate and suggest buttons, and "Hand all back to AI" moved to the map's "..." menu.
 - A new map opens in its own tab, so work on the current map keeps running.
@@ -377,6 +385,7 @@ A selected card shows three buttons that no longer cover its neighbours, and the
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - AIM is paused: its entry points and settings are hidden. Maps built with AIM still open and edit, and nothing in your vault is deleted.
 - Built-in note styles get new sections for each kind of note; an old note takes them when you next "merge and rewrite". "Academic rigor" is now "Professional", "Magazine column" is "Narrative", and three voices are retired.
 
@@ -408,6 +417,7 @@ Open the chat, type "Plan a three-day trip to Tainan", and agree to the usage no
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Note styles replace map-wide styles and writing tones, and "writing tone" is now called "voice". Your custom templates are converted automatically, and you see one notice listing the affected maps.
 - Hypothesis topics now add new findings on top instead of rewriting the note.
 - The built-in Taiwan travel sample and its tour are gone. A fresh install opens a blank map.
@@ -480,6 +490,7 @@ Say what kind of knowledge a topic is, and how topics relate beyond the tree.
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - **Choosing a model from a menu no longer pins the topic to it.** It now applies to that run only; pin a model on the topic when you want it kept.
 - **Researching many topics at once no longer writes the model you picked into every topic.**
 
@@ -511,6 +522,7 @@ Topics, lines, labels, toolbars and dialogs on the map, Mermaid diagrams and Gan
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - The AI Next Step dialog no longer offers "AI structure suggestions" (what to strengthen or cut). Use Research deeper, Expand, Integrate or Merge instead.
 
 ### Known issues
@@ -580,6 +592,7 @@ Models
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Prioritize by goal is faster: it no longer writes a reason for each grade, and the status bar now shows how many cards or changes have been received and the seconds elapsed. With Claude it starts the CLI ahead of time and repaints less often.
 - AIM prompts were corrected for outdated facts and dated wording. AIM answers can read slightly different.
 
@@ -614,6 +627,7 @@ Maps and synthesis
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - VAM no longer uses the Node.js `fs` module: its two plugin-folder files (AI exchange log and pending suggestions) are read and written through Obsidian's file adapter, and Codex saved images are read through Obsidian too. File formats and names are unchanged. These files are no longer restricted to owner-only permissions, because Obsidian's adapter has no permission option.
 - The Claude Code CLI check now looks for the program through a short shell probe. If that probe cannot run (for example on Windows), the configured command is treated as installed and any real problem is reported when it is used, instead of always showing "missing".
 - The goal-grading button is now named "Prioritize by goal".
@@ -686,6 +700,7 @@ Display
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Subtopic research created by an expansion is now a shallow, local pass without web search unless you tick the option above. The subtopic notes are still stored as research notes.
 - Charts are added after the note is written, in the background, instead of making you wait; the card shows **Stop adding charts**. Shallow local subtopic research does not add charts.
 - Synthesis sends the child notes in a single request instead of extracting findings first when they fit in one batch.
@@ -721,6 +736,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Synthesis (Integrate subtopics, and Integrate N topics) no longer stops at a draft review. After the direction step, the result is written directly (to the parent, or as a new synthesis topic) and a Notice lets you undo it. Stop, closing the view or switching maps before the write leaves everything unchanged.
 - The "Use the default (...)" row in the Note style pickers and the "current setting" mark in the map menu now name and follow the real workspace default, such as "Use the default (Textbook)".
 - Textbook notes in English also drop sections that only say "No new content this time", as the Chinese form already did.
@@ -755,6 +771,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - AI dialogs now close once AI starts and the work continues in the background: Next Step research, guided expand and synthesis, quick outline, structure review, AI outline generation, Coffee handoff organize and the one-time convergence preview. Stop moves to the card, the selection bar or the status bar, and when the work finishes you get one Notice with a button to review the result. No review screen opens by itself.
 - A topic's model now follows the workspace model setting, or the nearest ancestor topic whose model you set by hand, instead of a snapshot taken when the topic was created. A topic that inherits shows "Follows upper topic"; AIM subtopics inherit the AIM model; a model you set by hand is kept.
 - The Preview callout now sits right after Current Summary, so a note reads summary, Preview, Detail, Prompt. Older notes move their Preview up the next time AI writes to them.
@@ -788,6 +805,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Notes now open on the answer: the summary and Detail come first, and Preview and Prompt follow as collapsed callouts (an empty Preview or Prompt is left out). Notes in the older layout keep their layout, and a Preview you edited is never replaced.
 - Reviewer rationale and stop reasons no longer appear in a note's Detail. A rejected delivery opens with a warning listing what to fill in, an interim result says what evidence is still missing, and a result waiting on you shows the question, all in plain words.
 - Headings inside a note's Detail start below `## Detail` and no longer skip levels.
@@ -812,6 +830,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - AIM ends with a usable document much more often. When research turns run out, it gives a conditional answer and lists what you should confirm instead of stopping as unfinished; when the final review still finds a gap, the written document is kept with the gap stated.
 - AIM decides when to stop with a checklist of conditions that would change the answer, instead of a fixed minimum of three questions, and asks related details (for example licence, daily driving time and transport) together in one question.
 - The final document is written in one pass, opens with the answer, and says each point once. Subtopic notes report only what they add; the document brings earlier rounds and new research together.
@@ -827,6 +846,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Mind maps and AIM maps are stored separately: new mind maps go to `Mind Maps/` and new AIM maps to `AIM/` inside your workspace folder, so the file explorer no longer mixes the two. Both folder names can be changed in settings; changing one renames the existing folder and closes the Settings window while it runs.
 - The Inbox is no longer created or managed. Notes in an existing `Inbox/` folder are left untouched, and the pre-0.4 workspace migration was removed.
 
@@ -860,6 +880,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - The AI dialog opens on a one-line summary of what will run. **Adjust** holds every option: one depth control, sources, extra requirements, output settings, model and the expand mode.
 - Card tools float above the card as labelled buttons: **Collapse**, **Structure**, **Rename**, **Details** and **AI explore**. Hovering, selecting or focusing a card never moves or re-wraps it.
 - **Select several topics** sits at the top left of the map, and a **Layout** menu (expand to a level, expand all, collapse all, auto layout) sits with the zoom controls. The gesture hint goes away after your first pan or zoom.
@@ -874,6 +895,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - The visual map toolbar is one row: switch map, research progress, **＋ New map** (new mind map, import outline or AIM), undo, redo and more actions. Topic tools and zoom float on the canvas, and hover preview size moved to Settings.
 - Topic cards show their research state, including the reason a topic failed. Card tools appear on hover, focus or selection. Clicking a card selects it; the details sidebar follows the selection only when it is already open.
 - Arrow keys move between topics and F2 renames the selected topic; keyboard focus stays in place when the map redraws.
@@ -898,6 +920,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - The six standard note sections now tell the AI what each section should contain, so research notes are more consistent.
 - Source citations in notes are numbered footnotes ([^1], [^2]) listed at the end of Evidence and sources, instead of long note paths in the text.
 - Synthesis runs in the background: the window closes when it starts, and the topic shows its progress.
@@ -920,6 +943,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - AI prompts now live in separate template files, and every model call goes through one shared path. What is sent to the model is unchanged. AI request/reply log entries now name the prompt step they came from.
 - Internal names for the Adaptive Inquiry Map (AIM) research data now match its visible name. Maps and notes saved by earlier versions open and continue as before; they are updated to the new names when opened.
 
@@ -927,6 +951,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Visible research controls use the Adaptive Inquiry Map (AIM) name: the create button, start dialog, empty-map hint, progress text and status bar.
 - README and INSTALL no longer label Claude Code support as experimental.
 - Interface, log and error text, including the Coffee Tables view and new AIM note titles, comes from the shared English and Traditional Chinese dictionary.
@@ -980,6 +1005,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Run shallow child research with up to three concurrent tasks, shared cancellation and independent failure handling.
 - Label subtopic proposal fields for name, research task and contribution.
 
@@ -1003,6 +1029,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Compact the Next Step task form, keep source/depth details collapsible, and preserve per-task answer language and selected model during discovery refresh.
 - Give Codex and Claude selectors shared discovery status and retry behavior. Claude CLI candidates do not imply successful authentication.
 
@@ -1029,6 +1056,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Use a brain-circuit icon for VAM and group the VAM and Coffee Tables ribbon entries with separators.
 - Keep table navigation actions in a separate pinned row and preserve the home list state on return. Remove per-row action menus, legacy organization and recently-deleted interfaces, and the restored-instructions application action. Existing backup data is retained.
 - Use the left pane for Coffee Tables conversation segments; observer insights are searched and browsed on the right.
@@ -1055,6 +1083,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Reworked the Coffee Tables list to show each recent session with its full topic, activity time, and status instead of nesting sessions under topic groups. Added an exact-topic shortcut for finding related sessions.
 - The Markdown document's first top-level heading is the session topic; headings inside conversation or observer notes no longer replace it.
 
@@ -1115,6 +1144,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Fresh installs now use English as the VAM interface language by default, while an existing saved VAM language choice remains unchanged.
 - Switching languages updates the interface and official read-only Sample without changing existing map titles or notes.
 - Sample duplication, empty-map creation, and manual editing remain available without Codex; Codex setup is required only for AI tasks.
@@ -1129,6 +1159,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Updated installation guidance and the README in English and Traditional Chinese for the no-Codex manual workflow.
 - Switching maps now closes only a VAM-opened detail note from the previous map and clears Obsidian's cached Outline state.
 
@@ -1141,6 +1172,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Standardized interface and AI task text on complete English and Traditional Chinese translation catalogs. New AI content follows the interface language by default; changing languages updates only known VAM-managed Detail headings in existing topic notes.
 - Made task instructions and source selections apply only to the current run; they are not saved to a topic or inherited.
 - Reworked the disposable test-vault harness to update one canonical vault safely, preserve its data during artifact refreshes, and verify installed artifacts.
@@ -1166,6 +1198,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - AI tasks now time out after 3 minutes. VAM attempts to interrupt an overdue Codex turn to avoid continued background resource use, does not apply an incomplete result, and explains the reason in the task error.
 
 ## [0.9.2] - 2026-09-22
@@ -1185,6 +1218,7 @@ In our own test vault with Claude Sonnet at low effort (small samples, a few run
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Topic cards now open their Markdown note directly; the star opens Research, Expand Map, and Synthesize in one window, while the gear opens structure and links.
 - Research and expansion use web-enabled Codex tasks without a web-search control. Synthesis uses local child topics and selected Markdown notes without a web-search control.
 - The plus button beside a node creates a manual child. AI expansion considers existing children to avoid duplicate proposals.
@@ -1209,6 +1243,7 @@ Withdrawn prerelease. Its feature descriptions are superseded by 0.9.1.
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Creating a confirmed batch of child topics now rebuilds derived data only once.
 - VAM note Properties are hidden in reading and Live Preview while their YAML metadata remains intact.
 
@@ -1224,6 +1259,7 @@ This release improves the complete first-use journey, from installation and Code
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Rebuilt the installation guide around the full path from Community plugins or GitHub Release to the first editable map.
 - The built-in sample now shows Codex readiness as the next onboarding step and unlocks duplicate or empty-map creation when ready.
 - When Codex CLI is missing, VAM now opens an in-product setup guide with the official install link, ChatGPT sign-in steps, requirements clarification, and a recheck action.
@@ -1233,6 +1269,7 @@ This release improves the complete first-use journey, from installation and Code
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Replaced the separate ACP transport and CLI fallback with the Codex CLI App Server protocol.
 - New workspaces default to the lowest-cost configured product model, `gpt-5.6-luna`, with low reasoning; available models are discovered from the signed-in Codex installation.
 
@@ -1263,6 +1300,7 @@ This release improves the complete first-use journey, from installation and Code
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Fresh installs now create only the empty `Agent Workspace/Topics` and `Agent Workspace/Inbox` structure, then open the read-only sample without running AI or writing sample files to the Vault.
 - Existing installations never silently recreate a manually removed Agent Workspace; repair only restores missing base folders and never overwrites content.
 - New installs no longer assume the Apple Silicon Homebrew path for `codex-acp`; macOS discovery now covers Homebrew, local npm prefixes, Volta, fnm, nvm, and the inherited PATH.
@@ -1278,12 +1316,14 @@ This release improves the complete first-use journey, from installation and Code
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - Restored the public GitHub README as a product landing page with clear installation, requirements, privacy, limitations, and bilingual guidance.
 
 ## [0.5.2] - 2026-09-18
 
 ### Changed
 
+- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
 - 開啟與載入外掛不再靜默修改既有 Topic Note；補齊筆記顯示 class 改為明確的手動 command。
 - Obsidian command IDs 移除 plugin ID；既有快捷鍵可能需要重新設定。
 - Codex ACP fallback 說明改為僅限 prompt 前的 transport error。

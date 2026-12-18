@@ -1198,30 +1198,6 @@ test('a deep research names a card that was deleted after it failed, and the car
   assert.match(notices.at(-1), /3 failed\. Failed: .*Kid1.*Kid2/);
 });
 
-test('removing the 初步 mark keeps the summary, and the next deep summary still replaces it and marks it again', async () => {
-  let round = 0;
-  const h = await tree({ outline: async request => { const now = ++round; return new Map([...request.write].map(id => [id, { summary: `R${now} ${deep(id)}`, preview: `Preview of ${id}.` }])); } });
-  await h.view.treeProof.levels.start('outline');
-  const target = h.kids[0];
-  const first = await h.note(target);
-  assert.equal(first.researchOutline, true);
-  // An older note: the AI's summary with no record of who wrote it.
-  await h.app.vault.process(h.app.vault.getAbstractFileByPath(target.path), text => text.replace(/^summary-text-hash:.*\n/m, ''));
-  await h.sync();
-  await h.view.aiLockControl.clearResearchOutline([target, h.kids[1]]);
-  await h.sync();
-  const cleared = await h.note(target);
-  assert.equal(cleared.researchOutline, undefined, 'the mark is gone');
-  assert.equal(cleared.summary, first.summary, 'the summary stays');
-  assert.ok(cleared.summaryTextHash, 'the AI summary is recorded as the AI\'s');
-  assert.equal((await h.note(h.kids[1])).researchOutline, undefined, 'every selected card');
-  await h.view.treeProof.levels.start('outline');
-  const again = await h.note(target);
-  assert.notEqual(again.summary, first.summary, 'the sentence is written anew');
-  assert.equal(again.researchOutline, true, 'and the mark is back');
-  assert.ok(h.calls.at(-1).cards.every(card => card.summary !== first.summary || !h.calls.at(-1).write.includes(card.id)), 'the old sentence is not shown to the AI');
-});
-
 test('the message of a stopped run says what is saved and what was not written', () => {
   const { runReport } = load('experiences/visual-map/research-report.ts');
   const say = input => runReport({ name: 'Run', total: 5, done: 2, failed: 0, reasons: [], stopped: true, ...input });

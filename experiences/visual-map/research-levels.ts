@@ -30,9 +30,10 @@ import type { CoverJob, CoverRun } from "./research-covers";
 import { type MapSession } from "./session/map-session";
 import { type PlanNode } from "./subtree-plan";
 import { type TreeProofControlHost } from "./tree-proof-control";
+import { PlainLanguageRun } from "./plain-language-run";
 
 /** The levels of 全部研究 between 展開 and 深研究: 深摘要 ("outline": a summary and a preview a card) and 淺研究 ("preview": a brief of each card). */
-export type ResearchLevel = "outline" | "preview";
+export type ResearchLevel = "outline" | "preview" | "plain";
 
 interface LevelRun {
   map: MapDocument;
@@ -191,7 +192,11 @@ export class ResearchLevels {
     briefResearch: card => void this.card(card.id),
     rewriteSummary: card => void this.rewriteSummary(card.id)
   };
-  constructor(private readonly host: TreeProofControlHost) {}
+  /** 白話版 of a tree (see plain-language-run.ts). */
+  readonly plainRun: PlainLanguageRun;
+  constructor(private readonly host: TreeProofControlHost) {
+    this.plainRun = new PlainLanguageRun(host);
+  }
   private get session(): MapSession {
     return this.host.session();
   }
@@ -234,7 +239,11 @@ export class ResearchLevels {
     };
     this.host.render();
     try {
-      await (level === "outline" ? this.outline(trees, run) : this.preview(trees, run));
+      await (level === "outline"
+        ? this.outline(trees, run)
+        : level === "plain"
+          ? this.plainRun.run(trees, run)
+          : this.preview(trees, run));
     } catch (error) {
       errorNotice(error);
     } finally {

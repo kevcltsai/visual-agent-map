@@ -3706,6 +3706,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_all_redo_0": "要全部重做，請選「{0}」。",
   "ui.research_all_redo_summary_0": "只要重寫摘要，請選「{0}」。",
   "ui.research_all_no_tree": "沒有可以研究的樹：卡片底下要先有子議題。",
+  "ui.research_all_plain": "白話版",
+  "ui.research_all_plain_pick_title": "選擇要產生白話版的知識樹",
   "ui.research_needs_web": "需要上網研究。請先打開「上網研究」。",
   "ui.research_web_none": "這次沒有查到網路資料。",
   "ui.research_switches_scope": "套用到所有研究",
@@ -3737,5 +3739,18 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_cards_stopped_0": "你已停止 {0} 個，內容和原來一樣。",
   "ui.plan_then_search": "先做企劃再查",
   "ui.sentence_end": "。",
-  "ui.other_language_0_1": "AI 沒有用{0}寫{1}。內容已保留；想要{0}的內容，請再執行一次，或改用別的模型。"
+  "ui.other_language_0_1": "AI 沒有用{0}寫{1}。內容已保留；想要{0}的內容，請再執行一次，或改用別的模型。",
+  "ui.plain_confirm_title": "產生白話版",
+  "ui.plain_confirm_body_0_1_2":
+    "「{0}」共 {1} 張卡，預估約 {2} 次 AI 呼叫。原文的摘要與預覽不會被改動，白話版另外存放；之前產生過的會先備份，可以還原。要開始嗎？",
+  "ui.plain_confirm_start": "開始產生",
+  "ui.plain_progress_0_1": "白話版 {0}/{1}",
+  "ui.plain_finished_0_1_2_3": "白話版完成：共 {0} 張，新增 {1}、保留你改過的 {2}、失敗 {3}。可以復原。",
+  "ui.plain_stopped_0_1_2_3":
+    "白話版已停止：共 {0} 張，停止前已寫 {1}、保留你改過的 {2}、失敗 {3}。已寫的保留，可以復原。",
+  "ui.plain_nothing": "這棵樹沒有可以產生白話版的卡。",
+  "ui.plain_default_tab_name": "白話",
+  "ui.plain_default_instruction":
+    "用日常說法，讓第一次接觸這個主題的人讀得懂；專有名詞第一次出現時用一句話解釋，可以用生活中的比喻。",
+  "ui.plain_heading_0": "白話預覽 · {0}"
 };

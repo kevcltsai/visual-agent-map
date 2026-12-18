@@ -3704,6 +3704,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_all_redo_0": "要全部重做，请选“{0}”。",
   "ui.research_all_redo_summary_0": "只要重写摘要，请选“{0}”。",
   "ui.research_all_no_tree": "没有可以研究的树：卡片底下要先有子议题。",
+  "ui.research_all_plain": "白话版",
+  "ui.research_all_plain_pick_title": "选择要生成白话版的知识树",
   "ui.research_needs_web": "需要联网研究。请先打开“联网研究”。",
   "ui.research_web_none": "这次没有查到网络资料。",
   "ui.research_switches_scope": "套用到所有研究",
@@ -3735,5 +3737,18 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_cards_stopped_0": "你已停止 {0} 个，内容和原来一样。",
   "ui.plan_then_search": "先做企划再查",
   "ui.sentence_end": "。",
-  "ui.other_language_0_1": "AI 没有用{0}写{1}。内容已保留；想要{0}的内容，请再执行一次，或改用别的模型。"
+  "ui.other_language_0_1": "AI 没有用{0}写{1}。内容已保留；想要{0}的内容，请再执行一次，或改用别的模型。",
+  "ui.plain_confirm_title": "生成白话版",
+  "ui.plain_confirm_body_0_1_2":
+    "“{0}”共 {1} 张卡，预估约 {2} 次 AI 调用。原文的摘要与预览不会被改动，白话版另外存放；之前生成过的会先备份，可以还原。要开始吗？",
+  "ui.plain_confirm_start": "开始生成",
+  "ui.plain_progress_0_1": "白话版 {0}/{1}",
+  "ui.plain_finished_0_1_2_3": "白话版完成：共 {0} 张，新增 {1}、保留你改过的 {2}、失败 {3}。可以撤销。",
+  "ui.plain_stopped_0_1_2_3":
+    "白话版已停止：共 {0} 张，停止前已写 {1}、保留你改过的 {2}、失败 {3}。已写的保留，可以撤销。",
+  "ui.plain_nothing": "这棵树没有可以生成白话版的卡。",
+  "ui.plain_default_tab_name": "白话",
+  "ui.plain_default_instruction":
+    "用日常说法，让第一次接触这个主题的人读得懂；专有名词第一次出现时用一句话解释，可以用生活中的比喻。",
+  "ui.plain_heading_0": "白话预览 · {0}"
 };

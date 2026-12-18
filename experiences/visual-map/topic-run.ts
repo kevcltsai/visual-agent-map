@@ -40,6 +40,8 @@ export type {
 export type { QueuedCharts, WritebackHooks } from "./research-write";
 import { TopicSyntheses, type SelectionSynthesisTask, type TopicSynthesisTask } from "./topic-synthesis";
 import { lookUpResearchOutline, runResearchOutline } from "../../core/research-outline-service";
+import { runPlainLanguage } from "../../core/plain-language-service";
+import type { PlainLanguageReply, PlainLanguageRequest } from "../../core/steps/plain-language/step";
 import type { ResearchOutlineReply, ResearchOutlineRequest } from "../../core/steps/research-outline/step";
 import { noteIdentity, outlinePatch, ResearchGuard, researchVersion } from "./research-guard";
 import { ResearchProof } from "./research-proof";
@@ -604,6 +606,13 @@ export class TopicRuns {
     const ports = this.ports.proof?.();
     if (!ports) throw new Error("This host has no outline call.");
     return lookUpResearchOutline(ports.aiCalls(), request, signal);
+  }
+
+  /** One call of 白話版: a few cards of a tree rewritten in the style of a tab, never sent again. */
+  plain(request: PlainLanguageRequest, signal: AbortSignal): Promise<PlainLanguageReply> {
+    const ports = this.ports.proof?.();
+    if (!ports) throw new Error("This host has no plain-language call.");
+    return runPlainLanguage(ports.aiCalls(), request, signal);
   }
 
   /** One call of 全部研究深摘要: a tree or a part of it, never sent again. */

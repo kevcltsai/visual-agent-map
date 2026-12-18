@@ -413,10 +413,10 @@ test("the preview keeps a card's own text", async () => {
   assert.match((await h.note(h.kids[0])).detail, /MY OWN LONG TEXT/);
 });
 
-test('the arrow menu lists the three levels first; a book map only the notes', async () => {
+test('the arrow menu lists the research levels first, and never the plain-language version (that starts from a tab); a book map only the notes', async () => {
   const h = await tree();
   const listed = () => [...h.view.researchBar.levelItems(dom.element('button')).map(item => item.title)];
-  assert.deepEqual(listed(), ['Deep summary', 'Light research', 'Plain-language version', 'Deep research']);
+  assert.deepEqual(listed(), ['Deep summary', 'Light research', 'Deep research']);
   h.view.map.aim = {};
   assert.deepEqual(listed(), ['Deep research']);
 });

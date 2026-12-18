@@ -13,7 +13,7 @@ import { type ResearchPaint } from "./research-paint";
 import { type RunAvailability } from "./run-availability";
 import { type PlainView } from "./plain-view";
 import { type MapNode } from "../../map-model";
-import { type Note, isPlaceholder } from "../../repository";
+import { type Note } from "../../repository";
 import { t } from "../../i18n";
 import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import { TOPIC_KIND_SHAPES } from "./topic-kind-shape";
@@ -112,7 +112,7 @@ export class CardBody {
     // A card of a tree that shows a 白話 tab shows that tab's summary and nothing else in its place; editing it changes the tab's.
     const held = this.plainView.holds(node.id);
     const summary = held ? (this.plainView.summaryOf(node.id) ?? "") : note?.summary;
-    const noSummary = held ? !summary : !!note && isPlaceholder(note.summary);
+    const noSummary = !!note && this.plainView.lacksSummary(node.id, note.summary);
     const textEditable = !!note && this.cardTextEdit.cardTextEditable();
     if (textEditable && this.cardTextEdit.inlineSummary?.id === node.id)
       this.cardTextEdit.paintCardSummaryEdit(card, node);

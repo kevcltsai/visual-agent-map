@@ -1,6 +1,7 @@
 import { Notice, TFile, type Vault } from "obsidian";
 import { t } from "../../i18n";
 import type { MapNode } from "../../map-model";
+import { isPlaceholder } from "../../repository";
 import { readPlain, type PlainStored } from "../../core/plain-language/note-store";
 import {
   PLAIN_TABS_MAX,
@@ -155,6 +156,10 @@ export class PlainView {
   /** The summary this card shows in its tab; undefined when the card has no plain version (it shows its title only). */
   summaryOf(id: string): string | undefined {
     return this.entry(id)?.plain?.summary;
+  }
+  /** True when the card has no summary to show: in a tab, when the tab has none; else when the original is the placeholder. */
+  lacksSummary(id: string, original: string): boolean {
+    return this.holds(id) ? !this.summaryOf(id) : isPlaceholder(original);
   }
   /** The note as the hover preview shows it: in a tab, with the summary and preview of the tab. */
   previewNote<T extends { summary: string; preview: string }>(id: string, note: T): T {

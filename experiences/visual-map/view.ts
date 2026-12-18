@@ -157,7 +157,7 @@ import { canParent, descendants, analysisRoles, type MapDocument, type MapNode, 
 import { History } from "../../map-history";
 import { DEFAULT_CARD_HEIGHT, layoutOf, orderSiblings } from "../../map-layout";
 import { anchorContextFor } from "./anchor-context";
-import { isManagedMapPath, normalizeMapChatOpen, type Note, type NotePatch, isPlaceholder } from "../../repository";
+import { isManagedMapPath, normalizeMapChatOpen, type Note, type NotePatch } from "../../repository";
 
 import { type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
 import {
@@ -2695,7 +2695,7 @@ export class VisualAgentMapView extends ItemView {
           this.cardTextEdit.cardTextEditable() &&
           !this.plugin.researchProgress?.get(node.path)?.preview?.summary &&
           this.cardTextEdit.inlineSummary?.id !== node.id &&
-          (this.treeProof.plain.holds(node.id) ? !this.treeProof.plain.summaryOf(node.id) : isPlaceholder(note.summary))
+          this.treeProof.plain.lacksSummary(node.id, note.summary)
         );
       },
       bookMenu: () =>
@@ -3546,8 +3546,7 @@ export class VisualAgentMapView extends ItemView {
     const addLine = card.querySelector<HTMLElement>(".vam-card-summary-add");
     const typing = this.cardTextEdit.inlineSummary?.id === node.id;
     const editable = this.cardTextEdit.cardTextEditable();
-    const shown = this.treeProof.plain.previewNote(node.id, note).summary;
-    if (!shown || isPlaceholder(shown)) {
+    if (this.treeProof.plain.lacksSummary(node.id, note.summary)) {
       summary?.remove();
       // The faint "add a summary" line takes the summary's place (and goes again once a summary exists).
       if (!addLine && !typing && editable && title) {
@@ -3561,7 +3560,7 @@ export class VisualAgentMapView extends ItemView {
         title.after(summary);
         this.cardCoverLayer.arrangeCardCover(card);
       }
-      paintSummary(summary, shown);
+      paintSummary(summary, this.treeProof.plain.previewNote(node.id, note).summary);
       this.researchPaint.paintPreviewLabel(card, false);
       if (editable) summary?.addClass("is-inline-editable");
     }

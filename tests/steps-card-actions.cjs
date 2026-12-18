@@ -599,6 +599,6 @@ test('a 白話 tab greys every structure action with its own reason; notes still
   }
   assert.equal(R.plainTab, 'ui.card_action_off_plain_tab');
   assert.notEqual(en[R.plainTab], en[R.readOnly]);
-  assert.match(zhTW[R.plainTab], /白話分頁/);
+  assert.match(zhTW[R.plainTab], /分頁只換語氣.*原版/);
   assert.match(read('experiences/visual-map/view.ts'), /readOnly: this\.noteLoading\.notesLoading\(\) \|\| \(this\.treeProof\.plain\.any\(\) && "plain"\),/);
 });

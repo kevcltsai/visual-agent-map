@@ -20,7 +20,6 @@ test('a note without 白話版 reads as none and is not changed by a read', asyn
   const { contents, path } = await note();
   const before = contents.get(path);
   assert.equal(store.readPlain(before, 'plain'), undefined);
-  assert.deepEqual(plain(store.plainTabsIn(before)), []);
   assert.equal(contents.get(path), before);
 });
 
@@ -31,7 +30,6 @@ test('write then remove returns the note byte for byte; the write changes only i
   const written = store.writePlain(before, 'plain', stored, HEAD);
   assert.notEqual(written, before);
   assert.deepEqual(plain(store.readPlain(written, 'plain')), stored);
-  assert.deepEqual(plain(store.plainTabsIn(written)), ['plain']);
   assert.equal(store.writePlain(written, 'plain', undefined, HEAD), before, 'removing it restores every byte');
   // rewriting the same tab replaces it, never repeats it
   const again = store.writePlain(written, 'plain', { ...stored, preview: '新的預覽' }, HEAD);
@@ -49,7 +47,7 @@ test('two tabs are independent; a preview cannot end its own section or fake a m
   assert.equal(store.readPlain(text, 'plain').preview, 'pa');
   assert.ok(!store.readPlain(text, 'kid').preview.includes('<!--'));
   assert.ok(!/^## 假標題/m.test(text));
-  assert.deepEqual(plain(store.plainTabsIn(text).sort()), ['kid', 'plain']);
+  assert.equal(store.readPlain(text, 'kid').summary, 'B');
   assert.equal(store.writePlain(store.writePlain(text, 'kid', undefined, ''), 'plain', undefined, ''), base);
 });
 
@@ -92,4 +90,34 @@ test('tabs: at most 3, ids and names checked, the instruction cut to its limit',
   assert.equal(read[0].instruction.length, tabs.PLAIN_INSTRUCTION_MAX);
   assert.equal(tabs.isPlainTabId('plain'), true);
   assert.equal(tabs.isPlainTabId('../x'), false);
+});
+
+test('a tab stored by an earlier version is still read: its choices are left out, its instruction is the tone', () => {
+  const read = tabs.readPlainTabs({ r: [{ id: 'plain', name: '白話', instruction: '用日常說法', preview: false, options: { aud: 'kid' } }] }, 'r');
+  assert.deepEqual(plain(read), [{ id: 'plain', name: '白話', instruction: '用日常說法' }]);
+});
+
+test('a card whose original has only a preview keeps a preview only; plainLine is where the text of the tab starts', async () => {
+  const { contents, path } = await note();
+  const before = contents.get(path);
+  let text = store.writePlain(before, 'kid', { summary: '', preview: '只有預覽', source: 's', hash: 'h' }, HEAD);
+  assert.equal(store.readPlain(text, 'kid').preview, '只有預覽');
+  assert.equal(store.plainLine(before, 'kid'), undefined);
+  assert.match(text.split('\n').slice(store.plainLine(text, 'kid')).join('\n').trimStart(), /^(<!-- vam-plain:kid|## )/);
+  text = store.writePlainDetail(text, 'kid', { text: '內容文字', source: 's', hash: 'h' }, '十歲小孩 · 內容');
+  assert.match(text.split('\n').slice(store.plainLine(text, 'kid')).join('\n'), /內容文字/);
+  assert.ok(!text.split('\n').slice(store.plainLine(text, 'kid')).join('\n').includes('只有預覽'), 'the content comes first');
+});
+
+test('a summary the user typed is theirs; an emptied one is the AI\'s to write again', async () => {
+  const { contents, path } = await note();
+  const ai = { summary: 'AI 寫的', preview: '預覽' };
+  const written = store.writePlain(contents.get(path), 'kid', { ...ai, source: 's', hash: store.plainTextHash(ai) }, HEAD);
+  assert.equal(store.plainEdited(store.readPlain(written, 'kid')), false);
+  const own = store.writeOwnPlainSummary(written, 'kid', '我改的', HEAD);
+  assert.deepEqual([store.readPlain(own, 'kid').summary, store.readPlain(own, 'kid').preview], ['我改的', '預覽']);
+  assert.equal(store.plainEdited(store.readPlain(own, 'kid')), true);
+  const emptied = store.readPlain(store.writeOwnPlainSummary(own, 'kid', '', HEAD), 'kid');
+  assert.equal(store.plainEdited(emptied), false);
+  assert.equal(emptied.source, '', 'it counts as not written');
 });

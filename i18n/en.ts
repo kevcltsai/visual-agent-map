@@ -4110,7 +4110,7 @@ export const en = {
   "ui.plain_card_why_write": "Not written: the note could not be saved.",
   "ui.plain_card_why_changed": "Not written: the note changed while it ran.",
   "ui.plain_detail_gone": "This card's note was moved or deleted.",
-  "ui.plain_detail_locked": "This card is locked against the AI, so no plain content was written.",
+  "ui.plain_detail_locked": "This card is locked against AI, so no content was written.",
   "ui.plain_detail_empty": "This card has no content to rewrite yet.",
   "ui.plain_detail_empty_note":
     "This card’s original has no detail text, so there is nothing to rewrite. Nothing is broken.",
@@ -4119,19 +4119,19 @@ export const en = {
   "ui.plain_detail_kept": "You edited this plain content, so it stays as it is.",
   "ui.plain_detail_confirm_0":
     "Write the plain content of {0}? It is one AI call for this card only; the original content is not changed, and an earlier plain version is backed up first.",
-  "ui.plain_detail_working_0": "Writing the plain content of {0}…",
+  "ui.plain_detail_working_0": "Looking up and writing the content of “{0}”…",
   "ui.plain_detail_rejected_numbers_0":
     "Nothing was written: the plain content had numbers the original does not have ({0}).",
   "ui.plain_detail_rejected_links_0":
     "Nothing was written: the plain content had addresses the original does not have ({0}).",
-  "ui.plain_detail_rejected_empty_0": "Nothing was written: the AI sent back no text. You can try again.{0}",
-  "ui.plain_detail_done_0": "Plain content of {0} is written. You can undo it.",
-  "ui.plain_detail_not_written": "The plain content of {0} was not written: the note changed meanwhile or is locked.",
+  "ui.plain_detail_rejected_empty_0": "Not written: the AI sent no text. You can try again.{0}",
+  "ui.plain_detail_done_0": "The content of “{0}” is written; you can undo it.",
+  "ui.plain_detail_not_written": "The content of “{0}” was not written: the note changed or was locked meanwhile.",
   "ui.plain_detail_heading_0": "Plain content · {0}",
   "ui.plain_detail_undo": "Plain content",
-  "ui.plain_detail_open": "Plain content",
-  "ui.plain_detail_make": "Write plain content",
-  "ui.plain_detail_redo": "Write plain content again",
+  "ui.plain_detail_open": "Look up and write content",
+  "ui.plain_detail_make": "Look up and write content",
+  "ui.plain_detail_redo": "Look up and write the content again",
   "ui.plain_detail_older": "The original content changed after this plain version was written.",
   "ui.plain_more": "Plain-language options",
   "ui.plain_menu_add": "Add another plain version…",
@@ -4143,7 +4143,11 @@ export const en = {
   "ui.plain_update_button": "Update plain version",
   "ui.plain_differ_0": "{0} cards differ from the original",
   "ui.plain_differ_hint": "The original changed after this plain version was written. Nothing is rewritten on its own.",
-  "ui.plain_differ_redo_0": "Write these {0} again"
+  "ui.plain_differ_redo_0": "Write these {0} again",
+  "ui.plain_research_confirm_web_0":
+    "“{0}”: look things up and write the content in this tab's tone, only into this tab's card; the original is not changed. About 2 AI calls (look-up, writing); no outline, pictures or cover.",
+  "ui.plain_research_confirm_0":
+    "“{0}”: write the content in this tab's tone, only into this tab's card; the original is not changed. Web search is off: about 1 AI call; no outline, pictures or cover."
 } as const;
 
 export type TranslationKey = keyof typeof en;

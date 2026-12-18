@@ -21,7 +21,7 @@ import { MapSession } from "./session/map-session";
 import { noteUndoStep, sameForUndo } from "./note-undo";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { joinCardUndo, type CardUndoItem } from "../../map-history";
-import { isPlaceholder, type Note } from "../../repository";
+import { type Note } from "../../repository";
 import { detailAiHash, summaryLeftByProof, summaryOwner, writtenBy } from "../../core/detail-ai-hash";
 import { errorNotice } from "./note-style-picker";
 import { runTreeProofs, type NotChangedReason, type ProofCard } from "./tree-proof-run";
@@ -146,16 +146,26 @@ export class TreeProofControl {
             .repo.readNote(node.path, map)
             .catch(() => null);
           const plain = readPlainDetail(raw, tab.id);
-          const original = originalDetailOf(note?.detail ?? "");
           return {
-            state: plainDetailState(plain, original),
-            text: plain?.text ?? "",
-            empty: !original || isPlaceholder(original)
+            state: plainDetailState(plain, originalDetailOf(note?.detail ?? "")),
+            text: plain?.text ?? ""
           };
         };
-        new PlainDetailReader(host.plugin().app, host.owner() as Component, title, tab.name, node.path, read, () =>
-          this.detailRun.run(rootId, tab.id, cardId)
-        ).open();
+        const reader = (): void =>
+          void new PlainDetailReader(
+            host.plugin().app,
+            host.owner() as Component,
+            title,
+            tab.name,
+            node.path,
+            read,
+            () => this.detailRun.run(rootId, tab.id, cardId)
+          ).open();
+        // A card with no content of this tab yet: the button starts the research (after its confirmation); otherwise it shows the content.
+        void read().then(async view => {
+          if (view.state !== "none") return reader();
+          if (await this.detailRun.run(rootId, tab.id, cardId)) reader();
+        });
       },
       failureOf: id => this.levels.plainRun.failures.get(id),
       render: () => host.render(),

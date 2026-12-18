@@ -3844,24 +3844,24 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_card_why_write": "没有写入：笔记存不进去。",
   "ui.plain_card_why_changed": "没有写入：笔记在产生期间被改过。",
   "ui.plain_detail_gone": "这张卡的笔记已被移动或删除。",
-  "ui.plain_detail_locked": "这张卡已锁定不让 AI 改动，所以没有生成白话内容。",
+  "ui.plain_detail_locked": "这张卡已锁定不给 AI 动，所以没有写内容。",
   "ui.plain_detail_empty": "这张卡还没有内容可以改写。",
   "ui.plain_detail_empty_note": "这张卡的原文没有详细内容，所以没有东西可以改写成白话内容（不是坏掉）。",
   "ui.plain_detail_long_0": "内容超过 {0} 字，不发送（截断会漏掉事实）。",
   "ui.plain_detail_kept": "这份白话内容是你改过的，保持原样。",
   "ui.plain_detail_confirm_0":
     "要生成“{0}”的白话内容吗？只用 1 次 AI 调用，只做这一张；原文内容不会动，旧的白话版会先备份。",
-  "ui.plain_detail_working_0": "正在生成“{0}”的白话内容…",
+  "ui.plain_detail_working_0": "正在查资料并写“{0}”的内容…",
   "ui.plain_detail_rejected_numbers_0": "没有写入：白话内容出现原文没有的数字（{0}）。可以再按一次重试。",
   "ui.plain_detail_rejected_links_0": "没有写入：白话内容出现原文没有的网址（{0}）。可以再按一次重试。",
   "ui.plain_detail_rejected_empty_0": "没有写入：AI 没有回复文字，可以再按一次重试。{0}",
-  "ui.plain_detail_done_0": "“{0}”的白话内容写好了，可以撤销。",
-  "ui.plain_detail_not_written": "“{0}”的白话内容没有写入：笔记在这段时间被改过或已锁定。",
+  "ui.plain_detail_done_0": "“{0}”的内容写好了，可以撤销。",
+  "ui.plain_detail_not_written": "“{0}”的内容没有写入：笔记在这段时间被改过或已锁定。",
   "ui.plain_detail_heading_0": "白话内容 · {0}",
   "ui.plain_detail_undo": "白话内容",
-  "ui.plain_detail_open": "白话内容",
-  "ui.plain_detail_make": "生成白话内容",
-  "ui.plain_detail_redo": "重新生成白话内容",
+  "ui.plain_detail_open": "查资料并写内容",
+  "ui.plain_detail_make": "查资料并写内容",
+  "ui.plain_detail_redo": "重新查资料并写内容",
   "ui.plain_detail_older": "原文内容在这份白话版写好之后又改过了。",
   "ui.plain_more": "白话版选项",
   "ui.plain_menu_add": "新增另一种白话版…",
@@ -3873,5 +3873,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_update_button": "更新白话",
   "ui.plain_differ_0": "有 {0} 张和原版不一样了",
   "ui.plain_differ_hint": "原文在白话版写好之后改过。不会自动重写，由你决定。",
-  "ui.plain_differ_redo_0": "把这 {0} 张重新生成"
+  "ui.plain_differ_redo_0": "把这 {0} 张重新生成",
+  "ui.plain_research_confirm_web_0":
+    "“{0}”：查资料并写内容，用这个分页的语气，只写进这个分页的这张卡，原版不会被改。约 2 次 AI 调用（查资料、写内容），不做大纲、图或封面。",
+  "ui.plain_research_confirm_0":
+    "“{0}”：写内容，用这个分页的语气，只写进这个分页的这张卡，原版不会被改。网络搜索已关闭，约 1 次 AI 调用，不做大纲、图或封面。"
 };

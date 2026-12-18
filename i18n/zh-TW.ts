@@ -3846,24 +3846,24 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_card_why_write": "沒有寫入：筆記存不進去。",
   "ui.plain_card_why_changed": "沒有寫入：筆記在產生期間被改過。",
   "ui.plain_detail_gone": "這張卡的筆記已被移動或刪除。",
-  "ui.plain_detail_locked": "這張卡已鎖定不給 AI 動，所以沒有產生白話內容。",
+  "ui.plain_detail_locked": "這張卡已鎖定不給 AI 動，所以沒有寫內容。",
   "ui.plain_detail_empty": "這張卡還沒有內容可以改寫。",
   "ui.plain_detail_empty_note": "這張卡的原文沒有詳細內容，所以沒有東西可以改寫成白話內容（不是壞掉）。",
   "ui.plain_detail_long_0": "內容超過 {0} 字，不送出（截斷會漏掉事實）。",
   "ui.plain_detail_kept": "這份白話內容是你改過的，維持原樣。",
   "ui.plain_detail_confirm_0":
     "要產生「{0}」的白話內容嗎？只用 1 次 AI 呼叫，只做這一張；原文內容不會動，舊的白話版會先備份。",
-  "ui.plain_detail_working_0": "正在產生「{0}」的白話內容…",
+  "ui.plain_detail_working_0": "正在查資料並寫「{0}」的內容…",
   "ui.plain_detail_rejected_numbers_0": "沒有寫入：白話內容出現原文沒有的數字（{0}）。可以再按一次重試。",
   "ui.plain_detail_rejected_links_0": "沒有寫入：白話內容出現原文沒有的網址（{0}）。可以再按一次重試。",
   "ui.plain_detail_rejected_empty_0": "沒有寫入：AI 沒有回覆文字，可以再按一次重試。{0}",
-  "ui.plain_detail_done_0": "「{0}」的白話內容寫好了，可以復原。",
-  "ui.plain_detail_not_written": "「{0}」的白話內容沒有寫入：筆記在這段時間被改過或已鎖定。",
+  "ui.plain_detail_done_0": "「{0}」的內容寫好了，可以復原。",
+  "ui.plain_detail_not_written": "「{0}」的內容沒有寫入：筆記在這段時間被改過或已鎖定。",
   "ui.plain_detail_heading_0": "白話內容 · {0}",
   "ui.plain_detail_undo": "白話內容",
-  "ui.plain_detail_open": "白話內容",
-  "ui.plain_detail_make": "產生白話內容",
-  "ui.plain_detail_redo": "重新產生白話內容",
+  "ui.plain_detail_open": "查資料並寫內容",
+  "ui.plain_detail_make": "查資料並寫內容",
+  "ui.plain_detail_redo": "重新查資料並寫內容",
   "ui.plain_detail_older": "原文內容在這份白話版寫好之後又改過了。",
   "ui.plain_more": "白話版選項",
   "ui.plain_menu_add": "新增另一種白話版…",
@@ -3875,5 +3875,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_update_button": "更新白話",
   "ui.plain_differ_0": "有 {0} 張和原版不一樣了",
   "ui.plain_differ_hint": "原文在白話版寫好之後改過。不會自動重寫，由你決定。",
-  "ui.plain_differ_redo_0": "把這 {0} 張重新產生"
+  "ui.plain_differ_redo_0": "把這 {0} 張重新產生",
+  "ui.plain_research_confirm_web_0":
+    "「{0}」：查資料並寫內容，用這個分頁的語氣，只寫進這個分頁的這張卡，原版不會被改。約 2 次 AI 呼叫（查資料、寫內容），不做大綱、圖或封面。",
+  "ui.plain_research_confirm_0":
+    "「{0}」：寫內容，用這個分頁的語氣，只寫進這個分頁的這張卡，原版不會被改。網路搜尋已關閉，約 1 次 AI 呼叫，不做大綱、圖或封面。"
 };

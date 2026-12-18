@@ -1144,7 +1144,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.ai_locked_outline_skipped_0": "議題已鎖定，AI 不會修改。{0} 個大綱議題未加入。",
   "ui.ai_unlock_selected": "解除 AI 鎖定",
   "ui.ai_locked_some_0_1": "{1} 個中有 {0} 個已鎖定",
-  "ui.card_action_off_notes_loading": "筆記載入中",
+  "ui.card_action_off_notes_loading": "現在不能用（筆記載入中，或正顯示白話分頁）",
   "ui.card_action_off_merging": "這張卡正在合併，完成後再操作",
   "ui.card_action_off_ai_lock": "這張卡已鎖定，不讓 AI 修改；先在工具列解除鎖定",
   "ui.card_action_off_book_lock": "圖文書正在這張心智圖上執行，停止後再操作",

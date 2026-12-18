@@ -10,6 +10,7 @@ import {
 import {
   LOCAL_NOTHING_NEW,
   localNothingNew,
+  localPhrase,
   localSectionName,
   localSectionNames,
   type LocalNameLanguage
@@ -167,3 +168,33 @@ export const nothingNewSentences = (): Set<string> =>
     "No new content this time",
     "本次無新增內容"
   ]);
+
+/**
+ * The fixed phrases the English prompts ask for ("To check:", "Insufficient information"), in the language `sample` is
+ * written in: a run in Japanese and the like is asked in English, and the AI copies them into Japanese text. Text whose
+ * language is not settled, and code, keep them as written.
+ */
+export function inTextPhrases(text: string, sample: string): string {
+  const language = localLanguageOf(sample);
+  if (!language) return text;
+  const colon = localPhrase(":", language);
+  const lines = text.split("\n");
+  const code = fencedLines(lines);
+  return lines
+    .map((line, index) =>
+      code[index]
+        ? line
+        : line
+            .replace(/\bTo check:[ \t]*/g, `${localPhrase("To check", language)}${colon}`)
+            .replace(
+              /((?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[ \t]+)?\bInsufficient information\b(:[ \t]*)?([ \t]+(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]))?/gu,
+              (_, before?: string, after?: string, space?: string) => {
+                const phrase = localPhrase("Insufficient information", language);
+                // Spaces stay between words; a phrase in Han or kana runs on into the Han or kana text around it.
+                const runOn = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(phrase);
+                return `${runOn ? "" : (before ?? "")}${phrase}${after ? colon : runOn ? "" : (space ?? "")}`;
+              }
+            )
+    )
+    .join("\n");
+}

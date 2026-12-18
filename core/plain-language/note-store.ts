@@ -61,26 +61,20 @@ function sectionBounds(
   return { from, to: end + close(tab, part).length, body: content.slice(bodyFrom, end).trim() };
 }
 
-/** The stored 白話版 of a tab; undefined when the card has none (an older note, or one never written for this tab). */
+/** The stored 白話版 of a tab; undefined when the card has neither a summary nor a preview for it. */
 export function readPlain(content: string, tab: string): PlainStored | undefined {
   if (!isPlainTabId(tab)) return undefined;
   const fm = frontmatter(content);
   const k = keys(tab);
   const summary = text(fm[k.summary]);
-  if (!summary.trim()) return undefined;
+  const preview = sectionBounds(content, tab)?.body ?? "";
+  if (!summary.trim() && !preview) return undefined;
   return {
     summary,
-    preview: sectionBounds(content, tab)?.body ?? "",
+    preview,
     source: text(fm[k.source]),
     hash: text(fm[k.hash])
   };
-}
-
-/** The ids of every tab a note holds a 白話版 for. */
-export function plainTabsIn(content: string): string[] {
-  return Object.keys(frontmatter(content))
-    .map(key => /^plain-summary-([a-z][a-z0-9]{0,15})$/.exec(key)?.[1])
-    .filter((id): id is string => !!id);
 }
 
 /** The note with this tab's section taken out (and the blank lines it left). */
@@ -122,9 +116,36 @@ export function writePlain(content: string, tab: string, stored: PlainStored | u
   return `${withKeys.slice(0, reference).replace(/\n*$/, "")}\n\n${block}\n\n${withKeys.slice(reference)}`;
 }
 
+/** True when the text is no longer the one a run wrote: it is the user's, and no run replaces it. */
+export const plainEdited = (stored: PlainStored | undefined): boolean =>
+  !!stored?.hash && stored.hash !== plainTextHash(stored);
+
+/** The hash of a summary the user typed: it never matches a text. */
+const USER_HASH = "v1:user";
+/** The note with the summary of `tab` as the user typed it; an emptied one is the AI's to write again. */
+export function writeOwnPlainSummary(content: string, tab: string, summary: string, heading: string): string {
+  const old = readPlain(content, tab);
+  return writePlain(
+    content,
+    tab,
+    {
+      summary,
+      preview: old?.preview ?? "",
+      source: summary.trim() ? (old?.source ?? "") : "",
+      hash: summary.trim() ? USER_HASH : ""
+    },
+    heading
+  );
+}
+
+/** The line where the text of a tab starts in the note (its content, else its preview); undefined when it has neither. */
+export function plainLine(content: string, tab: string): number | undefined {
+  const at = (sectionBounds(content, tab, "plain-detail") ?? sectionBounds(content, tab))?.from;
+  return at === undefined ? undefined : content.slice(0, at).split("\n").length - 1;
+}
+
 /**
- * The 白話 Detail of one card for one tab (W4): written only when the user asks for it on that one card. It sits beside the
- * original Detail, which is never touched: frontmatter `plain-detail-source-<tab>` (hash of the original Detail it was written from)
+ * The 白話 content of one card for one tab. It sits beside the original Detail, which is never touched: frontmatter `plain-detail-source-<tab>` (hash of the original Detail it was written from)
  * and `plain-detail-hash-<tab>` (hash of the text as written; any other text is the user's), and a section between two markers.
  */
 export interface PlainDetailStored {
@@ -138,6 +159,9 @@ const detailKeys = (tab: string) => ({ source: `plain-detail-source-${tab}`, has
 /** The text as it is stored (no marker, `##` heading or callout that could end its own section); hash this, not the raw reply. */
 export const plainDetailSafe = (text: string): string => safePreview(text);
 export const plainDetailHash = (text: string): string => hashOf(text);
+
+export const plainDetailEdited = (stored: PlainDetailStored | undefined): boolean =>
+  !!stored?.hash && stored.hash !== plainDetailHash(stored.text);
 
 export function readPlainDetail(content: string, tab: string): PlainDetailStored | undefined {
   if (!isPlainTabId(tab)) return undefined;

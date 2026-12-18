@@ -2585,7 +2585,7 @@ export class VisualAgentMapView extends ItemView {
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
     void this.plugin
-      .openDetails(this.plugin.repo.file(node.path), intent)
+      .openDetails(this.plugin.repo.file(node.path), intent, this.treeProof.plain.tabOf(node.id)?.id)
       .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
   }
   /**
@@ -2695,7 +2695,7 @@ export class VisualAgentMapView extends ItemView {
           this.cardTextEdit.cardTextEditable() &&
           !this.plugin.researchProgress?.get(node.path)?.preview?.summary &&
           this.cardTextEdit.inlineSummary?.id !== node.id &&
-          isPlaceholder(note.summary)
+          (this.treeProof.plain.holds(node.id) ? !this.treeProof.plain.summaryOf(node.id) : isPlaceholder(note.summary))
         );
       },
       bookMenu: () =>
@@ -3546,7 +3546,8 @@ export class VisualAgentMapView extends ItemView {
     const addLine = card.querySelector<HTMLElement>(".vam-card-summary-add");
     const typing = this.cardTextEdit.inlineSummary?.id === node.id;
     const editable = this.cardTextEdit.cardTextEditable();
-    if (isPlaceholder(note.summary)) {
+    const shown = this.treeProof.plain.previewNote(node.id, note).summary;
+    if (!shown || isPlaceholder(shown)) {
       summary?.remove();
       // The faint "add a summary" line takes the summary's place (and goes again once a summary exists).
       if (!addLine && !typing && editable && title) {
@@ -3560,7 +3561,7 @@ export class VisualAgentMapView extends ItemView {
         title.after(summary);
         this.cardCoverLayer.arrangeCardCover(card);
       }
-      paintSummary(summary, note.summary);
+      paintSummary(summary, shown);
       this.researchPaint.paintPreviewLabel(card, false);
       if (editable) summary?.addClass("is-inline-editable");
     }
@@ -3707,8 +3708,7 @@ export class VisualAgentMapView extends ItemView {
       plainPorts: () => ({
         mapLayout: this.mapLayout,
         mapCanvas: this.mapCanvas,
-        presentation: !!this.presentationSession.presentation,
-        focus: node => this.mapCamera.focusNode(node, false)
+        presentation: !!this.presentationSession.presentation
       }),
       render: () => this.render(),
       closed: () => this.closed,
@@ -5116,7 +5116,8 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       selection: () => this.selection,
       summaries: () => this.summaries,
-      travel: forward => this.historyTravel.travel(forward)
+      travel: forward => this.historyTravel.travel(forward),
+      tabSummary: node => this.treeProof.tabSummary(node)
     }));
   }
   private cardResizeState?: CardResize;

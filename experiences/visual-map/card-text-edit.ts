@@ -33,6 +33,8 @@ export interface CardTextEditHost {
   summaries(): Summaries;
   render(): void;
   travel(redo: boolean): Promise<void>;
+  /** The summary of a card whose tree shows a tab, and how to save it; undefined when it shows the original. */
+  tabSummary(node: MapNode): { text: string; save(text: string): Promise<void> } | undefined;
 }
 
 /** The fields that edit the map title, a card title or a card summary in place; their drafts outlive a repaint. */
@@ -366,7 +368,8 @@ export class CardTextEdit {
   /** The card title becomes a field in place (F2, a click on the title, the command). Enter or leaving saves, Esc cancels. */
   startCardTitleEdit(node: MapNode, at: { caret?: number | null; select?: boolean } = {}): void {
     const note = this.notes.get(node.id);
-    if (!note || !this.cardTextEditable() || this.inlineName) return;
+    // A tab shows the same tree: its titles are changed in the original.
+    if (!note || !this.cardTextEditable() || this.inlineName || this.host.tabSummary(node)) return;
     // The field opens where the user is looking: a click's held tool-row pan must not move it away.
     this.canvasHold.clickPan?.stop();
     this.suspendInlineSummary?.();
@@ -399,7 +402,7 @@ export class CardTextEdit {
     const note = this.notes.get(node.id);
     if (!note || !this.cardTextEditable() || this.inlineSummary || this.inlineName) return;
     this.canvasHold.clickPan?.stop();
-    const original = isPlaceholder(note.summary) ? "" : note.summary;
+    const original = this.host.tabSummary(node)?.text ?? (isPlaceholder(note.summary) ? "" : note.summary);
     this.inlineSummary = { id: node.id, draft: original, original, caret };
     this.host.render();
   }
@@ -425,6 +428,7 @@ export class CardTextEdit {
     const finish = (save: boolean, keepFocus = false): void => {
       if (!live) return;
       const value = area.value.trim();
+      const tab = this.host.tabSummary(node);
       release();
       this.inlineSummary = null;
       this.inlineSummaryInput = null;
@@ -436,7 +440,8 @@ export class CardTextEdit {
       if (!save || value === state.original.trim()) this.renderAfterRelease();
       else
         this.mapQueue.enqueue(async () => {
-          await this.mapWrite.noteChange(node, { summary: value, summaryTextHash: value ? SUMMARY_MANUAL : "" });
+          if (tab) await tab.save(value);
+          else await this.mapWrite.noteChange(node, { summary: value, summaryTextHash: value ? SUMMARY_MANUAL : "" });
         });
     };
     area.addEventListener("input", () => {

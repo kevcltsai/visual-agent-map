@@ -30,8 +30,7 @@ import type { CoverJob, CoverRun } from "./research-covers";
 import { type MapSession } from "./session/map-session";
 import { type PlanNode } from "./subtree-plan";
 import { type TreeProofControlHost } from "./tree-proof-control";
-import { PlainLanguageRun } from "./plain-language-run";
-import type { PlainTab } from "../../core/plain-language/tabs";
+import { PlainLanguageRun, type PlainOrder } from "./plain-language-run";
 
 /** The levels of 全部研究 between 展開 and 深研究: 深摘要 ("outline": a summary and a preview a card) and 淺研究 ("preview": a brief of each card). */
 export type ResearchLevel = "outline" | "preview" | "plain";
@@ -184,6 +183,8 @@ const researchedContent = (note: Note): string =>
 
 /** 全部研究深摘要 and 全部研究淺研究 on this map. They share 全部研究's run key, so its button shows them and stops them. */
 export class ResearchLevels {
+  /** True while the run is 全部改寫 of a tab, which the stop button and the tags name. */
+  plainRunning = false;
   /** The cards whose outline is being written now (their tag says so). */
   private writing: { path: string; ids: Set<string> } | null = null;
   /** The notes whose summary is being written anew, each by its own call. */
@@ -212,8 +213,8 @@ export class ResearchLevels {
   async start(
     level: ResearchLevel,
     roots?: readonly string[],
-    /** 白話版 of one tab (`redo`: every card again) instead of the tree's first. */
-    plain?: { tabId: string; redo?: boolean; draft?: Omit<PlainTab, "id">; cards?: readonly string[] }
+    /** For "plain": the tabs to write. */
+    plain?: PlainOrder
   ): Promise<void> {
     const map = this.session.map;
     const researchAll = this.host.researchAll();
@@ -243,20 +244,26 @@ export class ResearchLevels {
       signal: controller.signal,
       live: () => !this.host.closed() && this.session.path === path && this.session.map?.id === map.id
     };
+    this.plainRunning = !!plain;
     this.host.render();
     try {
-      await (level === "outline"
-        ? this.outline(trees, run)
-        : level === "plain"
-          ? this.plainRun.run(trees, run, plain)
+      await (plain
+        ? this.plainRun.run(trees, { ...run, writing: ids => this.markWriting(path, ids) }, plain)
+        : level === "outline"
+          ? this.outline(trees, run)
           : this.preview(trees, run));
     } catch (error) {
       errorNotice(error);
     } finally {
       this.writing = null;
+      this.plainRunning = false;
       this.host.researchAllRuns().end(key, controller);
       if (!this.host.closed()) this.host.render();
     }
+  }
+  private markWriting(path: string, ids: ReadonlySet<string>): void {
+    this.writing = { path, ids: new Set(ids) };
+    if (!this.host.closed()) this.host.render();
   }
   /** 淺研究 of one card, beside whatever else runs on the map; it is stopped on the card like any research. */
   async card(id: string): Promise<void> {

@@ -1,4 +1,5 @@
 import { MarkdownView, View, type App, type TFile, type WorkspaceLeaf } from "obsidian";
+import { plainLine } from "../../core/plain-language/note-store";
 import { t } from "../../i18n";
 
 /**
@@ -76,13 +77,13 @@ export class NodeDetailsSidebar {
     await this.app().workspace.revealLeaf(leaf);
   }
 
-  /** Shows the card in the pane. */
-  openDetails(file: TFile, intent: PaneIntent = "user"): Promise<void> {
+  /** Shows the card in the pane; for a card of a tab, at the text of that tab. */
+  openDetails(file: TFile, intent: PaneIntent = "user", plainTab?: string): Promise<void> {
     if (intent === "follow" && !this.detailsShown()) return Promise.resolve();
     const revision = ++this.revision;
     return this.enqueue(async () => {
       if (revision !== this.revision) return;
-      await this.openOfficial(file, revision, intent);
+      await this.openOfficial(file, revision, intent, plainTab);
     });
   }
 
@@ -126,14 +127,15 @@ export class NodeDetailsSidebar {
     return this.detailsLeaf;
   }
 
-  private async openOfficial(file: TFile, revision: number, intent: PaneIntent): Promise<void> {
+  private async openOfficial(file: TFile, revision: number, intent: PaneIntent, plainTab?: string): Promise<void> {
     // Only an explicit request opens a closed pane; a selection leaves it closed.
     const leaf = this.paneLeaf(intent === "user");
     if (!leaf) {
       if (intent === "user") throw new Error(t("ui.unable_to_open_the_right_details_sidebar"));
       return;
     }
-    await leaf.openFile(file);
+    const line = plainTab ? plainLine(await this.app().vault.cachedRead(file), plainTab) : undefined;
+    await leaf.openFile(file, line === undefined ? undefined : { eState: { line } });
     if (revision !== this.revision || this.detailsLeaf !== leaf) return;
     this.detailsPath = file.path;
     this.styleLeaf(leaf);

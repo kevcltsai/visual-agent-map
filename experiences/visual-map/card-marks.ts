@@ -162,7 +162,10 @@ export class CardMarks {
       });
     // 全部研究大綱: the cards it writes now.
     else if (this.treeProof.levels.isWriting(id))
-      card.createSpan({ cls: "vam-proof-tag is-checking", text: t("ui.research_outline_tag_writing") });
+      card.createSpan({
+        cls: "vam-proof-tag is-checking",
+        text: t(this.treeProof.levels.plainRunning ? "ui.plain_tag_writing" : "ui.research_outline_tag_writing")
+      });
     const { changed, affected, why } = this.paintMarks ?? this.host.shownChanges();
     const kind = changed.has(id) ? "changed" : affected.has(id) ? "affected" : null;
     if (kind) {

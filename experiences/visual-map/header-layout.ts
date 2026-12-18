@@ -83,28 +83,39 @@ export class HeaderLayout {
     });
     items.push({ title: t("ui.export_or_share_map"), icon: "share-2", action: () => this.host.openExportMenu(event) });
     // 全部研究 hides with the header: its choices go straight into ⋯ (no second menu).
-    if (header.querySelector(".vam-research-all"))
+    const runs = !!header.querySelector(".vam-research-all");
+    // A tree that shows a tab is not researched: only 全部改寫 is offered.
+
+    const rewrites = this.host.researchBar().rewrites();
+    const researches = runs && !rewrites;
+    if (runs)
       for (const entry of researchAllMenu(
         this.host.researchAllRuns().isRunning(this.host.runAvailability().researchAllKey())
       ))
         items.push(
           entry.kind === "stop"
             ? {
-                title: t("ui.research_all_stop"),
+                title: this.host.researchBar().runLabel(true),
                 icon: "square",
                 action: () => this.host.researchAll().stopResearchAll()
               }
-            : {
-                title: t("ui.research_all"),
-                icon: "flask-conical",
-                action: () =>
-                  this.host
-                    .researchBar()
-                    .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header)
-              }
+            : rewrites
+              ? {
+                  title: this.host.researchBar().runLabel(false),
+                  icon: "pen-line",
+                  action: () => void this.host.treeProof().rewritePlain()
+                }
+              : {
+                  title: t("ui.research_all"),
+                  icon: "flask-conical",
+                  action: () =>
+                    this.host
+                      .researchBar()
+                      .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header)
+                }
         );
     if (
-      header.querySelector(".vam-research-all") &&
+      researches &&
       this.host.researchAll().zonesAllowed() &&
       !this.host.treeProof().proofRuns.isRunning(this.host.researchAll().treeProofKey())
     )
@@ -116,16 +127,12 @@ export class HeaderLayout {
             .researchBar()
             .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, true)
       });
-    if (header.querySelector(".vam-research-all") && !this.host.researchBar().researchAllRunning())
+    if (researches && !this.host.researchBar().researchAllRunning())
       for (const level of this.host
         .researchBar()
         .levelItems(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header))
         items.push({ title: level.title, icon: level.icon, action: level.run });
-    if (
-      header.querySelector(".vam-research-all") &&
-      this.host.researchAll().zonesAllowed() &&
-      !this.host.researchBar().researchAllRunning()
-    )
+    if (researches && this.host.researchAll().zonesAllowed() && !this.host.researchBar().researchAllRunning())
       items.push({
         title: t("ui.research_all_again"),
         icon: "refresh-cw",
@@ -135,7 +142,7 @@ export class HeaderLayout {
             .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, false, true)
       });
     // The research switches, which a wide header has under the arrow beside 全部研究.
-    if (header.querySelector(".vam-research-all"))
+    if (researches)
       for (const entry of this.host.researchBar().switchItems())
         items.push({
           title: entry.title,

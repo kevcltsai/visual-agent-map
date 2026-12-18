@@ -59,7 +59,15 @@ export function newDestinations(original: string, text: string): string[] {
       ...(source.match(/&#?[a-z0-9]+;/gi) ?? [])
     ].map(item => trim(item) || "(empty)");
   const known = new Set(parts(plain(original)));
-  return [...new Set(parts(plain(text)).filter(item => !known.has(item)))];
+  // An angle-bracket destination can hide where it ends (spaces, escapes): it is kept only when the very same line stands in the original.
+  const angled = (source: string): string[] => source.match(/(?:\]\(|\]:)\s*<[^\n]*/g) ?? [];
+  const sameAngles = new Set(angled(original));
+  return [
+    ...new Set([
+      ...parts(plain(text)).filter(item => !known.has(item)),
+      ...angled(text).filter(item => !sameAngles.has(item))
+    ])
+  ];
 }
 /** Picture lines are not rewritten: they are taken out of what the AI sees and of what it writes. */
 export const withoutPictures = (text: string): string =>

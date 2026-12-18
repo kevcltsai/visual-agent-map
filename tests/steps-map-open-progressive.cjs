@@ -688,7 +688,7 @@ test('x (D1): the progress line is lifted above the zoom controls only when they
 
 test('y (P1): the research progress in the header is not drawn while reading', async () => {
   const source = fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
-  const call = source.indexOf('this.researchPaint.renderResearchProgress(toolbar)');
+  const call = source.indexOf('this.researchPaint.renderResearchProgress(toolbar');
   assert.ok(call > 0);
   assert.match(source.slice(call - 160, call), /!this\.noteLoading\.notesLoading\(\)/);
 });

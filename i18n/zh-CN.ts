@@ -3765,5 +3765,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_template_kid": "十岁小孩",
   "ui.plain_template_kid_tone": "讲给十岁小孩听。用简单的字和短句，拿学校、游戏、家里的事来比喻，口气活泼。",
   "ui.plain_template_friend": "像朋友聊天",
-  "ui.plain_template_friend_tone": "像跟朋友喝咖啡聊天。口语、轻松，用“你”来说，偶尔反问一句，不要像报告。"
+  "ui.plain_template_friend_tone": "像跟朋友喝咖啡聊天。口语、轻松，用“你”来说，偶尔反问一句，不要像报告。",
+  "ui.plain_writing_0": "改写中 {0}"
 };

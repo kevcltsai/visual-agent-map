@@ -3767,5 +3767,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_template_kid": "十歲小孩",
   "ui.plain_template_kid_tone": "講給十歲小孩聽。用簡單的字和短句，拿學校、遊戲、家裡的事來比喻，口氣活潑。",
   "ui.plain_template_friend": "像朋友聊天",
-  "ui.plain_template_friend_tone": "像跟朋友喝咖啡聊天。口語、輕鬆，用「你」來說，偶爾反問一句，不要像報告。"
+  "ui.plain_template_friend_tone": "像跟朋友喝咖啡聊天。口語、輕鬆，用「你」來說，偶爾反問一句，不要像報告。",
+  "ui.plain_writing_0": "改寫中 {0}"
 };

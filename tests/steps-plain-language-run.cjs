@@ -213,6 +213,27 @@ test('a stop keeps every call that came back; a call stopped on the way is not a
   assert.match(notices.at(-1), /失敗 0|0 failed/);
 });
 
+test('after a stop no further call is sent; what was written stays and the rest keeps no text', async () => {
+  const limit = load('experiences/visual-map/expansion-batch.ts', { obsidian }).MAX_BATCH_CONCURRENCY;
+  const held = [];
+  const h = await tree({ children: 7 * (limit + 3), reply: (request, signal) => {
+    if (h.calls.length === 1) return all(request);
+    return new Promise((resolve, reject) => {
+      held.push(request);
+      signal.addEventListener('abort', () => reject(Object.assign(new Error('stopped'), { name: 'AbortError' })));
+    });
+  } });
+  const run = h.rewrite();
+  await until(() => held.length === limit, 'the first call is back and every place is taken');
+  const sent = h.calls.length;
+  assert.equal(h.view.treeProof.levels.plainLeft(), h.nodes.length - h.calls[0].cards.length, 'the toolbar counts down');
+  h.view.researchAll.stopResearchAll();
+  await run;
+  assert.equal(h.calls.length, sent, 'no call after the stop');
+  assert.equal((await h.raws()).filter(raw => store.readPlain(raw, 'kid')).length, h.calls[0].cards.length);
+  assert.equal(h.view.treeProof.levels.plainLeft(), 0);
+});
+
 test('a reply that is back when the stop is pressed is still written', async () => {
   const h = await tree({ reply: request => { h.view.researchAll.stopResearchAll(); return all(request); } });
   await h.rewrite();

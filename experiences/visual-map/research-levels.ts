@@ -205,6 +205,10 @@ export class ResearchLevels {
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
   }
+  /** The cards of the open map 全部改寫 still has to write. */
+  plainLeft(): number {
+    return this.plainRunning && this.writing?.path === this.session.path ? this.writing.ids.size : 0;
+  }
   isWriting(id: string): boolean {
     const { map, path } = this.session;
     if (this.writing?.path === path && this.writing.ids.has(id)) return true;

@@ -2926,7 +2926,7 @@ export class VisualAgentMapView extends ItemView {
     this.headerBar.renderNewMapButton(toolbar);
     // A picture book shows its own progress bar (running, stopped or done): the "researched x / y" meter is hidden while it is there.
     if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading() && !this.bookBar.showsBookBar())
-      this.researchPaint.renderResearchProgress(toolbar);
+      this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainLeft());
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
     if (this.map) this.headerBar.renderHeaderActions(headerActions);
     this.bookBar.renderBookPipelineBar(toolbar);

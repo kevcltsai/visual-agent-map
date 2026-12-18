@@ -4029,7 +4029,8 @@ export const en = {
     "For a ten-year-old child. Use simple words and short sentences, compare with things from school, play and home, and keep it lively.",
   "ui.plain_template_friend": "Friendly chat",
   "ui.plain_template_friend_tone":
-    "Like telling a friend over coffee: relaxed, spoken, talk to “you”, with a question now and then, never stiff."
+    "Like telling a friend over coffee: relaxed, spoken, talk to “you”, with a question now and then, never stiff.",
+  "ui.plain_writing_0": "Rewriting {0}"
 } as const;
 
 export type TranslationKey = keyof typeof en;

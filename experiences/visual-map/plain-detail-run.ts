@@ -83,7 +83,7 @@ export class PlainDetailRun {
       body: t("ui.plain_detail_confirm_0", note.title),
       missing: 1,
       all: 1,
-      ...plainAskExtras(this.plugin, this.host.runAvailability().runChoice().model, 1, false)
+      ...plainAskExtras(this.plugin, this.host.runAvailability().runChoice().model, false)
     });
     if (!mode) return false;
     const { model, reasoning } = this.host.runAvailability().runChoice();

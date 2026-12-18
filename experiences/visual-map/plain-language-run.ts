@@ -48,13 +48,10 @@ export interface PlainAsk {
 export function plainAskExtras(
   plugin: VisualAgentMapPlugin,
   model: string,
-  calls: number,
   retry = true
 ): Pick<PlainAsk, "lines" | "consent"> {
   const lines = [
-    retry
-      ? t("ui.plain_confirm_model_0_1", modelLabel(model), calls * 2)
-      : t("ui.plain_confirm_model_0", modelLabel(model))
+    retry ? t("ui.plain_confirm_model_0_1", modelLabel(model), 1) : t("ui.plain_confirm_model_0", modelLabel(model))
   ];
   if (!plugin.usageNoticePending?.(model)) return { lines };
   const claude = plugin.aiRuntime.runtimeFor(model).capabilities.id === "claude";
@@ -231,7 +228,7 @@ export class PlainLanguageRun {
                 )) + keptText,
         missing: only?.redo ? all : missing,
         all,
-        ...plainAskExtras(this.plugin, model, plainCalls(only?.cards ? 1 : only?.redo ? all : missing))
+        ...plainAskExtras(this.plugin, model)
       });
       if (!mode) continue;
       // The usage notice was part of the box the user just agreed to: it is not asked again.

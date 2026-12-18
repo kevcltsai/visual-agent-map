@@ -3997,7 +3997,7 @@ export const en = {
     "The AI did not write {1} in {0}. The content is kept; for {0}, run it again or choose another model.",
   "ui.plain_confirm_title": "Write a plain-language version",
   "ui.plain_confirm_body_0_1_2":
-    "“{0}” has {1} cards, about {2} AI calls. The original summaries and previews are not changed; the plain version is stored apart. An earlier plain version is backed up first and can be restored. Start?",
+    "“{0}” has {1} cards, about {2} AI calls. The original summaries and previews are not changed; the plain version is stored apart. An earlier plain version is backed up first and can be restored.",
   "ui.plain_confirm_start": "Start",
   "ui.plain_confirm_start_consent": "Agree and start",
   "ui.plain_confirm_again_0_1_2_3_4_5":
@@ -4006,7 +4006,7 @@ export const en = {
   "ui.plain_confirm_all": "Redo all",
   "ui.plain_confirm_kept_0": " {0} of them are ones you edited, locked or that have no summary; they stay as they are.",
   "ui.plain_confirm_model_0_1":
-    "Model: {0} (the one you picked now). A card that fails is retried once on its own, so up to about {1} calls.",
+    "Model used: {0} (the one you picked). A card that fails is retried at most {1} more time.",
   "ui.plain_confirm_model_0": "Model: {0} (the one you picked now).",
   "ui.plain_progress_0_1": "Plain version {0}/{1}",
   "ui.plain_finished_0_1_2_3":

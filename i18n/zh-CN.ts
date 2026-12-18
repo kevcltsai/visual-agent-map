@@ -3737,7 +3737,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.other_language_0_1": "AI 没有用{0}写{1}。内容已保留；想要{0}的内容，请再执行一次，或改用别的模型。",
   "ui.plain_confirm_title": "生成白话版",
   "ui.plain_confirm_body_0_1_2":
-    "“{0}”共 {1} 张卡，预估约 {2} 次 AI 调用。原文的摘要与预览不会被改动，白话版另外存放；之前生成过的会先备份，可以还原。要开始吗？",
+    "“{0}”共 {1} 张卡，预估约 {2} 次 AI 调用。原文的摘要与预览不会被改动，白话版另外存放；之前生成过的会先备份，可以还原。",
   "ui.plain_confirm_start": "开始生成",
   "ui.plain_confirm_start_consent": "同意并开始",
   "ui.plain_confirm_again_0_1_2_3_4_5":
@@ -3745,7 +3745,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_confirm_missing_0": "只补没有的（{0} 张）",
   "ui.plain_confirm_all": "全部重做",
   "ui.plain_confirm_kept_0": "其中 {0} 张是你改过、锁定或没有摘要的，会保留不动。",
-  "ui.plain_confirm_model_0_1": "使用的模型：{0}（你当前选的）。失败的卡会自动再试 1 次，所以最多约 {1} 次调用。",
+  "ui.plain_confirm_model_0_1": "使用的模型：{0}（你当前选的）。失败的卡最多再重试 {1} 次。",
   "ui.plain_confirm_model_0": "使用的模型：{0}（你当前选的）。",
   "ui.plain_progress_0_1": "白话版 {0}/{1}",
   "ui.plain_finished_0_1_2_3": "白话版完成：共 {0} 张，新增 {1}、保留你改过的 {2}、失败 {3}。可以撤销。",

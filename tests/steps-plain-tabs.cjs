@@ -236,3 +236,20 @@ test('writing a tab again says when the cards came back with the text they alrea
   await h.pv.editTab(h.root.id, 'plain', { ...tab, instruction: '另一個風格 說明' }, true);
   assert.match(notices.find(text => /same text|一模一樣/.test(text)) ?? '', /3/);
 });
+
+test('"Save and write again" is one action: refusing its confirmation leaves the settings and the files as they were', async () => {
+  const h = await tree();
+  await h.pv.select(h.root.id, 'plain');
+  const tab = h.pv.tabsOf(h.root.id)[0];
+  const stored = () => JSON.stringify(h.view.map.plainTabs);
+  const mapBefore = stored();
+  const filesBefore = h.files();
+  h.mode = null;
+  await h.pv.editTab(h.root.id, 'plain', { ...tab, name: '新名字', instruction: '新風格 國中生' }, true);
+  assert.equal(stored(), mapBefore, 'the settings are not saved');
+  assert.equal(h.files(), filesBefore, 'Map.md and the notes keep their bytes');
+  h.mode = 'all';
+  await h.pv.editTab(h.root.id, 'plain', { ...tab, name: '新名字', instruction: '新風格 國中生' }, true);
+  assert.equal(h.pv.tabsOf(h.root.id)[0].name, '新名字', 'saved with the run once confirmed');
+  assert.equal(h.calls.at(-1).style, '新風格 國中生');
+});

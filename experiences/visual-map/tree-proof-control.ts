@@ -114,7 +114,7 @@ export class TreeProofControl {
       mapLayout: () => host.plainPorts().mapLayout,
       mapCanvas: () => host.plainPorts().mapCanvas,
       vault: () => host.noteRecord().vault(),
-      startRun: (rootId, tabId, redo) => this.levels.start("plain", [rootId], { tabId, redo }),
+      startRun: (rootId, tabId, redo, draft) => this.levels.start("plain", [rootId], { tabId, redo, draft }),
       render: () => host.render(),
       closed: () => host.closed()
     });

@@ -27,7 +27,7 @@ export interface PlainViewHost {
   mapCanvas(): MapCanvas;
   vault(): Vault;
   /** 白話版 of one tab of a tree (every card again when `redo`), with its confirmation of the use. */
-  startRun(rootId: string, tabId: string, redo: boolean): Promise<void>;
+  startRun(rootId: string, tabId: string, redo: boolean, draft?: PlainTabDraft): Promise<void>;
   render(): void;
   closed(): boolean;
 }
@@ -290,27 +290,27 @@ export class PlainView {
     const tabs = this.tabsOf(rootId);
     if (!tabs.some(item => item.id === tabId)) return;
     const before = tabs.find(item => item.id === tabId)!;
+    // Saving and writing again is one action: the settings are saved with the run, after its confirmation.
+    if (rewrite) {
+      await this.host.startRun(rootId, tabId, true, draft);
+      if (this.host.closed()) return;
+      this.cache.clear();
+      return void this.host.render();
+    }
     await this.saveTabs(
       rootId,
       tabs.map(item => (item.id === tabId ? { id: tabId, ...draft } : item))
     );
-    if (!rewrite) {
-      this.host.render();
-      this.offerUndo(t("ui.plain_tab_saved_0", draft.name), async () => {
-        const now = this.tabsOf(rootId);
-        if (!now.some(item => item.id === tabId)) return;
-        await this.saveTabs(
-          rootId,
-          now.map(item => (item.id === tabId ? before : item))
-        );
-        this.host.render();
-      });
-      return;
-    }
-    await this.host.startRun(rootId, tabId, true);
-    if (this.host.closed()) return;
-    this.cache.clear();
     this.host.render();
+    this.offerUndo(t("ui.plain_tab_saved_0", draft.name), async () => {
+      const now = this.tabsOf(rootId);
+      if (!now.some(item => item.id === tabId)) return;
+      await this.saveTabs(
+        rootId,
+        now.map(item => (item.id === tabId ? before : item))
+      );
+      this.host.render();
+    });
   }
 
   async deleteTab(rootId: string, tabId: string): Promise<void> {

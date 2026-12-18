@@ -31,6 +31,7 @@ import { type MapSession } from "./session/map-session";
 import { type PlanNode } from "./subtree-plan";
 import { type TreeProofControlHost } from "./tree-proof-control";
 import { PlainLanguageRun } from "./plain-language-run";
+import type { PlainTab } from "../../core/plain-language/tabs";
 
 /** The levels of 全部研究 between 展開 and 深研究: 深摘要 ("outline": a summary and a preview a card) and 淺研究 ("preview": a brief of each card). */
 export type ResearchLevel = "outline" | "preview" | "plain";
@@ -212,7 +213,7 @@ export class ResearchLevels {
     level: ResearchLevel,
     roots?: readonly string[],
     /** 白話版 of one tab (`redo`: every card again) instead of the tree's first. */
-    plain?: { tabId: string; redo?: boolean }
+    plain?: { tabId: string; redo?: boolean; draft?: Omit<PlainTab, "id"> }
   ): Promise<void> {
     const map = this.session.map;
     const researchAll = this.host.researchAll();

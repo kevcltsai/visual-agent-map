@@ -148,7 +148,11 @@ export class PlainLanguageRun {
   }
 
   /** `only`: write this tab (else the tree's first); `redo`: write every card again (the settings of the tab changed). */
-  async run(trees: readonly PlainTree[], run: PlainRun, only?: { tabId: string; redo?: boolean }): Promise<void> {
+  async run(
+    trees: readonly PlainTree[],
+    run: PlainRun,
+    only?: { tabId: string; redo?: boolean; draft?: Omit<PlainTab, "id"> }
+  ): Promise<void> {
     const { model, reasoning } = this.host.runAvailability().runChoice();
     for (const tree of trees) {
       if (run.signal.aborted) return;
@@ -157,7 +161,10 @@ export class PlainLanguageRun {
         continue;
       }
       const root = tree.cards[0];
-      const { tab, saved } = this.tabFor(run.map, root.id, only?.tabId);
+      const found = this.tabFor(run.map, root.id, only?.tabId);
+      // New settings of a tab are used for this run and saved with it, only once the user has confirmed.
+      const tab = only?.draft ? { ...found.tab, ...only.draft } : found.tab;
+      const saved = found.saved && !only?.draft;
       const prepared = await this.readCards(tree, tab, run.map);
       const all = prepared.read.size;
       const missing = [...prepared.read.values()].filter(card => !card.fresh).length;
@@ -185,7 +192,12 @@ export class PlainLanguageRun {
       const confirmed = await this.plugin.confirmAiUsage(model, async () => {
         if (!saved && run.live()) {
           await this.host.mapWrite().mapChange(map => {
-            map.plainTabs = withPlainTabs(map.plainTabs, root.id, [tab]);
+            const tabs = readPlainTabs(map.plainTabs, root.id);
+            map.plainTabs = withPlainTabs(
+              map.plainTabs,
+              root.id,
+              tabs.some(item => item.id === tab.id) ? tabs.map(item => (item.id === tab.id ? tab : item)) : [tab]
+            );
           }, false);
         }
         await this.writeTree(tree, tab, run, { model, reasoning }, prepared, mode);

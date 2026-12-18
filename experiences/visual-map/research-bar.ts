@@ -52,14 +52,15 @@ export class ResearchBar {
       ? proof?.total
         ? t("ui.tree_proof_running_0_1", proof.done, proof.total)
         : t("ui.tree_proof_running")
-      : t(running ? "ui.research_all_stop" : "ui.research_all");
-    setIcon(button.createSpan("vam-run-all-icon"), running ? "square" : "flask-conical");
+      : this.runLabel(running);
+    const rewrites = this.rewrites();
+    setIcon(button.createSpan("vam-run-all-icon"), running ? "square" : rewrites ? "pen-line" : "flask-conical");
     // The word hides in a pane under 900px (only the icon stays, the toolbar keeps one row); the name stays for the tooltip.
     button.createSpan({ cls: "vam-research-all-label", text: label });
     button.setAttr("aria-label", label);
     button.setAttr("title", label);
     if (running) button.addClass("is-running");
-    {
+    if (!rewrites) {
       // The arrow beside it opens the research switches, and 全部校對 (with the number of cards the user changed) where it applies.
       const more = this.host.iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event =>
         this.host.treeProofMenu().openTreeProofMenu(event, more)
@@ -80,8 +81,18 @@ export class ResearchBar {
         this.host.researchAll().stopResearchAll();
         return;
       }
-      this.pressResearchAll(button);
+      if (this.rewrites()) void this.host.treeProof().rewritePlain();
+      else this.pressResearchAll(button);
     });
+  }
+  /** A tree shows a tab: the one thing to run is 全部改寫 (a tab is not researched). */
+  rewrites(): boolean {
+    return this.host.treeProof().plain.any();
+  }
+  /** The name of the run button: what it starts, or the run it stops. */
+  runLabel(running: boolean): string {
+    if (running) return t(this.host.treeProof().levels.plainRunning ? "ui.plain_rewrite_stop" : "ui.research_all_stop");
+    return t(this.rewrites() ? "ui.plain_rewrite_all" : "ui.research_all");
   }
   /**
    * 全部研究 pressed: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. `proof`: the same

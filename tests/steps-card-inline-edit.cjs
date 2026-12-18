@@ -301,6 +301,29 @@ test('bug bash #27 (moved from map-chat): the existing card\'s title field is na
   const area = summaryField(h, 'leaf'); assert.equal(accessibleName(h, 'leaf', area), translate('zh-TW', 'ui.card_edit_summary_label')); assert.equal(area.attrs['aria-label'], undefined);
 });
 
+test('zoomed out to titles only, a click on a card does not open the hidden summary; closer in it does', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf');
+  h.view.mapCanvas.zoomTier = 'overview';
+  press(h, 'leaf', centre(SUMMARY));
+  assert.equal(h.view.cardTextEdit.inlineSummary, null);
+  h.view.mapCanvas.zoomTier = 'normal';
+  press(h, 'leaf', centre(SUMMARY));
+  assert.equal(h.view.cardTextEdit.inlineSummary?.id, h.ids.leaf);
+});
+
+test('a summary typed on a tab is saved to that tab, also when another one is shown by the time the field closes', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf');
+  const node = h.view.map.nodes.find(n => n.id === h.ids.leaf), saved = [];
+  h.view.treeProof.tabSummary = () => ({ text: 'tab text', save: async value => { saved.push(value); } });
+  h.view.cardTextEdit.startCardSummaryEdit(node);
+  const area = summaryField(h, 'leaf');
+  h.view.treeProof.tabSummary = () => undefined;
+  area.value = 'typed on the tab'; keys(area, 'Enter');
+  await h.view.mapQueue.drain?.(); await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(saved, ['typed on the tab']);
+  assert.equal((await h.repo.readNote(node.path, h.view.map)).summary, 'some summary');
+});
+
 // A stand-in for the geometry the tool row is placed by: a card jammed in a corner of the canvas, where no spot fits, so a real placement pans.
 const jam = h => {
   const view = h.view, card = h.card('leaf');

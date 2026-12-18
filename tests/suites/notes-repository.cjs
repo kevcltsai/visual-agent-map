@@ -2935,7 +2935,7 @@ test('C8 heading language: only the managed Detail heading decides; the marker l
   assert.equal(new Set(details).size, details.length);
   for (const row of LANGUAGES) assert.deepEqual(Object.keys(row.noteHeadings).sort(), Object.keys(noteHeadingsOf('en')).sort(), row.id);
   const { INTERNAL_MARKER_LINE } = load('experiences/markdown-context/internal-markers.ts', { obsidian: { ...obsidian, editorLivePreviewField: {} } });
-  for (const line of ['<!-- visual-agent-map:detail:start -->', '<!-- visual-agent-map:references:end -->', '<!-- aim-open-items ["a","b"] -->']) assert.ok(INTERNAL_MARKER_LINE.test(line), line);
+  for (const line of ['<!-- visual-agent-map:detail:start -->', '<!-- visual-agent-map:references:end -->', '<!-- aim-open-items ["a","b"] -->', '<!-- vam-plain:p75n498 -->', '<!-- /vam-plain-detail:kid -->']) assert.ok(INTERNAL_MARKER_LINE.test(line), line);
   assert.equal(INTERNAL_MARKER_LINE.test('<!-- a user comment -->'), false, 'a user comment is left alone');
   // Obsidian 1.15 gives every Live Preview line `display: block` through `.markdown-source-view.mod-cm6 .cm-content > *`
   // (specificity 0,3,0); the hiding rule must out-rank it, or the markers stay visible in Live Preview.

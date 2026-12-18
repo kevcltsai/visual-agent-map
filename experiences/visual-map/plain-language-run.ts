@@ -1,517 +1,328 @@
-import type { ModelChoice } from "../../ai/model-resolution";
-import { Modal, Notice, Setting, TFile, parseYaml, type App } from "obsidian";
+import { Notice, TFile, parseYaml } from "obsidian";
 import { noteTextAiLocked } from "../../note-values";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder } from "../../repository";
+import { splitOpenItems } from "../../core/repository-note-body";
 import {
+  plainDetailEdited,
+  plainDetailHash,
+  plainDetailSafe,
+  plainEdited,
   plainSourceHash,
   plainStoredText,
   plainTextHash,
   readPlain,
+  readPlainDetail,
+  writeOwnPlainSummary,
   writePlain,
-  type PlainStored
+  writePlainDetail
 } from "../../core/plain-language/note-store";
-import { defaultPlainTab, readPlainTabs, withPlainTabs, type PlainTab } from "../../core/plain-language/tabs";
+import { withoutPictures } from "../../core/plain-language/links";
+import type { PlainTab } from "../../core/plain-language/tabs";
 import { runPlainLanguage } from "../../core/plain-language-service";
 import {
-  PLAIN_LANGUAGE_CARDS,
+  plainLanguageBatches,
   type PlainLanguageReply,
   type PlainLanguageRequest,
   type PlainLanguageText
 } from "../../core/steps/plain-language/step";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
-import { modelLabel } from "./model-choices";
 import { errorNotice } from "./note-style-picker";
+import { runReport, type SkipReason } from "./research-report";
 import type { PlanNode } from "./subtree-plan";
 import type { TreeProofControlHost } from "./tree-proof-control";
 
-/** The calls a tree of `cards` cards takes (one call is up to {@link PLAIN_LANGUAGE_CARDS} cards). */
-export const plainCalls = (cards: number): number => Math.ceil(cards / PLAIN_LANGUAGE_CARDS);
-
-export type PlainMode = "missing" | "all";
-export interface PlainAsk {
-  title: string;
-  body: string;
-  /** Cards without an up-to-date plain version (or whose last try failed), and every card the run may write. */
-  missing: number;
-  all: number;
-  /** More lines under the body: the model and the calls, and the usage notice when it still has to be read (one box asks for both). */
-  lines?: string[];
-  /** The usage notice's text while it has not been read yet; the start button then says that it also agrees. */
-  consent?: string;
+/** Which tab each tree is written for; `redo`: also the cards that are up to date (全部重新改寫). */
+export interface PlainOrder {
+  tabs: ReadonlyMap<string, PlainTab>;
+  redo: boolean;
 }
-
-/** The lines every plain run's confirmation adds: the model it will use, and (once per provider) the usage notice that used to be a second box. */
-export function plainAskExtras(
-  plugin: VisualAgentMapPlugin,
-  model: string,
-  retry = true
-): Pick<PlainAsk, "lines" | "consent"> {
-  const lines = [
-    retry ? t("ui.plain_confirm_model_0_1", modelLabel(model), 1) : t("ui.plain_confirm_model_0", modelLabel(model))
-  ];
-  if (!plugin.usageNoticePending?.(model)) return { lines };
-  const claude = plugin.aiRuntime.runtimeFor(model).capabilities.id === "claude";
-  return {
-    lines,
-    // The very text of the global AI usage notice (AiUsageModal): only a box that showed it may mark it as read.
-    consent: t(
-      claude
-        ? "ui.vam_runs_ai_tasks_through_your_claude_code_account_and_uses"
-        : "ui.vam_runs_ai_tasks_through_your_signed_in_codex_account_and_u"
-    )
-  };
-}
-
-/** After the user agreed in a box built with {@link plainAskExtras}: the usage notice counts as read only when that box showed it, for that model. */
-export async function plainConsentGiven(
-  plugin: VisualAgentMapPlugin,
-  ask: Pick<PlainAsk, "consent">,
-  model: string
-): Promise<void> {
-  if (ask.consent) await plugin.setUsageNoticeSeen(model);
-}
-
-export class PlainConfirm extends Modal {
-  private settled = false;
-  constructor(
-    app: App,
-    private readonly text: PlainAsk,
-    private readonly resolve: (mode: PlainMode | null) => void
-  ) {
-    super(app);
-  }
-  onOpen(): void {
-    this.titleEl.setText(this.text.title);
-    this.contentEl.createEl("p", { text: this.text.body, cls: "vam-modal-intro" });
-    for (const line of this.text.lines ?? []) this.contentEl.createEl("p", { text: line, cls: "vam-modal-intro" });
-    if (this.text.consent) this.contentEl.createEl("p", { text: this.text.consent, cls: "vam-modal-intro" });
-    const finish = (mode: PlainMode | null): void => {
-      this.settled = true;
-      this.close();
-      this.resolve(mode);
-    };
-    const setting = new Setting(this.contentEl).addButton(button =>
-      button.setButtonText(t("ui.cancel")).onClick(() => finish(null))
-    );
-    // With nothing to keep there is one way to start; otherwise "fill in what is missing" leads and "redo all" backs the old ones up.
-    if (this.text.missing === this.text.all)
-      setting.addButton(button =>
-        button
-          .setButtonText(t(this.text.consent ? "ui.plain_confirm_start_consent" : "ui.plain_confirm_start"))
-          .setCta()
-          .onClick(() => finish("all"))
-      );
-    else {
-      setting.addButton(button => button.setButtonText(t("ui.plain_confirm_all")).onClick(() => finish("all")));
-      if (this.text.missing)
-        setting.addButton(button =>
-          button
-            .setButtonText(t("ui.plain_confirm_missing_0", this.text.missing))
-            .setCta()
-            .onClick(() => finish("missing"))
-        );
-    }
-  }
-  onClose(): void {
-    this.contentEl.empty();
-    if (!this.settled) this.resolve(null);
-  }
-}
-
-interface PlainRun {
+interface PlainRunContext {
   map: MapDocument;
   path: string;
   signal: AbortSignal;
   live: () => boolean;
+  /** Marks the cards that wait for their text. */
+  writing: (ids: ReadonlySet<string>) => void;
 }
 interface PlainTree {
   cards: PlanNode[];
   write: string[];
+  leave: SkipReason[];
 }
-export type PlainWhy = "numbers" | "links" | "missing" | "changed" | "write" | "error";
-interface PlainCard {
-  raw: string;
+/** A card to write: the texts of its original that the tab still needs ("" = not this one). */
+interface PlainCard extends PlainLanguageText {
+  id: string;
   title: string;
-  summary: string;
-  preview: string;
-  /** Its plain version is there and was written for this very original. */
-  fresh: boolean;
-}
-interface PlainRead {
-  read: Map<string, PlainCard>;
-  kept: number;
-  missingFiles: number;
-}
-interface PlainTally {
-  done: number;
-  kept: number;
-  failed: number;
-  /** Cards written again with the same text the earlier version had. */
-  same: number;
-  /** How many cards failed for each reason, to tell the user why and what to do. */
-  why: Partial<Record<PlainWhy, number>>;
-  /** Which numbers stopped which cards, for the notice. */
-  detail: string[];
-  /** AI calls made, and how many of them were the one retry of cards that failed the first time. */
-  calls: number;
-  retried: number;
+  path: string;
 }
 
+/** The content of a card without the open-items marker; a content that is only pictures has nothing to rewrite. */
+const originalContent = (detail: string): string => {
+  const text = splitOpenItems(detail).text.trim();
+  return withoutPictures(text) ? text : "";
+};
+/** What the stored text was made from: a picture added to or taken from the original changes no word of it. */
+const contentSource = (content: string): string => plainDetailHash(withoutPictures(content));
+
 /**
- * 白話版 of a knowledge tree: the summary and preview of every card rewritten in the style of the tree's first tab, stored in each
- * card's own note beside the original (core/plain-language/note-store.ts). Nothing the AI flows read changes. A card whose plain
- * version the user edited stays; an older plain version is backed up before it is replaced, and the run is one undo step.
+ * 全部改寫 of a tab: every text the cards of the tree already have (summary, preview, content) rewritten in the tone of the tab,
+ * beside the original in each card's own note (core/plain-language/note-store.ts). It writes the cards that have no such text yet
+ * or whose original changed; what the user edited stays, an earlier text is backed up first, and a run is one undo step.
  */
 export class PlainLanguageRun {
-  /** Asks whether to start; a test replaces it. */
   /** One AI call of a few cards; a test replaces it. */
   call = (request: PlainLanguageRequest, signal: AbortSignal): Promise<PlainLanguageReply> =>
     runPlainLanguage(this.plugin.aiCalls, request, signal);
-  confirm: (text: PlainAsk) => Promise<PlainMode | null> = text =>
-    new Promise<PlainMode | null>(resolve => new PlainConfirm(this.plugin.app, text, resolve).open());
-  /** Why a card has no plain version after the last run (the one retry included); the card says it and offers to try again. */
-  readonly failures = new Map<string, PlainWhy>();
   constructor(private readonly host: TreeProofControlHost) {}
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
   }
 
-  /** The tab a run writes: the tree's first, or the default one (saved with the map only once the run is confirmed). */
-  private tabFor(map: MapDocument, rootId: string, tabId?: string): { tab: PlainTab; saved: boolean } {
-    const tabs = readPlainTabs(map.plainTabs, rootId);
-    const tab = tabId ? tabs.find(item => item.id === tabId) : tabs[0];
-    // "plain" is the id of the default tab, which is saved with the map only when its first run is confirmed.
-    if (tabId && !tab && tabId !== "plain") throw new Error("Unknown plain tab");
-    return tab
-      ? { tab, saved: true }
-      : { tab: defaultPlainTab(t("ui.plain_default_tab_name"), t("ui.plain_default_instruction")), saved: false };
-  }
-
-  /** `only`: write this tab (else the tree's first); `redo`: write every card again (the settings of the tab changed). */
-  async run(
-    trees: readonly PlainTree[],
-    run: PlainRun,
-    only?: { tabId: string; redo?: boolean; draft?: Omit<PlainTab, "id">; cards?: readonly string[] }
-  ): Promise<void> {
+  async run(trees: readonly PlainTree[], run: PlainRunContext, { tabs, redo }: PlainOrder): Promise<void> {
     const { model, reasoning } = this.host.runAvailability().runChoice();
-    for (const whole of trees) {
-      // One card (the "write this one" button of a card) is a run over a tree that writes only that card.
-      const tree = only?.cards ? { ...whole, write: whole.write.filter(id => only.cards!.includes(id)) } : whole;
-      if (run.signal.aborted) return;
-      if (!tree.write.length) {
-        new Notice(t("ui.plain_nothing"));
-        continue;
-      }
-      const root = tree.cards[0];
-      const found = this.tabFor(run.map, root.id, only?.tabId);
-      // New settings of a tab are used for this run and saved with it, only once the user has confirmed.
-      const tab = only?.draft ? { ...found.tab, ...only.draft } : found.tab;
-      const saved = found.saved && !only?.draft;
-      const prepared = await this.readCards(tree, tab, run.map);
-      const all = prepared.read.size;
-      const missing = [...prepared.read.values()].filter(card => !card.fresh).length;
-      if (only?.cards && !all) {
-        new Notice(t("ui.plain_card_kept"));
-        continue;
-      }
-      // The count the user sees is the tree's: cards that stay as they are (edited, locked, no summary) are counted and named.
-      const shown = all + prepared.kept;
-      const keptText = prepared.kept ? t("ui.plain_confirm_kept_0", prepared.kept) : "";
-      const ask: PlainAsk = {
-        title: t("ui.plain_confirm_title"),
-        body: only?.cards
-          ? all === 1
-            ? t("ui.plain_card_confirm_0", [...prepared.read.values()][0].title)
-            : t("ui.plain_cards_confirm_0_1", all, plainCalls(all))
-          : (missing === all || only?.redo
-              ? t("ui.plain_confirm_body_0_1_2", root.title, shown, plainCalls(all))
-              : t(
-                  "ui.plain_confirm_again_0_1_2_3_4_5",
-                  root.title,
-                  shown,
-                  all - missing,
-                  missing,
-                  plainCalls(missing),
-                  plainCalls(all)
-                )) + keptText,
-        missing: only?.redo ? all : missing,
-        all,
-        ...plainAskExtras(this.plugin, model)
-      };
-      const mode = await this.confirm(ask);
-      if (!mode) continue;
-      // The usage notice was part of the box the user just agreed to (the box showed its full text): it is not asked again.
-      await plainConsentGiven(this.plugin, ask, model);
-      const confirmed = await this.plugin.confirmAiUsage(model, async () => {
-        if (!saved && run.live()) {
-          await this.host.mapWrite().mapChange(map => {
-            const tabs = readPlainTabs(map.plainTabs, root.id);
-            map.plainTabs = withPlainTabs(
-              map.plainTabs,
-              root.id,
-              tabs.some(item => item.id === tab.id) ? tabs.map(item => (item.id === tab.id ? tab : item)) : [tab]
-            );
-          }, false);
-        }
-        await this.writeTree(tree, tab, run, { model, reasoning }, prepared, mode);
-      });
-      if (!confirmed) new Notice(t("ui.research_all_not_started"));
-    }
-  }
-
-  /** What each call reads: the note as it is now (the write is refused when the file changed meanwhile), and which cards are already up to date. */
-  private async readCards(tree: PlainTree, tab: PlainTab, map: MapDocument): Promise<PlainRead> {
-    const pathOf = new Map(map.nodes.map(node => [node.id, node.path]));
-    const vault = this.host.noteRecord().vault();
-    const result: PlainRead = { read: new Map(), kept: 0, missingFiles: 0 };
-    for (const id of tree.write) {
-      const path = pathOf.get(id);
-      const file = path ? vault.getAbstractFileByPath(path) : null;
-      if (!(file instanceof TFile)) {
-        result.missingFiles++;
-        continue;
-      }
-      const note = await this.plugin.repo.readNote(file.path, map).catch(() => null);
-      const raw = await vault.read(file);
-      if (!note || note.aiLocked || !note.summary.trim() || isPlaceholder(note.summary)) {
-        result.kept++;
-        continue;
-      }
-      const old = readPlain(raw, tab.id);
-      // Q5: a plain version the user changed is theirs and stays.
-      if (old && old.hash && old.hash !== plainTextHash(old)) {
-        result.kept++;
-        continue;
-      }
-      const preview = note.previewSection ?? "";
-      result.read.set(id, {
-        raw,
-        title: note.title,
-        summary: note.summary,
-        preview,
-        fresh: !!old && old.source === plainSourceHash(note.summary, preview)
-      });
-    }
-    return result;
-  }
-
-  private async writeTree(
-    tree: PlainTree,
-    tab: PlainTab,
-    { map, signal, live }: PlainRun,
-    { model, reasoning }: ModelChoice,
-    prepared: PlainRead,
-    mode: PlainMode
-  ): Promise<void> {
-    const context = this.host.cardContext();
-    const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
-    const language = base.contentLanguage ?? base.language;
-    const pathOf = new Map(map.nodes.map(node => [node.id, node.path]));
-    const tally: PlainTally = {
-      done: 0,
-      kept: prepared.kept,
-      failed: 0,
-      same: 0,
-      why: {},
-      detail: [],
-      calls: 0,
-      retried: 0
-    };
-    const fail = (why: PlainWhy, count = 1): void => {
-      tally.failed += count;
-      tally.why[why] = (tally.why[why] ?? 0) + count;
-    };
-    const undo: CardUndoItem[] = [];
-    const heading = t("ui.plain_heading_0", tab.name);
-    const read = new Map([...prepared.read].filter(([, card]) => mode === "all" || !card.fresh));
-    // A card whose plain version is up to date is left out of the count when only the missing ones are written.
-    const total = tree.write.length - (prepared.read.size - read.size);
-    if (prepared.missingFiles) fail("write", prepared.missingFiles);
-    const progress = new Notice(t("ui.plain_progress_0_1", 0, total), 0);
-    const tick = (): void => {
-      progress.setMessage?.(t("ui.plain_progress_0_1", tally.done + tally.kept + tally.failed, total));
-    };
-    const ids = [...read.keys()];
-    /** A card that failed the first time, with why: it gets one more try (once per card, A3), and is counted as failed only after it. */
-    const again = new Map<string, { why: PlainWhy; detail?: string }>();
-    const pass = async (cardIds: string[], final: boolean): Promise<void> => {
+    const confirmed = await this.plugin.confirmAiUsage(model, async () => {
+      const { map, signal } = run;
+      const context = this.host.cardContext();
+      const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
+      const reasons: SkipReason[] = trees.flatMap(tree => tree.leave);
+      const failedTitles: string[] = [];
+      const undo: CardUndoItem[] = [];
+      const waiting = new Set<string>();
+      // The calls of all trees share one limit.
       const queue: Array<() => Promise<void>> = [];
-      const miss = (id: string, why: PlainWhy, detail?: string): void => {
-        if (!final) return void again.set(id, { why, ...(detail ? { detail } : {}) });
-        fail(why);
-        if (detail) tally.detail.push(detail);
-        this.failures.set(id, why);
-      };
-      for (let from = 0; from < cardIds.length; from += PLAIN_LANGUAGE_CARDS) {
-        const batch = cardIds.slice(from, from + PLAIN_LANGUAGE_CARDS);
-        queue.push(async () => {
-          try {
-            tally.calls++;
-            if (final) tally.retried++;
-            const reply = await this.call(
-              {
-                ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
-                language,
-                model: base.model,
-                reasoning: base.reasoning,
-                title: map.title,
-                style: tab.instruction,
-                rewritePreview: tab.preview,
-                cards: tree.cards
-                  .filter(card => batch.includes(card.id))
-                  .map(card => ({
-                    id: card.id,
-                    title: read.get(card.id)!.title,
-                    parentId: card.parentId,
-                    summary: read.get(card.id)!.summary,
-                    preview: read.get(card.id)!.preview
-                  }))
-              },
-              signal
-            );
-            // A reply that came back is written even when a stop was pressed meanwhile: its call is paid for and the write is local.
-            for (const id of batch) {
-              const text = reply.texts.get(id);
-              if (!text) {
-                const why = reply.rejected.get(id);
-                if (why === "numbers" || why === "links")
-                  miss(id, why, `${read.get(id)!.title}：${(reply.blocked?.get(id) ?? []).join("、")}`);
-                else miss(id, "missing");
-                continue;
+      let done = 0;
+      let failure: unknown;
+      for (const tree of trees) {
+        const tab = tabs.get(tree.cards[0].id);
+        if (!tab) continue;
+        const cards: PlainCard[] = [];
+        for (const id of tree.write) {
+          const card = await this.readCard(id, map, tab, redo);
+          if (typeof card === "string") reasons.push(card);
+          else cards.push(card);
+        }
+        for (const { id } of cards) waiting.add(id);
+        for (const batch of plainLanguageBatches(cards))
+          queue.push(async () => {
+            const failed = new Set(batch);
+            try {
+              const reply = await this.call(
+                {
+                  ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
+                  language: base.contentLanguage ?? base.language,
+                  model: base.model,
+                  reasoning: base.reasoning,
+                  title: map.title,
+                  style: tab.instruction,
+                  outline: tree.cards.map(({ id, title, parentId }) => ({ id, title, parentId })),
+                  cards: batch
+                },
+                signal
+              );
+              // A reply that came back is written even when a stop was pressed meanwhile.
+              for (const card of batch) {
+                const text = reply.texts.get(card.id);
+                const why = reply.rejected.get(card.id);
+                if (!text || why)
+                  this.plugin.logs.appendLog("warn", `plain-language card not written whole: ${why ?? "no text"}`);
+                const wrote = text ? await this.writeCard(card, text, tab, undo) : "failed";
+                if (wrote === "failed" || why) continue;
+                failed.delete(card);
+                if (wrote === "written") done++;
+                else reasons.push(wrote);
               }
-              this.failures.delete(id);
-              await this.writeCard(text, read.get(id)!, pathOf.get(id)!, tab, heading, tally, fail, undo);
+            } catch (error) {
+              // The cards of a call the stop button ended are the ones not written yet.
+              if (signal.aborted) return;
+              failure ??= error;
+            } finally {
+              for (const { id } of batch) waiting.delete(id);
+              run.writing(waiting);
+              if (!signal.aborted) failedTitles.push(...[...failed].map(card => card.title));
             }
-          } catch (error) {
-            // A call stopped by the stop button is not a failure: its cards are the ones not written yet.
-            if (!signal.aborted && (error as { name?: string })?.name !== "AbortError") {
-              if (final) errorNotice(error);
-              for (const id of batch) miss(id, "error");
-            }
-          } finally {
-            tick();
-          }
-        });
+          });
       }
+      run.writing(waiting);
       const worker = async (): Promise<void> => {
         for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) await next();
       };
       await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, worker));
+      if (failure !== undefined) errorNotice(failure);
+      const name = t("ui.plain_rewrite_all");
+      new Notice(
+        runReport({
+          name,
+          stopped: signal.aborted,
+          total: trees.flatMap(tree => tree.cards).length,
+          done,
+          failed: failedTitles.length,
+          failedTitles,
+          reasons
+        })
+      );
+      if (!run.live()) return;
+      this.pushUndo(undo, name);
+      if (undo.length) await this.host.mapWrite().hydrate();
+    });
+    if (!confirmed) new Notice(t("ui.plain_not_started"));
+  }
+
+  /** What the tab still needs of this card, read from its note as it is now; or why nothing of it is written. */
+  private async readCard(id: string, map: MapDocument, tab: PlainTab, redo: boolean): Promise<PlainCard | SkipReason> {
+    const path = map.nodes.find(node => node.id === id)?.path ?? "";
+    const vault = this.host.noteRecord().vault();
+    const file = vault.getAbstractFileByPath(path);
+    const note = file instanceof TFile ? await this.plugin.repo.readNote(path, map).catch(() => null) : null;
+    if (!note || !(file instanceof TFile)) return "left";
+    if (note.aiLocked) return "locked";
+    const summary = isPlaceholder(note.summary) ? "" : note.summary.trim();
+    const preview = (note.previewSection ?? "").trim();
+    const content = originalContent(note.detail);
+    if (!summary && !preview && !content) return "empty";
+    const raw = await vault.read(file);
+    const face = readPlain(raw, tab.id);
+    const body = readPlainDetail(raw, tab.id);
+    const faceEdited = plainEdited(face);
+    const bodyEdited = plainDetailEdited(body);
+    const faceFresh =
+      !redo &&
+      face?.source === plainSourceHash(note.summary, preview) &&
+      (!summary || !!face.summary.trim()) &&
+      (!preview || !!face.preview);
+    const bodyFresh = !redo && body?.source === contentSource(content);
+    const writeFace = !!(summary || preview) && !faceEdited && !faceFresh;
+    const writeBody = !!content && !bodyEdited && !bodyFresh;
+    if (!writeFace && !writeBody) return faceEdited || bodyEdited ? "edited" : "same";
+    return {
+      id,
+      path,
+      title: note.title,
+      summary: writeFace ? summary : "",
+      preview: writeFace ? preview : "",
+      content: writeBody ? content : ""
     };
-    await pass(ids, false);
-    if (again.size && !signal.aborted) {
-      const retry = new Map(again);
-      again.clear();
-      await pass([...retry.keys()], true);
-    }
-    progress.hide?.();
-    const counts = [total, tally.done, tally.kept, tally.failed] as const;
-    const unfinished = signal.aborted ? Math.max(0, total - tally.done - tally.kept - tally.failed) : 0;
-    new Notice(
-      t(signal.aborted ? "ui.plain_stopped_0_1_2_3" : "ui.plain_finished_0_1_2_3", ...counts) +
-        t("ui.plain_calls_0_1", tally.calls, tally.retried) +
-        this.whyText(tally, unfinished) +
-        (tally.same ? ` ${t("ui.plain_same_0", tally.same)}` : "")
+  }
+
+  /** The texts of one card into its note as it is now: only this tab's keys and sections change. */
+  private async writeCard(
+    card: PlainCard,
+    text: PlainLanguageText,
+    tab: PlainTab,
+    undo: CardUndoItem[]
+  ): Promise<"written" | "failed" | SkipReason> {
+    let skipped: SkipReason | undefined;
+    const item = await this.change(
+      card.path,
+      card.title,
+      raw => {
+        skipped = undefined;
+        if (noteTextAiLocked(raw, parseYaml)) {
+          skipped = "locked";
+          return raw;
+        }
+        let next = raw;
+        if ((text.summary || text.preview) && !plainEdited(readPlain(raw, tab.id)))
+          next = writePlain(
+            next,
+            tab.id,
+            {
+              summary: text.summary,
+              preview: text.preview,
+              source: plainSourceHash(card.summary, card.preview),
+              hash: plainTextHash(plainStoredText(text))
+            },
+            t("ui.plain_heading_0", tab.name)
+          );
+        if (text.content && !plainDetailEdited(readPlainDetail(raw, tab.id)))
+          next = writePlainDetail(
+            next,
+            tab.id,
+            {
+              text: text.content,
+              source: contentSource(card.content),
+              hash: plainDetailHash(plainDetailSafe(text.content))
+            },
+            t("ui.plain_detail_heading_0", tab.name)
+          );
+        if (next === raw) skipped = "edited";
+        return next;
+      },
+      tab.id
     );
-    if (undo.length && live()) {
-      const step = joinCardUndo(undo, t("ui.research_all_plain"));
-      this.host.session().history.pushSolo(step, []);
-      this.host.updateHistoryButtons();
-    }
-    if (live()) await this.host.mapWrite().hydrate();
+    if (item) undo.push(item);
+    return item ? "written" : (skipped ?? "failed");
+  }
+
+  /** The user typed the summary of a card in a tab: it is theirs from now on, and one undo step. */
+  async ownSummary(card: { path: string; title: string }, tab: PlainTab, summary: string): Promise<void> {
+    const heading = t("ui.plain_heading_0", tab.name);
+    const item = await this.change(
+      card.path,
+      card.title,
+      raw => writeOwnPlainSummary(raw, tab.id, summary, heading),
+      tab.id
+    );
+    if (!item) return void new Notice(t("ui.plain_summary_not_saved"));
+    this.pushUndo([item], t("ui.card_edit_summary_label"));
+    await this.host.mapWrite().hydrate();
+  }
+
+  private pushUndo(items: readonly CardUndoItem[], label: string): void {
+    if (!items.length) return;
+    this.host.session().history.pushSolo(joinCardUndo(items, label), []);
+    this.host.updateHistoryButtons();
   }
 
   /**
-   * One card's plain version into its note. The note is read again when it changed since the run began (only this tab's keys and
-   * section are touched, so the rest of the new text stays); a plain version the user edited is kept; an earlier one is backed up first.
+   * Changes a note to `build(raw)`, reading it again when it changed meanwhile; a text of this tab that is there is backed up first.
+   * Returns the way back, or undefined when nothing was written.
    */
-  private async writeCard(
-    text: PlainLanguageText,
-    source: { raw: string; title: string; summary: string; preview: string },
+  private async change(
     path: string,
-    tab: PlainTab,
-    heading: string,
-    tally: PlainTally,
-    fail: (why: PlainWhy) => void,
-    undo: CardUndoItem[]
-  ): Promise<void> {
+    name: string,
+    build: (raw: string) => string,
+    tabId: string
+  ): Promise<CardUndoItem | undefined> {
     const vault = this.host.noteRecord().vault();
-    const stored: PlainStored = {
-      ...text,
-      source: plainSourceHash(source.summary, source.preview),
-      hash: plainTextHash(plainStoredText(text))
-    };
     for (let attempt = 0; attempt < 3; attempt++) {
       const file = vault.getAbstractFileByPath(path);
-      if (!(file instanceof TFile)) return fail("write");
-      const raw = attempt === 0 ? source.raw : await vault.read(file);
-      // A note locked against the AI while the call ran stays as it is.
-      if (noteTextAiLocked(raw, parseYaml)) {
-        tally.kept++;
-        return;
-      }
-      const old = readPlain(raw, tab.id);
-      if (old && old.hash && old.hash !== plainTextHash(old)) {
-        tally.kept++;
-        return;
-      }
-      // An earlier plain version is replaced only after the note is backed up.
-      if (old && !(await this.backup(path))) return fail("write");
-      const next = writePlain(raw, tab.id, stored, heading);
-      let wrote = false;
-      await vault.process(file, current => {
-        if (current !== raw) return current;
-        wrote = true;
-        return next;
-      });
-      if (!wrote) continue;
-      tally.done++;
-      if (old && old.summary === text.summary && old.preview === text.preview) tally.same++;
-      undo.push({
-        name: source.title,
-        undo: async () => this.swap(path, next, raw),
-        redo: async () => this.swap(path, raw, next)
-      });
-      return;
+      if (!(file instanceof TFile)) return undefined;
+      const raw = await vault.read(file);
+      const next = build(raw);
+      if (next === raw) return undefined;
+      if ((readPlain(raw, tabId) || readPlainDetail(raw, tabId)) && !(await this.backup(path, raw))) return undefined;
+      if (await this.swap(path, raw, next))
+        return {
+          name,
+          undo: async () => this.swapBack(path, next, raw),
+          redo: async () => this.swapBack(path, raw, next)
+        };
     }
-    fail("changed");
+    return undefined;
   }
-
-  /** The reasons cards were not written, and that running the version again retries them; empty when every card was written or kept. */
-  private whyText(tally: PlainTally, unfinished: number): string {
-    const parts = (Object.entries(tally.why) as Array<[PlainWhy, number]>).map(
-      ([why, count]) =>
-        t(`ui.plain_why_${why}_0` as const, count) +
-        (why === (tally.why.numbers ? "numbers" : "links") && tally.detail.length
-          ? `（${tally.detail.slice(0, 4).join("；")}）`
-          : "")
-    );
-    if (unfinished) parts.push(t("ui.plain_why_unfinished_0", unfinished));
-    return parts.length ? ` ${t("ui.plain_why_0", parts.join("；"))}` : "";
-  }
-
-  /** Puts `to` in the note, only while it still holds `from` (the text a step wrote); otherwise the note changed since and stays. */
-  private async swap(path: string, from: string, to: string): Promise<void> {
+  /** Puts `to` in the note, only while it still holds `from`. */
+  private async swap(path: string, from: string, to: string): Promise<boolean> {
     const vault = this.host.noteRecord().vault();
     const file = vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) throw new Error(path);
+    if (!(file instanceof TFile)) return false;
     let swapped = false;
     await vault.process(file, current => {
       if (current !== from) return current;
       swapped = true;
       return to;
     });
-    if (!swapped) throw new Error(path);
+    return swapped;
   }
-
-  private async backup(path: string): Promise<boolean> {
+  private async swapBack(path: string, from: string, to: string): Promise<void> {
+    if (!(await this.swap(path, from, to))) throw new Error(path);
+  }
+  private async backup(path: string, raw: string): Promise<boolean> {
     try {
-      const record = this.host.noteRecord();
-      return (await record.bookBackupNote(path, await record.writebackHooks().readRaw!(path))).ok;
+      return (await this.host.noteRecord().bookBackupNote(path, raw)).ok;
     } catch {
       return false;
     }

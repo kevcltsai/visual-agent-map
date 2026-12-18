@@ -157,7 +157,7 @@ import { canParent, descendants, analysisRoles, type MapDocument, type MapNode, 
 import { History } from "../../map-history";
 import { DEFAULT_CARD_HEIGHT, layoutOf, orderSiblings } from "../../map-layout";
 import { anchorContextFor } from "./anchor-context";
-import { isManagedMapPath, normalizeMapChatOpen, type Note, type NotePatch, isPlaceholder } from "../../repository";
+import { isManagedMapPath, normalizeMapChatOpen, type Note, type NotePatch } from "../../repository";
 
 import { type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
 import {
@@ -2073,10 +2073,10 @@ export class VisualAgentMapView extends ItemView {
           .onClick(() => this.mapExport.exportExchange(format))
       );
   }
-  /** Runs a card-tool action unless a presentation or a 白話 tab is on: both are read-only, so these entries do nothing. */
-  private whenEditing(action: () => void): void {
-    if (this.presentationSession.presentation || this.noteLoading.notesLoading() || this.treeProof.plain.any()) return;
-    action();
+  /** Runs a card-tool action unless a presentation (these entries do nothing) or a tab (it says why; a fold is of the view) is on. */
+  private whenEditing(action: () => void, folding = false): void {
+    if (this.presentationSession.presentation || this.noteLoading.notesLoading()) return;
+    if (folding || !this.treeProof.plain.refuses()) action();
   }
   private knowledgeRefLayerState?: KnowledgeRefLayer;
   /** The references to other-map cards (knowledge-ref-layer.ts). */
@@ -2378,7 +2378,7 @@ export class VisualAgentMapView extends ItemView {
     this.whenEditing(() => {
       this.mapCanvas.focusNodeId = node.id;
       this.layoutControls.toggleCollapsed(node);
-    });
+    }, true);
   }
   private onCanvasContextMenu(event: MouseEvent): void {
     const hit = event.target as Element | null;
@@ -2585,7 +2585,7 @@ export class VisualAgentMapView extends ItemView {
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
     void this.plugin
-      .openDetails(this.plugin.repo.file(node.path), intent)
+      .openDetails(this.plugin.repo.file(node.path), intent, this.treeProof.plain.tabOf(node.id)?.id)
       .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
   }
   /**
@@ -2695,7 +2695,7 @@ export class VisualAgentMapView extends ItemView {
           this.cardTextEdit.cardTextEditable() &&
           !this.plugin.researchProgress?.get(node.path)?.preview?.summary &&
           this.cardTextEdit.inlineSummary?.id !== node.id &&
-          isPlaceholder(note.summary)
+          this.treeProof.plain.lacksSummary(node.id, note.summary)
         );
       },
       bookMenu: () =>
@@ -2926,7 +2926,7 @@ export class VisualAgentMapView extends ItemView {
     this.headerBar.renderNewMapButton(toolbar);
     // A picture book shows its own progress bar (running, stopped or done): the "researched x / y" meter is hidden while it is there.
     if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading() && !this.bookBar.showsBookBar())
-      this.researchPaint.renderResearchProgress(toolbar);
+      this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainLeft());
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
     if (this.map) this.headerBar.renderHeaderActions(headerActions);
     this.bookBar.renderBookPipelineBar(toolbar);
@@ -3182,7 +3182,7 @@ export class VisualAgentMapView extends ItemView {
     this.mapCamera.transform();
     this.edgeLayer.drawEdges();
     restoreChatFocus();
-    this.topicChatWindows.remountTopicChat(topicChatHeld);
+    this.topicChatWindows.remountTopicChat(topicChatHeld, this.treeProof.plain.any());
     this.cardStyle.remountStylePopover(styleHeld);
     this.treeProofMenu.remountTreePicker(pickerHeld);
     keepMapFocus();
@@ -3348,7 +3348,7 @@ export class VisualAgentMapView extends ItemView {
       if (shownNode.collapsed) {
         // A folded branch keeps its count on the card; expanding is a header button.
         const collapse = this.uiParts.button(header, t("ui.expand_0", count), () =>
-          this.whenEditing(() => this.layoutControls.toggleCollapsed(node))
+          this.whenEditing(() => this.layoutControls.toggleCollapsed(node), true)
         );
         collapse.addClass("vam-collapse-button", "is-collapsed");
         collapse.setAttr("aria-expanded", "false");
@@ -3546,7 +3546,7 @@ export class VisualAgentMapView extends ItemView {
     const addLine = card.querySelector<HTMLElement>(".vam-card-summary-add");
     const typing = this.cardTextEdit.inlineSummary?.id === node.id;
     const editable = this.cardTextEdit.cardTextEditable();
-    if (isPlaceholder(note.summary)) {
+    if (this.treeProof.plain.lacksSummary(node.id, note.summary)) {
       summary?.remove();
       // The faint "add a summary" line takes the summary's place (and goes again once a summary exists).
       if (!addLine && !typing && editable && title) {
@@ -3560,7 +3560,7 @@ export class VisualAgentMapView extends ItemView {
         title.after(summary);
         this.cardCoverLayer.arrangeCardCover(card);
       }
-      paintSummary(summary, note.summary);
+      paintSummary(summary, this.treeProof.plain.previewNote(node.id, note).summary);
       this.researchPaint.paintPreviewLabel(card, false);
       if (editable) summary?.addClass("is-inline-editable");
     }
@@ -3707,8 +3707,7 @@ export class VisualAgentMapView extends ItemView {
       plainPorts: () => ({
         mapLayout: this.mapLayout,
         mapCanvas: this.mapCanvas,
-        presentation: !!this.presentationSession.presentation,
-        focus: node => this.mapCamera.focusNode(node, false)
+        presentation: !!this.presentationSession.presentation
       }),
       render: () => this.render(),
       closed: () => this.closed,
@@ -5115,8 +5114,8 @@ export class VisualAgentMapView extends ItemView {
       presentation: () => this.presentationSession.presentation,
       render: () => this.render(),
       selection: () => this.selection,
-      summaries: () => this.summaries,
-      travel: forward => this.historyTravel.travel(forward)
+      travel: forward => this.historyTravel.travel(forward),
+      tabSummary: node => this.treeProof.tabSummary(node)
     }));
   }
   private cardResizeState?: CardResize;

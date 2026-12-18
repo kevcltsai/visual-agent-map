@@ -13,8 +13,12 @@ import { type MapWrite } from "./map-write";
 import { type NoteLoading } from "./note-loading";
 import { type PresentationState } from "./presentation-mode";
 import { type TopicSelection } from "./topic-selection";
-import { type Summaries } from "./summaries";
 import { type MapSession } from "./session/map-session";
+
+const growSummaryInput = (area: HTMLTextAreaElement): void => {
+  area.setCssProps({ "--vam-summary-height": "auto" });
+  area.setCssProps({ "--vam-summary-height": `${area.scrollHeight}px` });
+};
 
 /** What typing a name or summary in place needs from the map view. */
 export interface CardTextEditHost {
@@ -30,9 +34,10 @@ export interface CardTextEditHost {
   noteLoading(): NoteLoading;
   presentation(): PresentationState | null;
   selection(): TopicSelection;
-  summaries(): Summaries;
   render(): void;
   travel(redo: boolean): Promise<void>;
+  /** The summary of a card whose tree shows a tab, and how to save it; undefined when it shows the original. */
+  tabSummary(node: MapNode): { text: string; save(text: string): Promise<void> } | undefined;
 }
 
 /** The fields that edit the map title, a card title or a card summary in place; their drafts outlive a repaint. */
@@ -50,7 +55,14 @@ export class CardTextEdit {
     caret?: number | null;
   } | null = null;
   /** The card summary being typed in place. `original` is what the card showed when the edit opened (blank for a placeholder). */
-  inlineSummary: { id: string; draft: string; original: string; caret?: number | null } | null = null;
+  inlineSummary: {
+    id: string;
+    draft: string;
+    original: string;
+    caret?: number | null;
+    /** The tab the text belongs to, fixed when the field opens: it is never saved to another tab or the original. */
+    tab: ReturnType<CardTextEditHost["tabSummary"]>;
+  } | null = null;
   suspendInlineSummary: (() => void) | null = null;
   inlineSummaryInput: HTMLTextAreaElement | null = null;
   /** Ends the live in-place name field without saving (a repaint is about to replace it); the draft stays in `inlineName`. */
@@ -108,9 +120,6 @@ export class CardTextEdit {
   }
   private get selection(): TopicSelection {
     return this.host.selection();
-  }
-  private get summaries(): Summaries {
-    return this.host.summaries();
   }
   private get contentEl(): HTMLElement {
     return this.host.contentEl();
@@ -247,7 +256,7 @@ export class CardTextEdit {
       area.focus({ preventScroll: true });
       const at = Math.min(this.inlineSummary.caret ?? area.value.length, area.value.length);
       area.setSelectionRange?.(at, at);
-      this.summaries.growSummaryInput(area);
+      growSummaryInput(area);
     } finally {
       this.mapCanvas.restoringFocus = false;
       this.canvasHold.keepCanvasOnFieldRestore = false;
@@ -366,7 +375,8 @@ export class CardTextEdit {
   /** The card title becomes a field in place (F2, a click on the title, the command). Enter or leaving saves, Esc cancels. */
   startCardTitleEdit(node: MapNode, at: { caret?: number | null; select?: boolean } = {}): void {
     const note = this.notes.get(node.id);
-    if (!note || !this.cardTextEditable() || this.inlineName) return;
+    // A tab shows the same tree: its titles are changed in the original.
+    if (!note || !this.cardTextEditable() || this.inlineName || this.host.tabSummary(node)) return;
     // The field opens where the user is looking: a click's held tool-row pan must not move it away.
     this.canvasHold.clickPan?.stop();
     this.suspendInlineSummary?.();
@@ -399,8 +409,9 @@ export class CardTextEdit {
     const note = this.notes.get(node.id);
     if (!note || !this.cardTextEditable() || this.inlineSummary || this.inlineName) return;
     this.canvasHold.clickPan?.stop();
-    const original = isPlaceholder(note.summary) ? "" : note.summary;
-    this.inlineSummary = { id: node.id, draft: original, original, caret };
+    const tab = this.host.tabSummary(node);
+    const original = tab?.text ?? (isPlaceholder(note.summary) ? "" : note.summary);
+    this.inlineSummary = { id: node.id, draft: original, original, caret, tab };
     this.host.render();
   }
   /** Draws the card summary's field in place of the summary text. */
@@ -425,6 +436,7 @@ export class CardTextEdit {
     const finish = (save: boolean, keepFocus = false): void => {
       if (!live) return;
       const value = area.value.trim();
+      const { tab } = state;
       release();
       this.inlineSummary = null;
       this.inlineSummaryInput = null;
@@ -436,13 +448,14 @@ export class CardTextEdit {
       if (!save || value === state.original.trim()) this.renderAfterRelease();
       else
         this.mapQueue.enqueue(async () => {
-          await this.mapWrite.noteChange(node, { summary: value, summaryTextHash: value ? SUMMARY_MANUAL : "" });
+          if (tab) await tab.save(value);
+          else await this.mapWrite.noteChange(node, { summary: value, summaryTextHash: value ? SUMMARY_MANUAL : "" });
         });
     };
     area.addEventListener("input", () => {
       state.draft = area.value;
       state.caret = undefined;
-      this.summaries.growSummaryInput(area);
+      growSummaryInput(area);
     });
     area.addEventListener("keydown", event => {
       // The field owns its keys: shortcuts, arrows and Delete must not reach the canvas.
@@ -473,7 +486,8 @@ export class CardTextEdit {
     node: MapNode,
     wasSelected: boolean
   ): boolean {
-    if (!this.cardTextEditable() || !this.notes.has(node.id)) return false;
+    // Zoomed out only the title is drawn: the hidden summary under it is not what was clicked.
+    if (!this.cardTextEditable() || !this.notes.has(node.id) || this.mapCanvas.zoomTier === "overview") return false;
     const target = point.target as Element | null;
     if (target?.closest?.("button, input, textarea")) return false;
     const hit = (el: HTMLElement | null): boolean => {

@@ -263,7 +263,8 @@ export class ResearchPaint {
   private researchedCount(): number {
     return (this.map?.nodes ?? []).filter(node => this.notes.get(node.id)?.status === "completed").length;
   }
-  renderResearchProgress(parent: HTMLElement): void {
+  /** `rewriting`: the cards 全部改寫 still has to write, shown where research shows how many it runs. */
+  renderResearchProgress(parent: HTMLElement, rewriting: number): void {
     const nodes = this.map?.nodes ?? [];
     const done = this.researchedCount();
     const progress = parent.createDiv("vam-research-progress");
@@ -282,6 +283,8 @@ export class ResearchPaint {
       node => this.plugin.topicRuns.isBusy(node.path) || this.plugin.quickExpandPending?.has(node.path)
     ).length;
     if (running) progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.researching_0", running) });
+    if (rewriting)
+      progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.plain_writing_0", rewriting) });
   }
   /** A topic waiting in a batch (multi-topic or shallow research) for a free slot; it is not running yet. */
   isResearchQueued(node: MapNode): boolean {

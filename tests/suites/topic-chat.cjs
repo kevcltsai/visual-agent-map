@@ -676,6 +676,15 @@ integrationTest('topic chat entries: the card toolbar Research and the right-cli
   assert.ok(sites.length >= 1); assert.ok(sites.every(site => site.includes('openTopicChat') && !/NextStep|Modal/.test(site)), sites.join('\n'));
 });
 
+integrationTest('topic chat closes when a tab of the tree shows (no research there); its draft is there when it is opened again', async () => {
+  const h = await harness();
+  h.host('a').setDraft('expand', 'my draft');
+  h.view.topicChatWindows.remountTopicChat(h.view.topicChatWindows.detachTopicChat(), true);
+  assert.equal(h.view.topicChatRequest.topicChatOpen, null);
+  assert.equal(h.entry('a').session.draftText, 'my draft');
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'), /remountTopicChat\(topicChatHeld, this\.treeProof\.plain\.any\(\)\)/);
+});
+
 integrationTest('topic chat opens one window at a time: opening B closes A, A keeps its conversation, a repaint keeps the window and its draft', async () => {
   const h = await harness();
   const a = h.host('a'); a.setDraft('expand', 'my draft');

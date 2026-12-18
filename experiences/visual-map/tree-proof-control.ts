@@ -1,17 +1,5 @@
 import { outputLanguageForMap } from "../../core/content-language";
 import { ResearchLevels } from "./research-levels";
-import {
-  plainDetailSafe,
-  plainSourceHash,
-  plainStoredText,
-  readPlain,
-  readPlainDetail,
-  writePlain,
-  writePlainDetail
-} from "../../core/plain-language/note-store";
-import { PLAIN_USER_HASH, askPlainEdit, editNote } from "./plain-edit";
-import { PlainDetailReader, plainDetailState } from "./plain-detail-reader";
-import { PlainDetailRun, originalDetailOf } from "./plain-detail-run";
 import { PlainView } from "./plain-view";
 import { PlainTabBar } from "./plain-tab-bar";
 import type { MapLayout } from "./map-layout";
@@ -24,7 +12,7 @@ import { NoteWriteRecord } from "./note-write-record";
 import { RunAvailability } from "./run-availability";
 import { CardRuns } from "./card-runs";
 import { t } from "../../i18n";
-import { Notice, TFile, type Component } from "obsidian";
+import { Notice } from "obsidian";
 import { ResearchAllRuns } from "./research-all";
 import { MapSession } from "./session/map-session";
 import { noteUndoStep, sameForUndo } from "./note-undo";
@@ -50,7 +38,7 @@ export interface TreeProofControlHost {
   treeAlignment(): TreeAlignment;
   researchAllRuns(): ResearchAllRuns;
   /** What the 白話 tabs need of the view: the layout, the canvas, and whether a presentation is open. */
-  plainPorts(): { mapLayout: MapLayout; mapCanvas: MapCanvas; presentation: boolean; focus(node: MapNode): void };
+  plainPorts(): { mapLayout: MapLayout; mapCanvas: MapCanvas; presentation: boolean };
   render(): void;
   closed(): boolean;
   updateHistoryButtons(): void;
@@ -118,160 +106,37 @@ export class TreeProofControl {
   /** The tab each knowledge tree shows: the tree itself or a 白話 tab (plain-view.ts), and the bar that switches them. */
   readonly plain: PlainView;
   readonly plainBar: PlainTabBar;
-  /** The 白話 Detail of one card (plain-detail-run.ts). */
-  readonly detailRun: PlainDetailRun;
   constructor(private readonly host: TreeProofControlHost) {
     this.levels = new ResearchLevels(host);
-    this.detailRun = new PlainDetailRun(host);
-    const backup = async (path: string, raw: string): Promise<boolean> => {
-      try {
-        return (await host.noteRecord().bookBackupNote(path, raw)).ok;
-      } catch {
-        return false;
-      }
-    };
-    const saved = (title: string, ok: boolean): void => {
-      new Notice(t(ok ? "ui.plain_edit_saved_0" : "ui.plain_edit_not_saved_0", title));
-    };
-    /** The user changes the plain summary and preview of one card: the old text is backed up and the card then shows 「你改過」. */
-    const editText = async (tab: { id: string; name: string }, cardId: string): Promise<void> => {
-      const map = host.session().map;
-      const node = map?.nodes.find(item => item.id === cardId);
-      if (!map || !node) return;
-      const title = host.session().notes.get(cardId)?.title ?? node.path;
-      const vault = host.noteRecord().vault();
-      const file = vault.getAbstractFileByPath(node.path);
-      if (!(file instanceof TFile)) return;
-      const old = readPlain(await vault.read(file), tab.id);
-      const answer = await askPlainEdit(host.plugin().app, t("ui.plain_edit_title_0_1", title, tab.name), [
-        { label: t("ui.plain_edit_summary"), value: old?.summary ?? "", rows: 5 },
-        { label: t("ui.plain_edit_preview"), value: old?.preview ?? "", rows: 8 }
-      ]);
-      const summary = answer?.[0]?.trim() ?? "";
-      if (!answer || !summary) return;
-      const original = await host
-        .plugin()
-        .repo.readNote(node.path, map)
-        .catch(() => null);
-      const text = plainStoredText({ summary, preview: answer[1] ?? "" });
-      const ok = await editNote(
-        vault,
-        node.path,
-        raw =>
-          writePlain(
-            raw,
-            tab.id,
-            {
-              ...text,
-              source: old?.source || plainSourceHash(original?.summary ?? "", original?.previewSection ?? ""),
-              hash: PLAIN_USER_HASH
-            },
-            t("ui.plain_heading_0", tab.name)
-          ),
-        backup
-      );
-      saved(title, ok);
-      this.plain.changed(cardId);
-    };
-    /** The user changes the content of one card in a tab: backed up, then it shows 「你改過」. */
-    const editContent = async (
-      _rootId: string,
-      tab: { id: string; name: string },
-      cardId: string
-    ): Promise<boolean> => {
-      const map = host.session().map;
-      const node = map?.nodes.find(item => item.id === cardId);
-      if (!map || !node) return false;
-      const title = host.session().notes.get(cardId)?.title ?? node.path;
-      const vault = host.noteRecord().vault();
-      const file = vault.getAbstractFileByPath(node.path);
-      if (!(file instanceof TFile)) return false;
-      const old = readPlainDetail(await vault.read(file), tab.id);
-      const answer = await askPlainEdit(host.plugin().app, t("ui.plain_edit_title_0_1", title, tab.name), [
-        { label: t("ui.plain_edit_content"), value: old?.text ?? "", rows: 16 }
-      ]);
-      const body = plainDetailSafe(answer?.[0] ?? "");
-      if (!answer || !body) return false;
-      const ok = await editNote(
-        vault,
-        node.path,
-        raw =>
-          writePlainDetail(
-            raw,
-            tab.id,
-            { text: body, source: old?.source ?? "", hash: PLAIN_USER_HASH },
-            t("ui.plain_detail_heading_0", tab.name)
-          ),
-        backup
-      );
-      saved(title, ok);
-      return ok;
-    };
     this.plain = new PlainView({
       session: () => host.session(),
       mapWrite: () => host.mapWrite(),
       mapLayout: () => host.plainPorts().mapLayout,
       mapCanvas: () => host.plainPorts().mapCanvas,
       vault: () => host.noteRecord().vault(),
-      startRun: (rootId, tabId, redo, draft, cards) =>
-        this.levels.start("plain", [rootId], { tabId, redo, draft, ...(cards ? { cards } : {}) }),
-      originalOf: async path => {
-        const map = host.session().map;
-        const note = map
-          ? await host
-              .plugin()
-              .repo.readNote(path, map)
-              .catch(() => null)
-          : null;
-        return note ? { summary: note.summary, preview: note.previewSection ?? "", usable: !note.aiLocked } : null;
-      },
-      openDetail: (rootId, tab, cardId) => {
-        const map = host.session().map;
-        const node = map?.nodes.find(item => item.id === cardId);
-        if (!map || !node) return;
-        const title = host.session().notes.get(cardId)?.title ?? node.path;
-        const read = async () => {
-          const vault = host.noteRecord().vault();
-          const file = vault.getAbstractFileByPath(node.path);
-          const raw = file instanceof TFile ? await vault.read(file) : "";
-          const note = await host
-            .plugin()
-            .repo.readNote(node.path, map)
-            .catch(() => null);
-          const plain = readPlainDetail(raw, tab.id);
-          return {
-            state: plainDetailState(plain, originalDetailOf(note?.detail ?? "")),
-            text: plain?.text ?? ""
-          };
-        };
-        const reader = (): void =>
-          void new PlainDetailReader(
-            host.plugin().app,
-            host.owner() as Component,
-            title,
-            tab.name,
-            node.path,
-            read,
-            () => this.detailRun.run(rootId, tab.id, cardId),
-            () => editContent(rootId, tab, cardId)
-          ).open();
-        // A card with no content of this tab yet: the button starts the research (after its confirmation); otherwise it shows the content.
-        void read().then(async view => {
-          if (view.state !== "none") return reader();
-          if (await this.detailRun.run(rootId, tab.id, cardId)) reader();
-        });
-      },
-      editText: (_rootId, tab, cardId) => void editText(tab, cardId),
-      focus: node => host.plainPorts().focus(node),
-      failureOf: id => this.levels.plainRun.failures.get(id),
       render: () => host.render(),
       closed: () => host.closed()
     });
     this.plainBar = new PlainTabBar({
       app: () => host.plugin().app,
       plainView: () => this.plain,
-      editable: () => !host.closed() && !host.plainPorts().presentation && !!host.session().map
+      editable: () => !host.closed() && !host.plainPorts().presentation && !!host.session().map,
+      rewriteAgain: rootId => void this.rewritePlain([rootId], true)
     });
+  }
+  /** 全部改寫 of the tab each of these trees shows; `redo` also writes the cards that are up to date. */
+  rewritePlain(roots = [...this.plain.activeTabs().keys()], redo = false): Promise<void> {
+    return this.levels.start("plain", roots, { tabs: this.plain.activeTabs(), redo });
+  }
+  /** The summary a card shows in a tab, and the save that makes it the user's (see CardTextEditHost). */
+  tabSummary(node: MapNode): { text: string; save(text: string): Promise<void> } | undefined {
+    const tab = this.plain.tabOf(node.id);
+    if (!tab) return undefined;
+    const title = this.session.notes.get(node.id)?.title ?? node.path;
+    return {
+      text: this.plain.summaryOf(node.id) ?? "",
+      save: text => this.levels.plainRun.ownSummary({ path: node.path, title }, tab, text)
+    };
   }
   private get session(): MapSession {
     return this.host.session();

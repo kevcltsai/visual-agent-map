@@ -13,8 +13,8 @@ import { type ResearchPaint } from "./research-paint";
 import { type RunAvailability } from "./run-availability";
 import { type PlainView } from "./plain-view";
 import { type MapNode } from "../../map-model";
-import { type Note, isPlaceholder } from "../../repository";
-import { t, type TranslationKey } from "../../i18n";
+import { type Note } from "../../repository";
+import { t } from "../../i18n";
 import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import { TOPIC_KIND_SHAPES } from "./topic-kind-shape";
 
@@ -104,71 +104,16 @@ export class CardBody {
         );
     }
   }
-  /** On a card of a 白話 tab: "older" when its original changed since, "edited" when the plain version is the user's, and the button that writes this one card. */
-  private paintPlainState(card: HTMLElement, id: string): void {
-    const state = this.plainView.stateOf(id);
-    if (!state || state === "fresh" || state === "older") return;
-    const row = card.createDiv({ cls: "vam-plain-state" });
-    row.setAttr("data-plain-state", state);
-    if (state === "edited") {
-      row.createSpan({ text: t("ui.plain_card_edited"), attr: { title: t("ui.plain_card_kept") } });
-      return;
-    }
-    const why = this.plainView.whyOf(id);
-    if (state === "none" && why)
-      row.createSpan({
-        cls: "vam-plain-why",
-        text: t(`ui.plain_card_why_${why}` as TranslationKey)
-      });
-    // Nothing to write for an empty or locked card: no button that would only refuse.
-    if (why === "empty" || why === "locked") return;
-    const button = row.createEl("button", {
-      cls: "vam-plain-card-button",
-      text: t(why ? "ui.plain_card_retry" : "ui.plain_card_make"),
-      attr: { type: "button" }
-    });
-    for (const type of ["pointerdown", "mousedown", "dblclick"])
-      button.addEventListener(type, event => event.stopPropagation());
-    button.addEventListener("click", event => {
-      event.stopPropagation();
-      void this.plainView.regenerate(id);
-    });
-  }
-  /** On a card of a 白話 tab: the button that opens its 白話 Detail (written only when the user asks, for this card). */
-  private paintPlainDetail(card: HTMLElement, id: string): void {
-    const button = card.createEl("button", {
-      cls: "vam-plain-card-button vam-plain-detail-button",
-      text: t("ui.plain_detail_open"),
-      attr: { type: "button" }
-    });
-    for (const type of ["pointerdown", "mousedown", "dblclick"])
-      button.addEventListener(type, event => event.stopPropagation());
-    button.addEventListener("click", event => {
-      event.stopPropagation();
-      this.plainView.openDetail(id);
-    });
-    // The summary and preview of this tab are the user's to change.
-    const edit = card.createEl("button", {
-      cls: "vam-plain-card-button vam-plain-edit-button",
-      text: t("ui.plain_edit_open"),
-      attr: { type: "button" }
-    });
-    for (const type of ["pointerdown", "mousedown", "dblclick"])
-      edit.addEventListener(type, event => event.stopPropagation());
-    edit.addEventListener("click", event => {
-      event.stopPropagation();
-      this.plainView.editText(id);
-    });
-  }
   paintBody(card: HTMLElement, node: MapNode, note: Note | undefined, paint: CardBodyPaint): void {
     const { research, loading, bookCard } = paint;
     // An unresearched topic's placeholder summary repeats its status, so the frontier card stays quiet.
     // While a run streams its answer, the unsaved summary preview takes the place of the stored summary.
     // The summary text (and, for a card with none, the faint "add a summary" line) opens its field on a plain click.
-    // A card of a tree that shows a 白話 tab shows that tab's summary; the summary is not edited there.
+    // A card of a tree that shows a 白話 tab shows that tab's summary and nothing else in its place; editing it changes the tab's.
     const held = this.plainView.holds(node.id);
-    const plainSummary = held ? this.plainView.summaryOf(node.id) : undefined;
-    const textEditable = !!note && this.cardTextEdit.cardTextEditable() && !held;
+    const summary = held ? (this.plainView.summaryOf(node.id) ?? "") : note?.summary;
+    const noSummary = !!note && this.plainView.lacksSummary(node.id, note.summary);
+    const textEditable = !!note && this.cardTextEdit.cardTextEditable();
     if (textEditable && this.cardTextEdit.inlineSummary?.id === node.id)
       this.cardTextEdit.paintCardSummaryEdit(card, node);
     else if (research?.preview?.summary) {
@@ -189,24 +134,15 @@ export class CardBody {
       // A planned card shows its content headings instead of the summary (the note keeps both).
       const list = card.createEl("ul", { cls: "vam-card-summary vam-book-points" });
       for (const point of bookCard.points) list.createEl("li", { text: point });
-    } else if (!note || !isPlaceholder(note.summary)) {
+    } else if (!noSummary) {
       const summaryText = card.createEl("p", {
         cls: "vam-card-summary",
-        text:
-          plainSummary ||
-          cardSummary(note?.summary ?? "") ||
-          t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"),
+        text: cardSummary(summary ?? "") || t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"),
         attr: {
-          title: plainSummary || note?.summary || t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from")
+          title: summary || t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from")
         }
       });
       if (textEditable) summaryText.addClass("is-inline-editable");
-      // In a 白話 tab a double click on the text opens its editor, as it opens one in the original.
-      else if (held)
-        summaryText.addEventListener("dblclick", event => {
-          event.stopPropagation();
-          this.plainView.editText(node.id);
-        });
       // Screen-only prefix ("this chapter will cover" / "what it covers"); the note's summary is not changed.
       if (note && bookCard.summaryPrefix && this.runAvailability.hasBookPipeline())
         summaryText.insertBefore(
@@ -214,24 +150,11 @@ export class CardBody {
           summaryText.firstChild
         );
     }
-    if (held) {
-      card.addClass("vam-plain-held");
-      card.createSpan({
-        cls: "vam-plain-mark",
-        text: plainSummary ? (this.plainView.nameOf(node.id) ?? "") : t("ui.plain_mark_original")
-      });
-      this.paintPlainState(card, node.id);
-      this.paintPlainDetail(card, node.id);
-    }
+    if (held) card.addClass("vam-plain-held");
     if (note && bookCard.issueText && this.runAvailability.hasBookPipeline())
       card.createEl("p", { cls: "vam-card-book-issue", text: bookCard.issueText });
     // Shown (by the stylesheet) only while the card is selected.
-    if (
-      textEditable &&
-      !research?.preview?.summary &&
-      this.cardTextEdit.inlineSummary?.id !== node.id &&
-      isPlaceholder(note.summary)
-    )
+    if (textEditable && !research?.preview?.summary && this.cardTextEdit.inlineSummary?.id !== node.id && noSummary)
       card.createEl("p", { cls: "vam-card-summary-add", text: t("ui.card_summary_add_hint") });
     else if (this.cardTextEdit.inlineSummary?.id === node.id && !textEditable) this.cardTextEdit.inlineSummary = null;
     this.cardMarks.paintCardImageRelations(card, node.id);

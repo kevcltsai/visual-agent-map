@@ -2258,28 +2258,18 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-tree-zone.is-issue rect { fill: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary)); }
 .vam-tree-zone text { font-size: calc(16px * min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); font-weight: 700; dominant-baseline: hanging; fill: var(--text-muted); }
 .vam-tree-zone.is-issue text { fill: color-mix(in srgb, var(--interactive-accent) 60%, var(--text-normal)); }
-/* The tabs of a knowledge tree sit where its name is written: the tree itself, its 白話 tabs, and "+" (plain-tab-bar.ts). */
+/* The tabs of a knowledge tree sit where its name is written: the original, its tabs in other tones, and "⋯" (plain-tab-bar.ts). */
 .vam-tree-zone.is-knowledge text { visibility: hidden; }
 .vam-plain-tabs { position: absolute; left: 0; top: 0; width: 1px; height: 1px; z-index: -2; overflow: visible; pointer-events: none; }
-.vam-plain-bar { position: absolute; display: flex; align-items: center; gap: 0.25em; flex-wrap: wrap; width: max-content; max-width: 22em; translate: 0 calc(-100% + 1.8em); pointer-events: auto; font-size: calc(14px * min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); white-space: nowrap; }
+.vam-plain-bar { position: absolute; display: flex; align-items: center; gap: 0.25em; width: max-content; translate: 0 calc(-100% + 1.8em); pointer-events: auto; font-size: calc(14px * min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); white-space: nowrap; }
 .vam-plain-bar button { background: transparent; border: 1px solid transparent; box-shadow: none; color: var(--text-muted); font: inherit; font-weight: 600; padding: 0.15em 0.7em; height: auto; border-radius: 0.5em; cursor: pointer; }
-.vam-plain-bar button { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+.vam-plain-bar button { max-width: 7em; overflow: hidden; text-overflow: ellipsis; }
 .vam-plain-bar button:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 .vam-plain-bar button.is-active { color: var(--text-on-accent); background: var(--interactive-accent); }
 .vam-plain-bar .vam-plain-more { padding: 0.15em 0.55em; }
-.vam-plain-tree-name { color: var(--text-faint); font-weight: 600; margin-right: 0.4em; }
-.vam-plain-why { color: var(--text-muted); }
-.vam-plain-preset.is-active { border-color: var(--interactive-accent); box-shadow: 0 0 0 1px var(--interactive-accent); }
-.vam-plain-mark { display: block; font-size: 0.75em; color: var(--text-faint); margin-top: 0.25em; }
-.vam-plain-state { display: flex; align-items: center; gap: 0.5em; margin-top: 0.25em; font-size: 0.75em; color: var(--text-faint); }
-.vam-plain-older { color: var(--text-warning, var(--text-muted)); font-weight: 600; }
-.vam-plain-card-button { font: inherit; font-size: inherit; height: auto; padding: 0.1em 0.6em; cursor: pointer; }
-.vam-plain-detail-button { display: block; margin-top: 0.25em; font-size: 0.75em; }
-.vam-plain-detail-body { max-height: 60vh; overflow-y: auto; margin-bottom: 12px; }
+.vam-plain-tone { display: block; }
+.vam-plain-tone textarea { width: 100%; resize: vertical; margin-top: 8px; }
 .vam-plain-held .vam-card-resize, .vam-plain-held .vam-card-resize-y, .vam-plain-held .vam-card-resize-corner { display: none; }
-.vam-plain-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.vam-plain-preset { display: flex; flex-direction: column; align-items: flex-start; height: auto; padding: 8px 10px; text-align: left; max-width: 15em; }
-.vam-plain-preset span { color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: normal; }
 /* Bottom-up analysis trees: purple conclusion frame, conclusion / evidence tags, the evidence count, a kind label over each root, and purple lines with an arrow at the parent's end. */
 .vam-edge.vam-edge-analysis { stroke: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-normal)); stroke-width: 2; }
 .vam-analysis-arrow { fill: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-normal)); stroke: none; }
@@ -2307,7 +2297,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-node > .vam-card-edge.is-edge-left { right: 100%; top: 50%; flex-direction: column; align-items: flex-end; transform: translate(calc(-1 * var(--vam-space-1)), -50%);; scale: max(1, calc(1 / var(--vam-zoom, 1))); transform-origin: 100% 0; }
 .vam-node > .vam-card-edge.is-edge-down { top: 100%; left: 50%; flex-direction: row; transform: translate(-50%, var(--vam-space-1));; scale: max(1, calc(1 / var(--vam-zoom, 1))); transform-origin: 0 0; }
 .vam-node > .vam-card-edge.is-edge-up { bottom: 100%; left: 50%; flex-direction: row; transform: translate(-50%, calc(-1 * var(--vam-space-1)));; scale: max(1, calc(1 / var(--vam-zoom, 1))); transform-origin: 0 100%; }
-.vam-viewport:not(.is-selecting):not(.is-multi-selected) .vam-node:focus-within > .vam-card-edge, .vam-viewport:not(.is-selecting):not(.is-multi-selected) .vam-node.is-selected > .vam-card-edge { opacity: 1; visibility: visible; pointer-events: auto; }
+.vam-viewport:not(.is-selecting):not(.is-multi-selected) .vam-node:not(.vam-plain-held):focus-within > .vam-card-edge, .vam-viewport:not(.is-selecting):not(.is-multi-selected) .vam-node.is-selected:not(.vam-plain-held) > .vam-card-edge { opacity: 1; visibility: visible; pointer-events: auto; }
 .vam-card-edge .vam-card-edge-button { height: 22px /* A2 mockup */; padding: 0 var(--vam-space-2); border-radius: 999px /* pill, A2 */; border: 1px solid var(--vam-accent); background: var(--vam-surface); color: var(--vam-accent); font-size: 11px; line-height: 1; white-space: nowrap; cursor: pointer; }
 .vam-card-edge .vam-card-edge-button:hover { background: var(--vam-accent); color: var(--vam-surface); }
 .vam-card-edge .vam-card-edge-button:focus-visible { outline: 2px solid var(--vam-focus); outline-offset: 2px; }
@@ -2523,8 +2513,3 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 /* Overview: the tags stay and grow as the map zooms out, up to 3 times, upwards from the card's edge so they never cover its title. */
 .vam-viewport.is-zoom-overview .vam-node > :is(.vam-change-tag, .vam-proof-tag) { visibility: visible; z-index: 2; transform: scale(min(3, calc(0.85 / var(--vam-zoom, 1)))); transform-origin: right bottom; }
 .vam-viewport.is-zoom-overview .vam-node > .vam-proof-tag { transform-origin: left bottom; }
-.vam-plain-bar .vam-plain-differ { padding: 0.15em 0.55em; color: var(--text-muted); }
-
-.vam-plain-edit-modal .vam-plain-edit-text { width: 100%; resize: vertical; margin-bottom: 8px; }
-.vam-plain-edit-modal .vam-plain-edit-label { display: block; font-weight: 600; margin: 4px 0; }
-.vam-plain-held > .vam-card-edge.vam-card-edge { visibility: hidden; pointer-events: none; }

@@ -52,8 +52,8 @@ export function newDestinations(original: string, text: string): string[] {
     [
       ...(source.match(/[a-z][a-z0-9+.-]*:\/\/\S+/gi) ?? []),
       ...(source.match(/\b(?:mailto|obsidian|file|javascript|data|tel|vbscript):\S+/gi) ?? []),
-      ...[...source.matchAll(/\]\(\s*<?(\S*)/g)].map(match => match[1] || "(empty)"),
-      ...[...source.matchAll(/\]:\s*<?(\S*)/g)].map(match => match[1] || "(empty)"),
+      ...[...source.matchAll(/\]\(\s*(?:<([^>\n]*)>?|(\S*))/g)].map(match => match[1] ?? match[2] ?? "(empty)"),
+      ...[...source.matchAll(/\]:\s*(?:<([^>\n]*)>?|(\S*))/g)].map(match => match[1] ?? match[2] ?? "(empty)"),
       ...(source.match(/<[a-z][a-z0-9+.-]*:[^\s>]*>|<[^\s<>@]+@[^\s<>]+>/gi) ?? []),
       ...(source.match(/\b(?:href|src)\s*=\s*\S+/gi) ?? []),
       ...(source.match(/&#?[a-z0-9]+;/gi) ?? [])

@@ -1,5 +1,9 @@
 import { outputLanguageForMap } from "../../core/content-language";
 import { ResearchLevels } from "./research-levels";
+import { PlainView } from "./plain-view";
+import { PlainTabBar } from "./plain-tab-bar";
+import type { MapLayout } from "./map-layout";
+import type { MapCanvas } from "./map-canvas";
 import { ResearchAllControl } from "./research-all-control";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
@@ -33,6 +37,8 @@ export interface TreeProofControlHost {
   mapWrite(): MapWrite;
   treeAlignment(): TreeAlignment;
   researchAllRuns(): ResearchAllRuns;
+  /** What the 白話 tabs need of the view: the layout, the canvas, and whether a presentation is open. */
+  plainPorts(): { mapLayout: MapLayout; mapCanvas: MapCanvas; presentation: boolean };
   render(): void;
   closed(): boolean;
   updateHistoryButtons(): void;
@@ -97,8 +103,26 @@ export class TreeProofControl {
   private manualCache: { mapId: string; records: Map<string, ManualRecord> } | null = null;
   /** The keys of the cards, made from the change list they were read with (the same object while nothing changed). */
   private keysCache: { of: unknown; keys: Map<string, string> } | null = null;
+  /** The tab each knowledge tree shows: the tree itself or a 白話 tab (plain-view.ts), and the bar that switches them. */
+  readonly plain: PlainView;
+  readonly plainBar: PlainTabBar;
   constructor(private readonly host: TreeProofControlHost) {
     this.levels = new ResearchLevels(host);
+    this.plain = new PlainView({
+      session: () => host.session(),
+      mapWrite: () => host.mapWrite(),
+      mapLayout: () => host.plainPorts().mapLayout,
+      mapCanvas: () => host.plainPorts().mapCanvas,
+      vault: () => host.noteRecord().vault(),
+      startRun: (rootId, tabId, redo) => this.levels.start("plain", [rootId], { tabId, redo }),
+      render: () => host.render(),
+      closed: () => host.closed()
+    });
+    this.plainBar = new PlainTabBar({
+      app: () => host.plugin().app,
+      plainView: () => this.plain,
+      editable: () => !host.closed() && !host.plainPorts().presentation && !!host.session().map
+    });
   }
   private get session(): MapSession {
     return this.host.session();

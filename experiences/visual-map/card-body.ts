@@ -159,7 +159,7 @@ export class CardBody {
         );
     }
     if (held) {
-      card.addClass("is-plain");
+      card.addClass("vam-plain-held");
       card.createSpan({
         cls: "vam-plain-mark",
         text: plainSummary ? (this.plainView.nameOf(node.id) ?? "") : t("ui.plain_mark_original")

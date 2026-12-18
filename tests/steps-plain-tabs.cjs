@@ -174,7 +174,7 @@ test('the cards are placed on a copy for the longer texts: only what a taller ca
 
 test('the wiring: a tab freezes cards (no drag, no handles, no settle write), and the zone bar and the tab texts are drawn', () => {
   const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /const pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.holds\(node\.id\)/);
+  assert.match(view, /const pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.any\(\)/);
   assert.match(read('styles.css'), /\.vam-plain-held \.vam-card-resize, \.vam-plain-held \.vam-card-resize-y, \.vam-plain-held \.vam-card-resize-corner \{ display: none; \}/);
   assert.match(view, /plain: \(\) => this\.treeProof\.plain\b/);
   assert.match(read('experiences/visual-map/keyboard-nav.ts'), /this\.host\.plain\(\)\.display\(placed\)/);
@@ -421,7 +421,7 @@ test('the tree of a tab is read-only: every entry that changes the tree waits fo
   assert.match(view, /private whenEditing[\s\S]{0,300}this\.treeProof\.plain\.any\(\)\) return;/, 'the add-topic entries and card tools');
   assert.match(view, /readOnly: this\.noteLoading\.notesLoading\(\) \|\| \(this\.treeProof\.plain\.any\(\) && "plain"\),/, 'every card action (keys, ⋯, right click, palette: remove, add, rename, move...) reads it as read-only');
   assert.match(view, /readOnly: \(\) => this\.clipboardReadOnly\(\) \|\| this\.treeProof\.plain\.any\(\),/, 'cut and paste');
-  assert.match(view, /pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.holds\(node\.id\)/, 'a card of a tab is pinned: it cannot be dragged');
+  assert.match(view, /pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.any\(\)/, 'a card of a tab is pinned: it cannot be dragged');
   assert.match(read('styles.css'), /\.vam-plain-held > \.vam-card-edge\.vam-card-edge \{ visibility: hidden; pointer-events: none; \}/);
   assert.match(read('experiences/visual-map/card-body.ts'), /const textEditable = !!note && this\.cardTextEdit\.cardTextEditable\(\) && !held;/, 'no title or summary typing in place');
 });

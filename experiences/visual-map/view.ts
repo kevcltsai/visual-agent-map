@@ -4502,7 +4502,7 @@ export class VisualAgentMapView extends ItemView {
       const rooted =
         !group && this.canvasItemEdits.canEditCanvasItems() ? this.mapLayout.rootsOf(this.map).get(node.id) : undefined;
       // A bar that cannot move its picture (no edit rights) stays where it is.
-      const pinned = (!group && !rooted && !!barBox) || this.treeProof.plain.holds(node.id);
+      const pinned = (!group && !rooted && !!barBox) || this.treeProof.plain.any();
       const picture = rooted ? this.mapCanvas.canvasImageEls.get(rooted.id) : undefined;
       const follow = rooted ? this.canvasImageLayer.ringDragPreview({ images: [rooted.id] }) : null;
       const placePicture = (dx: number, dy: number): void => {

@@ -39,6 +39,8 @@ export interface LayoutControlsHost {
   flushChatRender(): void;
   focusNode(node: MapNode, persist?: boolean, measured?: boolean): void;
   fit(): void;
+  /** The card belongs to a tree that shows a 白話 tab: it was folded in the view only, nothing is written. */
+  plainFold(node: MapNode): boolean;
 }
 
 /** How the map is arranged: tidy, direction and spacing, folding branches, a branch's own direction, and the menu over them. */
@@ -272,6 +274,7 @@ export class LayoutControls {
   }
   /** Folds or unfolds a card's branch: the card's fold tool and its menu entry. */
   toggleCollapsed(node: MapNode): void {
+    if (this.host.plainFold(node)) return;
     // The Layout menu's "tidy after fold" switch: the whole map is re-arranged and the camera centres on this card.
     const tidy = this.plugin.settings.autoTidyOnFold;
     this.mapQueue.enqueue(async () => {

@@ -1935,7 +1935,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   usageNoticePending(model: string): boolean {
     return usageNoticePending(this, model);
   }
-  private setUsageNoticeSeen(model: string): Promise<void> {
+  setUsageNoticeSeen(model: string): Promise<void> {
     return setUsageNoticeSeen(this, model);
   }
   resetCodexRuntime(): void {

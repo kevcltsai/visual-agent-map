@@ -140,13 +140,11 @@ export class ResearchBar {
             ? "ui.research_all_again_pick_title"
             : level === "outline"
               ? "ui.research_all_outline_pick_title"
-              : level === "plain"
-                ? "ui.research_all_plain_pick_title"
-                : level === "preview"
-                  ? "ui.research_all_preview_pick_title"
-                  : onlyNew
-                    ? "ui.research_all_notes_pick_title"
-                    : "ui.research_all_pick_title"
+              : level === "preview"
+                ? "ui.research_all_preview_pick_title"
+                : onlyNew
+                  ? "ui.research_all_notes_pick_title"
+                  : "ui.research_all_pick_title"
       ),
       buttonText: t(proof ? "ui.tree_proof_pick_start" : "ui.research_all_pick_start"),
       trees,
@@ -190,7 +188,7 @@ export class ResearchBar {
   proofOffered(): boolean {
     return this.host.researchAll().zonesAllowed();
   }
-  /** The three levels of 全部研究, from the big picture to the full notes; the first two only where the trees get areas. */
+  /** The levels of 全部研究 (outline, preview, notes; 白話 is not one: it starts from a tab); the first two only where the trees get areas. */
   levelItems(anchor: HTMLElement, roots?: readonly string[]): Array<{ title: string; icon: string; run: () => void }> {
     const press = (onlyNew: boolean, level?: ResearchLevel) => (): void =>
       this.pressResearchAll(anchor, false, false, roots, onlyNew, level);
@@ -198,8 +196,7 @@ export class ResearchBar {
       ...(this.proofOffered()
         ? [
             { title: t("ui.research_all_outline"), icon: "list-tree", run: press(false, "outline") },
-            { title: t("ui.research_all_preview"), icon: "scan-text", run: press(false, "preview") },
-            { title: t("ui.research_all_plain"), icon: "book-open", run: press(false, "plain") }
+            { title: t("ui.research_all_preview"), icon: "scan-text", run: press(false, "preview") }
           ]
         : []),
       { title: t("ui.research_all_notes"), icon: "flask-conical", run: press(true) }

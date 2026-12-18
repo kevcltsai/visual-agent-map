@@ -70,6 +70,7 @@ export type CardAvailability =
 /** The plain reasons an action cannot run now (more specific ones come from the selection, such as mergeCheck's). */
 export const CARD_ACTION_REASONS = {
   readOnly: "ui.card_action_off_notes_loading",
+  plainTab: "ui.card_action_off_plain_tab",
   merging: "ui.card_action_off_merging",
   aiLock: "ui.card_action_off_ai_lock",
   bookLock: "ui.card_action_off_book_lock",
@@ -147,8 +148,8 @@ export interface CardActionContext {
   ids: readonly string[];
   nodes: readonly MapNode[];
   presentation: boolean;
-  /** The notes are still being read: the view writes nothing (whenEditing, canEditSummary). */
-  readOnly: boolean;
+  /** The notes are still being read (true), or a 白話 tab is shown ("plain"): the tree is not changed from here (whenEditing, canEditSummary). */
+  readOnly: boolean | "plain";
   /** Topic selection mode. */
   multiSelect: boolean;
   bookLock: { ai: boolean; structure: boolean };
@@ -220,7 +221,8 @@ type Gate = "presentation" | "readOnly" | "multiSelect" | "bookAi" | "bookStruct
 /** The gates in the order their reason is given. */
 function gate(ctx: CardActionContext, gates: readonly Gate[]): CardAvailability {
   if (gates.includes("presentation") && ctx.presentation) return off(CARD_ACTION_REASONS.presentation);
-  if (gates.includes("readOnly") && ctx.readOnly) return off(CARD_ACTION_REASONS.readOnly);
+  if (gates.includes("readOnly") && ctx.readOnly)
+    return off(ctx.readOnly === "plain" ? CARD_ACTION_REASONS.plainTab : CARD_ACTION_REASONS.readOnly);
   if (gates.includes("multiSelect") && ctx.multiSelect) return off(CARD_ACTION_REASONS.multiSelect);
   if (gates.includes("bookAi") && ctx.bookLock.ai) return off(CARD_ACTION_REASONS.bookLock);
   if (gates.includes("bookStructure") && ctx.bookLock.structure) return off(CARD_ACTION_REASONS.bookLock);

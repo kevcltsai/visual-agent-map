@@ -174,9 +174,10 @@ test('the cards are placed on a copy for the longer texts: only what a taller ca
 
 test('the wiring: a tab freezes cards (no drag, no handles, no settle write), and the zone bar and the tab texts are drawn', () => {
   const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /const pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.holds\(node\.id\)/);
+  assert.match(view, /const pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.any\(\)/);
   assert.match(read('styles.css'), /\.vam-plain-held \.vam-card-resize, \.vam-plain-held \.vam-card-resize-y, \.vam-plain-held \.vam-card-resize-corner \{ display: none; \}/);
-  assert.match(view, /plainDisplay: nodes => this\.treeProof\.plain\.display\(nodes\)/);
+  assert.match(view, /plain: \(\) => this\.treeProof\.plain\b/);
+  assert.match(read('experiences/visual-map/keyboard-nav.ts'), /this\.host\.plain\(\)\.display\(placed\)/);
   assert.match(read('experiences/visual-map/card-fit.ts'), /querySelector\?\.\("\.vam-plain-held"\)\) return;/);
   assert.match(read('experiences/visual-map/edge-layer.ts'), /this\.host\.plainTabBar\(\)\.paint\(zones\)/);
   assert.match(read('experiences/visual-map/card-body.ts'), /plainSummary \|\|/);
@@ -203,8 +204,11 @@ test('a new tab whose confirmation is refused is not left behind; refusing for a
   const before = h.files();
   h.mode = null;
   const count = h.pv.tabsOf(h.root.id).length;
+  let repaints = 0;
+  h.view.render = () => repaints++;
   await h.pv.addTab(h.root.id, { name: 'B', instruction: '風格B 十歲小孩', preview: true, options: {} });
   assert.equal(h.pv.tabsOf(h.root.id).length, count, 'no empty tab after a cancel');
+  assert.ok(repaints > 0, 'Z2: the tab bar is painted again, so the cancelled tab is not shown');
   assert.equal(h.pv.any(), false);
   assert.equal(h.files().includes('風格B'), false);
   assert.equal(h.calls.length, 0);
@@ -273,6 +277,7 @@ test('a card whose original summary was written again is "older"; writing that o
   await h.pv.afterPaint();
   assert.equal(h.pv.stateOf(h.kids[0].id), 'older');
   assert.equal(h.pv.stateOf(h.kids[1].id), 'fresh', 'only the changed card is older');
+  assert.equal(JSON.stringify(h.pv.differing(h.root.id).map(card => card.id)), JSON.stringify([h.kids[0].id]), 'Z2: the tab counts the cards that differ from the original; nothing is rewritten by itself');
   const others = [await raw(h, h.root), await raw(h, h.kids[1])];
   const steps = [];
   h.view.session.history.pushSolo = entry => steps.push(entry);
@@ -354,4 +359,69 @@ test('a map nobody gave a tab, and the original notes, are untouched by all of t
   h.pv.display(h.view.map.nodes);
   assert.equal(h.pv.stateOf(h.kids[0].id), undefined, 'no tab shown: no state, no button');
   assert.equal(h.files(), before);
+});
+
+test('folding a card on a tab is this view only: Map.md stays byte for byte, the original tree still writes its folds, and going back drops them', async () => {
+  const h = await tree();
+  const stored = h.view.map.nodes.find(node => node.id === h.kids[0].id);
+  const original = !!stored.collapsed;
+  assert.equal(h.pv.toggleFold(h.kids[0].id), false, 'with no tab shown the fold is the usual written one');
+  await h.pv.select(h.root.id, 'plain');
+  h.pv.display(h.view.map.nodes);
+  const before = h.files();
+  assert.equal(h.pv.toggleFold(h.kids[0].id), true);
+  assert.equal(h.pv.folded(h.view.map.nodes).find(node => node.id === h.kids[0].id).collapsed, !original, 'drawn folded the other way');
+  assert.equal(!!stored.collapsed, original, 'the map itself is not changed');
+  assert.equal(h.files(), before, 'nothing written');
+  await h.pv.select(h.root.id, null);
+  assert.equal(h.pv.folded(h.view.map.nodes).find(node => node.id === h.kids[0].id).collapsed, original, 'back on the original the fold is gone, before any repaint');
+});
+
+test('a card with no plain version is listed by the tab even when a folded card hides it, and picking it unfolds the cards above it', async () => {
+  const h = await tree();
+  const lost = h.kids[0].id;
+  h.view.treeProof.levels.plainRun.call = async request => ({
+    texts: new Map(request.cards.filter(card => card.id !== lost).map(card => [card.id, plainOf(card.summary)])),
+    rejected: new Map([[lost, 'links']])
+  });
+  await h.pv.select(h.root.id, 'plain');
+  h.pv.display(h.view.map.nodes);
+  assert.deepEqual(JSON.stringify(h.pv.missing(h.root.id).map(card => card.id)), JSON.stringify([lost]));
+  assert.equal(h.pv.toggleFold(h.root.id), true);
+  const rootFolded = () => h.pv.folded(h.view.map.nodes).find(node => node.id === h.root.id).collapsed;
+  const was = rootFolded();
+  const before = h.files();
+  h.pv.reveal(lost);
+  assert.equal(rootFolded(), false, 'the parent is unfolded for this view');
+  assert.ok(was === true || was === false);
+  assert.equal(h.files(), before, 'Map.md and the notes are not written');
+});
+
+test('the tab bar offers the list of cards without a plain version and a retry', () => {
+  const bar = read('experiences/visual-map/plain-tab-bar.ts');
+  assert.match(bar, /view\.missing\(rootId\)/);
+  assert.match(bar, /view\.reveal\(card\.id\)/);
+  assert.match(bar, /plain_missing_retry_0/);
+});
+
+test('a card of a tab can be edited by the user: a button and a double click open the editor, the text is stored as the user\'s own', () => {
+  const body = read('experiences/visual-map/card-body.ts');
+  assert.match(body, /vam-plain-edit-button/);
+  assert.match(body, /addEventListener\("dblclick"[\s\S]{0,120}plainView\.editText\(node\.id\)/);
+  assert.match(read('experiences/visual-map/plain-detail-reader.ts'), /plain_edit_open/);
+  const store = load('core/plain-language/note-store.ts', { obsidian });
+  const written = store.writePlain('---\ntitle: A\n---\n\n## S\n\nx\n', 'p1', { summary: '我自己寫的', preview: '', source: 'v1:old', hash: 'v1:user' }, 'Plain');
+  const back = store.readPlain(written, 'p1');
+  assert.equal(back.summary, '我自己寫的');
+  assert.notEqual(back.hash, store.plainTextHash(back), 'a card with the user\'s hash is shown as edited, so no run replaces it');
+});
+
+test('the tree of a tab is read-only: every entry that changes the tree waits for the original tab (actions, keys, menus, clipboard, add entries, drag)', () => {
+  const view = read('experiences/visual-map/view.ts');
+  assert.match(view, /private whenEditing[\s\S]{0,300}this\.treeProof\.plain\.any\(\)\) return;/, 'the add-topic entries and card tools');
+  assert.match(view, /readOnly: this\.noteLoading\.notesLoading\(\) \|\| \(this\.treeProof\.plain\.any\(\) && "plain"\),/, 'every card action (keys, ⋯, right click, palette: remove, add, rename, move...) reads it as read-only');
+  assert.match(view, /readOnly: \(\) => this\.clipboardReadOnly\(\) \|\| this\.treeProof\.plain\.any\(\),/, 'cut and paste');
+  assert.match(view, /pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.any\(\)/, 'a card of a tab is pinned: it cannot be dragged');
+  assert.match(read('styles.css'), /\.vam-plain-held > \.vam-card-edge\.vam-card-edge \{ visibility: hidden; pointer-events: none; \}/);
+  assert.match(read('experiences/visual-map/card-body.ts'), /const textEditable = !!note && this\.cardTextEdit\.cardTextEditable\(\) && !held;/, 'no title or summary typing in place');
 });

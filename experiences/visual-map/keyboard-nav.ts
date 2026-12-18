@@ -2,6 +2,7 @@ import { findAnnotatedImage } from "./canvas-items";
 import { bySiblingAxis } from "./presentation-order";
 import { t } from "../../i18n";
 import { Notice } from "obsidian";
+import type { PlainView } from "./plain-view";
 import { type MapNode, supersededAimNodeIds, visibleNodes } from "../../map-model";
 import { CARD_WIDTH } from "../../map-graph";
 import { DEFAULT_CARD_HEIGHT, type LayoutKind } from "../../map-layout";
@@ -36,7 +37,8 @@ export interface KeyboardNavHost {
   paintCards(ids: Iterable<string | null>): void;
   selectMapNode(node: MapNode): void;
   /** The cards as a tree that shows a 白話 tab draws them (positions and heights are for the screen only). */
-  plainDisplay(nodes: MapNode[]): MapNode[];
+  /** The tab each tree shows: its display of the nodes and its folds (this view only). */
+  plain(): PlainView;
 }
 
 /** The cards the canvas draws, the arrow-key walk between them, the card keys' actions and the keyboard focus move. */
@@ -68,7 +70,7 @@ export class KeyboardNav {
     if (!this.map) return [];
     const superseded = supersededAimNodeIds(this.map);
     const open = this.mapFind.searchOpen;
-    const shown = visibleNodes(this.map.nodes, {
+    const shown = visibleNodes(this.host.plain().folded(this.map.nodes), {
       ...(this.branchFocus.branchFocus ? { rootId: this.branchFocus.branchFocus.id } : {}),
       ...(open ? { expand: open.expanded } : {})
     });
@@ -82,7 +84,7 @@ export class KeyboardNav {
         : shown;
     // A view only: these copies carry display positions and must never be written back to the map.
     const placed = open?.positions.size ? overlayPositions(nodes, open.positions) : nodes;
-    return this.host.plainDisplay(placed);
+    return this.host.plain().display(placed);
   }
   /** Arrow keys walk the tree: left to the parent, right to the first child, up/down among siblings. */
   keyboardNeighbor(node: MapNode, key: string): MapNode | undefined {

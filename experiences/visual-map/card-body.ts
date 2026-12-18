@@ -15,7 +15,7 @@ import { type TopicLinks } from "./topic-links";
 import { type PlainView } from "./plain-view";
 import { type MapNode } from "../../map-model";
 import { type Note, isPlaceholder } from "../../repository";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "../../i18n";
 import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import { TOPIC_KIND_SHAPES } from "./topic-kind-shape";
 
@@ -113,22 +113,24 @@ export class CardBody {
   /** On a card of a 白話 tab: "older" when its original changed since, "edited" when the plain version is the user's, and the button that writes this one card. */
   private paintPlainState(card: HTMLElement, id: string): void {
     const state = this.plainView.stateOf(id);
-    if (!state || state === "fresh") return;
+    if (!state || state === "fresh" || state === "older") return;
     const row = card.createDiv({ cls: "vam-plain-state" });
     row.setAttr("data-plain-state", state);
     if (state === "edited") {
       row.createSpan({ text: t("ui.plain_card_edited"), attr: { title: t("ui.plain_card_kept") } });
       return;
     }
-    if (state === "older")
+    const why = this.plainView.whyOf(id);
+    if (state === "none" && why)
       row.createSpan({
-        cls: "vam-plain-older",
-        text: t("ui.plain_card_older"),
-        attr: { title: t("ui.plain_card_older_hint") }
+        cls: "vam-plain-why",
+        text: t(`ui.plain_card_why_${why}` as TranslationKey)
       });
+    // Nothing to write for an empty or locked card: no button that would only refuse.
+    if (why === "empty" || why === "locked") return;
     const button = row.createEl("button", {
       cls: "vam-plain-card-button",
-      text: t(state === "older" ? "ui.plain_card_redo" : "ui.plain_card_make"),
+      text: t(why ? "ui.plain_card_retry" : "ui.plain_card_make"),
       attr: { type: "button" }
     });
     for (const type of ["pointerdown", "mousedown", "dblclick"])
@@ -150,6 +152,18 @@ export class CardBody {
     button.addEventListener("click", event => {
       event.stopPropagation();
       this.plainView.openDetail(id);
+    });
+    // The summary and preview of this tab are the user's to change.
+    const edit = card.createEl("button", {
+      cls: "vam-plain-card-button vam-plain-edit-button",
+      text: t("ui.plain_edit_open"),
+      attr: { type: "button" }
+    });
+    for (const type of ["pointerdown", "mousedown", "dblclick"])
+      edit.addEventListener(type, event => event.stopPropagation());
+    edit.addEventListener("click", event => {
+      event.stopPropagation();
+      this.plainView.editText(id);
     });
   }
   paintBody(card: HTMLElement, node: MapNode, note: Note | undefined, paint: CardBodyPaint): void {
@@ -193,6 +207,12 @@ export class CardBody {
         }
       });
       if (textEditable) summaryText.addClass("is-inline-editable");
+      // In a 白話 tab a double click on the text opens its editor, as it opens one in the original.
+      else if (held)
+        summaryText.addEventListener("dblclick", event => {
+          event.stopPropagation();
+          this.plainView.editText(node.id);
+        });
       // Screen-only prefix ("this chapter will cover" / "what it covers"); the note's summary is not changed.
       if (note && bookCard.summaryPrefix && this.runAvailability.hasBookPipeline())
         summaryText.insertBefore(

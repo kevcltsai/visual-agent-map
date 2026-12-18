@@ -1393,7 +1393,8 @@ export class VisualAgentMapView extends ItemView {
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       flushChatRender: () => this.flushChatRender(),
       focusNode: (node, persist, measured) => this.mapCamera.focusNode(node, persist, measured),
-      fit: () => this.mapCamera.fit()
+      fit: () => this.mapCamera.fit(),
+      plainFold: node => this.treeProof.plain.toggleFold(node.id)
     }));
   }
   private imageDropState?: ImageDrop;
@@ -2073,9 +2074,9 @@ export class VisualAgentMapView extends ItemView {
           .onClick(() => this.mapExport.exportExchange(format))
       );
   }
-  /** Runs a card-tool action unless a presentation is on: a presentation is read-only, so these entries do nothing. */
+  /** Runs a card-tool action unless a presentation or a 白話 tab is on: both are read-only, so these entries do nothing. */
   private whenEditing(action: () => void): void {
-    if (this.presentationSession.presentation || this.noteLoading.notesLoading()) return;
+    if (this.presentationSession.presentation || this.noteLoading.notesLoading() || this.treeProof.plain.any()) return;
     action();
   }
   private knowledgeRefLayerState?: KnowledgeRefLayer;
@@ -2561,7 +2562,7 @@ export class VisualAgentMapView extends ItemView {
       path: () => this.path,
       closed: () => this.closed,
       loading: () => this.noteLoading.notesLoading(),
-      readOnly: () => this.clipboardReadOnly(),
+      readOnly: () => this.clipboardReadOnly() || this.treeProof.plain.any(),
       isActiveView: () => this.app.workspace?.getActiveViewOfType?.(VisualAgentMapView) === this,
       selection: () => this.selection,
       notes: () => this.notes,
@@ -2666,7 +2667,7 @@ export class VisualAgentMapView extends ItemView {
       ids: node ? [node.id] : ((target as readonly string[] | null) ?? []),
       nodes: this.map?.nodes ?? [],
       presentation: !!this.presentationSession.presentation,
-      readOnly: this.noteLoading.notesLoading(),
+      readOnly: this.noteLoading.notesLoading() || (this.treeProof.plain.any() && "plain"),
       multiSelect: this.selection.state.multiSelectMode,
       bookLock: this.runAvailability.bookLock(),
       hasViewport: !!this.mapCanvas.viewportEl,
@@ -3345,7 +3346,7 @@ export class VisualAgentMapView extends ItemView {
     if (meta) tools.appendChild(meta);
     const count = this.cardPaintPass.paintBranchSize?.(node.id) ?? descendants(this.map!.nodes, node.id).size;
     if (count) {
-      if (node.collapsed) {
+      if (shownNode.collapsed) {
         // A folded branch keeps its count on the card; expanding is a header button.
         const collapse = this.uiParts.button(header, t("ui.expand_0", count), () =>
           this.whenEditing(() => this.layoutControls.toggleCollapsed(node))
@@ -3707,7 +3708,8 @@ export class VisualAgentMapView extends ItemView {
       plainPorts: () => ({
         mapLayout: this.mapLayout,
         mapCanvas: this.mapCanvas,
-        presentation: !!this.presentationSession.presentation
+        presentation: !!this.presentationSession.presentation,
+        focus: node => this.mapCamera.focusNode(node, false)
       }),
       render: () => this.render(),
       closed: () => this.closed,
@@ -4258,7 +4260,6 @@ export class VisualAgentMapView extends ItemView {
     };
   }
   // ---- automatic continuation (the chain) ---------------------------------------------------------------------------------
-
   private chatChainPorts(): MapChatChainPorts {
     return {
       panel: () => this.chat,
@@ -4395,7 +4396,6 @@ export class VisualAgentMapView extends ItemView {
     };
   }
   // ---- conversation records (the settings switch "save map AI conversations") -----------------------------------------
-
   /** The relation text of a reference end: "<card title> · ↗ Reference from “<map>”", or the unavailable text. Resolved data only. */
   private knowledgeRefLabel(id: string): string | null {
     // Any stored entry counts, shown or not (a hidden or malformed one still never reaches the user as its id).
@@ -4502,7 +4502,7 @@ export class VisualAgentMapView extends ItemView {
       const rooted =
         !group && this.canvasItemEdits.canEditCanvasItems() ? this.mapLayout.rootsOf(this.map).get(node.id) : undefined;
       // A bar that cannot move its picture (no edit rights) stays where it is.
-      const pinned = (!group && !rooted && !!barBox) || this.treeProof.plain.holds(node.id);
+      const pinned = (!group && !rooted && !!barBox) || this.treeProof.plain.any();
       const picture = rooted ? this.mapCanvas.canvasImageEls.get(rooted.id) : undefined;
       const follow = rooted ? this.canvasImageLayer.ringDragPreview({ images: [rooted.id] }) : null;
       const placePicture = (dx: number, dy: number): void => {
@@ -4921,7 +4921,7 @@ export class VisualAgentMapView extends ItemView {
       focusNode: (target, persist) => this.mapCamera.focusNode(target, persist),
       paintCards: ids => this.selectionState.paintCards(ids),
       selectMapNode: node => this.selectionState.selectMapNode(node),
-      plainDisplay: nodes => this.treeProof.plain.display(nodes)
+      plain: () => this.treeProof.plain
     }));
   }
   private panSelectState?: PanSelect;

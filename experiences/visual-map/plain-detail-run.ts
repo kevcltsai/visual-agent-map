@@ -2,8 +2,9 @@ import { Notice, TFile, parseYaml } from "obsidian";
 import { noteTextAiLocked } from "../../note-values";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
+import type { UiLanguage } from "../../i18n";
+import type { RunAvailability } from "./run-availability";
 import { joinCardUndo } from "../../map-history";
-import { isPlaceholder } from "../../repository";
 import { splitOpenItems } from "../../core/repository-note-body";
 import {
   plainDetailHash,
@@ -12,17 +13,18 @@ import {
   writePlainDetail,
   type PlainDetailStored
 } from "../../core/plain-language/note-store";
+import { nonWebDestinations } from "../../core/plain-language/links";
 import { defaultPlainTab, readPlainTabs } from "../../core/plain-language/tabs";
-import { runPlainDetail } from "../../core/plain-language-service";
-import {
-  PLAIN_DETAIL_MAX,
-  withoutPictures,
-  type PlainDetailReply,
-  type PlainDetailRequest
-} from "../../core/steps/plain-detail/step";
+import { retryOverloaded } from "../../core/overload-retry";
+import type { AiResult, TaskContext } from "../../ai/types";
+import { neutralizeAiMarkdown } from "../../ai/markdown-neutralize";
+import { aiModeOptions, researchContext } from "./ai-mode";
+import { lookupRequest } from "./card-lookup";
+import { mediaModelFor } from "./model-choices";
+import { researchTopicTask } from "./steps/fragments";
 import { errorNotice } from "./note-style-picker";
 import { offerPlainUndo } from "./plain-view";
-import { PlainConfirm, type PlainAsk, type PlainMode } from "./plain-language-run";
+import { PlainConfirm, plainAskExtras, type PlainAsk, type PlainMode } from "./plain-language-run";
 import type { TreeProofControlHost } from "./tree-proof-control";
 
 const refuse = (message: string): false => {
@@ -30,18 +32,53 @@ const refuse = (message: string): false => {
   return false;
 };
 
-/** What the original Detail of a card is for the 白話 Detail: the text without its picture lines and its open-items marker. */
+/** Picture lines are not part of a tab card's content (the research of a tab card makes no pictures). */
+const withoutPictures = (text: string): string =>
+  text
+    .split("\n")
+    .filter(line => !/^\s*!\[[^\]]*\]\([^)]*\)\s*$|^\s*!\[\[[^\]]*\]\]\s*$/.test(line))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+/** What the original Detail of a card is for the tab's content: the text without its picture lines and its open-items marker. */
 export const originalDetailOf = (detail: string): string => withoutPictures(splitOpenItems(detail).text);
 
+/** What one tab-card research is given; a test replaces the call that answers it. */
+export interface PlainResearchJob {
+  context: TaskContext;
+  model: string;
+  reasoning: ReturnType<RunAvailability["runChoice"]>["reasoning"];
+  language: UiLanguage;
+  web: boolean;
+}
+
 /**
- * The 白話 Detail of ONE card (W4): written only when the user asks for it on that card, after the use is confirmed. It is stored
- * beside the original Detail (core/plain-language/note-store.ts), which is never changed. The user's own text stays, an earlier
- * version is backed up first, and the write is one undo step.
+ * The research of ONE card of a tab (Z2): "look up, then write", the two calls of the brief research (the existing look-up call and
+ * the existing writing call, called here, not copied), with the tab's 語氣 added. The text is stored beside the original Detail
+ * (core/plain-language/note-store.ts) as this tab's own content of the card; the original note is only read, never written. There is
+ * no outline, picture, chart or cover step. The user's own text stays, an earlier version is backed up first, and the write is one
+ * undo step.
  */
 export class PlainDetailRun {
-  /** One AI call; a test replaces it. */
-  call = (request: PlainDetailRequest, signal: AbortSignal): Promise<PlainDetailReply> =>
-    runPlainDetail(this.plugin.aiCalls, request, signal);
+  /** The look-up and writing calls; a test replaces it. Returns the written text. */
+  call = async (job: PlainResearchJob, signal: AbortSignal): Promise<AiResult> => {
+    const { aiTasks } = this.plugin;
+    let lookup: TaskContext["lookup"];
+    if (job.web) {
+      const found = await retryOverloaded(signal, () =>
+        aiTasks.lookUp(
+          lookupRequest(job.context, { scope: "", known: "" }, job.language),
+          mediaModelFor("research", { model: job.model }),
+          job.reasoning,
+          signal
+        )
+      );
+      lookup = found;
+    }
+    return retryOverloaded(signal, () =>
+      aiTasks.askModel({ ...job.context, ...(lookup ? { lookup } : {}) }, job.model, job.reasoning, signal)
+    );
+  };
   /** Asks whether to start; a test replaces it. */
   confirm: (ask: PlainAsk) => Promise<PlainMode | null> = ask =>
     new Promise<PlainMode | null>(resolve => new PlainConfirm(this.plugin.app, ask, resolve).open());
@@ -54,7 +91,7 @@ export class PlainDetailRun {
     return this.busy.has(id);
   }
 
-  /** True when this card's 白話 Detail of the tab was written. */
+  /** True when this card's content of the tab was written. */
   async run(rootId: string, tabId: string, cardId: string): Promise<boolean> {
     const session = this.host.session();
     const map = session.map;
@@ -73,19 +110,21 @@ export class PlainDetailRun {
     const raw = await vault.read(file);
     if (!note || note.aiLocked || noteTextAiLocked(raw, parseYaml)) return refuse(t("ui.plain_detail_locked"));
     const detail = originalDetailOf(note.detail);
-    if (!detail || isPlaceholder(detail)) return refuse(t("ui.plain_detail_empty"));
-    if (detail.length > PLAIN_DETAIL_MAX) return refuse(t("ui.plain_detail_long_0", PLAIN_DETAIL_MAX));
     const old = readPlainDetail(raw, tab.id);
-    // Q5: a plain version the user changed is theirs and stays.
+    // Q5: a content the user changed is theirs and stays.
     if (old && old.hash && old.hash !== plainDetailHash(old.text)) return refuse(t("ui.plain_detail_kept"));
+    const settings = this.plugin.settings;
+    const web = settings.webResearch !== false;
     const mode = await this.confirm({
       title: t("ui.plain_confirm_title"),
-      body: t("ui.plain_detail_confirm_0", note.title),
+      body: t(web ? "ui.plain_research_confirm_web_0" : "ui.plain_research_confirm_0", note.title),
       missing: 1,
-      all: 1
+      all: 1,
+      ...plainAskExtras(this.plugin, this.host.runAvailability().runChoice().model, false)
     });
     if (!mode) return false;
     const { model, reasoning } = this.host.runAvailability().runChoice();
+    if (this.plugin.usageNoticePending?.(model)) await this.plugin.setUsageNoticeSeen(model);
     const live = (): boolean => !this.host.closed() && this.host.session().map?.id === map.id;
     this.busy.add(cardId);
     this.host.render();
@@ -93,35 +132,50 @@ export class PlainDetailRun {
     try {
       const confirmed = await this.plugin.confirmAiUsage(model, async () => {
         const context = this.host.cardContext();
-        const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
+        const language = context.batchCardLanguage(context.batchLanguageSource(), note);
+        const style = await context.detailTemplateFor(node, undefined, undefined, language);
+        const ask: TaskContext = {
+          title: note.title,
+          summary: note.summary,
+          rules: "",
+          detail: "",
+          task: researchTopicTask(language, note.title),
+          ancestors: await context.ancestorContext(node, language),
+          ancestorPath: await context.ancestorPathContext(node),
+          userTexts: context.userTextContext(node.id),
+          sourceContext: "",
+          mode: "task",
+          outputLanguage: language,
+          ...context.usageMapField(),
+          ...researchContext(aiModeOptions(false, false, "fast", web, false), false),
+          // The tab's 語氣 is the tone of this card's content; the original Detail is not an input (the tab's content stands alone).
+          toneText: tab.instruction,
+          detailTemplate: style.template,
+          ...style.contextFields,
+          updateMode: "fresh",
+          addCharts: false
+        };
         const progress = new Notice(t("ui.plain_detail_working_0", note.title), 0);
-        let reply: PlainDetailReply;
+        let reply: AiResult;
         try {
           reply = await this.call(
-            {
-              ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
-              language: base.contentLanguage ?? base.language,
-              model: base.model,
-              reasoning: base.reasoning,
-              title: note.title,
-              summary: note.summary,
-              style: tab.instruction,
-              detail
-            },
+            { context: ask, model, reasoning, language: this.plugin.settings.language, web },
             new AbortController().signal
           );
         } finally {
           progress.hide?.();
         }
-        if (reply.kind === "rejected") {
-          return void new Notice(
-            t(`ui.plain_detail_rejected_${reply.why}_0` as const, reply.blocked.slice(0, 4).join("、"))
-          );
-        }
+        const text = plainDetailSafe(
+          neutralizeAiMarkdown(withoutPictures(reply.detail.replace(/\r\n?/g, "\n").trim()))
+        );
+        if (!text) return void new Notice(t("ui.plain_detail_rejected_empty_0", ""));
+        // New web sources are fine (this is research); any other kind of destination is not written.
+        const odd = nonWebDestinations(text);
+        if (odd.length) return void new Notice(t("ui.plain_detail_rejected_links_0", odd.slice(0, 3).join(", ")));
         wrote = await this.write(
           node.path,
           raw,
-          plainDetailSafe(reply.text),
+          text,
           detail,
           tab.id,
           t("ui.plain_detail_heading_0", tab.name),
@@ -131,7 +185,7 @@ export class PlainDetailRun {
         if (wrote) {
           const heading = t("ui.plain_detail_heading_0", tab.name);
           offerPlainUndo(t("ui.plain_detail_done_0", note.title), () =>
-            this.restore(node.path, tab.id, heading, old, plainDetailSafe(reply.text))
+            this.restore(node.path, tab.id, heading, old, text)
           );
         } else new Notice(t("ui.plain_detail_not_written", note.title));
         if (wrote && live()) await this.host.mapWrite().hydrate();

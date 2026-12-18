@@ -1,6 +1,7 @@
 import { Notice, TFile, type Vault } from "obsidian";
 import { t } from "../../i18n";
 import type { MapNode } from "../../map-model";
+import { isPlaceholder } from "../../repository";
 import { plainSourceHash, plainTextHash, readPlain, type PlainStored } from "../../core/plain-language/note-store";
 import {
   PLAIN_TABS_MAX,
@@ -38,6 +39,12 @@ export interface PlainViewHost {
   originalOf(path: string): Promise<{ summary: string; preview: string; usable: boolean } | null>;
   /** Opens the enlarged view of one card's 白話 Detail in a tab (it may write it, for this card only). */
   openDetail(rootId: string, tab: { id: string; name: string }, cardId: string): void;
+  /** Opens the dialog that edits this card's plain summary and preview in a tab. */
+  editText(rootId: string, tab: { id: string; name: string }, cardId: string): void;
+  /** Shows a card on screen: unfolds the cards above it (this view only) and moves the camera to it. */
+  focus(node: MapNode): void;
+  /** Why the last run left this card without a plain version (after its one retry), if it did. */
+  failureOf(id: string): string | undefined;
   render(): void;
   closed(): boolean;
 }
@@ -56,6 +63,8 @@ export type PlainState = "fresh" | "older" | "edited" | "none";
 interface Cached {
   tab: string;
   state: PlainState;
+  /** Why a card without a plain version has none: the key of the sentence the card shows (nothing to write, locked, or the last failure). */
+  why?: string;
   /** What the file looked like when it was read (modification time and size); "" when the file cannot say. */
   stamp: string;
   plain?: PlainStored;
@@ -73,6 +82,8 @@ export class PlainView {
   private cache = new Map<string, Cached>();
   private positions = new Map<string, { x: number; y: number }>();
   private placedFor = "";
+  /** Cards folded or unfolded while a tab shows: this view only, Map.md is not written (node id → folded). */
+  private folds = new Map<string, boolean>();
   private mapId = "";
   private token = 0;
   constructor(private readonly host: PlainViewHost) {}
@@ -121,6 +132,7 @@ export class PlainView {
     this.mapId = id;
     this.active.clear();
     this.cache.clear();
+    this.folds.clear();
   }
 
   /** The cards to draw: those of a tree that shows a tab are free in height and stand where the tab's layout puts them. */
@@ -133,6 +145,7 @@ export class PlainView {
       if (!this.tabsOf(root).some(item => item.id === tab)) this.active.delete(root);
     this.held.clear();
     if (!this.active.size) {
+      this.folds.clear();
       this.positions.clear();
       this.placedFor = "";
       return nodes;
@@ -146,6 +159,20 @@ export class PlainView {
     });
   }
 
+  /** The stored nodes with this view's folds applied (what is drawn and what is laid out); the nodes themselves are not touched. */
+  folded(nodes: MapNode[]): MapNode[] {
+    if (!this.folds.size) return nodes;
+    return nodes.map(node => (this.folds.has(node.id) ? { ...node, collapsed: !!this.folds.get(node.id) } : node));
+  }
+  /** Folds or unfolds a card of a tree that shows a tab, in this view only. False when the card's tree shows no tab (the fold is written as usual). */
+  toggleFold(id: string): boolean {
+    const node = this.map?.nodes.find(item => item.id === id);
+    if (!node || !this.held.has(id)) return false;
+    this.folds.set(id, !(this.folds.get(id) ?? !!node.collapsed));
+    this.placedFor = "";
+    this.host.render();
+    return true;
+  }
   private entry(id: string): Cached | undefined {
     const root = this.held.get(id);
     const tab = root ? this.active.get(root) : undefined;
@@ -198,17 +225,29 @@ export class PlainView {
       if (old && old.tab === tab && stamp && old.stamp === stamp) continue;
       const plain = readPlain(await vault.read(file), tab);
       const state = await this.stateFor(node.path, plain);
+      const why = plain ? undefined : await this.whyNone(node.id, node.path);
       if (
         !old ||
         old.tab !== tab ||
         old.state !== state ||
+        old.why !== why ||
         old.plain?.summary !== plain?.summary ||
         old.plain?.preview !== plain?.preview
       )
         changed = true;
-      this.cache.set(node.id, { tab, stamp, state, ...(plain ? { plain } : {}) });
+      this.cache.set(node.id, { tab, stamp, state, ...(why ? { why } : {}), ...(plain ? { plain } : {}) });
     }
     return changed;
+  }
+  private async whyNone(id: string, path: string): Promise<string | undefined> {
+    const original = await this.host.originalOf(path);
+    if (original && !original.usable) return "locked";
+    if (original && (!original.summary.trim() || isPlaceholder(original.summary))) return "empty";
+    return this.host.failureOf(id);
+  }
+  /** Why this card of a tab has no plain version: "empty" (nothing to rewrite), "locked", or the failure of the last run; undefined when it just has not been written. */
+  whyOf(id: string): string | undefined {
+    return this.held.has(id) ? this.entry(id)?.why : undefined;
   }
   /** Q5: the user's own text is theirs (its hash is no longer the one written); otherwise it is older when the original changed since. */
   private async stateFor(path: string, plain: PlainStored | undefined): Promise<PlainState> {
@@ -233,12 +272,76 @@ export class PlainView {
     this.placedFor = "";
     this.host.render();
   }
+  /** Opens the dialog that edits this card's plain summary and preview in the tab its tree shows. */
+  editText(id: string): void {
+    const root = this.held.get(id);
+    const tabId = root ? this.active.get(root) : undefined;
+    const tab = root && tabId ? this.tabsOf(root).find(item => item.id === tabId) : undefined;
+    if (root && tab && !this.host.closed()) this.host.editText(root, tab, id);
+  }
+  /** The card's plain version was written outside a run: read it again and show it. */
+  changed(id: string): void {
+    this.cache.delete(id);
+    this.placedFor = "";
+    if (!this.host.closed()) this.host.render();
+  }
   /** Opens the 白話 Detail of this card in the tab its tree shows. */
   openDetail(id: string): void {
     const root = this.held.get(id);
     const tabId = root ? this.active.get(root) : undefined;
     const tab = root && tabId ? this.tabsOf(root).find(item => item.id === tabId) : undefined;
     if (root && tab && !this.host.closed()) this.host.openDetail(root, tab, id);
+  }
+  /** The cards of this tree whose original changed after the shown tab's plain version was written (the tab says how many; the user decides). */
+  differing(rootId: string): Array<{ id: string; title: string }> {
+    const tab = this.active.get(rootId);
+    if (!tab) return [];
+    const roots = this.map ? this.rootsOf(this.map.nodes) : new Map<string, string>();
+    const result: Array<{ id: string; title: string }> = [];
+    for (const [id, cached] of this.cache)
+      if (roots.get(id) === rootId && cached.tab === tab && cached.state === "older")
+        result.push({ id, title: this.host.session().notes.get(id)?.title ?? id });
+    return result;
+  }
+  private differKey = "";
+  /** The cards of this tree the shown tab has no version for (the card says why, or offers to make it). */
+  missing(rootId: string): Array<{ id: string; title: string }> {
+    const tab = this.active.get(rootId);
+    if (!tab) return [];
+    const roots = this.map ? this.rootsOf(this.map.nodes) : new Map<string, string>();
+    const result: Array<{ id: string; title: string }> = [];
+    for (const [id, cached] of this.cache)
+      if (roots.get(id) === rootId && cached.tab === tab && cached.state === "none")
+        result.push({ id, title: this.host.session().notes.get(id)?.title ?? id });
+    return result;
+  }
+  /** Unfolds the cards above this one (this view only) and brings it on screen, so its reason and its retry button can be seen. */
+  reveal(id: string): void {
+    const nodes = this.map?.nodes ?? [];
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    const target = byId.get(id);
+    if (!target || !this.held.has(id)) return;
+    for (
+      let up = byId.get(target.parentId ?? ""), guard = 0;
+      up && guard < 10000;
+      up = byId.get(up.parentId ?? ""), guard++
+    )
+      if (this.folds.get(up.id) ?? up.collapsed) this.folds.set(up.id, false);
+    this.placedFor = "";
+    this.host.render();
+    window.setTimeout(() => {
+      const node = this.map?.nodes.find(item => item.id === id);
+      if (node && !this.host.closed()) this.host.focus(this.display([node])[0] ?? node);
+    }, 300);
+  }
+  /** Writes the plain version again for the cards that are old or have none (the ones the user edited stay). */
+  async update(rootId: string, tabId: string, cards?: readonly string[]): Promise<void> {
+    if (this.host.closed()) return;
+    await this.host.startRun(rootId, tabId, false, undefined, cards);
+    if (this.host.closed()) return;
+    this.cache.clear();
+    this.placedFor = "";
+    this.host.render();
   }
   private hasText(rootId: string): boolean {
     const roots = this.map ? this.rootsOf(this.map.nodes) : new Map<string, string>();
@@ -253,12 +356,17 @@ export class PlainView {
     let changed = false;
     for (const [root, tab] of this.active) changed = (await this.load(root, tab)) || changed;
     if (token !== this.token || this.host.closed()) return;
+    const differ = [...this.active.keys()]
+      .map(root => `${this.differing(root).length}/${this.missing(root).length}`)
+      .join(",");
+    const differs = differ !== this.differKey;
+    this.differKey = differ;
     if (changed) {
       this.placedFor = "";
       this.host.render();
       return;
     }
-    if (this.place()) this.host.render();
+    if (this.place() || differs) this.host.render();
   }
 
   /**
@@ -270,14 +378,18 @@ export class PlainView {
     if (!map || !this.held.size || this.host.mapCanvas().zoomTier !== "normal") return false;
     const cards = this.host.mapCanvas().cardEls;
     const heights = [...this.held.keys()].map(id => cards.get(id)?.offsetHeight ?? 0).join(",");
-    const key = `${mapSignature(map)}|${[...this.active].join(",")}|${heights}`;
+    const key = `${mapSignature(map)}|${[...this.active].join(",")}|${[...this.folds].join(",")}|${heights}`;
     if (key === this.placedFor) return false;
     this.placedFor = key;
     if (!heights.split(",").some(value => Number(value) > 0)) return false;
     const grew = new Set(this.held.keys());
     const layout = this.host.mapLayout();
     const { positions } = computeTidy(map, copy => {
-      for (const node of copy.nodes) if (grew.has(node.id)) delete node.height;
+      for (const node of copy.nodes) {
+        if (grew.has(node.id)) delete node.height;
+        const fold = this.folds.get(node.id);
+        if (fold !== undefined) node.collapsed = fold;
+      }
       layout.tidyAfterResize(copy, grew);
     });
     const same =
@@ -293,6 +405,7 @@ export class PlainView {
     if (this.map) this.followMap(this.map.id);
     if (tabId === null) {
       if (!this.active.delete(rootId)) return;
+      for (const [id, root] of this.rootsOf(this.map?.nodes ?? [])) if (root === rootId) this.folds.delete(id);
       this.positions.clear();
       this.placedFor = "";
       this.host.render();
@@ -307,11 +420,13 @@ export class PlainView {
       await this.load(rootId, tabId);
       if (!this.hasText(rootId)) {
         // A tab just added and not confirmed (or that wrote nothing) is not left behind as an empty tab.
-        if (discardEmpty)
-          return void (await this.saveTabs(
+        if (discardEmpty) {
+          await this.saveTabs(
             rootId,
             this.tabsOf(rootId).filter(item => item.id !== tabId)
-          ));
+          );
+          return void this.host.render();
+        }
         return void new Notice(t("ui.plain_tab_no_text"));
       }
     }
@@ -391,11 +506,15 @@ export class PlainView {
 }
 
 /** A notice with an Undo button that stays for a while (see {@link PlainView.offerUndo}); the plain Detail run uses it too. */
-export function offerPlainUndo(message: string, undo: () => Promise<void>): void {
+export const offerPlainUndo = (message: string, undo: () => Promise<void>): void =>
+  offerPlainAction(message, t("ui.undo"), undo);
+
+/** A notice with one button that stays for a while. */
+export function offerPlainAction(message: string, label: string, undo: () => Promise<void>): void {
   const notice = new Notice(message, PLAIN_UNDO_MS);
   const button = (notice as { messageEl?: HTMLElement }).messageEl?.createEl("button", {
     cls: "vam-plain-notice-undo",
-    text: t("ui.undo"),
+    text: label,
     attr: { type: "button" }
   });
   button?.addEventListener("click", () => {

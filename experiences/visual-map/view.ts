@@ -2074,9 +2074,9 @@ export class VisualAgentMapView extends ItemView {
           .onClick(() => this.mapExport.exportExchange(format))
       );
   }
-  /** Runs a card-tool action unless a presentation is on: a presentation is read-only, so these entries do nothing. */
+  /** Runs a card-tool action unless a presentation or a 白話 tab is on: both are read-only, so these entries do nothing. */
   private whenEditing(action: () => void): void {
-    if (this.presentationSession.presentation || this.noteLoading.notesLoading()) return;
+    if (this.presentationSession.presentation || this.noteLoading.notesLoading() || this.treeProof.plain.any()) return;
     action();
   }
   private knowledgeRefLayerState?: KnowledgeRefLayer;

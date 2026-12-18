@@ -415,3 +415,9 @@ test('a card of a tab can be edited by the user: a button and a double click ope
   assert.equal(back.summary, '我自己寫的');
   assert.notEqual(back.hash, store.plainTextHash(back), 'a card with the user\'s hash is shown as edited, so no run replaces it');
 });
+
+test('the tree of a tab is read-only: the add-topic entries are hidden and every card-tool action waits for the original tab', () => {
+  const view = read('experiences/visual-map/view.ts');
+  assert.match(view, /private whenEditing[\s\S]{0,300}this\.treeProof\.plain\.any\(\)\) return;/);
+  assert.match(read('styles.css'), /\.vam-node\.vam-plain-held > \.vam-card-edge \{ display: none; \}/);
+});

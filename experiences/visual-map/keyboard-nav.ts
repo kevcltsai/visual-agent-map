@@ -35,6 +35,8 @@ export interface KeyboardNavHost {
   focusNode(target: MapNode, persist?: boolean): void;
   paintCards(ids: Iterable<string | null>): void;
   selectMapNode(node: MapNode): void;
+  /** The cards as a tree that shows a 白話 tab draws them (positions and heights are for the screen only). */
+  plainDisplay(nodes: MapNode[]): MapNode[];
 }
 
 /** The cards the canvas draws, the arrow-key walk between them, the card keys' actions and the keyboard focus move. */
@@ -80,7 +82,7 @@ export class KeyboardNav {
         : shown;
     // A view only: these copies carry display positions and must never be written back to the map.
     const placed = open?.positions.size ? overlayPositions(nodes, open.positions) : nodes;
-    return placed;
+    return this.host.plainDisplay(placed);
   }
   /** Arrow keys walk the tree: left to the parent, right to the first child, up/down among siblings. */
   keyboardNeighbor(node: MapNode, key: string): MapNode | undefined {

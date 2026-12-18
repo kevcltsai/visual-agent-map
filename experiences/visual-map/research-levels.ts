@@ -208,7 +208,12 @@ export class ResearchLevels {
     if (this.writing?.path === path && this.writing.ids.has(id)) return true;
     return !!this.rewriting.size && this.rewriting.has(map?.nodes.find(node => node.id === id)?.path ?? "");
   }
-  async start(level: ResearchLevel, roots?: readonly string[]): Promise<void> {
+  async start(
+    level: ResearchLevel,
+    roots?: readonly string[],
+    /** 白話版 of one tab (`redo`: every card again) instead of the tree's first. */
+    plain?: { tabId: string; redo?: boolean }
+  ): Promise<void> {
     const map = this.session.map;
     const researchAll = this.host.researchAll();
     if (!map || this.host.closed() || !researchAll.zonesAllowed() || researchAll.blockedByProof()) return;
@@ -242,7 +247,7 @@ export class ResearchLevels {
       await (level === "outline"
         ? this.outline(trees, run)
         : level === "plain"
-          ? this.plainRun.run(trees, run)
+          ? this.plainRun.run(trees, run, plain)
           : this.preview(trees, run));
     } catch (error) {
       errorNotice(error);

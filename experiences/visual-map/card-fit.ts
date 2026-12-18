@@ -36,6 +36,8 @@ export interface CardFitHost {
   workOn(id: string): { writing: boolean; running: boolean };
   /** True in selection mode, where every card has a row more (its checkbox). */
   selecting(): boolean;
+  /** True while a knowledge tree shows a 白話 tab: its longer texts are a picture, never a reason to move cards in Map.md. */
+  plainActive(): boolean;
 }
 
 /** The card heights each map was last drawn with since the plugin started, also by a view that is closed now (by plugin and map id). */
@@ -177,6 +179,7 @@ export class CardFit {
    */
   settleCardHeights(): void {
     if (!this.map || this.closed || !this.mapCanvas.cardEls || this.mapCanvas.hiddenTab()) return;
+    if (this.host.plainActive()) return;
     // Notes are still being read: cards are not at their final size, so nothing is recorded or tidied. The final paint is this map's first look.
     if (this.noteLoading.noteLoad) return;
     // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).

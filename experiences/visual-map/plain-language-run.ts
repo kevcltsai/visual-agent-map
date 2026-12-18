@@ -135,14 +135,18 @@ export class PlainLanguageRun {
   }
 
   /** The tab a run writes: the tree's first, or the default one (saved with the map only once the run is confirmed). */
-  private tabFor(map: MapDocument, rootId: string): { tab: PlainTab; saved: boolean } {
-    const tab = readPlainTabs(map.plainTabs, rootId)[0];
+  private tabFor(map: MapDocument, rootId: string, tabId?: string): { tab: PlainTab; saved: boolean } {
+    const tabs = readPlainTabs(map.plainTabs, rootId);
+    const tab = tabId ? tabs.find(item => item.id === tabId) : tabs[0];
+    // "plain" is the id of the default tab, which is saved with the map only when its first run is confirmed.
+    if (tabId && !tab && tabId !== "plain") throw new Error("Unknown plain tab");
     return tab
       ? { tab, saved: true }
       : { tab: defaultPlainTab(t("ui.plain_default_tab_name"), t("ui.plain_default_instruction")), saved: false };
   }
 
-  async run(trees: readonly PlainTree[], run: PlainRun): Promise<void> {
+  /** `only`: write this tab (else the tree's first); `redo`: write every card again (the settings of the tab changed). */
+  async run(trees: readonly PlainTree[], run: PlainRun, only?: { tabId: string; redo?: boolean }): Promise<void> {
     const { model, reasoning } = this.host.runAvailability().runChoice();
     for (const tree of trees) {
       if (run.signal.aborted) return;
@@ -151,7 +155,7 @@ export class PlainLanguageRun {
         continue;
       }
       const root = tree.cards[0];
-      const { tab, saved } = this.tabFor(run.map, root.id);
+      const { tab, saved } = this.tabFor(run.map, root.id, only?.tabId);
       const prepared = await this.readCards(tree, tab, run.map);
       const all = prepared.read.size;
       const missing = [...prepared.read.values()].filter(card => !card.fresh).length;
@@ -172,7 +176,7 @@ export class PlainLanguageRun {
                 plainCalls(missing),
                 plainCalls(all)
               )) + keptText,
-        missing,
+        missing: only?.redo ? all : missing,
         all
       });
       if (!mode) continue;

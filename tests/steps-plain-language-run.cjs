@@ -238,3 +238,18 @@ test('a second run offers "only the missing" first and "redo all": the dialog co
   assert.deepEqual([h.confirms.at(-1).missing, h.confirms.at(-1).all], [0, 3]);
   assert.equal(h.calls.reduce((n, call) => n + call.cards.length, 0), 3);
 });
+
+test('the dialog counts every card of the tree and names the ones that stay as they are', async () => {
+  const h = await tree();
+  await h.view.treeProof.levels.start('plain');
+  const raw = await h.raw(h.kids[0]);
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.kids[0].path), text => text.replace(/plain-summary-plain: .*/, 'plain-summary-plain: 我自己改的'));
+  h.mode = null;
+  await h.view.treeProof.levels.start('plain');
+  const ask = h.confirms.at(-1);
+  assert.match(ask.body, /3/, 'the whole tree, not only the writable cards');
+  assert.match(ask.body, /1/);
+  assert.match(ask.body, /你改過|you edited/);
+  assert.equal(ask.all, 2);
+  assert.notEqual(raw, undefined);
+});

@@ -4003,9 +4003,10 @@ export const en = {
     "“{0}” has {1} cards, about {2} AI calls. The original summaries and previews are not changed; the plain version is stored apart. An earlier plain version is backed up first and can be restored. Start?",
   "ui.plain_confirm_start": "Start",
   "ui.plain_confirm_again_0_1_2_3_4_5":
-    "“{0}” has {1} cards; {2} already have a plain version. Fill in only the missing ones (or those that failed last time): {3} cards, about {4} AI calls. Or redo all {1}: about {5} calls, the older plain versions are backed up first and can be restored.",
+    "“{0}” has {1} cards; {2} already have a plain version. Fill in only the missing ones (or those that failed last time): {3} cards, about {4} AI calls. Or redo every card that can be written: about {5} calls, the older plain versions are backed up first and can be restored.",
   "ui.plain_confirm_missing_0": "Only the missing ({0})",
   "ui.plain_confirm_all": "Redo all",
+  "ui.plain_confirm_kept_0": " {0} of them are ones you edited, locked or that have no summary; they stay as they are.",
   "ui.plain_progress_0_1": "Plain version {0}/{1}",
   "ui.plain_finished_0_1_2_3":
     "Plain version done: {0} cards, {1} written, {2} left as you edited them, {3} failed. You can undo it.",

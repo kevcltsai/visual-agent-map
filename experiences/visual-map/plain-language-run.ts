@@ -155,20 +155,23 @@ export class PlainLanguageRun {
       const prepared = await this.readCards(tree, tab, run.map);
       const all = prepared.read.size;
       const missing = [...prepared.read.values()].filter(card => !card.fresh).length;
+      // The count the user sees is the tree's: cards that stay as they are (edited, locked, no summary) are counted and named.
+      const shown = all + prepared.kept;
+      const keptText = prepared.kept ? t("ui.plain_confirm_kept_0", prepared.kept) : "";
       const mode = await this.confirm({
         title: t("ui.plain_confirm_title"),
         body:
-          missing === all
-            ? t("ui.plain_confirm_body_0_1_2", root.title, all, plainCalls(all))
+          (missing === all
+            ? t("ui.plain_confirm_body_0_1_2", root.title, shown, plainCalls(all))
             : t(
                 "ui.plain_confirm_again_0_1_2_3_4_5",
                 root.title,
-                all,
+                shown,
                 all - missing,
                 missing,
                 plainCalls(missing),
                 plainCalls(all)
-              ),
+              )) + keptText,
         missing,
         all
       });

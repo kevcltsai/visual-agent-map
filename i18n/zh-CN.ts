@@ -3877,10 +3877,6 @@ export const zhCN: Record<TranslationKey, string> = {
     "“{0}”：查资料并写内容，用这个分页的语气，只写进这个分页的这张卡，原版不会被改。约 2 次 AI 调用（查资料、写内容），不做大纲、图或封面。",
   "ui.plain_research_confirm_0":
     "“{0}”：写内容，用这个分页的语气，只写进这个分页的这张卡，原版不会被改。网络搜索已关闭，约 1 次 AI 调用，不做大纲、图或封面。",
-  "ui.plain_consent_claude":
-    "为了写白话版，VAM 会把这棵树各张卡的文字（以及这个分页的语气）通过这台电脑上登录的 Claude Code 发送到 Claude，并使用你的 Claude 账号额度；可用多少取决于你的 Claude 方案。",
-  "ui.plain_consent_codex":
-    "为了写白话版，VAM 会把这棵树各张卡的文字（以及这个分页的语气）通过你登录的 Codex 账号发送到 Codex，并使用该账号的 Codex 额度；可用多少取决于你的 ChatGPT 方案。",
   "ui.plain_missing_0": "有 {0} 张没生成",
   "ui.plain_missing_hint": "这些卡没有白话版。点一张会展开并移到那张卡，那里能看到原因和“重试这一张”。",
   "ui.plain_missing_retry_0": "重试这 {0} 张",

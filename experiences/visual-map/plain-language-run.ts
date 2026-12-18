@@ -57,8 +57,22 @@ export function plainAskExtras(
   const claude = plugin.aiRuntime.runtimeFor(model).capabilities.id === "claude";
   return {
     lines,
-    consent: t(claude ? "ui.plain_consent_claude" : "ui.plain_consent_codex")
+    // The very text of the global AI usage notice (AiUsageModal): only a box that showed it may mark it as read.
+    consent: t(
+      claude
+        ? "ui.vam_runs_ai_tasks_through_your_claude_code_account_and_uses"
+        : "ui.vam_runs_ai_tasks_through_your_signed_in_codex_account_and_u"
+    )
   };
+}
+
+/** After the user agreed in a box built with {@link plainAskExtras}: the usage notice counts as read only when that box showed it, for that model. */
+export async function plainConsentGiven(
+  plugin: VisualAgentMapPlugin,
+  ask: Pick<PlainAsk, "consent">,
+  model: string
+): Promise<void> {
+  if (ask.consent) await plugin.setUsageNoticeSeen(model);
 }
 
 export class PlainConfirm extends Modal {
@@ -207,7 +221,7 @@ export class PlainLanguageRun {
       // The count the user sees is the tree's: cards that stay as they are (edited, locked, no summary) are counted and named.
       const shown = all + prepared.kept;
       const keptText = prepared.kept ? t("ui.plain_confirm_kept_0", prepared.kept) : "";
-      const mode = await this.confirm({
+      const ask: PlainAsk = {
         title: t("ui.plain_confirm_title"),
         body: only?.cards
           ? all === 1
@@ -227,10 +241,11 @@ export class PlainLanguageRun {
         missing: only?.redo ? all : missing,
         all,
         ...plainAskExtras(this.plugin, model)
-      });
+      };
+      const mode = await this.confirm(ask);
       if (!mode) continue;
-      // The usage notice was part of the box the user just agreed to: it is not asked again.
-      if (this.plugin.usageNoticePending?.(model)) await this.plugin.setUsageNoticeSeen(model);
+      // The usage notice was part of the box the user just agreed to (the box showed its full text): it is not asked again.
+      await plainConsentGiven(this.plugin, ask, model);
       const confirmed = await this.plugin.confirmAiUsage(model, async () => {
         if (!saved && run.live()) {
           await this.host.mapWrite().mapChange(map => {

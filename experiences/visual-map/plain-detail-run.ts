@@ -24,7 +24,7 @@ import { mediaModelFor } from "./model-choices";
 import { researchTopicTask } from "./steps/fragments";
 import { errorNotice } from "./note-style-picker";
 import { offerPlainUndo } from "./plain-view";
-import { PlainConfirm, plainAskExtras, type PlainAsk, type PlainMode } from "./plain-language-run";
+import { PlainConfirm, plainAskExtras, plainConsentGiven, type PlainAsk, type PlainMode } from "./plain-language-run";
 import type { TreeProofControlHost } from "./tree-proof-control";
 
 const refuse = (message: string): false => {
@@ -115,16 +115,18 @@ export class PlainDetailRun {
     if (old && old.hash && old.hash !== plainDetailHash(old.text)) return refuse(t("ui.plain_detail_kept"));
     const settings = this.plugin.settings;
     const web = settings.webResearch !== false;
-    const mode = await this.confirm({
+    // One read: the model the box names is the model that is called.
+    const { model, reasoning } = this.host.runAvailability().runChoice();
+    const ask: PlainAsk = {
       title: t("ui.plain_confirm_title"),
       body: t(web ? "ui.plain_research_confirm_web_0" : "ui.plain_research_confirm_0", note.title),
       missing: 1,
       all: 1,
-      ...plainAskExtras(this.plugin, this.host.runAvailability().runChoice().model, false)
-    });
+      ...plainAskExtras(this.plugin, model, false)
+    };
+    const mode = await this.confirm(ask);
     if (!mode) return false;
-    const { model, reasoning } = this.host.runAvailability().runChoice();
-    if (this.plugin.usageNoticePending?.(model)) await this.plugin.setUsageNoticeSeen(model);
+    await plainConsentGiven(this.plugin, ask, model);
     const live = (): boolean => !this.host.closed() && this.host.session().map?.id === map.id;
     this.busy.add(cardId);
     this.host.render();

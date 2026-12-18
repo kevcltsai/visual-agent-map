@@ -157,3 +157,57 @@ test('a tab card may name new web sources, but a reply with any other kind of de
   h.detailReply = () => ({ summary: 's', detail: '見 [新來源](https://new.example/a) 與 https://other.example/b', suggestions: [], visualReferences: [] });
   assert.equal(await h.view.treeProof.detailRun.run(h.root.id, 'plain', h.kids[0].id), true);
 });
+
+const { en } = load('i18n/en.ts');
+const stubNotice = (h, pending) => {
+  const plugin = h.view.treeProof.detailRun.plugin;
+  const seen = [];
+  plugin.usageNoticePending = () => pending();
+  plugin.setUsageNoticeSeen = async model => { seen.push(model); };
+  plugin.aiRuntime = { runtimeFor: () => ({ capabilities: { id: 'claude' } }) };
+  return seen;
+};
+
+test('the model the box names is the model that is called: the choice is read once, before the box', async () => {
+  const h = await tree();
+  const choices = [{ model: 'model-one', reasoning: 'low' }, { model: 'model-two', reasoning: 'low' }];
+  let reads = 0;
+  h.view.runAvailability.runChoice = () => choices[Math.min(reads++, 1)];
+  assert.equal(await h.view.treeProof.detailRun.run(h.root.id, 'plain', h.kids[0].id), true, JSON.stringify(notices));
+  assert.equal(reads, 1, 'one read for the box and the call');
+  assert.match(h.confirms[0].lines.join(' '), /model-one/);
+  assert.equal(h.calls[0].model, 'model-one');
+});
+
+test('the usage notice counts as read only when the box showed its full text; a notice that was not shown stays pending', async () => {
+  const h = await tree();
+  let pending = true;
+  const seen = stubNotice(h, () => pending);
+  await h.view.treeProof.detailRun.run(h.root.id, 'plain', h.kids[0].id);
+  assert.equal(h.confirms[0].consent, en['ui.vam_runs_ai_tasks_through_your_claude_code_account_and_uses'], 'the same words as the global notice');
+  assert.equal(seen.length, 1, 'shown, so it counts as read');
+  // Nothing pending when the box was drawn, pending only afterwards: the box showed nothing, so nothing is marked.
+  const h2 = await tree();
+  let now = false;
+  const seen2 = stubNotice(h2, () => now);
+  const first = h2.view.treeProof.detailRun.confirm;
+  h2.view.treeProof.detailRun.confirm = async ask => { const mode = await first(ask); now = true; return mode; };
+  await h2.view.treeProof.detailRun.run(h2.root.id, 'plain', h2.kids[0].id);
+  assert.equal(h2.confirms[0].consent, undefined);
+  assert.deepEqual(seen2, [], 'a notice the box did not show is not marked as read');
+});
+
+test('the 白話 tree box also shows the full notice before it marks it read, and a cancelled box marks nothing', async () => {
+  const h = await tree();
+  const lv = h.view.treeProof.levels.plainRun;
+  const asks = [];
+  const seen = [];
+  lv.plugin.usageNoticePending = () => true;
+  lv.plugin.setUsageNoticeSeen = async model => { seen.push(model); };
+  lv.plugin.aiRuntime = { runtimeFor: () => ({ capabilities: { id: 'claude' } }) };
+  let answer = null;
+  lv.confirm = async ask => { asks.push(ask); return answer; };
+  await h.view.treeProof.levels.start('plain');
+  assert.equal(asks[0].consent, en['ui.vam_runs_ai_tasks_through_your_claude_code_account_and_uses']);
+  assert.deepEqual(seen, [], 'cancelled: nothing is marked');
+});

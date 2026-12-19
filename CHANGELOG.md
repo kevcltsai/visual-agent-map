@@ -36,6 +36,8 @@
 
 ### Fixed
 
+- In a large vault, a map chat message no longer reads every card again after each change: only the changed cards are read.
+- Map chat says so when a step could not be finished, when a reply cannot be undone, and when conversation records or sources cannot be read, instead of passing over it.
 - In a large vault, renaming or moving a topic, adding or moving cards, and changes made outside VAM no longer check every note in the vault: only the notes of that map are updated, so Obsidian no longer freezes for seconds. The first card you remove after starting Obsidian is fast too.
 - A source you add to a card just before its topic is moved now follows the move. Duplicating a map whose card has lost its note makes no half copy, and rebuilding a lost map keeps the ids of its cards.
 - In a picture book, one chapter that cannot be read no longer stops the plan lines of the others, a chapter that cannot be opened says so, and when a run fails, the calls still working for it are stopped.

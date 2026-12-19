@@ -1,6 +1,7 @@
 import { Notice, TFile, type Vault } from "obsidian";
 import { t } from "../../i18n";
-import type { MapNode } from "../../map-model";
+import { applyCollapseLevel, clone, descendants, type MapDocument, type MapNode } from "../../map-model";
+import { visibleNodes } from "../../map-graph";
 import { isPlaceholder } from "../../repository";
 import { readPlain, type PlainStored } from "../../core/plain-language/note-store";
 import {
@@ -51,10 +52,17 @@ export class PlainView {
   private cache = new Map<string, Cached>();
   private positions = new Map<string, { x: number; y: number }>();
   private placedFor = "";
+  /** 自動整理 was pressed in a tab: the whole arrangement is made again for the tab's heights, on screen only. */
+  private tidied = false;
   /** Cards folded or unfolded while a tab shows: this view only, Map.md is not written (node id → folded). */
   private folds = new Map<string, boolean>();
   private mapId = "";
   private token = 0;
+  /** A card of a tab can change height without a repaint (a late picture, a font, a status chip): it is placed again. */
+  private sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => void this.afterPaint());
+  private watched = new Set<Element>();
+  /** Card id → the height it had on the original, read as its tree left it: what a write to the map is laid out with. */
+  private originals = new Map<string, number>();
   constructor(private readonly host: PlainViewHost) {}
 
   private get map() {
@@ -107,6 +115,7 @@ export class PlainView {
     this.active.clear();
     this.cache.clear();
     this.folds.clear();
+    this.originals.clear();
   }
 
   /** The cards to draw: those of a tree that shows a tab are free in height and stand where the tab's layout puts them. */
@@ -120,8 +129,12 @@ export class PlainView {
     this.held.clear();
     if (!this.active.size) {
       this.folds.clear();
+      this.originals.clear();
       this.positions.clear();
       this.placedFor = "";
+      this.tidied = false;
+      this.sizes?.disconnect();
+      this.watched.clear();
       return nodes;
     }
     for (const [id, root] of this.rootsOf(map.nodes)) if (this.active.has(root)) this.held.set(id, root);
@@ -146,6 +159,40 @@ export class PlainView {
     this.placedFor = "";
     this.host.render();
     return true;
+  }
+  /**
+   * 收合全部／展開到第 N 層 on `nodes`: a tree that shows a tab is folded in this view only and keeps its stored folds. True when
+   * a stored fold changed (of a tree on its original).
+   */
+  applyLevel(nodes: MapNode[], shownLevels: number | null): boolean {
+    const next = clone(nodes);
+    applyCollapseLevel(next, shownLevels);
+    let changed = false;
+    nodes.forEach((node, i) => {
+      const to = next[i].collapsed;
+      if (to === undefined) return;
+      if (this.held.has(node.id)) return void this.folds.set(node.id, to);
+      changed ||= !!node.collapsed !== to;
+      node.collapsed = to;
+    });
+    return changed;
+  }
+  /** Draws again and waits until the cards of the tabs are placed. */
+  async repaint(): Promise<void> {
+    if (!this.any()) return;
+    this.placedFor = "";
+    this.host.render();
+    await this.afterPaint();
+  }
+  /** Runs a layout that is written to the map: cards of a tab count with the height they have on the original. */
+  asOriginal(layOut: () => void): void {
+    const layout = this.host.mapLayout();
+    layout.viewHeights = this.originals;
+    try {
+      layOut();
+    } finally {
+      layout.viewHeights = null;
+    }
   }
   private entry(id: string): Cached | undefined {
     const root = this.held.get(id);
@@ -215,7 +262,24 @@ export class PlainView {
       this.host.render();
       return;
     }
-    if (this.place()) this.host.render();
+    if (this.place()) return void this.host.render();
+    this.watch();
+  }
+  /** Watches the cards drawn now; those a repaint replaced are let go. */
+  private watch(): void {
+    if (!this.sizes) return;
+    const cards = this.host.mapCanvas().cardEls;
+    const drawn = new Set<Element>([...this.held.keys()].flatMap(id => cards.get(id) ?? []));
+    for (const card of this.watched) {
+      if (drawn.has(card)) continue;
+      this.sizes.unobserve(card);
+      this.watched.delete(card);
+    }
+    for (const card of drawn) {
+      if (this.watched.has(card)) continue;
+      this.watched.add(card);
+      this.sizes.observe(card);
+    }
   }
 
   /**
@@ -226,26 +290,107 @@ export class PlainView {
     const map = this.map;
     if (!map || !this.held.size) return false;
     const cards = this.host.mapCanvas().cardEls;
-    const heights = [...this.held.keys()].map(id => cards.get(id)?.offsetHeight ?? 0).join(",");
+    const drawn = new Map([...this.held.keys()].map(id => [id, cards.get(id)?.offsetHeight ?? 0]));
+    const heights = [...drawn.values()].join(",");
     const key = `${mapSignature(map)}|${[...this.active].join(",")}|${[...this.folds].join(",")}|${heights}`;
     if (key === this.placedFor) return false;
     this.placedFor = key;
-    if (!heights.split(",").some(value => Number(value) > 0)) return false;
+    if (![...drawn.values()].some(value => value > 0)) return false;
     const grew = new Set(this.held.keys());
     const layout = this.host.mapLayout();
-    const { positions } = computeTidy(map, copy => {
-      for (const node of copy.nodes) {
-        if (grew.has(node.id)) delete node.height;
-        const fold = this.folds.get(node.id);
-        if (fold !== undefined) node.collapsed = fold;
-      }
-      layout.tidyAfterResize(copy, grew);
-    });
+    let positions: Map<string, { x: number; y: number }>;
+    layout.viewHeights = drawn;
+    try {
+      ({ positions } = computeTidy(map, copy => {
+        for (const node of copy.nodes) {
+          if (grew.has(node.id)) delete node.height;
+          const fold = this.folds.get(node.id);
+          if (fold !== undefined) node.collapsed = fold;
+        }
+        if (!this.tidied) layout.tidyAfterResize(copy, grew);
+        else if (copy.nodes.every(node => grew.has(node.id))) layout.arrangeAll(copy);
+        else this.arrangeTabTrees(copy);
+      }));
+    } finally {
+      layout.viewHeights = null;
+    }
     const same =
       positions.size === this.positions.size &&
       [...positions].every(([id, at]) => this.positions.get(id)?.x === at.x && this.positions.get(id)?.y === at.y);
     this.positions = positions;
     return !same;
+  }
+
+  /**
+   * 自動整理 while a tab shows: the cards of the tab are arranged again on screen, with Undo; Map.md is not written.
+   * False when no tab shows (the map is tidied as usual).
+   */
+  tidy(): boolean {
+    if (!this.any()) return false;
+    const map = this.map;
+    if (!map) return true;
+    const spots = (): string[] =>
+      map.nodes
+        .filter(node => this.held.has(node.id))
+        .map(node => {
+          const at = this.positions.get(node.id) ?? node;
+          return `${at.x},${at.y}`;
+        });
+    const was = this.tidied;
+    const before = spots();
+    this.tidied = true;
+    this.placedFor = "";
+    this.place();
+    const moved = spots().filter((at, i) => at !== before[i]).length;
+    if (!moved) {
+      new Notice(t("ui.tidy_nothing_to_move"));
+      return true;
+    }
+    this.host.render();
+    this.offerUndo(t("ui.tidy_done", moved), async () => {
+      this.tidied = was;
+      this.placedFor = "";
+      if (this.place()) this.host.render();
+    });
+    return true;
+  }
+
+  /**
+   * Tidying a map that also has a tree on its original: only the trees on a tab are arranged, around their roots, and one that
+   * then covers another tree is moved down past it (the other trees keep their places).
+   */
+  private arrangeTabTrees(copy: MapDocument): void {
+    const layout = this.host.mapLayout();
+    const shown = visibleNodes(copy.nodes);
+    for (const root of this.active.keys()) {
+      layout.arrangeBranch(copy, root, descendants(copy.nodes, root));
+      const mine = shown.filter(node => this.held.get(node.id) === root);
+      const others = shown.filter(node => this.held.get(node.id) !== root);
+      for (let guard = 0; guard <= others.length; guard++) {
+        let down = 0;
+        for (const card of mine.map(node => layout.topicBox(node, undefined, copy)))
+          for (const other of others.map(node => layout.topicBox(node, undefined, copy)))
+            if (
+              card.x < other.x + other.w &&
+              other.x < card.x + card.w &&
+              card.y < other.y + other.h &&
+              other.y < card.y + card.h
+            )
+              down = Math.max(down, other.y + other.h - card.y);
+        if (!down) break;
+        for (const node of copy.nodes) if (this.held.get(node.id) === root) node.y += Math.ceil(down) + 24;
+      }
+    }
+  }
+
+  private keepOriginalHeights(rootId: string): void {
+    const cards = this.host.mapCanvas().cardEls;
+    for (const [id, root] of this.rootsOf(this.map?.nodes ?? [])) {
+      if (root !== rootId) continue;
+      const height = cards.get(id)?.offsetHeight;
+      if (height) this.originals.set(id, height);
+      else this.originals.delete(id);
+    }
   }
 
   /** Shows a tab of a tree, or the tree itself (`tabId` null). */
@@ -257,15 +402,18 @@ export class PlainView {
       for (const [id, root] of this.rootsOf(this.map?.nodes ?? [])) if (root === rootId) this.folds.delete(id);
       this.positions.clear();
       this.placedFor = "";
+      this.tidied = false;
       this.host.render();
       return;
     }
     if (this.active.get(rootId) === tabId || !this.tabsOf(rootId).some(tab => tab.id === tabId)) return;
     await this.load(rootId, tabId);
     if (this.host.closed()) return;
+    if (!this.active.has(rootId)) this.keepOriginalHeights(rootId);
     this.active.set(rootId, tabId);
     this.positions.clear();
     this.placedFor = "";
+    this.tidied = false;
     this.host.render();
   }
 
@@ -327,7 +475,7 @@ export class PlainView {
 
   /**
    * A notice with an Undo button that stays for a while. The map's undo history is cleared by any outside change to Map.md, so the
-   * way back for a tab's deletion or new settings does not depend on it.
+   * way back for what a tab changes (deletion, new settings, tidying its picture) does not depend on it.
    */
   private offerUndo(message: string, undo: () => Promise<void>): void {
     const notice = new Notice(message, PLAIN_UNDO_MS);

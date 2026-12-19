@@ -1394,7 +1394,7 @@ export class VisualAgentMapView extends ItemView {
       flushChatRender: () => this.flushChatRender(),
       focusNode: (node, persist, measured) => this.mapCamera.focusNode(node, persist, measured),
       fit: () => this.mapCamera.fit(),
-      plainFold: node => this.treeProof.plain.toggleFold(node.id)
+      plain: () => this.treeProof.plain
     }));
   }
   private imageDropState?: ImageDrop;

@@ -185,6 +185,8 @@ export class MapLayout {
     this.imageRootBox(id, this.map, roots)?.h ||
     // A card being folded or unfolded is laid out at the height it last had in its new state (a folded card shows a badge).
     (this.heightPin?.id === id ? this.heightPin.height : undefined) ||
+    // A 白話 tab being laid out: its cards are as tall as they are drawn, at any zoom.
+    this.viewHeights?.get(id) ||
     this.layoutCardHeightOf(id) ||
     // card-height: a card that is not drawn yet is as tall as the user set it, before the median guess.
     this.map?.nodes.find(node => node.id === id)?.height ||
@@ -587,6 +589,8 @@ export class MapLayout {
   heightsSeenMap: string | null = null;
   /** Last normal-zoom height of every card drawn on this map, kept while the card is folded away. */
   heightsKnown = new Map<string, number>();
+  /** See cardHeightOf: drawn heights of the cards of a 白話 tab while its picture is laid out (never set for a write). */
+  viewHeights: ReadonlyMap<string, number> | null = null;
   /** See cardHeightOf: the toggled card's height while a fold or unfold lays the map out. */
   heightPin: { id: string; height: number } | null = null;
   /** A card's remembered height depends on whether it is folded (`id|1`) or not (`id|0`). */

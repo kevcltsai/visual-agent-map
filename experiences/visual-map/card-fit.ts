@@ -348,6 +348,8 @@ export class CardFit {
     const seen = this.mapLayout.heightsSeenMap === this.map?.id ? this.mapLayout.heightsSeen : undefined;
     for (const [id, card] of this.mapCanvas.cardEls) {
       if (card.dataset.detailHold || card.style.height !== "") continue;
+      // A tab's texts are longer than the original's and are shown whole: only the overview holds them (its title needs the frame).
+      if (this.mapCanvas.zoomTier === "detail" && card.classList?.contains("vam-plain-held")) continue;
       // The seen heights are the original's. A card of a tab has its own texts and is measured, but in the overview it is never
       // held lower than the original: the title needs that room, and the original's places leave it free.
       const onTab = !!card.classList?.contains("vam-plain-held");
@@ -379,16 +381,21 @@ export class CardFit {
   }
   /** Cards with a set height changed their content lines too: their clipped state is looked at again after the class is on. */
   remeasureDetailClips(): void {
+    // From the overview a tab's cards come in held: they are let go.
+    for (const card of this.mapCanvas.cardEls?.values() ?? [])
+      if (card.dataset.detailHold && card.classList?.contains("vam-plain-held")) this.releaseHold(card);
     this.measureClippedBatch([...(this.mapCanvas.cardEls?.values() ?? [])].filter(card => card.style.height !== ""));
+  }
+  private releaseHold(card: HTMLElement): void {
+    card.style.removeProperty("height");
+    delete card.dataset.detailHold;
+    card.toggleClass("is-clipped", false);
   }
   releaseDetailHeights(): void {
     const remeasure: HTMLElement[] = [];
     for (const card of this.mapCanvas.cardEls?.values() ?? []) {
-      if (card.dataset.detailHold) {
-        card.style.removeProperty("height");
-        delete card.dataset.detailHold;
-        card.toggleClass("is-clipped", false);
-      } else if (card.style.height !== "") remeasure.push(card);
+      if (card.dataset.detailHold) this.releaseHold(card);
+      else if (card.style.height !== "") remeasure.push(card);
     }
     this.measureClippedBatch(remeasure);
   }

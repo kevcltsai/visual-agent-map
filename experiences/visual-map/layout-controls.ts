@@ -1,3 +1,4 @@
+import { type PlainView } from "./plain-view";
 import { type BranchDirection, cleanBranchLayouts, allowsBranchLayout, branchDirectionOf } from "../../layouts/compose";
 import { type MapSession, type Action } from "./session/map-session";
 import { type MapLayout } from "./map-layout";
@@ -6,7 +7,7 @@ import { type MapQueue } from "./map-queue";
 import { type NoteLoading } from "./note-loading";
 import { type UiParts } from "./ui-parts";
 import { type PresentationState } from "./presentation-mode";
-import { type MapDocument, type MapNode, descendants, clone, applyCollapseLevel } from "../../map-model";
+import { type MapDocument, type MapNode, descendants, clone } from "../../map-model";
 import { type History } from "../../map-history";
 import { computeTidy } from "./layout-preview";
 import { Notice, type Menu } from "obsidian";
@@ -39,8 +40,8 @@ export interface LayoutControlsHost {
   flushChatRender(): void;
   focusNode(node: MapNode, persist?: boolean, measured?: boolean): void;
   fit(): void;
-  /** The card belongs to a tree that shows a 白話 tab: it was folded in the view only, nothing is written. */
-  plainFold(node: MapNode): boolean;
+  /** The 白話 tabs: a fold or a tidy while one shows changes only the picture. */
+  plain(): PlainView;
 }
 
 /** How the map is arranged: tidy, direction and spacing, folding branches, a branch's own direction, and the menu over them. */
@@ -102,6 +103,8 @@ export class LayoutControls {
    */
   runTidy(branchId?: string): void {
     if (!this.map || this.presentation || this.noteLoading.notesLoading()) return;
+    // A 白話 tab is a picture: tidying there moves only what is on screen.
+    if (this.host.plain().tidy()) return;
     this.mapQueue.enqueueMapSession(async () => {
       const map = this.map;
       if (!map) return;
@@ -154,7 +157,8 @@ export class LayoutControls {
         // A branch layout that points against the new direction would be dropped on the next parse; drop it now.
         cleanBranchLayouts(map.nodes, direction);
         // A new balanced map deals the topics out again instead of keeping the sides they stand on.
-        this.mapLayout.arrangeAll(map, { reset: direction === "balanced" && before.direction !== "balanced" });
+        const reset = direction === "balanced" && before.direction !== "balanced";
+        this.host.plain().asOriginal(() => this.mapLayout.arrangeAll(map, { reset }));
         // A balanced map decides each topic's side while arranging, so check once more with the new sides.
         if (direction === "balanced") cleanBranchLayouts(map.nodes, direction);
       }, false);
@@ -254,27 +258,26 @@ export class LayoutControls {
         );
     });
   }
-  /** Collapse or expand every branch in one undoable change, then fit the map. `shownLevels` as in applyCollapseLevel. */
+  /** Collapse or expand every branch in one undoable change, then fit the map. `shownLevels` as in applyCollapseLevel. A 白話 tab is folded on screen only. */
   private collapseTo(shownLevels: number | null): void {
     this.mapQueue.enqueue(async () => {
       if (!this.map) return;
-      const preview = clone(this.map.nodes);
-      applyCollapseLevel(preview, shownLevels);
-      const changed = preview.some((node, index) => !!node.collapsed !== !!this.map!.nodes[index]?.collapsed);
-      if (changed) {
+      const plain = this.host.plain();
+      if (plain.applyLevel(clone(this.map.nodes), shownLevels)) {
         await this.mapWrite.mapChange(map => {
-          applyCollapseLevel(map.nodes, shownLevels);
-          this.mapLayout.arrangeAll(map);
+          plain.applyLevel(map.nodes, shownLevels);
+          plain.asOriginal(() => this.mapLayout.arrangeAll(map));
         });
         if (this.history.undoEntry) this.history.undoEntry.label = t("ui.collapse_levels");
         this.updateHistoryButtons();
       }
+      await plain.repaint();
       this.fit();
     });
   }
   /** Folds or unfolds a card's branch: the card's fold tool and its menu entry. */
   toggleCollapsed(node: MapNode): void {
-    if (this.host.plainFold(node)) return;
+    if (this.host.plain().toggleFold(node.id)) return;
     // The Layout menu's "tidy after fold" switch: the whole map is re-arranged and the camera centres on this card.
     const tidy = this.plugin.settings.autoTidyOnFold;
     this.mapQueue.enqueue(async () => {

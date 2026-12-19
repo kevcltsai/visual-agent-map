@@ -128,6 +128,8 @@ export class MultiResearch {
       /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
       chartOwner?: AbortSignal;
     }
+      /** `referenceGroups` holds the map's sources as read just now: the batch does not read them again. */
+      sourcesRead?: boolean;
   ): Promise<void> {
     let told = false;
     const tell = (outcome: ChatResearchOutcome): void => {
@@ -179,6 +181,8 @@ export class MultiResearch {
       /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
       chartOwner?: AbortSignal;
     }
+      /** `referenceGroups` holds the map's sources as read just now: the batch does not read them again. */
+      sourcesRead?: boolean;
   ): Promise<void> {
     // The final question is worked out from what the research finds, never looked up itself (the program integrates it last).
     const wanted = (explicitIds ?? [...this.selection.state.multiSelected]).filter(
@@ -243,7 +247,13 @@ export class MultiResearch {
         this.selection.exitMultiSelect("backgroundRun");
         if (!this.closed) this.render();
         // Too large for one request: condensed once for the whole batch, by the first topic that runs, and shared.
-        const sources = await this.batchSources(request.referenceGroups ?? [], nodes.length, current, signal);
+        const sources = await this.batchSources(
+          request.referenceGroups ?? [],
+          nodes.length,
+          current,
+          signal,
+          plan?.sourcesRead
+        );
         const shared = {
           referenceGroups: sources.groups,
           requirements: request.requirements,
@@ -715,11 +725,13 @@ export class MultiResearch {
     own: ReferenceGroup[],
     childCount: number,
     { model, reasoning }: RunOnceModel,
-    signal: AbortSignal | undefined
+    signal: AbortSignal | undefined,
+    /** `own` already holds the map's sources, read just now. */
+    read = false
   ): Promise<{ groups: ReferenceGroup[]; sharedCondense: ((signal: AbortSignal) => Promise<string>) | undefined }> {
     let mapGroups: ReferenceGroup[] = [];
     try {
-      mapGroups = await this.cardContext.readMapSourceGroups(signal ?? new AbortController().signal);
+      if (!read) mapGroups = await this.cardContext.readMapSourceGroups(signal ?? new AbortController().signal);
     } catch (error) {
       // A stop leaves the batch to its own signal (the coordinator starts nothing for an aborted one).
       if ((error as { name?: string } | null)?.name !== "AbortError") throw error;

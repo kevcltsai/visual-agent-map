@@ -119,3 +119,16 @@ test('a card that starts or is written reads its own note again, not the whole m
   assert.ok(h.view.notes.get(h.root.id).detail.includes('NEW-Root'));
   assert.equal(hydrates, 0);
 });
+
+test('the sources a caller has just read are not read again by the batch; without that word it reads them', async () => {
+  const h = await raHarness({ knowledge: true, children: 2, plan: goodPlan });
+  const group = { id: 'g', name: 'g', location: 'g', documents: [{ path: 'S.md', content: 'SOURCE' }] };
+  let reads = 0;
+  h.view.cardContext.readMapSourceGroups = async () => { reads++; return [group]; };
+  await h.view.researchAll.startResearchAll();
+  assert.equal(h.asks.length, 3, JSON.stringify(notices.slice(-2)));
+  for (const ask of h.asks) assert.equal(ask.groups.filter(item => item.id === 'g').length, 1);
+  assert.equal(reads, 1);
+  await h.view.multiResearch.batchSources([group], 1, { model: 'gpt-6-luna', reasoning: 'low' }, undefined);
+  assert.equal(reads, 2);
+});

@@ -212,8 +212,10 @@ export class ResearchAllControl {
       const blockedCards = split.knowledgeIds.filter(id => {
         const node = this.session.map?.nodes.find(item => item.id === id);
         const locked = !!this.runAvailability.aiLockReason("write", [id]);
+      let sourcesRead = false;
         const blocked = !node || locked || this.cardRuns.holds(node, "chat");
         if (blocked) leftAlone.set(id, locked ? "locked" : "busy");
+        sourcesRead = true;
         return blocked;
       }).length;
       const knowledge: Promise<ResearchAllLeafOutcome> = split.knowledgeIds.length
@@ -248,8 +250,8 @@ export class ResearchAllControl {
               this.runAvailability.researchAllKnowledgeKey(),
               // With 「先做企劃再查」 on, these cards are planned and looked up like any batch; the outline still proofreads them.
               settled.switches?.plan
-                ? { proofTree: outline, chartOwner: controller.signal }
-                : { outline, chartOwner: controller.signal }
+                ? { proofTree: outline, chartOwner: controller.signal, sourcesRead }
+                : { outline, chartOwner: controller.signal, sourcesRead }
             );
           })
         : Promise.resolve({ kind: "not_started" });

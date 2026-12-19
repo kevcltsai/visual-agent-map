@@ -86,14 +86,23 @@ export class ResearchStatus {
           this.selection.replaceMulti(ids);
           // The map's own source files go in as for research all and the chat; a stop or a read failure gives none.
           let referenceGroups: ReferenceGroup[] = [];
+          let sourcesRead = false;
           try {
             referenceGroups = await this.cardContext.readMapSourceGroups(new AbortController().signal);
+            sourcesRead = true;
           } catch {
             // No sources: the batch runs on the topics alone.
           }
           await this.multiResearch.startMultiResearch(
             { ...request, ...(referenceGroups.length ? { referenceGroups } : {}) },
-            retryBatchKey
+            retryBatchKey,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            { sourcesRead }
           );
         })(),
       this.uiParts.fieldLinks(),
@@ -150,9 +159,11 @@ export class ResearchStatus {
       : (this.plugin.expansionBatches.get(this.runAvailability.multiResearchKey())?.failedPaths ?? []);
     const sameBatch = retryBatchKey !== undefined || nodes.every(node => failed.includes(node.path));
     let referenceGroups = kept?.referenceGroups;
+    let sourcesRead = false;
     if (!kept) {
       try {
         referenceGroups = await this.cardContext.readMapSourceGroups(new AbortController().signal);
+        sourcesRead = true;
       } catch {
         referenceGroups = undefined;
       }
@@ -173,7 +184,7 @@ export class ResearchStatus {
       undefined,
       undefined,
       undefined,
-      { userWords: kept?.userWords ?? [] }
+      { userWords: kept?.userWords ?? [], sourcesRead }
     );
   }
   /** Selects the failed topics and opens the multi-research dialog so the owner can pick another model. */

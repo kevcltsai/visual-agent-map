@@ -3716,6 +3716,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_outline_tag_writing": "写深摘要中",
   "ui.research_outline_finished_0_1_2_3_4_5": "{0}结束，共 {1} 张：更新 {2}、保留手写 {3}、略过 {4}、失败 {5}。",
   "ui.research_outline_stopped_0_1_2_3_4_5": "{0}已停止，共 {1} 张：更新 {2}、保留手写 {3}、略过 {4}、失败 {5}。",
+  "ui.research_outline_progress_0_1": "写深摘要 {0}／{1}",
+  "ui.research_outline_looking_0_1": "联网查询中，写深摘要 {0}／{1}",
   "ui.research_run_finished_0_1_2_3_4": "{0}结束，共 {1} 张：完成 {2}、略过 {3}、失败 {4}。",
   "ui.research_run_stopped_0_1_2_3_4": "{0}已停止，共 {1} 张：完成 {2}、略过 {3}、失败 {4}。",
   "ui.research_skipped_why_0": "略过原因：{0}。",

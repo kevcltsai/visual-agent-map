@@ -1479,7 +1479,8 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       edgeLayer: () => this.edgeLayer,
       canvasHold: () => this.canvasHold,
-      cardCoverLayer: () => this.cardCoverLayer
+      cardCoverLayer: () => this.cardCoverLayer,
+      outlineLevels: () => this.treeProof.levels
     }));
   }
   private synthesisDialogState?: SynthesisDialog;

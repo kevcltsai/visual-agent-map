@@ -1,3 +1,4 @@
+import { type ResearchLevels } from "./research-levels";
 import { cardSummary } from "../../core/deep-summary";
 import { type MapSession } from "./session/map-session";
 import { type MapCanvas } from "./map-canvas";
@@ -17,6 +18,7 @@ import { type ResearchProgress } from "./research-progress";
 import type VisualAgentMapPlugin from "../../main";
 
 export interface ResearchPaintHost {
+  outlineLevels(): Pick<ResearchLevels, "isQueued" | "outlineProgress">;
   session(): MapSession;
   closed(): boolean;
   mapCanvas(): MapCanvas;
@@ -263,7 +265,7 @@ export class ResearchPaint {
   private researchedCount(): number {
     return (this.map?.nodes ?? []).filter(node => this.notes.get(node.id)?.status === "completed").length;
   }
-  /** `rewriting`: the cards 全部改寫 still has to write, shown where research shows how many it runs. */
+  /** `rewriting`: the cards 全部改寫 still has to write, shown where research shows how many it runs; so is 深摘要. */
   renderResearchProgress(parent: HTMLElement, rewriting: number): void {
     const nodes = this.map?.nodes ?? [];
     const done = this.researchedCount();
@@ -285,9 +287,22 @@ export class ResearchPaint {
     if (running) progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.researching_0", running) });
     if (rewriting)
       progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.plain_writing_0", rewriting) });
+    const outline = this.host.outlineLevels().outlineProgress();
+    if (outline)
+      progress.createSpan({
+        cls: "vam-status vam-status-running",
+        text: t(
+          outline.looking ? "ui.research_outline_looking_0_1" : "ui.research_outline_progress_0_1",
+          outline.done,
+          outline.total
+        )
+      });
   }
-  /** A topic waiting in a batch (multi-topic or shallow research) for a free slot; it is not running yet. */
+  /** A topic waiting in a batch (multi-topic or shallow research, or 深摘要) for a free slot; it is not running yet. */
   isResearchQueued(node: MapNode): boolean {
-    return !this.plugin.topicRuns.isBusy(node.path) && !!this.plugin.expansionCoordinator?.isQueued(node.path);
+    return (
+      !this.plugin.topicRuns.isBusy(node.path) &&
+      (!!this.plugin.expansionCoordinator?.isQueued(node.path) || this.host.outlineLevels().isQueued(node.id))
+    );
   }
 }

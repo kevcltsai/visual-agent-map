@@ -17,10 +17,10 @@ import { saysCardIsEmpty, withoutCardStatus } from "./card-status";
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
 
-/** Most cards one call writes; a larger tree is written in several calls at the same time, each of which sees the whole tree. */
-export const RESEARCH_OUTLINE_CARDS = 12;
+/** Most cards one call writes; a larger tree is written in several calls, a few at a time, each of which sees the whole tree. */
+export const RESEARCH_OUTLINE_CARDS = 4;
 /** Most researched cards one call writes: each brings its own content, up to this many characters (all of it when the call has room). */
-export const RESEARCHED_OUTLINE_CARDS = 6;
+export const RESEARCHED_OUTLINE_CARDS = 4;
 export const RESEARCHED_CONTENT_MAX = 5000;
 /** The web searches of the one look-up a tree gets. */
 export const RESEARCH_OUTLINE_SEARCHES = 5;

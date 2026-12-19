@@ -3718,6 +3718,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_outline_tag_writing": "寫深摘要中",
   "ui.research_outline_finished_0_1_2_3_4_5": "{0}結束，共 {1} 張：更新 {2}、保留手寫 {3}、略過 {4}、失敗 {5}。",
   "ui.research_outline_stopped_0_1_2_3_4_5": "{0}已停止，共 {1} 張：更新 {2}、保留手寫 {3}、略過 {4}、失敗 {5}。",
+  "ui.research_outline_progress_0_1": "寫深摘要 {0}／{1}",
+  "ui.research_outline_looking_0_1": "上網查詢中，寫深摘要 {0}／{1}",
   "ui.research_run_finished_0_1_2_3_4": "{0}結束，共 {1} 張：完成 {2}、略過 {3}、失敗 {4}。",
   "ui.research_run_stopped_0_1_2_3_4": "{0}已停止，共 {1} 張：完成 {2}、略過 {3}、失敗 {4}。",
   "ui.research_skipped_why_0": "略過原因：{0}。",

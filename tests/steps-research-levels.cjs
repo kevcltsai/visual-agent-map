@@ -421,7 +421,7 @@ test('the arrow menu lists the research levels first, and never the plain-langua
   assert.deepEqual(listed(), ['Deep research']);
 });
 
-test('a large tree is written in calls of 12 at the same time that share one look-up', async () => {
+test('a large tree is written in calls of 4, three at a time, that share one look-up', async () => {
   let open = 0, most = 0;
   const h = await tree({ children: 30, outline: async request => {
     most = Math.max(most, ++open);
@@ -430,7 +430,7 @@ test('a large tree is written in calls of 12 at the same time that share one loo
     return replyTo(request);
   } });
   await h.view.treeProof.levels.start('outline');
-  assert.deepEqual(h.calls.map(call => call.write.length), [12, 12, 7]);
+  assert.deepEqual(h.calls.map(call => call.write.length), [4, 4, 4, 4, 4, 4, 4, 3]);
   assert.equal(most, 3);
   assert.deepEqual(h.lookups.map(call => [call.searches, call.cards.length]), [[5, 31]]);
   assert.ok(h.calls.every(call => call.findings === 'FOUND'));
@@ -1230,4 +1230,62 @@ test('深摘要字數上限: under the switches of the arrow menu; the number ty
   assert.equal(saved, 0);
   await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
   assert.equal(h.calls.at(-1).summaryMax, 120);
+});
+
+test('the deep summary goes a few cards at a time: the rest wait, a written group shows at once, one undo takes all back', async () => {
+  const gates = [];
+  const h = await tree({ children: 15, outline: request => new Promise((resolve, reject) => gates.push({ request, resolve: () => resolve(replyTo(request)), reject })) });
+  const levels = h.view.treeProof.levels;
+  const all = [h.root, ...h.kids].map(node => node.id);
+  const steps = [];
+  h.view.session.history.pushSolo = step => steps.push(step);
+  const run = levels.start('outline');
+  await until(() => gates.length === 3, 'three calls run');
+  await settled();
+  assert.equal(gates.length, 3, 'no fourth call');
+  assert.ok(gates.every(gate => gate.request.write.length <= 4));
+  assert.deepEqual(all.filter(id => levels.isWriting(id)).length, 12);
+  assert.deepEqual(all.filter(id => levels.isQueued(id)).length, 4);
+  assert.equal(JSON.stringify(levels.outlineProgress()), JSON.stringify({ done: 0, total: 16, looking: false }));
+  const first = [...gates[0].request.write];
+  gates[0].resolve();
+  await until(() => gates.length === 4, 'the next group starts');
+  for (const id of first) {
+    assert.equal(h.view.notes.get(id).summary, deep(id), 'shown before the run ends');
+    assert.equal(levels.isWriting(id), false);
+    assert.equal(levels.holdsStep(id), true, 'its undo step is still to come');
+  }
+  assert.equal(levels.outlineProgress().done, 4);
+  // A failed group is its own: the others go on, and it is not asked again.
+  const failed = [...gates[1].request.write];
+  gates[1].reject(new Error('boom'));
+  await settled();
+  assert.ok(failed.every(id => !levels.isWriting(id)));
+  gates[2].resolve();
+  gates[3].resolve();
+  await run;
+  await settled();
+  assert.equal(gates.length, 4);
+  assert.equal(levels.outlineProgress(), null);
+  assert.equal(all.filter(id => levels.isWriting(id) || levels.isQueued(id) || levels.holdsStep(id)).length, 0);
+  assert.ok(notices.at(-1).includes('16 cards. 12 summaries written'), notices.at(-1));
+  assert.equal(steps.length, 1);
+  await steps[0].undo();
+  await h.sync();
+  for (const id of first) assert.notEqual(h.view.notes.get(id).summary, deep(id));
+});
+
+test('a stop keeps what was written and leaves the writing and waiting cards as they were', async () => {
+  const gates = [];
+  const h = await tree({ children: 15, outline: (request, signal) => new Promise((resolve, reject) => { gates.push({ request, resolve: () => resolve(replyTo(request)) }); signal.addEventListener('abort', () => reject(new Error('aborted'))); }) });
+  const levels = h.view.treeProof.levels;
+  const run = levels.start('outline');
+  await until(() => gates.length === 3, 'three calls run');
+  gates[0].resolve();
+  await until(() => gates.length === 4, 'the next group starts');
+  h.view.researchAll.stopResearchAll();
+  await run;
+  assert.equal(gates.length, 4);
+  assert.ok(notices.at(-1).includes('16 cards. 4 summaries written'), notices.at(-1));
+  assert.equal([h.root, ...h.kids].filter(node => levels.isWriting(node.id) || levels.isQueued(node.id)).length, 0);
 });

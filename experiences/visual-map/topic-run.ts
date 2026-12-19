@@ -68,8 +68,7 @@ import type { UpdateMode } from "../../ai/note-style-recipe";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument, MapNode } from "../../map-model";
 import type { ModelChoice } from "../../ai/model-resolution";
-import { isLightResearch } from "../../ai/task-policy";
-import { mediaModelFor } from "./model-choices";
+import { briefWriter, mediaModelFor } from "./model-choices";
 import type { AgentTaskHandle, RunOnceModel, SynthesisObserver, TaskOptions } from "./modals";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
@@ -688,11 +687,7 @@ export class TopicRuns {
           chosen: options.runOnce.followsCurrent !== true
         }
       : { model: note.model, reasoning: note.reasoning, chosen: false };
-    // 淺研究 writes on the provider's quick model too, not only looks up on it.
-    const used =
-      !options.pipeline && isLightResearch(overrides)
-        ? { ...chosen, model: mediaModelFor("research", chosen) }
-        : chosen;
+    const used = options.pipeline ? chosen : briefWriter(chosen, overrides);
     if (!(overrides.task ?? note.prompt)) {
       const message = t("ui.enter_a_question_or_task_for_ai_first");
       if (options.failed) options.failed(message);

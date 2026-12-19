@@ -615,7 +615,7 @@ export class AiTaskService {
         ).length;
       }
       const pagesOpened = provesWeb ? openedUrlsFromEvents(proofEvents) : [];
-      // A search-only run and a 淺研究 open no page: the urls the search returned stand in for the opened ones (marking, videos).
+      // A search-only run and a brief research open no page: the urls the search returned stand in for the opened ones (marking, videos).
       const openedUrls =
         provesWeb && (context.searchOnly || isLightResearch(context))
           ? [...pagesOpened, ...searchedUrlsFromEvents(proofEvents)]

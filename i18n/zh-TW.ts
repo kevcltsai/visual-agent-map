@@ -2927,6 +2927,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_group_debug": "偵錯",
   "ui.settings_group_workspace": "工作區",
   "ui.settings_group_book": "圖文書用的模型",
+  "ui.settings_group_plain_templates": "語氣範本",
   "ui.settings_language_desc": "只影響 VAM，不改 Obsidian 的語言。",
   "ui.settings_model_in_chat": "在對話框調整。所有心智圖、對話和筆記共用。",
   "ui.settings_ai_task_timeout_name": "AI 任務時間上限",
@@ -3787,6 +3788,17 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_template_kid_tone": "講給十歲小孩聽。用簡單的字和短句，拿學校、遊戲、家裡的事來比喻，口氣活潑。",
   "ui.plain_template_friend": "像朋友聊天",
   "ui.plain_template_friend_tone": "像跟朋友喝咖啡聊天。口語、輕鬆，用「你」來說，偶爾反問一句，不要像報告。",
+  "ui.plain_template_story": "說故事",
+  "ui.plain_template_story_tone":
+    "把這個想法改寫成一則短故事或寓言，讓一兩個角色去經歷它。故事要帶出原本的道理和它成立的條件，不要只顧好聽。",
+  "ui.plain_template_example": "生活例子",
+  "ui.plain_template_example_tone":
+    "每個重點都用一個日常生活的例子來說明，像買菜、搭車、做家事。先講例子，再點出它說明了什麼。",
+  "ui.plain_template_points": "重點條列",
+  "ui.plain_template_points_tone": "摘要和預覽只留重點，每個重點寫成一句短句、各占一行。用字白話，不寫開場白和結語。",
+  "ui.plain_template_doubter": "換個立場",
+  "ui.plain_template_doubter_tone":
+    "從一個懷疑或不同意的人的角度出發，先說出他最可能提出的質疑，再一一回答。口氣公平，不要把對方說成笨蛋。",
   "ui.plain_writing_0": "改寫中 {0}",
   "ui.plain_lacking_0": "資料不足：{0}。請先在「原版」研究這些卡片，再改寫。",
   "ui.plain_outdated_0": "原版已更新 {0} 張",
@@ -3794,5 +3806,15 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_refused_card_0_1": "{0}（{1}）",
   "ui.plain_refused_numbers_0": "出現原版沒有的數字 {0}",
   "ui.plain_refused_links_0": "出現原版沒有的連結 {0}",
-  "ui.plain_refused_other": "回覆不完整"
+  "ui.plain_refused_other": "回覆不完整",
+  "ui.plain_templates_intro": "「新增分頁」視窗裡的範本。點範本只會填好名稱和語氣。",
+  "ui.plain_templates_empty": "目前沒有範本。",
+  "ui.plain_templates_add": "新增範本",
+  "ui.plain_templates_restore": "恢復預設範本",
+  "ui.plain_templates_restored_0": "已加回 {0} 個預設範本。",
+  "ui.plain_templates_all_there": "預設範本都還在，沒有需要加回的。",
+  "ui.plain_templates_edit": "編輯",
+  "ui.plain_templates_edit_title": "編輯範本",
+  "ui.plain_templates_delete": "刪除",
+  "ui.plain_templates_manage": "管理範本…"
 };

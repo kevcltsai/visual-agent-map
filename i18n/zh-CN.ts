@@ -2926,6 +2926,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_group_debug": "调试",
   "ui.settings_group_workspace": "工作区",
   "ui.settings_group_book": "图文书用的模型",
+  "ui.settings_group_plain_templates": "语气模板",
   "ui.settings_language_desc": "只影响 VAM，不改 Obsidian 的语言。",
   "ui.settings_model_in_chat": "在对话框调整。所有思维导图、对话和笔记共用。",
   "ui.settings_ai_task_timeout_name": "AI 任务时间上限",
@@ -3785,6 +3786,17 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_template_kid_tone": "讲给十岁小孩听。用简单的字和短句，拿学校、游戏、家里的事来比喻，口气活泼。",
   "ui.plain_template_friend": "像朋友聊天",
   "ui.plain_template_friend_tone": "像跟朋友喝咖啡聊天。口语、轻松，用“你”来说，偶尔反问一句，不要像报告。",
+  "ui.plain_template_story": "说故事",
+  "ui.plain_template_story_tone":
+    "把这个想法改写成一则短故事或寓言，让一两个角色去经历它。故事要带出原本的道理和它成立的条件，不要只顾好听。",
+  "ui.plain_template_example": "生活例子",
+  "ui.plain_template_example_tone":
+    "每个重点都用一个日常生活的例子来说明，像买菜、搭车、做家务。先讲例子，再点出它说明了什么。",
+  "ui.plain_template_points": "重点条列",
+  "ui.plain_template_points_tone": "摘要和预览只留重点，每个重点写成一句短句、各占一行。用字白话，不写开场白和结语。",
+  "ui.plain_template_doubter": "换个立场",
+  "ui.plain_template_doubter_tone":
+    "从一个怀疑或不同意的人的角度出发，先说出他最可能提出的质疑，再一一回答。口气公平，不要把对方说成笨蛋。",
   "ui.plain_writing_0": "改写中 {0}",
   "ui.plain_lacking_0": "资料不足：{0}。请先在“原版”研究这些卡片，再改写。",
   "ui.plain_outdated_0": "原版已更新 {0} 张",
@@ -3792,5 +3804,15 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_refused_card_0_1": "{0}（{1}）",
   "ui.plain_refused_numbers_0": "出现原版没有的数字 {0}",
   "ui.plain_refused_links_0": "出现原版没有的链接 {0}",
-  "ui.plain_refused_other": "回复不完整"
+  "ui.plain_refused_other": "回复不完整",
+  "ui.plain_templates_intro": "“新增分页”窗口里的模板。点模板只会填好名称和语气。",
+  "ui.plain_templates_empty": "目前没有模板。",
+  "ui.plain_templates_add": "新增模板",
+  "ui.plain_templates_restore": "恢复默认模板",
+  "ui.plain_templates_restored_0": "已加回 {0} 个默认模板。",
+  "ui.plain_templates_all_there": "默认模板都还在，没有需要加回的。",
+  "ui.plain_templates_edit": "编辑",
+  "ui.plain_templates_edit_title": "编辑模板",
+  "ui.plain_templates_delete": "删除",
+  "ui.plain_templates_manage": "管理模板…"
 };

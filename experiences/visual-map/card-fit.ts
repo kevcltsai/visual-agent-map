@@ -193,7 +193,11 @@ export class CardFit {
     // A knowledge tree that shows a 白話 tab: its longer texts are a picture, never a reason to move cards in Map.md.
     // Zoomed out its cards still need their normal height: the overview title hangs in it.
     if (this.mapCanvas.stageEl?.querySelector?.(".vam-plain-held")) {
-      if (!this.noteLoading.noteLoad && this.mapCanvas.zoomTier !== "normal") this.holdDetailHeights(false);
+      if (!this.noteLoading.noteLoad && this.mapCanvas.zoomTier !== "normal") {
+        this.holdDetailHeights(false);
+        // The paint drew the lines before the cards got these heights: a line must end on its card, or its arrow is under it.
+        this.host.edgeLayer().drawEdges();
+      }
       return;
     }
     // Notes are still being read: cards are not at their final size, so nothing is recorded or tidied. The final paint is this map's first look.

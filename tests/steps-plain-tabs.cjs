@@ -535,6 +535,16 @@ test('zoomed in, the card of a tab is not held at a fixed height (its longer tex
   assert.equal(one.style.height, '', 'let go when the view zooms on from the overview to the detail');
 });
 
+test('zoomed out, the lines of a tab are drawn again after its cards are held: their ends meet the card (the arrow shows)', async () => {
+  const h = await drawnTall('overview');
+  const order = [];
+  h.view.mapCanvas.stageEl = { querySelector: selector => (selector === '.vam-plain-held' ? {} : null) };
+  h.view.cardFit.holdDetailHeights = () => order.push('hold');
+  h.view.edgeLayer.drawEdges = () => order.push('draw');
+  h.view.cardFit.settleCardHeights();
+  assert.deepEqual(order, ['hold', 'draw']);
+});
+
 test('整理全圖 on a tab arranges the picture only, with Undo: Map.md stays byte for byte', async () => {
   const h = await drawnTall('detail');
   await h.pv.afterPaint();
@@ -640,7 +650,7 @@ test('the wiring: a tab freezes cards (no drag, no handles, no settle write), an
   assert.match(read('styles.css'), /\.vam-plain-held \.vam-card-resize, \.vam-plain-held \.vam-card-resize-y, \.vam-plain-held \.vam-card-resize-corner \{ display: none; \}/);
   assert.match(view, /plain: \(\) => this\.treeProof\.plain\b/);
   assert.match(read('experiences/visual-map/keyboard-nav.ts'), /this\.host\.plain\(\)\.display\(placed\)/);
-  assert.match(read('experiences/visual-map/card-fit.ts'), /querySelector\?\.\("\.vam-plain-held"\)\) \{[^}]*holdDetailHeights\(false\);\s*return;/);
+  assert.match(read('experiences/visual-map/card-fit.ts'), /querySelector\?\.\("\.vam-plain-held"\)\) \{[^}]*holdDetailHeights\(false\);[^}]*\}\s*return;/);
   assert.match(read('experiences/visual-map/edge-layer.ts'), /this\.host\.plainTabBar\(\)\.paint\(zones\)/);
 });
 

@@ -2671,7 +2671,7 @@ export class VisualAgentMapView extends ItemView {
       ids,
       nodes: this.map?.nodes ?? [],
       presentation: !!this.presentationSession.presentation,
-      readOnly: this.noteLoading.notesLoading() || (ids.some(id => this.treeProof.plain.holds(id)) && "plain"),
+      ...this.treeProof.actionState(node, ids, this.noteLoading.notesLoading()),
       multiSelect: this.selection.state.multiSelectMode,
       bookLock: this.runAvailability.bookLock(),
       hasViewport: !!this.mapCanvas.viewportEl,

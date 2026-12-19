@@ -342,6 +342,7 @@ test('a summary typed on a tab is saved to that tab, also when another one is sh
   area.value = 'typed on the tab'; keys(area, 'Enter');
   await h.view.mapQueue.drain?.(); await new Promise(resolve => setTimeout(resolve, 20));
   assert.deepEqual(saved, ['typed on the tab']);
+  assert.equal(summaryField(h, 'leaf'), undefined, 'the field closes once the tab saved it, as on the original');
   assert.equal((await h.repo.readNote(node.path, h.view.map)).summary, 'some summary');
 });
 

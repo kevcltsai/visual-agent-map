@@ -240,7 +240,13 @@ export class CardFit {
     // A chat reply or an active drag has not finished placing its cards. Preserve the previous heights until it is done.
     if (this.renderHold > 0 || this.history.grouping || this.canvasHold.dragging) return;
     const now = new Map<string, number>();
-    for (const [id, card] of this.mapCanvas.cardEls) now.set(id, card.offsetHeight);
+    // A card with its summary field open keeps the height seen before: the field (its own padding, a half-typed text) is not
+    // content, and a move made for it would be written to Map.md with no step to undo it. Closed, its text is measured.
+    for (const [id, card] of this.mapCanvas.cardEls)
+      now.set(
+        id,
+        (card.querySelector?.(".vam-card-summary-input") && this.mapLayout.heightsSeen.get(id)) || card.offsetHeight
+      );
     const first = this.mapLayout.heightsSeenMap !== this.map.id;
     const previous = this.mapLayout.heightsSeen;
     // Going in or out of selection mode changes every card's height: that moves nothing.

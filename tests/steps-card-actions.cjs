@@ -44,6 +44,7 @@ function ctxFor(target, state, extra = {}) {
   if (state === 'aiLocked') for (const id of ids) notes[id] = { ...notes[id], aiLocked: true };
   return {
     node: single,
+    folded: !!single?.collapsed,
     ids,
     nodes,
     presentation: state === 'presentation',

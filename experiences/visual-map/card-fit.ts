@@ -118,7 +118,9 @@ export class CardFit {
    */
   private measureClipped(card: HTMLElement): boolean {
     card.toggleClass("is-clipped", false);
+    card.toggleClass("is-measuring", true);
     const clipped = this.overflows(card);
+    card.toggleClass("is-measuring", false);
     card.toggleClass("is-clipped", clipped);
     return clipped;
   }
@@ -127,9 +129,15 @@ export class CardFit {
   }
   /** measureClipped over many cards without interleaving: all classes off, then all reads (one layout), then all classes on. */
   private measureClippedBatch(cards: HTMLElement[]): void {
-    for (const card of cards) card.toggleClass("is-clipped", false);
+    for (const card of cards) {
+      card.toggleClass("is-clipped", false);
+      card.toggleClass("is-measuring", true);
+    }
     const clipped = cards.map(card => this.overflows(card));
-    cards.forEach((card, i) => card.toggleClass("is-clipped", clipped[i]));
+    cards.forEach((card, i) => {
+      card.toggleClass("is-measuring", false);
+      card.toggleClass("is-clipped", clipped[i]);
+    });
   }
   markClipped(card: HTMLElement, fixed: boolean): void {
     if (fixed) this.measureClipped(card);
@@ -175,7 +183,9 @@ export class CardFit {
    * arrives for that first paint (opening or restoring a map never moves a card, so Map.md is not rewritten on every start).
    * The exception is a card that got a longer text while no view showed the map: it is taller than it was last drawn, and gets its room now.
    */
-  settleCardHeights(): void {
+  settleCardHeights(sized?: HTMLElement, opening = false): void {
+    // A cover picture arrived on a card held in a zoom tier: the hold is the height without it. Let go; it is held again below.
+    if (sized?.dataset?.detailHold) this.releaseHold(sized);
     if (!this.map || this.closed || !this.mapCanvas.cardEls || this.mapCanvas.hiddenTab()) return;
     // A knowledge tree that shows a 白話 tab: its longer texts are a picture, never a reason to move cards in Map.md.
     // Zoomed out its cards still need their normal height: the overview title hangs in it.
@@ -187,11 +197,15 @@ export class CardFit {
     if (this.noteLoading.noteLoad) return;
     // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).
     if (this.mapCanvas.zoomTier !== "normal") this.holdDetailHeights(false);
+    // A picture of the map's first look is recorded and moves nothing, in a zoom tier like at normal zoom.
+    if (opening && sized?.dataset?.nodeId && this.mapCanvas.zoomTier !== "normal")
+      this.mapLayout.heightsSeen.set(sized.dataset.nodeId, sized.offsetHeight);
     // A zoom tier (overview / detail) changes card heights on purpose: that is never a reason to push a neighbour. Looked at again at normal zoom.
     // The first look of a map opened zoomed out is the exception: the cards are held at the height they have at normal zoom, so
     // their places can be settled now (a long summary no longer makes the boxes cover each other behind the titles).
     const firstLook = this.mapLayout.heightsSeenMap !== this.map.id;
-    if ((this.mapCanvas.zoomTier === "overview" || this.mapCanvas.zoomTier === "detail") && !firstLook) return;
+    if ((this.mapCanvas.zoomTier === "overview" || this.mapCanvas.zoomTier === "detail") && !firstLook)
+      return this.settlePicturesInTier();
     // A chat reply or an active drag has not finished placing its cards. Preserve the previous heights until it is done.
     if (this.renderHold > 0 || this.history.grouping || this.canvasHold.dragging) return;
     const now = new Map<string, number>();
@@ -226,6 +240,29 @@ export class CardFit {
       return;
     }
     this.queueSettle(new Set(grew), previous);
+  }
+  /**
+   * A zoom tier's own heights never push, but a card that is taller because its picture arrived does, at once: the same
+   * room, written the same way, as at normal zoom. Zooming alone changes no seen height, so it writes nothing.
+   */
+  private settlePicturesInTier(): void {
+    // Not placed yet (a reply, a drag): the seen heights stay, so the return to normal zoom still sees the growth.
+    if (this.renderHold > 0 || this.history.grouping || this.canvasHold.dragging) return;
+    const previous = this.mapLayout.heightsSeen;
+    const pictured = new Map<string, number>();
+    for (const [id, card] of this.mapCanvas.cardEls)
+      if (previous.has(id) && card.querySelector(".vam-card-cover")) pictured.set(id, card.offsetHeight);
+    const grew = cardsChangedHeight(previous, pictured);
+    if (!grew.size) return;
+    const now = new Map(previous);
+    for (const id of grew) {
+      now.set(id, pictured.get(id) as number);
+      this.mapLayout.heightsKnown.set(this.mapLayout.foldKey(id), pictured.get(id) as number);
+    }
+    this.mapLayout.heightsSeen = now;
+    this.rememberDrawn(this.map!.id, now);
+    if (this.settling) for (const id of grew) this.settleLater.add(id);
+    else this.queueSettle(grew, previous);
   }
   /** A map opened zoomed out had no first look yet (settleCardHeights skips the zoom tiers): when the zoom returns to normal it gets it. */
   settleFirstLookAfterTier(): void {
@@ -354,7 +391,12 @@ export class CardFit {
       // held lower than the original: the title needs that room, and the original's places leave it free.
       const onTab = !!card.classList?.contains("vam-plain-held");
       const least = (onTab && this.mapCanvas.zoomTier === "overview" && seen?.get(id)) || 0;
-      const height = live ? card.offsetHeight : onTab ? undefined : seen?.get(id);
+      // A picture's size arrives after the heights were seen: a card with one is measured, not held at what it was.
+      const height = live
+        ? card.offsetHeight
+        : onTab || card.querySelector(".vam-card-cover")
+          ? undefined
+          : seen?.get(id);
       if (height) held.push([card, Math.max(height, least)]);
       else if (!live) unknown.push([card, least]);
     }

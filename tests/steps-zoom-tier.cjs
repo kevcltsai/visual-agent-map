@@ -228,7 +228,7 @@ function fakeCard(height) {
     get scrollHeight() { return this.tall ? this.natural * 2 : this.natural; },
     get clientHeight() { return this.offsetHeight; },
     toggleClass(name, on) { on ? this.classes.add(name) : this.classes.delete(name); },
-    querySelector() { return {}; }
+    querySelector(selector) { return selector === '.vam-card-cover' && !this.pictured ? null : {}; }
   };
   return card;
 }
@@ -241,6 +241,48 @@ function detailView(heights) {
   view.mapCanvas.viewportEl.toggleClass = (name, on) => { if (name === 'is-zoom-detail') for (const c of Object.values(cards)) c.tall = on; };
   return { view, cards };
 }
+
+test('a "+" row under the card (downward layout) is not content: the held card is not cut', () => {
+  const { view, cards } = detailView({ a: 119 });
+  Object.defineProperty(cards.a, 'scrollHeight', { get: () => (cards.a.classes.has('is-measuring') ? 119 : 143) });
+  view.map.viewport.zoom = 1.5; view.mapCamera.transform();
+  assert.ok(!cards.a.classes.has('is-clipped'), 'no fade and no ellipsis');
+  assert.ok(!cards.a.classes.has('is-measuring'), 'the row is back after measuring');
+  assert.match(require('node:fs').readFileSync('styles.css', 'utf8'), /^\.vam-view \.vam-node\.is-measuring > \.vam-card-edge \{ top: 0; bottom: auto; flex-direction: row; transform: none; scale: 1; \}$/m);
+});
+
+test('a cover that arrives on a held card: it is held again at its height with the picture', () => {
+  const { view, cards } = detailView({ a: 119 });
+  view.map.viewport.zoom = 1.5; view.mapCamera.transform();
+  cards.a.dataset.nodeId = 'a';
+  cards.a.pictured = true;
+  cards.a.natural = 260; // the picture is in now
+  Object.defineProperty(cards.a, 'scrollHeight', { get: () => cards.a.natural });
+  view.mapLayout.heightsSeenMap = view.map.id;
+  view.mapLayout.heightsSeen = new Map([['a', 119]]);
+  view.cardFit.fitKindShape = () => {};
+  view.cardCoverLayer.afterCoverSized(cards.a);
+  assert.equal(cards.a.style.height, '260px');
+  assert.ok(!cards.a.classes.has('is-clipped'));
+  assert.equal(view.mapLayout.heightsSeen.get('a'), 260);
+});
+
+test('a picture that grows a card while zoomed in makes room at once, the same way as at normal zoom; zooming alone does not', () => {
+  const { view, cards } = detailView({ a: 119 });
+  view.map.viewport.zoom = 1.5; view.mapCamera.transform();
+  const queued = [];
+  view.cardFit.queueSettle = (grew, previous) => queued.push([[...grew], previous.get('a')]);
+  cards.a.pictured = true;
+  cards.a.dataset.nodeId = 'a';
+  view.mapLayout.heightsSeenMap = view.map.id;
+  view.mapLayout.heightsSeen = new Map([['a', 119]]);
+  view.cardFit.settleCardHeights();
+  assert.deepEqual(queued, [], 'no picture arrived: nothing is written');
+  cards.a.natural = 260;
+  view.cardFit.settleCardHeights(cards.a);
+  assert.deepEqual(queued, [[['a'], 119]]);
+  assert.equal(view.mapLayout.heightsSeen.get('a'), 260, 'the layout sees the card with its picture');
+});
 
 test('B12-x: at 150% each card keeps its normal frame height (nothing grows, so nothing overlaps); back at normal it is released', () => {
   const { view, cards } = detailView({ a: 119, b: 140 });

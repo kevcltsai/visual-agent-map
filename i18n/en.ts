@@ -366,7 +366,7 @@ export const en = {
   "ui.research_media_chat": "this chat request",
   "ui.research_media_line_0_1_2_3": "Find images: {0} ({1}) · Find videos: {2} ({3})",
   "ui.research_media_web_off": "Web research is off: no images or videos were looked for.",
-  "ui.research_media_light_0_1": "Find images: {0} ({1}) · A light research does not look for videos",
+  "ui.research_media_light": "Find images and videos: off · A light research looks for neither",
   "ui.multi_research_stopped": "Research stopped: {0} of {1} succeeded, {2} failed, {3} skipped.",
   "ui.outline_import_partial": "Created {0} of {1} topics: {2}",
   "ui.outline_ai_generate": "Generate an outline with AI",
@@ -2417,7 +2417,7 @@ export const en = {
   "research.web_forced":
     'Search the web before you answer, even if you think you already know the answer; use what you find and cite it. Do not finish with a note such as "no external search was done": either search, or say plainly that the web could not be reached.',
   "research.light":
-    "Light research: look things up at most once, answer the core question first, then give the key evidence and gaps briefly. The detail is at most about 600 words in total, however many sections it has, with no charts, diagrams or Mermaid; do not conduct a full investigation.",
+    'Light research: look things up at most once, answer the core question first, then give the key evidence and gaps briefly. Facts found online whose page was not opened are written as reported (say "reportedly"). The detail is at most 350 words in total, however many sections it has, with no charts, diagrams or Mermaid; do not conduct a full investigation.',
   "ui.essential_context_exceeds_budget":
     "The root and path of this topic are too long for one request. Narrow the scope (shorter titles or a shallower topic); nothing was cut and nothing was sent.",
   "ui.source_context_exceeds_budget":
@@ -3989,6 +3989,7 @@ export const en = {
   "ui.research_skip_empty_0": "no text in the original {0}",
   "ui.research_skip_same_0": "already up to date {0}",
   "ui.research_skip_edited_0": "kept as you edited it {0}",
+  "ui.research_skip_lacking_0": "{0} need research first",
   "ui.research_failed_cards_0": "Failed: {0}.",
   "ui.research_failed_cards_0_1": "Failed: {0} and others, {1} cards in all.",
   "ui.research_cards_stopped_0": "You stopped {0}; its content is as it was.",
@@ -4033,7 +4034,8 @@ export const en = {
   "ui.plain_template_friend": "Friendly chat",
   "ui.plain_template_friend_tone":
     "Like telling a friend over coffee: relaxed, spoken, talk to “you”, with a question now and then, never stiff.",
-  "ui.plain_writing_0": "Rewriting {0}"
+  "ui.plain_writing_0": "Rewriting {0}",
+  "ui.plain_lacking_0": "Not enough to go on: {0}. Research these cards in Original first, then rewrite."
 } as const;
 
 export type TranslationKey = keyof typeof en;

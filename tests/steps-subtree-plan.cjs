@@ -73,7 +73,7 @@ test('quick also counts each childless unresearched direct subtopic (it is resea
   assert.equal(M.integrationCalls(stats, 'quick'), 1 + 2 * 6 + 2);
   assert.equal(M.integrationCalls(stats, 'quick', { web: false }), 1 + 2 * 3 + 2, 'web off: no plan, no look-up, no picture');
   assert.equal(M.integrationCalls(stats, 'quick', { depth: 'normal', images: false, diagrams: true }), 1 + 2 * 5 + 2);
-  assert.equal(M.integrationCalls(stats, 'quick', { depth: 'fast', images: true }), 1 + 2 * 4 + 2);
+  assert.equal(M.integrationCalls(stats, 'quick', { depth: 'fast', images: true }), 1 + 2 * 3 + 2);
   assert.equal(M.integrationCalls(stats, 'quick', { depth: 'fast', images: false }), 1 + 2 * 3 + 2);
   assert.equal(M.integrationCalls(stats, 'quick', { plan: false }), 1 + 2 * 5 + 2, 'plan switch off');
   assert.equal(M.integrationCalls(M.subtreeStats(small(), 'root'), 'quick'), 4);

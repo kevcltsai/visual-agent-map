@@ -5,7 +5,7 @@ import { type ChatResearchOutcome } from "./map-chat-chain-run";
  * Why a card of the trees a run was for was not written. "final": a final question is worked out from the others. "vague": its
  * title names no subject, so the AI had nothing to say about it. "changed": its note changed while it was being written. "nothing": no researched card below it
  * to write it from. "stopped": the user stopped this card while the run went on. "left": the run ended before it came to it.
- * Of 全部改寫: "empty": its original has no text; "same": its text is up to date; "edited": its text is the user's.
+ * Of 全部改寫: "empty": its original has no text; "same": its text is up to date; "edited": its text is the user's; "lacking": it cannot be told without facts that need research.
  */
 export type SkipReason =
   | "researched"
@@ -19,7 +19,8 @@ export type SkipReason =
   | "left"
   | "empty"
   | "same"
-  | "edited";
+  | "edited"
+  | "lacking";
 const REASONS: readonly SkipReason[] = [
   "researched",
   "final",
@@ -32,7 +33,8 @@ const REASONS: readonly SkipReason[] = [
   "left",
   "empty",
   "same",
-  "edited"
+  "edited",
+  "lacking"
 ];
 
 /**

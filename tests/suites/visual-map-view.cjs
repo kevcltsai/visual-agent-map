@@ -1253,7 +1253,7 @@ integrationTest('UI wording: short research (subtopic research), not shallow res
   const source = require('../support.cjs').i18nSource();
   const values = [...source.matchAll(/^  "((?:ui|notice|modal|settings)\.[^"]+)": "((?:[^"\\]|\\.)*)"/gm)];
   // 淺研究 names the third research level only (D-2026-12-16b), never the short research of new subtopics.
-  const level = /^ui\.(card_menu_brief_research|research_all_preview(_pick_title)?|research_media_light_0_1)$/;
+  const level = /^ui\.(card_menu_brief_research|research_all_preview(_pick_title)?|research_media_light)$/;
   assert.deepEqual(values.filter(([, key, text]) => /shallow research|檢查整合草稿/i.test(text) || (/淺研究/.test(text) && !level.test(key))).map(([, key]) => key), []);
   assert.equal(translate('zh-TW', 'ui.review_the_synthesis_draft'), '請檢閱整合草稿。');
   assert.equal(translate('zh-TW', 'ui.shallow_research_counts', 1, 3), '子議題簡短研究：完成 1／3'); assert.equal(translate('en', 'ui.shallow_research_counts', 1, 3), 'Short research of the subtopics: 1 of 3 done');
@@ -1679,7 +1679,7 @@ test('ai-mode helpers: the stored map value is still sanitized; the options foll
   assert.deepEqual(opts(), { researchMode: 'research', researchDepth: 'normal', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard', searchOptional: true, switches: on });
   assert.deepEqual(opts(true, true, 'normal', false, false), { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', videoMode: 'off', mapAiMode: 'quick', searchOptional: true, switches: { web: false, charts: false } });
   assert.equal(opts(false).visualMode, 'off', 'the find-images setting off'); assert.equal(opts(true, false).videoMode, 'off', 'the find-videos setting off');
-  assert.deepEqual(opts(true, true, 'fast'), { researchMode: 'research', researchDepth: 'fast', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard', searchOptional: true, switches: on });
+  assert.deepEqual(opts(true, true, 'fast'), { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', videoMode: 'off', mapAiMode: 'standard', searchOptional: true, switches: on });
   assert.equal(opts(true, true, 'deep').researchDepth, 'deep');
   for (const removed of ['noteAiMode', 'researchModeOf', 'hasKnowledgeGapMarker', 'DEFAULT_MAP_AI_MODE']) assert.equal(mode[removed], undefined, `${removed} is gone`);
 });

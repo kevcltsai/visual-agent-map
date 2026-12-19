@@ -341,7 +341,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_media_chat": "這次對話要求",
   "ui.research_media_line_0_1_2_3": "找圖：{0}（{1}）・找影片：{2}（{3}）",
   "ui.research_media_web_off": "上網研究已關閉：不找圖片、不找影片。",
-  "ui.research_media_light_0_1": "找圖：{0}（{1}）・淺研究不找影片",
+  "ui.research_media_light": "找圖、找影片：關・淺研究不找圖片和影片",
   "ui.multi_research_stopped": "研究已停止：成功 {0}／{1}，{2} 個失敗，{3} 個跳過。",
   "ui.outline_import_partial": "建立了 {0}／{1} 個議題：{2}",
   "ui.outline_ai_generate": "AI 生成大綱",
@@ -2273,7 +2273,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "research.web_forced":
     "回答之前一定要先上網搜尋，即使你認為已經知道答案；使用查到的內容並引用來源。不得以「本次未進行外部搜尋」之類的說明就結束：要嘛搜尋，要嘛明確說明無法連上網路。",
   "research.light":
-    "淺研究：最多查一次，先回答核心問題，再簡短列出關鍵依據與缺口。detail 不論分幾段，全文最多約 1,000 字，不畫圖表、示意圖或 Mermaid；不要做完整調查。",
+    "淺研究：最多查一次，先回答核心問題，再簡短列出關鍵依據與缺口。上網查到但沒打開網頁核對的資料，寫明「據報」。detail 不論分幾段，全文最多 600 字，不畫圖表、示意圖或 Mermaid；不要做完整調查。",
   "ui.essential_context_exceeds_budget":
     "這個議題的根議題與路徑太長，無法放進同一次請求。請縮小範圍（縮短標題或選較淺的議題）；程式未省略任何內容，也未送出請求。",
   "ui.source_context_exceeds_budget": "來源脈絡超過本次任務預算。請減少來源內容；程式未省略任何內容。",
@@ -3732,6 +3732,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_skip_empty_0": "原版沒有內容 {0}",
   "ui.research_skip_same_0": "已是最新 {0}",
   "ui.research_skip_edited_0": "保留你改過的 {0}",
+  "ui.research_skip_lacking_0": "{0} 張資料不足",
   "ui.research_failed_cards_0": "失敗的卡片：{0}。",
   "ui.research_failed_cards_0_1": "失敗的卡片：{0}等，共 {1} 張。",
   "ui.research_cards_stopped_0": "你已停止 {0} 個，內容和原來一樣。",
@@ -3771,5 +3772,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_template_kid_tone": "講給十歲小孩聽。用簡單的字和短句，拿學校、遊戲、家裡的事來比喻，口氣活潑。",
   "ui.plain_template_friend": "像朋友聊天",
   "ui.plain_template_friend_tone": "像跟朋友喝咖啡聊天。口語、輕鬆，用「你」來說，偶爾反問一句，不要像報告。",
-  "ui.plain_writing_0": "改寫中 {0}"
+  "ui.plain_writing_0": "改寫中 {0}",
+  "ui.plain_lacking_0": "資料不足：{0}。請先在「原版」研究這些卡片，再改寫。"
 };

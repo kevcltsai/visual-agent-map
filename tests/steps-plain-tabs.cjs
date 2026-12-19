@@ -17,7 +17,7 @@ async function tree({ children = 2 } = {}) {
   h.calls = [];
   h.view.treeProof.levels.plainRun.call = async request => {
     h.calls.push(request);
-    return { texts: new Map(request.cards.map(card => [card.id, { summary: `白話：${card.summary}`, preview: `白話預覽：${card.summary}`, content: '' }])), rejected: new Map() };
+    return { texts: new Map(request.cards.map(card => [card.id, { summary: `白話：${card.summary}`, preview: `白話預覽：${card.summary}`, content: '' }])), rejected: new Map(), lacking: new Set() };
   };
   h.sync = async () => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map)); };
   h.view.mapWrite.hydrate = h.sync;

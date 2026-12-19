@@ -2,6 +2,7 @@ import { neutralizeAiMarkdown } from "../../../ai/markdown-neutralize";
 import { instructionLanguageOf } from "../../../i18n";
 import { singleLine } from "../../book-pipeline/text";
 import { longLinks, longPictures, newDestinations, shortLinks, shortPictures } from "../../plain-language/links";
+import { amountsIn } from "../../evidence-tokens";
 import { newNumbers } from "../../plain-language/numbers";
 import { PLAIN_INSTRUCTION_MAX } from "../../plain-language/tabs";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
@@ -17,9 +18,13 @@ import {
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
 
-/** Most cards one call rewrites, and the most original text they bring together: the reply is as long as the original. */
-const PLAIN_LANGUAGE_CARDS = 7;
-const PLAIN_LANGUAGE_CHARS = 9000;
+/**
+ * Most cards one call rewrites, and the most original text they bring together. A retelling is many times longer than its
+ * original (several hundred characters for a one-sentence summary), and a call has a time limit: more cards at once make each
+ * one shorter.
+ */
+const PLAIN_LANGUAGE_CARDS = 5;
+const PLAIN_LANGUAGE_CHARS = 3000;
 
 /** The texts of a card: what its original has, and the same again in the tone of the tab. "" = none, or not to be written. */
 export interface PlainLanguageText {
@@ -41,11 +46,13 @@ export interface PlainLanguageRequest extends BookStepBase {
 }
 /**
  * What came back, by card id. The summary and preview pass or fail together, the content by itself: `texts` holds what may be
- * written, `rejected` every card of which a part may not, with what stopped it.
+ * written, `rejected` every card of which a part may not, with what stopped it, `lacking` every card the AI would not retell
+ * without facts it does not have.
  */
 export interface PlainLanguageReply {
   texts: Map<string, PlainLanguageText>;
   rejected: Map<string, string>;
+  lacking: Set<string>;
 }
 
 /** The cards of each call: {@link PLAIN_LANGUAGE_CARDS} at most, fewer when their texts are long; a very long card goes alone. */
@@ -70,6 +77,7 @@ export const PLAIN_LANGUAGE_SCHEMA = {
   type: "object",
   additionalProperties: false,
   properties: {
+    mode: { type: "string", enum: ["tone", "retell"] },
     cards: {
       type: "array",
       items: {
@@ -79,13 +87,15 @@ export const PLAIN_LANGUAGE_SCHEMA = {
           card: { type: "string" },
           summary: { type: "string" },
           preview: { type: "string" },
-          content: { type: "string" }
+          content: { type: "string" },
+          invented: { type: "array", items: { type: "string" } },
+          insufficient: { type: "boolean" }
         },
-        required: ["card", "summary", "preview", "content"]
+        required: ["card", "summary", "preview", "content", "invented", "insufficient"]
       }
     }
   },
-  required: ["cards"]
+  required: ["mode", "cards"]
 };
 
 const zh = (request: PlainLanguageRequest): boolean => instructionLanguageOf(request.language) === "zh";
@@ -116,9 +126,24 @@ const unmarked = (text: string, original: string): string =>
   ["==", "**"].reduce((out, mark) => (original.includes(mark) ? out : out.replaceAll(mark, "")), text);
 const safe = (text: string): string => noComment(neutralizeAiMarkdown(text));
 
+const FULL_WIDTH: Record<string, string> = { ",": "，", ";": "；", ":": "：", "?": "？", "!": "！" };
+/** Code and link destinations are copied from the note and stay exactly as they are. */
+const VERBATIM =
+  /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`|\]\([^)\n]*\)|\[\[[^\]\n]*\]\]|<[^>\n]*>|https?:\/\/\S+)/;
+/** A Chinese sentence sometimes comes back with a half-width mark in it; only one between Chinese characters is changed. */
+const fullWidth = (text: string): string =>
+  text
+    .split(VERBATIM)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part.replace(/(?<=[\u4e00-\u9fff」』）])[,;:?!](?=[\u4e00-\u9fff「『（」』）]|$)/gm, mark => FULL_WIDTH[mark])
+    )
+    .join("");
+
 export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLanguageReply> = {
   id: "plain-language",
-  version: 2,
+  version: 3,
   render: request =>
     renderTemplate(zh(request) ? promptZh : promptEn, {
       languageInstruction: languageInstruction(
@@ -143,31 +168,49 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
   },
   parse: (raw, request) => {
     const value = parseJson(raw);
-    const reply: PlainLanguageReply = { texts: new Map(), rejected: new Map() };
+    // Told anew (another angle) or said again in another voice: the AI's own reading of the tone of the tab.
+    const retold = value.mode === "retell";
+    const reply: PlainLanguageReply = { texts: new Map(), rejected: new Map(), lacking: new Set() };
     const seen = new Set<string>();
     for (const item of arrayOf(value.cards, "cards")) {
       const row = recordOf(item, "cards");
       const card = request.cards.find((_, index) => `n${index + 1}` === row.card);
       if (!card || seen.has(card.id)) continue;
       seen.add(card.id);
+      if (retold && row.insufficient === true) {
+        reply.lacking.add(card.id);
+        continue;
+      }
+      // A retelling may hold numbers of its own story, and only those the reply names as made up.
+      const invented = new Set(retold && Array.isArray(row.invented) ? amountsIn(row.invented.join("\n")) : []);
       /** Why this part may not be written: it is missing, or has a number, link or address the original does not have. */
-      const problem = (from: readonly string[], to: readonly string[]): string => {
-        if (from.some((text, index) => text.trim() && !to[index])) return "empty";
+      const problem = (from: readonly string[], to: readonly string[], wanted: readonly boolean[]): string => {
+        if (wanted.some((want, index) => want && !to[index])) return "empty";
         const original = from.join("\n");
         const answer = to.join("\n");
-        const numbers = newNumbers(original, answer);
+        const numbers = newNumbers(original, answer).filter(number => !invented.has(number));
         if (numbers.length) return `numbers ${numbers.join(" ")}`;
         const links = newDestinations(original, answer);
         return links.length ? `links ${links.join(" ")}` : "";
       };
       const { addresses, pictures } = named(card);
-      const written = (from: string, to: unknown): string => (from.trim() ? safe(longLinks(reads(to), addresses)) : "");
-      const summary = written(card.summary, unmarked(reads(row.summary), card.summary));
-      const preview = written(card.preview, row.preview);
+      const written = (want: boolean, to: unknown): string => {
+        if (!want) return "";
+        const back = longLinks(reads(to), addresses);
+        return safe(zh(request) ? fullWidth(back) : back);
+      };
+      // A retelling has both the short and the full version, whichever of the two the card had.
+      const hasFace = !!(card.summary.trim() || card.preview.trim());
+      const wantSummary = retold ? hasFace : !!card.summary.trim();
+      const wantPreview = retold ? hasFace : !!card.preview.trim();
+      const summary = written(wantSummary, unmarked(reads(row.summary), `${card.summary}\n${card.preview}`));
+      const preview = written(wantPreview, row.preview);
       // After the AI's own text was made safe: these lines are the original's.
-      const content = longPictures(written(card.content, row.content), pictures);
-      const face = problem([card.summary, card.preview], [summary, preview]);
-      const body = problem([card.content], [content]);
+      const content = longPictures(written(!!card.content.trim(), row.content), pictures);
+      const face =
+        problem([card.summary, card.preview], [summary, preview], [wantSummary, wantPreview]) ||
+        (retold && hasFace && summary === preview ? "summary and preview are the same" : "");
+      const body = problem([card.content], [content], [!!card.content.trim()]);
       const text = {
         summary: face ? "" : summary,
         preview: face ? "" : preview,

@@ -15,7 +15,7 @@ import {
   sourceBudgetTokens,
   SOURCE_CONTEXT_TOKEN_BUDGET
 } from "../ai/context-builder";
-import { normalizeReasoningLevel } from "../ai/task-policy";
+import { isLightResearch, normalizeReasoningLevel } from "../ai/task-policy";
 import { canonicalDetail, normalizeOutputScriptHeadings } from "../ai/result-utils";
 import { normalizeDetailHeadings, normalizeMathDelimiters } from "../ai/markdown-blocks";
 import { checkCounts, countIssueText } from "../ai/detail-templates";
@@ -263,6 +263,7 @@ export class AiTaskService {
               // Search and page opening are both allowed; a card that needs no web may do without.
               webSearchOnly: true,
               optionalWebSearch: true,
+              ...(request.searchOnly ? { webSearchOnly: true, webFetch: false } : {}),
               // One dead page would hold up every card that waits for this look-up.
               pageDeadlineMs: LOOKUP_PAGE_DEADLINE_MS,
               searchBudget: 0,
@@ -300,7 +301,13 @@ export class AiTaskService {
       : await sendLookup();
     if (signal?.aborted) throw cancelled();
     return {
-      text: lookupText(JSON.parse(raw) as LookupReply, events, request.contentLanguage ?? request.language),
+      text: lookupText(
+        JSON.parse(raw) as LookupReply,
+        events,
+        request.contentLanguage ?? request.language,
+        false,
+        request.searchOnly
+      ),
       webEvents: [...events]
     };
   }
@@ -608,9 +615,11 @@ export class AiTaskService {
         ).length;
       }
       const pagesOpened = provesWeb ? openedUrlsFromEvents(proofEvents) : [];
-      // A search-only run opens no page: the urls its search returned stand in for the opened ones (marking, videos).
+      // A search-only run and a brief research open no page: the urls the search returned stand in for the opened ones (marking, videos).
       const openedUrls =
-        provesWeb && context.searchOnly ? [...pagesOpened, ...searchedUrlsFromEvents(proofEvents)] : pagesOpened;
+        provesWeb && (context.searchOnly || isLightResearch(context))
+          ? [...pagesOpened, ...searchedUrlsFromEvents(proofEvents)]
+          : pagesOpened;
       // A YouTube embed stays only when this call opened that video's page or the user pasted it (the task text or their own text
       // nodes); a run that opens no pages (Quick) keeps only pasted ones. The count repair's detail goes through the same filter below.
       const videoUrls =

@@ -6,6 +6,7 @@ import {
   type ReferenceGroup
 } from "../ai/reference-materials";
 import type { TaskContext } from "../ai/types";
+import { abortError } from "./abort";
 import { isOverloaded } from "./overload-retry";
 import { sourceRegistry } from "./steps/task/fragments";
 
@@ -241,17 +242,36 @@ export function withMapSources(
  * One condensing for a whole batch. Every child still decides for itself, with its own full request (cards, rules, task), whether
  * the documents go in whole; the children that must condense all call the returned function, the first starts the condensing and
  * the others wait for it (a failure fails each of them, nothing is sent again). Only an overloaded server is forgotten: the children
- * ask again after their wait and share one new condensing. `undefined` for a single child.
+ * ask again after their wait and share one new condensing. A child that is stopped leaves the others waiting; the condensing
+ * stops with the last of them, and a child that asks later starts a new one. `undefined` for a single child.
  */
 export function sharedSourceFindings(
   childCount: number,
   condense: (signal: AbortSignal) => Promise<string>
 ): ((signal: AbortSignal) => Promise<string>) | undefined {
   if (childCount <= 1) return undefined;
-  let shared: Promise<string> | undefined;
-  return signal =>
-    (shared ??= condense(signal).catch((error: unknown) => {
-      if (isOverloaded(error)) shared = undefined;
-      throw error;
-    }));
+  let shared: { findings: Promise<string>; stop: AbortController; waiting: number } | undefined;
+  const start = (): NonNullable<typeof shared> => {
+    const stop = new AbortController();
+    const run = { findings: condense(stop.signal), stop, waiting: 0 };
+    run.findings.catch((error: unknown) => {
+      if (shared === run && isOverloaded(error)) shared = undefined;
+    });
+    return run;
+  };
+  return signal => {
+    if (signal.aborted) return Promise.reject(abortError());
+    const run = (shared ??= start());
+    run.waiting++;
+    return new Promise((resolve, reject) => {
+      const leave = (): void => {
+        reject(abortError());
+        if (--run.waiting) return;
+        if (shared === run) shared = undefined;
+        run.stop.abort();
+      };
+      signal.addEventListener("abort", leave, { once: true });
+      run.findings.then(resolve, reject).finally(() => signal.removeEventListener("abort", leave));
+    });
+  };
 }

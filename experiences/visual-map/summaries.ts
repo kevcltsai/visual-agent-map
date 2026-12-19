@@ -1,3 +1,4 @@
+import { isEditableTarget } from "./editable-target";
 import {
   addSummary,
   boundaryBounds,
@@ -473,7 +474,20 @@ export class Summaries {
       close();
       const members = this.pendingSummary?.members ?? [];
       if (isNew) this.pendingSummary = null;
-      this.enqueue(() => this.saveSummaryItem(id, value, isNew ? members : null));
+      const mapId = this.map?.id;
+      this.enqueue(async () => {
+        try {
+          await this.saveSummaryItem(id, value, isNew ? members : null);
+        } catch (error) {
+          // The typed text goes back in the editor, unless it was stored or the user is typing somewhere else.
+          const item = (this.map?.canvasItems ?? []).find(
+            (entry): entry is SummaryItem => entry.kind === "summary" && entry.id === id
+          );
+          if (this.map?.id === mapId && item && item.text !== cleanText(value) && !this.typingElsewhere())
+            this.startSummaryEdit(id, value);
+          throw error;
+        }
+      });
     };
     const cancel = (): void => {
       close();
@@ -501,6 +515,9 @@ export class Summaries {
     input.focus({ preventScroll: true });
     input.select?.();
   }
+  private typingElsewhere(): boolean {
+    return isEditableTarget(this.mapCanvas.stageEl?.ownerDocument?.activeElement);
+  }
   /** Writes a new bracket (`members` given) or new text for a stored one, as one undo step; empty text writes nothing / removes. */
   private async saveSummaryItem(id: string, value: string, members: readonly string[] | null): Promise<void> {
     if (!this.map) return;
@@ -510,15 +527,33 @@ export class Summaries {
         return;
       }
       this.mapCanvas.focusItemId = id;
+      const mapId = this.map.id;
+      let refused = false;
       try {
         await this.mapWrite.mapChange(map => {
           const result = addSummary(map.canvasItems ?? [], { id, members, text: value }, map.nodes);
-          if (!result.ok) throw new Error(t(this.summaryRefusalKey(result.reason)));
+          if (!result.ok) {
+            refused = true;
+            throw new Error(t(this.summaryRefusalKey(result.reason)));
+          }
           map.canvasItems = result.items;
         }, false);
         this.mapCanvas.announcer?.setText(t("ui.summary_added"));
       } catch (error) {
         this.mapCanvas.focusItemId = null;
+        // A write that failed (not a range that is refused) opens the new bracket's editor again with the typed text.
+        if (
+          !refused &&
+          this.map?.id === mapId &&
+          !this.map.canvasItems?.some(item => item.id === id) &&
+          !this.pendingSummary &&
+          !this.editingSummaryId &&
+          this.canEditSummary() &&
+          !this.typingElsewhere()
+        ) {
+          this.pendingSummary = { id, members: [...members] };
+          this.summaryEditDraft = { id, value };
+        }
         this.render();
         new Notice(error instanceof Error ? error.message : String(error));
       }

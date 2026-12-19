@@ -988,6 +988,24 @@ for (const side of ['Left', 'Right']) {
   }
 }
 
+test('a failed save opens the block editor again with the typed text; saving once more stores it', async () => {
+  const h = await harness(() => [txt({ text: 'hi' })]);
+  const area = () => find(h.textEl('t1'), i => i.tag === 'textarea');
+  const write = h.view.mapWrite.mapChangeSnapshots;
+  h.view.mapWrite.mapChangeSnapshots = async () => { h.view.render(); throw new Error('disk full'); };
+  h.view.textNodes.startTextEdit('t1');
+  area().value = 'a long thought';
+  area().fire('keydown', { key: 'Enter', ctrlKey: true });
+  await assert.rejects(h.settle(), /disk full/, 'the queue still reports the failure');
+  assert.equal(area()?.value, 'a long thought', 'the text is not lost');
+  assert.equal((await h.onDisk())[0].text, 'hi');
+  h.view.mapWrite.mapChangeSnapshots = write;
+  area().fire('keydown', { key: 'Enter', ctrlKey: true });
+  await h.settle();
+  assert.equal(area(), undefined);
+  assert.equal((await h.onDisk())[0].text, 'a long thought');
+});
+
 test('typing and resizing redraw the lines only when the block box changed', async () => {
   const h = await harness(() => [txt({ text: 'hi', width: 180 })]);
   let draws = 0;

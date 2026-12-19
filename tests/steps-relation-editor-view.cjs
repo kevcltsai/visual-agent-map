@@ -396,3 +396,18 @@ test('F07b-x. a reference whose parent card is gone still reads as unavailable i
   const sentence = find(h.modals.at(-1).modalEl, i => i.hasClass('vam-relation-sentence')).text;
   assert.ok(!sentence.includes('ref-') && sentence.includes('Original card unavailable'), sentence);
 });
+
+test('a note whose save failed is asked for again when the dialog closes', async () => {
+  const h = await real({ relations: SUPPORTS });
+  pencil(topicRow(h.panel())).click();
+  const modal = h.modals[0];
+  const write = h.view.mapWrite.mapChangeSnapshots;
+  h.view.mapWrite.mapChangeSnapshots = async () => { throw new Error('disk full'); };
+  note(modal).value = 'why it holds';
+  note(modal).fire('change');
+  await assert.rejects(h.settle(), /disk full/);
+  h.view.mapWrite.mapChangeSnapshots = write;
+  modal.close();
+  await h.settle();
+  assert.equal((await h.onDisk()).topicRelations[0].description, 'why it holds');
+});

@@ -1,3 +1,4 @@
+import { isEditableTarget } from "./editable-target";
 import {
   addFreeTextNode,
   addTextNode,
@@ -335,10 +336,10 @@ export class TextNodeLayer {
         // The edge or center facing the topic stays; the commit asks the same helper with the same `from`.
         el.style.left = `${this.textAnchoredX(text.id, from, width)}px`;
         sync(width);
-        this.drawEdges();
         // At a width limit, or on a sideways-still move, the block and its lines are already where they belong.
         if (width === drawnWidth) return;
         drawnWidth = width;
+        this.drawEdges();
       };
       const restore = (): void => {
         if (before === undefined) {
@@ -671,16 +672,16 @@ export class TextNodeLayer {
       el.style.width = `${Math.min(TEXT_AUTO_WIDTH_MAX, Math.max(TEXT_WIDTH_MIN, Math.ceil(want)))}px`;
       el.addClass("has-width");
     };
-    const fitHeight = (): void => {
     let drawnBox: string | undefined;
+    const fitHeight = (): void => {
       fitWidth();
       input.style.removeProperty("height");
       input.style.height = `${input.scrollHeight}px`;
-      this.drawEdges();
       // The lines end on the block's box: a key that leaves the box as it is moves none of them.
       const box = [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight].join();
       if (box === drawnBox) return;
       drawnBox = box;
+      this.drawEdges();
     };
     input.addEventListener("input", fitHeight);
     fitHeight();
@@ -708,8 +709,16 @@ export class TextNodeLayer {
     const commit = (): void => {
       if (done) return;
       const value = input.value;
+      const mapId = this.map?.id;
       close();
-      this.enqueue(() => this.saveTextItem(id, value));
+      this.enqueue(async () => {
+        try {
+          await this.saveTextItem(id, value);
+        } catch (error) {
+          if (this.map?.id === mapId) this.reopenTextEdit(id, value);
+          throw error;
+        }
+      });
     };
     input.addEventListener("keydown", event => {
       // The field owns its keys: Delete, arrows and shortcuts must not reach the canvas.
@@ -728,6 +737,15 @@ export class TextNodeLayer {
     if (!this.mapCanvas.mapWindowIsActive()) return;
     input.focus({ preventScroll: true });
     input.select?.();
+  }
+  /** A save that failed gives the typed text back in the editor, unless it was stored or the user is typing somewhere else. */
+  private reopenTextEdit(id: string, value: string): void {
+    const stored = (this.map?.canvasItems ?? []).find(
+      (item): item is TextItem => item.kind === "text" && item.id === id
+    );
+    if (!stored || stored.text === cleanText(value)) return;
+    if (isEditableTarget(this.mapCanvas.textEls.get(id)?.ownerDocument?.activeElement)) return;
+    this.startTextEdit(id, value);
   }
   /** Saves edited text as one undo step; an empty text removes the node (still one undo step). */
   private async saveTextItem(id: string, value: string): Promise<void> {

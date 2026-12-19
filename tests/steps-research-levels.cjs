@@ -1340,6 +1340,18 @@ test('after a stop the next deep summary writes only the cards left; a finished 
   assert.equal((await finish()).length, 24, 'undone: all again');
 });
 
+test('a stop while a card is being written is reported as not written yet, not as changed meanwhile', async () => {
+  const h = await tree({ children: 7 });
+  const write = h.host.topicRuns.writeOutline.bind(h.host.topicRuns);
+  h.host.topicRuns.writeOutline = input => {
+    h.view.researchAll.stopResearchAll();
+    return write(input);
+  };
+  await h.view.treeProof.levels.start('outline');
+  assert.ok(notices.at(-1).includes('Not reached: 8'), notices.at(-1));
+  assert.ok(!/\bchanged/i.test(notices.at(-1)), notices.at(-1));
+});
+
 test('the deep summary writes the root and the first level before the cards further down, then branch after branch', async () => {
   const h = await tree({ children: 6 });
   const map = h.view.map;

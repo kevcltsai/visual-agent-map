@@ -757,7 +757,11 @@ export class ResearchLevels {
         signal,
         onWritten: change => written(path, saved.title, { id, ...change })
       });
-      if (wrote !== "written") return void result.skipped.push("changed");
+      if (wrote !== "written") {
+        // A stop during the write is not a change of the card: it is one of those not written yet.
+        if (!signal.aborted) result.skipped.push("changed");
+        return;
+      }
       result[rule === "keep" ? "kept" : "done"]++;
       state.done++;
       // The card shows its new text now, not when the whole run ends.

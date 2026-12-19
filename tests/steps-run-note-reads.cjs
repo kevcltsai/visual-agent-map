@@ -146,3 +146,19 @@ test('progress steps that come together redraw the map once, and the end draws a
   await new Promise(resolve => setTimeout(resolve, 200));
   assert.equal(drawn, 2, 'the one that waited is not drawn after the end');
 });
+
+test('a run whose first redraw fails is over: the next one can start', async () => {
+  for (const [start, running] of [
+    [h => h.view.researchAll.startResearchAll(), h => h.view.researchAllRuns.isRunning(h.view.runAvailability.researchAllKey())],
+    [h => h.view.treeProof.startTreeProof(), h => h.view.treeProof.proofRuns.isRunning(h.view.researchAll.treeProofKey())],
+    [h => h.view.treeProof.levels.start('outline'), h => h.view.researchAllRuns.isRunning(h.view.runAvailability.researchAllKey())]
+  ]) {
+    const h = await raHarness({ knowledge: true, children: 2, plan: goodPlan });
+    let first = true;
+    h.view.render = () => { if (!first) return; first = false; throw new Error('paint broke'); };
+    await start(h).catch(() => {});
+    assert.equal(first, false);
+    assert.equal(running(h), false);
+    assert.match(notices.at(-1), /paint broke/);
+  }
+});

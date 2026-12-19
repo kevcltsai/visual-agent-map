@@ -285,9 +285,9 @@ export class TreeProofControl {
     this.proof = state;
     const live = (): boolean =>
       !this.closed && this.proof === state && this.session.path === path && this.session.map?.id === map.id;
-    this.render();
     let ran = false;
     try {
+      this.render();
       await this.plugin.confirmAiUsage(this.runAvailability.currentModelId(), async () => {
         ran = true;
         await this.runTreeProof({ map, roots, state, signal: controller.signal, live });

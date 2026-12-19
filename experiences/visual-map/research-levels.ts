@@ -259,9 +259,9 @@ export class ResearchLevels {
       signal: controller.signal,
       live: () => !this.host.closed() && this.session.path === path && this.session.map?.id === map.id
     };
-    this.plainRunning = !!plain;
-    this.host.render();
     try {
+      this.plainRunning = !!plain;
+      this.host.render();
       await (plain
         ? this.plainRun.run(trees, { ...run, writing: ids => this.markWriting(path, ids, plain.tabs) }, plain)
         : level === "outline"
@@ -319,8 +319,8 @@ export class ResearchLevels {
     const { model, reasoning } = this.host.runAvailability().runChoice();
     const live = (): boolean => !this.host.closed() && this.session.path === mapPath && this.session.map?.id === map.id;
     this.rewriting.add(path);
-    this.host.render();
     try {
+      this.host.render();
       const confirmed = await this.plugin.confirmAiUsage(model, async () => {
         const context = this.host.cardContext();
         const nodes = context.subtreePlanNodes();

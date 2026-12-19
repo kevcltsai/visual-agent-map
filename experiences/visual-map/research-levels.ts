@@ -451,10 +451,19 @@ export class ResearchLevels {
     web = "",
     failedTitles: readonly string[] = []
   ): void {
+    // The cards whose own summary stayed were researched all the same: they are counted as kept, not as updated.
     new Notice(
       [
-        runReport({ name: t("ui.research_all_preview"), stopped, total, done, failed, failedTitles, reasons }),
-        kept ? t("ui.research_level_kept_0", kept) : "",
+        runReport({
+          name: t("ui.research_all_preview"),
+          stopped,
+          total,
+          done: done - kept,
+          kept,
+          failed,
+          failedTitles,
+          reasons
+        }),
         web
       ]
         .filter(Boolean)

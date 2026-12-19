@@ -89,26 +89,40 @@ export function stoppedWhy(done: number, reasons: readonly SkipReason[], skipped
     .join(" ");
 }
 
-/** How a run over whole trees ended: the counts add up to every card of the trees (`total`), and only the reasons that happened are told. */
+/**
+ * How a run over whole trees ended, in the one form every such run uses (updated, the user's own kept, skipped, failed): the counts
+ * add up to every card of the trees (`total`), the kept ones are named only when there are any, and only the reasons that happened
+ * are told.
+ */
 export function runReport(input: {
   name: string;
   stopped: boolean;
   total: number;
+  /** The cards written. */
   done: number;
+  /** The cards whose own summary the user wrote stayed (the rest of them was written); not among `done`. */
+  kept?: number;
   failed: number;
   /** The titles of the failed cards, as far as they are known. */
   failedTitles?: readonly string[];
   /** One for each skipped card whose reason is known. */
   reasons: Iterable<SkipReason>;
 }): string {
-  const skipped = Math.max(0, input.total - input.done - input.failed);
-  const counts = [input.name, input.done + skipped + input.failed, input.done, skipped, input.failed] as const;
+  const kept = input.kept ?? 0;
+  const skipped = Math.max(0, input.total - input.done - kept - input.failed);
+  const all = input.done + kept + skipped + input.failed;
+  const counts = [input.name, all, input.done, ...(kept ? [kept] : []), skipped, input.failed] as const;
+  const key = kept
+    ? input.stopped
+      ? "ui.research_outline_stopped_0_1_2_3_4_5"
+      : "ui.research_outline_finished_0_1_2_3_4_5"
+    : input.stopped
+      ? "ui.research_run_stopped_0_1_2_3_4"
+      : "ui.research_run_finished_0_1_2_3_4";
   return [
-    input.stopped
-      ? t("ui.research_run_stopped_0_1_2_3_4", ...counts)
-      : t("ui.research_run_finished_0_1_2_3_4", ...counts),
+    t(key, ...counts),
     failedCards(input.failedTitles ?? [], input.failed),
-    input.stopped ? stoppedWhy(input.done, [...input.reasons], skipped) : skippedWhy(input.reasons, skipped)
+    input.stopped ? stoppedWhy(input.done + kept, [...input.reasons], skipped) : skippedWhy(input.reasons, skipped)
   ]
     .filter(Boolean)
     .join(" ");

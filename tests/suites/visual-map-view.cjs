@@ -4442,10 +4442,10 @@ const msTree = () => {
 };
 const msObsidian = (modals) => ({ ...obsidian, FuzzySuggestModal: class { constructor(app) { this.app = app; modals.push(this); } setPlaceholder(text) { this.placeholder = text; } open() { this.opened = true; } close() { this.onClose?.(); } } });
 const msHost = (app, extra = {}) => {
-  const log = { added: [], removed: [], closed: [], picker: [], spoken: [], quiet: [], dragEnd: [] };
+  const log = { added: [], removed: [], closed: [], picker: [], spoken: [], calls: [], dragEnd: [] };
   const button = dom.element('button');
   let pickerOpen = false;
-  return { log, button, host: { app, id: 'panel-1', sources: [], currentMapPath: 'Current/Map.md', mapItems: async () => [], add: (s, quiet) => { log.added.push(s); log.quiet.push(quiet); }, announce: text => log.spoken.push(text), onDragEnd: handler => log.dragEnd.push(handler), remove: s => log.removed.push(s), close: r => log.closed.push(r),
+  return { log, button, host: { app, id: 'panel-1', sources: [], currentMapPath: 'Current/Map.md', mapItems: async () => [], mapPaths: async () => ['Old plan/Map.md', 'Current/Map.md'], addMany: async list => { log.calls.push(list.length); log.added.push(...list); return true; }, announce: text => log.spoken.push(text), onDragEnd: handler => log.dragEnd.push(handler), remove: s => log.removed.push(s), close: r => log.closed.push(r),
     setPickerOpen: open => { pickerOpen = open; log.picker.push(open); }, isPickerOpen: () => pickerOpen, button: () => button, ...extra } };
 };
 
@@ -4660,10 +4660,21 @@ test('drop zone: a drop that adds says so in the result area, next to the reject
   await dz.drop(dz.dragging(dz.single)); assert.deepEqual(ok(), ['Added "interview.md"']); assert.ok(!dz.zone.hasClass('is-rejected'));
   await dz.drop(dz.dragging(dz.single, dz.folder, dz.pdf)); assert.deepEqual(ok(), ['Added 2 items']); assert.deepEqual(dz.lines(), ['"quote.pdf": Only Markdown, folders or mind maps can be added']);
   assert.deepEqual(dz.log.spoken, ['Added "interview.md"', 'Added 2 items "quote.pdf": Only Markdown, folders or mind maps can be added'], 'one announcement per drop, success and reasons together');
-  assert.ok(dz.log.quiet.every(Boolean), 'the per-item announcements are suppressed for drops');
+  assert.deepEqual(dz.log.calls, [1, 2], 'one write per drop');
   dz.zone.fire('dragenter', { dataTransfer: dz.dragging(dz.single) });
   assert.deepEqual(dz.lines(), [], 'the previous rejection lines are hidden while a new drag hovers'); assert.deepEqual(ok(), []);
   await dz.drop(dz.dragging(dz.mapFile)); assert.deepEqual(dz.lines(), []); assert.deepEqual(ok(), ['Added "Last year plan"']);
+});
+test('drop zone: a drop that was not stored is not announced as added; an unreadable map list adds nothing and says so', async () => {
+  const failed = dzSetup({ addMany: async () => false });
+  await failed.drop(failed.dragging(failed.single, failed.pdf));
+  assert.deepEqual(failed.log.spoken, ['"quote.pdf": Only Markdown, folders or mind maps can be added']);
+  assert.equal(dom.find(failed.zone, c => c.cls === 'vam-map-sources-drop-ok'), undefined);
+  const unreadable = dzSetup({ mapPaths: async () => { throw new Error('gone'); }, mapItems: async () => { throw new Error('gone'); } });
+  await unreadable.drop(unreadable.dragging(unreadable.mapFile));
+  assert.deepEqual(plain(unreadable.log.added), [], 'a map is never stored as a plain file because the list failed');
+  dom.find(unreadable.panel, c => c.tag === 'button' && (c.cls ?? '').includes('search')).click(); await dom.tick();
+  assert.deepEqual(unreadable.log.picker, [true, false], 'the search button works again');
 });
 test('drop zone styles: the rejected zone is a light warning tint, not the error fill, and its headline never uses the fill variable', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
@@ -4677,7 +4688,7 @@ test('drop zone styles: the rejected zone is a light warning tint, not the error
 test('drop zone: added rows come first and flash; the rejection survives the redraw an add causes; the zone and rows are readable', async () => {
   const dz = dzSetup({ sources: [{ kind: 'folder', path: 'Research' }] });
   const session = { rejected: [], fresh: [], added: '' };
-  const host = { ...dz.host, session, sources: [{ kind: 'folder', path: 'Research' }], add: s => { dz.host.add(s); host.sources = [...host.sources, s]; } };
+  const host = { ...dz.host, session, sources: [{ kind: 'folder', path: 'Research' }], addMany: async list => { host.sources = [...host.sources, ...list]; return dz.host.addMany(list); } };
   let panel = dz.api.drawMapSourcesPanel(dom.element('tools'), host, null);
   dom.find(panel, c => dom.hasCls(c, 'vam-map-sources-drop')).fire('drop', { dataTransfer: dz.dragging(dz.single, dz.pdf) }); await dom.tick();
   panel = dz.api.drawMapSourcesPanel(dom.element('tools'), host, null);
@@ -4703,7 +4714,7 @@ function msViewFixture({ aim = false, nodes = 1, stored = [], items = [] } = {})
   const tree = msTree();
   const state = { stored: [...stored], writes: [], notices: [] };
   const plugin = { settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), mutate: async work => work(),
-    repo: { readMapSources: async () => state.stored.map(s => ({ ...s })), writeMapSources: async (p, next) => { state.writes.push([p, plain(next)]); state.stored = plain(next); }, mapSwitcherItems: async () => items } };
+    repo: { readMapSources: async () => state.stored.map(s => ({ ...s })), writeMapSources: async (p, next) => { state.writes.push([p, plain(next)]); state.stored = plain(next); }, mapSwitcherItems: async () => items, mapFiles: async () => items.map(item => ({ path: item.mapPath })) } };
   const view = new VisualAgentMapView({ app: tree.app }, plugin);
   view.path = 'Current/Map.md'; view.map = map(Array.from({ length: nodes }, (_, i) => node(`n${i}`))); if (aim) view.map.aim = { runs: [] };
   view.mapSourcesControl.mapSources = plain(stored); view.mapCanvas.announcer = dom.element('status');
@@ -4761,7 +4772,7 @@ integrationTest('map sources panel (B1 counterexample): opening by keyboard whil
   button().click();
   assert.ok(panel(), 'the panel is visible'); assert.equal(button().attrs['aria-expanded'], 'true'); assert.equal(fx.view.mapSourcesControl.mapSourcesOpen, true);
   const file = { kind: 'file', path: 'Notes/interview.md' };
-  fx.view.mapSourcesControl.changeMapSources('Current/Map.md', 'add', file); await dom.tick();
+  fx.view.mapSourcesControl.changeMapSources('Current/Map.md', 'add', [file]); await dom.tick();
   assert.ok(dom.find(panel(), c => c.text === 'interview.md'), 'the add redraws the open list');
   button().click(); assert.equal(panel(), undefined, 'the next press closes instead of reopening'); assert.equal(button().attrs['aria-expanded'], 'false');
 });
@@ -4773,7 +4784,7 @@ integrationTest('map sources panel in the view: a mixed drop produces exactly on
   const button = msButton(fx.tools); button.click();
   const zone = dom.find(fx.tools, c => dom.hasCls(c, 'vam-map-sources-drop'));
   zone.fire('drop', { dataTransfer: { types: ['text/plain'], files: [], getData: () => '' } }); await dom.tick(); await dom.tick();
-  assert.equal(fx.state.writes.length, 2, 'both accepted items were written');
+  assert.equal(fx.state.writes.length, 1, 'both accepted items were written together'); assert.equal(fx.state.writes[0][1].length, 2);
   assert.deepEqual(spoken, ['Added 2 items "quote.pdf": Only Markdown, folders or mind maps can be added'], 'exactly one announcement with both parts');
   button.click();
 });
@@ -4783,19 +4794,19 @@ integrationTest('map sources panel in the view: open, add writes only through th
   assert.equal(panel(), undefined);
   button().click(); assert.ok(panel()); assert.equal(button().attrs['aria-expanded'], 'true'); assert.equal(panel().attrs.id, button().attrs['aria-controls']);
   const file = { kind: 'file', path: 'Notes/interview.md' };
-  fx.view.mapSourcesControl.changeMapSources('Current/Map.md', 'add', file); await dom.tick();
+  fx.view.mapSourcesControl.changeMapSources('Current/Map.md', 'add', [file]); await dom.tick();
   assert.deepEqual(fx.state.writes, [['Current/Map.md', [file]]]); assert.equal(msLabel(fx.tools), 'Data sources · 1');
   assert.ok(dom.find(panel(), c => c.text === 'interview.md'), 'the open panel shows the new row'); assert.equal(fx.view.mapCanvas.announcer.text, 'Added "interview.md"');
-  fx.view.mapSourcesControl.changeMapSources('Current/Map.md', 'add', { ...file }); await dom.tick();
+  fx.view.mapSourcesControl.changeMapSources('Current/Map.md', 'add', [{ ...file }]); await dom.tick();
   assert.equal(fx.state.writes.length, 1, 'adding the same kind and path again writes nothing'); assert.equal(fx.view.mapCanvas.announcer.text, '"interview.md" is already added');
-  fx.view.mapSourcesControl.changeMapSources('Current/Map.md', 'remove', file); await dom.tick();
+  fx.view.mapSourcesControl.changeMapSources('Current/Map.md', 'remove', [file]); await dom.tick();
   assert.equal(fx.state.writes.length, 2); assert.deepEqual(fx.state.writes[1], ['Current/Map.md', []]); assert.equal(msLabel(fx.tools), 'Data sources'); assert.equal(fx.view.mapCanvas.announcer.text, 'Removed interview.md');
   assert.equal(dom.focusedNow().children[1].text, 'Search and add…', 'removing the last row moves focus to the search button');
   panel().fire('keydown', { key: 'Escape' }); assert.equal(panel(), undefined); assert.equal(button().attrs['aria-expanded'], 'false'); assert.equal(dom.focusedNow(), button());
   button().click(); assert.ok(panel()); button().click(); assert.equal(panel(), undefined, 'the button toggles it');
   button().click(); fx.draw(); assert.ok(panel(), 'a repaint keeps an open panel');
   button().fire('focusout', { relatedTarget: dom.element('canvas') }); assert.equal(panel(), undefined, 'focus leaving the button for an outside element closes it');
-  fx.view.mapSourcesControl.changeMapSources('Other/Map.md', 'add', file); fx.view.path = 'Other/Map.md'; await dom.tick(); assert.equal(fx.state.writes.length, 2, 'a change for a map that is no longer open is dropped');
+  fx.view.mapSourcesControl.changeMapSources('Other/Map.md', 'add', [file]); fx.view.path = 'Other/Map.md'; await dom.tick(); assert.equal(fx.state.writes.length, 2, 'a change for a map that is no longer open is dropped');
 });
 integrationTest('map sources in the view: deleting a source note repaints the button with ⚠ and the panel row as unreadable', () => {
   const fx = msViewFixture({ stored: [{ kind: 'file', path: 'Notes/interview.md' }] }); fx.draw();

@@ -345,6 +345,20 @@ test('a card that grew to 2px above the next one pushes the cards below to the u
   await roomy.write('a', 'tall 200');
   assert.deepEqual(roomy.ys(), { a: 0, b: 300, c: 410 }, 'cards the user placed with room, and two close ones that did not grow, stay');
 });
+test('a card with its summary field open is not content that grew: nothing moves, nothing to undo', async () => {
+  const h = await grownHarness('standard', ROWS);
+  const start = h.ys(), a = h.id('a');
+  let open = false;
+  const height = id => (open && id === a ? 122 : 100);
+  h.view.mapLayout.cardHeightOf = height;
+  const draw = () => { h.view.mapCanvas.cardEls = new Map(h.view.map.nodes.map(n => [n.id, { isConnected: false, offsetHeight: height(n.id), querySelector: s => (open && n.id === a && s === '.vam-card-summary-input' ? {} : null) }])); h.view.cardFit.settleCardHeights(); };
+  draw(); await h.still();
+  open = true; draw(); await h.still();
+  assert.deepEqual(h.ys(), start);
+  assert.equal(h.view.history.canUndo, false);
+  open = false; draw(); await h.still();
+  assert.deepEqual(h.ys(), start);
+});
 test('the usual space is that of the map (compact 12, spacious 48)', async () => {
   for (const [spacing, gap] of [['compact', 12], ['spacious', 48]]) {
     const h = await grownHarness(spacing, [['a', 'r', 380, 0], ['b', 'r', 380, 100 + gap], ['c', 'r', 380, 200 + 2 * gap]]);

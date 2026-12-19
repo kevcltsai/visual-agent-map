@@ -631,6 +631,22 @@ test('moveKeyboardFocus brings a card hidden under the toolbar into view, and le
   }
 });
 
+test('the selected card\'s tool row ends left of bookmarks standing at the canvas\'s right edge, and only of those', () => {
+  const bar = { style: { visibility: '' }, getBoundingClientRect: () => ({ left: 850, right: 892, top: 200, bottom: 400 }) };
+  const hidden = { ...bar, style: { visibility: 'hidden' } };
+  // Bookmarks beside a tree (not `is-edge`) are not asked for; a map with no tabs has none.
+  for (const [edge, slides] of [[[bar], true], [[hidden], false], [[], false]]) {
+    const { view } = makeView();
+    view.contentEl = { querySelector: () => null, querySelectorAll: selector => (selector === '.vam-plain-bar.is-edge' ? edge : [bar]) };
+    const css = {};
+    const tools = { toggleClass() {}, style: { setProperty: (name, value) => (css[name] = value), removeProperty: name => delete css[name] }, getBoundingClientRect: () => ({ width: 300, height: 32 }) };
+    const card = { getBoundingClientRect: () => ({ left: 600, right: 900, top: 300, bottom: 480 }), querySelector: selector => (selector === ':scope > .vam-node-tools' ? tools : null) };
+    view.cardToolbar.alignCardTools(card);
+    const end = 890 + parseFloat(css.translate ?? '0');
+    assert.equal(end <= 850, slides, `row ends at ${end}`);
+  }
+});
+
 test('applyInitialViewport moves a saved viewport that draws a card under the toolbar, in memory only; a clear one stays', () => {
   for (const [saved, moves] of [[{ x: 0, y: 0, zoom: 1 }, true], [{ x: 0, y: 300, zoom: 1 }, false]]) {
     const { view, writes } = makeView();

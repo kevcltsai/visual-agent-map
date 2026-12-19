@@ -250,6 +250,27 @@ test('a card with no summary offers "Click to add a summary" (shown while select
   await until(() => h.view.notes.get(h.ids.leaf).summary === '新的摘要'); assert.equal((await noteOf(h, 'leaf')).summary, '新的摘要');
 });
 
+test('a card whose note has an empty summary is a card without a summary, on the original and on a tab; only a missing note says the file is gone', async () => {
+  const h = await harness(); const gone = /moved or deleted/;
+  const text = key => findAll(h.card(key), () => true).flatMap(e => [e.text, e.attrs?.title]).filter(Boolean).join(' | ');
+  const like = key => [!!part(h, key, 'vam-card-summary'), part(h, key, 'vam-card-summary-add')?.text];
+  const check = label => {
+    for (const blank of ['', '  \n']) {
+      h.view.notes.get(h.ids.leaf).summary = blank; h.view.render();
+      assert.doesNotMatch(text('leaf'), gone, `${label}: the note is there`);
+      assert.deepEqual(like('leaf'), like('branch'), `${label}: the same as a card with the placeholder`);
+    }
+    const note = h.view.notes.get(h.ids.leaf); h.view.notes.delete(h.ids.leaf); h.view.render();
+    assert.match(part(h, 'leaf', 'vam-card-summary').text, gone, `${label}: the note is missing`);
+    assert.match(part(h, 'leaf', 'vam-card-summary').attrs.title, gone);
+    h.view.notes.set(h.ids.leaf, note);
+  };
+  check('original');
+  const plainView = h.view.treeProof.plain;
+  await plainView.addTab(h.ids.root, { name: 'Kid', instruction: 'for a kid' }); plainView.display(h.view.map.nodes);
+  assert.ok(plainView.holds(h.ids.leaf)); check('tab');
+});
+
 test('F2, the title double-click and the rename command all open the inline title field, never the rename dialog', async () => {
   const h = await harness(); place(h, 'leaf'); const f2 = h.view.scope.keys.find(k => k.key === 'F2' && k.modifiers.length === 0);
   h.view.contentEl.ownerDocument = { activeElement: h.card('leaf') };

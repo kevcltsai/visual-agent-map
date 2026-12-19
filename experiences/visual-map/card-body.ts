@@ -135,12 +135,12 @@ export class CardBody {
       const list = card.createEl("ul", { cls: "vam-card-summary vam-book-points" });
       for (const point of bookCard.points) list.createEl("li", { text: point });
     } else if (!noSummary) {
+      // Only a card without its note says that the file is gone.
+      const shown = note ? (summary ?? "") : t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from");
       const summaryText = card.createEl("p", {
         cls: "vam-card-summary",
-        text: cardSummary(summary ?? "") || t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"),
-        attr: {
-          title: summary || t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from")
-        }
+        text: cardSummary(shown),
+        attr: { title: shown }
       });
       if (textEditable) summaryText.addClass("is-inline-editable");
       // Screen-only prefix ("this chapter will cover" / "what it covers"); the note's summary is not changed.

@@ -485,7 +485,20 @@ export class ResearchLevels {
     const own = await this.ownSummaries(ids, map);
     // The batch leaves these out before it starts.
     const blocked = ids.flatMap(id => this.blockedBy(id, map) ?? []);
-    const outcome = await this.host.researchAll().runBriefs(ids, tally => addTally(web, tally), signal);
+    // What the cards' research writes is one undo step, named after the level, as 詳細摘要's is.
+    const paths = ids.flatMap(id => map.nodes.find(node => node.id === id)?.path ?? []);
+    const writes = this.host.noteRecord().collectWrites(paths);
+    let outcome: ChatResearchOutcome;
+    try {
+      outcome = await this.host.researchAll().runBriefs(ids, tally => addTally(web, tally), signal);
+    } finally {
+      writes.end();
+    }
+    if (writes.items.length && live()) {
+      const label = t("ui.research_all_preview");
+      this.session.history.pushSolo(joinCardUndo(writes.items, label), ids);
+      this.host.updateHistoryButtons();
+    }
     const total = trees.flatMap(tree => tree.cards).length;
     const reasons = [...trees.flatMap(tree => tree.leave), ...blocked];
     // Every card left was locked or busy: nothing started, and the reasons say why.

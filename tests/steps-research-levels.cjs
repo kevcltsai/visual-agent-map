@@ -378,6 +378,31 @@ test('the web switch off reaches both levels', async () => {
   assert.ok(h.asks.length === 3 && h.asks.every(entry => entry.context.researchMode === 'local'));
 });
 
+test('the whole-tree quick research is one undo step, named after it, as the deep summary is; undo brings every card back', async () => {
+  const h = await tree();
+  const before = await Promise.all([h.root, ...h.kids].map(h.note));
+  const { history } = h.view.session;
+  const pushed = [];
+  const push = history.push.bind(history);
+  history.push = step => { pushed.push(step.label); push(step); };
+  const steps = [];
+  history.pushSolo = step => steps.push(step);
+  await h.view.treeProof.levels.start('preview');
+  await settled();
+  assert.deepEqual(pushed, [], 'no step of its own for a card');
+  assert.deepEqual(steps.map(step => step.label), ['Quick research']);
+  const written = await Promise.all([h.root, ...h.kids].map(h.note));
+  assert.ok(written.every(note => note.researchOverview === true));
+  await steps[0].undo();
+  const after = await Promise.all([h.root, ...h.kids].map(h.note));
+  assert.deepEqual(after.map(note => [note.summary, note.detail, note.status, note.researchOverview]), before.map(note => [note.summary, note.detail, note.status, note.researchOverview]));
+  await steps[0].redo();
+  assert.deepEqual((await Promise.all([h.root, ...h.kids].map(h.note))).map(note => note.detail), written.map(note => note.detail));
+  await h.view.treeProof.levels.card(h.kids[0].id);
+  await settled();
+  assert.equal(pushed.length > 0, true, 'one card researched by itself keeps its own step');
+});
+
 test('the preview: each card one look-up and one brief with no plan or charts; then the notes take the same cards, a second preview none', async () => {
   for (const knowledge of [true, false]) {
     const h = await tree({ knowledge });

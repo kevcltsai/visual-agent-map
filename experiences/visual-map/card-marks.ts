@@ -166,6 +166,8 @@ export class CardMarks {
         cls: "vam-proof-tag is-checking",
         text: t(this.treeProof.levels.plainRunning ? "ui.plain_tag_writing" : "ui.research_outline_tag_writing")
       });
+    else if (this.treeProof.levels.isQueued(id))
+      card.createSpan({ cls: "vam-proof-tag", text: t("ui.research_outline_tag_queued") });
     const { changed, affected, why } = this.paintMarks ?? this.host.shownChanges();
     const kind = changed.has(id) ? "changed" : affected.has(id) ? "affected" : null;
     if (kind) {
@@ -195,8 +197,8 @@ export class CardMarks {
       if (named) this.labelCard(card, named);
     }
   }
-  /** The 深摘要 run: the research paint reads what waits and how far it is. */
-  get outlineLevels(): Pick<TreeProofControl["levels"], "isQueued" | "outlineProgress"> {
+  /** The 深摘要 run: the research paint reads how far it is. */
+  get outlineLevels(): Pick<TreeProofControl["levels"], "outlineProgress"> {
     return this.treeProof.levels;
   }
   /** "locked" for an AI-locked note; otherwise the reason the last 全部校對 on this map left the card as it is, or null. */

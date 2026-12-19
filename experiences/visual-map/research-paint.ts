@@ -296,11 +296,8 @@ export class ResearchPaint {
         )
       });
   }
-  /** A topic waiting in a batch (multi-topic or shallow research, or 深摘要) for a free slot; it is not running yet. */
+  /** A topic waiting in a batch (multi-topic or shallow research) for a free slot; it is not running yet. */
   isResearchQueued(node: MapNode): boolean {
-    return (
-      !this.plugin.topicRuns.isBusy(node.path) &&
-      (!!this.plugin.expansionCoordinator?.isQueued(node.path) || this.host.cardMarks().outlineLevels.isQueued(node.id))
-    );
+    return !this.plugin.topicRuns.isBusy(node.path) && !!this.plugin.expansionCoordinator?.isQueued(node.path);
   }
 }

@@ -3972,12 +3972,15 @@ export const en = {
   "ui.research_switch_off_0": "{0}: off",
   "ui.research_level_kept_0": "Your own summaries kept: {0}.",
   "ui.research_outline_tag_writing": "Summarizing",
+  "ui.research_outline_tag_queued": "Queued",
   "ui.research_outline_finished_0_1_2_3_4_5":
     "{0} finished: {1} cards. {2} summaries written, {3} of your own kept, {4} skipped, {5} failed.",
   "ui.research_outline_stopped_0_1_2_3_4_5":
     "{0} stopped: {1} cards. {2} summaries written, {3} of your own kept, {4} skipped, {5} failed.",
   "ui.research_outline_progress_0_1": "Deep summaries {0}/{1}",
-  "ui.research_outline_looking_0_1": "Looking up the web, deep summaries {0}/{1}",
+  "ui.research_outline_looking_0_1": "Looking up sources, deep summaries {0}/{1}",
+  "ui.research_outline_all_0": "Deep summaries: rewriting all {0} cards.",
+  "ui.research_outline_rest_0": "Deep summaries: writing only the {0} cards not written last time.",
   "ui.research_run_finished_0_1_2_3_4": "{0} finished, {1} cards: {2} done, {3} skipped, {4} failed.",
   "ui.research_run_stopped_0_1_2_3_4": "{0} stopped, {1} cards: {2} done, {3} skipped, {4} failed.",
   "ui.research_skipped_why_0": "Skipped: {0}.",

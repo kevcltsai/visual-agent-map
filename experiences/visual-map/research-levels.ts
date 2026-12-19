@@ -114,7 +114,18 @@ function treeOf(nodes: readonly PlanNode[], id: string): PlanNode[] {
 }
 
 /** 深摘要 calls that run at the same time; the other groups wait, and each group shows as soon as it is written. */
-const OUTLINE_CALLS = 3;
+const OUTLINE_CALLS = 5;
+
+/**
+ * The notes a stopped 深摘要 has written, with the 字數上限 it used: the next press writes only the others. Kept while Obsidian runs.
+ */
+const STOPPED = new WeakMap<VisualAgentMapPlugin, Map<string, number>>();
+
+/** A call of a 深摘要 run; `top` when it writes the root or a card right below it, which every tree gets first. */
+interface OutlineCall {
+  top: boolean;
+  run: () => Promise<void>;
+}
 
 /** The 深摘要 run of a map: what waits, what it has written, and the look-ups still out. */
 interface OutlineRunState {
@@ -217,6 +228,11 @@ export class ResearchLevels {
     private readonly shows: (id: string, tabs: ReadonlyMap<string, PlainTab>) => boolean
   ) {
     this.plainRun = new PlainLanguageRun(host);
+  }
+  private get stopped(): Map<string, number> {
+    let notes = STOPPED.get(this.plugin);
+    if (!notes) STOPPED.set(this.plugin, (notes = new Map<string, number>()));
+    return notes;
   }
   private get session(): MapSession {
     return this.host.session();
@@ -520,7 +536,7 @@ export class ResearchLevels {
    * A few calls of a few cards at a time, each with the whole tree to read: a group's summaries show when it is written and the
    * next one starts. The covers are looked for after all text is written.
    */
-  private async outline(trees: readonly LevelTree[], run: LevelRun): Promise<void> {
+  private async outline(chosen: readonly LevelTree[], run: LevelRun): Promise<void> {
     const { model, reasoning } = this.host.runAvailability().runChoice();
     const confirmed = await this.plugin.confirmAiUsage(model, async () => {
       const state: OutlineRunState = {
@@ -532,6 +548,20 @@ export class ResearchLevels {
         looking: 0
       };
       this.outlineRun = state;
+      // After a stop only what that run did not write is written, unless nothing is left or the limit has changed since.
+      const max = this.plugin.settings.deepSummaryMax;
+      const stopped = this.stopped;
+      const pathOf = new Map(run.map.nodes.map(node => [node.id, node.path]));
+      const alreadyWritten = (id: string): boolean => stopped.get(pathOf.get(id)!) === max;
+      const every = chosen.flatMap(tree => tree.write);
+      const rest = every.some(alreadyWritten) && !every.every(alreadyWritten);
+      const trees = rest
+        ? chosen.map(tree => ({ ...tree, write: tree.write.filter(id => !alreadyWritten(id)) }))
+        : chosen;
+      const before = every.length - trees.flatMap(tree => tree.write).length;
+      const paths = chosen.flatMap(tree => tree.cards.map(card => pathOf.get(card.id)!));
+      if (!rest) for (const path of paths) stopped.delete(path);
+      const round: string[] = [];
       const covers: CoverJob[] = [];
       // Set when the covers start; an undo after that takes the card's cover back too.
       let placing: CoverRun | undefined;
@@ -541,35 +571,47 @@ export class ResearchLevels {
         const { repo } = this.plugin;
         changes.push(change);
         const step = noteUndoStep({ repo, path, ...change, label: t("ui.research_all_outline") });
+        round.push(path);
+        // Undone, the note no longer has this run's text.
+        let taken: number | undefined;
         undo.push({
           name,
           undo: async scope => {
             await step.undo(scope);
+            taken = stopped.get(path);
+            stopped.delete(path);
             await placing?.take(path, scope ?? repo);
           },
           redo: async scope => {
             await step.redo(scope);
+            if (taken !== undefined) stopped.set(path, taken);
             await placing?.put(path, scope ?? repo);
           }
         });
       };
       // The calls of all trees share one limit.
-      const queue: Array<() => Promise<void>> = [];
+      const queue: OutlineCall[] = [];
       const results = await Promise.all(
         trees.map(tree => this.outlineTree(tree, run, { model, reasoning }, state, queue, covers, written))
       );
+      // Stable: within that, each tree keeps its branch after branch order.
+      queue.sort((a, b) => Number(b.top) - Number(a.top));
+      if (!run.signal.aborted)
+        new Notice(t(rest ? "ui.research_outline_rest_0" : "ui.research_outline_all_0", state.ids.size));
       const worker = async (): Promise<void> => {
-        for (let next = queue.shift(); next && !run.signal.aborted; next = queue.shift()) await next();
+        for (let next = queue.shift(); next && !run.signal.aborted; next = queue.shift()) await next.run();
       };
       await Promise.all(Array.from({ length: Math.min(OUTLINE_CALLS, queue.length) }, worker));
       for (const item of results) await item.finish();
+      if (run.signal.aborted) for (const path of round) stopped.set(path, max);
+      else for (const path of paths) stopped.delete(path);
       const sum = (key: "done" | "failed" | "kept" | "unsure"): number =>
         results.reduce((total, item) => total + item[key], 0);
       const error = results.find(item => item.error !== undefined)?.error;
       const [done, kept, failed, unsure] = [sum("done"), sum("kept"), sum("failed"), sum("unsure")];
       // A call that failed but whose cards another call answered for is no failure.
       if (error !== undefined && failed && !run.signal.aborted) errorNotice(error);
-      const total = trees.flatMap(tree => tree.cards).length;
+      const total = trees.flatMap(tree => tree.cards).length - before;
       // A stop leaves cards without a reason of their own: they are the ones not written yet.
       const skipped = total - done - kept - failed;
       const reasons = results.flatMap((item, at) => [...trees[at].leave, ...item.skipped]);
@@ -604,7 +646,7 @@ export class ResearchLevels {
     { map, signal }: LevelRun,
     { model, reasoning }: ModelChoice,
     state: OutlineRunState,
-    queue: Array<() => Promise<void>>,
+    queue: OutlineCall[],
     covers: CoverJob[],
     written: (path: string, name: string, change: SummaryChange) => void
   ): Promise<LevelResult> {
@@ -768,6 +810,8 @@ export class ResearchLevels {
           if (text) await writeOne(id, text);
           else missing.push(id);
           left.shift();
+          state.writing.delete(id);
+          if (!this.host.closed()) this.host.render();
         }
       } catch (error) {
         if (signal.aborted) return;
@@ -790,16 +834,21 @@ export class ResearchLevels {
         }
       }
     };
-    for (let from = 0; from < ids.length; from += RESEARCH_OUTLINE_CARDS) {
-      const write = ids.slice(from, from + RESEARCH_OUTLINE_CARDS);
-      queue.push(() => writeBatch(write, web));
-    }
+    // The root and the cards right below it first, then branch after branch.
+    const root = tree.cards[0].id;
+    const top = new Set(tree.cards.filter(card => card.id === root || card.parentId === root).map(card => card.id));
+    const order = [...top, ...tree.cards.map(card => card.id).filter(id => !top.has(id))];
+    const calls: Array<{ write: string[]; online: boolean }> = [];
+    const group = (of: readonly string[], size: number, online: boolean): void => {
+      const cardsOf = order.filter(id => of.includes(id));
+      for (let from = 0; from < cardsOf.length; from += size)
+        calls.push({ write: cardsOf.slice(from, from + size), online });
+    };
+    group(ids, RESEARCH_OUTLINE_CARDS, web);
     // Researched cards go in their own calls: each brings its content, and nothing is looked up.
-    const done = [...contents.keys()];
-    for (let from = 0; from < done.length; from += RESEARCHED_OUTLINE_CARDS) {
-      const write = done.slice(from, from + RESEARCHED_OUTLINE_CARDS);
-      queue.push(() => writeBatch(write, false));
-    }
+    group([...contents.keys()], RESEARCHED_OUTLINE_CARDS, false);
+    calls.sort((a, b) => order.indexOf(a.write[0]) - order.indexOf(b.write[0]));
+    for (const { write, online } of calls) queue.push({ top: top.has(write[0]), run: () => writeBatch(write, online) });
     for (const id of read.keys()) {
       state.ids.add(id);
       state.queued.add(id);

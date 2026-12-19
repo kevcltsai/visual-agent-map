@@ -308,6 +308,71 @@ test('sharing leak: scanPayloadForLeaks reports category and position only and c
   for (const hit of hits) assert.deepEqual(plain(Object.keys(hit).sort()), ['category', 'index']);
 });
 
+// Perf audit 6-1/6-2/6-3: each text is decoded once for all forbidden values, and the opaque bytes in `assets` are not text.
+// The scan as it was before: one scanForLeaks call, with its own decoding, for every value of every text.
+const referenceScan = (payload, forbidden) => {
+  const hits = [];
+  const scanText = (text, codeFree) => { for (const item of forbidden) hits.push(...scan.scanForLeaks(item.category === 'wikilink' ? codeFree : text, [item])); };
+  const visit = (value, key) => {
+    if (typeof value === 'string') scanText(value, key === 'detailHtml' ? scan.stripHtmlCode(value) : value);
+    else if (Array.isArray(value)) for (const item of value) visit(item, key);
+    else if (value && typeof value === 'object') for (const [name, item] of Object.entries(value)) { scanText(name, name); visit(item, name); }
+  };
+  visit(payload, '');
+  return hits;
+};
+const seededRandom = seed => () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+
+test('sharing leak: one decoding per text finds exactly the hits of the old scan, over generated payloads', () => {
+  const forbidden = scan.forbiddenStringsFor(
+    { vaultPath: '/Users/a & b/Vault', mapFolder: 'R&D/Map', internalFolders: ['VAM', 'AI'], externalPaths: ['/Data/"Q"'] },
+    { nodes: [{ path: 'R&D/Map/One.md' }, { path: 'R&D/Map/[x].md' }] }, [{ model: 'claude:secret' }]
+  );
+  const pieces = ['plain ', '&', '&amp;', '&amp;amp;', '&#91;&#91;', '&#x5b;&#91x]]', '[[', '[[a]]', '[[[b]]]', '[[1,0],[0,1]]', ']]', '<pre>', '</pre>', '<code>', '</code>', '<p title="', '">', '\n',
+    'R&D/Map', 'R&amp;D/Map/One.md', 'R&#38;D/Map/&#91;x].md', '/Users/a &amp; b/Vault', 'VAM/', 'AI&#47;', 'V&#65;M/', 'claude:secret', 'claude&colon;secret', 'app:&sol;/', 'file://', 'obsidian://', 'source-notes', '/Data/&quot;Q&quot;', '中文',
+    '<img src="data:image/png;base64,VAM/AI/">'];
+  const random = seededRandom(7);
+  const text = () => Array.from({ length: Math.floor(random() * 9) }, () => pieces[Math.floor(random() * pieces.length)]).join('');
+  let withHits = 0;
+  for (let round = 0; round < 1500; round++) {
+    const payload = {
+      title: text(), [text()]: text(), translations: { ja: { title: text() } },
+      nodes: Array.from({ length: 3 }, () => ({ id: text(), summary: text(), detailHtml: text(), links: [text(), text()], translations: { ja: { detailHtml: text() } } })),
+      // Names, and values that are not plain base64 bytes, stay under the scan.
+      assets: { [text()]: text(), [`b${text()}`]: 'data:image/webp;base64,' + text(), c: 'data:text/html;base64,VAM/' }
+    };
+    if (Object.values(payload.assets).some(value => /^data:image\/webp;base64,[A-Za-z0-9+/=]*$/.test(value))) continue;
+    const expected = referenceScan(payload, forbidden);
+    assert.deepEqual(plain(scan.scanPayloadForLeaks(payload, forbidden)), plain(expected), JSON.stringify(payload));
+    if (expected.length) withHits++;
+  }
+  assert.ok(withHits > 500, `the generator makes leaks: ${withHits}`);
+});
+
+test('sharing leak: a payload text is decoded once, however many values are forbidden', () => {
+  const payload = { title: 'ok', nodes: [{ id: 'a', detailHtml: '<p>a &amp; b</p>' }, { id: 'b', detailHtml: '<p>c &amp; <code>d</code></p>' }] };
+  const forbidden = scan.forbiddenStringsFor({ mapFolder: 'Folder' }, { nodes: Array.from({ length: 300 }, (_, i) => ({ path: `Folder/${i}.md` })) });
+  // The module runs in its own realm: count the decoding passes there.
+  const StringProto = new scan.stripHtmlCode.constructor('return String.prototype')();
+  const replace = StringProto.replace;
+  let decodings = 0;
+  StringProto.replace = function (pattern, ...rest) { if (String(pattern).startsWith('/&(?:#')) decodings++; return replace.call(this, pattern, ...rest); };
+  try { assert.deepEqual(plain(scan.scanPayloadForLeaks(payload, forbidden)), []); } finally { StringProto.replace = replace; }
+  assert.ok(decodings >= 2 && decodings <= 3, `one decoding per text (and one more without its code), got ${decodings}`);
+});
+
+test('sharing leak: a short folder name inside picture bytes is no leak; asset names, other values and pictures in a note still are', () => {
+  const forbidden = scan.forbiddenStringsFor({ mapFolder: 'Maps/Mine', internalFolders: ['VAM'] }, { nodes: [] });
+  const found = payload => [...new Set(scan.scanPayloadForLeaks(payload, forbidden).map(hit => hit.category))];
+  const bytes = 'UklGRVAM/Maps/Mine+x==';
+  for (const type of ['image/webp', 'image/png', 'application/octet-stream']) assert.deepEqual(found({ assets: { 'image-1': `data:${type};base64,${bytes}` } }), [], type);
+  assert.deepEqual(found({ assets: { 'VAM/x': `data:image/webp;base64,${bytes}` } }), ['vault-folder'], 'the name');
+  for (const value of ['VAM/', 'see data:image/webp;base64,VAM/', 'data:image/webp,VAM/', 'data:text/html;base64,VAM/', 'data:image/svg+xml;base64,VAM/', 'data:image/webp;base64,AA VAM/', 'data:image/webp;base64,AA"VAM/', 'data:image/webp;base64,AA\nVAM/', 'data:image/webp;x=VAM/;base64,AA', 'DATA:image/webp;base64,VAM/'])
+    assert.deepEqual(found({ assets: { a: value } }), ['vault-folder'], JSON.stringify(value));
+  assert.deepEqual(found({ nodes: [{ detailHtml: '<img src="data:image/webp;base64,VAM/">' }] }), ['vault-folder'], 'a picture written in the note');
+  assert.deepEqual(found({ nodes: [{ cover: 'data:image/webp;base64,VAM/', assets: { a: 'data:image/webp;base64,VAM/' } }] }), ['vault-folder'], 'only the payload\'s own assets');
+});
+
 // Review F-A, re-based on D-2026-10-110: the cleaner is the only user of the code heuristic, and any line with a backslash has no inline code.
 const cleanMd = md => clean.cleanShareMarkdown(md, { titleOf: () => undefined, assets: clean.createAssetRegistry() });
 const SECRET = 'Diary/secret';

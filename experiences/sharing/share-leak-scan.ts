@@ -126,10 +126,16 @@ function occurrences(text: string, category: LeakCategory, value: string, hits: 
   }
 }
 
+/** The text as a reader sees it; decoding is the costly part of a scan, so one text is decoded once for all values. */
+const readerText = (html: string): string => (html.includes("&") ? decodeHtmlEntities(html) : html);
+
 export function scanForLeaks(html: string, forbidden: readonly ForbiddenString[]): LeakHit[] {
+  return scanDecoded(html, readerText(html), forbidden);
+}
+
+function scanDecoded(html: string, decoded: string, forbidden: readonly ForbiddenString[]): LeakHit[] {
   const hits: LeakHit[] = [];
   // Every value is also looked for in the text as a reader sees it: a path with `&` is `&amp;` in HTML, and `&#91;&#91;x]]` shows as `[[x]]`.
-  const decoded = html.includes("&") ? decodeHtmlEntities(html) : html;
   for (const { category, value } of forbidden) {
     if (!value) continue;
     occurrences(html, category, value, hits);
@@ -178,15 +184,36 @@ export function stripHtmlCode(html: string): string {
 }
 
 /**
- * Scans the payload field by field. Only the wikilink category ignores code (`detailHtml` code and pre contents);
+ * Whether an `assets` value is nothing but the base64 bytes of a picture or a file, exactly as the exporter writes them. Such
+ * bytes are not text: a short folder name turns up in them by chance. Anything else after the prefix makes it text again.
+ */
+function isOpaqueAsset(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const prefix = /^data:(?:image\/(?:webp|png)|application\/octet-stream);base64,/.exec(value)?.[0];
+  return prefix !== undefined && !/[^A-Za-z0-9+/=]/.test(value.slice(prefix.length));
+}
+
+/** The assets with the opaque bytes taken out: every name stays, and so does every value that is not plain base64 bytes. */
+export function scannableAssets(assets: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(assets).map(([name, value]) => [name, isOpaqueAsset(value) ? "" : value]));
+}
+
+/**
+ * Scans the payload field by field. The bytes in `payload.assets` are skipped (see {@link scannableAssets}; the names are
+ * not), a picture written inside a note's HTML is scanned like any text. Only the wikilink category ignores code (`detailHtml` code and pre contents);
  * every other category looks at the full text of every string field, code included. The payload carries no Markdown
  * (D-2026-10-110), so no Markdown code heuristic is involved here; the real link check is the DOM gate in the exporter.
  */
 export function scanPayloadForLeaks(payload: SharePayload, forbidden: readonly ForbiddenString[]): LeakHit[] {
   const hits: LeakHit[] = [];
   const scanText = (text: string, codeFree: string): void => {
+    const decoded = readerText(text);
+    const codeFreeDecoded = codeFree === text ? decoded : readerText(codeFree);
     for (const item of forbidden) {
-      const found = scanForLeaks(item.category === "wikilink" ? codeFree : text, [item]);
+      const found =
+        item.category === "wikilink"
+          ? scanDecoded(codeFree, codeFreeDecoded, [item])
+          : scanDecoded(text, decoded, [item]);
       hits.push(...found);
     }
   };
@@ -201,7 +228,7 @@ export function scanPayloadForLeaks(payload: SharePayload, forbidden: readonly F
         visit(item, name);
       }
   };
-  visit(payload, "");
+  visit(payload.assets ? { ...payload, assets: scannableAssets(payload.assets) } : payload, "");
   return hits;
 }
 

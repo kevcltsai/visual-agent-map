@@ -62,6 +62,7 @@ import {
   forbiddenStringsFor,
   scanForLeaks,
   scanPayloadForLeaks,
+  scannableAssets,
   leakExcerpt,
   type ForbiddenString,
   type LeakCategory
@@ -1215,7 +1216,7 @@ export class ShareExporter {
     if (!this.shellText || this.shellText.key !== shellKey)
       this.shellText = { key: shellKey, text: renderShareShell(ui, payload.languages) };
     const hits = [...scanPayloadForLeaks(payload, forbidden), ...scanForLeaks(this.shellText.text, forbidden)];
-    // The ebook layout scans what the book file carries as well: its shell and its whole JSON (the projection holds less than `payload`, so nothing the base scan blocks gets through).
+    // The ebook layout scans what the book file carries as well: its shell and its whole JSON but for the opaque picture and file bytes (the projection holds less than `payload`, so nothing the base scan blocks gets through).
     const ebook =
       options.layout === "ebook" && isIllustratedBook(this.source)
         ? {
@@ -1229,7 +1230,10 @@ export class ShareExporter {
         this.ebookShellText = { key: ebookKey, text: renderEbookShell(ebook.ui, payload.languages) };
       hits.push(
         ...scanForLeaks(this.ebookShellText.text, forbidden),
-        ...scanForLeaks(serializeEbookJson(ebook.payload), forbidden)
+        ...scanForLeaks(
+          serializeEbookJson({ ...ebook.payload, assets: scannableAssets(ebook.payload.assets) }),
+          forbidden
+        )
       );
     }
     const renderedLeaks = renderedLeakCategories(this.rendered.values(), options);

@@ -226,10 +226,9 @@ export class TopicChatTurns {
     }
   }
   private async runResearch(job: TopicChatJob): Promise<void> {
-    const { entry, node, note, text, controller, steers, language, live, hooks, endHooks } = job;
+    const { entry, node, text, controller, steers, language, live, hooks, endHooks } = job;
     const { result, failure, media } = await this.topicChatWork.runTopicChatResearch(
       node,
-      note,
       language,
       text,
       controller.signal,
@@ -372,10 +371,8 @@ export class TopicChatTurns {
     steers.live(false);
     for (const child of toResearch) {
       if (controller.signal.aborted || !live()) break;
-      const childNote = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
       const done = await this.topicChatWork.runTopicChatResearch(
         child,
-        childNote,
         language,
         "",
         controller.signal,

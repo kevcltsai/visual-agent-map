@@ -3664,12 +3664,10 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       cardRuns: () => this.cardRuns,
       runAvailability: () => this.runAvailability,
-      planBlocks: () => this.planBlocks,
-      topicIntegration: () => this.topicIntegration,
       topicChatRequest: () => this.topicChatRequest,
       startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
       hydrate: () => this.mapWrite.hydrate(),
-      runAgent: (...args) => this.researchRun.runAgent(...args)
+      researchRun: () => this.researchRun
     }));
   }
   private treeProofState?: TreeProofControl;
@@ -3782,7 +3780,8 @@ export class VisualAgentMapView extends ItemView {
       runAvailability: () => this.runAvailability,
       mapLayout: () => this.mapLayout,
       anchorContextText: (...args) => this.anchorContextText(...args),
-      batchSources: (...args) => this.multiResearch.batchSources(...args),
+      planBlocks: () => this.planBlocks,
+      topicIntegration: () => this.topicIntegration,
       render: () => this.render(),
       closed: () => this.closed
     }));

@@ -13,10 +13,8 @@ import { TopicIntegration } from "./topic-integration";
 import { TopicSelection } from "./topic-selection";
 import { instructionLanguageOf, t } from "../../i18n";
 import { Notice } from "obsidian";
-import { type ReferenceGroup } from "../../ai/reference-materials";
 import { knowledgeBrief } from "../../core/steps/task/fragments";
 import { ProgressRender } from "./progress-render";
-import { condenseRequest, sharedSourceFindings, withMapSources } from "../../core/source-gateway";
 import { MapSession } from "./session/map-session";
 import { type MapNode } from "../../map-model";
 import { buildKnowledgeOutline, type PlanNode } from "./subtree-plan";
@@ -27,7 +25,7 @@ import { batchPlanModes, groupByRoot, planBatchTrees, type ResearchPlanSession }
 import { KnowledgeChecks, ResearchFlow, citedWaits, type CrossPorts, type StagedParent } from "./research-flow";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { CardStopped, isCardStopped, MAX_BATCH_CONCURRENCY, type CardRun } from "./expansion-batch";
-import { TaskOptions, type RunOnceModel } from "./modals";
+import { TaskOptions } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
 
 /** What the research of several topics needs from the map view. */
@@ -248,7 +246,7 @@ export class MultiResearch {
         this.selection.exitMultiSelect("backgroundRun");
         if (!this.closed) this.render();
         // Too large for one request: condensed once for the whole batch, by the first topic that runs, and shared.
-        const sources = await this.batchSources(
+        const sources = await this.researchRun.batchSources(
           request.referenceGroups ?? [],
           nodes.length,
           current,
@@ -275,12 +273,16 @@ export class MultiResearch {
         // The dialog, 全部研究 and "retry with another provider" take the quality settings; only the map chat adds its
         // "this time" words (images, videos, depth), which win for this batch and are never saved.
         const choicesFor = (): TaskOptions => ({
-          ...(request.settled ?? this.runAvailability.modeOptions()),
-          ...(request.researchDepth ? { researchDepth: request.researchDepth } : {}),
-          ...(request.imagesRequired ? { visualMode: "on" as const } : {}),
-          ...(request.imagesOff && !request.imagesRequired ? { visualMode: "off" as const } : {}),
-          ...(request.videosRequired ? { videoMode: "on" as const } : {}),
-          ...(request.videosOff && !request.videosRequired ? { videoMode: "off" as const } : {}),
+          ...this.researchRun.switchesFor(
+            {
+              ...(request.researchDepth ? { researchDepth: request.researchDepth } : {}),
+              ...(request.imagesRequired ? { visualMode: "on" as const } : {}),
+              ...(request.imagesOff && !request.imagesRequired ? { visualMode: "off" as const } : {}),
+              ...(request.videosRequired ? { videoMode: "on" as const } : {}),
+              ...(request.videosOff && !request.videosRequired ? { videoMode: "off" as const } : {})
+            },
+            request.settled
+          ),
           ...shared
         });
         // A retry replaces the failure state of the batch it came from (a running batch is never touched).
@@ -327,16 +329,16 @@ export class MultiResearch {
         const pointByPoint = (): boolean => !!choicesFor().switches?.plan;
         const tooFew = (): boolean => nodes.length < (pointByPoint() ? 1 : 2);
         const fillSingles = async (ids: readonly string[], planSignal: AbortSignal): Promise<void> => {
-          const found = await this.topicIntegration.storedBriefsFor(
+          const found = await this.researchRun.storedPlans(
             nodes.filter(node => ids.includes(node.id)),
             async node =>
-              choicesFor().outputLanguage ??
-              this.cardContext.batchCardLanguage(
+              this.researchRun.cardLanguage(
+                choicesFor().outputLanguage,
                 languageSource,
                 await this.plugin.repo.readNote(node.path, this.session.map ?? undefined)
               ),
             planSignal,
-            pointByPoint() ? "each" : "omit"
+            pointByPoint()
           );
           for (const [id, brief] of found) singles.set(id, brief);
         };
@@ -406,12 +408,11 @@ export class MultiResearch {
         const fillOutline = async (planSignal: AbortSignal, tree: readonly PlanNode[]): Promise<void> => {
           await fillSingles(batchIds, planSignal);
           for (const node of nodes) {
-            const language =
-              choicesFor().outputLanguage ??
-              this.cardContext.batchCardLanguage(
-                languageSource,
-                await this.plugin.repo.readNote(node.path, this.session.map ?? undefined)
-              );
+            const language = this.researchRun.cardLanguage(
+              choicesFor().outputLanguage,
+              languageSource,
+              await this.plugin.repo.readNote(node.path, this.session.map ?? undefined)
+            );
             const outline = buildKnowledgeOutline(tree, node.id, instructionLanguageOf(language));
             const stored = singles.get(node.id);
             singles.set(node.id, {
@@ -535,13 +536,10 @@ export class MultiResearch {
                 const choices = {
                   ...choicesFor(),
                   sharedReferenceCondense: sources.sharedCondense,
-                  // A planned card never gets the raw requirements: the plan carries them.
-                  ...(planned ? { requirements: "" } : {}),
                   // The picked model, or the one current when the batch started.
                   runOnce: current
                 };
-                const outputLanguage =
-                  choices.outputLanguage ?? this.cardContext.batchCardLanguage(languageSource, note);
+                const outputLanguage = this.researchRun.cardLanguage(choices.outputLanguage, languageSource, note);
                 // Called when the cards this one waits for have ended: only then have they reported.
                 const presentBrief = (): string => {
                   if (planned) this.topicIntegration.settleUnran(session!, child.id);
@@ -603,11 +601,17 @@ export class MultiResearch {
                     },
                     gate,
                     languageSource,
+                    // The plan made (or read) once for the batch. A planned card never gets the raw requirements.
                     plan: planned
-                      ? { brief, figureNames: session!.figureNamesOf(child.id), userText: planUserText }
+                      ? {
+                          brief,
+                          figureNames: session!.figureNamesOf(child.id),
+                          userText: planUserText,
+                          carriesRequirements: true
+                        }
                       : singles.has(child.id)
                         ? { brief: singles.get(child.id)!.text, figureNames: singles.get(child.id)!.figureNames }
-                        : undefined,
+                        : "none",
                     staged: inFlow ? flow!.research(child.id, outputLanguage, presentBrief) : undefined,
                     watch: (flow ?? checks)?.watch(child.id),
                     chartOwner: plan?.chartOwner,
@@ -718,38 +722,6 @@ export class MultiResearch {
     } catch (error) {
       errorNotice(error);
     }
-  }
-  /**
-   * The sources a batch of research children shares: the map's own sources are read once. When they are too large for one request
-   * the condensing runs once for the whole batch (`sharedCondense`), not once per child.
-   */
-  async batchSources(
-    own: ReferenceGroup[],
-    childCount: number,
-    { model, reasoning }: RunOnceModel,
-    signal: AbortSignal | undefined,
-    /** `own` already holds the map's sources, read just now. */
-    read = false
-  ): Promise<{ groups: ReferenceGroup[]; sharedCondense: ((signal: AbortSignal) => Promise<string>) | undefined }> {
-    let mapGroups: ReferenceGroup[] = [];
-    try {
-      if (!read) mapGroups = await this.cardContext.readMapSourceGroups(signal ?? new AbortController().signal);
-    } catch (error) {
-      // A stop leaves the batch to its own signal (the coordinator starts nothing for an aborted one).
-      if ((error as { name?: string } | null)?.name !== "AbortError") throw error;
-    }
-    const groups = withMapSources(mapGroups, own);
-    return {
-      groups,
-      sharedCondense: sharedSourceFindings(childCount, condenseSignal =>
-        this.plugin.aiTasks.condenseReferences(
-          condenseRequest(this.session.map?.title ?? "", groups, this.cardContext.usageMapField()),
-          model,
-          reasoning,
-          condenseSignal
-        )
-      )
-    };
   }
   /** The proofread between the notes of a planned batch, over the run module; each fix is its own undo step. */
   private crossPorts(

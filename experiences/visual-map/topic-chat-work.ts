@@ -1,24 +1,19 @@
 import { t, type ContentLanguage } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
-import { planBatchTrees } from "../../core/research-plan";
-import { type Note } from "../../repository";
 import { bottomUpOrder, quickOrder, subtreeStats, unresearchedLeaves, type IntegrationDepth } from "./subtree-plan";
 import type { ResearchSteer } from "../../ai/research-observer";
-import type { AgentRun } from "./research-run";
+import type { ResearchRun } from "./research-run";
 import type { AiResult } from "../../ai/types";
-import { researchTopicTask } from "./steps/fragments";
-import { researchContext } from "./ai-mode";
 import type { TopicChatSteers } from "./topic-chat-steer";
 import type { TopicChatEntry } from "./topic-chat-run";
 import { tallyResearch, type ResearchWebTally } from "./chat-research-run";
-import { chatSynthesisOptions, type TopicIntegration } from "./topic-integration";
-import type { TaskOptions, SynthesisObserver, RunOnceModel, AgentTaskHandle } from "./modals";
+import { chatSynthesisOptions } from "./topic-integration";
+import type { TaskOptions, SynthesisObserver, RunOnceModel } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
 import type { CardTaskContext } from "./card-task-context";
 import type { CardRuns } from "./card-runs";
 import type { RunAvailability } from "./run-availability";
-import type { PlanBlocks } from "./plan-blocks";
 import type { TopicChatRequest } from "./topic-chat-request";
 import { errorMessage } from "../../core/error-message";
 import { summaryOwner } from "../../core/detail-ai-hash";
@@ -65,8 +60,6 @@ export interface TopicChatWorkHost {
   cardContext(): CardTaskContext;
   cardRuns(): CardRuns;
   runAvailability(): RunAvailability;
-  planBlocks(): PlanBlocks;
-  topicIntegration(): TopicIntegration;
   topicChatRequest(): TopicChatRequest;
   startSynthesis(
     node: MapNode,
@@ -77,7 +70,7 @@ export interface TopicChatWorkHost {
     observer?: SynthesisObserver & { onWritten?: () => void }
   ): Promise<void>;
   hydrate(): Promise<unknown>;
-  runAgent(node: MapNode, run?: AgentRun): Promise<AgentTaskHandle | null>;
+  researchRun(): ResearchRun;
 }
 
 /** The research run and the subtree steps a topic chat task of one view carries out. */
@@ -98,12 +91,6 @@ export class TopicChatWork {
   private get runAvailability(): RunAvailability {
     return this.host.runAvailability();
   }
-  private get planBlocks(): PlanBlocks {
-    return this.host.planBlocks();
-  }
-  private get topicIntegration(): TopicIntegration {
-    return this.host.topicIntegration();
-  }
   private get topicChatRequest(): TopicChatRequest {
     return this.host.topicChatRequest();
   }
@@ -113,8 +100,8 @@ export class TopicChatWork {
   private hydrate(): Promise<unknown> {
     return this.host.hydrate();
   }
-  private runAgent(...args: Parameters<TopicChatWorkHost["runAgent"]>) {
-    return this.host.runAgent(...args);
+  private get researchRun(): ResearchRun {
+    return this.host.researchRun();
   }
   /**
    * The steps below the root for the chosen depth, one after the other: quick (direct subtopics that have subtopics integrate
@@ -183,10 +170,8 @@ export class TopicChatWork {
       this.topicChatRequest.notifyTopicChat(entry);
       try {
         if (step.kind === "research") {
-          const note = await this.plugin.repo.readNote(target.path, this.map ?? undefined);
           const done = await this.runTopicChatResearch(
             target,
-            note,
             language,
             "",
             controller.signal,
@@ -257,7 +242,6 @@ export class TopicChatWork {
   /** One research run for the topic chat (own task, no selection and no side-panel state); resolves when it has ended. */
   async runTopicChatResearch(
     node: MapNode,
-    note: Note,
     language: ContentLanguage,
     text: string,
     signal: AbortSignal,
@@ -273,90 +257,26 @@ export class TopicChatWork {
     let result: AiResult | undefined;
     let failure: string | undefined;
     // The switches of this run, read once: a change while it prepares applies from the next one.
-    const run = { ...this.runAvailability.modeOptions(), ...once };
+    const run = this.researchRun.switchesFor(once);
     const media = researchMediaLine(run, {
       images: once.visualMode !== undefined,
       videos: once.videoMode !== undefined
     });
-    const referenceGroups = await this.cardContext.readMapSourceGroups(signal);
-    // A card researched alone follows the plan stored in its notes; two plan blocks stop it before any AI call.
-    const twoBlocks = await this.planBlocks.twoBlocksStop([node.id], signal);
-    if (twoBlocks)
-      return {
-        failure: t("ui.research_plan_two_blocks_0", this.cardContext.describeForReview(twoBlocks)?.title ?? twoBlocks),
-        media
-      };
-    let stored: { text: string; figureNames: readonly string[] } | undefined;
-    if (run.switches.plan) {
-      try {
-        stored = await this.planOne(node, language, signal, choice);
-      } catch (error) {
-        this.planBlocks.noticePlanFailure(error, signal);
-        return { failure: this.plugin.recordFailure("research-plan", error), media };
-      }
-      // The usage notice was declined: nothing is asked.
-      if (!stored) return { media };
-    } else
-      stored = (await this.topicIntegration.storedBriefsFor([node], async () => language, signal, "omit")).get(node.id);
-    const runStyle = await this.cardContext.detailTemplateFor(node, undefined, undefined, language);
-    const handle = await this.runAgent(node, {
-      done: done => {
+    await this.researchRun.researchCard(node, {
+      choices: { ...run, outputLanguage: language, requirements: text, runOnce: choice },
+      signal,
+      charts,
+      offlineMedia: "asAsked",
+      accepted,
+      onLaunched: launched,
+      steer,
+      onResult: done => {
         result = done;
       },
-      failed: message => {
+      onFailed: message => {
         failure = message;
-      },
-      request: {
-        runStyle,
-        task: [note.prompt || researchTopicTask(language, note.title), text].filter(Boolean).join("\n\n"),
-        referenceGroups,
-        // Within one request the map's sources go in as written; larger ones are still extracted first.
-        referenceDelivery: "direct",
-        signal,
-        outputLanguage: language,
-        rules: "",
-        ...researchContext(run, charts),
-        ...(stored ? { planBrief: stored.text } : {}),
-        ...(stored?.figureNames.length ? { planFigureNames: [...stored.figureNames] } : {})
-      },
-      accepted,
-      runOnce: choice,
-      steer
+      }
     });
-    launched?.();
-    if (handle) await handle.finished;
     return { result, failure, media };
-  }
-  /** 「先做企劃再查」 for a card researched alone: its points from the stored plan, or from one planning call. */
-  private async planOne(
-    node: MapNode,
-    language: ContentLanguage,
-    signal: AbortSignal,
-    { model, reasoning }: RunOnceModel
-  ): Promise<{ text: string; figureNames: readonly string[] } | undefined> {
-    const stored = await this.topicIntegration.storedBriefsFor([node], async () => language, signal, "each");
-    if (stored.has(node.id)) return stored.get(node.id);
-    let planned: { text: string; figureNames: readonly string[] } | undefined;
-    await this.plugin.confirmAiUsage(model, async () => {
-      const session = await planBatchTrees(
-        this.plugin.researchPlan,
-        {
-          nodes: this.cardContext.subtreePlanNodes(),
-          describe: id => this.cardContext.describeForReview(id),
-          modes: new Map([[node.id, "research" as const]]),
-          requirements: "",
-          userWords: [],
-          pointByPoint: true,
-          base: this.cardContext.planRequestBase(model, this.cardContext.batchLanguageSource(), reasoning),
-          blocks: this.planBlocks.planBlockPorts(signal)
-        },
-        signal
-      );
-      this.planBlocks.noticePlanUnsaved(session);
-      const titleOf = (id: string): string => this.cardContext.describeForReview(id)?.title ?? id;
-      planned = { text: session.brief(node.id, titleOf, language), figureNames: session.figureNamesOf(node.id) };
-      session.end();
-    });
-    return planned;
   }
 }

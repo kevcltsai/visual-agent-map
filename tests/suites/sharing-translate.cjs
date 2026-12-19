@@ -335,6 +335,29 @@ test('share translate service: pressing again with nothing changed makes 0 calls
   assert.ok(state.calls.length > before, 'a new language is new work');
 });
 
+test('share translate service: the notes are read once for every estimate and language of one source; another source is read again', async () => {
+  const { run } = fakeRunner();
+  const service = new ShareTranslateService(run);
+  const source = baseSource(manyNodes(8));
+  const options = baseOptions();
+  const originals = new Set(source.nodes.map(node => node.detailHtml).filter(Boolean));
+  let reads = 0;
+  const dom = { ...options.dom, parse: text => { if (originals.has(text)) reads++; return options.dom.parse(text); } };
+  const first = service.estimate(source, ['ja'], { ...options, dom });
+  const perSource = reads;
+  assert.ok(perSource > 0);
+  assert.equal(service.estimate(source, ['ja', 'ko'], { ...options, dom }).calls, first.calls * 2);
+  assert.equal(reads, perSource, 'a second language ticked reads no note again');
+  const fresh = await new ShareTranslateService(fakeRunner().run).translate(source, ['ja', 'ko'], baseOptions());
+  reads = 0;
+  const result = await service.translate(source, ['ja', 'ko'], { ...options, dom });
+  assert.equal(reads, perSource * 2, 'only the rebuilt copy of each note, once per language');
+  assert.deepEqual(plain(result.languages), plain(fresh.languages), 'the same result as from a fresh reading');
+  reads = 0;
+  service.estimate({ ...source }, ['ja'], { ...options, dom });
+  assert.equal(reads, perSource, 'another source');
+});
+
 test('share translate service: cancelling stops new calls, writes nothing, and keeps what finished for the next run', async () => {
   const controller = new AbortController();
   const { run, state } = fakeRunner({ delay: 10, onCall: index => { if (index === 3) controller.abort(); } });

@@ -292,7 +292,25 @@ const flatten = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, " ").tr
  *   scanned against the forbidden strings together with the stored fields; a hit blocks the whole language.
  */
 export class ShareTranslateService {
+  /** A source that was read stays read: the estimate after each ticked language and every language of a run use the same one, and nothing changes it. */
+  private readonly read = new WeakMap<
+    ShareTranslateSource,
+    { dom: ShareTranslateDom; diagrams: boolean; prepared: Prepared }
+  >();
   constructor(private readonly run: ShareTranslateRunner) {}
+
+  private prepared(
+    source: ShareTranslateSource,
+    options: Pick<ShareTranslateOptions, "dom" | "renderMermaid">
+  ): Prepared {
+    const { dom } = options;
+    const diagrams = !!options.renderMermaid;
+    const known = this.read.get(source);
+    if (known && known.dom === dom && known.diagrams === diagrams) return known.prepared;
+    const prepared = prepareSource(source, options);
+    this.read.set(source, { dom, diagrams, prepared });
+    return prepared;
+  }
 
   /** Calls and minutes the given languages need right now (cache taken into account). Translates nothing. */
   estimate(
@@ -300,7 +318,7 @@ export class ShareTranslateService {
     languages: readonly ShareTranslationLanguage[],
     options: Pick<ShareTranslateOptions, "dom" | "cache" | "model" | "renderMermaid">
   ): ShareTranslateEstimate {
-    const prepared = prepareSource(source, options);
+    const prepared = this.prepared(source, options);
     const perLanguage = languages.map(language => {
       const { groups } = groupsFor(prepared, language, source.mapId, options.model, options.cache);
       return { language, calls: groups.reduce((sum, group) => sum + group.batches.length, 0) };
@@ -337,7 +355,7 @@ export class ShareTranslateService {
   ): Promise<ShareLanguageResult> {
     const { signal, cache, model } = options;
     const stopped = (): ShareTranslateError => new ShareTranslateError("stopped", "Share translation stopped");
-    const prepared = prepareSource(source, options);
+    const prepared = this.prepared(source, options);
     const { groups, hits } = groupsFor(prepared, language, source.mapId, model, cache);
     let languageCalls = 0;
     let firstError: string | undefined;

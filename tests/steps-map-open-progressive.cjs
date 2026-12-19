@@ -762,3 +762,57 @@ test('AI highlight: old callbacks cannot clear a newer highlight or its timer', 
   view.chatHighlight.armHighlightFade();
   assert.equal(clock.timers.length, 0);
 });
+
+// R2: a layout run before a picture arrived put the next card exactly the usual space (24) under the card without its picture.
+// The picture then covers it, and opening recorded the height and moved nothing, so the overlap stayed for good.
+async function pictureOver(name, nextY, before) {
+  const h = await harness({ count: 2 });
+  await h.app.vault.create(`img/${name}.png`, 'png');
+  h.app.vault.getResourcePath = file => `app://res/${file.path}`;
+  const cache = h.app.metadataCache, base = cache.getFileCache;
+  cache.getFileCache = file => (file.path === h.nodes[0].path ? { frontmatter: { 'topic-cover': `[[img/${name}.png]]` } } : base(file));
+  const saved = await h.repo.readMap(MAP);
+  saved.nodes[1].y = nextY;
+  await h.repo.saveMap(MAP, saved);
+  const done = h.open();
+  await tick(); fireFrame();
+  h.release(0, 1);
+  await done;
+  await tick();
+  before?.(h);
+  const card = h.cards()[0];
+  const img = findAll(card, el => el.tag === 'img')[0];
+  Object.assign(img, { naturalWidth: 100, naturalHeight: 150 });
+  // Drawn without its picture the card was 200 high (a 96 frame); with it the frame is 249 and the card 353.
+  card.offsetHeight = 353;
+  const frame = findAll(card, hasCls('vam-card-cover'))[0];
+  frame.offsetHeight = 249;
+  card.querySelector = selector => (selector === '.vam-card-cover' ? frame : null);
+  h.view.mapLayout.cardHeightOf = id => (id === card.dataset.nodeId ? 353 : 100);
+  img.handlers.get('load')();
+  await tick();
+  await h.chainDone();
+  const nextCardY = async () => (await h.repo.readMap(MAP)).nodes[1].y;
+  return { h, card, nextCardY };
+}
+
+test('R2: a saved place made for the card without its picture is pushed apart once, with no undo step', async () => {
+  const { h, card, nextCardY } = await pictureOver('under', 224);
+  assert.ok((await nextCardY()) >= 353, `the next card is clear of the picture (${await nextCardY()})`);
+  assert.equal(h.view.history.undoEntry, undefined, 'opening adds nothing to undo');
+  const writes = h.writes.length;
+  h.view.cardCoverLayer.afterCoverSized(card);
+  await h.chainDone();
+  assert.equal(h.writes.length, writes, 'a second look writes nothing');
+});
+
+test('R2: a card the user put over a picture card stays where it was put', async () => {
+  const { nextCardY } = await pictureOver('by-hand', 231);
+  assert.equal(await nextCardY(), 231);
+});
+
+test('R2: after a new layout, a picture still on its way is ordinary growth', async () => {
+  const { h, nextCardY } = await pictureOver('relaid', 231, h => { h.view.mapLayout.relaid = true; });
+  assert.ok((await nextCardY()) >= 353);
+  assert.ok(h.mutateCalls() > 0);
+});

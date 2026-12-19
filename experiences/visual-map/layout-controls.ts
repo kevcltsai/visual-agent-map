@@ -94,6 +94,7 @@ export class LayoutControls {
     this.runTidy();
   }
   private tidyArrange(map: MapDocument, branchId?: string): void {
+    this.mapLayout.relaid = true;
     if (branchId) this.mapLayout.arrangeBranch(map, branchId, descendants(map.nodes, branchId));
     else this.mapLayout.arrangeAll(map);
   }
@@ -151,6 +152,7 @@ export class LayoutControls {
       const before = layoutOf(this.map);
       const direction = patch.direction ?? before.direction;
       const spacing = patch.spacing ?? before.spacing ?? "standard";
+      this.mapLayout.relaid = true;
       await this.mapWrite.mapChange(map => {
         if (direction === "right" && spacing === "standard") delete map.layout;
         else map.layout = spacing === "standard" ? { direction } : { direction, spacing };
@@ -263,6 +265,7 @@ export class LayoutControls {
     this.mapQueue.enqueue(async () => {
       if (!this.map) return;
       const plain = this.host.plain();
+      this.mapLayout.relaid = true;
       if (plain.applyLevel(clone(this.map.nodes), shownLevels)) {
         await this.mapWrite.mapChange(map => {
           plain.applyLevel(map.nodes, shownLevels);
@@ -282,6 +285,7 @@ export class LayoutControls {
     const tidy = this.plugin.settings.autoTidyOnFold;
     this.mapQueue.enqueue(async () => {
       const mark = this.history.mark();
+      this.mapLayout.relaid = true;
       try {
         await this.mapWrite.mapChange(map => {
           const n = map.nodes.find(item => item.id === node.id);

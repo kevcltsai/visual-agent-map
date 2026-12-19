@@ -147,6 +147,9 @@ export class NoteStyleEditorModal extends Modal {
   private exampleEl?: HTMLElement;
   private listEl?: HTMLElement;
   private voiceEl?: HTMLElement;
+  /** What the voice chips and the sample last showed. */
+  private voiceShown?: string;
+  private exampleShown?: string;
   private saveButton?: HTMLButtonElement;
   private updateRadios = new Map<UpdateMode, HTMLInputElement>();
   private focusWindow?: Window;
@@ -466,6 +469,7 @@ export class NoteStyleEditorModal extends Modal {
   private drawVoice(focus?: string): void {
     const box = this.voiceEl;
     if (!box) return;
+    this.voiceShown = this.voiceState();
     box.empty();
     const choices = CARD_VOICES.map(item => ({ value: `builtin:${item.id}`, label: t(item.name) }));
     const buttons = renderRadioGroup(
@@ -487,6 +491,10 @@ export class NoteStyleEditorModal extends Modal {
       sample.createSpan({ text: t("ui.note_style_sample_caption"), cls: "vam-style-sample-caption" });
       sample.createSpan({ text: t(chosen.sample) });
     } else sample.createSpan({ text: t("ui.note_style_voice_other_0", this.voiceName()) });
+  }
+
+  private voiceState(): string {
+    return `${this.draft.voice}\n${this.voiceName()}`;
   }
 
   private voiceName(): string {
@@ -565,9 +573,10 @@ export class NoteStyleEditorModal extends Modal {
         // the structure is gone: the sections already shown stay
       }
     }
-    this.drawVoice();
+    // Coming back to the window when nothing changed keeps the chips (and the focus on one) and the sample as they are.
+    if (this.voiceState() !== this.voiceShown) this.drawVoice();
     this.syncState();
-    this.scheduleExample();
+    if (this.exampleMarkdown() !== this.exampleShown) this.scheduleExample();
   }
 
   // ---- the sample note ----
@@ -631,6 +640,7 @@ export class NoteStyleEditorModal extends Modal {
     // No sections left: the sample stays empty (the structure would otherwise fall back to a built-in one).
     if (this.sectionsEdited() && this.cleanRows().length === 0) {
       host.empty();
+      this.exampleShown = undefined;
       return;
     }
     const markdown = this.exampleMarkdown();
@@ -653,6 +663,7 @@ export class NoteStyleEditorModal extends Modal {
     for (const old of Array.from(host.children)) if (old !== next) old.remove();
     if (this.exampleChild) this.component.removeChild(this.exampleChild);
     this.exampleChild = child;
+    this.exampleShown = markdown;
   }
 
   // ---- preview and save ----
@@ -706,23 +717,30 @@ export class NoteStyleEditorModal extends Modal {
       }
       const kindName = (kind: StyleKind): string =>
         t(kind === "aim" ? "ui.note_style_kind_aim" : `ui.topic_kind_${kind}`);
-      if (switched.length) {
-        for (const kind of switched) await this.plugin.setKindStyle(kind, result.ref);
-        new Notice(
-          t(
-            "ui.recipe_notice_switched_0_1",
-            result.ref.slice("file:".length),
-            switched.map(kindName).join(t("ui.manage_list_separator"))
-          )
-        );
-      }
-      if (this.draft.applyAll) {
-        const kept = this.kindsWithOwnVoice(result.ref);
-        await this.plugin.setGlobalPart("voice", this.draft.voice);
-        new Notice(t("ui.editor_apply_notice_0", this.voiceName()));
-        if (kept.length)
-          new Notice(t("ui.editor_apply_kept_0", kept.map(kindName).join(t("ui.manage_list_separator"))));
-      }
+      // The style is in its file from here on: a settings save that fails is told in a Notice, and the window still closes.
+      let unsaved = false;
+      const keep = async (save: Promise<void>): Promise<void> => {
+        try {
+          await save;
+          // Every save writes all settings, so a later one that works also stores what an earlier one could not.
+          unsaved = false;
+        } catch (error) {
+          this.plugin.recordFailure(t("ui.settings_save_failed"), error);
+          unsaved = true;
+        }
+      };
+      const styleName = result.ref.slice("file:".length);
+      const listed = (names: string[]): string => names.join(t("ui.manage_list_separator"));
+      for (const kind of switched) await keep(this.plugin.setKindStyle(kind, result.ref));
+      const kept = this.draft.applyAll ? this.kindsWithOwnVoice(result.ref) : [];
+      if (this.draft.applyAll) await keep(this.plugin.setGlobalPart("voice", this.draft.voice));
+      if (unsaved) {
+        const choices = [...switched.map(kindName), ...(this.draft.applyAll ? [t("ui.note_style_voice_label")] : [])];
+        new Notice(t("ui.recipe_notice_switch_failed_0_1", styleName, listed(choices)));
+      } else if (switched.length)
+        new Notice(t("ui.recipe_notice_switched_0_1", styleName, listed(switched.map(kindName))));
+      if (this.draft.applyAll && !unsaved) new Notice(t("ui.editor_apply_notice_0", this.voiceName()));
+      if (kept.length) new Notice(t("ui.editor_apply_kept_0", listed(kept.map(kindName))));
       this.forceClose = true;
       super.close();
       this.options.onSaved?.(result.ref);

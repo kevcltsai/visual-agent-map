@@ -82,6 +82,7 @@ export class ImageTranslateAction extends Component {
   private language: ContentLanguage | null = null;
   private halo: HTMLElement | null = null;
   private haloFrame = 0;
+  private haloTimer = 0;
 
   constructor(
     private readonly app: App,
@@ -105,6 +106,7 @@ export class ImageTranslateAction extends Component {
   onunload(): void {
     this.hide();
     this.stopHalo();
+    this.running?.abort();
   }
 
   /**
@@ -119,6 +121,7 @@ export class ImageTranslateAction extends Component {
     this.halo = halo;
     const source = image.getAttribute("src");
     let current = image;
+    let drawn = "";
     const follow = (): void => {
       // The editor rebuilds image embeds when they scroll out and back; pick up the new element for the same image.
       if (!current.isConnected) {
@@ -129,8 +132,12 @@ export class ImageTranslateAction extends Component {
       const rect = image.getBoundingClientRect();
       const pane = image.closest(".view-content")?.getBoundingClientRect();
       const visible = image.isConnected && rect.width > 0 && rect.height > 0;
-      halo.toggleClass("is-hidden", !visible);
-      if (visible) {
+      const place = visible
+        ? [rect.left, rect.top, rect.width, rect.height, pane?.top, pane?.right, pane?.bottom, pane?.left].join()
+        : "hidden";
+      // An image that stays where it was needs no style change (each one makes the browser lay out again).
+      if (place !== drawn) halo.toggleClass("is-hidden", !visible);
+      if (visible && place !== drawn) {
         halo.style.left = `${rect.left}px`;
         halo.style.top = `${rect.top}px`;
         halo.style.width = `${rect.width}px`;
@@ -146,13 +153,17 @@ export class ImageTranslateAction extends Component {
           : [-6, -6, -6, -6];
         halo.style.clipPath = `inset(${clip.map(value => `${value}px`).join(" ")})`;
       }
-      this.haloFrame = window.requestAnimationFrame(follow);
+      drawn = place;
+      // Nothing to follow while the image is off the page: look for it a few times a second instead of every frame.
+      if (visible) this.haloFrame = window.requestAnimationFrame(follow);
+      else this.haloTimer = window.setTimeout(follow, 250);
     };
     follow();
   }
 
   private stopHalo(): void {
     window.cancelAnimationFrame(this.haloFrame);
+    window.clearTimeout(this.haloTimer);
     this.halo?.remove();
     this.halo = null;
   }
@@ -311,7 +322,12 @@ export class ImageTranslateAction extends Component {
     } catch (error) {
       if (!controller.signal.aborted) new Notice(error instanceof Error ? error.message : String(error));
       // The image was saved but could not be placed: do not leave an unused file behind.
-      if (saved) await this.app.fileManager.trashFile(saved);
+      if (saved)
+        try {
+          await this.app.fileManager.trashFile(saved);
+        } catch {
+          new Notice(t("ui.image_translate_unused_file_0", saved.path));
+        }
     } finally {
       if (this.running === controller) {
         this.running = null;

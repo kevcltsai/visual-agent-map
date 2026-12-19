@@ -30,7 +30,7 @@ export interface MapSourcesControlPorts {
   path(): string;
   mapId(): string | undefined;
   epoch(): number;
-  repo(): Pick<Repository, "readMapSources" | "writeMapSources" | "mapSwitcherItems">;
+  repo(): Pick<Repository, "readMapSources" | "writeMapSources" | "mapSwitcherItems" | "mapFiles">;
   announce(text: string): void;
   doc(): Document | undefined;
   enqueue(work: () => Promise<void>): void;
@@ -55,6 +55,9 @@ export class MapSourcesControl {
   private mapSourcesButtonEl: HTMLButtonElement | null = null;
   mapSourcesPanelEl: HTMLElement | null = null;
   private mapSourcesPanelCleanup: (() => void) | null = null;
+  /** Set for a moment after a vault event redrew the open panel; a burst of events redraws it once more at the end. */
+  private panelRedrawTimer: number | null = null;
+  private panelRedrawDue = false;
 
   constructor(
     private readonly mapSourcesPanelId: string,
@@ -70,6 +73,8 @@ export class MapSourcesControl {
   /** The view closed: drop the panel listeners and stop the background status checks. */
   dispose(): void {
     this.detach();
+    if (this.panelRedrawTimer !== null) window.clearTimeout(this.panelRedrawTimer);
+    this.panelRedrawTimer = null;
     this.mapSourcesOpen = false;
     this.mapSourcesSession = newMapSourcesSession();
     this.cancelPicker();
@@ -207,9 +212,9 @@ export class MapSourcesControl {
         currentMapPath: mapPath,
         mapItems: () => this.ports.repo().mapSwitcherItems(),
         isActive,
-        add: (source, quiet) => {
-          if (isActive()) this.changeMapSources(mapPath, "add", source, quiet);
-        },
+        mapPaths: async () => (await this.ports.repo().mapFiles()).map(file => file.path),
+        addMany: sources =>
+          isActive() ? this.changeMapSources(mapPath, "add", sources, true) : Promise.resolve(false),
         announce: text => {
           if (isActive()) this.ports.announce(text);
         },
@@ -220,7 +225,7 @@ export class MapSourcesControl {
           panelCleanups.push(() => doc.removeEventListener("dragend", handler, true));
         },
         remove: source => {
-          if (isActive()) this.changeMapSources(mapPath, "remove", source);
+          if (isActive()) void this.changeMapSources(mapPath, "remove", [source]);
         },
         externals: this.externalSources,
         externalStatus: label => this.externalStatuses.get(label),
@@ -289,42 +294,51 @@ export class MapSourcesControl {
     return !this.ports.closed() && this.ports.path() === mapPath && this.ports.epoch() === epoch;
   }
   /**
-   * Adds or removes one source through the view mutation queue. The list is re-read inside the queue, so a repeated
-   * add (same kind and path) writes nothing, and the write only touches `map-sources`.
+   * Adds sources (a whole drop in one write) or removes one through the view mutation queue. The list is re-read inside
+   * the queue, so a repeated add (same kind and path) writes nothing, and the write only touches `map-sources`. Resolves
+   * false when the map changed meanwhile or the write failed (the Notice has said so).
    */
-  private changeMapSources(mapPath: string, change: "add" | "remove", source: MapSource, quiet = false): void {
+  private changeMapSources(
+    mapPath: string,
+    change: "add" | "remove",
+    sources: readonly MapSource[],
+    quiet = false
+  ): Promise<boolean> {
     const epoch = this.ports.epoch();
     const currentSession = (): boolean => this.isCurrentMap(mapPath, epoch);
-    const name = mapSourceName(this.ports.app(), source);
-    this.ports.enqueue(async () => {
-      if (!currentSession()) return;
+    const name = mapSourceName(this.ports.app(), sources[0]);
+    const work = async (): Promise<boolean> => {
+      if (!currentSession()) return false;
       let focus: MapSourcesPanelFocus = { search: true };
       try {
         const current = await this.ports.repo().readMapSources(mapPath);
-        if (!currentSession()) return;
-        const at = current.findIndex(item => sameMapSource(item, source));
-        if (change === "add" && at >= 0) {
+        if (!currentSession()) return false;
+        const at = current.findIndex(item => sameMapSource(item, sources[0]));
+        const missing = sources.filter(source => !current.some(item => sameMapSource(item, source)));
+        if (change === "add" && !missing.length) {
           if (!quiet) this.ports.announce(t("ui.map_sources_already_added_0", name));
         } else if (change === "remove" && at < 0) {
           this.mapSources = current;
         } else {
-          const next = change === "add" ? [...current, source] : current.filter((_, index) => index !== at);
+          const next = change === "add" ? [...current, ...missing] : current.filter((_, index) => index !== at);
           await this.ports.repo().writeMapSources(mapPath, next);
-          if (!currentSession()) return;
+          if (!currentSession()) return false;
           this.mapSources = next;
           if (change === "remove") focus = { remove: at };
           if (!quiet || change === "remove")
             this.ports.announce(t(change === "add" ? "ui.map_sources_added_0" : "ui.map_sources_removed_0", name));
         }
       } catch (error) {
-        if (!currentSession()) return;
+        if (!currentSession()) return false;
         new Notice(t("ui.map_sources_save_failed_0", error instanceof Error ? error.message : String(error)));
-        return;
+        return false;
       }
-      if (!currentSession()) return;
+      if (!currentSession()) return false;
       this.paintMapSourcesButton();
       if (this.mapSourcesOpen) this.drawMapSourcesPanelEl(focus);
-    });
+      return true;
+    };
+    return new Promise(resolve => this.ports.enqueue(async () => resolve(await work())));
   }
   private clearExternalSources(): void {
     this.externalStatusRun?.abort();
@@ -438,7 +452,17 @@ export class MapSourcesControl {
     if (this.ports.closed() || (!this.mapSources.length && !this.externalSources.length) || !this.mapSourcesButtonEl)
       return;
     this.paintMapSourcesButton();
+    // Moving or deleting a folder sends one event per file, and the panel counts each folder source again: the first
+    // event redraws it at once, the rest of the burst together.
+    this.panelRedrawDue = true;
+    if (this.panelRedrawTimer === null) this.redrawPanelForVault();
+  }
+  private redrawPanelForVault(): void {
+    this.panelRedrawTimer = null;
     // A panel with a picker list open stays as it is; it is redrawn with the next change.
-    if (this.mapSourcesOpen && !this.mapSourcesPickerOpen) this.drawMapSourcesPanelEl(null);
+    if (!this.panelRedrawDue || this.ports.closed() || !this.mapSourcesOpen || this.mapSourcesPickerOpen) return;
+    this.panelRedrawDue = false;
+    this.drawMapSourcesPanelEl(null);
+    this.panelRedrawTimer = window.setTimeout(() => this.redrawPanelForVault(), 250);
   }
 }

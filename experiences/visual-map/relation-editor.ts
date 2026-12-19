@@ -213,9 +213,12 @@ export class RelationEditor {
     row.createSpan({ text: "→", cls: "vam-relation-add-arrow", attr: { "aria-hidden": "true" } });
     const currentKind = (): TopicRelationKind => (kindSelect.value as TopicRelationKind) || RELATION_KINDS[0];
     // The list holds only the cards this card may be linked to with the chosen relation; it is read when the list opens.
-    const legalSources = (): CardSearchSource[] => {
+    const legalIds = (): string[] => {
       const map = this.ports.map();
-      const legal = map ? new Set(legalRelationTargets(map, currentKind(), node.id)) : new Set<string>();
+      return map ? legalRelationTargets(map, currentKind(), node.id) : [];
+    };
+    const legalSources = (): CardSearchSource[] => {
+      const legal = new Set(legalIds());
       return this.ports.cardSearchSources(item => item.id !== node.id && legal.has(item.id));
     };
     const field = createCardSearchField({
@@ -235,7 +238,7 @@ export class RelationEditor {
     });
     const refresh = (): void => {
       field.setValue("");
-      const none = !legalSources().length;
+      const none = !legalIds().length;
       field.setDisabled(
         none,
         none ? t("ui.no_relation_target_0", t(RELATION_NAME_KEY[currentKind()])) : t("ui.relation_search_placeholder")

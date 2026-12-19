@@ -13,6 +13,8 @@ export class AnnotationStore {
   private readonly notes = new Map<string, Annotation[]>();
   private writes: Promise<void> = Promise.resolve();
   private loadError: unknown = null;
+  private refusalReported = false;
+  private writeFailed = false;
   private timer: number | null = null;
 
   constructor(
@@ -40,6 +42,9 @@ export class AnnotationStore {
     return [...this.notes.keys()];
   }
   set(path: string, list: readonly Annotation[]): void {
+    // Typing in the note passes the same list again; only a list that differs (or was not stored) is written.
+    const stored = this.notes.get(path);
+    if (stored && !this.writeFailed && JSON.stringify(stored) === JSON.stringify(list)) return;
     if (list.length) this.notes.set(path, [...list]);
     else if (!this.notes.delete(path)) return;
     this.saveSoon();
@@ -78,13 +83,21 @@ export class AnnotationStore {
     const adapter = this.adapter;
     if (!adapter) return;
     if (this.loadError) {
-      this.onError(this.loadError);
+      // The first refused save is reported, not one per quiet second of editing.
+      if (!this.refusalReported) this.onError(this.loadError);
+      this.refusalReported = true;
       return;
     }
     const snapshot = JSON.stringify({ version: ANNOTATION_STORE_VERSION, notes: Object.fromEntries(this.notes) });
     this.writes = this.writes
       .then(() => writeStoreAtomically(adapter, this.path, snapshot))
-      .catch(error => this.onError(error));
+      .then(() => {
+        this.writeFailed = false;
+      })
+      .catch(error => {
+        this.writeFailed = true;
+        this.onError(error);
+      });
   }
 }
 

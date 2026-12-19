@@ -6,6 +6,7 @@ import { UPDATE_MODE_KEYS, type StyleKind } from "../../ai/note-style-recipe";
 import { NoteStyleEditorModal, namePartProblem, suggestRecipeName } from "./note-style-editor-modal";
 import { recipeTags, styleIssueText } from "../../experiences/visual-map/note-style-picker";
 import { openInWindowOf } from "./open-in-window";
+import { reportSettingsSave } from "../settings-save";
 
 /** The four pages of the manage window, in tab order. */
 export const MANAGE_TABS = ["recipe", "structure", "voice", "format"] as const;
@@ -445,7 +446,7 @@ export class NoteStyleManageModal extends Modal {
     if (this.busy) return;
     this.busy = true;
     try {
-      await this.plugin.clearKindStyles(entry.ref);
+      await reportSettingsSave(this.plugin, this.plugin.clearKindStyles(entry.ref));
       await this.redraw(entry.ref);
     } finally {
       this.busy = false;
@@ -473,7 +474,13 @@ export class NoteStyleManageModal extends Modal {
         confirm: t("ui.manage_delete_confirm"),
         trigger,
         run: async () => {
-          if (await this.plugin.deleteNoteStyle(category, entry.ref)) await this.redraw(null);
+          // It rejects only after the file was moved (the settings that named it were not saved): the list still changes.
+          let moved = true;
+          const deleting = this.plugin.deleteNoteStyle(category, entry.ref).then(done => {
+            moved = done;
+          });
+          await reportSettingsSave(this.plugin, deleting);
+          if (moved) await this.redraw(null);
         },
         onClosed: () => this.dialogClosed()
       })

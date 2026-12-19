@@ -135,6 +135,7 @@ import { turnMapChatRecordsOff, type MapChatRecordsSwitch } from "./ui/modals/ma
 import { PromptPreviewModal } from "./ui/modals/prompt-preview-modal";
 import { DebugLogModal } from "./ui/modals/debug-log-modal";
 import { AiUsageModal, VisualAgentMapSettingTab } from "./ui/settings-tab";
+import { reportSettingsSave } from "./ui/settings-save";
 import { join } from "node:path";
 import {
   openClaudeSetupGuide,
@@ -1165,15 +1166,16 @@ export default class VisualAgentMapPlugin extends Plugin {
       await (this.pendingTreeProposals as PendingSuggestions<TreeProposal>).load();
       this.kfOperations = new KfOperationStore(adapter, normalizePath(`${this.manifest.dir}/kf-operations.json`));
       await this.kfOperations.load();
-      this.annotationStore = new AnnotationStore(
-        adapter,
-        normalizePath(`${this.manifest.dir}/markdown-annotations.json`),
-        error =>
-          this.logs.appendLog(
-            "error",
-            `markdown-annotations.json: ${error instanceof Error ? error.message : String(error)}`
-          )
-      );
+      const annotationsPath = normalizePath(`${this.manifest.dir}/markdown-annotations.json`);
+      let annotationsFailed = false;
+      this.annotationStore = new AnnotationStore(adapter, annotationsPath, error => {
+        this.logs.appendLog(
+          "error",
+          `markdown-annotations.json: ${error instanceof Error ? error.message : String(error)}`
+        );
+        if (!annotationsFailed) new Notice(t("ui.annotation_store_failed_0", annotationsPath));
+        annotationsFailed = true;
+      });
       await this.annotationStore.load();
       this.markdownAnnotations?.useStore(this.annotationStore);
     }
@@ -1407,7 +1409,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         () => this.settings.aiExchangeLoggingEnabled,
         async enabled => {
           this.settings.aiExchangeLoggingEnabled = enabled;
-          await this.saveSettings();
+          await reportSettingsSave(this, this.saveSettings());
         }
       ).open()
     );
@@ -2013,7 +2015,7 @@ export default class VisualAgentMapPlugin extends Plugin {
             .onClick(() => {
               this.settings.readingScale = scale;
               this.applyReadingScale();
-              void this.saveSettings();
+              void reportSettingsSave(this, this.saveSettings());
             })
         );
       }
@@ -2265,17 +2267,15 @@ export default class VisualAgentMapPlugin extends Plugin {
   async setMapChatRecords(on: boolean): Promise<void> {
     if (this.settings.mapChatRecords === on) return;
     this.settings.mapChatRecords = on;
-    await this.saveSettings();
+    // Before the save: one that fails must not leave an open map recording while the switch shows off.
+    for (const writer of this.mapChatRecordWriters) writer.setEnabled(on);
+    await reportSettingsSave(this, this.saveSettings());
     // The side window of every open map shows or hides its "New conversation" button without waiting for a repaint.
     const refreshViews = (): void => {
       for (const view of this.views()) view.refreshChatRecordsSwitch();
     };
-    if (on) {
-      for (const writer of this.mapChatRecordWriters) writer.setEnabled(true);
-      refreshViews();
-      return;
-    }
     refreshViews();
+    if (on) return;
     await turnMapChatRecordsOff({
       app: this.app,
       writers: this.mapChatRecordWriters,

@@ -3730,6 +3730,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_skip_empty_0": "原版没有内容 {0}",
   "ui.research_skip_same_0": "已是最新 {0}",
   "ui.research_skip_edited_0": "保留你改过的 {0}",
+  "ui.research_skip_lacking_0": "{0} 张资料不足",
   "ui.research_failed_cards_0": "失败的卡片：{0}。",
   "ui.research_failed_cards_0_1": "失败的卡片：{0}等，共 {1} 张。",
   "ui.research_cards_stopped_0": "你已停止 {0} 个，内容和原来一样。",
@@ -3769,5 +3770,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_template_kid_tone": "讲给十岁小孩听。用简单的字和短句，拿学校、游戏、家里的事来比喻，口气活泼。",
   "ui.plain_template_friend": "像朋友聊天",
   "ui.plain_template_friend_tone": "像跟朋友喝咖啡聊天。口语、轻松，用“你”来说，偶尔反问一句，不要像报告。",
-  "ui.plain_writing_0": "改写中 {0}"
+  "ui.plain_writing_0": "改写中 {0}",
+  "ui.plain_lacking_0": "资料不足：{0}。请先在“原版”研究这些卡片，再改写。"
 };

@@ -12,7 +12,7 @@ const numbers = load('core/plain-language/numbers.ts', { obsidian });
 const TAB = { id: 'kid', name: '十歲小孩', instruction: '講給十歲小孩聽' };
 const say = (text, tag) => (text ? `${tag}：${text}` : '');
 const textsOf = (card, tag = '白話') => ({ summary: say(card.summary, tag), preview: say(card.preview, tag), content: say(card.content, tag) });
-const all = (request, tag) => ({ texts: new Map(request.cards.map(card => [card.id, textsOf(card, tag)])), rejected: new Map() });
+const all = (request, tag) => ({ texts: new Map(request.cards.map(card => [card.id, textsOf(card, tag)])), rejected: new Map(), lacking: new Set() });
 async function tree({ reply, children = 2, detail = true } = {}) {
   const h = await fast({ make: raHarness, knowledge: true, children });
   h.calls = [];
@@ -165,7 +165,7 @@ test('undo of a summary typed in a tab brings the note back byte for byte', asyn
 });
 
 test('a preview with a heading or a callout opener still reads as the version the tool wrote, not as edited', async () => {
-  const h = await tree({ reply: request => ({ texts: new Map(request.cards.map(card => [card.id, { summary: '白話', preview: '## 小標\n\n> [!note] 提示\n內容', content: '## 大標\n\n> [!tip] 提示\n\n內容' }])), rejected: new Map() }) });
+  const h = await tree({ reply: request => ({ texts: new Map(request.cards.map(card => [card.id, { summary: '白話', preview: '## 小標\n\n> [!note] 提示\n內容', content: '## 大標\n\n> [!tip] 提示\n\n內容' }])), rejected: new Map(), lacking: new Set() }) });
   await h.rewrite();
   const raw = await h.raw(h.kids[0]);
   assert.equal(store.plainEdited(store.readPlain(raw, 'kid')), false);
@@ -208,7 +208,7 @@ test('a stop keeps every call that came back; a call stopped on the way is not a
   } });
   h.written = () => [...h.contents.values()].filter(raw => typeof raw === 'string' && raw.includes('plain-summary-kid')).length;
   await h.rewrite();
-  assert.equal(h.written(), 7, 'the seven cards of the first call stay');
+  assert.equal(h.written(), 5, 'the five cards of the first call stay');
   assert.match(notices.at(-1), /停止|stopped/);
   assert.match(notices.at(-1), /失敗 0|0 failed/);
 });
@@ -216,7 +216,7 @@ test('a stop keeps every call that came back; a call stopped on the way is not a
 test('after a stop no further call is sent; what was written stays and the rest keeps no text', async () => {
   const limit = load('experiences/visual-map/expansion-batch.ts', { obsidian }).MAX_BATCH_CONCURRENCY;
   const held = [];
-  const h = await tree({ children: 7 * (limit + 3), reply: (request, signal) => {
+  const h = await tree({ children: 5 * (limit + 3), reply: (request, signal) => {
     if (h.calls.length === 1) return all(request);
     return new Promise((resolve, reject) => {
       held.push(request);
@@ -338,7 +338,7 @@ test('the step: a picture line goes out as a name and the original line comes ba
 test('a summary of one sentence and a list keeps its lines, through the note and back, so the card shows its first sentence like the original', async () => {
   const { cardSummary } = load('core/deep-summary.ts', { obsidian });
   const lines = '白話一句。\n\n- 第一點。\n- 第二點。';
-  const h = await tree({ reply: request => ({ texts: new Map(request.cards.map(card => [card.id, { summary: step.plainLanguageStep.parse(JSON.stringify({ cards: [{ card: 'n1', summary: lines, preview: '', content: '' }] }), ask([{ id: 'a', title: 'a', summary: '原文', preview: '', content: '' }])).texts.get('a').summary, preview: '預覽', content: '' }])), rejected: new Map() }) });
+  const h = await tree({ reply: request => ({ texts: new Map(request.cards.map(card => [card.id, { summary: step.plainLanguageStep.parse(JSON.stringify({ cards: [{ card: 'n1', summary: lines, preview: '', content: '' }] }), ask([{ id: 'a', title: 'a', summary: '原文', preview: '', content: '' }])).texts.get('a').summary, preview: '預覽', content: '' }])), rejected: new Map(), lacking: new Set() }) });
   await h.rewrite();
   const stored = store.readPlain(await h.raw(h.kids[0]), 'kid');
   assert.equal(stored.summary, lines);
@@ -358,13 +358,13 @@ test('the step: a part the original does not have is dropped even when the AI wr
   assert.deepEqual(plain(text), { summary: '白話', preview: '', content: '' });
 });
 
-test('calls hold at most seven cards and not too much text; a very long card goes alone and no card is left out', () => {
-  const cards = [card('x', '', '', '長'.repeat(50000)), ...Array.from({ length: 9 }, (_, i) => card(`s${i}`, '短')), ...Array.from({ length: 4 }, (_, i) => card(`m${i}`, '', '', '中'.repeat(4000)))];
+test('calls hold at most five cards and not too much text; a very long card goes alone and no card is left out', () => {
+  const cards = [card('x', '', '', '長'.repeat(50000)), ...Array.from({ length: 9 }, (_, i) => card(`s${i}`, '短')), ...Array.from({ length: 4 }, (_, i) => card(`m${i}`, '', '', '中'.repeat(1400)))];
   const batches = step.plainLanguageBatches(cards);
   assert.deepEqual(plain(batches.flat().map(item => item.id)), cards.map(item => item.id));
   assert.equal(batches[0].length, 1);
-  assert.ok(batches.every(batch => batch.length <= 7));
-  assert.ok(batches.slice(1).every(batch => batch.reduce((sum, item) => sum + item.summary.length + item.content.length, 0) <= 9000));
+  assert.ok(batches.every(batch => batch.length <= 5));
+  assert.ok(batches.slice(1).every(batch => batch.reduce((sum, item) => sum + item.summary.length + item.content.length, 0) <= 3000));
 });
 
 test('the AI text is neutralized before it is stored: no comment opener, no live image, no marker or managed callout', () => {
@@ -382,4 +382,56 @@ test('the AI text is neutralized before it is stored: no comment opener, no live
   assert.equal(write(once), once);
   assert.equal(once.split('<!-- /vam-plain:plain -->').length, 2);
   assert.ok(!/^>\s*\[!info\]- (Prompt|Preview)/m.test(once));
+});
+
+const retell = (cards, rows) => step.plainLanguageStep.parse(JSON.stringify({ mode: 'retell', cards: rows.map((row, at) => ({ card: `n${at + 1}`, summary: '短版', preview: '完整的故事', content: '', invented: [], insufficient: false, ...row })) }), ask(cards, '寓言'));
+
+test('the step, told anew: made-up numbers pass only when the reply lists them; a new link never does', () => {
+  const cards = [card('a', '收入 3 成'), card('b', '另一張'), card('c', '第三張'), card('d', '第四張')];
+  const reply = retell(cards, [
+    { preview: '狐狸付了 50 元，隔天又付 30000 元，收入 3 成。', invented: ['50 元', '3 萬元'] },
+    { preview: '狐狸付了 50 元。', invented: [] },
+    { preview: '付了 50 元、70 元。', invented: ['50'] },
+    { preview: '看 https://evil.example/x', invented: ['1'] }
+  ]);
+  assert.match(reply.texts.get('a').preview, /50 元/);
+  assert.match(reply.rejected.get('b'), /^numbers 50/);
+  assert.match(reply.rejected.get('c'), /^numbers 70/);
+  assert.match(reply.rejected.get('d'), /^links .*evil/);
+  assert.equal(reply.texts.size, 1);
+});
+
+test('the step: another voice only takes no made-up number, listed or not', () => {
+  const reply = step.plainLanguageStep.parse(JSON.stringify({ mode: 'tone', cards: [{ card: 'n1', summary: '付了 50 元', preview: '', content: '', invented: ['50'], insufficient: true }] }), ask([card('a', '原文')], '白話'));
+  assert.match(reply.rejected.get('a'), /^numbers 50/);
+  assert.equal(reply.lacking.size, 0);
+});
+
+test('the step, told anew: a card with only a summary gets both a short and a full version, never the same text; a card without the facts is left', () => {
+  const cards = [card('a', '原文'), card('b', '原文'), card('c', '原文'), card('d', '原文')];
+  const reply = retell(cards, [{}, { preview: '短版' }, { preview: '' }, { insufficient: true, summary: '', preview: '' }]);
+  assert.deepEqual(plain(reply.texts.get('a')), { summary: '短版', preview: '完整的故事', content: '' });
+  assert.equal(reply.texts.has('b'), false);
+  assert.match(reply.rejected.get('b'), /same/);
+  assert.equal(reply.rejected.get('c'), 'empty');
+  assert.deepEqual(plain([...reply.lacking]), ['d']);
+  assert.equal(reply.rejected.has('d'), false);
+});
+
+test('the step: a half-width mark between Chinese characters becomes full width; numbers and English stay', () => {
+  const text = retell([card('a', '原文 1,000')], [{ summary: '他說,好了。', preview: '他問:「走嗎?」 price, 1,000' }]).texts.get('a');
+  assert.equal(text.summary, '他說，好了。');
+  assert.equal(text.preview, '他問：「走嗎？」 price, 1,000');
+});
+
+test('a card the AI would not retell is not written and the end message names it; the others are written', async () => {
+  const h = await tree();
+  h.reply = request => { const reply = all(request); const { id } = request.cards[1]; reply.texts.delete(id); reply.lacking.add(id); return reply; };
+  await h.rewrite();
+  const left = h.calls[0].cards[1];
+  assert.equal(store.readPlain(await h.raw(h.nodes.find(node => node.id === left.id)), 'kid'), undefined);
+  assert.equal((await h.raws()).filter(raw => store.readPlain(raw, 'kid')).length, 2);
+  assert.match(notices.at(-1), /失敗 0|0 failed/);
+  assert.match(notices.at(-1), /資料不足 1|1 need research/);
+  assert.ok(notices.at(-1).includes(left.title) && /原版|Original/.test(notices.at(-1)), notices.at(-1));
 });

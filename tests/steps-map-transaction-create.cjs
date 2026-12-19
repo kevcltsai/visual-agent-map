@@ -220,3 +220,25 @@ test('tx.createNote: a rollback that fails to rebuild the derived data throws ro
   assert.equal(h.notesIn('Notes').filter(p => /Made/.test(p)).length, 1, 'the created note file stays for the retry');
   assert.equal(h.trashed.length, 0, 'nothing was trashed');
 });
+
+test('a card named in its field whose write fails: its note is parked in Unassigned and the first error is kept', async () => {
+  const h = await harness();
+  h.view.plugin.currentModelChoice = h.view.plugin.currentModelChoice ?? (() => ({ model: 'gpt-6-luna' }));
+  const before = h.notesIn('Notes');
+  h.view.mapLayout.arrangeBranch = () => { throw new Error('injected failure'); };
+  await assert.rejects(h.view.topicCreate.createNode(h.root), /injected failure/);
+  assert.deepEqual(h.notesIn('Notes'), before, 'no note is left on no map');
+  const parked = h.notesIn('Unassigned');
+  assert.equal(parked.length, 1, 'never deleted');
+  assert.equal((await h.repo.readNote(parked[0])).topicState, 'unassigned');
+  assert.equal(h.view.notes.size, 1);
+  assert.equal((await h.repo.readMap(MAP)).nodes.length, 1);
+});
+
+test('a card named in its field that is on the map when a later step fails keeps its note where it is', async () => {
+  const h = await harness();
+  h.view.plugin.rebuildDerivedData = async () => { throw new Error('rebuild failed'); };
+  await assert.rejects(h.view.topicCreate.createNode(h.root), /rebuild failed/);
+  assert.equal((await h.repo.readMap(MAP)).nodes.length, 2);
+  assert.equal(h.notesIn('Unassigned').length, 0);
+});

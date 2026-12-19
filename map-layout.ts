@@ -889,18 +889,19 @@ export function cardsOverlapAny(
   room = 0
 ): boolean {
   const shown = visibleNodes(nodes);
-  const box = (node: MapNode) => ({
+  if (!shown.some(node => ids.has(node.id))) return false;
+  // Each card is measured once: the height and the width can be read from the page.
+  const boxes = shown.map(node => ({
+    id: node.id,
     left: node.x,
     right: node.x + (widthOf?.(node.id) ?? node.width ?? CARD_WIDTH),
     top: node.y,
     bottom: node.y + cardHeight(heightOf, node.id)
-  });
-  for (const node of shown) {
-    if (!ids.has(node.id)) continue;
-    const a = box(node);
-    for (const other of shown) {
-      if (other.id === node.id) continue;
-      const b = box(other);
+  }));
+  for (const a of boxes) {
+    if (!ids.has(a.id)) continue;
+    for (const b of boxes) {
+      if (b.id === a.id) continue;
       if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom + room) return true;
     }
   }

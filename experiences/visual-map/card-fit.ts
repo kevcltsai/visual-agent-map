@@ -97,23 +97,36 @@ export class CardFit {
    * left with the stylesheet's fallback padding and fitted by the next resize.
    */
   fitKindShape(card: HTMLElement, kind: TopicKind): void {
-    this.fitKindShapeBody(card, kind);
-    this.refreshCardHeightState(card);
+    this.fitCards([[card, kind]]);
+  }
+  /** fitKindShape over many cards without interleaving: every step reads all cards, then writes all cards. */
+  fitCards(cards: Array<[HTMLElement, TopicKind]>): void {
+    this.padCards(cards);
+    this.refreshCardHeightStates(cards.map(([card]) => card));
   }
   /**
    * Called after every fit (so after every render and text change, when the card is laid out): a card with a set height is
    * marked .is-clipped while its content does not fit (the fade and the ellipsis show), and a card without one tells the
    * height handle its real height, which only exists once it is laid out.
    */
-  private refreshCardHeightState(card: HTMLElement): void {
-    const node = this.host.cardPaintPass().mapNodeById(card.dataset?.nodeId);
-    if (!node) return;
-    // A card that loses its height is rebuilt by the repaint, so only a set height has a state to refresh here.
-    if (node.height && card.style.height !== "") this.measureClipped(card);
-    else if (card.offsetHeight && !node.height)
-      card
-        .querySelector<HTMLElement>(".vam-card-resize-y")
-        ?.setAttribute("aria-valuenow", String(clampCardHeight(card.offsetHeight)));
+  private refreshCardHeightStates(cards: HTMLElement[]): void {
+    const set: HTMLElement[] = [],
+      free: HTMLElement[] = [];
+    for (const card of cards) {
+      const node = this.host.cardPaintPass().mapNodeById(card.dataset?.nodeId);
+      if (!node) continue;
+      // A card that loses its height is rebuilt by the repaint, so only a set height has a state to refresh here.
+      if (!node.height) free.push(card);
+      else if (card.style.height !== "") set.push(card);
+    }
+    this.measureClippedBatch(set);
+    const heights = free.map(card => card.offsetHeight);
+    free.forEach((card, i) => {
+      if (heights[i])
+        card
+          .querySelector<HTMLElement>(".vam-card-resize-y")
+          ?.setAttribute("aria-valuenow", String(clampCardHeight(heights[i])));
+    });
   }
   /**
    * Whether a fixed-height card cuts its content. The clipped layout shrinks the content to fit, so the check runs with
@@ -153,31 +166,37 @@ export class CardFit {
     card.createSpan({ cls: "vam-card-more", text: "…", attr: { "aria-hidden": "true" } });
   }
   fitKindShapeBody(card: HTMLElement, kind: TopicKind): void {
-    if (!hasSvgShape(kind)) return;
-    const width = card.offsetWidth;
-    if (!width) return;
-    // A set height must not feed the measure below: the padding follows the text's natural height.
-    const fixedHeight = card.style.height;
-    if (fixedHeight) card.style.removeProperty("height");
-    try {
-      this.fitKindShapePadding(card, kind, width);
-    } finally {
-      if (fixedHeight) card.style.height = fixedHeight;
-    }
+    this.padCards([[card, kind]]);
   }
-  private fitKindShapePadding(card: HTMLElement, kind: TopicKind, width: number): void {
-    const sides = shapeInsets(kind, { width, height: 0 });
-    card.style.padding = `0 ${sides.right}px 0 ${sides.left}px`;
-    const height = card.clientHeight;
-    const insets = shapeInsets(kind, { width, height });
-    card.style.padding = `${insets.top}px ${insets.right}px ${insets.bottom}px ${insets.left}px`;
+  private padCards(cards: Array<[HTMLElement, TopicKind]>): void {
+    const laid = cards
+      .filter(([, kind]) => hasSvgShape(kind))
+      .map(([card, kind]) => ({ card, kind, width: card.offsetWidth, fixedHeight: card.style.height }))
+      .filter(({ width }) => width);
+    try {
+      for (const { card, kind, width, fixedHeight } of laid) {
+        // A set height must not feed the measure below: the padding follows the text's natural height.
+        if (fixedHeight) card.style.removeProperty("height");
+        const sides = shapeInsets(kind, { width, height: 0 });
+        card.style.padding = `0 ${sides.right}px 0 ${sides.left}px`;
+      }
+      const heights = laid.map(({ card }) => card.clientHeight);
+      laid.forEach(({ card, kind, width }, i) => {
+        const insets = shapeInsets(kind, { width, height: heights[i] });
+        card.style.padding = `${insets.top}px ${insets.right}px ${insets.bottom}px ${insets.left}px`;
+      });
+    } finally {
+      for (const { card, fixedHeight } of laid) if (fixedHeight) card.style.height = fixedHeight;
+    }
   }
   fitKindShapes(): void {
     if (!this.mapCanvas.stageEl) return;
+    const cards: Array<[HTMLElement, TopicKind]> = [];
     for (const node of this.map?.nodes ?? []) {
       const card = this.mapCanvas.cardEls.get(node.id);
-      if (card) this.fitKindShape(card, this.cardContext.topicKindOf(node.id));
+      if (card) cards.push([card, this.cardContext.topicKindOf(node.id)]);
     }
+    this.fitCards(cards);
   }
   /**
    * A layout runs before a card is drawn at its final size: a cover's picture arrives later, a diamond's padding is fitted after
@@ -186,9 +205,13 @@ export class CardFit {
    * arrives for that first paint (opening or restoring a map never moves a card, so Map.md is not rewritten on every start).
    * The exception is a card that got a longer text while no view showed the map: it is taller than it was last drawn, and gets its room now.
    */
-  settleCardHeights(sized?: HTMLElement, opening = false): void {
+  settleCardHeights(
+    /** Cards whose cover picture arrived, and those of them (by id) whose picture is part of the map's first look. */
+    sized: readonly HTMLElement[] = [],
+    opened: ReadonlyMap<string, HTMLElement> = new Map()
+  ): void {
     // A cover picture arrived on a card held in a zoom tier: the hold is the height without it. Let go; it is held again below.
-    if (sized?.dataset?.detailHold) this.releaseHold(sized);
+    for (const card of sized) if (card.dataset?.detailHold) this.releaseHold(card);
     if (!this.map || this.closed || !this.mapCanvas.cardEls || this.mapCanvas.hiddenTab()) return;
     // A knowledge tree that shows a 白話 tab: its longer texts are a picture, never a reason to move cards in Map.md.
     // Zoomed out its cards still need their normal height: the overview title hangs in it.
@@ -200,10 +223,10 @@ export class CardFit {
     if (this.noteLoading.noteLoad) return;
     // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).
     if (this.mapCanvas.zoomTier !== "normal") this.holdDetailHeights(false);
-    if (opening && sized?.dataset?.nodeId) this.uncoverPictures([[sized.dataset.nodeId, sized]]);
+    this.uncoverPictures(opened);
     // A picture of the map's first look is recorded and moves nothing, in a zoom tier like at normal zoom.
-    if (opening && sized?.dataset?.nodeId && this.mapCanvas.zoomTier !== "normal")
-      this.mapLayout.heightsSeen.set(sized.dataset.nodeId, sized.offsetHeight);
+    if (this.mapCanvas.zoomTier !== "normal")
+      for (const [id, card] of opened) this.mapLayout.heightsSeen.set(id, card.offsetHeight);
     // A zoom tier (overview / detail) changes card heights on purpose: that is never a reason to push a neighbour. Looked at again at normal zoom.
     // The first look of a map opened zoomed out is the exception: the cards are held at the height they have at normal zoom, so
     // their places can be settled now (a long summary no longer makes the boxes cover each other behind the titles).

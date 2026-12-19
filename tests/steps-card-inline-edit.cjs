@@ -771,8 +771,7 @@ test('real event order on the document (pointerdown, mousedown, field blur, poin
   const area = summaryField(h, 'leaf'); assert.ok(area, 'summary field open');
   // The document the view listens on: it only collects the handlers the view registers, the test then fires them in browser order.
   const doc = { handlers: new Map(), addEventListener(name, fn) { this.handlers.set(name, fn); } };
-  h.view.registerDomEvent = (el, name, fn, opts) => el.addEventListener(name, fn, opts);
-  h.view.bindPressTracking(doc);
+  h.view.mapWindow.followPresses(doc);
   const card = h.card('leaf'), button = findAll(card, i => i.tag === 'button' && i.classes.has('vam-card-tool'))[0];
   assert.ok(button, 'a tool button is drawn');
   const connected = el => h.stage.children.includes(el) && !el.removed;
@@ -821,4 +820,33 @@ test('the focus a press gives a tool button does not re-place the tool row under
   h.view.canvasHold.pressHoldsCanvas = false; // setTimeout(0) after the press
   card.handlers.get('focusin')({ target: card }); // keyboard focus
   assert.equal(aligned.length, 1, 'keyboard focus still places the row');
+});
+
+test('a title or summary whose save fails opens its field again with the typed text; another open field is not replaced', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'Some summary'); place(h, 'leaf');
+  const real = h.view.mapWrite.noteChange;
+  const fail = async () => { throw new Error('disk full'); };
+  h.view.mapWrite.noteChange = fail;
+  editTitle(h, 'leaf');
+  titleField(h, 'leaf').value = 'A better name'; keys(titleField(h, 'leaf'), 'Enter');
+  await tick(); await tick();
+  assert.equal(titleField(h, 'leaf')?.value, 'A better name');
+  h.view.mapWrite.noteChange = real;
+  keys(titleField(h, 'leaf'), 'Enter');
+  await until(() => h.view.notes.get(h.ids.leaf).title === 'A better name'); await tick(); await tick();
+  assert.equal(nothingOpen(h, 'leaf'), true);
+  place(h, 'leaf');
+  h.view.mapWrite.noteChange = fail;
+  press(h, 'leaf', centre(SUMMARY));
+  summaryField(h, 'leaf').value = 'A long new summary'; keys(summaryField(h, 'leaf'), 'Enter');
+  await tick(); await tick();
+  assert.equal(summaryField(h, 'leaf')?.value, 'A long new summary');
+  // The user opened another field before the failure came back: that one is not replaced.
+  let failNow;
+  h.view.mapWrite.noteChange = () => new Promise((_done, reject) => { failNow = () => reject(new Error('disk full')); });
+  keys(summaryField(h, 'leaf'), 'Enter'); await tick();
+  h.view.cardTextEdit.startCardTitleEdit(h.view.map.nodes.find(n => n.id === h.ids.kid));
+  failNow(); await tick(); await tick();
+  assert.equal(h.view.cardTextEdit.inlineName.id, h.ids.kid);
+  assert.equal(h.view.cardTextEdit.inlineSummary, null);
 });

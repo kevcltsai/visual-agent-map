@@ -23,11 +23,12 @@ import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import { PlanPreview } from "./chat-plan-overlay";
 import { followPointerDrag } from "./pointer-drag";
 import { type Action, MapSession } from "./session/map-session";
-import { type MapDocument, type MapNode, type TopicRelationKind } from "../../map-model";
+import { type MapDocument, type TopicRelationKind } from "../../map-model";
 import { History } from "../../map-history";
 import { imageRoots } from "./image-root";
 import { anchorHiddenTopicIds, anchorTopicIds } from "./anchor-hide";
-import { isManagedMapPath, type Note } from "../../repository";
+import { isManagedMapPath, type ModelSource, type NewNoteInitial, type Note } from "../../repository";
+import { type PendingCard } from "./session/staged-edit";
 import { TopicPickerModal } from "./modals";
 
 /** A 0-1 position clamped and rounded to the nearest 0.001 (anchor place mode and anchor drag). */
@@ -589,14 +590,14 @@ export class ImageAnchors {
     let anchorId: string;
     do anchorId = `anc-${randomUUID().slice(0, 8)}`;
     while (taken.has(anchorId));
-    let node: MapNode | null = null;
+    let card: PendingCard | null = null;
     if (target.kind === "new") {
-      node = await this.createAnchorTopic(note);
-      if (!node) return;
+      card = await this.newAnchorTopic(note);
+      if (!card) return;
     }
-    const topicId = node?.id ?? (target.kind === "existing" ? target.topicId : null);
+    const topicId = card?.node.id ?? (target.kind === "existing" ? target.topicId : null);
     const firstWithoutNote = current.anchors.length === 0 && !current.note;
-    const added = node;
+    const added = card?.node;
     // The ring is placed again once the card is drawn and measured; both writes are one undo step.
     const mark = this.history.mark();
     await this.mapWrite.mapChangeSnapshots(
@@ -627,7 +628,10 @@ export class ImageAnchors {
         if (added) this.mapLayout.placeRingMember(map, imageId, added.id);
       },
       !!added,
-      added ? [added.path] : []
+      [],
+      undefined,
+      undefined,
+      card ? [card] : []
     );
     if (added && this.map && this.mapLayout.ringTidyNeeded(new Set([added.id]))) {
       // The first placement used a guessed height; with the card measured it may be in the way.
@@ -641,8 +645,11 @@ export class ImageAnchors {
       new Notice(t("ui.anchor_no_note_notice"));
     }
   }
-  /** A topic for a new anchor: a top-level topic (it joins the picture's ring), named after the anchor note (or the default new-topic name). */
-  private async createAnchorTopic(note: string): Promise<MapNode | null> {
+  /**
+   * A topic for a new anchor: a top-level topic (it joins the picture's ring), named after the anchor note (or the default
+   * new-topic name). Its note file is made by the write that puts it on the map, so a failed write leaves no note behind.
+   */
+  private async newAnchorTopic(note: string): Promise<PendingCard | null> {
     if (!this.map) return null;
     if (!isManagedMapPath(this.plugin.settings, this.path)) {
       new Notice(t("ui.legacy_map_view_only"));
@@ -655,20 +662,27 @@ export class ImageAnchors {
       t("ui.new_topic"),
       map.nodes.map(item => this.notes.get(item.id)?.title ?? "")
     );
-    const node = await this.plugin.repo.createNote(
-      sanitizeGeneratedTitle(note.trim()).trim() || defaultName,
+    const title = sanitizeGeneratedTitle(note.trim()).trim() || defaultName;
+    const modelSource: ModelSource = parent ? "inherited" : "workspace";
+    const initial: NewNoteInitial = { researchMode: "research" };
+    const { node, content } = this.plugin.repo.previewNote(
+      title,
       model,
       map,
       this.path,
-      parent ? "inherited" : "workspace",
-      { researchMode: "research" }
+      modelSource,
+      initial,
+      new Set()
     );
     // Top level; the ring puts it in place when the write is made.
     node.parentId = null;
     node.x = 80;
     node.y = 80;
-    this.notes.set(node.id, await this.plugin.repo.readNote(node.path, { ...map, nodes: [...map.nodes, node] }));
-    return node;
+    this.notes.set(
+      node.id,
+      await this.plugin.repo.noteFromContent(node.path, content, { ...map, nodes: [...map.nodes, node] })
+    );
+    return { node, title, model, modelSource, initial };
   }
   /** The "show all" button of a picture whose anchors are hidden, in its title bar (the old bar, or the root card's). */
   renderShowAllAnchors(bar: HTMLElement, image: AnnotatedImageItem): void {

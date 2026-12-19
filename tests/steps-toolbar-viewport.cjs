@@ -1198,3 +1198,15 @@ test('chooseCardToolsSpot: a spot over the title is still taken when every other
   const spot = inset.chooseCardToolsSpot({ card, row, size, others, controls: [], visible: { left: 0, right: 1400, top: 0, bottom: 900 }, title });
   assert.ok(spot.rect, 'a spot is still chosen');
 });
+
+test('Show all reads each card height from the drawn card, with no search of the page per card', () => {
+  const { view, nodes } = makeView();
+  nodes[1].x = 400; nodes[1].y = 300;
+  let searches = 0;
+  view.mapCanvas.stageEl = { ...view.mapCanvas.stageEl, querySelector() { searches++; return { offsetHeight: 900 }; } };
+  view.mapCanvas.cardEls = new Map(nodes.map(n => [n.id, { offsetHeight: 900, querySelector: () => null }]));
+  view.mapCamera.fit();
+  assert.equal(searches, 0);
+  const vp = view.map.viewport;
+  assert.ok((300 + 900) * vp.zoom + vp.y <= 600 + 1e-6, 'the drawn height is what is framed');
+});

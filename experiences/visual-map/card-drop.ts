@@ -2,7 +2,8 @@ import { type MapSession } from "./session/map-session";
 import { type MapCanvas } from "./map-canvas";
 import { type MapLayout } from "./map-layout";
 import { type CanvasImageLayer } from "./canvas-image-layer";
-import { type MapDocument, type MapNode, descendants, canParent } from "../../map-model";
+import { type MapDocument, type MapNode, descendants } from "../../map-model";
+import { childIndex, walkDescendants } from "../../map-graph";
 import { layoutOf, reorderTopLevel } from "../../map-layout";
 
 export interface CardDropHost {
@@ -151,7 +152,12 @@ export class CardDrop {
     const target = found;
     // A topic that follows a text block can be dropped on its own topic: that makes it a direct child.
     if (roots.every(root => root.parentId === target.id && !root.afterTextId)) return null;
-    const inside = roots.some(root => root.id === target.id || descendants(nodes, root.id).has(target.id));
-    return { node: target, invalid: inside || !roots.every(root => canParent(nodes, root.id, target.id)) };
+    const index = childIndex(nodes);
+    const invalid = roots.some(root => {
+      const below = new Set<string>();
+      walkDescendants(index, root.id, below);
+      return root.id === target.id || below.has(target.id);
+    });
+    return { node: target, invalid };
   }
 }

@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./support.cjs');
 const { NeighbourPlans } = S.load('experiences/visual-map/neighbour-plans.ts');
+const { RunProgress } = S.load('experiences/visual-map/run-progress.ts');
 
 // ---- neighbour lines ----
 const stale = '角色：本文\n上一章：(9) Gone — old\n下一章：(9) Gone — old';
@@ -89,6 +90,17 @@ test('neighbour passes: a note edited after the pass read it is computed again f
   assert.ok(!/Gone/.test(r.prompts.get('c2.md')));
 });
 
+// ---- progress ----
+test('progressOf: the order of a book with removed chapters is worked out a fixed number of times, not once per chapter with pictures', () => {
+  let asked = 0;
+  const ids = Array.from({ length: 200 }, (_, i) => `n${i}`);
+  const state = { runId: 'r', phase: 'writing', status: 'running', budget: { used: 0, limit: 9 }, get order() { asked++; return ids; }, removed: ['n0'] };
+  const drive = { store: { state }, stages: new Map(ids.map((id, i) => [id, i < 50 ? 'checked' : 'planned'])), imagesDone: new Set([...ids, 'elsewhere']), busy: new Set(), sub: new Map(), fixable: new Map(), reviewStep: new Map(), durations: { plan: [], write: [] } };
+  const progress = new RunProgress({ log: () => {} }).progressOf(drive, true);
+  assert.equal(progress.total, 199); assert.equal(progress.counts.checked, 49); assert.equal(progress.counts.planned, 150);
+  assert.ok(asked <= 3, `asked ${asked} times`);
+});
+
 // ---- which open notes are chapters ----
 function jobs(mapCount) {
   const { TFile } = S.obsidian;
@@ -163,4 +175,23 @@ test('chapter jobs: the map the chapter was last seen in is read, not every map;
   assert.equal(await r.jobs.runBookNotes('M2/a.md', signal), 'applied');
   assert.deepEqual(r.calls.at(-1), ['M2/Map.md', 'a']); assert.equal(r.scans(), 1);
   await assert.rejects(r.jobs.runBookNotes('M1/a.md', signal), error => error.code === 'missing');
+});
+
+// ---- the bar and the card button ----
+test('"open this chapter": a note that cannot be opened says why', async () => {
+  const said = [];
+  const { BookBar } = S.load('experiences/visual-map/book-bar.ts', { obsidian: { ...S.obsidian, Notice: class { constructor(text) { said.push(text); } } } });
+  const file = new S.obsidian.TFile('a.md');
+  const bar = new BookBar({ session: () => ({ map: { nodes: [{ id: 'a', path: 'a.md' }] } }), app: () => ({ vault: { getAbstractFileByPath: () => file }, workspace: { getLeaf: () => ({ openFile: async () => { throw new Error('cannot open'); } }) } }) });
+  await bar.openBookChapter('a');
+  assert.equal(said.length, 1); assert.match(said[0], /cannot open/);
+});
+
+test('the card rerun button: while a run is in another phase a card does not read the saved book again', () => {
+  const { BookChapterRewrite } = S.load('experiences/visual-map/book-chapter-rewrite.ts', { obsidian: S.obsidian });
+  let asked = 0;
+  const map = { nodes: [], get bookPipeline() { asked++; return {}; } };
+  const rewrite = new BookChapterRewrite({ session: { map, path: 'M' }, hasBookPipeline: () => true, plugin: { getBookPipelineProgress: () => ({ phase: 'planning', active: true }) } });
+  assert.equal(rewrite.why({ id: 'a' }, true), undefined);
+  assert.equal(asked, 0);
 });

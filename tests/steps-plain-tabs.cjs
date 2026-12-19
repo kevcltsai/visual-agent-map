@@ -164,6 +164,24 @@ test('in a short window the column ends above the zoom bar, and a tab keeps room
   assert.match(fs.readFileSync('styles.css', 'utf8'), /button\.vam-plain-c0 \{ flex-shrink: 0; \}/);
 });
 
+test('where the buttons cannot fit between the controls the column goes compact, so none ends up under them', async () => {
+  const h = await tree();
+  await h.add();
+  h.view.mapCanvas.viewportEl = { clientWidth: 900, clientHeight: 200, getBoundingClientRect: () => ({ left: 0, top: 0, right: 900, bottom: 200, width: 900, height: 200 }) };
+  const stage = element('stage');
+  h.view.treeProof.plainBar.mount(stage);
+  h.view.treeProof.plainBar.paint([{ rootId: h.root.id, kind: 'knowledge', rect: { x: 0, y: 0, w: 400, h: 200 } }]);
+  const bar = stage.querySelector('.vam-plain-bar');
+  const at = (scrollHeight, offsetHeight) => {
+    Object.assign(bar, { scrollHeight, offsetHeight });
+    h.view.treeProof.plainBar.place();
+    return bar.classes.includes('is-tight');
+  };
+  assert.equal(at(260, 184), true);
+  assert.equal(at(150, 150), false);
+  assert.match(fs.readFileSync('styles.css', 'utf8'), /\.vam-plain-bar\.is-tight button \{ flex-shrink: 1; min-height: 22px; padding: 2px 0; \}/);
+});
+
 test('two trees each have their own; at the window\'s edge only the tree in the middle of the screen, and none lie on each other', () => {
   const wide = (top, bottom) => ({ left: -100, top, right: 1500, bottom });
   const atEdge = marks.placeMarks([wide(-500, 100), wide(150, 900)], [SIZE, SIZE], AREA, []);

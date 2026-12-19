@@ -121,7 +121,12 @@ export class PlainTabBar {
     const bars = this.zones.map(zone => this.bars.get(zone.rootId)!);
     // A short window: the bookmarks shrink, their names cut.
     const [top, bottom] = roomAt(width - 42, 42, el.clientHeight, controls);
-    for (const bar of bars) bar.style.maxHeight = `${Math.max(0, bottom - top)}px`;
+    for (const bar of bars) {
+      bar.style.maxHeight = `${Math.max(0, bottom - top)}px`;
+      // Still too tall with the names cut: the buttons give up their room for a name, so none ends up under a control.
+      bar.toggleClass("is-tight", false);
+      if (bar.scrollHeight > bar.offsetHeight + 1) bar.toggleClass("is-tight", true);
+    }
     const sizes = bars.map(bar => ({ width: bar.offsetWidth || 42, height: bar.offsetHeight || 0 }));
     const places = placeMarks(trees, sizes, { width, height: el.clientHeight }, controls);
     this.zones.forEach((zone, i) => {

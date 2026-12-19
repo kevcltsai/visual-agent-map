@@ -667,6 +667,22 @@ test('tone templates: ＋ New template opens an empty row and adds it at the end
   assert.equal(page.saved, 2);
 });
 
+test('tone templates: a row opened while a save is still being written stays open when the write ends', async () => {
+  const { renderPlainTemplateList } = load('ui/plain-templates-list.ts', { obsidian });
+  let list = [{ name: 'A', tone: 'a' }, { name: 'B', tone: 'b' }];
+  let finish;
+  const root = dom.element('div');
+  renderPlainTemplateList(root, { list: () => list, save(next) { list = next; return new Promise(resolve => { finish = resolve; }); } });
+  dom.button(root, ui('ui.plain_templates_delete')).click();
+  dom.find(root, item => dom.hasCls(item, 'vam-plain-template-row')).click();
+  const [name] = dom.findAll(root, item => item.tag === 'input');
+  name.value = 'typing';
+  finish();
+  await dom.tick();
+  assert.equal(dom.findAll(root, item => item.tag === 'input')[0], name, 'the open row is not drawn again');
+  assert.equal(name.value, 'typing');
+});
+
 test('tone templates: the settings section is one row with the intro and the same list', () => {
   const { plainTemplatesGroup } = load('ui/plain-templates-setting.ts', { obsidian });
   const group = plainTemplatesGroup({ settings: { plainTemplates: [] }, saveSettings: async () => {}, recordFailure() {} });

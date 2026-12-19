@@ -1,7 +1,11 @@
 import { Modal, Setting, type App, type TextAreaComponent, type TextComponent } from "obsidian";
 import { t } from "../../i18n";
 import { PLAIN_INSTRUCTION_MAX, PLAIN_NAME_MAX, type PlainTab } from "../../core/plain-language/tabs";
-import { renderPlainTemplateList, type PlainTemplateStore } from "../../ui/plain-templates-list";
+import {
+  renderPlainTemplateList,
+  type PlainTemplateList,
+  type PlainTemplateStore
+} from "../../ui/plain-templates-list";
 import type { PlainTabDraft } from "./plain-view";
 
 /**
@@ -10,6 +14,8 @@ import type { PlainTabDraft } from "./plain-view";
  */
 export class PlainTabModal extends Modal {
   private answer: PlainTabDraft | null = null;
+  /** The editable template list while 編輯範本 shows it. */
+  private editor: PlainTemplateList | null = null;
   constructor(
     app: App,
     private readonly tab: PlainTab | undefined,
@@ -48,9 +54,10 @@ export class PlainTabModal extends Modal {
         event.preventDefault();
         templates.controlEl.empty();
         list.hidden = false;
-        renderPlainTemplateList(list.createDiv(), this.templates);
+        this.editor = renderPlainTemplateList(list.createDiv(), this.templates);
         const done = list.createEl("button", { text: t("ui.plain_templates_done"), cls: "vam-plain-templates-done" });
         done.addEventListener("click", () => {
+          this.editor = null;
           list.empty();
           list.hidden = true;
           chips();
@@ -85,6 +92,13 @@ export class PlainTabModal extends Modal {
             this.close();
           })
       );
+  }
+  /**
+   * Obsidian's Modal binds Escape to `onEscapeKey` (not in obsidian.d.ts) and runs it before the page sees the key: with a
+   * template row open, Escape closes only that row, so the tab's half-typed name and tone stay.
+   */
+  onEscapeKey(): void {
+    if (!this.editor?.closeEditor()) this.close();
   }
   onClose(): void {
     this.contentEl.empty();

@@ -8,6 +8,11 @@ export interface PlainTemplateStore {
   save(next: PlainTemplate[]): Promise<void>;
 }
 
+/** A drawn list. `closeEditor` closes the open row without saving; false when none is open. */
+export interface PlainTemplateList {
+  closeEditor(): boolean;
+}
+
 /** How much of a tone a closed row shows. */
 const TONE_PREVIEW = 24;
 
@@ -16,7 +21,7 @@ const TONE_PREVIEW = 24;
  * then 「＋ 新增範本」. A click on a row opens it in place as the two fields with 取消 and 儲存; one row is open at a
  * time, and Escape closes it without saving. Used in the tab dialog and on the settings page.
  */
-export function renderPlainTemplateList(container: HTMLElement, store: PlainTemplateStore): void {
+export function renderPlainTemplateList(container: HTMLElement, store: PlainTemplateStore): PlainTemplateList {
   let editing: number | "new" | null = null;
   const draw = (): void => {
     container.empty();
@@ -40,10 +45,10 @@ export function renderPlainTemplateList(container: HTMLElement, store: PlainTemp
   };
   const commit = async (next: PlainTemplate[]): Promise<void> => {
     editing = null;
+    // The store takes the new list before it writes it, so one draw shows it; none after the write, which could wipe a row opened meanwhile.
     const saved = store.save(next);
     draw();
     await saved;
-    draw();
   };
   const row = (template: PlainTemplate, at: number): void => {
     const item = container.createDiv("vam-plain-template-row");
@@ -90,7 +95,7 @@ export function renderPlainTemplateList(container: HTMLElement, store: PlainTemp
     save.addEventListener("click", submit);
     box.addEventListener("keydown", (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        // Closes the row, not the dialog around it.
+        // Closes the row, not the page around it (a modal gets Escape first: see PlainTabModal.onEscapeKey).
         event.preventDefault();
         event.stopPropagation();
         open(null);
@@ -102,4 +107,11 @@ export function renderPlainTemplateList(container: HTMLElement, store: PlainTemp
     window.setTimeout(() => name.focus(), 0);
   };
   draw();
+  return {
+    closeEditor: () => {
+      if (editing === null) return false;
+      open(null);
+      return true;
+    }
+  };
 }

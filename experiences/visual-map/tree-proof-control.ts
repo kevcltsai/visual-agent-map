@@ -2,6 +2,7 @@ import { outputLanguageForMap } from "../../core/content-language";
 import { ResearchLevels } from "./research-levels";
 import { PlainView } from "./plain-view";
 import { PlainTabBar } from "./plain-tab-bar";
+import { plainTemplateStore } from "../../ui/plain-templates-setting";
 import type { MapLayout } from "./map-layout";
 import type { MapCamera } from "./map-camera";
 import { ResearchAllControl } from "./research-all-control";
@@ -170,7 +171,7 @@ export class TreeProofControl {
     this.plainBar = new PlainTabBar({
       app: () => host.plugin().app,
       plainView: () => this.plain,
-      templates: () => host.plugin().settings.plainTemplates ?? [],
+      templates: () => plainTemplateStore(host.plugin()),
       editable: () => !host.closed() && !host.plainPorts().presentation && !!host.session().map,
       rewrite: (rootId, all) => void this.rewritePlain([rootId], all),
       pending: (rootId, tab) => this.levels.plainPending(rootId, tab),

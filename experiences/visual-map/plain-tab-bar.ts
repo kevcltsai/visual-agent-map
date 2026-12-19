@@ -1,7 +1,7 @@
 import { Menu, Notice, type App } from "obsidian";
 import { t } from "../../i18n";
 import { PLAIN_TABS_MAX, type PlainTab } from "../../core/plain-language/tabs";
-import type { PlainTemplate } from "../../core/plain-language/templates";
+import type { PlainTemplateStore } from "../../ui/plain-templates-list";
 import { PlainTabModal } from "./plain-tab-modal";
 import type { PlainTabDraft, PlainView } from "./plain-view";
 import { placeMarks, roomAt, type Box } from "./plain-tab-place";
@@ -10,8 +10,8 @@ import type { Zone } from "./tree-zones";
 export interface PlainTabBarHost {
   app(): App;
   plainView(): PlainView;
-  /** The templates the tab dialog offers (the settings' list, in order). */
-  templates(): readonly PlainTemplate[];
+  /** The templates the tab dialog offers and edits (the settings' list, in order). */
+  templates(): PlainTemplateStore;
   /** False while the map cannot be changed or while something runs on it. */
   editable(): boolean;
   /** Rewrites the tab a tree shows: the cards it still needs, or with `all` every card again (what the user edited stays). */

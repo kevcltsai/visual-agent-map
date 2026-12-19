@@ -1117,7 +1117,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         ]
       },
       researchGroup(this.plugin),
-      plainTemplatesGroup(this.plugin, () => this.update()),
+      plainTemplatesGroup(this.plugin),
       {
         type: "group",
         heading: t("ui.settings_group_advanced"),

@@ -627,13 +627,15 @@ function fakeSetting(contentEl) {
 const domSupport = require('./support-dom.cjs');
 const { PlainTabModal } = load('experiences/visual-map/plain-tab-modal.ts', { obsidian: { ...obsidian, Modal: domSupport.makeModal(), Setting: class { constructor(el) { return fakeSetting(el); } } } });
 function tabDialog(list) {
-  const result = { answer: undefined };
-  const modal = new PlainTabModal({}, undefined, list, answer => { result.answer = answer; });
+  const store = { saved: [], list: () => list, async save(next) { list = next; store.saved.push(next); } };
+  const result = { answer: undefined, store };
+  const modal = new PlainTabModal({}, undefined, store, answer => { result.answer = answer; });
   modal.open();
   result.modal = modal;
-  result.chips = list.length ? domSupport.findAll(modal.contentEl.children[0], item => item.tag === 'button').map(item => item.text) : [];
-  result.rows = modal.contentEl.children.length;
-  result.fields = domSupport.findAll(modal.contentEl, item => item.tag === 'input' || item.tag === 'textarea');
+  const row = modal.contentEl.children[0];
+  result.chips = () => domSupport.findAll(row, item => item.tag === 'button').map(item => item.text);
+  result.link = () => domSupport.find(row, item => item.tag === 'a');
+  result.fields = domSupport.findAll(modal.contentEl, item => (item.tag === 'input' || item.tag === 'textarea') && !String(item.cls).includes('vam-plain-template'));
   return result;
 }
 
@@ -642,16 +644,40 @@ test('語氣範本: the built-ins are five, each a short name and a tone within 
   assert.deepEqual(plain(templates.builtinPlainTemplates('zh-TW').map(item => item.name)), ['白話', '十歲小孩', '像朋友聊天', '先講結論', '給內行人看']);
 });
 
-test('語氣範本: the tab dialog offers the saved list in order and a chip fills the two fields', () => {
-  const list = [{ name: '我的', tone: '我的語氣' }, { name: '白話', tone: '白話語氣' }];
-  const dialog = tabDialog(list);
-  assert.deepEqual(dialog.chips, ['我的', '白話']);
+test('語氣範本: the tab dialog offers the saved list in order, a chip fills the two fields, and 編輯範本 comes after the chips', () => {
+  const dialog = tabDialog([{ name: '我的', tone: '我的語氣' }, { name: '白話', tone: '白話語氣' }]);
+  assert.deepEqual(dialog.chips(), ['我的', '白話']);
   domSupport.button(dialog.modal.contentEl, '我的').click();
   assert.deepEqual(dialog.fields.map(field => field.value), ['我的', '我的語氣']);
+  assert.equal(dialog.link().text, translate('en', 'ui.plain_templates_edit_list'));
 });
 
-test('語氣範本: with no template the dialog has no 範本 row', () => {
-  assert.equal(tabDialog([]).rows, tabDialog([{ name: 'a', tone: 'b' }]).rows - 1);
+test('語氣範本: 編輯範本 edits the list inside the dialog; 完成 shows the chips as the list now is, and the tab fields stay as they were', async () => {
+  const dialog = tabDialog([{ name: 'A', tone: 'a' }, { name: 'B', tone: 'b' }]);
+  dialog.fields[0].value = 'my tab';
+  dialog.link().click();
+  assert.deepEqual(dialog.chips(), [], 'the chips give way to the list');
+  const list = domSupport.find(dialog.modal.contentEl, item => domSupport.hasCls(item, 'vam-plain-template-list'));
+  assert.ok(list);
+  domSupport.button(list, translate('en', 'ui.plain_templates_delete')).click();
+  await domSupport.tick();
+  assert.deepEqual(plain(dialog.store.saved.at(-1)), [{ name: 'B', tone: 'b' }]);
+  domSupport.find(list, item => domSupport.hasCls(item, 'vam-plain-template-row')).click();
+  dialog.modal.onEscapeKey();
+  assert.equal(dialog.modal.isOpen, true, 'Escape with a row open closes only the row');
+  assert.equal(domSupport.find(list, item => domSupport.hasCls(item, 'vam-plain-template-editor')), undefined);
+  domSupport.button(dialog.modal.contentEl, translate('en', 'ui.plain_templates_done')).click();
+  assert.deepEqual(dialog.chips(), ['B']);
+  assert.equal(dialog.fields[0].value, 'my tab');
+  assert.equal(dialog.modal.isOpen, true);
+  dialog.modal.onEscapeKey();
+  assert.equal(dialog.modal.isOpen, false, 'with no row open Escape closes the dialog');
+});
+
+test('語氣範本: with no template the dialog still offers 編輯範本', () => {
+  const dialog = tabDialog([]);
+  assert.deepEqual(dialog.chips(), []);
+  assert.ok(dialog.link());
 });
 
 test('語氣範本: a saved list is read as saved (an empty one stays empty), bad entries are dropped and the fields cut to the tab limits', () => {

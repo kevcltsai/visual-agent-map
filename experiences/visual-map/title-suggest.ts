@@ -20,7 +20,6 @@ import type VisualAgentMapPlugin from "../../main";
 export interface TitleSuggestHost {
   session(): MapSession;
   plugin(): VisualAgentMapPlugin;
-  app(): App;
   runAvailability(): RunAvailability;
   cardRuns(): CardRuns;
   researchAllRuns(): ResearchAllRuns;
@@ -30,7 +29,9 @@ export interface TitleSuggestHost {
   presentation(): object | null;
   render(): void;
   button(parent: HTMLElement, text: string, action: () => void): HTMLButtonElement;
-  whenEditing(action: () => void): void;
+  whenEditing(action: () => void, ids: readonly string[]): void;
+  /** The card's tree stands on a tab, which changes no title. */
+  onTab(id: string): boolean;
   outlineImportTarget(): OutlineImportTarget;
   captureBackgroundSession(): () => boolean;
 }
@@ -45,7 +46,7 @@ export class TitleSuggest {
     return this.host.plugin();
   }
   private get app(): App {
-    return this.host.app();
+    return this.plugin.app;
   }
   private get runAvailability(): RunAvailability {
     return this.host.runAvailability();
@@ -156,6 +157,7 @@ export class TitleSuggest {
       active.reason !== suggestion.reason
     )
       return t("ui.structure_review_stale_changed");
+    if (this.host.onTab(node.id)) return t("ui.card_action_off_plain_tab");
     if (this.titleSuggestionLocked(node, note)) return t("ui.ai_locked_notice");
     return this.titleSuggestionBusy(node) ? t("ui.ai_running_ai") : null;
   }
@@ -207,7 +209,7 @@ export class TitleSuggest {
         basis: { targetTitle: note.title, targetParentId: node.parentId }
       };
       void this.resolveTitleSuggestion(wanted, apply ? suggestion.title : null).catch(() => {});
-    });
+    }, [node.id]);
   }
   /** The joint review: one rename row per card with a pending suggestion, in one window. */
   openTitleSuggestions(): void {

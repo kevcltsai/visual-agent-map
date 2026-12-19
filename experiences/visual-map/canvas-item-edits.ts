@@ -7,6 +7,15 @@ import type { MapWrite } from "./map-write";
 import type { MapSession } from "./session/map-session";
 import type { MapDocument } from "../../map-model";
 
+/** The cards an item hangs on: those it frames, hangs under, links to or stands for. A free item has none. */
+export function cardsOfItem(item: CanvasItem | undefined): string[] {
+  const { parentId, topicId, members, links, relations } = (item ?? {}) as Record<string, unknown>;
+  const ends = Array.isArray(relations)
+    ? relations.flatMap(({ from, to }: { from: string; to: string }) => [from, to])
+    : [];
+  return [parentId, topicId, members, links, ends].flat().filter((id): id is string => typeof id === "string");
+}
+
 /** What editing the free items of a map needs from the map view. */
 export interface CanvasItemEditsHost {
   session(): MapSession;
@@ -16,6 +25,9 @@ export interface CanvasItemEditsHost {
   mapCanvas(): MapCanvas;
   presentation(): PresentationState | null;
   notesLoading(): boolean;
+  /** True when one of these cards stands on a tab (a tab changes no tree); it says so. */
+  offTab(ids: readonly string[]): boolean;
+  render(): void;
   pictureFollowers(
     map: MapDocument,
     seeds: { topics?: Iterable<string>; images?: Iterable<string> }
@@ -79,6 +91,10 @@ export class CanvasItemEdits {
   canEditText(): boolean {
     return this.canEditCanvasItems() && !this.presentation;
   }
+  /** See the host's: for the writers of an item that is made or that does not go through {@link changeCanvasItems}. */
+  offTab(ids: readonly string[]): boolean {
+    return this.host.offTab(ids);
+  }
   /** Writes a canvas-item change as one undo step; an empty list leaves no `canvasItems` field in Map.md. */
   async changeCanvasItems(
     id: string,
@@ -88,6 +104,13 @@ export class CanvasItemEdits {
   ): Promise<void> {
     if (!this.map || !this.canEditCanvasItems()) return;
     if (!this.map.canvasItems?.some(item => (item as { id?: unknown }).id === id)) return;
+    const cards = (items: readonly CanvasItem[] = []): string[] =>
+      cardsOfItem(items.find(item => (item as { id?: unknown }).id === id));
+    if (this.offTab([...cards(this.map.canvasItems), ...cards(change(this.map.canvasItems))])) {
+      // What was dragged goes back to where it is stored.
+      this.host.render();
+      return;
+    }
     await this.mapWrite.mapChange(map => {
       // An empty frame (every member gone) is cleared with the next canvas write, so an undo of a topic removal still finds it.
       const alive = new Set(map.nodes.map(node => node.id));
@@ -104,6 +127,8 @@ export class CanvasItemEdits {
   }
   /** Moves an image by (dx, dy) in map units; a picture with a ring takes its cards, their branches, the text blocks under them and the pictures below them along. */
   async moveCanvasItem(id: string, dx: number, dy: number): Promise<void> {
+    if (this.map && this.offTab([...this.pictureFollowers(this.map, { images: [id] }).topics]))
+      return this.host.render();
     await this.changeCanvasItems(
       id,
       items => moveItem(items, id, dx, dy),

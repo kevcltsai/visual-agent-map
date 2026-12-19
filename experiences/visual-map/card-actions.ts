@@ -148,7 +148,7 @@ export interface CardActionContext {
   ids: readonly string[];
   nodes: readonly MapNode[];
   presentation: boolean;
-  /** The notes are still being read (true), or a 白話 tab is shown ("plain"): the tree is not changed from here (whenEditing, canEditSummary). */
+  /** The notes are still being read (true), or a card acted on stands on a tab ("plain"): the tree is not changed from here (whenEditing, canEditSummary). */
   readOnly: boolean | "plain";
   /** Topic selection mode. */
   multiSelect: boolean;
@@ -209,6 +209,8 @@ export interface CardAction {
   /** A menu separator falls between two actions of different groups. */
   group: number;
   warning?: boolean;
+  /** It only looks or marks, so it runs on a tab too (there a fold is of the view only). An action without it changes the tree and is refused there. */
+  onTab?: true;
   /** Whether the action belongs to this card at all (it has subtopics, it is an AI card…); one that does not is not offered. */
   applies?(ctx: CardActionContext): boolean;
   available(ctx: CardActionContext): CardAvailability;
@@ -221,8 +223,7 @@ type Gate = "presentation" | "readOnly" | "multiSelect" | "bookAi" | "bookStruct
 /** The gates in the order their reason is given. */
 function gate(ctx: CardActionContext, gates: readonly Gate[]): CardAvailability {
   if (gates.includes("presentation") && ctx.presentation) return off(CARD_ACTION_REASONS.presentation);
-  if (gates.includes("readOnly") && ctx.readOnly)
-    return off(ctx.readOnly === "plain" ? CARD_ACTION_REASONS.plainTab : CARD_ACTION_REASONS.readOnly);
+  if (gates.includes("readOnly") && ctx.readOnly) return off(CARD_ACTION_REASONS.readOnly);
   if (gates.includes("multiSelect") && ctx.multiSelect) return off(CARD_ACTION_REASONS.multiSelect);
   if (gates.includes("bookAi") && ctx.bookLock.ai) return off(CARD_ACTION_REASONS.bookLock);
   if (gates.includes("bookStructure") && ctx.bookLock.structure) return off(CARD_ACTION_REASONS.bookLock);
@@ -272,7 +273,7 @@ function lockState(ctx: CardActionContext): { nodes: MapNode[]; all: boolean } {
 /** The card acted on stands in an analysis tree: its menu leaves out what a conclusion and its evidence never use. */
 const inAnalysisTree = (ctx: CardActionContext): boolean => !!ctx.node && !!ctx.analysisRole?.(ctx.node.id);
 
-export const CARD_ACTIONS: readonly CardAction[] = [
+const ACTIONS: readonly CardAction[] = [
   {
     id: "add-topic",
     titleKey: "ui.command_map_add_topic",
@@ -330,6 +331,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   },
   {
     id: "open-note",
+    onTab: true,
     titleKey: "ui.card_menu_open_note",
     titles: { toolbar: "ui.card_tool_note" },
     icon: "file-text",
@@ -407,6 +409,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   },
   {
     id: "focus-branch",
+    onTab: true,
     titleKey: "ui.focus_branch",
     icon: "focus",
     scope: ["card"],
@@ -421,6 +424,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   },
   {
     id: "leave-focus",
+    onTab: true,
     titleKey: "ui.exit_branch_focus",
     icon: "minimize-2",
     scope: ["map"],
@@ -446,6 +450,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   },
   {
     id: "select-subtopics",
+    onTab: true,
     titleKey: "ui.select_subtopics",
     icon: "list-checks",
     scope: ["card"],
@@ -553,6 +558,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   },
   {
     id: "knowledge-ref-copy",
+    onTab: true,
     titleKey: "ui.knowledge_ref_copy",
     icon: "link",
     scope: ["card"],
@@ -578,6 +584,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   },
   {
     id: "impact",
+    onTab: true,
     titleKey: "ui.card_menu_impact",
     icon: "git-fork",
     scope: ["card"],
@@ -590,6 +597,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   },
   {
     id: "toggle-collapse",
+    onTab: true,
     titleKey: "ui.card_menu_collapse",
     titleFor: ctx => (ctx.node?.collapsed ? "ui.card_menu_expand" : "ui.card_menu_collapse"),
     icon: "chevrons-down-up",
@@ -600,8 +608,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     order: 170,
     group: 5,
     applies: hasChildren,
-    // On a tab a fold is of the view only, so it is not a change of the tree.
-    available: ctx => gate(ctx.readOnly === "plain" ? { ...ctx, readOnly: false } : ctx, CARD),
+    available: ctx => gate(ctx, CARD),
     run: ctx => ctx.host.toggleCollapse(card(ctx), ctx.surface !== "context")
   },
   {
@@ -636,6 +643,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   },
   {
     id: "zoom-fit",
+    onTab: true,
     titleKey: "ui.command_map_zoom_fit",
     icon: "maximize",
     scope: ["map"],
@@ -648,6 +656,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   },
   {
     id: "zoom-reset",
+    onTab: true,
     titleKey: "ui.command_map_zoom_reset",
     icon: "scan",
     scope: ["map"],
@@ -660,6 +669,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   },
   {
     id: "search",
+    onTab: true,
     titleKey: "ui.command_map_search",
     icon: "search",
     shortcut: "ui.shortcut_search_map",
@@ -673,6 +683,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   },
   {
     id: "shortcuts",
+    onTab: true,
     titleKey: "ui.command_map_shortcuts",
     icon: "keyboard",
     scope: ["map"],
@@ -802,6 +813,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   },
   {
     id: "ai-lock-selected",
+    onTab: true,
     titleKey: "ui.ai_lock_toggle",
     titleFor: ctx => (lockState(ctx).all ? "ui.ai_unlock_selected" : "ui.ai_lock_toggle"),
     icon: "lock",
@@ -831,6 +843,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   },
   {
     id: "finish-selection",
+    onTab: true,
     titleKey: "ui.selection_done",
     icon: "check",
     scope: ["multi"],
@@ -856,6 +869,17 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     }
   }
 ];
+
+/** Every action, each behind the tab check: on a tab only the ones marked `onTab` can run, so an action added later is refused there by itself. */
+export const CARD_ACTIONS: readonly CardAction[] = ACTIONS.map(action => ({
+  ...action,
+  available: ctx =>
+    ctx.readOnly !== "plain"
+      ? action.available(ctx)
+      : action.onTab
+        ? action.available({ ...ctx, readOnly: false })
+        : off(CARD_ACTION_REASONS.plainTab)
+}));
 
 /** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI explore | Style | Note" and the selection bar. ⋯ follows on a card. */
 export const CARD_TOOLBAR: Readonly<Record<"card" | "multi", readonly CardActionId[]>> = {

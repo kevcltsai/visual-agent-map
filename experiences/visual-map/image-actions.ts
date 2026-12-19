@@ -7,7 +7,7 @@ import { DEFAULT_CARD_HEIGHT } from "../../map-layout";
 import { ringImagesInTheWay } from "../../map-layout-text";
 import { isManagedMapPath, type ModelSource, type NewNoteInitial, type Note } from "../../repository";
 import { ImageNoteModal } from "./annotated-image-modals";
-import { type CanvasItemEdits } from "./canvas-item-edits";
+import { cardsOfItem, type CanvasItemEdits } from "./canvas-item-edits";
 import {
   convertToAnnotatedImage,
   convertToPlainImage,
@@ -131,6 +131,7 @@ export class ImageActions {
     if (!map || !this.imageRootAllowed() || !this.host.canvasItemEdits().canEditCanvasItems()) return;
     const plan = planImageRootConversion(map.canvasItems ?? [], map.nodes, imageId);
     if (plan.kind === "none") return;
+    if (this.host.canvasItemEdits().offTab(cardsOfItem(findAnnotatedImage(map.canvasItems ?? [], imageId)))) return;
     const mapPath = this.path,
       mapId = map.id;
     let card: PendingCard | null = null;

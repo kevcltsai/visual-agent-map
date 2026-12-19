@@ -147,12 +147,17 @@ export class TopicChatWindows {
     open.win.el.remove();
     return held;
   }
-  /** After a repaint: puts the window back next to its card, or closes it when its card or map is gone or a tab shows (`onTab`: no research there; its draft and task stay with the entry). */
-  remountTopicChat(held: boolean, onTab = false): void {
+  /** After a repaint: puts the window back next to its card, or closes it when its card or map is gone or its card stands on a tab (`onTab`: no research there; its draft and task stay with the entry). */
+  remountTopicChat(held: boolean, onTab: (id: string) => boolean = () => false): void {
     const open = this.topicChatRequest.topicChatOpen;
     if (!open) return;
     const map = this.map;
-    if (onTab || !map || map.id !== open.entry.mapId || !map.nodes.some(n => n.id === open.entry.nodeId)) {
+    if (
+      !map ||
+      map.id !== open.entry.mapId ||
+      onTab(open.entry.nodeId) ||
+      !map.nodes.some(n => n.id === open.entry.nodeId)
+    ) {
       this.closeTopicChatWindow();
       return;
     }

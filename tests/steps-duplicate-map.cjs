@@ -38,6 +38,15 @@ test('19 duplicateMap: copies the map and every note under new ids; the source i
   for (const [path, text] of before) assert.equal(contents.get(path), text, `${path} unchanged`);
 });
 
+test('duplicateMap: the copy has the tabs of each tree, with their texts', async () => {
+  const { repo, mapPath, root } = await sourceMap();
+  const tabs = [{ id: 'pkid', name: 'Kid', instruction: 'for a kid' }];
+  await repo.updateMap(mapPath, m => { m.plainTabs = { [root.id]: tabs }; });
+  const copy = await repo.readMap(await repo.duplicateMap(mapPath, 'Trip copy'));
+  assert.deepEqual(JSON.parse(JSON.stringify(copy.plainTabs)), { [copy.nodes[0].id]: tabs });
+  assert.deepEqual(JSON.parse(JSON.stringify((await repo.readMap(mapPath)).plainTabs)), { [root.id]: tabs });
+});
+
 test('19 duplicateMap: editing the copy never changes the original', async () => {
   const { repo, mapPath, map, child } = await sourceMap();
   const copy = await repo.readMap(await repo.duplicateMap(mapPath, 'Trip copy'));

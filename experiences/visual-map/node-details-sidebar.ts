@@ -134,7 +134,9 @@ export class NodeDetailsSidebar {
       if (intent === "user") throw new Error(t("ui.unable_to_open_the_right_details_sidebar"));
       return;
     }
-    const line = plainTab ? plainLine(await this.app().vault.cachedRead(file), plainTab) : undefined;
+    // "": the tree went back to its original, whose text starts at the top.
+    const line =
+      plainTab === "" ? 0 : plainTab ? plainLine(await this.app().vault.cachedRead(file), plainTab) : undefined;
     await leaf.openFile(file, line === undefined ? undefined : { eState: { line } });
     if (revision !== this.revision || this.detailsLeaf !== leaf) return;
     this.detailsPath = file.path;

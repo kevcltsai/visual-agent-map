@@ -2,6 +2,7 @@ import { findAnnotatedImage } from "./canvas-items";
 import {
   ChatActionWriter,
   chatAppearanceChange,
+  chatTouchesTab,
   skipped,
   type ChatOutcome,
   type ChatRun,
@@ -159,6 +160,7 @@ export class ChatReplyLater {
       let outcome: ChatOutcome;
       if (!same()) outcome = lost();
       else if (reply.noNewMap) outcome = skipped(reply.noNewMapReason);
+      else if (chatTouchesTab(action, run, this.map?.nodes ?? [])) outcome = skipped("ui.map_chat_skip_plain_tab");
       else {
         try {
           if (scope && action.kind === "run_map_action") {

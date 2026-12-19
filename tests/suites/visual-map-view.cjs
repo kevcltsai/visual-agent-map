@@ -3135,12 +3135,23 @@ const csParentDialog = ({ parents = {}, locked = false } = {}) => {
 };
 test('card search: the trail of ancestors is finite on a hierarchy that loops and joins titles top-down', () => {
   const { ancestorTrail } = load('ui/card-search-field.ts', { obsidian });
-  const nodes = [{ id: 'a', parentId: 'b' }, { id: 'b', parentId: 'c' }, { id: 'c', parentId: 'a' }, { id: 'r' }, { id: 'k', parentId: 'r' }, { id: 'x', parentId: 'k' }, { id: 'lost', parentId: 'gone' }];
+  const nodes = [{ id: 'a', parentId: 'b' }, { id: 'b', parentId: 'c' }, { id: 'c', parentId: 'a' }, { id: 'r' }, { id: 'k', parentId: 'r' }, { id: 'x', parentId: 'k' }, { id: 'lost', parentId: 'gone' }], byId = new Map(nodes.map(node => [node.id, node]));
   const title = id => id.toUpperCase();
-  assert.deepEqual(plain(ancestorTrail(nodes, 'a', title)), ['C', 'B'], 'a loop stops where it comes back to the start');
-  assert.deepEqual(plain(ancestorTrail(nodes, 'x', title)), ['R', 'K']);
-  assert.deepEqual(plain(ancestorTrail(nodes, 'lost', title)), [], 'a missing parent ends the walk');
-  assert.deepEqual(plain(ancestorTrail([{ id: 's', parentId: 's' }], 's', title)), [], 'a card that is its own parent');
+  assert.deepEqual(plain(ancestorTrail(byId, 'a', title)), ['C', 'B'], 'a loop stops where it comes back to the start');
+  assert.deepEqual(plain(ancestorTrail(byId, 'x', title)), ['R', 'K']);
+  assert.deepEqual(plain(ancestorTrail(byId, 'lost', title)), [], 'a missing parent ends the walk');
+  assert.deepEqual(plain(ancestorTrail(new Map([['s', { id: 's', parentId: 's' }]]), 's', title)), [], 'a card that is its own parent');
+});
+test('card search sources: reading every card of a map costs the same per card however many cards there are', () => {
+  const { ChatSources } = load('experiences/visual-map/chat-sources.ts', { obsidian });
+  const perCard = count => {
+    let reads = 0;
+    const nodes = Array.from({ length: count }, (_, i) => ({ parentId: i ? 'n0' : null, path: `n${i}.md`, get id() { reads++; return `n${i}`; } }));
+    const rows = new ChatSources({ session: () => ({ map: { nodes }, notes: new Map() }) }).cardSearchSources(() => true);
+    assert.deepEqual(plain(rows.at(-1)), { id: `n${count - 1}`, title: `n${count - 1}.md`, trail: ['n0.md'], enabled: true });
+    return reads / count;
+  };
+  assert.equal(perCard(400), perCard(20));
 });
 test('card search: rows match the title ignoring case, keep the root row last, and say when nothing matches', () => {
   const { buildRows } = load('ui/card-search-field.ts', { obsidian });

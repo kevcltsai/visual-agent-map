@@ -100,12 +100,12 @@ export class ChatSources {
   /** Rows for a card search: the cards `include` keeps, each with its title and the titles above it. */
   cardSearchSources(include: (node: MapNode) => boolean, enabled?: (node: MapNode) => boolean): CardSearchSource[] {
     const nodes = this.map?.nodes ?? [];
-    const titleOf = (id: string): string =>
-      this.notes.get(id)?.title ?? nodes.find(candidate => candidate.id === id)?.path ?? "";
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    const titleOf = (id: string): string => this.notes.get(id)?.title ?? byId.get(id)?.path ?? "";
     return nodes.filter(include).map(item => ({
       id: item.id,
       title: titleOf(item.id),
-      trail: ancestorTrail(nodes, item.id, titleOf),
+      trail: ancestorTrail(byId, item.id, titleOf),
       enabled: enabled ? enabled(item) : true
     }));
   }

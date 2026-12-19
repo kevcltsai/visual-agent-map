@@ -76,6 +76,8 @@ export interface Settings {
   findVideos: boolean;
   /** 「先做企劃再查」: every research lists each card's points first and looks them up one by one. Off by default. */
   planThenSearch: boolean;
+  /** The most 字 a 深摘要 takes: a ceiling the AI may stay well under. One value for every map. */
+  deepSummaryMax: number;
   /** The one reasoning level that goes with `cliModel` (the key keeps its first name). */
   cliReasoning: ReasoningLevel;
   /** The model settings as they were before they became one model and one level; written once, never read by the app. */
@@ -114,6 +116,9 @@ export function defaultProofModel(authorModel: string): string {
   return authorModel.includes("sonnet") ? "claude:opus" : "claude:sonnet";
 }
 const BOOK_PROOF_MODEL = defaultProofModel(BOOK_WRITE_MODEL);
+/** The range the user may set {@link Settings.deepSummaryMax} to. */
+export const DEEP_SUMMARY_MAX_RANGE = { min: 50, max: 300 } as const;
+
 export const DEFAULT_SETTINGS: Settings = {
   detailTemplates: [],
   promptPresets: [],
@@ -135,6 +140,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mapChatFindImages: true,
   findVideos: true,
   planThenSearch: false,
+  deepSummaryMax: 200,
   mapChatRecords: false,
   autoTidyOnFold: false,
   bookPlanModel: BOOK_PLAN_MODEL,

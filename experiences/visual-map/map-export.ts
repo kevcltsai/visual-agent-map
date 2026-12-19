@@ -96,6 +96,8 @@ const COLOR = /^(?:#[0-9a-fA-F]{3,8}|(?:rgb|hsl)a?\(\s*[\d.%\s,/-]+\)|[a-zA-Z]{3
 const PATH_DATA = /^[MmLlHhVvCcSsQqTtAaZz0-9\s,.eE+-]+$/;
 const FONT = "sans-serif";
 const TEXT_LIMIT = 300;
+/** Lines one text keeps: a 深摘要 at its highest limit wraps to more than 20 on a narrow card. */
+const LINE_LIMIT = 60;
 
 const num = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
@@ -162,7 +164,7 @@ function numberIn(value: unknown, min: number, max: number): number | undefined 
 }
 function textLines(title: string | string[]): string[] {
   const raw = Array.isArray(title) ? title : String(title ?? "").split(/\r?\n/);
-  return raw.slice(0, 20).map(line => String(line).slice(0, TEXT_LIMIT));
+  return raw.slice(0, LINE_LIMIT).map(line => String(line).slice(0, TEXT_LIMIT));
 }
 
 /** Builds the export SVG from a scene. Returns "" when the canvas size itself is unusable. */

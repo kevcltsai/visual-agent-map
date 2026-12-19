@@ -325,7 +325,8 @@ export class ResearchLevels {
           model: base.model,
           reasoning: base.reasoning,
           title: map.title,
-          today: localDate(new Date())
+          today: localDate(new Date()),
+          summaryMax: this.plugin.settings.deepSummaryMax
         };
         const tree = treeOf(nodes, id).map(card => ({
           id: card.id,
@@ -684,7 +685,8 @@ export class ResearchLevels {
             write,
             findings,
             covers: web && mapChatFindImages && !contents.has(write[0]),
-            today
+            today,
+            summaryMax: this.plugin.settings.deepSummaryMax
           },
           signal
         );

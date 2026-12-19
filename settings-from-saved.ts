@@ -6,6 +6,7 @@ import {
   AI_TASK_TIMEOUT_CHOICES,
   MAX_AUTO_CALLS_CHOICES,
   READING_SCALES,
+  DEEP_SUMMARY_MAX_RANGE,
   DEFAULT_SETTINGS,
   defaultProofModel,
   normalizeMapChatWidth,
@@ -163,6 +164,10 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     readingScale: (READING_SCALES as readonly number[]).includes(saved?.readingScale as number)
       ? (saved?.readingScale as number)
       : DEFAULT_SETTINGS.readingScale,
+    deepSummaryMax:
+      typeof saved?.deepSummaryMax === "number" && Number.isFinite(saved.deepSummaryMax)
+        ? Math.round(Math.min(DEEP_SUMMARY_MAX_RANGE.max, Math.max(DEEP_SUMMARY_MAX_RANGE.min, saved.deepSummaryMax)))
+        : DEFAULT_SETTINGS.deepSummaryMax,
     previewScale:
       saved?.previewScale !== undefined
         ? clampPreviewScale(saved.previewScale)

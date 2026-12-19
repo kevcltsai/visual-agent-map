@@ -1206,3 +1206,28 @@ test('the message of a stopped run says what is saved and what was not written',
   assert.doesNotMatch(say({ done: 0 }), /Saved:/);
   assert.doesNotMatch(say({ stopped: false }), /Saved:|Not reached: /);
 });
+
+test('a deep summary shorter than 60 characters is still one: it carries the mark, and the next run does not show it to the AI', async () => {
+  const short = id => `短的深摘要${id}。`;
+  const h = await tree({ outline: request => new Map([...request.write].map(id => [id, { summary: short(id), preview: `Preview of ${id}.` }])) });
+  await h.view.treeProof.levels.start('outline');
+  assert.equal((await h.note(h.kids[0])).summary, short(h.kids[0].id));
+  await h.view.treeProof.levels.start('outline');
+  assert.deepEqual(h.calls.at(-1).cards.map(card => card.summary).join(''), '');
+  assert.equal((await h.note(h.kids[0])).researchOutline, true);
+});
+
+test('深摘要字數上限: under the switches of the arrow menu; the number typed goes to every call and is saved', async () => {
+  const h = await tree();
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.calls[0].summaryMax, 200);
+  let saved = 0;
+  h.view.plugin.saveSettings = async () => { saved++; };
+  const item = h.view.researchBar.summaryMaxItem();
+  assert.equal(item.title, 'Deep summary limit: 200 characters');
+  h.view.plugin.settings.deepSummaryMax = 120;
+  assert.equal(h.view.researchBar.summaryMaxItem().title, 'Deep summary limit: 120 characters');
+  assert.equal(saved, 0);
+  await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
+  assert.equal(h.calls.at(-1).summaryMax, 120);
+});

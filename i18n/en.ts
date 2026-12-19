@@ -3992,6 +3992,9 @@ export const en = {
   "ui.research_failed_cards_0": "Failed: {0}.",
   "ui.research_failed_cards_0_1": "Failed: {0} and others, {1} cards in all.",
   "ui.research_cards_stopped_0": "You stopped {0}; its content is as it was.",
+  "ui.research_summary_max_title_0_1": "Deep summary limit ({0}–{1} Chinese characters; in English, 0.6 words each)",
+  "ui.research_summary_max_problem_0_1": "Enter a whole number from {0} to {1}",
+  "ui.research_summary_max_0": "Deep summary limit: {0} characters",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":

@@ -2796,7 +2796,7 @@ export class VisualAgentMapView extends ItemView {
     // Outside paint(): the paint tail is pinned by the view.ts wiring tests (34, 42).
     this.noteLoading.lockWhileLoading();
     this.cardFit.settleCardHeights();
-    if (this.treeProof.plain.any()) void this.treeProof.plain.afterPaint();
+    if (this.treeProof.plain.any() || this.map?.plainTabs) void this.treeProof.plain.afterPaint();
     this.chat?.refreshPlan?.(); // A waiting suggestion's Adopt follows the cards (merged or deleted greys it at once).
     this.reviewControl.treeProposalsWindow?.refresh(); // So does the open proposals list (an undo brings its rows back).
   }

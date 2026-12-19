@@ -386,3 +386,23 @@ test('the roots of a large selection read each parent once, not once per pair of
   assert.deepEqual(h.view.topicRemoval.selectedRoots().map(n => n.id), ['n0']);
   assert.ok(reads <= 240, `${reads} reads for 120 cards`);
 });
+
+test('one drag step measures the cards that stay before it writes any line, and still sees a card that moved meanwhile', () => {
+  const h = harness();
+  const log = [];
+  for (const el of Object.values(h.cards)) {
+    const left = { value: el.offsetLeft };
+    Object.defineProperty(el, 'offsetLeft', { get() { log.push('read'); return left.value; }, set(value) { left.value = value; } });
+  }
+  for (const path of [...Object.values(h.edges), h.relation]) { const write = path.setAttribute; path.setAttribute = function (...args) { log.push('write'); return write.apply(this, args); }; }
+  const lines = h.view.cardDragLines.groupDragEdges(new Map([['a', h.cards.a], ['b', h.cards.b]]));
+  log.length = 0;
+  lines.update(10, 20);
+  assert.ok(log.includes('read') && log.includes('write'));
+  assert.ok(log.lastIndexOf('read') < log.indexOf('write'), log.join(' '));
+  assert.equal(log.filter(entry => entry === 'read').length, 3, 'root, c and d once each');
+  assert.match(h.edges['a>c'].attrs.d, / 800 50$/);
+  h.cards.c.offsetLeft = 900;
+  lines.update(10, 20);
+  assert.match(h.edges['a>c'].attrs.d, / 900 50$/, 'the line ends where the card is now');
+});

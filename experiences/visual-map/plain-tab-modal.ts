@@ -1,20 +1,19 @@
 import { Modal, Setting, type App, type TextAreaComponent, type TextComponent } from "obsidian";
 import { t } from "../../i18n";
 import { PLAIN_INSTRUCTION_MAX, PLAIN_NAME_MAX, type PlainTab } from "../../core/plain-language/tabs";
-import type { PlainTemplate } from "../../core/plain-language/templates";
+import { renderPlainTemplateList, type PlainTemplateStore } from "../../ui/plain-templates-list";
 import type { PlainTabDraft } from "./plain-view";
 
 /**
- * Adds a tab or changes one: its name and its tone. A template (the user's list, edited in the settings) only fills the
- * two fields; 管理範本… after them opens that list on the settings page.
+ * Adds a tab or changes one: its name and its tone. A template (the user's list, kept in the settings) only fills the two
+ * fields; 編輯範本 after the chips edits, adds and deletes templates right here.
  */
 export class PlainTabModal extends Modal {
   private answer: PlainTabDraft | null = null;
   constructor(
     app: App,
     private readonly tab: PlainTab | undefined,
-    private readonly templates: readonly PlainTemplate[],
-    private readonly manageTemplates: () => void,
+    private readonly templates: PlainTemplateStore,
     private readonly resolve: (answer: PlainTabDraft | null) => void
   ) {
     super(app);
@@ -27,24 +26,38 @@ export class PlainTabModal extends Modal {
     const templates = new Setting(contentEl)
       .setName(t("ui.plain_dialog_templates"))
       .setClass("vam-plain-templates-row");
-    for (const template of this.templates)
-      templates.addButton(button =>
-        button.setButtonText(template.name).onClick(() => {
+    // 編輯範本 swaps the chips for the editable list, in this dialog; 完成 brings back the chips as the list now is.
+    const list = contentEl.createDiv("vam-plain-templates-edit");
+    list.hidden = true;
+    templates.settingEl.after(list);
+    const chips = (): void => {
+      templates.controlEl.empty();
+      for (const template of this.templates.list()) {
+        const chip = templates.controlEl.createEl("button", { text: template.name });
+        chip.addEventListener("click", () => {
           name.setValue(template.name);
           tone.setValue(template.tone);
-        })
-      );
-    // After the chips (or alone when none is saved): the settings section where they are added, changed and deleted.
-    const manage = templates.controlEl.createEl("a", {
-      text: t("ui.plain_templates_manage"),
-      cls: "vam-field-link",
-      attr: { href: "#", role: "link" }
-    });
-    manage.addEventListener("click", (event: Event) => {
-      event.preventDefault();
-      this.close();
-      this.manageTemplates();
-    });
+        });
+      }
+      const edit = templates.controlEl.createEl("a", {
+        text: t("ui.plain_templates_edit_list"),
+        cls: "vam-field-link",
+        attr: { href: "#", role: "button" }
+      });
+      edit.addEventListener("click", (event: Event) => {
+        event.preventDefault();
+        templates.controlEl.empty();
+        list.hidden = false;
+        renderPlainTemplateList(list.createDiv(), this.templates);
+        const done = list.createEl("button", { text: t("ui.plain_templates_done"), cls: "vam-plain-templates-done" });
+        done.addEventListener("click", () => {
+          list.empty();
+          list.hidden = true;
+          chips();
+        });
+      });
+    };
+    chips();
     new Setting(contentEl).setName(t("ui.plain_dialog_name")).addText(text => {
       name = text.setValue(this.tab?.name ?? "");
       text.inputEl.setAttr("maxlength", String(PLAIN_NAME_MAX));

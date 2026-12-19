@@ -1115,7 +1115,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
           // No row for aimFolder: AIM was removed, and the saved value is kept untouched (an old AIM map's container).
         ]
       },
-      plainTemplatesGroup(this.plugin, () => this.update()),
+      plainTemplatesGroup(this.plugin),
       {
         type: "group",
         heading: t("ui.settings_group_advanced"),

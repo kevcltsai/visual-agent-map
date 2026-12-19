@@ -3809,5 +3809,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_templates_intro": "新增分页时可以直接套用的名称和语气。",
   "ui.plain_templates_add": "新增模板",
   "ui.plain_templates_delete": "删除",
-  "ui.plain_templates_manage": "管理模板…"
+  "ui.plain_templates_edit_list": "编辑模板",
+  "ui.plain_templates_done": "完成"
 };

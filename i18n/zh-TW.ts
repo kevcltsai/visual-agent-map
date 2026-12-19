@@ -3811,5 +3811,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_templates_intro": "新增分頁時可以直接套用的名稱和語氣。",
   "ui.plain_templates_add": "新增範本",
   "ui.plain_templates_delete": "刪除",
-  "ui.plain_templates_manage": "管理範本…"
+  "ui.plain_templates_edit_list": "編輯範本",
+  "ui.plain_templates_done": "完成"
 };

@@ -4084,7 +4084,8 @@ export const en = {
   "ui.plain_templates_intro": "Names and tones you can apply when adding a tab.",
   "ui.plain_templates_add": "New template",
   "ui.plain_templates_delete": "Delete",
-  "ui.plain_templates_manage": "Manage templates…"
+  "ui.plain_templates_edit_list": "Edit templates",
+  "ui.plain_templates_done": "Done"
 } as const;
 
 export type TranslationKey = keyof typeof en;

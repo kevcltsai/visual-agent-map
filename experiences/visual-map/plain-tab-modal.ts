@@ -1,16 +1,20 @@
 import { Modal, Setting, type App, type TextAreaComponent, type TextComponent } from "obsidian";
 import { t } from "../../i18n";
 import { PLAIN_INSTRUCTION_MAX, PLAIN_NAME_MAX, type PlainTab } from "../../core/plain-language/tabs";
+import type { PlainTemplate } from "../../core/plain-language/templates";
 import type { PlainTabDraft } from "./plain-view";
 
-const TEMPLATES = ["plain", "kid", "friend"] as const;
-
-/** Adds a tab or changes one: its name and its tone. A template only fills the two fields. */
+/**
+ * Adds a tab or changes one: its name and its tone. A template (the user's list, from the settings) only fills the two
+ * fields; "Manage templates…" after them opens that list on the settings page.
+ */
 export class PlainTabModal extends Modal {
   private answer: PlainTabDraft | null = null;
   constructor(
     app: App,
     private readonly tab: PlainTab | undefined,
+    private readonly templates: readonly PlainTemplate[],
+    private readonly manageTemplates: () => void,
     private readonly resolve: (answer: PlainTabDraft | null) => void
   ) {
     super(app);
@@ -21,13 +25,23 @@ export class PlainTabModal extends Modal {
     let name!: TextComponent;
     let tone!: TextAreaComponent;
     const templates = new Setting(contentEl).setName(t("ui.plain_dialog_templates"));
-    for (const id of TEMPLATES)
+    for (const template of this.templates)
       templates.addButton(button =>
-        button.setButtonText(t(`ui.plain_template_${id}`)).onClick(() => {
-          name.setValue(t(`ui.plain_template_${id}`));
-          tone.setValue(t(`ui.plain_template_${id}_tone`));
+        button.setButtonText(template.name).onClick(() => {
+          name.setValue(template.name);
+          tone.setValue(template.tone);
         })
       );
+    const manage = templates.controlEl.createEl("a", {
+      text: t("ui.plain_templates_manage"),
+      cls: "vam-field-link",
+      attr: { href: "#", role: "link" }
+    });
+    manage.addEventListener("click", (event: Event) => {
+      event.preventDefault();
+      this.close();
+      this.manageTemplates();
+    });
     new Setting(contentEl).setName(t("ui.plain_dialog_name")).addText(text => {
       name = text.setValue(this.tab?.name ?? "");
       text.inputEl.setAttr("maxlength", String(PLAIN_NAME_MAX));

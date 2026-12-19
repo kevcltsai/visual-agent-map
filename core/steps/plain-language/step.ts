@@ -127,9 +127,19 @@ const unmarked = (text: string, original: string): string =>
 const safe = (text: string): string => noComment(neutralizeAiMarkdown(text));
 
 const FULL_WIDTH: Record<string, string> = { ",": "，", ";": "；", ":": "：", "?": "？", "!": "！" };
+/** Code and link destinations are copied from the note and stay exactly as they are. */
+const VERBATIM =
+  /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`|\]\([^)\n]*\)|\[\[[^\]\n]*\]\]|<[^>\n]*>|https?:\/\/\S+)/;
 /** A Chinese sentence sometimes comes back with a half-width mark in it; only one between Chinese characters is changed. */
 const fullWidth = (text: string): string =>
-  text.replace(/(?<=[\u4e00-\u9fff」』）])[,;:?!](?=[\u4e00-\u9fff「『（」』）]|$)/gm, mark => FULL_WIDTH[mark]);
+  text
+    .split(VERBATIM)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part.replace(/(?<=[\u4e00-\u9fff」』）])[,;:?!](?=[\u4e00-\u9fff「『（」』）]|$)/gm, mark => FULL_WIDTH[mark])
+    )
+    .join("");
 
 export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLanguageReply> = {
   id: "plain-language",

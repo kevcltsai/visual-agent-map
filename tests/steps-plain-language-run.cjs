@@ -424,6 +424,12 @@ test('the step: a half-width mark between Chinese characters becomes full width;
   assert.equal(text.preview, '他問：「走嗎？」 price, 1,000');
 });
 
+test('the step: code and link destinations keep their half-width marks', () => {
+  const kept = '`印("你好,世界")`\n\n```\n印("你好,世界")\n```\n\n[[甲,乙]] https://example.com/甲,乙';
+  const text = retell([card('a', '原文 https://example.com/甲,乙')], [{ summary: '他說,好了。', preview: `他說,看。\n\n${kept}` }]).texts.get('a');
+  assert.equal(text.preview, `他說，看。\n\n${kept}`);
+});
+
 test('a card the AI would not retell is not written and the end message names it; the others are written', async () => {
   const h = await tree();
   h.reply = request => { const reply = all(request); const { id } = request.cards[1]; reply.texts.delete(id); reply.lacking.add(id); return reply; };

@@ -88,3 +88,79 @@ test('neighbour passes: a note edited after the pass read it is computed again f
   assert.match(r.prompts.get('c2.md'), /owner line/);
   assert.ok(!/Gone/.test(r.prompts.get('c2.md')));
 });
+
+// ---- which open notes are chapters ----
+function jobs(mapCount) {
+  const { TFile } = S.obsidian;
+  class MarkdownView {}
+  const { BookChapterJobs } = S.load('experiences/visual-map/book-chapter-jobs.ts', { obsidian: { ...S.obsidian, MarkdownView } });
+  const files = new Map(), text = new Map(), reads = [], calls = [];
+  let scans = 0;
+  const put = (path, content) => {
+    if (!files.has(path)) files.set(path, new TFile(path));
+    files.get(path).stat = { mtime: (files.get(path).stat.mtime ?? 0) + 1, size: content.length };
+    text.set(path, content);
+  };
+  const book = (i, order) => {
+    const nodes = ['r', 'a', 'b'].map((id, at) => ({ id, parentId: at ? 'r' : null, path: `M${i}/${id}.md`, x: 0, y: 0, collapsed: false }));
+    const now = '2026-11-17T00:00:00.000Z';
+    const bookPipeline = { v: 1, runId: `run${i}`, phase: 'writing', status: 'running', revision: 1, order, globalPlanned: true, attempts: { global: 0 }, revisions: {}, budget: { used: 0, limit: 10 }, startedAt: now, phaseStartedAt: now };
+    return `---\nvisual-agent-map: true\n---\n\`\`\`agent-map\n${JSON.stringify({ id: `m${i}`, title: 'T', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 }, ...(order ? { bookPipeline } : {}) })}\n\`\`\`\n`;
+  };
+  for (let i = 0; i < mapCount; i++) {
+    put(`M${i}/Map.md`, book(i, i % 2 ? undefined : ['r', 'a', 'b']));
+    for (const id of ['r', 'a', 'b']) put(`M${i}/${id}.md`, `---\nagent-map-node: true\n---\n`);
+  }
+  put('Broken/Map.md', '---\nvisual-agent-map: true\n---\nno map here');
+  const app = {
+    vault: { getMarkdownFiles: () => [...files.values()], getAbstractFileByPath: path => files.get(path) ?? null, read: async file => { reads.push(file.path); return text.get(file.path); } },
+    metadataCache: { getFileCache: file => ({ frontmatter: { [/Map\.md$/.test(file.path) ? 'visual-agent-map' : 'agent-map-node']: true } }) },
+    workspace: { getLeavesOfType: () => [] }
+  };
+  const { parseMap } = S.load('map-model.ts');
+  const host = {
+    app: () => app, isRunning: () => false, isApplyingNotes: () => false,
+    readableMaps: async () => {
+      scans++;
+      const out = [];
+      for (const file of files.values()) if (/Map\.md$/.test(file.path)) try { out.push({ file, map: parseMap(await app.vault.read(file)) }); } catch { /* skipped */ }
+      return out;
+    },
+    applyNotes: async (...args) => { calls.push(args.slice(0, 2)); return 'applied'; },
+    refindSlot: async (...args) => { calls.push(args.slice(0, 3)); return 'found'; }
+  };
+  return { jobs: new BookChapterJobs(host), files, put, book, reads, calls, scans: () => scans };
+}
+
+test('chapter lookup: every map is read once; a tab switch reads none, a saved map only itself; the answer follows the maps', async () => {
+  const r = jobs(6);
+  const look = async (...paths) => [...(await r.jobs.bookChapterPaths(paths))];
+  assert.deepEqual(await look('M0/a.md', 'M1/a.md'), ['M0/a.md'], 'only the note of a map with a book');
+  assert.equal(r.reads.length, 7, 'six maps and the broken one');
+  assert.equal(r.jobs.chapterMaps.get('M0/a.md'), 'M0/Map.md');
+  r.reads.length = 0;
+  assert.deepEqual(await look('M0/a.md', 'M2/b.md'), ['M0/a.md', 'M2/b.md']);
+  assert.deepEqual(r.reads, [], 'no map changed');
+  r.put('M0/Map.md', r.book(0, ['r', 'b']));
+  assert.deepEqual(await look('M0/a.md', 'M0/b.md', 'M2/b.md'), ['M0/b.md', 'M2/b.md'], 'a chapter that left the book');
+  assert.deepEqual(r.reads, ['M0/Map.md']);
+  assert.equal(r.jobs.chapterMaps.has('M0/a.md'), false);
+  r.files.delete('M2/Map.md');
+  assert.deepEqual(await look('M2/b.md'), []);
+  assert.equal(r.jobs.chapterMaps.has('M2/b.md'), false, 'a deleted map');
+});
+
+test('chapter jobs: the map the chapter was last seen in is read, not every map; a chapter that moved is still found', async () => {
+  const r = jobs(6);
+  const signal = new AbortController().signal;
+  await r.jobs.bookChapterPaths(['M2/a.md']);
+  r.reads.length = 0;
+  assert.equal(await r.jobs.runBookNotes('M2/a.md', signal), 'applied');
+  assert.equal(await r.jobs.runBookRefind('M2/a.md', 'u', signal), 'found');
+  assert.deepEqual(r.calls, [['M2/Map.md', 'a'], ['M2/Map.md', 'a', 'u']]);
+  assert.deepEqual(r.reads, ['M2/Map.md', 'M2/Map.md']); assert.equal(r.scans(), 0);
+  r.jobs.chapterMaps.set('M2/a.md', 'M4/Map.md');
+  assert.equal(await r.jobs.runBookNotes('M2/a.md', signal), 'applied');
+  assert.deepEqual(r.calls.at(-1), ['M2/Map.md', 'a']); assert.equal(r.scans(), 1);
+  await assert.rejects(r.jobs.runBookNotes('M1/a.md', signal), error => error.code === 'missing');
+});

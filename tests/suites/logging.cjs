@@ -178,3 +178,54 @@ integrationTest('AI exchange log: milestones are optional, validated as an objec
     assert.deepEqual(errors, []);
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
+
+test('AI exchange log: the steps of a running call share one write of the whole log; its end and a clear are written at once', async () => {
+  const timers = [];
+  const { AiExchangeLog } = load('ai-exchange-log.ts', {}, { setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout: id => { timers[id - 1] = null; } });
+  const writes = [], files = {};
+  const adapter = { exists: async p => p in files, read: async p => files[p], write: async (p, data) => { writes.push(data); files[p] = data; }, rename: async (p, to) => { files[to] = files[p]; delete files[p]; }, remove: async p => { delete files[p]; } };
+  const log = new AiExchangeLog(adapter, 'log.json', error => assert.fail(String(error)));
+  const settle = () => new Promise(resolve => setTimeout(resolve, 5));
+  log.begin({ id: 'a', startedAt: new Date().toISOString(), topic: 'T', mode: 'task', model: 'm', effort: 'low' });
+  log.sent('a', 'request', 'prompt'); log.received('a', 'reply'); log.milestones('a', { receivedAt: 'x' }); log.parsed('a'); await settle();
+  assert.equal(writes.length, 0);
+  log.completed('a'); await settle();
+  assert.equal(writes.length, 1); assert.equal(JSON.parse(files['log.json'])[0].status, 'completed'); assert.deepEqual(timers.filter(Boolean), []);
+  log.begin({ id: 'b', startedAt: new Date().toISOString(), topic: 'T', mode: 'task', model: 'm', effort: 'low' }); await settle();
+  assert.equal(writes.length, 1); timers.filter(Boolean)[0](); await settle();
+  assert.equal(writes.length, 2, 'a call that keeps running is still on disk after the wait');
+  log.clear(); await settle(); assert.equal(files['log.json'], '[]');
+});
+test('prompt monitor window: a running call does not rebuild the list, an open exchange stays open, long texts are only drawn when opened', async () => {
+  const dom = require('../support-dom.cjs');
+  const timers = [], buttons = [];
+  class Setting {
+    setName() { return this; }
+    addToggle() { return this; }
+    addButton(build) { const b = { setButtonText(text) { b.text = text; return b; }, setCta() { return b; }, setDestructive() { return b; }, onClick(fn) { b.click = fn; return b; } }; build(b); buttons.push(b); return this; }
+  }
+  const { DebugLogModal } = load('ui/modals/debug-log-modal.ts', { obsidian: { ...obsidian, Modal: dom.makeModal(), Setting } }, { setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout: id => { timers[id - 1] = null; } });
+  const { AiExchangeLog } = load('ai-exchange-log.ts', {}, { setTimeout: () => 1, clearTimeout() {} });
+  const adapter = { exists: async () => false, write: async () => {}, rename: async () => {}, remove: async () => {} };
+  const log = new AiExchangeLog(adapter, 'log.json', () => {}), logs = new logging.LogManager(10);
+  const begin = id => log.begin({ id, startedAt: new Date().toISOString(), topic: id, mode: 'task', model: 'm', effort: 'low' });
+  begin('old'); log.sent('old', 'request-old', 'prompt-old'); log.completed('old'); begin('new');
+  const modal = new DebugLogModal({}, logs, log, () => true); modal.open();
+  const rows = () => dom.findAll(modal.contentEl, el => el.tag === 'details');
+  const summary = row => row.children[0].text, pres = row => dom.findAll(row, el => el.tag === 'pre').map(el => el.text);
+  const redraw = () => { const due = timers.splice(0).filter(Boolean); due.forEach(fn => fn()); return due.length; };
+  const [, old] = rows();
+  assert.deepEqual(pres(old), [], 'a closed row holds no request or reply');
+  old.open = true; old.fire('toggle'); assert.ok(pres(old).includes('request-old'));
+  const list = dom.findAll(modal.contentEl, el => dom.hasCls(el, 'vam-debug-log-list'))[1]; list.scrollTop = 70;
+  log.sent('new', 'request-new', 'prompt-new'); log.received('new', 'reply'); logs.appendLog('info', 'line');
+  assert.equal(rows()[1], old); assert.equal(redraw(), 1, 'one redraw for the three events');
+  assert.equal(rows()[1], old, 'the unchanged row keeps its element'); assert.equal(old.open, true);
+  assert.match(summary(rows()[0]), /Received|received/);
+  assert.equal(dom.findAll(modal.contentEl, el => dom.hasCls(el, 'vam-debug-log-list'))[1].scrollTop, 70);
+  const fresh = rows()[0]; fresh.open = true; fresh.fire('toggle');
+  log.completed('new'); redraw();
+  assert.notEqual(rows()[0], fresh); assert.equal(rows()[0].open, true, 'a changed row that was open stays open'); assert.ok(pres(rows()[0]).includes('reply'));
+  log.begin({ id: 'late', startedAt: new Date().toISOString(), topic: 'late', mode: 'task', model: 'm', effort: 'low' });
+  modal.close(); assert.equal(redraw(), 0, 'nothing is drawn after closing');
+});

@@ -368,7 +368,7 @@ test('research all: one plan before any research, the leaf batch does not plan a
     assert.deepEqual(h.asks.map(e => `${e.mode}:${e.title}`), ['task:Kid1', 'task:Kid2', 'synthesize:Root']);
     assert.match(h.asks.find(e => e.title === 'Kid2').planBrief, /42/, 'the dependant gets the owner value');
     assert.ok(h.asks.at(-1).planBrief.includes('Q Root'), 'the parent integration carries its brief');
-    assert.match(lastNotice(), /3 done, 0 skipped, 0 failed/);
+    assert.match(lastNotice(), /3 updated, 0 skipped, 0 failed/);
   } finally { h.restore(); }
 });
 
@@ -390,7 +390,7 @@ test('research all: the plan fails twice: no research, no integration, the cover
     await h.view.researchAll.startResearchAll();
     assert.equal(h.asks.length, 0);
     assert.ok(notices.some(text => String(text).includes('plan runner down')), 'the reason is shown');
-    assert.match(lastNotice(), /0 done, 0 skipped, 3 failed/);
+    assert.match(lastNotice(), /0 updated, 0 skipped, 3 failed/);
   } finally { h.restore(); }
 });
 
@@ -404,7 +404,7 @@ test('research all: stopped while the plan is made: stopped, no research', async
     h.view.researchAll.stopResearchAll();
     await run;
     assert.equal(h.asks.length, 0);
-    assert.match(lastNotice(), /stopped, 3 cards: 0 done, 3 skipped, 0 failed\. Not reached: 3; nothing was written to them/);
+    assert.match(lastNotice(), /stopped, 3 cards: 0 updated, 3 skipped, 0 failed\. Not reached: 3; nothing was written to them/);
   } finally { h.restore(); }
 });
 
@@ -599,7 +599,7 @@ test('B1 (research all): another map shown or the view closed while the leaves r
     await h.view.researchAll.startResearchAll();
     assert.equal(h.asks.some(e => e.mode === 'synthesize'), false, `${how}: the parent is never asked`);
     assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT', how);
-    assert.match(lastNotice(), /stopped|0 done/, how);
+    assert.match(lastNotice(), /stopped|0 updated/, how);
   }
 });
 
@@ -766,7 +766,7 @@ test('B5 (research all): every leaf failed and none had a text before: the paren
   await h.view.researchAll.startResearchAll();
   assert.equal(h.asks.some(e => e.mode === 'synthesize'), false, 'the integration is never asked');
   assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT');
-  assert.match(lastNotice(), /0 done/);
+  assert.match(lastNotice(), /0 updated/);
 });
 
 // ---- Research editor round 2, G2: R2-2 (one rule for what a card gives), R2-3 (the map's language), M-c (cards that did not run), M-d (map changed before the plan) ----

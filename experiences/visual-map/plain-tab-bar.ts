@@ -1,6 +1,6 @@
 import { Menu, Notice, type App } from "obsidian";
 import { t } from "../../i18n";
-import { PLAIN_TABS_MAX } from "../../core/plain-language/tabs";
+import { PLAIN_TABS_MAX, type PlainTab } from "../../core/plain-language/tabs";
 import { PlainTabModal } from "./plain-tab-modal";
 import type { PlainTabDraft, PlainView } from "./plain-view";
 import { placeMarks, roomAt, type Box } from "./plain-tab-place";
@@ -11,10 +11,14 @@ export interface PlainTabBarHost {
   plainView(): PlainView;
   /** False while the map cannot be changed or while something runs on it. */
   editable(): boolean;
-  /** 全部改寫 of the tab a tree shows: the cards with no text yet, and those whose original changed. */
-  rewrite(rootId: string): void;
-  /** Writes every card of the tab a tree shows again (what the user edited stays). */
-  rewriteAgain(rootId: string): void;
+  /** Rewrites the tab a tree shows: the cards it still needs, or with `all` every card again (what the user edited stays). */
+  rewrite(rootId: string, all: boolean): void;
+  /** How many cards of the tree a rewrite of `tab` would write now. */
+  pending(rootId: string, tab: PlainTab): Promise<number>;
+  /** True while this tree's tab is being rewritten. */
+  rewriting(rootId: string): boolean;
+  /** Stops the rewrite. */
+  stopRewrite(): void;
   /** The canvas and where it looks; null when there is none. */
   view(): { el: HTMLElement; x: number; y: number; zoom: number } | null;
 }
@@ -157,12 +161,7 @@ export class PlainTabBar {
     });
   }
 
-  private fill(
-    bar: HTMLElement,
-    rootId: string,
-    tabs: ReadonlyArray<{ id: string; name: string }>,
-    active: string
-  ): void {
+  private fill(bar: HTMLElement, rootId: string, tabs: readonly PlainTab[], active: string): void {
     const view = this.host.plainView();
     bar.empty();
     const ids = [null, ...tabs.map(item => item.id)];
@@ -205,23 +204,32 @@ export class PlainTabBar {
     });
     more.addEventListener("click", event => {
       event.stopPropagation();
-      const menu = new Menu();
-      const add = (title: string, icon: string, run: () => void): void =>
-        void menu.addItem(item => item.setTitle(title).setIcon(icon).onClick(run));
-      add(t("ui.plain_menu_add"), "plus", () => void this.add(rootId));
-      if (shown) {
-        add(t("ui.plain_menu_settings"), "settings", () => void this.edit(rootId, shown.id));
-        // With cards behind their original, the entry writes just those (全部改寫) and says how many.
-        const outdated = view.outdated(rootId, shown.id);
-        add(
-          outdated ? t("ui.plain_menu_rewrite_outdated_0", outdated) : t("ui.plain_menu_rewrite_again"),
-          "refresh-cw",
-          () => (outdated ? this.host.rewrite(rootId) : this.host.rewriteAgain(rootId))
-        );
-        add(t("ui.plain_menu_delete"), "trash", () => void view.deleteTab(rootId, shown.id));
-      }
-      menu.showAtMouseEvent(event);
+      void this.openMenu(event, rootId, shown);
     });
+  }
+
+  /**
+   * The ⋯ of a bookmark. On a tab its first entry rewrites that tab: 改寫這頁 with the number of cards it would write (a new tab's
+   * first rewrite too), 重新改寫這頁 when every card is up to date; while it runs, 停止改寫 in its place.
+   */
+  private async openMenu(event: MouseEvent, rootId: string, shown: PlainTab | undefined): Promise<void> {
+    const view = this.host.plainView();
+    const menu = new Menu();
+    const add = (title: string, icon: string, run: () => void): void =>
+      void menu.addItem(item => item.setTitle(title).setIcon(icon).onClick(run));
+    // The stop is offered on every bookmark of the tree, the original too, so a run is never left without one.
+    if (this.host.rewriting(rootId)) add(t("ui.plain_rewrite_stop"), "square", () => this.host.stopRewrite());
+    else if (shown) {
+      const pending = await this.host.pending(rootId, shown).catch(() => 0);
+      if (pending) add(t("ui.plain_menu_rewrite_0", pending), "pen-line", () => this.host.rewrite(rootId, false));
+      else add(t("ui.plain_menu_rewrite_again"), "refresh-cw", () => this.host.rewrite(rootId, true));
+    }
+    add(t("ui.plain_menu_add"), "plus", () => void this.add(rootId));
+    if (shown) {
+      add(t("ui.plain_menu_settings"), "settings", () => void this.edit(rootId, shown.id));
+      add(t("ui.plain_menu_delete"), "trash", () => void view.deleteTab(rootId, shown.id));
+    }
+    menu.showAtMouseEvent(event);
   }
 
   /** A tab chosen with the arrows keeps the keyboard on its bookmark, which the repaint made anew. */

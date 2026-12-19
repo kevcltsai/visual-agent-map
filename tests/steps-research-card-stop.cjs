@@ -19,7 +19,7 @@ test('全部研究 of a knowledge tree: the stopped card is told as stopped, the
   await until(() => h.write.hit.length === 4);
   h.host.topicRuns.stopTask(h.kids[1].path);
   h.write.open(); await run; await settled();
-  notFailed(); assert.match(last(), /3 done, 1 skipped/);
+  notFailed(); assert.match(last(), /3 updated, 1 skipped/);
   assert.doesNotMatch(await h.raw(h.kids[1]), /NEW-/);
 });
 
@@ -43,7 +43,7 @@ test('淺研究 of a tree and of one card: the stopped card is told as stopped',
   await until(() => h.write.hit.length === 4);
   h.host.topicRuns.stopTask(h.kids[0].path);
   h.write.open(); await run; await settled();
-  notFailed(); assert.match(last(), /3 done, 1 skipped/);
+  notFailed(); assert.match(last(), /3 updated, 1 skipped/);
 
   const one = await tree({ knowledge: true });
   const alone = one.view.treeProof.levels.card(one.kids[0].id);

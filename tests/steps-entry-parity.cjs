@@ -65,14 +65,14 @@ function fixture(findImages = true, findVideos = true, researchDepth = 'normal',
 const ENTRIES = (findImages = true, findVideos = true, depth = 'normal', web = true) => ({
   'topic chat / AI 探索': async () => {
     const { view, calls } = fixture(findImages, findVideos, depth, web);
-    await view.topicChatWork.runTopicChatResearch(NODE, NOTE, 'en', '', new AbortController().signal);
+    await view.topicChatWork.runTopicChatResearch(NODE, 'en', '', new AbortController().signal);
     return calls[0];
   },
   'batch card (research all / multi-select / chat / retry)': async () => {
     const { view, calls } = fixture(findImages, findVideos, depth, web);
     await view.researchRun.researchCard(
       NODE,
-      { choices: { referenceGroups: MAP_GROUPS, ...view.runAvailability.modeOptions() }, signal: new AbortController().signal }
+      { choices: { referenceGroups: MAP_GROUPS, ...view.runAvailability.modeOptions() }, plan: 'none', signal: new AbortController().signal }
     );
     return calls[0];
   }
@@ -127,7 +127,7 @@ test('every research entry goes offline when the web switch is off, whatever ima
 test('web switch off: a one-time 「要找圖／要找影片」 does not look for anything', async () => {
   const { view, calls } = fixture(true, true, 'normal', false);
   await view.researchRun.researchCard(
-    NODE, { choices: { referenceGroups: MAP_GROUPS, ...view.runAvailability.modeOptions(), visualMode: 'on', videoMode: 'on' }, signal: new AbortController().signal }
+    NODE, { choices: { referenceGroups: MAP_GROUPS, ...view.runAvailability.modeOptions(), visualMode: 'on', videoMode: 'on' }, plan: 'none', signal: new AbortController().signal }
   );
   assert.equal(calls[0].visualMode, 'off');
   assert.equal(calls[0].videoMode, 'off');
@@ -252,15 +252,19 @@ test('every research entry in the view builds its mode settings through modeOpti
   assert.equal(calls.length, inside.length, 'aiModeOptions is only called inside modeOptions');
   assert.equal(inside.length, 1);
   // topic chat, outline import (into a map), batch choices, chat builder, research all.
-  for (const file of ['topic-chat-work.ts', 'outline-import-run.ts', 'multi-research.ts', 'chat-research-run.ts', 'research-all-control.ts'])
+  // The topic chat and the batch take theirs through the research module (switchesFor), which starts from modeOptions.
+  for (const file of ['topic-chat-work.ts', 'multi-research.ts'])
+    assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', file), 'utf8'), /researchRun\.switchesFor\(/, `${file} takes its switches from the research module`);
+  assert.match(src, /base: TaskOptions = this\.runAvailability\.modeOptions\(\)/);
+  for (const file of ['outline-import-run.ts', 'chat-research-run.ts', 'research-all-control.ts'])
     assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', file), 'utf8'), /runAvailability\.modeOptions\(/, `${file} takes its switches from modeOptions`);
   // The setting is read in one place only.
   assert.equal([...src.matchAll(/settings\.researchDepth|researchDepth \} = this\.plugin\.settings/g)].length, 0, 'no research depth setting is read');
   const tab = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'ui/settings-tab.ts'), 'utf8');
   assert.equal(/researchDepth|settings_research_depth/.test(tab), false, 'the settings page has no research depth row');
   assert.match(tab, /settings_auto_short_research_name/, 'the automatic brief research of new subtopics stays');
-  // researchCard and the topic chat build their request through researchContext, which holds the depth rule.
-  assert.equal([...src.matchAll(/\.\.\.researchContext\(/g)].length, 2, 'researchCard and the topic chat');
+  // Every card research builds its request through researchContext (in researchCard), which holds the depth rule.
+  assert.equal([...src.matchAll(/\.\.\.researchContext\(/g)].length, 1, 'researchCard');
   const { researchContext } = S.load('experiences/visual-map/ai-mode.ts');
   for (const [depth, charts] of [['fast', false], ['normal', true]])
     assert.equal(researchContext(aiModeOptions(true, true, depth), true).addCharts, charts, depth);
@@ -274,7 +278,7 @@ test('brief research of new subtopics leaves charts to the depth rule, like ever
   view.plugin.quickExpandPending = new Set();
   view.plugin.expansionCoordinator = { start: async (_key, children, run) => run(children[0], new AbortController().signal, () => {}, () => {}) };
   view.cardContext.batchLanguageSource = () => undefined;
-  view.multiResearch.batchSources = async groups => ({ groups, sharedCondense: undefined });
+  view.researchRun.batchSources = async groups => ({ groups, sharedCondense: undefined });
   await view.researchRun.startShallowResearch(NODE, [NODE], { ...view.runAvailability.modeOptions(), referenceGroups: MAP_GROUPS });
   assert.equal(sent.length, 1);
   // Not passed: researchCard asks for charts unless the depth turns them off ("fast").
@@ -352,8 +356,11 @@ test('topic chat one-time words behave like the map chat: images/imagesOff/video
   const body = topicChat.slice(at, at + 4000);
   assert.match(body, /action\.images \? \{ visualMode: "on" as const \} : action\.imagesOff \? \{ visualMode: "off" as const \}/);
   assert.match(body, /action\.videos \? \{ videoMode: "on" as const \} : action\.videosOff \? \{ videoMode: "off" as const \}/);
-  // The override is spread after the settings (so it wins) and never written to settings.
-  assert.match(src, /\.\.\.this\.runAvailability\.modeOptions\(\),\s*\.\.\.once\b/);
+  // The words of this run win over the settings (switchesFor spreads them last) and are never written to settings.
+  const { view } = fixture(true, false);
+  const once = view.researchRun.switchesFor({ visualMode: 'off', videoMode: 'on' });
+  assert.deepEqual([once.visualMode, once.videoMode], ['off', 'on']);
+  assert.deepEqual([view.plugin.settings.mapChatFindImages, view.plugin.settings.findVideos], [true, false]);
   assert.doesNotMatch(body, /settings\.(mapChatFindImages|findVideos)\s*=/);
   // The map chat batch applies the same words with the same precedence (required wins over off).
   assert.match(src, /request\.imagesOff && !request\.imagesRequired \? \{ visualMode: "off" as const \}/);

@@ -146,6 +146,8 @@ test('runBookAuthor: calls researchCard as a rewrite without charts, with admiss
   const [child, { signal, choices, charts, book }] = h.calls[0];
   assert.equal(child.id, 'n1'); assert.equal(signal, input.signal); assert.equal(charts, false);
   assert.equal(choices.rewrite, true); assert.equal(choices.researchMode, 'research');
+  // A chapter gets no map sources and follows no research plan.
+  same(choices.referenceGroups, []); assert.equal(h.calls[0][1].plan, 'none');
   same(choices.runOnce, { model: 'sonnet', reasoning: 'low' });
   assert.match(choices.requirements, /reader: kids/);
   assert.equal(book.request.admission, input.admission); assert.equal(book.request.noContentLog, true);

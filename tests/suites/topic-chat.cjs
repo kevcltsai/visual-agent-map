@@ -1572,14 +1572,13 @@ integrationTest('topic chat research: the result sentence says whether images an
 integrationTest('topic chat research: a one-time image/video override shows in the media line as this chat request', async () => {
   const h = await harness(); const calls = stubResearch(h);
   h.plugin.settings.mapChatFindImages = true; h.plugin.settings.findVideos = false;
-  const note = { title: 'A', prompt: '', summary: '', detail: '' };
-  const run = h.view.topicChatWork.runTopicChatResearch(h.node('a'), note, 'en', 'go', new AbortController().signal, undefined, undefined, undefined, true, { visualMode: 'off', videoMode: 'on' });
+  const run = h.view.topicChatWork.runTopicChatResearch(h.node('a'), 'en', 'go', new AbortController().signal, undefined, undefined, undefined, true, { visualMode: 'off', videoMode: 'on' });
   await waitFor(() => calls.length === 1);
   assert.equal(calls[0].request.visualMode, 'off'); assert.equal(calls[0].request.videoMode, 'on');
   calls[0].gate.resolve();
   const { media } = await run;
   assert.equal(media, t('ui.research_media_line_0_1_2_3', t('ui.research_media_off'), t('ui.research_media_chat'), t('ui.research_media_on'), t('ui.research_media_chat')));
-  const plainRun = h.view.topicChatWork.runTopicChatResearch(h.node('a'), note, 'en', 'go', new AbortController().signal);
+  const plainRun = h.view.topicChatWork.runTopicChatResearch(h.node('a'), 'en', 'go', new AbortController().signal);
   await waitFor(() => calls.length === 2); calls[1].gate.resolve();
   assert.equal((await plainRun).media, t('ui.research_media_line_0_1_2_3', t('ui.research_media_on'), t('ui.research_media_settings'), t('ui.research_media_off'), t('ui.research_media_settings')));
 });
@@ -2481,7 +2480,7 @@ integrationTest('a model or level change while a topic chat question works appli
   Object.assign(h.plugin.settings, { cliModel: 'claude:opus', cliReasoning: 'high' });
   const change = () => Object.assign(h.plugin.settings, { cliModel: 'claude:haiku', cliReasoning: 'low' });
   h.view.chatExpander.chatExpand = async (...args) => { expands.push(args[5]); return { status: 'succeeded', titles: ['X'] }; };
-  h.view.topicChatWork.runTopicChatResearch = async (...args) => { researches.push(args[10]); return { result: { summary: 'S', detail: 'D' }, media: '' }; };
+  h.view.topicChatWork.runTopicChatResearch = async (...args) => { researches.push(args[9]); return { result: { summary: 'S', detail: 'D' }, media: '' }; };
   mockChat(h, () => { change(); return answer([ACT.runMap('expand', [h.ids.a]), ACT.runMap('research_standard', [h.ids.a])]); });
   await h.host('a').submit('ask', 'expand and research it'); await finished(h);
   const pair = choice => [choice.model, choice.reasoning];

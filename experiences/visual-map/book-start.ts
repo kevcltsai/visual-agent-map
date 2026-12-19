@@ -341,7 +341,9 @@ export class BookStart {
     this.bookBar.bookAuthoring.set(node.path, Date.now());
     try {
       await this.researchRun.researchCard(node, {
-        choices,
+        // A chapter is written from its requirements alone: no map sources, no research plan.
+        choices: { ...choices, referenceGroups: [] },
+        plan: "none",
         signal: input.signal,
         charts: false,
         onResult: () => {

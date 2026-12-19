@@ -263,9 +263,9 @@ export class PlainView {
     this.refusal = new Notice(t("ui.card_action_off_plain_tab"));
     return true;
   }
-  /** True when the card has no summary to show: in a tab, when the tab has none; else when the original is the placeholder. */
+  /** True when the card has no summary to show: in a tab, when the tab has none; else when the original is blank or the placeholder. */
   lacksSummary(id: string, original: string): boolean {
-    return this.holds(id) ? !this.summaryOf(id) : isPlaceholder(original);
+    return this.holds(id) ? !this.summaryOf(id) : !original.trim() || isPlaceholder(original);
   }
   /** The note as the hover preview shows it: in a tab, with the summary and preview of the tab. */
   previewNote<T extends { summary: string; preview: string }>(id: string, note: T): T {

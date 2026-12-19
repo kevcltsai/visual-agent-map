@@ -425,3 +425,18 @@ test('unload refuses work still queued behind an in-flight mutation and skips it
   assert.equal(readBack, 0);
   assert.equal(h.plugin.writing, 0);
 });
+
+test('a write that fails half way: what it did write is shown without waiting for the next write', async () => {
+  const h = harness();
+  const a = await h.map('Alpha'), view = await h.open(a.mapPath);
+  let runs = 0;
+  const mutate = h.plugin.mutate.bind(h.plugin);
+  h.plugin.mutate = (...args) => { runs++; return mutate(...args); };
+  await assert.rejects(h.plugin.mutate(async () => {
+    await h.repo.updateNote(a.nodes[0].path, { summary: 'written before the failure' });
+    throw new Error('second step failed');
+  }), /second step failed/);
+  await settleQueue(h.plugin);
+  assert.equal(noteOf(view, a.nodes[0]).summary, 'written before the failure');
+  assert.equal(runs, 2, 'one read-back, no loop');
+});

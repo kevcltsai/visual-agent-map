@@ -876,9 +876,14 @@ export default class VisualAgentMapPlugin extends Plugin {
     const result = this.queue.then(async () => {
       if (this.unloaded) throw new Error(t("error.unloaded_write_not_performed"));
       this.writing++;
+      const start = this.syncSeq;
       try {
         await work();
         if (!this.unloaded && options.sync !== false) await this.readBackViews(options.sync === "full");
+      } catch (error) {
+        // What was written before the failure is shown: one empty write reads it back (it writes nothing, so it ends there).
+        if (!this.unloaded && this.syncSeq !== start) this.runMutation(async () => {});
+        throw error;
       } finally {
         this.writing--;
       }

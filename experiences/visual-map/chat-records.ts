@@ -272,7 +272,7 @@ export class ChatRecords {
       return buildResumeSummary(files, map.id);
     } catch (error) {
       this.plugin.logs.appendLog("error", `Map chat resume: ${errorMessage(error)}`);
-      return { state: "empty", items: [] };
+      return { state: "failed", items: [] };
     }
   }
   /**

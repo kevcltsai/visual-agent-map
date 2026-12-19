@@ -6,6 +6,9 @@ import type { ChatChainRun } from "./map-chat-chain-run";
 import { basisIds, rollupOrder, supportOf, type BasisLink } from "./question-plan";
 import type { MapSession } from "./session/map-session";
 import type { PlanNode } from "./subtree-plan";
+import { Notice } from "obsidian";
+import { t } from "../../i18n";
+import { errorMessage } from "../../core/error-message";
 import { LOCAL_TO_CHECK } from "../../i18n/section-names";
 
 export interface ChatRollupHost {
@@ -172,7 +175,10 @@ export class ChatRollup {
     if (!node || this.host.locked(id) || this.host.runs.holds(node, "chat")) return "skipped";
     let sources = this.sources.get(signal);
     if (!sources) {
-      sources = this.host.readSources(signal).catch(() => []);
+      sources = this.host.readSources(signal).catch((error: unknown) => {
+        if (!signal.aborted) new Notice(t("ui.map_chat_rollup_no_sources_0", errorMessage(error)));
+        return [];
+      });
       this.sources.set(signal, sources);
     }
     const referenceGroups = await sources;

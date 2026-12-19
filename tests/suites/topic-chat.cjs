@@ -2416,7 +2416,7 @@ integrationTest('topic chat chain: one step that fails does not stop the chain; 
   const h = await harness(); await deepen(h); const { steps } = stubChain(h, key => key !== 'c');
   const text = await startDeep(h, 'bottom-up');
   assert.deepEqual(steps.map(s => s.key), ['c', 'a', 'root']);
-  assert.equal(text, t('ui.topic_chat_subtree_done_0_1_2', 4, 4, 2));
+  assert.equal(text, `${t('ui.topic_chat_subtree_done_0_1_2', 4, 4, 2)} ${t('ui.topic_chat_subtree_unfinished_0', h.view.notes.get(h.ids.c).title)}`);
 });
 
 integrationTest('topic chat chain: when every step fails the root is not integrated and one sentence says so', async () => {

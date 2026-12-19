@@ -7,6 +7,7 @@ import { type MapDocument, type MapNode } from "../../map-model";
 import type { Note } from "../../repository";
 import { bookCardLock, type PipelinePhase, readBookPipeline } from "../../core/book-pipeline/model";
 import { styleMayRepairCounts, type ResearchCallBasis } from "../../core/research-calls";
+import { readParallel } from "../../core/read-parallel";
 import { aiLockBlock, type AiLockOp, type AiLockReason, managedNodeIds } from "../../core/ai-lock";
 import type { ChatChainRun } from "./map-chat-chain-run";
 import { aiModeOptions, researchArgs, type AiModeOptions } from "./ai-mode";
@@ -92,28 +93,23 @@ export class RunAvailability {
   }
   /** The notes of these cards read again from disk (a missing card or note is left out). */
   async freshNotesOf(ids: readonly string[]): Promise<Map<string, Note>> {
-    const fresh = new Map<string, Note>();
-    for (const id of new Set(ids)) {
-      const node = this.map?.nodes.find(item => item.id === id);
-      if (!node) continue;
-      try {
-        fresh.set(id, await this.plugin.repo.readNote(node.path, this.map ?? undefined));
-      } catch {
-        /* A missing note has no lock. */
-      }
-    }
-    return fresh;
+    const wanted = new Set(ids);
+    return this.readFresh((this.map?.nodes ?? []).filter(node => wanted.has(node.id)));
   }
   /** Every topic note of the map read again from disk: the write-time fence must not trust the view's copy. */
-  async freshNotes(): Promise<Map<string, Note>> {
+  freshNotes(): Promise<Map<string, Note>> {
+    return this.readFresh(this.map?.nodes ?? []);
+  }
+  private async readFresh(nodes: readonly MapNode[]): Promise<Map<string, Note>> {
+    const map = this.map ?? undefined;
     const fresh = new Map<string, Note>();
-    for (const node of this.map?.nodes ?? []) {
+    await readParallel([...nodes], async node => {
       try {
-        fresh.set(node.id, await this.plugin.repo.readNote(node.path, this.map ?? undefined));
+        fresh.set(node.id, await this.plugin.repo.readNote(node.path, map));
       } catch {
         /* A missing note has no lock; the write's own checks deal with it. */
       }
-    }
+    });
     return fresh;
   }
   /** What decides the AI calls of a researched card as the settings are now (`once`: this request's own words for pictures win). */

@@ -161,3 +161,17 @@ test('why: a changed card names the cards that have not seen it; an affected car
   const own = tc.changeWhys(edit(edit(base, 'R', { alignedTo: tc.fullAlignment(base, 'R') }), 'R', { detail: 'Total 50萬.' }));
   assert.deepEqual(plain(own.get('R')), { kind: 'changed', own: true, unseenBy: [], below: [], viaChanged: false });
 });
+
+test('the hash of a note text is made once, and again for any other text', () => {
+  const { hashOf } = load('experiences/visual-map/tree-changes.ts');
+  const first = hashOf({ summary: 'S', detail: 'Detail 1' });
+  assert.equal(hashOf({ summary: 'S', detail: 'Detail 1' }), first);
+  assert.notEqual(hashOf({ summary: 'T', detail: 'Detail 1' }), first, 'the same detail under another summary');
+  assert.notEqual(hashOf({ summary: 'S', detail: 'Detail 2' }), first);
+  assert.equal(hashOf({ summary: 'S', detail: 'Detail 1' }), first);
+  const long = `${'長的內容 with words. '.repeat(20_000)}`;
+  const ms = run => { const from = performance.now(); run(); return performance.now() - from; };
+  const once = Math.min(...[1, 2, 3].map(i => ms(() => hashOf({ summary: String(i), detail: long + i }))));
+  const again = Math.min(...[1, 2, 3].map(i => ms(() => hashOf({ summary: String(i), detail: long + i }))));
+  assert.ok(again < once / 5, `${again} of ${once} ms`);
+});

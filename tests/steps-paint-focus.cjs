@@ -372,6 +372,11 @@ test('P1 observed: the card handoff is not gated by mapWindowIsActive (title but
 // Typing on the map while research ends (2026-12-20): the redraw waits, so the field and the composition in it stay.
 const nextTask = () => new Promise(resolve => setTimeout(resolve, 5));
 const runEnd = async h => { h.view.reloadAfterAiRun(); await new Promise(resolve => setTimeout(resolve, 60)); };
+/** A research result for the leaf card, written to its note. */
+const writeLeaf = async h => {
+  const { path } = h.view.map.nodes.find(node => node.id === h.ids.leaf);
+  await h.repo.app.vault.process({ path }, text => text.replaceAll('No conclusion yet', 'The result'));
+};
 test('a redraw waits for an input method composing in a field of the map, then happens once', async () => {
   const h = await harness();
   h.view.mapFind.mapSearch = { query: 'le', currentId: null, announceTimer: null };
@@ -386,6 +391,7 @@ test('a redraw waits for an input method composing in a field of the map, then h
   assert.equal(h.view.paintCount, before + 1, 'one redraw for all of them');
   h.view.mapCanvas.composingStarts(h.active()); h.view.mapCanvas.composingEnds(); await nextTask();
   assert.equal(h.view.paintCount, before + 1, 'a composition with no redraw waiting draws nothing');
+  leafCard(h).focus(); // the redraw of the run's end waits until the field is left
 });
 
 test('a composition whose field lost focus holds no redraw back', async () => {
@@ -407,13 +413,84 @@ test('the end of a run keeps the name field being typed in, shows the cards and 
   const field = h.view.cardTextEdit.inlineNameInput; field.focus();
   const cards = []; h.view.refreshCard = node => cards.push(node.id);
   const before = h.view.paintCount;
+  await writeLeaf(h);
   await runEnd(h);
   assert.equal(h.view.paintCount, before, 'not redrawn under the field');
   assert.ok(h.active() === field && field.isConnected);
-  assert.deepEqual(cards.sort(), [h.ids.root, h.ids.leaf].sort(), 'the cards show the result at once');
+  assert.deepEqual(cards, [h.ids.leaf], 'the card with the result shows it at once, no other card is touched');
   h.view.cardTextEdit.inlineName = null; leafCard(h).focus();
   await new Promise(resolve => setTimeout(resolve, 400));
   assert.equal(h.view.paintCount, before + 1, 'the full redraw follows');
+});
+
+test('the end of a run leaves a hidden map whose notes did not change until it is shown', async () => {
+  const h = await harness();
+  h.view.render();
+  h.view.mapCanvas.hiddenTab = () => true;
+  let drawn = 0; h.view.render = () => { drawn++; };
+  await runEnd(h);
+  assert.equal(drawn, 0, 'nothing is drawn for it');
+  assert.equal(h.view.renderWhenShown, true, 'but it is when the tab is shown');
+  await writeLeaf(h);
+  await runEnd(h);
+  assert.equal(drawn, 1, 'a map whose notes changed goes the usual way');
+});
+
+// Performance audit 2 (2026-12-20): a redraw of a 200-card map froze typing for up to a second while research ran.
+const PAUSE = 600;
+test('a redraw that comes while the user types happens once, after they pause', async () => {
+  const h = await harness();
+  h.view.render();
+  const field = h.contentEl.add('input', { cls: 'typed' }); field.focus();
+  h.view.mapCanvas.typedIn(field);
+  const before = h.view.paintCount;
+  h.view.render(); h.view.render();
+  assert.equal(h.view.paintCount, before, 'not between two key presses');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  h.view.mapCanvas.typedIn(field);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(h.view.paintCount, before, 'typing on keeps it waiting');
+  await new Promise(resolve => setTimeout(resolve, PAUSE));
+  assert.equal(h.view.paintCount, before + 1, 'one redraw for all of them');
+});
+
+test('what the user did themselves is drawn at once: after a press or Enter, out of the field, and in the map search', async () => {
+  const h = await harness();
+  h.view.render();
+  const type = field => { h.contentEl.children.includes(field) || h.contentEl.children.push(field); field.focus(); h.view.mapCanvas.typedIn(field); };
+  const drawn = () => { const before = h.view.paintCount; h.view.render(); return h.view.paintCount - before; };
+  type(h.contentEl.add('input', { cls: 'typed' }));
+  h.view.mapCanvas.typingOver();
+  assert.equal(drawn(), 1, 'a press or a key that confirms');
+  type(h.contentEl.add('input', { cls: 'typed' })); leafCard(h).focus();
+  assert.equal(drawn(), 1, 'the field is left');
+  const search = h.contentEl.add('div', { cls: 'vam-map-search' }).add('input');
+  search.focus(); h.view.mapCanvas.typedIn(search);
+  assert.equal(drawn(), 1, 'the map answers to its own search');
+  for (const own of [{ tagName: 'SELECT' }, { tagName: 'INPUT', type: 'checkbox' }]) {
+    const choice = Object.assign(h.contentEl.add('input', { cls: 'choice' }), own);
+    type(choice);
+    assert.equal(drawn(), 1, 'a choice is not typing');
+  }
+});
+
+test('the end of a run takes the running mark off a card whose result was already shown, while the user types', async () => {
+  const h = await harness();
+  h.view.render();
+  h.view.cardTextEdit.startMapTitleEdit();
+  h.view.cardTextEdit.inlineNameInput.focus();
+  await writeLeaf(h);
+  await h.view.mapWrite.hydrate(); // read back by the write itself, while the run still held the card
+  h.view.mapCanvas.cardEls.get(h.ids.leaf).dataset.status = 'running';
+  // Another card is still being researched: what its run draws on it stays.
+  const other = h.view.map.nodes.find(node => node.id !== h.ids.leaf && h.view.mapCanvas.cardEls.has(node.id));
+  h.view.mapCanvas.cardEls.get(other.id).dataset.status = 'running';
+  h.view.cardRuns.startingTasks.set(other.path, new AbortController());
+  const cards = []; h.view.refreshCard = node => cards.push(node.id);
+  await runEnd(h);
+  assert.deepEqual(cards, [h.ids.leaf]);
+  h.view.cardRuns.startingTasks.clear();
+  h.view.cardTextEdit.inlineName = null; leafCard(h).focus(); // ends the wait for the typing
 });
 
 test('the end of a run redraws at once when nobody types', async () => {

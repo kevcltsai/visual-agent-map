@@ -245,3 +245,25 @@ test('withAtomicReplace: renames the temp over the existing primary on a real fi
     fs.rmSync(base, { recursive: true, force: true });
   }
 });
+
+test('a value in parts: each is made once the one before it is written, and the file is the whole value', async () => {
+  const f = fixture(), log = [];
+  f.adapter.append = async (name, text) => { log.push(`append ${text}`); f.files.set(name, f.files.get(name) + text); };
+  function* parts() { for (const part of ['[1,', '2,', '3]']) { log.push(`make ${part}`); yield part; } }
+  await writeStoreAtomically(f.adapter, path, parts);
+  assert.equal(f.files.get(path), '[1,2,3]');
+  assert.deepEqual(log, ['make [1,', 'make 2,', 'append 2,', 'make 3]', 'append 3]']);
+  f.adapter.append = undefined;
+  await writeStoreAtomically(f.adapter, path, parts);
+  assert.equal(f.files.get(path), '[1,2,3]', 'written whole where nothing can be appended');
+});
+
+test('a value in parts that breaks off leaves the stored value as it was', async () => {
+  const f = fixture();
+  f.adapter.append = async () => { throw new Error('disk full'); };
+  await assert.rejects(writeStoreAtomically(f.adapter, path, () => ['[1,', '2]']), /disk full/);
+  assert.equal(await readStoreValue(f.adapter, path, JSON.parse).then(value => JSON.stringify(value)), original);
+  const none = fixture(); none.files.clear(); none.adapter.append = f.adapter.append;
+  await assert.rejects(writeStoreAtomically(none.adapter, path, () => ['[1,', '2]']), /disk full/);
+  assert.equal(await readStoreText(none.adapter, path), null, 'a first value that broke off is not taken for a whole one');
+});

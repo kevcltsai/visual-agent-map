@@ -391,3 +391,25 @@ test('cards unfolded while zoomed have no seen height: their pictures still get 
   view.cardFit.settleCardHeights();
   assert.deepEqual(queued, [['b']]);
 });
+
+test('a wheel step restyles the cards only where the counter-scale changes, and reads their heights before it writes', () => {
+  const { view } = makeView(1);
+  const log = [];
+  view.mapCanvas.stageEl.style.setProperty = (name, value) => log.push(`${name}=${value}`);
+  view.cardFit.holdDetailHeights = () => log.push('heights read');
+  view.cardFit.remeasureDetailClips = () => {};
+  const setZoom = zoom => { view.map.viewport.zoom = zoom; view.mapCamera.transform(); };
+  for (const zoom of [1, 1.1, 1.2, 1.24]) setZoom(zoom);
+  assert.deepEqual(log, ['--vam-zoom=1'], 'every rule that reads it is at its limit from 100% up');
+  log.length = 0;
+  setZoom(1.4);
+  assert.deepEqual(log, ['heights read']);
+  setZoom(1);
+  log.length = 0;
+  setZoom(0.5);
+  assert.deepEqual(log, ['heights read', '--vam-zoom=0.5'], 'read first: not worked out twice');
+  // A redraw makes a new stage, which needs the value again.
+  view.mapCanvas.stageEl = { ...view.mapCanvas.stageEl, style: { setProperty: (name, value) => log.push(`new ${name}=${value}`) } };
+  setZoom(0.5);
+  assert.equal(log.at(-1), 'new --vam-zoom=0.5');
+});

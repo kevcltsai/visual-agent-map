@@ -1,12 +1,14 @@
 import { targetIs } from "../../ui/preview-utils";
 import { type CanvasHold } from "./canvas-hold";
 import { type CardTextEdit } from "./card-text-edit";
+import { type MapCanvas } from "./map-canvas";
 
 /** What following the map's window needs from the map view. */
 export interface MapWindowHost {
   contentEl(): HTMLElement;
   canvasHold(): CanvasHold;
   cardTextEdit(): CardTextEdit;
+  mapCanvas(): MapCanvas;
   onFocus(): void;
 }
 
@@ -54,6 +56,28 @@ export class MapWindow {
       listen(el.ownerDocument?.defaultView ?? window, "focus", () => this.host.onFocus())
     ];
     this.followPresses(el.ownerDocument ?? activeDocument);
+    this.followTyping(el.ownerDocument ?? activeDocument);
+    this.released.push(
+      listen(el, "compositionstart", event => this.host.mapCanvas().composingStarts(event.target)),
+      listen(el, "compositionend", () => this.host.mapCanvas().composingEnds())
+    );
+  }
+  /** Follows typing anywhere in the window, so a redraw nobody waits for can wait for a pause in it. */
+  private followTyping(doc: Document): void {
+    const over = (): void => this.host.mapCanvas().typingOver();
+    this.released.push(
+      listen(doc, "input", event => this.host.mapCanvas().typedIn(event.target), true),
+      listen(doc, "pointerdown", over, true),
+      listen<KeyboardEvent>(
+        doc,
+        "keydown",
+        event => {
+          const leaves = event.key === "Enter" || event.key === "Escape" || event.key === "Tab";
+          if (!event.isComposing && (leaves || event.metaKey || event.ctrlKey)) over();
+        },
+        true
+      )
+    );
   }
   /** Follows the pointer button on the document (capture) so a repaint can wait for the click that a press makes. */
   followPresses(doc: Document): void {

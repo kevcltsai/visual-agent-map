@@ -330,3 +330,18 @@ test('B19d-z 3: branches from different old parents keep their on-screen order a
   const CROSS = [['R', null, 1000, 80], ['Q', 'R', 1360, 500], ['Z', 'Q', 1720, 600], ['P', 'R', 1360, -100], ['A', 'P', 1720, 0], ['M', 'R', 640, 300], ['M1', 'M', 280, 300], ['T', 'R', 1360, 1500], ['T1', 'T', 1720, 1500]];
   await checkOrderAndAnchor(CROSS, ['A', 'M', 'Z'], ['A', 'M', 'Z']);
 });
+
+test('a batch move draws the map once: ending the selection repaints only the cards that had it', async () => {
+  const h = await harness(SPEC);
+  h.select(['A', 'B']);
+  const ids = ['A', 'B'].map(title => h.named(title).id);
+  let draws = 0;
+  h.view.render = () => { draws++; };
+  const painted = [];
+  h.view.mapCanvas.cardEls = new Map(h.view.map.nodes.map(node => [node.id, dom.element('div')]));
+  h.view.selectionState.paintCards = cards => painted.push(...cards);
+  await h.view.topicMove.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
+  assert.equal(draws, 1);
+  assert.equal(h.view.selection.state.multiSelected.size, 0);
+  for (const id of ids) assert.ok(painted.includes(id));
+});

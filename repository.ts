@@ -123,7 +123,8 @@ import { aiWriteGate } from "./core/ai-write-gate";
 import type { VaultWriteRecovery } from "./core/vault-write-recovery";
 import { LinkIndex } from "./core/link-index";
 import type { RebuildScope } from "./core/rebuild-scope";
-import { citedPaths, notesLinkedToMaps, unreadableFrontmatterMaps } from "./core/repository-note-lookups";
+import { NOTE_READS, writePool } from "./core/map-pool";
+import { citedPaths, notesLinkedToMaps, readMaps, unreadableFrontmatterMaps } from "./core/repository-note-lookups";
 import { splitFrontmatter } from "./core/link-rewrite";
 import { rewriteCopiedLinks } from "./core/copy-links";
 import { keepFrontmatterFormatting } from "./core/rename-link-guard";
@@ -1838,15 +1839,7 @@ export class Repository {
     readable: { file: TFile; map: MapDocument }[];
     skippedRoots: string[];
   }> {
-    const readable: { file: TFile; map: MapDocument }[] = [],
-      failures: { path: string; error: string }[] = [];
-    for (const file of await this.mapFiles()) {
-      try {
-        readable.push({ file, map: await this.readMap(file.path) });
-      } catch (error) {
-        failures.push({ path: file.path, error: error instanceof Error ? error.message : String(error) });
-      }
-    }
+    const { readable, failures } = await readMaps(await this.mapFiles(), path => this.readMap(path));
     failures.push(...(await unreadableFrontmatterMaps(this.app)));
     if (failures.length) this.onUnreadableMaps?.(failures);
     return { readable, skippedRoots: failures.map(item => this.topicRoot(item.path)) };
@@ -2184,8 +2177,7 @@ export class Repository {
         app: this.app,
         language: () => this.settings.language,
         message: key => this.message(key),
-        markedNotes: () => this.markedFiles("agent-map-node"),
-        indexedLinks: file => this.linkIndex.linksOf(file),
+        vamNotes: () => this.linkIndex.vamNotes(),
         aroundHostMove: this.noteScope?.aroundHostMove
       },
       item,
@@ -2248,10 +2240,10 @@ export class Repository {
     const mayUpdate = this.obsidianMayUpdateLinks() || this.recentRenames.length > 0;
     const watchedPairs = mayUpdate ? [...this.recentRenames.map(entry => entry.pair), ...pairs] : pairs;
     if (mayUpdate) for (const pair of pairs) this.recentRenames.push({ pair, at: now });
-    for (const file of await this.markedFiles("agent-map-node")) {
+    for (const { file, known } of await this.linkIndex.vamNotes(error => failures.push(error))) {
+      if (!known.listsPaths) continue;
       try {
-        // The indexed candidate filter, where the index cannot be behind the file (a citation added a moment ago).
-        const cached = this.linkIndex.propertiesOf(file) ?? frontmatter(await this.app.vault.cachedRead(file));
+        const cached = known.properties;
         if (![cached["source-notes"], cached["reference-materials"]].some(list => mentionsOldPath(list, pairs)))
           continue;
         const raw = await this.app.vault.read(file);
@@ -2310,7 +2302,7 @@ export class Repository {
     recordPrior: (before: string, after: string) => void
   ): Promise<void> {
     // A note that cites nothing under the moved folder is not opened, where the index cannot be behind the file.
-    const cached = this.linkIndex.propertiesOf(file);
+    const cached = this.linkIndex.known(file)?.properties;
     const moved = (list: unknown): boolean =>
       Array.isArray(list) && list.some(path => typeof path === "string" && rebase(path) !== path);
     if (cached && !moved(cached["source-notes"]) && !moved(cached["reference-materials"])) return;
@@ -2464,22 +2456,23 @@ export class Repository {
       const fm = cache ? cache.frontmatter : frontmatter(await this.app.vault.cachedRead(file));
       return mapIds.has(text(fm?.["topic-id"])) || mapIds.has(text(fm?.["agent-map-id"]));
     };
-    for (const file of nodeFiles.values()) {
-      if (!(await inScope(file))) continue;
+    // Each note is derived from its own text and the maps, so a few are written at a time.
+    await writePool([...nodeFiles.values()], NOTE_READS, async file => {
+      if (!(await inScope(file))) return;
       // Notes inside an unreadable map's folder are not judged without that map: leave them exactly as they are.
-      if (scan.skippedRoots.some(root => file.path.startsWith(`${root}/`) && !ownership.has(file.path))) continue;
+      if (scan.skippedRoots.some(root => file.path.startsWith(`${root}/`) && !ownership.has(file.path))) return;
       // Compare against the in-memory copy, then derive again from the file's current content inside the write,
       // so an edit made after this read is not replaced by stale text.
       const cached = await this.app.vault.cachedRead(file),
         derived = this.derivedNoteContent(file, cached, ownership, topics);
-      if (derived === null || derived === cached) continue;
+      if (derived === null || derived === cached) return;
       await this.app.vault.process(file, content => {
         const next = this.derivedNoteContent(file, content, ownership, topics) ?? content;
         if (next !== content) this.watchRenameWrite(file.path, content, next);
         if (next !== content) limits?.onWrite?.(file.path, content, next);
         return next;
       });
-    }
+    });
   }
 
   /** True when `path` is an existing Markdown file (a topic note a relation line can link to). */
@@ -2664,7 +2657,7 @@ export class Repository {
     if (!(folder instanceof TFolder)) return null;
     for (const child of folder.children) {
       if (!(child instanceof TFile) || child.extension !== "md") continue;
-      const fm = this.linkIndex.propertiesOf(child) ?? frontmatter(await this.app.vault.cachedRead(child));
+      const fm = (this.linkIndex.known(child) ?? (await this.linkIndex.read(child))).properties;
       if (text(fm["node-id"]) === nodeId) return child.path;
     }
     return null;

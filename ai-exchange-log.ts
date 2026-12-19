@@ -152,13 +152,28 @@ export function formatAiExchange(entry: AiExchange): string {
 /** How long the steps of a running call wait for each other before the whole log is written; its end is written at once. */
 const STEP_WRITE_DELAY_MS = 1000;
 
+/** About how much of the log is encoded in one go. A log of 1000 calls is some 30 MB: encoding it whole stops the window for 0.1 s. */
+const PART_CHARACTERS = 200_000;
+
+/** `JSON.stringify(entries)` in parts. An entry that changes meanwhile is whole either way, and its change asks for another write. */
+function* jsonParts(entries: readonly AiExchange[]): Generator<string> {
+  let part = "[";
+  for (const [index, entry] of entries.entries()) {
+    part += `${index ? "," : ""}${JSON.stringify(entry)}`;
+    if (part.length < PART_CHARACTERS) continue;
+    yield part;
+    part = "";
+  }
+  yield `${part}]`;
+}
+
 export class AiExchangeLog {
   private entries: AiExchange[] = [];
   private loadError: unknown = null;
   private listeners = new Set<() => void>();
   private writeTimer: number | null = null;
   private readonly writer = new LatestSnapshotWriter(
-    () => writeStoreAtomically(this.adapter, this.path, JSON.stringify(this.entries)),
+    () => writeStoreAtomically(this.adapter, this.path, () => jsonParts([...this.entries])),
     error => this.onError(error)
   );
   constructor(

@@ -42,8 +42,8 @@ function harness() {
   plugin.scheduleExternalReconciliation = () => {};
   const counts = { traversals: 0, scans: 0, syncs: 0, hydrates: 0, rebuilds: 0, batches: 0 };
   plugin.rebuildDerivedData = async () => { counts.rebuilds++; };
-  const markedFiles = repo.markedFiles.bind(repo);
-  repo.markedFiles = async key => { if (key === 'agent-map-node') counts.traversals++; return markedFiles(key); };
+  const vamNotes = repo.linkIndex.vamNotes.bind(repo.linkIndex);
+  repo.linkIndex.vamNotes = async failed => { counts.traversals++; return vamNotes(failed); };
   const readableMaps = repo.readableMaps.bind(repo);
   repo.readableMaps = async () => { counts.scans++; return readableMaps(); };
   const mutate = plugin.mutate.bind(plugin);

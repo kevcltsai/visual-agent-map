@@ -17,6 +17,7 @@ export function withAtomicReplace(
     exists: path => adapter.exists(path),
     read: path => adapter.read(path),
     write: (path, data) => adapter.write(path, data),
+    ...(adapter.append ? { append: (path: string, data: string) => adapter.append!(path, data) } : {}),
     rename: (path, newPath) => adapter.rename(path, newPath),
     remove: path => adapter.remove(path),
     replace: async (path, newPath) => {

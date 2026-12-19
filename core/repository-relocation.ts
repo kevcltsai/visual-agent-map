@@ -1,5 +1,7 @@
 import { Notice, TFile, TFolder, type App } from "obsidian";
 import { translate, type TranslationKey, type UiLanguage } from "../i18n";
+import type { KnownNote } from "./link-index";
+import { mapPool, NOTE_READS } from "./map-pool";
 import { frontmatter, marker } from "./repository-frontmatter";
 import { findWikilinks, linkPathOf, rewriteLinkTargets, splitFrontmatter } from "./link-rewrite";
 
@@ -7,9 +9,8 @@ interface RelocationPorts {
   app: App;
   language(): UiLanguage;
   message(key: TranslationKey): string;
-  markedNotes(): Promise<TFile[]>;
-  /** See {@link LinkIndex.linksOf}. */
-  indexedLinks(file: TFile): string[] | null;
+  /** See {@link LinkIndex.vamNotes}. */
+  vamNotes(): Promise<Array<{ file: TFile; known: KnownNote }>>;
   aroundHostMove?(origin: string, target: string, move: () => Promise<void>): Promise<void>;
 }
 
@@ -145,27 +146,35 @@ async function planLinkRewrites(
   };
   const foreign = new Set<string>(),
     candidates = new Map<string, TFile>();
-  for (const [linkerPath, targets] of Object.entries(resolvedLinks)) {
-    if (!Object.keys(targets).some(path => moves.has(path))) continue;
-    const linker = ports.app.vault.getAbstractFileByPath(linkerPath);
+  const linksToMoved = (targets: Record<string, number>): boolean => {
+    for (const path in targets) if (moves.has(path)) return true;
+    return false;
+  };
+  const linkers: string[] = [];
+  for (const linkerPath in resolvedLinks) if (linksToMoved(resolvedLinks[linkerPath])) linkers.push(linkerPath);
+  // Only reading happens here, so the notes are read a few at a time: one after another took half of the time of a move.
+  const ownedLinkers = await mapPool(linkers, NOTE_READS, async path => {
+    const linker = ports.app.vault.getAbstractFileByPath(path);
+    return linker instanceof TFile && linker.extension === "md" && (await owned(linker)) ? linker : null;
+  });
+  linkers.forEach((path, index) => {
+    const linker = ownedLinkers[index];
+    if (linker) candidates.set(path, linker);
     // A path that no longer exists is a cache entry that lags behind a move VAM just made; the note is found at its new path below.
-    if (!linker) continue;
-    if (linker instanceof TFile && linker.extension === "md" && (await owned(linker)))
-      candidates.set(linkerPath, linker);
-    else foreign.add(linkerPath);
-  }
+    else if (ports.app.vault.getAbstractFileByPath(path)) foreign.add(path);
+  });
   // The cache can lag behind VAM's own recent writes, so VAM notes are also found by their current text. Only a note nobody
   // touched since VAM started is looked up in the index instead: reading them all from the disk takes seconds on a large vault.
   // Moving a folder keeps every file name, so only full-path links (which contain the folder path) can change.
   const needles = item instanceof TFolder ? [`${item.path}/`] : [item.path.replace(/\.md$/i, ""), item.basename];
-  for (const file of await ports.markedNotes()) {
+  for (const { file, known } of await ports.vamNotes()) {
     if (candidates.has(file.path) || foreign.has(file.path)) continue;
-    const texts = ports.indexedLinks(file) ?? [await ports.app.vault.cachedRead(file)];
-    if (needles.some(needle => texts.some(text => text.includes(needle)))) candidates.set(file.path, file);
+    if (needles.some(needle => known.links.includes(needle))) candidates.set(file.path, file);
   }
   const edits: Array<{ path: string; before: string; after: string }> = [];
-  for (const [path, file] of candidates) {
-    const before = await ports.app.vault.read(file),
+  const texts = await mapPool([...candidates.values()], NOTE_READS, file => ports.app.vault.read(file));
+  for (const [index, path] of [...candidates.keys()].entries()) {
+    const before = texts[index],
       resolve = (linkPath: string): string | undefined =>
         linkPath ? ports.app.metadataCache.getFirstLinkpathDest(linkPath, path)?.path : undefined;
     const { head, body } = splitFrontmatter(before);

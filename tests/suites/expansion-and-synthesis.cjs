@@ -225,7 +225,7 @@ integrationTest('selected subtopics move together and copied notes keep their co
   first.parentId = root.id; second.parentId = root.id; mapDoc.nodes.push(first, second); await repo.saveMap(mapPath, mapDoc);
   await repo.updateNote(first.path, { detail: 'Original knowledge', preview: 'My handwritten preview' });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} };
+  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {}, setOutlineActive() {} };
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.selection.replaceMulti([first.id]);
   await view.topicMove.moveBranches(view.topicRemoval.selectedRoots(), second);

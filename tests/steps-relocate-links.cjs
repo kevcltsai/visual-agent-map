@@ -594,3 +594,29 @@ test('relocate: link rollback does not rename a different object that appeared a
   assert.equal(files.get(target), impostor, 'the object at the target was left where it is');
   assert.ok(!files.has(a.path), 'nothing was renamed onto the original path');
 });
+
+test('relocate: the notes that link to the moved one are read a few at a time, and one that cannot be read stops the move before anything is written', async () => {
+  const { repo, app, contents, calls, mapPath, doc, a } = await scenario();
+  for (let i = 0; i < 12; i++) {
+    const note = await repo.createNote(`Citing ${i}`, 'model-a', doc, mapPath, 'workspace');
+    contents.set(note.path, `${contents.get(note.path)}\n[[${stem(a.path)}|Alpha]]\n`);
+    doc.nodes.push(note);
+  }
+  const last = doc.nodes.at(-1).path, read = app.vault.read;
+  let running = 0, most = 0, refuse = true;
+  app.vault.read = async file => {
+    most = Math.max(most, ++running);
+    await new Promise(resolve => setTimeout(resolve, 2));
+    running--;
+    if (refuse && file.path === last) throw new Error('unreadable');
+    return read(file);
+  };
+  const before = snapshot(contents);
+  await assert.rejects(repo.moveUnique(a.path, repo.topicFolder(mapPath, 'Unassigned')), /unreadable/);
+  assert.deepEqual([...contents], [...before]);
+  assert.deepEqual(calls.vault, []);
+  assert.ok(most > 1 && most <= 8, `${most} at a time`);
+  refuse = false;
+  const target = await repo.moveUnique(a.path, repo.topicFolder(mapPath, 'Unassigned'));
+  for (const node of doc.nodes.slice(3)) assert.ok(contents.get(node.path).includes(`[[${stem(target)}|Alpha]]`));
+});

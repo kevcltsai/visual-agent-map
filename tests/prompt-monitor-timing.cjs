@@ -18,7 +18,7 @@ class FakeDate extends Date {
   static now() { return now; }
 }
 const loadedModule = { exports: {} };
-vm.runInNewContext(code, { module: loadedModule, exports: loadedModule.exports, require, Date: FakeDate });
+vm.runInNewContext(code, { module: loadedModule, exports: loadedModule.exports, require, Date: FakeDate, window: { setTimeout, clearTimeout } });
 const { AiExchangeLog, formatAiExchange, promptMetrics } = loadedModule.exports;
 
 function setNow(value) { now = Date.parse(value); }

@@ -3,7 +3,7 @@ import { instructionLanguageOf } from "../../../i18n";
 import { singleLine } from "../../book-pipeline/text";
 import { longLinks, longPictures, newDestinations, shortLinks, shortPictures } from "../../plain-language/links";
 import { amountsIn } from "../../evidence-tokens";
-import { newNumbers } from "../../plain-language/numbers";
+import { newNumbers, newQuantities } from "../../plain-language/numbers";
 import { PLAIN_INSTRUCTION_MAX } from "../../plain-language/tabs";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import {
@@ -17,6 +17,8 @@ import {
 } from "../book-pipeline/base";
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
+import questionRuleEn from "./question-rule.en.md";
+import questionRuleZh from "./question-rule.zh.md";
 
 /**
  * Most cards one call rewrites, and the most original text they bring together. The full version of a card is many times longer
@@ -35,6 +37,8 @@ export interface PlainLanguageText {
 export interface PlainLanguageCard extends PlainLanguageText {
   id: string;
   title: string;
+  /** Every text of the card's original, also the parts this call does not write: their numbers are the card's own. Not sent. */
+  whole?: string;
 }
 export interface PlainLanguageRequest extends BookStepBase {
   title: string;
@@ -43,6 +47,8 @@ export interface PlainLanguageRequest extends BookStepBase {
   /** Every card of the tree, its root first and each branch together: only titles and structure. */
   outline: ReadonlyArray<{ id: string; title: string; parentId: string | null }>;
   cards: readonly PlainLanguageCard[];
+  /** The tree is a question tree: nothing may be made up, so no number is new, however it is written. */
+  question?: boolean;
 }
 /**
  * What came back, by card id. The summary and preview pass or fail together, the content by itself: `texts` holds what may be
@@ -98,6 +104,7 @@ export const PLAIN_LANGUAGE_SCHEMA = {
   required: ["mode", "cards"]
 };
 
+/** Added for a question tree: its cards are what the answer above them stands on. */
 const zh = (request: PlainLanguageRequest): boolean => instructionLanguageOf(request.language) === "zh";
 /** No comment opener survives, so the text can never open or close a marker of the note. */
 const noComment = (text: string): string => text.replace(/<!--/g, "<\u200b!--");
@@ -112,13 +119,14 @@ function outlineText(nodes: PlainLanguageRequest["outline"]): string {
     })
     .join("\n");
 }
-/** The texts of a card with short names for its link addresses and the pictures of its content, and what they stand for. */
+/** The texts of a card with short names for its link addresses and the pictures of its preview and content, and what they stand for. */
 function named(card: Pick<PlainLanguageRequest["cards"][number], "summary" | "preview" | "content">) {
   const addresses: string[] = [];
   const pictures: string[] = [];
   const short = (text: string): string => shortLinks(text, addresses);
+  const preview = short(shortPictures(card.preview, pictures));
   const content = short(shortPictures(card.content, pictures));
-  return { text: { summary: short(card.summary), preview: short(card.preview), content }, addresses, pictures };
+  return { text: { summary: short(card.summary), preview, content }, addresses, pictures };
 }
 const reads = (value: unknown): string => (typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim() : "");
 /** A summary is drawn as plain text: the highlight and bold marks the original does not have would be read as signs. Before `safe`: taking a mark out can join what stood beside it. */
@@ -143,9 +151,10 @@ const fullWidth = (text: string): string =>
 
 export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLanguageReply> = {
   id: "plain-language",
-  version: 5,
+  version: 6,
   render: request =>
     renderTemplate(zh(request) ? promptZh : promptEn, {
+      treeRule: request.question ? `\n${(zh(request) ? questionRuleZh : questionRuleEn).trimEnd()}` : "",
       languageInstruction: languageInstruction(
         request.language,
         request.cards.map(card => `${card.title}\n${card.summary || card.content}`).join("\n")
@@ -182,13 +191,17 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
         continue;
       }
       // A retelling may hold numbers of its own story, and only those the reply names as made up.
-      const invented = new Set(retold && Array.isArray(row.invented) ? amountsIn(row.invented.join("\n")) : []);
+      const made = retold && !request.question && Array.isArray(row.invented) ? row.invented.join("\n") : "";
+      const invented = new Set(amountsIn(made));
+      const added = request.question ? newQuantities : newNumbers;
+      // A number of any part of the same card is not a new one; a link still has to stand in the part itself.
+      const own = [card.title, card.summary, card.preview, card.content, card.whole ?? ""].join("\n");
       /** Why this part may not be written: it is missing, or has a number, link or address the original does not have. */
       const problem = (from: readonly string[], to: readonly string[], wanted: readonly boolean[]): string => {
         if (wanted.some((want, index) => want && !to[index])) return "empty";
         const original = from.join("\n");
         const answer = to.join("\n");
-        const numbers = newNumbers(original, answer).filter(number => !invented.has(number));
+        const numbers = added(own, answer).filter(number => !invented.has(number));
         if (numbers.length) return `numbers ${numbers.join(" ")}`;
         const links = newDestinations(original, answer);
         return links.length ? `links ${links.join(" ")}` : "";
@@ -202,8 +215,8 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
       // Every tab has both the short and the full version, whichever of the two the card had.
       const hasFace = !!(card.summary.trim() || card.preview.trim());
       const summary = written(hasFace, unmarked(reads(row.summary), `${card.summary}\n${card.preview}`));
-      const preview = written(hasFace, row.preview);
       // After the AI's own text was made safe: these lines are the original's.
+      const preview = longPictures(written(hasFace, row.preview), pictures);
       const content = longPictures(written(!!card.content.trim(), row.content), pictures);
       const face =
         problem([card.summary, card.preview], [summary, preview], [hasFace, hasFace]) ||

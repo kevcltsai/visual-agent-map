@@ -1,3 +1,4 @@
+import { withoutPlainTabs } from "./plain-language/strip";
 import { withoutPlanRegions } from "./research-plan-region";
 
 /**
@@ -36,11 +37,11 @@ export function legacyAiCardText(content: string, parse: (yaml: string) => unkno
 }
 
 /**
- * A note with every managed legacy part removed: the `living-node-*` frontmatter keys and any marked region or lone marker.
- * What may reach a provider. A note with none of these is returned unchanged.
+ * A note with every managed part removed: the `living-node-*` frontmatter keys, any marked region or lone marker, the research
+ * plan regions and the texts of its tabs. What may reach a provider. A note with none of these is returned unchanged.
  */
 export function legacyNoteWithoutManaged(content: string): string {
-  let out = withoutPlanRegions(content);
+  let out = withoutPlainTabs(withoutPlanRegions(content));
   const match = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/.exec(out);
   if (match && /(^|\n)["']?living-node-/.test(match[2])) {
     let inLiving = false;

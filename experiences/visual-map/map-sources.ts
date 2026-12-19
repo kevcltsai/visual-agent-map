@@ -210,6 +210,12 @@ export async function resolveMapSources(
   return { groups: dedupeReferenceGroups(groups), unreadable, externalUnreadable };
 }
 
+/** Whether the source's path still exists as what it was stored as; looks at nothing inside a folder. */
+export function mapSourceExists(app: App, source: MapSource): boolean {
+  const item = app.vault.getAbstractFileByPath(source.path);
+  return source.kind === "folder" ? item instanceof TFolder : item instanceof TFile;
+}
+
 /**
  * What the panel shows for one source: whether its path exists and, for a folder, how many Markdown notes it holds
  * (archived VAM notes excluded, using the metadata cache).

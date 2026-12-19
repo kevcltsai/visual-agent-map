@@ -75,7 +75,7 @@ interface LevelResult {
 }
 
 /**
- * The trees of the chosen roots (a root with cards below it) with the cards a level is for: never a final question. 深摘要 writes every card, each time it is
+ * The trees of the chosen roots (a root with cards below it) with the cards a level is for: research never takes a final question, a rewrite does. 深摘要 writes every card, each time it is
  * run; 淺研究 those that are not researched yet (a brief counts).
  */
 export function levelTrees(
@@ -95,10 +95,11 @@ export function levelTrees(
       const write: string[] = [];
       const leave: SkipReason[] = [];
       for (const card of cards)
-        if (isFinalQuestion(card.id)) leave.push("final");
+        if (level !== "plain" && isFinalQuestion(card.id)) leave.push("final");
         else if (level === "preview" && card.researched) leave.push("researched");
         else write.push(card.id);
-      return cards.length > 1 ? [{ cards, write, leave }] : [];
+      // A rewrite is also of a root alone: a question tree with no cards yet has tabs too.
+      return cards.length > 1 || level === "plain" ? [{ cards, write, leave }] : [];
     });
 }
 

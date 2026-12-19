@@ -111,6 +111,55 @@ test('web image search keeps https image and source links, drops invented or uns
   assert.match(imageSearchStep.render({ query: 'fried egg' }), /"fried egg"/);
 });
 
+test('translate image: a saved image that cannot be removed is named in a notice; unloading stops the run', async () => {
+  class Component { registerDomEvent() {} }
+  const notices = [];
+  const { ImageTranslateAction } = load('experiences/markdown-context/image-translate-action.ts', { obsidian: { Component, MarkdownView: class {}, Notice: class { constructor(text) { notices.push(text); } }, setIcon() {}, parseYaml: () => ({}) } });
+  const target = { view: { editor: { getValue: () => 'x' }, containerEl: {} }, path: 'Gone.md', image: { alt: 'egg' }, token: null };
+  const make = (run, trashFile) => {
+    const action = new ImageTranslateAction({ workspace: { getLeavesOfType: () => [] }, vault: { getFileByPath: path => (path === 'Gone.md' ? null : { path }) }, fileManager: { trashFile } }, { model: () => 'm', run, saveImage: async () => 'Files/egg-en.png' });
+    action.startHalo = action.stopHalo = action.showRunning = action.hide = () => {};
+    return action;
+  };
+  await make(async () => 'data:image/png;base64,AA', async () => { throw new Error('locked'); }).translate(target, 'en', 'new', {}, {});
+  assert.equal(notices.length, 2); assert.match(notices[1], /Files\/egg-en\.png/);
+  let signal;
+  const running = make((_step, _model, given) => { signal = given; return new Promise((_, reject) => given.addEventListener('abort', () => reject(new Error('stopped')))); }, async () => {});
+  const done = running.translate(target, 'en', 'new', {}, {});
+  running.onunload(); await done;
+  assert.equal(signal.aborted, true); assert.equal(notices.length, 2, 'a stopped run says nothing');
+});
+
+test('translate image ring: styles are written only when the image moved, and a missing image is looked for on a slow timer', () => {
+  class Component { registerDomEvent() {} }
+  const frames = [], timers = [];
+  const { ImageTranslateAction } = load('experiences/markdown-context/image-translate-action.ts', { obsidian: { Component, MarkdownView: class {}, Notice: class {}, setIcon() {} } }, { window: { requestAnimationFrame: fn => frames.push(fn), cancelAnimationFrame() {}, setTimeout: fn => timers.push(fn), clearTimeout() {} } });
+  let writes = 0, queries = 0;
+  const halo = { setAttribute() {}, createDiv() {}, toggleClass() {}, remove() {}, style: new Proxy({}, { set() { writes++; return true; } }) };
+  const rect = { left: 1, top: 2, right: 11, bottom: 12, width: 10, height: 10 };
+  const image = { isConnected: true, getAttribute: () => 'egg.png', getBoundingClientRect: () => rect, closest: () => null };
+  const action = new ImageTranslateAction({ workspace: { containerEl: { createDiv: () => halo } } }, {});
+  action.startHalo(image, { querySelectorAll: () => { queries++; return []; } });
+  const first = writes;
+  for (let i = 0; i < 20; i++) frames.pop()();
+  assert.equal(writes, first, 'an image that stays put needs no style writes');
+  rect.top = 40; frames.pop()(); assert.ok(writes > first, 'a moved one does');
+  image.isConnected = false; frames.pop()();
+  assert.equal(frames.length, 0, 'no frame loop while the image is gone'); assert.equal(timers.length, 1); assert.equal(queries, 1);
+  image.isConnected = true; const gone = writes; timers.pop()();
+  assert.equal(frames.length, 1, 'followed again when it is back'); assert.ok(writes > gone);
+});
+
+test('context image: stopping a run does not wait for a web image that never finishes loading', { timeout: 10000 }, async () => {
+  const { MarkdownContextAi } = load('experiences/markdown-context/markdown-context-ai.ts', { obsidian: { MarkdownView: class {}, TFile: class {}, requestUrl: () => new Promise(() => {}) } });
+  const ai = Object.create(MarkdownContextAi.prototype);
+  ai.host = { app: () => ({ workspace: { getLeavesOfType: () => [] }, metadataCache: { getFirstLinkpathDest: () => null } }) };
+  const controller = new AbortController();
+  const reading = ai.contextImage({ src: 'https://example.org/a.png', complete: true, naturalWidth: 5, closest: () => null, getAttribute: () => null }, controller.signal);
+  controller.abort();
+  await assert.rejects(reading, { message: 'AI task cancelled' });
+});
+
 test('translated image is written in place of the clicked copy, below it, or at the end when it cannot be found', async () => {
   class Component { load() {} unload() {} registerDomEvent() {} }
   class MarkdownView {}

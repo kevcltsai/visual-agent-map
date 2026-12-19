@@ -52,6 +52,18 @@ interface PlainRunContext {
   writing: (ids: ReadonlySet<string>) => void;
 }
 const LACKING_NOTICE_MS = 30000;
+/** A card the check stopped, with each thing that stopped it (the step's reasons, said for the user). */
+const refusedCard = (title: string, why: string): string => {
+  const said = why.split("; ").map(reason => {
+    const [, kind, what] = /^(numbers|links) (.*)$/.exec(reason) ?? [];
+    return kind === "numbers"
+      ? t("ui.plain_refused_numbers_0", what)
+      : kind === "links"
+        ? t("ui.plain_refused_links_0", what)
+        : t("ui.plain_refused_other");
+  });
+  return t("ui.plain_refused_card_0_1", title, [...new Set(said)].join(t("ui.list_separator")));
+};
 interface PlainTree {
   cards: PlanNode[];
   write: string[];
@@ -62,6 +74,7 @@ interface PlainCard extends PlainLanguageText {
   id: string;
   title: string;
   path: string;
+  whole: string;
 }
 
 /** The content of a card without the open-items marker; a content that is only pictures has nothing to rewrite. */
@@ -71,6 +84,21 @@ const originalContent = (detail: string): string => {
 };
 /** What the stored text was made from: a picture added to or taken from the original changes no word of it. */
 const contentSource = (content: string): string => plainDetailHash(withoutPictures(content));
+/** The texts of a card's original that a tab rewrites; "" = the card has none. */
+const originalOf = (note: { summary: string; previewSection?: string; detail: string }) => ({
+  summary: isPlaceholder(note.summary) ? "" : note.summary.trim(),
+  preview: (note.previewSection ?? "").trim(),
+  content: originalContent(note.detail)
+});
+/** Which parts of a tab were not written from the original as it is now. The one rule of 全部改寫 and of 「原版已更新」. */
+const changedSince = (
+  { summary, preview, content }: ReturnType<typeof originalOf>,
+  face: ReturnType<typeof readPlain>,
+  body: ReturnType<typeof readPlainDetail>
+) => ({
+  face: face?.source !== plainSourceHash(summary, preview),
+  body: body?.source !== contentSource(content)
+});
 
 /**
  * 全部改寫 of a tab: every text the cards of the tree already have (summary, preview, content) rewritten in the tone of the tab,
@@ -95,6 +123,7 @@ export class PlainLanguageRun {
       const reasons: SkipReason[] = trees.flatMap(tree => tree.leave);
       const failedTitles: string[] = [];
       const lackingTitles: string[] = [];
+      const refused: string[] = [];
       const undo: CardUndoItem[] = [];
       const waiting = new Set<string>();
       // The calls of all trees share one limit.
@@ -123,7 +152,10 @@ export class PlainLanguageRun {
                   title: map.title,
                   style: tab.instruction,
                   outline: tree.cards.map(({ id, title, parentId }) => ({ id, title, parentId })),
-                  cards: batch
+                  cards: batch,
+                  ...(map.nodes.find(node => node.id === tree.cards[0].id)?.treeKind === "analysis"
+                    ? { question: true }
+                    : {})
                 },
                 signal
               );
@@ -148,7 +180,12 @@ export class PlainLanguageRun {
                           this.tabGone(map.id, tree.cards[0].id, tab.id)
                         )
                       : "failed";
-                    if (wrote === "failed" || why) continue;
+                    if (why) {
+                      failed.delete(card);
+                      refused.push(refusedCard(card.title, why));
+                      continue;
+                    }
+                    if (wrote === "failed") continue;
                     failed.delete(card);
                     if (wrote === "written") done++;
                     else reasons.push(wrote);
@@ -181,16 +218,16 @@ export class PlainLanguageRun {
         stopped: signal.aborted,
         total: trees.flatMap(tree => tree.cards).length,
         done,
-        failed: failedTitles.length,
+        failed: failedTitles.length + refused.length,
         failedTitles,
         reasons
       });
-      // The cards that need research first are named, and the message stays long enough to be read.
-      if (lackingTitles.length)
-        new Notice(
-          `${report} ${t("ui.plain_lacking_0", lackingTitles.join(t("ui.list_separator")))}`,
-          LACKING_NOTICE_MS
-        );
+      // Cards stopped by the check or short of facts are named, and the message stays long enough to be read.
+      const named = [
+        refused.length ? t("ui.plain_refused_0", refused.join(t("ui.list_separator"))) : "",
+        lackingTitles.length ? t("ui.plain_lacking_0", lackingTitles.join(t("ui.list_separator"))) : ""
+      ].filter(Boolean);
+      if (named.length) new Notice([report, ...named].join(" "), LACKING_NOTICE_MS);
       else new Notice(report);
       if (run.live()) this.pushUndo(undo, name);
     });
@@ -204,21 +241,21 @@ export class PlainLanguageRun {
     if (!read) return "left";
     const { note, content: raw } = read;
     if (note.aiLocked) return "locked";
-    const summary = isPlaceholder(note.summary) ? "" : note.summary.trim();
-    const preview = (note.previewSection ?? "").trim();
-    const content = originalContent(note.detail);
+    const original = originalOf(note);
+    const { summary, preview, content } = original;
     if (!summary && !preview && !content) return "empty";
     const face = readPlain(raw, tab.id);
     const body = readPlainDetail(raw, tab.id);
     const faceEdited = plainEdited(face);
     const bodyEdited = plainDetailEdited(body);
+    const changed = changedSince(original, face, body);
     const faceFresh =
       !redo &&
-      face?.source === plainSourceHash(summary, preview) &&
+      !changed.face &&
       // A tab has both, whichever of the two the original has.
-      !!face.summary.trim() &&
+      !!face?.summary.trim() &&
       !!face.preview;
-    const bodyFresh = !redo && body?.source === contentSource(content);
+    const bodyFresh = !redo && !changed.body;
     const writeFace = !!(summary || preview) && !faceEdited && !faceFresh;
     const writeBody = !!content && !bodyEdited && !bodyFresh;
     if (!writeFace && !writeBody) return faceEdited || bodyEdited ? "edited" : "same";
@@ -228,8 +265,34 @@ export class PlainLanguageRun {
       title: note.title,
       summary: writeFace ? summary : "",
       preview: writeFace ? preview : "",
-      content: writeBody ? content : ""
+      content: writeBody ? content : "",
+      whole: [summary, preview, content].join("\n")
     };
+  }
+
+  /**
+   * The tabs among `tabIds` whose texts of this card are older than its original: it changed after they were written, and
+   * 全部改寫 would write them again (not what the user edited, nor a card AI may not write).
+   */
+  async outdatedTabs(path: string, map: MapDocument, tabIds: readonly string[]): Promise<string[]> {
+    const vault = this.host.noteRecord().vault();
+    const file = vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return [];
+    const raw = await vault.read(file);
+    const stored = tabIds.map(tab => ({ tab, face: readPlain(raw, tab), body: readPlainDetail(raw, tab) }));
+    if (!stored.some(({ face, body }) => face || body)) return [];
+    const note = await this.plugin.repo.readNote(path, map).catch(() => null);
+    if (!note || note.aiLocked) return [];
+    const original = originalOf(note);
+    return stored
+      .filter(({ face, body }) => {
+        const changed = changedSince(original, face, body);
+        return (
+          (!!face && !!(original.summary || original.preview) && !plainEdited(face) && changed.face) ||
+          (!!body && !!original.content && !plainDetailEdited(body) && changed.body)
+        );
+      })
+      .map(({ tab }) => tab);
   }
 
   /** The texts of one card into its note as it is now: only this tab's keys and sections change. */

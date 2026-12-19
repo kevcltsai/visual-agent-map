@@ -1,7 +1,7 @@
 import { isRecord } from "../is-record";
 
 /**
- * 白話版 tabs of a map. They are stored in the map's own data (`MapDocument.plainTabs`, a record by root card id of the tree), never
+ * Tabs of a map (rewritten versions of a knowledge tree). They are stored in the map's own data (`MapDocument.plainTabs`, a record by root card id of the tree), never
  * in a note and never global. A tab is the same tree in another tone: a name and the tone its cards are rewritten in.
  */
 export const PLAIN_TABS_MAX = 3;

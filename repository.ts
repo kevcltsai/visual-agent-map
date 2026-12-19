@@ -102,7 +102,8 @@ import {
   type TranslationKey
 } from "./i18n";
 import type { CanvasItem } from "./experiences/visual-map/canvas-items";
-import { duplicatedKnowledgeRefs, type KnowledgeRefIO } from "./experiences/visual-map/knowledge-refs";
+import { duplicatedCardLinks } from "./experiences/visual-map/duplicated-map";
+import { type KnowledgeRefIO } from "./experiences/visual-map/knowledge-refs";
 import { MapDocument, MapNode, serializeMap, parseMap } from "./map-model";
 import { normalizeReasoningLevel } from "./ai/task-policy";
 import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
@@ -2752,15 +2753,7 @@ export class Repository {
       map.viewport = { ...source.viewport };
       for (const key of ["outputLanguage", "aiMode", "layout", "detailTemplateId", "toneId"] as const)
         if (source[key] !== undefined) (map as unknown as Record<string, unknown>)[key] = cloneJson(source[key]);
-      // Cross-map references point at other maps and stay as they are; the ones hanging on a copied card hang on its copy.
-      const refs = duplicatedKnowledgeRefs(source, new Map([...copies].map(([id, copy]) => [id, copy.id])));
-      if (refs) map.knowledgeRefs = refs;
-      if (source.topicRelations)
-        map.topicRelations = source.topicRelations.map(relation => ({
-          ...relation,
-          from: fresh(relation.from),
-          to: fresh(relation.to)
-        }));
+      Object.assign(map, duplicatedCardLinks(source, new Map([...copies].map(([id, copy]) => [id, copy.id]))));
       if (source.canvasItems)
         map.canvasItems = source.canvasItems.map(item => {
           const next = cloneJson(item) as Record<string, unknown>;

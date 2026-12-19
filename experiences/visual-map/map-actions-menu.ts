@@ -1,0 +1,46 @@
+import type { Menu } from "obsidian";
+import { t } from "../../i18n";
+import type { MapActionItem } from "./header-layout";
+
+/** What the entries of the header's "More mind map actions" do. */
+export interface MapActionsMenu {
+  /** A map is open: without one only the upkeep entries are there. */
+  map: boolean;
+  /** Null: there is nothing to present. */
+  present: (() => void) | null;
+  outline: () => void;
+  focus: () => void;
+  analysis: () => void;
+  organize: () => void;
+  repair: () => void;
+  shortcuts: () => void;
+}
+
+/** The header's "More mind map actions": an Obsidian menu under the button, each entry a verb. */
+export function fillMapActions(menu: Menu, extra: readonly MapActionItem[] | undefined, run: MapActionsMenu): void {
+  const add = (title: string, icon: string, action: () => void): void => {
+    menu.addItem(item => item.setTitle(title).setIcon(icon).onClick(action));
+  };
+  // A narrow header: the tools it hid come first.
+  if (extra?.length) {
+    for (const entry of extra)
+      menu.addItem(item => {
+        item.setTitle(entry.title).setIcon(entry.icon).onClick(entry.action);
+        if (entry.disabled) item.setDisabled(true);
+        if (entry.checked !== undefined) item.setChecked(entry.checked);
+      });
+    menu.addSeparator();
+  }
+  // Three groups (view | AI | upkeep), a separator between them. Layout and select-several live at the bottom right of the canvas.
+  if (run.map) {
+    if (run.present) add(t("ui.presentation_start"), "presentation", run.present);
+    add(t("ui.open_topic_outline"), "list-tree", run.outline);
+    add(t("ui.focus_mode"), "maximize-2", run.focus);
+    menu.addSeparator();
+    add(t("ui.analysis_build_title"), "network", run.analysis);
+    menu.addSeparator();
+    add(t("ui.organize"), "folder-tree", run.organize);
+  }
+  add(t("ui.repair_missing_mind_map"), "wrench", run.repair);
+  add(t("ui.keyboard_shortcuts"), "keyboard", run.shortcuts);
+}

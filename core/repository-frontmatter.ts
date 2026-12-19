@@ -16,7 +16,6 @@ type FrontmatterValue = string | string[] | boolean | number | null;
  * double-quoted scalars.
  */
 export function setFrontmatterKeys(content: string, values: Record<string, FrontmatterValue>): string {
-  const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const render = (key: string, value: string | string[] | boolean | number): string[] =>
     typeof value === "boolean" || typeof value === "number"
       ? [`${key}: ${value}`]
@@ -26,6 +25,8 @@ export function setFrontmatterKeys(content: string, values: Record<string, Front
           : [`${key}: []`]
         : [`${key}: ${JSON.stringify(value)}`];
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?=\r?\n|$)/.exec(content);
+  // The lines of the block keep their own ending, whatever the text below it uses.
+  const eol = (match?.[0] ?? content).includes("\r\n") ? "\r\n" : "\n";
   if (!match) {
     const lines = Object.entries(values).flatMap(([key, value]) => (value === null ? [] : render(key, value)));
     return lines.length ? `---${eol}${lines.join(eol)}${eol}---${eol}${content}` : content;

@@ -85,6 +85,8 @@ export interface ChatRun {
   /** `ref` of an `add_anchor` of this reply -> the real anchor id it was given (for the `link_anchor`s that name `anchor:<ref>`). */
   anchors?: Map<string, string>;
   created: string[];
+  /** The cards that stood on a tab when the reply began to be applied: nothing of them is changed (a tab changes no tree). */
+  onTab?: ReadonlySet<string>;
   /** Pictures whose `link_anchor` in this reply marked a new top-level topic as a ring member: their rings are placed at the end. */
   ringImages?: Set<string>;
   /** Per picture with a ring made in this reply: whether it had ring members before the reply, and the members added. */
@@ -142,6 +144,19 @@ export function chatFailureReason(error: unknown): string {
   if (message === "batch-timeout") return t("ui.map_chat_fail_batch_timeout");
   if (CHANGED_CODES.has(message)) return t("ui.map_chat_fail_changed");
   return t("ui.map_chat_fail_unknown");
+}
+/** Every id and path an action names, wherever it stands in it: an action added later is covered without a list of its fields. */
+const named = (value: unknown): string[] =>
+  typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(named) : [];
+/** The action would change a card that stands on a tab (`onTab`, its card ids). Looking (the camera) and picking cards are no change. */
+export function chatTouchesTab(action: MapChatAction, run: ChatRun, nodes: readonly MapNode[]): boolean {
+  if (!run.onTab?.size || action.kind === "focus_topic" || action.kind === "select_topics") return false;
+  const names = new Set(
+    named(action).map(name =>
+      name.startsWith(MAP_CHAT_NEW_PREFIX) ? run.refs.get(name.slice(MAP_CHAT_NEW_PREFIX.length)) : name
+    )
+  );
+  return nodes.some(node => run.onTab!.has(node.id) && (names.has(node.id) || names.has(node.path)));
 }
 export const skipped = (key: TranslationKey): ChatOutcome => ({ status: "skipped", reason: t(key) });
 const GUARD_REASON: Record<MapChatGuardCode, TranslationKey> = {

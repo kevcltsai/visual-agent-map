@@ -14,14 +14,16 @@ import {
   plainSourceHash,
   plainStoredText,
   plainTextHash,
+  putPlainTabBack,
   readPlain,
   readPlainDetail,
+  removePlainTab,
   writeOwnPlainSummary,
   writePlain,
   writePlainDetail
 } from "../../core/plain-language/note-store";
 import { withoutPictures } from "../../core/plain-language/links";
-import type { PlainTab } from "../../core/plain-language/tabs";
+import { readPlainTabs, type PlainTab } from "../../core/plain-language/tabs";
 import { runPlainLanguage } from "../../core/plain-language-service";
 import {
   plainLanguageBatches,
@@ -137,7 +139,9 @@ export class PlainLanguageRun {
                 const why = reply.rejected.get(card.id);
                 if (!text || why)
                   this.plugin.logs.appendLog("warn", `plain-language card not written whole: ${why ?? "no text"}`);
-                const wrote = text ? await this.writeCard(card, text, tab, undo) : "failed";
+                const wrote = text
+                  ? await this.writeCard(card, text, tab, undo, () => this.tabGone(map.id, tree.cards[0].id, tab.id))
+                  : "failed";
                 if (wrote === "failed" || why) continue;
                 failed.delete(card);
                 if (wrote === "written") done++;
@@ -203,9 +207,10 @@ export class PlainLanguageRun {
     const bodyEdited = plainDetailEdited(body);
     const faceFresh =
       !redo &&
-      face?.source === plainSourceHash(note.summary, preview) &&
-      (!summary || !!face.summary.trim()) &&
-      (!preview || !!face.preview);
+      face?.source === plainSourceHash(summary, preview) &&
+      // A tab has both, whichever of the two the original has.
+      !!face.summary.trim() &&
+      !!face.preview;
     const bodyFresh = !redo && body?.source === contentSource(content);
     const writeFace = !!(summary || preview) && !faceEdited && !faceFresh;
     const writeBody = !!content && !bodyEdited && !bodyFresh;
@@ -225,7 +230,8 @@ export class PlainLanguageRun {
     card: PlainCard,
     text: PlainLanguageText,
     tab: PlainTab,
-    undo: CardUndoItem[]
+    undo: CardUndoItem[],
+    gone: () => boolean
   ): Promise<"written" | "failed" | SkipReason> {
     let skipped: SkipReason | undefined;
     const item = await this.change(
@@ -233,6 +239,10 @@ export class PlainLanguageRun {
       card.title,
       raw => {
         skipped = undefined;
+        if (gone()) {
+          skipped = "left";
+          return raw;
+        }
         if (noteTextAiLocked(raw, parseYaml)) {
           skipped = "locked";
           return raw;
@@ -264,7 +274,8 @@ export class PlainLanguageRun {
         if (next === raw) skipped = "edited";
         return next;
       },
-      tab.id
+      tab.id,
+      gone
     );
     if (item) undo.push(item);
     return item ? "written" : (skipped ?? "failed");
@@ -284,6 +295,52 @@ export class PlainLanguageRun {
     await this.host.mapWrite().hydrate();
   }
 
+  /** The tab was deleted while it was being written: nothing more of it goes into the notes. */
+  private tabGone(mapId: string, rootId: string, tabId: string): boolean {
+    const map = this.host.session().map;
+    return map?.id === mapId && !readPlainTabs(map.plainTabs, rootId).some(tab => tab.id === tabId);
+  }
+
+  /**
+   * Takes everything of a deleted tab out of these notes, each backed up first. `restore` puts it back, also in a note that was
+   * edited since, and names the cards it could not. Undefined `restore`: one note could not be backed up or written, so nothing is
+   * taken out; `left` names the cards whose text could not be put back after that.
+   */
+  async removeTab(
+    cards: ReadonlyArray<{ path: string; title: string }>,
+    tabId: string
+  ): Promise<{ restore?: () => Promise<string[]>; left: string[] }> {
+    const vault = this.host.noteRecord().vault();
+    // The files, not their paths: a map that was renamed since took its notes along.
+    const taken: Array<{ file: TFile; title: string; before: string }> = [];
+    const restore = async (): Promise<string[]> => {
+      const left: string[] = [];
+      for (const { file, title, before } of taken) {
+        try {
+          if (!vault.getAbstractFileByPath(file.path)) throw new Error(file.path);
+          await vault.process(file, raw => putPlainTabBack(raw, before, tabId));
+        } catch {
+          left.push(title);
+        }
+      }
+      return left;
+    };
+    try {
+      for (const { path, title } of cards) {
+        const file = vault.getAbstractFileByPath(path);
+        if (!(file instanceof TFile)) continue;
+        let before = await vault.read(file);
+        if (removePlainTab(before, tabId) === before) continue;
+        if (!(await this.change(path, title, raw => removePlainTab((before = raw), tabId), tabId)))
+          throw new Error(path);
+        taken.push({ file, title, before });
+      }
+    } catch {
+      return { left: await restore() };
+    }
+    return { restore, left: [] };
+  }
+
   private pushUndo(items: readonly CardUndoItem[], label: string): void {
     if (!items.length) return;
     this.host.session().history.pushSolo(joinCardUndo(items, label), []);
@@ -298,7 +355,8 @@ export class PlainLanguageRun {
     path: string,
     name: string,
     build: (raw: string) => string,
-    tabId: string
+    tabId: string,
+    stop: () => boolean = () => false
   ): Promise<CardUndoItem | undefined> {
     const vault = this.host.noteRecord().vault();
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -307,8 +365,8 @@ export class PlainLanguageRun {
       const raw = await vault.read(file);
       const next = build(raw);
       if (next === raw) return undefined;
-      if ((readPlain(raw, tabId) || readPlainDetail(raw, tabId)) && !(await this.backup(path, raw))) return undefined;
-      if (await this.swap(path, raw, next))
+      if (removePlainTab(raw, tabId) !== raw && !(await this.backup(path, raw))) return undefined;
+      if (await this.swap(path, raw, next, stop))
         return {
           name,
           undo: async () => this.swapBack(path, next, raw),
@@ -317,14 +375,14 @@ export class PlainLanguageRun {
     }
     return undefined;
   }
-  /** Puts `to` in the note, only while it still holds `from`. */
-  private async swap(path: string, from: string, to: string): Promise<boolean> {
+  /** Puts `to` in the note, only while it still holds `from` and `stop` does not say otherwise at the write. */
+  private async swap(path: string, from: string, to: string, stop: () => boolean = () => false): Promise<boolean> {
     const vault = this.host.noteRecord().vault();
     const file = vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) return false;
     let swapped = false;
     await vault.process(file, current => {
-      if (current !== from) return current;
+      if (current !== from || stop()) return current;
       swapped = true;
       return to;
     });

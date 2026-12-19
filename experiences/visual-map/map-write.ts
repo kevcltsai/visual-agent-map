@@ -207,6 +207,14 @@ export class MapWrite {
   async mapChange(change: (map: MapDocument) => void, rebuildDerivedData = true): Promise<void> {
     await this.mapChangeSnapshots(change, rebuildDerivedData);
   }
+  /** Changes the map at `path` as it is stored now, without a step in the history: for an undo that also works while another map is open. */
+  async changeStored(path: string, change: (map: MapDocument) => void, scope?: Repository): Promise<void> {
+    const repo = scope ?? this.plugin.repo;
+    const map = await repo.readMap(path);
+    change(map);
+    await repo.saveMap(path, map, { preserveViewport: true });
+    if (path === this.path) this.adoptSavedMap(map);
+  }
   /**
    * Moves cards because others grew: no undo step of its own, it goes with the step that made them grow. Going back (or forth)
    * moves only what still stands where this left it, so a card the user moved since stays. `instead`: earlier moves of this

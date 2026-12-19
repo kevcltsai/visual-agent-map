@@ -36,7 +36,7 @@ export interface KeyboardNavHost {
   focusNode(target: MapNode, persist?: boolean): void;
   paintCards(ids: Iterable<string | null>): void;
   selectMapNode(node: MapNode): void;
-  /** The cards as a tree that shows a 白話 tab draws them (positions and heights are for the screen only). */
+  /** The cards as a tree that shows a tab draws them (positions and heights are for the screen only). */
   /** The tab each tree shows: its display of the nodes and its folds (this view only). */
   plain(): PlainView;
 }
@@ -282,6 +282,9 @@ export class KeyboardNav {
     if (!entry.availability.ok) {
       if (entry.availability.reasonKey === CARD_ACTION_REASONS.merging && !event?.repeat)
         new Notice(t("ui.merge_locked"));
+      // The key is taken (F2 would otherwise rename the open file) and says why.
+      if (entry.availability.reasonKey === CARD_ACTION_REASONS.plainTab)
+        return () => void (event?.repeat || new Notice(t("ui.card_action_off_plain_tab")));
       return null;
     }
     return () => entry.action.run({ ...this.host.cardActionContext(node), surface: "key" }, options);

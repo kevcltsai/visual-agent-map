@@ -40,7 +40,7 @@ export interface LayoutControlsHost {
   flushChatRender(): void;
   focusNode(node: MapNode, persist?: boolean, measured?: boolean): void;
   fit(): void;
-  /** The 白話 tabs: a fold or a tidy while one shows changes only the picture. */
+  /** The tabs: a fold or a tidy while one shows changes only the picture. */
   plain(): PlainView;
 }
 
@@ -103,7 +103,7 @@ export class LayoutControls {
    */
   runTidy(branchId?: string): void {
     if (!this.map || this.presentation || this.noteLoading.notesLoading()) return;
-    // A 白話 tab is a picture: tidying there moves only what is on screen.
+    // A tab is a picture: tidying there moves only what is on screen.
     if (this.host.plain().tidy()) return;
     this.mapQueue.enqueueMapSession(async () => {
       const map = this.map;
@@ -258,7 +258,7 @@ export class LayoutControls {
         );
     });
   }
-  /** Collapse or expand every branch in one undoable change, then fit the map. `shownLevels` as in applyCollapseLevel. A 白話 tab is folded on screen only. */
+  /** Collapse or expand every branch in one undoable change, then fit the map. `shownLevels` as in applyCollapseLevel. A tab is folded on screen only. */
   private collapseTo(shownLevels: number | null): void {
     this.mapQueue.enqueue(async () => {
       if (!this.map) return;

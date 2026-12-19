@@ -22,6 +22,7 @@ async function tree({ reply, children = 2, detail = true } = {}) {
   h.view.plugin.logs ??= { appendLog() {} };
   h.view.mapWrite.hydrate = h.sync;
   h.nodes = [h.root, ...h.kids];
+  h.view.map.plainTabs = { [h.root.id]: [TAB] };
   for (const node of h.nodes) await h.repo.updateNote(node.path, { summary: `原文 ${node.id} 3.2%`, autoPreview: `原文預覽 ${node.id}`, ...(detail ? { detail: `原文內容 ${node.id}\n\n![圖](a.png)` } : {}) });
   await h.sync();
   h.file = node => h.app.vault.getAbstractFileByPath(node.path);
@@ -370,7 +371,7 @@ test('the step, another voice: a card with only a one-sentence summary gets a sh
   assert.equal(reply.texts.size, 1);
 });
 
-test('an older tab whose card has only the short text: 全部重新改寫 writes both versions, again, and undo brings it back', async () => {
+test('an older tab whose card has only the short text: 全部改寫 writes both versions, 全部重新改寫 writes them again, and undo brings it back', async () => {
   const h = await tree({ detail: false });
   for (const node of h.nodes) await h.app.vault.process(h.file(node), raw => raw.replace(`原文預覽 ${node.id}`, ''));
   // What the tool wrote before: the summary only.
@@ -381,8 +382,7 @@ test('an older tab whose card has only the short text: 全部重新改寫 writes
   h.calls.length = 0;
   h.reply = tone('第一次');
   await h.rewrite();
-  assert.equal(h.calls.length, 0, 'an older tab is not rewritten by itself');
-  await h.rewrite(true);
+  assert.ok(h.calls.length > 0, 'a card without its full version is not up to date');
   for (const raw of await h.raws()) assert.deepEqual([store.readPlain(raw, 'kid').summary, store.readPlain(raw, 'kid').preview], ['第一次短版', '第一次完整版']);
   h.reply = tone('第二次');
   await h.rewrite(true);
@@ -436,9 +436,8 @@ test('the step, told anew: made-up numbers pass only when the reply lists them; 
 });
 
 test('the step: another voice only takes no made-up number, listed or not', () => {
-  const reply = step.plainLanguageStep.parse(JSON.stringify({ mode: 'tone', cards: [{ card: 'n1', summary: '付了 50 元', preview: '完整版', content: '', invented: ['50'], insufficient: true }] }), ask([card('a', '原文')], '白話'));
+  const reply = step.plainLanguageStep.parse(JSON.stringify({ mode: 'tone', cards: [{ card: 'n1', summary: '付了 50 元', preview: '完整版', content: '', invented: ['50'], insufficient: false }] }), ask([card('a', '原文')], '白話'));
   assert.match(reply.rejected.get('a'), /^numbers 50/);
-  assert.equal(reply.lacking.size, 0);
 });
 
 test('the step, told anew: a card with only a summary gets both a short and a full version, never the same text; a card without the facts is left', () => {
@@ -450,6 +449,29 @@ test('the step, told anew: a card with only a summary gets both a short and a fu
   assert.equal(reply.rejected.get('c'), 'empty');
   assert.deepEqual(plain([...reply.lacking]), ['d']);
   assert.equal(reply.rejected.has('d'), false);
+});
+
+test('the step: the facts a card lacks are said the same way for every tone', () => {
+  for (const mode of ['tone', 'retell']) {
+    const reply = step.plainLanguageStep.parse(JSON.stringify({ mode, cards: [{ card: 'n1', summary: '', preview: '', content: '', invented: [], insufficient: true }] }), ask([card('a', '原文')], '語氣'));
+    assert.deepEqual([[...reply.lacking].join(), reply.texts.size, reply.rejected.size], ['a', 0, 0], mode);
+  }
+  for (const language of ['en', 'zh-TW']) {
+    const prompt = step.plainLanguageStep.render({ ...ask([card('a', '原文')], '語氣'), language });
+    const [shared, ...modes] = prompt.split(/When `mode` is|`mode` 是/);
+    assert.match(shared, /`insufficient`/);
+    assert.ok(modes.every(part => !part.includes('insufficient')), 'no tone has a rule of its own for it');
+  }
+});
+
+test('a card whose original has only a preview is written once: the next 全部改寫 sends nothing', async () => {
+  const h = await tree({ detail: false });
+  for (const node of h.nodes) await h.app.vault.process(h.file(node), raw => raw.replace(`原文 ${node.id}`, '尚未形成結論'));
+  await h.rewrite();
+  assert.ok(h.calls.length > 0);
+  h.calls.length = 0;
+  await h.rewrite();
+  assert.equal(h.calls.length, 0);
 });
 
 test('the step: a half-width mark between Chinese characters becomes full width; numbers and English stay', () => {

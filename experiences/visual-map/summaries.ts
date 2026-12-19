@@ -24,7 +24,7 @@ import { wrapText } from "./map-export";
 import { boxOf, MapCanvas } from "./map-canvas";
 import { MapLayout } from "./map-layout";
 import { MapWrite } from "./map-write";
-import { CanvasItemEdits } from "./canvas-item-edits";
+import { cardsOfItem, type CanvasItemEdits } from "./canvas-item-edits";
 import { type PresentationState } from "./presentation-mode";
 import { TopicSelection } from "./topic-selection";
 import { randomUUID } from "node:crypto";
@@ -52,6 +52,8 @@ export interface SummariesHost {
   render(): void;
   newMenu(nodeId?: string): Menu;
   notesLoading(): boolean;
+  /** The card stands on a tab (a tab changes no tree). */
+  onTab(id: string): boolean;
 }
 
 /** Summary brackets and boundaries: drawing them, choosing what they cover, editing their text and removing them. */
@@ -259,6 +261,7 @@ export class Summaries {
   ): { ok: true; parentId: string; members: string[] } | { ok: false; reason: TranslationKey } {
     if (!this.map || !this.canEditSummary()) return { ok: false, reason: "ui.summary_unavailable" };
     if (!ids.length) return { ok: false, reason: "ui.summary_select_first" };
+    if (ids.some(id => this.host.onTab(id))) return { ok: false, reason: "ui.card_action_off_plain_tab" };
     const check = checkSummaryMembers(ids, this.map.nodes);
     if (!check.ok) return { ok: false, reason: this.summaryRefusalKey(check.reason) };
     const geometry = this.summaryGeometry(check.parentId, check.members);
@@ -547,6 +550,8 @@ export class Summaries {
       new Notice(t(check.reason));
       return;
     }
+    const current = this.map.canvasItems?.find(item => (item as { id?: unknown }).id === id);
+    if (this.canvasItemEdits.offTab(cardsOfItem(current))) return;
     this.mapCanvas.focusItemId = id;
     // Written with mapChange, not changeCanvasItems: that one refuses while topics are being picked, which is when this is used.
     try {

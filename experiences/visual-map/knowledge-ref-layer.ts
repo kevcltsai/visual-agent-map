@@ -28,6 +28,9 @@ import { sessionFor } from "./clipboard-session";
 
 /** What the references to other-map cards need from the map view. */
 export interface KnowledgeRefLayerHost {
+  /** True when one of these cards stands on a tab (a tab changes no tree); it says so. */
+  offTab(ids: readonly string[]): boolean;
+  render(): void;
   session(): MapSession;
   plugin(): VisualAgentMapPlugin;
   mapCanvas(): MapCanvas;
@@ -289,6 +292,7 @@ export class KnowledgeRefLayer {
     const map = this.map;
     const ref = map ? readKnowledgeRefs(map).find(item => item.id === id) : undefined;
     if (!map || !ref || !this.canEditKnowledgeRefs() || !this.runAvailability.mergeUnlocked([ref.parentId])) return;
+    if (this.host.offTab([ref.parentId])) return this.host.render();
     await this.mapWrite.mapChange(change => {
       const current = readKnowledgeRefs(change).find(item => item.id === id);
       if (current) moveKnowledgeRef(change, id, current.x + dx, current.y + dy);
@@ -304,6 +308,7 @@ export class KnowledgeRefLayer {
     const map = this.map;
     const ref = map ? readKnowledgeRefs(map).find(item => item.id === id) : undefined;
     if (!map || !ref || !this.canEditKnowledgeRefs() || !this.runAvailability.mergeUnlocked([ref.parentId])) return;
+    if (this.host.offTab([ref.parentId])) return this.host.render();
     const paths = this.knownRefPaths();
     await this.mapWrite.mapChange(change => {
       if (removeKnowledgeRef(change, id)) refreshPathHints(change, paths);
@@ -351,6 +356,7 @@ export class KnowledgeRefLayer {
     }
     if (!this.canEditKnowledgeRefs()) return;
     if (!this.runAvailability.mergeUnlocked([parentId])) return;
+    if (this.host.offTab([parentId])) return;
     const check = checkAddKnowledgeRef(map, { mapId: target.mapId, nodeId: target.nodeId, parentId });
     if (check === "self") {
       new Notice(t("ui.knowledge_ref_self"));

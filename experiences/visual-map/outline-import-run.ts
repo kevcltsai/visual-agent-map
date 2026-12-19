@@ -47,6 +47,8 @@ export interface OutlineImportRunHost {
   render(): void;
   focusNode(node: MapNode, center?: boolean): void;
   imagePurposeAbove(node: MapNode): Note | undefined;
+  /** The card stands on a tab (a tab changes no tree). */
+  onTab(id: string): boolean;
 }
 
 /** An outline and the open map: where it may go, what goes with the request, and the write itself as one undo step. */
@@ -129,6 +131,7 @@ export class OutlineImportRun {
       if (placement.kind === "tree") return { map: this.map, path: this.path, parent: null };
       const parent = this.map.nodes.find(node => node.id === placement.parentId);
       if (!parent) throw new Error(t("ui.outline_import_selected_missing"));
+      if (this.host.onTab(parent.id)) throw new Error(t("ui.card_action_off_plain_tab"));
       return { map: this.map, path: this.path, parent };
     };
     target();

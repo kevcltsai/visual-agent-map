@@ -26,6 +26,8 @@ export interface ChatActionStartHost {
   notesLoading(): boolean;
   presentation(): object | null;
   canSelectTopics(): boolean;
+  /** The card stands on a tab (a tab is not researched and changes no tree). */
+  onTab(id: string): boolean;
 }
 
 /** Selecting cards, and the run actions of a chat reply that start the map's own tasks. */
@@ -86,6 +88,8 @@ export class ChatActionStart {
     if (!this.host.canSelectTopics()) return skipped("ui.map_chat_skip_unavailable");
     const targets = known(action.nodeIds);
     if (action.nodeIds.length && !targets.length) return skipped("ui.map_chat_skip_topic_gone");
+    const acted = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
+    if (acted.some(id => this.host.onTab(id))) return skipped("ui.map_chat_skip_plain_tab");
     // AI lock: the actions that write into their target cards are a tool error when every target is locked (mixed targets
     // skip the locked ones further on); integrating several cards writes a new topic only.
     const lockedOnly = async (ids: string[]): Promise<boolean> => {
@@ -95,8 +99,7 @@ export class ChatActionStart {
     };
     const writesTargets =
       action.action === "research_standard" || action.action === "expand" || action.action === "find_images";
-    const lockIds = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
-    if ((writesTargets || (action.action === "synthesize" && lockIds.length === 1)) && (await lockedOnly(lockIds)))
+    if ((writesTargets || (action.action === "synthesize" && acted.length === 1)) && (await lockedOnly(acted)))
       return skipped("ui.ai_locked_notice");
     switch (action.action) {
       case "research_standard": {

@@ -143,7 +143,7 @@ const fullWidth = (text: string): string =>
 
 export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLanguageReply> = {
   id: "plain-language",
-  version: 4,
+  version: 5,
   render: request =>
     renderTemplate(zh(request) ? promptZh : promptEn, {
       languageInstruction: languageInstruction(
@@ -177,7 +177,7 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
       const card = request.cards.find((_, index) => `n${index + 1}` === row.card);
       if (!card || seen.has(card.id)) continue;
       seen.add(card.id);
-      if (retold && row.insufficient === true) {
+      if (row.insufficient === true) {
         reply.lacking.add(card.id);
         continue;
       }

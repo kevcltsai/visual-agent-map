@@ -1,4 +1,5 @@
 import { SUMMARY_MANUAL } from "../../core/detail-ai-hash";
+import type { TreeProofControl } from "./tree-proof-control";
 import { type TransactionEntry } from "./map-transaction";
 import { t } from "../../i18n";
 import { type App, Notice, TFile } from "obsidian";
@@ -36,8 +37,8 @@ export interface CardTextEditHost {
   selection(): TopicSelection;
   render(): void;
   travel(redo: boolean): Promise<void>;
-  /** The summary of a card whose tree shows a tab, and how to save it; undefined when it shows the original. */
-  tabSummary(node: MapNode): { text: string; save(text: string): Promise<void> } | undefined;
+  /** The tabs of the trees: the summary a card shows in one, and what a tab does not let be typed. */
+  treeProof(): TreeProofControl;
 }
 
 /** The fields that edit the map title, a card title or a card summary in place; their drafts outlive a repaint. */
@@ -61,7 +62,7 @@ export class CardTextEdit {
     original: string;
     caret?: number | null;
     /** The tab the text belongs to, fixed when the field opens: it is never saved to another tab or the original. */
-    tab: ReturnType<CardTextEditHost["tabSummary"]>;
+    tab: ReturnType<TreeProofControl["tabSummary"]>;
   } | null = null;
   suspendInlineSummary: (() => void) | null = null;
   inlineSummaryInput: HTMLTextAreaElement | null = null;
@@ -376,7 +377,7 @@ export class CardTextEdit {
   startCardTitleEdit(node: MapNode, at: { caret?: number | null; select?: boolean } = {}): void {
     const note = this.notes.get(node.id);
     // A tab shows the same tree: its titles are changed in the original.
-    if (!note || !this.cardTextEditable() || this.inlineName || this.host.tabSummary(node)) return;
+    if (!note || !this.cardTextEditable() || this.inlineName || this.host.treeProof().plain.refuses([node.id])) return;
     // The field opens where the user is looking: a click's held tool-row pan must not move it away.
     this.canvasHold.clickPan?.stop();
     this.suspendInlineSummary?.();
@@ -409,7 +410,7 @@ export class CardTextEdit {
     const note = this.notes.get(node.id);
     if (!note || !this.cardTextEditable() || this.inlineSummary || this.inlineName) return;
     this.canvasHold.clickPan?.stop();
-    const tab = this.host.tabSummary(node);
+    const tab = this.host.treeProof().tabSummary(node);
     const original = tab?.text ?? (isPlaceholder(note.summary) ? "" : note.summary);
     this.inlineSummary = { id: node.id, draft: original, original, caret, tab };
     this.host.render();

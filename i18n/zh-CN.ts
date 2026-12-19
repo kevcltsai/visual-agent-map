@@ -2926,6 +2926,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_group_debug": "调试",
   "ui.settings_group_workspace": "工作区",
   "ui.settings_group_book": "图文书用的模型",
+  "ui.settings_group_plain_templates": "语气模板",
   "ui.settings_language_desc": "只影响 VAM，不改 Obsidian 的语言。",
   "ui.settings_model_in_chat": "在对话框调整。所有思维导图、对话和笔记共用。",
   "ui.settings_ai_task_timeout_name": "AI 任务时间上限",
@@ -3790,6 +3791,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_template_kid_tone": "讲给十岁小孩听。用简单的字和短句，拿学校、游戏、家里的事来比喻，口气活泼。",
   "ui.plain_template_friend": "像朋友聊天",
   "ui.plain_template_friend_tone": "像跟朋友喝咖啡聊天。口语、轻松，用“你”来说，偶尔反问一句，不要像报告。",
+  "ui.plain_template_conclusion": "先讲结论",
+  "ui.plain_template_conclusion_tone": "第一句就讲结论，接着用两三句说明为什么。不写开场白，不铺陈背景。",
+  "ui.plain_template_expert": "给内行人看",
+  "ui.plain_template_expert_tone": "写给已经懂这个领域的人。直接用专有名词，不解释基础，多讲细节、限制和争议。",
   "ui.plain_writing_0_1": "改写中 {0}／{1}",
   "ui.plain_lacking_0": "资料不足：{0}。请先在“原版”研究这些卡片，再改写。",
   "ui.plain_refused_0": "没写成的卡片：{0}。",
@@ -3805,5 +3810,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_write_0": "改写{0}张",
   "ui.plain_write_cards_0": "还没写过：{0}",
   "ui.plain_owed_cards_0": "还没改写完：{0}",
-  "ui.plain_cards_more_0_1": "{0} 等 {1} 张"
+  "ui.plain_cards_more_0_1": "{0} 等 {1} 张",
+  "ui.plain_templates_intro": "新增分页时可以直接套用的名称和语气。",
+  "ui.plain_templates_add": "新增模板",
+  "ui.plain_templates_delete": "删除"
 };

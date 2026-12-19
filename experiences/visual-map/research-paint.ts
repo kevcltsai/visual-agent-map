@@ -162,14 +162,15 @@ export class ResearchPaint {
     this.researchStageClock.researchSigs.set(path, sig);
     return true;
   }
-  private scheduleResearchRender(): void {
+  /** A full redraw as soon as no card is dragged and no field is typed in. */
+  scheduleResearchRender(): void {
     if (this.researchRenderTimer !== null) return;
     this.researchRenderTimer = window.setTimeout(() => {
       this.researchRenderTimer = null;
       if (this.closed) return;
       // Like AIM progress: never interrupt a drag or an open input; try again shortly instead.
       const typing = this.mapCanvas.typingInField();
-      if (this.canvasHold.dragging || typing) this.scheduleResearchRender();
+      if (this.canvasHold.dragging || typing || this.mapCanvas.pointerHeld) this.scheduleResearchRender();
       else this.mapCanvas.renderPreservingFocus();
     }, 150);
   }

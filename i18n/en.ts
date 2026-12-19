@@ -3107,6 +3107,7 @@ export const en = {
   "ui.settings_group_debug": "Debugging",
   "ui.settings_group_workspace": "Workspace",
   "ui.settings_group_book": "Models for picture books",
+  "ui.settings_group_plain_templates": "Tone templates",
   "ui.settings_language_desc": "Only changes VAM, not Obsidian's language.",
   "ui.settings_model_in_chat": "Set them in the chat box. Every mind map, chat and note uses them.",
   "ui.settings_ai_task_timeout_name": "AI task time limit",
@@ -4063,6 +4064,12 @@ export const en = {
   "ui.plain_template_friend": "Friendly chat",
   "ui.plain_template_friend_tone":
     "Like telling a friend over coffee: relaxed, spoken, talk to “you”, with a question now and then, never stiff.",
+  "ui.plain_template_conclusion": "Conclusion first",
+  "ui.plain_template_conclusion_tone":
+    "Open with the conclusion in the first sentence, then give two or three sentences on why. No warm-up, no background build-up.",
+  "ui.plain_template_expert": "For experts",
+  "ui.plain_template_expert_tone":
+    "Write for someone who already knows the field. Use the technical terms without explaining the basics; spend the words on details, limits and open debates.",
   "ui.plain_writing_0_1": "Rewriting {0}/{1}",
   "ui.plain_lacking_0": "Not enough to go on: {0}. Research these cards in Original first, then rewrite.",
   "ui.plain_refused_0": "Not written: {0}.",
@@ -4078,7 +4085,10 @@ export const en = {
   "ui.plain_write_0": "Rewrite {0}",
   "ui.plain_write_cards_0": "Not written yet: {0}",
   "ui.plain_owed_cards_0": "Not finished rewriting: {0}",
-  "ui.plain_cards_more_0_1": "{0} and more ({1} cards)"
+  "ui.plain_cards_more_0_1": "{0} and more ({1} cards)",
+  "ui.plain_templates_intro": "Names and tones you can apply when adding a tab.",
+  "ui.plain_templates_add": "New template",
+  "ui.plain_templates_delete": "Delete"
 } as const;
 
 export type TranslationKey = keyof typeof en;

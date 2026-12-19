@@ -22,6 +22,7 @@ import { reportSettingsSave } from "./settings-save";
 import { openInWindowOf } from "./modals/open-in-window";
 import { parseBlockRef } from "../core/blocks/block-files";
 import { NoteStyleManageModal, recipeIssueText, styleKindName } from "./modals/note-style-manage-modal";
+import { plainTemplatesGroup } from "./plain-templates-setting";
 
 /**
  * A sub-page's opening sentence as a grey description-only row. Obsidian puts the definition `name` into the row
@@ -1114,6 +1115,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
           // No row for aimFolder: AIM was removed, and the saved value is kept untouched (an old AIM map's container).
         ]
       },
+      plainTemplatesGroup(this.plugin, () => this.update()),
       {
         type: "group",
         heading: t("ui.settings_group_advanced"),

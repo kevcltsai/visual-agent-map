@@ -6,6 +6,7 @@ import type { PromptPreset } from "../ai/prompt-presets";
 import type { StyleKind } from "../ai/note-style-recipe";
 import type { DetailTemplate } from "../ai/detail-templates";
 import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
+import { builtinPlainTemplates, type PlainTemplate } from "./plain-language/templates";
 
 /** Minutes offered for the AI task time limit; 3 is the default. */
 export const AI_TASK_TIMEOUT_CHOICES = [3, 5, 10, 20, 30] as const;
@@ -47,6 +48,8 @@ export interface Settings {
   noteStyleFiles?: Record<string, string>;
   /** Custom tone/outline presets; built-ins live in ai/prompt-presets.ts. Absent = none. */
   promptPresets?: PromptPreset[];
+  /** The 語氣範本 the tab dialog offers, in order; edited on the settings page. Not saved = the built-ins in the interface language. */
+  plainTemplates: PlainTemplate[];
   language: UiLanguage;
   workspaceFolder: string;
   /** Legacy container (pre-0.19): maps here stay openable; new maps go to mindMapsFolder / aimFolder. */
@@ -122,6 +125,7 @@ export const DEEP_SUMMARY_MAX_RANGE = { min: 50, max: 250 } as const;
 export const DEFAULT_SETTINGS: Settings = {
   detailTemplates: [],
   promptPresets: [],
+  plainTemplates: builtinPlainTemplates("en"),
   language: "en",
   workspaceFolder: "Agent Workspace",
   topicsFolder: "Agent Workspace/Topics",

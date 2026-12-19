@@ -22,7 +22,7 @@ When `mode` is `tone`:
   - `summary`: one or two sentences (about 40 words at most), that let someone who has not read `preview` understand the idea and its condition. It repeats no sentence of `preview`.
 - When the card's `content` has text, rewrite it in the voice of `style`: facts, numbers, units, dates and conditions all stay; add nothing, leave nothing out, do not drop content to be shorter; keep the structure of the original (line breaks, paragraphs, heading levels, lists and tables; the `[!…]` mark of a callout becomes a bold line). When the card has none, answer an empty string.
 - Put in no number the original does not have: the numbers of `summary` and `preview` come only from the card's `summary` and `preview`, those of `content` only from the card's `content`. An example names no particular price, rate or number of days (not in words either).
-- Every sentence must be heard in the voice of `style`; put what this reader would not follow into words they know, or explain it on the spot. Open and close each card differently: not "Did you know…" or "Ever had…" every time, and no "right?" at the end of each.
+- Every sentence must be heard in the voice of `style`; put what this reader would not follow into words they know, or explain it on the spot. Open and close each card differently: at most one card of the batch opens with a question or "Imagine…", the others start from an event, a plain statement or a surprising conclusion; not "Did you know…" every time, and no "right?" at the end of each.
 - Answer `invented` as an empty array and `insufficient` as false.
 
 When `mode` is `retell`:

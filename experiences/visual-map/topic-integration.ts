@@ -17,7 +17,13 @@ import { plannedUpdateMode, summaryOwner } from "../../core/detail-ai-hash";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import { type WritebackHooks, type QueuedCharts } from "./topic-run";
 import { buildSubtreeOutline, subtreeOutlineText } from "./subtree-plan";
-import { groupByRoot, singleCardBrief, type ResearchPlanSession, type CardOutcome } from "../../core/research-plan";
+import {
+  groupByRoot,
+  singleCardBrief,
+  type PlanBlockPorts,
+  type ResearchPlanSession,
+  type CardOutcome
+} from "../../core/research-plan";
 import { childContribution } from "../../core/integration-content";
 import { TaskOptions, type RunOnceModel, type SynthesisObserver } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
@@ -174,19 +180,12 @@ export class TopicIntegration {
   private async storedBriefOf(
     node: MapNode,
     language: ContentLanguage,
-    signal: AbortSignal,
+    ports: PlanBlockPorts,
+    /** Every card of the map by the root of its tree. */
+    groups: ReadonlyMap<string, readonly string[]>,
     points?: "each" | "omit"
   ): Promise<{ text: string; figureNames: readonly string[] } | "ambiguous" | undefined> {
-    const tree = this.host.cards().subtreePlanNodes();
-    const rootId = [...groupByRoot(tree, [node.id]).keys()][0] ?? node.id;
-    const inTree = new Set(
-      groupByRoot(
-        tree,
-        tree.map(item => item.id)
-      ).get(rootId) ?? [node.id]
-    );
-    inTree.add(rootId);
-    const ports = this.host.planBlocks().planBlockPorts(signal);
+    const [rootId, inTree] = [...groups].find(([, ids]) => ids.includes(node.id)) ?? [node.id, [node.id]];
     const own = await ports.read(node.id);
     const root = rootId === node.id ? own : await ports.read(rootId);
     const found = singleCardBrief({
@@ -198,7 +197,7 @@ export class TopicIntegration {
       titleOf: id =>
         describeCard(this.map, this.notes, id)?.title ?? this.map?.nodes.find(item => item.id === id)?.path ?? id,
       language,
-      inTree: id => inTree.has(id),
+      inTree: id => id === rootId || inTree.includes(id),
       ...(points ? { points } : {})
     });
     if (found.kind === "ambiguous") return "ambiguous";
@@ -217,7 +216,20 @@ export class TopicIntegration {
   ): Promise<Map<string, { text: string; figureNames: readonly string[] }>> {
     const briefs = new Map<string, { text: string; figureNames: readonly string[] }>();
     for (const node of nodes) {
-      const found = await this.storedBriefOf(node, await languageOf(node), signal, points);
+    const tree = this.host.cards().subtreePlanNodes();
+    const groups = groupByRoot(
+      tree,
+      tree.map(item => item.id)
+    );
+    // The cards of a tree share its root's block: each note is read once.
+    const ports = this.host.planBlocks().planBlockPorts(signal);
+    const blocks = new Map<string, ReturnType<PlanBlockPorts["read"]>>();
+    const read = (id: string): ReturnType<PlanBlockPorts["read"]> => {
+      const known = blocks.get(id) ?? ports.read(id);
+      blocks.set(id, known);
+      return known;
+    };
+      const found = await this.storedBriefOf(node, await languageOf(node), { ...ports, read }, groups, points);
       if (found === "ambiguous") throw Object.assign(new Error("ambiguous"), { code: "ambiguous", detail: node.id });
       if (found) briefs.set(node.id, found);
     }

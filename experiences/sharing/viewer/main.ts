@@ -1,5 +1,6 @@
 import { cardSummary } from "../../../core/deep-summary";
 import {
+  analysisRoles,
   applyCollapseLevel,
   CARD_WIDTH,
   clampCardHeight,
@@ -842,6 +843,7 @@ export function startViewer(doc: Document): void {
     for (const text of texts) if (text.parentId && textEls.has(text.id)) drawnTexts.set(text.id, text.parentId);
     const directionOf = branchDirectionResolver(nodes, mapDirection, drawnTexts, rings);
     const edgeDepth = treeDepthResolver(nodes, byId);
+    const roles = analysisRoles(nodes);
     const boxFor = edgeBoxReader(boxOf);
     const lines: SVGPathElement[] = [];
     // Pictures with a root topic (as view.ts drawEdges): the root's lines start and end at the box of bar plus picture; a part with an
@@ -869,7 +871,7 @@ export function startViewer(doc: Document): void {
         (afterText ? textEls.get(afterText) : undefined) ?? (node.parentId ? cards.get(node.parentId) : undefined);
       const child = cards.get(node.id);
       if (!parent || !child || !node.parentId) continue;
-      const direction = lineKind(nodes, afterText ?? node.parentId, node.id, directionOf(node.parentId));
+      const direction = lineKind(nodes, afterText ?? node.parentId, node.id, directionOf(node.parentId), roles);
       const path = doc.createElementNS(SVG_NS, "path");
       const rootedParent = afterText ? undefined : rootImages.get(node.parentId);
       const part = rootedParent ? partOf.get(node.id) : undefined;

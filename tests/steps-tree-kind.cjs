@@ -202,6 +202,25 @@ test('a question tree an older version laid out downwards in a sideways map keep
   assert.equal(line(tree(below), 'fishbone'), 'fishbone');
 });
 
+test('tree lines drawn with the roles of one paint are the same lines, and no line reads the whole map for its tree kind', () => {
+  const { analysisRoles } = S.load('map-model.ts', { obsidian: S.obsidian });
+  const nodes = [node('a', null, { x: 0, y: 0, treeKind: 'analysis' }), node('a1', 'a', { x: 0, y: 200 }), node('a2', 'a1', { x: 300, y: 200 }),
+    node('t', null, { x: 0, y: 900 }), node('t1', 't', { x: 0, y: 1200 }), node('loose', 'gone', { x: 0, y: 0 })];
+  const roles = analysisRoles(nodes);
+  for (const child of nodes.filter(each => each.parentId)) for (const direction of ['right', 'left', 'down', 'radial'])
+    assert.equal(edgeRules.lineKind(nodes, child.parentId, child.id, direction, roles), edgeRules.lineKind(nodes, child.parentId, child.id, direction), `${child.id} ${direction}`);
+  let reads = 0;
+  const counted = new Proxy(nodes, { get: (target, key) => { if (/^\d+$/.test(String(key))) reads++; return Reflect.get(target, key); } });
+  edgeRules.lineKind(counted, 't', 't1', 'right', roles);
+  assert.equal(reads, 0);
+  // A map with no question tree builds no index to say so.
+  const plainTree = nodes.filter(each => !each.treeKind);
+  let mapped = 0;
+  const watched = new Proxy(plainTree, { get: (target, key) => { if (key === 'map') mapped++; return Reflect.get(target, key); } });
+  assert.equal(treeKindOf(watched, 't1'), 'topdown');
+  assert.equal(mapped, 0);
+});
+
 test('the tree zones are painted under the boundary frames, which are under the canvas images', () => {
   const css = readRoot('styles.css');
   const z = re => Number((css.match(re) || [])[1]);

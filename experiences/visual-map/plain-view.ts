@@ -57,6 +57,9 @@ export class PlainView {
   private folds = new Map<string, boolean>();
   private mapId = "";
   private token = 0;
+  /** A card of a tab can change height without a repaint (a late picture, a font, a status chip): it is placed again. */
+  private sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => void this.afterPaint());
+  private watched = new WeakSet<Element>();
   constructor(private readonly host: PlainViewHost) {}
 
   private get map() {
@@ -218,7 +221,13 @@ export class PlainView {
       this.host.render();
       return;
     }
-    if (this.place()) this.host.render();
+    if (this.place()) return void this.host.render();
+    for (const id of this.held.keys()) {
+      const card = this.host.mapCanvas().cardEls.get(id);
+      if (!card || this.watched.has(card) || !this.sizes) continue;
+      this.watched.add(card);
+      this.sizes.observe(card);
+    }
   }
 
   /**

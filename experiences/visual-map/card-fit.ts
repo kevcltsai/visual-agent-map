@@ -34,8 +34,6 @@ export interface CardFitHost {
    * are shown on the card, which makes it taller for that time.
    */
   workOn(id: string): { writing: boolean; running: boolean };
-  /** Places the cards of a shown 白話 tab again (nothing when none shows). */
-  replaceTab(): void;
   /** True in selection mode, where every card has a row more (its checkbox). */
   selecting(): boolean;
 }
@@ -183,8 +181,6 @@ export class CardFit {
     // Zoomed out its cards still need their normal height: the overview title hangs in it.
     if (this.mapCanvas.stageEl?.querySelector?.(".vam-plain-held")) {
       if (!this.noteLoading.noteLoad && this.mapCanvas.zoomTier !== "normal") this.holdDetailHeights(false);
-      // A card of the tab that changed height without a repaint (a late picture, a status chip) still gets its room.
-      this.host.replaceTab();
       return;
     }
     // Notes are still being read: cards are not at their final size, so nothing is recorded or tidied. The final paint is this map's first look.

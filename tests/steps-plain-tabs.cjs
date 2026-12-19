@@ -287,7 +287,7 @@ test('the wiring: a tab freezes cards (no drag, no handles, no settle write), an
   assert.match(read('styles.css'), /\.vam-plain-held \.vam-card-resize, \.vam-plain-held \.vam-card-resize-y, \.vam-plain-held \.vam-card-resize-corner \{ display: none; \}/);
   assert.match(view, /plain: \(\) => this\.treeProof\.plain\b/);
   assert.match(read('experiences/visual-map/keyboard-nav.ts'), /this\.host\.plain\(\)\.display\(placed\)/);
-  assert.match(read('experiences/visual-map/card-fit.ts'), /querySelector\?\.\("\.vam-plain-held"\)\) \{[^}]*holdDetailHeights\(false\);[^}]*replaceTab\(\);\s*return;/);
+  assert.match(read('experiences/visual-map/card-fit.ts'), /querySelector\?\.\("\.vam-plain-held"\)\) \{[^}]*holdDetailHeights\(false\);\s*return;/);
   assert.match(read('experiences/visual-map/edge-layer.ts'), /this\.host\.plainTabBar\(\)\.paint\(zones\)/);
 });
 

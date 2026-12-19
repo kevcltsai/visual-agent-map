@@ -497,3 +497,32 @@ test('a card the AI would not retell is not written and the end message names it
   assert.match(notices.at(-1), /資料不足 1|1 need research/);
   assert.ok(notices.at(-1).includes(left.title) && /原版|Original/.test(notices.at(-1)), notices.at(-1));
 });
+
+test('the cards of one reply are one write for the open maps, and each note is read once before it is sent', async () => {
+  const h = await tree();
+  const { plugin } = h.view;
+  const mutate = plugin.mutate;
+  let writes = 0;
+  const process = h.app.vault.process.bind(h.app.vault), outside = [];
+  let inside = false;
+  plugin.mutate = work => { writes++; return mutate(async () => { inside = true; try { await work(); } finally { inside = false; } }); };
+  h.app.vault.process = (file, change) => { if (!inside) outside.push(file.path); return process(file, change); };
+  const reads = new Map(), read = h.app.vault.read.bind(h.app.vault);
+  h.app.vault.read = file => { reads.set(file.path, (reads.get(file.path) ?? 0) + 1); return read(file); };
+  let sent;
+  h.reply = request => { sent = new Map(reads); return all(request); };
+  await h.rewrite();
+  assert.equal(h.calls.length, 1);
+  assert.equal(writes, 1);
+  assert.deepEqual(outside, []);
+  for (const node of h.nodes) assert.equal(sent.get(node.path), 1, node.path);
+});
+
+test('a write that breaks ends its batch as failed and is told once', async () => {
+  const h = await tree();
+  h.app.vault.process = async () => { throw new Error('disk broke'); };
+  const at = notices.length;
+  await h.rewrite();
+  assert.equal(notices.slice(at).filter(text => /disk broke/.test(text)).length, 1);
+  assert.equal(h.steps.length, 0);
+});

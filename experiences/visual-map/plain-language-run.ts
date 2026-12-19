@@ -31,6 +31,7 @@ import {
   type PlainLanguageRequest,
   type PlainLanguageText
 } from "../../core/steps/plain-language/step";
+import { mapPool, NOTE_READS } from "../../core/map-pool";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import { errorNotice } from "./note-style-picker";
 import { runReport, type SkipReason } from "./research-report";
@@ -104,8 +105,7 @@ export class PlainLanguageRun {
         const tab = tabs.get(tree.cards[0].id);
         if (!tab) continue;
         const cards: PlainCard[] = [];
-        for (const id of tree.write) {
-          const card = await this.readCard(id, map, tab, redo);
+        for (const card of await mapPool(tree.write, NOTE_READS, id => this.readCard(id, map, tab, redo))) {
           if (typeof card === "string") reasons.push(card);
           else cards.push(card);
         }
@@ -128,25 +128,36 @@ export class PlainLanguageRun {
                 signal
               );
               // A reply that came back is written even when a stop was pressed meanwhile.
-              for (const card of batch) {
-                const text = reply.texts.get(card.id);
-                if (reply.lacking.has(card.id)) {
-                  failed.delete(card);
-                  reasons.push("lacking");
-                  lackingTitles.push(card.title);
-                  continue;
+              // One write for the batch, so the open maps read its notes back once. What goes wrong is told below, not by the queue.
+              const broken: unknown[] = [];
+              await this.plugin.mutate(async () => {
+                try {
+                  for (const card of batch) {
+                    const text = reply.texts.get(card.id);
+                    if (reply.lacking.has(card.id)) {
+                      failed.delete(card);
+                      reasons.push("lacking");
+                      lackingTitles.push(card.title);
+                      continue;
+                    }
+                    const why = reply.rejected.get(card.id);
+                    if (!text || why)
+                      this.plugin.logs.appendLog("warn", `plain-language card not written whole: ${why ?? "no text"}`);
+                    const wrote = text
+                      ? await this.writeCard(card, text, tab, undo, () =>
+                          this.tabGone(map.id, tree.cards[0].id, tab.id)
+                        )
+                      : "failed";
+                    if (wrote === "failed" || why) continue;
+                    failed.delete(card);
+                    if (wrote === "written") done++;
+                    else reasons.push(wrote);
+                  }
+                } catch (error) {
+                  broken.push(error);
                 }
-                const why = reply.rejected.get(card.id);
-                if (!text || why)
-                  this.plugin.logs.appendLog("warn", `plain-language card not written whole: ${why ?? "no text"}`);
-                const wrote = text
-                  ? await this.writeCard(card, text, tab, undo, () => this.tabGone(map.id, tree.cards[0].id, tab.id))
-                  : "failed";
-                if (wrote === "failed" || why) continue;
-                failed.delete(card);
-                if (wrote === "written") done++;
-                else reasons.push(wrote);
-              }
+              });
+              if (broken.length) throw broken[0];
             } catch (error) {
               // The cards of a call the stop button ended are the ones not written yet.
               if (signal.aborted) return;
@@ -181,9 +192,7 @@ export class PlainLanguageRun {
           LACKING_NOTICE_MS
         );
       else new Notice(report);
-      if (!run.live()) return;
-      this.pushUndo(undo, name);
-      if (undo.length) await this.host.mapWrite().hydrate();
+      if (run.live()) this.pushUndo(undo, name);
     });
     if (!confirmed) new Notice(t("ui.plain_not_started"));
   }
@@ -191,16 +200,14 @@ export class PlainLanguageRun {
   /** What the tab still needs of this card, read from its note as it is now; or why nothing of it is written. */
   private async readCard(id: string, map: MapDocument, tab: PlainTab, redo: boolean): Promise<PlainCard | SkipReason> {
     const path = map.nodes.find(node => node.id === id)?.path ?? "";
-    const vault = this.host.noteRecord().vault();
-    const file = vault.getAbstractFileByPath(path);
-    const note = file instanceof TFile ? await this.plugin.repo.readNote(path, map).catch(() => null) : null;
-    if (!note || !(file instanceof TFile)) return "left";
+    const read = await this.plugin.repo.readNoteSnapshot(path, map).catch(() => null);
+    if (!read) return "left";
+    const { note, content: raw } = read;
     if (note.aiLocked) return "locked";
     const summary = isPlaceholder(note.summary) ? "" : note.summary.trim();
     const preview = (note.previewSection ?? "").trim();
     const content = originalContent(note.detail);
     if (!summary && !preview && !content) return "empty";
-    const raw = await vault.read(file);
     const face = readPlain(raw, tab.id);
     const body = readPlainDetail(raw, tab.id);
     const faceEdited = plainEdited(face);

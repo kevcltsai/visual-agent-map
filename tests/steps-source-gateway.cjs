@@ -310,3 +310,36 @@ test('condenseRequest: the map-source condense request, field by field', () => {
   }));
   assert.equal('usageMapPath' in gateway.condenseRequest('Map', groups, {}), false);
 });
+
+test('batch sharing: stopping the card that started the condensing leaves the others their findings; stopping all of them stops it', async () => {
+  const runs = [];
+  const shared = gateway.sharedSourceFindings(3, signal => new Promise((resolve, reject) => {
+    runs.push({ signal, resolve });
+    signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })));
+  }));
+  const [first, second, third] = [0, 1, 2].map(() => new AbortController());
+  const stopped = shared(first.signal), waiting = shared(second.signal);
+  first.abort();
+  await assert.rejects(stopped, error => error.name === 'AbortError');
+  assert.equal(runs[0].signal.aborted, false, 'the second card still waits for it');
+  runs[0].resolve('findings');
+  assert.equal(await waiting, 'findings');
+  second.abort();
+  assert.equal(await shared(third.signal), 'findings');
+  assert.equal(runs.length, 1, 'condensed once');
+
+  runs.length = 0;
+  const batch = gateway.sharedSourceFindings(2, signal => new Promise((resolve, reject) => {
+    runs.push({ signal, resolve });
+    signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })));
+  }));
+  const cards = [new AbortController(), new AbortController()];
+  const calls = cards.map(card => batch(card.signal));
+  cards.forEach(card => card.abort());
+  for (const call of calls) await assert.rejects(call, error => error.name === 'AbortError');
+  assert.equal(runs[0].signal.aborted, true, 'nobody waits: the condensing stops');
+  const later = batch(new AbortController().signal);
+  assert.equal(runs.length, 2, 'a card that asks later starts a new one');
+  runs[1].resolve('again');
+  assert.equal(await later, 'again');
+});

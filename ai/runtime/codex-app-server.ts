@@ -477,14 +477,14 @@ export class CodexAppServerRuntime {
       } catch {
         /* Diagnostics are best effort. */
       }
-      try {
-        if (this.child === child) await this.request("thread/unsubscribe", { threadId }, 5_000);
-      } catch (error) {
-        this.options.onLog?.(
-          "warn",
-          t("log.codex_unsubscribe_failed_0", error instanceof Error ? error.message : String(error))
+      // Not waited for: the answer is ready, and no later turn uses this thread.
+      if (this.child === child)
+        void this.request("thread/unsubscribe", { threadId }, 5_000).catch(error =>
+          this.options.onLog?.(
+            "warn",
+            t("log.codex_unsubscribe_failed_0", error instanceof Error ? error.message : String(error))
+          )
         );
-      }
     }
   }
 

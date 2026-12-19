@@ -51,6 +51,18 @@ interface PlainRunContext {
   writing: (ids: ReadonlySet<string>) => void;
 }
 const LACKING_NOTICE_MS = 30000;
+/** A card the check stopped, with each thing that stopped it (the step's reasons, said for the user). */
+const refusedCard = (title: string, why: string): string => {
+  const said = why.split("; ").map(reason => {
+    const [, kind, what] = /^(numbers|links) (.*)$/.exec(reason) ?? [];
+    return kind === "numbers"
+      ? t("ui.plain_refused_numbers_0", what)
+      : kind === "links"
+        ? t("ui.plain_refused_links_0", what)
+        : t("ui.plain_refused_other");
+  });
+  return t("ui.plain_refused_card_0_1", title, [...new Set(said)].join(t("ui.list_separator")));
+};
 interface PlainTree {
   cards: PlanNode[];
   write: string[];
@@ -61,6 +73,7 @@ interface PlainCard extends PlainLanguageText {
   id: string;
   title: string;
   path: string;
+  whole: string;
 }
 
 /** The content of a card without the open-items marker; a content that is only pictures has nothing to rewrite. */
@@ -109,6 +122,7 @@ export class PlainLanguageRun {
       const reasons: SkipReason[] = trees.flatMap(tree => tree.leave);
       const failedTitles: string[] = [];
       const lackingTitles: string[] = [];
+      const refused: string[] = [];
       const undo: CardUndoItem[] = [];
       const waiting = new Set<string>();
       // The calls of all trees share one limit.
@@ -160,7 +174,12 @@ export class PlainLanguageRun {
                 const wrote = text
                   ? await this.writeCard(card, text, tab, undo, () => this.tabGone(map.id, tree.cards[0].id, tab.id))
                   : "failed";
-                if (wrote === "failed" || why) continue;
+                if (why) {
+                  failed.delete(card);
+                  refused.push(refusedCard(card.title, why));
+                  continue;
+                }
+                if (wrote === "failed") continue;
                 failed.delete(card);
                 if (wrote === "written") done++;
                 else reasons.push(wrote);
@@ -188,16 +207,16 @@ export class PlainLanguageRun {
         stopped: signal.aborted,
         total: trees.flatMap(tree => tree.cards).length,
         done,
-        failed: failedTitles.length,
+        failed: failedTitles.length + refused.length,
         failedTitles,
         reasons
       });
-      // The cards that need research first are named, and the message stays long enough to be read.
-      if (lackingTitles.length)
-        new Notice(
-          `${report} ${t("ui.plain_lacking_0", lackingTitles.join(t("ui.list_separator")))}`,
-          LACKING_NOTICE_MS
-        );
+      // Cards stopped by the check or short of facts are named, and the message stays long enough to be read.
+      const named = [
+        refused.length ? t("ui.plain_refused_0", refused.join(t("ui.list_separator"))) : "",
+        lackingTitles.length ? t("ui.plain_lacking_0", lackingTitles.join(t("ui.list_separator"))) : ""
+      ].filter(Boolean);
+      if (named.length) new Notice([report, ...named].join(" "), LACKING_NOTICE_MS);
       else new Notice(report);
       if (!run.live()) return;
       this.pushUndo(undo, name);
@@ -239,7 +258,8 @@ export class PlainLanguageRun {
       title: note.title,
       summary: writeFace ? summary : "",
       preview: writeFace ? preview : "",
-      content: writeBody ? content : ""
+      content: writeBody ? content : "",
+      whole: [summary, preview, content].join("\n")
     };
   }
 

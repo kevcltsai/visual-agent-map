@@ -4043,7 +4043,12 @@ export const en = {
     "Like telling a friend over coffee: relaxed, spoken, talk to “you”, with a question now and then, never stiff.",
   "ui.plain_writing_0": "Rewriting {0}",
   "ui.plain_lacking_0": "Not enough to go on: {0}. Research these cards in Original first, then rewrite.",
-  "ui.plain_outdated_0": "Original updated on {0} card(s)"
+  "ui.plain_outdated_0": "Original updated on {0} card(s)",
+  "ui.plain_refused_0": "Not written: {0}.",
+  "ui.plain_refused_card_0_1": "{0} ({1})",
+  "ui.plain_refused_numbers_0": "a number the original does not have: {0}",
+  "ui.plain_refused_links_0": "a link the original does not have: {0}",
+  "ui.plain_refused_other": "the reply was incomplete"
 } as const;
 
 export type TranslationKey = keyof typeof en;

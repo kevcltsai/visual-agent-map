@@ -510,3 +510,45 @@ test('the step: a picture line of the preview comes back as the original line; o
   const added = parse(cards, [{ summary: '短', preview: `白話\n\n[P1]\n\n![假](https://a.example/p.png)` }]).texts.get('a');
   assert.match(added.preview, /\\!\[假\]/);
 });
+
+test('the step: a number stands for any part of the same card, its title too; one of another card or a computed one does not', () => {
+  for (const question of [false, true]) {
+    const cards = [
+      // The call writes the face alone: what else the card holds comes in `whole`.
+      { ...card('a', '根卡 3', '', ''), title: '第 7 張', whole: '根卡 3\n在台北租 20 坪空店' },
+      card('b', '另一張', '', '有 88 位'),
+      card('c', '第三張', '', '兩筆 10 與 30')
+    ];
+    const reply = step.plainLanguageStep.parse(JSON.stringify({ mode: 'tone', cards: [
+      { card: 'n1', summary: '租 20 坪', preview: '第 7 張：租 20 坪的店，3 件', content: '', invented: [], insufficient: false },
+      { card: 'n2', summary: '有 20 坪', preview: '另一張的完整版', content: '有 88 位', invented: [], insufficient: false },
+      { card: 'n3', summary: '短版 40', preview: '第三張的完整版', content: '兩筆 10 與 30', invented: [], insufficient: false }
+    ] }), { ...ask(cards, '白話'), question });
+    assert.match(reply.texts.get('a').summary, /20 坪/, `question ${question}`);
+    assert.equal(reply.rejected.has('a'), false);
+    assert.match(reply.rejected.get('b'), /^numbers 20/);
+    assert.match(reply.rejected.get('c'), /^numbers 40/);
+  }
+});
+
+test('a number that stands only in the content of the card passes in its summary at the first press', async () => {
+  const h = await tree();
+  await h.repo.updateNote(h.root.path, { detail: '在台北租 20 坪空店' });
+  await h.sync();
+  const call = h.view.treeProof.levels.plainRun.call;
+  h.view.treeProof.levels.plainRun.call = async (request, signal) => {
+    await call(request, signal);
+    return step.plainLanguageStep.parse(JSON.stringify({ mode: 'tone', cards: request.cards.map((c, at) => ({ card: `n${at + 1}`, summary: c.id === h.root.id ? '租 20 坪' : '短版', preview: '白話完整版', content: c.content ? '白話內容' : '', invented: [], insufficient: false })) }), request);
+  };
+  await h.rewrite();
+  assert.equal(store.readPlain(await h.raw(h.root), 'kid').summary, '租 20 坪');
+});
+
+test('a card stopped by the check is named in the end message with its reason', async () => {
+  const h = await tree();
+  h.reply = request => { const reply = all(request); const [a, b] = request.cards; reply.texts.delete(a.id); reply.rejected.set(a.id, 'numbers 23'); reply.rejected.set(b.id, 'links https://evil.example/x'); return reply; };
+  await h.rewrite();
+  const said = notices.at(-1);
+  assert.match(said, new RegExp(`${h.calls[0].cards[0].title}\\s*[（(][^）)]*23`));
+  assert.match(said, new RegExp(`${h.calls[0].cards[1].title}\\s*[（(][^）)]*evil`));
+});

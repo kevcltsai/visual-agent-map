@@ -37,6 +37,8 @@ export interface PlainLanguageText {
 export interface PlainLanguageCard extends PlainLanguageText {
   id: string;
   title: string;
+  /** Every text of the card's original, also the parts this call does not write: their numbers are the card's own. Not sent. */
+  whole?: string;
 }
 export interface PlainLanguageRequest extends BookStepBase {
   title: string;
@@ -192,12 +194,14 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
       const made = retold && !request.question && Array.isArray(row.invented) ? row.invented.join("\n") : "";
       const invented = new Set(amountsIn(made));
       const added = request.question ? newQuantities : newNumbers;
+      // A number of any part of the same card is not a new one; a link still has to stand in the part itself.
+      const own = [card.title, card.summary, card.preview, card.content, card.whole ?? ""].join("\n");
       /** Why this part may not be written: it is missing, or has a number, link or address the original does not have. */
       const problem = (from: readonly string[], to: readonly string[], wanted: readonly boolean[]): string => {
         if (wanted.some((want, index) => want && !to[index])) return "empty";
         const original = from.join("\n");
         const answer = to.join("\n");
-        const numbers = added(original, answer).filter(number => !invented.has(number));
+        const numbers = added(own, answer).filter(number => !invented.has(number));
         if (numbers.length) return `numbers ${numbers.join(" ")}`;
         const links = newDestinations(original, answer);
         return links.length ? `links ${links.join(" ")}` : "";

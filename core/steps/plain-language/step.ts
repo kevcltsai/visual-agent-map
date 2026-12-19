@@ -19,9 +19,9 @@ import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
 
 /**
- * Most cards one call rewrites, and the most original text they bring together. A retelling is many times longer than its
- * original (several hundred characters for a one-sentence summary), and a call has a time limit: more cards at once make each
- * one shorter.
+ * Most cards one call rewrites, and the most original text they bring together. The full version of a card is many times longer
+ * than its original (several hundred characters for a one-sentence summary), and a call has a time limit: more cards at once
+ * make each one shorter.
  */
 const PLAIN_LANGUAGE_CARDS = 5;
 const PLAIN_LANGUAGE_CHARS = 3000;
@@ -143,7 +143,7 @@ const fullWidth = (text: string): string =>
 
 export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLanguageReply> = {
   id: "plain-language",
-  version: 3,
+  version: 4,
   render: request =>
     renderTemplate(zh(request) ? promptZh : promptEn, {
       languageInstruction: languageInstruction(
@@ -199,17 +199,15 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
         const back = longLinks(reads(to), addresses);
         return safe(zh(request) ? fullWidth(back) : back);
       };
-      // A retelling has both the short and the full version, whichever of the two the card had.
+      // Every tab has both the short and the full version, whichever of the two the card had.
       const hasFace = !!(card.summary.trim() || card.preview.trim());
-      const wantSummary = retold ? hasFace : !!card.summary.trim();
-      const wantPreview = retold ? hasFace : !!card.preview.trim();
-      const summary = written(wantSummary, unmarked(reads(row.summary), `${card.summary}\n${card.preview}`));
-      const preview = written(wantPreview, row.preview);
+      const summary = written(hasFace, unmarked(reads(row.summary), `${card.summary}\n${card.preview}`));
+      const preview = written(hasFace, row.preview);
       // After the AI's own text was made safe: these lines are the original's.
       const content = longPictures(written(!!card.content.trim(), row.content), pictures);
       const face =
-        problem([card.summary, card.preview], [summary, preview], [wantSummary, wantPreview]) ||
-        (retold && hasFace && summary === preview ? "summary and preview are the same" : "");
+        problem([card.summary, card.preview], [summary, preview], [hasFace, hasFace]) ||
+        (hasFace && summary === preview ? "summary and preview are the same" : "");
       const body = problem([card.content], [content], [!!card.content.trim()]);
       const text = {
         summary: face ? "" : summary,

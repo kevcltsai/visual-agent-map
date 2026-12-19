@@ -5,7 +5,7 @@ import { PLAIN_INSTRUCTION_MAX, PLAIN_NAME_MAX } from "../core/plain-language/ta
 import { plainTemplateOf, type PlainTemplate } from "../core/plain-language/templates";
 import { reportSettingsSave } from "./settings-save";
 
-/** The class on every row of the 語氣範本 section. */
+/** The class on every row of the 語氣範本 section: 管理範本… of the tab dialog scrolls to the first. */
 export const PLAIN_TEMPLATES_CLASS = "vam-plain-templates";
 /** How much of a tone a template row shows. */
 const TONE_PREVIEW = 24;
@@ -159,4 +159,15 @@ export function plainTemplatesGroup(plugin: TemplatesPlugin, redraw: () => void)
     }
   };
   return { type: "group", heading: t("ui.settings_group_plain_templates"), items: [intro, ...rows, add] };
+}
+
+/** Opens this plugin's settings and brings the 語氣範本 section into view (the tab dialog's 管理範本…). */
+export function openPlainTemplateSettings(plugin: Pick<VisualAgentMapPlugin, "app" | "openSettingsTab">): void {
+  plugin.openSettingsTab();
+  const setting = (plugin.app as unknown as { setting?: { activeTab?: { containerEl?: HTMLElement } } }).setting;
+  // The page is drawn when the tab opens; the section is looked up once it is there.
+  window.setTimeout(() => {
+    const row = setting?.activeTab?.containerEl?.querySelector(`.${PLAIN_TEMPLATES_CLASS}`);
+    row?.scrollIntoView({ block: "start" });
+  }, 50);
 }

@@ -627,12 +627,13 @@ function fakeSetting(contentEl) {
 const domSupport = require('./support-dom.cjs');
 const { PlainTabModal } = load('experiences/visual-map/plain-tab-modal.ts', { obsidian: { ...obsidian, Modal: domSupport.makeModal(), Setting: class { constructor(el) { return fakeSetting(el); } } } });
 function tabDialog(list) {
-  const result = { answer: undefined };
-  const modal = new PlainTabModal({}, undefined, list, answer => { result.answer = answer; });
+  const result = { managed: 0, answer: undefined };
+  const modal = new PlainTabModal({}, undefined, list, () => result.managed++, answer => { result.answer = answer; });
   modal.open();
+  const row = modal.contentEl.children[0];
   result.modal = modal;
-  result.chips = list.length ? domSupport.findAll(modal.contentEl.children[0], item => item.tag === 'button').map(item => item.text) : [];
-  result.rows = modal.contentEl.children.length;
+  result.chips = domSupport.findAll(row, item => item.tag === 'button').map(item => item.text);
+  result.link = domSupport.find(row, item => item.tag === 'a');
   result.fields = domSupport.findAll(modal.contentEl, item => item.tag === 'input' || item.tag === 'textarea');
   return result;
 }
@@ -642,16 +643,22 @@ test('語氣範本: the built-ins are five, each a short name and a tone within 
   assert.deepEqual(plain(templates.builtinPlainTemplates('zh-TW').map(item => item.name)), ['白話', '十歲小孩', '像朋友聊天', '先講結論', '給內行人看']);
 });
 
-test('語氣範本: the tab dialog offers the saved list in order and a chip fills the two fields', () => {
+test('語氣範本: the tab dialog offers the saved list in order, a chip fills the two fields, and 管理範本… opens the settings', () => {
   const list = [{ name: '我的', tone: '我的語氣' }, { name: '白話', tone: '白話語氣' }];
   const dialog = tabDialog(list);
   assert.deepEqual(dialog.chips, ['我的', '白話']);
   domSupport.button(dialog.modal.contentEl, '我的').click();
   assert.deepEqual(dialog.fields.map(field => field.value), ['我的', '我的語氣']);
+  assert.equal(dialog.link.text, translate('en', 'ui.plain_templates_manage'));
+  dialog.link.click();
+  assert.equal(dialog.managed, 1);
+  assert.equal(dialog.answer, null, 'the dialog closes without a tab');
 });
 
-test('語氣範本: with no template the dialog has no 範本 row', () => {
-  assert.equal(tabDialog([]).rows, tabDialog([{ name: 'a', tone: 'b' }]).rows - 1);
+test('語氣範本: with no template the dialog shows only 管理範本…', () => {
+  const dialog = tabDialog([]);
+  assert.deepEqual(dialog.chips, []);
+  assert.ok(dialog.link);
 });
 
 test('語氣範本: a saved list is read as saved (an empty one stays empty), bad entries are dropped and the fields cut to the tab limits', () => {

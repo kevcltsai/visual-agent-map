@@ -3808,5 +3808,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_start_rest_0": "分页改写：只补上次没写到的 {0} 张。",
   "ui.plain_templates_intro": "新增分页时可以直接套用的名称和语气。",
   "ui.plain_templates_add": "新增模板",
-  "ui.plain_templates_delete": "删除"
+  "ui.plain_templates_delete": "删除",
+  "ui.plain_templates_manage": "管理模板…"
 };

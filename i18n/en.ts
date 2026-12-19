@@ -4083,7 +4083,8 @@ export const en = {
   "ui.plain_start_rest_0": "Tab rewrite: writing only the {0} cards not written last time.",
   "ui.plain_templates_intro": "Names and tones you can apply when adding a tab.",
   "ui.plain_templates_add": "New template",
-  "ui.plain_templates_delete": "Delete"
+  "ui.plain_templates_delete": "Delete",
+  "ui.plain_templates_manage": "Manage templates…"
 } as const;
 
 export type TranslationKey = keyof typeof en;

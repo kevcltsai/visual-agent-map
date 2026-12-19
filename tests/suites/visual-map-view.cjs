@@ -4951,7 +4951,7 @@ integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow a
   more.click(); const narrow = menus.at(-1);
   // The moved tools come first (in this order), then a separator and the usual entries.
   const moved = narrow.items.length - wide.length;
-  const tools = ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Research all', 'Re-research all', 'Proofread all', 'Plan, then look up', 'Web research', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research', 'Reader'];
+  const tools = ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Research all', 'Re-research all', 'Proofread all', 'Research settings…', 'Reader'];
   const tool = title => narrow.items.slice(0, moved).find(i => i.title === title);
   assert.deepEqual(narrow.items.slice(0, moved).map(i => i.title).filter(title => tools.includes(title)), tools);
   assert.equal(narrow.separators[0], moved, 'a separator after the moved tools');

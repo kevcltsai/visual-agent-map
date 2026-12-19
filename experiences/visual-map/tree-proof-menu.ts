@@ -8,6 +8,15 @@ import { type MapSession } from "./session/map-session";
 import { type TreePicker } from "./tree-picker";
 import { type TreeProofControl } from "./tree-proof-control";
 
+/** A menu title with its grey hint after it: a fragment in Obsidian, the title alone where none can be made. */
+function withHint(title: string, hint?: string): string | DocumentFragment {
+  if (!hint || typeof createFragment !== "function") return title;
+  return createFragment(fragment => {
+    fragment.appendText(title);
+    fragment.createSpan({ cls: "vam-menu-hint", text: hint });
+  });
+}
+
 /** What 全部校對's menu and tree picker need from the map view. */
 export interface TreeProofMenuHost {
   session(): MapSession;
@@ -31,7 +40,7 @@ export class TreeProofMenu {
   }
   /**
    * The arrow beside 全部研究: its three levels, 全部重新研究 and 全部校對 where the trees get areas and nothing runs (both can be pressed with
-   * nothing changed), then the research switches, which apply to every full research from the next one (the web switch to the brief levels too). Without an `event`
+   * nothing changed), then 「研究設定…」 (the settings page: 上網研究 and 詳細摘要字數); the menu holds actions only. Without an `event`
    * it opens under `anchor` by itself; `roots` are trees picked already, which 全部重新研究 then takes without asking again.
    */
   openTreeProofMenu(event: MouseEvent | undefined, anchor: HTMLElement, roots?: readonly string[]): void {
@@ -39,7 +48,7 @@ export class TreeProofMenu {
     const researchAll = this.host.researchBar().researchAllRunning();
     if (!researchAll)
       for (const level of this.host.researchBar().levelItems(anchor, roots))
-        menu.addItem(item => item.setTitle(level.title).setIcon(level.icon).onClick(level.run));
+        menu.addItem(item => item.setTitle(withHint(level.title, level.hint)).setIcon(level.icon).onClick(level.run));
     if (this.host.researchBar().proofOffered() && !researchAll) {
       menu.addSeparator();
       menu.addItem(item =>
@@ -55,15 +64,9 @@ export class TreeProofMenu {
           .onClick(() => this.host.researchBar().pressResearchAll(anchor, true))
       );
     }
-    if (!researchAll) menu.addSeparator();
-    menu.addItem(item => item.setTitle(t("ui.research_switches_scope")).setDisabled(true));
-    for (const entry of this.host.researchBar().switchItems())
-      menu.addItem(item => {
-        item.setTitle(entry.title).setIcon(entry.icon).setChecked(entry.checked).onClick(entry.toggle);
-        if (entry.disabled) item.setDisabled(true);
-      });
-    const summaryMax = this.host.researchBar().summaryMaxItem();
-    menu.addItem(item => item.setTitle(summaryMax.title).setIcon(summaryMax.icon).onClick(summaryMax.run));
+    menu.addSeparator();
+    const settings = this.host.researchBar().settingsItem();
+    menu.addItem(item => item.setTitle(settings.title).setIcon(settings.icon).onClick(settings.run));
     if (event) return void menu.showAtMouseEvent(event);
     const box = anchor.getBoundingClientRect?.();
     menu.showAtPosition({ x: box?.left ?? 0, y: box?.bottom ?? 0 });

@@ -264,7 +264,24 @@ test('a cover that arrives on a held card: it is held again at its height with t
   view.cardCoverLayer.afterCoverSized(cards.a);
   assert.equal(cards.a.style.height, '260px');
   assert.ok(!cards.a.classes.has('is-clipped'));
-  assert.equal(view.mapLayout.heightsSeen.get('a'), 119, 'normal zoom still sees that the card grew and gives it room');
+  assert.equal(view.mapLayout.heightsSeen.get('a'), 260);
+});
+
+test('a picture that grows a card while zoomed in makes room at once, the same way as at normal zoom; zooming alone does not', () => {
+  const { view, cards } = detailView({ a: 119 });
+  view.map.viewport.zoom = 1.5; view.mapCamera.transform();
+  const queued = [];
+  view.cardFit.queueSettle = (grew, previous) => queued.push([[...grew], previous.get('a')]);
+  cards.a.pictured = true;
+  cards.a.dataset.nodeId = 'a';
+  view.mapLayout.heightsSeenMap = view.map.id;
+  view.mapLayout.heightsSeen = new Map([['a', 119]]);
+  view.cardFit.settleCardHeights();
+  assert.deepEqual(queued, [], 'no picture arrived: nothing is written');
+  cards.a.natural = 260;
+  view.cardFit.settleCardHeights(cards.a);
+  assert.deepEqual(queued, [[['a'], 119]]);
+  assert.equal(view.mapLayout.heightsSeen.get('a'), 260, 'the layout sees the card with its picture');
 });
 
 test('B12-x: at 150% each card keeps its normal frame height (nothing grows, so nothing overlaps); back at normal it is released', () => {

@@ -17,7 +17,7 @@ export interface MapActionsMenu {
 }
 
 /** The header's "More mind map actions": an Obsidian menu under the button, each entry a verb. */
-export function fillMapActions(menu: Menu, extra: readonly MapActionItem[] | undefined, run: MapActionsMenu): Menu {
+export function fillMapActions(menu: Menu, extra: readonly MapActionItem[] | undefined, run: MapActionsMenu): void {
   const add = (title: string, icon: string, action: () => void): void => {
     menu.addItem(item => item.setTitle(title).setIcon(icon).onClick(action));
   };
@@ -43,5 +43,4 @@ export function fillMapActions(menu: Menu, extra: readonly MapActionItem[] | und
   }
   add(t("ui.repair_missing_mind_map"), "wrench", run.repair);
   add(t("ui.keyboard_shortcuts"), "keyboard", run.shortcuts);
-  return menu;
 }

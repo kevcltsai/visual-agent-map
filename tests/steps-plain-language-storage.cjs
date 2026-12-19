@@ -151,6 +151,8 @@ test('deleting a tab takes out only what is its own: no-op without it, the same 
   }
   // A note an editor or git turned to CRLF, one with both endings, and one where a merge left the sections twice.
   assert.equal(store.removePlainTab(add(base, 'kid').replace(/\n/g, '\r\n'), 'kid'), crlf);
+  assert.equal(store.removePlainTab(add(crlf, 'kid'), 'kid'), crlf, 'also when the tool wrote into it');
+  assert.equal(store.removePlainTab(add(add(crlf, 'kid'), 'kid'), 'kid'), crlf, 'and wrote twice');
   const mixed = base.replace('我自己寫的字', 'code\r\n我自己寫的字');
   assert.notEqual(mixed, base);
   assert.equal(store.removePlainTab(add(mixed, 'kid'), 'kid'), mixed);

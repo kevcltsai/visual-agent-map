@@ -2727,7 +2727,8 @@ export class VisualAgentMapView extends ItemView {
     this.uiParts.openMapModal(new KeyboardShortcutsModal(this.app));
   }
   private openMapActions(event?: MouseEvent, extra?: MapActionItem[]): void {
-    const menu = fillMapActions(this.uiParts.newMenu(), extra, {
+    const menu = this.uiParts.newMenu();
+    fillMapActions(menu, extra, {
       map: !!this.map,
       present: this.presentationSession.canPresent() ? () => this.presentationSession.startPresentation() : null,
       outline: () => void this.plugin.activateOutline(this).catch(error => new Notice(String(error))),

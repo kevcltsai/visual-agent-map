@@ -77,13 +77,17 @@ export function readPlain(content: string, tab: string): PlainStored | undefined
   };
 }
 
+/** The line ending a text closes with. */
+const lastEol = (text: string): string => /(\r?\n)(?:\r?\n)*$/.exec(text)?.[1] ?? "\n";
+
 /** The note with this tab's section taken out (and the blank lines it left). */
 function withoutSection(content: string, tab: string, part: Part = "plain"): string {
   const bounds = sectionBounds(content, tab, part);
   if (!bounds) return content;
+  const eol = lastEol(content.slice(0, bounds.from));
   const head = content.slice(0, bounds.from).replace(/(?:\r?\n)+$/, "");
   const tail = content.slice(bounds.to).replace(/^(?:\r?\n)+/, "");
-  return tail ? `${head}\n\n${tail}` : `${head}\n`;
+  return tail ? `${head}${eol}${eol}${tail}` : `${head}${eol}`;
 }
 
 /** The text of a preview as stored: it may not hold the marker lines or headings that would end its own section early. */
@@ -97,8 +101,10 @@ const safePreview = (preview: string): string =>
 /** The note with a section added at the end of its text, before the list of references. */
 function withBlock(content: string, block: string): string {
   const reference = content.indexOf(REFERENCE_START);
-  if (reference < 0) return `${content.replace(/\n*$/, "")}\n\n${block}\n`;
-  return `${content.slice(0, reference).replace(/\n*$/, "")}\n\n${block}\n\n${content.slice(reference)}`;
+  const before = reference < 0 ? content : content.slice(0, reference);
+  const eol = lastEol(before);
+  const head = `${before.replace(/(?:\r?\n)+$/, "")}${eol}${eol}${block}${eol}`;
+  return reference < 0 ? head : `${head}${eol}${content.slice(reference)}`;
 }
 
 /**

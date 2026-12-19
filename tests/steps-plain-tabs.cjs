@@ -208,6 +208,34 @@ test('the undo of a deletion pressed while another map is open puts the tab back
   assert.deepEqual(notesOf(h), before);
 });
 
+test('the undo of a deletion never pushes out another tab, whichever map is open, and follows a renamed map', async () => {
+  for (const elsewhere of [true, false]) {
+    const { h, tab } = await written();
+    const own = h.view.session.path;
+    await h.pv.deleteTab(h.root.id, tab.id);
+    for (const name of ['B', 'C', 'D']) await h.add({ name, instruction: name });
+    const before = h.files();
+    if (elsewhere) { const other = await h.repo.createMap('Other'); h.view.session.open(other, await h.repo.readMap(other)); }
+    const notes = notesOf(h);
+    await assert.rejects(h.undos.at(-1).undo(), /3/);
+    assert.equal(tabs.readPlainTabs((await h.repo.readMap(own)).plainTabs, h.root.id).map(item => item.name).join(), 'B,C,D');
+    assert.deepEqual(notesOf(h), notes);
+    if (!elsewhere) assert.equal(h.files(), before);
+  }
+});
+
+test('the Undo of a deletion still works after the map was renamed', async () => {
+  const { h, tab } = await written();
+  await h.pv.deleteTab(h.root.id, tab.id);
+  const old = h.view.session.path;
+  h.view.app.workspace = { ...h.view.app.workspace, requestSaveLayout() {} };
+  await h.view.mapFile.rename('New name');
+  assert.notEqual(h.view.session.path, old);
+  await h.undos.at(-1).undo();
+  assert.equal(h.pv.tabsOf(h.root.id).length, 1);
+  assert.ok(h.view.map.nodes.some(node => (h.contents.get(node.path) ?? '').includes(`vam-plain:${tab.id} `)), 'the texts are back too');
+});
+
 test('another change made while a tab is being deleted stays a step of its own, also when the deletion fails', async () => {
   for (const ok of [true, false]) {
     const { h, tab, history } = await written();

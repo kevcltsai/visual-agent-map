@@ -311,13 +311,13 @@ export class PlainLanguageRun {
     tabId: string
   ): Promise<{ restore?: () => Promise<string[]>; left: string[] }> {
     const vault = this.host.noteRecord().vault();
-    const taken: Array<{ path: string; title: string; before: string }> = [];
+    // The files, not their paths: a map that was renamed since took its notes along.
+    const taken: Array<{ file: TFile; title: string; before: string }> = [];
     const restore = async (): Promise<string[]> => {
       const left: string[] = [];
-      for (const { path, title, before } of taken) {
+      for (const { file, title, before } of taken) {
         try {
-          const file = vault.getAbstractFileByPath(path);
-          if (!(file instanceof TFile)) throw new Error(path);
+          if (!vault.getAbstractFileByPath(file.path)) throw new Error(file.path);
           await vault.process(file, raw => putPlainTabBack(raw, before, tabId));
         } catch {
           left.push(title);
@@ -333,7 +333,7 @@ export class PlainLanguageRun {
         if (removePlainTab(before, tabId) === before) continue;
         if (!(await this.change(path, title, raw => removePlainTab((before = raw), tabId), tabId)))
           throw new Error(path);
-        taken.push({ path, title, before });
+        taken.push({ file, title, before });
       }
     } catch {
       return { left: await restore() };

@@ -544,21 +544,27 @@ export class PlainView {
     const gone = tabs[at];
     const shown = this.active.get(rootId) === tabId;
     const inTree = this.cardsOf(rootId);
-    const cards = (this.map?.nodes ?? []).filter(node => inTree.has(node.id));
-    const { path, history } = this.host.session();
+    const cards = (): MapNode[] => (this.map?.nodes ?? []).filter(node => inTree.has(node.id));
+    const { path: opened, history } = this.host.session();
+    const file = this.host.vault().getAbstractFileByPath(opened);
     const write = this.host.mapWrite();
     const others = (list: PlainTab[]): PlainTab[] => list.filter(item => item.id !== tabId);
-    // Every later change names the map it was deleted in: another one may be open by then.
+    // Every later change goes to the map it was deleted in: another one may be open by then, or this one renamed.
+    const path = (): string => file?.path ?? opened;
     const change = (to: (list: PlainTab[]) => PlainTab[], scope?: Repository): Promise<void> =>
       write.changeStored(
-        path,
+        path(),
         map => {
           map.plainTabs = withPlainTabs(map.plainTabs, rootId, to(readPlainTabs(map.plainTabs, rootId)));
         },
         scope
       );
     const putTab = (scope?: Repository): Promise<void> =>
-      change(list => [...others(list).slice(0, at), gone, ...others(list).slice(at)], scope);
+      change(list => {
+        if (list.some(item => item.id === tabId)) return list;
+        if (list.length >= PLAIN_TABS_MAX) throw new Error(t("ui.plain_tab_limit"));
+        return [...list.slice(0, at), gone, ...list.slice(at)];
+      }, scope);
     const notDeleted = (left: string[]): string =>
       left.length ? this.leftOut(left) : t("ui.plain_tab_not_deleted_0", gone.name);
 
@@ -567,7 +573,7 @@ export class PlainView {
     await this.saveTabs(rootId, others(tabs));
     const own = history.undoEntry;
     if (own && own !== top) history.remove(own);
-    let taken = await this.host.removeTexts(cards, tabId);
+    let taken = await this.host.removeTexts(cards(), tabId);
     if (!taken.restore) {
       await putTab();
       if (shown) await this.select(rootId, tabId);
@@ -576,7 +582,7 @@ export class PlainView {
     }
     const erase = async (scope?: Repository): Promise<void> => {
       await change(others, scope);
-      const again = await this.host.removeTexts(cards, tabId);
+      const again = await this.host.removeTexts(cards(), tabId);
       if (!again.restore) {
         await putTab(scope);
         throw new Error(notDeleted(again.left));
@@ -599,12 +605,8 @@ export class PlainView {
     history.pushSolo(step);
     this.host.render();
     this.offerUndo(t("ui.plain_tab_deleted_0", gone.name), async () => {
-      const here = this.host.session().path === path;
-      if (here) {
-        const now = this.tabsOf(rootId);
-        if (now.some(item => item.id === tabId)) return;
-        if (now.length >= PLAIN_TABS_MAX) return void new Notice(t("ui.plain_tab_limit"));
-      }
+      const here = this.host.session().path === path();
+      if (here && this.tabsOf(rootId).some(item => item.id === tabId)) return;
       const left = await bring();
       if (left.length) new Notice(this.leftOut(left));
       if (!here) return;

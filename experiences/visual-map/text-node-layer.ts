@@ -325,7 +325,8 @@ export class TextNodeLayer {
         zoom = this.map.viewport.zoom || 1,
         from = shownWidth(),
         before = storedWidth();
-      let width = from;
+      let width = from,
+        drawnWidth: number | undefined;
       handle.setPointerCapture?.(event.pointerId);
       const move = (e: PointerEvent): void => {
         width = clampTextWidth(from + (e.clientX - startX) / zoom) ?? from;
@@ -335,6 +336,9 @@ export class TextNodeLayer {
         el.style.left = `${this.textAnchoredX(text.id, from, width)}px`;
         sync(width);
         this.drawEdges();
+        // At a width limit, or on a sideways-still move, the block and its lines are already where they belong.
+        if (width === drawnWidth) return;
+        drawnWidth = width;
       };
       const restore = (): void => {
         if (before === undefined) {
@@ -668,10 +672,15 @@ export class TextNodeLayer {
       el.addClass("has-width");
     };
     const fitHeight = (): void => {
+    let drawnBox: string | undefined;
       fitWidth();
       input.style.removeProperty("height");
       input.style.height = `${input.scrollHeight}px`;
       this.drawEdges();
+      // The lines end on the block's box: a key that leaves the box as it is moves none of them.
+      const box = [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight].join();
+      if (box === drawnBox) return;
+      drawnBox = box;
     };
     input.addEventListener("input", fitHeight);
     fitHeight();

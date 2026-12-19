@@ -157,3 +157,23 @@ test('a note that changes while it is read is read again', async () => {
   await index.vamNotes();
   assert.match((await index.vamNotes())[0].known.links, /New/);
 });
+
+test('notes nothing is known of are read a few at a time, and come back in the order of the vault', async () => {
+  const files = Array.from({ length: 30 }, (_, i) => note(`${i}.md`));
+  let running = 0, most = 0;
+  const vault = { getMarkdownFiles: () => files, cachedRead: async file => {
+    most = Math.max(most, ++running);
+    await new Promise(resolve => setTimeout(resolve, (30 - parseInt(file.path)) % 5));
+    running--;
+    if (file.path === '7.md') throw new Error('gone');
+    return `---\nagent-map-node: ${parseInt(file.path) % 2 === 1}\n---\n[[X${file.path}]]`;
+  } };
+  const index = new LinkIndex({ vault, metadataCache: { fileCache: {}, getFileCache: () => null } }, START);
+  index.indexed();
+  const failures = [];
+  const notes = await index.vamNotes(error => failures.push(error.message));
+  assert.deepEqual([...notes].map(item => item.file.path), files.map(file => file.path).filter((_, i) => i % 2 === 1 && i !== 7));
+  assert.deepEqual(failures, ['gone']);
+  assert.ok(most > 1 && most <= 8, `${most} at a time`);
+  await assert.rejects(index.vamNotes(), /gone/);
+});

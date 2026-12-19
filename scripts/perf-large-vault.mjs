@@ -249,10 +249,80 @@ export async function runLimits({ vault, sizes = [50, 100, 200], run, groups, on
   } finally { cdp.close(); }
 }
 
+/**
+ * Opening Obsidian: the window is loaded again with everything in it, with VAM and without. `ready` is when VAM can be used, and
+ * `freeze` the longest time the window could not react from the moment the plugins start until 10 s later.
+ */
+export async function runStart({ vault, times = 3, onResult }) {
+  checkVault(vault);
+  const cdp = await connectCdp(vault);
+  const early = `(()=>{const s=window.__vamStart={long:[]};let last=performance.now();const beat=new MessageChannel();
+const tick=()=>{const now=performance.now();if(now-last>50)s.long.push([Math.round(last),Math.round(now-last)]);last=now;
+if(!s.layout&&window.app?.workspace?.layoutReady)s.layout=Math.round(now);const p=window.app?.plugins?.plugins?.["visual-agent-map"];
+if(p&&!s.plugin){s.plugin=Math.round(now);Promise.resolve(p.ready).then(()=>{s.ready=Math.round(performance.now())})}setTimeout(()=>beat.port2.postMessage(0),2)};beat.port1.onmessage=tick;tick()})()`;
+  try {
+    await cdp.send("Page.enable");
+    const { identifier } = await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: early });
+    for (const on of [true, false]) {
+      await cdp.evaluate(`app.plugins.${on ? "enable" : "disable"}PluginAndSave("visual-agent-map").then(()=>true)`);
+      await delay(1500);
+      for (let i = 0; i < times; i++) {
+        await cdp.send("Page.reload");
+        await delay(3000);
+        for (let wait = 0; wait < 60 && !(await cdp.evaluate(`!!window.__vamStart?.layout&&performance.now()>window.__vamStart.layout+8000`).catch(() => false)); wait++) await delay(500);
+        const { long, layout, ready } = await cdp.evaluate("window.__vamStart");
+        const after = long.filter(([at, ms]) => at + ms > (layout ?? 0));
+        onResult({ action: "open Obsidian", vam: on, layout, ready: ready ?? null, freeze: Math.max(0, ...long.map(x => x[1])), freezeAfterLayout: Math.max(0, ...after.map(x => x[1])), blocked: long.reduce((sum, x) => sum + x[1], 0) });
+      }
+    }
+    await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    await cdp.evaluate(`app.plugins.enablePluginAndSave("visual-agent-map").then(()=>true)`);
+  } finally { cdp.close(); }
+}
+
+/** A day of work in `minutes`: the same actions over and over on one map, with the memory left after each round. Growth shows as a trend. */
+export async function runLong({ vault, minutes, cards = 100, run, onResult }) {
+  checkVault(vault);
+  const cdp = await connectCdp(vault);
+  const topic = `Limits ${run} long`, path = `${topics}/${topic}/Map.md`, other = `${topics}/${topic} other/Map.md`;
+  try {
+    for (const extra of ["", " other"]) seedMap(vault, topic + extra, cards);
+    for (let i = 0; i < 200 && !(await cdp.evaluate(`${JSON.stringify([path, other])}.every(x=>app.metadataCache.getCache(x)?.frontmatter)&&!app.metadataCache.inProgressTaskCount`)); i++) await delay(200);
+    await cdp.evaluate(`(async()=>{const p=${plugin};await p.mutate(()=>p.rebuildDerivedData({roots:${JSON.stringify([path, other].map(x => x.replace("/Map.md", "")))}}));return true})()`);
+    await delay(2500);
+    await cdp.evaluate(limitProbe);
+    await cdp.evaluate(fakeAi);
+    const step = async (name, code) => [name, await cdp.evaluate(`(async()=>{__vamLimits.begin();const p=${plugin},v=${shownView},n=id=>v?.map.nodes.find(x=>x.id===id);const start=performance.now();await(async()=>{${code}})();const done=Math.round(performance.now()-start);await __vamLimits.end(()=>true,10000,250);return[done,Math.round(__vamLimits.freeze)]})()`).catch(error => { throw new Error(`${name}: ${error.message}`); })];
+    const isOpen = target => `for(let i=0;i<200&&!(${shownView}?.path===${JSON.stringify(target)}&&${shownView}.notes.size>=${shownView}.map.nodes.length);i++)await new Promise(r=>setTimeout(r,20))`;
+    const start = Date.now();
+    for (let round = 1; Date.now() - start < minutes * 60_000; round++) {
+      const branch = `perf-b${round % 4}`, rows = [
+        await step("open", `await p.openMapInNewTab(${JSON.stringify(path)});${isOpen(path)}`),
+        await step("second map", `await p.openMapInNewTab(${JSON.stringify(other)});${isOpen(other)}`),
+        await step("back", `app.workspace.setActiveLeaf(p.views().find(x=>x.path===${JSON.stringify(path)}).leaf);${isOpen(path)}`),
+        await step("add", `await p.mutate(()=>v.topicCreate.addNode(n("${branch}"),"Added ${round}"))`),
+        await step("undo add", "await p.mutate(()=>v.historyTravel.travel(false))"),
+        await step("summary", `await p.mutate(()=>v.mapWrite.noteChange(n("${branch}-l6"),{summary:"Round ${round}"}))`),
+        await step("delete", `await p.mutate(()=>v.topicRemoval.removeInQueue(n("${branch}-l3"),false))`),
+        await step("undo delete", "await p.mutate(()=>v.historyTravel.travel(false))"),
+        await step("fold", `for(const _ of [0,1]){await p.mutate(()=>v.mapWrite.mapChange(m=>{const x=m.nodes.find(y=>y.id==="${branch}");x.collapsed=!x.collapsed}))}`),
+        await step("research 2", `await new Promise((done,fail)=>v.multiResearch.startMultiResearch({requirements:"",rewrite:true},undefined,undefined,done,undefined,undefined,["${branch}-l0","${branch}-l1"]).catch(fail))`),
+        await step("close", `app.workspace.getLeaf("tab");for(const x of p.views())x.leaf.detach();for(const x of app.workspace.getLeavesOfType("empty").slice(1))x.detach()`)
+      ];
+      await cdp.send("HeapProfiler.collectGarbage");
+      const [{ usedSize }, dom] = [await cdp.send("Runtime.getHeapUsage"), await cdp.send("Memory.getDOMCounters")];
+      onResult({ round, minute: +((Date.now() - start) / 60_000).toFixed(1), heapMB: +(usedSize / 1e6).toFixed(1), nodes: dom.nodes, listeners: dom.jsEventListeners, ...Object.fromEntries(rows.map(([name, [done, freeze]]) => [name, `${done}/${freeze}`])) });
+    }
+    for (const error of cdp.errors()) onResult({ uncaught: error.slice(0, 300) });
+  } finally { cdp.close(); }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const option = key => process.argv.slice(2).find(arg => arg.startsWith(`--${key}=`))?.slice(key.length + 3);
   const vault = option("vault") ?? (option("session") ? sessionVault(option("session")) : null);
   if (!vault) { process.stderr.write("Usage: node scripts/perf-large-vault.mjs --session=<name> | --vault=<path>  [--maps=88] [--cards=100] [--from=0]\n"); process.exitCode = 2; }
+  else if (process.argv.includes("--start")) await runStart({ vault, onResult: row => process.stdout.write(`${JSON.stringify(row)}\n`) }); // Opening Obsidian, with VAM and without.
+  else if (option("long")) await runLong({ vault, minutes: Number(option("long")), cards: Number(option("cards") ?? 100), run: option("run") ?? Date.now().toString(36), onResult: row => process.stdout.write(`${JSON.stringify(row)}\n`) }); // --long=30: the same actions for 30 minutes.
   else if (option("limits")) {
     // --limits=50,100,200 [--run=<new name>] [--only=mouse,typing,structure,ai]: every action on new maps of these sizes, against the owner's limits.
     await runLimits({ vault, sizes: option("limits").split(",").map(Number), groups: option("only")?.split(","), run: option("run") ?? Date.now().toString(36), onResult: row => process.stdout.write(`${row.action && overLimit(row) ? "OVER " : "     "}${JSON.stringify(row)}\n`) });

@@ -40,6 +40,7 @@
 - Typing on the map is no longer broken off when a research run ends: text being composed with an input method (Chinese, Japanese, Korean) stays, the cursor stays where it was in a card's title or summary, and the next key no longer replaces the whole text of a text block.
 - While a picture book is written, the open map no longer reads all its notes again after every step; a note changed outside VAM is read alone, and the map is drawn again only when something looks different.
 - Opening, dragging and typing on a map with many cards and pictures does less measuring and redrawing, and research on many cards reads each note once.
+- Large vaults and large maps: deleting or moving a branch, undoing an import, renaming a map and the first chat message after a start are faster, and typing is no longer held up when a research on another card ends. Nothing about the notes or the maps themselves changes.
 - When a card title, a summary, a text block or a bracket cannot be saved, its field opens again with what you typed. A new card that does not reach the map leaves no stray note in the folder.
 - Removing a selection works when one of its notes is already gone, and Space-drag keeps working when a map is moved to another window.
 - In a large vault, a map chat message no longer reads every card again after each change: only the changed cards are read.

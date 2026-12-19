@@ -1,4 +1,5 @@
 import type { App, CachedMetadata, Plugin, TFile } from "obsidian";
+import { mapPool, NOTE_READS } from "./map-pool";
 import { frontmatter, marker } from "./repository-frontmatter";
 
 /** What a note says, as far as moving and renaming other notes needs to know. */
@@ -98,7 +99,9 @@ export class LinkIndex {
 
   /** Every VAM note with what it says now; only notes nothing is known of are opened. Without `failed`, one that cannot be read throws. */
   async vamNotes(failed?: (error: unknown) => void): Promise<Array<{ file: TFile; known: KnownNote }>> {
-    const notes: Array<{ file: TFile; known: KnownNote }> = [];
+    type Note = { file: TFile; known: KnownNote };
+    const notes: Array<Note | null> = [];
+    const unread: Array<{ file: TFile; place: number; isVam: boolean }> = [];
     for (const file of this.app.vault.getMarkdownFiles()) {
       const known = this.known(file);
       if (known) {
@@ -107,15 +110,19 @@ export class LinkIndex {
       }
       const cache = this.app.metadataCache.getFileCache(file);
       if (cache && !marker(cache.frontmatter?.["agent-map-node"])) continue;
+      unread.push({ file, place: notes.push(null) - 1, isVam: !!cache });
+    }
+    // After a full rebuild this is every VAM note: a few are read at a time.
+    await mapPool(unread, NOTE_READS, async ({ file, place, isVam }) => {
       try {
-        const read = await this.read(file);
-        if (cache || marker(read.properties["agent-map-node"])) notes.push({ file, known: read });
+        const known = await this.read(file);
+        if (isVam || marker(known.properties["agent-map-node"])) notes[place] = { file, known };
       } catch (error) {
         if (!failed) throw error;
         failed(error);
       }
-    }
-    return notes;
+    });
+    return notes.filter((note): note is Note => note !== null);
   }
 }
 

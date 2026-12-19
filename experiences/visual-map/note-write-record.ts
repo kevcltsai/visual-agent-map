@@ -6,7 +6,7 @@ import { noteLanguageOf, outputStructure, t, type ContentLanguage } from "../../
 import { Notice, TFile } from "obsidian";
 import { noteUndoStep } from "./note-undo";
 import { type MapDocument } from "../../map-model";
-import { History } from "../../map-history";
+import { History, type CardUndoItem } from "../../map-history";
 import { type Note } from "../../repository";
 import { canonicalDetail } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
@@ -197,8 +197,23 @@ export class NoteWriteRecord {
   }
   recordNoteWrite(path: string, before: Note, after: Note, label: string, followsAligned = false): void {
     this.runTexts.set(path, { summary: after.summary, detail: after.detail });
-    this.history.push(noteUndoStep({ repo: this.plugin.repo, path, before, after, label, followsAligned }));
+    const step = noteUndoStep({ repo: this.plugin.repo, path, before, after, label, followsAligned });
+    const run = this.collecting.find(item => item.paths.has(path));
+    if (run)
+      run.items.push({ name: after.title || path, undo: scope => step.undo(scope), redo: scope => step.redo(scope) });
+    else this.history.push(step);
     this.host.updateHistoryButtons();
+  }
+  /** The runs whose note writes become one undo step at their end instead of a step each (see {@link collectWrites}). */
+  private collecting: Array<{ paths: ReadonlySet<string>; items: CardUndoItem[] }> = [];
+  /**
+   * Until `end()`, the writes of these notes are not undo steps of their own: they are collected in `items`, oldest first, for
+   * the run to push as one step. A write after `end()` is a step of its own again.
+   */
+  collectWrites(paths: Iterable<string>): { items: CardUndoItem[]; end: () => void } {
+    const run = { paths: new Set(paths), items: [] as CardUndoItem[] };
+    this.collecting.push(run);
+    return { items: run.items, end: () => void (this.collecting = this.collecting.filter(item => item !== run)) };
   }
   /** The vault the notes are in. */
   vault(): Vault {

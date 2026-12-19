@@ -1661,7 +1661,6 @@ export class VisualAgentMapView extends ItemView {
       cardToolbar: () => this.cardToolbar,
       chat: () => this.chat,
       relationLines: () => this.relationLines,
-      runButtonStale: () => this.researchBar.runButtonStale(),
       render: () => this.render()
     }));
   }

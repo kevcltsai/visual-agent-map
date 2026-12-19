@@ -50,7 +50,7 @@ test('the deep summary: one call for a small tree writes a summary and a preview
     assert.equal(note.status, 'idea');
   }
   assert.ok(h.logged.some(line => /^research-level map=\S+ level=2 written=3 cards=3$/.test(line)));
-  assert.ok(notices.at(-1).includes('3 cards. 3 summaries written, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
+  assert.ok(notices.at(-1).includes('3 cards: 3 updated, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
 });
 
 test('a researched card gets a whole new summary from its own note, in a call of its own with no web, each time it runs', async () => {
@@ -92,7 +92,7 @@ test('a researched card gets a whole new summary from its own note, in a call of
   const second = await Promise.all([h.root, ...h.kids].map(h.note));
   second.forEach((item, at) => assert.notEqual(item.summary, first[at].summary));
   assert.equal(backups(), saved);
-  assert.ok(notices.at(-1).includes('3 cards. 3 summaries written, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
+  assert.ok(notices.at(-1).includes('3 cards: 3 updated, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
   await steps[1].undo();
   assert.deepEqual((await Promise.all([h.root, ...h.kids].map(h.note))).map(item => item.summary), first.map(item => item.summary));
   assert.deepEqual((await Promise.all([h.root, h.kids[1]].map(h.note))).map(item => item.researchOutline), [true, true], 'an unresearched card keeps its mark');
@@ -176,7 +176,7 @@ test('the numbers of the report add up to the cards of the tree: written, kept, 
   await h.sync();
   const before = await Promise.all(h.kids.map(h.raw));
   await h.view.treeProof.levels.start('outline');
-  assert.ok(notices.at(-1).includes('7 cards. 4 summaries written, 1 of your own kept, 1 skipped, 1 failed.'), notices.at(-1));
+  assert.ok(notices.at(-1).includes('7 cards: 4 updated, 1 of your own kept, 1 skipped, 1 failed.'), notices.at(-1));
   assert.ok(notices.at(-1).includes('Skipped: AI locked 1.'), 'only the reason that happened');
   const after = await Promise.all(h.kids.map(h.raw));
   assert.deepEqual(after.map((text, at) => text === before[at]), [false, true, true, false, true, false], 'kept, locked and failed cards stay byte for byte');
@@ -378,6 +378,51 @@ test('the web switch off reaches both levels', async () => {
   assert.ok(h.asks.length === 3 && h.asks.every(entry => entry.context.researchMode === 'local'));
 });
 
+test('the whole-tree quick research is one undo step, named after it, as the deep summary is; undo brings every card back', async () => {
+  const h = await tree();
+  const before = await Promise.all([h.root, ...h.kids].map(h.note));
+  const { history } = h.view.session;
+  const pushed = [];
+  const push = history.push.bind(history);
+  history.push = step => { pushed.push(step.label); push(step); };
+  const steps = [];
+  history.pushSolo = step => steps.push(step);
+  await h.view.treeProof.levels.start('preview');
+  await settled();
+  assert.deepEqual(pushed, [], 'no step of its own for a card');
+  assert.deepEqual(steps.map(step => step.label), ['Quick research']);
+  const written = await Promise.all([h.root, ...h.kids].map(h.note));
+  assert.ok(written.every(note => note.researchOverview === true));
+  await steps[0].undo();
+  const after = await Promise.all([h.root, ...h.kids].map(h.note));
+  assert.deepEqual(after.map(note => [note.summary, note.detail, note.status, note.researchOverview]), before.map(note => [note.summary, note.detail, note.status, note.researchOverview]));
+  await steps[0].redo();
+  assert.deepEqual((await Promise.all([h.root, ...h.kids].map(h.note))).map(note => note.detail), written.map(note => note.detail));
+  await h.view.treeProof.levels.card(h.kids[0].id);
+  await settled();
+  assert.equal(pushed.length > 0, true, 'one card researched by itself keeps its own step');
+});
+
+test('a card busy with its own research when the whole-tree quick research starts keeps its own undo step', async () => {
+  const h = await tree();
+  const { history } = h.view.session;
+  const pushed = [];
+  const push = history.push.bind(history);
+  history.push = step => { pushed.push(step.label); push(step); };
+  history.pushSolo = () => {};
+  const runs = h.view.treeProof.levels.host.cardRuns();
+  const holds = runs.holds.bind(runs);
+  runs.holds = (node, kind) => node.id === h.kids[0].id || holds(node, kind);
+  const record = h.view.treeProof.levels.host.noteRecord();
+  const collect = record.collectWrites.bind(record);
+  let collected;
+  record.collectWrites = paths => (collected = [...paths], collect(collected));
+  await h.view.treeProof.levels.start('preview');
+  await settled();
+  assert.ok(collected.length > 0);
+  assert.ok(!collected.includes(h.kids[0].path), 'the busy card is not collected');
+});
+
 test('the preview: each card one look-up and one brief with no plan or charts; then the notes take the same cards, a second preview none', async () => {
   for (const knowledge of [true, false]) {
     const h = await tree({ knowledge });
@@ -508,7 +553,7 @@ test('words the user changed stay at every level, also when no number changed; t
   await settled();
   assert.equal((await h.note(h.kids[0])).summary, 'My own words');
   assert.match((await h.note(h.kids[1])).summary, /^Edited in the note itself\./);
-  assert.ok(notices.some(text => text.includes('Your own summaries kept: 2.')));
+  assert.ok(notices.some(text => /Quick research finished, 3 cards: 1 updated, 2 of your own kept, 0 skipped, 0 failed\./.test(text)));
   await h.view.researchAll.startResearchAll(undefined, false, true);
   await ended(h);
   const note = await h.note(h.kids[0]);
@@ -799,7 +844,7 @@ test('a card called researched whose note has no text is written like one that i
   assert.deepEqual([note.summary, note.status, note.researchOutline], [`R1 ${deep(card.id)}`, 'completed', true]);
   assert.match(note.preview, /Preview 1 of/);
   assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('Dry soil, no standing water.')));
-  assert.ok(notices.at(-1).includes('3 cards. 3 summaries written, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
+  assert.ok(notices.at(-1).includes('3 cards: 3 updated, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
   const file = async () => (await h.raw(card)).replace(/^updated:.*$/m, '');
   const first = await file();
   await h.view.treeProof.levels.start('outline');
@@ -884,7 +929,7 @@ test('a card the reply has nothing to say about stays as it is and is counted wi
   await h.view.treeProof.levels.start('outline');
   assert.equal(h.calls.length, 1);
   assert.equal(await h.raw(h.kids[0]), before);
-  assert.ok(notices.at(-1).includes('2 summaries written, 0 of your own kept, 1 skipped, 0 failed.'), notices.at(-1));
+  assert.ok(notices.at(-1).includes('2 updated, 0 of your own kept, 1 skipped, 0 failed.'), notices.at(-1));
   assert.ok(notices.at(-1).includes('title names no subject 1'), notices.at(-1));
 });
 
@@ -957,6 +1002,26 @@ test('a card researched by itself (card menu, topic chat, new card) also looks u
 
 // ---- what the user is told when a run ends or has nothing to do, and whose summary it may replace ----
 const RA = h => h.view.researchAll.startResearchAll(undefined, false, true);
+test('the arrow menu and the narrow ⋯ list the same entries in the same order: 詳細摘要, 快速研究, 完整研究, then the others', async () => {
+  const h = await tree();
+  const arrow = [];
+  h.view.uiParts.newMenu = () => ({
+    addItem: build => {
+      const item = { setTitle: title => (item.title = title, item), setIcon: () => item, onClick: () => item, setChecked: () => item, setDisabled: () => item };
+      build(item);
+      if (item.title !== 'Applies to all research') arrow.push(item.title);
+    },
+    addSeparator: () => {},
+    showAtMouseEvent: () => {}
+  });
+  h.view.treeProofMenu.openTreeProofMenu({}, dom.element('button'));
+  const header = { querySelector: selector => (selector.includes('vam-research-all') ? {} : null) };
+  const narrow = h.view.headerLayout.narrowHeaderItems(header, undefined).map(item => item.title);
+  const from = narrow.indexOf('Research all') + 1;
+  assert.deepEqual(arrow.slice(0, 3), ['Detailed summary', 'Quick research', 'Full research']);
+  assert.deepEqual([...narrow.slice(from, from + arrow.length)], arrow);
+});
+
 const make = (h, node, over = {}) => h.repo.updateNote(node.path, { summary: 'AI words.', detail: 'Its note.', status: 'completed', aiDetail: 'result', ...over });
 /** The summary as a person types it straight into a new note's file. */
 const typeInFile = async (h, node, text) => {
@@ -972,7 +1037,7 @@ test('the light report counts every card of the tree and names only what happene
   await h.sync();
   await h.view.treeProof.levels.start('preview');
   await settled();
-  assert.ok(notices.at(-1).startsWith('Quick research finished, 6 cards: 3 done, 3 skipped, 0 failed. Skipped: already researched 2, AI locked 1.'), notices.at(-1));
+  assert.ok(notices.at(-1).startsWith('Quick research finished, 6 cards: 3 updated, 3 skipped, 0 failed. Skipped: already researched 2, AI locked 1.'), notices.at(-1));
 });
 
 test('the light level with nothing left says why and what to choose', async () => {
@@ -991,7 +1056,7 @@ test('the deep research counts every card of the tree; a second one says why not
   await h.sync();
   await RA(h);
   await ended(h);
-  assert.ok(notices.at(-1).startsWith('Full research finished, 5 cards: 3 done, 2 skipped, 0 failed. Skipped: already researched 1, AI locked 1.'), notices.at(-1));
+  assert.ok(notices.at(-1).startsWith('Full research finished, 5 cards: 3 updated, 2 skipped, 0 failed. Skipped: already researched 1, AI locked 1.'), notices.at(-1));
   await h.repo.writeAiLocked(h.kids[1].path, false);
   await make(h, h.kids[1]);
   await h.sync();
@@ -1025,11 +1090,11 @@ test('a summary typed into the file of a card nobody researched stays at every l
   assert.equal(summaryOwner(await h.note(h.kids[0])), 'user');
   await h.view.treeProof.levels.start('outline');
   assert.equal((await h.note(h.kids[0])).summary, own);
-  assert.match(notices.at(-1), /2 summaries written, 1 of your own kept, 0 skipped/);
+  assert.match(notices.at(-1), /2 updated, 1 of your own kept, 0 skipped/);
   await h.view.treeProof.levels.card(h.kids[0].id);
   await settled();
   assert.equal((await h.note(h.kids[0])).summary, own);
-  assert.match(notices.at(-1), /Your own summaries kept: 1\./);
+  assert.match(notices.at(-1), /1 cards: 0 updated, 1 of your own kept, 0 skipped, 0 failed\./);
   await RA(h);
   await ended(h);
   assert.equal((await h.note(h.kids[0])).summary, own);
@@ -1100,7 +1165,7 @@ test('a card its own call leaves out is written from the other call that answere
     await h.view.treeProof.levels.start('outline');
     assert.equal(h.calls.length, 2, order);
     assert.ok((await h.note(h.root)).summary.startsWith('From the other call.'), order);
-    assert.ok(notices.at(-1).includes('3 summaries written, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
+    assert.ok(notices.at(-1).includes('3 updated, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
     await h.view.historyTravel.travel(false);
     assert.deepEqual((await Promise.all([h.root, ...h.kids].map(h.note))).map(note => note.summary.includes('From the other')), [false, false, false]);
     assert.equal(before.length, 3);
@@ -1178,7 +1243,7 @@ test('a call that failed but whose card another call answered for shows no error
   });
   const shown = notices.length;
   await h.view.treeProof.levels.start('outline');
-  assert.ok(notices.at(-1).includes('3 summaries written, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
+  assert.ok(notices.at(-1).includes('3 updated, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
   assert.ok(!notices.slice(shown).some(text => /timed out/.test(text)), notices.slice(shown).join(' | '));
 });
 
@@ -1201,10 +1266,21 @@ test('a deep research names a card that was deleted after it failed, and the car
 test('the message of a stopped run says what is saved and what was not written', () => {
   const { runReport } = load('experiences/visual-map/research-report.ts');
   const say = input => runReport({ name: 'Run', total: 5, done: 2, failed: 0, reasons: [], stopped: true, ...input });
-  assert.equal(say({}), 'Run stopped, 5 cards: 2 done, 3 skipped, 0 failed. Saved: 2 finished. Not reached: 3; nothing was written to them and their content is unchanged.');
+  assert.equal(say({}), 'Run stopped, 5 cards: 2 updated, 3 skipped, 0 failed. Saved: 2 finished. Not reached: 3; nothing was written to them and their content is unchanged.');
   assert.match(say({ reasons: ['locked'] }), /AI[ -]locked 1.*Not reached: 2;/i, 'a card left for another reason keeps that reason');
   assert.doesNotMatch(say({ done: 0 }), /Saved:/);
   assert.doesNotMatch(say({ stopped: false }), /Saved:|Not reached: /);
+  assert.equal(say({ kept: 1 }), 'Run stopped, 5 cards: 2 updated, 1 of your own kept, 2 skipped, 0 failed. Saved: 3 finished. Not reached: 2; nothing was written to them and their content is unchanged.', 'the kept ones are counted in the same sentence, as 詳細摘要 does');
+});
+
+test('every run over whole trees ends with one form of message: 更新、（保留手寫、）略過、失敗', () => {
+  const { translate } = load('i18n.ts');
+  const { runReport } = load('experiences/visual-map/research-report.ts');
+  const zh = key => translate('zh-TW', key, '名', 6, 1, 2, 3, 4);
+  assert.equal(zh('ui.research_outline_finished_0_1_2_3_4_5'), '名結束，共 6 張：更新 1、保留手寫 2、略過 3、失敗 4。');
+  assert.equal(zh('ui.research_run_finished_0_1_2_3_4'), '名結束，共 6 張：更新 1、略過 2、失敗 3。');
+  assert.equal(zh('ui.research_run_stopped_0_1_2_3_4'), '名已停止，共 6 張：更新 1、略過 2、失敗 3。');
+  assert.equal(runReport({ name: 'Quick research', stopped: false, total: 4, done: 1, kept: 2, failed: 0, reasons: ['locked'] }), 'Quick research finished, 4 cards: 1 updated, 2 of your own kept, 1 skipped, 0 failed. Skipped: AI locked 1.');
 });
 
 test('a deep summary shorter than 60 characters is still one: it carries the mark, and the next run does not show it to the AI', async () => {

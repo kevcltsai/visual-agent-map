@@ -347,30 +347,14 @@ const ACTIONS: readonly CardAction[] = [
     run: (ctx, options) => ctx.host.openNote(card(ctx), options?.newTab ?? false)
   },
   {
-    id: "brief-research",
-    titleKey: "ui.card_menu_brief_research",
-    icon: "scan-text",
-    scope: ["card"],
-    surfaces: ["context"],
-    order: 45,
-    group: 3,
-    // A card with a deep research keeps it: the short note never replaces a deeper one.
-    available: ctx =>
-      then(gate(ctx, [...CARD, "bookAi"]), () => {
-        const note = ctx.note(card(ctx).id);
-        if (note?.aiLocked) return off(CARD_ACTION_REASONS.aiLock);
-        return note?.status === "completed" && !note.researchOverview ? off(CARD_ACTION_REASONS.deeper) : OK;
-      }),
-    run: ctx => ctx.host.briefResearch(card(ctx))
-  },
-  {
     id: "rewrite-summary",
     titleKey: "ui.card_menu_rewrite_summary",
     icon: "pen-line",
     scope: ["card"],
     surfaces: ["context"],
-    order: 46,
+    order: 45,
     group: 3,
+    // The research levels in the order of the arrow beside 全部研究: 詳細摘要 (this one, for one card), then 快速研究.
     // Offered for a summary that is not known to be the AI's (the levels keep it), and for an emptied one of a researched card.
     applies: ctx => {
       const note = ctx.node && ctx.note(ctx.node.id);
@@ -382,6 +366,23 @@ const ACTIONS: readonly CardAction[] = [
         ctx.note(card(ctx).id)?.aiLocked ? off(CARD_ACTION_REASONS.aiLock) : OK
       ),
     run: ctx => ctx.host.rewriteSummary(card(ctx))
+  },
+  {
+    id: "brief-research",
+    titleKey: "ui.card_menu_brief_research",
+    icon: "scan-text",
+    scope: ["card"],
+    surfaces: ["context"],
+    order: 46,
+    group: 3,
+    // A card with a deep research keeps it: the short note never replaces a deeper one.
+    available: ctx =>
+      then(gate(ctx, [...CARD, "bookAi"]), () => {
+        const note = ctx.note(card(ctx).id);
+        if (note?.aiLocked) return off(CARD_ACTION_REASONS.aiLock);
+        return note?.status === "completed" && !note.researchOverview ? off(CARD_ACTION_REASONS.deeper) : OK;
+      }),
+    run: ctx => ctx.host.briefResearch(card(ctx))
   },
   {
     id: "rename",

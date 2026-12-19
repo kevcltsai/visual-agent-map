@@ -234,6 +234,14 @@ export class PlainLanguageRun {
     if (!confirmed) new Notice(t("ui.plain_not_started"));
   }
 
+  /** How many cards of these trees a rewrite of `tab` would write now (no text yet, or its original changed): what 改寫這頁 counts. */
+  async pending(trees: readonly PlainTree[], map: MapDocument, tab: PlainTab): Promise<number> {
+    let count = 0;
+    for (const id of trees.flatMap(tree => tree.write))
+      if (typeof (await this.readCard(id, map, tab, false)) !== "string") count++;
+    return count;
+  }
+
   /** What the tab still needs of this card, read from its note as it is now; or why nothing of it is written. */
   private async readCard(id: string, map: MapDocument, tab: PlainTab, redo: boolean): Promise<PlainCard | SkipReason> {
     const path = map.nodes.find(node => node.id === id)?.path ?? "";

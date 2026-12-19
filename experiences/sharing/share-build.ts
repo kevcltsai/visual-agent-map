@@ -10,7 +10,7 @@ import {
 import { SHARE_ASSET_SCHEME } from "./share-clean";
 import { scanPayloadForLeaks, type ForbiddenString, type LeakCategory } from "./share-leak-scan";
 import { countLocalReferences } from "./share-dom";
-import { detailCheckOf, prepareDetail, reconstructTranslatedDetail } from "./share-translate-compact";
+import { reconstructTranslatedDetail } from "./share-translate-compact";
 
 /**
  * Pure helpers for the share dialog's build lifecycle. No obsidian import.
@@ -277,19 +277,19 @@ export function rebuildTranslationsForPayload(
       delete bare.detailCheck;
       delete bare.detailDiagrams;
       try {
-        const fits =
-          !!html?.trim() &&
-          (entry.detailSegments === undefined ||
-            entry.detailCheck === detailCheckOf(prepareDetail(dom.parse(html), () => dom.createDiv()).extraction));
-        if (!html || !fits) {
+        if (!html?.trim()) {
           entries[id] = bare;
           continue;
         }
         const root = dom.parse(html);
-        reconstructTranslatedDetail(root, entry, {
+        const report = reconstructTranslatedDetail(root, entry, {
           parse: text => dom.parse(text),
           createSlot: () => dom.createDiv()
         });
+        if (entry.detailSegments !== undefined && report.fallback) {
+          entries[id] = bare;
+          continue;
+        }
         localRefs += countLocalReferences(root);
         (rebuilt[language] ??= {})[id] = dom.serialize(root);
         entries[id] = entry;

@@ -1256,7 +1256,7 @@ integrationTest('UI wording: short research (subtopic research), not shallow res
   const level = /^ui\.(card_menu_brief_research|research_all_preview(_pick_title)?|research_media_light)$/;
   assert.deepEqual(values.filter(([, key, text]) => /shallow research|檢查整合草稿/i.test(text) || (/淺研究/.test(text) && !level.test(key))).map(([, key]) => key), []);
   assert.equal(translate('zh-TW', 'ui.review_the_synthesis_draft'), '請檢閱整合草稿。');
-  assert.equal(translate('zh-TW', 'ui.shallow_research_counts', 1, 3), '子議題簡短研究：完成 1／3'); assert.equal(translate('en', 'ui.shallow_research_counts', 1, 3), 'Short research of the subtopics: 1 of 3 done');
+  assert.equal(translate('zh-TW', 'ui.shallow_research_counts', 1, 3), '子議題快速研究：完成 1／3'); assert.equal(translate('en', 'ui.shallow_research_counts', 1, 3), 'Quick research of the subtopics: 1 of 3 done');
 });
 test('applyCollapseLevel: collapse all, expand all and expand to level N set the collapsed flag on branches only', () => {
   const nodes = () => [node('root'), node('a', 'root'), node('b', 'root'), node('a1', 'a'), node('a2', 'a'), node('a11', 'a1')];
@@ -4883,7 +4883,7 @@ integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow a
   more.click(); const narrow = menus.at(-1);
   // The moved tools come first (in this order), then a separator and the usual entries.
   const moved = narrow.items.length - wide.length;
-  const tools = ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Research all', 'Proofread all', 'Re-research all', 'Plan, then look up', 'Web research', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research', 'Reader'];
+  const tools = ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Research all', 'Re-research all', 'Proofread all', 'Plan, then look up', 'Web research', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research', 'Reader'];
   const tool = title => narrow.items.slice(0, moved).find(i => i.title === title);
   assert.deepEqual(narrow.items.slice(0, moved).map(i => i.title).filter(title => tools.includes(title)), tools);
   assert.equal(narrow.separators[0], moved, 'a separator after the moved tools');

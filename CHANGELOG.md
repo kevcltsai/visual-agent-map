@@ -36,6 +36,8 @@
 
 ### Fixed
 
+- Sharing a large map prepares faster, and the shared page and ebook open, switch language and turn pages with less waiting. The check for private information looks at the same texts as before.
+- One embedded note that cannot be read no longer stops the whole export, and a save that fails leaves no half-written file.
 - Settings that could not be saved, and annotations that could not be stored, now say so. The window that shows what was sent to the AI stays fast and keeps your place while calls run.
 - Dropping several sources on a map stores them in one step, and a map is no longer taken for a plain folder when the list of maps cannot be read.
 - When a style cannot be saved, the structure file written with it is put back. When one picture annotation fails, the others still run. Stop no longer waits for a web image that is still downloading.

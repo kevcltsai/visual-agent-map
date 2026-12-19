@@ -649,6 +649,34 @@ test('sharing ebook reader: every turn moves exactly one page, and a page that o
   assert.ok(report.grown, `the book has a page that opens mid-paragraph: ${JSON.stringify(report)}`);
   assert.deepEqual([report.grown.after, report.grown.stillMid], [report.grown.before, true], `the flow above growing keeps the page that opens mid-paragraph: ${JSON.stringify(report.grown)}`);
 });
+test('sharing ebook reader: the size watcher cuts the pages again only when the book has another size than at the last cut (headless Chrome, 375x640)', async t => {
+  // Each cut sets --eb-page-h on the flow once; the watcher's own cuts are told apart by running inside its callback.
+  const probe = `<script>window.__cuts = { all: 0, watched: 0 }; (() => { let inside = false;
+    const set = CSSStyleDeclaration.prototype.setProperty;
+    CSSStyleDeclaration.prototype.setProperty = function (name, ...rest) { if (name === '--eb-page-h') { window.__cuts.all++; if (inside) window.__cuts.watched++; } return set.call(this, name, ...rest); };
+    const Real = window.ResizeObserver;
+    window.ResizeObserver = class extends Real { constructor(run) { super((...args) => { inside = true; try { run(...args); } finally { inside = false; } }); } }; })();</script>`;
+  const svg = i => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="${200 + i}"><rect width="300" height="200" fill="#888"/></svg>`)}`;
+  const report = await bookPage(t, 'ebook-cuts', ['--ebook', '--kind', 'figures'], 375, 640, async ({ evaluate, send }) => {
+    await ebSettle(evaluate);
+    const opened = await evaluate('({ ...window.__cuts })');
+    await send('Emulation.setDeviceMetricsOverride', { width: 430, height: 640, deviceScaleFactor: 1, mobile: true });
+    await ebSettle(evaluate);
+    const resized = await evaluate('({ ...window.__cuts })');
+    const before = await evaluate(`document.querySelector('.eb-folio').textContent`);
+    await evaluate(`(() => { const pad = document.createElement('div'); pad.style.height = '2000px'; document.querySelector('.eb-book .eb-prose').append(pad); })()`);
+    await ebSettle(evaluate);
+    return { opened, resized, grown: await evaluate('({ ...window.__cuts })'), before, after: await evaluate(`document.querySelector('.eb-folio').textContent`) };
+  }, variantFile('ebook-cuts', data => { Object.assign(data.nodes.find(node => node.id === 'heat'), { detailHtml: Array.from({ length: 6 }, (_, i) => `<p>Text ${i}.</p><p><img src="${svg(i)}" alt="p${i}"></p>`).join('') }); }),
+  htmlText => htmlText.replace('<head>', `<head>${probe}`));
+  if (!report) return;
+  assert.ok(report.opened.all > 0, JSON.stringify(report));
+  assert.equal(report.opened.watched, 0, `opening: the watcher repeats no cut: ${JSON.stringify(report)}`);
+  assert.ok(report.resized.all > report.opened.all, `a new width cuts the pages again: ${JSON.stringify(report)}`);
+  assert.equal(report.resized.watched, 0, `a resize is cut once, not twice: ${JSON.stringify(report)}`);
+  assert.equal(report.grown.watched, 1, `a flow that grows by itself is still cut again: ${JSON.stringify(report)}`);
+  assert.notEqual(report.after, report.before, JSON.stringify(report));
+});
 test('sharing ebook reader: pictures are not lazy, so a picture arriving late never re-flows the pages being read (headless Chrome, 375x640)', async t => {
   const report = await ebookPage(t, 'ebook-eager', 375, 640, async ({ evaluate }) => evaluate(`({ lazy: document.querySelectorAll('.eb-flow img[loading="lazy"]').length, all: document.querySelectorAll('.eb-flow .eb-prose img[src^="https:"]').length })`),
     variantFile('ebook-eager', data => { Object.assign(data.nodes.find(node => node.id === 'heat'), { detailHtml: '<p>Text.</p><p><img src="https://example.invalid/a.png" alt="web picture"></p><p>More.</p>' }); }));

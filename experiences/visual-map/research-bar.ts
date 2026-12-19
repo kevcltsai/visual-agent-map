@@ -3,7 +3,7 @@ import type VisualAgentMapPlugin from "../../main";
 import { DEEP_SUMMARY_MAX_RANGE } from "../../core/repository-settings";
 import { NameModal } from "../../ui/modals/name-modal";
 import { researchSwitchItems, type ResearchSwitchItem } from "./web-switch";
-import { setIcon } from "obsidian";
+import { Notice, setIcon } from "obsidian";
 import type { MapDocument } from "../../map-model";
 import { type CardTaskContext } from "./card-task-context";
 import { researchAllMenu, type ResearchAllRuns } from "./research-all";
@@ -46,7 +46,7 @@ export class ResearchBar {
   renderResearchAllButton(parent: HTMLElement): void {
     if (!this.map) return;
     const proofing = this.host.treeProof().proofRuns.isRunning(this.host.researchAll().treeProofKey());
-    const running = proofing || this.host.researchAllRuns().isRunning(this.host.runAvailability().researchAllKey());
+    const running = proofing || this.researchRunning();
     const button = parent.createEl("button", { cls: "vam-research-all vam-header-wide", attr: { type: "button" } });
     // While 全部校對 runs this key is its progress, and a press stops it.
     const proof = this.host.treeProof().proof;
@@ -55,55 +55,42 @@ export class ResearchBar {
         ? t("ui.tree_proof_running_0_1", proof.done, proof.total)
         : t("ui.tree_proof_running")
       : this.runLabel(running);
-    const rewrites = this.rewrites();
-    setIcon(button.createSpan("vam-run-all-icon"), running ? "square" : rewrites ? "pen-line" : "flask-conical");
+    setIcon(button.createSpan("vam-run-all-icon"), running ? "square" : "flask-conical");
     // The word hides in a pane under 900px (only the icon stays, the toolbar keeps one row); the name stays for the tooltip.
     button.createSpan({ cls: "vam-research-all-label", text: label });
     button.setAttr("aria-label", label);
     button.setAttr("title", label);
-    button.dataset.rewrites = String(rewrites);
     if (running) button.addClass("is-running");
-    if (!rewrites) {
-      // The arrow beside it opens the research switches, and 全部校對 (with the number of cards the user changed) where it applies.
-      const more = this.host.iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event =>
-        this.host.treeProofMenu().openTreeProofMenu(event, more)
-      );
-      more.addClass("vam-research-all-more");
-      more.addClass("vam-header-wide");
-    }
+    // The arrow beside it opens the research levels and switches, and 全部校對 (with the number of cards the user changed) where it applies.
+    const more = this.host.iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event =>
+      this.host.treeProofMenu().openTreeProofMenu(event, more)
+    );
+    more.addClass("vam-research-all-more");
+    more.addClass("vam-header-wide");
     button.addEventListener("click", () => {
       if (this.host.treeProof().proofRuns.isRunning(this.host.researchAll().treeProofKey())) {
         this.host.treeProof().stopTreeProof();
         return;
       }
       // Looked at again on the press: the run may have ended since the header was drawn.
-      if (
-        researchAllMenu(this.host.researchAllRuns().isRunning(this.host.runAvailability().researchAllKey()))[0]
-          ?.kind === "stop"
-      ) {
+      if (researchAllMenu(this.researchRunning())[0]?.kind === "stop") {
         this.host.researchAll().stopResearchAll();
         return;
       }
-      if (this.rewrites()) void this.host.treeProof().rewritePlain();
-      else this.pressResearchAll(button);
+      this.pressResearchAll(button);
     });
   }
-  /** The picked cards' trees (none picked: any tree) show a tab: the one thing to run is 全部改寫 (a tab is not researched). */
-  rewrites(): boolean {
-    const { plain } = this.host.treeProof();
-    const { selected, multiSelected } = this.host.selection().state;
-    const picked = multiSelected.size ? [...multiSelected] : selected ? [selected] : [];
-    return picked.length ? picked.some(id => plain.holds(id)) : plain.any();
+  /** A tab is being rewritten: it holds the run key of 全部研究, but the toolbar stays the research button. */
+  rewriting(): boolean {
+    return this.host.treeProof().levels.plainRunning;
   }
-  /** The selection moved to a tree that is run another way: the run button shows what it did for the last one. */
-  runButtonStale(): boolean {
-    const button = this.host.contentEl()?.querySelector?.<HTMLElement>("button.vam-research-all");
-    return !!button && (button.dataset.rewrites === "true") !== this.rewrites();
+  /** A run of 全部研究 or one of its levels is on (a tab's rewrite is not one). */
+  researchRunning(): boolean {
+    return !this.rewriting() && this.host.researchAllRuns().isRunning(this.host.runAvailability().researchAllKey());
   }
   /** The name of the run button: what it starts, or the run it stops. */
   runLabel(running: boolean): string {
-    if (running) return t(this.host.treeProof().levels.plainRunning ? "ui.plain_rewrite_stop" : "ui.research_all_stop");
-    return t(this.rewrites() ? "ui.plain_rewrite_all" : "ui.research_all");
+    return t(running ? "ui.research_all_stop" : "ui.research_all");
   }
   /**
    * 全部研究 pressed: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. `proof`: the same
@@ -120,6 +107,8 @@ export class ResearchBar {
   ): void {
     if (!this.map || (proof && (!this.host.researchAll().zonesAllowed() || this.host.treeProof().treeProofBlocked())))
       return;
+    // A tab's rewrite holds the run: it is stopped from the ⋯ of its bookmark, where it was started.
+    if (this.rewriting()) return void new Notice(t("ui.plain_rewrite_running"));
     const menu = this.host.treeProofMenu();
     menu.treePicker?.pop.close();
     const every = pickableTrees(

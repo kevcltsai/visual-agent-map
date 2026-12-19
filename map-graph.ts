@@ -37,6 +37,7 @@ export interface MapNode {
 }
 /** The kind of the tree holding `id`: "analysis" when its root is marked so, else "topdown" (every old map). */
 export function treeKindOf(nodes: readonly MapNode[], id: string): "analysis" | "topdown" {
+  if (!nodes.some(node => node.treeKind === "analysis")) return "topdown";
   const byId = new Map(nodes.map(node => [node.id, node]));
   const seen = new Set<string>();
   let node = byId.get(id);

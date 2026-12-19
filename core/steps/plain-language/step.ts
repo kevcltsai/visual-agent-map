@@ -17,6 +17,8 @@ import {
 } from "../book-pipeline/base";
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
+import questionRuleEn from "./question-rule.en.md";
+import questionRuleZh from "./question-rule.zh.md";
 
 /**
  * Most cards one call rewrites, and the most original text they bring together. The full version of a card is many times longer
@@ -101,14 +103,6 @@ export const PLAIN_LANGUAGE_SCHEMA = {
 };
 
 /** Added for a question tree: its cards are what the answer above them stands on. */
-const QUESTION_RULE_ZH = `
-這是一棵問題樹，下層卡片是上層答案的依據。下面兩條蓋過前面任何放寬：
-- 一個數字或數量都不能虛構，故事和例子裡也不行：只用原卡的數字（阿拉伯或中文寫法都算），\`invented\` 回空陣列。
-- 每個數字仍指原卡說的那件事；估算、假設、資料不足、「可能」的說法照樣是估算和假設，不能改成肯定句。`;
-const QUESTION_RULE_EN = `
-This is a question tree: a card below is what the answer above it stands on. These two rules override anything looser above:
-- Make up no number or quantity at all, not in a story or an example either: use only the original card's figures, and return \`invented\` empty.
-- Each figure still says what the card says it of; an estimate, an assumption, a lack of data or a "may" stays one and is never stated as fact.`;
 const zh = (request: PlainLanguageRequest): boolean => instructionLanguageOf(request.language) === "zh";
 /** No comment opener survives, so the text can never open or close a marker of the note. */
 const noComment = (text: string): string => text.replace(/<!--/g, "<\u200b!--");
@@ -157,7 +151,7 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
   version: 6,
   render: request =>
     renderTemplate(zh(request) ? promptZh : promptEn, {
-      treeRule: request.question ? (zh(request) ? QUESTION_RULE_ZH : QUESTION_RULE_EN) : "",
+      treeRule: request.question ? `\n${(zh(request) ? questionRuleZh : questionRuleEn).trimEnd()}` : "",
       languageInstruction: languageInstruction(
         request.language,
         request.cards.map(card => `${card.title}\n${card.summary || card.content}`).join("\n")

@@ -7,7 +7,7 @@
  */
 import { foldSearchText } from "../../i18n/han-fold";
 import { isNoteBackupPath } from "../../core/blocks/block-files";
-import { readParallel } from "../../core/read-parallel";
+import { NOTE_READS, mapPool } from "../../core/map-pool";
 import { readAiLocked } from "../../note-values";
 import { isArchivedVamNote } from "./archived-note";
 import type { KnowledgeRefIO } from "./knowledge-refs";
@@ -83,7 +83,7 @@ export async function loadAuthorizedCards(
 ): Promise<CorpusCard[]> {
   if (signal.aborted) return [];
   const paths = [...new Set(await io.mapPaths())].filter(path => !isNoteBackupPath(path));
-  const maps = await readParallel(paths, async path => {
+  const maps = await mapPool(paths, NOTE_READS, async path => {
     if (signal.aborted) return null;
     const held = kept.maps.get(path);
     if (held) return held;
@@ -101,7 +101,7 @@ export async function loadAuthorizedCards(
       ? map.nodes.map(node => ({ node, map, mapPath: paths[index] }))
       : []
   );
-  const cards = await readParallel(nodes, async ({ node, map, mapPath }): Promise<CorpusCard | null> => {
+  const cards = await mapPool(nodes, NOTE_READS, async ({ node, map, mapPath }): Promise<CorpusCard | null> => {
     if (signal.aborted) return null;
     const fm = await io.noteFrontmatter(node.path).catch(() => null);
     if (signal.aborted || isArchivedVamNote(node.path, fm)) return null;

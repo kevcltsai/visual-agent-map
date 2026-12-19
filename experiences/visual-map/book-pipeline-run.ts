@@ -9,7 +9,7 @@
  * author runs; Stop aborts every call (a provider that ignores abort cannot hang it); after dispose nothing is written, not even
  * the map file. Only ids, counts and codes are logged.
  */
-import { readParallel } from "../../core/read-parallel";
+import { NOTE_READS, mapPool } from "../../core/map-pool";
 import {
   aiProofBody,
   aiProofKey,
@@ -3206,7 +3206,7 @@ export class BookPipelineRuns {
   ): Promise<{ title: string; covers: string; entry?: string }[]> {
     const own = drive.cards.get(nodeId);
     const shown = effectiveOrder(drive.store.state).flatMap(id => drive.cards.get(id) ?? []);
-    return readParallel(shown, async info => {
+    return mapPool(shown, NOTE_READS, async info => {
       const other = info === own ? card : await this.ports.readCard(info.path).catch(() => undefined);
       const covers = other ? (parseCardPrompt(other.prompt).covers ?? "") : "";
       const entry =

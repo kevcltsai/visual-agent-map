@@ -36,6 +36,10 @@
 
 ### Fixed
 
+- While a picture book is written, the open map no longer reads all its notes again after every step; a note changed outside VAM is read alone, and the map is drawn again only when something looks different.
+- Opening, dragging and typing on a map with many cards and pictures does less measuring and redrawing, and research on many cards reads each note once.
+- When a card title, a summary, a text block or a bracket cannot be saved, its field opens again with what you typed. A new card that does not reach the map leaves no stray note in the folder.
+- Removing a selection works when one of its notes is already gone, and Space-drag keeps working when a map is moved to another window.
 - In a large vault, a map chat message no longer reads every card again after each change: only the changed cards are read.
 - Map chat says so when a step could not be finished, when a reply cannot be undone, and when conversation records or sources cannot be read, instead of passing over it.
 - In a large vault, renaming or moving a topic, adding or moving cards, and changes made outside VAM no longer check every note in the vault: only the notes of that map are updated, so Obsidian no longer freezes for seconds. The first card you remove after starting Obsidian is fast too.

@@ -7,7 +7,7 @@ import { type MapDocument, type MapNode } from "../../map-model";
 import type { Note } from "../../repository";
 import { bookCardLock, type PipelinePhase, readBookPipeline } from "../../core/book-pipeline/model";
 import { styleMayRepairCounts, type ResearchCallBasis } from "../../core/research-calls";
-import { readParallel } from "../../core/read-parallel";
+import { NOTE_READS, mapPool } from "../../core/map-pool";
 import { aiLockBlock, type AiLockOp, type AiLockReason, managedNodeIds } from "../../core/ai-lock";
 import type { ChatChainRun } from "./map-chat-chain-run";
 import { aiModeOptions, researchArgs, type AiModeOptions } from "./ai-mode";
@@ -103,7 +103,7 @@ export class RunAvailability {
   private async readFresh(nodes: readonly MapNode[]): Promise<Map<string, Note>> {
     const map = this.map ?? undefined;
     const fresh = new Map<string, Note>();
-    await readParallel([...nodes], async node => {
+    await mapPool([...nodes], NOTE_READS, async node => {
       try {
         fresh.set(node.id, await this.plugin.repo.readNote(node.path, map));
       } catch {

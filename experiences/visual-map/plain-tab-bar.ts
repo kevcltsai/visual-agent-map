@@ -3,7 +3,7 @@ import { t } from "../../i18n";
 import { PLAIN_TABS_MAX } from "../../core/plain-language/tabs";
 import { PlainTabModal } from "./plain-tab-modal";
 import type { PlainTabDraft, PlainView } from "./plain-view";
-import { placeMarks, type Box } from "./plain-tab-place";
+import { placeMarks, roomAt, type Box } from "./plain-tab-place";
 import type { Zone } from "./tree-zones";
 
 export interface PlainTabBarHost {
@@ -120,7 +120,8 @@ export class PlainTabBar {
     }));
     const bars = this.zones.map(zone => this.bars.get(zone.rootId)!);
     // A short window: the bookmarks shrink, their names cut.
-    for (const bar of bars) bar.style.maxHeight = `${Math.max(0, el.clientHeight - 80)}px`;
+    const [top, bottom] = roomAt(width - 42, 42, el.clientHeight, controls);
+    for (const bar of bars) bar.style.maxHeight = `${Math.max(0, bottom - top)}px`;
     const sizes = bars.map(bar => ({ width: bar.offsetWidth || 42, height: bar.offsetHeight || 0 }));
     const places = placeMarks(trees, sizes, { width, height: el.clientHeight }, controls);
     this.zones.forEach((zone, i) => {

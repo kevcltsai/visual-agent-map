@@ -24,6 +24,18 @@ const away = (tree: Box, width: number, height: number): number =>
     Math.max(0, tree.top - height / 2, height / 2 - tree.bottom)
   );
 
+/** The canvas's height a column at `x` may use: between the floating controls it would otherwise cover. */
+export function roomAt(x: number, width: number, height: number, obstacles: readonly Box[]): [number, number] {
+  let min = GAP,
+    max = height - GAP;
+  for (const box of obstacles) {
+    if (box.right <= x || box.left >= x + width) continue;
+    if (box.top + box.bottom < height) min = Math.max(min, box.bottom + GAP);
+    else max = Math.min(max, box.top - GAP);
+  }
+  return [min, max];
+}
+
 /**
  * One place per tree, or null when it has none: outside the tree's right edge, else inside the canvas's right edge; in the
  * middle of the part of the tree that shows. The trees nearest the middle of the screen come first: only one of them uses
@@ -50,13 +62,7 @@ export function placeMarks(
     const shows = Math.min(height, tree.bottom) - Math.max(0, tree.top);
     if (taken.length && (tree.top < 0 || tree.bottom > height) && shows < size.height / 2) continue;
     const x = edge ? width - size.width : tree.right;
-    let min = GAP,
-      max = height - GAP;
-    for (const box of obstacles) {
-      if (box.right <= x || box.left >= x + size.width) continue;
-      if (box.top + box.bottom < height) min = Math.max(min, box.bottom + GAP);
-      else max = Math.min(max, box.top - GAP);
-    }
+    const [min, max] = roomAt(x, size.width, height, obstacles);
     const middle = (Math.max(0, tree.top) + Math.min(height, tree.bottom)) / 2 - size.height / 2;
     const y = Math.max(min, Math.min(max - size.height, middle));
     const mine = { left: x, top: y, right: x + size.width, bottom: y + size.height };

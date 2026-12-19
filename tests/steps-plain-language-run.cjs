@@ -655,3 +655,20 @@ test('after a stopped redo 改寫這頁 counts and writes only the cards left; a
   await run;
   assert.equal(h.gates.slice(from).flatMap(gate => gate.ids).length, 70, 'a new tone: all again');
 });
+
+test('after a redo with a failed call 改寫這頁 counts and writes only the cards of that call', async () => {
+  const h = await gatedRewrite(19);
+  const pending = () => h.levels.plainPending(h.root.id, TAB);
+  await h.finish(false);
+  // The backup folder exists from here on: cards written at once do not all try to make it.
+  await h.finish(true);
+  const run = h.rewrite(true);
+  await until(() => h.gates.length === 12, 'all calls run');
+  const [bad, ...rest] = h.gates.slice(8);
+  bad.reject(new Error('down'));
+  for (const gate of rest) gate.resolve();
+  await run;
+  assert.equal(await pending(), bad.ids.length);
+  assert.deepEqual([...(await h.finish(false))].sort(), [...bad.ids].sort());
+  assert.equal(await pending(), 0);
+});

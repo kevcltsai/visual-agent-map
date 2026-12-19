@@ -484,7 +484,7 @@ test('l: the previous map\'s sources are gone before the first frame', async () 
 test('m: wiring: the outline waits, settle returns first, the open clears its state in finally, onClose cancels it', () => {
   const source = ['view', 'card-fit'].map(name => fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', `${name}.ts`), 'utf8')).join('\n');
   assert.match(source, /if \(!this\.noteLoading\.noteLoad\) this\.plugin\.syncOutline\(this\.map, this\.notes, this\);/);
-  const settle = source.slice(source.indexOf('  settleCardHeights(): void'));
+  const settle = source.slice(source.indexOf('  settleCardHeights(sized?: HTMLElement): void'));
   assert.ok(settle.indexOf('if (this.noteLoading.noteLoad) return;') > 0 && settle.indexOf('if (this.noteLoading.noteLoad) return;') < settle.indexOf('const now = new Map'));
   const open = source.slice(source.indexOf('private async openMapInMutation('), source.indexOf('private async recoverInterruptedNotes('));
   assert.ok(open.indexOf('await this.mapWrite.hydrate(') < open.indexOf('await this.recoverInterruptedNotes(isCurrent)'));

@@ -261,7 +261,6 @@ test('a cover that arrives on a held card: it is held again at its height with t
   view.mapLayout.heightsSeenMap = view.map.id;
   view.mapLayout.heightsSeen = new Map([['a', 119]]);
   view.cardFit.fitKindShape = () => {};
-  view.cardFit.settleCardHeights = () => {};
   view.cardCoverLayer.afterCoverSized(cards.a);
   assert.equal(cards.a.style.height, '260px');
   assert.ok(!cards.a.classes.has('is-clipped'));

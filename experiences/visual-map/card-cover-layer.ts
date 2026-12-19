@@ -52,9 +52,8 @@ export interface CardCoverLayerHost {
   button(parent: HTMLElement, text: string, action: () => void): HTMLButtonElement;
   enqueue(work: () => Promise<void>): void;
   fitKindShape(card: HTMLElement, kind: TopicKind): void;
-  reholdAfterCover(card: HTMLElement): void;
   drawEdges(): void;
-  settleCardHeights(): void;
+  settleCardHeights(sized: HTMLElement): void;
 }
 
 /** The cover pictures on the map's cards: drawing, lazy loading and the panel switch. */
@@ -218,13 +217,12 @@ export class CardCoverLayer {
   afterCoverSized(card: HTMLElement): void {
     const id = card.dataset?.nodeId;
     if (!id || !this.map) return;
-    this.host.reholdAfterCover(card);
     this.host.fitKindShape(card, this.cardContext.topicKindOf(id));
     this.host.drawEdges();
     // A picture that was still on its way at the map's first look is part of opening: its height is recorded, nothing moves.
     if (this.openingCovers?.delete(id) && this.mapLayout.heightsSeenMap === this.map.id)
       this.mapLayout.heightsSeen.set(id, card.offsetHeight);
-    this.host.settleCardHeights();
+    this.host.settleCardHeights(card);
   }
   /** Stops lazy loading for every cover; the next paint makes a fresh observer. */
   releaseCovers(): void {

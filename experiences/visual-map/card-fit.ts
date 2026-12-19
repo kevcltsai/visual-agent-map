@@ -183,7 +183,9 @@ export class CardFit {
    * arrives for that first paint (opening or restoring a map never moves a card, so Map.md is not rewritten on every start).
    * The exception is a card that got a longer text while no view showed the map: it is taller than it was last drawn, and gets its room now.
    */
-  settleCardHeights(): void {
+  settleCardHeights(sized?: HTMLElement): void {
+    // A cover picture arrived on a card held in a zoom tier: the hold is the height without it. Let go; it is held again below.
+    if (sized?.dataset?.detailHold) this.releaseHold(sized);
     if (!this.map || this.closed || !this.mapCanvas.cardEls || this.mapCanvas.hiddenTab()) return;
     // A knowledge tree that shows a 白話 tab: its longer texts are a picture, never a reason to move cards in Map.md.
     // Zoomed out its cards still need their normal height: the overview title hangs in it.
@@ -403,12 +405,6 @@ export class CardFit {
     card.style.removeProperty("height");
     delete card.dataset.detailHold;
     card.toggleClass("is-clipped", false);
-  }
-  /** A cover picture arrived on a card held in a zoom tier: the hold is the height without it. Measure and hold it again. */
-  reholdAfterCover(card: HTMLElement): void {
-    if (!card.dataset?.detailHold) return;
-    this.releaseHold(card);
-    this.holdDetailHeights(false);
   }
   releaseDetailHeights(): void {
     const remeasure: HTMLElement[] = [];

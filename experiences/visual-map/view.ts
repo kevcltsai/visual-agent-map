@@ -2200,9 +2200,8 @@ export class VisualAgentMapView extends ItemView {
       button: (parent, text, action) => this.uiParts.button(parent, text, action),
       enqueue: work => this.mapQueue.enqueue(work),
       fitKindShape: (card, kind) => this.cardFit.fitKindShape(card, kind),
-      reholdAfterCover: card => this.cardFit.reholdAfterCover(card),
       drawEdges: () => this.edgeLayer.drawEdges(),
-      settleCardHeights: () => this.cardFit.settleCardHeights()
+      settleCardHeights: card => this.cardFit.settleCardHeights(card)
     }));
   }
   private textNodesState?: TextNodeLayer;

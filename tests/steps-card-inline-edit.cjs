@@ -822,3 +822,32 @@ test('the focus a press gives a tool button does not re-place the tool row under
   card.handlers.get('focusin')({ target: card }); // keyboard focus
   assert.equal(aligned.length, 1, 'keyboard focus still places the row');
 });
+
+test('a title or summary whose save fails opens its field again with the typed text; another open field or map keeps it closed', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'Some summary'); place(h, 'leaf');
+  const real = h.view.mapWrite.noteChange;
+  const fail = async () => { throw new Error('disk full'); };
+  h.view.mapWrite.noteChange = fail;
+  editTitle(h, 'leaf');
+  titleField(h, 'leaf').value = 'A better name'; keys(titleField(h, 'leaf'), 'Enter');
+  await tick(); await tick();
+  assert.equal(titleField(h, 'leaf')?.value, 'A better name');
+  h.view.mapWrite.noteChange = real;
+  keys(titleField(h, 'leaf'), 'Enter');
+  await until(() => h.view.notes.get(h.ids.leaf).title === 'A better name'); await tick(); await tick();
+  assert.equal(nothingOpen(h, 'leaf'), true);
+  place(h, 'leaf');
+  h.view.mapWrite.noteChange = fail;
+  press(h, 'leaf', centre(SUMMARY));
+  summaryField(h, 'leaf').value = 'A long new summary'; keys(summaryField(h, 'leaf'), 'Enter');
+  await tick(); await tick();
+  assert.equal(summaryField(h, 'leaf')?.value, 'A long new summary');
+  // The user opened another field before the failure came back: that one is not replaced.
+  let failNow;
+  h.view.mapWrite.noteChange = () => new Promise((_done, reject) => { failNow = () => reject(new Error('disk full')); });
+  keys(summaryField(h, 'leaf'), 'Enter'); await tick();
+  h.view.cardTextEdit.startCardTitleEdit(h.view.map.nodes.find(n => n.id === h.ids.kid));
+  failNow(); await tick(); await tick();
+  assert.equal(h.view.cardTextEdit.inlineName.id, h.ids.kid);
+  assert.equal(h.view.cardTextEdit.inlineSummary, null);
+});

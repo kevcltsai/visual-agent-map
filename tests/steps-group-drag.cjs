@@ -336,3 +336,53 @@ for (const multi of [false, true]) {
     assert.equal(savedChanges.length, 1);
   });
 }
+
+/** A small repeatable random source. */
+const seeded = seed => () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+/** Random tree rows; some are broken on purpose: a loop, a repeated id, a parent that is not there. */
+const randomNodes = (random, count) => Array.from({ length: count }, (_, i) => {
+  const id = `n${random() < 0.05 ? Math.floor(random() * count) : i}`;
+  const parent = random() < 0.15 ? null : random() < 0.1 ? `n${Math.floor(random() * (count + 2))}` : `n${Math.floor(random() * Math.max(1, i))}`;
+  return Object.assign(support.node(id, parent === id ? null : parent), { x: Math.floor(random() * 1500), y: Math.floor(random() * 900), collapsed: random() < 0.1 });
+});
+
+test('the roots of a selection and a refused drop target are the same as with one walk of the whole map per card', () => {
+  const h = harness();
+  const { descendants, canParent } = support.load('map-model.ts');
+  const random = seeded(7);
+  let refused = 0, allowed = 0, dropped = 0;
+  for (let run = 0; run < 400; run++) {
+    const nodes = randomNodes(random, 2 + Math.floor(random() * 25));
+    h.view.map = { ...h.doc, nodes };
+    const picked = new Set(nodes.filter(() => random() < 0.5).map(n => n.id));
+    setSelection(h.view, true, [...picked]);
+    const old = nodes.filter(n => picked.has(n.id) && !nodes.some(p => picked.has(p.id) && descendants(nodes, p.id).has(n.id)));
+    assert.deepEqual(h.view.topicRemoval.selectedRoots().map(n => nodes.indexOf(n)), old.map(n => nodes.indexOf(n)), `run ${run}`);
+    if (old.length < picked.size) dropped++;
+    const target = nodes[Math.floor(random() * nodes.length)], found = nodes.find(n => n.id === target.id);
+    const roots = nodes.filter(() => random() < 0.2);
+    h.view.mapCanvas.cardEls = new Map([[target.id, { offsetLeft: 0, offsetTop: 0, offsetWidth: 10, offsetHeight: 10 }]]);
+    const result = h.view.cardDrop.reparentTargetAt(5, 5, roots, 'none');
+    if (!roots.length || roots.every(root => root.parentId === target.id && !root.afterTextId)) { assert.equal(result, null); continue; }
+    const inside = roots.some(root => root.id === target.id || descendants(nodes, root.id).has(target.id));
+    const invalid = inside || !roots.every(root => canParent(nodes, root.id, target.id));
+    assert.equal(result.node, found); assert.equal(result.invalid, invalid, `run ${run}`);
+    if (invalid) refused++; else allowed++;
+  }
+  assert.ok(refused > 20 && allowed > 20 && dropped > 20, 'both answers came up often');
+});
+
+test('the roots of a large selection read each parent once, not once per pair of cards', () => {
+  const h = harness();
+  let reads = 0;
+  const nodes = Array.from({ length: 120 }, (_, i) => {
+    const node = support.node(`n${i}`, null);
+    Object.defineProperty(node, 'parentId', { get() { reads++; return i ? 'n0' : null; } });
+    return node;
+  });
+  h.view.map = { ...h.doc, nodes };
+  setSelection(h.view, true, nodes.map(n => n.id));
+  reads = 0;
+  assert.deepEqual(h.view.topicRemoval.selectedRoots().map(n => n.id), ['n0']);
+  assert.ok(reads <= 240, `${reads} reads for 120 cards`);
+});

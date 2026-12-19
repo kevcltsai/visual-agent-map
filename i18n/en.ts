@@ -3259,8 +3259,6 @@ export const en = {
     "This setting could not be saved. It works for now, but goes back to the old value when Obsidian restarts.",
   "ui.settings_research_web_desc":
     "Off: research uses only the card's content and what the AI already knows; nothing is looked up on the web, and no images or videos are found.",
-  "ui.settings_research_depths":
-    "Everything else follows the research depth: quick research gives text and charts; full research also finds images and videos.",
   "ui.settings_summary_max_name": "Detailed summary limit (characters)",
   "ui.settings_summary_max_desc_0_1":
     "A whole number from {0} to {1}. The next detailed summary uses it; summaries already written are not rewritten.",
@@ -4038,6 +4036,8 @@ export const en = {
   "ui.research_hint_full": "With images, videos, charts",
   "ui.research_hint_full_offline": "With charts, no web",
   "ui.research_settings_open": "Research settings…",
+  "ui.research_by_depth_note":
+    "Everything else follows the research depth: quick research gives text and charts; full research also finds images and videos.",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":

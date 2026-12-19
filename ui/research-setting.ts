@@ -58,8 +58,8 @@ export function researchGroup(plugin: ResearchPlugin): SettingDefinitionGroup {
         }
       },
       {
-        name: t("ui.settings_research_depths"),
-        render: (setting: Setting) => void setting.setName("").setDesc(t("ui.settings_research_depths"))
+        name: t("ui.research_by_depth_note"),
+        render: (setting: Setting) => void setting.setName("").setDesc(t("ui.research_by_depth_note"))
       }
     ]
   };

@@ -92,3 +92,18 @@ test('parent picker (matchesTitle) finds Traditional titles with a Simplified qu
   assert.equal(matchesTitle('圖書館', '旅'), false);
   assert.equal(matchesTitle('anything', '   '), true, 'a blank query still lists every card');
 });
+
+test('han search: folded text is ready to be searched (the first chat message in a large vault froze for 1.6 s)', () => {
+  const text = 'researched 圖書館的內容 and more words '.repeat(100_000);
+  const ms = run => { const from = performance.now(); run(); return performance.now() - from; };
+  // Text built one character at a time is joined by its first search: then that one takes 50 times as long as the next.
+  const extra = Math.min(...Array.from({ length: 5 }, (_, i) => {
+    const folded = fold.foldSearchText(text + i);
+    return ms(() => folded.includes('xyzzy')) - 5 * ms(() => folded.includes('xyzzz'));
+  }));
+  assert.ok(extra < 10, `${extra.toFixed(1)} ms`);
+});
+
+test('han table: every character that can change is among the ones that are looked up', () => {
+  for (const char of table.HAN_TRADITIONAL) assert.notEqual(fold.toSimplifiedFold(char), char, char);
+});

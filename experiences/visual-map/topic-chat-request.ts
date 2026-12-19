@@ -323,7 +323,6 @@ export class TopicChatRequest {
       if (action.action === "research_standard") {
         const run = await this.topicChatWork.runTopicChatResearch(
           target,
-          note,
           language,
           action.direction,
           signal,

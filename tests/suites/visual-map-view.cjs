@@ -409,7 +409,7 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
   const changes = []; let closed = 0, removed = 0;
   const view = {
     inspectorSections: { renderHypothesisSection() {}, renderMarkerSection() {} }, topicLinks: { renderLinkSection() {} }, cardCoverLayer: { renderCoverSection() {} }, aiLockControl: { renderAiLockSection() {} }, layoutControls: { renderBranchLayoutSection() {}, branchLayoutChoices: () => [] }, chatSources: Object.assign(Object.create(load('experiences/visual-map/chat-sources.ts', { obsidian: heObsidian }).ChatSources.prototype), { host: { session: () => view }, referenceSourcePaths: () => [] }),
-    selection: { state: {}, afterMove() {} }, render() {},
+    selection: { state: {}, afterMove() { return { touched: [] }; } }, render() {},
     map: { nodes }, notes: new Map([['a', { title: 'Heat' }], ['b', { title: 'Water' }], ['c', { title: 'Pan', sourcePaths: [] }]]),
     app: { vault: { getAbstractFileByPath: () => null } },
     button(parent, text, click) { const b = parent.createEl('button', { text }); b.click = click; return b; },
@@ -4022,7 +4022,7 @@ integrationTest('a map moved to another window follows Space, focus and presses 
   const first = makeWindow(), second = makeWindow();
   const view = new VisualAgentMapView({ app: {} }, { ready: new Promise(() => {}), repo: {} });
   let migrated;
-  view.contentEl = { addClass() {}, win: first.win, doc: first.doc, ownerDocument: first.doc, onWindowMigrated(run) { migrated = run; } };
+  view.contentEl = { ...target(), addClass() {}, win: first.win, doc: first.doc, ownerDocument: first.doc, onWindowMigrated(run) { migrated = run; } };
   // Listeners on the view's own element are not under test; Obsidian's helper is stood in for the windows.
   view.registerDomEvent = (el, name, run) => el.addEventListener?.(name, run);
   void view.onOpen();
@@ -4438,7 +4438,7 @@ test('UX-A canvas: zoomed out, the tool row wraps in screen pixels (its own scal
   assert.match(css, /\.vam-node > \.vam-node-tools\.is-align-left \{[^}]*transform-origin: left bottom/);
   assert.match(css, /\.vam-node > \.vam-node-tools \{[^}]*transform: translateY\(4px\)/, 'the reveal animation keeps its own transform');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/map-camera.ts'), 'utf8');
-  assert.match(source, /this\.mapCanvas\.stageEl\.style\.setProperty\("--vam-zoom", String\(zoom\)\)/);
+  assert.match(source, /this\.mapCanvas\.stageEl\.style\.setProperty\("--vam-zoom", counterZoom\)/);
 });
 integrationTest('hypothesis-leaning: styles.css dims a disabled choice with not-allowed, and lays the four strengths in one row without touching other choice groups', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');

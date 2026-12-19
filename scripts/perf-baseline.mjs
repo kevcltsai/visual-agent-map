@@ -48,12 +48,13 @@ export function perfFixtureCards(count = PERF_CARD_COUNT) {
   return cards;
 }
 
-export function perfFixtureFiles(topic, workspaceRoot = "Agent Workspace", count = PERF_CARD_COUNT, { ai = false } = {}) {
+export function perfFixtureFiles(topic, workspaceRoot = "Agent Workspace", count = PERF_CARD_COUNT, { ai = false, body = null } = {}) {
   const topicId = topic.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   const folder = `${workspaceRoot}/Topics/${topic}`;
   const cards = perfFixtureCards(count);
   // The default 40-card fixture keeps its one-line Detail; bigger maps carry about 1.5 KB of Detail per card, so search has text to read.
-  const filler = count === PERF_CARD_COUNT ? "" : " " + "Synthetic filler sentence for the search measurement. ".repeat(28);
+  // `body` (perf-large-vault.mjs) replaces it with text of its own.
+  const filler = body !== null ? body : count === PERF_CARD_COUNT ? "" : " " + "Synthetic filler sentence for the search measurement. ".repeat(28);
   const nodes = cards.map(card => ({ id: card.id, path: `${folder}/Notes/${card.id}.md`, parentId: card.parent, x: card.x, y: card.y, collapsed: false }));
   const mapJson = { version: 1, id: topicId, title: topic, viewport: { x: 0, y: 0, zoom: 1 }, nodes };
   const map = `---\nvisual-agent-map: true\n---\n\n# ${topic}\n\n\`\`\`agent-map\n${JSON.stringify(mapJson, null, 2)}\n\`\`\`\n`;
@@ -125,7 +126,7 @@ const r=n.getBoundingClientRect();return {ok:r.left>=vr.left+10&&r.right<=vr.rig
   const state = await cdp.evaluate(probeExpr);
   if (state.ok && !state.tiny) return;
   if (state.tiny) { await cdp.evaluate(`(()=>{${view}.containerEl.querySelector(".vam-zoom-controls .vam-zoom")?.click()})()`); await delay(400); }
-  await cdp.evaluate(`(()=>{const v=${view};const n=v.map.nodes.find(x=>x.id==="${id}");if(n)v.focusNode(n,false)})()`);
+  await cdp.evaluate(`(()=>{const v=${view};const n=v.map.nodes.find(x=>x.id==="${id}");if(n)v.mapCamera.focusNode(n,false)})()`);
   await delay(600);
   if (!(await cdp.evaluate(probeExpr)).ok) throw new Error(`Card ${id} could not be brought on screen.`);
 }

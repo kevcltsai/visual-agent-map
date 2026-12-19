@@ -1,7 +1,9 @@
 import type { App, TFile } from "obsidian";
 import type { LinkIndex } from "./link-index";
+import { mapPool, NOTE_READS } from "./map-pool";
 import { frontmatter, marker } from "./repository-frontmatter";
 import { noteLink } from "./repository-note-references";
+import type { MapDocument } from "../map-model";
 
 const citedNow = new WeakMap<App, Set<string>>();
 
@@ -33,7 +35,7 @@ export async function notesLinkedToMaps(
     typeof item === "string" && links.some(link => item.includes(`${link}]]`) || item.includes(`${link}|`));
   const found: string[] = [];
   for (const file of notes) {
-    const fm = index.propertiesOf(file) ?? frontmatter(await app.vault.cachedRead(file));
+    const fm = (index.known(file) ?? (await index.read(file))).properties;
     const references = fm["agent-map-references"];
     if (Array.isArray(references) && references.some(linksToMap)) found.push(file.path);
   }
@@ -59,4 +61,24 @@ export async function unreadableFrontmatterMaps(app: App): Promise<{ path: strin
     }
   }
   return failures;
+}
+
+/** Reads the maps in `files`, a few at a time: the ones that can be read, and why each of the others cannot, both in the order of `files`. */
+export async function readMaps(
+  files: readonly TFile[],
+  read: (path: string) => Promise<MapDocument>
+): Promise<{ readable: { file: TFile; map: MapDocument }[]; failures: { path: string; error: string }[] }> {
+  const readable: { file: TFile; map: MapDocument }[] = [],
+    failures: { path: string; error: string }[] = [];
+  const results = await mapPool(files, NOTE_READS, file =>
+    read(file.path).then(
+      map => ({ file, map }),
+      (error: unknown) => ({ path: file.path, error: error instanceof Error ? error.message : String(error) })
+    )
+  );
+  for (const result of results) {
+    if ("map" in result) readable.push(result);
+    else failures.push(result);
+  }
+  return { readable, failures };
 }

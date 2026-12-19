@@ -456,3 +456,20 @@ test('wiring: the new code stays out of map-search.ts and the files that must no
   assert.match(main, /knowledgeIndex\.changed\([\s\S]{0,80}this\.isMap\(file\)/);
   assert.equal(/MAP_CHAT_ACTION_KINDS/.test(source), false);
 });
+
+test('the cards of the other maps are read while the message is written', async () => {
+  const h = await harness();
+  let reads = 0;
+  const get = h.plugin.knowledgeIndex.get.bind(h.plugin.knowledgeIndex);
+  h.plugin.knowledgeIndex.get = () => { reads++; return get(); };
+  h.view.chatControl.prewarmMapChat();
+  assert.equal(reads, 1);
+});
+
+test('each word is looked for once in a card: the search runs over every card of the vault when Send is pressed', () => {
+  let looks = 0;
+  const text = value => ({ includes: token => { looks++; return value.includes(token); } });
+  const cards = Array.from({ length: 10 }, (_, i) => ({ mapId: 'm', nodeId: `n${i}`, aiLocked: false, foldedTitle: text(i === 4 ? 'pricing' : 'other'), foldedBody: text(i === 4 ? 'tiers' : 'words') }));
+  same(retrieval.findCards(cards, 'pricing tiers', NONE).map(c => c.nodeId), ['n4']);
+  assert.equal(looks, 2 * 2 * cards.length, 'two words, title and text');
+});

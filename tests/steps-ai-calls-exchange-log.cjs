@@ -192,3 +192,17 @@ test('milestones: a Codex call records receivedAt; no write when logging is off'
   await run(off.calls, {});
   assert.equal(off.log.getEntries().length, 0);
 });
+
+test('a log longer than one part is written whole and read back the same', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vam-ai-calls-')), 'ai-exchanges.json');
+  const open = () => new AiExchangeLog(nodeFsAdapter, file, error => { throw error; });
+  const log = open();
+  for (let i = 0; i < 8; i++) {
+    log.begin({ id: `e${i}`, startedAt: '2026-01-01T00:00:00.000Z', topic: 'T', mode: 'task', model: 'm', effort: 'low' });
+    log.sent(`e${i}`, `${i} ${'卡'.repeat(60_000)}`); log.received(`e${i}`, 'reply'); log.completed(`e${i}`);
+  }
+  await log.flush();
+  const again = open(); await again.load();
+  assert.equal(JSON.stringify(again.getEntries()), JSON.stringify(log.getEntries()));
+  assert.ok(fs.readFileSync(file, 'utf8').length > 450_000);
+});

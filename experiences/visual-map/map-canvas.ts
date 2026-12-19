@@ -35,6 +35,11 @@ export interface MapCanvasHost {
   render(): void;
 }
 
+/** A redraw of a large map stops the window for longer than a key press may take: one that comes while the user types waits for this pause. */
+const TYPING_PAUSE_MS = 500;
+/** The field last typed in, in any pane, and when. One for all the maps that are open: each would stop the same window. */
+let typed: { field: EventTarget | null; at: number } | null = null;
+
 /** The drawn map: its elements by id, where the keyboard is on it, and handing focus back after a repaint. */
 export class MapCanvas {
   viewportEl: HTMLElement | null = null;
@@ -177,6 +182,8 @@ export class MapCanvas {
     // This repaint takes the field out of the page: a composition in it is over, and the redraw waiting for it is this one.
     this.composing = null;
     this.renderAfterComposing = false;
+    if (this.typingTimer !== null) window.clearTimeout(this.typingTimer);
+    this.typingTimer = null;
     const current = this.contentEl?.ownerDocument?.activeElement ?? null;
     // A card is handed back by paint's own card path; fields, the chat and the search bar restore themselves.
     const ownRestore = [
@@ -244,12 +251,39 @@ export class MapCanvas {
     if (!this.renderAfterComposing) return;
     this.renderAfterComposing = false;
     // After the field has taken the composed text, and after the click of a press that ended the composition.
-    const draw = (): void => {
-      if (this.closed) return;
-      if (this.pointerHeld) window.setTimeout(draw, 50);
-      else this.renderPreservingFocus();
-    };
-    window.setTimeout(draw, 0);
+    window.setTimeout(() => this.drawHeld(), 0);
+  }
+  private drawHeld(): void {
+    if (this.closed) return;
+    if (this.pointerHeld) window.setTimeout(() => this.drawHeld(), 50);
+    else this.renderPreservingFocus();
+  }
+  private typingTimer: number | null = null;
+  /**
+   * Text was typed somewhere in the window. The map search is left out: the map answers to what is typed there. So is a
+   * choice in a list, a tick or a slider: it reports an input too, but it is an action of its own.
+   */
+  typedIn(field: EventTarget | null): void {
+    const { tagName, type } = (field ?? {}) as Partial<HTMLInputElement>;
+    if (tagName === "SELECT" || ["checkbox", "radio", "range", "color"].includes(type ?? "")) return;
+    const search = (field as Partial<Element> | null)?.closest?.(".vam-map-search");
+    typed = search ? null : { field, at: Date.now() };
+  }
+  /** The user did something else than type (a press, a key that confirms or leaves a field): its redraw comes at once. */
+  typingOver(): void {
+    typed = null;
+  }
+  /** True while the user is in the middle of typing: the redraw happens once they pause. */
+  holdWhileTyping(): boolean {
+    const field = typed?.field as HTMLElement | null | undefined;
+    const left = typed ? typed.at + TYPING_PAUSE_MS - Date.now() : 0;
+    if (!field || left <= 0 || this.closed || this.externalRefresh) return false;
+    if (!field.isConnected || field.ownerDocument.activeElement !== field) return false;
+    this.typingTimer ??= window.setTimeout(() => {
+      this.typingTimer = null;
+      this.drawHeld();
+    }, left);
+    return true;
   }
   /**
    * True while an input method composes in a field of the view: a redraw would replace or move the field, which breaks the

@@ -157,35 +157,32 @@ export function findCards(
   skip: { mapId: string; keys: ReadonlySet<string> },
   limit = RETRIEVAL_RESULT_LIMIT
 ): CorpusCard[] {
-  const tokens = usefulTokens(cards, queryTokens(message));
+  const tokens = queryTokens(message);
   if (tokens.length < RETRIEVAL_MIN_WORDS) return [];
-  const scored: { card: CorpusCard; score: number; order: number }[] = [];
-  cards.forEach((card, order) => {
-    if (card.aiLocked || card.mapId === skip.mapId || skip.keys.has(`${card.mapId}\u0000${card.nodeId}`)) return;
-    let score = 0;
-    let words = 0;
-    for (const token of tokens) {
-      const inTitle = card.foldedTitle.includes(token);
-      const inBody = card.foldedBody.includes(token);
-      if (inTitle) score++;
-      if (inBody) score++;
-      if (inTitle || inBody) words++;
-    }
-    if (words >= RETRIEVAL_MIN_WORDS) scored.push({ card, score, order });
-  });
-  return scored
-    .sort((a, b) => b.score - a.score || a.order - b.order)
+  const score = new Uint16Array(cards.length),
+    words = new Uint16Array(cards.length);
+  // Each word is looked for once in each card: this runs when Send is pressed, over every card of the vault.
+  for (const token of tokens) {
+    const hits = cards.map(card => Number(card.foldedTitle.includes(token)) + Number(card.foldedBody.includes(token)));
+    // All cards count here, also the ones left out below.
+    if (hits.filter(Boolean).length * 2 > cards.length) continue;
+    hits.forEach((hit, order) => {
+      score[order] += hit;
+      if (hit) words[order]++;
+    });
+  }
+  return cards
+    .map((card, order) => ({ card, order }))
+    .filter(
+      ({ card, order }) =>
+        words[order] >= RETRIEVAL_MIN_WORDS &&
+        !card.aiLocked &&
+        card.mapId !== skip.mapId &&
+        !skip.keys.has(`${card.mapId}\u0000${card.nodeId}`)
+    )
+    .sort((a, b) => score[b.order] - score[a.order] || a.order - b.order)
     .slice(0, limit)
     .map(item => item.card);
-}
-
-/** The words that are in at most half of the cards (all cards count, also the ones that will be skipped). */
-function usefulTokens(cards: readonly CorpusCard[], tokens: readonly string[]): string[] {
-  return tokens.filter(token => {
-    let inCards = 0;
-    for (const card of cards) if (card.foldedTitle.includes(token) || card.foldedBody.includes(token)) inCards++;
-    return inCards * 2 <= cards.length;
-  });
 }
 
 /** Characters of one found card that go to the AI (summary and the parts of the text that matched); the whole text is never sent. */

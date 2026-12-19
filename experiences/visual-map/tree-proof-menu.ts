@@ -62,6 +62,8 @@ export class TreeProofMenu {
         item.setTitle(entry.title).setIcon(entry.icon).setChecked(entry.checked).onClick(entry.toggle);
         if (entry.disabled) item.setDisabled(true);
       });
+    const summaryMax = this.host.researchBar().summaryMaxItem();
+    menu.addItem(item => item.setTitle(summaryMax.title).setIcon(summaryMax.icon).onClick(summaryMax.run));
     if (event) return void menu.showAtMouseEvent(event);
     const box = anchor.getBoundingClientRect?.();
     menu.showAtPosition({ x: box?.left ?? 0, y: box?.bottom ?? 0 });

@@ -441,9 +441,9 @@ export function imageCountRange(settings: BookSettings): ImageCountRange | undef
   return { min: Math.min(min, top), max: top };
 }
 
-const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+export const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
 /** Thai is written without spaces: about five letters make a word. */
-const WORD =
+export const WORD =
   /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Arabic}\p{N}]+(?:['’][\p{Script=Latin}\p{Script=Cyrillic}]+)?|\p{Script=Thai}{1,5}/gu;
 /**
  * The text every length measurement reads, from a chapter body (`chapterBody`): the prose only. Pictures with their captions and source

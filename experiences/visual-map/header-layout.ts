@@ -151,6 +151,10 @@ export class HeaderLayout {
           disabled: entry.disabled,
           action: entry.toggle
         });
+    if (researches) {
+      const { title, icon, run } = this.host.researchBar().summaryMaxItem();
+      items.push({ title, icon, action: run });
+    }
     const reader = header.querySelector<HTMLButtonElement>(".vam-reader-toggle");
     if (reader)
       items.push({

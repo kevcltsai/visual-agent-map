@@ -1,5 +1,7 @@
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
+import { DEEP_SUMMARY_MAX_RANGE } from "../../core/repository-settings";
+import { NameModal } from "../../ui/modals/name-modal";
 import { researchSwitchItems, type ResearchSwitchItem } from "./web-switch";
 import { setIcon } from "obsidian";
 import type { MapDocument } from "../../map-model";
@@ -215,6 +217,32 @@ export class ResearchBar {
   }
   switchItems(): ResearchSwitchItem[] {
     return researchSwitchItems(this.host.plugin());
+  }
+  /** 深摘要字數上限, under the switches in both menus: the next 深摘要 uses it, nothing is rewritten now. */
+  summaryMaxItem(): { title: string; icon: string; run: () => void } {
+    const plugin = this.host.plugin();
+    const { min, max } = DEEP_SUMMARY_MAX_RANGE;
+    const chars = plugin.settings.deepSummaryMax;
+    return {
+      title: t("ui.research_summary_max_0", chars),
+      icon: "ruler",
+      run: () =>
+        new NameModal(
+          plugin.app,
+          t("ui.research_summary_max_title_0_1", min, max),
+          String(chars),
+          value => {
+            plugin.settings.deepSummaryMax = Number(value);
+            void plugin.saveSettings();
+          },
+          {
+            problem: value =>
+              /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max
+                ? ""
+                : t("ui.research_summary_max_problem_0_1", min, max)
+          }
+        ).open()
+    };
   }
   /** The toolbar's 全部研究 button and ⋯ (a click on them is not "outside" the picker). */
   researchAllButtons(): HTMLElement[] {

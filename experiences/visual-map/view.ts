@@ -5379,6 +5379,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       externalRefresh: () => this.externalRefresh,
       editingTextId: () => this.textNodes.editingTextId,
+      pointerHeld: () => this.cardTextEdit.pointerHeld,
       render: () => this.render()
     }));
   }

@@ -297,7 +297,7 @@ test('a repaint while a text block is typed in puts the caret back and does not 
   const h = await harness(({ root }) => [txt({ parentId: root.id })]);
   h.textEl('t1').fire('dblclick', {});
   const area = () => find(h.textEl('t1'), i => i.tag === 'textarea');
-  area().value = 'abcdef'; area().selectionStart = 3;
+  area().value = 'abcdef'; area().selectionStart = area().selectionEnd = 3;
   const calls = [], open = h.view.textNodes.startTextEdit;
   h.view.textNodes.startTextEdit = function (id, ...rest) {
     const el = h.view.mapCanvas.textEls.get(id), create = el.createEl;
@@ -310,6 +310,9 @@ test('a repaint while a text block is typed in puts the caret back and does not 
   };
   h.view.render();
   assert.equal(area().value, 'abcdef'); assert.deepEqual(calls, [[3, 3]]);
+  // A block whose text is still selected (just added, nothing typed) stays selected, so typing replaces it.
+  calls.length = 0; area().selectionStart = 0; area().selectionEnd = 6; h.view.render();
+  assert.deepEqual(calls, [[0, 6]]);
 });
 
 // ---- canvas-text-node P2: drag, keys, link mode, unlink, delete, layout ------------------------------------------------

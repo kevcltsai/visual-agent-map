@@ -423,3 +423,32 @@ test('the end of a run redraws at once when nobody types', async () => {
   await runEnd(h);
   assert.equal(h.view.paintCount, before + 1);
 });
+
+test('a press that ends the composition keeps its button until the click is over', async () => {
+  const h = await harness();
+  h.view.mapFind.mapSearch = { query: 'le', currentId: null, announceTimer: null };
+  h.view.render();
+  const input = h.view.mapFind.mapSearchBar.input; input.focus();
+  h.view.mapCanvas.composingStarts(input); h.view.render();
+  const before = h.view.paintCount;
+  h.view.cardTextEdit.onPointerPress(true);
+  h.view.mapCanvas.composingEnds(); h.view.researchPaint.scheduleResearchRender();
+  leafCard(h).focus();
+  await new Promise(resolve => setTimeout(resolve, 220));
+  assert.equal(h.view.paintCount, before, 'nothing is redrawn while the button is down');
+  h.view.cardTextEdit.onPointerPress(false);
+  await new Promise(resolve => setTimeout(resolve, 220));
+  assert.ok(h.view.paintCount > before, 'redrawn after the release');
+});
+
+test('a repaint that could not wait ends the hold: later redraws are not blocked', async () => {
+  const h = await harness();
+  h.view.mapFind.mapSearch = { query: 'le', currentId: null, announceTimer: null };
+  h.view.render();
+  const input = h.view.mapFind.mapSearchBar.input; input.focus();
+  h.view.mapCanvas.composingStarts(input); h.view.render();
+  h.view.paint(); // a chat batch that needs the cards measured paints directly
+  const before = h.view.paintCount;
+  h.view.render();
+  assert.equal(h.view.paintCount, before + 1);
+});

@@ -1093,6 +1093,17 @@ const p5Exporter = (files, extra = {}) => {
 const ticket = () => ({ generation: 0, signal: new AbortController().signal, isCurrent: () => true });
 const mk = (path, size, extension = path.split('.').pop()) => ({ path, name: path.split('/').pop(), basename: path.split('/').pop().replace(/\.[^.]*$/, ''), extension, stat: { size }, text: '' });
 
+test('share exporter embeds: an embedded note that cannot be read shows its title only and does not stop the build', async () => {
+  const gone = { path: 'Other/Gone.md', extension: 'md', basename: 'Gone' };
+  const fine = { path: 'Other/Fine.md', extension: 'md', basename: 'Fine', text: 'Fine body' };
+  const { exporter } = p5Exporter({ Gone: gone, Fine: fine }, { detail: '![[Gone]]\n\n![[Fine]]' });
+  exporter.app.vault.cachedRead = async file => { if (file === gone) throw new Error('ENOENT'); return file.text; };
+  let seen;
+  exporter.renderOne = async (md, titles, ids, embeds) => { seen = [...embeds.keys()]; return { html: '', diagrams: [], diagramsUnsourced: 0, localRefs: 0, files: [], attachments: [], mermaidUndrawn: 0, mermaidBlocked: 0 }; };
+  await exporter.ensureRendered(ticket(), () => {});
+  assert.deepEqual(seen, ['Fine']);
+});
+
 test('share exporter attachments: cards carry the file name only; a file over 10 MB, missing or internal is listed without bytes; images off gives no bytes; the bytes are an opaque data URI', async () => {
   const files = { 'Docs/Private/report.pdf': mk('Docs/Private/report.pdf', 3), 'Docs/big.zip': mk('Docs/big.zip', 10 * 1024 * 1024 + 1), 'Agent/secret.pdf': mk('Agent/secret.pdf', 3), 'Docs/page.html': mk('Docs/page.html', 3) };
   const { exporter, binaryReads } = p5Exporter(files);

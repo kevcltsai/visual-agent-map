@@ -621,7 +621,7 @@ export class ShareExporter {
 
   /**
    * The text each `![[note]]`, `![[note#Heading]]` or `![[note#^block]]` of a note shows, by the target as written. Only
-   * Markdown notes of the vault count; the note itself (a cycle), a missing note, heading or block, and a vault-internal
+   * Markdown notes of the vault count; the note itself (a cycle), a missing or unreadable note, a missing heading or block, and a vault-internal
    * folder are left out, so the cleaner shows their title only.
    */
   private async readEmbeds(
@@ -654,7 +654,14 @@ export class ShareExporter {
       const mapFolder = this.source.mapPath.split("/").slice(0, -1).join("/");
       const card = this.source.map.nodes.find(node => node.path === file.path);
       if (!card && mapFolder && file.path.startsWith(`${mapFolder}/`)) continue;
-      const text = card ? shareNoteMarkdown(this.source.notes.get(card.id)) : await this.app.vault.cachedRead(file);
+      let text: string;
+      try {
+        text = card ? shareNoteMarkdown(this.source.notes.get(card.id)) : await this.app.vault.cachedRead(file);
+      } catch (error) {
+        // Deleted or locked meanwhile: its title only, as for a missing note; the rest of the file is still built.
+        console.error("VAM: an embedded note could not be read for sharing", error);
+        continue;
+      }
       if (!card && isManagedShareEmbed(text)) continue;
       let content = extractEmbedContent(withoutPlanRegions(text), hash < 0 ? "" : target.slice(hash + 1));
       if (!content) continue;

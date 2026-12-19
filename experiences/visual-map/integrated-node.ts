@@ -209,7 +209,9 @@ export class IntegratedNode {
         console.warn("Visual Agent Map chart step", error);
       }
     } catch (error) {
-      const disk = await this.plugin.repo.readMap(this.path);
+      const disk = await this.plugin.repo.readMap(this.path).catch(() => {
+        throw error; // The map cannot say whether the card is on it, so the note stays; what failed first is what is told.
+      });
       if (!disk.nodes.some(node => node.id === integrated.id)) {
         const parked = await this.plugin.repo.moveUnique(
           integrated.path,

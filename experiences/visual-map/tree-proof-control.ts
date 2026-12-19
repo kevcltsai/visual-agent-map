@@ -37,8 +37,16 @@ export interface TreeProofControlHost {
   mapWrite(): MapWrite;
   treeAlignment(): TreeAlignment;
   researchAllRuns(): ResearchAllRuns;
-  /** What the 白話 tabs need of the view: the layout, the canvas, and whether a presentation is open. */
-  plainPorts(): { mapLayout: MapLayout; mapCanvas: MapCanvas; presentation: boolean };
+  /** What the tabs need of the view: the layout, the canvas, and whether a presentation is open. */
+  plainPorts(): {
+    mapLayout: MapLayout;
+    mapCanvas: MapCanvas;
+    presentation: boolean;
+    /** Folded cards the map search holds open. */
+    opened: ReadonlySet<string>;
+    /** Takes an open note beside the map to the text the selected card shows now. */
+    followDetails(cards: ReadonlySet<string>): void;
+  };
   render(): void;
   closed(): boolean;
   updateHistoryButtons(): void;
@@ -103,11 +111,11 @@ export class TreeProofControl {
   private manualCache: { mapId: string; records: Map<string, ManualRecord> } | null = null;
   /** The keys of the cards, made from the change list they were read with (the same object while nothing changed). */
   private keysCache: { of: unknown; keys: Map<string, string> } | null = null;
-  /** The tab each knowledge tree shows: the tree itself or a 白話 tab (plain-view.ts), and the bar that switches them. */
+  /** The tab each knowledge tree shows: the tree itself or a tab (plain-view.ts), and the bar that switches them. */
   readonly plain: PlainView;
   readonly plainBar: PlainTabBar;
   constructor(private readonly host: TreeProofControlHost) {
-    this.levels = new ResearchLevels(host);
+    this.levels = new ResearchLevels(host, (id, tabs) => this.plain.shows(id, tabs));
     this.plain = new PlainView({
       session: () => host.session(),
       mapWrite: () => host.mapWrite(),
@@ -115,7 +123,17 @@ export class TreeProofControl {
       mapCanvas: () => host.plainPorts().mapCanvas,
       vault: () => host.noteRecord().vault(),
       render: () => host.render(),
-      closed: () => host.closed()
+      closed: () => host.closed(),
+      removeTexts: async (cards, tabId) => {
+        const items = await this.levels.plainRun.removeTab(
+          cards.map(({ id, path }) => ({ path, title: host.session().notes.get(id)?.title ?? path })),
+          tabId
+        );
+        if (items?.length) await host.mapWrite().hydrate();
+        return items;
+      },
+      opened: () => host.plainPorts().opened,
+      shown: cards => host.plainPorts().followDetails(cards)
     });
     this.plainBar = new PlainTabBar({
       app: () => host.plugin().app,

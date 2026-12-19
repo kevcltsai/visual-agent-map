@@ -60,6 +60,8 @@ export interface StructureReviewHost {
     structure(suggestion: StructureSuggestion, fresh?: ReadonlyMap<string, Note>): AiLockReason | null;
     proposalBlocked(proposal: TreeProposal): boolean;
     merging(id: string): boolean;
+    /** The card stands on a tab (a tab changes no tree). */
+    onTab(id: string): boolean;
     heldByMerge(node: MapNode): boolean;
     bookStructure(): boolean;
   };
@@ -116,6 +118,7 @@ export class StructureReviewControl {
       const reason = staleReason(suggestion);
       if (reason) throw new Error(reason);
       const touched = [suggestion.targetId, suggestion.newParentId, suggestion.mergeIntoId];
+      if (touched.some(id => !!id && this.host.locks.onTab(id))) throw new Error(t("ui.card_action_off_plain_tab"));
       if (touched.some(id => !!id && this.host.locks.merging(id))) {
         new Notice(t("ui.merge_locked"));
         throw new Error(t("ui.merge_locked"));
@@ -231,6 +234,7 @@ export class StructureReviewControl {
   private treeProposalLock(proposal: TreeProposal, fresh?: ReadonlyMap<string, Note>): string | null {
     if (this.host.locks.bookStructure()) return t("ui.tree_proposal_book_locked");
     const ids = [proposal.targetId, proposal.newParentId, proposal.mergeIntoId].filter((id): id is string => !!id);
+    if (ids.some(id => this.host.locks.onTab(id))) return t("ui.card_action_off_plain_tab");
     if (ids.some(id => this.map?.nodes.some(node => node.id === id && this.host.locks.heldByMerge(node))))
       return t("ui.tree_proposal_busy");
     // A split adds children under its card, which is what the structure review's add checks.

@@ -21,7 +21,7 @@ export interface CardStyleHost {
   topicProperties(): TopicProperties;
   toolbarOf(card: HTMLElement): HTMLElement | undefined;
   branchIds(id: string): string[];
-  whenEditing(run: () => void): void;
+  whenEditing(run: () => void, ids: readonly string[]): void;
 }
 
 /** The Style popover of a card's toolbar: open, one write per choice, and taken out and put back around a repaint. */
@@ -57,9 +57,6 @@ export class CardStyle {
   private branchIds(id: string): string[] {
     return this.host.branchIds(id);
   }
-  private whenEditing(run: () => void): void {
-    this.host.whenEditing(run);
-  }
   /** The toolbar Style popover (B08) and the card it styles; a repaint takes it out and puts it back. */
   styleOpen: { nodeId: string; mapId: string; pop: StylePopover } | null = null;
   /** The card's toolbar Style button (the popover's anchor), if the card is drawn with one. */
@@ -89,7 +86,7 @@ export class CardStyle {
     const id = node.id;
     const write = (branch: boolean, change: (live: MapNode) => Promise<void>): void => {
       let queued = false;
-      this.whenEditing(() => {
+      this.host.whenEditing(() => {
         const live = this.cardPaintPass.mapNodeById(id);
         if (!live || !this.runAvailability.mergeUnlocked(branch ? this.branchIds(id) : [id])) return;
         queued = true;
@@ -97,7 +94,7 @@ export class CardStyle {
           await change(live);
           if (this.styleOpen?.pop === pop) pop.update(this.styleStateOf(id));
         });
-      });
+      }, [id]);
       if (!queued) pop.update(this.styleStateOf(id));
     };
     const pop = openStylePopover(host, anchor, this.styleStateOf(id), {

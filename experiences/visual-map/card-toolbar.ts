@@ -33,7 +33,7 @@ export interface CardToolbarHost {
   uiParts(): UiParts;
   mapCanvas(): MapCanvas;
   cardActionContext(target: MapNode): CardActionContext;
-  whenEditing(action: () => void): void;
+  whenEditing(action: () => void, ids: readonly string[]): void;
   openCardMoreMenu(button: HTMLElement, node: MapNode): void;
   contentEl(): HTMLElement;
   floatingControlRects(): { left: number; top: number; right: number; bottom: number }[];
@@ -98,7 +98,7 @@ export class CardToolbar {
       if (!state.ok) new Notice(t(state.reasonKey, ...(state.reasonArgs ?? [])));
       else action.run(now, { opener: button, newTab: event.metaKey || event.ctrlKey });
     };
-    button.addEventListener("click", event => (plain ? run(event) : this.host.whenEditing(() => run(event))));
+    button.addEventListener("click", event => (plain ? run(event) : this.host.whenEditing(() => run(event), [])));
     if (action.id === "open-note") button.setAttr("aria-label", t("ui.card_tool_note_label"));
     if (action.id === "style") button.setAttr("aria-haspopup", "dialog");
   }

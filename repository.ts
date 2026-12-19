@@ -2752,6 +2752,11 @@ export class Repository {
       map.viewport = { ...source.viewport };
       for (const key of ["outputLanguage", "aiMode", "layout", "detailTemplateId", "toneId"] as const)
         if (source[key] !== undefined) (map as unknown as Record<string, unknown>)[key] = cloneJson(source[key]);
+      // The tabs of a tree are kept by its root: the copied notes hold their texts already.
+      if (source.plainTabs && typeof source.plainTabs === "object")
+        map.plainTabs = Object.fromEntries(
+          Object.entries(source.plainTabs).map(([root, tabs]) => [fresh(root), cloneJson(tabs)])
+        );
       // Cross-map references point at other maps and stay as they are; the ones hanging on a copied card hang on its copy.
       const refs = duplicatedKnowledgeRefs(source, new Map([...copies].map(([id, copy]) => [id, copy.id])));
       if (refs) map.knowledgeRefs = refs;

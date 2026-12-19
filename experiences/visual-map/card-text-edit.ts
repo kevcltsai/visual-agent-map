@@ -38,6 +38,8 @@ export interface CardTextEditHost {
   travel(redo: boolean): Promise<void>;
   /** The summary of a card whose tree shows a tab, and how to save it; undefined when it shows the original. */
   tabSummary(node: MapNode): { text: string; save(text: string): Promise<void> } | undefined;
+  /** True when one of these cards stands on a tab (a tab changes no tree); it says so. */
+  offTab(ids: readonly string[]): boolean;
 }
 
 /** The fields that edit the map title, a card title or a card summary in place; their drafts outlive a repaint. */
@@ -376,7 +378,7 @@ export class CardTextEdit {
   startCardTitleEdit(node: MapNode, at: { caret?: number | null; select?: boolean } = {}): void {
     const note = this.notes.get(node.id);
     // A tab shows the same tree: its titles are changed in the original.
-    if (!note || !this.cardTextEditable() || this.inlineName || this.host.tabSummary(node)) return;
+    if (!note || !this.cardTextEditable() || this.inlineName || this.host.offTab([node.id])) return;
     // The field opens where the user is looking: a click's held tool-row pan must not move it away.
     this.canvasHold.clickPan?.stop();
     this.suspendInlineSummary?.();

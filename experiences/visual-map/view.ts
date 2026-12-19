@@ -621,7 +621,7 @@ export class VisualAgentMapView extends ItemView {
       presentation: () => this.presentationSession.presentation,
       render: () => this.render(),
       button: (parent, text, action) => this.uiParts.button(parent, text, action),
-      whenEditing: action => this.whenEditing(action),
+      whenEditing: (action, ids) => this.whenEditing(action, ids),
       outlineImportTarget: () => this.outlineImportRun.outlineImportTarget(),
       captureBackgroundSession: () => this.mapQueue.captureBackgroundSession()
     }));
@@ -642,6 +642,7 @@ export class VisualAgentMapView extends ItemView {
         structure: (suggestion, fresh) => this.topicMove.structureLockReason(suggestion, fresh),
         proposalBlocked: proposal => this.topicMove.treeProposalBlocked(proposal),
         merging: id => this.runAvailability.isMerging(id),
+        onTab: id => this.treeProof.plain.holds(id),
         heldByMerge: node => this.cardRuns.holds(node, "merge"),
         bookStructure: () => this.runAvailability.bookLock().structure
       },
@@ -713,6 +714,7 @@ export class VisualAgentMapView extends ItemView {
       blocked: () => !!this.presentationSession.presentation || this.noteLoading.notesLoading(),
       cardEls: () => this.mapCanvas.cardEls,
       notes: () => this.notes,
+      plain: () => this.treeProof.plain,
       announcer: () => this.mapCanvas.announcer,
       enqueue: work => this.mapQueue.enqueue(work),
       focusNode: node => this.mapCamera.focusNode(node, false),
@@ -1374,7 +1376,7 @@ export class VisualAgentMapView extends ItemView {
       topicProperties: () => this.topicProperties,
       toolbarOf: card => cardToolbars.get(card),
       branchIds: id => this.topicRemoval.branchIds(id),
-      whenEditing: run => this.whenEditing(run)
+      whenEditing: (run, ids) => this.whenEditing(run, ids)
     }));
   }
   private layoutControlsState?: LayoutControls;
@@ -1411,7 +1413,8 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       mapWrite: () => this.mapWrite,
       cardMenuWhileLoading: () => this.cardMenu.cardMenuWhileLoading(),
-      onCanvasContextMenu: event => this.onCanvasContextMenu(event)
+      onCanvasContextMenu: event => this.onCanvasContextMenu(event),
+      offTab: ids => this.treeProof.plain.refuses(ids)
     }));
   }
   private chatSourcesState?: ChatSources;
@@ -1666,6 +1669,7 @@ export class VisualAgentMapView extends ItemView {
       chat: () => this.chat,
       relationLines: () => this.relationLines,
       edgeLayer: () => this.edgeLayer,
+      runButtonStale: () => this.researchBar.runButtonStale(),
       render: () => this.render()
     }));
   }
@@ -1724,7 +1728,7 @@ export class VisualAgentMapView extends ItemView {
       mapCamera: () => this.mapCamera,
       mapCanvas: () => this.mapCanvas,
       keyboardNav: () => this.keyboardNav,
-      whenEditing: action => this.whenEditing(action)
+      whenEditing: (action, ids) => this.whenEditing(action, ids)
     }));
   }
   private presentationSessionState?: PresentationSession;
@@ -1764,7 +1768,8 @@ export class VisualAgentMapView extends ItemView {
       topicRemoval: () => this.topicRemoval,
       crossMapPaste: () => this.crossMapPaste,
       presentationSession: () => this.presentationSession,
-      render: () => this.render()
+      render: () => this.render(),
+      offTab: ids => this.treeProof.plain.refuses(ids)
     }));
   }
   private looseNotesState?: LooseNotes;
@@ -2073,15 +2078,17 @@ export class VisualAgentMapView extends ItemView {
           .onClick(() => this.mapExport.exportExchange(format))
       );
   }
-  /** Runs a card-tool action unless a presentation (these entries do nothing) or a tab (it says why; a fold is of the view) is on. */
-  private whenEditing(action: () => void, folding = false): void {
+  /** Runs a card-tool action unless a presentation is on (these entries do nothing) or a card it changes stands on a tab (it says why). */
+  private whenEditing(action: () => void, ids: readonly string[]): void {
     if (this.presentationSession.presentation || this.noteLoading.notesLoading()) return;
-    if (folding || !this.treeProof.plain.refuses()) action();
+    if (!this.treeProof.plain.refuses(ids)) action();
   }
   private knowledgeRefLayerState?: KnowledgeRefLayer;
   /** The references to other-map cards (knowledge-ref-layer.ts). */
   private get knowledgeRefLayer(): KnowledgeRefLayer {
     return (this.knowledgeRefLayerState ??= new KnowledgeRefLayer({
+      offTab: ids => this.treeProof.plain.refuses(ids),
+      render: () => this.render(),
       session: () => this.session,
       plugin: () => this.plugin,
       mapCanvas: () => this.mapCanvas,
@@ -2107,6 +2114,8 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       presentation: () => this.presentationSession.presentation,
       notesLoading: () => this.noteLoading.notesLoading(),
+      offTab: ids => this.treeProof.plain.refuses(ids),
+      render: () => this.render(),
       pictureFollowers: (map, seeds) => this.canvasImageLayer.pictureFollowers(map, seeds),
       shiftFollowers: (map, follow, dx, dy, done) => this.canvasImageLayer.shiftFollowers(map, follow, dx, dy, done)
     }));
@@ -2182,7 +2191,8 @@ export class VisualAgentMapView extends ItemView {
       cardCoverLayer: () => this.cardCoverLayer,
       contentEl: () => this.contentEl,
       noteLoading: () => this.noteLoading,
-      openShare: () => this.plugin.openShare(this)
+      openShare: () => this.plugin.openShare(this),
+      onOriginal: work => this.treeProof.plain.onOriginal(work)
     }));
   }
   private cardCoverLayerState?: CardCoverLayer;
@@ -2272,7 +2282,8 @@ export class VisualAgentMapView extends ItemView {
       enqueue: work => this.mapQueue.enqueue(work),
       render: () => this.render(),
       newMenu: nodeId => this.uiParts.newMenu(nodeId),
-      notesLoading: () => this.noteLoading.notesLoading()
+      notesLoading: () => this.noteLoading.notesLoading(),
+      onTab: id => this.treeProof.plain.holds(id)
     }));
   }
   /** The edge "+ Topic card" on a single editable card (V3.3 A6); it sits on the card's edge and never changes its size. */
@@ -2378,7 +2389,7 @@ export class VisualAgentMapView extends ItemView {
     this.whenEditing(() => {
       this.mapCanvas.focusNodeId = node.id;
       this.layoutControls.toggleCollapsed(node);
-    }, true);
+    }, []);
   }
   private onCanvasContextMenu(event: MouseEvent): void {
     const hit = event.target as Element | null;
@@ -2526,7 +2537,8 @@ export class VisualAgentMapView extends ItemView {
       captureSession: () => this.mapQueue.captureBackgroundSession(),
       render: () => this.render(),
       focusNode: (node, center) => this.mapCamera.focusNode(node, center),
-      imagePurposeAbove: node => this.chatSources.imagePurposeAbove(node)
+      imagePurposeAbove: node => this.chatSources.imagePurposeAbove(node),
+      onTab: id => this.treeProof.plain.holds(id)
     }));
   }
   private crossMapPasteState?: CrossMapPaste;
@@ -2541,6 +2553,7 @@ export class VisualAgentMapView extends ItemView {
       mapWrite: () => this.mapWrite,
       mapLayout: () => this.mapLayout,
       clipboardReadOnly: () => this.clipboardReadOnly(),
+      offTab: ids => this.treeProof.plain.refuses(ids),
       render: () => this.render(),
       focusNode: (node, persist) => this.mapCamera.focusNode(node, persist),
       moveBranches: (roots, target) => this.topicMove.moveBranches(roots, target),
@@ -2561,7 +2574,8 @@ export class VisualAgentMapView extends ItemView {
       path: () => this.path,
       closed: () => this.closed,
       loading: () => this.noteLoading.notesLoading(),
-      readOnly: () => this.clipboardReadOnly() || this.treeProof.plain.any(),
+      readOnly: () => this.clipboardReadOnly(),
+      offTab: ids => this.treeProof.plain.refuses(ids),
       isActiveView: () => this.app.workspace?.getActiveViewOfType?.(VisualAgentMapView) === this,
       selection: () => this.selection,
       notes: () => this.notes,
@@ -2583,6 +2597,14 @@ export class VisualAgentMapView extends ItemView {
     );
   }
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
+  /** A tree shows another tab: the selected card's open note goes to the text of that tab (the original's: its top). */
+  private followTab(cards: ReadonlySet<string>): void {
+    const node = this.map?.nodes.find(item => item.id === this.selection.state.selected);
+    if (!node || !cards.has(node.id)) return;
+    void this.plugin
+      .openDetails(this.plugin.repo.file(node.path), "follow", this.treeProof.plain.tabOf(node.id)?.id ?? "")
+      .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
+  }
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
     void this.plugin
       .openDetails(this.plugin.repo.file(node.path), intent, this.treeProof.plain.tabOf(node.id)?.id)
@@ -2661,12 +2683,13 @@ export class VisualAgentMapView extends ItemView {
       finishSelection: () => this.selectionState.applySelectionChange(this.selection.toggleMultiSelect()),
       exploreImage: id => this.imageActions.exploreImage(id)
     };
+    const ids = node ? [node.id] : ((target as readonly string[] | null) ?? []);
     return {
       node,
-      ids: node ? [node.id] : ((target as readonly string[] | null) ?? []),
+      ids,
       nodes: this.map?.nodes ?? [],
       presentation: !!this.presentationSession.presentation,
-      readOnly: this.noteLoading.notesLoading() || (this.treeProof.plain.any() && "plain"),
+      readOnly: this.noteLoading.notesLoading() || (ids.some(id => this.treeProof.plain.holds(id)) && "plain"),
       multiSelect: this.selection.state.multiSelectMode,
       bookLock: this.runAvailability.bookLock(),
       hasViewport: !!this.mapCanvas.viewportEl,
@@ -3182,7 +3205,7 @@ export class VisualAgentMapView extends ItemView {
     this.mapCamera.transform();
     this.edgeLayer.drawEdges();
     restoreChatFocus();
-    this.topicChatWindows.remountTopicChat(topicChatHeld, this.treeProof.plain.any());
+    this.topicChatWindows.remountTopicChat(topicChatHeld, id => this.treeProof.plain.holds(id));
     this.cardStyle.remountStylePopover(styleHeld);
     this.treeProofMenu.remountTreePicker(pickerHeld);
     keepMapFocus();
@@ -3348,7 +3371,7 @@ export class VisualAgentMapView extends ItemView {
       if (shownNode.collapsed) {
         // A folded branch keeps its count on the card; expanding is a header button.
         const collapse = this.uiParts.button(header, t("ui.expand_0", count), () =>
-          this.whenEditing(() => this.layoutControls.toggleCollapsed(node), true)
+          this.whenEditing(() => this.layoutControls.toggleCollapsed(node), [])
         );
         collapse.addClass("vam-collapse-button", "is-collapsed");
         collapse.setAttr("aria-expanded", "false");
@@ -3522,7 +3545,7 @@ export class VisualAgentMapView extends ItemView {
   async revealPath(path: string): Promise<boolean> {
     const node = this.map?.nodes.find(item => item.path === path);
     if (!this.map || !node) return false;
-    this.mapFind.openForSearch(collapsedAncestors(this.map.nodes, node.id));
+    this.mapFind.openForSearch(collapsedAncestors(this.treeProof.plain.folded(this.map.nodes), node.id));
     if (!this.selection.state.multiSelectMode) this.selectionState.applySelectionChange(this.selection.click(node.id));
     // Centering is the camera only: it is not saved, so an outline click never writes the map file.
     this.mapCamera.focusNode(node, false, true);
@@ -3707,7 +3730,9 @@ export class VisualAgentMapView extends ItemView {
       plainPorts: () => ({
         mapLayout: this.mapLayout,
         mapCanvas: this.mapCanvas,
-        presentation: !!this.presentationSession.presentation
+        presentation: !!this.presentationSession.presentation,
+        opened: this.mapFind.searchOpen?.expanded ?? new Set(),
+        followDetails: cards => this.followTab(cards)
       }),
       render: () => this.render(),
       closed: () => this.closed,
@@ -3728,7 +3753,7 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       selection: () => this.selection,
       notesLoading: () => this.noteLoading.notesLoading(),
-      whenEditing: action => this.whenEditing(action),
+      whenEditing: (action, ids) => this.whenEditing(action, ids),
       contentEl: () => this.contentEl,
       iconButton: (...args) => this.uiParts.iconButton(...args)
     }));
@@ -4419,6 +4444,7 @@ export class VisualAgentMapView extends ItemView {
       addRelation: (from, to, kind) => this.relationLines.addRelation(from, to, kind),
       removeRelation: link => this.relationLines.removeRelation(link),
       syncRelationClasses: () => this.relationLines.syncRelationClasses(),
+      offTab: ids => this.treeProof.plain.refuses(ids),
       button: (parent, text, action, disabled) => this.uiParts.button(parent, text, action, disabled),
       iconButton: (parent, icon, label, action) => this.uiParts.iconButton(parent, icon, label, action),
       bindRelationRow: (row, link, ariaLabel, key) => this.relationLines.bindRelationRow(row, link, ariaLabel, key),
@@ -4500,7 +4526,7 @@ export class VisualAgentMapView extends ItemView {
       const rooted =
         !group && this.canvasItemEdits.canEditCanvasItems() ? this.mapLayout.rootsOf(this.map).get(node.id) : undefined;
       // A bar that cannot move its picture (no edit rights) stays where it is.
-      const pinned = (!group && !rooted && !!barBox) || this.treeProof.plain.any();
+      const pinned = !group && !rooted && !!barBox;
       const picture = rooted ? this.mapCanvas.canvasImageEls.get(rooted.id) : undefined;
       const follow = rooted ? this.canvasImageLayer.ringDragPreview({ images: [rooted.id] }) : null;
       const placePicture = (dx: number, dy: number): void => {
@@ -4573,9 +4599,12 @@ export class VisualAgentMapView extends ItemView {
         placePicture(position.x - origin.x, position.y - origin.y);
       };
       // A merging card stays where it is; the drop reports why.
-      const locked = group
-        ? [...group.keys()].some(id => this.runAvailability.isMerging(id))
-        : this.runAvailability.isMerging(node.id);
+      const dragged = group ? [...group.keys()] : [node.id];
+      const onTab = dragged.some(id => this.treeProof.plain.holds(id));
+      const locked = onTab || dragged.some(id => this.runAvailability.isMerging(id));
+      const sayLocked = (): void => {
+        if (!this.treeProof.plain.refuses(dragged)) new Notice(t("ui.merge_locked"));
+      };
       // In a timeline a first-level topic is reordered, not placed, so a group holding one cannot move.
       const timelineBlocked =
         !!group &&
@@ -4604,7 +4633,8 @@ export class VisualAgentMapView extends ItemView {
           // A locked group neither moves nor changes parent; otherwise a card under the pointer is the new parent.
           setHover(locked || overChat ? null : targetAt(e));
           if (locked || (timelineBlocked && !hover)) {
-            if (!warned) new Notice(t(locked ? "ui.merge_locked" : "ui.group_drag_timeline_top_level"));
+            if (!warned && locked) sayLocked();
+            else if (!warned) new Notice(t("ui.group_drag_timeline_top_level"));
             warned = true;
             return;
           }
@@ -4616,7 +4646,7 @@ export class VisualAgentMapView extends ItemView {
         }
         moved ||= Math.hypot(e.clientX - start.x, e.clientY - start.y) > 3;
         if (moved && locked) {
-          if (!warned) new Notice(t("ui.merge_locked"));
+          if (!warned) sayLocked();
           warned = true;
         }
         if (!moved || locked || pinned) return;
@@ -4955,7 +4985,7 @@ export class VisualAgentMapView extends ItemView {
       presentation: () => this.presentationSession.presentation,
       addNode: (...args) => this.topicCreate.addNode(...args),
       cardActionContext: node => this.cardActionContext(node),
-      whenEditing: action => this.whenEditing(action)
+      whenEditing: (action, ids) => this.whenEditing(action, ids)
     }));
   }
   private cardKeysState?: CardKeys;
@@ -5115,7 +5145,8 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       selection: () => this.selection,
       travel: forward => this.historyTravel.travel(forward),
-      tabSummary: node => this.treeProof.tabSummary(node)
+      tabSummary: node => this.treeProof.tabSummary(node),
+      offTab: ids => this.treeProof.plain.refuses(ids)
     }));
   }
   private cardResizeState?: CardResize;
@@ -5143,7 +5174,7 @@ export class VisualAgentMapView extends ItemView {
       uiParts: () => this.uiParts,
       mapCanvas: () => this.mapCanvas,
       cardActionContext: target => this.cardActionContext(target),
-      whenEditing: action => this.whenEditing(action),
+      whenEditing: (action, ids) => this.whenEditing(action, ids),
       openCardMoreMenu: (button, node) => this.cardMenu.openCardMoreMenu(button, node),
       contentEl: () => this.contentEl,
       floatingControlRects: () => this.keyboardNav.floatingControlRects(),
@@ -5246,7 +5277,8 @@ export class VisualAgentMapView extends ItemView {
       chat: () => this.chat,
       notesLoading: () => this.noteLoading.notesLoading(),
       presentation: () => this.presentationSession.presentation,
-      canSelectTopics: () => this.selectionState.canSelectTopics()
+      canSelectTopics: () => this.selectionState.canSelectTopics(),
+      onTab: id => this.treeProof.plain.holds(id)
     }));
   }
   private chatReplyLoopState?: ChatReplyLoop;
@@ -5263,6 +5295,7 @@ export class VisualAgentMapView extends ItemView {
       chatImageStart: () => this.chatImageStart,
       mapSwitch: () => this.mapSwitch,
       chatGate: () => this.chatGate,
+      cardsOnTab: () => this.treeProof.plain.cards(),
       chatReplyBatch: () => this.chatReplyBatch,
       chatReplyLayout: () => this.chatReplyLayout,
       chatHighlight: () => this.chatHighlight,
@@ -5420,6 +5453,7 @@ export class VisualAgentMapView extends ItemView {
   /** A topic's type, verdict, markers, colour, styles and the batch colour and size (topic-properties.ts). */
   private get topicProperties(): TopicProperties {
     return (this.topicPropertiesState ??= new TopicProperties({
+      offTab: ids => this.treeProof.plain.refuses(ids),
       session: () => this.session,
       plugin: () => this.plugin,
       app: () => this.app,

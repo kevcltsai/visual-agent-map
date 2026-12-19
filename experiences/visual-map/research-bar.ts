@@ -28,7 +28,7 @@ export interface ResearchBarHost {
   cardContext(): CardTaskContext;
   selection(): TopicSelection;
   notesLoading(): boolean;
-  whenEditing(action: () => void): void;
+  whenEditing(action: () => void, ids: readonly string[]): void;
   contentEl(): HTMLElement;
   iconButton(parent: HTMLElement, icon: string, label: string, action: (event: MouseEvent) => void): HTMLButtonElement;
 }
@@ -61,6 +61,7 @@ export class ResearchBar {
     button.createSpan({ cls: "vam-research-all-label", text: label });
     button.setAttr("aria-label", label);
     button.setAttr("title", label);
+    button.dataset.rewrites = String(rewrites);
     if (running) button.addClass("is-running");
     if (!rewrites) {
       // The arrow beside it opens the research switches, and 全部校對 (with the number of cards the user changed) where it applies.
@@ -87,9 +88,17 @@ export class ResearchBar {
       else this.pressResearchAll(button);
     });
   }
-  /** A tree shows a tab: the one thing to run is 全部改寫 (a tab is not researched). */
+  /** The picked cards' trees (none picked: any tree) show a tab: the one thing to run is 全部改寫 (a tab is not researched). */
   rewrites(): boolean {
-    return this.host.treeProof().plain.any();
+    const { plain } = this.host.treeProof();
+    const { selected, multiSelected } = this.host.selection().state;
+    const picked = multiSelected.size ? [...multiSelected] : selected ? [selected] : [];
+    return picked.length ? picked.some(id => plain.holds(id)) : plain.any();
+  }
+  /** The selection moved to a tree that is run another way: the run button shows what it did for the last one. */
+  runButtonStale(): boolean {
+    const button = this.host.contentEl().querySelector?.<HTMLElement>("button.vam-research-all");
+    return !!button && (button.dataset.rewrites === "true") !== this.rewrites();
   }
   /** The name of the run button: what it starts, or the run it stops. */
   runLabel(running: boolean): string {
@@ -113,11 +122,15 @@ export class ResearchBar {
       return;
     const menu = this.host.treeProofMenu();
     menu.treePicker?.pop.close();
-    const trees = pickableTrees(
+    const every = pickableTrees(
       this.host.cardContext().subtreePlanNodes(),
       id => this.host.researchAll().isQuestionRootId(id),
       id => this.host.cardContext().isFinalQuestionId(id)
     );
+    // A tree on a tab is not researched: it is researched on its original.
+    const { plain } = this.host.treeProof();
+    const trees = every.filter(tree => !plain.holds(tree.rootId));
+    if (every.length && !trees.length) return void plain.refuses(every.map(tree => tree.rootId));
     const start = (roots?: readonly string[]): void =>
       void (proof
         ? menu.startTreeProof(roots)
@@ -134,7 +147,7 @@ export class ResearchBar {
               }));
     if (chosen) return start(chosen);
     if (trees.length < 2) {
-      start();
+      start(trees.length < every.length ? trees.map(tree => tree.rootId) : undefined);
       return;
     }
     const host = this.host.contentEl().querySelector?.<HTMLElement>(".vam-canvas-overlay") ?? this.host.contentEl();
@@ -201,7 +214,7 @@ export class ResearchBar {
   proofOffered(): boolean {
     return this.host.researchAll().zonesAllowed();
   }
-  /** The levels of 全部研究 (outline, preview, notes; 白話 is not one: it starts from a tab); the first two only where the trees get areas. */
+  /** The levels of 全部研究 (outline, preview, notes; a tab's rewrite is not one: it starts from a tab); the first two only where the trees get areas. */
   levelItems(anchor: HTMLElement, roots?: readonly string[]): Array<{ title: string; icon: string; run: () => void }> {
     const press = (onlyNew: boolean, level?: ResearchLevel) => (): void =>
       this.pressResearchAll(anchor, false, false, roots, onlyNew, level);

@@ -14,14 +14,16 @@ import {
   plainSourceHash,
   plainStoredText,
   plainTextHash,
+  putPlainTabBack,
   readPlain,
   readPlainDetail,
+  removePlainTab,
   writeOwnPlainSummary,
   writePlain,
   writePlainDetail
 } from "../../core/plain-language/note-store";
 import { withoutPictures } from "../../core/plain-language/links";
-import type { PlainTab } from "../../core/plain-language/tabs";
+import { readPlainTabs, type PlainTab } from "../../core/plain-language/tabs";
 import { runPlainLanguage } from "../../core/plain-language-service";
 import {
   plainLanguageBatches,
@@ -137,7 +139,9 @@ export class PlainLanguageRun {
                 const why = reply.rejected.get(card.id);
                 if (!text || why)
                   this.plugin.logs.appendLog("warn", `plain-language card not written whole: ${why ?? "no text"}`);
-                const wrote = text ? await this.writeCard(card, text, tab, undo) : "failed";
+                const wrote = text
+                  ? await this.writeCard(card, text, tab, undo, () => this.tabGone(map.id, tree.cards[0].id, tab.id))
+                  : "failed";
                 if (wrote === "failed" || why) continue;
                 failed.delete(card);
                 if (wrote === "written") done++;
@@ -225,7 +229,8 @@ export class PlainLanguageRun {
     card: PlainCard,
     text: PlainLanguageText,
     tab: PlainTab,
-    undo: CardUndoItem[]
+    undo: CardUndoItem[],
+    gone: () => boolean
   ): Promise<"written" | "failed" | SkipReason> {
     let skipped: SkipReason | undefined;
     const item = await this.change(
@@ -233,6 +238,10 @@ export class PlainLanguageRun {
       card.title,
       raw => {
         skipped = undefined;
+        if (gone()) {
+          skipped = "left";
+          return raw;
+        }
         if (noteTextAiLocked(raw, parseYaml)) {
           skipped = "locked";
           return raw;
@@ -284,6 +293,46 @@ export class PlainLanguageRun {
     await this.host.mapWrite().hydrate();
   }
 
+  /** The tab was deleted while it was being written: nothing more of it goes into the notes. */
+  private tabGone(mapId: string, rootId: string, tabId: string): boolean {
+    const map = this.host.session().map;
+    return map?.id === mapId && !readPlainTabs(map.plainTabs, rootId).some(tab => tab.id === tabId);
+  }
+
+  /**
+   * Takes everything of a deleted tab out of these notes, each backed up first. Returns the way back of each changed note; a way
+   * back also works in a note that was edited since. Undefined: one could not be backed up or written, and all are as they were.
+   */
+  async removeTab(
+    cards: ReadonlyArray<{ path: string; title: string }>,
+    tabId: string
+  ): Promise<CardUndoItem[] | undefined> {
+    const vault = this.host.noteRecord().vault();
+    const items: CardUndoItem[] = [];
+    for (const { path, title } of cards) {
+      const file = vault.getAbstractFileByPath(path);
+      if (!(file instanceof TFile)) continue;
+      let before = await vault.read(file);
+      if (removePlainTab(before, tabId) === before) continue;
+      const build = (raw: string): string => removePlainTab((before = raw), tabId);
+      if (!(await this.change(path, title, build, tabId))) {
+        for (const item of items) await item.undo().catch(() => {});
+        return undefined;
+      }
+      const rewrite = async (to: (raw: string) => string): Promise<void> => {
+        const now = vault.getAbstractFileByPath(path);
+        if (!(now instanceof TFile)) throw new Error(path);
+        await vault.process(now, to);
+      };
+      items.push({
+        name: title,
+        undo: () => rewrite(raw => putPlainTabBack(raw, before, tabId)),
+        redo: () => rewrite(raw => removePlainTab(raw, tabId))
+      });
+    }
+    return items;
+  }
+
   private pushUndo(items: readonly CardUndoItem[], label: string): void {
     if (!items.length) return;
     this.host.session().history.pushSolo(joinCardUndo(items, label), []);
@@ -307,7 +356,7 @@ export class PlainLanguageRun {
       const raw = await vault.read(file);
       const next = build(raw);
       if (next === raw) return undefined;
-      if ((readPlain(raw, tabId) || readPlainDetail(raw, tabId)) && !(await this.backup(path, raw))) return undefined;
+      if (removePlainTab(raw, tabId) !== raw && !(await this.backup(path, raw))) return undefined;
       if (await this.swap(path, raw, next))
         return {
           name,

@@ -28,6 +28,8 @@ export interface SelectionStateHost {
   chat(): MapChatPanel | null;
   relationLines(): RelationLines;
   edgeLayer(): EdgeLayer;
+  /** The main run button shows what it does for another tree than the one now picked. */
+  runButtonStale(): boolean;
   render(): void;
 }
 
@@ -122,6 +124,7 @@ export class SelectionState {
       }
     }
     this.syncOutlineActive(nextId);
+    if (this.host.runButtonStale()) this.render();
   }
   /** The outline highlights the selected topic; with no selection it falls back to the opened note. */
   private syncOutlineActive(nextId: string | null): void {

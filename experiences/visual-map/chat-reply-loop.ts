@@ -64,6 +64,8 @@ export interface ChatReplyLoopHost {
   chatImageStart(): ChatImagesStart;
   mapSwitch(): ChatMapSwitch;
   chatGate(): ChatWriteGate;
+  /** The cards that stand on a tab now. */
+  cardsOnTab(): ReadonlySet<string>;
   chatReplyBatch(): ChatReplyBatch;
   chatReplyLayout(): ChatReplyLayout;
   chatHighlight(): ChatHighlight;
@@ -184,6 +186,8 @@ export class ChatReplyLoop {
       refs: new Map(),
       // Shared with the round's work, which hands the ids to its chain.
       created: options.work?.created ?? [],
+      // A topic chat's turn was started on the original and runs to its end.
+      onTab: scope ? new Set() : this.host.cardsOnTab(),
       message: result.message,
       notes: new Set(),
       files: new Set(),

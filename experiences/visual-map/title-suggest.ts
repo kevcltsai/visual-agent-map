@@ -30,7 +30,7 @@ export interface TitleSuggestHost {
   presentation(): object | null;
   render(): void;
   button(parent: HTMLElement, text: string, action: () => void): HTMLButtonElement;
-  whenEditing(action: () => void): void;
+  whenEditing(action: () => void, ids: readonly string[]): void;
   outlineImportTarget(): OutlineImportTarget;
   captureBackgroundSession(): () => boolean;
 }
@@ -207,7 +207,7 @@ export class TitleSuggest {
         basis: { targetTitle: note.title, targetParentId: node.parentId }
       };
       void this.resolveTitleSuggestion(wanted, apply ? suggestion.title : null).catch(() => {});
-    });
+    }, [node.id]);
   }
   /** The joint review: one rename row per card with a pending suggestion, in one window. */
   openTitleSuggestions(): void {

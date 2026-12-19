@@ -50,6 +50,8 @@ export interface MapExportHost {
   contentEl(): HTMLElement;
   noteLoading(): NoteLoading;
   openShare(): Promise<void>;
+  /** Runs `work` while every tree is drawn as its original: an export is of the map, never of a tab. */
+  onOriginal<T>(work: () => Promise<T>): Promise<T>;
 }
 
 /** Export of the open map (Markdown, PNG, SVG, OPML, FreeMind) and the snapshot the share dialog reads. */
@@ -201,7 +203,8 @@ export class MapExport {
     return svgToPngBlob(svg, width, height, scale, browserPngEnv(window.URL));
   }
   private exportMap(format: "png" | "svg" | "md", target: "vault" | "download"): Promise<void> {
-    return exportMap(this.mapExportSource(), format, target);
+    const work = (): Promise<void> => exportMap(this.mapExportSource(), format, target);
+    return format === "md" ? work() : this.host.onOriginal(work);
   }
   private mapExportSource(): MapExportPorts {
     return {

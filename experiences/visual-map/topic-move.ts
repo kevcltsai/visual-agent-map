@@ -50,6 +50,8 @@ export interface TopicMoveHost {
   crossMapPaste(): CrossMapPaste;
   presentationSession(): PresentationSession;
   render(): void;
+  /** True when one of these cards stands on a tab (a tab changes no tree); it says so. */
+  offTab(ids: readonly string[]): boolean;
 }
 
 /** Moving topics to another parent or place: drag results, chat, keys, the outline and the menus (topic-move.ts). */
@@ -412,6 +414,7 @@ export class TopicMove {
    */
   async moveBranches(roots: MapNode[], target: MapNode | null, clearSelection = true, before?: MapNode): Promise<void> {
     if (!this.map) return;
+    if (this.host.offTab([...(target ? [target.id] : []), ...roots.map(root => root.id)])) return;
     if (!this.runAvailability.mergeUnlocked([...(target ? [target.id] : []), ...roots.map(root => root.id)])) return;
     await this.mapWrite.mapChange(map => {
       const moved = new Set<string>();
@@ -532,6 +535,7 @@ export class TopicMove {
       ids.some(item => this.runAvailability.isMerging(item)) ? t("ui.merge_locked") : null;
     if ("shift" in to) {
       if (!node.parentId) return null;
+      if (this.host.offTab([node.id])) return null;
       const reason = merging([node.id, node.parentId]);
       if (reason) return reason;
       this.mapQueue.enqueue(() => this.shiftSiblingByKey(node, to.shift, false));
@@ -541,6 +545,7 @@ export class TopicMove {
     const parent = to.place === "into" ? target : map.nodes.find(item => item.id === target?.parentId);
     if (!target || !parent || (to.place !== "into" && (target.id === id || target.afterTextId))) return null;
     if (!canParent(map.nodes, id, parent.id)) return t("ui.circular_links_are_not_allowed");
+    if (this.host.offTab([parent.id, node.id])) return null;
     const reason = merging([parent.id, node.id]);
     if (reason) return reason;
     let before: MapNode | undefined;

@@ -109,7 +109,7 @@ export class CardBody {
     // An unresearched topic's placeholder summary repeats its status, so the frontier card stays quiet.
     // While a run streams its answer, the unsaved summary preview takes the place of the stored summary.
     // The summary text (and, for a card with none, the faint "add a summary" line) opens its field on a plain click.
-    // A card of a tree that shows a 白話 tab shows that tab's summary and nothing else in its place; editing it changes the tab's.
+    // A card of a tree that shows a tab shows that tab's summary and nothing else in its place; editing it changes the tab's.
     const held = this.plainView.holds(node.id);
     const summary = held ? (this.plainView.summaryOf(node.id) ?? "") : note?.summary;
     const noSummary = !!note && this.plainView.lacksSummary(node.id, note.summary);

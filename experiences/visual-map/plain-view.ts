@@ -3,7 +3,8 @@ import { t } from "../../i18n";
 import { applyCollapseLevel, clone, descendants, type MapDocument, type MapNode } from "../../map-model";
 import { visibleNodes } from "../../map-graph";
 import { isPlaceholder } from "../../repository";
-import { readPlain, type PlainStored } from "../../core/plain-language/note-store";
+import { joinCardUndo, reverseCardUndo, type CardUndoItem } from "../../map-history";
+import { readPlain, readPlainDetail, type PlainStored } from "../../core/plain-language/note-store";
 import {
   PLAIN_TABS_MAX,
   newPlainTabId,
@@ -28,6 +29,12 @@ export interface PlainViewHost {
   vault(): Vault;
   render(): void;
   closed(): boolean;
+  /** Takes the texts of a deleted tab out of these cards' notes (see PlainLanguageRun.removeTab). */
+  removeTexts(cards: readonly MapNode[], tabId: string): Promise<CardUndoItem[] | undefined>;
+  /** Folded cards the map search holds open now. */
+  opened(): ReadonlySet<string>;
+  /** The tree shows another tab now: an open note beside the map goes to that tab's text. */
+  shown(cards: ReadonlySet<string>): void;
 }
 
 /** What the tab dialog gives back for a tab. */
@@ -38,10 +45,12 @@ interface Cached {
   /** What the file looked like when it was read (modification time and size); "" when the file cannot say. */
   stamp: string;
   plain?: PlainStored;
+  /** Everything the tab has for this card, for the map search. */
+  text?: string;
 }
 
 /**
- * The tab a knowledge tree shows, in memory only: "the tree" (the original) or one of its 白話 tabs. Showing a tab changes only
+ * The tab a knowledge tree shows, in memory only: "the tree" (the original) or one of its tabs. Showing a tab changes only
  * the picture: cards show that tab's summary and preview, the tree is laid out again on a copy of the map for the longer texts
  * (positions and sizes of the map are never written), and nothing is held after the view closes.
  */
@@ -58,11 +67,14 @@ export class PlainView {
   private folds = new Map<string, boolean>();
   private mapId = "";
   private token = 0;
+  /** Counts what was read of the notes: the map search knows by it that its last result is old. */
+  private revision = 0;
   /** A card of a tab can change height without a repaint (a late picture, a font, a status chip): it is placed again. */
   private sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => void this.afterPaint());
   private watched = new Set<Element>();
   /** Card id → the height it had on the original, read as its tree left it: what a write to the map is laid out with. */
   private originals = new Map<string, number>();
+  private refusal: Notice | null = null;
   constructor(private readonly host: PlainViewHost) {}
 
   private get map() {
@@ -75,6 +87,15 @@ export class PlainView {
   /** True when this card's tree shows a tab (the card is not moved or resized, its summary is not edited). */
   holds(id: string): boolean {
     return this.held.has(id);
+  }
+  /** True when this card shows the tab of its tree in `tabs` (root id → tab). */
+  shows(id: string, tabs: ReadonlyMap<string, PlainTab>): boolean {
+    const root = this.held.get(id);
+    return !!root && tabs.get(root)?.id === this.active.get(root);
+  }
+  /** Every card of a tree that shows a tab, now. */
+  cards(): ReadonlySet<string> {
+    return new Set(this.held.keys());
   }
   activeTab(rootId: string): string | undefined {
     return this.active.get(rootId);
@@ -106,6 +127,10 @@ export class PlainView {
       result.set(node.id, top.id);
     }
     return result;
+  }
+
+  private cardsOf(rootId: string): Set<string> {
+    return new Set([...this.rootsOf(this.map?.nodes ?? [])].flatMap(([id, root]) => (root === rootId ? [id] : [])));
   }
 
   /** A tab belongs to the map it was chosen on: another map starts with none. */
@@ -200,14 +225,27 @@ export class PlainView {
     const cached = this.cache.get(id);
     return cached && cached.tab === tab ? cached : undefined;
   }
+  /** What the map search looks through for this card; undefined when its tree shows the original. */
+  searchText(id: string): string | undefined {
+    return this.held.has(id) ? (this.entry(id)?.text ?? "") : undefined;
+  }
+  /** Changes whenever {@link searchText} may say something else. */
+  searchVersion(): string {
+    return this.any() ? `${this.revision}|${[...this.active].join(",")}` : "";
+  }
   /** The summary this card shows in its tab; undefined when the card has no plain version (it shows its title only). */
   summaryOf(id: string): string | undefined {
     return this.entry(id)?.plain?.summary;
   }
-  /** True while a tab is shown, and says why what was pressed is not done there. */
-  refuses(): boolean {
-    if (this.any()) new Notice(t("ui.card_action_off_plain_tab"));
-    return this.any();
+  /**
+   * The one check before a change of the tree: true when any of these cards stands on a tab, and says so (one notice at a time).
+   * Cards of a tree on its original are never refused.
+   */
+  refuses(ids: Iterable<string>): boolean {
+    if (![...ids].some(id => this.holds(id))) return false;
+    this.refusal?.hide?.();
+    this.refusal = new Notice(t("ui.card_action_off_plain_tab"));
+    return true;
   }
   /** True when the card has no summary to show: in a tab, when the tab has none; else when the original is the placeholder. */
   lacksSummary(id: string, original: string): boolean {
@@ -243,10 +281,13 @@ export class PlainView {
       }
       const stamp = file.stat ? `${file.stat.mtime}:${file.stat.size}` : "";
       if (old && old.tab === tab && stamp && old.stamp === stamp) continue;
-      const plain = readPlain(await vault.read(file), tab);
+      const raw = await vault.read(file);
+      const plain = readPlain(raw, tab);
+      const text = [plain?.summary, plain?.preview, readPlainDetail(raw, tab)?.text].filter(Boolean).join("\n");
+      if (old?.tab !== tab || old.text !== text) this.revision++;
       if (!old || old.tab !== tab || old.plain?.summary !== plain?.summary || old.plain?.preview !== plain?.preview)
         changed = true;
-      this.cache.set(node.id, { tab, stamp, ...(plain ? { plain } : {}) });
+      this.cache.set(node.id, { tab, stamp, text, ...(plain ? { plain } : {}) });
     }
     return changed;
   }
@@ -292,7 +333,8 @@ export class PlainView {
     const cards = this.host.mapCanvas().cardEls;
     const drawn = new Map([...this.held.keys()].map(id => [id, cards.get(id)?.offsetHeight ?? 0]));
     const heights = [...drawn.values()].join(",");
-    const key = `${mapSignature(map)}|${[...this.active].join(",")}|${[...this.folds].join(",")}|${heights}`;
+    const opened = this.host.opened();
+    const key = `${mapSignature(map)}|${[...opened].join(",")}|${[...this.active].join(",")}|${[...this.folds].join(",")}|${heights}`;
     if (key === this.placedFor) return false;
     this.placedFor = key;
     if (![...drawn.values()].some(value => value > 0)) return false;
@@ -306,6 +348,7 @@ export class PlainView {
           if (grew.has(node.id)) delete node.height;
           const fold = this.folds.get(node.id);
           if (fold !== undefined) node.collapsed = fold;
+          if (opened.has(node.id)) node.collapsed = false;
         }
         if (!this.tidied) layout.tidyAfterResize(copy, grew);
         else if (copy.nodes.every(node => grew.has(node.id))) layout.arrangeAll(copy);
@@ -404,6 +447,7 @@ export class PlainView {
       this.placedFor = "";
       this.tidied = false;
       this.host.render();
+      this.host.shown(this.cardsOf(rootId));
       return;
     }
     if (this.active.get(rootId) === tabId || !this.tabsOf(rootId).some(tab => tab.id === tabId)) return;
@@ -415,6 +459,32 @@ export class PlainView {
     this.placedFor = "";
     this.tidied = false;
     this.host.render();
+    this.host.shown(this.cardsOf(rootId));
+  }
+  /** Runs `work` while every tree is drawn as its original (an export takes the picture of the map), then shows the tabs again. */
+  async onOriginal<T>(work: () => Promise<T>): Promise<T> {
+    if (!this.any()) return work();
+    const { mapId, tidied } = this;
+    const active = new Map(this.active);
+    const held = [this.positions, this.folds, this.originals].map(map => new Map<string, unknown>(map));
+    this.active.clear();
+    this.host.render();
+    try {
+      return await work();
+    } finally {
+      // Another map, or a tab chosen meanwhile, is what the user wants to see.
+      if (!this.host.closed() && this.mapId === mapId && this.map?.id === mapId && !this.active.size) {
+        this.active = active;
+        [this.positions, this.folds, this.originals] = held as [
+          typeof this.positions,
+          typeof this.folds,
+          typeof this.originals
+        ];
+        this.tidied = tidied;
+        this.placedFor = "";
+        this.host.render();
+      }
+    }
   }
 
   private async saveTabs(rootId: string, tabs: PlainTab[]): Promise<void> {
@@ -453,21 +523,50 @@ export class PlainView {
     });
   }
 
+  /**
+   * Deletes a tab with everything it has in the notes (each backed up first; one that cannot be leaves the tab as it was), as one
+   * undo step. The Undo of the notice brings back the tab and its texts, the user's own ones too.
+   */
   async deleteTab(rootId: string, tabId: string): Promise<void> {
     const tabs = this.tabsOf(rootId);
     const at = tabs.findIndex(item => item.id === tabId);
     if (at < 0) return;
     const gone = tabs[at];
     const shown = this.active.get(rootId) === tabId;
+    const inTree = this.cardsOf(rootId);
+    const cards = (this.map?.nodes ?? []).filter(node => inTree.has(node.id));
+    const { history } = this.host.session();
+    const label = t("ui.plain_menu_delete");
+    const mark = history.mark();
+    // First the tab, so that a run that still writes it leaves the notes alone.
     await this.saveTabs(
       rootId,
       tabs.filter(item => item.id !== tabId)
     );
+    const items = await this.host.removeTexts(cards, tabId);
+    if (!items) {
+      await this.saveTabs(rootId, tabs);
+      history.discardSince(mark);
+      if (shown) await this.select(rootId, tabId);
+      return void new Notice(t("ui.plain_tab_not_deleted_0", gone.name));
+    }
+    if (items.length) history.push(joinCardUndo(items, label));
+    history.collapseSince(mark, label);
     this.host.render();
     this.offerUndo(t("ui.plain_tab_deleted_0", gone.name), async () => {
       const now = this.tabsOf(rootId);
-      if (now.some(item => item.id === gone.id) || now.length >= PLAIN_TABS_MAX) return;
+      if (now.some(item => item.id === gone.id)) return;
+      if (now.length >= PLAIN_TABS_MAX) return void new Notice(t("ui.plain_tab_limit"));
+      const back = history.mark();
+      if (items.length) {
+        const texts = joinCardUndo(items.map(reverseCardUndo), label);
+        await texts.redo();
+        if (texts.skipped.length)
+          new Notice(t("ui.plain_tab_texts_left_0", texts.skipped.join(t("ui.list_separator"))));
+        history.push(texts);
+      }
       await this.saveTabs(rootId, [...now.slice(0, at), gone, ...now.slice(at)]);
+      history.collapseSince(back, t("ui.undo"));
       if (shown) await this.select(rootId, tabId);
       else this.host.render();
     });

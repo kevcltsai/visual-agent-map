@@ -4,7 +4,7 @@ import { REFERENCE_START } from "../repository-note-body";
 import { isPlainTabId } from "./tabs";
 
 /**
- * The 白話版 of one card for one tab, kept in the card's own note and nowhere else:
+ * The rewritten version of one card for one tab, kept in the card's own note and nowhere else:
  * frontmatter `plain-summary-<tab>`, `plain-source-<tab>` (hash of the original summary and preview it was written from) and
  * `plain-hash-<tab>` (hash of the text as written: any other text is the user's); the preview is a section `## … · <tab>` between
  * two markers. Writing touches only these keys and this section: every other byte of the note stays.
@@ -61,7 +61,7 @@ function sectionBounds(
   return { from, to: end + close(tab, part).length, body: content.slice(bodyFrom, end).trim() };
 }
 
-/** The stored 白話版 of a tab; undefined when the card has neither a summary nor a preview for it. */
+/** The stored rewritten version of a tab; undefined when the card has neither a summary nor a preview for it. */
 export function readPlain(content: string, tab: string): PlainStored | undefined {
   if (!isPlainTabId(tab)) return undefined;
   const fm = frontmatter(content);
@@ -94,6 +94,13 @@ const safePreview = (preview: string): string =>
     .replace(/^(\s*>\s*)\[!/gm, "$1\\[!")
     .trim();
 
+/** The note with a section added at the end of its text, before the list of references. */
+function withBlock(content: string, block: string): string {
+  const reference = content.indexOf(REFERENCE_START);
+  if (reference < 0) return `${content.replace(/\n*$/, "")}\n\n${block}\n`;
+  return `${content.slice(0, reference).replace(/\n*$/, "")}\n\n${block}\n\n${content.slice(reference)}`;
+}
+
 /**
  * The note with the 白话版 of `tab` written (or removed when `stored` is undefined). `heading` is the visible title of the section
  * (it ends with the tab's name). Only the three keys and the section change.
@@ -111,14 +118,46 @@ export function writePlain(content: string, tab: string, stored: PlainStored | u
   const preview = safePreview(stored.preview);
   if (!preview) return withKeys;
   const block = `## ${heading.replace(/\s+/g, " ").trim()}\n\n${open(tab)}\n${preview}\n${close(tab)}`;
-  const reference = withKeys.indexOf(REFERENCE_START);
-  if (reference < 0) return `${withKeys.replace(/\n*$/, "")}\n\n${block}\n`;
-  return `${withKeys.slice(0, reference).replace(/\n*$/, "")}\n\n${block}\n\n${withKeys.slice(reference)}`;
+  return withBlock(withKeys, block);
 }
 
 /** True when the text is no longer the one a run wrote: it is the user's, and no run replaces it. */
 export const plainEdited = (stored: PlainStored | undefined): boolean =>
   !!stored?.hash && stored.hash !== plainTextHash(stored);
+
+const tabKeys = (tab: string): string[] => [...Object.values(keys(tab)), ...Object.values(detailKeys(tab))];
+const PARTS: readonly Part[] = ["plain", "plain-detail"];
+/** The note without anything of this tab (its keys and its two sections, with the blank line before each); every other byte stays. */
+export function removePlainTab(content: string, tab: string): string {
+  if (!isPlainTabId(tab)) throw new Error("Invalid plain tab id");
+  let next = content;
+  for (const part of PARTS) {
+    const bounds = sectionBounds(next, tab, part);
+    if (bounds) next = next.slice(0, bounds.from).replace(/\n\n$/, "") + next.slice(bounds.to);
+  }
+  const has = tabKeys(tab).some(key =>
+    new RegExp(`^${key}\\s*:`, "m").test(/^---\r?\n[\s\S]*?\r?\n---/.exec(next)?.[0] ?? "")
+  );
+  return has ? setFrontmatterKeys(next, Object.fromEntries(tabKeys(tab).map(key => [key, null]))) : next;
+}
+/**
+ * The note with what `from` (the note before {@link removePlainTab}) held of this tab put back as it was written. A note that was
+ * not changed since is `from` again, byte for byte; in one that was, only this tab's keys and sections are added.
+ */
+export function putPlainTabBack(content: string, from: string, tab: string): string {
+  if (content === from || removePlainTab(content, tab) !== content) return content;
+  if (content === removePlainTab(from, tab)) return from;
+  const old = frontmatter(from);
+  let next = setFrontmatterKeys(
+    content,
+    Object.fromEntries(tabKeys(tab).flatMap(key => (typeof old[key] === "string" ? [[key, old[key]]] : [])))
+  );
+  for (const part of PARTS) {
+    const bounds = sectionBounds(from, tab, part);
+    if (bounds) next = withBlock(next, from.slice(bounds.from, bounds.to));
+  }
+  return next;
+}
 
 /** The hash of a summary the user typed: it never matches a text. */
 const USER_HASH = "v1:user";
@@ -145,7 +184,7 @@ export function plainLine(content: string, tab: string): number | undefined {
 }
 
 /**
- * The 白話 content of one card for one tab. It sits beside the original Detail, which is never touched: frontmatter `plain-detail-source-<tab>` (hash of the original Detail it was written from)
+ * The rewritten content of one card for one tab. It sits beside the original Detail, which is never touched: frontmatter `plain-detail-source-<tab>` (hash of the original Detail it was written from)
  * and `plain-detail-hash-<tab>` (hash of the text as written; any other text is the user's), and a section between two markers.
  */
 export interface PlainDetailStored {
@@ -172,7 +211,7 @@ export function readPlainDetail(content: string, tab: string): PlainDetailStored
   return { text: body, source: text(fm[k.source]), hash: text(fm[k.hash]) };
 }
 
-/** The note with this tab's 白話 Detail written (or removed when `stored` is undefined). Only its two keys and its section change. */
+/** The note with this tab's rewritten Detail written (or removed when `stored` is undefined). Only its two keys and its section change. */
 export function writePlainDetail(
   content: string,
   tab: string,
@@ -186,7 +225,5 @@ export function writePlainDetail(
   const withKeys = setFrontmatterKeys(bare, { [k.source]: stored.source, [k.hash]: stored.hash });
   const body = safePreview(stored.text);
   const block = `## ${heading.replace(/\s+/g, " ").trim()}\n\n${open(tab, "plain-detail")}\n${body}\n${close(tab, "plain-detail")}`;
-  const reference = withKeys.indexOf(REFERENCE_START);
-  if (reference < 0) return `${withKeys.replace(/\n*$/, "")}\n\n${block}\n`;
-  return `${withKeys.slice(0, reference).replace(/\n*$/, "")}\n\n${block}\n\n${withKeys.slice(reference)}`;
+  return withBlock(withKeys, block);
 }

@@ -29,6 +29,8 @@ export interface MapClipboardHost {
   closed(): boolean;
   loading(): boolean;
   readOnly(): boolean;
+  /** True when one of these cards stands on a tab (a tab changes no tree); it says so. */
+  offTab(ids: readonly string[]): boolean;
   isActiveView(): boolean;
   selection(): TopicSelection;
   notes(): Map<string, Note>;
@@ -99,6 +101,7 @@ export class MapClipboard {
       new Notice(t("ui.clipboard_cut_readonly"));
       return;
     }
+    if (mode === "cut" && this.host.offTab(ids)) return;
     // Selected text (for example in a preview) is copied as text, not as a branch.
     const selection = this.contentEl.ownerDocument?.getSelection?.();
     if (selection && !selection.isCollapsed && selection.anchorNode && this.contentEl.contains(selection.anchorNode))

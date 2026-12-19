@@ -58,3 +58,40 @@ test('the stored briefs of one tree read its root once', async () => {
   await h.view.topicIntegration.storedBriefsFor(h.kids, async () => 'en', signal());
   assert.deepEqual([reads.of.get(h.root.path), reads.total()], [1, 5]);
 });
+
+test('marking the cards of a run reads each note once and looks at the tree once', async () => {
+  const h = await harness({ children: 3 });
+  // Every card rests on Kid1.
+  h.view.map.topicRelations = h.kids.slice(1).map(kid => ({ kind: 'derives_from', from: kid.id, to: h.kids[0].id }));
+  await researchEach(h);
+  const reads = count(h.repo, 'readNote');
+  let looks = 0;
+  const list = h.view.treeAlignment.treeCardList.bind(h.view.treeAlignment);
+  h.view.treeAlignment.treeCardList = () => { looks++; return list(); };
+  await h.view.treeAlignment.markAligned(allIds(h));
+  assert.equal(looks, 1);
+  assert.ok([...reads.of.values()].every(n => n === 1), JSON.stringify([...reads.of]));
+  assert.equal((await h.repo.readNote(h.root.path, h.view.map)).alignedTo.length, 4);
+  for (const kid of h.kids.slice(1)) assert.equal((await h.repo.readNote(kid.path, h.view.map)).alignedTo.length, 1);
+});
+
+test('marks that follow a rewritten summary, and marks of a map that is closed, read the notes a few at a time', async () => {
+  const h = await harness({ children: 6 });
+  await researchEach(h);
+  await h.view.treeAlignment.markAligned([h.root.id]);
+  const before = await h.repo.readNote(h.kids[0].path, h.view.map);
+  await h.repo.updateNote(h.kids[0].path, { summary: 'another' });
+  const after = await h.repo.readNote(h.kids[0].path, h.view.map);
+  const reads = count(h.repo, 'readNote');
+  const marks = async () => (await h.repo.readNote(h.root.path, h.view.map)).alignedTo.find(item => item.startsWith(h.kids[0].id));
+  const old = await marks();
+  reads.of.clear();
+  await h.view.treeAlignment.followSummaries(h.view.map, [{ id: h.kids[0].id, before, after }]);
+  assert.ok(reads.peak > 1);
+  assert.equal(reads.total(), 8, 'seven cards, and the one that is written again right before its write');
+  assert.notEqual(await marks(), old);
+  reads.peak = 0;
+  h.view.closed = true;
+  await h.view.treeAlignment.markAligned([h.root.id], { path: MAP, id: 'map-a' });
+  assert.ok(reads.peak > 1);
+});

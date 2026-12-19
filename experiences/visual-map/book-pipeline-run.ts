@@ -1169,28 +1169,30 @@ export class BookPipelineRuns {
       // Only the units that will really run are counted (the same key check the round makes: a hand-edited chapter is skipped), so the limit is raised for them alone.
       // A locked chapter (ai-flows AI lock) is not a unit; a round left with nothing but locked units is refused as locked, before any call.
       let lockedOut = false;
-      const chapterKey = async (id: string): Promise<string | undefined> => {
+      const chapterNow = async (id: string): Promise<{ key: string; aiLocked: boolean } | undefined> => {
         const info = drive.cards.get(id);
         const card = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
         return card
-          ? aiProofKey(cardRevision(drive.store.state, id), aiProofBody(chapterBody(card.detail)))
+          ? {
+              key: aiProofKey(cardRevision(drive.store.state, id), aiProofBody(chapterBody(card.detail))),
+              aiLocked: !!card.aiLocked
+            }
           : undefined;
       };
       const keyOf = (input: { chapters: readonly { text: string }[] }): string =>
         aiProofKey(0, input.chapters.map(chapter => chapter.text).join("\n\u0000\n"));
       const bookKey = async (): Promise<string | undefined> => {
-        const input = await this.proof.bookProofInput(drive).catch(() => undefined);
+        const input = await this.proof.bookProofInput(drive, false).catch(() => undefined);
         return input ? keyOf(input) : undefined;
       };
       const chapterIds: string[] = [];
       for (const id of effectiveOrder(data)) {
-        const key = await chapterKey(id);
-        if (key === undefined || !reopenAiRound(data, id, key).accepted) continue;
-        const info = drive.cards.get(id);
-        if (info && (await this.ports.readCard(info.path).catch(() => undefined))?.aiLocked) lockedOut = true;
+        const now = await chapterNow(id);
+        if (!now || !reopenAiRound(data, id, now.key).accepted) continue;
+        if (now.aiLocked) lockedOut = true;
         else chapterIds.push(id);
       }
-      const input = await this.proof.bookProofInput(drive).catch(() => undefined);
+      const input = await this.proof.bookProofInput(drive, false).catch(() => undefined);
       const reopened = input !== undefined ? reopenAiRound(data, undefined, keyOf(input)) : undefined;
       let withBook = !!reopened?.accepted;
       if (withBook && bookRoundAllLocked(reopened?.state.bookProof?.pending ?? [], input)) {
@@ -1234,7 +1236,7 @@ export class BookPipelineRuns {
           if (before !== undefined && drive.store.state.bookProof?.key === before) chaptersKey = before;
           for (const id of chapterIds) {
             if (!live()) break;
-            const key = await chapterKey(id);
+            const key = (await chapterNow(id))?.key;
             const opened =
               key !== undefined ? await drive.store.commit(state => reopenAiRound(state, id, key)) : undefined;
             if (!opened?.accepted) {

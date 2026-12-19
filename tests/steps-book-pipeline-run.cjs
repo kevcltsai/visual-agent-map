@@ -5704,6 +5704,22 @@ test('P1 fix again: the book was still_present + unfixable; one round = exactly 
   assert.ok(after.aiProof[r.nodes[2].id].again === undefined && !after.bookProof.again);
 });
 
+test('P1 fix again: the round\'s set-up reads a chapter it will fix no more often than the others, and the book key is taken without the whole-book checks', async () => {
+  const { r, st } = await againRig();
+  const reads = new Map(); const read = r.ports.readCard;
+  r.ports.readCard = async path => { reads.set(path, (reads.get(path) ?? 0) + 1); return read(path); };
+  const inputOf = r.runs.proof.bookProofInput.bind(r.runs.proof); const checked = [];
+  r.runs.proof.bookProofInput = (drive, withHints = true) => { checked.push(withHints); return inputOf(drive, withHints); };
+  const raw = r.raw(1);
+  r.contents.set(r.nodes[1].path, raw.replace(/^---\n/, '---\nai-locked: true\n'));
+  await assert.rejects(r.runs.fixAgain(r.mapPath), err => err.code === 'ai_locked');
+  assert.equal(reads.get(r.nodes[1].path), reads.get(r.nodes[2].path));
+  r.contents.set(r.nodes[1].path, raw);
+  st.again = true;
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  assert.ok(checked.length >= 4 && checked.every(withHints => withHints === false), `${checked}`);
+});
+
 test('P1 fix again: a still-present problem after the round stays still_present (counts do not drop); the new check re-listing the unfixable one does not duplicate it', async () => {
   const { r, v, applied, st } = await againRig();
   st.again = true; st.mode = 'redetect';

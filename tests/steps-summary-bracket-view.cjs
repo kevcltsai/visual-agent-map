@@ -494,7 +494,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   assert.deepEqual(h.menus.at(-1).items.map(i => i.title), ['Add summary bracket'], 'several topics: only the bracket');
 });
 
-test('a failed save gives the typed text back: a new bracket and a stored one open their editor again; a refused range does not', async () => {
+test('a failed save gives the typed text back: a new bracket and a stored one open their editor again', async () => {
   const h = await harness();
   const write = h.view.mapWrite.mapChangeSnapshots;
   const fail = async () => { h.view.render(); throw new Error('disk full'); };

@@ -822,7 +822,7 @@ test('the focus a press gives a tool button does not re-place the tool row under
   assert.equal(aligned.length, 1, 'keyboard focus still places the row');
 });
 
-test('a title or summary whose save fails opens its field again with the typed text; another open field or map keeps it closed', async () => {
+test('a title or summary whose save fails opens its field again with the typed text; another open field is not replaced', async () => {
   const h = await harness(); await withSummary(h, 'leaf', 'Some summary'); place(h, 'leaf');
   const real = h.view.mapWrite.noteChange;
   const fail = async () => { throw new Error('disk full'); };

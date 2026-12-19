@@ -2505,6 +2505,40 @@ integrationTest('hypothesis-evidence: fitKindShape sets the side padding from th
   for (const kind of ['topic', 'action']) { const plain = { offsetWidth: 280, clientHeight: 100, style: {} }; f.view.cardFit.fitKindShape(plain, kind); assert.deepEqual(plain.style, {}, `${kind} keeps the stylesheet padding`); }
   const hidden = { offsetWidth: 0, clientHeight: 0, style: {} }; f.view.cardFit.fitKindShape(hidden, 'atomic'); assert.deepEqual(hidden.style, {}, 'a card that is not laid out is not fitted');
 });
+integrationTest('a resize measures all the shaped cards together: the number of layouts does not grow with the map, and each card gets the padding it gets alone', () => {
+  const f = heFixture({});
+  // A card whose height follows its side padding and its own height, as the page would lay it out; counts a layout for each read after a write.
+  const page = { dirty: true, layouts: 0 };
+  const read = value => { if (page.dirty) { page.dirty = false; page.layouts++; } return value; };
+  const make = i => {
+    const style = {};
+    const write = name => ({ get: () => style[name] ?? '', set: value => { style[name] = value; page.dirty = true; } });
+    return {
+      style: Object.defineProperties({ removeProperty: name => { delete style[name]; page.dirty = true; } }, { padding: write('padding'), height: write('height') }),
+      dataset: { nodeId: `c${i}` }, toggleClass() {}, querySelector: () => null,
+      get offsetWidth() { return read(240 + i * 10); }, get offsetHeight() { return read(90); }, get scrollHeight() { return read(90); },
+      get clientHeight() { return read(style.height ? 1 : 60 + i * 7); }
+    };
+  };
+  const kinds = ['hypothesis', 'atomic', 'conclusion', 'topic', 'evidence'];
+  const run = (count, fit) => {
+    const cards = Array.from({ length: count }, (_, i) => [make(i), kinds[i % kinds.length]]);
+    cards.forEach(([card], i) => { if (i % 4 === 1) card.style.height = '150px'; });
+    page.dirty = true; page.layouts = 0;
+    fit(cards);
+    return { layouts: page.layouts, styles: cards.map(([card]) => [card.style.padding, card.style.height]) };
+  };
+  const together = cards => {
+    f.view.map = { ...f.view.map, nodes: cards.map(([card]) => ({ id: card.dataset.nodeId })) };
+    f.view.mapCanvas.stageEl = {}; f.view.mapCanvas.cardEls = new Map(cards.map(([card]) => [card.dataset.nodeId, card]));
+    f.view.cardContext.topicKindOf = id => cards.find(([card]) => card.dataset.nodeId === id)[1];
+    f.view.cardFit.fitKindShapes();
+  };
+  const few = run(5, together), many = run(60, together);
+  assert.equal(many.layouts, few.layouts, `${few.layouts} layouts for 5 cards, ${many.layouts} for 60`);
+  assert.deepEqual(many.styles, run(60, cards => cards.forEach(([card, kind]) => f.view.cardFit.fitKindShape(card, kind))).styles);
+  assert.ok(many.styles[1][0] && many.styles[1][1] === '150px', 'a set height is kept and did not feed the measure');
+});
 integrationTest('hypothesis-evidence: styles.css clamps an atomic title to two lines and gives each non-ordinary type its tint, its shape rules and a 3px action corner', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.match(css, /^\[data-topic-kind="atomic"\] \.vam-card-title \{[^}]*-webkit-line-clamp: 2;[^}]*overflow: hidden;/m);

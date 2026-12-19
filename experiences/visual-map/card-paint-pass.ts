@@ -1,5 +1,6 @@
 import { analysisRoles, branchSizeResolver, childIndex } from "../../map-graph";
 import { type MapDocument, type MapNode } from "../../map-model";
+import { type TopicKind } from "../../note-values";
 import { cardIndex, type CardIndex } from "./card-index";
 import { type BookStructure } from "../../core/book-pipeline/structure";
 import { type BookStart } from "./book-start";
@@ -26,6 +27,7 @@ export interface CardPaintPassHost {
   canvasNodes(): MapNode[];
   renderNode(node: MapNode, cut: ReadonlySet<string>): void;
   drawEdges(): void;
+  fitCards(cards: Array<[HTMLElement, TopicKind]>): void;
 }
 
 /** Draws many cards in one pass with the lookups computed once, and redraws the ones whose notes have just arrived. */
@@ -40,7 +42,7 @@ export class CardPaintPass {
   /** The book structure computed once for a whole paint (every card asks for its place); null outside a paint. */
   paintBookStructure: { value: BookStructure | undefined } | null = null;
   /** Card measurements waiting for the paint to finish building every card; null outside a paint. */
-  pendingCardFits: Array<() => void> | null = null;
+  pendingCardFits: Array<[HTMLElement, TopicKind]> | null = null;
 
   constructor(private readonly host: CardPaintPassHost) {}
   private get map(): MapDocument | null {
@@ -106,7 +108,7 @@ export class CardPaintPass {
    */
   drawCards(draw: (cut: ReturnType<CardMarks["cutIds"]>) => void): void {
     const map = this.map;
-    const fits: Array<() => void> = [];
+    const fits: Array<[HTMLElement, TopicKind]> = [];
     this.uiParts.renderingCard = true;
     this.paintChildren = map ? childIndex(map.nodes) : null;
     this.paintBranchSize = this.paintChildren ? branchSizeResolver(this.paintChildren) : null;
@@ -130,7 +132,7 @@ export class CardPaintPass {
       this.bookStart.paintBookModel = null;
       this.pendingCardFits = null;
     }
-    for (const fit of fits) fit();
+    this.host.fitCards(fits);
   }
   /** Redraws only the cards whose notes arrived since the last batch, in place, then the lines once. */
   rebuildLoadedCards(load: NoteLoadState): void {

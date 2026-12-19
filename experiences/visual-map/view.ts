@@ -1305,7 +1305,8 @@ export class VisualAgentMapView extends ItemView {
       dragging: () => this.canvasHold.dragging,
       canvasNodes: () => this.keyboardNav.canvasNodes(),
       renderNode: (node, cut) => this.renderNode(node, cut),
-      drawEdges: () => this.edgeLayer.drawEdges()
+      drawEdges: () => this.edgeLayer.drawEdges(),
+      fitCards: cards => this.cardFit.fitCards(cards)
     }));
   }
   private branchFocusState?: BranchFocus;
@@ -3492,8 +3493,7 @@ export class VisualAgentMapView extends ItemView {
     // During a paint every card is built first and measured afterwards: measuring each card as it is added would make the
     // browser lay out the whole stage once per card.
     const shapeKind = this.cardContext.topicKindOf(node.id);
-    if (this.cardPaintPass.pendingCardFits)
-      this.cardPaintPass.pendingCardFits.push(() => this.cardFit.fitKindShape(card, shapeKind));
+    if (this.cardPaintPass.pendingCardFits) this.cardPaintPass.pendingCardFits.push([card, shapeKind]);
     else this.cardFit.fitKindShape(card, shapeKind);
   }
   /** Removes the hover preview at once, so it does not sit over a handle drag. */

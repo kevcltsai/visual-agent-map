@@ -97,23 +97,36 @@ export class CardFit {
    * left with the stylesheet's fallback padding and fitted by the next resize.
    */
   fitKindShape(card: HTMLElement, kind: TopicKind): void {
-    this.fitKindShapeBody(card, kind);
-    this.refreshCardHeightState(card);
+    this.fitCards([[card, kind]]);
+  }
+  /** fitKindShape over many cards without interleaving: every step reads all cards, then writes all cards. */
+  fitCards(cards: Array<[HTMLElement, TopicKind]>): void {
+    this.padCards(cards);
+    this.refreshCardHeightStates(cards.map(([card]) => card));
   }
   /**
    * Called after every fit (so after every render and text change, when the card is laid out): a card with a set height is
    * marked .is-clipped while its content does not fit (the fade and the ellipsis show), and a card without one tells the
    * height handle its real height, which only exists once it is laid out.
    */
-  private refreshCardHeightState(card: HTMLElement): void {
-    const node = this.host.cardPaintPass().mapNodeById(card.dataset?.nodeId);
-    if (!node) return;
-    // A card that loses its height is rebuilt by the repaint, so only a set height has a state to refresh here.
-    if (node.height && card.style.height !== "") this.measureClipped(card);
-    else if (card.offsetHeight && !node.height)
-      card
-        .querySelector<HTMLElement>(".vam-card-resize-y")
-        ?.setAttribute("aria-valuenow", String(clampCardHeight(card.offsetHeight)));
+  private refreshCardHeightStates(cards: HTMLElement[]): void {
+    const set: HTMLElement[] = [],
+      free: HTMLElement[] = [];
+    for (const card of cards) {
+      const node = this.host.cardPaintPass().mapNodeById(card.dataset?.nodeId);
+      if (!node) continue;
+      // A card that loses its height is rebuilt by the repaint, so only a set height has a state to refresh here.
+      if (!node.height) free.push(card);
+      else if (card.style.height !== "") set.push(card);
+    }
+    this.measureClippedBatch(set);
+    const heights = free.map(card => card.offsetHeight);
+    free.forEach((card, i) => {
+      if (heights[i])
+        card
+          .querySelector<HTMLElement>(".vam-card-resize-y")
+          ?.setAttribute("aria-valuenow", String(clampCardHeight(heights[i])));
+    });
   }
   /**
    * Whether a fixed-height card cuts its content. The clipped layout shrinks the content to fit, so the check runs with
@@ -153,31 +166,37 @@ export class CardFit {
     card.createSpan({ cls: "vam-card-more", text: "…", attr: { "aria-hidden": "true" } });
   }
   fitKindShapeBody(card: HTMLElement, kind: TopicKind): void {
-    if (!hasSvgShape(kind)) return;
-    const width = card.offsetWidth;
-    if (!width) return;
-    // A set height must not feed the measure below: the padding follows the text's natural height.
-    const fixedHeight = card.style.height;
-    if (fixedHeight) card.style.removeProperty("height");
-    try {
-      this.fitKindShapePadding(card, kind, width);
-    } finally {
-      if (fixedHeight) card.style.height = fixedHeight;
-    }
+    this.padCards([[card, kind]]);
   }
-  private fitKindShapePadding(card: HTMLElement, kind: TopicKind, width: number): void {
-    const sides = shapeInsets(kind, { width, height: 0 });
-    card.style.padding = `0 ${sides.right}px 0 ${sides.left}px`;
-    const height = card.clientHeight;
-    const insets = shapeInsets(kind, { width, height });
-    card.style.padding = `${insets.top}px ${insets.right}px ${insets.bottom}px ${insets.left}px`;
+  private padCards(cards: Array<[HTMLElement, TopicKind]>): void {
+    const laid = cards
+      .filter(([, kind]) => hasSvgShape(kind))
+      .map(([card, kind]) => ({ card, kind, width: card.offsetWidth, fixedHeight: card.style.height }))
+      .filter(({ width }) => width);
+    try {
+      for (const { card, kind, width, fixedHeight } of laid) {
+        // A set height must not feed the measure below: the padding follows the text's natural height.
+        if (fixedHeight) card.style.removeProperty("height");
+        const sides = shapeInsets(kind, { width, height: 0 });
+        card.style.padding = `0 ${sides.right}px 0 ${sides.left}px`;
+      }
+      const heights = laid.map(({ card }) => card.clientHeight);
+      laid.forEach(({ card, kind, width }, i) => {
+        const insets = shapeInsets(kind, { width, height: heights[i] });
+        card.style.padding = `${insets.top}px ${insets.right}px ${insets.bottom}px ${insets.left}px`;
+      });
+    } finally {
+      for (const { card, fixedHeight } of laid) if (fixedHeight) card.style.height = fixedHeight;
+    }
   }
   fitKindShapes(): void {
     if (!this.mapCanvas.stageEl) return;
+    const cards: Array<[HTMLElement, TopicKind]> = [];
     for (const node of this.map?.nodes ?? []) {
       const card = this.mapCanvas.cardEls.get(node.id);
-      if (card) this.fitKindShape(card, this.cardContext.topicKindOf(node.id));
+      if (card) cards.push([card, this.cardContext.topicKindOf(node.id)]);
     }
+    this.fitCards(cards);
   }
   /**
    * A layout runs before a card is drawn at its final size: a cover's picture arrives later, a diamond's padding is fitted after

@@ -133,9 +133,9 @@ export class CardToolbar {
     tools.style.removeProperty("margin-left");
     const canvasRect = this.mapCanvas.viewportEl.getBoundingClientRect();
     // Tab bookmarks standing inside the canvas's right edge take that strip of it.
-    const marks = Array.from(this.host.contentEl().querySelectorAll?.<HTMLElement>(".vam-plain-bar.is-edge") ?? []).filter(
-      mark => mark.style.visibility !== "hidden"
-    );
+    const marks = Array.from(
+      this.host.contentEl().querySelectorAll?.<HTMLElement>(".vam-plain-bar.is-edge") ?? []
+    ).filter(mark => mark.style.visibility !== "hidden");
     const right = Math.min(canvasRect.right, ...marks.map(mark => mark.getBoundingClientRect().left));
     const visible = { left: visibleLeft, right };
     const place = cardToolsPlacement(cardRect, tools.getBoundingClientRect().width, visible, 10 * zoom);
@@ -146,7 +146,11 @@ export class CardToolbar {
       tools.style.maxWidth = `${place.maxWidth / (zoom * Math.max(1, 1 / zoom))}px`;
     }
     if (place.shift) tools.style.marginLeft = `${place.shift / zoom}px`;
-    this.placeCardTools(card, tools, cardRect, place, zoom, { ...visible, top: canvasRect.top, bottom: canvasRect.bottom });
+    this.placeCardTools(card, tools, cardRect, place, zoom, {
+      ...visible,
+      top: canvasRect.top,
+      bottom: canvasRect.bottom
+    });
   }
   /**
    * Puts the selected card's tool row on a side where it covers no other card (above, below, then beside), and pans the

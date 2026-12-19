@@ -16,10 +16,14 @@ Both kinds:
 - Each card must be understood on its own: no "as above" or "the earlier point".
 
 When `mode` is `tone`:
-- `summary`, `preview` and `content` are each the card's field of the same name rewritten; where the card's field is an empty string, answer an empty string.
-- Write what the original has: facts, numbers, units, dates and conditions all stay; add nothing, leave nothing out, make up no story. There is no length limit; do not drop content to be shorter.
-- Keep the structure of the original: line breaks, paragraphs, heading levels, lists and tables (one sentence followed by a list stays one sentence followed by a list); the `[!…]` mark of a callout becomes a bold line.
-- Every sentence must be heard in the voice of `style`; put what this reader would not follow into words they know, or explain it on the spot. An everyday comparison is fine but holds no number the original does not have.
+- Write as someone good at explaining would say it to the reader's face, so it reads well aloud. The voice of `style` shows in the choice of words, the length of sentences and the order of explaining, not in tags and verbal habits: "you know", "right?", "think about it" appear only now and then in a whole batch.
+- One thing per sentence. Say what happens first, then give its name; explain a hard word in a sentence of its own, not in brackets.
+- Only the voice changes: no new angle, and make up no story plot or characters.
+- When the card's `summary` or `preview` has text, write both, and never the same text in the two; when both are empty strings, answer both as empty strings:
+  - `preview`: the full version. Explain the idea from the start: what it is, why it holds and when. Arrange the explanation anew instead of rewriting sentence by sentence; every fact, number, unit, date, condition and exception of the card's `summary` and `preview` is in it. The content decides the length; stop when it is told. Use paragraphs. When the original is only a sentence or two, add the reason and one everyday example from knowledge you are sure of; do not guess at what you are not sure of. Start each card from its own matter, each in a different way. Keep a list, table or code the card has.
+  - `summary`: one or two sentences (about 40 words at most) that let someone who has not read `preview` understand the idea and its condition.
+- When the card's `content` has text, rewrite it the same way: facts, numbers, units, dates and conditions all stay; add nothing, leave nothing out, do not shorten; keep its paragraphs, headings, lists and tables (the `[!…]` mark of a callout becomes a bold line). When the card has none, answer an empty string.
+- Put in no number the original does not have: the numbers of `summary` and `preview` come only from the card's `summary` and `preview`, those of `content` only from the card's `content`; an example names no particular price, rate or number of days (not in words either).
 - Answer `invented` as an empty array and `insufficient` as false.
 
 When `mode` is `retell`:
@@ -29,7 +33,7 @@ When `mode` is `retell`:
 - Give each card its own setting, people and opening from its own subject, clearly unlike the others: not "Once upon a time there was a…" every time, and no shared kind of character or formula.
 - When the card's `summary` or `preview` has text, write both:
   - `preview`: the full version. The content decides the length; stop when it is told. Use paragraphs. End with one or two sentences naming the idea and when it applies.
-  - `summary`: one or two sentences (about 40 words at most), that let someone who has not read `preview` understand the idea and its condition, with a touch of this angle (a character or scene). It is not a teaser for the story and repeats no sentence of `preview`.
+  - `summary`: one or two sentences (about 40 words at most) that say the idea and its condition in plain words. The reader has not seen `preview` yet, so name no character or scene from it.
 - When the card's `content` has text, `content` tells every point in it (conditions and exceptions too) from the same angle, organized as you like; when the card has none, answer an empty string.
 - A story may make up prices, days, amounts and the like. List in `invented` every number written in digits that the original does not have; the original's numbers need no listing.
 - When the original says too little, fill in the mechanism and examples from knowledge you are sure of. Only when it cannot be explained without current figures or specific facts (a year's interest rate, a company's present state, how some event went) that the original does not give, set `insufficient` to true and answer the three text fields as empty strings instead of forcing it.

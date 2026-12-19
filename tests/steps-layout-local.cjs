@@ -534,3 +534,37 @@ test('first look: a map opened zoomed out (under 60%) has no cards covering each
   assert.equal(h.named('b').y, after);
   assert.equal(h.view.history.past.length, writes, 'back at normal zoom nothing more is written');
 });
+
+test('cardsOverlapAny measures each shown card at most once and answers as it did with a measure per pair', () => {
+  const layout = support.load('map-layout.ts'), graph = support.load('map-graph.ts');
+  // The answer as it was computed before: both boxes measured for every pair.
+  const pairwise = (nodes, ids, heightOf, widthOf, room = 0) => {
+    const shown = graph.visibleNodes(nodes);
+    const box = n => ({ left: n.x, right: n.x + (widthOf?.(n.id) ?? n.width ?? graph.CARD_WIDTH), top: n.y, bottom: n.y + heightOf(n.id) });
+    return shown.some(n => ids.has(n.id) && shown.some(o => {
+      if (o.id === n.id) return false;
+      const a = box(n), b = box(o);
+      return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom + room;
+    }));
+  };
+  let seed = 11;
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const seen = { true: 0, false: 0 };
+  for (let run = 0; run < 600; run++) {
+    const count = 1 + Math.floor(random() * 14);
+    const nodes = Array.from({ length: count }, (_, i) => Object.assign(support.node(`n${random() < 0.05 ? 0 : i}`, i && random() < 0.8 ? `n${Math.floor(random() * i)}` : null),
+      { x: Math.floor(random() * 4000), y: Math.floor(random() * 2500), collapsed: random() < 0.15, ...(random() < 0.3 ? { width: 200 + Math.floor(random() * 300) } : {}) }));
+    const heights = new Map(nodes.map(n => [n.id, 60 + Math.floor(random() * 300)]));
+    const ids = new Set(nodes.filter(() => random() < 0.4).map(n => n.id));
+    const widthOf = random() < 0.5 ? id => (id === 'n1' ? 700 : undefined) : undefined, room = random() < 0.5 ? 0 : 40;
+    const calls = [];
+    const now = layout.cardsOverlapAny(nodes, ids, id => { calls.push(id); return heights.get(id); }, widthOf, room);
+    assert.equal(now, pairwise(nodes, ids, id => heights.get(id), widthOf, room), `run ${run}`);
+    assert.ok(calls.length <= nodes.length, `${calls.length} measures for ${nodes.length} cards`);
+    seen[now]++;
+  }
+  assert.ok(seen.true > 50 && seen.false > 50, 'both answers came up often');
+  let measured = 0;
+  layout.cardsOverlapAny([support.node('a', null), support.node('b', null)], new Set(['gone']), () => { measured++; return 10; });
+  assert.equal(measured, 0, 'nothing is measured when no card of the set is shown');
+});

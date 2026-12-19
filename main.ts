@@ -1165,15 +1165,16 @@ export default class VisualAgentMapPlugin extends Plugin {
       await (this.pendingTreeProposals as PendingSuggestions<TreeProposal>).load();
       this.kfOperations = new KfOperationStore(adapter, normalizePath(`${this.manifest.dir}/kf-operations.json`));
       await this.kfOperations.load();
-      this.annotationStore = new AnnotationStore(
-        adapter,
-        normalizePath(`${this.manifest.dir}/markdown-annotations.json`),
-        error =>
-          this.logs.appendLog(
-            "error",
-            `markdown-annotations.json: ${error instanceof Error ? error.message : String(error)}`
-          )
-      );
+      const annotationsPath = normalizePath(`${this.manifest.dir}/markdown-annotations.json`);
+      let annotationsFailed = false;
+      this.annotationStore = new AnnotationStore(adapter, annotationsPath, error => {
+        this.logs.appendLog(
+          "error",
+          `markdown-annotations.json: ${error instanceof Error ? error.message : String(error)}`
+        );
+        if (!annotationsFailed) new Notice(t("ui.annotation_store_failed_0", annotationsPath));
+        annotationsFailed = true;
+      });
       await this.annotationStore.load();
       this.markdownAnnotations?.useStore(this.annotationStore);
     }

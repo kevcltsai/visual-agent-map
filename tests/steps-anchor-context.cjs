@@ -180,24 +180,24 @@ test('P5b: research on a related topic carries anchorContext; the child topic do
   const h = await harness([imageFor(probe.nodes[0].id)]);
   // node ids differ per harness, so rebuild the image against this harness' topic
   h.view.map.canvasItems = [imageFor(h.nodes[0].id)];
-  await h.view.researchRun.runAgent(h.nodes[0], undefined, undefined, { task: 'go', ...research });
+  await h.view.researchRun.runAgent(h.nodes[0], { request: { task: 'go', ...research } });
   await until(() => h.contexts.length === 1);
   assert.match(h.contexts[0].anchorContext, /"Back of the cow"/);
   assert.match(h.contexts[0].anchorContext, /anchor -> topic/);
   assert.match(h.contexts[0].anchorContext, /"Ribeye"/);
   await until(() => !h.host.running.has(h.nodes[0].path));
-  await h.view.researchRun.runAgent(h.nodes[1], undefined, undefined, { task: 'go', ...research });
+  await h.view.researchRun.runAgent(h.nodes[1], { request: { task: 'go', ...research } });
   await until(() => h.contexts.length === 2);
   assert.ok(!('anchorContext' in h.contexts[1]), 'a child topic does not inherit the parent anchors');
 });
 
 test('P5b: a topic with no anchor relation sends no anchorContext key (not an empty paragraph), in research', async () => {
   const h = await harness([image({ anchors: [anchor('a1', 'x')] })]);
-  await h.view.researchRun.runAgent(h.nodes[0], undefined, undefined, { task: 'go', ...research });
+  await h.view.researchRun.runAgent(h.nodes[0], { request: { task: 'go', ...research } });
   await until(() => h.contexts.length === 1);
   assert.ok(!('anchorContext' in h.contexts[0]));
   const bare = await harness(undefined);
-  await bare.view.researchRun.runAgent(bare.nodes[0], undefined, undefined, { task: 'go', ...research });
+  await bare.view.researchRun.runAgent(bare.nodes[0], { request: { task: 'go', ...research } });
   await until(() => bare.contexts.length === 1);
   assert.ok(!('anchorContext' in bare.contexts[0]));
 });

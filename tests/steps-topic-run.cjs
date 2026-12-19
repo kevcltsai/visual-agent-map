@@ -605,7 +605,7 @@ test('view.runAgent passes the topic, the request, the run-once model and the ca
   const seen = [];
   const { view, plugin } = viewOverDouble(async (p, kind, options) => { seen.push([p, kind, options]); return { finished: Promise.resolve() }; });
   const done = () => {}; const failed = () => {}; const accepted = () => {}; const runOnce = { model: 'claude:sonnet' };
-  const handle = await view.researchRun.runAgent({ id: 'n1', path: 'A.md' }, done, failed, { task: 'go' }, accepted, runOnce);
+  const handle = await view.researchRun.runAgent({ id: 'n1', path: 'A.md' }, { done, failed, request: { task: 'go' }, accepted, runOnce });
   assert.ok(handle); assert.equal(seen.length, 1);
   const [p, kind, options] = seen[0];
   assert.equal(p, 'A.md'); assert.equal(kind, 'research'); assert.equal(options.origin, view);

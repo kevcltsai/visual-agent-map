@@ -560,7 +560,7 @@ async function wiring({ kind = 'hypothesis', detail = OLD, reply, language = 'zh
   Object.assign(view, { path: MAP_PATH, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} }); view.historyTravel.updateHistoryButtons = () => {};
   const before = await repo.readNote(node.path);
   const run = async (request = {}, over = {}) => {
-    const handle = await view.researchRun.runAgent(node, undefined, message => calls.failed.push(message), { task: 'go', researchMode: 'local', outputLanguage: language, ...request });
+    const handle = await view.researchRun.runAgent(node, { failed: message => calls.failed.push(message), request: { task: 'go', researchMode: 'local', outputLanguage: language, ...request } });
     await handle?.finished;
     return handle;
   };

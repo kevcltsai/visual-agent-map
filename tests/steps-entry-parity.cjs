@@ -49,7 +49,7 @@ function fixture(findImages = true, findVideos = true, researchDepth = 'normal',
     aiLockReason: () => null,
     readMapSourceGroups: async () => MAP_GROUPS,
     detailTemplateFor: async () => ({}),
-    runAgent: async (_node, _done, _fail, options, accepted) => {
+    runAgent: async (_node, { request: options, accepted }) => {
       calls.push(options);
       accepted?.();
       return { finished: Promise.resolve() };
@@ -70,12 +70,9 @@ const ENTRIES = (findImages = true, findVideos = true, depth = 'normal', web = t
   },
   'batch card (research all / multi-select / chat / retry)': async () => {
     const { view, calls } = fixture(findImages, findVideos, depth, web);
-    await view.researchRun.researchChild(
+    await view.researchRun.researchCard(
       NODE,
-      new AbortController().signal,
-      () => {},
-      { referenceGroups: MAP_GROUPS, ...view.runAvailability.modeOptions() },
-      true
+      { choices: { referenceGroups: MAP_GROUPS, ...view.runAvailability.modeOptions() }, signal: new AbortController().signal }
     );
     return calls[0];
   }
@@ -129,9 +126,8 @@ test('every research entry goes offline when the web switch is off, whatever ima
 
 test('web switch off: a one-time 「要找圖／要找影片」 does not look for anything', async () => {
   const { view, calls } = fixture(true, true, 'normal', false);
-  await view.researchRun.researchChild(
-    NODE, new AbortController().signal, () => {},
-    { referenceGroups: MAP_GROUPS, ...view.runAvailability.modeOptions(), visualMode: 'on', videoMode: 'on' }, true
+  await view.researchRun.researchCard(
+    NODE, { choices: { referenceGroups: MAP_GROUPS, ...view.runAvailability.modeOptions(), visualMode: 'on', videoMode: 'on' }, signal: new AbortController().signal }
   );
   assert.equal(calls[0].visualMode, 'off');
   assert.equal(calls[0].videoMode, 'off');
@@ -263,13 +259,28 @@ test('every research entry in the view builds its mode settings through modeOpti
   const tab = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'ui/settings-tab.ts'), 'utf8');
   assert.equal(/researchDepth|settings_research_depth/.test(tab), false, 'the settings page has no research depth row');
   assert.match(tab, /settings_auto_short_research_name/, 'the automatic brief research of new subtopics stays');
-  // The brief research of new subtopics asks for charts like every research; the depth rule in researchContext turns them off for "fast".
-  assert.match(src, /\{ \.\.\.pendingOptions, sharedReferenceCondense: sources\.sharedCondense \},\s*true,/, 'brief research passes charts true');
-  // researchChild and the topic chat build their request through researchContext, which holds the depth rule.
-  assert.equal([...src.matchAll(/\.\.\.researchContext\(/g)].length, 2, 'researchChild and the topic chat');
+  // researchCard and the topic chat build their request through researchContext, which holds the depth rule.
+  assert.equal([...src.matchAll(/\.\.\.researchContext\(/g)].length, 2, 'researchCard and the topic chat');
   const { researchContext } = S.load('experiences/visual-map/ai-mode.ts');
   for (const [depth, charts] of [['fast', false], ['normal', true]])
     assert.equal(researchContext(aiModeOptions(true, true, depth), true).addCharts, charts, depth);
+});
+
+test('brief research of new subtopics leaves charts to the depth rule, like every research entry', async () => {
+  const { view } = fixture();
+  const sent = [];
+  view.researchRun.researchCard = async (_child, research) => { sent.push(research); };
+  view.runAvailability.runChoice = () => ({ model: 'm' });
+  view.plugin.quickExpandPending = new Set();
+  view.plugin.expansionCoordinator = { start: async (_key, children, run) => run(children[0], new AbortController().signal, () => {}, () => {}) };
+  view.cardContext.batchLanguageSource = () => undefined;
+  view.multiResearch.batchSources = async groups => ({ groups, sharedCondense: undefined });
+  await view.researchRun.startShallowResearch(NODE, [NODE], { ...view.runAvailability.modeOptions(), referenceGroups: MAP_GROUPS });
+  assert.equal(sent.length, 1);
+  // Not passed: researchCard asks for charts unless the depth turns them off ("fast").
+  assert.notEqual(sent[0].charts, false);
+  assert.equal(sent[0].choices.researchDepth, 'fast');
+  assert.deepEqual(JSON.parse(JSON.stringify(sent[0].choices.referenceGroups)), MAP_GROUPS);
 });
 
 test('chat one-time words: imagesOff, videos and videosOff become imagesOff, videosRequired and videosOff on every request; nothing is saved', () => {

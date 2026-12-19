@@ -24,7 +24,7 @@ integrationTest('Root research uses Thinking Origin and preserves it across writ
   const {VisualAgentMapView}=load('main.ts',{obsidian});let view;const modes=[],languages=[];
   const plugin=withExpansionCoordinator({repo,settings:{...DEFAULT_SETTINGS,language:'en'},running:new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {},activeTasks:new Map(),mutate:work=>work(),views:()=>[view],askModel:async context=>{modes.push(context.mode);languages.push(context.outputLanguage);assert.match(context.sourceContext,/Important conditions/);assert.equal(context.rules,'');return {summary:'New understanding',detail:'Research findings',suggestions:[]};},rebuildDerivedData:async()=>{}});
   view=new VisualAgentMapView({app}, attachTopicRuns(plugin));view.path=mapPath;view.map=doc;view.render=()=>{};view.mapWrite.hydrate=async()=>{};view.contentEl={querySelector:()=>null};
-  await view.researchRun.runAgent(n,undefined,undefined,{outputLanguage:'zh-TW'});await until(()=>!plugin.running.size);assert.match((await repo.readNote(n.path)).thinkingOrigin,/Important conditions/);
+  await view.researchRun.runAgent(n,{ request: {outputLanguage:'zh-TW'} });await until(()=>!plugin.running.size);assert.match((await repo.readNote(n.path)).thinkingOrigin,/Important conditions/);
   assert.deepEqual(modes,['task']);assert.equal(languages[0],'zh-TW');
 });
 integrationTest('Editing Thinking Origin during root research fences stale results', async () => {

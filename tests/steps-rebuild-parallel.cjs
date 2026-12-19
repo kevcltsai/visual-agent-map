@@ -64,6 +64,6 @@ test('the maps are read a few at a time, and come back in the order of the files
   });
   assert.ok(most > 1 && most <= 8, `${most} at a time`);
   assert.deepEqual(readable.map(item => [item.file.path, item.map.id]).flat().join(), files.filter(f => !['3.md', '7.md'].includes(f.path)).map(f => `${f.path},${f.path}`).join());
-  assert.deepEqual(failures.map(item => item.path), ['3.md', '7.md']);
+  assert.deepEqual([...failures.map(item => item.path)], ['3.md', '7.md']);
   assert.match(failures[0].error, /bad 3\.md/);
 });

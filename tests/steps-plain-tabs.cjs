@@ -582,10 +582,85 @@ test('⋯ has four entries at most and the dialog two fields; a template only fi
   const modal = read('experiences/visual-map/plain-tab-modal.ts');
   assert.equal(modal.match(/\.add(Text|TextArea|Toggle|Dropdown)\(/g).length, 2);
   for (const language of ['en', 'zh-TW', 'zh-CN'])
-    for (const id of ['plain', 'kid', 'friend']) {
+    for (const id of templates.BUILTIN_PLAIN_TEMPLATES) {
       assert.ok(translate(language, `ui.plain_template_${id}`).length <= tabs.PLAIN_NAME_MAX);
       assert.ok(translate(language, `ui.plain_template_${id}_tone`).length <= tabs.PLAIN_INSTRUCTION_MAX);
     }
+  for (const id of templates.BUILTIN_PLAIN_TEMPLATES) assert.ok(translate('zh-TW', `ui.plain_template_${id}`).length <= 6, `${id}: a short chip`);
+});
+
+// ---- 語氣範本: the user's list in the settings ----
+const templates = load('core/plain-language/templates.ts');
+/** A Setting stand-in of real stand-in elements: buttons, the two fields and the row's control element. */
+function fakeSetting(contentEl) {
+  const settingEl = contentEl.createDiv('setting-item');
+  const controlEl = settingEl.createDiv('setting-item-control');
+  const field = tag => {
+    const inputEl = controlEl.createEl(tag);
+    const component = { inputEl, setValue(v) { inputEl.value = v; return this; }, getValue: () => inputEl.value, setPlaceholder() { return this; } };
+    return component;
+  };
+  return {
+    settingEl, controlEl, nameEl: settingEl.createDiv('setting-item-name'),
+    setName(name) { this.nameEl.setText(name); return this; }, setDesc() { return this; }, setClass() { return this; },
+    addText(build) { build(field('input')); return this; }, addTextArea(build) { build(field('textarea')); return this; },
+    addButton(build) { const buttonEl = controlEl.createEl('button'); const component = { buttonEl, setButtonText(text) { buttonEl.setText(text); return this; }, setCta() { return this; }, onClick(fn) { buttonEl.addEventListener('click', fn); return this; } }; build(component); return this; }
+  };
+}
+const domSupport = require('./support-dom.cjs');
+const { PlainTabModal } = load('experiences/visual-map/plain-tab-modal.ts', { obsidian: { ...obsidian, Modal: domSupport.makeModal(), Setting: class { constructor(el) { return fakeSetting(el); } } } });
+function tabDialog(list) {
+  const result = { managed: 0, answer: undefined };
+  const modal = new PlainTabModal({}, undefined, list, () => result.managed++, answer => { result.answer = answer; });
+  modal.open();
+  const row = modal.contentEl.children[0];
+  result.modal = modal;
+  result.chips = domSupport.findAll(row, item => item.tag === 'button').map(item => item.text);
+  result.link = domSupport.find(row, item => item.tag === 'a');
+  result.fields = domSupport.findAll(modal.contentEl, item => item.tag === 'input' || item.tag === 'textarea');
+  return result;
+}
+
+test('語氣範本: the built-ins are seven, each a short name and a tone within the tab limits, in every language', () => {
+  assert.deepEqual([...templates.BUILTIN_PLAIN_TEMPLATES], ['plain', 'kid', 'friend', 'story', 'example', 'points', 'doubter']);
+  assert.deepEqual(plain(templates.builtinPlainTemplates('zh-TW').map(item => item.name)), ['白話', '十歲小孩', '像朋友聊天', '說故事', '生活例子', '重點條列', '換個立場']);
+  assert.match(templates.builtinPlainTemplates('zh-TW')[5].tone, /摘要和預覽/, 'a tab rewrites only the summary and the preview');
+});
+
+test('語氣範本: the tab dialog offers the saved list in order, a chip fills the two fields, and 管理範本… opens the settings', () => {
+  const list = [{ name: '我的', tone: '我的語氣' }, { name: '白話', tone: '白話語氣' }];
+  const dialog = tabDialog(list);
+  assert.deepEqual(dialog.chips, ['我的', '白話']);
+  domSupport.button(dialog.modal.contentEl, '我的').click();
+  assert.deepEqual(dialog.fields.map(field => field.value), ['我的', '我的語氣']);
+  assert.equal(dialog.link.text, translate('en', 'ui.plain_templates_manage'));
+  dialog.link.click();
+  assert.equal(dialog.managed, 1);
+  assert.equal(dialog.answer, null, 'the dialog closes without a tab');
+});
+
+test('語氣範本: with no template the dialog shows only the link', () => {
+  const dialog = tabDialog([]);
+  assert.deepEqual(dialog.chips, []);
+  assert.ok(dialog.link);
+});
+
+test('語氣範本: a saved list is read as saved (an empty one stays empty), bad entries are dropped and the fields cut to the tab limits', () => {
+  assert.equal(templates.normalizePlainTemplates(undefined), undefined);
+  assert.deepEqual(plain(templates.normalizePlainTemplates([])), []);
+  const long = templates.normalizePlainTemplates([{ name: '  a   b ', tone: 'x'.repeat(400) }, { name: '', tone: 't' }, 'x', { name: 'n' }, { name: 'n'.repeat(30), tone: 't' }]);
+  assert.deepEqual(plain(long.map(item => item.name)), ['a b', 'n'.repeat(tabs.PLAIN_NAME_MAX)]);
+  assert.equal(long[0].tone.length, tabs.PLAIN_INSTRUCTION_MAX);
+});
+
+test('語氣範本: 恢復預設範本 adds back only the missing built-ins, after the user\'s, and keeps every user template', () => {
+  const builtins = templates.builtinPlainTemplates('zh-TW');
+  const mine = [{ name: '我的', tone: '我的語氣' }, { name: '白話', tone: '改過的白話語氣' }, { ...builtins[1], name: '小孩版' }];
+  const restored = templates.restoreBuiltinPlainTemplates(mine, 'zh-TW');
+  assert.deepEqual(plain(restored.slice(0, 3)), plain(mine), 'the user\'s stay first and unchanged');
+  assert.deepEqual(plain(restored.slice(3).map(item => item.name)), ['像朋友聊天', '說故事', '生活例子', '重點條列', '換個立場'], 'an edited built-in (same name or tone) is not added twice');
+  assert.deepEqual(plain(templates.restoreBuiltinPlainTemplates(restored, 'zh-TW')), plain(restored), 'a second restore adds nothing');
+  assert.deepEqual(plain(templates.restoreBuiltinPlainTemplates([], 'en')), plain(templates.builtinPlainTemplates('en')));
 });
 
 test('the cards are placed on a copy for the longer texts: only what a taller card covers moves, and the map itself is never changed', async () => {

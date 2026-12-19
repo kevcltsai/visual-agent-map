@@ -185,6 +185,8 @@ test('rewrite summary: offered for a summary the levels keep and for an emptied 
   assert.equal(offered({ summary: 'By AI', summaryTextHash: summaryTextHash('By AI') }), false);
   assert.equal(offered({ summary: '', status: 'idea' }), false);
   assert.equal(offered({ summary: '', status: 'completed' }), true);
+  const ids = actionsFor('context', ctxFor('b', 'normal', { note: () => ({ prompt: '', summary: 'Mine', summaryTextHash: 'manual' }) })).map(entry => entry.action.id);
+  assert.ok(ids.indexOf('rewrite-summary') >= 0 && ids.indexOf('rewrite-summary') < ids.indexOf('brief-research'), 'the order of the arrow beside 全部研究: 詳細摘要, then 快速研究');
 });
 
 test('card actions: the table covers every action, and every unavailable answer has a reason in all three languages', () => {

@@ -256,10 +256,10 @@ test('narrow header ⋯: the one Research all entry comes straight after Run all
   const idle = narrow();
   const switches = switchTitles(idle.view);
   assert.ok(switches.includes(en('ui.settings_web_research_name')), 'the switches are listed');
-  const expected = [...['ui.command_map_search', 'ui.redo', 'ui.book_button', 'ui.export_or_share_map', 'ui.research_all', 'ui.tree_proof_all', 'ui.research_all_again'].map(key => en(key)), ...switches];
+  const expected = [...['ui.command_map_search', 'ui.redo', 'ui.book_button', 'ui.export_or_share_map', 'ui.research_all', 'ui.research_all_again', 'ui.tree_proof_all'].map(key => en(key)), ...switches];
   assert.deepEqual(idle.titles.filter(title => expected.includes(title)), expected);
   const running = narrow({ running: true }).titles;
-  assert.equal(running[running.indexOf(en('ui.research_all_stop')) + 1], en('ui.tree_proof_all'));
+  assert.equal(running[running.indexOf(en('ui.research_all_stop')) + 1], switches[0], 'while it runs, as in the arrow menu: no level, 全部重新研究 or 全部校對');
   idle.item('ui.research_all').action(); assert.deepEqual(idle.state.started, [0]);
   const stop = narrow({ running: true }); stop.item('ui.research_all_stop').action(); assert.equal(stop.state.stopped, 1);
   const bare = harness(); bare.researchAllRuns = { isRunning: () => false }; bare.runAvailability.researchAllKey = () => 'k';

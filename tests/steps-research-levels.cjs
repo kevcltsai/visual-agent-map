@@ -957,6 +957,26 @@ test('a card researched by itself (card menu, topic chat, new card) also looks u
 
 // ---- what the user is told when a run ends or has nothing to do, and whose summary it may replace ----
 const RA = h => h.view.researchAll.startResearchAll(undefined, false, true);
+test('the arrow menu and the narrow ⋯ list the same entries in the same order: 詳細摘要, 快速研究, 完整研究, then the others', async () => {
+  const h = await tree();
+  const arrow = [];
+  h.view.uiParts.newMenu = () => ({
+    addItem: build => {
+      const item = { setTitle: title => (item.title = title, item), setIcon: () => item, onClick: () => item, setChecked: () => item, setDisabled: () => item };
+      build(item);
+      if (item.title !== 'Applies to all research') arrow.push(item.title);
+    },
+    addSeparator: () => {},
+    showAtMouseEvent: () => {}
+  });
+  h.view.treeProofMenu.openTreeProofMenu({}, dom.element('button'));
+  const header = { querySelector: selector => (selector.includes('vam-research-all') ? {} : null) };
+  const narrow = h.view.headerLayout.narrowHeaderItems(header, undefined).map(item => item.title);
+  const from = narrow.indexOf('Research all') + 1;
+  assert.deepEqual(arrow.slice(0, 3), ['Detailed summary', 'Quick research', 'Full research']);
+  assert.deepEqual([...narrow.slice(from, from + arrow.length)], arrow);
+});
+
 const make = (h, node, over = {}) => h.repo.updateNote(node.path, { summary: 'AI words.', detail: 'Its note.', status: 'completed', aiDetail: 'result', ...over });
 /** The summary as a person types it straight into a new note's file. */
 const typeInFile = async (h, node, text) => {

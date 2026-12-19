@@ -102,33 +102,24 @@ export class HeaderLayout {
                     .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header)
               }
         );
-    if (
-      runs &&
-      this.host.researchAll().zonesAllowed() &&
-      !this.host.treeProof().proofRuns.isRunning(this.host.researchAll().treeProofKey())
-    )
-      items.push({
-        title: this.host.treeProof().treeProofLabel(),
-        icon: "check-check",
-        action: () =>
-          this.host
-            .researchBar()
-            .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, true)
-      });
-    if (runs && !this.host.researchBar().researchAllRunning())
-      for (const level of this.host
-        .researchBar()
-        .levelItems(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header))
+    // After it, what the arrow beside 全部研究 lists, in its order (tree-proof-menu.ts): the levels, 全部重新研究 and 全部校對, the switches.
+    const anchor = header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header;
+    const idle = runs && !this.host.researchBar().researchAllRunning();
+    if (idle)
+      for (const level of this.host.researchBar().levelItems(anchor))
         items.push({ title: level.title, icon: level.icon, action: level.run });
-    if (runs && this.host.researchAll().zonesAllowed() && !this.host.researchBar().researchAllRunning())
+    if (idle && this.host.researchBar().proofOffered()) {
       items.push({
         title: t("ui.research_all_again"),
         icon: "refresh-cw",
-        action: () =>
-          this.host
-            .researchBar()
-            .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, false, true)
+        action: () => this.host.researchBar().pressResearchAll(anchor, false, true)
       });
+      items.push({
+        title: this.host.treeProof().treeProofLabel(),
+        icon: "check-check",
+        action: () => this.host.researchBar().pressResearchAll(anchor, true)
+      });
+    }
     // The research switches, which a wide header has under the arrow beside 全部研究.
     if (runs)
       for (const entry of this.host.researchBar().switchItems())

@@ -477,7 +477,7 @@ test('advanceChain: a researched card counts its worst case from the settings (w
   };
   assert.equal(callsOf({ depth: 'normal', diagrams: true, images: true }), 13 + 5, '1 + 2 cards x (look-up, write, proofread, fix, charts, pictures = 6), and the batch: 5');
   assert.equal(callsOf({ depth: 'normal', diagrams: false, images: false }), 9 + 5, '1 + 2 x (look-up, write, proofread, fix = 4), and the batch');
-  assert.equal(callsOf({ depth: 'fast', diagrams: true, images: true }), 7 + 5, '1 + 2 x (look-up, write, pictures = 3), and the batch: brief makes no chart call');
+  assert.equal(callsOf({ depth: 'fast', diagrams: true, images: true }), 5 + 5, '1 + 2 x (look-up, write = 2), and the batch: brief makes no chart call or picture search');
 });
 
 test('an auto chain whose round passes the call limit ends as call_limit after the round: what it started keeps running, the call count and a resume are shown; a longer card estimate gets there after fewer cards', () => {

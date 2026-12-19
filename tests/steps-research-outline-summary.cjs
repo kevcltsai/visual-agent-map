@@ -65,11 +65,11 @@ test('the deep summary prompt gives no tone: the same voice as the ordinary summ
   }
 });
 
-test('the setting: 200 by default, kept within 50–300 when the data is read', () => {
+test('the setting: 200 by default, kept within 50–250 when the data is read', () => {
   const { settingsFromSaved } = load('settings-from-saved.ts', { obsidian });
   assert.equal(settingsFromSaved(null).deepSummaryMax, 200);
   assert.equal(settingsFromSaved({ deepSummaryMax: 120 }).deepSummaryMax, 120);
   assert.equal(settingsFromSaved({ deepSummaryMax: 10 }).deepSummaryMax, 50);
-  assert.equal(settingsFromSaved({ deepSummaryMax: 999 }).deepSummaryMax, 300);
+  assert.equal(settingsFromSaved({ deepSummaryMax: 999 }).deepSummaryMax, 250);
   assert.equal(settingsFromSaved({ deepSummaryMax: '120' }).deepSummaryMax, 200);
 });

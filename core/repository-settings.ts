@@ -117,7 +117,7 @@ export function defaultProofModel(authorModel: string): string {
 }
 const BOOK_PROOF_MODEL = defaultProofModel(BOOK_WRITE_MODEL);
 /** The range the user may set {@link Settings.deepSummaryMax} to. */
-export const DEEP_SUMMARY_MAX_RANGE = { min: 50, max: 300 } as const;
+export const DEEP_SUMMARY_MAX_RANGE = { min: 50, max: 250 } as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   detailTemplates: [],

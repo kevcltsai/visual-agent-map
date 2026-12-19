@@ -10,8 +10,8 @@ import mediaVideosEn from "./media-videos.en.md";
 import mediaVideosZh from "./media-videos.zh.md";
 import paceDeepEn from "./pace-deep.en.md";
 import paceDeepZh from "./pace-deep.zh.md";
-import paceFastEn from "./pace-fast.en.md";
-import paceFastZh from "./pace-fast.zh.md";
+import briefEn from "./prompt-brief.en.md";
+import briefZh from "./prompt-brief.zh.md";
 import paceEn from "./pace.en.md";
 import paceZh from "./pace.zh.md";
 import templateEn from "./prompt.en.md";
@@ -29,6 +29,8 @@ export interface ResearchLookupRequest {
   language: ContentLanguage;
   contentLanguage?: ContentLanguage;
   researchDepth?: TaskContext["researchDepth"];
+  /** 淺研究: one round of searches, no page opened. */
+  searchOnly?: boolean;
   /** Ask for pictures only when picture finding is on, for videos only when the video mode is "on". */
   pictures?: boolean;
   videos?: boolean;
@@ -137,24 +139,27 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";
-    // Deep research keeps looking while it helps; any other depth stops once every point has a checked answer, Quick with fewer pages.
+    // Deep research keeps looking while it helps; a standard one stops once every point has a checked answer (淺研究 has its own prompt).
     const deep = request.researchDepth === "deep";
-    const [paceOfZh, paceOfEn] = request.researchDepth === "fast" ? [paceFastZh, paceFastEn] : [paceZh, paceEn];
     const media = [
       request.pictures ? (zh ? mediaPicturesZh : mediaPicturesEn).trimEnd() : "",
       request.videos ? (zh ? mediaVideosZh : mediaVideosEn).trimEnd() : ""
     ]
       .filter(Boolean)
       .join("\n");
-    return renderTemplate(zh ? templateZh : templateEn, {
-      pace: deep
-        ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
-        : (zh ? paceOfZh : paceOfEn).trimEnd(),
-      media: media ? `${media}\n` : "",
+    const about = {
       today: request.today ?? new Date().toISOString().slice(0, 10),
       title: JSON.stringify(request.title),
       scope: JSON.stringify(request.scope),
       known: JSON.stringify(request.known?.trim() || "")
+    };
+    if (request.searchOnly) return renderTemplate(zh ? briefZh : briefEn, about);
+    return renderTemplate(zh ? templateZh : templateEn, {
+      pace: deep
+        ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
+        : (zh ? paceZh : paceEn).trimEnd(),
+      media: media ? `${media}\n` : "",
+      ...about
     });
   },
   schema: RESEARCH_LOOKUP_SCHEMA,
@@ -165,6 +170,7 @@ const LABELS = {
   zh: {
     facts: "已打開來源核對的事實（可附連結）：",
     leads: "線索（沒打開、未核對，不附連結）：",
+    searched: "搜尋結果（沒打開核對，當作據報；可附這裡的連結）：",
     pictures: "可用的圖片（來源頁已打開）：",
     videos: "可用的影片（影片頁已打開）：",
     notFound: "沒查到：",
@@ -174,6 +180,7 @@ const LABELS = {
   en: {
     facts: "Checked facts (cite with the link):",
     leads: "Leads, not opened or checked (no link):",
+    searched: "Search results, not opened or checked: treat as reported; these links may be cited:",
     pictures: "Usable pictures (source page opened):",
     videos: "Usable videos (video page opened):",
     notFound: "Not found:",
@@ -197,18 +204,20 @@ const linkText = (value: string): string => plain(value, 200).replace(/[[\]()]/g
  * model's `opened` claim or its own text: a fact whose page was opened carries the opened address, one that only a search
  * returned is a lead without a link, and any other is listed as not found with no address. A video must have been opened and
  * a picture's source page must have been opened. Every text field is cleaned as plain text. `onlyFound` leaves out what was not
- * found: a summary would otherwise write about the look-up instead of its subject.
+ * found: a summary would otherwise write about the look-up instead of its subject. `searchLinks` (淺研究, which opens no
+ * page): a searched fact carries the address its search returned, under its own heading; the note marks it unverified.
  */
 export function lookupText(
   reply: LookupReply,
   events: readonly unknown[],
   language: ContentLanguage,
-  onlyFound = false
+  onlyFound = false,
+  searchLinks = false
 ): string {
   const labels = LABELS[instructionLanguageOf(language)];
   const opened = new Map<string, string>();
   for (const url of openedUrlsFromEvents(events)) if (!opened.has(webUrlKey(url))) opened.set(webUrlKey(url), url);
-  const searched = new Set(searchedUrlsFromEvents(events).map(webUrlKey));
+  const searched = new Map(searchedUrlsFromEvents(events).map(url => [webUrlKey(url), url]));
   const confirmed: string[] = [];
   const leads: string[] = [];
   const missing = reply.notFound.map(item => plain(item)).filter(Boolean);
@@ -217,7 +226,8 @@ export function lookupText(
     const body = `${plain(item.fact)}: ${plain(item.value)}${item.date ? ` (${plain(item.date, 80)})` : ""}`;
     const address = opened.get(key);
     if (address) confirmed.push(`- ${body} [${linkText(item.title)}](<${address}>)`);
-    else if (searched.has(key)) leads.push(`- ${body}`);
+    else if (searched.has(key))
+      leads.push(searchLinks ? `- ${body} [${linkText(item.title)}](<${searched.get(key)}>)` : `- ${body}`);
     else if (item.fact.trim()) missing.push(plain(item.fact));
   }
   const pictures: string[] = [];
@@ -235,7 +245,7 @@ export function lookupText(
   }
   const sections: Array<[string, string[]]> = [
     [labels.facts, confirmed],
-    [labels.leads, leads],
+    [searchLinks ? labels.searched : labels.leads, leads],
     [labels.pictures, pictures],
     [labels.videos, videos],
     [labels.notFound, onlyFound ? [] : missing.map(item => `- ${item}`)]

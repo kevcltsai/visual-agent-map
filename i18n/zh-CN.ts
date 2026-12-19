@@ -341,7 +341,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_media_chat": "这次对话要求",
   "ui.research_media_line_0_1_2_3": "找图：{0}（{1}）・找视频：{2}（{3}）",
   "ui.research_media_web_off": "联网研究已关闭：不找图片、不找视频。",
-  "ui.research_media_light_0_1": "找图：{0}（{1}）・浅研究不找视频",
+  "ui.research_media_light": "找图、找视频：关・浅研究不找图片和视频",
   "ui.multi_research_stopped": "研究已停止：成功 {0}／{1}，{2} 个失败，{3} 个跳过。",
   "ui.outline_import_partial": "创建了 {0}／{1} 个议题：{2}",
   "ui.outline_ai_generate": "AI 生成大纲",
@@ -2273,7 +2273,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "research.web_forced":
     "回答之前一定要先联网搜索，即使你认为已经知道答案；使用查到的内容并引用来源。不得以“本次未进行外部搜索”之类的说明就结束：要么搜索，要么明确说明无法连上网络。",
   "research.light":
-    "浅研究：最多查一次，先回答核心问题，再简短列出关键依据与缺口。detail 不论分几段，全文最多约 1,000 字，不画图表、示意图或 Mermaid；不要做完整调查。",
+    "浅研究：最多查一次，先回答核心问题，再简短列出关键依据与缺口。上网查到但没打开网页核对的资料，写明「据报」。detail 不论分几段，全文最多 600 字，不画图表、示意图或 Mermaid；不要做完整调查。",
   "ui.essential_context_exceeds_budget":
     "这个议题的根议题与路径太长，无法放进同一次请求。请缩小范围（缩短标题或选较浅的议题）；程序未省略任何内容，也未发出请求。",
   "ui.source_context_exceeds_budget": "来源脉络超过本次任务预算。请减少来源内容；程序未省略任何内容。",

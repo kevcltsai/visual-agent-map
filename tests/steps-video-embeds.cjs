@@ -105,7 +105,7 @@ test('hook: ai-task-service filters task-mode details with the opened urls of co
   assert.match(source, /const pagesOpened = provesWeb \? openedUrlsFromEvents\(proofEvents\) : \[\]/);
   assert.match(
     source,
-    /const openedUrls =\s+provesWeb && context\.searchOnly \? \[\.\.\.pagesOpened, \.\.\.searchedUrlsFromEvents\(proofEvents\)\] : pagesOpened/
+    /const openedUrls =\s+provesWeb && \(context\.searchOnly \|\| isLightResearch\(context\)\)\s+\? \[\.\.\.pagesOpened, \.\.\.searchedUrlsFromEvents\(proofEvents\)\]\s+: pagesOpened/
   );
   assert.match(source, /\.\.\.\(context\.videoMode === "off" \? \[\] : openedUrls\),\s+\.\.\.videoUrlsInText/);
   assert.match(source, /\.\.\.videoUrlsInText\(`\$\{input\.task\}\\n\$\{input\.userTexts \?\? ""\}`\)/);

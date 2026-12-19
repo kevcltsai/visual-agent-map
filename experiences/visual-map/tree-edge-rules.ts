@@ -43,9 +43,19 @@ export function branchDirectionResolver(
  * straight line between the two boxes (like a radial line): the block hangs beside its topic's bone, so a rib on the bone
  * would never touch the block. A question tree follows the map's direction, but one laid out by an older version stands under
  * its root in a sideways map: while its cards stand below their parent, the line goes down until the tree is arranged again.
+ * A paint of many lines passes the map's `analysisRoles`, so the tree of each card is not looked up again line by line.
  */
-export function lineKind(nodes: MapNode[], fromId: string, childId: string, direction: string): string {
-  if ((direction === "right" || direction === "left") && treeKindOf(nodes, childId) === "analysis") {
+export function lineKind(
+  nodes: MapNode[],
+  fromId: string,
+  childId: string,
+  direction: string,
+  roles?: ReadonlyMap<string, "root" | "member">
+): string {
+  if (
+    (direction === "right" || direction === "left") &&
+    (roles ? roles.has(childId) : treeKindOf(nodes, childId) === "analysis")
+  ) {
     const parent = nodes.find(node => node.id === nodes.find(item => item.id === childId)?.parentId);
     const kids = parent ? nodes.filter(node => node.parentId === parent.id) : [];
     // Laid out sideways, every card stands a card's width (200 at least) to one side of its parent.

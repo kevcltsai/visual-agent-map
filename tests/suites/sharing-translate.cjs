@@ -335,6 +335,29 @@ test('share translate service: pressing again with nothing changed makes 0 calls
   assert.ok(state.calls.length > before, 'a new language is new work');
 });
 
+test('share translate service: the notes are read once for every estimate and language of one source; another source is read again', async () => {
+  const { run } = fakeRunner();
+  const service = new ShareTranslateService(run);
+  const source = baseSource(manyNodes(8));
+  const options = baseOptions();
+  const originals = new Set(source.nodes.map(node => node.detailHtml).filter(Boolean));
+  let reads = 0;
+  const dom = { ...options.dom, parse: text => { if (originals.has(text)) reads++; return options.dom.parse(text); } };
+  const first = service.estimate(source, ['ja'], { ...options, dom });
+  const perSource = reads;
+  assert.ok(perSource > 0);
+  assert.equal(service.estimate(source, ['ja', 'ko'], { ...options, dom }).calls, first.calls * 2);
+  assert.equal(reads, perSource, 'a second language ticked reads no note again');
+  const fresh = await new ShareTranslateService(fakeRunner().run).translate(source, ['ja', 'ko'], baseOptions());
+  reads = 0;
+  const result = await service.translate(source, ['ja', 'ko'], { ...options, dom });
+  assert.equal(reads, perSource * 2, 'only the rebuilt copy of each note, once per language');
+  assert.deepEqual(plain(result.languages), plain(fresh.languages), 'the same result as from a fresh reading');
+  reads = 0;
+  service.estimate({ ...source }, ['ja'], { ...options, dom });
+  assert.equal(reads, perSource, 'another source');
+});
+
 test('share translate service: cancelling stops new calls, writes nothing, and keeps what finished for the next run', async () => {
   const controller = new AbortController();
   const { run, state } = fakeRunner({ delay: 10, onCall: index => { if (index === 3) controller.abort(); } });
@@ -679,6 +702,21 @@ test('share translate compact: a local link in the rebuilt note blocks the file;
   const legacy = { top: { title: 'T' }, nodes: { a: { title: 'x', summary: 'y', detailHtml: '<p>old</p>' } } };
   const kept = build.rebuildTranslationsForPayload([{ id: 'a', detailHtml: '<p>new</p>' }], [{ language: 'ja', piece: legacy }], dom);
   assert.deepEqual(plain(kept.pieces[0].piece), plain(legacy));
+});
+
+test('share translate compact: each note is read once when a translated file is put together', () => {
+  let parses = 0;
+  const dom = { parse: text => { parses++; return html.parse(text); }, serialize: html.serialize, createDiv: () => html.makeDom().createDiv() };
+  const original = '<p>Salt the water first.</p>';
+  const entry = { title: 'x', summary: 'y', detailSegments: ['T:Salt'], detailCheck: compact.detailCheckOf(segments.extractSegments(html.parse(original))) };
+  const run = (nodes, node) => build.rebuildTranslationsForPayload(nodes, [{ language: 'ja', piece: { top: { title: 'T' }, nodes: { a: node } } }], dom);
+  assert.equal(run([{ id: 'a', detailHtml: original }], entry).rebuilt.ja.a, '<p>T:Salt</p>');
+  assert.equal(parses, 1);
+  // Diagrams only: there is no text to check, so a wrong check does not drop them.
+  const diagrams = { title: 'x', summary: 'y', detailCheck: 'stale', detailDiagrams: [null] };
+  const kept = run([{ id: 'a', detailHtml: original }], diagrams);
+  assert.deepEqual(plain(kept.pieces[0].piece.nodes.a), plain(diagrams));
+  assert.equal(kept.rebuilt.ja.a, original);
 });
 
 test('share translate compact: when the sanitizer changes the rebuilt text the note keeps its original text and is counted', async () => {

@@ -126,10 +126,16 @@ function occurrences(text: string, category: LeakCategory, value: string, hits: 
   }
 }
 
+/** The text as a reader sees it; decoding is the costly part of a scan, so one text is decoded once for all values. */
+const readerText = (html: string): string => (html.includes("&") ? decodeHtmlEntities(html) : html);
+
 export function scanForLeaks(html: string, forbidden: readonly ForbiddenString[]): LeakHit[] {
+  return scanDecoded(html, readerText(html), forbidden);
+}
+
+function scanDecoded(html: string, decoded: string, forbidden: readonly ForbiddenString[]): LeakHit[] {
   const hits: LeakHit[] = [];
   // Every value is also looked for in the text as a reader sees it: a path with `&` is `&amp;` in HTML, and `&#91;&#91;x]]` shows as `[[x]]`.
-  const decoded = html.includes("&") ? decodeHtmlEntities(html) : html;
   for (const { category, value } of forbidden) {
     if (!value) continue;
     occurrences(html, category, value, hits);
@@ -185,8 +191,13 @@ export function stripHtmlCode(html: string): string {
 export function scanPayloadForLeaks(payload: SharePayload, forbidden: readonly ForbiddenString[]): LeakHit[] {
   const hits: LeakHit[] = [];
   const scanText = (text: string, codeFree: string): void => {
+    const decoded = readerText(text);
+    const codeFreeDecoded = codeFree === text ? decoded : readerText(codeFree);
     for (const item of forbidden) {
-      const found = scanForLeaks(item.category === "wikilink" ? codeFree : text, [item]);
+      const found =
+        item.category === "wikilink"
+          ? scanDecoded(codeFree, codeFreeDecoded, [item])
+          : scanDecoded(text, decoded, [item]);
       hits.push(...found);
     }
   };

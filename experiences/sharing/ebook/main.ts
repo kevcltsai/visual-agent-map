@@ -8,7 +8,7 @@ import { isCompactEntry } from "../share-translate-compact";
 import { renderAtlas } from "./atlas";
 import { createAtlasPager } from "./atlas-pager";
 import { needsSqueeze, squeezePunctuation } from "./punctuation";
-import { pageAt, paginate, type EbookPage } from "./paginate";
+import { pageAt, paginate, watchSize, type EbookPage } from "./paginate";
 import { fillDetail, fillTranslatedDetail, linkRow } from "../viewer/detail";
 import { createViewerElement } from "../viewer/dom";
 import { pickShareLanguage, shareLanguageKey, shareReadKey } from "../viewer/language";
@@ -296,7 +296,7 @@ export function startEbook(doc: Document): void {
   const license = doc.getElementById("vam-license-notice");
   // The flow changes height when the contents page folds a chapter open, a notes fold opens or a picture arrives, which
   // moves every page after it: cut the pages again before the screen is painted, keeping the reader's spot.
-  const sizeWatch = typeof view.ResizeObserver === "function" ? new view.ResizeObserver(() => relayout()) : null;
+  const sizeWatch = watchSize(view, () => pagesEl.clientHeight, relayout);
   const narrow = (): boolean => view.matchMedia("(max-width: 600px)").matches;
   const unitOfNode = new Map<string, string>();
   const validId = (id: string | null | undefined): string | null =>
@@ -932,8 +932,7 @@ export function startEbook(doc: Document): void {
     flow = make("div", "eb-flow");
     flow.append(open, main);
     pageEl.append(flow);
-    sizeWatch?.disconnect();
-    sizeWatch?.observe(flow);
+    sizeWatch.observe(flow);
     pagesEl.append(pageEl);
     root = make("div", "eb");
     // Set only for a valid kind: a book without one (or with a value this reader does not know) keeps today's markup and rules.
@@ -1057,6 +1056,7 @@ export function startEbook(doc: Document): void {
     pageCount = pages.length;
     anchorPages = anchors.map(anchor => pageOf(anchor.el.classList.contains("eb-sub") ? anchor.focus : anchor.el));
     folioAll.textContent = ` / ${pageCount}`;
+    sizeWatch.pagesCut();
   }
   /** The first element shown on the current page: the spot a new layout keeps on screen. */
   function firstOnPage(): HTMLElement | null {

@@ -241,6 +241,27 @@ for (const [width, height] of [[1280, 800], [1024, 768]]) {
     for (const row of rows.filter(row => row.over > 2 && (row.h - row.over - 3) * row.ratio > 0.6 * row.full + 3)) assert.ok(row.narrowed, `a portrait that can make room does: ${seen}`);
   });
 }
+test('sharing viewer: a language switch draws the lines once and measures all cards together, not card by card (headless Chrome, 1280x800)', async t => {
+  const report = await bookPage(t, 'viewer-switch', ['--translate', 'ja', '--content-language', 'en', '--default-language', 'en'], 1280, 800, async ({ evaluate }) => {
+    await evaluate(`(() => {
+      window.__log = [];
+      const replace = Element.prototype.replaceChildren;
+      Element.prototype.replaceChildren = function (...args) { if (this.classList.contains('vam-edges')) window.__log.push('edges'); return replace.apply(this, args); };
+      const remove = DOMTokenList.prototype.remove;
+      DOMTokenList.prototype.remove = function (...names) { if (names.includes('is-clipped')) window.__log.push('write'); return remove.apply(this, names); };
+      const scroll = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight');
+      Object.defineProperty(Element.prototype, 'scrollHeight', { configurable: true, get() { if (this.classList.contains('vam-node') || this.dataset?.nodeId) window.__log.push('read'); return scroll.get.call(this); } });
+      const s = document.querySelector('.vam-language'); s.value = 'ja'; s.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await EB_PAUSE(500);
+    return await evaluate('window.__log');
+  }, variantFile('viewer-switch', data => { for (const node of data.nodes) node.height = 120; }));
+  if (!report) return;
+  assert.equal(report.filter(each => each === 'edges').length, 1, JSON.stringify(report));
+  const measured = report.filter(each => each !== 'edges');
+  assert.ok(measured.filter(each => each === 'read').length > 2, JSON.stringify(report));
+  assert.ok(measured.lastIndexOf('write') < measured.indexOf('read'), `all cards are written before the first is read: ${JSON.stringify(report)}`);
+});
 test('sharing ebook reader: no web picture keeps an automatic site-only source line in the text, in a 圖解書 or a book without a kind; the site is listed once in the sources at the end (headless Chrome)', async t => {
   const src = 'https://upload.example.test/a.jpg';
   const file = variantFile('ebook-kind-credit', data => {

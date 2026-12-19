@@ -320,6 +320,54 @@ test('counter 2/D4 (data): saveRecipe does not write when the file differs from 
 });
 
 // ---- draftStyle (counter 13) ----
+test('saveRecipe: when the style file cannot be written, the structure file written for it is put back - a new one to the trash, a changed one to its old text - unless it changed again', async () => {
+  const recipeFile = `${dirOf('en', 'recipe')}/Mine.md`, structure = name => `${dirOf('en', 'template')}/${name}.md`;
+  const parts = { structure: 'builtin:hypothesis', voice: null, format: null, update: 'merge' };
+  const edit = { text: '## New\nn\n', base: '## A\nx\n' };
+  // a new style: its structure file is created, then the style file fails
+  const fresh = await makeStore({});
+  const create = fresh.v.port.create;
+  fresh.v.port.create = async (path, text) => { if (path === recipeFile) throw new Error('disk full'); return create(path, text); };
+  assert.deepEqual(plain(await fresh.store.saveRecipe({ name: 'Mine', ...parts, structureEdit: edit })), { ok: false, reason: 'write-failed' });
+  assert.deepEqual(Object.keys(fresh.v.files), []); assert.equal(fresh.v.trashes, 1);
+  fresh.v.port.create = create;
+  await fresh.store.saveRecipe({ name: 'Mine', ...parts, structureEdit: edit });
+  assert.ok(structure('Mine') in fresh.v.files, 'the retry keeps the plain name');
+  // a style edited in place: its structure is changed, then the style file fails
+  const text = '---\nstructure: Own\nupdate: merge\n---\n';
+  const run = async during => {
+    const own = await makeStore({ [recipeFile]: text, [structure('Own')]: edit.base });
+    const modify = own.v.port.modify;
+    own.v.port.modify = async (path, next) => { if (path !== recipeFile) return modify(path, next); during?.(own.v); throw new Error('disk full'); };
+    assert.equal((await own.store.saveRecipe({ name: 'Mine', ...parts, structure: 'file:Own', update: 'fresh', structureEdit: edit, original: { ref: 'file:Mine', text } })).ok, false);
+    assert.equal(own.v.files[recipeFile], text);
+    return own.v.files[structure('Own')];
+  };
+  assert.equal(await run(), edit.base);
+  assert.equal(await run(v => { v.files[structure('Own')] = 'edited elsewhere'; }), 'edited elsewhere');
+  // the style file was written although the write reported a failure: it names the new structure, which stays
+  const landed = await makeStore({}), make = landed.v.port.create;
+  landed.v.port.create = async (path, text) => { await make(path, text); if (path === recipeFile) throw new Error('late'); };
+  assert.equal((await landed.store.saveRecipe({ name: 'Mine', ...parts, structureEdit: edit })).ok, false);
+  assert.ok(structure('Mine') in landed.v.files);
+});
+
+test('refresh: new structures and new styles come into use together - while the files are still being read, the lists stay as they were', async () => {
+  const mine = `${dirOf('en', 'recipe')}/Mine.md`;
+  const { store, v } = await makeStore({ [mine]: '---\nstructure: Standard six\nupdate: merge\n---\n' });
+  const read = v.port.read;
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  v.port.read = async path => { if (path === mine) await held; return read(path); };
+  v.files[`${dirOf('en', 'template')}/New.md`] = '## A\nx\n';
+  const own = () => store.listParts('structure').some(part => part.ref === 'file:New');
+  const reading = store.refresh();
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(own(), false);
+  release(); await reading;
+  assert.equal(own(), true);
+});
+
 test('counter 13: draftStyle equals runStyle of the style file saveRecipe writes for the same parts (template, toneText, formatText, updateMode, contextFields, and the issues for a missing part), and it writes nothing', async () => {
   const files = {
     [`${dirOf('en', 'template')}/Mine.md`]: '## Alpha\nDescribe alpha.\n\n## Beta\nCount: 2\nDescribe beta.\n',
@@ -1354,6 +1402,22 @@ test('P5a Delete asks first and lists where the style is used; Cancel changes no
   const run = setup.store.runStyle({ topic: { style: 'file:Weekly' }, kind: 'hypothesis', outputLanguage: 'en' });
   assert.deepEqual(plain(run.issues.missing), ['file:Weekly'], 'the existing "not found" path reports the missing style');
   assert.equal(run.recipe.ref, 'builtin:hypothesis', 'and the type\'s built-in style is used');
+});
+
+test('P5a Delete and Restore the default: when the settings cannot be saved a Notice says so and the list still shows what happened to the file', async () => {
+  const setup = await manageSetup({ [`${RECIPES}/Weekly.md`]: WEEKLY, [`${RECIPES}/Other.md`]: WEEKLY }, { noteStyleByKind: { hypothesis: 'file:Weekly', atomic: 'file:Other' } });
+  const { root } = await openManage(setup, 'recipe');
+  setup.plugin.saveSettings = async () => { throw new Error('disk full'); };
+  setup.plugin.recordFailure = () => '';
+  notices.length = 0;
+  await pickMenu(rowFor(root, 'Other'), 'Restore the built-in default');
+  assert.equal(notices.length, 1); assert.match(notices[0], /could not be saved/);
+  assert.match(rowTexts(rowFor(root, 'Other'))[0], /No topic type uses it now/);
+  await pickMenu(rowFor(root, 'Weekly'), 'Delete (move to trash)');
+  dom.button(windows.at(-1).modalEl, 'Move to trash').click();
+  await settle();
+  assert.equal(notices.length, 2);
+  assert.equal(rowFor(root, 'Weekly'), undefined, 'a trashed style is not listed any more');
 });
 
 test('P5a Delete of an unused style says so and still asks; Delete of a part lists the styles that name it, trashes it and leaves their files as they are (they fall back with a problem)', async () => {

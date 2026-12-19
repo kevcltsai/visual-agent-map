@@ -18,6 +18,7 @@ import {
 import { CARD_VOICES } from "../ai/note-style-card-voices";
 import { renderRadioGroup } from "./radio-group";
 import { BUILTIN_BLOCKS } from "../core/blocks/builtin";
+import { reportSettingsSave } from "./settings-save";
 import { openInWindowOf } from "./modals/open-in-window";
 import { parseBlockRef } from "../core/blocks/block-files";
 import { NoteStyleManageModal, recipeIssueText, styleKindName } from "./modals/note-style-manage-modal";
@@ -29,6 +30,20 @@ import { NoteStyleManageModal, recipeIssueText, styleKindName } from "./modals/n
 export function renderSettingsIntro(setting: Setting, text: string): void {
   setting.setName("");
   setting.setDesc(text);
+}
+
+const styleReads = new WeakMap<VisualAgentMapPlugin, Promise<void>>();
+/** Reads the style files for this page. Everything drawn in one go shares one read; a later call reads them again. */
+function readStyles(plugin: VisualAgentMapPlugin): Promise<void> {
+  let read = styleReads.get(plugin);
+  if (!read) {
+    read = Promise.resolve().then(() => {
+      styleReads.delete(plugin);
+      return plugin.noteStyles.refresh();
+    });
+    styleReads.set(plugin, read);
+  }
+  return read;
 }
 
 /** The formats the card offers, each with its one-line explanation. */
@@ -65,13 +80,11 @@ export function renderNoteStyleCard(setting: Setting, plugin: VisualAgentMapPlug
     const voiceChoices = CARD_VOICES.map(item => ({ value: `builtin:${item.id}`, label: t(item.name) }));
     const formatChoices = CARD_FORMATS.map(item => ({ value: `builtin:${item.id}`, label: t(item.name) }));
     const pick = (category: "voice" | "format") => (value: string) => {
-      void plugin
-        .setGlobalPart(category, value)
-        .then(() => {
-          redrawKindRows(plugin);
-          draw({ category, value });
-        })
-        .catch(() => undefined);
+      void reportSettingsSave(plugin, plugin.setGlobalPart(category, value)).then(() => {
+        // Only the choice changed, not the files: the rows are drawn from what was read.
+        for (const row of connectedKindRows(plugin)) row.render();
+        draw({ category, value });
+      });
     };
     const refocus = (category: "voice" | "format", choices: { value: string }[], buttons: HTMLElement[]): void => {
       if (focus?.category !== category) return;
@@ -103,7 +116,7 @@ export function renderNoteStyleCard(setting: Setting, plugin: VisualAgentMapPlug
     });
   };
   draw();
-  void plugin.noteStyles.refresh().then(
+  void readStyles(plugin).then(
     () => draw(),
     () => undefined
   );
@@ -151,7 +164,7 @@ export function renderNoteLocationSetting(
         const value = normalizePath(input.trim());
         if (!input.trim() || value === ".") return;
         settings.noteStylesFolder = value;
-        await plugin.saveSettings();
+        await reportSettingsSave(plugin, plugin.saveSettings());
         refresh();
       })
     );
@@ -171,7 +184,7 @@ export function renderNoteLocationSetting(
   );
   /** Reads the files again and rewrites the description (after a row made or saved a file). */
   const update = (): void => {
-    void store.refresh().then(
+    void readStyles(plugin).then(
       () => {
         loaded = true;
         describe();
@@ -249,17 +262,24 @@ export function costNote(setting: Setting, text: string): void {
   setting.descEl.appendText(" ");
   setting.descEl.createDiv({ cls: "vam-setting-cost", text });
 }
-/** The topic-type rows that are on screen, by plugin; each draws itself again from the store. */
-const kindRows = new WeakMap<VisualAgentMapPlugin, Set<{ el: HTMLElement; redraw: () => void }>>();
+/** One topic-type row: `render` draws it from what was read, `redraw` reads the style files first. */
+interface KindRow {
+  kind: StyleKind;
+  el: HTMLElement;
+  render: () => void;
+  redraw: () => void;
+}
+/** The topic-type rows that are on screen, by plugin. */
+const kindRows = new WeakMap<VisualAgentMapPlugin, Set<KindRow>>();
+function connectedKindRows(plugin: VisualAgentMapPlugin): KindRow[] {
+  const rows = kindRows.get(plugin);
+  for (const row of [...(rows ?? [])]) if (row.el.isConnected === false) rows?.delete(row);
+  return [...(rows ?? [])];
+}
 
 /** Draws every topic-type row that is still on screen again (after the manage window saved or deleted a style). */
 export function redrawKindRows(plugin: VisualAgentMapPlugin): void {
-  const rows = kindRows.get(plugin);
-  if (!rows) return;
-  for (const row of [...rows]) {
-    if (row.el.isConnected === false) rows.delete(row);
-    else row.redraw();
-  }
+  for (const row of connectedKindRows(plugin)) row.redraw();
 }
 
 /**
@@ -270,7 +290,6 @@ export function redrawKindRows(plugin: VisualAgentMapPlugin): void {
  * never rewritten except by the user's pick.
  */
 export function renderNoteKindSetting(setting: Setting, plugin: VisualAgentMapPlugin, kind: StyleKind): void {
-  const { noteStyles: store } = plugin;
   const kindName = styleKindName(kind);
   setting.setName(kindName);
   setting.descEl.setAttr("aria-live", "polite");
@@ -340,13 +359,13 @@ export function renderNoteKindSetting(setting: Setting, plugin: VisualAgentMapPl
     picker = dropdown;
     dropdown.selectEl.setAttr("aria-label", t("ui.note_style_kind_row_aria_0", kindName));
     dropdown.onChange(async value => {
-      await plugin.setKindStyle(kind, value);
+      await reportSettingsSave(plugin, plugin.setKindStyle(kind, value));
       render();
     });
   });
   render();
   const readAgain = (): void =>
-    void store.refresh().then(
+    void readStyles(plugin).then(
       () => {
         loaded = true;
         render();
@@ -355,7 +374,9 @@ export function renderNoteKindSetting(setting: Setting, plugin: VisualAgentMapPl
     );
   readAgain();
   const rows = kindRows.get(plugin) ?? new Set();
-  rows.add({ el: setting.settingEl, redraw: readAgain });
+  // An earlier drawing of this row that left the page is not kept (a row of this drawing may not be attached yet).
+  for (const row of [...rows]) if (row.kind === kind && row.el.isConnected === false) rows.delete(row);
+  rows.add({ kind, el: setting.settingEl, render, redraw: readAgain });
   kindRows.set(plugin, rows);
 }
 
@@ -400,7 +421,7 @@ export function renderMyStylesSetting(setting: Setting, plugin: VisualAgentMapPl
     });
     button.buttonEl.setAttr("aria-label", t("ui.my_styles_manage_aria"));
   });
-  void store.refresh().then(describe, () => undefined);
+  void readStyles(plugin).then(describe, () => undefined);
 }
 
 export const CODEX_INSTALL_URL = "https://developers.openai.com/codex/cli/";
@@ -694,7 +715,7 @@ export function renderBookModelSetting(
     dropdown.onChange(value => {
       if (!value) return;
       plugin.settings[spec.key] = value;
-      void plugin.saveSettings();
+      void reportSettingsSave(plugin, plugin.saveSettings());
     });
   });
 }
@@ -857,7 +878,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                   .addToggle(toggle =>
                     toggle.setValue(this.plugin.settings.aiExchangeLoggingEnabled).onChange(async value => {
                       this.plugin.settings.aiExchangeLoggingEnabled = value;
-                      await this.plugin.saveSettings();
+                      await reportSettingsSave(this.plugin, this.plugin.saveSettings());
                     })
                   );
               }
@@ -983,7 +1004,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                     dropdown.addOption(String(minutes), t("ui.settings_ai_task_timeout_minutes_0", minutes));
                   dropdown.setValue(String(this.plugin.settings.aiTaskTimeoutMinutes)).onChange(async value => {
                     this.plugin.settings.aiTaskTimeoutMinutes = Number(value);
-                    await this.plugin.saveSettings();
+                    await reportSettingsSave(this.plugin, this.plugin.saveSettings());
                   });
                 });
               costNote(setting, t("ui.settings_ai_task_timeout_cost"));
@@ -998,7 +1019,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                 .addToggle(toggle =>
                   toggle.setValue(this.plugin.settings.autoShortResearch).onChange(async value => {
                     this.plugin.settings.autoShortResearch = value;
-                    await this.plugin.saveSettings();
+                    await reportSettingsSave(this.plugin, this.plugin.saveSettings());
                   })
                 );
               costNote(setting, t("ui.settings_auto_short_research_cost"));
@@ -1015,7 +1036,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                     dropdown.addOption(String(calls), t("ui.settings_max_auto_calls_0", calls));
                   dropdown.setValue(String(this.plugin.settings.maxAutoCalls)).onChange(async value => {
                     this.plugin.settings.maxAutoCalls = Number(value);
-                    await this.plugin.saveSettings();
+                    await reportSettingsSave(this.plugin, this.plugin.saveSettings());
                   });
                 });
               costNote(setting, t("ui.settings_max_auto_calls_cost"));
@@ -1057,7 +1078,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                 .addToggle(toggle =>
                   toggle.setValue(this.plugin.settings.markdownSelectionAiAutoOpen).onChange(async value => {
                     this.plugin.settings.markdownSelectionAiAutoOpen = value;
-                    await this.plugin.saveSettings();
+                    await reportSettingsSave(this.plugin, this.plugin.saveSettings());
                   })
                 );
             }
@@ -1080,7 +1101,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                     .setValue(clampPreviewScale(this.plugin.settings.previewScale))
                     .onChange(async value => {
                       this.plugin.settings.previewScale = clampPreviewScale(value);
-                      await this.plugin.saveSettings();
+                      await reportSettingsSave(this.plugin, this.plugin.saveSettings());
                     })
                 );
             }
@@ -1203,7 +1224,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
   /** "All on" / "All off" of the quality, time and usage group: short research of new subtopics; model and reasoning level, time limit, call limit and the research switches on the map stay. */
   async setQualityPreset(on: boolean): Promise<void> {
     this.plugin.settings.autoShortResearch = on;
-    await this.plugin.saveSettings();
+    await reportSettingsSave(this.plugin, this.plugin.saveSettings());
     this.updateKeepingFocus();
   }
   async setControlValue(key: string, value: unknown): Promise<void> {
@@ -1215,7 +1236,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
     else return;
     if (key === "codexPath") this.plugin.resetCodexRuntime();
     if (key === "claudePath") this.plugin.modelDiscovery.invalidate("claude");
-    await this.plugin.saveSettings();
+    await reportSettingsSave(this.plugin, this.plugin.saveSettings());
     if (key === "codexPath") void this.plugin.refreshModelDiscovery("codex");
     if (key === "claudePath") void this.plugin.refreshModelDiscovery("claude");
     // Committed (change or blur), not while typing: the status rows and the entry value follow the new path.

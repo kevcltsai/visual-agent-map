@@ -864,42 +864,53 @@ export class MarkdownAnnotations extends Component {
   private async runPictures(path: string, pictures: readonly PictureWork[], signal: AbortSignal): Promise<void> {
     let swapped = 0;
     const base = this.outcomes.get(path)?.applied ?? 0;
-    for (const picture of pictures) {
-      if (signal.aborted) break;
-      const snap = await this.snapshot(path);
-      const item = snap?.annotations.find(entry => entry.id === picture.id);
-      if (!snap || signal.aborted) continue;
-      if (!item) {
-        // Its text is gone from the note: kept with the reason, like a text annotation whose original changed.
-        this.update(
-          path,
-          this.list(path).map(entry =>
-            entry.id === picture.id ? { ...entry, failure: "changed", failureNote: undefined } : entry
-          )
-        );
-        continue;
+    try {
+      for (const picture of pictures) {
+        if (signal.aborted) break;
+        try {
+          if (await this.runPicture(path, picture, signal)) swapped++;
+        } catch (error) {
+          if (signal.aborted) break;
+          // One picture that failed keeps its annotation with the reason; the others still get their turn.
+          this.keepPicture(path, picture.id, "picture", error instanceof Error ? error.message : String(error));
+        }
       }
-      const line = snap.doc.slice(0, item.from).split("\n").length - 1;
-      const result: PictureOutcome = this.options.refindPicture
-        ? await this.options.refindPicture(path, line, picture, signal)
-        : { replaced: false, reason: t("ui.annotation_picture_not_book") };
-      if (signal.aborted) break;
-      if (result.replaced) {
-        swapped++;
-        this.update(
-          path,
-          this.list(path).filter(entry => entry.id !== picture.id)
-        );
-        continue;
-      }
-      const failureNote = result.none ? t("ui.annotation_picture_none_0", picture.explains) : result.reason;
+    } finally {
+      // update() clears the shown count at each change; put back the text edits' count plus the swaps.
+      if (base + swapped) this.outcomes.set(path, { applied: base + swapped });
+    }
+  }
+  /** True when the picture was replaced. */
+  private async runPicture(path: string, picture: PictureWork, signal: AbortSignal): Promise<boolean> {
+    const snap = await this.snapshot(path);
+    const item = snap?.annotations.find(entry => entry.id === picture.id);
+    if (!snap || signal.aborted) return false;
+    if (!item) {
+      // Its text is gone from the note: kept with the reason, like a text annotation whose original changed.
+      this.keepPicture(path, picture.id, "changed");
+      return false;
+    }
+    const line = snap.doc.slice(0, item.from).split("\n").length - 1;
+    const result: PictureOutcome = this.options.refindPicture
+      ? await this.options.refindPicture(path, line, picture, signal)
+      : { replaced: false, reason: t("ui.annotation_picture_not_book") };
+    if (signal.aborted) return false;
+    if (result.replaced) {
       this.update(
         path,
-        this.list(path).map(entry => (entry.id === picture.id ? { ...entry, failure: "picture", failureNote } : entry))
+        this.list(path).filter(entry => entry.id !== picture.id)
       );
+      return true;
     }
-    // update() clears the shown count at each change; put back the text edits' count plus the swaps.
-    if (base + swapped) this.outcomes.set(path, { applied: base + swapped });
+    const failureNote = result.none ? t("ui.annotation_picture_none_0", picture.explains) : result.reason;
+    this.keepPicture(path, picture.id, "picture", failureNote);
+    return false;
+  }
+  private keepPicture(path: string, id: string, failure: AnnotationFailure, failureNote?: string): void {
+    this.update(
+      path,
+      this.list(path).map(entry => (entry.id === id ? { ...entry, failure, failureNote } : entry))
+    );
   }
 
   private finish(path: string, remaining: Annotation[], applied: number): void {

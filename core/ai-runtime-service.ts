@@ -193,6 +193,7 @@ interface OwnedProviderProcess {
   readonly signalCode?: NodeJS.Signals | null;
   kill(signal?: NodeJS.Signals): boolean;
   on(event: "close", listener: (code: number | null, signal?: string | null) => void): unknown;
+  on(event: "error", listener: (error: Error) => void): unknown;
 }
 
 export class AiRuntimeService {
@@ -200,6 +201,9 @@ export class AiRuntimeService {
   private localCodexRuntime: CodexAppServerRuntime | null = null;
   /** One Claude runtime per executable and folder, so what it learns about the CLI (stream options) is remembered. */
   private claudeRuntime: { key: string; runtime: ClaudeCodeCliRuntime } | null = null;
+
+  /** The executables found so far, by what was searched: each search blocks the window. Forgotten when a start fails. */
+  private readonly foundExecutables = new Map<string, string>();
 
   /** One idle Claude process at most, started while a map chat message is typed (see ClaudeWarmPool). */
   private readonly warmPool: ClaudeWarmPool<ClaudeProcess>;
@@ -216,6 +220,8 @@ export class AiRuntimeService {
   private trackProcess(child: OwnedProviderProcess): void {
     this.ownedProcesses.add(child);
     child.on("close", () => this.ownedProcesses.delete(child));
+    // The CLI may have moved: the next call searches again.
+    child.on("error", () => this.foundExecutables.clear());
   }
 
   /** App quit only: the renderer will not stay alive to run the normal delayed SIGKILL escalation. */
@@ -253,6 +259,7 @@ export class AiRuntimeService {
     this.codexRuntime = null;
     this.localCodexRuntime = null;
     this.claudeRuntime = null;
+    this.foundExecutables.clear();
   }
 
   diagnostic(configured: string): { executable: string; installed: boolean } {
@@ -318,7 +325,13 @@ export class AiRuntimeService {
   }
 
   resolveExecutable(configured: string): string {
-    return this.findExecutable(configured) || configured;
+    const environment = currentProcessEnvironment();
+    const key = [configured, environment.HOME, environment.PATH].join("\0");
+    const known = this.foundExecutables.get(key);
+    if (known) return known;
+    const found = this.findExecutable(configured);
+    if (found) this.foundExecutables.set(key, found);
+    return found || configured;
   }
 
   private findExecutable(configured: string): string | null {

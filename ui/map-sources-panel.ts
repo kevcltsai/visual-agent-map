@@ -1,11 +1,16 @@
-import { FuzzySuggestModal, TFile, TFolder, setIcon, type App, type FuzzyMatch } from "obsidian";
+import { FuzzySuggestModal, Notice, TFile, TFolder, setIcon, type App, type FuzzyMatch } from "obsidian";
 import { t } from "../i18n";
 import type {
   ExternalRejection,
   ExternalSource,
   ExternalUnreadableReason
 } from "../experiences/visual-map/external-sources";
-import { mapSourceStatus, type MapSource, type MapSourceKind } from "../experiences/visual-map/map-sources";
+import {
+  mapSourceExists,
+  mapSourceStatus,
+  type MapSource,
+  type MapSourceKind
+} from "../experiences/visual-map/map-sources";
 import type { MapSwitcherItem } from "../repository";
 
 /** Where focus goes after the panel is (re)drawn: the search button, a remove button by stored index, or nowhere. */
@@ -45,8 +50,10 @@ export interface MapSourcesPanelHost {
   registerPickerClose?(close: () => void): void;
   /** The other maps' rows (the panel drops the current map itself). */
   mapItems(): Promise<MapSwitcherItem[]>;
-  /** `quiet` = a drop or pick that the panel announces once itself through `announce`; no per-item announcement. */
-  add(source: MapSource, quiet?: boolean): void;
+  /** The Map.md paths of every map in the vault, without reading the maps. */
+  mapPaths(): Promise<string[]>;
+  /** Stores a whole drop or pick in one write; false when it was not stored. The panel announces it through `announce`. */
+  addMany(sources: readonly MapSource[]): Promise<boolean>;
   /** Speaks one message through the view's persistent live region (it survives the redraw an add causes). */
   announce?(text: string): void;
   /** Listens for a drag ending anywhere (Esc, drop elsewhere); the host removes the listener with the panel. */
@@ -102,7 +109,7 @@ export function unreadableMapSources(
   externalStatuses: readonly (ExternalRowStatus | undefined)[] = []
 ): number {
   return (
-    sources.filter(source => !mapSourceStatus(app, source).exists).length +
+    sources.filter(source => !mapSourceExists(app, source)).length +
     externalStatuses.filter(status => status && "unreadable" in status).length
   );
 }
@@ -327,7 +334,7 @@ interface SearchItem {
 
 /** Every addable thing in this vault in one list: other maps, folders that are not a map's folder, Markdown notes that are not a Map.md. */
 async function searchItems(host: MapSourcesPanelHost): Promise<SearchItem[]> {
-  const maps = await host.mapItems().catch(() => [] as MapSwitcherItem[]);
+  const maps = await host.mapItems();
   const mapPaths = new Set([...maps.map(item => item.mapPath), host.currentMapPath]);
   const mapFolders = new Set([...mapPaths].map(dirName));
   const others: SearchItem[] = maps
@@ -400,7 +407,14 @@ export function drawMapSourcesPanel(
   /** Sorts a batch into add / refuse; adds what can be added and keeps the reasons for the rest. */
   const commit = async (items: DragEntry[], outside: string[]): Promise<void> => {
     if (!isActive()) return;
-    const mapPaths = (await host.mapItems().catch(() => [] as MapSwitcherItem[])).map(item => item.mapPath);
+    let mapPaths: string[];
+    try {
+      mapPaths = await host.mapPaths();
+    } catch {
+      // Without the list a map would be stored as a plain file or folder.
+      if (isActive()) new Notice(t("ui.map_sources_maps_unreadable"));
+      return;
+    }
     if (!isActive()) return;
     const lines = outside.map(name => t("ui.map_sources_reject_line_0", name, t("ui.map_sources_reject_outside")));
     const accepted: MapSource[] = [];
@@ -416,18 +430,29 @@ export function drawMapSourcesPanel(
       else accepted.push(result.source);
     }
     session.rejected = lines;
-    session.fresh = accepted.map(sourceKey);
-    session.added = !accepted.length
-      ? ""
-      : accepted.length === 1
-        ? t("ui.map_sources_added_one_0", mapSourceName(host.app, accepted[0]))
-        : t("ui.map_sources_added_many_0", accepted.length);
+    session.fresh = [];
+    session.added = "";
     repaint();
+    if (accepted.length) {
+      // Set before the write: the redraw that follows it shows the new rows on top.
+      const fresh = accepted.map(sourceKey);
+      session.fresh = fresh;
+      session.added =
+        accepted.length === 1
+          ? t("ui.map_sources_added_one_0", mapSourceName(host.app, accepted[0]))
+          : t("ui.map_sources_added_many_0", accepted.length);
+      const stored = await host.addMany(accepted);
+      if (!isActive() || session.fresh !== fresh) return;
+      if (!stored) {
+        session.fresh = [];
+        session.added = "";
+      }
+      repaint();
+    }
     // One announcement per drop: the success summary and the rejection reasons together, through the host's persistent
     // live region (the result node is replaced by the redraw an add causes, so it is not a live region itself).
     const spoken = [session.added, ...lines].filter(Boolean).join(" ");
     if (spoken) host.announce?.(spoken);
-    for (const source of accepted) host.add(source, true);
   };
 
   const accept = (event: DragEvent): void => {
@@ -649,7 +674,9 @@ async function openSearch(
   try {
     items = await searchItems(host);
   } catch {
-    if (isActive()) host.setPickerOpen(false);
+    if (!isActive()) return;
+    host.setPickerOpen(false);
+    new Notice(t("ui.map_sources_maps_unreadable"));
     return;
   }
   if (!isActive()) return;

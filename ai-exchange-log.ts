@@ -111,8 +111,12 @@ export function promptMetrics(entry: AiExchange): {
       /* Older requests may be plain text. */
     }
   }
-  const characters = Array.from(prompt).length;
-  const nonAscii = Array.from(prompt).filter(character => character.charCodeAt(0) > 127).length;
+  let characters = 0;
+  let nonAscii = 0;
+  for (const character of prompt) {
+    characters++;
+    if (character.charCodeAt(0) > 127) nonAscii++;
+  }
   const phase = upgradeLegacyAimText(prompt).match(/<!--\s*aim-phase:\s*([a-z-]+)\s*-->/)?.[1] ?? entry.mode;
   const repairReason = /repair/i.test(phase)
     ? prompt.match(/(?:Format validation error|Repair reason):\s*([^\r\n]+)/i)?.[1]?.trim()
@@ -145,10 +149,14 @@ export function formatAiExchange(entry: AiExchange): string {
   ].join("\n");
 }
 
+/** How long the steps of a running call wait for each other before the whole log is written; its end is written at once. */
+const STEP_WRITE_DELAY_MS = 1000;
+
 export class AiExchangeLog {
   private entries: AiExchange[] = [];
   private loadError: unknown = null;
   private listeners = new Set<() => void>();
+  private writeTimer: number | null = null;
   private readonly writer = new LatestSnapshotWriter(
     () => writeStoreAtomically(this.adapter, this.path, JSON.stringify(this.entries)),
     error => this.onError(error)
@@ -249,15 +257,19 @@ export class AiExchangeLog {
   }
   completed(id: string): void {
     this.finish(id, { status: "completed" });
+    this.writePending();
   }
   failed(id: string, error: string): void {
     this.finish(id, { error, status: "failed" });
+    this.writePending();
   }
   clear(): void {
     this.entries = [];
     this.changed();
+    this.writePending();
   }
   async flush(): Promise<void> {
+    this.writePending();
     await this.writer.flush();
   }
 
@@ -284,6 +296,12 @@ export class AiExchangeLog {
       this.onError(this.loadError);
       return;
     }
+    this.writeTimer ??= window.setTimeout(() => this.writePending(), STEP_WRITE_DELAY_MS);
+  }
+  private writePending(): void {
+    if (this.writeTimer === null) return;
+    window.clearTimeout(this.writeTimer);
+    this.writeTimer = null;
     this.writer.request();
   }
 }

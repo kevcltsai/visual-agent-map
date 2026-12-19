@@ -448,6 +448,8 @@ export const en = {
   "ui.image_translate_added": "Added the translated image below the original ({0}).",
   "ui.image_translate_appended":
     "Could not find the original image in the note, so the translated image was added at the end ({0}).",
+  "ui.image_translate_unused_file_0":
+    "The translated image could not be added to the note, and its file could not be removed. Delete it if you do not need it: {0}",
   "ui.context_ai_image_generation_codex":
     "Translating an image needs a Codex model; Claude cannot draw images. Choose a Codex model in the chat box.",
   "ui.context_ai_image_not_generated": "Codex did not return an image. Try again.",
@@ -483,6 +485,8 @@ export const en = {
   "ui.annotation_picture_done_nearest_0": "Replaced the picture nearest the annotation as it asked ({0})",
   "ui.annotation_reply_unreadable":
     "Could not read the AI's reply, so the note is unchanged; your annotations are kept and you can run them again.",
+  "ui.annotation_store_failed_0":
+    "Annotations are not being saved. New ones are lost when Obsidian closes. Check this file: {0}",
   "ui.context_ai_image_unavailable": "Cannot read this image. Use a loaded PNG, JPEG, WebP or GIF image.",
   "ui.context_ai_note_changed":
     "The note changed while AI was working. Nothing was written; reopen the shortcut and try again.",
@@ -561,6 +565,7 @@ export const en = {
   "ui.map_sources_external_reject_inside_vault":
     "Its real location is inside this vault; use Search and add above instead",
   "ui.map_sources_external_reject_duplicate": "This folder is already added",
+  "ui.map_sources_maps_unreadable": "Your mind maps could not be read, so nothing was added. Try again.",
   "ui.additional_requirements": "Additional requirements (optional)",
   "ui.contribution_to_the_parent_topic": "Contribution to the parent topic",
   "ui.confirm_topic_synthesis": "Confirm topic synthesis",
@@ -3096,6 +3101,8 @@ export const en = {
   "ui.editor_discard_desc": "This note style has changes that are not saved.",
   "ui.editor_discard": "Discard changes",
   "ui.recipe_notice_switched_0_1": 'Topic types now using "{0}": {1}.',
+  "ui.recipe_notice_switch_failed_0_1":
+    '"{0}" is saved, but these choices could not be saved and go back when Obsidian restarts: {1}',
   "ui.settings_group_debug": "Debugging",
   "ui.settings_group_workspace": "Workspace",
   "ui.settings_group_book": "Models for picture books",
@@ -3242,6 +3249,8 @@ export const en = {
     "Checks each chapter's facts, numbers, consistency and citations and fixes what it finds. Best a different model from the author; Opus is suggested when the author is Sonnet.",
   "ui.settings_book_proof_cost": "Reads every chapter again, so it uses a lot",
   "ui.settings_book_note": "Changes apply from the next pipeline run; a run in progress is not affected.",
+  "ui.settings_save_failed":
+    "This setting could not be saved. It works for now, but goes back to the old value when Obsidian restarts.",
   "ui.topic_chat_label_0": "Topic chat: {0}",
   "ui.topic_chat_title": "Topic exploration",
   "ui.topic_chat_scope_text": "This topic and its subtree",
@@ -4026,6 +4035,7 @@ export const en = {
   "ui.plain_menu_settings": "Change name and tone",
   "ui.plain_menu_delete": "Delete tab",
   "ui.plain_menu_rewrite_again": "Rewrite all again",
+  "ui.plain_menu_rewrite_outdated_0": "Rewrite all ({0} updated)",
   "ui.plain_rewrite_all": "Rewrite all",
   "ui.plain_rewrite_stop": "Stop rewriting",
   "ui.plain_not_started": "Rewrite all did not start.",
@@ -4041,7 +4051,13 @@ export const en = {
   "ui.plain_template_friend_tone":
     "Like telling a friend over coffee: relaxed, spoken, talk to “you”, with a question now and then, never stiff.",
   "ui.plain_writing_0": "Rewriting {0}",
-  "ui.plain_lacking_0": "Not enough to go on: {0}. Research these cards in Original first, then rewrite."
+  "ui.plain_lacking_0": "Not enough to go on: {0}. Research these cards in Original first, then rewrite.",
+  "ui.plain_outdated_0": "Original updated on {0} card(s)",
+  "ui.plain_refused_0": "Not written: {0}.",
+  "ui.plain_refused_card_0_1": "{0} ({1})",
+  "ui.plain_refused_numbers_0": "a number the original does not have: {0}",
+  "ui.plain_refused_links_0": "a link the original does not have: {0}",
+  "ui.plain_refused_other": "the reply was incomplete"
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -988,3 +988,32 @@ test('F1 R7: the sample has no scroll of its own, so the window is the only scro
   assert.ok(css.indexOf('.vam-editor-example {') < css.indexOf('/* Map search'));
   assert.match(css, /^\.vam-editor-modal \.modal-content \{ padding-bottom: calc\(var\(--size-4-3\) \+ 4px\); \}/m);
 });
+
+test('Save: the style file is written but the settings cannot be saved - one Notice names what was not stored and the window closes as saved', async () => {
+  const setup = await editorSetup(SEED);
+  setup.plugin.recordFailure = () => '';
+  setup.plugin.saveSettings = async () => { throw new Error('disk full'); };
+  const ed = openEditor(setup, { source: 'builtin:general', name: 'Mine G' });
+  await settle();
+  pickVoice(ed, 'plain'); setApplyAll(ed, true);
+  saveOf(ed).click();
+  await settle();
+  assert.equal(ed.editor.closeCount, 1); assert.deepEqual(ed.saved, ['file:Mine G']);
+  assert.equal(setup.settings.noteStyleByKind.topic, 'file:Mine G', 'in use until the restart');
+  assert.equal(setup.settings.noteStyleDefaults.voice, 'builtin:plain');
+  const note = notices.filter(text => text.includes('could not be saved'));
+  assert.equal(note.length, 1); assert.match(note[0], /Mine G.*Topic.*Voice/);
+  assert.equal(notices.some(text => text === M.translate('en', 'ui.editor_apply_notice_0', 'Plain explanation')), false);
+});
+
+test('coming back to the window when no file changed keeps the voice chips and the sample; a changed structure draws the sample again', async () => {
+  const setup = await editorSetup({ ...OWN_SEED, [`${VOICE_DIR}/Mine.md`]: 'Be warm.' });
+  const ed = openEditor(setup, { source: 'file:Own' });
+  await settle(); await runTimers();
+  const held = chip(ed, 'plain'), drawn = renders.length;
+  await ed.editor.onFocus(); await settle(); await runTimers();
+  assert.equal(chip(ed, 'plain'), held); assert.equal(renders.length, drawn);
+  setup.v.files[OWN_STRUCT] = '## Alpha\na\n\n## Delta\nd\n';
+  await ed.editor.onFocus(); await settle(); await runTimers();
+  assert.equal(renders.length, drawn + 1, 'a changed structure is drawn');
+});

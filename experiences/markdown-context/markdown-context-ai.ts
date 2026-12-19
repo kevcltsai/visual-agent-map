@@ -67,8 +67,13 @@ export class MarkdownContextAi {
     else if (/^https?:\/\//i.test(remote)) {
       // A web image the note already shows: canvas reads are blocked cross-origin, so fetch its bytes directly.
       try {
-        bytes = (await requestUrl({ url: remote, method: "GET", throw: true })).arrayBuffer;
+        // requestUrl cannot be stopped; a stopped run does not wait for the download.
+        const stopped = new Promise<never>((_, reject) => {
+          signal.addEventListener("abort", () => reject(new Error(t("ui.ai_task_cancelled"))), { once: true });
+        });
+        bytes = (await Promise.race([requestUrl({ url: remote, method: "GET", throw: true }), stopped])).arrayBuffer;
       } catch {
+        if (signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
         throw new Error(t("ui.context_ai_image_download_failed"));
       }
     } else throw new Error(t("ui.context_ai_image_unavailable"));

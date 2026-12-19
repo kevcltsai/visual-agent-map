@@ -56,11 +56,10 @@ export const TRAIL_SEPARATOR = " › ";
 
 /** The titles of the ancestors of `id`, root first. Safe on a hierarchy that loops back on itself. */
 export function ancestorTrail(
-  nodes: readonly { id: string; parentId?: string | null }[],
+  byId: ReadonlyMap<string, { id: string; parentId?: string | null }>,
   id: string,
   titleOf: (id: string) => string
 ): string[] {
-  const byId = new Map(nodes.map(node => [node.id, node]));
   const trail: string[] = [];
   const seen = new Set<string>([id]);
   let parentId = byId.get(id)?.parentId ?? null;

@@ -1,6 +1,7 @@
 import { contentHash } from "../content-hash";
 import { frontmatter, setFrontmatterKeys } from "../repository-frontmatter";
 import { REFERENCE_START } from "../repository-note-body";
+import { plainClose as close, plainOpen as open, sectionBounds, withoutTabSections, type PlainPart } from "./strip";
 import { isPlainTabId } from "./tabs";
 
 /**
@@ -8,7 +9,7 @@ import { isPlainTabId } from "./tabs";
  * frontmatter `plain-summary-<tab>`, `plain-source-<tab>` (hash of the original summary and preview it was written from) and
  * `plain-hash-<tab>` (hash of the text as written: any other text is the user's); the preview is a section `## … · <tab>` between
  * two markers. Writing touches only these keys and this section: every other byte of the note stays.
- * Nothing in the AI flows reads these (see PLAIN_KEY_PREFIX users).
+ * Nothing in the AI flows reads these: what goes to a provider is read through `withoutPlainTabs` (strip.ts).
  */
 export const PLAIN_KEY_PREFIX = "plain-";
 const keys = (tab: string) => ({
@@ -39,27 +40,7 @@ export const plainStoredText = (text: PlainText): PlainText => ({
   preview: safePreview(text.preview)
 });
 
-type Part = "plain" | "plain-detail";
-const open = (tab: string, part: Part = "plain") => `<!-- vam-${part}:${tab} -->`;
-const close = (tab: string, part: Part = "plain") => `<!-- /vam-${part}:${tab} -->`;
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
-
-/** Where the section of a tab is in a note: from its heading line to the end of its closing marker. */
-function sectionBounds(
-  content: string,
-  tab: string,
-  part: Part = "plain"
-): { from: number; to: number; body: string } | undefined {
-  const start = content.indexOf(open(tab, part));
-  if (start < 0) return undefined;
-  const end = content.indexOf(close(tab, part), start);
-  if (end < 0) return undefined;
-  const bodyFrom = start + open(tab, part).length;
-  const before = content.slice(0, start);
-  const heading = /(?:^|\n)(## [^\r\n]*(?:\r?\n)+)$/.exec(before);
-  const from = heading ? start - heading[1].length : start;
-  return { from, to: end + close(tab, part).length, body: content.slice(bodyFrom, end).trim() };
-}
 
 /** The stored rewritten version of a tab; undefined when the card has neither a summary nor a preview for it. */
 export function readPlain(content: string, tab: string): PlainStored | undefined {
@@ -81,7 +62,7 @@ export function readPlain(content: string, tab: string): PlainStored | undefined
 const lastEol = (text: string): string => /(\r?\n)(?:\r?\n)*$/.exec(text)?.[1] ?? "\n";
 
 /** The note with this tab's section taken out (and the blank lines it left). */
-function withoutSection(content: string, tab: string, part: Part = "plain"): string {
+function withoutSection(content: string, tab: string, part: PlainPart = "plain"): string {
   const bounds = sectionBounds(content, tab, part);
   if (!bounds) return content;
   const eol = lastEol(content.slice(0, bounds.from));
@@ -132,20 +113,11 @@ export const plainEdited = (stored: PlainStored | undefined): boolean =>
   !!stored?.hash && stored.hash !== plainTextHash(stored);
 
 const tabKeys = (tab: string): string[] => [...Object.values(keys(tab)), ...Object.values(detailKeys(tab))];
-const PARTS: readonly Part[] = ["plain", "plain-detail"];
+const PARTS: readonly PlainPart[] = ["plain", "plain-detail"];
 /** The note without anything of this tab (its keys and its two sections, with the blank line before each); every other byte stays. */
 export function removePlainTab(content: string, tab: string): string {
   if (!isPlainTabId(tab)) throw new Error("Invalid plain tab id");
-  let next = content;
-  for (const part of PARTS) {
-    // A merge of two versions of the note can leave a section twice.
-    for (let bounds = sectionBounds(next, tab, part); bounds; bounds = sectionBounds(next, tab, part)) {
-      const tail = next.slice(bounds.to);
-      // Text the user put right behind the section keeps its distance to what stood before it.
-      const alone = !tail.trim() || /^\r?\n\r?\n/.test(tail);
-      next = next.slice(0, bounds.from).replace(alone ? /\r?\n\r?\n$/ : /$^/, "") + tail;
-    }
-  }
+  const next = withoutTabSections(content, tab);
   const has = tabKeys(tab).some(key =>
     new RegExp(`^${key}\\s*:`, "m").test(/^---\r?\n[\s\S]*?\r?\n---/.exec(next)?.[0] ?? "")
   );

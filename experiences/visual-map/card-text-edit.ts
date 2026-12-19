@@ -170,6 +170,7 @@ export class CardTextEdit {
     this.suspendInlineName = () => {
       if (!live) return;
       state.draft = input.value;
+      if (!state.fresh) state.caret = input.selectionStart;
       release();
     };
     const finish = (save: boolean): void => {
@@ -480,6 +481,7 @@ export class CardTextEdit {
     this.suspendInlineSummary = () => {
       if (!live) return;
       state.draft = area.value;
+      state.caret = area.selectionStart;
       release();
     };
     const finish = (save: boolean, keepFocus = false): void => {

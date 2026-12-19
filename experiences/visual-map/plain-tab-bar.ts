@@ -15,7 +15,7 @@ export interface PlainTabBarHost {
 }
 
 /**
- * "Original | <tab> … ⋯" on the corner of each knowledge tree's area: the first tab is the tree as it is stored, the others are the
+ * "Knowledge tree  Original | <tab> … ⋯" on the corner of each knowledge tree's area: the first tab is the tree as it is stored, the others are the
  * same tree in another tone; ⋯ adds a tab and, on a tab, changes, rewrites or deletes it.
  */
 export class PlainTabBar {
@@ -79,6 +79,8 @@ export class PlainTabBar {
         void view.select(rootId, id);
       });
     };
+    // The tree's name stays a label beside the tabs (the area's own text is hidden under the bar); it is not a tab.
+    bar.createSpan({ cls: "vam-plain-tree-name", text: t("ui.tree_kind_topdown") });
     tab(t("ui.plain_tab_original"), null);
     const shown = tabs.find(item => item.id === active);
     for (const item of tabs) tab(item.name, item.id);

@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { load, obsidian, plain } = require('./support.cjs');
 const { fast, raHarness, notices } = require('./support-research-plan.cjs');
+const { element } = require('./support-dom.cjs');
 const { translate } = load('i18n.ts');
 const tabs = load('core/plain-language/tabs.ts', { obsidian });
 const root = path.join(__dirname, '..');
@@ -129,6 +130,31 @@ test('a click on a summary of a tab edits the tab\'s summary, never the original
   assert.match((await h.note(h.kids[0])).summary, /^原文/);
   const body = read('experiences/visual-map/card-body.ts');
   assert.ok(!/createEl\("button"|vam-plain-(mark|state|card-button)/.test(body), 'a card of a tab has no button, mark or state of its own');
+});
+
+test('the name 知識樹 stays beside the tabs, outside them: no tab added, on the original and on another tab', async () => {
+  const h = await tree();
+  const stage = element('stage');
+  h.view.treeProof.plainBar.mount(stage);
+  const rect = { x: 0, y: 0, w: 400, h: 200 };
+  const check = when => {
+    h.view.treeProof.plainBar.paint([{ rootId: h.root.id, kind: 'knowledge', rect }]);
+    const [name, ...rest] = stage.querySelector('.vam-plain-bar').children;
+    assert.equal(name.tag, 'span', `${when}: the name comes first and is not a tab`);
+    assert.ok(name.classes.includes('vam-plain-tree-name'), when);
+    assert.ok(['知識樹', '知识树', 'Knowledge tree'].includes(name.text), `${when}: ${name.text}`);
+    assert.equal(name.attrs.role, undefined, when);
+    assert.ok(rest.length && rest.every(item => item.tag === 'button'), when);
+  };
+  check('no tab added');
+  const tab = await h.add();
+  check('on a tab');
+  await h.pv.select(h.root.id, null);
+  check('back on the original');
+  await h.pv.select(h.root.id, tab.id);
+  check('on the tab again');
+  const rule = read('styles.css').match(/\.vam-plain-tree-name \{[^}]*\}/);
+  assert.ok(rule && !/display:\s*none|visibility:\s*hidden|opacity:\s*0/.test(rule[0]), 'the name has a style that shows it');
 });
 
 test('the toolbar has one button on a tab, 全部改寫, without the research menu; the narrow ⋯ menu the same', () => {

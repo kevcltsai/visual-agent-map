@@ -270,7 +270,7 @@ export function pageAt(pages: EbookPage[], y: number): number {
  * a flow starts with and the change a cut made itself: those pages are cut already.
  */
 export function watchSize(
-  view: Window & typeof globalThis,
+  view: Window & typeof window,
   pagesHeight: () => number,
   changed: () => void
 ): { observe(next: HTMLElement): void; pagesCut(): void } {

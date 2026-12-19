@@ -361,7 +361,7 @@ test('sharing leak: a payload text is decoded once, however many values are forb
 
 test('sharing leak: the bytes and the names of the assets are scanned like any other text', () => {
   const forbidden = scan.forbiddenStringsFor({ mapFolder: 'Maps/Mine', internalFolders: ['VAM'] }, { nodes: [] });
-  const found = assets => scan.scanPayloadForLeaks({ assets }, forbidden).map(hit => hit.category);
+  const found = assets => plain(scan.scanPayloadForLeaks({ assets }, forbidden).map(hit => hit.category));
   assert.deepEqual(found({ 'image-1': 'data:image/webp;base64,UklGRVAM/AAAA' }), ['vault-folder']);
   assert.deepEqual(found({ 'VAM/x': 'data:image/webp;base64,UklGRAAA' }), ['vault-folder']);
 });

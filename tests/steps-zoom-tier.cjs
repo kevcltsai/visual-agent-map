@@ -248,7 +248,7 @@ test('a "+" row under the card (downward layout) is not content: the held card i
   view.map.viewport.zoom = 1.5; view.mapCamera.transform();
   assert.ok(!cards.a.classes.has('is-clipped'), 'no fade and no ellipsis');
   assert.ok(!cards.a.classes.has('is-measuring'), 'the row is back after measuring');
-  assert.match(require('node:fs').readFileSync('styles.css', 'utf8'), /^\.vam-node\.is-measuring > \.vam-card-edge \{ display: none; \}$/m);
+  assert.match(require('node:fs').readFileSync('styles.css', 'utf8'), /^\.vam-view \.vam-node\.is-measuring > \.vam-card-edge \{ display: none; \}$/m);
 });
 
 test('a cover that arrives on a held card: it is held again at its height with the picture', () => {

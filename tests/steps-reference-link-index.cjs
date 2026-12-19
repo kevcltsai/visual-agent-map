@@ -41,3 +41,19 @@ test('many source links share a single index; a later transformation reads curre
   assert.ok(reads < n * 8, 'path reads: ' + reads);
   assert.equal(api.resolveSummaryReferences('[[n0]] [[n0]]', [{ id: 'g', documents: [{ path: 'new/n0.md', external: true, content: '' }] }]), 'External source: new/n0.md External source: new/n0.md');
 });
+
+test('a footnote mark no source defines reads the documents once, and a defined one never', () => {
+  const run = detail => {
+    let reads = 0;
+    const documents = Array.from({ length: 5 }, (_, i) => ({ path: 'n' + i + '.md', get content() { reads++; return 'Plain text.'; } }));
+    const output = api.resolveDetailReferences(detail, [{ id: 'g', documents }]);
+    return { reads, output };
+  };
+  const none = run('No marks.').reads;
+  const defined = 'A[^1] b[^1] c[^1].\n\n[^1]: https://example.org/a';
+  assert.deepEqual(run(defined), { reads: none, output: defined });
+  const marks = 'A[^x] b[^x] c[^x].';
+  const once = run('A[^x].').reads;
+  assert.ok(once > none);
+  assert.deepEqual(run(marks), { reads: once, output: marks });
+});

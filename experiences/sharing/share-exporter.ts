@@ -302,6 +302,9 @@ async function drawable(
   };
 }
 
+/** Pictures converted at the same time; more would hold that many decoded pictures in memory. */
+const IMAGES_AT_ONCE = 3;
+
 /** Re-encodes one image: longest edge at most 1600 px, WebP (PNG if the engine cannot produce WebP). Null when it cannot be decoded. */
 export async function encodeShareImage(bytes: ArrayBuffer, mime: string): Promise<string | null> {
   let picture: Awaited<ReturnType<typeof drawable>> | null = null;
@@ -620,7 +623,7 @@ export class ShareExporter {
 
   /**
    * The text each `![[note]]`, `![[note#Heading]]` or `![[note#^block]]` of a note shows, by the target as written. Only
-   * Markdown notes of the vault count; the note itself (a cycle), a missing note, heading or block, and a vault-internal
+   * Markdown notes of the vault count; the note itself (a cycle), a missing or unreadable note, a missing heading or block, and a vault-internal
    * folder are left out, so the cleaner shows their title only.
    */
   private async readEmbeds(
@@ -653,7 +656,14 @@ export class ShareExporter {
       const mapFolder = this.source.mapPath.split("/").slice(0, -1).join("/");
       const card = this.source.map.nodes.find(node => node.path === file.path);
       if (!card && mapFolder && file.path.startsWith(`${mapFolder}/`)) continue;
-      const text = card ? shareNoteMarkdown(this.source.notes.get(card.id)) : await this.app.vault.cachedRead(file);
+      let text: string;
+      try {
+        text = card ? shareNoteMarkdown(this.source.notes.get(card.id)) : await this.app.vault.cachedRead(file);
+      } catch (error) {
+        // Deleted or locked meanwhile: its title only, as for a missing note; the rest of the file is still built.
+        console.error("VAM: an embedded note could not be read for sharing", error);
+        continue;
+      }
       if (!card && isManagedShareEmbed(text)) continue;
       let content = extractEmbedContent(withoutPlanRegions(text), hash < 0 ? "" : target.slice(hash + 1));
       if (!content) continue;
@@ -968,19 +978,21 @@ export class ShareExporter {
   }
 
   /** The vault file a registered image name points at, or null when it cannot be found or is not a known image type. */
-  private resolveImageFile(name: string): { path: string; mime: string } | null {
-    const entry = this.registry.entries().find(item => item.name === name);
+  private resolveImageFile(
+    name: string,
+    ref = this.registry.entries().find(item => item.name === name)?.ref
+  ): { path: string; mime: string } | null {
     const fromPath = this.ownerPath.get(name);
-    if (!entry || fromPath === undefined) return null;
-    const ext = entry.ref.split("#")[0].split(".").pop()?.toLowerCase() ?? "";
+    if (ref === undefined || fromPath === undefined) return null;
+    const ext = ref.split("#")[0].split(".").pop()?.toLowerCase() ?? "";
     const mime = IMAGE_MIME[ext];
     if (!mime) return null;
     const folder = fromPath.split("/").slice(0, -1).join("/");
-    const relative = resolveRelative(folder, entry.ref);
+    const relative = resolveRelative(folder, ref);
     const candidates = [
-      this.app.metadataCache.getFirstLinkpathDest(entry.ref, fromPath)?.path,
+      this.app.metadataCache.getFirstLinkpathDest(ref, fromPath)?.path,
       relative ? normalizePath(relative) : undefined,
-      normalizePath(entry.ref)
+      normalizePath(ref)
     ];
     for (const path of candidates) {
       const file = path ? this.app.vault.getFileByPath(path) : null;
@@ -989,8 +1001,8 @@ export class ShareExporter {
     return null;
   }
 
-  private resolveImage(name: string): { bytes: Promise<ArrayBuffer>; mime: string } | null {
-    const found = this.resolveImageFile(name);
+  private resolveImage(name: string, ref?: string): { bytes: Promise<ArrayBuffer>; mime: string } | null {
+    const found = this.resolveImageFile(name, ref);
     const file = found ? this.app.vault.getFileByPath(found.path) : null;
     return found && file ? { bytes: this.app.vault.readBinary(file), mime: found.mime } : null;
   }
@@ -998,14 +1010,16 @@ export class ShareExporter {
   /**
    * The asset name for a picture at a vault path (a cover, an annotated image): the name a note already registered for
    * the same vault file when there is one, so the picture is encoded and embedded once; otherwise a new name owned by `owner`.
+   * `nameOfFile` (vault path to name) holds the names registered so far and gets the new one.
    */
-  private assetNameFor(path: string, owner: string): string {
+  private assetNameFor(path: string, owner: string, nameOfFile: Map<string, string>): string {
     const target = normalizePath(path);
-    for (const entry of this.registry.entries()) {
-      if (this.ownerPath.has(entry.name) && this.resolveImageFile(entry.name)?.path === target) return entry.name;
-    }
+    const known = nameOfFile.get(target);
+    if (known) return known;
     const name = this.registry.nameFor(target);
     if (!this.ownerPath.has(name)) this.ownerPath.set(name, owner);
+    const file = this.resolveImageFile(name, target)?.path;
+    if (file && !nameOfFile.has(file)) nameOfFile.set(file, name);
     return name;
   }
 
@@ -1013,9 +1027,14 @@ export class ShareExporter {
   private nameExtraImages(): void {
     this.coverNames.clear();
     this.imageNames.clear();
+    const nameOfFile = new Map<string, string>();
+    for (const { name, ref } of this.registry.entries()) {
+      const file = this.resolveImageFile(name, ref)?.path;
+      if (file && !nameOfFile.has(file)) nameOfFile.set(file, name);
+    }
     for (const node of this.source.map.nodes) {
       const cover = this.source.covers?.get(node.id);
-      if (cover) this.coverNames.set(node.id, this.assetNameFor(cover, node.path));
+      if (cover) this.coverNames.set(node.id, this.assetNameFor(cover, node.path, nameOfFile));
     }
     for (const item of this.source.map.canvasItems ?? []) {
       const raw = item as unknown as Record<string, unknown>;
@@ -1025,7 +1044,7 @@ export class ShareExporter {
         typeof raw.path === "string" &&
         raw.path
       )
-        this.imageNames.set(raw.id, this.assetNameFor(raw.path, this.source.mapPath));
+        this.imageNames.set(raw.id, this.assetNameFor(raw.path, this.source.mapPath, nameOfFile));
     }
   }
 
@@ -1041,21 +1060,32 @@ export class ShareExporter {
     ];
     const todo = names.filter(name => !this.images.has(name));
     let done = names.length - todo.length;
-    for (const name of todo) {
-      assertCurrent(ticket);
-      onProgress({ phase: "images", done, total: names.length });
-      let data: string | null = null;
-      try {
-        const found = this.resolveImage(name);
-        if (found) data = await encodeShareImage(await found.bytes, found.mime);
-      } catch {
-        data = null;
+    const refs = new Map(this.registry.entries().map(item => [item.name, item.ref]));
+    const converted: (string | null)[] = [];
+    let next = 0;
+    let stored = 0;
+    const worker = async (): Promise<void> => {
+      while (next < todo.length) {
+        const index = next++;
+        assertCurrent(ticket);
+        onProgress({ phase: "images", done, total: names.length });
+        let data: string | null = null;
+        try {
+          const found = this.resolveImage(todo[index], refs.get(todo[index]));
+          if (found) data = await encodeShareImage(await found.bytes, found.mime);
+        } catch {
+          data = null;
+        }
+        assertCurrent(ticket);
+        if (this.disposed) return;
+        converted[index] = data;
+        // Stored in the order of `names`, whichever picture is ready first: it is the order the file carries them in.
+        for (; converted[stored] !== undefined; stored++) this.images.set(todo[stored], converted[stored]);
+        done++;
       }
-      assertCurrent(ticket);
-      if (this.disposed) return;
-      this.images.set(name, data);
-      done++;
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(IMAGES_AT_ONCE, todo.length) }, worker));
+    if (this.disposed) return;
     onProgress({ phase: "images", done: names.length, total: names.length });
     await this.readFiles(ticket);
   }

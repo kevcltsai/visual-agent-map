@@ -733,6 +733,7 @@ export class ShareModal extends Modal {
       this.busy = false;
     } catch (error) {
       if (isStaleBuild(error) || !ticket.isCurrent()) return;
+      console.error("VAM: building the share file failed", error);
       this.failed = true;
       this.busy = false;
     }

@@ -51,6 +51,7 @@ import {
   type UpdateMode
 } from "./note-style-recipe";
 import { planRecipeMigration } from "./note-style-migrate";
+import { StructureWrite } from "./note-style-structure-write";
 
 /**
  * Finds the note style of a run: a style (structure, voice, format and update mode) from the run's choice, the topic or the
@@ -432,13 +433,13 @@ export class NoteStyleStore {
 
   private async loadBlocks(): Promise<void> {
     const dirs = this.blockDirectories();
-    const next: Record<BlockCategory, Map<string, string>> = {
-      template: await this.readFolder(dirs.template),
-      tone: await this.readFolder(dirs.tone)
-    };
-    this.blocks = next;
-    this.formats = await this.readFolder(dirs.format);
-    this.recipes = await this.readFolder(dirs.recipe);
+    const [template, tone, formats, recipes] = await Promise.all(
+      [dirs.template, dirs.tone, dirs.format, dirs.recipe].map(dir => this.readFolder(dir))
+    );
+    // Together, so nothing is drawn or run from new structures with old styles.
+    this.blocks = { template, tone };
+    this.formats = formats;
+    this.recipes = recipes;
   }
 
   /** The base name of the file that overrides a built-in block, if the block folder holds one (the interface language's name first). */
@@ -1621,6 +1622,7 @@ export class NoteStyleStore {
       const dirs = this.blockDirectories();
       const original = input.original ? parseRecipeRef(input.original.ref, "recipe") : undefined;
       const edit = input.structureEdit;
+      const structure = new StructureWrite(port, () => this.blocks.template);
       const parts: RecipeFileInput = {
         structure: input.structure,
         voice: input.voice,
@@ -1673,20 +1675,17 @@ export class NoteStyleStore {
         if (live !== input.original.text) return { ok: false, reason: "changed" };
         if (inPlace && partLive !== edit?.base) return { ok: false, reason: "changed" };
         try {
-          if (inPlace && edit) {
-            if (edit.text !== partLive) await port.modify(inPlace.path, edit.text);
-            this.blocks.template.set(inPlace.name, edit.text);
-          }
+          if (inPlace && edit) await structure.change(inPlace, edit.text, partLive);
           if (created && edit) {
             await this.pinFolder();
             await port.createFolder(dirs.template);
-            await port.create(created.path, edit.text);
-            this.blocks.template.set(created.name, edit.text);
+            await structure.create(created, edit.text);
           }
           const next = updateRecipeFileText(live, parts, language);
           if (next !== live) await port.modify(path, next);
           this.recipes.set(original.name, next);
         } catch {
+          await structure.undo(path, live);
           return { ok: false, reason: "write-failed" };
         }
         return { ok: true, ref: fileRef(original.name) };
@@ -1703,13 +1702,13 @@ export class NoteStyleStore {
         await this.pinFolder();
         if (created && edit) {
           await port.createFolder(dirs.template);
-          await port.create(created.path, edit.text);
-          this.blocks.template.set(created.name, edit.text);
+          await structure.create(created, edit.text);
         }
         await port.createFolder(dirs.recipe);
         await port.create(`${dirs.recipe}/${name}.md`, text);
         this.recipes.set(name, text);
       } catch {
+        await structure.undo(`${dirs.recipe}/${name}.md`);
         return { ok: false, reason: "write-failed" };
       }
       return { ok: true, ref: fileRef(name) };

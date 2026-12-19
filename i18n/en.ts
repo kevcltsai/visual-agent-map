@@ -280,7 +280,7 @@ export const en = {
   "ui.outline_import_preview_count": "{0} topics, {1} levels",
   "ui.outline_import_preview_empty": "Paste or generate an outline to see the preview.",
   "ui.outline_import_shallow":
-    "After creating, run short research for each subtopic one at a time, not for the top topic (a single topic is researched itself; uses AI quota)",
+    "After creating, run quick research for each subtopic one at a time, not for the top topic (a single topic is researched itself; uses AI quota)",
   "ui.outline_import_add": "Add to mind map",
   "ui.outline_import_placement": "Put it in",
   "ui.outline_import_placement_tree": "This mind map, as a new tree",
@@ -300,7 +300,7 @@ export const en = {
   "ui.batch_failed_count": "{0} failed",
   "ui.multi_research_running_names": "{0} running: {1}",
   "ui.multi_research_running_names_more": "{0} running: {1} and more",
-  "ui.shallow_research_counts": "Short research of the subtopics: {0} of {1} done",
+  "ui.shallow_research_counts": "Quick research of the subtopics: {0} of {1} done",
   "ui.shallow_research_current": "researching: {0}",
   "ui.retry_failed_topics": "Retry failed topics ({0})",
   "ui.retry_with_other_provider_0": "Retry with {0}",
@@ -366,7 +366,7 @@ export const en = {
   "ui.research_media_chat": "this chat request",
   "ui.research_media_line_0_1_2_3": "Find images: {0} ({1}) · Find videos: {2} ({3})",
   "ui.research_media_web_off": "Web research is off: no images or videos were looked for.",
-  "ui.research_media_light": "Find images and videos: off · A light research looks for neither",
+  "ui.research_media_light": "Find images and videos: off · A quick research looks for neither",
   "ui.multi_research_stopped": "Research stopped: {0} of {1} succeeded, {2} failed, {3} skipped.",
   "ui.outline_import_partial": "Created {0} of {1} topics: {2}",
   "ui.outline_ai_generate": "Generate an outline with AI",
@@ -448,6 +448,8 @@ export const en = {
   "ui.image_translate_added": "Added the translated image below the original ({0}).",
   "ui.image_translate_appended":
     "Could not find the original image in the note, so the translated image was added at the end ({0}).",
+  "ui.image_translate_unused_file_0":
+    "The translated image could not be added to the note, and its file could not be removed. Delete it if you do not need it: {0}",
   "ui.context_ai_image_generation_codex":
     "Translating an image needs a Codex model; Claude cannot draw images. Choose a Codex model in the chat box.",
   "ui.context_ai_image_not_generated": "Codex did not return an image. Try again.",
@@ -483,6 +485,8 @@ export const en = {
   "ui.annotation_picture_done_nearest_0": "Replaced the picture nearest the annotation as it asked ({0})",
   "ui.annotation_reply_unreadable":
     "Could not read the AI's reply, so the note is unchanged; your annotations are kept and you can run them again.",
+  "ui.annotation_store_failed_0":
+    "Annotations are not being saved. New ones are lost when Obsidian closes. Check this file: {0}",
   "ui.context_ai_image_unavailable": "Cannot read this image. Use a loaded PNG, JPEG, WebP or GIF image.",
   "ui.context_ai_note_changed":
     "The note changed while AI was working. Nothing was written; reopen the shortcut and try again.",
@@ -561,6 +565,7 @@ export const en = {
   "ui.map_sources_external_reject_inside_vault":
     "Its real location is inside this vault; use Search and add above instead",
   "ui.map_sources_external_reject_duplicate": "This folder is already added",
+  "ui.map_sources_maps_unreadable": "Your mind maps could not be read, so nothing was added. Try again.",
   "ui.additional_requirements": "Additional requirements (optional)",
   "ui.contribution_to_the_parent_topic": "Contribution to the parent topic",
   "ui.confirm_topic_synthesis": "Confirm topic synthesis",
@@ -1203,7 +1208,7 @@ export const en = {
   "ui.card_menu_expand": "Expand subtopics",
   "ui.card_menu_open_note": "Open note",
   "ui.card_menu_open_note_hint": "{0}-click: new tab",
-  "ui.card_menu_brief_research": "Light research",
+  "ui.card_menu_brief_research": "Quick research",
   "ui.card_menu_rewrite_summary": "Rewrite summary with AI",
   "ui.book_card_menu": "Picture book",
   "ui.ai_running_ai": "AI running…",
@@ -1224,7 +1229,7 @@ export const en = {
   "ui.card_action_off_presentation": "Not available during a presentation",
   "ui.card_action_off_multi_select": "Not available while selecting several topics",
   "ui.card_action_off_no_lockable": "None of the selected cards can be locked",
-  "ui.card_action_off_deeper": "This card already has deep research",
+  "ui.card_action_off_deeper": "This card already has full research",
   "ui.card_action_off_plain_tab":
     "A tab is for reading and editing its text: research and change the tree on “Original”",
   "ui.selection_locked_one_0":
@@ -2113,10 +2118,10 @@ export const en = {
   "ui.copy_this_exchange": "Copy this exchange",
   "ui.ai_exchange_copied": "AI exchange copied.",
   "ui.unable_to_copy_the_ai_exchange": "Unable to copy the AI exchange.",
-  "ui.shallow_research_did_not_start": "Short research did not start.",
-  "ui.shallow_research_progress": "Short research",
+  "ui.shallow_research_did_not_start": "Quick research did not start.",
+  "ui.shallow_research_progress": "Quick research",
   "ui.shallow_research_stopped": "stopped",
-  "ui.shallow_research_failed_0_1_2": "Short research finished with failures: {0} cards, {1} done, {2} failed.",
+  "ui.shallow_research_failed_0_1_2": "Quick research finished with failures: {0} cards, {1} done, {2} failed.",
   "ui.shallow_research_top_left_0": 'Only the subtopics were researched; "{0}" was not part of it.',
   "ui.research_task": "Research task",
   "ui.codex_cli_path": "Codex CLI path",
@@ -2938,10 +2943,10 @@ export const en = {
   "ui.settings_quality_all_on": "All on",
   "ui.settings_quality_all_off": "All off",
   "ui.settings_quality_note":
-    '"All on / All off" switches the short research after an outline import. The time limit and the call limit stay as you chose. Web research, images, videos and charts are switched on the map, with the arrow beside "Research all".',
+    '"All on / All off" switches the quick research after an outline import. The time limit and the call limit stay as you chose. Web research, images, videos and charts are switched on the map, with the arrow beside "Research all".',
   "ui.settings_ai_task_timeout_cost": "Higher lets long tasks finish but you wait longer",
   "ui.settings_find_videos_name": "Find videos while researching",
-  "ui.settings_auto_short_research_name": "Short research after an outline import",
+  "ui.settings_auto_short_research_name": "Quick research after an outline import",
   "ui.settings_auto_short_research_desc":
     "Researches each new subtopic once, briefly (an outline of one topic: that topic). This is only the starting choice of the box in the import window; you can still change it for one import.",
   "ui.settings_auto_short_research_cost":
@@ -3096,6 +3101,8 @@ export const en = {
   "ui.editor_discard_desc": "This note style has changes that are not saved.",
   "ui.editor_discard": "Discard changes",
   "ui.recipe_notice_switched_0_1": 'Topic types now using "{0}": {1}.',
+  "ui.recipe_notice_switch_failed_0_1":
+    '"{0}" is saved, but these choices could not be saved and go back when Obsidian restarts: {1}',
   "ui.settings_group_debug": "Debugging",
   "ui.settings_group_workspace": "Workspace",
   "ui.settings_group_book": "Models for picture books",
@@ -3242,6 +3249,8 @@ export const en = {
     "Checks each chapter's facts, numbers, consistency and citations and fixes what it finds. Best a different model from the author; Opus is suggested when the author is Sonnet.",
   "ui.settings_book_proof_cost": "Reads every chapter again, so it uses a lot",
   "ui.settings_book_note": "Changes apply from the next pipeline run; a run in progress is not affected.",
+  "ui.settings_save_failed":
+    "This setting could not be saved. It works for now, but goes back to the old value when Obsidian restarts.",
   "ui.topic_chat_label_0": "Topic chat: {0}",
   "ui.topic_chat_title": "Topic exploration",
   "ui.topic_chat_scope_text": "This topic and its subtree",
@@ -3954,12 +3963,12 @@ export const en = {
   "ui.tree_proof_tag_outdated": "May be out of date",
   "ui.research_all_again": "Re-research all",
   "ui.research_all_again_pick_title": "Re-research all: which trees",
-  "ui.research_all_outline": "Deep summary",
-  "ui.research_all_outline_pick_title": "Deep summary: which trees",
-  "ui.research_all_preview": "Light research",
-  "ui.research_all_preview_pick_title": "Light research: which trees",
-  "ui.research_all_notes": "Deep research",
-  "ui.research_all_notes_pick_title": "Deep research: which trees",
+  "ui.research_all_outline": "Detailed summary",
+  "ui.research_all_outline_pick_title": "Detailed summary: which trees",
+  "ui.research_all_preview": "Quick research",
+  "ui.research_all_preview_pick_title": "Quick research: which trees",
+  "ui.research_all_notes": "Full research",
+  "ui.research_all_notes_pick_title": "Full research: which trees",
   "ui.research_all_nothing_left_0": "All {0} cards are researched already, so there is nothing new to do.",
   "ui.research_all_redo_0": "To do all of them again, choose “{0}”.",
   "ui.research_all_redo_summary_0": "To write only the summaries again, choose “{0}”.",
@@ -3977,10 +3986,10 @@ export const en = {
     "{0} finished: {1} cards. {2} summaries written, {3} of your own kept, {4} skipped, {5} failed.",
   "ui.research_outline_stopped_0_1_2_3_4_5":
     "{0} stopped: {1} cards. {2} summaries written, {3} of your own kept, {4} skipped, {5} failed.",
-  "ui.research_outline_progress_0_1": "Deep summaries {0}/{1}",
-  "ui.research_outline_looking_0_1": "Looking up sources, deep summaries {0}/{1}",
-  "ui.research_outline_all_0": "Deep summaries: rewriting all {0} cards.",
-  "ui.research_outline_rest_0": "Deep summaries: writing only the {0} cards not written last time.",
+  "ui.research_outline_progress_0_1": "Detailed summaries {0}/{1}",
+  "ui.research_outline_looking_0_1": "Looking up sources, detailed summaries {0}/{1}",
+  "ui.research_outline_all_0": "Detailed summaries: rewriting all {0} cards.",
+  "ui.research_outline_rest_0": "Detailed summaries: writing only the {0} cards not written last time.",
   "ui.research_run_finished_0_1_2_3_4": "{0} finished, {1} cards: {2} done, {3} skipped, {4} failed.",
   "ui.research_run_stopped_0_1_2_3_4": "{0} stopped, {1} cards: {2} done, {3} skipped, {4} failed.",
   "ui.research_skipped_why_0": "Skipped: {0}.",
@@ -4000,9 +4009,10 @@ export const en = {
   "ui.research_failed_cards_0": "Failed: {0}.",
   "ui.research_failed_cards_0_1": "Failed: {0} and others, {1} cards in all.",
   "ui.research_cards_stopped_0": "You stopped {0}; its content is as it was.",
-  "ui.research_summary_max_title_0_1": "Deep summary limit ({0}–{1} Chinese characters; in English, 0.6 words each)",
+  "ui.research_summary_max_title_0_1":
+    "Detailed summary limit ({0}–{1} Chinese characters; in English, 0.6 words each)",
   "ui.research_summary_max_problem_0_1": "Enter a whole number from {0} to {1}",
-  "ui.research_summary_max_0": "Deep summary limit: {0} characters",
+  "ui.research_summary_max_0": "Detailed summary limit: {0} characters",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":

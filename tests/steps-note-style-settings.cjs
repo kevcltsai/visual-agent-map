@@ -721,3 +721,48 @@ test('P4 settings: the AI suggested line reads "AI decides sections · Professio
     }
   }
 });
+
+test('note style page: everything drawn in one go shares one read of the style files; a chip reads none, the manage window closing reads once', async () => {
+  let reads = 0;
+  const settings = { language: 'en' };
+  const plugin = { app: {}, settings, saveSettings: async () => {}, openPromptPreview() {}, topicNoteStyleRefs: () => [], noteStyles: { refresh: async () => { reads++; }, folder: () => 'WS/Styles', folderExists: () => true, listBlocks: () => [], listRecipes: RECIPES, listParts: () => [], listUnusedCopies: () => [] } };
+  plugin.setGlobalPart = (...args) => Plugin.prototype.setGlobalPart.apply(plugin, args);
+  const card = fakeSetting(), manage = fakeSetting();
+  renderNoteStyleCard(card.setting, plugin);
+  const rows = KIND_ORDER.map(kind => { const made = fakeSetting(); renderNoteKindSetting(made.setting, plugin, kind); return made; });
+  renderMyStylesSetting(manage.setting, plugin);
+  renderNoteLocationSetting(fakeSetting().setting, plugin, () => {});
+  await flush();
+  assert.equal(reads, 1);
+  // A row of an earlier drawing that left the page is let go when its kind is drawn again.
+  let asked = 0;
+  Object.defineProperty(rows[0].view.settingEl, 'isConnected', { get() { asked++; return false; } });
+  renderNoteKindSetting(fakeSetting().setting, plugin, 'topic'); await flush();
+  assert.equal(asked, 1); reads = 0;
+  radiosOf(card.view, 'Voice')[1].fire('click'); await flush();
+  assert.equal(reads, 0, 'only the choice changed, not the files'); assert.equal(asked, 1, 'the old row is not kept');
+  openedModals.length = 0; manage.view.buttons[0].click(); openedModals.at(-1).onClosed(); await flush();
+  assert.equal(reads, 1);
+});
+
+test('settings controls: a save that fails is told in a Notice and logged, and the control shows the choice in use', async () => {
+  const failed = t('ui.settings_save_failed'), logged = [];
+  const fail = plugin => Object.assign(plugin, { saveSettings: async () => { throw new Error('disk full'); }, recordFailure: (_context, error) => { logged.push(error.message); return ''; } });
+  notices.length = 0;
+  const kind = kindRow('topic'); fail(kind.plugin); await flush();
+  await kind.view.dropdown.change('builtin:evidence');
+  assert.deepEqual([...notices], [failed]); assert.equal(kind.view.dropdown.selectEl.value, 'builtin:evidence');
+  const card = cardRow(); fail(card.plugin); await flush();
+  radiosOf(card.view, 'Voice')[1].fire('click'); await flush();
+  assert.deepEqual([...notices], [failed, failed]); assert.deepEqual(checkedOf(radiosOf(card.view, 'Voice')), ['Plain explanation']);
+  assert.deepEqual(logged, ['disk full', 'disk full']);
+});
+
+test('save map AI conversations off: the writers stop and the user is told even when the settings save fails', async () => {
+  notices.length = 0;
+  const calls = [];
+  const plugin = { settings: { mapChatRecords: true }, app: { vault: { getFiles: () => [] } }, mapChatRecordWriters: new Set([{ setEnabled: on => calls.push(on), idle: async () => {} }]), views: () => [], recordFailure: () => '', saveSettings: async () => { calls.push('save'); throw new Error('disk full'); } };
+  await Plugin.prototype.setMapChatRecords.call(plugin, false);
+  assert.deepEqual(calls.slice(0, 2), [false, 'save'], 'stopped before the save');
+  assert.deepEqual([...notices], [t('ui.settings_save_failed')]);
+});

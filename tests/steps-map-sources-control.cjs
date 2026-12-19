@@ -12,7 +12,7 @@ const S = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 
 const notices = [];
-const { MapSourcesControl } = load('experiences/visual-map/map-sources-control.ts', { obsidian: { ...S.obsidian, Notice: dom.makeNotice(notices) } });
+const { MapSourcesControl } = load('experiences/visual-map/map-sources-control.ts', { obsidian: { ...S.obsidian, Notice: dom.makeNotice(notices) } }, { window: { setTimeout, clearTimeout } });
 const { TFile, TFolder } = S.obsidian;
 
 const nap = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -43,7 +43,7 @@ function rig(extra = {}) {
     app: () => app, closed: () => state.closed, path: () => state.path, mapId: () => state.mapId, epoch: () => state.epoch,
     repo: () => ({ readMapSources: async () => { state.reads++; if (state.onRead) await state.onRead(); return state.stored.map(s => ({ ...s })); },
       writeMapSources: async (p, next) => { if (state.writeFails) throw new Error('disk full'); state.writes.push([p, plain(next)]); state.stored = plain(next); state.onWrite?.(); },
-      mapSwitcherItems: async () => state.mapItems ? state.mapItems() : [] }),
+      mapSwitcherItems: async () => state.mapItems ? state.mapItems() : [], mapFiles: async () => [] }),
     announce: text => state.spoken.push(text), doc: () => doc, enqueue: work => state.queue.push(work),
     button: (parent, action) => { const b = parent.createEl('button', { text: '' }); b.focusCalls = 0; const focus = b.focus.bind(b); b.focus = () => { b.focusCalls++; focus(); }; b.addEventListener('click', e => { e.stopPropagation?.(); action(); }); state.buttons.push(b); return b; },
     placeTools: () => { state.placed++; }, scope: () => w.scope
@@ -128,37 +128,37 @@ test('6 document listeners return to the baseline after redraws, close, detach a
 
 test('7 changeMapSources: add writes through the repo, announces and redraws; a repeat writes nothing; quiet does not announce', withRig(async r => {
   open(r); const before = r.panel();
-  r.control.changeMapSources('Cur/Map.md', 'add', FILE('a')); await r.drain();
+  r.control.changeMapSources('Cur/Map.md', 'add', [FILE('a')]); await r.drain();
   assert.deepEqual(r.state.writes, [['Cur/Map.md', [FILE('a')]]]); assert.deepEqual(r.state.spoken, ['Added "a.md"']);
   assert.notEqual(r.panel(), before); assert.ok(dom.find(r.panel(), c => c.text === 'a.md')); assert.equal(r.badge().text, '1');
-  r.control.changeMapSources('Cur/Map.md', 'add', { ...FILE('a') }); await r.drain();
+  r.control.changeMapSources('Cur/Map.md', 'add', [{ ...FILE('a') }]); await r.drain();
   assert.equal(r.state.writes.length, 1); assert.deepEqual(r.state.spoken.at(-1), '"a.md" is already added');
   const spoken = r.state.spoken.length;
-  r.control.changeMapSources('Cur/Map.md', 'add', FILE('b'), true); await r.drain();
+  r.control.changeMapSources('Cur/Map.md', 'add', [FILE('b')], true); await r.drain();
   assert.equal(r.state.writes.length, 2); assert.equal(r.state.spoken.length, spoken);
-  r.control.changeMapSources('Cur/Map.md', 'add', FILE('a'), true); await r.drain(); assert.equal(r.state.spoken.length, spoken, 'a quiet repeat is silent');
-  r.control.changeMapSources('Cur/Map.md', 'remove', FILE('b'), true); await r.drain(); assert.equal(r.state.spoken.at(-1), 'Removed b.md', 'a remove always announces');
+  r.control.changeMapSources('Cur/Map.md', 'add', [FILE('a')], true); await r.drain(); assert.equal(r.state.spoken.length, spoken, 'a quiet repeat is silent');
+  r.control.changeMapSources('Cur/Map.md', 'remove', [FILE('b')], true); await r.drain(); assert.equal(r.state.spoken.at(-1), 'Removed b.md', 'a remove always announces');
 }));
 
 test('8 changeMapSources late work: path or closed before the queue runs; closed after the write; a failed write', withRig(async r => {
   open(r);
-  r.control.changeMapSources('Cur/Map.md', 'add', FILE('a')); r.state.path = 'Other/Map.md'; await r.drain();
+  r.control.changeMapSources('Cur/Map.md', 'add', [FILE('a')]); r.state.path = 'Other/Map.md'; await r.drain();
   assert.equal(r.state.reads, 0); assert.equal(r.state.writes.length, 0);
-  r.state.path = 'Cur/Map.md'; r.control.changeMapSources('Cur/Map.md', 'add', FILE('a')); r.state.closed = true; await r.drain();
+  r.state.path = 'Cur/Map.md'; r.control.changeMapSources('Cur/Map.md', 'add', [FILE('a')]); r.state.closed = true; await r.drain();
   assert.equal(r.state.reads, 0); assert.equal(r.state.writes.length, 0);
   r.state.closed = false; const panel = r.panel();
   r.state.onWrite = () => { r.state.closed = true; };
-  r.control.changeMapSources('Cur/Map.md', 'add', FILE('a')); await r.drain();
+  r.control.changeMapSources('Cur/Map.md', 'add', [FILE('a')]); await r.drain();
   assert.equal(r.state.writes.length, 1, 'the write happened'); assert.equal(r.panel(), panel, 'no repaint after close');
   assert.equal(r.control.mapSourcesButtonEl.children.some(c => c.text === '1'), false);
   r.state.closed = false; r.state.onWrite = null; r.state.writeFails = true; notices.length = 0;
-  r.control.changeMapSources('Cur/Map.md', 'add', FILE('b')); await r.drain();
+  r.control.changeMapSources('Cur/Map.md', 'add', [FILE('b')]); await r.drain();
   assert.equal(notices.length, 1); assert.match(notices[0], /disk full/); assert.equal(r.panel(), panel);
 }));
 
 test('9 removing a source that is not stored writes nothing and takes the read list', withRig(async r => {
   r.control.loadForMap([FILE('b')]); r.state.stored = [FILE('a')];
-  r.control.changeMapSources('Cur/Map.md', 'remove', FILE('c')); await r.drain();
+  r.control.changeMapSources('Cur/Map.md', 'remove', [FILE('c')]); await r.drain();
   assert.equal(r.state.writes.length, 0); assert.deepEqual(r.control.mapSources, [FILE('a')]);
 }));
 
@@ -265,17 +265,17 @@ test('19 source scan: no activeTasks, FileSystemAdapter or view import', () => {
 
 test('20 queued source mutation is fenced by epoch before read, after read and after write', withRig(async r => {
   open(r);
-  r.control.changeMapSources(r.state.path, 'add', FILE('a'));
+  r.control.changeMapSources(r.state.path, 'add', [FILE('a')]);
   r.state.epoch++;
   await r.drain();
   assert.equal(r.state.reads, 0, 'same path reopened before the queue starts');
   r.state.onRead = async () => { r.state.epoch++; };
-  r.control.changeMapSources(r.state.path, 'add', FILE('a'));
+  r.control.changeMapSources(r.state.path, 'add', [FILE('a')]);
   await r.drain();
   assert.equal(r.state.writes.length, 0, 'stale read cannot start a write');
   r.state.onRead = null;
   r.state.onWrite = () => { r.state.epoch++; r.control.loadForMap([FILE('b')]); };
-  r.control.changeMapSources(r.state.path, 'add', FILE('a'));
+  r.control.changeMapSources(r.state.path, 'add', [FILE('a')]);
   await r.drain();
   assert.equal(r.state.writes.length, 1, 'in-flight write may complete');
   assert.deepEqual(r.control.mapSources, [FILE('b')], 'late write cannot replace the new map cache');
@@ -315,4 +315,34 @@ test('22 disposal and reset cancel the owned picker without affecting the next s
   assert.equal(r.control.mapSourcesOpen, false);
   assert.equal(r.control.mapSourcesPickerOpen, false);
   assert.equal(r.control.mapSourcesPanelEl, null);
+}));
+
+test('a folder source is checked for existence only, and a burst of vault events redraws the open panel twice, not once per file', withRig(async r => {
+  let walks = 0;
+  const folder = Object.create(TFolder.prototype); folder.path = 'Research'; folder.name = 'Research';
+  Object.defineProperty(folder, 'children', { get() { walks++; return []; } });
+  r.items.set('Research', folder);
+  r.control.loadForMap([{ kind: 'folder', path: 'Research' }]); r.draw();
+  r.control.refreshMapSourcesUi();
+  assert.equal(walks, 0, 'painting the button never looks inside the folder');
+  r.button().click(); walks = 0;
+  const first = r.panel();
+  r.control.refreshMapSourcesUi();
+  const perDraw = walks, second = r.panel();
+  assert.ok(perDraw > 0); assert.notEqual(second, first, 'a single event shows at once');
+  for (let i = 0; i < 50; i++) r.control.refreshMapSourcesUi();
+  assert.equal(walks, perDraw, 'the burst waits');
+  await new Promise(resolve => setTimeout(resolve, 320));
+  assert.equal(walks, perDraw * 2); assert.notEqual(r.panel(), second, 'and the last state is drawn');
+  r.control.dispose();
+}));
+test('several sources are stored with one read and one write; the answer says whether they were stored', withRig(async r => {
+  open(r);
+  const done = r.control.changeMapSources('Cur/Map.md', 'add', [FILE('a'), FILE('b'), FILE('c')], true); await r.drain();
+  assert.equal(await done, true); assert.equal(r.state.reads, 1); assert.deepEqual(r.state.writes, [['Cur/Map.md', [FILE('a'), FILE('b'), FILE('c')]]]);
+  const again = r.control.changeMapSources('Cur/Map.md', 'add', [FILE('b'), FILE('d')], true); await r.drain();
+  assert.equal(await again, true); assert.deepEqual(r.state.stored.map(s => s.path), ['Notes/a.md', 'Notes/b.md', 'Notes/c.md', 'Notes/d.md'], 'only the missing one is added');
+  r.state.writeFails = true;
+  const failed = r.control.changeMapSources('Cur/Map.md', 'remove', [FILE('a')]); await r.drain();
+  assert.equal(await failed, false);
 }));

@@ -417,6 +417,57 @@ test('store: a file with another version fails closed: onError once on load, and
   assert.deepEqual(j(store.get('A.md').map(item => item.id)), ['new'], 'the session still works in memory');
 });
 
+test('store: typing that changes no annotation writes nothing; a list whose write failed is written on the next change event', async () => {
+  const adapter = memoryAdapter(), errors = [];
+  const store = new AnnotationStore(adapter, FILE, error => errors.push(error));
+  store.set('A.md', [sample('a1')]); await store.flush();
+  const writes = adapter.writes.length;
+  store.set('A.md', [sample('a1')]); await store.flush();
+  assert.equal(adapter.writes.length, writes, 'the same list is not written again');
+  store.set('A.md', [{ ...sample('a1'), from: 3 }]); await store.flush();
+  assert.equal(JSON.parse(adapter.files[FILE]).notes['A.md'][0].from, 3, 'a moved annotation is written');
+  const write = adapter.write;
+  adapter.write = async () => { throw new Error('disk full'); };
+  store.set('A.md', [sample('a2')]); await store.flush();
+  assert.equal(errors.length, 1);
+  adapter.write = write;
+  store.set('A.md', [sample('a2')]); await store.flush();
+  assert.equal(JSON.parse(adapter.files[FILE]).notes['A.md'][0].id, 'a2');
+});
+
+test('store: an unreadable file is reported on load and on the first refused save, not on every later edit', async () => {
+  const errors = [];
+  const store = new AnnotationStore(memoryAdapter({ [FILE]: '{broken' }), FILE, error => errors.push(error));
+  await store.load();
+  for (let i = 0; i < 5; i++) { store.set('A.md', [sample(`n${i}`)]); await store.flush(); }
+  assert.equal(errors.length, 2);
+});
+
+test('the plugin tells the user once when annotations are not saved, naming the file', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../main.ts'), 'utf8');
+  const handler = /new AnnotationStore\(adapter, annotationsPath, error => \{([\s\S]*?)\n      \}\);/.exec(source)[1];
+  assert.match(handler, /appendLog/);
+  assert.match(handler, /if \(!annotationsFailed\) new Notice\(t\("ui\.annotation_store_failed_0", annotationsPath\)\);\s*annotationsFailed = true;/);
+});
+
+test('controller: one picture that fails keeps its annotation with the reason and the next picture still runs', async () => {
+  class Component { registerEvent() {} }
+  const { MarkdownAnnotations } = load('experiences/markdown-context/annotations/controller.ts', { obsidian: { Component, MarkdownView: class {}, Notice: class {}, Menu: class {}, TFile: class {}, setIcon() {}, editorInfoField: {} } });
+  const run = async (refindPicture, signal = { aborted: false }) => {
+    let list = [sample('p1'), sample('p2')];
+    const self = Object.assign(Object.create(MarkdownAnnotations.prototype), { options: { refindPicture }, outcomes: new Map([['A.md', { applied: 2 }]]), list: () => list, snapshot: async () => ({ doc: 'word tail', annotations: list }) });
+    self.update = (path, next) => { list = next; self.outcomes.delete(path); };
+    await self.runPictures('A.md', [{ id: 'p1', explains: 'x', search: [] }, { id: 'p2', explains: 'y', search: [] }], signal);
+    return { list: j(list), applied: self.outcomes.get('A.md')?.applied };
+  };
+  const { list, applied } = await run(async (_path, _line, picture) => { if (picture.id === 'p1') throw new Error('network gone'); return { replaced: true }; });
+  assert.equal(list.length, 1); assert.equal(list[0].id, 'p1'); assert.equal(list[0].failure, 'picture'); assert.match(list[0].failureNote, /network gone/);
+  assert.equal(applied, 3, 'the text edits and the second picture are counted');
+  const signal = { aborted: false };
+  const stopped = await run(async () => { signal.aborted = true; throw new Error('cancelled'); }, signal);
+  assert.deepEqual(stopped.list, [sample('p1'), sample('p2')], 'stopping marks nothing as failed');
+});
+
 test('store: a store without an adapter is memory only, and decodeAnnotations rejects malformed files', async () => {
   const store = new AnnotationStore(null, FILE, error => assert.fail(String(error)));
   await store.load();

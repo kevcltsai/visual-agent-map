@@ -12,9 +12,26 @@ const EXCHANGE_STATUS_KEYS: Record<AiExchange["status"], TranslationKey> = {
   failed: "ui.ai_status_failed"
 };
 
+/** A running call sends several events a second; the open window shows them together. */
+const REDRAW_DELAY_MS = 250;
+
+interface ExchangeRow {
+  exchange: AiExchange;
+  metric: ReturnType<typeof promptMetrics>;
+  el?: HTMLDetailsElement;
+}
+
+function sameExchange(a: AiExchange, b: AiExchange): boolean {
+  const keys = Object.keys(b) as (keyof AiExchange)[];
+  return keys.length === Object.keys(a).length && keys.every(key => a[key] === b[key]);
+}
+
 export class DebugLogModal extends Modal {
   private unsubscribe: (() => void) | null = null;
   private unsubscribeExchanges: (() => void) | null = null;
+  private redrawTimer: number | null = null;
+  /** The drawn exchanges by id: an unchanged one keeps its element, so it stays open and is not built again. */
+  private exchangeRows = new Map<string, ExchangeRow>();
   constructor(
     app: App,
     private readonly logs: LogManager,
@@ -28,11 +45,21 @@ export class DebugLogModal extends Modal {
   onOpen(): void {
     this.titleEl.setText(t("ui.debug_log"));
     this.renderLogs();
-    this.unsubscribe = this.logs.subscribe(() => this.renderLogs());
-    this.unsubscribeExchanges = this.exchanges?.subscribe(() => this.renderLogs()) ?? null;
+    this.unsubscribe = this.logs.subscribe(() => this.scheduleRender());
+    this.unsubscribeExchanges = this.exchanges?.subscribe(() => this.scheduleRender()) ?? null;
+  }
+
+  private scheduleRender(): void {
+    this.redrawTimer ??= window.setTimeout(() => this.renderLogs(), REDRAW_DELAY_MS);
+  }
+  private cancelRender(): void {
+    if (this.redrawTimer !== null) window.clearTimeout(this.redrawTimer);
+    this.redrawTimer = null;
   }
 
   private renderLogs(): void {
+    this.cancelRender();
+    const scrolled = this.scrollers().map(el => el.scrollTop);
     this.contentEl.empty();
     this.contentEl.createEl("p", {
       cls: "vam-modal-intro",
@@ -64,7 +91,10 @@ export class DebugLogModal extends Modal {
       button
         .setButtonText(t("ui.clear_logs"))
         .setDestructive()
-        .onClick(() => this.logs.clear())
+        .onClick(() => {
+          this.logs.clear();
+          this.renderLogs();
+        })
     );
 
     const list = this.contentEl.createDiv("vam-debug-log-list");
@@ -112,28 +142,59 @@ export class DebugLogModal extends Modal {
       button
         .setButtonText(t("ui.clear_ai_exchanges"))
         .setDestructive()
-        .onClick(() => this.exchanges?.clear())
+        .onClick(() => {
+          this.exchanges?.clear();
+          this.renderLogs();
+        })
     );
     const exchangeList = this.contentEl.createDiv("vam-debug-log-list");
     const exchanges = [...(this.exchanges?.getEntries() ?? [])].reverse();
-    const sent = exchanges.filter(entry => !!entry.request);
-    const metrics = sent.map(promptMetrics);
+    const rows = exchanges.map((exchange): ExchangeRow => {
+      const drawn = this.exchangeRows.get(exchange.id);
+      if (drawn && sameExchange(drawn.exchange, exchange)) return drawn;
+      return { exchange, metric: promptMetrics(exchange) };
+    });
+    const sent = rows.filter(row => !!row.exchange.request);
     this.contentEl.createEl("p", {
       text: t(
         "ui.prompt_monitor_totals",
         sent.length,
-        metrics.reduce((sum, entry) => sum + entry.characters, 0),
-        metrics.reduce((sum, entry) => sum + entry.estimatedTokens, 0)
+        sent.reduce((sum, row) => sum + row.metric.characters, 0),
+        sent.reduce((sum, row) => sum + row.metric.estimatedTokens, 0)
       )
     });
     if (!exchanges.length)
       exchangeList.createEl("p", { cls: "vam-debug-log-empty", text: t("ui.there_are_no_ai_exchanges_yet") });
-    for (const exchange of exchanges) {
-      const metric = promptMetrics(exchange);
-      const item = exchangeList.createEl("details", { cls: "vam-debug-log-entry" });
-      item.createEl("summary", {
-        text: `${new Date(exchange.startedAt).toLocaleString(getUiLanguage())} · ${exchange.topic} · ${metric.phase} · ${t(EXCHANGE_STATUS_KEYS[exchange.status])}`
-      });
+    for (const row of rows) {
+      if (row.el) exchangeList.appendChild(row.el);
+      else this.drawExchange(exchangeList, row, !!this.exchangeRows.get(row.exchange.id)?.el?.open);
+    }
+    this.exchangeRows = new Map(rows.map(row => [row.exchange.id, row]));
+    this.scrollers().forEach((el, index) => {
+      el.scrollTop = scrolled[index] ?? 0;
+    });
+  }
+
+  /** What can be scrolled here: the window itself and its two lists. */
+  private scrollers(): HTMLElement[] {
+    return [
+      this.modalEl,
+      this.contentEl,
+      ...Array.from(this.contentEl.querySelectorAll<HTMLElement>(".vam-debug-log-list"))
+    ];
+  }
+
+  /** The full request and reply can be very long, so they are put in the page only when the row is opened. */
+  private drawExchange(list: HTMLElement, row: ExchangeRow, open: boolean): void {
+    const { exchange, metric } = row;
+    const item = (row.el = list.createEl("details", { cls: "vam-debug-log-entry" }));
+    item.createEl("summary", {
+      text: `${new Date(exchange.startedAt).toLocaleString(getUiLanguage())} · ${exchange.topic} · ${metric.phase} · ${t(EXCHANGE_STATUS_KEYS[exchange.status])}`
+    });
+    let filled = false;
+    const fill = (): void => {
+      if (filled) return;
+      filled = true;
       item.createEl("p", {
         text: `${exchange.mode} · ${exchange.model} · ${exchange.effort}`,
         cls: "vam-debug-log-meta"
@@ -156,6 +217,13 @@ export class DebugLogModal extends Modal {
           .then(() => new Notice(t("ui.ai_exchange_copied")))
           .catch(() => new Notice(t("ui.unable_to_copy_the_ai_exchange")));
       });
+    };
+    item.addEventListener("toggle", () => {
+      if (item.open) fill();
+    });
+    if (open) {
+      fill();
+      item.open = true;
     }
   }
 
@@ -164,6 +232,8 @@ export class DebugLogModal extends Modal {
     this.unsubscribeExchanges?.();
     this.unsubscribe = null;
     this.unsubscribeExchanges = null;
+    this.cancelRender();
+    this.exchangeRows.clear();
     this.contentEl.empty();
   }
 }

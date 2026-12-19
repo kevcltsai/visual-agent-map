@@ -7,7 +7,9 @@ export interface SaveEnvironment {
   showSaveFilePicker?: (options: {
     suggestedName: string;
     types: { description: string; accept: Record<string, string[]> }[];
-  }) => Promise<{ createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }> }>;
+  }) => Promise<{
+    createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void>; abort(): Promise<void> }>;
+  }>;
   /** Starts a browser download of `url` under `name`. */
   triggerDownload(url: string, name: string): void;
   createObjectURL(blob: Blob): string;
@@ -52,8 +54,14 @@ export async function saveShareFile(
       });
       if (!shouldWrite()) return "cancelled";
       const writable = await handle.createWritable();
-      await writable.write(blob);
-      await writable.close();
+      try {
+        await writable.write(blob);
+        await writable.close();
+      } catch (error) {
+        // Leave no half-written file at the picked place.
+        await writable.abort().catch(() => {});
+        throw error;
+      }
       return "saved";
     } catch (error) {
       if (isAbort(error)) return "cancelled";

@@ -790,9 +790,9 @@ integrationTest('Space on a card with subtopics folds or unfolds it on key-up (f
   view.canvasHold.spaceHeld = false; up(); assert.deepEqual(folded, [], 'dragging a card with Space held: no fold');
   // window blur clears the pending fold
   down('a'); view.canvasHold.onWindowBlur(); up(); assert.deepEqual(folded, [], 'blur then release: no fold'); assert.equal(view.canvasHold.spaceHeld, false);
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /"blur", \(\) => this\.canvasHold\.onWindowBlur\(\)/, 'the window blur listener runs onWindowBlur');
-  assert.match(source, /if \(event\.code === "Space"\) \{\s*this\.canvasHold\.spaceHeld = false;\s*this\.canvasHold\.onSpaceKeyUp\(\);/, 'the window key-up carries out the fold');
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/map-window.ts'), 'utf8');
+  assert.match(source, /"blur", \(\) => hold\.onWindowBlur\(\)/, 'the window blur listener runs onWindowBlur');
+  assert.match(source, /if \(event\.code === "Space"\) \{\s*hold\.spaceHeld = false;\s*hold\.onSpaceKeyUp\(\);/, 'the window key-up carries out the fold');
   // no subtopics: no fold and no preventDefault (the key keeps its normal meaning)
   const leaf = down('c'); assert.equal(leaf.prevented, false); up(); assert.deepEqual(folded, []);
   // composing, any modifier, target other than the card
@@ -3994,13 +3994,47 @@ integrationTest('N2: onOpen after a stale sample state opens the ordinary map, o
     const opened = [];
     const plugin = { ready: Promise.resolve(), repo: { workspaceExists: () => true, mapFiles: async () => files, readMap: async file => (file === 'AIM/Q/Map.md' ? { aim: {} } : {}) } };
     const view = new VisualAgentMapView({ app: {} }, plugin);
-    view.contentEl = { addClass() {} }; view.registerDomEvent = () => {}; view.render = () => {};
+    view.contentEl = { addClass() {} }; view.registerDomEvent = view.mapWindow.bind = () => {}; view.render = () => {};
     view.openMap = async file => { opened.push(file); };
     await view.setState({ sample: 'taiwan-travel' }, { history: false });
     await view.onOpen();
     assert.deepEqual(opened, files.length ? ['Agent Workspace/Mind Maps/A/Map.md'] : [], 'the AIM map is never picked by default');
     assert.equal(view.map ?? null, null);
   }
+});
+integrationTest('a map moved to another window follows Space, focus and presses there, and lets go of the old window; closing lets go of both', async () => {
+  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
+  const target = () => ({ live: [], addEventListener(name, run) { this.live.push([name, run]); },
+    removeEventListener(name, run) { this.live = this.live.filter(([n, r]) => n !== name || r !== run); },
+    fire(name, event = {}) { for (const [n, run] of this.live) if (n === name) run(event); } });
+  const makeWindow = () => { const win = target(), doc = target(); doc.defaultView = win; return { win, doc }; };
+  const first = makeWindow(), second = makeWindow();
+  const view = new VisualAgentMapView({ app: {} }, { ready: new Promise(() => {}), repo: {} });
+  let migrated;
+  view.contentEl = { addClass() {}, win: first.win, doc: first.doc, ownerDocument: first.doc, onWindowMigrated(run) { migrated = run; } };
+  // Listeners on the view's own element are not under test; Obsidian's helper is stood in for the windows.
+  view.registerDomEvent = (el, name, run) => el.addEventListener?.(name, run);
+  void view.onOpen();
+  const names = t => t.live.map(([name]) => name).sort();
+  const onWindow = names(first.win), onDocument = names(first.doc);
+  assert.deepEqual(onWindow, ['blur', 'focus', 'keydown', 'keyup']);
+  view.canvasHold.spaceHeld = true;
+  first.win.fire('keyup', { code: 'Space' });
+  assert.equal(view.canvasHold.spaceHeld, false);
+  Object.assign(view.contentEl, { win: second.win, doc: second.doc, ownerDocument: second.doc });
+  migrated();
+  assert.deepEqual([first.win.live.length, first.doc.live.length], [0, 0], 'nothing is left on the old window');
+  assert.deepEqual([names(second.win), names(second.doc)], [onWindow, onDocument], 'all of them are on the new window');
+  view.canvasHold.spaceHeld = true;
+  second.win.fire('blur');
+  assert.equal(view.canvasHold.spaceHeld, false);
+  second.doc.fire('pointerdown');
+  assert.equal(view.cardTextEdit.pointerHeld, true);
+  second.doc.fire('pointerup');
+  assert.equal(view.cardTextEdit.pointerHeld, false);
+  view.mapWindow.release();
+  assert.equal(second.win.live.length, 0);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8').split('async onClose()')[1].split('\n  }\n')[0], /this\.mapWindow\.release\(\)/);
 });
 test('N5: the empty state offers "Create a new mind map" and no "View sample" (source level: the real paint needs the Obsidian-only activeDocument global)', () => {
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');

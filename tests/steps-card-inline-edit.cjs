@@ -771,8 +771,7 @@ test('real event order on the document (pointerdown, mousedown, field blur, poin
   const area = summaryField(h, 'leaf'); assert.ok(area, 'summary field open');
   // The document the view listens on: it only collects the handlers the view registers, the test then fires them in browser order.
   const doc = { handlers: new Map(), addEventListener(name, fn) { this.handlers.set(name, fn); } };
-  h.view.registerDomEvent = (el, name, fn, opts) => el.addEventListener(name, fn, opts);
-  h.view.bindPressTracking(doc);
+  h.view.mapWindow.followPresses(doc);
   const card = h.card('leaf'), button = findAll(card, i => i.tag === 'button' && i.classes.has('vam-card-tool'))[0];
   assert.ok(button, 'a tool button is drawn');
   const connected = el => h.stage.children.includes(el) && !el.removed;

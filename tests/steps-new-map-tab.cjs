@@ -117,7 +117,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     const noop = () => new Proxy(function () {}, { get: (_t, key) => (key === 'isShown' ? undefined : noop()), apply: () => noop() });
     const pane = { isShown: () => leaf.shown, ownerDocument: undefined, clientWidth: 0, contains: () => false };
     view.contentEl = new Proxy(noop(), { get: (target, key) => (key in pane ? pane[key] : target[key]) });
-    view.containerEl = undefined; view.registerDomEvent = () => {}; view.registerEvent = event => event;
+    view.containerEl = undefined; view.registerDomEvent = view.mapWindow.bind = () => {}; view.registerEvent = event => event;
     view.leaf = leaf;
     return view;
   };

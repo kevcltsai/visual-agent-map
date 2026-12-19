@@ -171,12 +171,12 @@ const valueOf = page => typeof page.displayValue === 'function' ? page.displayVa
 const statusOf = page => typeof page.status === 'function' ? page.status() : page.status;
 const pageNamed = (tab, name) => allPages(tab.getSettingDefinitions()).find(p => p.name === name);
 
-test('settings page: seven top-level groups in order, twenty-two rows (the Tone templates group holds its intro and ＋ New template when the list is empty; the Quality, time and usage group holds the all on / all off note, where the model and level are set, AI task time limit, short research for new subtopics, most AI calls in one automatic run, the Models for picture books sub-heading row, four book model rows and a note; no AIM folder row since AIM was removed), three top-level pages and no nested page', () => {
+test('settings page: eight top-level groups in order, twenty-five rows (the Research group holds Web research, the detailed summary limit and a note on the depths; the Tone templates group holds its intro and ＋ New template when the list is empty; the Quality, time and usage group holds the all on / all off note, where the model and level are set, AI task time limit, short research for new subtopics, most AI calls in one automatic run, the Models for picture books sub-heading row, four book model rows and a note; no AIM folder row since AIM was removed), three top-level pages and no nested page', () => {
   const { tab } = groupedTab();
   const defs = tab.getSettingDefinitions();
   assert.ok(defs.every(d => d.type === 'group'), 'the top level holds only groups');
-  assert.deepEqual(plain(defs.map(d => d.heading)), ['General', 'AI', 'Quality, time and usage', 'Notes', 'Map', 'Tone templates', 'Advanced']);
-  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 22);
+  assert.deepEqual(plain(defs.map(d => d.heading)), ['General', 'AI', 'Quality, time and usage', 'Notes', 'Map', 'Research', 'Tone templates', 'Advanced']);
+  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 25);
   assert.equal(flattenDefinitions(defs).some(r => r.name === 'Research depth'), false, 'the research depth row is gone');
   assert.deepEqual(plain(pagesOf(defs).map(p => p.name)), ['AI connection', 'Note style', 'Advanced and troubleshooting']);
   const note = pageNamed(tab, 'Note style');
@@ -189,7 +189,8 @@ test('settings page: every control and saved key is still reachable after the re
   const namesOf = (defs, heading) => defs.find(d => d.heading === heading).items.map(i => i.name);
   const quality = namesOf(groupedTab().tab.getSettingDefinitions(), 'Quality, time and usage');
   assert.deepEqual(plain(quality.slice(1, quality.indexOf('Models for picture books'))), ['Model and reasoning level', 'AI task time limit', 'Quick research after an outline import', 'Most AI calls in one automatic run', 'Note style (paragraph structure, tone, update method) also affects length and quality. Set it on the Note style page.'], 'the group holds the pointer to the chat box, time limit, short research, call limit and the note-style text row (no navigation), in that order');
-  for (const name of ['Web research', 'Find images', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research']) assert.equal(rows.some(r => r.name === name), false, `${name} is a switch on the map, not a settings row`);
+  assert.deepEqual(plain(namesOf(groupedTab().tab.getSettingDefinitions(), 'Research').slice(0, 2)), ['Web research', 'Detailed summary limit (characters)'], 'the research menus open this group (研究設定…)');
+  for (const name of ['Find images', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research']) assert.equal(rows.some(r => r.name === name), false, `${name} follows the research depth: no settings row`);
   assert.ok(rows.some(r => r.control && r.control.key === 'codexPath'));
   assert.ok(rows.some(r => r.control && r.control.key === 'claudePath'));
   assert.equal(rows.some(r => ['cliModel', 'cliReasoning', 'treeModel', 'treeReasoning'].includes(r.control?.key)), false, 'the model and level are set in the chat box only');

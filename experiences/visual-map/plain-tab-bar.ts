@@ -77,6 +77,7 @@ export class PlainTabBar {
         bar.setAttr("aria-label", t("ui.plain_tabs_label"));
         for (const type of ["pointerdown", "mousedown", "dblclick"])
           bar.addEventListener(type, event => event.stopPropagation());
+        this.openForKeyboard(bar);
         this.bars.set(zone.rootId, bar);
       }
       const tabs = view.tabsOf(zone.rootId);
@@ -220,7 +221,25 @@ export class PlainTabBar {
         );
         add(t("ui.plain_menu_delete"), "trash", () => void view.deleteTab(rootId, shown.id));
       }
+      bar.addClass("is-menu-open");
+      menu.onHide(() => bar.removeClass("is-menu-open"));
       menu.showAtMouseEvent(event);
+    });
+  }
+
+  /**
+   * A narrow column (styles.css) opens for the keyboard, not for focus alone: a button clicked with the mouse keeps the focus,
+   * and the column would stay over the next tree after the pointer left.
+   */
+  private openForKeyboard(bar: HTMLElement): void {
+    bar.addEventListener("focusin", event =>
+      bar.toggleClass("is-keyboard", !!(event.target as HTMLElement).matches?.(":focus-visible"))
+    );
+    bar.addEventListener("keydown", () => bar.addClass("is-keyboard"));
+    bar.addEventListener("pointerdown", () => bar.removeClass("is-keyboard"));
+    // Only when the focus leaves the column: between its own buttons, closing it would hide ⋯ before ⋯ gets the focus.
+    bar.addEventListener("focusout", event => {
+      if (!bar.contains(event.relatedTarget as Node | null)) bar.removeClass("is-keyboard");
     });
   }
 

@@ -416,6 +416,45 @@ test('a tree\'s tabs are a column: the original, each tab in its own colour, the
   assert.ok(second);
 });
 
+test('a narrow column opens for the keyboard and while its menu shows, not for the focus a mouse click leaves', async () => {
+  const h = await tree();
+  await h.add();
+  const stage = element('stage');
+  h.view.treeProof.plainBar.mount(stage);
+  h.view.treeProof.plainBar.paint([{ rootId: h.root.id, kind: 'knowledge', rect: { x: 0, y: 0, w: 400, h: 200 } }]);
+  const bar = stage.querySelector('.vam-plain-bar');
+  const fire = (on, type, event = {}) => { for (const fn of on.listeners[type] ?? []) fn({ stopPropagation() {}, preventDefault() {}, ...event }); };
+  const byKeyboard = visible => fire(bar, 'focusin', { target: { matches: selector => selector === ':focus-visible' && visible } });
+  const has = name => bar.classes.includes(name);
+  byKeyboard(false);
+  assert.equal(has('is-keyboard'), false, 'a clicked button holds the focus and the column still closes');
+  byKeyboard(true);
+  assert.equal(has('is-keyboard'), true);
+  fire(bar, 'pointerdown');
+  assert.equal(has('is-keyboard'), false, 'the mouse takes over');
+  fire(bar, 'keydown', { key: 'Enter' });
+  assert.equal(has('is-keyboard'), true);
+  const [first] = bar.querySelectorAll('button');
+  fire(bar, 'focusout', { relatedTarget: first });
+  assert.equal(has('is-keyboard'), true, 'Tab from one button to the next: a column that closed here would hide ⋯ before it gets the focus');
+  fire(bar, 'focusout', { relatedTarget: null });
+  assert.equal(has('is-keyboard'), false);
+  const shown = obsidian.Menu.prototype.onHide;
+  let hide;
+  obsidian.Menu.prototype.onHide = callback => { hide = callback; };
+  try {
+    fire(bar.querySelectorAll('button').find(button => button.classList.contains('vam-plain-more')), 'click', {});
+    assert.equal(has('is-menu-open'), true);
+    hide();
+    assert.equal(has('is-menu-open'), false);
+  } finally {
+    obsidian.Menu.prototype.onHide = shown;
+  }
+  const css = fs.readFileSync('styles.css', 'utf8');
+  assert.equal(css.match(/\.vam-plain-bar\.is-narrow:not\(:hover\):not\(\.is-keyboard\):not\(\.is-menu-open\)/g)?.length, 3);
+  assert.doesNotMatch(css, /vam-plain-bar[^{]*:focus-within/);
+});
+
 test('switching keeps the card in the middle of the screen where it is, and only moves the view', async () => {
   const h = await tree();
   const tab = await h.add();

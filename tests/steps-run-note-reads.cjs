@@ -95,3 +95,15 @@ test('marks that follow a rewritten summary, and marks of a map that is closed, 
   await h.view.treeAlignment.markAligned([h.root.id], { path: MAP, id: 'map-a' });
   assert.ok(reads.peak > 1);
 });
+
+test('a research reads the card above it once for the two texts made of it', async () => {
+  const h = await harness({ children: 1 });
+  const cards = h.view.cardContext;
+  const reads = count(h.repo, 'readNote');
+  const above = cards.ancestorNotes(h.kids[0]);
+  const texts = await cards.ancestorContext(h.kids[0], 'en', above), titles = await cards.ancestorPathContext(h.kids[0], above);
+  assert.equal(reads.of.get(h.root.path), 1);
+  assert.equal(texts, await cards.ancestorContext(h.kids[0], 'en'));
+  assert.equal(titles, await cards.ancestorPathContext(h.kids[0]));
+  assert.match(titles, /^- Root/);
+});

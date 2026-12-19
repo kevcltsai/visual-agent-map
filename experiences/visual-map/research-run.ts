@@ -2,6 +2,7 @@ import { Notice } from "obsidian";
 import { t, type ContentLanguage } from "../../i18n";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import { type MapDocument, type MapNode } from "../../map-model";
+import { type Note } from "../../repository";
 import { cardsOverlapAny } from "../../map-layout";
 import { type AiResult, type TaskContext } from "../../ai/types";
 import { type RunStyle } from "../../ai/note-style-store";
@@ -345,6 +346,8 @@ export class ResearchRun {
     // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
     let shown: PlanNode[] = [];
     const startMapId = this.session.map?.id;
+    // The notes of the cards above, shared by the two texts made of them.
+    let above: Promise<Note[]> | undefined;
     return this.plugin.topicRuns.start(node.path, "research", {
       ...this.noteRecord.writebackHooks(),
       ...(steer ? { steer } : {}),
@@ -362,8 +365,9 @@ export class ResearchRun {
       notify: message => new Notice(message),
       accepted: onLaunchAccepted,
       resolveStyle: language => this.cardContext.detailTemplateFor(node, undefined, undefined, language),
-      ancestors: language => this.cardContext.ancestorContext(node, language),
-      ancestorPath: () => this.cardContext.ancestorPathContext(node),
+      ancestors: language =>
+        this.cardContext.ancestorContext(node, language, (above = this.cardContext.ancestorNotes(node))),
+      ancestorPath: () => this.cardContext.ancestorPathContext(node, above),
       mapTree: instruction => buildCardTree((shown = this.cardContext.subtreePlanNodes()), node.id, instruction),
       onTreeProposals: (drafts, refs) => this.reviewControl.keepTreeProposals(drafts, refs, shown, startMapId),
       userTexts: () => this.cardContext.userTextContext(node.id),

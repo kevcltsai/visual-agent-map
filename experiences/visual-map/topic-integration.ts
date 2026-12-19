@@ -526,6 +526,7 @@ export class TopicIntegration {
       buildContext: async note => {
         const language = this.plugin.settings.language;
         const run = synthesisRun!;
+        const above = this.host.cards().ancestorNotes(node);
         const synthesisStyle = {
           tone: run.toneText ? { toneText: run.toneText } : {},
           style: run.contextFields
@@ -546,8 +547,8 @@ export class TopicIntegration {
             // A planned parent that is written anew is made from its subtopics: its own old text would bring the old figures back.
             detail: updateMode === "fresh" && this.planBriefs.has(node.path) ? "" : note.detail,
             task: [task, options?.requirements].filter(Boolean).join("\n\n"),
-            ancestors: await this.host.cards().ancestorContext(node, options?.outputLanguage ?? language),
-            ancestorPath: await this.host.cards().ancestorPathContext(node),
+            ancestors: await this.host.cards().ancestorContext(node, options?.outputLanguage ?? language, above),
+            ancestorPath: await this.host.cards().ancestorPathContext(node, above),
             userTexts: this.host.cards().userTextContext(node.id),
             ...this.host.cards().summaryDirections(node.id),
             workingFindings: note.newFindings,

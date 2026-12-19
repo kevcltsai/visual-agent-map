@@ -74,6 +74,8 @@ export class PlainView {
   private folds = new Map<string, boolean>();
   private mapId = "";
   private token = 0;
+  /** Something read differs from what is drawn. Kept when the look that read it was overtaken: the newer one may find nothing new. */
+  private unpainted = false;
   /** Cards and where they stood on screen before the tree changed tab, nearest the middle first. */
   private kept: Array<{ id: string; x: number; y: number }> | null = null;
   /** Counts what was read of the notes: the map search knows by it that its last result is old. */
@@ -279,19 +281,18 @@ export class PlainView {
     return root ? this.tabsOf(root).find(item => item.id === this.active.get(root)) : undefined;
   }
 
-  /** Reads the plain version of every card of a tree for a tab. True when something differs from what was held. */
-  private async load(rootId: string, tab: string): Promise<boolean> {
+  /** Reads the plain version of every card of a tree for a tab, and marks what differs from what was held as not painted. */
+  private async load(rootId: string, tab: string): Promise<void> {
     const map = this.map;
-    if (!map) return false;
+    if (!map) return;
     const vault = this.host.vault();
     const roots = this.rootsOf(map.nodes);
-    let changed = false;
     for (const node of map.nodes) {
       if (roots.get(node.id) !== rootId) continue;
       const file = vault.getAbstractFileByPath(node.path);
       const old = this.cache.get(node.id);
       if (!(file instanceof TFile)) {
-        if (old?.plain) changed = true;
+        if (old?.plain) this.unpainted = true;
         this.cache.set(node.id, { tab, stamp: "" });
         continue;
       }
@@ -302,22 +303,20 @@ export class PlainView {
       const text = [plain?.summary, plain?.preview, readPlainDetail(raw, tab)?.text].filter(Boolean).join("\n");
       if (old?.tab !== tab || old.text !== text) this.revision++;
       if (!old || old.tab !== tab || old.plain?.summary !== plain?.summary || old.plain?.preview !== plain?.preview)
-        changed = true;
+        this.unpainted = true;
       this.cache.set(node.id, { tab, stamp, text, ...(plain ? { plain } : {}) });
     }
-    return changed;
   }
   /** 「原版已更新 N 張」: the cards of a tree whose text in this tab is older than their original, shown or not. */
   outdated(rootId: string, tabId: string): number {
     return [...this.cardsOf(rootId)].filter(id => this.stale.get(id)?.tabs.includes(tabId)).length;
   }
-  /** Reads the notes that changed since the last look, of every tree that has tabs. True when a count differs. */
-  private async lookForOutdated(): Promise<boolean> {
+  /** Reads the notes that changed since the last look, of every tree that has tabs, and marks a count that differs as not painted. */
+  private async lookForOutdated(): Promise<void> {
     const map = this.map;
-    if (!map?.plainTabs) return false;
+    if (!map?.plainTabs) return;
     const vault = this.host.vault();
     const roots = this.rootsOf(map.nodes);
-    let changed = false;
     for (const node of map.nodes) {
       const tabs = this.tabsOf(roots.get(node.id) ?? "").map(tab => tab.id);
       if (!tabs.length) continue;
@@ -327,19 +326,19 @@ export class PlainView {
       const old = this.stale.get(node.id);
       if (stamp && old?.stamp === stamp) continue;
       const now = await this.host.outdatedTabs(node.path, tabs);
-      changed ||= now.join() !== (old?.tabs.join() ?? "");
+      this.unpainted ||= now.join() !== (old?.tabs.join() ?? "");
       this.stale.set(node.id, { stamp, tabs: now });
     }
-    return changed;
   }
   /** After a paint: reads what changed in the notes and places the cards for the tab's texts; paints again when either changed. */
   async afterPaint(): Promise<void> {
     if (this.host.closed()) return;
     const token = ++this.token;
-    let changed = await this.lookForOutdated();
-    for (const [root, tab] of this.active) changed = (await this.load(root, tab)) || changed;
+    await this.lookForOutdated();
+    for (const [root, tab] of this.active) await this.load(root, tab);
     if (token !== this.token || this.host.closed()) return;
-    if (changed) {
+    if (this.unpainted) {
+      this.unpainted = false;
       this.placedFor = "";
       this.host.render();
       this.keepPlace();
@@ -543,6 +542,8 @@ export class PlainView {
     this.positions.clear();
     this.placedFor = "";
     this.tidied = false;
+    // This paint draws what was just read.
+    this.unpainted = false;
     this.host.render();
     this.keepPlace();
     this.host.shown(this.cardsOf(rootId));

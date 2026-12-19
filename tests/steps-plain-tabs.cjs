@@ -66,6 +66,23 @@ test('全部改寫 on a tab writes the tab each tree shows; the cards then show 
   assert.equal(h.pv.previewNote('someone-else', other), other);
 });
 
+test('a text read by a look that a newer one overtook is still drawn: the cards do not keep the old face', async () => {
+  const h = await tree();
+  await h.add();
+  await h.view.treeProof.rewritePlain();
+  h.pv.cache.clear();
+  let renders = 0, looks = 0, first;
+  h.view.render = () => void renders++;
+  h.pv.lookForOutdated = async () => {
+    if (++looks === 2) await first; // the newer look reads after the older one has cached the texts
+    return false;
+  };
+  first = h.pv.afterPaint();
+  await Promise.all([first, h.pv.afterPaint()]);
+  assert.match(h.pv.summaryOf(h.kids[0].id), /^白話：原文/);
+  assert.ok(renders > 0, 'painted again with the texts');
+});
+
 test('switching between the original and a tab writes nothing, and going back draws the cards as they were', async () => {
   const h = await tree();
   const tab = await h.add();

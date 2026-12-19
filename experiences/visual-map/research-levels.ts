@@ -24,7 +24,6 @@ import { addTally, researchWebText, type ResearchWebTally } from "./chat-researc
 import { failedCards, runReport, skippedWhy, stoppedAlone, stoppedWhy, type SkipReason } from "./research-report";
 import type { ChatResearchOutcome } from "./map-chat-chain-run";
 import { errorNotice } from "./note-style-picker";
-import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import { noteUndoStep } from "./note-undo";
 import type { CardActionHost } from "./card-actions";
 import type { CoverJob, CoverRun } from "./research-covers";
@@ -32,7 +31,7 @@ import { type MapSession } from "./session/map-session";
 import { type PlanNode } from "./subtree-plan";
 import { type TreeProofControlHost } from "./tree-proof-control";
 import type { PlainTab } from "../../core/plain-language/tabs";
-import { PlainLanguageRun, type PlainOrder } from "./plain-language-run";
+import { PlainLanguageRun, topFirst, type PlainOrder, type PlainProgress } from "./plain-language-run";
 
 /** The levels of 全部研究 between 展開 and 深研究: 深摘要 ("outline": a summary and a preview a card) and 淺研究 ("preview": a brief of each card). */
 export type ResearchLevel = "outline" | "preview" | "plain";
@@ -116,6 +115,32 @@ function treeOf(nodes: readonly PlanNode[], id: string): PlanNode[] {
   return [root, ...nodes.filter(node => node !== root && rootOf(node) === root)];
 }
 
+/** 深摘要 calls that run at the same time; the other groups wait, and each group shows as soon as it is written. */
+const OUTLINE_CALLS = 5;
+
+/**
+ * The notes an unfinished 深摘要 (stopped, or with failed cards) has written, with the 字數上限 it used: the next press writes only
+ * the others. Kept while Obsidian runs.
+ */
+const STOPPED = new WeakMap<VisualAgentMapPlugin, Map<string, number>>();
+
+/** A call of a 深摘要 run; `top` when it writes the root or a card right below it, which every tree gets first. */
+interface OutlineCall {
+  top: boolean;
+  run: () => Promise<void>;
+}
+
+/** The 深摘要 run of a map: what waits, what it has written, and the look-ups still out. */
+interface OutlineRunState {
+  path: string;
+  /** Every card the run writes. */
+  ids: Set<string>;
+  queued: Set<string>;
+  writing: Set<string>;
+  done: number;
+  looking: number;
+}
+
 /** The titles of the cards a batch failed on. */
 const failedOf = (outcome: ChatResearchOutcome): string[] =>
   outcome.kind === "settled"
@@ -191,7 +216,8 @@ export class ResearchLevels {
   /** The trees whose tab is being rewritten now: their bookmark's ⋯ offers the stop. */
   plainRoots: ReadonlySet<string> = new Set();
   /** The cards whose outline is being written now (their tag says so). */
-  private writing: { path: string; ids: Set<string>; tabs?: ReadonlyMap<string, PlainTab> } | null = null;
+  private writing: ({ path: string; tabs: ReadonlyMap<string, PlainTab> } & PlainProgress) | null = null;
+  private outlineRun: OutlineRunState | null = null;
   /** The notes whose summary is being written anew, each by its own call. */
   private readonly rewriting = new Set<string>();
   /** What the card actions run (card-actions.ts). */
@@ -211,22 +237,48 @@ export class ResearchLevels {
   ) {
     this.plainRun = new PlainLanguageRun(host);
   }
+  private get stopped(): Map<string, number> {
+    let notes = STOPPED.get(this.plugin);
+    if (!notes) STOPPED.set(this.plugin, (notes = new Map<string, number>()));
+    return notes;
+  }
   private get session(): MapSession {
     return this.host.session();
   }
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
   }
-  /** The cards of the open map 全部改寫 still has to write. */
-  plainLeft(): number {
-    return this.plainRunning && this.writing?.path === this.session.path ? this.writing.ids.size : 0;
+  private openPlain(): PlainProgress | null {
+    return this.writing?.path === this.session.path ? this.writing : null;
+  }
+  /** How far 全部改寫 of the open map is, for the progress line. */
+  plainProgress(): { done: number; total: number } | null {
+    const run = this.openPlain();
+    return run?.total ? { done: run.done, total: run.total } : null;
   }
   /** What the card shows is being written: 全部改寫 writes a tab, so only a card on that tab says so. */
   isWriting(id: string): boolean {
-    const { map, path } = this.session;
-    const { writing } = this;
-    if (writing?.path === path && writing.ids.has(id) && (!writing.tabs || this.shows(id, writing.tabs))) return true;
+    const { map } = this.session;
+    if (this.openPlain()?.writing.has(id) && this.shows(id, this.writing!.tabs)) return true;
+    if (this.openOutline()?.writing.has(id)) return true;
     return !!this.rewriting.size && this.rewriting.has(map?.nodes.find(node => node.id === id)?.path ?? "");
+  }
+  private openOutline(): OutlineRunState | null {
+    return this.outlineRun?.path === this.session.path ? this.outlineRun : null;
+  }
+  /** A card of the 深摘要 or 全部改寫 run whose group has not started. */
+  isQueued(id: string): boolean {
+    if (this.openPlain()?.queued.has(id) && this.shows(id, this.writing!.tabs)) return true;
+    return !!this.openOutline()?.queued.has(id);
+  }
+  /** A card of the 深摘要 run, whose one undo step comes when the run ends: a move made for its growth waits for that step. */
+  holdsStep(id: string): boolean {
+    return !!this.openOutline()?.ids.has(id);
+  }
+  /** How far the 深摘要 run of the open map is, for the progress line. */
+  outlineProgress(): { done: number; total: number; looking: boolean } | null {
+    const run = this.openOutline();
+    return run && { done: run.done, total: run.ids.size, looking: run.looking > 0 };
   }
   async start(
     level: ResearchLevel,
@@ -267,7 +319,7 @@ export class ResearchLevels {
       this.plainRoots = new Set(plain ? trees.map(tree => tree.cards[0].id) : []);
       this.host.render();
       await (plain
-        ? this.plainRun.run(trees, { ...run, writing: ids => this.markWriting(path, ids, plain.tabs) }, plain)
+        ? this.plainRun.run(trees, { ...run, progress: state => this.markPlain(path, state, plain.tabs) }, plain)
         : level === "outline"
           ? this.outline(trees, run)
           : this.preview(trees, run));
@@ -275,6 +327,7 @@ export class ResearchLevels {
       errorNotice(error);
     } finally {
       this.writing = null;
+      this.outlineRun = null;
       this.plainRunning = false;
       this.plainRoots = new Set();
       this.host.researchAllRuns().end(key, controller);
@@ -290,8 +343,8 @@ export class ResearchLevels {
     );
     return this.plainRun.pending(trees, map, tab);
   }
-  private markWriting(path: string, ids: ReadonlySet<string>, tabs?: ReadonlyMap<string, PlainTab>): void {
-    this.writing = { path, ids: new Set(ids), tabs };
+  private markPlain(path: string, state: PlainProgress, tabs: ReadonlyMap<string, PlainTab>): void {
+    this.writing = { ...state, path, tabs };
     this.progress.soon();
   }
   /** 淺研究 of one card, beside whatever else runs on the map; it is stopped on the card like any research. */
@@ -327,7 +380,7 @@ export class ResearchLevels {
   async rewriteSummary(id: string): Promise<void> {
     const { map, path: mapPath } = this.session;
     const node = map?.nodes.find(item => item.id === id);
-    if (!map || !node || this.host.closed() || this.isWriting(id)) return;
+    if (!map || !node || this.host.closed() || this.isWriting(id) || this.isQueued(id)) return;
     const { path } = node;
     if (this.host.cardRuns().holds(node, "write")) return void new Notice(t("ui.research_all_already_running"));
     const { model, reasoning } = this.host.runAvailability().runChoice();
@@ -528,12 +581,36 @@ export class ResearchLevels {
     if (written.length) await this.host.treeAlignment().markAligned(written, { path, id: map.id });
   }
 
-  /** Calls of up to 12 cards at the same time, each with the whole tree to read; the covers are looked for after all text is written. */
-  private async outline(trees: readonly LevelTree[], run: LevelRun): Promise<void> {
+  /**
+   * A few calls of a few cards at a time, each with the whole tree to read: a group's summaries show when it is written and the
+   * next one starts. The covers are looked for after all text is written.
+   */
+  private async outline(chosen: readonly LevelTree[], run: LevelRun): Promise<void> {
     const { model, reasoning } = this.host.runAvailability().runChoice();
     const confirmed = await this.plugin.confirmAiUsage(model, async () => {
-      this.writing = { path: run.path, ids: new Set(trees.flatMap(tree => tree.write)) };
-      this.host.render();
+      const state: OutlineRunState = {
+        path: run.path,
+        ids: new Set(),
+        queued: new Set(),
+        writing: new Set(),
+        done: 0,
+        looking: 0
+      };
+      this.outlineRun = state;
+      // After an unfinished run only what it did not write is written, unless nothing is left or the limit has changed since.
+      const max = this.plugin.settings.deepSummaryMax;
+      const stopped = this.stopped;
+      const pathOf = new Map(run.map.nodes.map(node => [node.id, node.path]));
+      const alreadyWritten = (id: string): boolean => stopped.get(pathOf.get(id)!) === max;
+      const every = chosen.flatMap(tree => tree.write);
+      const rest = every.some(alreadyWritten) && !every.every(alreadyWritten);
+      const trees = rest
+        ? chosen.map(tree => ({ ...tree, write: tree.write.filter(id => !alreadyWritten(id)) }))
+        : chosen;
+      const before = every.length - trees.flatMap(tree => tree.write).length;
+      const paths = chosen.flatMap(tree => tree.cards.map(card => pathOf.get(card.id)!));
+      if (!rest) for (const path of paths) stopped.delete(path);
+      const round: string[] = [];
       const covers: CoverJob[] = [];
       // Set when the covers start; an undo after that takes the card's cover back too.
       let placing: CoverRun | undefined;
@@ -543,35 +620,48 @@ export class ResearchLevels {
         const { repo } = this.plugin;
         changes.push(change);
         const step = noteUndoStep({ repo, path, ...change, label: t("ui.research_all_outline") });
+        round.push(path);
+        // Undone, the note no longer has this run's text.
+        let taken: number | undefined;
         undo.push({
           name,
           undo: async scope => {
             await step.undo(scope);
+            taken = stopped.get(path);
+            stopped.delete(path);
             await placing?.take(path, scope ?? repo);
           },
           redo: async scope => {
             await step.redo(scope);
+            if (taken !== undefined) stopped.set(path, taken);
             await placing?.put(path, scope ?? repo);
           }
         });
       };
       // The calls of all trees share one limit.
-      const queue: Array<() => Promise<void>> = [];
+      const queue: OutlineCall[] = [];
       const results = await Promise.all(
-        trees.map(tree => this.outlineTree(tree, run, { model, reasoning }, queue, covers, written))
+        trees.map(tree => this.outlineTree(tree, run, { model, reasoning }, state, queue, covers, written))
       );
+      // Stable: within that, each tree keeps its branch after branch order.
+      queue.sort((a, b) => Number(b.top) - Number(a.top));
+      if (!run.signal.aborted)
+        new Notice(t(rest ? "ui.research_outline_rest_0" : "ui.research_outline_all_0", state.ids.size));
       const worker = async (): Promise<void> => {
-        for (let next = queue.shift(); next && !run.signal.aborted; next = queue.shift()) await next();
+        for (let next = queue.shift(); next && !run.signal.aborted; next = queue.shift()) await next.run();
       };
-      await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, worker));
+      await Promise.all(Array.from({ length: Math.min(OUTLINE_CALLS, queue.length) }, worker));
       for (const item of results) await item.finish();
+      // A run that was stopped or that lost cards is not finished.
+      if (run.signal.aborted || results.some(item => item.failed)) for (const path of round) stopped.set(path, max);
+      else for (const path of paths) stopped.delete(path);
       const sum = (key: "done" | "failed" | "kept" | "unsure"): number =>
         results.reduce((total, item) => total + item[key], 0);
       const error = results.find(item => item.error !== undefined)?.error;
       const [done, kept, failed, unsure] = [sum("done"), sum("kept"), sum("failed"), sum("unsure")];
       // A call that failed but whose cards another call answered for is no failure.
       if (error !== undefined && failed && !run.signal.aborted) errorNotice(error);
-      const total = trees.flatMap(tree => tree.cards).length;
+      const total = trees.flatMap(tree => tree.cards).length - before;
       // A stop leaves cards without a reason of their own: they are the ones not written yet.
       const skipped = total - done - kept - failed;
       const reasons = results.flatMap((item, at) => [...trees[at].leave, ...item.skipped]);
@@ -605,7 +695,8 @@ export class ResearchLevels {
     tree: LevelTree,
     { map, signal }: LevelRun,
     { model, reasoning }: ModelChoice,
-    queue: Array<() => Promise<void>>,
+    state: OutlineRunState,
+    queue: OutlineCall[],
     covers: CoverJob[],
     written: (path: string, name: string, change: SummaryChange) => void
   ): Promise<LevelResult> {
@@ -670,18 +761,27 @@ export class ResearchLevels {
     // One look-up for the whole tree: its first call starts it, the others wait for it.
     let lookup: Promise<string> | undefined;
     const lookUp = (): Promise<string> =>
-      (lookup ??= this.lookUp(
-        {
-          ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
-          language,
-          model: base.model,
-          reasoning: base.reasoning,
-          title: map.title,
-          cards,
-          today
-        },
-        signal
-      ));
+      (lookup ??= (async () => {
+        state.looking++;
+        this.host.render();
+        try {
+          return await this.lookUp(
+            {
+              ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
+              language,
+              model: base.model,
+              reasoning: base.reasoning,
+              title: map.title,
+              cards,
+              today
+            },
+            signal
+          );
+        } finally {
+          state.looking--;
+          this.host.render();
+        }
+      })());
     // What a call said about a card it was not asked to write; used when the call that was asked leaves the card out.
     const spare: ResearchOutlineReply = new Map();
     const missing: string[] = [];
@@ -707,13 +807,26 @@ export class ResearchLevels {
         signal,
         onWritten: change => written(path, saved.title, { id, ...change })
       });
-      if (wrote !== "written") return void result.skipped.push("changed");
+      if (wrote !== "written") {
+        // A stop during the write is not a change of the card: it is one of those not written yet.
+        if (!signal.aborted) result.skipped.push("changed");
+        return;
+      }
       result[rule === "keep" ? "kept" : "done"]++;
+      state.done++;
+      // The card shows its new text now, not when the whole run ends.
+      const note = await this.plugin.repo.readNote(path, map).catch(() => null);
+      if (note && this.session.map?.id === map.id) this.session.notes.set(id, note);
       if (rule === "backup") result.unsure++;
       if (text.cover) covers.push({ path, title: saved.title, search: text.cover, folder });
     };
     const writeBatch = async (write: readonly string[], online: boolean): Promise<void> => {
       const left = [...write];
+      for (const id of write) {
+        state.queued.delete(id);
+        state.writing.add(id);
+      }
+      if (!this.host.closed()) this.host.render();
       try {
         const findings = online ? await lookUp() : "";
         if (signal.aborted) return;
@@ -751,11 +864,16 @@ export class ResearchLevels {
           if (text) await writeOne(id, text);
           else missing.push(id);
           left.shift();
+          state.writing.delete(id);
+          if (!this.host.closed()) this.host.render();
         }
       } catch (error) {
         if (signal.aborted) return;
         result.error ??= error;
         missing.push(...left);
+      } finally {
+        for (const id of write) state.writing.delete(id);
+        if (!this.host.closed()) this.host.render();
       }
     };
     result.finish = async () => {
@@ -770,15 +888,21 @@ export class ResearchLevels {
         }
       }
     };
-    for (let from = 0; from < ids.length; from += RESEARCH_OUTLINE_CARDS) {
-      const write = ids.slice(from, from + RESEARCH_OUTLINE_CARDS);
-      queue.push(() => writeBatch(write, web));
-    }
+    const { order, top } = topFirst(tree.cards);
+    const calls: Array<{ write: string[]; online: boolean }> = [];
+    const group = (of: readonly string[], size: number, online: boolean): void => {
+      const cardsOf = order.filter(id => of.includes(id));
+      for (let from = 0; from < cardsOf.length; from += size)
+        calls.push({ write: cardsOf.slice(from, from + size), online });
+    };
+    group(ids, RESEARCH_OUTLINE_CARDS, web);
     // Researched cards go in their own calls: each brings its content, and nothing is looked up.
-    const done = [...contents.keys()];
-    for (let from = 0; from < done.length; from += RESEARCHED_OUTLINE_CARDS) {
-      const write = done.slice(from, from + RESEARCHED_OUTLINE_CARDS);
-      queue.push(() => writeBatch(write, false));
+    group([...contents.keys()], RESEARCHED_OUTLINE_CARDS, false);
+    calls.sort((a, b) => order.indexOf(a.write[0]) - order.indexOf(b.write[0]));
+    for (const { write, online } of calls) queue.push({ top: top.has(write[0]), run: () => writeBatch(write, online) });
+    for (const id of read.keys()) {
+      state.ids.add(id);
+      state.queued.add(id);
     }
     return result;
   }

@@ -537,6 +537,20 @@ test('cover migration: an intact old block is taken out of the text, recorded in
   assert.deepEqual([r.raw(0), r.raw(1)], after, 'idempotent');
 });
 
+test('cover migration: once no card of the book holds an old block, the next opens read no card; a book with one left is read again', async () => {
+  const r = await placedBook();
+  let reads = 0; const read = r.runs.ports.readCard;
+  r.runs.ports.readCard = path => { reads++; return read(path); };
+  await setRaw(r, 1, raw => toLegacy(raw, 2, true)); // edited by the owner: it stays, and may become the program's own again
+  await r.runs.migrateCovers(r.mapPath); await r.runs.migrateCovers(r.mapPath);
+  assert.equal(reads, 4);
+  await setRaw(r, 1, raw => blockLib.stripCoverBlock(raw));
+  await r.runs.migrateCovers(r.mapPath);
+  reads = 0;
+  await r.runs.migrateCovers(r.mapPath);
+  assert.equal(reads, 0);
+});
+
 test('cover migration: an old not-found block becomes {"missing":1} with no credit and no topic-cover', async () => {
   const r = await placedBook();
   await setRaw(r, 1, raw => missingLegacy(raw).replace(/^topic-cover: .*\n/m, ''));

@@ -152,6 +152,7 @@ import {
   migrateLegacyCover,
   placeCover,
   putCoverBlock,
+  readCoverBlock,
   stripCoverBlock,
   trustedCoverBlock
 } from "../../core/book-pipeline/cover-block";
@@ -1340,6 +1341,8 @@ export class BookPipelineRuns {
     });
   }
 
+  /** Books (map and run) in which no card holds an old cover block: they are not read for one again in this session. */
+  private readonly coversMigrated = new Set<string>();
   /**
    * A map opens: each card of a book that is not running whose text still holds the program's own intact old cover block gets the
    * `book-cover` key and a line in its Sources list instead (the block is taken out); an edited block stays as it is.
@@ -1350,6 +1353,9 @@ export class BookPipelineRuns {
     const doc = await this.ports.readMap(mapPath);
     const read = readBookPipeline(doc);
     if (read.kind !== "usable") return;
+    const key = `${mapPath}\n${read.data.runId}`;
+    if (this.coversMigrated.has(key)) return;
+    let complete = true;
     const language = read.data.language ?? this.ports.config(mapPath).language;
     for (const id of effectiveOrder(read.data)) {
       const path = doc.nodes.find(node => node.id === id)?.path;
@@ -1359,6 +1365,7 @@ export class BookPipelineRuns {
         return;
       try {
         const card = await this.ports.readCard(path);
+        if (readCoverBlock(card.raw)) complete = false;
         const moved = migrateLegacyCover(card.raw, language, card.title);
         if (!moved || coverOwnership(card.raw) !== "program") continue;
         // A text-only change: the block goes, the record line and the one credit line come in, everything else stays as the owner wrote it.
@@ -1390,8 +1397,10 @@ export class BookPipelineRuns {
         );
       } catch {
         // One card that cannot be read or written does not stop the others; it is tried again at the next open.
+        complete = false;
       }
     }
+    if (complete) this.coversMigrated.add(key);
   }
 
   /** The card's result as the rerun compares it (memory only); undefined when the card cannot be read. */

@@ -162,7 +162,8 @@ export class ResearchPaint {
     this.researchStageClock.researchSigs.set(path, sig);
     return true;
   }
-  private scheduleResearchRender(): void {
+  /** A full redraw as soon as no card is dragged and no field is typed in. */
+  scheduleResearchRender(): void {
     if (this.researchRenderTimer !== null) return;
     this.researchRenderTimer = window.setTimeout(() => {
       this.researchRenderTimer = null;

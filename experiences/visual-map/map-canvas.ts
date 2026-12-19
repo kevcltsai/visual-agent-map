@@ -225,6 +225,35 @@ export class MapCanvas {
       ? this.chat.isComposing
       : this.contentEl.contains(active) && !!active?.matches("input, textarea, select");
   }
+  /** The field an input method is composing in, and whether a redraw waits for it. */
+  private composing: EventTarget | null = null;
+  private renderAfterComposing = false;
+  composingStarts(field: EventTarget | null): void {
+    this.composing = field;
+  }
+  composingEnds(): void {
+    this.composing = null;
+    if (!this.renderAfterComposing) return;
+    this.renderAfterComposing = false;
+    // After the field has taken the composed text.
+    window.setTimeout(() => {
+      if (!this.closed) this.renderPreservingFocus();
+    }, 0);
+  }
+  /**
+   * True while an input method composes in a field of the view: a redraw would replace or move the field, which breaks the
+   * composition off half way, so it happens when the composition ends. A field that lost focus or its place holds nothing.
+   */
+  holdWhileComposing(): boolean {
+    const field = this.composing as HTMLElement | null;
+    if (!field) return false;
+    if (this.closed || !field.isConnected || field.ownerDocument.activeElement !== field) {
+      this.composing = null;
+      this.renderAfterComposing = false;
+      return false;
+    }
+    return (this.renderAfterComposing = true);
+  }
   /** A client point in the stage's own units (what `x` and `y` of a canvas item mean). Null when there is no canvas. */
   stagePoint(client: { x: number; y: number } | null): { x: number; y: number } | null {
     const viewport = this.viewportEl,

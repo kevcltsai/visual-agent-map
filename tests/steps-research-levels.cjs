@@ -466,7 +466,7 @@ test('the arrow menu lists the research levels first, and never the plain-langua
   assert.deepEqual(listed(), ['Full research']);
 });
 
-test('a large tree is written in calls of 12 at the same time that share one look-up', async () => {
+test('a large tree is written in calls of 4, five at a time, that share one look-up', async () => {
   let open = 0, most = 0;
   const h = await tree({ children: 30, outline: async request => {
     most = Math.max(most, ++open);
@@ -475,8 +475,8 @@ test('a large tree is written in calls of 12 at the same time that share one loo
     return replyTo(request);
   } });
   await h.view.treeProof.levels.start('outline');
-  assert.deepEqual(h.calls.map(call => call.write.length), [12, 12, 7]);
-  assert.equal(most, 3);
+  assert.deepEqual(h.calls.map(call => call.write.length), [4, 4, 4, 4, 4, 4, 4, 3]);
+  assert.equal(most, 5);
   assert.deepEqual(h.lookups.map(call => [call.searches, call.cards.length]), [[5, 31]]);
   assert.ok(h.calls.every(call => call.findings === 'FOUND'));
   assert.ok(h.calls.every(call => call.cards.length === 31), 'each call reads the whole tree');
@@ -1306,4 +1306,148 @@ test('深摘要字數上限: under the switches of the arrow menu; the number ty
   assert.equal(saved, 0);
   await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
   assert.equal(h.calls.at(-1).summaryMax, 120);
+});
+
+/** A tree whose calls wait until the test answers them; a stop rejects the ones still out. */
+async function gated(children) {
+  const gates = [];
+  const h = await tree({ children, outline: (request, signal) => new Promise((resolve, reject) => {
+    gates.push({ request, resolve: () => resolve(replyTo(request)), reject });
+    signal.addEventListener('abort', () => reject(new Error('aborted')));
+  }) });
+  return { h, gates, levels: h.view.treeProof.levels, all: [h.root, ...h.kids].map(node => node.id) };
+}
+
+test('the deep summary goes a few cards at a time: the rest wait, each written card shows at once, one undo takes all back', async () => {
+  const { h, gates, levels, all } = await gated(23);
+  const steps = [];
+  h.view.session.history.pushSolo = step => steps.push(step);
+  const seen = [];
+  const render = h.view.render.bind(h.view);
+  h.view.render = (...args) => {
+    const now = levels.outlineProgress();
+    if (now) seen.push([now.done, all.filter(id => levels.isWriting(id)).length]);
+    return render(...args);
+  };
+  const run = levels.start('outline');
+  await until(() => gates.length === 5, 'five calls run');
+  await settled();
+  assert.equal(gates.length, 5, 'no sixth call');
+  assert.ok(gates.every(gate => gate.request.write.length === 4));
+  assert.equal(all.filter(id => levels.isWriting(id)).length, 20);
+  assert.equal(all.filter(id => levels.isQueued(id)).length, 4);
+  assert.equal(JSON.stringify(levels.outlineProgress()), JSON.stringify({ done: 0, total: 24, looking: false }));
+  assert.ok(notices.some(line => line.includes('rewriting all 24 cards')));
+  const first = [...gates[0].request.write];
+  seen.length = 0;
+  gates[0].resolve();
+  await until(() => gates.length === 6, 'the next group starts');
+  const counts = JSON.stringify(seen);
+  for (const card of [[1, 19], [2, 18], [3, 17], [4, 16]]) assert.ok(counts.includes(JSON.stringify(card)), counts);
+  for (const id of first) {
+    assert.equal(h.view.notes.get(id).summary, deep(id), 'shown before the run ends');
+    assert.equal(levels.isWriting(id), false);
+    assert.equal(levels.holdsStep(id), true, 'its undo step is still to come');
+  }
+  // A failed group is its own: the others go on, and it is not asked again.
+  const failed = [...gates[1].request.write];
+  gates[1].reject(new Error('boom'));
+  await settled();
+  assert.ok(failed.every(id => !levels.isWriting(id)));
+  for (const gate of gates.slice(2)) gate.resolve();
+  await run;
+  await settled();
+  assert.equal(gates.length, 6);
+  assert.equal(levels.outlineProgress(), null);
+  assert.equal(all.filter(id => levels.isWriting(id) || levels.isQueued(id) || levels.holdsStep(id)).length, 0);
+  assert.ok(notices.at(-1).includes('24 cards: 20 updated'), notices.at(-1));
+  assert.equal(steps.length, 1);
+  await steps[0].undo();
+  await h.sync();
+  for (const id of first) assert.notEqual(h.view.notes.get(id).summary, deep(id));
+});
+
+test('after a failed call the next deep summary writes only the failed cards, then all again', async () => {
+  let n = 0;
+  const h = await tree({ children: 7, outline: async request => { if (++n === 2) throw new Error('boom'); return replyTo(request); } });
+  await h.view.treeProof.levels.start('outline');
+  const failed = [...h.calls[1].write];
+  h.calls.length = 0;
+  await h.view.treeProof.levels.start('outline');
+  assert.ok(notices.some(line => line.includes('only the 4 cards not written last time')));
+  assert.deepEqual(h.calls.flatMap(call => [...call.write]), failed);
+  h.calls.length = 0;
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.calls.flatMap(call => [...call.write]).length, 8, 'everything was written: all again');
+});
+
+test('after a stop the next deep summary writes only the cards left; a finished one, an undo or a new limit writes all', async () => {
+  const { h, gates, levels, all } = await gated(23);
+  const steps = [];
+  h.view.session.history.pushSolo = step => steps.push(step);
+  /** One press, stopped after its first call is answered; returns the cards that call wrote. */
+  const stopped = async () => {
+    const from = gates.length;
+    const run = levels.start('outline');
+    await until(() => gates.length === from + 5, 'five calls run');
+    const written = [...gates[from].request.write];
+    gates[from].resolve();
+    await until(() => gates.length === from + 6, 'the next group starts');
+    h.view.researchAll.stopResearchAll();
+    await run;
+    await settled();
+    assert.equal(all.filter(id => levels.isWriting(id) || levels.isQueued(id)).length, 0);
+    return written;
+  };
+  /** One press to the end; returns the cards it wrote. */
+  const finish = async () => {
+    const from = gates.length;
+    let ended = false;
+    const run = levels.start('outline').then(() => (ended = true));
+    let answered = from;
+    while (!ended) {
+      await settled();
+      if (answered < gates.length) gates[answered++].resolve();
+    }
+    await run;
+    return gates.slice(from).flatMap(gate => [...gate.request.write]);
+  };
+  const first = await stopped();
+  assert.ok(notices.at(-1).includes('24 cards: 4 updated'), notices.at(-1));
+  const second = await finish();
+  assert.ok(notices.some(line => line.includes('only the 20 cards not written last time')));
+  assert.deepEqual([...second].sort(), all.filter(id => !first.includes(id)).sort());
+  assert.ok(notices.at(-1).includes('20 cards: 20 updated'), notices.at(-1));
+  assert.equal((await finish()).length, 24, 'a finished run: all again');
+
+  await stopped();
+  h.view.plugin.settings.deepSummaryMax = 120;
+  assert.equal((await finish()).length, 24, 'a new limit: all again');
+
+  await stopped();
+  await steps.at(-1).undo();
+  await h.sync();
+  assert.equal((await finish()).length, 24, 'undone: all again');
+});
+
+test('a stop while a card is being written is reported as not written yet, not as changed meanwhile', async () => {
+  const h = await tree({ children: 7 });
+  const write = h.host.topicRuns.writeOutline.bind(h.host.topicRuns);
+  h.host.topicRuns.writeOutline = input => {
+    h.view.researchAll.stopResearchAll();
+    return write(input);
+  };
+  await h.view.treeProof.levels.start('outline');
+  assert.ok(notices.at(-1).includes('Not reached: 8'), notices.at(-1));
+  assert.ok(!/\bchanged/i.test(notices.at(-1)), notices.at(-1));
+});
+
+test('the deep summary writes the root and the first level before the cards further down, then branch after branch', async () => {
+  const h = await tree({ children: 6 });
+  const map = h.view.map;
+  const [a, b] = h.kids;
+  // The last four cards go under the first two.
+  h.kids.slice(2).forEach((kid, at) => (map.nodes.find(node => node.id === kid.id).parentId = at < 2 ? a.id : b.id));
+  await h.view.treeProof.levels.start('outline');
+  assert.deepEqual(h.calls.flatMap(call => [...call.write]), [h.root.id, a.id, b.id, h.kids[2].id, h.kids[3].id, h.kids[4].id, h.kids[5].id]);
 });

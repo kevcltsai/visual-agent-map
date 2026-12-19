@@ -66,6 +66,23 @@ test('全部改寫 on a tab writes the tab each tree shows; the cards then show 
   assert.equal(h.pv.previewNote('someone-else', other), other);
 });
 
+test('a text read by a look that a newer one overtook is still drawn: the cards do not keep the old face', async () => {
+  const h = await tree();
+  await h.add();
+  await h.view.treeProof.rewritePlain();
+  h.pv.cache.clear();
+  let renders = 0, looks = 0, first;
+  h.view.render = () => void renders++;
+  h.pv.lookForOutdated = async () => {
+    if (++looks === 2) await first; // the newer look reads after the older one has cached the texts
+    return false;
+  };
+  first = h.pv.afterPaint();
+  await Promise.all([first, h.pv.afterPaint()]);
+  assert.match(h.pv.summaryOf(h.kids[0].id), /^白話：原文/);
+  assert.ok(renders > 0, 'painted again with the texts');
+});
+
 test('switching between the original and a tab writes nothing, and going back draws the cards as they were', async () => {
   const h = await tree();
   const tab = await h.add();
@@ -582,10 +599,93 @@ test('⋯ has four entries at most and the dialog two fields; a template only fi
   const modal = read('experiences/visual-map/plain-tab-modal.ts');
   assert.equal(modal.match(/\.add(Text|TextArea|Toggle|Dropdown)\(/g).length, 2);
   for (const language of ['en', 'zh-TW', 'zh-CN'])
-    for (const id of ['plain', 'kid', 'friend']) {
+    for (const id of templates.BUILTIN_PLAIN_TEMPLATES) {
       assert.ok(translate(language, `ui.plain_template_${id}`).length <= tabs.PLAIN_NAME_MAX);
       assert.ok(translate(language, `ui.plain_template_${id}_tone`).length <= tabs.PLAIN_INSTRUCTION_MAX);
     }
+  for (const id of templates.BUILTIN_PLAIN_TEMPLATES) assert.ok(translate('zh-TW', `ui.plain_template_${id}`).length <= 6, `${id}: a short chip`);
+});
+
+// ---- 語氣範本: the user's list in the settings ----
+const templates = load('core/plain-language/templates.ts');
+/** A Setting stand-in of real stand-in elements: buttons, the two fields and the row's control element. */
+function fakeSetting(contentEl) {
+  const settingEl = contentEl.createDiv('setting-item');
+  const controlEl = settingEl.createDiv('setting-item-control');
+  const field = tag => {
+    const inputEl = controlEl.createEl(tag);
+    const component = { inputEl, setValue(v) { inputEl.value = v; return this; }, getValue: () => inputEl.value, setPlaceholder() { return this; } };
+    return component;
+  };
+  return {
+    settingEl, controlEl, nameEl: settingEl.createDiv('setting-item-name'),
+    setName(name) { this.nameEl.setText(name); return this; }, setDesc() { return this; }, setClass() { return this; },
+    addText(build) { build(field('input')); return this; }, addTextArea(build) { build(field('textarea')); return this; },
+    addButton(build) { const buttonEl = controlEl.createEl('button'); const component = { buttonEl, setButtonText(text) { buttonEl.setText(text); return this; }, setCta() { return this; }, onClick(fn) { buttonEl.addEventListener('click', fn); return this; } }; build(component); return this; }
+  };
+}
+const domSupport = require('./support-dom.cjs');
+const { PlainTabModal } = load('experiences/visual-map/plain-tab-modal.ts', { obsidian: { ...obsidian, Modal: domSupport.makeModal(), Setting: class { constructor(el) { return fakeSetting(el); } } } });
+function tabDialog(list) {
+  const store = { saved: [], list: () => list, async save(next) { list = next; store.saved.push(next); } };
+  const result = { answer: undefined, store };
+  const modal = new PlainTabModal({}, undefined, store, answer => { result.answer = answer; });
+  modal.open();
+  result.modal = modal;
+  const row = modal.contentEl.children[0];
+  result.chips = () => domSupport.findAll(row, item => item.tag === 'button').map(item => item.text);
+  result.link = () => domSupport.find(row, item => item.tag === 'a');
+  result.fields = domSupport.findAll(modal.contentEl, item => (item.tag === 'input' || item.tag === 'textarea') && !String(item.cls).includes('vam-plain-template'));
+  return result;
+}
+
+test('語氣範本: the built-ins are five, each a short name and a tone within the tab limits, in every language', () => {
+  assert.deepEqual([...templates.BUILTIN_PLAIN_TEMPLATES], ['plain', 'kid', 'friend', 'conclusion', 'expert']);
+  assert.deepEqual(plain(templates.builtinPlainTemplates('zh-TW').map(item => item.name)), ['白話', '十歲小孩', '像朋友聊天', '先講結論', '給內行人看']);
+});
+
+test('語氣範本: the tab dialog offers the saved list in order, a chip fills the two fields, and 編輯範本 comes after the chips', () => {
+  const dialog = tabDialog([{ name: '我的', tone: '我的語氣' }, { name: '白話', tone: '白話語氣' }]);
+  assert.deepEqual(dialog.chips(), ['我的', '白話']);
+  domSupport.button(dialog.modal.contentEl, '我的').click();
+  assert.deepEqual(dialog.fields.map(field => field.value), ['我的', '我的語氣']);
+  assert.equal(dialog.link().text, translate('en', 'ui.plain_templates_edit_list'));
+});
+
+test('語氣範本: 編輯範本 edits the list inside the dialog; 完成 shows the chips as the list now is, and the tab fields stay as they were', async () => {
+  const dialog = tabDialog([{ name: 'A', tone: 'a' }, { name: 'B', tone: 'b' }]);
+  dialog.fields[0].value = 'my tab';
+  dialog.link().click();
+  assert.deepEqual(dialog.chips(), [], 'the chips give way to the list');
+  const list = domSupport.find(dialog.modal.contentEl, item => domSupport.hasCls(item, 'vam-plain-template-list'));
+  assert.ok(list);
+  domSupport.button(list, translate('en', 'ui.plain_templates_delete')).click();
+  await domSupport.tick();
+  assert.deepEqual(plain(dialog.store.saved.at(-1)), [{ name: 'B', tone: 'b' }]);
+  domSupport.find(list, item => domSupport.hasCls(item, 'vam-plain-template-row')).click();
+  dialog.modal.onEscapeKey();
+  assert.equal(dialog.modal.isOpen, true, 'Escape with a row open closes only the row');
+  assert.equal(domSupport.find(list, item => domSupport.hasCls(item, 'vam-plain-template-editor')), undefined);
+  domSupport.button(dialog.modal.contentEl, translate('en', 'ui.plain_templates_done')).click();
+  assert.deepEqual(dialog.chips(), ['B']);
+  assert.equal(dialog.fields[0].value, 'my tab');
+  assert.equal(dialog.modal.isOpen, true);
+  dialog.modal.onEscapeKey();
+  assert.equal(dialog.modal.isOpen, false, 'with no row open Escape closes the dialog');
+});
+
+test('語氣範本: with no template the dialog still offers 編輯範本', () => {
+  const dialog = tabDialog([]);
+  assert.deepEqual(dialog.chips(), []);
+  assert.ok(dialog.link());
+});
+
+test('語氣範本: a saved list is read as saved (an empty one stays empty), bad entries are dropped and the fields cut to the tab limits', () => {
+  assert.equal(templates.normalizePlainTemplates(undefined), undefined);
+  assert.deepEqual(plain(templates.normalizePlainTemplates([])), []);
+  const long = templates.normalizePlainTemplates([{ name: '  a   b ', tone: 'x'.repeat(400) }, { name: '', tone: 't' }, 'x', { name: 'n' }, { name: 'n'.repeat(30), tone: 't' }]);
+  assert.deepEqual(plain(long.map(item => item.name)), ['a b', 'n'.repeat(tabs.PLAIN_NAME_MAX)]);
+  assert.equal(long[0].tone.length, tabs.PLAIN_INSTRUCTION_MAX);
 });
 
 test('the cards are placed on a copy for the longer texts: only what a taller card covers moves, and the map itself is never changed', async () => {

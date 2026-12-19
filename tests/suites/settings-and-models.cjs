@@ -171,12 +171,12 @@ const valueOf = page => typeof page.displayValue === 'function' ? page.displayVa
 const statusOf = page => typeof page.status === 'function' ? page.status() : page.status;
 const pageNamed = (tab, name) => allPages(tab.getSettingDefinitions()).find(p => p.name === name);
 
-test('settings page: six top-level groups in order, twenty rows (the Quality, time and usage group holds the all on / all off note, where the model and level are set, AI task time limit, short research for new subtopics, most AI calls in one automatic run, the Models for picture books sub-heading row, four book model rows and a note; no AIM folder row since AIM was removed), three top-level pages and no nested page', () => {
+test('settings page: seven top-level groups in order, twenty-one rows (the Tone templates group holds one row: its intro and list; the Quality, time and usage group holds the all on / all off note, where the model and level are set, AI task time limit, short research for new subtopics, most AI calls in one automatic run, the Models for picture books sub-heading row, four book model rows and a note; no AIM folder row since AIM was removed), three top-level pages and no nested page', () => {
   const { tab } = groupedTab();
   const defs = tab.getSettingDefinitions();
   assert.ok(defs.every(d => d.type === 'group'), 'the top level holds only groups');
-  assert.deepEqual(plain(defs.map(d => d.heading)), ['General', 'AI', 'Quality, time and usage', 'Notes', 'Map', 'Advanced']);
-  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 20);
+  assert.deepEqual(plain(defs.map(d => d.heading)), ['General', 'AI', 'Quality, time and usage', 'Notes', 'Map', 'Tone templates', 'Advanced']);
+  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 21);
   assert.equal(flattenDefinitions(defs).some(r => r.name === 'Research depth'), false, 'the research depth row is gone');
   assert.deepEqual(plain(pagesOf(defs).map(p => p.name)), ['AI connection', 'Note style', 'Advanced and troubleshooting']);
   const note = pageNamed(tab, 'Note style');
@@ -596,4 +596,100 @@ test('picture books have their own models, as before the shared model: plan Sonn
   const fresh = settingsFromSaved({ cliModel: 'claude:sonnet' }, 'en');
   assert.deepEqual([fresh.bookPlanModel, fresh.bookWriteModel, fresh.bookImageModel, fresh.bookProofModel], ['claude:sonnet', 'claude:opus', 'claude:haiku', 'claude:sonnet']);
   assert.equal(settingsFromSaved({ cliModel: 'claude:opus' }, 'en').cliModel, 'claude:opus', 'a saved choice is never overwritten');
+});
+
+// ---- 語氣範本 (tone templates) on the settings page ----
+test('tone templates: a new install gets the built-ins in its language; a saved list (even an empty one) is kept', () => {
+  const { settingsFromSaved } = load('main.ts', { obsidian });
+  const { builtinPlainTemplates } = load('core/plain-language/templates.ts');
+  assert.deepEqual(plain(settingsFromSaved(null, 'zh-TW').plainTemplates), plain(builtinPlainTemplates('zh-TW')));
+  assert.deepEqual(plain(settingsFromSaved({ language: 'zh-CN' }).plainTemplates), plain(builtinPlainTemplates('zh-CN')), 'an upgrade without the key is seeded');
+  assert.equal(settingsFromSaved({ language: 'en' }).plainTemplates.length, 5);
+  assert.deepEqual(plain(settingsFromSaved({ language: 'en', plainTemplates: [] }).plainTemplates), [], 'deleting them all is kept');
+  assert.deepEqual(plain(settingsFromSaved({ language: 'en', plainTemplates: [{ name: 'Mine', tone: 'My tone' }, { name: 'x' }] }).plainTemplates), [{ name: 'Mine', tone: 'My tone' }]);
+});
+
+function templatesList(list) {
+  const { renderPlainTemplateList } = load('ui/plain-templates-list.ts', { obsidian });
+  const page = { list, saved: 0 };
+  const store = { list: () => page.list, async save(next) { page.list = next; page.saved++; } };
+  page.root = dom.element('div');
+  renderPlainTemplateList(page.root, store);
+  page.rows = () => dom.findAll(page.root, item => dom.hasCls(item, 'vam-plain-template-row'));
+  page.fields = () => dom.findAll(page.root, item => item.tag === 'input' || item.tag === 'textarea');
+  page.editor = () => dom.find(page.root, item => dom.hasCls(item, 'vam-plain-template-editor'));
+  page.press = async label => { dom.button(page.root, label).click(); await dom.tick(); };
+  page.fill = async (name, tone) => { const [n, t] = page.fields(); n.value = name; t.value = tone; await page.press(ui('ui.save')); };
+  return page;
+}
+const ui = key => require('../support.cjs').load('i18n.ts').translate('en', key);
+const addLabel = () => `＋ ${ui('ui.plain_templates_add')}`;
+
+test('tone templates: the list shows one row per template (name, start of its tone, Delete only), then ＋ New template', () => {
+  const page = templatesList([{ name: '白話', tone: '寫'.repeat(60) }, { name: '我的', tone: '短' }]);
+  assert.deepEqual(page.rows().map(row => dom.texts(row)[0]), ['白話', '我的']);
+  assert.match(dom.texts(page.rows()[0])[1], /……$/, 'a long tone shows its start');
+  assert.deepEqual(dom.buttons(page.root), [ui('ui.plain_templates_delete'), ui('ui.plain_templates_delete'), addLabel()]);
+  assert.equal(page.fields().length, 0, 'a closed row has no fields');
+});
+
+test('tone templates: a click opens a row in place; Save keeps the change, Cancel and Escape drop it, an empty name keeps it open', async () => {
+  const page = templatesList([{ name: 'A', tone: 'a' }, { name: 'B', tone: 'b' }]);
+  page.rows()[0].click();
+  assert.deepEqual(page.fields().map(field => field.value), ['A', 'a']);
+  page.rows()[0].click();
+  assert.deepEqual(page.fields().map(field => field.value), ['B', 'b'], 'one row is open at a time');
+  await page.fill('  B  2 ', 'b2');
+  assert.deepEqual(plain(page.list), [{ name: 'A', tone: 'a' }, { name: 'B 2', tone: 'b2' }]);
+  assert.equal(page.fields().length, 0, 'saving closes the row');
+  page.rows()[0].click();
+  page.fields()[0].value = 'changed';
+  await page.press(ui('ui.cancel'));
+  assert.equal(page.list[0].name, 'A');
+  page.rows()[0].click();
+  page.editor().keydown({ key: 'Escape', target: page.fields()[0] });
+  assert.equal(page.fields().length, 0);
+  page.rows()[0].click();
+  await page.fill('', 'x');
+  assert.equal(page.fields().length, 2);
+  assert.equal(page.saved, 1);
+});
+
+test('tone templates: ＋ New template opens an empty row and adds it at the end; Delete removes a row without opening it', async () => {
+  const page = templatesList([{ name: 'A', tone: 'a' }, { name: 'B', tone: 'b' }]);
+  await page.press(addLabel());
+  assert.deepEqual(page.fields().map(field => field.value), ['', '']);
+  await page.fill('新的', '新語氣');
+  assert.deepEqual(plain(page.list.map(item => item.name)), ['A', 'B', '新的']);
+  await page.press(ui('ui.plain_templates_delete'));
+  assert.deepEqual(plain(page.list.map(item => item.name)), ['B', '新的']);
+  assert.equal(page.fields().length, 0);
+  assert.equal(page.saved, 2);
+});
+
+test('tone templates: a row opened while a save is still being written stays open when the write ends', async () => {
+  const { renderPlainTemplateList } = load('ui/plain-templates-list.ts', { obsidian });
+  let list = [{ name: 'A', tone: 'a' }, { name: 'B', tone: 'b' }];
+  let finish;
+  const root = dom.element('div');
+  renderPlainTemplateList(root, { list: () => list, save(next) { list = next; return new Promise(resolve => { finish = resolve; }); } });
+  dom.button(root, ui('ui.plain_templates_delete')).click();
+  dom.find(root, item => dom.hasCls(item, 'vam-plain-template-row')).click();
+  const [name] = dom.findAll(root, item => item.tag === 'input');
+  name.value = 'typing';
+  finish();
+  await dom.tick();
+  assert.equal(dom.findAll(root, item => item.tag === 'input')[0], name, 'the open row is not drawn again');
+  assert.equal(name.value, 'typing');
+});
+
+test('tone templates: the settings section is one row with the intro and the same list', () => {
+  const { plainTemplatesGroup } = load('ui/plain-templates-setting.ts', { obsidian });
+  const group = plainTemplatesGroup({ settings: { plainTemplates: [] }, saveSettings: async () => {}, recordFailure() {} });
+  assert.equal(group.items.length, 1);
+  const settingEl = dom.element('div');
+  const setting = { settingEl, setName() { return this; }, setDesc(desc) { this.desc = desc; return this; } };
+  group.items[0].render(setting);
+  assert.equal(setting.desc, ui('ui.plain_templates_intro'));
+  assert.deepEqual(dom.buttons(settingEl), [addLabel()]);
 });

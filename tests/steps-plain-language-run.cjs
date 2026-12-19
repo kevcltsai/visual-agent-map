@@ -227,12 +227,12 @@ test('after a stop no further call is sent; what was written stays and the rest 
   const run = h.rewrite();
   await until(() => held.length === limit, 'the first call is back and every place is taken');
   const sent = h.calls.length;
-  assert.equal(h.view.treeProof.levels.plainLeft(), h.nodes.length - h.calls[0].cards.length, 'the toolbar counts down');
+  assert.deepEqual(plain(h.view.treeProof.levels.plainProgress()), { done: h.calls[0].cards.length, total: h.nodes.length }, 'the toolbar counts up');
   h.view.researchAll.stopResearchAll();
   await run;
   assert.equal(h.calls.length, sent, 'no call after the stop');
   assert.equal((await h.raws()).filter(raw => store.readPlain(raw, 'kid')).length, h.calls[0].cards.length);
-  assert.equal(h.view.treeProof.levels.plainLeft(), 0);
+  assert.equal(h.view.treeProof.levels.plainProgress(), null);
 });
 
 test('a reply that is back when the stop is pressed is still written', async () => {
@@ -580,4 +580,126 @@ test('a card stopped by the check is named in the end message with its reason', 
   const said = notices.at(-1);
   assert.match(said, new RegExp(`${h.calls[0].cards[0].title}\\s*[（(][^）)]*23`));
   assert.match(said, new RegExp(`${h.calls[0].cards[1].title}\\s*[（(][^）)]*evil`));
+});
+
+/** Calls that wait until the test answers them; a stop rejects the ones still out. */
+async function gatedRewrite(children) {
+  const gates = [];
+  const h = await tree({ children, detail: false, reply: (request, signal) => new Promise((resolve, reject) => {
+    const round = `白話${gates.length}`;
+    gates.push({ request, ids: request.cards.map(card => card.id), resolve: () => resolve(all(request, round)), reject });
+    signal.addEventListener('abort', () => reject(Object.assign(new Error('stopped'), { name: 'AbortError' })));
+  }) });
+  h.gates = gates;
+  h.levels = h.view.treeProof.levels;
+  // The cards stand on the tab, so their tags speak.
+  h.levels.shows = () => true;
+  h.finish = async redo => {
+    const from = gates.length;
+    let ended = false;
+    const run = h.rewrite(redo).then(() => (ended = true));
+    let answered = from;
+    while (!ended) {
+      await settled();
+      if (answered < gates.length) gates[answered++].resolve();
+    }
+    await run;
+    return gates.slice(from).flatMap(gate => gate.ids);
+  };
+  /** One press, stopped after its first call is answered; returns the cards that call wrote. */
+  h.stopped = async redo => {
+    const from = gates.length;
+    const run = h.rewrite(redo);
+    await until(() => gates.length === from + 12, 'the first calls run');
+    gates[from].resolve();
+    await until(() => gates.length === from + 13, 'the next group starts');
+    h.view.researchAll.stopResearchAll();
+    await run;
+    return gates[from].ids;
+  };
+  return h;
+}
+
+test('the rewrite writes the top cards first: the rest wait and each written card counts', async () => {
+  const h = await gatedRewrite(69);
+  const all_ = h.nodes.map(node => node.id);
+  const seen = [];
+  const render = h.view.render.bind(h.view);
+  h.view.render = (...args) => {
+    const now = h.levels.plainProgress();
+    if (now) seen.push(now.done);
+    return render(...args);
+  };
+  const run = h.rewrite();
+  await until(() => h.gates.length === 12, 'the first calls run');
+  await settled();
+  assert.equal(h.gates.length, 12);
+  assert.equal(h.gates[0].ids[0], h.root.id);
+  assert.equal(all_.filter(id => h.levels.isQueued(id)).length, 10);
+  assert.deepEqual(plain(h.levels.plainProgress()), { done: 0, total: 70 });
+  assert.ok(notices.some(line => /改寫 70 張|rewriting 70 cards/.test(line)));
+  seen.length = 0;
+  h.gates[0].resolve();
+  await until(() => h.gates.length === 13, 'the next group starts');
+  // One write and one redraw for the cards of a call: they count together, and their tags go together.
+  await until(() => seen.includes(5), 'the group is drawn');
+  assert.equal(h.gates[0].ids.filter(id => h.levels.isWriting(id)).length, 0);
+  let ended = false;
+  run.then(() => (ended = true));
+  for (let answered = 1; !ended; await settled()) if (answered < h.gates.length) h.gates[answered++].resolve();
+  assert.equal(all_.filter(id => h.levels.isQueued(id) || h.levels.isWriting(id)).length, 0);
+});
+
+test('after a stopped redo 改寫這頁 counts and writes only the cards left; a finished, undone or re-toned one owes nothing', async () => {
+  const h = await gatedRewrite(69);
+  const ids = h.nodes.map(node => node.id);
+  const pending = () => h.levels.plainPending(h.root.id, TAB);
+  await h.finish(false);
+  assert.equal(await pending(), 0);
+  const first = await h.stopped(true);
+  assert.equal(await pending(), 65, 'what the menu counts');
+  const second = await h.finish(false);
+  assert.deepEqual([...second].sort(), ids.filter(id => !first.includes(id)).sort(), 'and what a press writes');
+  assert.ok(notices.some(line => /只補上次沒寫到的 65 張|only the 65 cards/.test(line)));
+  assert.equal(await pending(), 0);
+  await h.steps.at(-1).undo();
+  assert.equal(await pending(), 65, 'the fill undone: they are owed again');
+  await h.steps.at(-1).redo();
+  assert.equal(await pending(), 0);
+  assert.equal((await h.finish(true)).length, 70, 'a finished redo: all again');
+
+  await h.stopped(true);
+  await h.steps.at(-1).undo();
+  assert.equal(await pending(), 0, 'the stopped redo undone: nothing owed');
+  assert.equal((await h.finish(true)).length, 70);
+
+  await h.stopped(true);
+  h.view.map.plainTabs = { [h.root.id]: [{ ...TAB, instruction: '講給大人聽' }] };
+  const from = h.gates.length;
+  let ended = false;
+  const run = h.view.treeProof.levels.start('plain', [h.root.id], { tabs: new Map([[h.root.id, { ...TAB, instruction: '講給大人聽' }]]), redo: true }).then(() => (ended = true));
+  let answered = from;
+  while (!ended) {
+    await settled();
+    if (answered < h.gates.length) h.gates[answered++].resolve();
+  }
+  await run;
+  assert.equal(h.gates.slice(from).flatMap(gate => gate.ids).length, 70, 'a new tone: all again');
+});
+
+test('after a redo with a failed call 改寫這頁 counts and writes only the cards of that call', async () => {
+  const h = await gatedRewrite(19);
+  const pending = () => h.levels.plainPending(h.root.id, TAB);
+  await h.finish(false);
+  // The backup folder exists from here on: cards written at once do not all try to make it.
+  await h.finish(true);
+  const run = h.rewrite(true);
+  await until(() => h.gates.length === 12, 'all calls run');
+  const [bad, ...rest] = h.gates.slice(8);
+  bad.reject(new Error('down'));
+  for (const gate of rest) gate.resolve();
+  await run;
+  assert.equal(await pending(), bad.ids.length);
+  assert.deepEqual([...(await h.finish(false))].sort(), [...bad.ids].sort());
+  assert.equal(await pending(), 0);
 });

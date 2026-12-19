@@ -18,11 +18,13 @@ class FakeObserver {
   disconnect() { this.disconnected++; this.observed.clear(); }
 }
 const errors = [];
+const framesDue = [];
+const nextFrame = () => { for (const run of framesDue.splice(0)) run(); };
 const { VisualAgentMapView } = replay.load(
   'experiences/visual-map/view.ts',
   { obsidian: { ...S.obsidian, Component: class {}, MarkdownRenderChild: class {} } },
   {
-    window: { setTimeout, clearTimeout }, CSS: { escape: s => s }, IntersectionObserver: FakeObserver,
+    window: { setTimeout, clearTimeout, requestAnimationFrame: run => framesDue.push(run) }, CSS: { escape: s => s }, IntersectionObserver: FakeObserver,
     createDiv: o => dom.element('div', o), createEl: (tag, o) => dom.element(tag, o),
     console: { ...console, error: (...a) => errors.push(a), warn: (...a) => errors.push(a) }
   }
@@ -52,7 +54,7 @@ const card = () => { const c = dom.element('div'); c.createEl('h3', { cls: 'vam-
 const frames = c => dom.findAll(c, i => dom.hasCls(i, 'vam-card-cover'));
 const withGet = el => Object.assign(el, { getAttribute(name) { return this.attrs[name] ?? null; } });
 const imgs = c => dom.findAll(c, i => i.tag === 'img').map(withGet);
-const before = () => { observers.length = 0; errors.length = 0; };
+const before = () => { observers.length = 0; errors.length = 0; framesDue.length = 0; };
 
 test('a local embedded image gives one decorative lazy frame placed before the title', () => {
   before();
@@ -258,6 +260,7 @@ test('a loaded picture sizes its frame once and relays the card out once; a redr
   img.naturalWidth = 200; img.naturalHeight = 1000;
   img.fire('load');
   img.fire('load');
+  nextFrame();
   assert.equal(frame.style['aspect-ratio'], String(2 / 3));
   assert.ok(frame.classes.includes('is-sized'));
   assert.deepEqual(calls, [['fit', 'topic'], ['edges']], 'one relayout and one edge redraw, not two');
@@ -278,6 +281,7 @@ test('counterexample: a picture that cannot be measured keeps the placeholder an
   view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   imgs(c)[0].naturalWidth = 0; imgs(c)[0].naturalHeight = 0;
   imgs(c)[0].fire('load');
+  nextFrame();
   assert.equal(frames(c)[0].style['aspect-ratio'], undefined);
   assert.deepEqual(calls, []);
 });
@@ -658,4 +662,75 @@ test('book flicker: two cards showing the same picture each get one of the loade
   imgs(a)[0].isConnected = true;
   view.cardCoverLayer.paintCover(b, 'Topics/n.md');
   assert.deepEqual(new Set([imgs(a)[0], imgs(b)[0]]), new Set([one, two]), 'both cards reuse a loaded picture, none loads again');
+});
+
+test('pictures that load in one frame redraw the lines and settle the heights once, for the cards as they are drawn now', () => {
+  before();
+  const view = make({ embeds: [{ link: 'img/a.png' }] });
+  const calls = [];
+  view.cardFit.fitKindShape = () => calls.push('fit');
+  view.edgeLayer.drawEdges = () => calls.push('edges');
+  view.cardFit.settleCardHeights = (sized, opened) => calls.push(['settle', [...sized], [...opened.keys()]]);
+  view.cardContext.topicKindOf = () => 'topic';
+  Object.assign(view, { map: { id: 'm', nodes: [] } });
+  const cards = new Map(['a', 'b', 'c'].map(id => { const c = card(); c.dataset.nodeId = id; c.offsetHeight = 300; return [id, c]; }));
+  view.mapCanvas.cardEls = cards;
+  view.mapLayout.heightsSeenMap = 'm'; view.mapLayout.heightsSeen = new Map([['a', 100], ['b', 100], ['c', 100]]);
+  view.cardCoverLayer.openingCovers = new Set(['b']);
+  for (const each of cards.values()) view.cardCoverLayer.afterCoverSized(each);
+  assert.equal(view.mapLayout.heightsSeen.get('b'), 300, 'the height of a first-look picture is recorded at once, so no repaint takes it for growth');
+  assert.equal(view.mapLayout.heightsSeen.get('a'), 100);
+  // A repaint before the frame: card c is drawn again, card a is folded away.
+  const again = card(); again.dataset.nodeId = 'c'; cards.set('c', again); cards.delete('a');
+  nextFrame();
+  assert.deepEqual(calls.slice(0, 4), ['fit', 'fit', 'fit', 'edges']);
+  assert.equal(calls.length, 5);
+  assert.equal(calls[4][1].length, 2); assert.equal(calls[4][1][0], cards.get('b')); assert.equal(calls[4][1][1], again);
+  assert.deepEqual(calls[4][2], ['b']);
+  // Another map took the view before the frame: nothing of the old one is settled.
+  calls.length = 0;
+  view.cardCoverLayer.afterCoverSized(again);
+  view.map = { id: 'other', nodes: [] };
+  nextFrame();
+  assert.deepEqual(calls, ['fit']);
+});
+
+test('a share waits for the room its pictures need: a picture it loads itself is settled as it loads, not a frame later', async () => {
+  before();
+  files.add('img/share-tidy.png');
+  const { view, cardA } = shareView();
+  view.app.metadataCache.getFileCache = () => ({ embeds: [{ link: 'img/share-tidy.png' }] });
+  cardA.dataset.nodeId = 'a';
+  view.cardCoverLayer.paintCover(cardA, 'Topics/n.md');
+  view.cardFit.fitKindShape = () => {}; view.edgeLayer.drawEdges = () => {}; view.cardContext.topicKindOf = () => 'topic';
+  const log = [];
+  view.cardFit.settleCardHeights = () => log.push('settle');
+  view.plugin.mutate = async work => { log.push('queue'); await work(); };
+  const img = Object.assign(imgs(cardA)[0], { setAttribute(name, value) { this.attrs[name] = value; }, naturalWidth: 200, naturalHeight: 100 });
+  const pending = view.mapExport.prepareShare(2000);
+  await Promise.resolve();
+  img.fire('load');
+  await pending;
+  assert.deepEqual(log, ['settle', 'queue']);
+});
+
+test('the loaded pictures of a map are let go when another map is drawn or the view closes, and kept over its own repaints', () => {
+  before();
+  files.add('img/kept.png');
+  const view = relay(make({ embeds: [{ link: 'img/kept.png' }] }));
+  view.map = { id: 'm1', nodes: [] };
+  const layer = view.cardCoverLayer;
+  const show = () => { layer.releaseCovers(); const c = card(); layer.paintCover(c, 'Topics/n.md'); return imgs(c)[0]; };
+  const loadIt = img => { observers.at(-1).callback([{ target: img, isIntersecting: true }]); Object.assign(img, { naturalWidth: 10, naturalHeight: 10 }); img.fire('load'); return img; };
+  const first = loadIt(show());
+  assert.equal(show(), first, 'a repaint of the same map shows it again');
+  view.map = { id: 'm2', nodes: [] };
+  assert.notEqual(show(), first, 'the other map does not hold it');
+  assert.equal(layer.loadedCovers?.size ?? 0, 0);
+  const second = loadIt(show());
+  assert.equal(layer.loadedCovers.size, 1);
+  view.closed = true;
+  layer.releaseCovers();
+  assert.equal(layer.loadedCovers, undefined);
+  assert.ok(second);
 });

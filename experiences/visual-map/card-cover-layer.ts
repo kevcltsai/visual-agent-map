@@ -21,6 +21,7 @@ import { type CardTaskContext } from "./card-task-context";
 import { type TopicKind } from "../../note-values";
 import { frameToWrite } from "./cover-frame-editor";
 import { arrangeCover, coverFrameRatio, placeCoverFrame, sizeCoverBox } from "./cover-layout";
+import { type MapCanvas } from "./map-canvas";
 import { type MapLayout } from "./map-layout";
 import { type TransactionEntry } from "./map-transaction";
 import { type MapWrite } from "./map-write";
@@ -53,7 +54,8 @@ export interface CardCoverLayerHost {
   enqueue(work: () => Promise<void>): void;
   fitKindShape(card: HTMLElement, kind: TopicKind): void;
   drawEdges(): void;
-  settleCardHeights(sized: HTMLElement, opening: boolean): void;
+  mapCanvas(): MapCanvas;
+  settleCardHeights(sized: readonly HTMLElement[], opened: ReadonlyMap<string, HTMLElement>): void;
 }
 
 /** The cover pictures on the map's cards: drawing, lazy loading and the panel switch. */
@@ -69,6 +71,12 @@ export class CardCoverLayer {
    * instead of loading them again.
    */
   private loadedCovers?: Map<string, Set<HTMLImageElement>>;
+  /** The map whose pictures `loadedCovers` holds. */
+  private loadedCoversMap?: string;
+  /** Cards whose picture arrived since the last frame (true: part of the map's first look); null when no frame is waiting. */
+  private sizedCovers: { mapId: string; cards: Map<string, boolean> } | null = null;
+  /** Pictures a caller loads itself (takeUnsized) and waits for: the room they need is asked for as they load, not a frame later. */
+  private takenCovers = new WeakSet<HTMLImageElement>();
   constructor(private readonly host: CardCoverLayerHost) {}
   private get map(): MapDocument | null {
     return this.host.session().map;
@@ -213,20 +221,47 @@ export class CardCoverLayer {
     };
     paint();
   }
-  /** A cover changed the card's height: refit its shape and clip state, and redraw the lines that end on it. */
+  /**
+   * A cover changed the card's height: refit its shape and clip state. The lines that end on it and the room it needs follow
+   * before the next paint, once for all the pictures of the frame.
+   */
   afterCoverSized(card: HTMLElement): void {
     const id = card.dataset?.nodeId;
     if (!id || !this.map) return;
     this.host.fitKindShape(card, this.cardContext.topicKindOf(id));
-    this.host.drawEdges();
     // A picture that was still on its way at the map's first look is part of opening: its height is recorded, nothing moves.
     const first = !!this.openingCovers?.delete(id) && this.mapLayout.heightsSeenMap === this.map.id;
     const opening = first && !this.mapLayout.relaid;
     if (opening) this.mapLayout.heightsSeen.set(id, card.offsetHeight);
-    this.host.settleCardHeights(card, opening);
+    const mapId = this.map.id;
+    if (!this.sizedCovers) window.requestAnimationFrame(() => this.settleSizedCovers());
+    const waiting =
+      this.sizedCovers && this.sizedCovers.mapId === mapId ? this.sizedCovers.cards : new Map<string, boolean>();
+    this.sizedCovers = { mapId, cards: waiting.set(id, opening || !!waiting.get(id)) };
+    const img = cardCovers.get(card)?.img;
+    if (img && this.takenCovers.has(img)) this.settleSizedCovers();
+  }
+  private settleSizedCovers(): void {
+    const sized = this.sizedCovers;
+    this.sizedCovers = null;
+    if (!sized || this.host.closed() || this.map?.id !== sized.mapId) return;
+    this.host.drawEdges();
+    const cards: HTMLElement[] = [],
+      opened = new Map<string, HTMLElement>();
+    for (const [id, opening] of sized.cards) {
+      // A repaint since then drew the card again.
+      const card = this.host.mapCanvas().cardEls?.get(id);
+      if (!card) continue;
+      cards.push(card);
+      if (opening) opened.set(id, card);
+    }
+    this.host.settleCardHeights(cards, opened);
   }
   /** Stops lazy loading for every cover; the next paint makes a fresh observer. */
   releaseCovers(): void {
+    // The loaded pictures are kept for the repaints of their own map only.
+    if (this.host.closed() || this.loadedCoversMap !== this.map?.id) this.loadedCovers = undefined;
+    this.loadedCoversMap = this.map?.id;
     this.coverGeneration++;
     this.coverObserver?.disconnect();
     this.coverObserver = null;
@@ -373,11 +408,13 @@ export class CardCoverLayer {
   }
   /** Takes the card's picture from lazy loading so the caller can load it now; null when there is nothing to wait for. */
   takeUnsized(card: HTMLElement): HTMLImageElement | null {
+    this.settleSizedCovers();
     const cover = cardCovers.get(card);
     if (!cover || cover.frame.classList.contains("is-sized")) return null;
     const img = cover.img;
     this.coverPending.delete(img);
     this.coverObserver?.unobserve(img);
+    this.takenCovers.add(img);
     return img;
   }
 }

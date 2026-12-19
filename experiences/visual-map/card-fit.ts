@@ -205,9 +205,13 @@ export class CardFit {
    * arrives for that first paint (opening or restoring a map never moves a card, so Map.md is not rewritten on every start).
    * The exception is a card that got a longer text while no view showed the map: it is taller than it was last drawn, and gets its room now.
    */
-  settleCardHeights(sized?: HTMLElement, opening = false): void {
+  settleCardHeights(
+    /** Cards whose cover picture arrived, and those of them (by id) whose picture is part of the map's first look. */
+    sized: readonly HTMLElement[] = [],
+    opened: ReadonlyMap<string, HTMLElement> = new Map()
+  ): void {
     // A cover picture arrived on a card held in a zoom tier: the hold is the height without it. Let go; it is held again below.
-    if (sized?.dataset?.detailHold) this.releaseHold(sized);
+    for (const card of sized) if (card.dataset?.detailHold) this.releaseHold(card);
     if (!this.map || this.closed || !this.mapCanvas.cardEls || this.mapCanvas.hiddenTab()) return;
     // A knowledge tree that shows a 白話 tab: its longer texts are a picture, never a reason to move cards in Map.md.
     // Zoomed out its cards still need their normal height: the overview title hangs in it.
@@ -219,10 +223,10 @@ export class CardFit {
     if (this.noteLoading.noteLoad) return;
     // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).
     if (this.mapCanvas.zoomTier !== "normal") this.holdDetailHeights(false);
-    if (opening && sized?.dataset?.nodeId) this.uncoverPictures([[sized.dataset.nodeId, sized]]);
+    this.uncoverPictures(opened);
     // A picture of the map's first look is recorded and moves nothing, in a zoom tier like at normal zoom.
-    if (opening && sized?.dataset?.nodeId && this.mapCanvas.zoomTier !== "normal")
-      this.mapLayout.heightsSeen.set(sized.dataset.nodeId, sized.offsetHeight);
+    if (this.mapCanvas.zoomTier !== "normal")
+      for (const [id, card] of opened) this.mapLayout.heightsSeen.set(id, card.offsetHeight);
     // A zoom tier (overview / detail) changes card heights on purpose: that is never a reason to push a neighbour. Looked at again at normal zoom.
     // The first look of a map opened zoomed out is the exception: the cards are held at the height they have at normal zoom, so
     // their places can be settled now (a long summary no longer makes the boxes cover each other behind the titles).

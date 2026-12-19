@@ -293,6 +293,7 @@ test('c: nothing is written before the last note is read (settle, cover resize, 
   // Cards grow and overlap while the notes are still being read: nothing may tidy or save.
   h.setHeights(300);
   h.view.cardCoverLayer.afterCoverSized(h.cards()[0]);
+  flushRaf();
   h.view.cardFit.settleCardHeights();
   h.view.mapQueue.enqueueDrop(async () => { h.writes.push('drop'); });
   await tick();
@@ -502,7 +503,7 @@ test('l: the previous map\'s sources are gone before the first frame', async () 
 test('m: wiring: the outline waits, settle returns first, the open clears its state in finally, onClose cancels it', () => {
   const source = ['view', 'card-fit'].map(name => fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', `${name}.ts`), 'utf8')).join('\n');
   assert.match(source, /if \(!this\.noteLoading\.noteLoad\) this\.plugin\.syncOutline\(this\.map, this\.notes, this\);/);
-  const settle = source.slice(source.indexOf('  settleCardHeights(sized?: HTMLElement, opening = false): void'));
+  const settle = source.slice(source.indexOf('  settleCardHeights(\n'));
   assert.ok(settle.indexOf('if (this.noteLoading.noteLoad) return;') > 0 && settle.indexOf('if (this.noteLoading.noteLoad) return;') < settle.indexOf('const now = new Map'));
   const open = source.slice(source.indexOf('private async openMapInMutation('), source.indexOf('private async recoverInterruptedNotes('));
   assert.ok(open.indexOf('await this.mapWrite.hydrate(') < open.indexOf('await this.recoverInterruptedNotes(isCurrent)'));
@@ -732,6 +733,7 @@ test('z (map drift): a cover that arrives for the first look moves no card and l
   Object.assign(img, { naturalWidth: 100, naturalHeight: 150 });
   card.offsetHeight = 400;
   img.handlers.get('load')();
+  flushRaf();
   await tick();
   assert.equal(h.mutateCalls(), before, 'no tidy is queued for a picture of the first look');
   assert.equal(h.writes.length, writes);
@@ -740,6 +742,7 @@ test('z (map drift): a cover that arrives for the first look moves no card and l
   // Counter-case: the same picture shape arriving again (no first look behind it) is ordinary growth and still tidies.
   card.offsetHeight = 500;
   h.view.cardCoverLayer.afterCoverSized(card);
+  flushRaf();
   await h.chainDone();
   assert.equal(h.mutateCalls(), before + 1, 'a cover that grows later still pushes what it covers');
 });
@@ -808,6 +811,7 @@ async function pictureOver(name, nextY, before) {
   card.querySelector = selector => (selector === '.vam-card-cover' ? frame : null);
   h.view.mapLayout.cardHeightOf = id => (id === card.dataset.nodeId ? 353 : 100);
   img.handlers.get('load')();
+  flushRaf();
   await tick();
   await h.chainDone();
   const nextCardY = async () => (await h.repo.readMap(MAP)).nodes[1].y;
@@ -820,6 +824,7 @@ test('R2: a saved place made for the card without its picture is pushed apart on
   assert.equal(h.view.history.undoEntry, undefined, 'opening adds nothing to undo');
   const writes = h.writes.length;
   h.view.cardCoverLayer.afterCoverSized(card);
+  flushRaf();
   await h.chainDone();
   assert.equal(h.writes.length, writes, 'a second look writes nothing');
 });

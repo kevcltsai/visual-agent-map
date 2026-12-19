@@ -2211,7 +2211,8 @@ export class VisualAgentMapView extends ItemView {
       enqueue: work => this.mapQueue.enqueue(work),
       fitKindShape: (card, kind) => this.cardFit.fitKindShape(card, kind),
       drawEdges: () => this.edgeLayer.drawEdges(),
-      settleCardHeights: (card, opening) => this.cardFit.settleCardHeights(card, opening)
+      mapCanvas: () => this.mapCanvas,
+      settleCardHeights: (sized, opened) => this.cardFit.settleCardHeights(sized, opened)
     }));
   }
   private textNodesState?: TextNodeLayer;

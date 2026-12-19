@@ -237,9 +237,11 @@ test('adding a card rebuilds only this map\'s notes: a note on another map stays
   click(addBtn(h, 'leaf'));
   await until(() => h.view.map.nodes.length === before + 1); await tick(); await tick();
   assert.equal(scopes.length, 1, 'one rebuild');
-  assert.ok(scopes[0] && scopes[0].roots.includes('Agent Workspace/Topics/map-k'), 'scoped to this map');
+  assert.equal(typeof scopes[0], 'object', 'not the whole vault');
+  assert.deepEqual([...scopes[0].roots], []);
   assert.equal(h.contents.get(foreign), text, 'other notes are not read into the rewrite');
   const made = h.view.map.nodes.find(n => n.parentId === h.ids.leaf);
   const leafNote = h.contents.get(h.view.map.nodes.find(n => n.id === h.ids.leaf).path);
   assert.ok(leafNote.includes(made.path.replace(/\.md$/, '')), 'the parent note lists the new child');
+  assert.deepEqual([...scopes[0].paths].sort(), [h.view.map.nodes.find(n => n.id === h.ids.leaf).path, made.path].sort(), 'the parent and the new card');
 });

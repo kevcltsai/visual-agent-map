@@ -1340,3 +1340,57 @@ test('a card with no text of the tab yet brings no paint of its own for that', a
   // One paint of the change, one for the places now that the card has a height.
   assert.ok((await h.paints(() => h.view.render())) <= 2);
 });
+
+// A change reads only the notes it alters; afterwards every note must still be what a rebuild of all of them would leave.
+async function family() {
+  const h = await tree({ children: 3 });
+  h.view.plugin.rebuildDerivedData = (scope, repo = h.repo) => repo.rebuildDerivedData(Array.isArray(scope) ? { roots: [], paths: scope } : scope);
+  await h.repo.rebuildDerivedData('all');
+  const [a, b, c] = h.kids;
+  await h.view.topicCreate.addNode(h.view.map.nodes.find(node => node.id === a.id));
+  h.under = h.view.map.nodes.at(-1).id; // a grandchild under the first child
+  h.node = id => h.view.map.nodes.find(node => node.id === id);
+  h.right = async step => {
+    const notes = () => [...h.contents].filter(([file]) => file.includes('/Notes/') || file.includes('/Unassigned/')).sort();
+    const left = notes();
+    await h.repo.rebuildDerivedData('all');
+    assert.deepEqual(notes(), left, `${step}: a reference was left stale`);
+  };
+  Object.assign(h, { a, b, c });
+  return h;
+}
+
+test('references stay right: a branch with a child under it moves, and the move is undone and redone', async () => {
+  const h = await family();
+  await h.view.mapWrite.mapChange(map => { map.nodes.find(node => node.id === h.a.id).parentId = h.b.id; });
+  await h.right('move');
+  await h.view.historyTravel.travel(false);
+  assert.equal(h.node(h.a.id).parentId, h.root.id);
+  await h.right('undo');
+  await h.view.historyTravel.travel(true);
+  assert.equal(h.node(h.a.id).parentId, h.b.id);
+  await h.right('redo');
+});
+
+test('references stay right: a card with a child is taken off, and put back by undo', async () => {
+  const h = await family();
+  await h.view.mapWrite.mapChange(map => {
+    map.nodes.find(node => node.id === h.under).parentId = h.root.id;
+    map.nodes = map.nodes.filter(node => node.id !== h.a.id);
+  });
+  assert.equal(h.node(h.a.id), undefined);
+  await h.view.mapWrite.mapChange(map => { map.nodes.find(node => node.id === h.under).parentId = h.c.id; });
+  await h.right('a card moved after one was taken off');
+  await h.view.topicRemoval.removeToUnassigned(h.node(h.c.id), false);
+  await h.right('delete');
+  await h.view.historyTravel.travel(false);
+  assert.ok(h.node(h.c.id));
+  await h.right('undo of a delete');
+});
+
+test('references stay right: a change that gives a card a new note name reaches its parent and its child', async () => {
+  const h = await family();
+  const to = await h.repo.renameNote(h.node(h.a.id).path, '改過的名字');
+  await h.view.mapWrite.mapChange(map => { map.nodes.find(node => node.id === h.a.id).path = to; });
+  await h.right('rename');
+});

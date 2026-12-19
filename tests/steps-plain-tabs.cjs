@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load, obsidian, plain } = require('./support.cjs');
-const { fast, raHarness, notices, MAP } = require('./support-research-plan.cjs');
+const { fast, raHarness, notices, MAP, poll: until } = require('./support-research-plan.cjs');
 const { element } = require('./support-dom.cjs');
 const { translate } = load('i18n.ts');
 const tabs = load('core/plain-language/tabs.ts', { obsidian });
@@ -443,18 +443,102 @@ test('the tree\'s name is the one drawn on its area, as on the other areas', () 
   assert.ok(!/is-knowledge text \{[^}]*visibility:\s*hidden/.test(read('styles.css')));
 });
 
-test('the toolbar has one button on a tab, 全部改寫, without the research menu; the narrow ⋯ menu the same', () => {
-  const bar = read('experiences/visual-map/research-bar.ts');
-  assert.match(bar, /if \(!rewrites\) \{[\s\S]{0,600}vam-research-all-more/, 'no arrow');
-  assert.match(bar, /if \(this\.rewrites\(\)\) void this\.host\.treeProof\(\)\.rewritePlain\(\);\s*else this\.pressResearchAll\(button\);/);
-  assert.match(read('experiences/visual-map/header-layout.ts'), /const researches = runs && !rewrites;/);
-  assert.deepEqual(['全部改寫', '停止改寫'], ['ui.plain_rewrite_all', 'ui.plain_rewrite_stop'].map(key => translate('zh-TW', key)));
+test('the toolbar stays the research button on a tab, with its arrow; a press while a tab is rewritten stops nothing and says where the stop is', async () => {
+  const h = await tree();
+  await h.add();
+  const draw = () => {
+    const header = element('div');
+    h.view.researchBar.renderResearchAllButton(header);
+    return header;
+  };
+  const header = draw();
+  const button = header.querySelector('.vam-research-all');
+  assert.equal(button.attrs['aria-label'], translate('en', 'ui.research_all'));
+  assert.ok(header.querySelector('.vam-research-all-more'), 'the arrow stays');
+  const narrow = h.view.headerLayout.narrowHeaderItems({ querySelector: selector => (selector.includes('vam-research-all') ? {} : null) }, undefined).map(item => item.title);
+  assert.ok(narrow.includes(translate('en', 'ui.research_all')) && !narrow.includes(translate('en', 'ui.plain_rewrite_all')));
+  let open;
+  h.view.treeProof.levels.plainRun.call = request => new Promise(resolve => { open = () => resolve({ texts: new Map(), rejected: new Map(), lacking: new Set(request.cards.map(card => card.id)) }); });
+  const run = h.view.treeProof.rewritePlain([h.root.id]);
+  await until(() => open, 'the rewrite runs');
+  const running = draw().querySelector('.vam-research-all');
+  assert.equal(running.attrs['aria-label'], translate('en', 'ui.research_all'), 'not "Stop rewriting"');
+  let stopped = 0;
+  const stop = h.view.researchAll.stopResearchAll;
+  h.view.researchAll.stopResearchAll = () => { stopped++; };
+  const before = notices.length;
+  running.click();
+  assert.equal(stopped, 0);
+  assert.equal(notices.slice(before).at(-1), translate('en', 'ui.plain_rewrite_running'));
+  h.view.researchAll.stopResearchAll = stop;
+  open();
+  await run;
+});
+
+/** The titles of the ⋯ of the tree's bookmarks, and a press of one of them. */
+async function moreMenu(h) {
+  const stage = element('stage');
+  h.view.treeProof.plainBar.mount(stage);
+  h.view.treeProof.plainBar.paint([{ rootId: h.root.id, kind: 'knowledge', rect: { x: 0, y: 0, w: 400, h: 200 } }]);
+  const more = stage.querySelector('.vam-plain-more');
+  const items = [];
+  // The view's obsidian is a copy, but its Menu is the same class: the menu is read through its prototype.
+  const menu = obsidian.Menu.prototype;
+  const { addItem, showAtMouseEvent } = menu;
+  let shown = false;
+  menu.addItem = function (build) { const item = { setTitle: title => (item.title = title, item), setIcon: () => item, onClick: run => (item.run = run, item) }; build(item); items.push(item); return this; };
+  menu.showAtMouseEvent = function () { shown = true; return this; };
+  try {
+    for (const fn of more.listeners.click) fn({ stopPropagation() {} });
+    await until(() => shown, 'the menu opens');
+  } finally { Object.assign(menu, { addItem, showAtMouseEvent }); }
+  return { titles: items.map(item => item.title), press: title => items.find(item => item.title === title).run() };
+}
+
+test("a tab's ⋯ starts with 改寫這頁 and the number of cards it would write, also the first time; up to date it is 重新改寫這頁; while it runs 停止改寫", async () => {
+  const h = await tree();
+  const en = (key, ...args) => translate('en', key, ...args);
+  assert.deepEqual((await moreMenu(h)).titles, [en('ui.plain_menu_add')], 'on the original only a new tab');
+  await h.add();
+  const first = await moreMenu(h);
+  assert.deepEqual(first.titles, [en('ui.plain_menu_rewrite_0', 3), en('ui.plain_menu_add'), en('ui.plain_menu_settings'), en('ui.plain_menu_delete')]);
+  first.press(en('ui.plain_menu_rewrite_0', 3));
+  await until(() => h.calls.length && !h.view.treeProof.levels.plainRunning, 'the rewrite ends');
+  await h.read();
+  assert.match(h.pv.summaryOf(h.kids[0].id), /^白話：原文/);
+  assert.deepEqual((await moreMenu(h)).titles[0], en('ui.plain_menu_rewrite_again'), 'every card up to date');
+  await h.repo.updateNote(h.kids[1].path, { summary: '原文改了' });
+  await h.sync();
+  const stale = await moreMenu(h);
+  assert.equal(stale.titles[0], en('ui.plain_menu_rewrite_0', 1), 'only the card whose original changed');
+  const asked = h.calls.length;
+  stale.press(en('ui.plain_menu_rewrite_0', 1));
+  await until(() => h.calls.length > asked && !h.view.treeProof.levels.plainRunning, 'the second rewrite ends');
+  assert.deepEqual(h.calls.slice(asked).flatMap(request => request.cards.map(card => card.id)), [h.kids[1].id]);
+  let open;
+  h.view.treeProof.levels.plainRun.call = (_request, signal) => new Promise((_resolve, reject) => { open = true; signal.addEventListener('abort', () => reject(new Error('stopped'))); });
+  const again = h.calls.length;
+  (await moreMenu(h)).press(en('ui.plain_menu_rewrite_again'));
+  await until(() => open, 'the full rewrite runs');
+  const running = await moreMenu(h);
+  assert.equal(running.titles[0], en('ui.plain_rewrite_stop'));
+  assert.equal(running.titles.length, 4);
+  await h.pv.select(h.root.id, null);
+  const onOriginal = await moreMenu(h);
+  assert.deepEqual(onOriginal.titles, [en('ui.plain_rewrite_stop'), en('ui.plain_menu_add')], 'the original offers the stop too');
+  onOriginal.press(en('ui.plain_rewrite_stop'));
+  await until(() => !h.view.treeProof.levels.plainRunning, 'the stop ends it');
+  assert.equal(h.calls.length, again);
+  assert.match(notices.at(-1), new RegExp(`^${en('ui.plain_rewrite_all')} stopped`));
 });
 
 test('⋯ has four entries at most and the dialog two fields; a template only fills them', () => {
   const bar = read('experiences/visual-map/plain-tab-bar.ts');
-  assert.equal(bar.match(/\badd\(\s*(outdated \? )?t\("ui\.plain_menu_/g).length, 4);
   assert.equal(bar.match(/createEl\("button"/g).length, 2, 'the tabs and ⋯: no chip, no notice');
+  for (const language of ['en', 'zh-TW', 'zh-CN'])
+    assert.doesNotMatch(translate(language, 'ui.plain_tab_saved_0', 'x'), /全部|Rewrite all/, 'the hint names the entry of ⋯');
+  assert.equal(translate('zh-TW', 'ui.plain_menu_rewrite_0', 4), '改寫這頁（4 張）');
+  assert.equal(translate('zh-TW', 'ui.plain_menu_rewrite_again'), '重新改寫這頁');
   const modal = read('experiences/visual-map/plain-tab-modal.ts');
   assert.equal(modal.match(/\.add(Text|TextArea|Toggle|Dropdown)\(/g).length, 2);
   for (const language of ['en', 'zh-TW', 'zh-CN'])
@@ -710,19 +794,6 @@ test('changing the tab takes the open note of the selected card to that tab', as
   const tab = await h.add();
   await h.pv.select(h.root.id, null);
   assert.deepEqual(h.opened.map(([path, intent, id]) => [path, intent, id]), [[h.kids[0].path, 'follow', tab.id], [h.kids[0].path, 'follow', '']]);
-});
-
-test('the run button names what it does as soon as the tab changes, also with a card picked', async () => {
-  const h = await tree();
-  const view = read('experiences/visual-map/view.ts');
-  const paint = view.slice(view.indexOf('  private paint(): void {'));
-  assert.ok(paint.indexOf('plain.settle()') > 0 && paint.indexOf('plain.settle()') < paint.indexOf('renderHeaderActions('), 'before the toolbar is drawn');
-  h.view.selection.setSelected(h.kids[0].id);
-  const drawn = [];
-  h.view.render = () => { h.pv.settle(); drawn.push(h.view.researchBar.rewrites()); };
-  await h.add();
-  await h.pv.select(h.root.id, null);
-  assert.deepEqual([drawn.includes(true), drawn.at(-1)], [true, false]);
 });
 
 test('only the cards on the tab being written say so', async () => {

@@ -608,7 +608,7 @@ test('research all: a parent whose lower cards all failed is skipped, not failed
     const h = await fast({ make: raHarness, children, ask: entry => { if (entry.title.startsWith('Kid')) throw new Error('kid broke'); return answer(entry); } });
     await reread(h); notices.length = 0;
     await h.view.researchAll.startResearchAll(); await settled();
-    assert.ok(notices.some(text => new RegExp(`0 done, 1 skipped, ${children} failed`).test(text)), notices.join('|'));
+    assert.ok(notices.some(text => new RegExp(`0 updated, 1 skipped, ${children} failed`).test(text)), notices.join('|'));
   }
 });
 

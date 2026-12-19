@@ -619,19 +619,28 @@ test('the rewrite writes the top cards first: the rest wait and each written car
   assert.equal(all_.filter(id => h.levels.isQueued(id) || h.levels.isWriting(id)).length, 0);
 });
 
-test('a stopped or partly failed redo is filled in by the next redo; a finished, undone or re-toned one writes all', async () => {
+test('after a stopped redo 改寫這頁 counts and writes only the cards left; a finished, undone or re-toned one owes nothing', async () => {
   const h = await gatedRewrite(69);
   const ids = h.nodes.map(node => node.id);
+  const pending = () => h.levels.plainPending(h.root.id, TAB);
   await h.finish(false);
+  assert.equal(await pending(), 0);
   const first = await h.stopped(true);
-  const second = await h.finish(true);
-  assert.deepEqual([...second].sort(), ids.filter(id => !first.includes(id)).sort());
+  assert.equal(await pending(), 65, 'what the menu counts');
+  const second = await h.finish(false);
+  assert.deepEqual([...second].sort(), ids.filter(id => !first.includes(id)).sort(), 'and what a press writes');
   assert.ok(notices.some(line => /只補上次沒寫到的 65 張|only the 65 cards/.test(line)));
+  assert.equal(await pending(), 0);
+  await h.steps.at(-1).undo();
+  assert.equal(await pending(), 65, 'the fill undone: they are owed again');
+  await h.steps.at(-1).redo();
+  assert.equal(await pending(), 0);
   assert.equal((await h.finish(true)).length, 70, 'a finished redo: all again');
 
   await h.stopped(true);
   await h.steps.at(-1).undo();
-  assert.equal((await h.finish(true)).length, 70, 'undone: all again');
+  assert.equal(await pending(), 0, 'the stopped redo undone: nothing owed');
+  assert.equal((await h.finish(true)).length, 70);
 
   await h.stopped(true);
   h.view.map.plainTabs = { [h.root.id]: [{ ...TAB, instruction: '講給大人聽' }] };

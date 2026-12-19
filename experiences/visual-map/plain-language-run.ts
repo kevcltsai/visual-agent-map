@@ -66,8 +66,8 @@ export function topFirst(cards: ReadonlyArray<{ id: string; parentId: string | n
   return { order: [...top, ...cards.map(card => card.id).filter(id => !top.has(id))], top };
 }
 /**
- * The cards an unfinished 全部改寫 (stopped, or with failed cards) has written, by tab and note, with the instruction of the tab:
- * the next press writes only the others. Kept while Obsidian runs.
+ * The cards a 重新改寫 has still to write (stopped, or failed), by tab and note, with the instruction of the tab: they look up to
+ * date, so only this says that 改寫這頁 takes them. A first or outdated rewrite needs no memory. Kept while Obsidian runs.
  */
 const UNFINISHED = new WeakMap<VisualAgentMapPlugin, Map<string, string>>();
 const LACKING_NOTICE_MS = 30000;
@@ -137,22 +137,23 @@ export class PlainLanguageRun {
     if (!cards) UNFINISHED.set(this.plugin, (cards = new Map<string, string>()));
     return cards;
   }
-  /** Undone, the note no longer has that run's text. */
-  private forgetOnUndo(item: CardUndoItem, key: string): CardUndoItem {
+  private owedKey(id: string, map: MapDocument, tab: PlainTab): string {
+    return `${tab.id}\n${map.nodes.find(node => node.id === id)?.path}`;
+  }
+  private owed(id: string, map: MapDocument, tab: PlainTab): boolean {
+    return this.unfinished.get(this.owedKey(id, map, tab)) === tab.instruction;
+  }
+  /** Part of the run's undo step: undone or redone, the cards still to write are those of that moment again. */
+  private owedStep(name: string, keys: readonly string[], before: ReadonlyMap<string, string>): CardUndoItem {
     const memory = this.unfinished;
-    let taken: string | undefined;
-    return {
-      name: item.name,
-      undo: async scope => {
-        await item.undo(scope);
-        taken = memory.get(key);
-        memory.delete(key);
-      },
-      redo: async scope => {
-        await item.redo(scope);
-        if (taken !== undefined) memory.set(key, taken);
-      }
+    const taken = (): Map<string, string> =>
+      new Map(keys.flatMap(key => (memory.has(key) ? [[key, memory.get(key)!] as const] : [])));
+    const put = (cards: ReadonlyMap<string, string>): void => {
+      for (const key of keys) memory.delete(key);
+      for (const [key, instruction] of cards) memory.set(key, instruction);
     };
+    const after = taken();
+    return { name, undo: async () => put(before), redo: async () => put(after) };
   }
 
   async run(trees: readonly PlainTree[], run: PlainRunContext, { tabs, redo }: PlainOrder): Promise<void> {
@@ -168,40 +169,32 @@ export class PlainLanguageRun {
       let done = 0;
       let failure: unknown;
       const memory = this.unfinished;
-      const pathOf = new Map(map.nodes.map(node => [node.id, node.path]));
-      const keyOf = (id: string, tab: PlainTab): string => `${tab.id}\n${pathOf.get(id)}`;
-      const written = (id: string, tab: PlainTab): boolean => memory.get(keyOf(id, tab)) === tab.instruction;
       const chosen = trees.flatMap(tree => {
         const tab = tabs.get(tree.cards[0].id);
         return tab ? [{ tree, tab }] : [];
       });
-      const keys = chosen.flatMap(({ tree, tab }) => tree.write.map(id => keyOf(id, tab)));
-      const round = new Map<string, string>();
-      /** `skip`: a card the unfinished run wrote is left, also by 全部重新改寫, unless its original changed. */
-      const read = async (skip: boolean) => {
-        const reasons: SkipReason[] = trees.flatMap(tree => tree.leave);
-        const groups: Array<{ tree: PlainTree; tab: PlainTab; cards: PlainCard[] }> = [];
-        for (const { tree, tab } of chosen) {
-          const cards: PlainCard[] = [];
-          const { order } = topFirst(tree.cards);
-          for (const id of order.filter(id => tree.write.includes(id))) {
-            const card = await this.readCard(id, map, tab, redo && !(skip && written(id, tab)));
-            if (typeof card === "string") reasons.push(card);
-            else cards.push(card);
+      const keys = chosen.flatMap(({ tree, tab }) => tree.write.map(id => this.owedKey(id, map, tab)));
+      const before = new Map(keys.flatMap(key => (memory.has(key) ? [[key, memory.get(key)!] as const] : [])));
+      const reasons: SkipReason[] = trees.flatMap(tree => tree.leave);
+      const groups: Array<{ tree: PlainTree; tab: PlainTab; cards: PlainCard[] }> = [];
+      let owing = false;
+      for (const { tree, tab } of chosen) {
+        const cards: PlainCard[] = [];
+        for (const id of topFirst(tree.cards).order.filter(id => tree.write.includes(id))) {
+          const owed = !redo && this.owed(id, map, tab);
+          const card = await this.readCard(id, map, tab, redo || owed);
+          if (typeof card === "string") reasons.push(card);
+          else {
+            cards.push(card);
+            owing ||= owed;
           }
-          groups.push({ tree, tab, cards });
         }
-        return { reasons, groups, total: groups.reduce((sum, group) => sum + group.cards.length, 0) };
-      };
-      let rest = chosen.some(({ tree, tab }) => tree.write.some(id => written(id, tab)));
-      let found = await read(rest);
-      // Nothing is left of it: all again.
-      if (rest && redo && !found.total) {
-        rest = false;
-        found = await read(false);
+        groups.push({ tree, tab, cards });
       }
-      if (!rest) for (const key of keys) memory.delete(key);
-      const { reasons, groups, total } = found;
+      if (redo)
+        for (const { tab, cards } of groups)
+          for (const card of cards) memory.set(this.owedKey(card.id, map, tab), tab.instruction);
+      const total = groups.reduce((sum, group) => sum + group.cards.length, 0);
       const queued = new Set(groups.flatMap(group => group.cards.map(card => card.id)));
       const writing = new Set<string>();
       const show = (): void => run.progress({ writing, queued, done, total });
@@ -252,8 +245,7 @@ export class PlainLanguageRun {
                   const wrote = text
                     ? await this.writeCard(card, text, tab, items, () => this.tabGone(map.id, tree.cards[0].id, tab.id))
                     : "failed";
-                  const key = keyOf(card.id, tab);
-                  undo.push(...items.map(item => this.forgetOnUndo(item, key)));
+                  undo.push(...items);
                   if (why) {
                     failed.delete(card);
                     refused.push(refusedCard(card.title, why));
@@ -263,8 +255,7 @@ export class PlainLanguageRun {
                   failed.delete(card);
                   if (wrote === "written") {
                     done++;
-                    round.set(key, tab.instruction);
-                    memory.delete(key);
+                    memory.delete(this.owedKey(card.id, map, tab));
                   } else reasons.push(wrote);
                   // The card shows its new text now, not when its whole call is written.
                   writing.delete(card.id);
@@ -286,14 +277,13 @@ export class PlainLanguageRun {
       queue.sort((a, b) => Number(b.top) - Number(a.top));
       show();
       if (total && !signal.aborted)
-        new Notice(t(rest ? "ui.plain_start_rest_0" : redo ? "ui.plain_start_all_0" : "ui.plain_start_0", total));
+        new Notice(t(owing ? "ui.plain_start_rest_0" : redo ? "ui.plain_start_all_0" : "ui.plain_start_0", total));
       const worker = async (): Promise<void> => {
         for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) await next.run();
       };
       await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, worker));
-      if (signal.aborted || failedTitles.length || refused.length)
-        for (const [key, instruction] of round) memory.set(key, instruction);
-      else for (const key of keys) memory.delete(key);
+      // A clean run owes nothing: what it left (the user's own text, a locked card) is not waited for.
+      if (!signal.aborted && !failedTitles.length && !refused.length) for (const key of keys) memory.delete(key);
       if (failure !== undefined) errorNotice(failure);
       const name = t("ui.plain_rewrite_all");
       const report = runReport({
@@ -313,10 +303,19 @@ export class PlainLanguageRun {
       if (named.length) new Notice([report, ...named].join(" "), LACKING_NOTICE_MS);
       else new Notice(report);
       if (!run.live()) return;
+      if (undo.length) undo.push(this.owedStep(name, keys, before));
       this.pushUndo(undo, name);
       if (undo.length) await this.host.mapWrite().hydrate();
     });
     if (!confirmed) new Notice(t("ui.plain_not_started"));
+  }
+
+  /** How many cards of these trees a rewrite of `tab` would write now (no text yet, or its original changed): what 改寫這頁 counts. */
+  async pending(trees: readonly PlainTree[], map: MapDocument, tab: PlainTab): Promise<number> {
+    let count = 0;
+    for (const id of trees.flatMap(tree => tree.write))
+      if (typeof (await this.readCard(id, map, tab, this.owed(id, map, tab))) !== "string") count++;
+    return count;
   }
 
   /** What the tab still needs of this card, read from its note as it is now; or why nothing of it is written. */

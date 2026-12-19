@@ -84,14 +84,8 @@ export class HeaderLayout {
     items.push({ title: t("ui.export_or_share_map"), icon: "share-2", action: () => this.host.openExportMenu(event) });
     // 全部研究 hides with the header: its choices go straight into ⋯ (no second menu).
     const runs = !!header.querySelector(".vam-research-all");
-    // A tree that shows a tab is not researched: only 全部改寫 is offered.
-
-    const rewrites = this.host.researchBar().rewrites();
-    const researches = runs && !rewrites;
     if (runs)
-      for (const entry of researchAllMenu(
-        this.host.researchAllRuns().isRunning(this.host.runAvailability().researchAllKey())
-      ))
+      for (const entry of researchAllMenu(this.host.researchBar().researchRunning()))
         items.push(
           entry.kind === "stop"
             ? {
@@ -99,50 +93,35 @@ export class HeaderLayout {
                 icon: "square",
                 action: () => this.host.researchAll().stopResearchAll()
               }
-            : rewrites
-              ? {
-                  title: this.host.researchBar().runLabel(false),
-                  icon: "pen-line",
-                  action: () => void this.host.treeProof().rewritePlain()
-                }
-              : {
-                  title: t("ui.research_all"),
-                  icon: "flask-conical",
-                  action: () =>
-                    this.host
-                      .researchBar()
-                      .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header)
-                }
+            : {
+                title: t("ui.research_all"),
+                icon: "flask-conical",
+                action: () =>
+                  this.host
+                    .researchBar()
+                    .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header)
+              }
         );
-    if (
-      researches &&
-      this.host.researchAll().zonesAllowed() &&
-      !this.host.treeProof().proofRuns.isRunning(this.host.researchAll().treeProofKey())
-    )
-      items.push({
-        title: this.host.treeProof().treeProofLabel(),
-        icon: "check-check",
-        action: () =>
-          this.host
-            .researchBar()
-            .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, true)
-      });
-    if (researches && !this.host.researchBar().researchAllRunning())
-      for (const level of this.host
-        .researchBar()
-        .levelItems(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header))
+    // After it, what the arrow beside 全部研究 lists, in its order (tree-proof-menu.ts): the levels, 全部重新研究 and 全部校對, the switches.
+    const anchor = header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header;
+    const idle = runs && !this.host.researchBar().researchAllRunning();
+    if (idle)
+      for (const level of this.host.researchBar().levelItems(anchor))
         items.push({ title: level.title, icon: level.icon, action: level.run });
-    if (researches && this.host.researchAll().zonesAllowed() && !this.host.researchBar().researchAllRunning())
+    if (idle && this.host.researchBar().proofOffered()) {
       items.push({
         title: t("ui.research_all_again"),
         icon: "refresh-cw",
-        action: () =>
-          this.host
-            .researchBar()
-            .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, false, true)
+        action: () => this.host.researchBar().pressResearchAll(anchor, false, true)
       });
+      items.push({
+        title: this.host.treeProof().treeProofLabel(),
+        icon: "check-check",
+        action: () => this.host.researchBar().pressResearchAll(anchor, true)
+      });
+    }
     // The research switches, which a wide header has under the arrow beside 全部研究.
-    if (researches)
+    if (runs)
       for (const entry of this.host.researchBar().switchItems())
         items.push({
           title: entry.title,
@@ -151,7 +130,7 @@ export class HeaderLayout {
           disabled: entry.disabled,
           action: entry.toggle
         });
-    if (researches) {
+    if (runs) {
       const { title, icon, run } = this.host.researchBar().summaryMaxItem();
       items.push({ title, icon, action: run });
     }

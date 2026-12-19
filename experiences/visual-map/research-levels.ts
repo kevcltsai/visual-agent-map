@@ -210,8 +210,10 @@ const researchedContent = (note: Note): string =>
 
 /** 全部研究深摘要 and 全部研究淺研究 on this map. They share 全部研究's run key, so its button shows them and stops them. */
 export class ResearchLevels {
-  /** True while the run is 全部改寫 of a tab, which the stop button and the tags name. */
+  /** True while the run is the rewrite of a tab, which the stop item and the tags name. */
   plainRunning = false;
+  /** The trees whose tab is being rewritten now: their bookmark's ⋯ offers the stop. */
+  plainRoots: ReadonlySet<string> = new Set();
   /** The cards whose outline is being written now (their tag says so). */
   private writing: ({ path: string; tabs: ReadonlyMap<string, PlainTab> } & PlainProgress) | null = null;
   private outlineRun: OutlineRunState | null = null;
@@ -309,6 +311,7 @@ export class ResearchLevels {
       live: () => !this.host.closed() && this.session.path === path && this.session.map?.id === map.id
     };
     this.plainRunning = !!plain;
+    this.plainRoots = new Set(plain ? trees.map(tree => tree.cards[0].id) : []);
     this.host.render();
     try {
       await (plain
@@ -322,9 +325,19 @@ export class ResearchLevels {
       this.writing = null;
       this.outlineRun = null;
       this.plainRunning = false;
+      this.plainRoots = new Set();
       this.host.researchAllRuns().end(key, controller);
       if (!this.host.closed()) this.host.render();
     }
+  }
+  /** How many cards of this tree a rewrite of `tab` would write now; 0 also where the tree cannot be rewritten. */
+  async plainPending(rootId: string, tab: PlainTab): Promise<number> {
+    const map = this.session.map;
+    if (!map) return 0;
+    const trees = levelTrees(this.host.cardContext().subtreePlanNodes(), "plain", [rootId], id =>
+      this.host.cardContext().isFinalQuestionId(id)
+    );
+    return this.plainRun.pending(trees, map, tab);
   }
   private markPlain(path: string, state: PlainProgress, tabs: ReadonlyMap<string, PlainTab>): void {
     this.writing = { ...state, path, tabs };
@@ -491,10 +504,19 @@ export class ResearchLevels {
     web = "",
     failedTitles: readonly string[] = []
   ): void {
+    // The cards whose own summary stayed were researched all the same: they are counted as kept, not as updated.
     new Notice(
       [
-        runReport({ name: t("ui.research_all_preview"), stopped, total, done, failed, failedTitles, reasons }),
-        kept ? t("ui.research_level_kept_0", kept) : "",
+        runReport({
+          name: t("ui.research_all_preview"),
+          stopped,
+          total,
+          done: done - kept,
+          kept,
+          failed,
+          failedTitles,
+          reasons
+        }),
         web
       ]
         .filter(Boolean)
@@ -515,8 +537,25 @@ export class ResearchLevels {
     const web: ResearchWebTally = { searches: 0 };
     const own = await this.ownSummaries(ids, map);
     // The batch leaves these out before it starts.
-    const blocked = ids.flatMap(id => this.blockedBy(id, map) ?? []);
-    const outcome = await this.host.researchAll().runBriefs(ids, tally => addTally(web, tally), signal);
+    const blockedIds = ids.filter(id => this.blockedBy(id, map));
+    const blocked = blockedIds.flatMap(id => this.blockedBy(id, map) ?? []);
+    // What the cards' research writes is one undo step, named after the level, as 詳細摘要's is. A card the batch leaves out
+    // (one researched on its own meanwhile) keeps its own steps.
+    const paths = ids
+      .filter(id => !blockedIds.includes(id))
+      .flatMap(id => map.nodes.find(node => node.id === id)?.path ?? []);
+    const writes = this.host.noteRecord().collectWrites(paths);
+    let outcome: ChatResearchOutcome;
+    try {
+      outcome = await this.host.researchAll().runBriefs(ids, tally => addTally(web, tally), signal);
+    } finally {
+      writes.end();
+    }
+    if (writes.items.length && live()) {
+      const label = t("ui.research_all_preview");
+      this.session.history.pushSolo(joinCardUndo(writes.items, label), ids);
+      this.host.updateHistoryButtons();
+    }
     const total = trees.flatMap(tree => tree.cards).length;
     const reasons = [...trees.flatMap(tree => tree.leave), ...blocked];
     // Every card left was locked or busy: nothing started, and the reasons say why.

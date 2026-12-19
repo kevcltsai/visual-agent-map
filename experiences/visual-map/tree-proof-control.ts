@@ -162,8 +162,10 @@ export class TreeProofControl {
       app: () => host.plugin().app,
       plainView: () => this.plain,
       editable: () => !host.closed() && !host.plainPorts().presentation && !!host.session().map,
-      rewrite: rootId => void this.rewritePlain([rootId]),
-      rewriteAgain: rootId => void this.rewritePlain([rootId], true),
+      rewrite: (rootId, all) => void this.rewritePlain([rootId], all),
+      pending: (rootId, tab) => this.levels.plainPending(rootId, tab),
+      rewriting: rootId => this.levels.plainRunning && this.levels.plainRoots.has(rootId),
+      stopRewrite: () => host.researchAll().stopResearchAll(),
       view: () => {
         const el = host.plainPorts().mapCamera.mapCanvas.viewportEl,
           view = host.session().map?.viewport;
@@ -171,7 +173,7 @@ export class TreeProofControl {
       }
     });
   }
-  /** 全部改寫 of the tab each of these trees shows; `redo` also writes the cards that are up to date. */
+  /** The rewrite of the tab each of these trees shows (改寫這頁); `redo` also writes the cards that are up to date. */
   rewritePlain(roots = [...this.plain.activeTabs().keys()], redo = false): Promise<void> {
     return this.levels.start("plain", roots, { tabs: this.plain.activeTabs(), redo });
   }

@@ -3983,15 +3983,15 @@ export const en = {
   "ui.research_outline_tag_writing": "Summarizing",
   "ui.research_outline_tag_queued": "Queued",
   "ui.research_outline_finished_0_1_2_3_4_5":
-    "{0} finished: {1} cards. {2} summaries written, {3} of your own kept, {4} skipped, {5} failed.",
+    "{0} finished, {1} cards: {2} updated, {3} of your own kept, {4} skipped, {5} failed.",
   "ui.research_outline_stopped_0_1_2_3_4_5":
-    "{0} stopped: {1} cards. {2} summaries written, {3} of your own kept, {4} skipped, {5} failed.",
+    "{0} stopped, {1} cards: {2} updated, {3} of your own kept, {4} skipped, {5} failed.",
   "ui.research_outline_progress_0_1": "Detailed summaries {0}/{1}",
   "ui.research_outline_looking_0_1": "Looking up sources, detailed summaries {0}/{1}",
   "ui.research_outline_all_0": "Detailed summaries: rewriting all {0} cards.",
   "ui.research_outline_rest_0": "Detailed summaries: writing only the {0} cards not written last time.",
-  "ui.research_run_finished_0_1_2_3_4": "{0} finished, {1} cards: {2} done, {3} skipped, {4} failed.",
-  "ui.research_run_stopped_0_1_2_3_4": "{0} stopped, {1} cards: {2} done, {3} skipped, {4} failed.",
+  "ui.research_run_finished_0_1_2_3_4": "{0} finished, {1} cards: {2} updated, {3} skipped, {4} failed.",
+  "ui.research_run_stopped_0_1_2_3_4": "{0} stopped, {1} cards: {2} updated, {3} skipped, {4} failed.",
   "ui.research_skipped_why_0": "Skipped: {0}.",
   "ui.research_skip_researched_0": "already researched {0}",
   "ui.research_skip_final_0": "final question {0}",
@@ -4022,7 +4022,7 @@ export const en = {
   "ui.plain_tab_limit": "A tree can have at most 3 tabs besides the original. Delete one first.",
   "ui.plain_tab_deleted_0": 'Deleted the tab "{0}".',
   "ui.plain_tab_saved_0":
-    'Saved "{0}". Text already written stays as it is; “Rewrite all again” in ⋯ applies the new tone.',
+    'Saved "{0}". Text already written stays as it is; “Rewrite this tab again” in ⋯ applies the new tone.',
   "ui.plain_tab_original": "Original",
   "ui.plain_tab_not_deleted_0":
     'The tab "{0}" was not deleted: a note could not be backed up or written. Nothing changed.',
@@ -4040,11 +4040,13 @@ export const en = {
   "ui.plain_menu_add": "New tab",
   "ui.plain_menu_settings": "Change name and tone",
   "ui.plain_menu_delete": "Delete tab",
-  "ui.plain_menu_rewrite_again": "Rewrite all again",
+  "ui.plain_menu_rewrite_again": "Rewrite this tab again",
+  "ui.plain_menu_rewrite_0": "Rewrite this tab ({0} cards)",
+  "ui.plain_rewrite_all": "Tab rewrite",
   "ui.plain_menu_rewrite_outdated_0": "Rewrite all ({0} updated)",
-  "ui.plain_rewrite_all": "Rewrite all",
   "ui.plain_rewrite_stop": "Stop rewriting",
-  "ui.plain_not_started": "Rewrite all did not start.",
+  "ui.plain_rewrite_running": "A tab is being rewritten. To stop it, choose “Stop rewriting” in the ⋯ beside the tabs.",
+  "ui.plain_not_started": "The tab rewrite did not start.",
   "ui.plain_tag_writing": "Rewriting",
   "ui.plain_summary_not_saved": "The summary was not saved. The note is unchanged.",
   "ui.plain_template_plain": "Plain language",
@@ -4064,9 +4066,9 @@ export const en = {
   "ui.plain_refused_numbers_0": "a number the original does not have: {0}",
   "ui.plain_refused_links_0": "a link the original does not have: {0}",
   "ui.plain_refused_other": "the reply was incomplete",
-  "ui.plain_start_0": "Rewrite all: rewriting {0} cards.",
-  "ui.plain_start_all_0": "Rewrite all: rewriting all {0} cards again.",
-  "ui.plain_start_rest_0": "Rewrite all: writing only the {0} cards not written last time."
+  "ui.plain_start_0": "Tab rewrite: rewriting {0} cards.",
+  "ui.plain_start_all_0": "Tab rewrite: rewriting all {0} cards again.",
+  "ui.plain_start_rest_0": "Tab rewrite: writing only the {0} cards not written last time."
 } as const;
 
 export type TranslationKey = keyof typeof en;

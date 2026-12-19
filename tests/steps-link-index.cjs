@@ -31,6 +31,29 @@ test('an entry Obsidian could not refresh is not trusted', () => {
   assert.equal(read(note('a.md'), {}), null, 'no entry');
 });
 
+test('the index waits while notes are being indexed, and stops asking where Obsidian gives no count', () => {
+  let waiting = [];
+  const window = { setTimeout: run => waiting.push(run), clearTimeout() {} };
+  const { LinkIndex, watchLinkIndex } = load('core/link-index.ts', { obsidian }, window);
+  const fire = () => { const due = waiting; waiting = []; for (const run of due) run(); };
+  const watch = metadataCache => {
+    waiting = [];
+    const on = () => ({}), index = new LinkIndex({ metadataCache });
+    watchLinkIndex({ app: { vault: { on }, metadataCache: Object.assign(metadataCache, { on }) }, registerEvent() {}, register() {} }, index);
+    return index;
+  };
+  const counted = { inProgressTaskCount: 3 }, busy = watch(counted);
+  fire();
+  assert.equal(busy.ready, false, 'notes still wait to be indexed');
+  counted.inProgressTaskCount = 0;
+  fire();
+  assert.equal(busy.ready, true);
+  const unknown = watch({});
+  fire();
+  assert.equal(unknown.ready, false);
+  assert.equal(waiting.length, 0, 'no further check');
+});
+
 test('a touched note stays touched under its new name', () => {
   const index = indexOf({ 'b.md': { links: [] } });
   index.indexed();

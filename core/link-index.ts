@@ -68,7 +68,8 @@ export function watchLinkIndex(plugin: Plugin, index: LinkIndex): void {
   const complete = (): void => {
     const waiting = (plugin.app.metadataCache as { inProgressTaskCount?: number }).inProgressTaskCount;
     if (waiting === 0) index.indexed();
-    else quiet = window.setTimeout(complete, 5000);
+    // Without the count (another Obsidian version) nothing tells when the index is complete: the notes are read instead.
+    else if (waiting !== undefined) quiet = window.setTimeout(complete, 5000);
   };
   let quiet = window.setTimeout(complete, 5000);
   plugin.register(() => window.clearTimeout(quiet));

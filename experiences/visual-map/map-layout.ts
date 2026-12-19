@@ -299,6 +299,24 @@ export class MapLayout {
   crowded(map: MapDocument, grown: ReadonlySet<string>): boolean {
     return cardsOverlapAny(map.nodes, grown, this.cardHeightOf, this.cardWidthOf, this.roomUnder(map));
   }
+  /** True when a card stands exactly the layout's space below where `id` would end at height `bare`, and `height` reaches over it. */
+  placedUnder(map: MapDocument, id: string, bare: number, height: number): boolean {
+    const nodes = visibleNodes(map.nodes);
+    const card = nodes.find(node => node.id === id);
+    if (!card) return false;
+    const { gap, column } = resolveLayout(layoutOf(map));
+    const width = (cardId: string) => this.mapCanvas.cardEls.get(cardId)?.offsetWidth || CARD_WIDTH;
+    return nodes.some(other => {
+      const down = other.y - card.y;
+      return (
+        other !== card &&
+        other.x < card.x + width(card.id) &&
+        card.x < other.x + width(other.id) &&
+        down < height &&
+        [gap, column - CARD_WIDTH].some(space => Math.abs(down - bare - space) < 1)
+      );
+    });
+  }
   /** Pushes apart what the cards `moving` (grown or just unfolded, at their stored places) cover, with the siblings after it; every other card keeps its x and y. */
   pushFrom(map: MapDocument, moving: ReadonlySet<string>, room = 0): void {
     const items = map.canvasItems ?? [];
@@ -587,6 +605,8 @@ export class MapLayout {
   /** Heights (canvas units) the cards had at the last check, and the map they belong to. */
   heightsSeen = new Map<string, number>();
   heightsSeenMap: string | null = null;
+  /** The user had the map laid out again since its first look: a picture still on its way is no longer part of opening. */
+  relaid = false;
   /** Last normal-zoom height of every card drawn on this map, kept while the card is folded away. */
   heightsKnown = new Map<string, number>();
   /** See cardHeightOf: drawn heights of the cards of a tab while its picture is laid out (never set for a write). */

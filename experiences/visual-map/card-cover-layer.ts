@@ -220,7 +220,8 @@ export class CardCoverLayer {
     this.host.fitKindShape(card, this.cardContext.topicKindOf(id));
     this.host.drawEdges();
     // A picture that was still on its way at the map's first look is part of opening: its height is recorded, nothing moves.
-    const opening = !!this.openingCovers?.delete(id) && this.mapLayout.heightsSeenMap === this.map.id;
+    const first = !!this.openingCovers?.delete(id) && this.mapLayout.heightsSeenMap === this.map.id;
+    const opening = first && !this.mapLayout.relaid;
     if (opening) this.mapLayout.heightsSeen.set(id, card.offsetHeight);
     this.host.settleCardHeights(card, opening);
   }

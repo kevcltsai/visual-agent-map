@@ -42,11 +42,16 @@ export interface TransactionDeps {
     | "exactFreePath"
     | "app"
     | "file"
+    | "topicRoot"
     | "withNoteWriteGuard"
     | "acceptsNoteHistory"
   >;
-  /** `scope` is the repository the step writes through (a scoped view inside a transaction); omit it for the plain one. */
-  rebuildDerivedData: (scope?: Repository) => Promise<void>;
+  /**
+   * `scope` is the repository the step writes through (a scoped view inside a transaction); omit it for the plain one.
+   * `touched`: the only notes whose derived text this step can change. Rebuilding the whole vault instead froze Obsidian for
+   * about two seconds per undo on a vault of 9,000 notes.
+   */
+  rebuildDerivedData: (scope: Repository, touched: TouchedNotes) => Promise<void>;
   /**
    * Rewrites the derived references of just these notes (the ends of relations this step changed), when no full
    * rebuild runs. A note whose derived text is already current is not written.
@@ -61,6 +66,11 @@ export interface TransactionDeps {
   onApplied: (mapPath: string, map: MapDocument) => void | Promise<void>;
   /** Called for each edited map before anything is written; throwing cancels the whole transaction. */
   checkConflict: (mapPath: string) => void | Promise<void>;
+}
+/** The edited maps' topic folders, plus every card and moved note by path (a card can live outside its map's folder). */
+export interface TouchedNotes {
+  roots: string[];
+  paths: string[];
 }
 export interface TransactionEntry {
   /** `scope`: the scoped repository of an enclosing grouped-history scope (see withVerifiedNoteHistory); omit it for none. */
@@ -554,7 +564,7 @@ export function begin(deps: TransactionDeps): Transaction {
             recordWrite: (before, after) => journal.maps.push({ mapPath: item.mapPath, restore: before, after })
           });
         }
-        await derive(rebuild, refresh, s);
+        await derive(rebuild, refresh, s, journal);
         const snapshots = await journal.notes.snapshots();
         for (const item of journal.maps) await deps.onApplied(item.mapPath, clone(item.after));
         return snapshots;
@@ -578,9 +588,20 @@ export function begin(deps: TransactionDeps): Transaction {
     return true;
   }
 
-  /** The full rebuild when the step needs one, else a refresh of just the notes whose relation lines changed. */
-  async function derive(rebuild: boolean, refresh: string[], s: Repository): Promise<void> {
-    if (rebuild) await deps.rebuildDerivedData(s);
+  /** What the writes of `journal` can have changed: both versions of each map, and where each moved or made note was and is. */
+  function touchedNotes(journal: Journal): TouchedNotes {
+    const maps = journal.maps.flatMap(item => [...item.restore.nodes, ...item.after.nodes].map(node => node.path));
+    const files = journal.files.flatMap(step => [step.from, step.to]);
+    const made = (journal.cards ?? []).map(card => card.path);
+    return {
+      roots: [...new Set(journal.maps.map(item => repo.topicRoot(item.mapPath)))],
+      paths: [...new Set([...maps, ...files, ...made])]
+    };
+  }
+
+  /** The rebuild of the touched notes when the step needs one, else a refresh of just the notes whose relation lines changed. */
+  async function derive(rebuild: boolean, refresh: string[], s: Repository, journal: Journal): Promise<void> {
+    if (rebuild) await deps.rebuildDerivedData(s, touchedNotes(journal));
     else if (refresh.length && deps.refreshNotes) await deps.refreshNotes(refresh, s);
   }
 
@@ -629,13 +650,13 @@ export function begin(deps: TransactionDeps): Transaction {
     await journal.notes.restore(problems);
     if (rebuild && (journal.files.length > 0 || journal.maps.length > 0)) {
       try {
-        await deps.rebuildDerivedData(s);
+        await deps.rebuildDerivedData(s, touchedNotes(journal));
       } catch (problem) {
         problems.push(problem);
       }
     } else if (refresh.length && journal.maps.length > 0) {
       try {
-        await derive(false, refresh, s);
+        await derive(false, refresh, s, journal);
       } catch (problem) {
         problems.push(problem);
       }
@@ -1053,7 +1074,7 @@ export function begin(deps: TransactionDeps): Transaction {
               }
             });
           }
-          await derive(rebuildRequested && rebuildNeeded, refresh, s);
+          await derive(rebuildRequested && rebuildNeeded, refresh, s, journal);
           const after = await journal.notes.snapshots();
           for (const note of noteRecords) note.afterExpected = after.get(note.path)!;
           for (const record of records) await deps.onApplied(record.mapPath, clone(record.after));

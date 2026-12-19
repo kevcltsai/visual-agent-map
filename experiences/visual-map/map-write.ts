@@ -223,7 +223,8 @@ export class MapWrite {
   async followGrowth(
     change: (map: MapDocument) => void,
     grown: { ids: ReadonlySet<string>; waits: boolean },
-    instead: readonly GrowthMove[] = []
+    instead: readonly GrowthMove[] = [],
+    quiet = false
   ): Promise<GrowthMove | null> {
     if (!this.map) return null;
     const mapPath = this.path;
@@ -254,7 +255,7 @@ export class MapWrite {
       undo: (scope?: Repository) => go(after, before, scope),
       redo: (scope?: Repository) => go(before, after, scope)
     };
-    this.history.follow(step);
+    if (!quiet) this.history.follow(step);
     this.updateHistoryButtons();
     this.render();
     return { before, after, step };
@@ -389,7 +390,7 @@ export class MapWrite {
   beginMapTransaction(scope?: { roots: string[]; paths?: string[] }): Transaction {
     return beginTransaction({
       repo: this.plugin.repo,
-      rebuildDerivedData: scoped => this.plugin.rebuildDerivedData(scope, scoped),
+      rebuildDerivedData: (scoped, touched) => this.plugin.rebuildDerivedData(scope ?? touched, scoped),
       refreshNotes: (paths, scoped) => this.plugin.rebuildDerivedData(paths, scoped),
       guardPath: path => this.session.assertWritable(path),
       onApplied: (mapPath, map) => {

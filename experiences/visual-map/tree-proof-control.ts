@@ -3,7 +3,7 @@ import { ResearchLevels } from "./research-levels";
 import { PlainView } from "./plain-view";
 import { PlainTabBar } from "./plain-tab-bar";
 import type { MapLayout } from "./map-layout";
-import type { MapCanvas } from "./map-canvas";
+import type { MapCamera } from "./map-camera";
 import { ResearchAllControl } from "./research-all-control";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
@@ -40,7 +40,7 @@ export interface TreeProofControlHost {
   /** What the tabs need of the view: the layout, the canvas, and whether a presentation is open. */
   plainPorts(): {
     mapLayout: MapLayout;
-    mapCanvas: MapCanvas;
+    mapCamera: MapCamera;
     presentation: boolean;
     /** Folded cards the map search holds open. */
     opened: ReadonlySet<string>;
@@ -120,10 +120,18 @@ export class TreeProofControl {
       session: () => host.session(),
       mapWrite: () => host.mapWrite(),
       mapLayout: () => host.plainPorts().mapLayout,
-      mapCanvas: () => host.plainPorts().mapCanvas,
+      mapCanvas: () => host.plainPorts().mapCamera.mapCanvas,
       vault: () => host.noteRecord().vault(),
       render: () => host.render(),
       closed: () => host.closed(),
+      moveView: (dx, dy) => {
+        const view = host.session().map?.viewport;
+        if (!view) return;
+        view.x += dx;
+        view.y += dy;
+        host.plainPorts().mapCamera.transform();
+        host.plainPorts().mapCamera.saveViewport();
+      },
       removeTexts: async (cards, tabId) => {
         const taken = await this.levels.plainRun.removeTab(
           cards.map(({ id, path }) => ({ path, title: host.session().notes.get(id)?.title ?? path })),
@@ -154,7 +162,12 @@ export class TreeProofControl {
       app: () => host.plugin().app,
       plainView: () => this.plain,
       editable: () => !host.closed() && !host.plainPorts().presentation && !!host.session().map,
-      rewriteAgain: rootId => void this.rewritePlain([rootId], true)
+      rewriteAgain: rootId => void this.rewritePlain([rootId], true),
+      view: () => {
+        const el = host.plainPorts().mapCamera.mapCanvas.viewportEl,
+          view = host.session().map?.viewport;
+        return el && view ? { el, x: view.x, y: view.y, zoom: view.zoom } : null;
+      }
     });
   }
   /** 全部改寫 of the tab each of these trees shows; `redo` also writes the cards that are up to date. */

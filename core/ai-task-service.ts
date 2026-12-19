@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { untilAborted } from "./abort";
 import { isBudgetExhausted } from "./admission";
 import { demoteUnparsableMermaid, type MermaidSyntaxCheck } from "../ai/mermaid-safety";
 import {
@@ -65,7 +66,14 @@ import {
 } from "./argument-map/source-proof";
 import { guardGivenMedia, mediaGiven } from "../ai/markdown-neutralize";
 import { dropUnverifiedUrls, markedUrlsIn, markUnverifiedUrls, webUrlKey, webUrlsIn } from "./web-sources";
-import { attachFullText, fetchFullTexts, splitFullText, wantsFullText, type FetchFile } from "./full-text";
+import {
+  attachFullText,
+  fetchFullTexts,
+  splitFullText,
+  wantsFullText,
+  type FetchFile,
+  type FullTextFile
+} from "./full-text";
 import {
   dropUnplayableVideos,
   keepOpenedVideoEmbeds,
@@ -863,7 +871,14 @@ export class AiTaskService {
       if (ownsFullText) {
         // A search-only run carries private documents: an address the model opened is never requested.
         const opened = fullText && !context.searchOnly ? pagesOpened : [];
-        let files = this.options.fetchPage && opened.length ? await fetchFullTexts(opened, this.options.fetchPage) : [];
+        let files: FullTextFile[] = [];
+        if (this.options.fetchPage && opened.length) {
+          const fetching = fetchFullTexts(opened, this.options.fetchPage);
+          // The fetch itself never rejects: only a Stop ends it early.
+          files = await (signal ? untilAborted(signal, fetching) : fetching).catch(() => {
+            throw cancelled();
+          });
+        }
         // A top reply is put above the old Detail, which keeps its blocks: only files it does not have yet are added.
         const top = input.updateMode === "top";
         if (top) files = files.filter(file => !priorFullText.blocks.some(item => item.url === file.url));

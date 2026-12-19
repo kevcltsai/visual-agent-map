@@ -193,6 +193,17 @@ export class TreeProofControl {
     return this.levels.start("plain", roots, { tabs: this.plain.activeTabs(), redo });
   }
   /** The summary a card shows in a tab, and the save that makes it the user's (see CardTextEditHost). */
+  /** What the card actions read of the tabs: a card on one is not edited from here, and folds in the tab's own view. */
+  actionState(
+    node: MapNode | null,
+    ids: readonly string[],
+    loading: boolean
+  ): { readOnly: boolean | "plain"; folded: boolean } {
+    return {
+      readOnly: loading || (ids.some(id => this.plain.holds(id)) && "plain"),
+      folded: !!node && !!this.plain.folded([node])[0].collapsed
+    };
+  }
   tabSummary(node: MapNode): { text: string; save(text: string): Promise<void> } | undefined {
     const tab = this.plain.tabOf(node.id);
     if (!tab) return undefined;

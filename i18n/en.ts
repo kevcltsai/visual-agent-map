@@ -4049,7 +4049,6 @@ export const en = {
   "ui.plain_menu_rewrite_again": "Rewrite this tab again",
   "ui.plain_menu_rewrite_0": "Rewrite this tab ({0} cards)",
   "ui.plain_rewrite_all": "Tab rewrite",
-  "ui.plain_menu_rewrite_outdated_0": "Rewrite all ({0} updated)",
   "ui.plain_rewrite_stop": "Stop rewriting",
   "ui.plain_rewrite_running": "A tab is being rewritten. To stop it, choose “Stop rewriting” in the ⋯ beside the tabs.",
   "ui.plain_not_started": "The tab rewrite did not start.",

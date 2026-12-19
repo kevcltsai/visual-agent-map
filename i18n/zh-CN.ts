@@ -3779,7 +3779,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_menu_rewrite_again": "重新改写这页",
   "ui.plain_menu_rewrite_0": "改写这页（{0} 张）",
   "ui.plain_rewrite_all": "分页改写",
-  "ui.plain_menu_rewrite_outdated_0": "全部改写（原版已更新 {0} 张）",
   "ui.plain_rewrite_stop": "停止改写",
   "ui.plain_rewrite_running": "正在改写分页。要停止，请按分页旁 ⋯ 的“停止改写”。",
   "ui.plain_not_started": "分页改写没有开始。",

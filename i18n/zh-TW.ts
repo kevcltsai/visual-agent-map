@@ -3781,7 +3781,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_menu_rewrite_again": "重新改寫這頁",
   "ui.plain_menu_rewrite_0": "改寫這頁（{0} 張）",
   "ui.plain_rewrite_all": "分頁改寫",
-  "ui.plain_menu_rewrite_outdated_0": "全部改寫（原版已更新 {0} 張）",
   "ui.plain_rewrite_stop": "停止改寫",
   "ui.plain_rewrite_running": "正在改寫分頁。要停止，請按分頁旁 ⋯ 的「停止改寫」。",
   "ui.plain_not_started": "分頁改寫沒有開始。",

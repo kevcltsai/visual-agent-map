@@ -1222,13 +1222,21 @@ test('no button where the map cannot be changed, and more than five names end in
   assert.equal((await column(h)).updates().length, 0);
 });
 
-test('a changed original reads that one note and repaints the bookmarks, not the map', async () => {
+test('with six tabs a changed original reads that one note and repaints the bookmarks, not the map', async () => {
+  // Six tabs: two trees of three, the most a tree has.
   const h = await tree({ children: 6 });
-  await h.add();
-  await h.view.treeProof.rewritePlain();
-  await h.add({ name: 'B', instruction: 'b' });
-  await h.view.treeProof.rewritePlain();
-  await h.pv.select(h.root.id, null);
+  const second = h.view.map.nodes.find(node => node.id === h.kids[3].id);
+  second.parentId = null;
+  for (const kid of h.kids.slice(4)) h.view.map.nodes.find(node => node.id === kid.id).parentId = second.id;
+  await h.repo.saveMap(MAP, h.view.map);
+  for (const name of ['A', 'B', 'C'])
+    for (const root of [h.root.id, second.id]) {
+      await h.pv.addTab(root, { name, instruction: name });
+      h.pv.display(h.view.map.nodes);
+      await h.view.treeProof.rewritePlain([root]);
+    }
+  assert.deepEqual([h.root.id, second.id].map(root => h.pv.tabsOf(root).length), [3, 3]);
+  for (const root of [h.root.id, second.id]) await h.pv.select(root, null);
   let stamp = 0;
   const stamps = new Map();
   for (const node of h.view.map.nodes) {
@@ -1253,7 +1261,7 @@ test('a changed original reads that one note and repaints the bookmarks, not the
   assert.deepEqual(reads, [h.kids[0].path], 'one read for the one note that changed, however many tabs');
   assert.equal(renders, 0);
   const updates = stage.querySelector('.vam-plain-bar').querySelectorAll('button').filter(button => button.classList.contains('vam-plain-update'));
-  assert.deepEqual(updates.map(text), [en('ui.plain_update_0', 1), en('ui.plain_update_0', 1)]);
+  assert.deepEqual(updates.map(text), Array(3).fill(en('ui.plain_update_0', 1)), 'the tabs of the tree that changed, and only of that one');
 });
 
 test('a press that only opens a collapsed strip starts nothing; the keyboard and a hovered one do', async () => {

@@ -1,6 +1,7 @@
 import { App, TFile } from "obsidian";
 import { tNote } from "../i18n";
 import { contentHash } from "../core/content-hash";
+import { withoutPlainTabs } from "../core/plain-language/strip";
 import { withoutPlanRegions } from "../core/research-plan-region";
 import { fencedLines, sourceFootnoteDefinition } from "./result-utils";
 import { sourcesHeadingKeys, standardTemplate, type DetailTemplate } from "./detail-templates";
@@ -20,7 +21,7 @@ export function documentsSnapshot(documents: ReferenceDocument[]): string {
 export async function readMarkdownFile(app: App, file: TFile): Promise<ReferenceDocument> {
   if (file.extension.toLowerCase() !== "md")
     throw new Error(`Only Markdown can be used as local reference: ${file.path}`);
-  return { path: file.path, content: withoutPlanRegions(await app.vault.read(file)) };
+  return { path: file.path, content: withoutPlainTabs(withoutPlanRegions(await app.vault.read(file))) };
 }
 
 export function dedupeReferenceGroups(groups: ReferenceGroup[]): ReferenceGroup[] {
@@ -170,11 +171,13 @@ const FRONTMATTER = /^---\n([\s\S]*?)\n---(?:\n|$)/;
 /**
  * A source's revision: the last 8 hex digits of {@link contentHash} over its body, where the body is the content with
  * CRLF and CR turned into LF, the leading `---` frontmatter block removed and trailing whitespace trimmed. Frontmatter
- * edits and line-ending changes keep the revision; any other text change gives a new one.
+ * edits, line-ending changes and the texts of tabs keep the revision; any other text change gives a new one.
  */
 export function sourceRevision(content: string): string {
-  return contentHash(content.replace(/\r\n?/g, "\n").replace(FRONTMATTER, "").trimEnd()).slice(-8);
+  return revisionOf(withoutPlainTabs(content));
 }
+const revisionOf = (content: string): string =>
+  contentHash(content.replace(/\r\n?/g, "\n").replace(FRONTMATTER, "").trimEnd()).slice(-8);
 
 /** The `node-id` in a VAM note's frontmatter, when it is a plain id (letters, digits, `_`, `-`). */
 export function sourceNodeId(content: string): string | undefined {
@@ -220,7 +223,12 @@ export function compareCitation(
   const [, , nodeId, rev] = match;
   const vault = documents.filter(document => !document.external);
   const atPath = vault.find(document => document.path === path || document.path === `${path}.md`);
-  if (atPath) return { status: rev && documentRevision(atPath) !== rev ? "changed" : "same", document: atPath };
+  // A revision stored before tab texts were left out was taken of the whole note: that one is still the same text.
+  if (atPath)
+    return {
+      status: rev && documentRevision(atPath) !== rev && revisionOf(atPath.content) !== rev ? "changed" : "same",
+      document: atPath
+    };
   const moved = nodeId && nodeId !== "-" ? vault.find(document => documentNodeId(document) === nodeId) : undefined;
   return moved ? { status: "relocated", document: moved } : { status: "missing" };
 }

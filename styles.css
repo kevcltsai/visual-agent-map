@@ -2260,13 +2260,16 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-tree-zone.is-issue rect { fill: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary)); }
 .vam-tree-zone text { font-size: calc(16px * min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); font-weight: 700; dominant-baseline: hanging; fill: var(--text-muted); }
 .vam-tree-zone.is-issue text { fill: color-mix(in srgb, var(--interactive-accent) 60%, var(--text-normal)); }
-/* A knowledge tree's tabs are bookmarks in a column beside it (plain-tab-bar.ts), one colour each, the shown one wider and brighter; a thin line in that colour runs down the tree's right edge. */
+/* A tree's tabs are bookmarks in a column beside it (plain-tab-bar.ts), one colour each, the shown one wider and brighter; a thin line in that colour runs down the tree's right edge. */
 .vam-plain-tabs { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .vam-plain-line { position: absolute; z-index: -2; background: var(--vam-plain-color); }
 .vam-plain-bar { position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 42px; transform-origin: 0 0; }
 .vam-plain-bar.is-edge { align-items: flex-end; }
 .vam-plain-bar button { display: flex; flex: 0 1 auto; align-items: center; justify-content: center; box-sizing: border-box; min-height: calc(2.4em + 16px); width: 28px; height: auto; margin: 0; padding: 8px 0; border: 0; border-radius: 0 9px 9px 0; background: var(--vam-plain-color); box-shadow: var(--shadow-s); color: white; font-family: inherit; font-size: var(--font-ui-small); font-weight: 600; line-height: 1.2; writing-mode: vertical-rl; filter: brightness(0.82); cursor: pointer; pointer-events: auto; }
 .vam-plain-bar button.vam-plain-c0 { flex-shrink: 0; }
+/* 原版已更新: a small dot at the top of the bookmark. */
+.vam-plain-bar button.is-outdated { position: relative; }
+.vam-plain-bar button.is-outdated::after { content: ""; position: absolute; top: 3px; left: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: white; }
 .vam-plain-bar.is-tight button { flex-shrink: 1; min-height: 22px; padding: 2px 0; }
 .vam-plain-bar.is-edge button { border-radius: 9px 0 0 9px; }
 .vam-plain-bar button:hover { background: var(--vam-plain-color); color: white; filter: none; }
@@ -2274,6 +2277,10 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-plain-bar button.is-active { width: 42px; font-size: var(--font-ui-medium); filter: none; }
 .vam-plain-label { min-height: 0; max-height: 9em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .vam-plain-bar .vam-plain-more, .vam-plain-bar .vam-plain-more:hover { min-height: 28px; padding: 4px 0; border: 1px solid var(--background-modifier-border); background: var(--background-primary); color: var(--text-normal); writing-mode: horizontal-tb; filter: none; }
+/* Another tree beside: a thin strip, so its cards stay readable; pointing at it or tabbing into it opens the bookmarks. */
+.vam-plain-bar.is-narrow:not(:hover):not(:focus-within) button { width: 10px; min-width: 0; color: transparent; }
+.vam-plain-bar.is-narrow:not(:hover):not(:focus-within) button.is-active { width: 14px; }
+.vam-plain-bar.is-narrow:not(:hover):not(:focus-within) .vam-plain-more { visibility: hidden; }
 .vam-plain-c0 { --vam-plain-color: color-mix(in srgb, gray 80%, black); }
 .vam-plain-c1 { --vam-plain-color: color-mix(in srgb, var(--color-green) 55%, black); }
 .vam-plain-c2 { --vam-plain-color: color-mix(in srgb, var(--color-orange) 60%, black); }

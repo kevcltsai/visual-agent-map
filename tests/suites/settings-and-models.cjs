@@ -188,7 +188,7 @@ test('settings page: every control and saved key is still reachable after the re
   const rows = flattenDefinitions(groupedTab().tab.getSettingDefinitions());
   const namesOf = (defs, heading) => defs.find(d => d.heading === heading).items.map(i => i.name);
   const quality = namesOf(groupedTab().tab.getSettingDefinitions(), 'Quality, time and usage');
-  assert.deepEqual(plain(quality.slice(1, quality.indexOf('Models for picture books'))), ['Model and reasoning level', 'AI task time limit', 'Short research after an outline import', 'Most AI calls in one automatic run', 'Note style (paragraph structure, tone, update method) also affects length and quality. Set it on the Note style page.'], 'the group holds the pointer to the chat box, time limit, short research, call limit and the note-style text row (no navigation), in that order');
+  assert.deepEqual(plain(quality.slice(1, quality.indexOf('Models for picture books'))), ['Model and reasoning level', 'AI task time limit', 'Quick research after an outline import', 'Most AI calls in one automatic run', 'Note style (paragraph structure, tone, update method) also affects length and quality. Set it on the Note style page.'], 'the group holds the pointer to the chat box, time limit, short research, call limit and the note-style text row (no navigation), in that order');
   for (const name of ['Web research', 'Find images', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research']) assert.equal(rows.some(r => r.name === name), false, `${name} is a switch on the map, not a settings row`);
   assert.ok(rows.some(r => r.control && r.control.key === 'codexPath'));
   assert.ok(rows.some(r => r.control && r.control.key === 'claudePath'));

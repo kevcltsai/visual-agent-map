@@ -631,6 +631,20 @@ test('moveKeyboardFocus brings a card hidden under the toolbar into view, and le
   }
 });
 
+test('the selected card\'s tool row slides clear of the tab bookmarks, and ignores hidden ones', () => {
+  for (const [visibility, slides] of [['', true], ['hidden', false]]) {
+    const { view } = makeView();
+    const bar = { style: { visibility }, getBoundingClientRect: () => ({ left: 850, right: 892, top: 200, bottom: 400 }) };
+    view.contentEl = { querySelector: () => null, querySelectorAll: selector => (selector === '.vam-plain-bar' ? [bar] : []) };
+    const css = {};
+    const tools = { toggleClass() {}, style: { setProperty: (name, value) => (css[name] = value), removeProperty: name => delete css[name] }, getBoundingClientRect: () => ({ width: 300, height: 32 }) };
+    const card = { getBoundingClientRect: () => ({ left: 600, right: 900, top: 300, bottom: 480 }), querySelector: selector => (selector === ':scope > .vam-node-tools' ? tools : null) };
+    view.cardToolbar.alignCardTools(card);
+    const moved = parseFloat(css.translate ?? '0');
+    assert.equal(890 + moved <= 850, slides, `visibility "${visibility}": row ends at ${890 + moved}`);
+  }
+});
+
 test('applyInitialViewport moves a saved viewport that draws a card under the toolbar, in memory only; a clear one stays', () => {
   for (const [saved, moves] of [[{ x: 0, y: 0, zoom: 1 }, true], [{ x: 0, y: 300, zoom: 1 }, false]]) {
     const { view, writes } = makeView();

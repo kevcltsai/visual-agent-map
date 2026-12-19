@@ -175,6 +175,9 @@ export class CardToolbar {
       const rect = other.getBoundingClientRect?.();
       if (rect && rect.right > rect.left && rect.bottom > rect.top) others.push(rect);
     }
+    // The tab bookmarks at the edge of a tree count as neighbours: the row slides or changes side rather than cover them.
+    for (const mark of Array.from(this.host.contentEl().querySelectorAll?.<HTMLElement>(".vam-plain-bar") ?? []))
+      if (mark.style.visibility !== "hidden") others.push(mark.getBoundingClientRect());
     // The edge entries (V3.3 A6/B28) sit outside the card on the side children grow toward; the row keeps off them.
     const edge = card.querySelector<HTMLElement>(":scope > .vam-card-edge")?.getBoundingClientRect();
     const titleBox = card.querySelector<HTMLElement>(":scope > .vam-card-title")?.getBoundingClientRect();

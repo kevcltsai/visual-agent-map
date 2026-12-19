@@ -45,11 +45,6 @@ export class MapFile {
   deleted: DeletedMap | null = null;
   constructor(private readonly host: MapFileHost) {}
 
-  /** The notes a rename, restore or repeated delete of `map` at `path` can change: its folder, and its cards wherever they are. */
-  private notesOf(path: string, map: MapDocument): { roots: string[]; paths: string[] } {
-    return { roots: [this.host.plugin.repo.topicRoot(path)], paths: map.nodes.map(node => node.path) };
-  }
-
   /** Renames the open map (Map.md title and folder) as one undo step; shared by the dialog, the title field and the chat. */
   async rename(title: string): Promise<void> {
     const { host } = this,
@@ -71,7 +66,7 @@ export class MapFile {
       session.map = clone(map);
       // One branch shown alone is view-only: Map.md keeps the camera from before the focus.
       await repo.saveMap(session.path, host.savedForm(session.map));
-      await host.plugin.rebuildDerivedData(this.notesOf(session.path, map), repo);
+      await host.plugin.rebuildDerivedData(undefined, repo);
       host.render();
     };
     session.history.push({
@@ -140,7 +135,7 @@ export class MapFile {
     await host.app.vault.create(deleted.path, deleted.content);
     deleted.deleted = false;
     host.session.open(deleted.path, clone(deleted.map));
-    await host.plugin.rebuildDerivedData(this.notesOf(deleted.path, deleted.map));
+    await host.plugin.rebuildDerivedData();
     await host.hydrate();
     host.render();
     // The restore button that had focus is gone: the selected or first card (else the canvas) takes it.
@@ -157,7 +152,7 @@ export class MapFile {
     await host.app.fileManager.trashFile(file);
     deleted.deleted = true;
     host.dropOpenMap();
-    await host.plugin.rebuildDerivedData(this.notesOf(deleted.path, deleted.map));
+    await host.plugin.rebuildDerivedData();
     host.render();
     host.refocus(false);
   }

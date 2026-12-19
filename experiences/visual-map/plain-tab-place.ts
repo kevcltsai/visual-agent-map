@@ -11,11 +11,15 @@ export interface MarkPlace {
   y: number;
   /** The tree's right edge is off screen: the bookmarks sit inside the canvas's right edge. */
   edge: boolean;
+  /** Another tree stands where the column would be: it is drawn as a thin strip until pointed at. */
+  narrow?: true;
 }
 
 /** How much of a tree must show for it to have bookmarks, and the room kept from the canvas and its floating controls. */
 const SEEN = 30;
 const GAP = 8;
+/** The width of a column beside a tree with a neighbour (styles.css `.is-narrow`). */
+const STRIP = 14;
 
 /** How far the middle of the canvas is from a tree. */
 const away = (tree: Box, width: number, height: number): number =>
@@ -65,12 +69,18 @@ export function placeMarks(
     const [min, max] = roomAt(x, size.width, height, obstacles);
     const middle = (Math.max(0, tree.top) + Math.min(height, tree.bottom)) / 2 - size.height / 2;
     const y = Math.max(min, Math.min(max - size.height, middle));
-    const mine = { left: x, top: y, right: x + size.width, bottom: y + size.height };
+    let mine = { left: x, top: y, right: x + size.width, bottom: y + size.height };
+    const narrow =
+      !edge &&
+      trees.some(
+        (o, j) => j !== i && o.left < mine.right && o.right > mine.left && o.top < mine.bottom && o.bottom > mine.top
+      );
+    if (narrow) mine = { ...mine, right: x + STRIP };
     if (taken.some(o => mine.left < o.right && o.left < mine.right && mine.top < o.bottom && o.top < mine.bottom))
       continue;
     taken.push(mine);
     edgeUsed ||= edge;
-    places[i] = { x, y, edge };
+    places[i] = { x, y, edge, ...(narrow && { narrow }) };
   }
   return places;
 }

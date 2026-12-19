@@ -959,3 +959,13 @@ for (const { kind, question } of KINDS) test(`${kind}: its bookmarks stand besid
   await h.view.treeProof.rewritePlain([h.root.id]);
   assert.equal((await marked()).length, 0);
 });
+
+test('with another tree right beside, the bookmarks are a thin strip; with none, as before', () => {
+  const size = { width: 42, height: 120 }, area = { width: 1000, height: 600 };
+  const left = { left: 100, top: 100, right: 400, bottom: 400 }, right = { left: 414, top: 100, right: 700, bottom: 400 };
+  const [a, b] = marks.placeMarks([left, right], [size, size], area, []);
+  assert.equal(a.narrow, true);
+  assert.equal(b.narrow, undefined);
+  assert.equal(marks.placeMarks([left], [size], area, [])[0].narrow, undefined);
+  assert.equal(marks.placeMarks([left, { ...right, left: 460 }], [size, size], area, [])[0].narrow, undefined);
+});

@@ -2277,6 +2277,10 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-plain-bar button.is-active { width: 42px; font-size: var(--font-ui-medium); filter: none; }
 .vam-plain-label { min-height: 0; max-height: 9em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .vam-plain-bar .vam-plain-more, .vam-plain-bar .vam-plain-more:hover { min-height: 28px; padding: 4px 0; border: 1px solid var(--background-modifier-border); background: var(--background-primary); color: var(--text-normal); writing-mode: horizontal-tb; filter: none; }
+/* Another tree beside: a thin strip, so its cards stay readable; pointing at it or tabbing into it opens the bookmarks. */
+.vam-plain-bar.is-narrow:not(:hover):not(:focus-within) button { width: 10px; min-width: 0; color: transparent; }
+.vam-plain-bar.is-narrow:not(:hover):not(:focus-within) button.is-active { width: 14px; }
+.vam-plain-bar.is-narrow:not(:hover):not(:focus-within) .vam-plain-more { visibility: hidden; }
 .vam-plain-c0 { --vam-plain-color: color-mix(in srgb, gray 80%, black); }
 .vam-plain-c1 { --vam-plain-color: color-mix(in srgb, var(--color-green) 55%, black); }
 .vam-plain-c2 { --vam-plain-color: color-mix(in srgb, var(--color-orange) 60%, black); }

@@ -117,13 +117,14 @@ function outlineText(nodes: PlainLanguageRequest["outline"]): string {
     })
     .join("\n");
 }
-/** The texts of a card with short names for its link addresses and the pictures of its content, and what they stand for. */
+/** The texts of a card with short names for its link addresses and the pictures of its preview and content, and what they stand for. */
 function named(card: Pick<PlainLanguageRequest["cards"][number], "summary" | "preview" | "content">) {
   const addresses: string[] = [];
   const pictures: string[] = [];
   const short = (text: string): string => shortLinks(text, addresses);
+  const preview = short(shortPictures(card.preview, pictures));
   const content = short(shortPictures(card.content, pictures));
-  return { text: { summary: short(card.summary), preview: short(card.preview), content }, addresses, pictures };
+  return { text: { summary: short(card.summary), preview, content }, addresses, pictures };
 }
 const reads = (value: unknown): string => (typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim() : "");
 /** A summary is drawn as plain text: the highlight and bold marks the original does not have would be read as signs. Before `safe`: taking a mark out can join what stood beside it. */
@@ -210,8 +211,8 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
       // Every tab has both the short and the full version, whichever of the two the card had.
       const hasFace = !!(card.summary.trim() || card.preview.trim());
       const summary = written(hasFace, unmarked(reads(row.summary), `${card.summary}\n${card.preview}`));
-      const preview = written(hasFace, row.preview);
       // After the AI's own text was made safe: these lines are the original's.
+      const preview = longPictures(written(hasFace, row.preview), pictures);
       const content = longPictures(written(!!card.content.trim(), row.content), pictures);
       const face =
         problem([card.summary, card.preview], [summary, preview], [hasFace, hasFace]) ||

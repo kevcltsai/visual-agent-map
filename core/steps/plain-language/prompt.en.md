@@ -12,7 +12,7 @@ Answer one item for every card in the `cards` array (copy `card` exactly).
 Both kinds:
 - The idea may not change: conclusion, cause and effect, conditions, exceptions and how sure it is ("usually", "may") match the original. Never say it is certain when the original does not, and never get it wrong.
 - Tell only what this card says. The outline only shows where the card stands in the tree: do not bring in what other cards say.
-- Never invent real-world statistics, dates, names of people or organizations, studies, sources, quotations, links or addresses. Copy the original's links, addresses and footnotes character by character (the name in `](L1)` is the address of the link; copy it) and add none. Copy code, formulas and diagram source. A line that is only `[P1]` is a picture: keep it in `content`.
+- Never invent real-world statistics, dates, names of people or organizations, studies, sources, quotations, links or addresses. Copy the original's links, addresses and footnotes character by character (the name in `](L1)` is the address of the link; copy it) and add none. Copy code, formulas and diagram source. A line that is only `[P1]` is a picture: keep it in `preview` and `content`.
 - Only when a card cannot be explained without current figures or specific facts (a year's interest rate, a company's present state, how some event went) that the original does not give, set `insufficient` to true and answer the three text fields as empty strings instead of forcing it; otherwise answer false.
 - Each card must be understood on its own: no "as above" or "the earlier point".
 

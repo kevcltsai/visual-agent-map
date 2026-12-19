@@ -137,6 +137,7 @@ export class PlainTabBar {
       bar.style.visibility = at ? "" : "hidden";
       if (at) {
         bar.toggleClass("is-edge", at.edge);
+        bar.toggleClass("is-narrow", !!at.narrow);
         bar.style.left = `${(at.x - x) / zoom}px`;
         bar.style.top = `${(at.y - y) / zoom}px`;
         bar.style.transform = `scale(${1 / zoom})`;

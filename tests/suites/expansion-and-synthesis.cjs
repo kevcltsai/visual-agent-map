@@ -1384,10 +1384,10 @@ integrationTest('a research after an import that failed for a card ends in a Not
   const h = await templateHarness({ language: 'en', reply: context => { if (context.title === 'Two') throw new Error('broken reply'); return { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] }; } });
   h.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
   const nodes = [{ title: 'Root', level: 1, parent: null, line: 1 }, { title: 'One', level: 2, parent: 0, line: 2 }, { title: 'Two', level: 2, parent: 0, line: 3 }];
-  const ended = () => h.notices.filter(text => /^Short research finished with failures/.test(text));
+  const ended = () => h.notices.filter(text => /^Quick research finished with failures/.test(text));
   await h.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 2 && ended().length);
-  assert.deepEqual(plain(ended()), ['Short research finished with failures: 2 cards, 1 done, 1 failed. Failed: Two. Only the subtopics were researched; "Root" was not part of it.']);
+  assert.deepEqual(plain(ended()), ['Quick research finished with failures: 2 cards, 1 done, 1 failed. Failed: Two. Only the subtopics were researched; "Root" was not part of it.']);
   h.notices.length = 0; h.contexts.length = 0;
   await h.view.outlineImport.importOutline({ nodes: nodes.slice(0, 2), source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 1 && !h.plugin.running.size);

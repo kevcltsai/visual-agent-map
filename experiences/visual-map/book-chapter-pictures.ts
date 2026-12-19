@@ -1,5 +1,6 @@
 // The pictures of a run's chapters: an atlas chapter's arranged set, the fill of a written chapter's slots, its cover, and the claims
 // that keep one picture and one work to one place in the book. One instance per drive owns that state; the run asks it for pictures.
+import { readParallel } from "../../core/read-parallel";
 import { formatPipelineLog } from "../../core/book-pipeline/log";
 import { effectiveSettings, imageCountRange } from "../../core/book-pipeline/settings";
 import {
@@ -636,15 +637,14 @@ export class ChapterPictures {
   /** What the other chapters already show (address keys of their pictures and covers); not this card's own (a rerun may pick again). A card deleted meanwhile is skipped. */
   private async otherPictureKeys(path: string): Promise<Set<string>> {
     const others = new Set<string>();
-    for (const info of this.run.cards.values())
-      if (info.path !== path) {
-        const other = await this.ports.readCard(info.path).catch(() => undefined);
-        if (other) {
-          for (const url of bodyImageUrls(other.detail)) others.add(imageKey(url));
-          const cover = coverSourceKey(other.raw);
-          if (cover) others.add(cover);
-        }
-      }
+    const rest = [...this.run.cards.values()].filter(info => info.path !== path);
+    await readParallel(rest, async info => {
+      const other = await this.ports.readCard(info.path).catch(() => undefined);
+      if (!other) return;
+      for (const url of bodyImageUrls(other.detail)) others.add(imageKey(url));
+      const cover = coverSourceKey(other.raw);
+      if (cover) others.add(cover);
+    });
     return others;
   }
 

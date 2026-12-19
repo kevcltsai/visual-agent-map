@@ -9,6 +9,7 @@
  * author runs; Stop aborts every call (a provider that ignores abort cannot hang it); after dispose nothing is written, not even
  * the map file. Only ids, counts and codes are logged.
  */
+import { readParallel } from "../../core/read-parallel";
 import {
   aiProofBody,
   aiProofKey,
@@ -3203,21 +3204,19 @@ export class BookPipelineRuns {
     card: { title: string; prompt: string },
     withEntry = false
   ): Promise<{ title: string; covers: string; entry?: string }[]> {
-    const chapters: { title: string; covers: string; entry?: string }[] = [];
-    for (const id of effectiveOrder(drive.store.state)) {
-      const info = drive.cards.get(id);
-      if (!info) continue;
-      const other = id === nodeId ? card : await this.ports.readCard(info.path).catch(() => undefined);
+    const own = drive.cards.get(nodeId);
+    const shown = effectiveOrder(drive.store.state).flatMap(id => drive.cards.get(id) ?? []);
+    return readParallel(shown, async info => {
+      const other = info === own ? card : await this.ports.readCard(info.path).catch(() => undefined);
       const covers = other ? (parseCardPrompt(other.prompt).covers ?? "") : "";
       const entry =
         withEntry && other ? singleLineText(parseCardPrompt(other.prompt).entry ?? "", PROOF_COVERS_MAX) : "";
-      chapters.push({
+      return {
         title: other?.title ?? info.title,
         covers: singleLineText(covers, PROOF_COVERS_MAX),
         ...(entry ? { entry } : {})
-      });
-    }
-    return chapters;
+      };
+    });
   }
 
   /** The chapter's length reason against the effective `length` setting (read now, so a changed setting counts at once); a setting that cannot be read as one range is logged and not checked. */

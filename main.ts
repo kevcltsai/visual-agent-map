@@ -731,10 +731,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** A card note as the picture-book runner reads it (fields, text and the raw file). */
   private async readBookCard(path: string): Promise<PipelineCard> {
-    const note = await this.repo.readNote(path);
-    const file = this.app.vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) throw new Error("missing");
-    const raw = await this.app.vault.read(file);
+    const { note, content: raw } = await this.repo.readNoteSnapshot(path);
     return {
       path,
       title: note.title,

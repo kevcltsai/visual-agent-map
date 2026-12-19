@@ -157,6 +157,9 @@ test('map refresh: same-session note change hydrates and renders, even after the
   assert.equal(clock.timers.length, 1);
   f.fire();
   assert.equal(f.view.mapSync.refreshTimer, null);
+  // The read finds another text in the note (an equal one needs no paint).
+  const hydrate = f.view.mapWrite.hydrate;
+  f.view.mapWrite.hydrate = async (...args) => { await hydrate(...args); f.view.notes.set('n', { summary: 'new' }); };
   await f.queue[0]();
   assert.deepEqual(f.calls, { hydrate: 1, render: 1, history: 0, rebuild: 0 });
 });

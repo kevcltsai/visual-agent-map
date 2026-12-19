@@ -45,7 +45,7 @@ const lookUp = (events, replyText = reply(), extra = {}) => {
 };
 const writing = (lookup, detail, extra = {}, rigExtra = {}) => {
   const rig = service({ handler: () => JSON.stringify({ summary: 'S', detail, suggestions: [], visualReferences: [] }), ...rigExtra });
-  const context = { title: 'Topic', summary: 'Sum', rules: '', detail: '', task: 'Do the task', ancestors: '', sourceContext: '', mode: 'task', researchMode: 'research', researchDepth: 'fast', visualMode: 'off', lookup, ...extra };
+  const context = { title: 'Topic', summary: 'Sum', rules: '', detail: '', task: 'Do the task', ancestors: '', sourceContext: '', mode: 'task', researchMode: 'research', researchDepth: 'normal', visualMode: 'off', lookup, ...extra };
   return rig.instance.askModel(context, MODEL, 'low').then(result => ({ result, calls: rig.calls, fetched: rig.fetched }));
 };
 
@@ -77,6 +77,20 @@ test('3: an address a search only returned is a lead without a link, not an open
   assert.ok(!looked.text.includes(SEARCHED));
   const { result } = await writing(looked, `Maybe 5 ([lead](${SEARCHED})).`);
   assert.ok(result.detail.includes(MARKER), 'a lead cited with a link is marked unverified');
+});
+
+test('a 淺研究 look-up searches once and opens no page; its note keeps the search links, unmarked', async () => {
+  const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, opened: false }), fact({ fact: 'Invented', url: CLAIMED })] }), { researchDepth: 'fast', searchOnly: true });
+  const { controls, prompt } = looked.calls[0];
+  assert.equal(controls.webSearchOnly, true);
+  assert.equal(controls.webFetch, false);
+  assert.match(prompt, /do not open pages/);
+  assert.match(looked.text, /reported[\s\S]*Rent[\s\S]*/);
+  assert.ok(looked.text.includes(`(<${SEARCHED}>)`), 'the link the search returned');
+  assert.ok(!looked.text.includes(CLAIMED), 'an address only the model wrote is not passed on');
+  const { result } = await writing(looked, `Reportedly 5 ([lead](${SEARCHED})). Also [made up](${CLAIMED}).`, { researchDepth: 'fast' });
+  assert.ok(!result.detail.includes(`(${SEARCHED})${MARKER}`) && !result.detail.includes(`(${SEARCHED}) ${MARKER}`), result.detail);
+  assert.ok(result.detail.includes(MARKER), 'a link no event shows is still marked');
 });
 
 test('4: a video that was opened is kept, one that was not is removed, and a raw-file request still fetches the file', async () => {
@@ -149,13 +163,14 @@ test('7: a request with a look-up carries the material as its own input and no w
   assert.ok(!plain.calls[0].prompt.includes('Looked-up material'));
 });
 
-test('a look-up stops once every point has a checked answer; normal opens two or three sites per point, Quick the best page, deep keeps its open-ended rule', async () => {
+test('a look-up stops once every point has a checked answer; normal opens two or three sites per point, deep keeps its open-ended rule', async () => {
   const ask = async extra => (await lookUp([claudeOpen(OPENED)], reply(), extra)).calls[0].prompt;
   const [unset, normal, quick, deep] = [await ask({}), await ask({ researchDepth: 'normal' }), await ask({ researchDepth: 'fast' }), await ask({ researchDepth: 'deep' })];
   const stop = /When every point has checked facts that answer it, stop/, two = /two independent sources/, sites = /two or three best source pages/;
   assert.equal(unset, normal);
   assert.ok(stop.test(normal) && two.test(normal) && sites.test(normal));
-  assert.ok(stop.test(quick) && !two.test(quick) && !sites.test(quick));
+  // 淺研究 is looked up search-only (its own test below); without that mark a fast depth reads as a standard one.
+  assert.equal(quick, normal);
   assert.ok(!stop.test(deep) && two.test(deep) && !sites.test(deep));
-  for (const prompt of [normal, quick, deep]) assert.ok(/Every point needs at least one source you opened/.test(prompt));
+  for (const prompt of [normal, deep]) assert.ok(/Every point needs at least one source you opened/.test(prompt));
 });

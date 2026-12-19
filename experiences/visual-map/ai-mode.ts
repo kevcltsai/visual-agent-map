@@ -39,11 +39,13 @@ export function aiModeOptions(
   charts = true,
   plan = false
 ): AiModeOptions {
+  // 淺研究 (fast) looks for neither pictures nor videos, whatever the switches say.
+  const media = web && depth !== "fast";
   return {
     researchMode: web ? "research" : "local",
     researchDepth: depth,
-    visualMode: web && findImages ? "on" : "off",
-    videoMode: web && findVideos ? "on" : "off",
+    visualMode: media && findImages ? "on" : "off",
+    videoMode: media && findVideos ? "on" : "off",
     mapAiMode: web ? "standard" : "quick",
     searchOptional: true,
     switches: { web, charts, ...(web && plan ? { plan: true } : {}) }

@@ -10,7 +10,7 @@ export function normalizeReasoningLevel(value: unknown): ReasoningLevel {
 }
 
 /** A brief of a card is the 淺研究 (a short note); a pass over reference documents has no length limit. */
-export const isLightResearch = (context: TaskContext): boolean =>
+export const isLightResearch = (context: Pick<TaskContext, "researchDepth" | "intermediateDetail">): boolean =>
   context.researchDepth === "fast" && !context.intermediateDetail;
 /** The sentence that says how deep to go. */
 export function researchDepthText(context: TaskContext, language: ContentLanguage): string {

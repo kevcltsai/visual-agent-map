@@ -633,21 +633,21 @@ async function light(options) {
   return h;
 }
 
-test('light research looks up on the web look-up model, then writes on the writing model without the web', async () => {
+test('light research looks up and writes on the quick model, the writing call without the web', async () => {
   for (const start of [h => h.view.treeProof.levels.start('preview'), h => h.view.treeProof.levels.card(h.kids[0].id)]) {
     const h = await light();
     await start(h);
     await settled();
     assert.ok(h.looks.length && h.looks.length === h.asks.length, 'one look-up and one writing call a card');
     assert.ok(h.looks.every(entry => entry.model === 'claude:sonnet' && entry.request.researchDepth === 'fast' && !entry.request.videos));
-    assert.ok(h.asks.every(entry => entry.model === 'claude:opus' && entry.lookup?.text === `FACTS-${entry.title}`));
+    assert.ok(h.asks.every(entry => entry.model === 'claude:sonnet' && entry.lookup?.text === `FACTS-${entry.title}`));
     assert.ok(h.looks.find(entry => entry.title === 'Kid1').request.scope.includes('Root'), 'the look-up knows where the card is in the tree');
-    if (h.asks.length === 1) assert.deepEqual([...h.shown], ['claude:sonnet', 'claude:opus']);
+    if (h.asks.length === 1) assert.deepEqual([...h.shown], ['claude:sonnet']);
     assert.match((await h.note(h.kids[0])).detail, /NEW-Kid1/);
   }
 });
 
-test('light research: the automatic look-up model is used for every card, and an old card that stored a model writes on the settings model too', async () => {
+test('light research: the automatic look-up model is used for every card, and an old card that stored a model writes on the quick model too', async () => {
   const h = await light();
   await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.kids[1].path), text => text.replace(/^model(-source)?:.*\n/gm, '').replace(/^---\n/, '---\nmodel: claude:fable\nmodel-source: manual\n'));
   await h.sync();
@@ -655,7 +655,7 @@ test('light research: the automatic look-up model is used for every card, and an
   await settled();
   const models = list => Object.fromEntries(list.map(entry => [entry.title, entry.model]));
   assert.deepEqual(models(h.looks), { Root: 'claude:sonnet', Kid1: 'claude:sonnet', Kid2: 'claude:sonnet' });
-  assert.deepEqual(models(h.asks), { Root: 'claude:opus', Kid1: 'claude:opus', Kid2: 'claude:opus' });
+  assert.deepEqual(models(h.asks), { Root: 'claude:sonnet', Kid1: 'claude:sonnet', Kid2: 'claude:sonnet' });
 });
 
 test('light research with the web off: no look-up, one local writing call', async () => {
@@ -666,7 +666,7 @@ test('light research with the web off: no look-up, one local writing call', asyn
   assert.equal(h.looks.length, 0);
   assert.equal(h.asks.length, 1);
   assert.equal(h.asks[0].context.researchMode, 'local');
-  assert.deepEqual([...h.shown], ['claude:opus']);
+  assert.deepEqual([...h.shown], ['claude:sonnet']);
 });
 
 test('the calls of one light card are the number that is said, with the web on and off', async () => {
@@ -1146,11 +1146,11 @@ test('the light and the deep research name the card that failed', async () => {
   }
 });
 
-test('the light report does not call the video switch off, and every part of the message ends as a sentence', async () => {
+test('the light report does not name the image or video settings, and every part of the message ends as a sentence', async () => {
   const h = await tree();
   await h.view.treeProof.levels.start('preview');
   await settled();
-  assert.ok(notices.at(-1).includes('A light research does not look for videos.'), notices.at(-1));
+  assert.ok(notices.at(-1).includes('A light research looks for neither.'), notices.at(-1));
   assert.ok(!/Find videos/.test(notices.at(-1)), notices.at(-1));
   const { researchWebText } = load('experiences/visual-map/chat-research-run.ts', { obsidian });
   assert.equal(researchWebText({ searches: 3, opened: 4, image: [{ added: true }, { added: true }], unsure: 1 }),

@@ -4,7 +4,8 @@ import { t } from "../../i18n";
 import { normalizeReasoningLevel, type Settings } from "../../repository";
 import { FALLBACK_MODEL, resolveMediaModel, resolveTaskModel, type ModelChoice } from "../../ai/model-resolution";
 import { CLAUDE_MODEL_CHOICES, providerForModel } from "../../ai/providers/provider";
-import type { ReasoningLevel } from "../../ai/types";
+import { isLightResearch } from "../../ai/task-policy";
+import type { ReasoningLevel, TaskContext } from "../../ai/types";
 import { selectionOutputLanguage } from "../../core/content-language";
 import { CLAUDE_ONLY_MODEL } from "../../core/book-ai-tools";
 import type { BookRunConfig } from "./book-run-types";
@@ -153,6 +154,10 @@ export function mediaModelFor(task: "research" | "image", used: { model: string;
     chosen: used.chosen === true,
     provider: providerForModel(used.model)
   });
+}
+/** 淺研究 writes on the provider's quick model too, not only looks up on it; any other run writes on the model it was given. */
+export function briefWriter<T extends { model: string; chosen?: boolean }>(used: T, context: Partial<TaskContext>): T {
+  return isLightResearch(context) ? { ...used, model: mediaModelFor("research", used) } : used;
 }
 /** Says once, until it is clicked away, that the separate model settings became one choice in the chat box. */
 export function tellModelMigration(plugin: ModelChoicePlugin, told: ModelMigrationNotice | null): void {

@@ -7,6 +7,7 @@
  */
 import { foldSearchText } from "../../i18n/han-fold";
 import { isNoteBackupPath } from "../../core/blocks/block-files";
+import { readParallel } from "../../core/read-parallel";
 import { readAiLocked } from "../../note-values";
 import { isArchivedVamNote } from "./archived-note";
 import type { KnowledgeRefIO } from "./knowledge-refs";
@@ -29,49 +30,105 @@ export interface CorpusCard {
 /** Hits shown at once; the total is still counted and said. */
 export const CROSS_MAP_RESULT_LIMIT = 50;
 
-type MapRead = Awaited<ReturnType<KnowledgeRefIO["readMap"]>>;
+type MapRead = NonNullable<Awaited<ReturnType<KnowledgeRefIO["readMap"]>>>;
+type NoteText = Pick<CorpusCard, "title" | "foldedTitle" | "foldedBody">;
 
 /**
- * Every authorised card of every marked map, read once. An abort stops the reading before the next read and gives `[]`: the caller
- * drops whatever it was waiting for.
+ * What was read from the files, kept per file so that the next load reads only the ones that changed. Only file content is kept:
+ * which files are maps, whether an id is shared, and a note's archive and AI-lock state are judged again by every load. A file that
+ * could not be read is not kept, so the next load tries it again.
  */
-export async function loadAuthorizedCards(io: KnowledgeRefIO, signal: AbortSignal): Promise<CorpusCard[]> {
-  if (signal.aborted) return [];
-  const paths = [...new Set(await io.mapPaths())].filter(path => !isNoteBackupPath(path));
-  if (signal.aborted) return [];
-  const maps: { path: string; map: NonNullable<MapRead> }[] = [];
-  const holders = new Map<string, number>();
-  for (const path of paths) {
-    if (signal.aborted) return [];
-    const map = await io.readMap(path).catch(() => null);
-    if (!map || typeof map.id !== "string" || !map.id) continue;
-    maps.push({ path, map });
-    holders.set(map.id, (holders.get(map.id) ?? 0) + 1);
-  }
-  const cards: CorpusCard[] = [];
-  for (const { path, map } of maps) {
-    if ((holders.get(map.id) ?? 0) !== 1) continue;
-    for (const node of map.nodes) {
-      if (signal.aborted) return [];
-      const fm = await io.noteFrontmatter(node.path).catch(() => null);
-      if (isArchivedVamNote(node.path, fm)) continue;
-      if (signal.aborted) return [];
-      const note = await io.readNote(node.path).catch(() => null);
-      if (!note) continue;
-      cards.push({
-        mapId: map.id,
-        mapPath: path,
-        mapTitle: map.title,
-        nodeId: node.id,
-        notePath: node.path,
-        title: note.title,
-        foldedTitle: foldSearchText(note.title),
-        foldedBody: foldSearchText(`${note.summary}\n${note.detail}`),
-        aiLocked: fm ? readAiLocked(fm) : false
-      });
+export class CorpusReads {
+  maps = new Map<string, MapRead | null>();
+  notes = new Map<string, NoteText | null>();
+  /** The files the last load depended on (maps and the notes of their cards, also missing ones), and the folders of its maps. */
+  files = new Set<string>();
+  folders: string[] = [];
+  /** The titles of every readable map of the last load, in path order. */
+  titles: string[] = [];
+
+  forget(paths: Iterable<string>): void {
+    for (const path of paths) {
+      if (this.maps.has(path)) this.maps.set(path, null);
+      if (this.notes.has(path)) this.notes.set(path, null);
     }
   }
-  return signal.aborted ? [] : cards;
+
+  /** Whether a change of one of these files can change what the last load gave: a map, a card note, or any file in a map's folder. */
+  touchedBy(paths: Iterable<string>): boolean {
+    for (const path of paths)
+      if (this.files.has(path) || this.folders.some(folder => path.startsWith(folder))) return true;
+    return false;
+  }
+
+  /** Records what a finished load read, and lets go of files no map names any more. */
+  loaded(mapPaths: readonly string[], maps: readonly (MapRead | null)[]): void {
+    this.files = new Set(mapPaths);
+    for (const map of maps) for (const node of map?.nodes ?? []) this.files.add(node.path);
+    this.folders = [...new Set(mapPaths.map(path => `${path.slice(0, Math.max(0, path.lastIndexOf("/")))}/`))];
+    this.titles = maps.flatMap(map => (map ? [map.title] : []));
+    this.maps = new Map([...this.maps].filter(([path]) => this.files.has(path)));
+    this.notes = new Map([...this.notes].filter(([path]) => this.files.has(path)));
+  }
+}
+
+/**
+ * Every authorised card of every marked map. With `kept`, files it already holds are not read again. An abort stops the reading
+ * before the next read and gives `[]`: the caller drops whatever it was waiting for.
+ */
+export async function loadAuthorizedCards(
+  io: KnowledgeRefIO,
+  signal: AbortSignal,
+  kept = new CorpusReads()
+): Promise<CorpusCard[]> {
+  if (signal.aborted) return [];
+  const paths = [...new Set(await io.mapPaths())].filter(path => !isNoteBackupPath(path));
+  const maps = await readParallel(paths, async path => {
+    if (signal.aborted) return null;
+    const held = kept.maps.get(path);
+    if (held) return held;
+    const map = await io.readMap(path).catch(() => null);
+    if (!map) return null;
+    // Only what the corpus needs: a whole map document is not kept in memory.
+    const read = { id: map.id, title: map.title, nodes: map.nodes.map(({ id, path }) => ({ id, path })) };
+    kept.maps.set(path, read);
+    return read;
+  });
+  const holders = new Map<string, number>();
+  for (const map of maps) if (map) holders.set(map.id, (holders.get(map.id) ?? 0) + 1);
+  const nodes = maps.flatMap((map, index) =>
+    map && typeof map.id === "string" && map.id && holders.get(map.id) === 1
+      ? map.nodes.map(node => ({ node, map, mapPath: paths[index] }))
+      : []
+  );
+  const cards = await readParallel(nodes, async ({ node, map, mapPath }): Promise<CorpusCard | null> => {
+    if (signal.aborted) return null;
+    const fm = await io.noteFrontmatter(node.path).catch(() => null);
+    if (signal.aborted || isArchivedVamNote(node.path, fm)) return null;
+    let text = kept.notes.get(node.path);
+    if (!text) {
+      const note = await io.readNote(node.path).catch(() => null);
+      if (!note) return null;
+      text = {
+        title: note.title,
+        foldedTitle: foldSearchText(note.title),
+        foldedBody: foldSearchText(`${note.summary}\n${note.detail}`)
+      };
+      kept.notes.set(node.path, text);
+    }
+    return {
+      mapId: map.id,
+      mapPath,
+      mapTitle: map.title,
+      nodeId: node.id,
+      notePath: node.path,
+      ...text,
+      aiLocked: fm ? readAiLocked(fm) : false
+    };
+  });
+  if (signal.aborted) return [];
+  kept.loaded(paths, maps);
+  return cards.filter(card => card !== null);
 }
 
 export interface CorpusHits {

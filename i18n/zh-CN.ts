@@ -3792,7 +3792,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_template_friend_tone": "像跟朋友喝咖啡聊天。口语、轻松，用“你”来说，偶尔反问一句，不要像报告。",
   "ui.plain_writing_0_1": "改写中 {0}／{1}",
   "ui.plain_lacking_0": "资料不足：{0}。请先在“原版”研究这些卡片，再改写。",
-  "ui.plain_outdated_0": "原版已更新 {0} 张",
   "ui.plain_refused_0": "没写成的卡片：{0}。",
   "ui.plain_refused_card_0_1": "{0}（{1}）",
   "ui.plain_refused_numbers_0": "出现原版没有的数字 {0}",
@@ -3800,5 +3799,11 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_refused_other": "回复不完整",
   "ui.plain_start_0": "分页改写：改写 {0} 张。",
   "ui.plain_start_all_0": "分页改写：重新改写 {0} 张。",
-  "ui.plain_start_rest_0": "分页改写：只补上次没写到的 {0} 张。"
+  "ui.plain_start_rest_0": "分页改写：只补上次没写到的 {0} 张。",
+  "ui.plain_update_0": "更新{0}张",
+  "ui.plain_update_cards_0": "原版改过或新增：{0}",
+  "ui.plain_write_0": "改写{0}张",
+  "ui.plain_write_cards_0": "还没写过：{0}",
+  "ui.plain_owed_cards_0": "还没改写完：{0}",
+  "ui.plain_cards_more_0_1": "{0} 等 {1} 张"
 };

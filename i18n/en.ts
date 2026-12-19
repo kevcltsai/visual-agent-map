@@ -4065,7 +4065,6 @@ export const en = {
     "Like telling a friend over coffee: relaxed, spoken, talk to “you”, with a question now and then, never stiff.",
   "ui.plain_writing_0_1": "Rewriting {0}/{1}",
   "ui.plain_lacking_0": "Not enough to go on: {0}. Research these cards in Original first, then rewrite.",
-  "ui.plain_outdated_0": "Original updated on {0} card(s)",
   "ui.plain_refused_0": "Not written: {0}.",
   "ui.plain_refused_card_0_1": "{0} ({1})",
   "ui.plain_refused_numbers_0": "a number the original does not have: {0}",
@@ -4073,7 +4072,13 @@ export const en = {
   "ui.plain_refused_other": "the reply was incomplete",
   "ui.plain_start_0": "Tab rewrite: rewriting {0} cards.",
   "ui.plain_start_all_0": "Tab rewrite: rewriting all {0} cards again.",
-  "ui.plain_start_rest_0": "Tab rewrite: writing only the {0} cards not written last time."
+  "ui.plain_start_rest_0": "Tab rewrite: writing only the {0} cards not written last time.",
+  "ui.plain_update_0": "Update {0}",
+  "ui.plain_update_cards_0": "Original changed or added: {0}",
+  "ui.plain_write_0": "Rewrite {0}",
+  "ui.plain_write_cards_0": "Not written yet: {0}",
+  "ui.plain_owed_cards_0": "Not finished rewriting: {0}",
+  "ui.plain_cards_more_0_1": "{0} and more ({1} cards)"
 } as const;
 
 export type TranslationKey = keyof typeof en;

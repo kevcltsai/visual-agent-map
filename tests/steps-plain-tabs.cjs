@@ -591,7 +591,7 @@ test("a tab's ⋯ starts with 改寫這頁 and the number of cards it would writ
 
 test('⋯ has four entries at most and the dialog two fields; a template only fills them', () => {
   const bar = read('experiences/visual-map/plain-tab-bar.ts');
-  assert.equal(bar.match(/createEl\("button"/g).length, 2, 'the tabs and ⋯: no chip, no notice');
+  assert.equal(bar.match(/createEl\("button"/g).length, 3, 'the tabs, their 更新 button and ⋯: no chip, no notice');
   for (const language of ['en', 'zh-TW', 'zh-CN'])
     assert.doesNotMatch(translate(language, 'ui.plain_tab_saved_0', 'x'), /全部|Rewrite all/, 'the hint names the entry of ⋯');
   assert.equal(translate('zh-TW', 'ui.plain_menu_rewrite_0', 4), '改寫這頁（4 張）');
@@ -949,22 +949,22 @@ for (const { kind, question } of KINDS) test(`${kind}: a tab counts the cards wh
   const h = await tree({ question });
   const tab = await h.add();
   await h.read();
-  assert.equal(h.pv.outdated(h.root.id, tab.id), 0, 'nothing is written yet');
+  assert.equal(h.pv.outdated(h.root.id, tab).cards.length, 3, 'nothing is written yet: every card');
   await h.view.treeProof.rewritePlain();
   await h.read();
-  assert.equal(h.pv.outdated(h.root.id, tab.id), 0);
+  assert.equal(h.pv.outdated(h.root.id, tab).cards.length, 0);
   await h.repo.updateNote(h.kids[0].path, { summary: '新的結論' });
   await h.repo.updateNote(h.kids[1].path, { previewSection: '新的預覽' });
   await h.sync();
   await h.read();
-  assert.equal(h.pv.outdated(h.root.id, tab.id), 2);
+  assert.equal(h.pv.outdated(h.root.id, tab).cards.length, 2);
   await h.pv.select(h.root.id, null);
   await h.read();
-  assert.equal(h.pv.outdated(h.root.id, tab.id), 2, 'counted on the original too');
+  assert.equal(h.pv.outdated(h.root.id, tab).cards.length, 2, 'counted on the original too');
   await h.pv.select(h.root.id, tab.id);
   await h.view.treeProof.rewritePlain();
   await h.read();
-  assert.equal(h.pv.outdated(h.root.id, tab.id), 0);
+  assert.equal(h.pv.outdated(h.root.id, tab).cards.length, 0);
 });
 
 test('only the step knows that a tone can retell: no other code of the tabs asks which kind it is', () => {
@@ -1080,22 +1080,141 @@ test('folding a card still works on a tab: it is of the view', () => {
   assert.equal(view.match(/toggleCollapsed\(node\)(;\s*\})?, \[\]\)/g)?.length, 2, 'the button and the key');
 });
 
-for (const { kind, question } of KINDS) test(`${kind}: its bookmarks stand beside it; a tab with updated originals has a dot, and ⋯ rewrites just those`, async () => {
-  const h = await tree({ question });
-  const tab = await h.add();
-  await h.view.treeProof.rewritePlain();
+const ZONES = h => [{ rootId: h.root.id, kind: 'knowledge', rect: { x: 0, y: 0, w: 400, h: 200 } }];
+/** The bookmark column as drawn after a look at the notes, and its update buttons. */
+async function column(h) {
   const stage = element();
   h.view.treeProof.plainBar.mount(stage);
-  const zones = [{ rootId: h.root.id, kind: question ? 'issue' : 'knowledge', rect: { x: 0, y: 0, w: 400, h: 200 } }];
-  const marked = async () => { await h.read(); h.view.treeProof.plainBar.paint(zones); return stage.querySelector('.vam-plain-bar').querySelectorAll('button').filter(button => button.classList.contains('is-outdated')); };
-  assert.equal((await marked()).length, 0);
-  await h.repo.updateNote(h.kids[0].path, { summary: '新的結論' });
+  await h.read();
+  h.view.treeProof.plainBar.paint(ZONES(h));
+  const bar = stage.querySelector('.vam-plain-bar');
+  return { bar, updates: () => bar.querySelectorAll('button').filter(button => button.classList.contains('vam-plain-update')) };
+}
+const click = (button, event = {}) => { for (const fn of button.listeners.click) fn({ detail: 1, timeStamp: 10000, stopPropagation() {}, preventDefault() {}, ...event }); };
+const text = button => button.children.map(child => child.textContent).join('');
+const en = (key, ...args) => translate('en', key, ...args);
+
+for (const { kind, question } of KINDS) test(`${kind}: a tab behind its original has 更新 N 張 above its name, the number ⋯ says, and one press writes those cards only`, async () => {
+  const h = await tree({ children: 3, question });
+  const tab = await h.add();
+  const fresh = await column(h);
+  assert.equal(text(fresh.updates()[0]), en('ui.plain_write_0', 4), 'nothing written yet: 改寫, not 更新');
+  assert.match(fresh.updates()[0].attrs['aria-label'], new RegExp(en('ui.plain_write_cards_0', '.+')));
+  // The third card has nothing to rewrite yet: it gets its text after the tab is written, as an added card does.
+  await h.repo.updateNote(h.kids[2].path, { summary: '', autoPreview: '' });
   await h.sync();
-  const [dot] = await marked();
-  assert.match(dot.getAttribute('aria-label'), /十歲小孩 · (Original updated on 1|原版已更新 1)/);
+  await h.view.treeProof.rewritePlain();
+  assert.equal((await column(h)).updates().length, 0);
+  // Two originals change and one card is new: the new one has no text in this tab yet.
+  await h.repo.updateNote(h.kids[0].path, { summary: '新的結論' });
+  await h.repo.updateNote(h.kids[1].path, { previewSection: '新的預覽' });
+  await h.repo.updateNote(h.kids[2].path, { summary: '新卡的結論' });
+  await h.sync();
+  const stale = await column(h);
+  const [update] = stale.updates();
+  assert.equal(text(update), en('ui.plain_update_0', 3));
+  assert.equal((await moreMenu(h)).titles[0], en('ui.plain_menu_rewrite_0', 3), 'the same number as ⋯');
+  const titles = [h.kids[0], h.kids[1], h.kids[2]].map(node => h.view.notes.get(node.id).title).join(en('ui.list_separator'));
+  assert.ok(update.attrs['aria-label'].includes(en('ui.plain_update_cards_0', titles)), update.attrs['aria-label']);
+  const names = stale.bar.querySelectorAll('button');
+  assert.equal(names[names.indexOf(update) + 1].attrs['aria-selected'], 'true', 'right above the name of its tab');
+  // From the original: the press shows the tab and writes; a second press while it starts does nothing.
+  await h.pv.select(h.root.id, null);
+  const again = await column(h);
+  const asked = h.calls.length, before = notices.length;
+  const [button] = again.updates();
+  click(button);
+  click(button);
+  await until(() => h.calls.length > asked && !h.view.treeProof.levels.plainRunning, 'the rewrite ends');
   assert.equal(h.pv.activeTab(h.root.id), tab.id);
-  await h.view.treeProof.rewritePlain([h.root.id]);
-  assert.equal((await marked()).length, 0);
+  assert.deepEqual(h.calls.slice(asked).flatMap(request => request.cards.map(card => card.id)).sort(), [h.kids[0].id, h.kids[1].id, h.kids[2].id].sort());
+  assert.ok(!notices.slice(before).includes(en('ui.research_all_already_running')));
+  assert.equal((await column(h)).updates().length, 0);
+});
+
+test('the number leaves out what the user edited and what is locked, and keeps what a rewrite still owes', async () => {
+  const h = await tree({ children: 3 });
+  const tab = await h.add();
+  await h.view.treeProof.rewritePlain();
+  await h.view.treeProof.levels.plainRun.ownSummary({ path: h.kids[0].path, title: 'a' }, tab, '我自己寫的');
+  for (const node of h.kids) await h.repo.updateNote(node.path, { summary: `改過 ${node.id}` });
+  await h.repo.updateNote(h.kids[1].path, { aiLocked: true });
+  await h.sync();
+  const shown = await column(h);
+  const expected = await h.view.treeProof.levels.plainPending(h.root.id, tab);
+  assert.equal(text(shown.updates()[0]), en('ui.plain_update_0', expected));
+  await h.view.treeProof.rewritePlain();
+  // A 重新改寫 that is stopped leaves cards that look up to date and are still owed.
+  h.view.treeProof.levels.plainRun.call = (_request, signal) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('stopped'))));
+  const run = h.view.treeProof.rewritePlain([h.root.id], true);
+  await until(() => h.view.treeProof.levels.plainRunning, 'it runs');
+  assert.equal((await column(h)).updates().length, 0, 'no button on any bookmark while a rewrite runs');
+  h.view.researchAll.stopResearchAll();
+  await run;
+  const left = await h.view.treeProof.levels.plainPending(h.root.id, tab);
+  assert.ok(left);
+  assert.equal(text((await column(h)).updates()[0]), en('ui.plain_update_0', left));
+});
+
+test('no button where the map cannot be changed, and more than five names end in 等 N 張', async () => {
+  const h = await tree({ children: 6 });
+  await h.add();
+  const [button] = (await column(h)).updates();
+  assert.ok(button.attrs['aria-label'].includes(en('ui.plain_cards_more_0_1', '', 7).trim().slice(-8)), button.attrs['aria-label']);
+  h.view.treeProof.plainBar.host.editable = () => false;
+  assert.equal((await column(h)).updates().length, 0);
+});
+
+test('a changed original reads that one note and repaints the bookmarks, not the map', async () => {
+  const h = await tree({ children: 6 });
+  await h.add();
+  await h.view.treeProof.rewritePlain();
+  await h.add({ name: 'B', instruction: 'b' });
+  await h.view.treeProof.rewritePlain();
+  await h.pv.select(h.root.id, null);
+  let stamp = 0;
+  const stamps = new Map();
+  for (const node of h.view.map.nodes) {
+    const file = h.app.vault.getAbstractFileByPath(node.path);
+    file.stat = { mtime: ++stamp, size: 1 };
+    stamps.set(node.path, file.stat);
+  }
+  await h.pv.afterPaint();
+  let renders = 0;
+  h.view.render = () => void renders++;
+  const stage = element();
+  h.view.treeProof.plainBar.mount(stage);
+  h.view.treeProof.plainBar.paint(ZONES(h));
+  const reads = [];
+  const read = h.app.vault.read;
+  h.app.vault.read = async file => { reads.push(file.path); return read.call(h.app.vault, file); };
+  await h.repo.updateNote(h.kids[0].path, { summary: '新的結論' });
+  h.app.vault.getAbstractFileByPath(h.kids[0].path).stat = { mtime: ++stamp, size: 2 };
+  reads.length = 0;
+  await h.pv.afterPaint();
+  h.app.vault.read = read;
+  assert.deepEqual(reads, [h.kids[0].path], 'one read for the one note that changed, however many tabs');
+  assert.equal(renders, 0);
+  const updates = stage.querySelector('.vam-plain-bar').querySelectorAll('button').filter(button => button.classList.contains('vam-plain-update'));
+  assert.deepEqual(updates.map(text), [en('ui.plain_update_0', 1), en('ui.plain_update_0', 1)]);
+});
+
+test('a press that only opens a collapsed strip starts nothing; the keyboard and a hovered one do', async () => {
+  const h = await tree();
+  await h.add();
+  const { bar, updates } = await column(h);
+  const fire = (name, event) => { for (const fn of bar.listeners[name] ?? []) fn({ stopPropagation() {}, preventDefault() {}, ...event }); };
+  bar.addClass('is-narrow');
+  fire('pointerenter', { timeStamp: 1000 });
+  let started = 0;
+  h.view.treeProof.plainBar.host.rewrite = () => void started++;
+  click(updates()[0], { timeStamp: 1100 });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(started, 0);
+  click(updates()[0], { timeStamp: 1600 });
+  await until(() => started === 1, 'after the column has opened');
+  click(updates()[0], { detail: 0, timeStamp: 1100 });
+  await until(() => started === 2, 'Enter or Space');
 });
 
 test('with another tree right beside, the bookmarks are a thin strip; with none, as before', () => {

@@ -3794,7 +3794,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_template_friend_tone": "像跟朋友喝咖啡聊天。口語、輕鬆，用「你」來說，偶爾反問一句，不要像報告。",
   "ui.plain_writing_0_1": "改寫中 {0}／{1}",
   "ui.plain_lacking_0": "資料不足：{0}。請先在「原版」研究這些卡片，再改寫。",
-  "ui.plain_outdated_0": "原版已更新 {0} 張",
   "ui.plain_refused_0": "沒寫成的卡片：{0}。",
   "ui.plain_refused_card_0_1": "{0}（{1}）",
   "ui.plain_refused_numbers_0": "出現原版沒有的數字 {0}",
@@ -3802,5 +3801,11 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_refused_other": "回覆不完整",
   "ui.plain_start_0": "分頁改寫：改寫 {0} 張。",
   "ui.plain_start_all_0": "分頁改寫：重新改寫 {0} 張。",
-  "ui.plain_start_rest_0": "分頁改寫：只補上次沒寫到的 {0} 張。"
+  "ui.plain_start_rest_0": "分頁改寫：只補上次沒寫到的 {0} 張。",
+  "ui.plain_update_0": "更新{0}張",
+  "ui.plain_update_cards_0": "原版改過或新增：{0}",
+  "ui.plain_write_0": "改寫{0}張",
+  "ui.plain_write_cards_0": "還沒寫過：{0}",
+  "ui.plain_owed_cards_0": "還沒改寫完：{0}",
+  "ui.plain_cards_more_0_1": "{0} 等 {1} 張"
 };

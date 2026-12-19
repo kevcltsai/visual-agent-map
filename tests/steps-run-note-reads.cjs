@@ -107,3 +107,15 @@ test('a research reads the card above it once for the two texts made of it', asy
   assert.equal(titles, await cards.ancestorPathContext(h.kids[0]));
   assert.match(titles, /^- Root/);
 });
+
+test('a card that starts or is written reads its own note again, not the whole map', async () => {
+  const h = await fast();
+  let hydrates = 0;
+  h.view.mapWrite.hydrate = async () => { hydrates++; };
+  h.start();
+  await h.finished();
+  for (const kid of h.kids) assert.ok((await h.note(kid)).detail.includes('NEW-'));
+  assert.equal(h.view.notes.get(h.root.id).detail, (await h.note(h.root)).detail, 'the integrated card shows its new text');
+  assert.ok(h.view.notes.get(h.root.id).detail.includes('NEW-Root'));
+  assert.equal(hydrates, 0);
+});

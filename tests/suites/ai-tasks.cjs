@@ -256,8 +256,8 @@ integrationTest('prelaunch AI failures release task ownership and preserve start
   await repo.updateNote(n.path, { prompt: 'Research', detail: 'Keep this' });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }); let view;
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), askModel: async () => { assert.fail('provider must not start'); }, mutate: async work => work(), views: () => [view] };
-  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.mapWrite.hydrate = async () => { throw new Error('hydrate failed'); };
-  await assert.rejects(view.researchRun.runAgent(n), /hydrate failed/);
+  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.mapWrite.hydrate = async () => {}; view.render = () => { if (plugin.running.size) throw new Error('first redraw failed'); };
+  await assert.rejects(view.researchRun.runAgent(n), /first redraw failed/);
   assert.equal((await repo.readNote(n.path)).status, 'idea'); assert.equal(plugin.activeTasks.size, 0); assert.equal(plugin.running.size, 0);
 
   const { repo: abortRepo, app: abortApp } = fixture(), abortNode = await topicNote(abortRepo, 'Abort startup cleanup');

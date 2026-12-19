@@ -28,6 +28,7 @@ import { childContribution } from "../../core/integration-content";
 import { TaskOptions, type RunOnceModel, type SynthesisObserver } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession, Action } from "./session/map-session";
+import { rereadNote } from "./reread-note";
 import { describeCard, type CardTaskContext } from "./card-task-context";
 import type { TreeAlignment } from "./tree-alignment";
 import type { ChatRollup } from "./chat-rollup";
@@ -215,7 +216,6 @@ export class TopicIntegration {
     points?: "each" | "omit"
   ): Promise<Map<string, { text: string; figureNames: readonly string[] }>> {
     const briefs = new Map<string, { text: string; figureNames: readonly string[] }>();
-    for (const node of nodes) {
     const tree = this.host.cards().subtreePlanNodes();
     const groups = groupByRoot(
       tree,
@@ -229,6 +229,7 @@ export class TopicIntegration {
       blocks.set(id, known);
       return known;
     };
+    for (const node of nodes) {
       const found = await this.storedBriefOf(node, await languageOf(node), { ...ports, read }, groups, points);
       if (found === "ambiguous") throw Object.assign(new Error("ambiguous"), { code: "ambiguous", detail: node.id });
       if (found) briefs.set(node.id, found);
@@ -307,7 +308,7 @@ export class TopicIntegration {
     );
     if (!planRun && unsure && done.outcome === "written") new Notice(t("ui.summary_unsure_backed_up_0", 1));
     if (planned) session?.settle(id, done.outcome === "none" ? "failed" : done.outcome);
-    if (live()) await this.host.hydrate();
+    if (live()) await rereadNote(this.host.session(), this.plugin.repo, node);
     return done.outcome;
   }
   /**
@@ -520,7 +521,7 @@ export class TopicIntegration {
         };
       },
       onStarted: async () => {
-        await this.host.hydrate();
+        await rereadNote(this.host.session(), this.plugin.repo, node);
         this.host.render();
       },
       buildContext: async note => {
@@ -593,14 +594,15 @@ export class TopicIntegration {
         this.host.recordNoteWrite(node.path, before, after, t("ui.synthesize_subtopics"), true);
         scope?.onSaved?.(after);
         wrote = true;
-        await this.host.hydrate();
+        // The write this runs in reads the changed notes back when it ends; the card shows its new text already now.
+        if (this.map?.id === mapId) this.notes.set(node.id, after);
         this.host.render();
       },
       ...(options?.skipCharts ? {} : { queueCharts }),
       failed,
       notify: message => new Notice(message),
       onSettled: async () => {
-        await this.host.hydrate();
+        await rereadNote(this.host.session(), this.plugin.repo, node);
         // The run has freed the card now: it has seen its basis (a batch or 全部研究 marks its own cards when it ends).
         if (wrote && !this.host.treeRunActive()) await this.host.alignment().markAligned([node.id]);
         this.host.render();

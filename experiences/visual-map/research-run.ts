@@ -3,6 +3,7 @@ import { t, type ContentLanguage } from "../../i18n";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
+import { rereadNote } from "./reread-note";
 import { cardsOverlapAny } from "../../map-layout";
 import { type AiResult, type TaskContext } from "../../ai/types";
 import { type RunStyle } from "../../ai/note-style-store";
@@ -373,7 +374,7 @@ export class ResearchRun {
       userTexts: () => this.cardContext.userTextContext(node.id),
       anchorContext: language => this.anchorContextText(node.id, language),
       onStarted: async () => {
-        await this.mapWrite.hydrate();
+        await rereadNote(this.session, this.plugin.repo, node);
         this.render();
       },
       onWritten: ({ before, after }) => {

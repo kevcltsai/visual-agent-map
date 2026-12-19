@@ -3989,6 +3989,7 @@ export const en = {
   "ui.research_skip_empty_0": "no text in the original {0}",
   "ui.research_skip_same_0": "already up to date {0}",
   "ui.research_skip_edited_0": "kept as you edited it {0}",
+  "ui.research_skip_lacking_0": "{0} need research first",
   "ui.research_failed_cards_0": "Failed: {0}.",
   "ui.research_failed_cards_0_1": "Failed: {0} and others, {1} cards in all.",
   "ui.research_cards_stopped_0": "You stopped {0}; its content is as it was.",
@@ -4033,7 +4034,8 @@ export const en = {
   "ui.plain_template_friend": "Friendly chat",
   "ui.plain_template_friend_tone":
     "Like telling a friend over coffee: relaxed, spoken, talk to “you”, with a question now and then, never stiff.",
-  "ui.plain_writing_0": "Rewriting {0}"
+  "ui.plain_writing_0": "Rewriting {0}",
+  "ui.plain_lacking_0": "Not enough to go on: {0}. Research these cards in Original first, then rewrite."
 } as const;
 
 export type TranslationKey = keyof typeof en;

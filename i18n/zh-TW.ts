@@ -3732,6 +3732,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_skip_empty_0": "原版沒有內容 {0}",
   "ui.research_skip_same_0": "已是最新 {0}",
   "ui.research_skip_edited_0": "保留你改過的 {0}",
+  "ui.research_skip_lacking_0": "{0} 張資料不足",
   "ui.research_failed_cards_0": "失敗的卡片：{0}。",
   "ui.research_failed_cards_0_1": "失敗的卡片：{0}等，共 {1} 張。",
   "ui.research_cards_stopped_0": "你已停止 {0} 個，內容和原來一樣。",
@@ -3771,5 +3772,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_template_kid_tone": "講給十歲小孩聽。用簡單的字和短句，拿學校、遊戲、家裡的事來比喻，口氣活潑。",
   "ui.plain_template_friend": "像朋友聊天",
   "ui.plain_template_friend_tone": "像跟朋友喝咖啡聊天。口語、輕鬆，用「你」來說，偶爾反問一句，不要像報告。",
-  "ui.plain_writing_0": "改寫中 {0}"
+  "ui.plain_writing_0": "改寫中 {0}",
+  "ui.plain_lacking_0": "資料不足：{0}。請先在「原版」研究這些卡片，再改寫。"
 };

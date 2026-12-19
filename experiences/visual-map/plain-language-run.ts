@@ -48,6 +48,7 @@ interface PlainRunContext {
   /** Marks the cards that wait for their text. */
   writing: (ids: ReadonlySet<string>) => void;
 }
+const LACKING_NOTICE_MS = 30000;
 interface PlainTree {
   cards: PlanNode[];
   write: string[];
@@ -90,6 +91,7 @@ export class PlainLanguageRun {
       const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
       const reasons: SkipReason[] = trees.flatMap(tree => tree.leave);
       const failedTitles: string[] = [];
+      const lackingTitles: string[] = [];
       const undo: CardUndoItem[] = [];
       const waiting = new Set<string>();
       // The calls of all trees share one limit.
@@ -126,6 +128,12 @@ export class PlainLanguageRun {
               // A reply that came back is written even when a stop was pressed meanwhile.
               for (const card of batch) {
                 const text = reply.texts.get(card.id);
+                if (reply.lacking.has(card.id)) {
+                  failed.delete(card);
+                  reasons.push("lacking");
+                  lackingTitles.push(card.title);
+                  continue;
+                }
                 const why = reply.rejected.get(card.id);
                 if (!text || why)
                   this.plugin.logs.appendLog("warn", `plain-language card not written whole: ${why ?? "no text"}`);
@@ -153,17 +161,22 @@ export class PlainLanguageRun {
       await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, worker));
       if (failure !== undefined) errorNotice(failure);
       const name = t("ui.plain_rewrite_all");
-      new Notice(
-        runReport({
-          name,
-          stopped: signal.aborted,
-          total: trees.flatMap(tree => tree.cards).length,
-          done,
-          failed: failedTitles.length,
-          failedTitles,
-          reasons
-        })
-      );
+      const report = runReport({
+        name,
+        stopped: signal.aborted,
+        total: trees.flatMap(tree => tree.cards).length,
+        done,
+        failed: failedTitles.length,
+        failedTitles,
+        reasons
+      });
+      // The cards that need research first are named, and the message stays long enough to be read.
+      if (lackingTitles.length)
+        new Notice(
+          `${report} ${t("ui.plain_lacking_0", lackingTitles.join(t("ui.list_separator")))}`,
+          LACKING_NOTICE_MS
+        );
+      else new Notice(report);
       if (!run.live()) return;
       this.pushUndo(undo, name);
       if (undo.length) await this.host.mapWrite().hydrate();

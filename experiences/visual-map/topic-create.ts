@@ -114,6 +114,23 @@ export class TopicCreate {
       release?.();
     }
   }
+  /**
+   * The note of a card that did not reach the map goes to Unassigned (never deleted): left in Notes/ it would belong to no
+   * map and could come back later as a card nobody added. Nothing is moved when the map lists it or cannot be read.
+   */
+  private async parkUnlisted(node: MapNode, mapPath: string, mapId: string): Promise<void> {
+    const repo = this.plugin.repo;
+    try {
+      if ((await repo.readMap(mapPath)).nodes.some(item => item.id === node.id)) return;
+      this.notes.delete(node.id);
+      if (!repo.app.vault.getAbstractFileByPath(node.path)) return;
+      const parked = await repo.moveUnique(node.path, repo.topicFolder(mapPath, "Unassigned"));
+      await repo.setLifecycle(parked, mapId, "", "unassigned");
+      await this.plugin.rebuildDerivedData({ roots: [], paths: [parked] });
+    } catch {
+      // The caller reports why the card was not made.
+    }
+  }
   /** Makes a topic card (see `addNode`); returns it as placed, or undefined when none was made. */
   async createNode(
     parentNode: MapNode | null,
@@ -176,6 +193,8 @@ export class TopicCreate {
           }
         : {})
     };
+    const mapPath = this.path,
+      mapId = this.map.id;
     let node: MapNode;
     let preview: string | undefined;
     if (deferred) {
@@ -267,6 +286,7 @@ export class TopicCreate {
     } catch (error) {
       if (this.cardTextEdit.inlineName?.id === node.id) this.cardTextEdit.inlineName = null;
       if (deferred) this.notes.delete(node.id);
+      else await this.parkUnlisted(node, mapPath, mapId);
       throw error;
     }
     if (!focus) return this.map?.nodes.find(n => n.id === node.id) ?? node;

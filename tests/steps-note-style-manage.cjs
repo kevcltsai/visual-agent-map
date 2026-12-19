@@ -345,6 +345,11 @@ test('saveRecipe: when the style file cannot be written, the structure file writ
   };
   assert.equal(await run(), edit.base);
   assert.equal(await run(v => { v.files[structure('Own')] = 'edited elsewhere'; }), 'edited elsewhere');
+  // the style file was written although the write reported a failure: it names the new structure, which stays
+  const landed = await makeStore({}), make = landed.v.port.create;
+  landed.v.port.create = async (path, text) => { await make(path, text); if (path === recipeFile) throw new Error('late'); };
+  assert.equal((await landed.store.saveRecipe({ name: 'Mine', ...parts, structureEdit: edit })).ok, false);
+  assert.ok(structure('Mine') in landed.v.files);
 });
 
 test('refresh: new structures and new styles come into use together - while the files are still being read, the lists stay as they were', async () => {

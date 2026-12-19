@@ -1685,7 +1685,7 @@ export class NoteStyleStore {
           if (next !== live) await port.modify(path, next);
           this.recipes.set(original.name, next);
         } catch {
-          await structure.undo();
+          await structure.undo(path, live);
           return { ok: false, reason: "write-failed" };
         }
         return { ok: true, ref: fileRef(original.name) };
@@ -1708,7 +1708,7 @@ export class NoteStyleStore {
         await port.create(`${dirs.recipe}/${name}.md`, text);
         this.recipes.set(name, text);
       } catch {
-        await structure.undo();
+        await structure.undo(`${dirs.recipe}/${name}.md`);
         return { ok: false, reason: "write-failed" };
       }
       return { ok: true, ref: fileRef(name) };

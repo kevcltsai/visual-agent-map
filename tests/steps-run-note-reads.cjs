@@ -132,3 +132,17 @@ test('the sources a caller has just read are not read again by the batch; withou
   await h.view.multiResearch.batchSources([group], 1, { model: 'gpt-6-luna', reasoning: 'low' }, undefined);
   assert.equal(reads, 2);
 });
+
+test('progress steps that come together redraw the map once, and the end draws at once', async () => {
+  const { ProgressRender } = load('experiences/visual-map/progress-render.ts', { obsidian });
+  let drawn = 0;
+  const progress = new ProgressRender(() => drawn++);
+  for (let i = 0; i < 5; i++) progress.soon();
+  assert.equal(drawn, 0);
+  await poll(() => drawn === 1, 'the redraw');
+  progress.soon();
+  progress.now();
+  assert.equal(drawn, 2);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(drawn, 2, 'the one that waited is not drawn after the end');
+});

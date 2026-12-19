@@ -5,6 +5,7 @@ import type VisualAgentMapPlugin from "../../main";
 import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder, type Note } from "../../repository";
+import { ProgressRender } from "./progress-render";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { deepSummaryOf, summaryLead } from "../../core/deep-summary";
 import { followedPreview } from "../../core/repository-note-body";
@@ -195,6 +196,9 @@ export class ResearchLevels {
     briefResearch: card => void this.card(card.id),
     rewriteSummary: card => void this.rewriteSummary(card.id)
   };
+  private readonly progress = new ProgressRender(() => {
+    if (!this.host.closed()) this.host.render();
+  });
   /** The rewritten version of a tree (see plain-language-run.ts). */
   readonly plainRun: PlainLanguageRun;
   constructor(
@@ -269,12 +273,12 @@ export class ResearchLevels {
       this.writing = null;
       this.plainRunning = false;
       this.host.researchAllRuns().end(key, controller);
-      if (!this.host.closed()) this.host.render();
+      this.progress.now();
     }
   }
   private markWriting(path: string, ids: ReadonlySet<string>, tabs?: ReadonlyMap<string, PlainTab>): void {
     this.writing = { path, ids: new Set(ids), tabs };
-    if (!this.host.closed()) this.host.render();
+    this.progress.soon();
   }
   /** 淺研究 of one card, beside whatever else runs on the map; it is stopped on the card like any research. */
   async card(id: string): Promise<void> {

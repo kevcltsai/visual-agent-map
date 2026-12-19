@@ -15,6 +15,7 @@ import { instructionLanguageOf, t } from "../../i18n";
 import { Notice } from "obsidian";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import { knowledgeBrief } from "../../core/steps/task/fragments";
+import { ProgressRender } from "./progress-render";
 import { condenseRequest, sharedSourceFindings, withMapSources } from "../../core/source-gateway";
 import { MapSession } from "./session/map-session";
 import { type MapNode } from "../../map-model";
@@ -127,9 +128,9 @@ export class MultiResearch {
       proofTree?: readonly PlanNode[];
       /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
       chartOwner?: AbortSignal;
-    }
       /** `referenceGroups` holds the map's sources as read just now: the batch does not read them again. */
       sourcesRead?: boolean;
+    }
   ): Promise<void> {
     let told = false;
     const tell = (outcome: ChatResearchOutcome): void => {
@@ -180,9 +181,9 @@ export class MultiResearch {
       proofTree?: readonly PlanNode[];
       /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
       chartOwner?: AbortSignal;
-    }
       /** `referenceGroups` holds the map's sources as read just now: the batch does not read them again. */
       sourcesRead?: boolean;
+    }
   ): Promise<void> {
     // The final question is worked out from what the research finds, never looked up itself (the program integrates it last).
     const wanted = (explicitIds ?? [...this.selection.state.multiSelected]).filter(
@@ -286,6 +287,9 @@ export class MultiResearch {
         if (retryBatchKey && this.plugin.expansionBatches.get(retryBatchKey)?.status !== "running")
           this.plugin.expansionBatches.delete(retryBatchKey);
         let reported = false;
+        const progress = new ProgressRender(() => {
+          if (!this.closed) this.render();
+        });
         let skipped = 0;
         // Older notes the parents' integrations read as summaries only (the planned batch's parents).
         let summaryOnly = 0;
@@ -701,7 +705,8 @@ export class MultiResearch {
                   topics: [...topics.values()]
                 });
               }
-              if (!this.closed) this.render();
+              if (state?.status === "running") progress.soon();
+              else progress.now();
             },
             signal,
             planExtras && plan?.outline ? { ...planExtras, prepare: prepareOutline } : planExtras

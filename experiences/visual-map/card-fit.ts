@@ -41,6 +41,9 @@ export interface CardFitHost {
 /** The card heights each map was last drawn with since the plugin started, also by a view that is closed now (by plugin and map id). */
 const lastDrawn = new WeakMap<object, Map<string, ReadonlyMap<string, number>>>();
 
+/** A cover's frame before the picture's shape is known (styles.css `.vam-card-cover`). */
+const COVER_PLACEHOLDER = 96;
+
 /** The height of a drawn card: fitting its shape, marking what it cuts, and tidying the map when a card grew late. */
 export class CardFit {
   private settling = false;
@@ -197,6 +200,7 @@ export class CardFit {
     if (this.noteLoading.noteLoad) return;
     // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).
     if (this.mapCanvas.zoomTier !== "normal") this.holdDetailHeights(false);
+    if (opening && sized?.dataset?.nodeId) this.uncoverPictures([[sized.dataset.nodeId, sized]]);
     // A picture of the map's first look is recorded and moves nothing, in a zoom tier like at normal zoom.
     if (opening && sized?.dataset?.nodeId && this.mapCanvas.zoomTier !== "normal")
       this.mapLayout.heightsSeen.set(sized.dataset.nodeId, sized.offsetHeight);
@@ -228,6 +232,8 @@ export class CardFit {
       // A map saved when summaries were cut at 3 lines has its cards placed for those heights. Cards whose summary now shows
       // more lines are looked at once; only a card really covering another moves, so a map without overlap is not written.
       for (const id of this.cardsPastOldClamp()) grew.add(id);
+      this.mapLayout.relaid = false;
+      this.uncoverPictures(this.mapCanvas.cardEls);
     }
     if (!selecting) this.rememberDrawn(this.map.id, now);
     if (this.runsOver() && !this.settling) {
@@ -251,7 +257,9 @@ export class CardFit {
     const previous = this.mapLayout.heightsSeen;
     const pictured = new Map<string, number>();
     for (const [id, card] of this.mapCanvas.cardEls)
-      if (previous.has(id) && card.querySelector(".vam-card-cover")) pictured.set(id, card.offsetHeight);
+      // After a new layout, a card unfolded just now has no seen height: its picture gets room too.
+      if ((previous.has(id) || this.mapLayout.relaid) && card.querySelector(".vam-card-cover"))
+        pictured.set(id, card.offsetHeight);
     const grew = cardsChangedHeight(previous, pictured);
     if (!grew.size) return;
     const now = new Map(previous);
@@ -263,6 +271,36 @@ export class CardFit {
     this.rememberDrawn(this.map!.id, now);
     if (this.settling) for (const id of grew) this.settleLater.add(id);
     else this.queueSettle(grew, previous);
+  }
+  /**
+   * A map saved before its pictures arrived: the layout put a card exactly its usual space under a card as high as that one
+   * is without the picture, so the picture now covers it. That is pushed apart and saved, with no undo step. A card the user
+   * put over another does not stand on that exact spot, and stays.
+   */
+  private uncoverPictures(cards: Iterable<[string, HTMLElement]>): void {
+    const ids = new Set<string>();
+    for (const [id, card] of cards) {
+      const cover = card.querySelector?.<HTMLElement>(".vam-card-cover");
+      if (!cover) continue;
+      const bare = card.offsetHeight - cover.offsetHeight + COVER_PLACEHOLDER;
+      if (this.mapLayout.placedUnder(this.map!, id, bare, card.offsetHeight)) ids.add(id);
+    }
+    if (!ids.size) return;
+    const mapId = this.map!.id;
+    void this.plugin
+      .mutate(async () => {
+        if (!this.map || this.closed || this.map.id !== mapId || this.renderHold > 0 || this.history.grouping) return;
+        if (!this.mapLayout.crowded(this.map, ids)) return;
+        await this.mapWrite.followGrowth(
+          map => this.mapLayout.tidyAfterResize(map, ids),
+          { ids, waits: false },
+          [],
+          true
+        );
+      })
+      .catch(() => {
+        // Only the tidy-up failed; the user can lay the map out by hand.
+      });
   }
   /** A map opened zoomed out had no first look yet (settleCardHeights skips the zoom tiers): when the zoom returns to normal it gets it. */
   settleFirstLookAfterTier(): void {

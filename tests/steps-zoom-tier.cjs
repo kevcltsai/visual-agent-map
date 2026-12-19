@@ -372,3 +372,18 @@ test('B28-x: the overview rule lets the new-card name field show (same rule as t
   const others = rules.filter(r => /is-zoom-|is-zoomed-out/.test(r.sel) && /visibility:\s*hidden/.test(r.body) && r !== hide);
   assert.deepEqual(others.map(r => r.sel).filter(s => /card-title-input/.test(s)), []);
 });
+
+test('cards unfolded while zoomed have no seen height: their pictures still get room after a new layout', () => {
+  const { view, cards } = detailView({ a: 119, b: 376 });
+  view.map.viewport.zoom = 1.5; view.mapCamera.transform();
+  const queued = [];
+  view.cardFit.queueSettle = grew => queued.push([...grew]);
+  cards.b.pictured = true;
+  view.mapLayout.heightsSeenMap = view.map.id;
+  view.mapLayout.heightsSeen = new Map([['a', 119]]);
+  view.cardFit.settleCardHeights();
+  assert.deepEqual(queued, [], 'zooming alone moves nothing');
+  view.mapLayout.relaid = true;
+  view.cardFit.settleCardHeights();
+  assert.deepEqual(queued, [['b']]);
+});

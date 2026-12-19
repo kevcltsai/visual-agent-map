@@ -30,6 +30,8 @@ export interface MapCanvasHost {
   closed(): boolean;
   externalRefresh(): boolean;
   editingTextId(): string | null;
+  /** A pointer button is down: a redraw now would replace the pressed control before its click. */
+  pointerHeld(): boolean;
   render(): void;
 }
 
@@ -87,6 +89,9 @@ export class MapCanvas {
   }
   private get externalRefresh(): boolean {
     return this.host.externalRefresh();
+  }
+  get pointerHeld(): boolean {
+    return this.host.pointerHeld();
   }
   private get editingTextId(): string | null {
     return this.host.editingTextId();
@@ -169,6 +174,9 @@ export class MapCanvas {
    * search bar) and returns the function that puts focus back on it once the view is rebuilt.
    */
   holdMapFocus(): () => void {
+    // This repaint takes the field out of the page: a composition in it is over, and the redraw waiting for it is this one.
+    this.composing = null;
+    this.renderAfterComposing = false;
     const current = this.contentEl?.ownerDocument?.activeElement ?? null;
     // A card is handed back by paint's own card path; fields, the chat and the search bar restore themselves.
     const ownRestore = [
@@ -224,6 +232,38 @@ export class MapCanvas {
     return this.chat?.isInput(active)
       ? this.chat.isComposing
       : this.contentEl.contains(active) && !!active?.matches("input, textarea, select");
+  }
+  /** The field an input method is composing in, and whether a redraw waits for it. */
+  private composing: EventTarget | null = null;
+  private renderAfterComposing = false;
+  composingStarts(field: EventTarget | null): void {
+    this.composing = field;
+  }
+  composingEnds(): void {
+    this.composing = null;
+    if (!this.renderAfterComposing) return;
+    this.renderAfterComposing = false;
+    // After the field has taken the composed text, and after the click of a press that ended the composition.
+    const draw = (): void => {
+      if (this.closed) return;
+      if (this.pointerHeld) window.setTimeout(draw, 50);
+      else this.renderPreservingFocus();
+    };
+    window.setTimeout(draw, 0);
+  }
+  /**
+   * True while an input method composes in a field of the view: a redraw would replace or move the field, which breaks the
+   * composition off half way, so it happens when the composition ends. A field that lost focus or its place holds nothing.
+   */
+  holdWhileComposing(): boolean {
+    const field = this.composing as HTMLElement | null;
+    if (!field) return false;
+    if (this.closed || !field.isConnected || field.ownerDocument.activeElement !== field) {
+      this.composing = null;
+      this.renderAfterComposing = false;
+      return false;
+    }
+    return (this.renderAfterComposing = true);
   }
   /** A client point in the stage's own units (what `x` and `y` of a canvas item mean). Null when there is no canvas. */
   stagePoint(client: { x: number; y: number } | null): { x: number; y: number } | null {

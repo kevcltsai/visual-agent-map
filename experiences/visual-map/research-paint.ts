@@ -162,14 +162,15 @@ export class ResearchPaint {
     this.researchStageClock.researchSigs.set(path, sig);
     return true;
   }
-  private scheduleResearchRender(): void {
+  /** A full redraw as soon as no card is dragged and no field is typed in. */
+  scheduleResearchRender(): void {
     if (this.researchRenderTimer !== null) return;
     this.researchRenderTimer = window.setTimeout(() => {
       this.researchRenderTimer = null;
       if (this.closed) return;
       // Like AIM progress: never interrupt a drag or an open input; try again shortly instead.
       const typing = this.mapCanvas.typingInField();
-      if (this.canvasHold.dragging || typing) this.scheduleResearchRender();
+      if (this.canvasHold.dragging || typing || this.mapCanvas.pointerHeld) this.scheduleResearchRender();
       else this.mapCanvas.renderPreservingFocus();
     }, 150);
   }
@@ -263,8 +264,8 @@ export class ResearchPaint {
   private researchedCount(): number {
     return (this.map?.nodes ?? []).filter(node => this.notes.get(node.id)?.status === "completed").length;
   }
-  /** `rewriting`: the cards 全部改寫 still has to write, shown where research shows how many it runs. */
-  renderResearchProgress(parent: HTMLElement, rewriting: number): void {
+  /** `plain`: how far 全部改寫 is, shown where research shows how many it runs; so is 深摘要. */
+  renderResearchProgress(parent: HTMLElement, plain: { done: number; total: number } | null): void {
     const nodes = this.map?.nodes ?? [];
     const done = this.researchedCount();
     const progress = parent.createDiv("vam-research-progress");
@@ -283,8 +284,21 @@ export class ResearchPaint {
       node => this.plugin.topicRuns.isBusy(node.path) || this.plugin.quickExpandPending?.has(node.path)
     ).length;
     if (running) progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.researching_0", running) });
-    if (rewriting)
-      progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.plain_writing_0", rewriting) });
+    if (plain)
+      progress.createSpan({
+        cls: "vam-status vam-status-running",
+        text: t("ui.plain_writing_0_1", plain.done, plain.total)
+      });
+    const outline = this.host.cardMarks().outlineLevels.outlineProgress();
+    if (outline)
+      progress.createSpan({
+        cls: "vam-status vam-status-running",
+        text: t(
+          outline.looking ? "ui.research_outline_looking_0_1" : "ui.research_outline_progress_0_1",
+          outline.done,
+          outline.total
+        )
+      });
   }
   /** A topic waiting in a batch (multi-topic or shallow research) for a free slot; it is not running yet. */
   isResearchQueued(node: MapNode): boolean {

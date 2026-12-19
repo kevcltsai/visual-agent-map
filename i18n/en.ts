@@ -3107,7 +3107,6 @@ export const en = {
   "ui.settings_group_debug": "Debugging",
   "ui.settings_group_workspace": "Workspace",
   "ui.settings_group_book": "Models for picture books",
-  "ui.settings_group_plain_templates": "Tone templates",
   "ui.settings_language_desc": "Only changes VAM, not Obsidian's language.",
   "ui.settings_model_in_chat": "Set them in the chat box. Every mind map, chat and note uses them.",
   "ui.settings_ai_task_timeout_name": "AI task time limit",
@@ -3987,10 +3986,15 @@ export const en = {
   "ui.research_switch_off_0": "{0}: off",
   "ui.research_level_kept_0": "Your own summaries kept: {0}.",
   "ui.research_outline_tag_writing": "Summarizing",
+  "ui.research_outline_tag_queued": "Queued",
   "ui.research_outline_finished_0_1_2_3_4_5":
     "{0} finished, {1} cards: {2} updated, {3} of your own kept, {4} skipped, {5} failed.",
   "ui.research_outline_stopped_0_1_2_3_4_5":
     "{0} stopped, {1} cards: {2} updated, {3} of your own kept, {4} skipped, {5} failed.",
+  "ui.research_outline_progress_0_1": "Detailed summaries {0}/{1}",
+  "ui.research_outline_looking_0_1": "Looking up sources, detailed summaries {0}/{1}",
+  "ui.research_outline_all_0": "Detailed summaries: rewriting all {0} cards.",
+  "ui.research_outline_rest_0": "Detailed summaries: writing only the {0} cards not written last time.",
   "ui.research_run_finished_0_1_2_3_4": "{0} finished, {1} cards: {2} updated, {3} skipped, {4} failed.",
   "ui.research_run_stopped_0_1_2_3_4": "{0} stopped, {1} cards: {2} updated, {3} skipped, {4} failed.",
   "ui.research_skipped_why_0": "Skipped: {0}.",
@@ -4059,19 +4063,7 @@ export const en = {
   "ui.plain_template_friend": "Friendly chat",
   "ui.plain_template_friend_tone":
     "Like telling a friend over coffee: relaxed, spoken, talk to “you”, with a question now and then, never stiff.",
-  "ui.plain_template_story": "Story",
-  "ui.plain_template_story_tone":
-    "Retell the idea as a short story or fable, with one or two characters who live through it. The story must still carry the idea and the conditions it holds under.",
-  "ui.plain_template_example": "Everyday examples",
-  "ui.plain_template_example_tone":
-    "Explain every point through an everyday example, such as shopping, commuting or housework: the example first, then what it shows.",
-  "ui.plain_template_points": "Key points",
-  "ui.plain_template_points_tone":
-    "Keep only the key points in the summary and the preview: one short, plain sentence per point, each on its own line. No opening or closing lines.",
-  "ui.plain_template_doubter": "Other side",
-  "ui.plain_template_doubter_tone":
-    "Start from someone who doubts or disagrees: say the objection they would most likely raise, then answer it point by point. Stay fair to them.",
-  "ui.plain_writing_0": "Rewriting {0}",
+  "ui.plain_writing_0_1": "Rewriting {0}/{1}",
   "ui.plain_lacking_0": "Not enough to go on: {0}. Research these cards in Original first, then rewrite.",
   "ui.plain_outdated_0": "Original updated on {0} card(s)",
   "ui.plain_refused_0": "Not written: {0}.",
@@ -4079,16 +4071,9 @@ export const en = {
   "ui.plain_refused_numbers_0": "a number the original does not have: {0}",
   "ui.plain_refused_links_0": "a link the original does not have: {0}",
   "ui.plain_refused_other": "the reply was incomplete",
-  "ui.plain_templates_intro": "The templates the New tab dialog offers. A template only fills in the name and tone.",
-  "ui.plain_templates_empty": "No templates yet.",
-  "ui.plain_templates_add": "New template",
-  "ui.plain_templates_restore": "Restore default templates",
-  "ui.plain_templates_restored_0": "Added back {0} default templates.",
-  "ui.plain_templates_all_there": "All default templates are already there.",
-  "ui.plain_templates_edit": "Edit",
-  "ui.plain_templates_edit_title": "Edit template",
-  "ui.plain_templates_delete": "Delete",
-  "ui.plain_templates_manage": "Manage templates…"
+  "ui.plain_start_0": "Tab rewrite: rewriting {0} cards.",
+  "ui.plain_start_all_0": "Tab rewrite: rewriting all {0} cards again.",
+  "ui.plain_start_rest_0": "Tab rewrite: writing only the {0} cards not written last time."
 } as const;
 
 export type TranslationKey = keyof typeof en;

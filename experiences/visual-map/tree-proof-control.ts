@@ -242,10 +242,11 @@ export class TreeProofControl {
   workOn(id: string): { writing: boolean; running: boolean } {
     const node = this.session.map?.nodes.find(item => item.id === id);
     return {
-      writing: this.levels.isWriting(id),
+      writing: this.levels.isWriting(id) || this.levels.holdsStep(id),
       running:
         !!node &&
-        (this.cardRuns.holds(node, "write") ||
+        (this.levels.holdsStep(id) ||
+          this.cardRuns.holds(node, "write") ||
           this.cardRuns.holds(node, "merge") ||
           !!this.plugin.expansionCoordinator?.isQueued(node.path))
     };

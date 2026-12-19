@@ -80,6 +80,13 @@ export interface TextNodeLayerHost {
   suppressClicksUntil(time: number): void;
 }
 
+/** What was typed in an open text editor and what was selected in it, for the editor a repaint opens again. */
+interface TextDraft {
+  id: string;
+  value: string;
+  selection: [number, number];
+}
+
 /** The map's text blocks: drawing them, typing in them, linking them to cards, moving, resizing and adding them. */
 export class TextNodeLayer {
   constructor(private readonly host: TextNodeLayerHost) {}
@@ -138,9 +145,9 @@ export class TextNodeLayer {
   /** Removes the link-mode listeners from the stage they were put on. */
   private endLinkListeners: (() => void) | null = null;
   /** Detaches the open text editor without saving and returns its draft, so a repaint can reopen it (null when none is open). */
-  suspendTextEdit: (() => { id: string; value: string }) | null = null;
+  suspendTextEdit: (() => TextDraft) | null = null;
   /** Draft carried across a repaint; renderTextNodes reopens the editor with it. */
-  textEditDraft: { id: string; value: string } | null = null;
+  textEditDraft: TextDraft | null = null;
   private canAddText(): boolean {
     return this.canvasItemEdits.canEditText() && !this.textAddLocked();
   }
@@ -273,7 +280,7 @@ export class TextNodeLayer {
       this.mapCanvas.focusItemId = null;
       this.mapCanvas.focusNodeId = null; // the editor owns focus; paint must not hand it back to a card (that blur would commit and close)
       this.mapCanvas.focusResizeNodeId = null;
-      this.startTextEdit(draft.id, draft.value);
+      this.startTextEdit(draft.id, draft.value, draft.selection);
     } else if (pending && this.mapCanvas.textEls.has(pending)) {
       this.mapCanvas.focusItemId = null;
       this.mapCanvas.focusNodeId = null; // the editor owns focus; paint must not hand it back to a card (that blur would commit and close)
@@ -648,7 +655,7 @@ export class TextNodeLayer {
     this.mapCanvas.announcer?.setText(t("ui.text_node_added"));
   }
   /** Swaps the node's text for a textarea: Cmd/Ctrl+Enter or leaving it saves, Esc cancels, an empty text removes the node. */
-  private startTextEdit(id: string, draft?: string): void {
+  private startTextEdit(id: string, draft?: string, selection?: TextDraft["selection"]): void {
     const el = this.mapCanvas.textEls.get(id);
     const text = (this.map?.canvasItems ?? []).find((item): item is TextItem => item.kind === "text" && item.id === id);
     if (!el || !text || !this.canvasItemEdits.canEditText() || this.editingTextId) return;
@@ -704,7 +711,7 @@ export class TextNodeLayer {
       done = true;
       this.editingTextId = null;
       this.suspendTextEdit = null;
-      return { id, value: input.value };
+      return { id, value: input.value, selection: [input.selectionStart, input.selectionEnd] };
     };
     const commit = (): void => {
       if (done) return;
@@ -736,7 +743,8 @@ export class TextNodeLayer {
     input.addEventListener("blur", commit);
     if (!this.mapCanvas.mapWindowIsActive()) return;
     input.focus({ preventScroll: true });
-    input.select?.();
+    if (selection) input.setSelectionRange?.(...selection);
+    else input.select?.();
   }
   /** A save that failed gives the typed text back in the editor, unless it was stored or the user is typing somewhere else. */
   private reopenTextEdit(id: string, value: string): void {

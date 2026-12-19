@@ -2271,6 +2271,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-plain-bar button.is-outdated { position: relative; }
 .vam-plain-bar button.is-outdated::after { content: ""; position: absolute; top: 3px; left: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: white; }
 .vam-plain-bar.is-tight button { flex-shrink: 1; min-height: 22px; padding: 2px 0; }
+/* The dot has its own room above the name (after .is-tight, whose padding it must win over). */
+.vam-plain-bar button.is-outdated { padding-top: 12px; }
 .vam-plain-bar.is-edge button { border-radius: 9px 0 0 9px; }
 .vam-plain-bar button:hover { background: var(--vam-plain-color); color: white; filter: none; }
 .vam-plain-bar button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }

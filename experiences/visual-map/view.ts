@@ -945,6 +945,8 @@ export class VisualAgentMapView extends ItemView {
     });
     this.registerDomEvent(this.contentEl, "keydown", event => this.onMapKeydown(event));
     this.registerDomEvent(this.contentEl, "focusin", event => this.uiParts.trackMapFocus(event.target));
+    this.registerDomEvent(this.contentEl, "compositionstart", event => this.mapCanvas.composingStarts(event.target));
+    this.registerDomEvent(this.contentEl, "compositionend", () => this.mapCanvas.composingEnds());
     this.mapWindow.bind();
     await this.plugin.ready;
     if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
@@ -1213,12 +1215,8 @@ export class VisualAgentMapView extends ItemView {
   get mapPath(): string {
     return this.path;
   }
-  /** An AI run settled: reload and redraw once the queue is free. */
   reloadAfterAiRun(): void {
-    this.mapQueue.enqueue(async () => {
-      await this.mapWrite.hydrate();
-      this.render();
-    });
+    this.mapDiskSync.reloadAfterAiRun(() => this.researchPaint.scheduleResearchRender());
   }
   private selectToolsState?: SelectTools;
   /** The Drag | Select switch, the S and T keys and the finish-selection tool (select-tools.ts). */
@@ -2784,6 +2782,7 @@ export class VisualAgentMapView extends ItemView {
       this.renderPending = true;
       return;
     }
+    if (this.mapCanvas.holdWhileComposing()) return;
     this.paint();
     // Outside paint(): the paint tail is pinned by the view.ts wiring tests (34, 42).
     this.noteLoading.lockWhileLoading();
@@ -2909,7 +2908,7 @@ export class VisualAgentMapView extends ItemView {
     this.headerBar.renderNewMapButton(toolbar);
     // A picture book shows its own progress bar (running, stopped or done): the "researched x / y" meter is hidden while it is there.
     if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading() && !this.bookBar.showsBookBar())
-      this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainLeft());
+      this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainProgress());
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
     if (this.map) this.headerBar.renderHeaderActions(headerActions);
     this.bookBar.renderBookPipelineBar(toolbar);
@@ -5380,6 +5379,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       externalRefresh: () => this.externalRefresh,
       editingTextId: () => this.textNodes.editingTextId,
+      pointerHeld: () => this.cardTextEdit.pointerHeld,
       render: () => this.render()
     }));
   }

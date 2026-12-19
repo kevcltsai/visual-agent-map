@@ -169,14 +169,31 @@ export class MapDiskSync {
       // composition in it counts as editing (same rule as changed()).
       const editing = this.mapCanvas.typingInField();
       if ((!editing || structureChanged) && !this.canvasHold.dragging) this.render();
-      else {
-        // Cards are refreshed without redrawing the edges each time (a redraw reads every card's layout); once at the end.
-        const nodes = this.map.nodes;
-        this.cardMarks.withPaintMarks(() => {
-          for (const node of nodes) this.refreshCard(node, false, false);
-        });
-        this.edgeLayer.drawEdges();
-      }
+      else this.refreshCards();
     }
+  }
+  /**
+   * An AI run settled: reload once the queue is free, then redraw. While the user types in a field only the cards change,
+   * and `later` asks for the full redraw when the typing ends.
+   */
+  reloadAfterAiRun(later: () => void): void {
+    this.mapQueue.enqueue(async () => {
+      await this.mapWrite.hydrate();
+      if (!this.mapCanvas.typingInField()) {
+        this.render();
+        return;
+      }
+      this.refreshCards();
+      later();
+    });
+  }
+  /** Shows the notes on the cards already drawn, without replacing any element (a field being typed in stays). */
+  refreshCards(): void {
+    // Cards are refreshed without redrawing the edges each time (a redraw reads every card's layout); once at the end.
+    const nodes = this.map?.nodes ?? [];
+    this.cardMarks.withPaintMarks(() => {
+      for (const node of nodes) this.refreshCard(node, false, false);
+    });
+    this.edgeLayer.drawEdges();
   }
 }

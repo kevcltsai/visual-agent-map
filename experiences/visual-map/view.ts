@@ -703,6 +703,7 @@ export class VisualAgentMapView extends ItemView {
       contentEl: () => this.contentEl,
       canvasHold: () => this.canvasHold,
       cardTextEdit: () => this.cardTextEdit,
+      mapCanvas: () => this.mapCanvas,
       onFocus: () => this.onMapWindowFocus()
     }));
   }
@@ -944,7 +945,11 @@ export class VisualAgentMapView extends ItemView {
       capture: true
     });
     this.registerDomEvent(this.contentEl, "keydown", event => this.onMapKeydown(event));
-    this.registerDomEvent(this.contentEl, "focusin", event => this.uiParts.trackMapFocus(event.target));
+    this.registerDomEvent(this.contentEl, "focusin", event => {
+      this.uiParts.trackMapFocus(event.target);
+      // A message is matched with the cards of all maps: they are read while it is written, not once it is sent (seconds in a large vault).
+      if (this.chat?.isInput(event.target)) void this.plugin.knowledgeIndex?.get().catch(() => {});
+    });
     this.registerDomEvent(this.contentEl, "compositionstart", event => this.mapCanvas.composingStarts(event.target));
     this.registerDomEvent(this.contentEl, "compositionend", () => this.mapCanvas.composingEnds());
     this.mapWindow.bind();
@@ -1622,7 +1627,8 @@ export class VisualAgentMapView extends ItemView {
       cardMarks: () => this.cardMarks,
       edgeLayer: () => this.edgeLayer,
       render: () => this.render(),
-      refreshCard: (node, redraw, measure) => this.refreshCard(node, redraw, measure)
+      refreshCard: (node, redraw, measure) => this.refreshCard(node, redraw, measure),
+      renderLater: () => (this.renderWhenShown = true)
     }));
   }
   private cardBodyState?: CardBody;
@@ -1751,12 +1757,12 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       mapCamera: () => this.mapCamera,
       selection: () => this.selection,
+      paintSelection: touched => this.selectionState.commitSelection(null, this.selection.state.selected, touched),
       noteLoading: () => this.noteLoading,
       mapQueue: () => this.mapQueue,
       topicRemoval: () => this.topicRemoval,
       crossMapPaste: () => this.crossMapPaste,
       presentationSession: () => this.presentationSession,
-      render: () => this.render(),
       offTab: ids => this.treeProof.plain.refuses(ids)
     }));
   }
@@ -2782,7 +2788,7 @@ export class VisualAgentMapView extends ItemView {
       this.renderPending = true;
       return;
     }
-    if (this.mapCanvas.holdWhileComposing()) return;
+    if (this.mapCanvas.holdWhileComposing() || this.mapCanvas.holdWhileTyping()) return;
     this.paint();
     // Outside paint(): the paint tail is pinned by the view.ts wiring tests (34, 42).
     this.noteLoading.lockWhileLoading();

@@ -115,29 +115,41 @@ export class MapCamera {
   applyStageTransform(): void {
     if (!this.map || !this.mapCanvas.stageEl) return;
     const { x, y, zoom } = this.map.viewport;
-    this.mapCanvas.stageEl.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
-    // The stylesheet counter-scales each card's tool row by this, so its buttons stay a tappable size when zoomed out.
-    this.mapCanvas.stageEl.style.setProperty("--vam-zoom", String(zoom));
-    // Below this zoom the tool rows are hidden (they would cover neighbouring cards), see styles.css.
-    this.mapCanvas.viewportEl?.toggleClass("is-zoomed-out", zoom < TOOLS_MIN_ZOOM);
     // The zoom tier (overview / normal / detail) is a class on the viewport: toggled only when the tier changes or the viewport element is new.
-    const tier = nextZoomTier(this.mapCanvas.zoomTier, zoom);
-    if (tier !== this.mapCanvas.zoomTier || this.mapCanvas.zoomTierEl !== this.mapCanvas.viewportEl) {
-      const was = this.mapCanvas.zoomTier;
+    const was = this.mapCanvas.zoomTier;
+    const tier = nextZoomTier(was, zoom);
+    const tierChanged = tier !== was || this.mapCanvas.zoomTierEl !== this.mapCanvas.viewportEl;
+    if (tierChanged) {
       this.mapCanvas.zoomTier = tier;
       this.mapCanvas.zoomTierEl = this.mapCanvas.viewportEl ?? null;
       // Entering detail: the cards are still at their normal height, so it is read before the class makes them taller.
       // Overview holds them too: its title is laid over the card and no longer gives the card its height.
+      // Read before any style below is written: otherwise every card's style is worked out twice in one wheel step.
       if (tier !== "normal" && was !== "overview" && was !== "detail") this.cardFit.holdDetailHeights(true);
-      this.mapCanvas.viewportEl?.toggleClass("is-zoom-overview", tier === "overview");
-      this.mapCanvas.viewportEl?.toggleClass("is-zoom-detail", tier === "detail");
-      if (tier === "detail" && was !== "detail") this.cardFit.remeasureDetailClips();
-      if (tier === "normal" && (was === "overview" || was === "detail")) {
-        this.cardFit.releaseDetailHeights();
-        this.cardFit.settleFirstLookAfterTier();
-      }
+    }
+    this.mapCanvas.stageEl.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+    // The stylesheet counter-scales each card's tool row by this, so its buttons stay a tappable size when zoomed out.
+    // Every rule that reads it is at its limit from 100% up, and a new value restyles every card: above 100% it stays 1.
+    const counterZoom = String(Math.min(zoom, 1));
+    if (this.counterZoomEl !== this.mapCanvas.stageEl || this.counterZoom !== counterZoom) {
+      this.counterZoomEl = this.mapCanvas.stageEl;
+      this.counterZoom = counterZoom;
+      this.mapCanvas.stageEl.style.setProperty("--vam-zoom", counterZoom);
+    }
+    // Below this zoom the tool rows are hidden (they would cover neighbouring cards), see styles.css.
+    this.mapCanvas.viewportEl?.toggleClass("is-zoomed-out", zoom < TOOLS_MIN_ZOOM);
+    if (!tierChanged) return;
+    this.mapCanvas.viewportEl?.toggleClass("is-zoom-overview", tier === "overview");
+    this.mapCanvas.viewportEl?.toggleClass("is-zoom-detail", tier === "detail");
+    if (tier === "detail" && was !== "detail") this.cardFit.remeasureDetailClips();
+    if (tier === "normal" && (was === "overview" || was === "detail")) {
+      this.cardFit.releaseDetailHeights();
+      this.cardFit.settleFirstLookAfterTier();
     }
   }
+  /** The stage that has `--vam-zoom`, and the value it has. */
+  private counterZoomEl: HTMLElement | null = null;
+  private counterZoom = "";
   /** The zoom the selected card's tool row was last fitted at. */
   private toolsZoom: number | null = null;
   transform(): void {

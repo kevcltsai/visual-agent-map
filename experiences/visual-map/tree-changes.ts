@@ -25,9 +25,20 @@ export interface TreeCard {
   alignedTo?: readonly string[];
 }
 
+/** The hash of each note text already read: every redraw asks for all the cards, and cleaning a note takes most of a redraw. */
+const hashes = new Map<string, { summary: string; detail: string; hash: string }>();
+const MAX_HASHES = 1000;
+
 /** What a proofreader reads of a card, as one hash. */
-export const hashOf = (card: { summary: string; detail: string }): string =>
-  contentHash(`${proofBody(card.summary)}\n${proofBody(card.detail)}`);
+export function hashOf({ summary, detail }: { summary: string; detail: string }): string {
+  const key = detail || summary;
+  const known = hashes.get(key);
+  if (known?.summary === summary && known.detail === detail) return known.hash;
+  const hash = contentHash(`${proofBody(summary)}\n${proofBody(detail)}`);
+  if (hashes.size >= MAX_HASHES) hashes.clear();
+  hashes.set(key, { summary, detail, hash });
+  return hash;
+}
 
 /** A stored entry as it counts now: one stored before the card got the points of a 深摘要 still holds, they only repeat its note. */
 function currentEntry(item: string, texts: ReadonlyMap<string, { summary: string; detail: string }>): string {

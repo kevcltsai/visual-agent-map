@@ -3,6 +3,8 @@ export interface StoreAdapter {
   exists(path: string): Promise<boolean>;
   read(path: string): Promise<string>;
   write(path: string, data: string): Promise<void>;
+  /** Optional: adds to the end of a file. Without it a value given in parts is written whole. */
+  append?(path: string, data: string): Promise<void>;
   rename(path: string, newPath: string): Promise<void>;
   remove(path: string): Promise<void>;
   /** Optional: atomically overwrite `path` with `newPath` (the primary never disappears). Desktop file systems only. */
@@ -34,8 +36,15 @@ export async function readStoreText(adapter: StoreAdapter, path: string): Promis
  * Writes `<path>.tmp` then renames it over `path`. Obsidian's `DataAdapter.rename` refuses an existing destination
  * (unlike `fs.rename`). When the adapter offers `replace` (desktop `fs.rename`, atomic overwrite) the primary never
  * disappears; otherwise the old file is removed first and a crash in that window is repaired by `readStoreValue`.
+ *
+ * `text` may come in parts, each made when the one before it is on the disk: a large value then never holds up the window.
+ * Only the temp file is ever incomplete, exactly as when one long write of it breaks off.
  */
-export async function writeStoreAtomically(adapter: StoreAdapter, path: string, text: string): Promise<void> {
+export async function writeStoreAtomically(
+  adapter: StoreAdapter,
+  path: string,
+  text: string | (() => Iterable<string>)
+): Promise<void> {
   const temporary = `${path}.tmp`;
   // A previous write may have removed the old file but failed to publish its complete temp file.
   // Recover that snapshot before a retry can truncate it. The primary still wins when both exist.
@@ -45,7 +54,7 @@ export async function writeStoreAtomically(adapter: StoreAdapter, path: string, 
     await adapter.rename(temporary, path);
   }
   if (await adapter.exists(path)) {
-    await adapter.write(temporary, text);
+    await writeParts(adapter, temporary, text);
     if (adapter.replace) {
       try {
         await adapter.replace(temporary, path);
@@ -58,10 +67,21 @@ export async function writeStoreAtomically(adapter: StoreAdapter, path: string, 
   } else {
     // A partially written first snapshot must not look like a recoverable temp.
     const staging = `${temporary}.writing`;
-    await adapter.write(staging, text);
+    await writeParts(adapter, staging, text);
     await adapter.rename(staging, temporary);
   }
   await adapter.rename(temporary, path);
+}
+
+async function writeParts(adapter: StoreAdapter, path: string, text: string | (() => Iterable<string>)): Promise<void> {
+  if (typeof text === "string" || !adapter.append)
+    return adapter.write(path, typeof text === "string" ? text : [...text()].join(""));
+  let first = true;
+  for (const part of text()) {
+    if (first) await adapter.write(path, part);
+    else await adapter.append(path, part);
+    first = false;
+  }
 }
 
 /**

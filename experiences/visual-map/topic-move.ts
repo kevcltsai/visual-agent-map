@@ -43,12 +43,13 @@ export interface TopicMoveHost {
   mapCanvas(): MapCanvas;
   mapCamera(): MapCamera;
   selection(): TopicSelection;
+  /** Shows a selection that changed on the cards `touched`, without redrawing the map. */
+  paintSelection(touched: readonly string[]): void;
   noteLoading(): NoteLoading;
   mapQueue(): MapQueue;
   topicRemoval(): TopicRemoval;
   crossMapPaste(): CrossMapPaste;
   presentationSession(): PresentationSession;
-  render(): void;
   /** True when one of these cards stands on a tab (a tab changes no tree); it says so. */
   offTab(ids: readonly string[]): boolean;
 }
@@ -106,9 +107,6 @@ export class TopicMove {
   }
   private get presentationSession(): PresentationSession {
     return this.host.presentationSession();
-  }
-  private render(): void {
-    this.host.render();
   }
   /** True when the branch root leaves a parent that grows in the way `target` grows (balanced: on the same side), so a batch move can carry that branch whole. */
   private growsLikeTarget(map: MapDocument, root: MapNode, target: MapNode): boolean {
@@ -511,8 +509,9 @@ export class TopicMove {
         for (const root of roots) this.arrangeTree(map, root.id, branchOf.get(root.id)!);
       }
     });
-    this.selection.afterMove(clearSelection);
-    this.render();
+    // The change has drawn the map already: only the cards that are no longer selected are painted again.
+    const { touched } = this.selection.afterMove(clearSelection);
+    if (touched.length) this.host.paintSelection(touched);
   }
   /**
    * The topic outline's only way to move a topic: a drop next to a row or under it (`target`, `place`), or Alt+Up/Down (`shift`).

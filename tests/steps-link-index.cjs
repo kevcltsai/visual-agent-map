@@ -5,26 +5,27 @@ const { load, obsidian, fixture } = require('./support.cjs');
 const { LinkIndex } = load('core/link-index.ts', { obsidian });
 
 const START = 1000;
+const linksOf = (index, file) => index.known(file)?.links.split('\n').slice(1) ?? null;
 const note = (path, mtime = 1, size = 5) => ({ path, stat: { mtime, size } });
 const entries = cache => Object.fromEntries(Object.keys(cache).map(path => [path, { mtime: 1, size: 5 }]));
 const indexOf = (cache, fileCache = entries(cache)) => new LinkIndex({ metadataCache: { fileCache, getFileCache: file => cache[file.path] ?? null } }, START);
 
 test('the index answers only for a note nobody touched, after the first indexing', () => {
   const index = indexOf({ 'a.md': { links: [{ link: 'X#h' }], embeds: [{ link: 'Y' }] } });
-  assert.equal(index.linksOf(note('a.md')), null, 'not before Obsidian has indexed the vault');
+  assert.equal(linksOf(index, note('a.md')), null, 'not before Obsidian has indexed the vault');
   index.indexed();
-  assert.equal(index.linksOf(note('a.md')).join(), 'X#h,Y');
-  assert.equal(index.linksOf(note('a.md', START)), null, 'written since the start');
-  assert.equal(index.linksOf(note('unknown.md')), null, 'not indexed');
+  assert.equal(linksOf(index, note('a.md')).join(), 'X#h,Y');
+  assert.equal(linksOf(index, note('a.md', START)), null, 'written since the start');
+  assert.equal(linksOf(index, note('unknown.md')), null, 'not indexed');
   index.touch('a.md');
-  assert.equal(index.linksOf(note('a.md')), null, 'an event for it, with an old file time (Sync)');
+  assert.equal(linksOf(index, note('a.md')), null, 'an event for it, with an old file time (Sync)');
   index.indexed();
-  assert.equal(index.linksOf(note('a.md')), null, 'and it stays so');
+  assert.equal(linksOf(index, note('a.md')), null, 'and it stays so');
 });
 
 test('an entry Obsidian could not refresh is not trusted', () => {
   const cache = { 'a.md': { links: [] } };
-  const read = (file, fileCache) => { const index = indexOf(cache, fileCache); index.indexed(); return index.linksOf(file); };
+  const read = (file, fileCache) => { const index = indexOf(cache, fileCache); index.indexed(); return linksOf(index, file); };
   assert.equal(read(note('a.md', 2), entries(cache)), null, 'the file was changed while Obsidian was closed');
   assert.equal(read(note('a.md', 1, 6), entries(cache)), null, 'another size');
   assert.equal(read(note('a.md'), undefined).length, 0, 'the entry of the file as it is');
@@ -59,13 +60,13 @@ test('a touched note stays touched under its new name', () => {
   index.indexed();
   index.touch('a.md');
   index.renamed('a.md', 'b.md');
-  assert.equal(index.linksOf(note('b.md')), null);
+  assert.equal(linksOf(index, note('b.md')), null);
 });
 
 test('the user\'s own properties are looked at, the generated references are not', () => {
   const index = indexOf({ 'a.md': { frontmatter: { 'agent-map-references': ['Map: [[Gen]]'], related: ['see [[Mine]]'], up: '[[Top]]', n: 3, none: null } } });
   index.indexed();
-  assert.equal(index.linksOf(note('a.md')).join(), '["see [[Mine]]"],[[Top]]');
+  assert.equal(linksOf(index, note('a.md')).join(), '["see [[Mine]]"],[[Top]]');
 });
 
 const { Repository } = load('repository.ts', { obsidian });
@@ -120,4 +121,39 @@ test('moves give the same notes with the index as with every note\'s text, and r
     if (index.reads < text.reads) fewer++;
   }
   assert.ok(fewer > 20, `fewer reads in ${fewer} of 25`);
+});
+
+test('a note that had to be read is read once, until it changes', async () => {
+  let text = 'see [[One]]', reads = 0;
+  const file = { path: 'a.md', stat: { mtime: START + 1, size: 5 } };
+  const index = new LinkIndex({
+    metadataCache: { fileCache: {}, getFileCache: () => ({ frontmatter: { 'agent-map-node': true } }) },
+    vault: { getMarkdownFiles: () => [file], cachedRead: async () => { reads++; return `---\nagent-map-node: true\n---\n${text}`; } }
+  }, START);
+  index.indexed();
+  const links = async () => (await index.vamNotes())[0].known.links;
+  assert.match(await links(), /One/); await links(); await links();
+  assert.equal(reads, 1, 'a step that asks once for every card reads each note once');
+  text = 'see [[Two]]'; index.touch('a.md');
+  assert.match(await links(), /Two/, 'an event for it');
+  text = 'see [[Three]]'; file.stat = { mtime: START + 2, size: 5 };
+  assert.match(await links(), /Three/, 'another time, before any event');
+  text = 'see [[Fourth]]'; file.stat = { mtime: START + 2, size: 9 };
+  assert.match(await links(), /Fourth/, 'another size');
+  const before = reads;
+  index.renamed('a.md', 'b.md'); file.path = 'b.md';
+  assert.match(await links(), /Fourth/);
+  assert.equal(reads, before, 'a move does not change the text');
+});
+
+test('a note that changes while it is read is read again', async () => {
+  let index, reads = 0;
+  const file = { path: 'a.md', stat: { mtime: START + 1, size: 5 } };
+  index = new LinkIndex({
+    metadataCache: { fileCache: {}, getFileCache: () => ({ frontmatter: { 'agent-map-node': true } }) },
+    vault: { getMarkdownFiles: () => [file], cachedRead: async () => { if (++reads === 1) { index.touch('a.md'); return '[[Old]]'; } return '[[New]]'; } }
+  }, START);
+  index.indexed();
+  await index.vamNotes();
+  assert.match((await index.vamNotes())[0].known.links, /New/);
 });

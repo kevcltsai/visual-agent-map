@@ -33,7 +33,7 @@ export async function notesLinkedToMaps(
     typeof item === "string" && links.some(link => item.includes(`${link}]]`) || item.includes(`${link}|`));
   const found: string[] = [];
   for (const file of notes) {
-    const fm = index.propertiesOf(file) ?? frontmatter(await app.vault.cachedRead(file));
+    const fm = (index.known(file) ?? (await index.read(file))).properties;
     const references = fm["agent-map-references"];
     if (Array.isArray(references) && references.some(linksToMap)) found.push(file.path);
   }

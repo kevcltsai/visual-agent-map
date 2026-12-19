@@ -27,6 +27,8 @@ export interface MapDiskSyncHost {
   edgeLayer(): EdgeLayer;
   render(): void;
   refreshCard(node: MapNode, redraw: boolean, measure: boolean): void;
+  /** A hidden tab is drawn when it is shown, not now. */
+  renderLater(): void;
 }
 
 /** Reads the open map and its notes back from disk after a write, and redraws what differs. */
@@ -178,19 +180,22 @@ export class MapDiskSync {
    */
   reloadAfterAiRun(later: () => void): void {
     this.mapQueue.enqueue(async () => {
+      const before = this.notes;
       await this.mapWrite.hydrate();
-      if (!this.mapCanvas.typingInField()) {
-        this.render();
-        return;
-      }
-      this.refreshCards();
-      later();
+      const changed = (this.map?.nodes ?? []).filter(
+        node => JSON.stringify(before.get(node.id)) !== JSON.stringify(this.notes.get(node.id))
+      );
+      if (this.mapCanvas.typingInField()) {
+        this.refreshCards(changed);
+        later();
+      } else if (!changed.length && this.mapCanvas.hiddenTab()) this.host.renderLater();
+      else this.render();
     });
   }
-  /** Shows the notes on the cards already drawn, without replacing any element (a field being typed in stays). */
-  refreshCards(): void {
+  /** Shows the notes of `nodes` (default: all) on the cards already drawn, without replacing any element (a field being typed in stays). */
+  refreshCards(nodes: readonly MapNode[] = this.map?.nodes ?? []): void {
+    if (!nodes.length) return;
     // Cards are refreshed without redrawing the edges each time (a redraw reads every card's layout); once at the end.
-    const nodes = this.map?.nodes ?? [];
     this.cardMarks.withPaintMarks(() => {
       for (const node of nodes) this.refreshCard(node, false, false);
     });

@@ -635,7 +635,8 @@ test('R9-1: a refused change (no quote of this request) is shown too, the run go
   await h.finished();
   assert.ok(seen.length >= 3, 'the batch ran');
   for (const entry of seen) assert.deepEqual(entry.notices.filter(message => /Rate/.test(message)), [SETTING_KEPT], entry.title);
-  assert.equal(seen[0].notices[0], SETTING_KEPT);
+  // The run's own start notice (what full research will do) may come first; no card notice comes before the refused change.
+  assert.equal(seen[0].notices.filter(message => !message.startsWith('Full research started'))[0], SETTING_KEPT);
   for (const entry of h.asks) assert.match(entry.planBrief, /5%/, entry.title);
   // the same value again: nothing to show
   wanted = '5%';
@@ -654,7 +655,8 @@ test('R9-1: research all shows a refused change before its first card starts', a
   assert.equal(h.planCalls.length, 1);
   assert.ok(seen.length >= 3);
   for (const entry of seen) assert.deepEqual(entry.notices.filter(message => /Rate/.test(message)), [SETTING_KEPT], entry.title);
-  assert.equal(seen[0].notices[0], SETTING_KEPT);
+  // The run's own start notice (what full research will do) may come first; no card notice comes before the refused change.
+  assert.equal(seen[0].notices.filter(message => !message.startsWith('Full research started'))[0], SETTING_KEPT);
   for (const entry of h.asks) assert.match(entry.planBrief, /5%/, entry.title);
 });
 

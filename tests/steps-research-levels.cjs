@@ -423,7 +423,7 @@ test('a card busy with its own research when the whole-tree quick research start
   assert.ok(!collected.includes(h.kids[0].path), 'the busy card is not collected');
 });
 
-test('the preview: each card one look-up and one brief with no plan or charts; then the notes take the same cards, a second preview none', async () => {
+test('the preview (快速研究): each card one look-up and one brief with no plan, then its charts; then the notes take the same cards, a second preview none', async () => {
   for (const knowledge of [true, false]) {
     const h = await tree({ knowledge });
     await h.view.treeProof.levels.start('outline');
@@ -434,7 +434,7 @@ test('the preview: each card one look-up and one brief with no plan or charts; t
     assert.deepEqual(h.looks.map(entry => entry.title).sort(), ['Kid1', 'Kid2', 'Root']);
     for (const { context } of h.asks) {
       assert.equal(context.researchDepth, 'fast');
-      assert.ok(!context.addCharts);
+      assert.equal(context.addCharts, true, '快速研究 adds charts');
     }
     const note = await h.note(h.kids[0]);
     assert.equal(note.researchOverview, true);
@@ -1009,7 +1009,7 @@ test('the arrow menu and the narrow ⋯ list the same entries in the same order:
     addItem: build => {
       const item = { setTitle: title => (item.title = title, item), setIcon: () => item, onClick: () => item, setChecked: () => item, setDisabled: () => item };
       build(item);
-      if (item.title !== 'Applies to all research') arrow.push(item.title);
+      arrow.push(item.title);
     },
     addSeparator: () => {},
     showAtMouseEvent: () => {}
@@ -1293,19 +1293,54 @@ test('a deep summary shorter than 60 characters is still one: it carries the mar
   assert.equal((await h.note(h.kids[0])).researchOutline, true);
 });
 
-test('深摘要字數上限: under the switches of the arrow menu; the number typed goes to every call and is saved', async () => {
+test('詳細摘要字數上限: on the settings page, not in the menus; the menus end with 研究設定…, which opens it; the number goes to every call', async () => {
   const h = await tree();
   await h.view.treeProof.levels.start('outline');
   assert.equal(h.calls[0].summaryMax, 200);
-  let saved = 0;
-  h.view.plugin.saveSettings = async () => { saved++; };
-  const item = h.view.researchBar.summaryMaxItem();
-  assert.equal(item.title, 'Detailed summary limit: 200 characters');
+  const arrow = [];
+  h.view.uiParts.newMenu = () => ({
+    addItem: build => {
+      const item = { setTitle: title => (item.title = title, item), setIcon: () => item, onClick: run => (item.run = run, item), setChecked: () => { item.checked = true; return item; }, setDisabled: () => item };
+      build(item);
+      arrow.push(item);
+    },
+    addSeparator: () => {},
+    showAtMouseEvent: () => {}
+  });
+  h.view.treeProofMenu.openTreeProofMenu({}, dom.element('button'));
+  assert.ok(!arrow.some(item => item.checked), 'no switch in the menu');
+  assert.ok(!arrow.some(item => /limit/i.test(item.title)));
+  assert.equal(arrow.at(-1).title, 'Research settings…');
+  let opened = 0;
+  h.view.plugin.openSettingsTab = () => { opened++; };
+  arrow.at(-1).run();
+  assert.equal(opened, 1);
+  const header = { querySelector: selector => (selector.includes('vam-research-all') ? {} : null) };
+  assert.equal(h.view.headerLayout.narrowHeaderItems(header, undefined).filter(item => item.title === 'Research settings…').length, 1);
+  const { summaryMaxFrom } = load('ui/research-setting.ts', { obsidian });
+  assert.deepEqual([summaryMaxFrom('120'), summaryMaxFrom(' 250 '), summaryMaxFrom('12a'), summaryMaxFrom('49'), summaryMaxFrom('251')], [120, 250, undefined, undefined, undefined]);
   h.view.plugin.settings.deepSummaryMax = 120;
-  assert.equal(h.view.researchBar.summaryMaxItem().title, 'Detailed summary limit: 120 characters');
-  assert.equal(saved, 0);
   await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
   assert.equal(h.calls.at(-1).summaryMax, 120);
+});
+
+test('full research says what it will do as it starts; a dropped research switch is said once, with the first one', async () => {
+  const h = await tree();
+  h.view.plugin.settings.researchSwitchesDropped = true;
+  let saved = 0;
+  h.view.plugin.saveSettings = async () => { saved++; };
+  const from = notices.length;
+  await RA(h);
+  await ended(h);
+  const start = notices.slice(from).find(text => text.startsWith('Full research started'));
+  assert.ok(start && start.includes('Research settings are simpler now'), String(start));
+  assert.equal(h.view.plugin.settings.researchSwitchesDropped, undefined);
+  assert.ok(saved >= 1);
+  const again = notices.length;
+  await h.view.researchAll.startResearchAll(undefined, true);
+  await ended(h);
+  const second = notices.slice(again).find(text => text.startsWith('Full research started'));
+  assert.ok(second && !second.includes('simpler'), String(second));
 });
 
 /** A tree whose calls wait until the test answers them; a stop rejects the ones still out. */

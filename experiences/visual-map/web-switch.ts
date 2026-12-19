@@ -10,50 +10,37 @@ export function refusedWithoutWeb(settings: { webResearch?: boolean }): boolean 
 }
 
 export interface ResearchSwitchItem {
-  key: "web" | "images" | "videos" | "charts" | "plan";
-  /** The name, with 「需要上網」 when the web switch greys it out. */
+  key: "web";
   title: string;
   icon: string;
-  /** The stored value, kept while the row is greyed out. */
   checked: boolean;
   disabled: boolean;
   toggle: () => void;
 }
 
-/** The five research switches for the menu beside 全部研究, a narrow ⋯ and the chat's ⚙: one setting each, for all maps. */
+/**
+ * The research switch the map chat's ⚙ shows: 上網研究 alone, the same setting as on the settings page. Pictures, videos and
+ * charts follow the research depth, and the plan step is the system's, so they have no switch.
+ */
 export function researchSwitchItems(
   plugin: {
-    settings: ResearchSettings;
+    settings: Pick<ResearchSettings, "webResearch">;
     saveSettings(): Promise<void>;
   },
   changed?: () => void
 ): ResearchSwitchItem[] {
-  const row = (
-    key: ResearchSwitchItem["key"],
-    setting: keyof ResearchSettings,
-    title: string,
-    icon: string,
-    needsWeb = false
-  ): ResearchSwitchItem => {
-    const disabled = needsWeb && plugin.settings.webResearch === false;
-    return {
-      key,
-      title: disabled ? t("ui.research_switch_needs_web_0", title) : title,
-      icon,
-      checked: plugin.settings[setting] !== false,
-      disabled,
+  return [
+    {
+      key: "web",
+      title: t("ui.settings_web_research_name"),
+      icon: "globe",
+      checked: plugin.settings.webResearch !== false,
+      disabled: false,
       toggle: () => {
-        plugin.settings[setting] = !(plugin.settings[setting] !== false);
+        plugin.settings.webResearch = plugin.settings.webResearch === false;
         void plugin.saveSettings();
         changed?.();
       }
-    };
-  };
-  return [
-    row("plan", "planThenSearch", t("ui.plan_then_search"), "list", true),
-    row("web", "webResearch", t("ui.settings_web_research_name"), "globe"),
-    row("images", "mapChatFindImages", t("ui.map_chat_find_images_label"), "image", true),
-    row("videos", "findVideos", t("ui.settings_find_videos_name"), "video", true),
-    row("charts", "addDiagramsAfterResearch", t("ui.add_diagrams_after_research"), "chart-column")
+    }
   ];
 }

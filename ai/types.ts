@@ -74,6 +74,8 @@ export interface ResearchSwitches {
   charts: boolean;
   /** 「先做企劃再查」 is on for this run; absent: off. */
   plan?: boolean;
+  /** 快速研究 pressed by the user: its brief notes get the chart step too (a new card's overview does not); absent: off. */
+  briefCharts?: boolean;
 }
 export interface TaskContext {
   title: string;

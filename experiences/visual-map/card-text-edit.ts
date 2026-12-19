@@ -7,6 +7,7 @@ import { titleProblemText } from "../../ui/modals/title-check";
 import { type MapNode } from "../../map-model";
 import { type Note, isPlaceholder } from "../../repository";
 import { type CanvasHold } from "./canvas-hold";
+import { isEditableTarget } from "./editable-target";
 import { type ChatPicture } from "./chat-picture";
 import { type MapCanvas } from "./map-canvas";
 import { type MapQueue } from "./map-queue";
@@ -306,6 +307,39 @@ export class CardTextEdit {
       this.host.render();
     });
   }
+  /**
+   * Queues the save of a field that just closed. When it fails, the field opens again with the typed text, unless the text
+   * was stored or the user has moved on: another map, another field, or a mode that does not edit.
+   */
+  private saveTyped(
+    node: MapNode,
+    field: HTMLElement,
+    save: () => Promise<unknown>,
+    stored: () => boolean,
+    reopen: () => void
+  ): void {
+    const mapId = this.map?.id;
+    this.mapQueue.enqueue(async () => {
+      try {
+        await save();
+      } catch (error) {
+        const active = field.ownerDocument?.activeElement;
+        if (
+          this.map?.id === mapId &&
+          this.map?.nodes.some(item => item.id === node.id) &&
+          !stored() &&
+          !this.inlineName &&
+          !this.inlineSummary &&
+          this.cardTextEditable() &&
+          (active === field || !isEditableTarget(active))
+        ) {
+          reopen();
+          this.renderAfterRelease();
+        }
+        throw error;
+      }
+    });
+  }
   /** Draws the card title's field in place of the title text. */
   paintCardNameEdit(card: HTMLElement, node: MapNode, note: Note): HTMLInputElement {
     const edit = this.inlineName;
@@ -339,9 +373,23 @@ export class CardTextEdit {
       const name = (value ?? "").trim();
       if (!name || name === note.title) this.renderAfterRelease();
       else
-        this.mapQueue.enqueue(async () => {
-          await this.mapWrite.noteChange(node, { title: name });
-        });
+        this.saveTyped(
+          node,
+          input,
+          () => this.mapWrite.noteChange(node, { title: name }),
+          () => this.notes.get(node.id)?.title === name,
+          () => {
+            this.inlineName = {
+              target: "card",
+              id: node.id,
+              draft: name,
+              fresh: false,
+              created: edit?.created ?? false,
+              createdStep: edit?.createdStep,
+              caret: null
+            };
+          }
+        );
     });
     this.nameEditField(card, input, `vam-edit-label-${node.id}`, t("ui.rename_topic"));
     return input;
@@ -448,10 +496,18 @@ export class CardTextEdit {
       }
       if (!save || value === state.original.trim()) this.renderAfterRelease();
       else
-        this.mapQueue.enqueue(async () => {
-          if (tab) await tab.save(value);
-          else await this.mapWrite.noteChange(node, { summary: value, summaryTextHash: value ? SUMMARY_MANUAL : "" });
-        });
+        this.saveTyped(
+          node,
+          area,
+          async () => {
+            if (tab) await tab.save(value);
+            else await this.mapWrite.noteChange(node, { summary: value, summaryTextHash: value ? SUMMARY_MANUAL : "" });
+          },
+          () => !tab && this.notes.get(node.id)?.summary === value,
+          () => {
+            this.inlineSummary = { ...state, draft: value };
+          }
+        );
     };
     area.addEventListener("input", () => {
       state.draft = area.value;

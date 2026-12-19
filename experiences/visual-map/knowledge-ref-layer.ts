@@ -103,6 +103,8 @@ export class KnowledgeRefLayer {
   readonly refConnectorEls = new Map<string, SVGPathElement>();
   private refResolveSeq = 0;
   private refResolveTimer: number | null = null;
+  /** The changes reported while the references are being read (undefined: any file); null while they are not. */
+  private changedWhileResolving: (string | undefined)[] | null = null;
   /** True when this map's references may be changed here: the branch-edit gate (not AIM, not picking, not loading). */
   canEditKnowledgeRefs(): boolean {
     if (!this.plugin?.settings) return false;
@@ -113,6 +115,7 @@ export class KnowledgeRefLayer {
    * again once. Nothing is written; the next paint shows the original as it is now.
    */
   invalidateKnowledgeRefs(path?: string): void {
+    this.changedWhileResolving?.push(path);
     if (this.closed || !this.map || !this.refResolved.size) return;
     if (path !== undefined) {
       const used = [...this.refResolved.values()].some(
@@ -136,21 +139,27 @@ export class KnowledgeRefLayer {
     if (!map || this.closed) return;
     const refs = visibleKnowledgeRefs(map);
     const seq = ++this.refResolveSeq;
+    this.changedWhileResolving = null;
     if (!refs.length) {
       this.refResolved = new Map();
       return;
     }
+    const changed: (string | undefined)[] = (this.changedWhileResolving = []);
     let found: Map<string, RefResolution>;
     try {
       found = await resolveKnowledgeRefs(refs, this.plugin.repo.knowledgeRefIO());
     } catch {
       found = new Map(refs.map(ref => [ref.id, { ok: false, reason: "missing" }]));
     }
-    if (this.closed || seq !== this.refResolveSeq || this.map?.id !== map.id) return;
+    if (seq !== this.refResolveSeq) return;
+    this.changedWhileResolving = null;
+    if (this.closed || this.map?.id !== map.id) return;
     this.refResolved = found;
     this.paintKnowledgeRefs();
     // The connector to a reference, and a relation line to one, are redrawn once the reference has resolved.
     this.drawEdges();
+    // What changed during the read may have been read before it changed.
+    for (const path of changed) this.invalidateKnowledgeRefs(path);
   }
   /**
    * Draws the references of the open map in a layer after the cards. They are not cards of the map: they live in

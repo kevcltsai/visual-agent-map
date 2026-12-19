@@ -173,7 +173,7 @@ test('A5 the bottom handle is a horizontal separator with range and value; an un
   // Attaching never reads layout (one forced layout per card at render); the fit pass writes the laid-out height.
   const laidOut = harness({ offset: 300 });
   assert.equal('aria-valuenow' in laidOut.y.attrs, false, 'attach does not measure an unset height');
-  const fitted = offset => { const h = harness({ offset }); h.card.querySelector = () => h.y; h.view.cardFit.refreshCardHeightState(h.card); return h.y.attrs['aria-valuenow']; };
+  const fitted = offset => { const h = harness({ offset }); h.card.querySelector = () => h.y; h.view.cardFit.refreshCardHeightStates([h.card]); return h.y.attrs['aria-valuenow']; };
   assert.equal(fitted(300), '300');
   assert.equal(fitted(40), '80', 'clamped into the range');
   assert.equal(fitted(2000), '720');

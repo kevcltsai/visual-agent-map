@@ -424,3 +424,18 @@ for (const unavailable of [true, false]) test(`removing ${unavailable ? 'an unav
   assert.equal(h.view.map, open, 'the open map stays the same object');
   assert.equal(h.view.map.nodes, nodes, 'and so does its card list');
 });
+
+test('a change of the original while the references are being read is seen: it is read again when that read ends; an unrelated change is not', async () => {
+  const h = await harness();
+  await h.settle();
+  const real = h.repo.knowledgeRefIO.bind(h.repo);
+  let gate, reads = 0;
+  h.repo.knowledgeRefIO = () => { const io = real(); return { ...io, readNote: async path => { const note = await io.readNote(path); reads++; await gate; return note; } }; };
+  const title = () => refEls(h)[0].querySelector('.vam-knowledge-ref-title').text;
+  const during = async change => { let open; reads = 0; gate = new Promise(resolve => { open = resolve; }); h.view.knowledgeRefLayer.invalidateKnowledgeRefs(); await h.settle(); assert.equal(reads, 1); await change(); gate = undefined; open(); await h.settle(); };
+  await during(async () => { await h.repo.updateNote(h.otherCard.path, { title: 'Changed meanwhile' }); h.view.knowledgeRefLayer.invalidateKnowledgeRefs(h.otherCard.path); });
+  assert.equal(title(), 'Changed meanwhile');
+  assert.equal(reads, 2);
+  await during(async () => h.view.knowledgeRefLayer.invalidateKnowledgeRefs('Notes/Other.md'));
+  assert.equal(reads, 1);
+});

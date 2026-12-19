@@ -101,24 +101,22 @@ export class CardTaskContext {
   private get path(): string {
     return this.host.path();
   }
-  async ancestorContext(node: MapNode, language: ContentLanguage): Promise<string> {
-    const chain = this.ancestorChain(node);
-    const ancestors: string[] = [];
-    for (const n of chain) {
-      const info = await this.plugin.repo.readNote(n.path, this.map ?? undefined);
-      ancestors.push(
+  /** The notes of the cards above, root first: read once for the two texts below. */
+  ancestorNotes(node: MapNode): Promise<Note[]> {
+    return Promise.all(this.ancestorChain(node).map(n => this.plugin.repo.readNote(n.path, this.map ?? undefined)));
+  }
+  async ancestorContext(node: MapNode, language: ContentLanguage, above = this.ancestorNotes(node)): Promise<string> {
+    const ancestors = (await above).map(
+      info =>
         `- ${info.title}\n  ${labelCurrentSummary(language)}: ${summaryForPrompt(summaryLead(info.summary), language)}`
-      );
-    }
+    );
     const premise = this.finalPremiseLine(node);
     if (premise) ancestors.push(premise);
     return ancestors.join("\n");
   }
   /** The root and path titles (no summaries): the part of the ancestors the context builder never cuts. */
-  async ancestorPathContext(node: MapNode): Promise<string> {
-    const lines: string[] = [];
-    for (const n of this.ancestorChain(node))
-      lines.push(`- ${(await this.plugin.repo.readNote(n.path, this.map ?? undefined)).title}`);
+  async ancestorPathContext(node: MapNode, above = this.ancestorNotes(node)): Promise<string> {
+    const lines = (await above).map(note => `- ${note.title}`);
     const premise = this.finalPremiseLine(node);
     if (premise) lines.push(premise);
     return lines.join("\n");

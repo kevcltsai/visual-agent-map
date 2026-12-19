@@ -272,6 +272,21 @@ test('numericFindings: v5 missed 「八小時」 against 「四到六小時」 f
   assert.deepEqual([tomato[0].a, tomato[0].b], ['x', 'y']);
 });
 
+test('numericFindings: sentences with no unit in common are not compared; a sentence with two units is compared once, in the text\'s order', () => {
+  // The module runs in its own realm: its Set is reached through one of its own functions.
+  const realm = cross.numericFindings.constructor('return Set.prototype')();
+  const { has } = realm; let looked = 0;
+  realm.has = function (value) { looked++; return has.call(this, value); };
+  const hours = { id: 'x', title: 'X', text: '浸泡種子大約八小時。' }; const depth = { id: 'y', title: 'Y', text: '土壤深度大約十公分。' };
+  const lookups = chapters => { looked = 0; cross.numericFindings(chapters); return looked; };
+  try { assert.equal(lookups([hours, depth]), lookups([hours]) + lookups([depth]), 'hours against centimetres: the pair is not looked at'); } finally { realm.has = has; }
+  const two = plain(cross.numericFindings([
+    { id: 'p', title: 'P', text: '育苗盆土壤深度大約十公分，育苗盆浸泡種子大約八小時。' },
+    { id: 'q', title: 'Q', text: '育苗盆土壤深度大約三十公分，育苗盆浸泡種子大約兩小時。' }
+  ]));
+  assert.equal(two.length, 2, 'one per unit');
+});
+
 test('numericFindings: different subjects, different measures, meeting ranges and alternatives in one chapter are not contradictions', () => {
   const found = plain(cross.numericFindings(v5Book()));
   // 小白菜 25–30 days and 小番茄 50–65 days: the book's headings name them as two subjects.

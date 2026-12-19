@@ -325,16 +325,17 @@ export function pickLatest(files: RecordFileInput[]): RecordCandidate | null {
     const parsed = parseRecord(file.text);
     if (!parsed.lines.length && !parsed.unrecoverable) continue;
     const lastAt = lastLineAt(parsed.lines) ?? recordIdTime(file.id) ?? "";
-    const candidate: RecordCandidate = { id: file.id, path: file.path, parsed, lastAt };
-    if (!best) {
-      best = candidate;
-      continue;
-    }
-    const a = timeOf(candidate.lastAt);
-    const b = timeOf(best.lastAt);
-    if (a > b || (a === b && candidate.id > best.id)) best = candidate;
+    best = laterRecord(best, { id: file.id, path: file.path, parsed, lastAt });
   }
   return best;
+}
+
+/** The later of two conversations, by their last lines (the same time compares the id). */
+export function laterRecord(a: RecordCandidate | null, b: RecordCandidate | null): RecordCandidate | null {
+  if (!a || !b) return a ?? b;
+  const left = timeOf(a.lastAt);
+  const right = timeOf(b.lastAt);
+  return right > left || (right === left && b.id > a.id) ? b : a;
 }
 
 export interface RestoredImages {

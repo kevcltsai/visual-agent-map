@@ -127,7 +127,9 @@ export class MapWrite {
   async hydrate(
     isCurrent: () => boolean = () => true,
     onRead?: (index: number, note: Note | undefined) => void,
-    meta?: { sources: MapSource[] }
+    meta?: { sources: MapSource[] },
+    /** Only the notes at these paths are read; the others stay as they are (a card's note is read from its own file alone). */
+    only?: ReadonlyMap<string, unknown>
   ): Promise<{ failedPaths: string[] }> {
     const current = this.captureViewSession();
     const map = this.map;
@@ -156,6 +158,10 @@ export class MapWrite {
     const worker = async () => {
       while (next < nodes.length && alive()) {
         const index = next++;
+        if (only && !only.has(nodes[index].path)) {
+          read[index] = this.notes.get(nodes[index].id);
+          if (read[index]) continue;
+        }
         try {
           read[index] = await this.plugin.repo.readNote(nodes[index].path, map ?? undefined, ctx);
         } catch {

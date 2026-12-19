@@ -1,4 +1,5 @@
 import type { ChatRun } from "./chat-action-writer";
+import type { RebuildScope } from "../../repository";
 
 /** How long a reply's card batch may wait for its write (the queue and the commit) before the reply gives up: the cards fail with a reason the user can retry. */
 const CHAT_BATCH_WRITE_TIMEOUT_MS = 60000;
@@ -17,7 +18,7 @@ export interface ChatWriteBatchHost {
   plugin: {
     views(): ChatBatchView[];
     mutate(work: () => Promise<void>): Promise<unknown>;
-    rebuildDerivedData(): Promise<unknown>;
+    rebuildDerivedData(scope: RebuildScope): Promise<unknown>;
   };
 }
 
@@ -87,13 +88,14 @@ export class ChatWriteBatch {
   }
   /** Rebuilds the derived data once for the cards a reply added, then lets the held repaint and re-read happen. */
   async settle(run: ChatRun): Promise<void> {
-    if (run.ownershipDirty) {
-      run.ownershipDirty = false;
+    const mapIds = run.ownershipDirty;
+    if (mapIds) {
+      run.ownershipDirty = undefined;
       try {
         // plugin.rebuildDerivedData reports its own failure; the queue only keeps it from running between two writes.
         await this.waitAtMost(
           this.host.plugin.mutate(async () => {
-            await this.host.plugin.rebuildDerivedData();
+            await this.host.plugin.rebuildDerivedData({ roots: [], mapIds });
           }),
           this.tailTimeoutMs
         );

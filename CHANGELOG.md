@@ -36,6 +36,16 @@
 
 ### Fixed
 
+- While a picture book is written, the open map no longer reads all its notes again after every step; a note changed outside VAM is read alone, and the map is drawn again only when something looks different.
+- Opening, dragging and typing on a map with many cards and pictures does less measuring and redrawing, and research on many cards reads each note once.
+- When a card title, a summary, a text block or a bracket cannot be saved, its field opens again with what you typed. A new card that does not reach the map leaves no stray note in the folder.
+- Removing a selection works when one of its notes is already gone, and Space-drag keeps working when a map is moved to another window.
+- In a large vault, a map chat message no longer reads every card again after each change: only the changed cards are read.
+- Map chat says so when a step could not be finished, when a reply cannot be undone, and when conversation records or sources cannot be read, instead of passing over it.
+- In a large vault, renaming or moving a topic, adding or moving cards, and changes made outside VAM no longer check every note in the vault: only the notes of that map are updated, so Obsidian no longer freezes for seconds. The first card you remove after starting Obsidian is fast too.
+- A source you add to a card just before its topic is moved now follows the move. Duplicating a map whose card has lost its note makes no half copy, and rebuilding a lost map keeps the ids of its cards.
+- In a picture book, one chapter that cannot be read no longer stops the plan lines of the others, a chapter that cannot be opened says so, and when a run fails, the calls still working for it are stopped.
+- Stopping one card of a batch no longer fails the other cards that share its sources, and Stop no longer waits for a page that is still loading.
 - Sharing a large map prepares faster, and the shared page and ebook open, switch language and turn pages with less waiting. The check for private information looks at the same texts as before.
 - One embedded note that cannot be read no longer stops the whole export, and a save that fails leaves no half-written file.
 - Settings that could not be saved, and annotations that could not be stored, now say so. The window that shows what was sent to the AI stays fast and keeps your place while calls run.

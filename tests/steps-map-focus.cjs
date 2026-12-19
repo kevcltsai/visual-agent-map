@@ -168,7 +168,9 @@ test('#18: the focus that was skipped comes back when the map window is focused 
     assert.equal(h.inMap(), false, 'nothing pending: a plain window focus takes no focus');
   } finally { delete globalWin.activeWindow; }
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /registerDomEvent\([^\n]*"focus", \(\) => this\.onMapWindowFocus\(\)\)/, 'onOpen wires the window focus event');
+  assert.match(source, /async onOpen\(\)[\s\S]*this\.mapWindow\.bind\(\);/);
+  assert.match(source, /onFocus: \(\) => this\.onMapWindowFocus\(\)/);
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/map-window.ts'), 'utf8'), /"focus", \(\) => this\.host\.onFocus\(\)\)/, 'onOpen wires the window focus event');
 });
 
 test('#18: a text editor reopened while another window was active gets the focus in its field when the map window is focused again', async () => {

@@ -121,3 +121,16 @@ test('analysis tree: duplicateMap keeps the root marker on the copy', async () =
   assert.equal(copy.nodes[0].treeKind, 'analysis');
   assert.equal('treeKind' in copy.nodes[1], false);
 });
+
+test('a map with a card whose note is gone is refused before anything is made', async () => {
+  const { fixture: make } = require('./support.cjs');
+  const { repo, contents, files } = make('en');
+  const path = await repo.createMap('M'), map = await repo.readMap(path);
+  for (const title of ['One', 'Two']) map.nodes.push(await repo.createNote(title, 'model-a', map, path, 'workspace'));
+  await repo.saveMap(path, map);
+  files.delete(map.nodes[1].path);
+  contents.delete(map.nodes[1].path);
+  const before = [...contents.keys()].sort().join('\n');
+  await assert.rejects(repo.duplicateMap(path, 'M copy'));
+  assert.equal([...contents.keys()].sort().join('\n'), before, 'no half a copy is left');
+});

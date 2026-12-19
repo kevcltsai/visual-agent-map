@@ -2630,6 +2630,15 @@ integrationTest('multi research without overrides (requirement change D-2026-12-
   assert.deepEqual(plain([chat.runs[0].options.researchMode, chat.runs[0].options.researchDepth, chat.runs[0].options.visualMode, chat.runs[0].options.addCharts, chat.runs[0].options.searchOptional]), ['research', 'deep', 'on', true, true]);
   assert.equal(chat.runs[0].options.mapAiMode, 'standard');
 });
+integrationTest('a synthesis topic that cannot be saved tells what failed first, also when Map.md cannot be read afterwards', async () => {
+  const h = await templateHarness({ language: 'en' });
+  const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
+  h.view.mapWrite.mapChangeSnapshots = async () => {
+    h.repo.readMap = async () => { throw new Error('Map.md is unreadable'); };
+    throw new Error('the save broke');
+  };
+  await assert.rejects(createIntegratedNode(h.view, 'Combined', [h.topic, other], 'Compare'), /the save broke/);
+});
 // MapTransaction 02 C5: confirming a synthesis topic is one transaction entry; redo refuses (stale) after an unrecorded write.
 integrationTest('map transaction C5: synthesis topic undo parks the note, and redo after an unrecorded Map.md write refuses and keeps it', async () => {
   const h = await templateHarness({ language: 'en' });

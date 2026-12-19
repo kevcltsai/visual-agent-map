@@ -316,7 +316,7 @@ test('chat action writer: a card or file that is a data source of the map is ref
   assert.equal(w.files.get('a.md'), 'source text');
 });
 
-test('chat action writer: a card locked for the AI is refused at apply time, read from disk for that card (all cards for a delete)', async () => {
+test('chat action writer: a card locked for the AI is refused at apply time, read from disk for that card (its parent, subtree and related cards too for a delete or move)', async () => {
   const w = world();
   w.state.lock = { reason: 'locked' };
   const rename = await apply(w, { kind: 'rename_topic', nodeId: 'a', title: 'A2' });
@@ -325,8 +325,21 @@ test('chat action writer: a card locked for the AI is refused at apply time, rea
   assert.deepEqual(w.only('noteChange'), []);
   const removed = await apply(w, { kind: 'delete_topic', nodeId: 'b', branch: false });
   assert.deepEqual(removed.outcome, skippedOutcome('ui.ai_locked_notice'));
-  assert.equal(w.only('freshNotes').length, 1);
+  assert.deepEqual(w.only('freshNotesOf')[1], ['freshNotesOf', ['b']]);
+  assert.deepEqual(w.only('freshNotes'), [], 'the other cards of the map are not read');
   assert.deepEqual(w.only('removeToUnassignedEntry'), []);
+});
+
+test('chat action writer: the lock check of a move or delete reads every card the rule can refuse for, each time, and no other', async () => {
+  const nodes = [node('top'), node('a', 'top'), node('kid', 'a'), node('deep', 'kid'), node('far'), node('farKid', 'far'), node('other', 'top')];
+  const w = world({ nodes, notes: Object.fromEntries(nodes.map(item => [item.id, { title: item.id }])) });
+  w.map.topicRelations.push({ id: 'r', from: 'farKid', to: 'deep' });
+  w.state.lock = { reason: 'locked' };
+  const read = () => w.only('freshNotesOf').map(call => [...call[1]].sort());
+  await apply(w, { kind: 'delete_topic', nodeId: 'a', branch: true });
+  await apply(w, { kind: 'move_topic', nodeId: 'a', newParentId: 'far' });
+  await apply(w, { kind: 'move_topic', nodeId: 'a', newParentId: 'far' });
+  assert.deepEqual(read(), [['a', 'deep', 'farKid', 'kid', 'top'], ['a', 'far', 'top'], ['a', 'far', 'top']]);
 });
 
 // ---- edit_book_plan (the chief editor's apply path, book-plan-chat.ts) ----

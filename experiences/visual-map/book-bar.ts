@@ -347,10 +347,11 @@ export class BookBar {
       new Notice(t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"));
       return;
     }
-    await this.app.workspace
-      .getLeaf("tab")
-      .openFile(file)
-      .catch(() => undefined);
+    try {
+      await this.app.workspace.getLeaf("tab").openFile(file);
+    } catch (error) {
+      new Notice(error instanceof Error ? error.message : String(error));
+    }
   }
   /** The lists, labels and save of the four model dropdowns (the start card and the trial screen share them with the settings page). */
   bookModelChoice(): Omit<BookModelChoiceInput, "models"> {

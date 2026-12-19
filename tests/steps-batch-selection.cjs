@@ -560,3 +560,17 @@ test('B19c-x: a height handle drag (the card is drawn at its new height before t
   const h = await harness(SPEC);
   await tallerCovers(h, () => { h.view.mapCanvas.cardEls.get(h.named('A').id).style.height = '400px'; return h.view.cardResize.resizeCard(h.named('A').id, { height: 400 }); });
 });
+
+test('a selection with a card whose note file is gone is still removed: the gone card only leaves the map', async () => {
+  const h = await harness(SPEC);
+  h.select(['B', 'C']);
+  const gone = h.named('B'), kept = h.named('C');
+  h.view.app.vault.getAbstractFileByPath(gone.path).parent.children = h.view.app.vault.getAbstractFileByPath(gone.path).parent.children.filter(file => file.path !== gone.path);
+  const real = h.view.app.vault.getAbstractFileByPath.bind(h.view.app.vault);
+  h.view.app.vault.getAbstractFileByPath = path => (path === gone.path ? null : real(path));
+  await h.view.topicRemoval.removeSelected();
+  const ids = (await h.repo.readMap(MAP)).nodes.map(node => node.id);
+  assert.equal(ids.includes(gone.id), false); assert.equal(ids.includes(kept.id), false);
+  assert.equal(h.view.history.past.length, 1);
+  assert.ok([...h.files().keys()].some(path => path.includes('/Unassigned/') && path.endsWith('C.md')), 'the note that is there is parked');
+});

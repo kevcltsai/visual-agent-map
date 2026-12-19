@@ -13,6 +13,7 @@ import {
 import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import { homedir, platform } from "node:os";
 import { isAbsolute, join, normalize, parse, sep } from "node:path";
+import { mapPool, NOTE_READS } from "../../core/map-pool";
 import type { ReferenceDocument, ReferenceGroup } from "../../ai/reference-materials";
 
 /**
@@ -376,18 +377,17 @@ export async function readExternalSource(
 ): Promise<ReferenceGroup | null> {
   const listing = await listExternalSource(source, scope, signal);
   const roots = [source.path, cleanExternalInput(source.path), listing.real, ...mapRoots];
-  const documents: ReferenceDocument[] = [];
-  for (const file of listing.files) {
+  const documents = await mapPool(listing.files, NOTE_READS, async (file): Promise<ReferenceDocument> => {
     if (signal.aborted) throw aborted();
     const content = await readExternalFile(file.absolute, listing.real);
     const name = `${source.label}/${file.relative}`;
-    documents.push({
+    return {
       path: name,
       content: scrubExternalPaths(content, roots),
       external: true,
       key: `external:${name}`
-    });
-  }
+    };
+  });
   if (signal.aborted) throw aborted();
   if (!documents.length) return null;
   return { id: `external:${source.label}`, name: source.label, location: source.label, documents };

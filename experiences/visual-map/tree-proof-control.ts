@@ -19,6 +19,7 @@ import { noteUndoStep, sameForUndo } from "./note-undo";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import { type Note } from "../../repository";
+import { ProgressRender } from "./progress-render";
 import { detailAiHash, summaryLeftByProof, summaryOwner, writtenBy } from "../../core/detail-ai-hash";
 import { errorNotice } from "./note-style-picker";
 import { runTreeProofs, type NotChangedReason, type ProofCard } from "./tree-proof-run";
@@ -114,6 +115,14 @@ export class TreeProofControl {
   /** The tab each knowledge tree shows: the tree itself or a tab (plain-view.ts), and the bar that switches them. */
   readonly plain: PlainView;
   readonly plainBar: PlainTabBar;
+  private readonly progress = new ProgressRender(() => {
+    if (this.closed) return;
+    try {
+      this.render();
+    } catch (error) {
+      console.error("Visual Agent Map: the proofread progress was not shown", error);
+    }
+  });
   constructor(private readonly host: TreeProofControlHost) {
     this.levels = new ResearchLevels(host, (id, tabs) => this.plain.shows(id, tabs));
     this.plain = new PlainView({
@@ -280,9 +289,9 @@ export class TreeProofControl {
     this.proof = state;
     const live = (): boolean =>
       !this.closed && this.proof === state && this.session.path === path && this.session.map?.id === map.id;
-    this.render();
     let ran = false;
     try {
+      this.render();
       await this.plugin.confirmAiUsage(this.runAvailability.currentModelId(), async () => {
         ran = true;
         await this.runTreeProof({ map, roots, state, signal: controller.signal, live });
@@ -291,6 +300,7 @@ export class TreeProofControl {
       errorNotice(error);
     } finally {
       this.proofRuns.end(key, controller);
+      this.progress.cancel();
       if (!ran && this.proof === state) this.proof = null;
       if (live() || (!ran && !this.closed && this.session.path === path)) this.render();
     }
@@ -478,12 +488,7 @@ export class TreeProofControl {
           }
           state.done = event.done;
           state.total = event.total;
-          try {
-            this.render();
-          } catch (error) {
-            // A paint that fails must not end the run: its undo step is made when it ends.
-            console.error("Visual Agent Map: the proofread progress was not shown", error);
-          }
+          this.progress.soon();
         }
       },
       { cards, scope },
@@ -508,6 +513,7 @@ export class TreeProofControl {
     for (const id of result.outdated) state.tags.set(id, "outdated");
     await this.mapWrite.hydrate();
     if (!live()) return;
+    this.progress.cancel();
     this.render();
   }
 }

@@ -15,6 +15,7 @@ import { instructionLanguageOf, t } from "../../i18n";
 import { Notice } from "obsidian";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import { knowledgeBrief } from "../../core/steps/task/fragments";
+import { ProgressRender } from "./progress-render";
 import { condenseRequest, sharedSourceFindings, withMapSources } from "../../core/source-gateway";
 import { MapSession } from "./session/map-session";
 import { type MapNode } from "../../map-model";
@@ -127,6 +128,8 @@ export class MultiResearch {
       proofTree?: readonly PlanNode[];
       /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
       chartOwner?: AbortSignal;
+      /** `referenceGroups` holds the map's sources as read just now: the batch does not read them again. */
+      sourcesRead?: boolean;
     }
   ): Promise<void> {
     let told = false;
@@ -178,6 +181,8 @@ export class MultiResearch {
       proofTree?: readonly PlanNode[];
       /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
       chartOwner?: AbortSignal;
+      /** `referenceGroups` holds the map's sources as read just now: the batch does not read them again. */
+      sourcesRead?: boolean;
     }
   ): Promise<void> {
     // The final question is worked out from what the research finds, never looked up itself (the program integrates it last).
@@ -243,7 +248,13 @@ export class MultiResearch {
         this.selection.exitMultiSelect("backgroundRun");
         if (!this.closed) this.render();
         // Too large for one request: condensed once for the whole batch, by the first topic that runs, and shared.
-        const sources = await this.batchSources(request.referenceGroups ?? [], nodes.length, current, signal);
+        const sources = await this.batchSources(
+          request.referenceGroups ?? [],
+          nodes.length,
+          current,
+          signal,
+          plan?.sourcesRead
+        );
         const shared = {
           referenceGroups: sources.groups,
           requirements: request.requirements,
@@ -276,6 +287,9 @@ export class MultiResearch {
         if (retryBatchKey && this.plugin.expansionBatches.get(retryBatchKey)?.status !== "running")
           this.plugin.expansionBatches.delete(retryBatchKey);
         let reported = false;
+        const progress = new ProgressRender(() => {
+          if (!this.closed) this.render();
+        });
         let skipped = 0;
         // Older notes the parents' integrations read as summaries only (the planned batch's parents).
         let summaryOnly = 0;
@@ -691,7 +705,8 @@ export class MultiResearch {
                   topics: [...topics.values()]
                 });
               }
-              if (!this.closed) this.render();
+              if (state?.status === "running") progress.soon();
+              else progress.now();
             },
             signal,
             planExtras && plan?.outline ? { ...planExtras, prepare: prepareOutline } : planExtras
@@ -715,11 +730,13 @@ export class MultiResearch {
     own: ReferenceGroup[],
     childCount: number,
     { model, reasoning }: RunOnceModel,
-    signal: AbortSignal | undefined
+    signal: AbortSignal | undefined,
+    /** `own` already holds the map's sources, read just now. */
+    read = false
   ): Promise<{ groups: ReferenceGroup[]; sharedCondense: ((signal: AbortSignal) => Promise<string>) | undefined }> {
     let mapGroups: ReferenceGroup[] = [];
     try {
-      mapGroups = await this.cardContext.readMapSourceGroups(signal ?? new AbortController().signal);
+      if (!read) mapGroups = await this.cardContext.readMapSourceGroups(signal ?? new AbortController().signal);
     } catch (error) {
       // A stop leaves the batch to its own signal (the coordinator starts nothing for an aborted one).
       if ((error as { name?: string } | null)?.name !== "AbortError") throw error;

@@ -922,6 +922,19 @@ test('new topic: a top-level topic with ring true; the picture grows to ring siz
   assert.deepEqual(plain(await h.repo.readMap(MAP)), before);
 });
 
+test('new topic: a write that fails leaves no note file, no note in memory and the map as it was', async () => {
+  const h = await harness([annotated({ note: 'n' })]);
+  h.view.render();
+  // The mock vault only records a trashed file.
+  const files = () => h.app.vault.getMarkdownFiles().map(file => file.path).filter(file => !h.trashed.includes(file)).sort();
+  const before = files(), map = plain(await h.repo.readMap(MAP)), notes = h.view.notes.size;
+  h.view.mapLayout.placeRingMember = () => { throw new Error('injected failure'); };
+  await assert.rejects(newAnchor(h, 0.3, 0.4, 'Cow back'), /injected failure/);
+  assert.deepEqual(plain(files()), plain(before));
+  assert.equal(h.view.notes.size, notes);
+  assert.deepEqual(plain(await h.repo.readMap(MAP)), map);
+});
+
 test('new topic: a second one takes a free slot, no other card moves and the picture is not resized again', async () => {
   const h = await harness([annotated({ note: 'n' })]);
   h.view.render();

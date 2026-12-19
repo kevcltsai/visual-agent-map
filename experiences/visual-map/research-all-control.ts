@@ -30,7 +30,7 @@ import {
 } from "./research-all";
 import { supportOf } from "./question-plan";
 import { MapSession } from "./session/map-session";
-import { treeKindOf } from "../../map-model";
+import { type MapDocument, treeKindOf } from "../../map-model";
 import { errorNotice } from "./note-style-picker";
 import { type ChatResearchOutcome } from "./map-chat-chain-run";
 import { batchPlanModes, planBatchTrees, plannedCards, type ResearchPlanSession } from "../../core/research-plan";
@@ -120,10 +120,25 @@ export class ResearchAllControl {
       new Notice(t("ui.research_all_already_running"));
       return;
     }
-    // The toolbar key turns into 「■ 停止全部研究」 now, and back when the run ends.
-    this.render();
+    try {
+      // The toolbar key turns into 「■ 停止全部研究」 now, and back when the run ends.
+      this.render();
+      return await this.runTrees(this.session.map, controller, roots, again, onlyNew);
+    } catch (error) {
+      errorNotice(error);
+    } finally {
+      this.researchAllRuns.end(key, controller);
+      if (!this.closed) this.render();
+    }
+  }
+  private async runTrees(
+    { id: mapId }: MapDocument,
+    controller: AbortController,
+    roots: readonly string[] | undefined,
+    again: boolean,
+    onlyNew: boolean
+  ): Promise<boolean> {
     const mapPath = this.session.path;
-    const mapId = this.session.map.id;
     const languageSource = this.cardContext.batchLanguageSource();
     const live = (): boolean => !this.closed && this.session.path === mapPath && this.session.map?.id === mapId;
     // The research switches of this whole run: a change while it runs applies from the next one.
@@ -197,8 +212,10 @@ export class ResearchAllControl {
       const web: ResearchWebTally = { searches: 0 };
       const addWeb = (settled: ResearchWebTally): void => addTally(web, settled);
       let referenceGroups: ReferenceGroup[] = [];
+      let sourcesRead = false;
       try {
         referenceGroups = await this.cardContext.readMapSourceGroups(controller.signal);
+        sourcesRead = true;
       } catch {
         // A stop (or a read failure) while the sources are read: no sources; the chain halts on the signal below.
       }
@@ -248,8 +265,8 @@ export class ResearchAllControl {
               this.runAvailability.researchAllKnowledgeKey(),
               // With 「先做企劃再查」 on, these cards are planned and looked up like any batch; the outline still proofreads them.
               settled.switches?.plan
-                ? { proofTree: outline, chartOwner: controller.signal }
-                : { outline, chartOwner: controller.signal }
+                ? { proofTree: outline, chartOwner: controller.signal, sourcesRead }
+                : { outline, chartOwner: controller.signal, sourcesRead }
             );
           })
         : Promise.resolve({ kind: "not_started" });
@@ -491,28 +508,21 @@ export class ResearchAllControl {
         this.render();
       } else if (writtenIds.size) await this.treeAlignment.markAligned([...writtenIds], { path: mapPath, id: mapId });
     };
-    try {
-      // Leaves are confirmed by the batch itself (once per model); a plan with parents only, or both flows at once, asks for the current model here.
-      if (!wanted.size) {
-        // Every card is researched, or there is no tree: said at once, with what to choose to do them again where that is offered.
-        const offered = !!treeCards.length && this.zonesAllowed();
-        new Notice(
-          treeCards.length
-            ? [
-                t("ui.research_all_nothing_left_0", treeCards.length),
-                ...(offered ? [t("ui.research_all_redo_0", t("ui.research_all_again"))] : [])
-              ].join(" ")
-            : t("ui.research_all_no_tree")
-        );
-        nothingLeft = offered;
-      } else if (plan.leafIds.length && !split.knowledgeIds.length) await run();
-      else await this.plugin.confirmAiUsage(choice.model, run);
-    } catch (error) {
-      errorNotice(error);
-    } finally {
-      this.researchAllRuns.end(key, controller);
-      if (!this.closed) this.render();
-    }
+    // Leaves are confirmed by the batch itself (once per model); a plan with parents only, or both flows at once, asks for the current model here.
+    if (!wanted.size) {
+      // Every card is researched, or there is no tree: said at once, with what to choose to do them again where that is offered.
+      const offered = !!treeCards.length && this.zonesAllowed();
+      new Notice(
+        treeCards.length
+          ? [
+              t("ui.research_all_nothing_left_0", treeCards.length),
+              ...(offered ? [t("ui.research_all_redo_0", t("ui.research_all_again"))] : [])
+            ].join(" ")
+          : t("ui.research_all_no_tree")
+      );
+      nothingLeft = offered;
+    } else if (plan.leafIds.length && !split.knowledgeIds.length) await run();
+    else await this.plugin.confirmAiUsage(choice.model, run);
     return nothingLeft && live();
   }
   /** Stops 全部研究 on this map: the chain's controller, and its own leaf batch through the coordinator (processes killed, nothing written after). */

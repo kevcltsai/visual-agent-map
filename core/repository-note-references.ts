@@ -64,6 +64,7 @@ export function relationReferences(
   language: NoteLanguage,
   hasNote: (path: string) => boolean
 ): string[] {
+  if (!map.topicRelations?.length) return [];
   const ref = REFERENCE_TEXT[language];
   const notes = new Map(map.nodes.filter(node => hasNote(node.path)).map(node => [node.id, node.path]));
   if (!notes.has(nodeId)) return [];

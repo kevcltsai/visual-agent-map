@@ -209,14 +209,16 @@ export class IntegratedNode {
         console.warn("Visual Agent Map chart step", error);
       }
     } catch (error) {
-      const disk = await this.plugin.repo.readMap(this.path);
+      const disk = await this.plugin.repo.readMap(this.path).catch(() => {
+        throw error; // The map cannot say whether the card is on it, so the note stays; what failed first is what is told.
+      });
       if (!disk.nodes.some(node => node.id === integrated.id)) {
         const parked = await this.plugin.repo.moveUnique(
           integrated.path,
           this.plugin.repo.topicFolder(this.path, "Unassigned")
         );
         await this.plugin.repo.setLifecycle(parked, disk.id, "", "unassigned");
-        await this.plugin.rebuildDerivedData();
+        await this.plugin.rebuildDerivedData([parked]);
       } else {
         this.plugin.topicRuns.synthesis.clearSelection(this.host.owner());
         this.session.adopt(disk);
@@ -226,7 +228,7 @@ export class IntegratedNode {
         );
         this.selection.afterSynthesis(integrated.id);
         try {
-          await this.plugin.rebuildDerivedData();
+          await this.plugin.rebuildDerivedData({ roots: [], mapIds: [disk.id] });
           await this.mapWrite.hydrate();
           this.host.render();
           this.host.focusNode(integrated);

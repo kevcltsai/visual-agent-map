@@ -14,6 +14,12 @@ import { noteLink } from "../../core/repository-note-references";
 import { linkAlias } from "../../core/repository-names";
 import type VisualAgentMapPlugin from "../../main";
 import { groupByRoot } from "../../core/research-plan";
+import { mapPool, NOTE_READS } from "../../core/map-pool";
+
+/** The root of the tree each of these cards is in. */
+function rootsOf(tree: Parameters<typeof groupByRoot>[0], ids: readonly string[]): Map<string, string> {
+  return new Map([...groupByRoot(tree, ids)].flatMap(([root, group]) => group.map(id => [id, root] as const)));
+}
 
 /** What the research plan blocks need from the map view. */
 export interface PlanBlocksHost {
@@ -142,13 +148,9 @@ export class PlanBlocks {
   /** The first note (a card or its tree's root) that holds two plan blocks, if any. */
   private async firstTwoBlocks(ids: readonly string[], signal: AbortSignal): Promise<string | undefined> {
     const ports = this.planBlockPorts(signal);
-    const tree = this.cardContext.subtreePlanNodes();
-    for (const id of ids) {
-      const rootId = [...groupByRoot(tree, [id]).keys()][0] ?? id;
-      for (const check of new Set([id, rootId])) {
-        if ((await ports.read(check)).kind === "ambiguous") return check;
-      }
-    }
-    return undefined;
+    const roots = rootsOf(this.cardContext.subtreePlanNodes(), ids);
+    const checks = [...new Set(ids.flatMap(id => [id, roots.get(id) ?? id]))];
+    const kinds = await mapPool(checks, NOTE_READS, async id => (await ports.read(id)).kind);
+    return checks.find((_id, index) => kinds[index] === "ambiguous");
   }
 }

@@ -933,6 +933,35 @@ test('a drive failing in the background after confirm: no unhandled rejection, t
   } finally { process.off('unhandledRejection', on); }
 });
 
+test('a drive whose loop throws stops the steps still working and ends only after them: no call goes on without an owner, the failure code is written', async () => {
+  const ended = []; let held = 0; let broken = false;
+  const r = await rig({ script: { author: async input => {
+    await input.admission.reserve();
+    if (input.nodeId === r.nodes[0].id) { while (held < 2) await tick(); broken = true; return { outcome: 'cancelled' }; }
+    held++;
+    await new Promise(resolve => { input.signal.addEventListener('abort', resolve, { once: true }); setTimeout(resolve, 3000).unref(); });
+    ended.push(input.signal.aborted);
+    return { outcome: 'cancelled' };
+  } } });
+  await r.runs.start(r.mapPath);
+  const readMap = r.ports.readMap;
+  r.ports.readMap = async path => { if (broken) { broken = false; throw new TypeError('boom'); } return readMap(path); };
+  await confirmDone(r.runs, r.mapPath);
+  assert.deepEqual(ended, [true, true], 'both were stopped before the drive was over');
+  const s = await r.state();
+  assert.equal(s.status, 'stopped'); assert.equal(s.failureCode, 'internal_TypeError');
+});
+
+test('a stage that cannot be written to its note leaves a log line (ids only) and the run goes on', async () => {
+  const r = await rig();
+  const write = r.ports.writePipelineFields;
+  r.ports.writePipelineFields = async (path, patch) => { if (path === r.nodes[1].path && patch.pipelineStage === 'planned') throw new Error('SecretReason'); return write(path, patch); };
+  await finish(r);
+  assert.equal((await r.state()).phase, 'done');
+  const lines = r.stat.logs.filter(line => /fields_write/.test(line));
+  assert.ok(lines.length && lines.every(line => line.includes(`card=${r.nodes[1].id} `) && /result=failed/.test(line) && !/Secret/.test(line)), JSON.stringify(lines));
+});
+
 test('chat "continue" confirms gate 1: the reply shows and the chat is free again while a long writing still runs', async () => {
   const { MapChatConversation } = loadReplay('experiences/visual-map/map-chat-conversation.ts', { obsidian: S.obsidian });
   const hold = defer();
@@ -5673,6 +5702,22 @@ test('P1 fix again: the book was still_present + unfixable; one round = exactly 
   same(await invariantsOf(r, v, { applied: { [idA(r)]: applied } }), [], 'after');
   assert.ok(r.raw(1).includes(applied.at(-1)), 'the fix was written');
   assert.ok(after.aiProof[r.nodes[2].id].again === undefined && !after.bookProof.again);
+});
+
+test('P1 fix again: the round\'s set-up reads a chapter it will fix no more often than the others, and the book key is taken without the whole-book checks', async () => {
+  const { r, st } = await againRig();
+  const reads = new Map(); const read = r.ports.readCard;
+  r.ports.readCard = async path => { reads.set(path, (reads.get(path) ?? 0) + 1); return read(path); };
+  const inputOf = r.runs.proof.bookProofInput.bind(r.runs.proof); const checked = [];
+  r.runs.proof.bookProofInput = (drive, withHints = true) => { checked.push(withHints); return inputOf(drive, withHints); };
+  const raw = r.raw(1);
+  r.contents.set(r.nodes[1].path, raw.replace(/^---\n/, '---\nai-locked: true\n'));
+  await assert.rejects(r.runs.fixAgain(r.mapPath), err => err.code === 'ai_locked');
+  assert.equal(reads.get(r.nodes[1].path), reads.get(r.nodes[2].path));
+  r.contents.set(r.nodes[1].path, raw);
+  st.again = true;
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  assert.ok(checked.length >= 4 && checked.every(withHints => withHints === false), `${checked}`);
 });
 
 test('P1 fix again: a still-present problem after the round stays still_present (counts do not drop); the new check re-listing the unfixable one does not duplicate it', async () => {

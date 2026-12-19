@@ -132,7 +132,14 @@ export class ChatRecords {
       files: {
         exists: path => adapter().exists(path),
         list: dir => adapter().list(dir),
-        read: path => adapter().read(path)
+        read: path => adapter().read(path),
+        modified: async path => {
+          try {
+            return (await adapter().stat(path))?.mtime ?? null;
+          } catch {
+            return null;
+          }
+        }
       },
       get configDir() {
         return app().vault.configDir;
@@ -265,7 +272,7 @@ export class ChatRecords {
       return buildResumeSummary(files, map.id);
     } catch (error) {
       this.plugin.logs.appendLog("error", `Map chat resume: ${errorMessage(error)}`);
-      return { state: "empty", items: [] };
+      return { state: "failed", items: [] };
     }
   }
   /**

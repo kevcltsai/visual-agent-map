@@ -120,7 +120,7 @@ export class OutlineImport {
       await this.plugin.mutate(async () => {
         // A style chosen for the import shaped the root note only: nothing is written to the map (#44).
         // Notes and Map.md were written directly; derive their Reference Links (map, parent, children) like any map change.
-        await this.plugin.rebuildDerivedData();
+        await this.plugin.rebuildDerivedData({ roots: [this.plugin.repo.topicRoot(result.mapPath)] });
         if (this.map) {
           inNewTab = true;
           return;

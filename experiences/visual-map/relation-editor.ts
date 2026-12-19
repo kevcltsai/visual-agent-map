@@ -555,7 +555,11 @@ export class RelationEditor {
   ): () => Promise<void> {
     const root = parent.createDiv("vam-relation-editor");
     // A note save does not repaint the dialog, so a control the user is reaching for stays where it is.
-    const apply = (next: (rel: TopicRelation) => TopicRelation | null, repaint = true): Promise<void> =>
+    const apply = (
+      next: (rel: TopicRelation) => TopicRelation | null,
+      repaint = true,
+      failed?: () => void
+    ): Promise<void> =>
       new Promise(done =>
         this.ports.enqueue(async () => {
           try {
@@ -574,6 +578,9 @@ export class RelationEditor {
             }
             if (repaint) paint();
             onChanged?.();
+          } catch (error) {
+            failed?.();
+            throw error;
           } finally {
             done();
           }
@@ -669,12 +676,20 @@ export class RelationEditor {
       saveNote = (): void => {
         const text = draft();
         if (text === savedNote) return;
+        const before = savedNote;
         savedNote = text;
-        noteWrite = apply(rel => {
-          const next: TopicRelation = { kind: rel.kind, from: rel.from, to: rel.to };
-          if (text !== undefined) next.description = text;
-          return next;
-        }, false);
+        noteWrite = apply(
+          rel => {
+            const next: TopicRelation = { kind: rel.kind, from: rel.from, to: rel.to };
+            if (text !== undefined) next.description = text;
+            return next;
+          },
+          false,
+          // Not stored: leaving the box again, or closing the dialog, asks for the save again.
+          () => {
+            if (savedNote === text) savedNote = before;
+          }
+        );
       };
       // E5 footer (decision 40): Delete on the left, Close on the right; nothing waits for an Apply.
       const footer = root.createDiv("vam-next-actions vam-relation-footer");

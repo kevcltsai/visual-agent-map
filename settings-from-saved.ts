@@ -146,9 +146,10 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     mapChatOpen: normalizeMapChatOpen(saved?.mapChatOpen),
     mapChatImageMode: normalizeMapChatImageMode(saved?.mapChatImageMode),
     webResearch: saved?.webResearch !== false,
-    mapChatFindImages: saved?.mapChatFindImages !== false,
-    findVideos: saved?.findVideos !== false,
-    planThenSearch: saved?.planThenSearch === true,
+    // Only 上網研究 is a choice: pictures, videos and charts follow the research depth, the plan step is the system's (off).
+    mapChatFindImages: true,
+    findVideos: true,
+    planThenSearch: false,
     mapChatRecords: saved?.mapChatRecords === true,
     autoTidyOnFold: saved?.autoTidyOnFold === true,
     bookPlanModel: bookModel("bookPlanModel", DEFAULT_SETTINGS.bookPlanModel),
@@ -185,11 +186,27 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
       ? { shareOpenMapIds: saved.shareOpenMapIds.filter((id): id is string => typeof id === "string") }
       : {}),
     markdownSelectionAiAutoOpen: saved?.markdownSelectionAiAutoOpen !== false,
-    addDiagramsAfterResearch: saved?.addDiagramsAfterResearch !== false,
+    addDiagramsAfterResearch: true,
+    ...(researchSwitchesDropped(saved) || saved?.researchSwitchesDropped === true
+      ? { researchSwitchesDropped: true }
+      : {}),
     workspaceInitialized: saved ? saved.workspaceInitialized !== false : false,
     canvasHintSeen: saved?.canvasHintSeen === true,
     ...(typeof saved?.reportedRecoveryFiles === "string" && saved.reportedRecoveryFiles
       ? { reportedRecoveryFiles: saved.reportedRecoveryFiles }
       : {})
   };
+}
+
+/**
+ * A saved data.json that still turns off a research switch that no longer exists (pictures, videos, charts) or turns on the plan
+ * step: the research now does otherwise, which the user is told once (the settings are then saved without them).
+ */
+export function researchSwitchesDropped(saved: Partial<Settings> | null | undefined): boolean {
+  return (
+    saved?.mapChatFindImages === false ||
+    saved?.findVideos === false ||
+    saved?.addDiagramsAfterResearch === false ||
+    saved?.planThenSearch === true
+  );
 }

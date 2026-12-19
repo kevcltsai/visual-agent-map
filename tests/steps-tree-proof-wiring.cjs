@@ -65,7 +65,7 @@ test('entry: the narrow menu offers 全部校對 (with 0 changes too), and not o
   const entry = items.find(item => item.icon === 'check-check');
   assert.equal(entry.title, 'Proofread all');
   assert.equal(items.findIndex(item => item.icon === 'check-check'), items.findIndex(item => item.icon === 'refresh-cw') + 1, 'after 全部重新研究, as in the arrow menu');
-  // The arrow is on every map (it holds the research switches); its menu offers 全部校對 only where the trees get areas.
+  // The arrow is on every map (it holds 研究設定…); its menu offers 全部校對 only where the trees get areas.
   const bar = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-bar.ts'), 'utf8');
   const button = bar.slice(bar.indexOf('\n  renderResearchAllButton('), bar.indexOf('\n  pressResearchAll('));
   assert.match(button, /vam-research-all-more/);
@@ -83,12 +83,12 @@ test('entry: the narrow menu offers 全部校對 (with 0 changes too), and not o
     h.view.treeProofMenu.openTreeProofMenu({}, dom.element('button'));
     return icons;
   };
-  const switches = [...h.view.researchBar.switchItems()].map(item => item.icon);
-  assert.ok(['globe', 'image', 'video', 'chart-column', 'list'].every(icon => switches.includes(icon)));
-  const rows = ['refresh-cw', 'check-check', ...switches];
-  assert.deepEqual(menuIcons().filter(icon => rows.includes(icon)), rows);
+  // No switch in either menu: they end with 研究設定… (the settings page).
+  const rows = ['refresh-cw', 'check-check', 'settings'];
+  assert.deepEqual(menuIcons().filter(icon => [...rows, 'globe', 'image', 'video', 'chart-column', 'list'].includes(icon)), rows);
   const narrow = h.view.headerLayout.narrowHeaderItems(header, undefined).map(item => item.icon);
-  for (const icon of switches) assert.ok(narrow.includes(icon), `narrow ⋯: ${icon}`);
+  assert.ok(narrow.includes('settings'));
+  for (const icon of ['globe', 'image', 'video', 'chart-column', 'list']) assert.ok(!narrow.includes(icon), `narrow ⋯: no ${icon}`);
 });
 
 test('entry: the number of changed cards is in the title', async () => {

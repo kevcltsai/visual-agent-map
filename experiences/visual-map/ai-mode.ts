@@ -52,6 +52,11 @@ export function aiModeOptions(
   };
 }
 
+/** 快速研究 pressed by the user: its brief notes get the chart step too. */
+export function briefOptions(options: AiModeOptions): AiModeOptions {
+  return { ...options, switches: { ...options.switches, briefCharts: true } };
+}
+
 /** The settings the research switches are stored in. */
 export type ResearchSettings = Pick<
   Settings,
@@ -84,7 +89,8 @@ export function researchContext(
     mapAiMode: run.mapAiMode,
     ...(run.searchOptional ? { searchOptional: true } : {}),
     ...(run.switches ? { switches: run.switches } : {}),
-    // Every research entry: depth "fast" adds no charts; "normal" and "deep" follow the diagrams setting (chartEligible).
-    addCharts: charts && run.researchDepth !== "fast"
+    // "normal" and "deep" follow the diagrams setting (chartEligible); depth "fast" adds charts only for 快速研究 itself (briefCharts),
+    // never for the overview of a newly expanded card.
+    addCharts: charts && (run.researchDepth !== "fast" || run.switches?.briefCharts === true)
   };
 }

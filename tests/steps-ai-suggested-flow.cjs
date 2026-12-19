@@ -54,7 +54,7 @@ async function harness({ style = 'builtin:ai-suggested', detail } = {}) {
   const run = async (reply, extra = {}) => {
     replies.push(reply);
     const before = contexts.length;
-    await view.researchRun.runAgent(node, undefined, undefined, { task: 'go', ...research, ...extra });
+    await view.researchRun.runAgent(node, { request: { task: 'go', ...research, ...extra } });
     await until(() => contexts.length === before + 1 && !host.running.has(node.path));
     await until(() => true);
   };
@@ -630,7 +630,7 @@ const researchOnce = async (h, reply, choices) => {
   const before = h.contexts.length;
   h.view.noteRecord.writebackHooks = () => ({ readRaw: async path => h.repo.app.vault.adapter.read(path), backupNote: async (path, content) => { h.backups.push({ path, content }); return { ok: true, path: `Backups/${h.backups.length}.md` }; } });
   await h.run.queue(reply);
-  await h.view.researchRun.researchChild(h.view.map.nodes[0], new AbortController().signal, () => {}, { ...research, requirements: '', ...choices }, false);
+  await h.view.researchRun.researchCard(h.view.map.nodes[0], { choices: { ...research, requirements: '', ...choices }, signal: new AbortController().signal, charts: false });
   await until(() => h.contexts.length === before + 1 && !h.host.running.has(h.node.path));
   await until(() => true);
 };

@@ -132,7 +132,12 @@ export class CardToolbar {
     tools.style.removeProperty("max-width");
     tools.style.removeProperty("margin-left");
     const canvasRect = this.mapCanvas.viewportEl.getBoundingClientRect();
-    const visible = { left: visibleLeft, right: canvasRect.right };
+    // Tab bookmarks standing inside the canvas's right edge take that strip of it.
+    const marks = Array.from(
+      this.host.contentEl().querySelectorAll?.<HTMLElement>(".vam-plain-bar.is-edge") ?? []
+    ).filter(mark => mark.style.visibility !== "hidden");
+    const right = Math.min(canvasRect.right, ...marks.map(mark => mark.getBoundingClientRect().left));
+    const visible = { left: visibleLeft, right };
     const place = cardToolsPlacement(cardRect, tools.getBoundingClientRect().width, visible, 10 * zoom);
     tools.toggleClass("is-align-left", place.side === "left");
     if (place.maxWidth !== null) {
@@ -141,7 +146,11 @@ export class CardToolbar {
       tools.style.maxWidth = `${place.maxWidth / (zoom * Math.max(1, 1 / zoom))}px`;
     }
     if (place.shift) tools.style.marginLeft = `${place.shift / zoom}px`;
-    this.placeCardTools(card, tools, cardRect, place, zoom, canvasRect, visibleLeft);
+    this.placeCardTools(card, tools, cardRect, place, zoom, {
+      ...visible,
+      top: canvasRect.top,
+      bottom: canvasRect.bottom
+    });
   }
   /**
    * Puts the selected card's tool row on a side where it covers no other card (above, below, then beside), and pans the
@@ -154,8 +163,7 @@ export class CardToolbar {
     cardRect: DOMRect,
     place: { side: "left" | "right"; shift: number },
     zoom: number,
-    canvasRect: DOMRect,
-    visibleLeft: number
+    visible: ScreenRect
   ): void {
     for (const name of ["is-below", "is-side-left", "is-side-right"]) tools.toggleClass(name, false);
     tools.style.removeProperty("--vam-tools-inset");
@@ -175,9 +183,6 @@ export class CardToolbar {
       const rect = other.getBoundingClientRect?.();
       if (rect && rect.right > rect.left && rect.bottom > rect.top) others.push(rect);
     }
-    // The tab bookmarks at the edge of a tree count as neighbours: the row slides or changes side rather than cover them.
-    for (const mark of Array.from(this.host.contentEl().querySelectorAll?.<HTMLElement>(".vam-plain-bar") ?? []))
-      if (mark.style.visibility !== "hidden") others.push(mark.getBoundingClientRect());
     // The edge entries (V3.3 A6/B28) sit outside the card on the side children grow toward; the row keeps off them.
     const edge = card.querySelector<HTMLElement>(":scope > .vam-card-edge")?.getBoundingClientRect();
     const titleBox = card.querySelector<HTMLElement>(":scope > .vam-card-title")?.getBoundingClientRect();
@@ -187,7 +192,7 @@ export class CardToolbar {
       size: { width, height },
       others,
       controls: this.host.floatingControlRects(),
-      visible: { left: visibleLeft, right: canvasRect.right, top: canvasRect.top, bottom: canvasRect.bottom },
+      visible,
       rightGap: cardToolsSideGap("right", zoom) * zoom,
       avoid: edge && edge.right > edge.left && edge.bottom > edge.top ? [edge] : [],
       title: titleBox && titleBox.right > titleBox.left && titleBox.bottom > titleBox.top ? titleBox : undefined

@@ -130,7 +130,7 @@ function authorView(behaviour) {
   const calls = [];
   const view = {
     map: { nodes: [{ id: 'n1', path: 'N1.md' }] }, bookBar: { bookAuthoring: new Map() },
-    researchRun: { researchChild: async (...args) => { calls.push(args); return behaviour(...args); } }
+    researchRun: { researchCard: async (...args) => { calls.push(args); return behaviour(...args); } }
   };
   const input = (over = {}) => ({
     mapPath: 'M.vam', nodeId: 'n1', path: 'N1.md', settings: { reader: 'kids' }, language: 'zh-TW', model: 'sonnet', reasoning: 'low',
@@ -139,11 +139,11 @@ function authorView(behaviour) {
   return { view, calls, input };
 }
 
-test('runBookAuthor: calls researchChild as a rewrite without charts, with admission, no content log and the pipeline guard; written on done', async () => {
-  const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
+test('runBookAuthor: calls researchCard as a rewrite without charts, with admission, no content log and the pipeline guard; written on done', async () => {
+  const h = authorView(async (child, { onResult }) => onResult({}));
   const input = h.input();
   same(await startOf(h.view).runBookAuthor(input), { outcome: 'written' });
-  const [child, signal, , choices, charts, , , , book] = h.calls[0];
+  const [child, { signal, choices, charts, book }] = h.calls[0];
   assert.equal(child.id, 'n1'); assert.equal(signal, input.signal); assert.equal(charts, false);
   assert.equal(choices.rewrite, true); assert.equal(choices.researchMode, 'research');
   same(choices.runOnce, { model: 'sonnet', reasoning: 'low' });
@@ -152,48 +152,48 @@ test('runBookAuthor: calls researchChild as a rewrite without charts, with admis
   assert.equal(book.pipeline.authorize, input.authorize); assert.equal(book.pipeline.finalize, input.finalize);
 });
 
-test('runBookAuthor: keepSummary and whole requirements (the expansion) reach researchChild; a normal write has neither', async () => {
-  const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
+test('runBookAuthor: keepSummary and whole requirements (the expansion) reach researchCard; a normal write has neither', async () => {
+  const h = authorView(async (child, { onResult }) => onResult({}));
   await startOf(h.view).runBookAuthor(h.input({ keepSummary: true, requirements: 'EXPAND' }));
   await startOf(h.view).runBookAuthor(h.input());
-  assert.equal(h.calls[0][8].pipeline.keepSummary, true); assert.equal(h.calls[0][3].requirements, 'EXPAND');
-  assert.equal('keepSummary' in h.calls[1][8].pipeline, false);
+  assert.equal(h.calls[0][1].book.pipeline.keepSummary, true); assert.equal(h.calls[0][1].choices.requirements, 'EXPAND');
+  assert.equal('keepSummary' in h.calls[1][1].book.pipeline, false);
 });
 
 test('runBookAuthor: inPlace (a fix or expansion of a chapter that has its text, live v6 Y) asks with searchOptional and keeps the status on failure; a first draft has neither', async () => {
-  const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
+  const h = authorView(async (child, { onResult }) => onResult({}));
   await startOf(h.view).runBookAuthor(h.input({ inPlace: true, keepSummary: true, requirements: 'EXPAND' }));
   await startOf(h.view).runBookAuthor(h.input());
-  assert.equal(h.calls[0][8].request.searchOptional, true); assert.equal(h.calls[0][8].pipeline.keepStatusOnFailure, true);
-  assert.equal('searchOptional' in h.calls[1][8].request, false); assert.equal('keepStatusOnFailure' in h.calls[1][8].pipeline, false);
+  assert.equal(h.calls[0][1].book.request.searchOptional, true); assert.equal(h.calls[0][1].book.pipeline.keepStatusOnFailure, true);
+  assert.equal('searchOptional' in h.calls[1][1].book.request, false); assert.equal('keepStatusOnFailure' in h.calls[1][1].book.pipeline, false);
 });
 
 test('runBookAuthor: every author call (first draft and inPlace) carries bookPictures so the generic picture restore does not run', async () => {
-  const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
+  const h = authorView(async (child, { onResult }) => onResult({}));
   await startOf(h.view).runBookAuthor(h.input({ inPlace: true }));
   await startOf(h.view).runBookAuthor(h.input());
-  assert.equal(h.calls[0][8].request.bookPictures, true); assert.equal(h.calls[1][8].request.bookPictures, true);
+  assert.equal(h.calls[0][1].book.request.bookPictures, true); assert.equal(h.calls[1][1].book.request.bookPictures, true);
 });
 
 test('runBookAuthor: the card\'s image slots reach the author requirements; no slots (or an input without the field) gives the rules and no plan block', async () => {
-  const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
+  const h = authorView(async (child, { onResult }) => onResult({}));
   await startOf(h.view).runBookAuthor(h.input({ slots: [{ index: 1, kind: 'map', explains: 'the route', anchor: 'after paragraph 1' }] }));
-  assert.match(h.calls[0][3].requirements, /Image slots: when an image plan is given/); assert.match(h.calls[0][3].requirements, /- slot 1: kind "map", explains "the route"/);
+  assert.match(h.calls[0][1].choices.requirements, /Image slots: when an image plan is given/); assert.match(h.calls[0][1].choices.requirements, /- slot 1: kind "map", explains "the route"/);
   await startOf(h.view).runBookAuthor(h.input({ slots: [] }));
   await startOf(h.view).runBookAuthor(h.input());
-  assert.ok(!/Image plan for this chapter/.test(h.calls[1][3].requirements)); assert.equal(h.calls[2][3].requirements, h.calls[1][3].requirements);
+  assert.ok(!/Image plan for this chapter/.test(h.calls[1][1].choices.requirements)); assert.equal(h.calls[2][1].choices.requirements, h.calls[1][1].choices.requirements);
 });
 
-test('runBookAuthor: forces the book-chapter template for the run (never the card\'s own template); researchChild hands it to detailTemplateFor', async () => {
-  const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
+test('runBookAuthor: forces the book-chapter template for the run (never the card\'s own template); researchCard hands it to detailTemplateFor', async () => {
+  const h = authorView(async (child, { onResult }) => onResult({}));
   await startOf(h.view).runBookAuthor(h.input());
-  assert.equal(h.calls[0][8].template, 'book-chapter');
+  assert.equal(h.calls[0][1].book.template, 'book-chapter');
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/research-run.ts'), 'utf8');
   assert.match(source, /detailTemplateFor\(\s*child,\s*choices\.noteStyle,\s*gate,\s*outputLanguage,\s*book\?\.template\s*\)/);
 });
 
 test('runBookAuthor: budget exhaustion is its own outcome (not failed, no thrown error)', async () => {
-  const h = authorView(async (...args) => args[8].pipeline.onBudgetExhausted());
+  const h = authorView(async (...args) => args[1].book.pipeline.onBudgetExhausted());
   same(await startOf(h.view).runBookAuthor(h.input()), { outcome: 'budget-exhausted' });
 });
 
@@ -208,7 +208,7 @@ test('runBookAuthor: aborted -> cancelled; stale message -> discarded; other err
 });
 
 test('runBookAuthor: discarded comes from the onDiscarded callback, never from the message text', async () => {
-  let h = authorView(async (...args) => { args[8].pipeline.onDiscarded(); throw new Error('any wording at all'); });
+  let h = authorView(async (...args) => { args[1].book.pipeline.onDiscarded(); throw new Error('any wording at all'); });
   same(await startOf(h.view).runBookAuthor(h.input()), { outcome: 'discarded' });
   const { t } = load('i18n.ts');
   h = authorView(async () => { throw new Error(t('ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved')); });
@@ -225,16 +225,16 @@ test('bookBackupNote: wraps writebackHooks().backupNote; a missing hook is not o
 
 test('runBookAuthor: open source check appends the open-pages rule to the requirements (also a whole-requirements expansion) and every call asks with sourceCheck; summary keeps today\'s requirements', async () => {
   const { BOOK_OPEN_SOURCES_RULE, bookAuthorRequirements } = require('./support.cjs').load('core/book-pipeline/settings.ts');
-  const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
+  const h = authorView(async (child, { onResult }) => onResult({}));
   await startOf(h.view).runBookAuthor(h.input());
   await startOf(h.view).runBookAuthor(h.input({ sourceCheck: 'summary' }));
   await startOf(h.view).runBookAuthor(h.input({ sourceCheck: 'open' }));
   await startOf(h.view).runBookAuthor(h.input({ sourceCheck: 'open', requirements: 'EXPAND' }));
   const plain = bookAuthorRequirements({ reader: 'kids' }, undefined, undefined);
-  assert.equal(h.calls[0][3].requirements, plain); assert.equal(h.calls[1][3].requirements, plain);
-  assert.equal(h.calls[2][3].requirements, `${plain}\n\n${BOOK_OPEN_SOURCES_RULE}`);
-  assert.equal(h.calls[3][3].requirements, `EXPAND\n\n${BOOK_OPEN_SOURCES_RULE}`);
-  assert.deepEqual(h.calls.map(call => call[8].request.sourceCheck), ['summary', 'summary', 'open', 'open']);
+  assert.equal(h.calls[0][1].choices.requirements, plain); assert.equal(h.calls[1][1].choices.requirements, plain);
+  assert.equal(h.calls[2][1].choices.requirements, `${plain}\n\n${BOOK_OPEN_SOURCES_RULE}`);
+  assert.equal(h.calls[3][1].choices.requirements, `EXPAND\n\n${BOOK_OPEN_SOURCES_RULE}`);
+  assert.deepEqual(h.calls.map(call => call[1].book.request.sourceCheck), ['summary', 'summary', 'open', 'open']);
 });
 
 test('figures wiring: production passes the compose port and the Mermaid parser port; the compose port goes through aiCalls', async () => {

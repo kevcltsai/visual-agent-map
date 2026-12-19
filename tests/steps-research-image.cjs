@@ -255,7 +255,7 @@ for (const start of ['Old text.', '']) test(`undo order (the real view): the pic
   const h = await harness({ proof: true });
   if (!start) { await h.repo.updateNote(h.node.path, { detail: '' }); await h.hydrate(); }
   const before = await h.note();
-  await new Promise(resolve => h.view.researchRun.runAgent(h.node, resolve, message => { throw new Error(message); }, { task: 'go', ...research }));
+  await new Promise(resolve => h.view.researchRun.runAgent(h.node, { done: resolve, failed: message => { throw new Error(message); }, request: { task: 'go', ...research } }));
   assert.deepEqual(h.log.order, ['write', 'proof', 'proof', 'image']);
   const done = await h.note();
   assert.ok(done.detail.includes(EMBED) && done.detail.includes('built in 1503'));

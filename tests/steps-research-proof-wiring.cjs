@@ -291,7 +291,7 @@ for (const start of ['Old text.', '']) test(`the fix is its own undo step: the f
   const h = await harness({ read: true, script: { proof: () => proofReply(check()) } });
   if (!start) { await h.repo.updateNote(h.node.path, { detail: '' }); await h.hydrate(); }
   const before = await h.note();
-  await new Promise(resolve => h.view.researchRun.runAgent(h.node, resolve, message => { throw new Error(message); }, { task: 'go', ...research }));
+  await new Promise(resolve => h.view.researchRun.runAgent(h.node, { done: resolve, failed: message => { throw new Error(message); }, request: { task: 'go', ...research } }));
   const fixed = await h.note();
   assert.ok(fixed.detail.includes('built in 1503'));
   await h.view.history.undo().undo();
@@ -313,7 +313,7 @@ test('the fix undo and redo carry the preview: a fact fix with a longer AI previ
   const ask = h.host.askModel;
   h.host.askModel = async (...args) => ({ ...(await ask(...args)), preview });
   const shown = async () => /> \[!info\]- Preview\n((?:> .*\n?)+)/.exec(h.raw())?.[1] ?? '';
-  await new Promise(resolve => h.view.researchRun.runAgent(h.node, resolve, message => { throw new Error(message); }, { task: 'go', ...research }));
+  await new Promise(resolve => h.view.researchRun.runAgent(h.node, { done: resolve, failed: message => { throw new Error(message); }, request: { task: 'go', ...research } }));
   const fixed = await shown();
   assert.doesNotMatch(fixed, /1530/, 'the fact fix replaced the longer preview');
   await h.view.history.undo().undo();
@@ -388,11 +388,11 @@ test('a batch stopped while a card was proofread counts that card as succeeded; 
   assert.equal(state.succeeded, 1, 'the written card counts, the other never ran');
 });
 
-test('researchChild returns "written" once the note was written, also when Stop came during the proofread', async () => {
+test('researchCard returns "written" once the note was written, also when Stop came during the proofread', async () => {
   const h = await harness({ read: true, script: { proof: options => forever(options.signal) } });
   const batch = new AbortController();
   const child = h.mapDoc.nodes[0];
-  const running = h.view.researchRun.researchChild(child, batch.signal, () => {}, { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] }, true);
+  const running = h.view.researchRun.researchCard(child, { choices: { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] }, signal: batch.signal });
   await until(() => h.log.proof.length === 1);
   batch.abort();
   assert.equal(await running, 'written');

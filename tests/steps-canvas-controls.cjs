@@ -244,8 +244,6 @@ test('toolbar Research all: while it runs the button reads "Stop research all" w
   const ended = researchAllView({ running: true }); ended.state.running = false; ended.button.click();
   assert.equal(ended.state.stopped, 0, 'drawn running, ended by the press: it starts'); assert.deepEqual(ended.state.started, [0]);
 });
-// The research switches, which a wide header has under the arrow beside 全部研究: whatever rows there are now, in their order.
-const switchTitles = view => [...view.researchBar.switchItems()].map(item => item.title);
 test('narrow header ⋯: the one Research all entry comes straight after Run all (no second menu); stop while running', () => {
   const narrow = opts => {
     const { view, state, header } = researchAllView(opts);
@@ -254,12 +252,12 @@ test('narrow header ⋯: the one Research all entry comes straight after Run all
     return { view, state, titles: list.map(i => i.title), item: key => list.find(i => i.title === en(key)) };
   };
   const idle = narrow();
-  const switches = switchTitles(idle.view);
-  assert.ok(switches.includes(en('ui.settings_web_research_name')), 'the switches are listed');
-  const expected = [...['ui.command_map_search', 'ui.redo', 'ui.book_button', 'ui.export_or_share_map', 'ui.research_all', 'ui.research_all_again', 'ui.tree_proof_all'].map(key => en(key)), ...switches];
+  // No research switch: 研究設定… (the settings page) closes the research entries, as in the arrow menu.
+  assert.ok(!idle.titles.includes(en('ui.settings_web_research_name')));
+  const expected = ['ui.command_map_search', 'ui.redo', 'ui.book_button', 'ui.export_or_share_map', 'ui.research_all', 'ui.research_all_again', 'ui.tree_proof_all', 'ui.research_settings_open'].map(key => en(key));
   assert.deepEqual(idle.titles.filter(title => expected.includes(title)), expected);
   const running = narrow({ running: true }).titles;
-  assert.equal(running[running.indexOf(en('ui.research_all_stop')) + 1], switches[0], 'while it runs, as in the arrow menu: no level, 全部重新研究 or 全部校對');
+  assert.equal(running[running.indexOf(en('ui.research_all_stop')) + 1], en('ui.research_settings_open'), 'while it runs, as in the arrow menu: no level, 全部重新研究 or 全部校對');
   idle.item('ui.research_all').action(); assert.deepEqual(idle.state.started, [0]);
   const stop = narrow({ running: true }); stop.item('ui.research_all_stop').action(); assert.equal(stop.state.stopped, 1);
   const bare = harness(); bare.researchAllRuns = { isRunning: () => false }; bare.runAvailability.researchAllKey = () => 'k';

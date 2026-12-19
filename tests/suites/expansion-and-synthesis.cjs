@@ -1396,7 +1396,7 @@ integrationTest('a research after an import that failed for a card ends in a Not
 integrationTest('FB1 F2: an unreadable block with the output language different from the interface language falls back to the built-in template in the output language, and keeps file and line', async () => {
   const h = await templateHarness({ language: 'zh-TW', settings: badBlockSettings, reply: () => ({ summary: 'English summary', detail: '### Core conclusions\n\nC', visualReferences: [], suggestions: [] }) });
   await installBadBlock(h.plugin);
-  const handle = await h.view.researchRun.runAgent(h.topic, undefined, message => assert.fail(message), { outputLanguage: 'en' });
+  const handle = await h.view.researchRun.runAgent(h.topic, { failed: message => assert.fail(message), request: { outputLanguage: 'en' } });
   await handle?.finished; await until(() => !h.plugin.running.size);
   const context = h.contexts[0];
   assert.equal(context.detailTemplate.id, 'standard');
@@ -1496,7 +1496,7 @@ integrationTest('a deleted topic template notifies on each run, keeps the field 
 integrationTest('an explicit choice is used by that run only and its reply still saves (was: also recorded on the topic as detailTemplateId; grilling Q18, D2)', async () => {
   const h = await templateHarness({ language: 'en', settings: { detailTemplates: sampleTemplates(), defaultDetailTemplateId: 'C', workspaceFolder: 'WS', noteStylesFolder: 'WS/S' }, reply: () => ({ summary: 'Chosen summary', detail: '### Alpha\n\nBody', visualReferences: [], suggestions: [] }) });
   await installStyleFiles(h.plugin, { 'WS/S/Styles/Chosen.md': '---\nstructure: Chosen\n---\n', 'WS/S/Structures/Chosen.md': '## Alpha\nx\n\n## Beta\ny\n' });
-  await h.view.researchRun.researchChild(h.topic, new AbortController().signal, () => {}, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], noteStyle: 'file:Chosen' });
+  await h.view.researchRun.researchCard(h.topic, { choices: { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], noteStyle: 'file:Chosen' }, signal: new AbortController().signal });
   await until(() => !h.plugin.running.size);
   assert.equal(h.contexts[0].detailTemplate.id, 'file:Chosen');
   const note = await h.repo.readNote(h.topic.path);
@@ -1556,11 +1556,11 @@ integrationTest('tone: a dialog style choice brings its own voice for that run o
   const tones = toneTexts('en');
   const h = await templateHarness({ language: 'en', settings: { workspaceFolder: 'WS', noteStylesFolder: 'WS/S' } });
   await installStyleFiles(h.plugin, { 'WS/S/Styles/Magazine.md': '---\nvoice: magazine\n---\n' });
-  await h.view.researchRun.researchChild(h.topic, new AbortController().signal, () => {}, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], noteStyle: 'file:Magazine' });
+  await h.view.researchRun.researchCard(h.topic, { choices: { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], noteStyle: 'file:Magazine' }, signal: new AbortController().signal });
   await until(() => !h.plugin.running.size);
   assert.equal(h.contexts.at(-1).toneText, tones.magazine);
   assert.equal((await h.repo.readNote(h.topic.path)).toneId, undefined, 'the topic keeps no tone'); assert.equal((await h.repo.readNote(h.topic.path)).noteStyle, undefined);
-  await h.view.researchRun.researchChild(h.topic, new AbortController().signal, () => {}, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [] });
+  await h.view.researchRun.researchCard(h.topic, { choices: { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [] }, signal: new AbortController().signal });
   await until(() => !h.plugin.running.size);
   assert.equal('toneText' in h.contexts.at(-1), false, 'no choice: the next run is back on the topic type voice');
 });
@@ -1599,7 +1599,7 @@ integrationTest('W1: all three synthesize call sites ask for direct reference de
   h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection = null;
   await createIntegratedNode(h.view, 'Combined', [h.topic, other], 'Compare');
   assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'multi-select draft');
-  await h.view.researchRun.researchChild(h.topic, new AbortController().signal, () => {}, options());
+  await h.view.researchRun.researchCard(h.topic, { choices: options(), signal: new AbortController().signal });
   await until(() => !h.plugin.running.size);
   assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'research sends sources that fit one request as written');
 });
@@ -1679,7 +1679,7 @@ integrationTest('opening the selection synthesis dialog reads the style files ag
 });
 integrationTest('no templates, zh-TW interface, English output: Standard follows the output language in the request and the saved note', async () => {
   const h = await templateHarness({ language: 'zh-TW', reply: () => ({ summary: 'English summary', detail: '### Core conclusions\n\nC\n\n### Key knowledge\n\nK', visualReferences: [], suggestions: [] }) });
-  const handle = await h.view.researchRun.runAgent(h.topic, undefined, message => assert.fail(message), { outputLanguage: 'en' });
+  const handle = await h.view.researchRun.runAgent(h.topic, { failed: message => assert.fail(message), request: { outputLanguage: 'en' } });
   await handle?.finished; await until(() => !h.plugin.running.size);
   assert.equal(h.contexts[0].detailTemplate.id, 'standard');
   assert.equal(h.contexts[0].detailTemplate.sections[0].name, 'Core conclusions');
@@ -2371,10 +2371,10 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     const h = make(); h.view.closed = true; h.store.stage('a.md', 'x', 'reading', 2); h.view.researchPaint.onResearchProgress('a.md');
     assert.equal(h.log.renders, 0); assert.equal(h.stage.textContent, 'Waiting for the model'); }
 });
-integrationTest('R1: researchChild asks for charts by depth: fast gets no chart job; normal and deep keep theirs; a caller that passes charts=false (the picture-book author step) never gets any', async () => {
-  for (const [researchDepth, charts, expected] of [['fast', true, false], ['normal', true, true], ['deep', true, true], ['normal', false, false]]) {
+integrationTest('R1: researchCard asks for charts by depth: fast gets no chart job; normal and deep keep theirs; a caller that passes charts=false (the picture-book author step) never gets any', async () => {
+  for (const [researchDepth, charts, expected] of [['fast', undefined, false], ['normal', undefined, true], ['deep', undefined, true], ['normal', false, false]]) {
     const h = await templateHarness({ language: 'en', reply: () => ({ summary: 'Sum', detail: 'Body paragraph.', visualReferences: [], suggestions: [] }) });
-    await h.view.researchRun.researchChild(h.doc.nodes[0], new AbortController().signal, () => {}, { researchMode: 'research', researchDepth, visualMode: 'off', referenceGroups: [] }, charts);
+    await h.view.researchRun.researchCard(h.doc.nodes[0], { choices: { researchMode: 'research', researchDepth, visualMode: 'off', referenceGroups: [] }, signal: new AbortController().signal, charts });
     await until(() => !h.plugin.running.size);
     const label = `depth ${researchDepth}, charts ${charts}`;
     assert.equal(h.contexts.at(-1).addCharts, expected, label);
@@ -2547,7 +2547,7 @@ integrationTest('AI mode: a research stores the mode it ran in on the topic (Qui
   const h = await templateHarness({ language: 'en', reply: (_context, call) => ({ summary: `Summary ${call}`, detail: `Detail ${call}`, visualReferences: [], suggestions: [] }) });
   await h.repo.updateNote(h.topic.path, { researchMode: 'local', summary: 'Old summary', detail: 'Old detail', status: 'completed' });
   const before = await h.repo.readNote(h.topic.path);
-  const handle = await h.view.researchRun.runAgent(h.topic, undefined, undefined, { ...aiModeOptions(), referenceGroups: [], rules: '' });
+  const handle = await h.view.researchRun.runAgent(h.topic, { request: { ...aiModeOptions(), referenceGroups: [], rules: '' } });
   await handle.finished; await until(() => !h.plugin.running.size);
   let note = await h.repo.readNote(h.topic.path);
   assert.equal(note.researchMode, 'research'); assert.equal(note.summary, 'Summary 1'); assert.equal('researchDepth' in note, false);
@@ -2557,7 +2557,7 @@ integrationTest('AI mode: a research stores the mode it ran in on the topic (Qui
   note = await h.repo.readNote(h.topic.path);
   assert.deepEqual(plain([note.researchMode, note.summary]), ['local', 'Old summary'], 'undo brings back the Quick mode with the old result');
   assert.equal(note.detail, before.detail);
-  await h.view.researchRun.runAgent(h.topic, undefined, undefined, { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', mapAiMode: 'quick', referenceGroups: [], rules: '', addCharts: false }).then(x => x.finished); await until(() => !h.plugin.running.size);
+  await h.view.researchRun.runAgent(h.topic, { request: { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', mapAiMode: 'quick', referenceGroups: [], rules: '', addCharts: false } }).then(x => x.finished); await until(() => !h.plugin.running.size);
   assert.equal((await h.repo.readNote(h.topic.path)).researchMode, 'local');
   assert.equal(h.contexts.at(-1).mapAiMode, 'quick');
   assert.equal(h.chartJobs.filter(job => job.context.mapAiMode === 'quick').every(job => job.context.addCharts === false), true, 'a Quick research asks for no charts');
@@ -2588,7 +2588,7 @@ integrationTest('web sources: a Standard research marks the URL it never opened 
     assert.doesNotMatch(h.contents.get(h.topic.path), /research-retrieved-at/);
     assert.equal((await h.repo.readNote(h.topic.path)).status, 'idea', 'an old note without the key reads as before');
     const marker = translateNote(language, 'note.source_unverified');
-    const standard = async () => { await (await h.view.researchRun.runAgent(h.topic, undefined, undefined, { ...aiModeOptions(), referenceGroups: [], rules: '' })).finished; await until(() => !h.plugin.running.size); };
+    const standard = async () => { await (await h.view.researchRun.runAgent(h.topic, { request: { ...aiModeOptions(), referenceGroups: [], rules: '' } })).finished; await until(() => !h.plugin.running.size); };
     await standard();
     let text = h.contents.get(h.topic.path);
     assert.ok(text.includes(`[f](${fake}) ${marker}`), `${language}: ${text}`);
@@ -2872,9 +2872,9 @@ integrationTest('overview research (research-overview): a brief run marks the no
     mutate: async work => work(), views: () => [view] };
   view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.mapWrite.hydrate = async () => {};
   const raw = () => app.vault.read(app.vault.getAbstractFileByPath(n.path));
-  await view.researchRun.runAgent(n, undefined, undefined, { task: 'Research it', researchDepth: 'fast' });
+  await view.researchRun.runAgent(n, { request: { task: 'Research it', researchDepth: 'fast' } });
   assert.equal((await repo.readNote(n.path)).researchOverview, true); assert.match(await raw(), /research-overview: true/);
-  await view.researchRun.runAgent(n, undefined, undefined, { task: 'Research it', researchDepth: 'normal' });
+  await view.researchRun.runAgent(n, { request: { task: 'Research it', researchDepth: 'normal' } });
   assert.equal('researchOverview' in (await repo.readNote(n.path)), false); assert.doesNotMatch(await raw(), /research-overview/);
   assert.deepEqual(seen, ['fast', 'normal']);
 });

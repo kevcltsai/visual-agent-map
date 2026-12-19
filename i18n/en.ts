@@ -3108,6 +3108,7 @@ export const en = {
   "ui.settings_group_workspace": "Workspace",
   "ui.settings_group_book": "Models for picture books",
   "ui.settings_group_plain_templates": "Tone templates",
+  "ui.settings_group_research": "Research",
   "ui.settings_language_desc": "Only changes VAM, not Obsidian's language.",
   "ui.settings_model_in_chat": "Set them in the chat box. Every mind map, chat and note uses them.",
   "ui.settings_ai_task_timeout_name": "AI task time limit",
@@ -3256,6 +3257,11 @@ export const en = {
   "ui.settings_book_note": "Changes apply from the next pipeline run; a run in progress is not affected.",
   "ui.settings_save_failed":
     "This setting could not be saved. It works for now, but goes back to the old value when Obsidian restarts.",
+  "ui.settings_research_web_desc":
+    "Off: research uses only the card's content and what the AI already knows; nothing is looked up on the web, and no images or videos are found.",
+  "ui.settings_summary_max_name": "Detailed summary limit (characters)",
+  "ui.settings_summary_max_desc_0_1":
+    "A whole number from {0} to {1}. The next detailed summary uses it; summaries already written are not rewritten.",
   "ui.topic_chat_label_0": "Topic chat: {0}",
   "ui.topic_chat_title": "Topic exploration",
   "ui.topic_chat_scope_text": "This topic and its subtree",
@@ -3979,9 +3985,15 @@ export const en = {
   "ui.research_all_redo_0": "To do all of them again, choose “{0}”.",
   "ui.research_all_redo_summary_0": "To write only the summaries again, choose “{0}”.",
   "ui.research_all_no_tree": "No tree to research: a tree is a card with subtopics below it.",
+  "ui.research_all_full_starting":
+    "Full research started: it looks things up on the web, finds images and videos, and adds charts. Stop it any time from the toolbar.",
+  "ui.research_all_full_starting_offline":
+    "Full research started without the web: it uses the cards' content and what the AI already knows, and adds charts. Stop it any time from the toolbar.",
   "ui.research_needs_web": "This needs web research. Turn “Web research” on first.",
   "ui.research_web_none": "No web material was found this time.",
   "ui.research_switches_scope": "Applies to all research",
+  "ui.research_switches_dropped":
+    "Research settings are simpler now: only Web research is left (Settings › Research); images, videos and charts follow the research depth.",
   "ui.research_switch_needs_web_0": "{0} (needs the web)",
   "ui.research_switch_on_0": "{0}: on",
   "ui.research_switch_off_0": "{0}: off",
@@ -4019,6 +4031,13 @@ export const en = {
     "Detailed summary limit ({0}–{1} Chinese characters; in English, 0.6 words each)",
   "ui.research_summary_max_problem_0_1": "Enter a whole number from {0} to {1}",
   "ui.research_summary_max_0": "Detailed summary limit: {0} characters",
+  "ui.research_hint_quick": "Text and charts",
+  "ui.research_hint_quick_offline": "Text and charts, no web",
+  "ui.research_hint_full": "With images, videos, charts",
+  "ui.research_hint_full_offline": "With charts, no web",
+  "ui.research_settings_open": "Research settings…",
+  "ui.research_by_depth_note":
+    "Everything else follows the research depth: quick research gives text and charts; full research also finds images and videos.",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":
@@ -4049,7 +4068,6 @@ export const en = {
   "ui.plain_menu_rewrite_again": "Rewrite this tab again",
   "ui.plain_menu_rewrite_0": "Rewrite this tab ({0} cards)",
   "ui.plain_rewrite_all": "Tab rewrite",
-  "ui.plain_menu_rewrite_outdated_0": "Rewrite all ({0} updated)",
   "ui.plain_rewrite_stop": "Stop rewriting",
   "ui.plain_rewrite_running": "A tab is being rewritten. To stop it, choose “Stop rewriting” in the ⋯ beside the tabs.",
   "ui.plain_not_started": "The tab rewrite did not start.",
@@ -4088,7 +4106,9 @@ export const en = {
   "ui.plain_cards_more_0_1": "{0} and more ({1} cards)",
   "ui.plain_templates_intro": "Names and tones you can apply when adding a tab.",
   "ui.plain_templates_add": "New template",
-  "ui.plain_templates_delete": "Delete"
+  "ui.plain_templates_delete": "Delete",
+  "ui.plain_templates_edit_list": "Edit templates",
+  "ui.plain_templates_done": "Done"
 } as const;
 
 export type TranslationKey = keyof typeof en;

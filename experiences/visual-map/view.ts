@@ -1394,7 +1394,8 @@ export class VisualAgentMapView extends ItemView {
       flushChatRender: () => this.flushChatRender(),
       focusNode: (node, persist, measured) => this.mapCamera.focusNode(node, persist, measured),
       fit: () => this.mapCamera.fit(),
-      plainFold: node => this.treeProof.plain.toggleFold(node.id)
+      plainFold: node => this.treeProof.plain.toggleFold(node.id),
+      plainTidy: () => this.treeProof.plain.tidy()
     }));
   }
   private imageDropState?: ImageDrop;
@@ -5042,7 +5043,8 @@ export class VisualAgentMapView extends ItemView {
       canvasHold: () => this.canvasHold,
       renderHold: () => this.renderHold,
       noteLoading: () => this.noteLoading,
-      edgeLayer: () => this.edgeLayer
+      edgeLayer: () => this.edgeLayer,
+      replaceTab: () => void this.treeProof.plain.afterPaint()
     }));
   }
   private topicRemovalState?: TopicRemoval;

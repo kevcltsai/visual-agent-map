@@ -51,6 +51,8 @@ export class PlainView {
   private cache = new Map<string, Cached>();
   private positions = new Map<string, { x: number; y: number }>();
   private placedFor = "";
+  /** 自動整理 was pressed in a tab: the whole arrangement is made again for the tab's heights, on screen only. */
+  private tidied = false;
   /** Cards folded or unfolded while a tab shows: this view only, Map.md is not written (node id → folded). */
   private folds = new Map<string, boolean>();
   private mapId = "";
@@ -122,6 +124,7 @@ export class PlainView {
       this.folds.clear();
       this.positions.clear();
       this.placedFor = "";
+      this.tidied = false;
       return nodes;
     }
     for (const [id, root] of this.rootsOf(map.nodes)) if (this.active.has(root)) this.held.set(id, root);
@@ -226,26 +229,68 @@ export class PlainView {
     const map = this.map;
     if (!map || !this.held.size) return false;
     const cards = this.host.mapCanvas().cardEls;
-    const heights = [...this.held.keys()].map(id => cards.get(id)?.offsetHeight ?? 0).join(",");
+    const drawn = new Map([...this.held.keys()].map(id => [id, cards.get(id)?.offsetHeight ?? 0]));
+    const heights = [...drawn.values()].join(",");
     const key = `${mapSignature(map)}|${[...this.active].join(",")}|${[...this.folds].join(",")}|${heights}`;
     if (key === this.placedFor) return false;
     this.placedFor = key;
-    if (!heights.split(",").some(value => Number(value) > 0)) return false;
+    if (![...drawn.values()].some(value => value > 0)) return false;
     const grew = new Set(this.held.keys());
     const layout = this.host.mapLayout();
-    const { positions } = computeTidy(map, copy => {
-      for (const node of copy.nodes) {
-        if (grew.has(node.id)) delete node.height;
-        const fold = this.folds.get(node.id);
-        if (fold !== undefined) node.collapsed = fold;
-      }
-      layout.tidyAfterResize(copy, grew);
-    });
+    let positions: Map<string, { x: number; y: number }>;
+    layout.viewHeights = drawn;
+    try {
+      ({ positions } = computeTidy(map, copy => {
+        for (const node of copy.nodes) {
+          if (grew.has(node.id)) delete node.height;
+          const fold = this.folds.get(node.id);
+          if (fold !== undefined) node.collapsed = fold;
+        }
+        if (this.tidied) layout.arrangeAll(copy);
+        else layout.tidyAfterResize(copy, grew);
+      }));
+    } finally {
+      layout.viewHeights = null;
+    }
     const same =
       positions.size === this.positions.size &&
       [...positions].every(([id, at]) => this.positions.get(id)?.x === at.x && this.positions.get(id)?.y === at.y);
     this.positions = positions;
     return !same;
+  }
+
+  /**
+   * 自動整理 while a tab shows: the cards of the tab are arranged again on screen, with Undo; Map.md is not written.
+   * False when no tab shows (the map is tidied as usual).
+   */
+  tidy(): boolean {
+    if (!this.any()) return false;
+    const map = this.map;
+    if (!map) return true;
+    const spots = (): string[] =>
+      map.nodes
+        .filter(node => this.held.has(node.id))
+        .map(node => {
+          const at = this.positions.get(node.id) ?? node;
+          return `${at.x},${at.y}`;
+        });
+    const was = this.tidied;
+    const before = spots();
+    this.tidied = true;
+    this.placedFor = "";
+    this.place();
+    const moved = spots().filter((at, i) => at !== before[i]).length;
+    if (!moved) {
+      new Notice(t("ui.tidy_nothing_to_move"));
+      return true;
+    }
+    this.host.render();
+    this.offerUndo(t("ui.tidy_done", moved), async () => {
+      this.tidied = was;
+      this.placedFor = "";
+      if (this.place()) this.host.render();
+    });
+    return true;
   }
 
   /** Shows a tab of a tree, or the tree itself (`tabId` null). */
@@ -257,6 +302,7 @@ export class PlainView {
       for (const [id, root] of this.rootsOf(this.map?.nodes ?? [])) if (root === rootId) this.folds.delete(id);
       this.positions.clear();
       this.placedFor = "";
+      this.tidied = false;
       this.host.render();
       return;
     }
@@ -266,6 +312,7 @@ export class PlainView {
     this.active.set(rootId, tabId);
     this.positions.clear();
     this.placedFor = "";
+    this.tidied = false;
     this.host.render();
   }
 
@@ -327,7 +374,7 @@ export class PlainView {
 
   /**
    * A notice with an Undo button that stays for a while. The map's undo history is cleared by any outside change to Map.md, so the
-   * way back for a tab's deletion or new settings does not depend on it.
+   * way back for what a tab changes (deletion, new settings, tidying its picture) does not depend on it.
    */
   private offerUndo(message: string, undo: () => Promise<void>): void {
     const notice = new Notice(message, PLAIN_UNDO_MS);

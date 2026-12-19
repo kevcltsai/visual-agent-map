@@ -40,6 +40,8 @@ export interface LayoutControlsHost {
   focusNode(node: MapNode, persist?: boolean, measured?: boolean): void;
   fit(): void;
   /** The card belongs to a tree that shows a 白話 tab: it was folded in the view only, nothing is written. */
+  /** True when a 白話 tab shows: its picture was tidied instead of the map. */
+  plainTidy(): boolean;
   plainFold(node: MapNode): boolean;
 }
 
@@ -102,6 +104,8 @@ export class LayoutControls {
    */
   runTidy(branchId?: string): void {
     if (!this.map || this.presentation || this.noteLoading.notesLoading()) return;
+    // A 白話 tab is a picture: tidying there moves only what is on screen.
+    if (this.host.plainTidy()) return;
     this.mapQueue.enqueueMapSession(async () => {
       const map = this.map;
       if (!map) return;

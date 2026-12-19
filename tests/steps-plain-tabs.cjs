@@ -199,6 +199,72 @@ test('the cards are placed on a copy for the longer texts: only what a taller ca
   assert.equal(painted, 0, 'the same places and heights paint nothing more');
 });
 
+// Every card drawn `tall` high, while the heights last seen (those of the original) are `low`: what a view zoomed past 125% holds.
+async function drawnTall(zoomTier) {
+  const h = await tree();
+  await h.add();
+  h.view.map.nodes.filter(node => node.parentId).forEach((node, at) => Object.assign(node, { x: 500, y: at * 130 }));
+  const cards = new Map(h.view.map.nodes.map(node => [node.id, { offsetHeight: 600, offsetWidth: 320 }]));
+  h.view.mapCanvas.cardEls = cards;
+  h.view.mapCanvas.zoomTier = zoomTier;
+  h.view.mapLayout.heightsSeenMap = h.view.map.id;
+  h.view.mapLayout.heightsSeen = new Map(h.view.map.nodes.map(node => [node.id, 100]));
+  h.pv.display(h.view.map.nodes);
+  h.apart = () => {
+    const [a, b] = h.pv.display(h.view.map.nodes).filter(node => node.parentId).sort((one, two) => one.y - two.y);
+    return b.y - a.y;
+  };
+  return h;
+}
+
+test('zoomed in or out, the cards of a tab are placed by their drawn heights, not by those of the original', async () => {
+  for (const zoomTier of ['detail', 'overview']) {
+    const h = await drawnTall(zoomTier);
+    await h.pv.afterPaint();
+    assert.ok(h.apart() >= 600, `${zoomTier}: ${h.apart()}`);
+    assert.equal(h.view.mapLayout.viewHeights, null, 'the drawn heights are gone again');
+  }
+});
+
+test('zoomed in, the card of a tab is not held at a fixed height (its longer text would be cut); zoomed out it is, for the title', async () => {
+  const h = await drawnTall('detail');
+  const card = () => {
+    const classes = new Set(['vam-plain-held']);
+    return {
+      offsetHeight: 600, scrollHeight: 600, clientHeight: 600, dataset: {}, style: { height: '', removeProperty() { this.height = ''; } },
+      classList: { contains: name => classes.has(name) },
+      toggleClass: (name, on) => classes[on ? 'add' : 'delete'](name),
+      querySelector: () => ({})
+    };
+  };
+  const one = card();
+  h.view.mapCanvas.cardEls = new Map([[h.kids[0].id, one]]);
+  for (const live of [true, false]) h.view.cardFit.holdDetailHeights(live);
+  assert.equal(one.style.height, '');
+  h.view.mapCanvas.zoomTier = 'overview';
+  h.view.cardFit.holdDetailHeights(true);
+  assert.equal(one.style.height, '600px');
+  h.view.mapCanvas.zoomTier = 'detail';
+  h.view.cardFit.remeasureDetailClips();
+  assert.equal(one.style.height, '', 'let go when the view zooms on from the overview to the detail');
+});
+
+test('整理全圖 on a tab arranges the picture only, with Undo: Map.md stays byte for byte', async () => {
+  const h = await drawnTall('detail');
+  await h.pv.afterPaint();
+  const pushed = JSON.stringify(h.pv.display(h.view.map.nodes));
+  const nodes = JSON.stringify(h.view.map.nodes);
+  const before = h.files();
+  h.view.layoutControls.autoLayout();
+  await h.view.mapQueue.enqueue(async () => {});
+  assert.notEqual(JSON.stringify(h.pv.display(h.view.map.nodes)), pushed, 'the picture was arranged again');
+  assert.ok(h.apart() >= 600);
+  assert.equal(JSON.stringify(h.view.map.nodes), nodes);
+  assert.equal(h.files(), before);
+  await h.undos.at(-1).undo();
+  assert.equal(JSON.stringify(h.pv.display(h.view.map.nodes)), pushed);
+});
+
 test('folding a card on a tab is this view only: Map.md stays byte for byte, the original tree still writes its folds, and going back drops them', async () => {
   const h = await tree();
   const stored = h.view.map.nodes.find(node => node.id === h.kids[0].id);
@@ -221,7 +287,7 @@ test('the wiring: a tab freezes cards (no drag, no handles, no settle write), an
   assert.match(read('styles.css'), /\.vam-plain-held \.vam-card-resize, \.vam-plain-held \.vam-card-resize-y, \.vam-plain-held \.vam-card-resize-corner \{ display: none; \}/);
   assert.match(view, /plain: \(\) => this\.treeProof\.plain\b/);
   assert.match(read('experiences/visual-map/keyboard-nav.ts'), /this\.host\.plain\(\)\.display\(placed\)/);
-  assert.match(read('experiences/visual-map/card-fit.ts'), /querySelector\?\.\("\.vam-plain-held"\)\) \{[^}]*holdDetailHeights\(false\);\s*return;/);
+  assert.match(read('experiences/visual-map/card-fit.ts'), /querySelector\?\.\("\.vam-plain-held"\)\) \{[^}]*holdDetailHeights\(false\);[^}]*replaceTab\(\);\s*return;/);
   assert.match(read('experiences/visual-map/edge-layer.ts'), /this\.host\.plainTabBar\(\)\.paint\(zones\)/);
 });
 

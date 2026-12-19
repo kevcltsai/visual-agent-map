@@ -102,7 +102,7 @@ export class MapCamera {
   private get branchFocusView(): BranchFocus {
     return this.host.branchFocusView();
   }
-  private get mapCanvas(): MapCanvas {
+  get mapCanvas(): MapCanvas {
     return this.host.mapCanvas();
   }
   private get mapLayout(): MapLayout {

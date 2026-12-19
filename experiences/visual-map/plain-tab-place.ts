@@ -46,6 +46,9 @@ export function placeMarks(
     if (tree.right < SEEN || tree.left > width - SEEN || tree.bottom < SEEN || tree.top > height - SEEN) continue;
     const edge = tree.right + size.width > width;
     if (edge && edgeUsed) continue;
+    // Of another tree only a strip shows at the canvas's top or bottom: its column would hang beside the tree in the middle.
+    const shows = Math.min(height, tree.bottom) - Math.max(0, tree.top);
+    if (taken.length && (tree.top < 0 || tree.bottom > height) && shows < size.height / 2) continue;
     const x = edge ? width - size.width : tree.right;
     let min = GAP,
       max = height - GAP;

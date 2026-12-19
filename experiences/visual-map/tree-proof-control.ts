@@ -4,7 +4,6 @@ import { PlainView } from "./plain-view";
 import { PlainTabBar } from "./plain-tab-bar";
 import type { MapLayout } from "./map-layout";
 import type { MapCamera } from "./map-camera";
-import type { MapCanvas } from "./map-canvas";
 import { ResearchAllControl } from "./research-all-control";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
@@ -39,7 +38,7 @@ export interface TreeProofControlHost {
   treeAlignment(): TreeAlignment;
   researchAllRuns(): ResearchAllRuns;
   /** What the 白話 tabs need of the view: the layout, the canvas, and whether a presentation is open. */
-  plainPorts(): { mapLayout: MapLayout; mapCanvas: MapCanvas; mapCamera: MapCamera; presentation: boolean };
+  plainPorts(): { mapLayout: MapLayout; mapCamera: MapCamera; presentation: boolean };
   render(): void;
   closed(): boolean;
   updateHistoryButtons(): void;
@@ -113,7 +112,7 @@ export class TreeProofControl {
       session: () => host.session(),
       mapWrite: () => host.mapWrite(),
       mapLayout: () => host.plainPorts().mapLayout,
-      mapCanvas: () => host.plainPorts().mapCanvas,
+      mapCanvas: () => host.plainPorts().mapCamera.mapCanvas,
       vault: () => host.noteRecord().vault(),
       render: () => host.render(),
       closed: () => host.closed(),
@@ -132,7 +131,7 @@ export class TreeProofControl {
       editable: () => !host.closed() && !host.plainPorts().presentation && !!host.session().map,
       rewriteAgain: rootId => void this.rewritePlain([rootId], true),
       view: () => {
-        const el = host.plainPorts().mapCanvas.viewportEl,
+        const el = host.plainPorts().mapCamera.mapCanvas.viewportEl,
           view = host.session().map?.viewport;
         return el && view ? { el, x: view.x, y: view.y, zoom: view.zoom } : null;
       }

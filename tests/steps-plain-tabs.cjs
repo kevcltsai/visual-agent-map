@@ -166,6 +166,9 @@ test('two trees each have their own; at the window\'s edge only the tree in the 
   assert.ok(apart[0] && apart[1]);
   const crowded = marks.placeMarks([{ left: 0, top: 200, right: 300, bottom: 300 }, { left: 0, top: 320, right: 300, bottom: 420 }], [SIZE, SIZE], AREA, []);
   assert.equal(crowded.filter(Boolean).length, 1);
+  const strip = marks.placeMarks([{ left: 0, top: 0, right: 300, bottom: 320 }, { left: 0, top: 560, right: 600, bottom: 900 }], [SIZE, SIZE], AREA, []);
+  assert.ok(strip[0]);
+  assert.equal(strip[1], null, 'a tree that barely shows does not hang its column beside another');
 });
 
 test('a tree\'s tabs are a column: the original, each tab in its own colour, then ⋯; the names are on hover; arrows change the tab', async () => {

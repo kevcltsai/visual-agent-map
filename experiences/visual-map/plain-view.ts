@@ -143,15 +143,22 @@ export class PlainView {
     this.originals.clear();
   }
 
-  /** The cards to draw: those of a tree that shows a tab are free in height and stand where the tab's layout puts them. */
-  display(nodes: MapNode[]): MapNode[] {
+  /** Which cards stand on a tab, from the map as it is now: a repaint asks before it draws anything (the toolbar comes first). */
+  settle(): void {
     const map = this.map;
-    if (!map) return nodes;
+    if (!map) return;
     this.followMap(map.id);
     // A tab that is gone (deleted, or taken back by an undo) is no longer shown.
     for (const [root, tab] of [...this.active])
       if (!this.tabsOf(root).some(item => item.id === tab)) this.active.delete(root);
     this.held.clear();
+    if (this.active.size)
+      for (const [id, root] of this.rootsOf(map.nodes)) if (this.active.has(root)) this.held.set(id, root);
+  }
+  /** The cards to draw: those of a tree that shows a tab are free in height and stand where the tab's layout puts them. */
+  display(nodes: MapNode[]): MapNode[] {
+    if (!this.map) return nodes;
+    this.settle();
     if (!this.active.size) {
       this.folds.clear();
       this.originals.clear();
@@ -162,7 +169,6 @@ export class PlainView {
       this.watched.clear();
       return nodes;
     }
-    for (const [id, root] of this.rootsOf(map.nodes)) if (this.active.has(root)) this.held.set(id, root);
     return nodes.map(node => {
       if (!this.held.has(node.id)) return node;
       const at = this.positions.get(node.id);

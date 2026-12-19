@@ -2854,6 +2854,7 @@ export class VisualAgentMapView extends ItemView {
     // A repaint replaces the text editor's textarea: keep what was typed and reopen it afterwards (not a blur commit).
     if (this.textNodes.suspendTextEdit) this.textNodes.textEditDraft = this.textNodes.suspendTextEdit();
     if (this.closed) return;
+    this.treeProof.plain.settle();
     // The outline lists the notes' titles and summaries: it waits for the final paint rather than show a half-read map.
     if (!this.noteLoading.noteLoad) this.plugin.syncOutline(this.map, this.notes, this);
     if (this.hoverPreview.hoverTimer !== null) {

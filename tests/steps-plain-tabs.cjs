@@ -459,6 +459,19 @@ test('changing the tab takes the open note of the selected card to that tab', as
   assert.deepEqual(h.opened.map(([path, intent, id]) => [path, intent, id]), [[h.kids[0].path, 'follow', tab.id], [h.kids[0].path, 'follow', '']]);
 });
 
+test('the run button names what it does as soon as the tab changes, also with a card picked', async () => {
+  const h = await tree();
+  const view = read('experiences/visual-map/view.ts');
+  const paint = view.slice(view.indexOf('  private paint(): void {'));
+  assert.ok(paint.indexOf('plain.settle()') > 0 && paint.indexOf('plain.settle()') < paint.indexOf('renderHeaderActions('), 'before the toolbar is drawn');
+  h.view.selection.setSelected(h.kids[0].id);
+  const drawn = [];
+  h.view.render = () => { h.pv.settle(); drawn.push(h.view.researchBar.rewrites()); };
+  await h.add();
+  await h.pv.select(h.root.id, null);
+  assert.deepEqual([drawn.includes(true), drawn.at(-1)], [true, false]);
+});
+
 test('only the cards on the tab being written say so', async () => {
   const h = await tree();
   const first = await h.add();

@@ -127,3 +127,22 @@ test('a stopped turn never sends its unsubscribe to a replacement process', asyn
     assert.equal(children[1].killed, false);
   } finally { runtime.stop(); }
 });
+
+test('the answer is returned without waiting for the unsubscribe reply, and its failure is only logged', async () => {
+  const { runtime, children, requests } = fixture();
+  const call = runtime.runTask('first', 'model', 'low', null);
+  for (let i = 0; i < 10 && !requests.some(r => r.method === 'turn/start'); i++) await tick();
+  const child = children[0], write = child.stdin.write;
+  child.stdin.write = line => { if (JSON.parse(line).method === 'thread/unsubscribe') requests.push(JSON.parse(line)); else write(line); };
+  const { threadId } = requests.find(r => r.method === 'turn/start').params;
+  for (let i = 0; i < 3; i++) await tick();
+  child.send({ method: 'item/completed', params: { threadId, item: { id: 'm', type: 'agentMessage', text: 'Answer' } } });
+  child.send({ method: 'turn/completed', params: { threadId, turn: { status: 'completed' } } });
+  let answer;
+  void call.then(value => { answer = value; });
+  for (let i = 0; i < 10 && answer === undefined; i++) await tick();
+  assert.equal(answer, 'Answer');
+  assert.equal(requests.filter(r => r.method === 'thread/unsubscribe').length, 1);
+  runtime.stop();
+  await tick();
+});

@@ -355,7 +355,7 @@ export function resolveDetailReferences(
     bodyCode.push(code[index]);
   });
   const byLabel = new Map(documents.map(document => [documentFootnoteLabel(document), document]));
-  const targetOf = (label: string): string | undefined => {
+  const findTarget = (label: string): string | undefined => {
     const target = cited.get(label) ?? defined.get(label) ?? previous.get(label);
     if (target) return target;
     const document = byLabel.get(label);
@@ -369,12 +369,24 @@ export function resolveDetailReferences(
     if (owners.length > 1 || documents.some(candidate => usesFootnote(candidate.content, label))) dropped.add(label);
     return undefined;
   };
+  // Looked up once per label: a label no source defines reads every document.
+  const targets = new Map<string, string | undefined>();
+  const targetOf = (label: string): string | undefined => {
+    if (!targets.has(label)) targets.set(label, findTarget(label));
+    return targets.get(label);
+  };
   // A footnote kept as written (not a source and not resolvable) keeps its number; sources never reuse it.
   body.forEach((line, index) => {
     if (bodyCode[index]) return;
     outsideInlineCode(line, text => {
       for (const [, label] of text.matchAll(FOOTNOTE_REFERENCE))
-        if (!label.startsWith("src-") && !aliases.has(label) && !targetOf(label) && !dropped.has(label))
+        if (
+          !reserved.has(label) &&
+          !label.startsWith("src-") &&
+          !aliases.has(label) &&
+          !targetOf(label) &&
+          !dropped.has(label)
+        )
           reserved.add(label);
       return text;
     });

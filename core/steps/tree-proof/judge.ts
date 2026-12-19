@@ -115,7 +115,9 @@ export function proofJudge(mapCards: readonly JudgeMapCard[], changedBefore: Rea
   const before = new Map(mapCards.map(card => [card.id, { summary: card.summary, detail: card.detail }]));
   /** The cards whose summary is the user's: a hash says so (its own, or the Detail's: the card changed and the Detail is the AI's), or it only looks so (an older note). */
   const userSummaries = new Map<string, UserSummary>();
-  const unique = (title: string): boolean => mapCards.filter(card => card.title === title).length === 1;
+  const titleCounts = new Map<string, number>();
+  for (const { title } of mapCards) titleCounts.set(title, (titleCounts.get(title) ?? 0) + 1);
+  const unique = (title: string): boolean => titleCounts.get(title) === 1;
   /** The researched cards that `text` links to; with `named`, also the ones it names by their title (the longest name counts). */
   const citedIn = (text: string, named = false): string[] => {
     const links = linkedNames(text);
@@ -230,27 +232,31 @@ export function proofJudge(mapCards: readonly JudgeMapCard[], changedBefore: Rea
         const trusted = cards
           .filter(item => item.id !== id && changedBefore.has(item.id))
           .map(item => reads.get(item.id) as JudgeRead);
+        // The other cards do not change while this one is judged: each is put together once, whatever the number of edits.
+        const citedOnce = new Map<string, CitedCard>();
+        const citedCard = (other: string): CitedCard => {
+          const known = citedOnce.get(other) ?? {
+            ...(now.get(other) as NoteText),
+            // Only an edit that may still be written; of a card that had its turn, the text says it.
+            next: open.has(other) ? reply.filter(item => item.id === other).map(item => item.new) : []
+          };
+          citedOnce.set(other, known);
+          return known;
+        };
         const citedCards = (sentence: string, named: boolean): CitedCard[] =>
           citedIn(sentence, named)
             .filter(other => other !== id)
-            .map(other => ({
-              ...(now.get(other) as NoteText),
-              // Only an edit that may still be written; of a card that had its turn, the text says it.
-              next: open.has(other) ? reply.filter(item => item.id === other).map(item => item.new) : []
-            }));
+            .map(citedCard);
         /** A footnote that is a card reads as a link to it. */
         const linked = (text: string, note: NoteText, see = ""): string =>
           withCardNotes(text, notesOf(note), name => `${see}[[${name}]]`);
+        const linkedFamily = others
+          .filter(note => !quoted.includes(note as TreeProofCard))
+          .map(note => ({ summary: linked(note.summary, note), detail: linked(note.detail, note) }));
         const leaves = (edit: TreeEdit): boolean =>
           // The card the number is cited from, in the same sentence; or the new number is an old quote of a card.
           leavesCited(edit, citedCards(quotesOnly(linked(sentenceOf(read, edit.old), read, "見 ")), true), trusted) ||
-          takesOldQuote(
-            edit,
-            others
-              .filter(note => !quoted.includes(note as TreeProofCard))
-              .map(note => ({ summary: linked(note.summary, note), detail: linked(note.detail, note) })),
-            sentence => citedCards(sentence, false)
-          );
+          takesOldQuote(edit, linkedFamily, sentence => citedCards(sentence, false));
         const astray = restsOn(edits, edits.filter(leaves));
         let note: NoteText = { summary: read.summary, detail: read.detail };
         const applied: Array<AppliedEdit & { answer: boolean }> = [];

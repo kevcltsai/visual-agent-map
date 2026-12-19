@@ -102,3 +102,24 @@ test('each card is judged against the text the others really have: a card that c
   assert.deepEqual(plain(verdicts.card('R', new Map(f.now).set('C', written)).refused), []);
   assert.deepEqual(plain(verdicts.card('R', f.now).refused), ['cited'], 'C was not written: R would differ from the card it cites');
 });
+
+test('the numbers of the other cards are worked out once for a card, not again for each of its edits', () => {
+  const count = edits => {
+    let reads = 0;
+    const map = ['R', 'C', 'a'].map((id, at) => ({ id, parentId: at ? 'R' : null, title: id, kind: 'question', researched: true, summary: id, detail: '' }));
+    const line = at => `Cost ${at} is ${300 + at}萬.`;
+    const family = new Map([
+      ['R', { summary: 'R', detail: Array.from({ length: 10 }, (_, at) => line(at)).join('\n'), locked: false }],
+      ...['C', 'a'].map(id => [id, { summary: id, get detail() { reads++; return 'Rent is 500萬, see [[R]].'; }, locked: false }])
+    ]);
+    const now = new Map(map.map(card => [card.id, { summary: card.summary, detail: card.detail }]));
+    const verdicts = proofJudge(map, new Set())
+      .family(map.map(({ id }) => ({ id, readonly: false })), family, { now, changed: new Set(), written: () => false, quote: false })
+      .verdicts('R', Array.from({ length: edits }, (_, at) => edit('R', line(at), `Cost ${at} is 500萬.`)), []);
+    reads = 0;
+    assert.equal(verdicts.card('R', now).write.edits.length, edits);
+    return reads;
+  };
+  // Each edit reads the two other cards once, as the evidence of its new text.
+  assert.equal(count(10) - count(1), 9 * 2);
+});

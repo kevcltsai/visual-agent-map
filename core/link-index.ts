@@ -6,7 +6,7 @@ import type { App, TFile } from "obsidian";
  * started is never answered from it; nor is any note before Obsidian has finished its first indexing.
  */
 export class LinkIndex {
-  private ready = false;
+  ready = false;
   private readonly touched = new Set<string>();
   constructor(
     private readonly app: App,

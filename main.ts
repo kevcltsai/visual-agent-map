@@ -1458,8 +1458,18 @@ export default class VisualAgentMapPlugin extends Plugin {
       this.registerEvent(this.app.vault.on("create", touch));
       this.registerEvent(this.app.vault.on("modify", touch));
       this.registerEvent(this.app.vault.on("rename", (file, oldPath) => index.renamed(oldPath, file.path)));
-      this.registerEvent(this.app.metadataCache.on("changed", touch));
-      this.registerEvent(this.app.metadataCache.on("resolved", () => index.indexed()));
+      // Notes changed while Obsidian was closed may still wait to be indexed, and its "resolved" event comes before they
+      // are done: the index counts as complete once no note was indexed for a few seconds.
+      let quiet = window.setTimeout(() => index.indexed(), 5000);
+      this.register(() => window.clearTimeout(quiet));
+      this.registerEvent(
+        this.app.metadataCache.on("changed", file => {
+          touch(file);
+          if (index.ready) return;
+          window.clearTimeout(quiet);
+          quiet = window.setTimeout(() => index.indexed(), 5000);
+        })
+      );
     });
     this.registerAppExitStop();
   }

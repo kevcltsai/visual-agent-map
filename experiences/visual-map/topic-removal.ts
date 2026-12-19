@@ -299,7 +299,9 @@ export class TopicRemoval {
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned"),
       viewport = clone(this.map.viewport);
     const tx = this.mapWrite.beginMapTransaction();
-    for (const node of removed) tx.park(node.path, parkFolder, before.id, "unassigned");
+    // A card whose note file is already gone is only taken off the map: there is nothing to park.
+    for (const node of removed)
+      if (this.app.vault.getAbstractFileByPath(node.path)) tx.park(node.path, parkFolder, before.id, "unassigned");
     let entry: TransactionEntry;
     try {
       entry = await tx

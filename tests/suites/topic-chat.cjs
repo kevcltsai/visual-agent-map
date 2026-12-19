@@ -679,10 +679,12 @@ integrationTest('topic chat entries: the card toolbar Research and the right-cli
 integrationTest('topic chat closes when a tab of the tree shows (no research there); its draft is there when it is opened again', async () => {
   const h = await harness();
   h.host('a').setDraft('expand', 'my draft');
-  h.view.topicChatWindows.remountTopicChat(h.view.topicChatWindows.detachTopicChat(), true);
+  h.view.topicChatWindows.remountTopicChat(h.view.topicChatWindows.detachTopicChat(), id => id === h.ids.b);
+  assert.equal(h.view.topicChatRequest.topicChatOpen?.entry.nodeId, h.ids.a, 'a tab of another tree leaves it open');
+  h.view.topicChatWindows.remountTopicChat(h.view.topicChatWindows.detachTopicChat(), id => id === h.ids.a);
   assert.equal(h.view.topicChatRequest.topicChatOpen, null);
   assert.equal(h.entry('a').session.draftText, 'my draft');
-  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'), /remountTopicChat\(topicChatHeld, this\.treeProof\.plain\.any\(\)\)/);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'), /remountTopicChat\(topicChatHeld, id => this\.treeProof\.plain\.holds\(id\)\)/);
 });
 
 integrationTest('topic chat opens one window at a time: opening B closes A, A keeps its conversation, a repaint keeps the window and its draft', async () => {

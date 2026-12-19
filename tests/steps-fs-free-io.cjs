@@ -127,6 +127,35 @@ test('diagnostic reuses the candidate search result, but still checks a bare-nam
   assert.deepEqual(calls[1], ['claude']);
 });
 
+test('a found executable is searched once; a failed start, a reset or another setting searches again', () => {
+  const { EventEmitter } = require('node:events');
+  const { AiRuntimeService: Service } = load('core/ai-runtime-service.ts', {}, { window: { process: { env: { HOME: '/h', PATH: '' } }, setTimeout, clearTimeout } });
+  let searches = 0, found = 0, configured = 'claude';
+  const child = Object.assign(new EventEmitter(), { stdin: { write: () => true, end() {} }, stdout: new EventEmitter(), stderr: new EventEmitter(), kill: () => true });
+  const service = new Service({
+    codexPath: () => 'codex', claudePath: () => configured, clientVersion: () => 't', onLog() {}, claudeSpawn: () => child,
+    probe: { listDirectory: () => [], firstExisting: c => { searches++; return c[found] ?? null; } }
+  });
+  const first = service.claude('/plugin');
+  assert.equal(service.claude('/plugin'), first);
+  assert.equal(searches, 1);
+  assert.equal(service.diagnostic('claude').installed, true);
+  assert.equal(searches, 2, 'a diagnostic always looks');
+  first.prewarm('sonnet', 'low', { type: 'object' }, false);
+  found = 1;
+  child.emit('error', Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }));
+  assert.equal(service.resolveExecutable('claude'), '/h/.npm-global/bin/claude', 'the CLI moved: found at its new place');
+  service.reset(); service.claude('/plugin');
+  assert.equal(searches, 4);
+  configured = '/opt/x/claude'; found = 0;
+  service.claude('/plugin');
+  assert.equal(searches, 5);
+  found = 99;
+  service.resolveExecutable('/missing/claude'); service.resolveExecutable('/missing/claude');
+  assert.equal(searches, 7, 'a CLI that was not found is looked for again');
+  service.dispose();
+});
+
 test('shell probe: finds the first existing path, lists nvm-style directories, and treats failure as nothing', () => {
   const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-probe-'));

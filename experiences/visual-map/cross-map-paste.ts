@@ -60,6 +60,8 @@ export interface CrossMapPasteHost {
   mapWrite(): MapWrite;
   mapLayout(): MapLayout;
   clipboardReadOnly(): boolean;
+  /** True when one of these cards stands on a tab (a tab changes no tree); it says so. */
+  offTab(ids: readonly string[]): boolean;
   render(): void;
   focusNode(node: MapNode, persist?: boolean): void;
   moveBranches(roots: MapNode[], target: MapNode | null): Promise<unknown>;
@@ -120,7 +122,7 @@ export class CrossMapPaste {
       relations?: readonly { kind: TopicRelationKind; from: string; to: string; description?: string }[];
     }
   ): Promise<MapNode[]> {
-    if (!this.map) return [];
+    if (!this.map || (target && this.host.offTab([target.id]))) return [];
     const before = clone(this.map);
     if (
       !this.runAvailability.mergeUnlocked([
@@ -285,6 +287,7 @@ export class CrossMapPaste {
       return;
     }
     const target = map.nodes.find(node => node.id === this.selection.state.selected) ?? null;
+    if (target && this.host.offTab([target.id])) return;
     const record = sessionFor(this.plugin).match(raw);
     let tops: MapNode[] = [];
     const source = record && record.sourceMapPath === this.path && record.sourceMapId === map.id ? record : null;

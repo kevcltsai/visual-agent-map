@@ -3,7 +3,7 @@ import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { descendants, type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
-import { type CanvasItemEdits } from "./canvas-item-edits";
+import { cardsOfItem, type CanvasItemEdits } from "./canvas-item-edits";
 import { removeTextNode, unlinkTextNode, type TextItem } from "./canvas-items";
 import { type MapCanvas } from "./map-canvas";
 import { type MapLayout } from "./map-layout";
@@ -78,6 +78,7 @@ export class TextMenu {
       .map(line => line.trim())
       .find(Boolean);
     if (!title) return;
+    if (this.host.canvasItemEdits().offTab(cardsOfItem(text))) return;
     // The topics after the block become the new card's children: none of them may be a card that is mid-merge.
     const followerIds = this.map.nodes.filter(node => node.afterTextId === id).map(node => node.id);
     if (followerIds.length && !this.host.runAvailability().mergeUnlocked(followerIds)) return;

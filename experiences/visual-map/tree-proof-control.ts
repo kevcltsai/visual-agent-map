@@ -37,8 +37,16 @@ export interface TreeProofControlHost {
   mapWrite(): MapWrite;
   treeAlignment(): TreeAlignment;
   researchAllRuns(): ResearchAllRuns;
-  /** What the 白話 tabs need of the view: the layout, the canvas, and whether a presentation is open. */
-  plainPorts(): { mapLayout: MapLayout; mapCamera: MapCamera; presentation: boolean };
+  /** What the tabs need of the view: the layout, the canvas, and whether a presentation is open. */
+  plainPorts(): {
+    mapLayout: MapLayout;
+    mapCamera: MapCamera;
+    presentation: boolean;
+    /** Folded cards the map search holds open. */
+    opened: ReadonlySet<string>;
+    /** The selected card. */
+    selected: string | null;
+  };
   render(): void;
   closed(): boolean;
   updateHistoryButtons(): void;
@@ -103,11 +111,11 @@ export class TreeProofControl {
   private manualCache: { mapId: string; records: Map<string, ManualRecord> } | null = null;
   /** The keys of the cards, made from the change list they were read with (the same object while nothing changed). */
   private keysCache: { of: unknown; keys: Map<string, string> } | null = null;
-  /** The tab each knowledge tree shows: the tree itself or a 白話 tab (plain-view.ts), and the bar that switches them. */
+  /** The tab each knowledge tree shows: the tree itself or a tab (plain-view.ts), and the bar that switches them. */
   readonly plain: PlainView;
   readonly plainBar: PlainTabBar;
   constructor(private readonly host: TreeProofControlHost) {
-    this.levels = new ResearchLevels(host);
+    this.levels = new ResearchLevels(host, (id, tabs) => this.plain.shows(id, tabs));
     this.plain = new PlainView({
       session: () => host.session(),
       mapWrite: () => host.mapWrite(),
@@ -123,6 +131,30 @@ export class TreeProofControl {
         view.y += dy;
         host.plainPorts().mapCamera.transform();
         host.plainPorts().mapCamera.saveViewport();
+      },
+      removeTexts: async (cards, tabId) => {
+        const taken = await this.levels.plainRun.removeTab(
+          cards.map(({ id, path }) => ({ path, title: host.session().notes.get(id)?.title ?? path })),
+          tabId
+        );
+        // The notes are written: a reading of them that fails must not lose the way back.
+        await host
+          .mapWrite()
+          .hydrate()
+          .catch(() => {});
+        return taken;
+      },
+      mutate: work => host.plugin().mutate(work),
+      opened: () => host.plainPorts().opened,
+      shown: cards => {
+        // The selected card's open note goes to the text of that tab (the original's: its top).
+        const id = host.plainPorts().selected;
+        const node = id && cards.has(id) ? host.session().map?.nodes.find(item => item.id === id) : undefined;
+        const plugin = host.plugin();
+        if (node)
+          void plugin
+            .openDetails(plugin.repo.file(node.path), "follow", this.plain.tabOf(node.id)?.id ?? "")
+            .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
       }
     });
     this.plainBar = new PlainTabBar({

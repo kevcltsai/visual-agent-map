@@ -13,7 +13,7 @@ import { AnchorModal, type AnchorTarget } from "./annotated-image-modals";
 import { boxOf, MapCanvas, type AnchorLine } from "./map-canvas";
 import { MapLayout } from "./map-layout";
 import { MapWrite } from "./map-write";
-import { CanvasItemEdits } from "./canvas-item-edits";
+import { cardsOfItem, type CanvasItemEdits } from "./canvas-item-edits";
 import { randomUUID } from "node:crypto";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
@@ -578,6 +578,8 @@ export class ImageAnchors {
     if (!this.map || !this.canvasItemEdits.canEditCanvasItems()) return;
     const current = findAnnotatedImage(this.map.canvasItems ?? [], imageId);
     if (!current) return;
+    if (this.canvasItemEdits.offTab([...cardsOfItem(current), ...(target.kind === "existing" ? [target.topicId] : [])]))
+      return;
     if (current.anchors.length >= ANCHOR_LIMIT) {
       new Notice(t("ui.anchor_limit", ANCHOR_LIMIT));
       return;

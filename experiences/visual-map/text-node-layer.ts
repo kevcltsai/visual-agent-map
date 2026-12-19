@@ -794,6 +794,7 @@ export class TextNodeLayer {
         );
         return;
       }
+      if (this.canvasItemEdits.offTab([owner.id])) return;
       const id = `txt-${randomUUID().slice(0, 8)}`;
       this.pendingTextEditId = id;
       await this.mapWrite.mapChange(map => {

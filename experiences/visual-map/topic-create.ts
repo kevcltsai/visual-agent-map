@@ -31,7 +31,7 @@ export interface TopicCreateHost {
   mapCamera(): MapCamera;
   mapCanvas(): MapCanvas;
   keyboardNav(): KeyboardNav;
-  whenEditing(action: () => void): void;
+  whenEditing(action: () => void, ids: readonly string[]): void;
 }
 
 /** Makes topic cards and puts them where they belong. */
@@ -82,14 +82,11 @@ export class TopicCreate {
   private get keyboardNav(): KeyboardNav {
     return this.host.keyboardNav();
   }
-  private whenEditing(action: () => void): void {
-    this.host.whenEditing(action);
-  }
   /** True from the click on an edge entry until its topic is made: a second click (or an old button) adds nothing. */
   private edgeAddPending = false;
   addTopicFromEdge(node: MapNode): void {
     if (this.edgeAddPending || this.cardTextEdit.inlineName?.created) return;
-    this.whenEditing(() => {
+    this.host.whenEditing(() => {
       this.edgeAddPending = true;
       this.mapQueue.enqueue(async () => {
         try {
@@ -98,7 +95,7 @@ export class TopicCreate {
           this.edgeAddPending = false;
         }
       });
-    });
+    }, [node.id]);
   }
   /**
    * `focus` false leaves the camera to the caller (a batch frames the whole branch once it is laid out).

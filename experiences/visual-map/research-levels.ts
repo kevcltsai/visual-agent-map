@@ -30,6 +30,7 @@ import type { CoverJob, CoverRun } from "./research-covers";
 import { type MapSession } from "./session/map-session";
 import { type PlanNode } from "./subtree-plan";
 import { type TreeProofControlHost } from "./tree-proof-control";
+import type { PlainTab } from "../../core/plain-language/tabs";
 import { PlainLanguageRun, type PlainOrder } from "./plain-language-run";
 
 /** The levels of 全部研究 between 展開 and 深研究: 深摘要 ("outline": a summary and a preview a card) and 淺研究 ("preview": a brief of each card). */
@@ -186,7 +187,7 @@ export class ResearchLevels {
   /** True while the run is 全部改寫 of a tab, which the stop button and the tags name. */
   plainRunning = false;
   /** The cards whose outline is being written now (their tag says so). */
-  private writing: { path: string; ids: Set<string> } | null = null;
+  private writing: { path: string; ids: Set<string>; tabs?: ReadonlyMap<string, PlainTab> } | null = null;
   /** The notes whose summary is being written anew, each by its own call. */
   private readonly rewriting = new Set<string>();
   /** What the card actions run (card-actions.ts). */
@@ -194,9 +195,13 @@ export class ResearchLevels {
     briefResearch: card => void this.card(card.id),
     rewriteSummary: card => void this.rewriteSummary(card.id)
   };
-  /** 白話版 of a tree (see plain-language-run.ts). */
+  /** The rewritten version of a tree (see plain-language-run.ts). */
   readonly plainRun: PlainLanguageRun;
-  constructor(private readonly host: TreeProofControlHost) {
+  constructor(
+    private readonly host: TreeProofControlHost,
+    /** Whether the card shows the tab being written for its tree. */
+    private readonly shows: (id: string, tabs: ReadonlyMap<string, PlainTab>) => boolean
+  ) {
     this.plainRun = new PlainLanguageRun(host);
   }
   private get session(): MapSession {
@@ -209,9 +214,11 @@ export class ResearchLevels {
   plainLeft(): number {
     return this.plainRunning && this.writing?.path === this.session.path ? this.writing.ids.size : 0;
   }
+  /** What the card shows is being written: 全部改寫 writes a tab, so only a card on that tab says so. */
   isWriting(id: string): boolean {
     const { map, path } = this.session;
-    if (this.writing?.path === path && this.writing.ids.has(id)) return true;
+    const { writing } = this;
+    if (writing?.path === path && writing.ids.has(id) && (!writing.tabs || this.shows(id, writing.tabs))) return true;
     return !!this.rewriting.size && this.rewriting.has(map?.nodes.find(node => node.id === id)?.path ?? "");
   }
   async start(
@@ -252,7 +259,7 @@ export class ResearchLevels {
     this.host.render();
     try {
       await (plain
-        ? this.plainRun.run(trees, { ...run, writing: ids => this.markWriting(path, ids) }, plain)
+        ? this.plainRun.run(trees, { ...run, writing: ids => this.markWriting(path, ids, plain.tabs) }, plain)
         : level === "outline"
           ? this.outline(trees, run)
           : this.preview(trees, run));
@@ -265,8 +272,8 @@ export class ResearchLevels {
       if (!this.host.closed()) this.host.render();
     }
   }
-  private markWriting(path: string, ids: ReadonlySet<string>): void {
-    this.writing = { path, ids: new Set(ids) };
+  private markWriting(path: string, ids: ReadonlySet<string>, tabs?: ReadonlyMap<string, PlainTab>): void {
+    this.writing = { path, ids: new Set(ids), tabs };
     if (!this.host.closed()) this.host.render();
   }
   /** 淺研究 of one card, beside whatever else runs on the map; it is stopped on the card like any research. */

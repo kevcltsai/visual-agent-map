@@ -115,6 +115,8 @@ export interface RelationEditorPorts {
   addRelation(from: string, to: string, kind: TopicRelationKind): Promise<void>;
   removeRelation(link: TopicRelation): Promise<void>;
   syncRelationClasses(): void;
+  /** True when one of these cards stands on a tab (a tab changes no tree); it says so. */
+  offTab(ids: readonly string[]): boolean;
   button(parent: HTMLElement, text: string, action: () => void, disabled?: boolean): HTMLButtonElement;
   iconButton(parent: HTMLElement, icon: string, label: string, action: (event: MouseEvent) => void): HTMLButtonElement;
   bindRelationRow(row: HTMLElement, link: TopicRelation, ariaLabel: string, key?: string): void;
@@ -387,12 +389,12 @@ export class RelationEditor {
     onChanged?: () => void,
     onClosed?: () => void
   ): void {
-    if (!this.ports.anchorEditable()) return;
+    if (!this.ports.anchorEditable() || this.ports.offTab([ref.topicId])) return;
     this.openDialog((content, close) => this.renderAnchorRelationEditor(content, ref, close, onChanged), onClosed);
   }
   /** Opens the relation editor for `link` in a dialog (the same host as the structure panel); `onChanged` repaints the panel behind it. */
   openRelationEditor(link: TopicRelation, onChanged?: () => void, onClosed?: () => void): void {
-    if (!this.ports.map() || !this.ports.relationsEnabled()) return;
+    if (!this.ports.map() || !this.ports.relationsEnabled() || this.ports.offTab([link.from, link.to])) return;
     this.openDialog((content, close) => this.renderRelationEditor(content, link, close, onChanged), onClosed);
   }
   /** The dialog of both editors; `render` fills it and returns the close-time save. */

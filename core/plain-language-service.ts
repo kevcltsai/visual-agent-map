@@ -5,7 +5,7 @@ import { plainLanguageStep, type PlainLanguageReply, type PlainLanguageRequest }
 
 const stopped = (): Error => Object.assign(new Error("Plain language stopped"), { name: "AbortError" });
 
-/** One call of 白話版: a few cards of a tree rewritten in the style of a tab. Never online, never sent again. */
+/** One call of 全部改寫: a few cards of a tree rewritten in the style of a tab. Never online, never sent again. */
 export async function runPlainLanguage(
   aiCalls: AiCalls,
   request: PlainLanguageRequest,

@@ -3,6 +3,7 @@ import { renderCrossMapResults } from "./cross-map-results";
 import type { CorpusCard } from "./cross-map-corpus";
 import { buildMapSearchBar, searchMap, stepSearch, type MapSearchBar, type MapSearchResult } from "./map-search-bar";
 import { collapsedAncestors } from "./map-search";
+import type { PlainView } from "./plain-view";
 import { t } from "../../i18n";
 import { type MapDocument, type MapNode, supersededAimNodeIds } from "../../map-model";
 import { layoutOf } from "../../map-layout";
@@ -20,6 +21,8 @@ export interface MapSearchHost {
   blocked(): boolean;
   cardEls(): Map<string, HTMLElement>;
   notes(): Map<string, Note>;
+  /** The tabs the trees show: their texts and folds are what is searched. */
+  plain(): PlainView;
   announcer(): HTMLElement | null;
   enqueue(work: () => Promise<void>): void;
   focusNode(node: MapNode): void;
@@ -199,7 +202,8 @@ export class MapSearchControl {
     if (!this.map || !this.mapSearch) return null;
     const direction = layoutOf(this.map).direction;
     const query = this.mapSearch.query;
-    const signature = `${direction}|${mapSignature(this.map)}`;
+    const plain = this.host.plain();
+    const signature = `${direction}|${mapSignature(this.map)}|${plain.searchVersion()}`;
     const notes = this.map.nodes.map(node => this.notes.get(node.id) as Note);
     const memo = this.mapSearchMemo;
     if (
@@ -215,7 +219,7 @@ export class MapSearchControl {
       supersededAimNodeIds(this.map),
       id => {
         const note = this.notes.get(id);
-        return { title: note?.title ?? "", body: this.searchBodyOf(note) };
+        return { title: note?.title ?? "", body: plain.searchText(id) ?? this.searchBodyOf(note) };
       },
       query,
       ["down", "up"].includes(direction) ? "x" : "y",
@@ -331,7 +335,7 @@ export class MapSearchControl {
     }
     search.currentId = step.id;
     // P1.6: a match in a folded branch opens it only for the search; the map, its history and Map.md stay as they are.
-    this.openForSearch(collapsedAncestors(this.map.nodes, step.id));
+    this.openForSearch(collapsedAncestors(this.host.plain().folded(this.map.nodes), step.id));
     if (this.closed || this.mapSearch !== search || search.query !== query || search.currentId !== step.id) return;
     const target = this.map?.nodes.find(item => item.id === step.id);
     if (!target) return;

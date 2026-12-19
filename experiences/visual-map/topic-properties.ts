@@ -21,6 +21,8 @@ import { type BatchSizeChange } from "./batch-popover";
 
 /** What the topic properties need from the map view. */
 export interface TopicPropertiesHost {
+  /** True when one of these cards stands on a tab (a tab changes no tree); it says so. */
+  offTab(ids: readonly string[]): boolean;
   session(): MapSession;
   plugin(): VisualAgentMapPlugin;
   app(): App;
@@ -267,7 +269,7 @@ export class TopicProperties {
    * Cancel and Esc write nothing.
    */
   async chooseTopicStyle(node: MapNode): Promise<void> {
-    if (!this.map || this.host.presentation()) return;
+    if (!this.map || this.host.presentation() || this.host.offTab([node.id])) return;
     const path = node.path;
     const note = await this.plugin.repo.readNote(path, this.map);
     const refocus = (): void => this.mapCanvas.cardEls.get(node.id)?.focus?.();

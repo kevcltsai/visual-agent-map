@@ -5,6 +5,7 @@ import { normalizeVaultPath } from "../../core/map-chat-guard";
 import type { MapDocument, MapNode } from "../../map-model";
 import { AiWriterRefusal } from "../../repository";
 import {
+  chatTouchesTab,
   guardSkipped,
   skipped,
   type ChatActionWriter,
@@ -29,6 +30,7 @@ export interface ChatWriteGateHost {
   writer: ChatActionWriter;
   map(): MapDocument | null;
   path(): string;
+  cardsOnTab(): ReadonlySet<string>;
   writebackHooks(): { backupNote?: (path: string, content: string) => Promise<{ ok: boolean }> };
 }
 
@@ -38,6 +40,10 @@ export interface ChatWriteGateHost {
  */
 export class ChatWriteGate {
   constructor(private readonly host: ChatWriteGateHost) {}
+  /** The cards that stand on a tab now: a reply changes none of them. */
+  cardsOnTab(): ReadonlySet<string> {
+    return this.host.cardsOnTab();
+  }
 
   /**
    * One write action. Runs inside `plugin.mutate`: it must not queue another one. The map's data sources are read-only for the
@@ -49,6 +55,7 @@ export class ChatWriteGate {
     same: () => boolean,
     run: ChatRun = { refs: new Map(), created: [] }
   ): Promise<ChatOutcome> {
+    if (chatTouchesTab(action, run, this.host.map()?.nodes ?? [])) return skipped("ui.map_chat_skip_plain_tab");
     // The map's data sources are read-only for the whole action: every note or Map.md write of it checks this guard (noteChange
     // and each map transaction step call session.assertWritable), so an action added later is covered without a check of its own.
     const sources = new Set(

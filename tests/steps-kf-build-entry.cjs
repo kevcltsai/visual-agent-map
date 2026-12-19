@@ -204,7 +204,8 @@ test('KF23: the labels exist in all three locales and differ from each other', (
 test('entry: a command and the map ⋯ menu both open the window (first level)', () => {
   const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const main = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
-  assert.match(view, /add\(t\("ui\.analysis_build_title"\), "network", \(\) => this\.openAnalysisBuild\(\)\)/);
+  assert.match(view, /fillMapActions\(menu, extra, \{[^}]*analysis: \(\) => this\.openAnalysisBuild\(\)/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/map-actions-menu.ts'), 'utf8'), /add\(t\("ui\.analysis_build_title"\), "network", run\.analysis\)/);
   assert.match(main, /addLocalizedCommand\("build-analysis-tree", "ui\.command_build_analysis_tree"/);
   assert.match(main, /analysisDraft = new AnalysisDraftService\(providerAnalysisDraftRunner\(this\.aiCalls\)\)/);
 });

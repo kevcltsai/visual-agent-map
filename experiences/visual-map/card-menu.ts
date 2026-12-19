@@ -48,7 +48,7 @@ export interface CardMenuHost {
     afterTextId?: string
   ): Promise<void>;
   cardActionContext(node: MapNode | null): CardActionContext;
-  whenEditing(action: () => void): void;
+  whenEditing(action: () => void, ids: readonly string[]): void;
 }
 
 /** A card's ⋯ and right-click lists, the add list of its "+", and opening its note in a tab. */
@@ -87,14 +87,16 @@ export class CardMenu {
           .setTitle(t(TOPIC_KIND_SHAPES[kind].labelKey))
           .setIcon(kindIconId(kind))
           .onClick(() =>
-            this.host.whenEditing(() =>
-              this.host
-                .mapQueue()
-                .enqueue(() =>
-                  afterTextId
-                    ? this.host.addNode(parent, undefined, true, true, kind, false, {}, afterTextId)
-                    : this.host.addNode(parent, undefined, true, true, kind)
-                )
+            this.host.whenEditing(
+              () =>
+                this.host
+                  .mapQueue()
+                  .enqueue(() =>
+                    afterTextId
+                      ? this.host.addNode(parent, undefined, true, true, kind, false, {}, afterTextId)
+                      : this.host.addNode(parent, undefined, true, true, kind)
+                  ),
+              parent ? [parent.id] : []
             )
           )
       );
@@ -105,7 +107,9 @@ export class CardMenu {
         item
           .setTitle(t("ui.text_node_add"))
           .setIcon("text-cursor-input")
-          .onClick(() => this.host.whenEditing(() => this.host.textNodes().addTextNodeUnder(parent)))
+          .onClick(() =>
+            this.host.whenEditing(() => this.host.textNodes().addTextNodeUnder(parent), parent ? [parent.id] : [])
+          )
       );
   }
   /** The toolbar's ⋯: the card's actions that are not on its toolbar (card-actions.ts ruleMoreSet), in the list's order. */
@@ -155,7 +159,7 @@ export class CardMenu {
         this.host.whenEditing(() => {
           const now = { ...contextNow(), surface };
           if (action.available(now).ok) action.run(now, { newTab, menu: target });
-        });
+        }, []);
       let sub: Menu | undefined;
       menu.addItem(item => {
         item.setTitle(t(titleKeyFor(action, surface, ctx))).setIcon(action.iconFor?.(ctx) ?? action.icon);

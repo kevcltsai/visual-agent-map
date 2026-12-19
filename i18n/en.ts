@@ -1225,7 +1225,8 @@ export const en = {
   "ui.card_action_off_multi_select": "Not available while selecting several topics",
   "ui.card_action_off_no_lockable": "None of the selected cards can be locked",
   "ui.card_action_off_deeper": "This card already has deep research",
-  "ui.card_action_off_plain_tab": "A tab only changes the tone: research and change the tree on “Original”",
+  "ui.card_action_off_plain_tab":
+    "A tab is for reading and editing its text: research and change the tree on “Original”",
   "ui.selection_locked_one_0":
     "△ 1 of them is locked or being merged ({0}), so this group cannot change color, size, position or merge. Take it out of the selection, or unlock it first.",
   "ui.selection_locked_0_1":
@@ -1988,6 +1989,7 @@ export const en = {
   "ui.map_chat_images_undo_label": "Put a picture into a topic",
   "ui.map_chat_image_alt": "Picture",
   "ui.map_chat_skip_images_dup": "this topic was already searched in this reply",
+  "ui.map_chat_skip_plain_tab": "this tree shows a tab: go to “Original” first",
   "ui.map_chat_images_queued": "Waiting to search",
   "ui.map_chat_images_progress_0_1": "{0} of {1} done",
   "ui.map_chat_images_summary_0_1": "Put pictures into {0} topic(s), {1} not found",
@@ -4001,18 +4003,22 @@ export const en = {
   "ui.other_language_0_1":
     "The AI did not write {1} in {0}. The content is kept; for {0}, run it again or choose another model.",
   "ui.plain_heading_0": "{0} · Preview",
-  "ui.plain_tabs_label": "Original and other tones of this tree",
+  "ui.plain_tabs_label": "Original and tabs of this tree",
   "ui.plain_tab_limit": "A tree can have at most 3 tabs besides the original. Delete one first.",
   "ui.plain_tab_deleted_0": 'Deleted the tab "{0}".',
   "ui.plain_tab_saved_0":
     'Saved "{0}". Text already written stays as it is; “Rewrite all again” in ⋯ applies the new tone.',
   "ui.plain_tab_original": "Original",
+  "ui.plain_tab_not_deleted_0":
+    'The tab "{0}" was not deleted: a note could not be backed up or written. Nothing changed.',
+  "ui.plain_tab_texts_left_0":
+    "The text of these cards could not be brought back: {0}. The backup is in your style folder.",
   "ui.plain_dialog_add_title": "New tab",
   "ui.plain_dialog_add": "Add",
   "ui.plain_dialog_edit_title": "Change name and tone",
   "ui.plain_dialog_name": "Name",
   "ui.plain_dialog_tone": "Tone",
-  "ui.plain_dialog_tone_ph": "Who it is for and how it should sound",
+  "ui.plain_dialog_tone_ph": "Who it is for and how to tell it (another tone or another angle)",
   "ui.plain_dialog_templates": "Templates",
   "ui.plain_detail_heading_0": "{0} · Content",
   "ui.plain_more": "More for tabs",

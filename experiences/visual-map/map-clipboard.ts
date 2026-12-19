@@ -29,6 +29,8 @@ export interface MapClipboardHost {
   closed(): boolean;
   loading(): boolean;
   readOnly(): boolean;
+  /** True when one of these cards stands on a tab (a tab changes no tree); it says so. */
+  offTab(ids: readonly string[]): boolean;
   isActiveView(): boolean;
   selection(): TopicSelection;
   notes(): Map<string, Note>;
@@ -103,6 +105,7 @@ export class MapClipboard {
     const selection = this.contentEl.ownerDocument?.getSelection?.();
     if (selection && !selection.isCollapsed && selection.anchorNode && this.contentEl.contains(selection.anchorNode))
       return;
+    if (mode === "cut" && this.host.offTab(ids)) return;
     const visited: string[] = [];
     const built = buildClipboardPayload({
       nodes: map.nodes,

@@ -36,6 +36,8 @@
 
 ### Fixed
 
+- Sharing a large map prepares faster, and the shared page and ebook open, switch language and turn pages with less waiting. The check for private information looks at the same texts as before.
+- One embedded note that cannot be read no longer stops the whole export, and a save that fails leaves no half-written file.
 - Undo and redo of adding, removing or moving a card no longer freeze Obsidian for seconds in a large vault: they update the notes of that map instead of checking every note in the vault. Removing a card is faster for the same reason.
 - The suggested file name when saving or downloading an illustrated book is now its title (the root card), not the map name; an untitled root card still uses the map name.
 - An illustrated book shared as an ebook (or mind-map file) is titled by its root card on the cover, in the browser tab and on the copyright page, instead of the map name ("New mind map"). An untitled root card still falls back to the map name.

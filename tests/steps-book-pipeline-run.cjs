@@ -933,6 +933,35 @@ test('a drive failing in the background after confirm: no unhandled rejection, t
   } finally { process.off('unhandledRejection', on); }
 });
 
+test('a drive whose loop throws stops the steps still working and ends only after them: no call goes on without an owner, the failure code is written', async () => {
+  const ended = []; let held = 0; let broken = false;
+  const r = await rig({ script: { author: async input => {
+    await input.admission.reserve();
+    if (input.nodeId === r.nodes[0].id) { while (held < 2) await tick(); broken = true; return { outcome: 'cancelled' }; }
+    held++;
+    await new Promise(resolve => { input.signal.addEventListener('abort', resolve, { once: true }); setTimeout(resolve, 3000).unref(); });
+    ended.push(input.signal.aborted);
+    return { outcome: 'cancelled' };
+  } } });
+  await r.runs.start(r.mapPath);
+  const readMap = r.ports.readMap;
+  r.ports.readMap = async path => { if (broken) { broken = false; throw new TypeError('boom'); } return readMap(path); };
+  await confirmDone(r.runs, r.mapPath);
+  assert.deepEqual(ended, [true, true], 'both were stopped before the drive was over');
+  const s = await r.state();
+  assert.equal(s.status, 'stopped'); assert.equal(s.failureCode, 'internal_TypeError');
+});
+
+test('a stage that cannot be written to its note leaves a log line (ids only) and the run goes on', async () => {
+  const r = await rig();
+  const write = r.ports.writePipelineFields;
+  r.ports.writePipelineFields = async (path, patch) => { if (path === r.nodes[1].path && patch.pipelineStage === 'planned') throw new Error('SecretReason'); return write(path, patch); };
+  await finish(r);
+  assert.equal((await r.state()).phase, 'done');
+  const lines = r.stat.logs.filter(line => /fields_write/.test(line));
+  assert.ok(lines.length && lines.every(line => line.includes(`card=${r.nodes[1].id} `) && /result=failed/.test(line) && !/Secret/.test(line)), JSON.stringify(lines));
+});
+
 test('chat "continue" confirms gate 1: the reply shows and the chat is free again while a long writing still runs', async () => {
   const { MapChatConversation } = loadReplay('experiences/visual-map/map-chat-conversation.ts', { obsidian: S.obsidian });
   const hold = defer();

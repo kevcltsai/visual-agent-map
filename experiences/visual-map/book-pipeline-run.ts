@@ -1852,6 +1852,17 @@ export class BookPipelineRuns {
   // ---- the loop ----------------------------------------------------------------------------------------------------------------
   private async loop(drive: Drive): Promise<void> {
     const inflight = new Map<string, Promise<void>>();
+    try {
+      await this.rounds(drive, inflight);
+      await Promise.all(inflight.values());
+    } catch (error) {
+      // The run is over: what still works for it is stopped and waited for, so no call goes on without an owner or beside a resumed run.
+      drive.controller.abort();
+      await Promise.allSettled(inflight.values());
+      throw error;
+    }
+  }
+  private async rounds(drive: Drive, inflight: Map<string, Promise<void>>): Promise<void> {
     // Work in its post-write phase does not count against the write pool.
     const writing = (): number => [...inflight.keys()].filter(key => !drive.post.has(key)).length;
     const postDone = (key: string): void => {
@@ -2014,7 +2025,6 @@ export class BookPipelineRuns {
         woken = false;
       } else if (!started && !changed) break;
     }
-    await Promise.all(inflight.values());
   }
 
   /** The map's cards in reading order (every card, hidden ones too). */
@@ -2514,7 +2524,8 @@ export class BookPipelineRuns {
     try {
       await this.ports.writePipelineFields(info.path, patch);
     } catch {
-      // the card is gone or unreadable: the in-memory stage still leads the run
+      // the card is gone or unreadable: the in-memory stage still leads the run (a restart reads the old one, so the log says it)
+      this.progress.log(drive, "fields_write", nodeId, "plan", "failed");
     }
   }
   /** The pipeline's role choice: true when written, false when the card's role is the owner's (or the card is gone). */

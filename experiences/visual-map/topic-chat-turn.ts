@@ -426,7 +426,13 @@ export class TopicChatTurns {
       const finished = unresearchedList(this.cardContext.subtreePlanNodes(), node.id);
       this.settleTopicChat(
         entry,
-        [t("ui.topic_chat_subtree_done_0_1_2", chain.read, finished.total, chain.rewritten + 1), webText]
+        [
+          t("ui.topic_chat_subtree_done_0_1_2", chain.read, finished.total, chain.rewritten + 1),
+          chain.unfinished.length
+            ? t("ui.topic_chat_subtree_unfinished_0", chain.unfinished.join(t("ui.list_separator")))
+            : "",
+          webText
+        ]
           .filter(Boolean)
           .join(" "),
         live,

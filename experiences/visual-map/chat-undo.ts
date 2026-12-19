@@ -2,6 +2,7 @@ import { type ChatReplyStep } from "./merge-drafts";
 import { withVerifiedNoteHistory, type TransactionEntry } from "./map-transaction";
 import { type ChatRun } from "./chat-action-writer";
 import { t } from "../../i18n";
+import { errorMessage } from "../../core/error-message";
 import { type App, type Editor, Notice, TFile } from "obsidian";
 import { MapChatPanel, type MapChatOrigin } from "./map-chat";
 import { MapChatTurnRecord } from "./map-chat-turn-record";
@@ -185,8 +186,9 @@ export class ChatUndo {
         } catch (error) {
           try {
             for (const entry of done.reverse()) await (redo ? entry.undo(scoped) : entry.redo(scoped));
-          } catch {
+          } catch (rollback) {
             // best effort; the original error is what the user sees
+            this.plugin.logs.appendLog("error", `Map chat undo was not put back: ${errorMessage(rollback)}`);
           }
           throw error;
         }
@@ -239,8 +241,10 @@ export class ChatUndo {
           );
           if (ownsReply) this.chatTurn.chatReplyStep = step;
         }
-      } catch {
+      } catch (error) {
         // The check could not be read: the writes stay, without an undo step (never a half one).
+        this.plugin.logs.appendLog("error", `Map chat reply has no undo step: ${errorMessage(error)}`);
+        new Notice(t("ui.map_chat_undo_missing"));
       }
     }
   }

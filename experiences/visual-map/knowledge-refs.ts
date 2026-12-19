@@ -7,6 +7,7 @@
  * in the file exactly as it was; `readKnowledgeRefs` decides which entries are usable. Pure: the vault is reached only
  * through the `KnowledgeRefIO` the caller passes. Imports nothing from obsidian or a view.
  */
+import { readParallel } from "../../core/read-parallel";
 import { isArchivedVamNote } from "./archived-note";
 
 export interface KnowledgeRef {
@@ -212,10 +213,9 @@ export async function resolveKnowledgeRefs(
   const byMapId = async (): Promise<Map<string, string[]>> => {
     if (index) return index;
     index = new Map();
-    for (const path of marked) {
-      const map = await read(path);
-      if (map) index.set(map.id, [...(index.get(map.id) ?? []), path]);
-    }
+    const paths = [...marked];
+    const maps = await readParallel(paths, read);
+    for (const [i, map] of maps.entries()) if (map) index.set(map.id, [...(index.get(map.id) ?? []), paths[i]]);
     return index;
   };
   for (const ref of refs) {

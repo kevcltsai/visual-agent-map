@@ -363,6 +363,17 @@ test('a record the Vault index does not list is appended and moved through the a
   assert.equal(writer.failed, false);
   void state;
 });
+test('a record the Vault index does not list, deleted meanwhile, is made again with its conversation line', async () => {
+  const { writer, fx, lines } = setup();
+  const id = records.newRecordId(new Date(T0), () => 0.2);
+  const path = records.recordPath(ROOT, id);
+  writer.resume(id, path, target(), true);
+  writer.write(turnStart(1));
+  await writer.idle();
+  assert.deepEqual(lines(path).map(line => line.type), ['conversation', 'turn_start']);
+  assert.equal(writer.failed, false);
+  void fx;
+});
 test('the writer never calls plugin.mutate', () => {
   const source = require('node:fs').readFileSync(require('node:path').join(S.root, 'experiences/visual-map/map-chat-record-writer.ts'), 'utf8');
   assert.equal(/mutate/.test(source), false);

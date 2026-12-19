@@ -32,6 +32,7 @@ import {
   type MapChatOutlineNode,
   type MapChatTopicRef
 } from "../../core/map-chat-context";
+import { errorMessage } from "../../core/error-message";
 import { mapChatSourceMaterial } from "../../core/map-chat-sources";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
 import { outlineSize } from "./map-chat-book-ask";
@@ -143,7 +144,8 @@ export class ChatRequest {
         RETRIEVAL_CANDIDATE_LIMIT
       );
       return await this.rankPastCards(candidates, message, signal, contentLanguage);
-    } catch {
+    } catch (error) {
+      this.plugin.logs.appendLog("warn", `Map chat past cards: ${errorMessage(error)}`);
       this.chatTurn.foundByWords = false;
       return [];
     }
@@ -595,6 +597,12 @@ export class ChatRequest {
     )
       this.chatTurn.chatBriefFallback.set(context, message);
   }
+  /** The titles of the maps: from the past-card index, which this message reads anyway; from the vault when there is none or it cannot be read. */
+  private async mapTitles(signal: AbortSignal): Promise<string[]> {
+    const index = this.plugin.knowledgeIndex;
+    const titles = index ? await raceAbort(index.mapTitles(), signal, []).catch(() => null) : null;
+    return titles ?? (await this.plugin.repo.topics()).map(topic => topic.title);
+  }
   async buildChatRequest(
     message: string,
     chat: MapChatPanel,
@@ -640,10 +648,7 @@ export class ChatRequest {
       snippets
     });
     // Titles let the model tell "make a new map" from "go to that one"; a failure to list them only leaves the list empty.
-    const mapTitles = await Promise.resolve()
-      .then(() => this.plugin.repo.topics())
-      .then(topics => topics.map(topic => topic.title))
-      .catch(() => [] as string[]);
+    const mapTitles = await this.mapTitles(signal).catch(() => [] as string[]);
     // The selected picture: its words go into the context; the picture itself (an annotated one only) travels beside it, once.
     const picture = this.chatPicture.chatSelectedImage(origin.imageId);
     let imageDataUrl: string | undefined;

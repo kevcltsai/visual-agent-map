@@ -20,6 +20,7 @@ import type { CardRuns } from "./card-runs";
 import type { RunAvailability } from "./run-availability";
 import type { PlanBlocks } from "./plan-blocks";
 import type { TopicChatRequest } from "./topic-chat-request";
+import { errorMessage } from "../../core/error-message";
 import { summaryOwner } from "../../core/detail-ai-hash";
 
 /** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
@@ -54,6 +55,8 @@ export interface SubtreeChainOutcome {
   read: number;
   /** What the proofread and picture search of the cards its research steps wrote came to. */
   web: ResearchWebTally;
+  /** Titles of the topics whose step ran and did not finish. */
+  unfinished: string[];
 }
 /** What the work of a topic chat task needs from the map view. */
 export interface TopicChatWorkHost {
@@ -159,11 +162,17 @@ export class TopicChatWork {
       total,
       rewritten: 0,
       read: subtreeStats(plan, root.id).topics,
-      web: { searches: 0 }
+      web: { searches: 0 },
+      unfinished: []
     };
     // Additions typed meanwhile are not for these steps: they wait and go into the root's integration, once.
     steers.live(false);
     let attempted = 0;
+    const unfinished = (step: string, target: MapNode, why: string): void => {
+      const title = this.host.session().notes.get(target.id)?.title ?? target.id;
+      outcome.unfinished.push(title);
+      this.plugin.logs.appendLog("error", `Topic chat ${step} of "${title}" did not finish: ${why}`);
+    };
     for (const [index, step] of steps.entries()) {
       if (controller.signal.aborted || !live()) {
         outcome.halt = "stopped";
@@ -197,9 +206,11 @@ export class TopicChatWork {
             choice
           );
           if (done.result) outcome.done++;
+          else if (!controller.signal.aborted) unfinished(step.kind, target, done.failure ?? "no result");
           tallyResearch(outcome.web, done.result);
         } else {
           let written = false;
+          let failure = "nothing written";
           const unsure =
             summaryOwner(await this.plugin.repo.readNote(target.path, this.map ?? undefined)) === "unknown";
           await this.startSynthesis(
@@ -218,7 +229,9 @@ export class TopicChatWork {
               onProgress: () => {}
             },
             "",
-            () => {},
+            message => {
+              failure = message;
+            },
             () => {},
             {
               isOpen: () => false,
@@ -232,10 +245,11 @@ export class TopicChatWork {
             outcome.done++;
             outcome.rewritten++;
             if (unsure) outcome.web.unsure = (outcome.web.unsure ?? 0) + 1;
-          }
+          } else if (!controller.signal.aborted) unfinished(step.kind, target, failure);
         }
-      } catch {
+      } catch (error) {
         // One step that throws counts as failed; the next one still runs.
+        if (!controller.signal.aborted) unfinished(step.kind, target, errorMessage(error));
       }
       await this.hydrate();
     }

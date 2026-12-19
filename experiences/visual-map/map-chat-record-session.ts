@@ -1,5 +1,6 @@
 import {
   isRecordFilePath,
+  laterRecord,
   pickLatest,
   recordsDir,
   restoreConversation,
@@ -21,6 +22,8 @@ import { settledLine } from "./map-chat";
 import type { MapChatRecordTarget, MapChatRecordWriter } from "./map-chat-record-writer";
 import { MapChatTurnRecord, type TurnEndFields } from "./map-chat-turn-record";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** What the session needs from the view; it never reaches for the plugin or the vault itself. */
 export interface MapChatRecordSessionPorts {
   /** The settings switch "save map AI conversations" is on. */
@@ -39,6 +42,8 @@ export interface MapChatRecordSessionPorts {
     exists(p: string): Promise<boolean>;
     list(d: string): Promise<{ files: string[] }>;
     read(p: string): Promise<string>;
+    /** When the file was last written (ms), or null when that is not known. */
+    modified(p: string): Promise<number | null>;
   };
   configDir: string;
 }
@@ -194,26 +199,46 @@ export class MapChatRecordSession {
     writer.setTarget(this.ports.target());
   }
 
-  /** Every record file of the map's folder, read through the adapter (the Vault index may not list a .jsonl). Read only. */
-  async readAll(root: string): Promise<{ id: string; path: string; text: string }[]> {
+  /** The record files of the map's folder, listed through the adapter (the Vault index may not list a .jsonl). */
+  private async recordPaths(root: string): Promise<string[]> {
     const adapter = this.ports.files;
     const dir = recordsDir(root, this.ports.configDir);
     if (!(await adapter.exists(dir))) return [];
+    return (await adapter.list(dir)).files.filter(
+      path => isRecordFilePath(path) && path.slice(0, path.lastIndexOf("/")) === dir
+    );
+  }
+  private async readRecord(path: string): Promise<{ id: string; path: string; text: string }> {
+    return {
+      id: path.slice(path.lastIndexOf("/") + 1, -".jsonl".length),
+      path,
+      text: await this.ports.files.read(path)
+    };
+  }
+
+  /** Every record file of the map's folder. Read only. */
+  async readAll(root: string): Promise<{ id: string; path: string; text: string }[]> {
     const files: { id: string; path: string; text: string }[] = [];
-    for (const path of (await adapter.list(dir)).files) {
-      if (!isRecordFilePath(path) || path.slice(0, path.lastIndexOf("/")) !== dir) continue;
-      files.push({
-        id: path.slice(path.lastIndexOf("/") + 1, -".jsonl".length),
-        path,
-        text: await adapter.read(path)
-      });
-    }
+    for (const path of await this.recordPaths(root)) files.push(await this.readRecord(path));
     return files;
   }
 
-  /** The latest record file of the map's folder, read through the adapter (the Vault index may not list a .jsonl). */
+  /**
+   * The latest conversation of the map's folder. The files are read newest first and the reading stops at the first one last written
+   * well before the latest line found: it cannot hold a later one. The day of slack covers clocks that differ between devices; a file
+   * whose time is not known is always read.
+   */
   async readLatest(root: string): Promise<ReturnType<typeof pickLatest>> {
-    return pickLatest(await this.readAll(root));
+    const files: { path: string; modified: number }[] = [];
+    for (const path of await this.recordPaths(root))
+      files.push({ path, modified: (await this.ports.files.modified(path)) ?? Infinity });
+    files.sort((a, b) => (a.modified === b.modified ? 0 : b.modified > a.modified ? 1 : -1));
+    let latest: ReturnType<typeof pickLatest> = null;
+    for (const { path, modified } of files) {
+      if (latest && modified + DAY_MS < Date.parse(latest.lastAt)) break;
+      latest = laterRecord(latest, pickLatest([await this.readRecord(path)]));
+    }
+    return latest;
   }
 
   /**

@@ -427,6 +427,22 @@ test('view: a card the user added is not found again; a stopped send finds nothi
   same(await bare.view.chatRequest.findPastCards(MESSAGE, live()), []);
 });
 
+test('view: the titles of the maps come from the index (no second read of every map); an index that fails is logged and the titles come from the vault', async () => {
+  const h = await harness();
+  const logs = [];
+  h.plugin.logs = { appendLog: (level, line) => logs.push([level, line]) };
+  let listed = 0;
+  const topics = h.repo.topics.bind(h.repo);
+  h.repo.topics = () => { listed++; return topics(); };
+  same((await h.view.chatRequest.mapTitles(live())).sort(), ['Host map', 'Other map']);
+  assert.equal(listed, 0);
+  h.plugin.knowledgeIndex = new retrieval.KnowledgeIndex(() => ({ mapPaths: async () => { throw new Error('disk gone'); } }));
+  same((await h.view.chatRequest.mapTitles(live())).sort(), ['Host map', 'Other map']);
+  assert.equal(listed, 1);
+  same(await h.view.chatRequest.findPastCards(MESSAGE, live()), []);
+  assert.equal(logs.length, 1); assert.equal(logs[0][0], 'warn'); assert.match(logs[0][1], /^Map chat past cards: .*disk gone$/);
+});
+
 test('wiring: the new code stays out of map-search.ts and the files that must not know references; the vault events ask the index; nothing is written', () => {
   const root = path.join(__dirname, '..');
   const read = f => fs.readFileSync(path.join(root, f), 'utf8');

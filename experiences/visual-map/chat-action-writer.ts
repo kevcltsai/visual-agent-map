@@ -50,7 +50,7 @@ import { contentHash } from "../../core/content-hash";
 import { isMdStale, type MapChatContext, type MapChatTopicHash } from "../../core/map-chat-context";
 import { applyMdEdit, guardMapChatWrite, normalizeVaultPath, type MapChatGuardCode } from "../../core/map-chat-guard";
 import { aiWriteGate } from "../../core/ai-write-gate";
-import type { AiLockOp, AiLockReason } from "../../core/ai-lock";
+import { aiLockBlock, type AiLockOp, type AiLockReason } from "../../core/ai-lock";
 import { MAP_CHAT_ANCHOR_PREFIX, MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
 import type VisualAgentMapPlugin from "../../main";
 import { notePictures } from "./research-write";
@@ -1114,11 +1114,12 @@ export class ChatActionWriter {
     const check = async (op: AiLockOp, ids: (string | null)[], to?: string | null): Promise<ChatOutcome | null> => {
       const known = ids.filter((id): id is string => !!id);
       if (!known.length) return null;
-      const involved = [...known, ...(to ? [to] : [])];
-      // The parents, the subtree and the related cards count too, so every card of the map is read when one may be removed.
-      const fresh =
-        op === "remove" || op === "move" ? await this.ports.freshNotes() : await this.ports.freshNotesOf(involved);
-      return this.ports.aiLockReason(op, known, fresh, to === undefined ? undefined : { to }) ? refused : null;
+      const options = to === undefined ? undefined : { to };
+      // The parents, the subtree and the related cards can count too: the rule itself says which cards it looks at.
+      const involved = new Set<string>();
+      aiLockBlock(op, known, this.map, id => !involved.add(id), options);
+      const fresh = await this.ports.freshNotesOf([...involved]);
+      return this.ports.aiLockReason(op, known, fresh, options) ? refused : null;
     };
     switch (action.kind) {
       case "add_child":

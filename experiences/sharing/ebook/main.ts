@@ -295,8 +295,20 @@ export function startEbook(doc: Document): void {
   let keyed = false;
   const license = doc.getElementById("vam-license-notice");
   // The flow changes height when the contents page folds a chapter open, a notes fold opens or a picture arrives, which
-  // moves every page after it: cut the pages again before the screen is painted, keeping the reader's spot.
-  const sizeWatch = typeof view.ResizeObserver === "function" ? new view.ResizeObserver(() => relayout()) : null;
+  // moves every page after it: cut the pages again before the screen is painted, keeping the reader's spot. It also tells the
+  // size it starts with and the change a layout made itself: those pages are cut already.
+  const sizeWatch =
+    typeof view.ResizeObserver === "function"
+      ? new view.ResizeObserver(() => {
+          if (layoutSize() !== measuredSize) relayout();
+        })
+      : null;
+  /** The sizes the pages are cut from, and what they were after the last cut. */
+  const layoutSize = (): string => {
+    const box = flow?.getBoundingClientRect();
+    return `${box?.width} ${box?.height} ${pagesEl.clientHeight}`;
+  };
+  let measuredSize = "";
   const narrow = (): boolean => view.matchMedia("(max-width: 600px)").matches;
   const unitOfNode = new Map<string, string>();
   const validId = (id: string | null | undefined): string | null =>
@@ -1057,6 +1069,7 @@ export function startEbook(doc: Document): void {
     pageCount = pages.length;
     anchorPages = anchors.map(anchor => pageOf(anchor.el.classList.contains("eb-sub") ? anchor.focus : anchor.el));
     folioAll.textContent = ` / ${pageCount}`;
+    measuredSize = layoutSize();
   }
   /** The first element shown on the current page: the spot a new layout keeps on screen. */
   function firstOnPage(): HTMLElement | null {

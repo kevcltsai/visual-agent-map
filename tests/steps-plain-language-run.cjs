@@ -215,7 +215,7 @@ test('a stop keeps every call that came back; a call stopped on the way is not a
 });
 
 test('after a stop no further call is sent; what was written stays and the rest keeps no text', async () => {
-  const limit = load('experiences/visual-map/plain-language-run.ts', { obsidian }).GROUPS_AT_ONCE;
+  const limit = load('experiences/visual-map/expansion-batch.ts', { obsidian }).MAX_BATCH_CONCURRENCY;
   const held = [];
   const h = await tree({ children: 5 * (limit + 3), reply: (request, signal) => {
     if (h.calls.length === 1) return all(request);
@@ -581,9 +581,9 @@ async function gatedRewrite(children) {
   h.stopped = async redo => {
     const from = gates.length;
     const run = h.rewrite(redo);
-    await until(() => gates.length === from + 5, 'five calls run');
+    await until(() => gates.length === from + 12, 'the first calls run');
     gates[from].resolve();
-    await until(() => gates.length === from + 6, 'the next group starts');
+    await until(() => gates.length === from + 13, 'the next group starts');
     h.view.researchAll.stopResearchAll();
     await run;
     return gates[from].ids;
@@ -591,8 +591,8 @@ async function gatedRewrite(children) {
   return h;
 }
 
-test('the rewrite goes five calls at a time, the top cards first: the rest wait and each written card counts', async () => {
-  const h = await gatedRewrite(29);
+test('the rewrite writes the top cards first: the rest wait and each written card counts', async () => {
+  const h = await gatedRewrite(69);
   const all_ = h.nodes.map(node => node.id);
   const seen = [];
   const render = h.view.render.bind(h.view);
@@ -602,35 +602,36 @@ test('the rewrite goes five calls at a time, the top cards first: the rest wait 
     return render(...args);
   };
   const run = h.rewrite();
-  await until(() => h.gates.length === 5, 'five calls run');
+  await until(() => h.gates.length === 12, 'the first calls run');
   await settled();
-  assert.equal(h.gates.length, 5);
+  assert.equal(h.gates.length, 12);
   assert.equal(h.gates[0].ids[0], h.root.id);
-  assert.equal(all_.filter(id => h.levels.isQueued(id)).length, 5);
-  assert.deepEqual(plain(h.levels.plainProgress()), { done: 0, total: 30 });
-  assert.ok(notices.some(line => /改寫 30 張|rewriting 30 cards/.test(line)));
+  assert.equal(all_.filter(id => h.levels.isQueued(id)).length, 10);
+  assert.deepEqual(plain(h.levels.plainProgress()), { done: 0, total: 70 });
+  assert.ok(notices.some(line => /改寫 70 張|rewriting 70 cards/.test(line)));
   seen.length = 0;
   h.gates[0].resolve();
-  await until(() => h.gates.length === 6, 'the next group starts');
+  await until(() => h.gates.length === 13, 'the next group starts');
   for (const count of [1, 2, 3, 4, 5]) assert.ok(seen.includes(count), JSON.stringify(seen));
-  for (const gate of h.gates.slice(1)) gate.resolve();
-  await run;
+  let ended = false;
+  run.then(() => (ended = true));
+  for (let answered = 1; !ended; await settled()) if (answered < h.gates.length) h.gates[answered++].resolve();
   assert.equal(all_.filter(id => h.levels.isQueued(id) || h.levels.isWriting(id)).length, 0);
 });
 
 test('a stopped or partly failed redo is filled in by the next redo; a finished, undone or re-toned one writes all', async () => {
-  const h = await gatedRewrite(29);
+  const h = await gatedRewrite(69);
   const ids = h.nodes.map(node => node.id);
   await h.finish(false);
   const first = await h.stopped(true);
   const second = await h.finish(true);
   assert.deepEqual([...second].sort(), ids.filter(id => !first.includes(id)).sort());
-  assert.ok(notices.some(line => /只補上次沒寫到的 25 張|only the 25 cards/.test(line)));
-  assert.equal((await h.finish(true)).length, 30, 'a finished redo: all again');
+  assert.ok(notices.some(line => /只補上次沒寫到的 65 張|only the 65 cards/.test(line)));
+  assert.equal((await h.finish(true)).length, 70, 'a finished redo: all again');
 
   await h.stopped(true);
   await h.steps.at(-1).undo();
-  assert.equal((await h.finish(true)).length, 30, 'undone: all again');
+  assert.equal((await h.finish(true)).length, 70, 'undone: all again');
 
   await h.stopped(true);
   h.view.map.plainTabs = { [h.root.id]: [{ ...TAB, instruction: '講給大人聽' }] };
@@ -643,5 +644,5 @@ test('a stopped or partly failed redo is filled in by the next redo; a finished,
     if (answered < h.gates.length) h.gates[answered++].resolve();
   }
   await run;
-  assert.equal(h.gates.slice(from).flatMap(gate => gate.ids).length, 30, 'a new tone: all again');
+  assert.equal(h.gates.slice(from).flatMap(gate => gate.ids).length, 70, 'a new tone: all again');
 });

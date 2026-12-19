@@ -1,3 +1,4 @@
+import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import { Notice, TFile, parseYaml } from "obsidian";
 import { noteTextAiLocked } from "../../note-values";
 import { t } from "../../i18n";
@@ -55,8 +56,6 @@ export interface PlainProgress {
   done: number;
   total: number;
 }
-/** 深摘要 and 全部改寫 calls that run at the same time; the other groups wait. */
-export const GROUPS_AT_ONCE = 5;
 /** The order both write a tree in: the root and the cards right below it first, then branch after branch (as `cards` stand). */
 export function topFirst(cards: ReadonlyArray<{ id: string; parentId: string | null }>): {
   order: string[];
@@ -291,7 +290,7 @@ export class PlainLanguageRun {
       const worker = async (): Promise<void> => {
         for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) await next.run();
       };
-      await Promise.all(Array.from({ length: Math.min(GROUPS_AT_ONCE, queue.length) }, worker));
+      await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, worker));
       if (signal.aborted || failedTitles.length || refused.length)
         for (const [key, instruction] of round) memory.set(key, instruction);
       else for (const key of keys) memory.delete(key);

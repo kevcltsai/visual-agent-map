@@ -30,7 +30,7 @@ import { type MapSession } from "./session/map-session";
 import { type PlanNode } from "./subtree-plan";
 import { type TreeProofControlHost } from "./tree-proof-control";
 import type { PlainTab } from "../../core/plain-language/tabs";
-import { GROUPS_AT_ONCE, PlainLanguageRun, topFirst, type PlainOrder, type PlainProgress } from "./plain-language-run";
+import { PlainLanguageRun, topFirst, type PlainOrder, type PlainProgress } from "./plain-language-run";
 
 /** The levels of 全部研究 between 展開 and 深研究: 深摘要 ("outline": a summary and a preview a card) and 淺研究 ("preview": a brief of each card). */
 export type ResearchLevel = "outline" | "preview" | "plain";
@@ -113,6 +113,9 @@ function treeOf(nodes: readonly PlanNode[], id: string): PlanNode[] {
   const root = rootOf(card);
   return [root, ...nodes.filter(node => node !== root && rootOf(node) === root)];
 }
+
+/** 深摘要 calls that run at the same time; the other groups wait, and each group shows as soon as it is written. */
+const OUTLINE_CALLS = 5;
 
 /**
  * The notes an unfinished 深摘要 (stopped, or with failed cards) has written, with the 字數上限 it used: the next press writes only
@@ -604,7 +607,7 @@ export class ResearchLevels {
       const worker = async (): Promise<void> => {
         for (let next = queue.shift(); next && !run.signal.aborted; next = queue.shift()) await next.run();
       };
-      await Promise.all(Array.from({ length: Math.min(GROUPS_AT_ONCE, queue.length) }, worker));
+      await Promise.all(Array.from({ length: Math.min(OUTLINE_CALLS, queue.length) }, worker));
       for (const item of results) await item.finish();
       // A run that was stopped or that lost cards is not finished.
       if (run.signal.aborted || results.some(item => item.failed)) for (const path of round) stopped.set(path, max);

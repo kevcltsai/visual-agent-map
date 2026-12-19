@@ -36,6 +36,10 @@
 
 ### Fixed
 
+- In a large vault, renaming or moving a topic, adding or moving cards, and changes made outside VAM no longer check every note in the vault: only the notes of that map are updated, so Obsidian no longer freezes for seconds. The first card you remove after starting Obsidian is fast too.
+- A source you add to a card just before its topic is moved now follows the move. Duplicating a map whose card has lost its note makes no half copy, and rebuilding a lost map keeps the ids of its cards.
+- In a picture book, one chapter that cannot be read no longer stops the plan lines of the others, a chapter that cannot be opened says so, and when a run fails, the calls still working for it are stopped.
+- Stopping one card of a batch no longer fails the other cards that share its sources, and Stop no longer waits for a page that is still loading.
 - Undo and redo of adding, removing or moving a card no longer freeze Obsidian for seconds in a large vault: they update the notes of that map instead of checking every note in the vault. Removing a card is faster for the same reason.
 - The suggested file name when saving or downloading an illustrated book is now its title (the root card), not the map name; an untitled root card still uses the map name.
 - An illustrated book shared as an ebook (or mind-map file) is titled by its root card on the cover, in the browser tab and on the copyright page, instead of the map name ("New mind map"). An untitled root card still falls back to the map name.

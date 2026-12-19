@@ -26,6 +26,9 @@ async function setup() {
   const parked = await repo.moveUnique(parkedFrom.path, `${maps.Beta.root}/Unassigned`);
   await repo.setLifecycle(parked, map.id, '', 'unassigned');
   await repo.rebuildDerivedData('all');
+  // As after a start of Obsidian: every note was indexed and none was touched since.
+  for (const file of files.values()) if (file.path.endsWith('.md')) file.stat = { ...file.stat, mtime: 1 };
+  repo.linkIndex.indexed();
   const writes = [];
   const process = app.vault.process.bind(app.vault);
   app.vault.process = (file, change) => process(file, content => {
@@ -51,6 +54,9 @@ const plugin = h => {
   instance.views = () => [];
   return instance;
 };
+
+/** The half second a deletion outside VAM waits (the file may come back), and the write after it. */
+const waited = async instance => { await new Promise(done => setTimeout(done, 550)); await instance.queue; };
 
 test('a map\'s folder as scope covers its cards and its parked note elsewhere, and reads no other map\'s notes', async () => {
   const h = await setup();
@@ -106,7 +112,7 @@ test('Map.md files deleted outside VAM: one rebuild for the burst, of the notes 
   h.contents.delete(gone);
   onDelete(file);
   onDelete(file);
-  await instance.queue;
+  await waited(instance);
   assert.equal(scopes.length, 1);
   assert.notEqual(scopes[0], 'all');
   assert.ok(!h.contents.get(h.parked).includes('Alpha'), 'the parked note drops its link to the deleted map');
@@ -126,7 +132,7 @@ async function deleteMapOutside(h, path) {
   h.files.delete(path);
   h.contents.delete(path);
   onDelete(file);
-  await instance.queue;
+  await waited(instance);
   instance.onunload();
 }
 

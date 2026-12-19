@@ -1,151 +1,162 @@
-import { Modal, Notice, Setting, type App, type TextAreaComponent, type TextComponent } from "obsidian";
-import type { SettingDefinition, SettingDefinitionGroup } from "obsidian";
+import type { Setting, SettingDefinition, SettingDefinitionGroup } from "obsidian";
 import type VisualAgentMapPlugin from "../main";
 import { t } from "../i18n";
 import { PLAIN_INSTRUCTION_MAX, PLAIN_NAME_MAX } from "../core/plain-language/tabs";
-import { plainTemplateOf, restoreBuiltinPlainTemplates, type PlainTemplate } from "../core/plain-language/templates";
+import { plainTemplateOf, type PlainTemplate } from "../core/plain-language/templates";
 import { reportSettingsSave } from "./settings-save";
-import { openInWindowOf } from "./modals/open-in-window";
 
-/** The class on every row of the 語氣範本 section: "Manage templates…" of the tab dialog scrolls to the first. */
+/** The class on every row of the 語氣範本 section. */
 export const PLAIN_TEMPLATES_CLASS = "vam-plain-templates";
 /** How much of a tone a template row shows. */
-const TONE_PREVIEW = 40;
+const TONE_PREVIEW = 24;
 
-type TemplatesPlugin = Pick<VisualAgentMapPlugin, "settings" | "saveSettings" | "recordFailure" | "app">;
+type TemplatesPlugin = Pick<VisualAgentMapPlugin, "settings" | "saveSettings" | "recordFailure">;
 
-/** Adds a template or changes one: the two fields and limits of the tab dialog. */
-export class PlainTemplateModal extends Modal {
-  private answer: PlainTemplate | null = null;
-  constructor(
-    app: App,
-    private readonly template: PlainTemplate | undefined,
-    private readonly resolve: (answer: PlainTemplate | null) => void
-  ) {
-    super(app);
-  }
-  onOpen(): void {
-    const { contentEl } = this;
-    this.titleEl.setText(t(this.template ? "ui.plain_templates_edit_title" : "ui.plain_templates_add"));
-    let name!: TextComponent;
-    let tone!: TextAreaComponent;
-    new Setting(contentEl).setName(t("ui.plain_dialog_name")).addText(text => {
-      name = text.setValue(this.template?.name ?? "");
-      text.inputEl.setAttr("maxlength", String(PLAIN_NAME_MAX));
-    });
-    new Setting(contentEl)
-      .setName(t("ui.plain_dialog_tone"))
-      .setClass("vam-plain-tone")
-      .addTextArea(text => {
-        tone = text.setPlaceholder(t("ui.plain_dialog_tone_ph")).setValue(this.template?.tone ?? "");
-        text.inputEl.setAttr("maxlength", String(PLAIN_INSTRUCTION_MAX));
-        text.inputEl.rows = 4;
-      });
-    new Setting(contentEl)
-      .addButton(button => button.setButtonText(t("ui.cancel")).onClick(() => this.close()))
-      .addButton(button =>
-        button
-          .setButtonText(t("ui.save"))
-          .setCta()
-          .onClick(() => {
-            const answer = plainTemplateOf(name.getValue(), tone.getValue());
-            // Both are needed: the empty field is where the cursor goes.
-            if (!answer) return (name.getValue().trim() ? tone : name).inputEl.focus();
-            this.answer = answer;
-            this.close();
-          })
-      );
-  }
-  onClose(): void {
-    this.contentEl.empty();
-    this.resolve(this.answer);
-  }
-}
+/** The row open for editing: a template's index, "new" for the one being added, or none. Kept across redraws of the page. */
+type Editing = number | "new" | null;
+const editingOf = new WeakMap<object, Editing>();
 
-/** Saves `next` as the template list and draws the section again. */
-async function saveTemplates(plugin: TemplatesPlugin, next: PlainTemplate[], redraw: () => void): Promise<void> {
-  plugin.settings.plainTemplates = next;
-  redraw();
-  await reportSettingsSave(plugin, plugin.saveSettings());
-}
-
-function ask(
-  plugin: TemplatesPlugin,
+/** The two fields of a template, in the row itself: name with 取消 and 儲存 beside it, the tone under it. */
+function renderEditor(
+  setting: Setting,
   template: PlainTemplate | undefined,
-  anchor: HTMLElement
-): Promise<PlainTemplate | null> {
-  return new Promise(resolve => openInWindowOf(new PlainTemplateModal(plugin.app, template, resolve), anchor));
+  save: (answer: PlainTemplate) => void,
+  cancel: () => void
+): void {
+  setting.setName("");
+  setting.setDesc("");
+  const row = setting.settingEl;
+  row.addClass("vam-plain-template-editing");
+  const box = row.createDiv("vam-plain-template-editor");
+  const top = box.createDiv("vam-plain-template-editor-top");
+  const name = top.createEl("input", { type: "text", cls: "vam-plain-template-name" });
+  name.setAttr("maxlength", String(PLAIN_NAME_MAX));
+  name.setAttr("aria-label", t("ui.plain_dialog_name"));
+  name.value = template?.name ?? "";
+  const cancelButton = top.createEl("button", { text: t("ui.cancel") });
+  const saveButton = top.createEl("button", { text: t("ui.save"), cls: "mod-cta" });
+  const tone = box.createEl("textarea", { cls: "vam-plain-template-tone" });
+  tone.setAttr("maxlength", String(PLAIN_INSTRUCTION_MAX));
+  tone.setAttr("aria-label", t("ui.plain_dialog_tone"));
+  tone.setAttr("placeholder", t("ui.plain_dialog_tone_ph"));
+  tone.rows = 3;
+  tone.value = template?.tone ?? "";
+  const submit = (): void => {
+    const answer = plainTemplateOf(name.value, tone.value);
+    // Both are needed: the empty field is where the cursor goes.
+    if (!answer) return (name.value.trim() ? tone : name).focus();
+    save(answer);
+  };
+  cancelButton.addEventListener("click", (event: Event) => {
+    event.stopPropagation();
+    cancel();
+  });
+  saveButton.addEventListener("click", (event: Event) => {
+    event.stopPropagation();
+    submit();
+  });
+  box.addEventListener("keydown", (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    } else if (event.key === "Enter" && event.target === name) {
+      event.preventDefault();
+      submit();
+    }
+  });
+  window.setTimeout(() => name.focus(), 0);
+}
+
+/** A closed row: the name, the start of its tone and 刪除. Clicking the row (or Enter on it) opens it for editing. */
+function renderRow(setting: Setting, template: PlainTemplate, open: () => void, remove: () => void): void {
+  const preview = template.tone.length > TONE_PREVIEW ? `${template.tone.slice(0, TONE_PREVIEW)}……` : template.tone;
+  setting.setName(template.name).setDesc(preview);
+  setting.addButton(button =>
+    button.setButtonText(t("ui.plain_templates_delete")).onClick((event?: MouseEvent) => {
+      event?.stopPropagation();
+      remove();
+    })
+  );
+  const row = setting.settingEl;
+  row.addClass("vam-plain-template-row");
+  row.setAttr("tabindex", "0");
+  row.setAttr("role", "button");
+  row.addEventListener("click", (event: MouseEvent) => {
+    if ((event.target as HTMLElement | null)?.tagName === "BUTTON") return;
+    open();
+  });
+  row.addEventListener("keydown", (event: KeyboardEvent) => {
+    if (event.target !== row || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    open();
+  });
 }
 
 /**
- * The 語氣範本 section of the settings page: one row per template (name, start of its tone, Edit, Delete), then a row with
- * "New template" and "Restore default templates". Restoring only adds the built-ins that are missing; nothing of the user's
- * is removed, so a deleted built-in is one click away.
+ * The 語氣範本 section of the settings page: one row per template (its name and the start of its tone, with 刪除),
+ * then 「＋ 新增範本」. A click on a row opens it in place, as the two fields of the tab dialog with 取消 and 儲存;
+ * one row is open at a time. The tab dialog offers this list, in this order.
  */
 export function plainTemplatesGroup(plugin: TemplatesPlugin, redraw: () => void): SettingDefinitionGroup {
   const list = (): PlainTemplate[] => plugin.settings.plainTemplates ?? [];
-  const rows: SettingDefinition[] = list().map((template, at) => ({
-    name: template.name,
-    render: setting => {
-      const preview = template.tone.length > TONE_PREVIEW ? `${template.tone.slice(0, TONE_PREVIEW)}…` : template.tone;
-      setting.settingEl.addClass(PLAIN_TEMPLATES_CLASS);
-      setting
-        .setName(template.name)
-        .setDesc(preview)
-        .addButton(button =>
-          button.setButtonText(t("ui.plain_templates_edit")).onClick(async () => {
-            const answer = await ask(plugin, template, button.buttonEl);
-            if (!answer) return;
-            const next = [...list()];
-            next[at] = answer;
-            await saveTemplates(plugin, next, redraw);
-          })
-        )
-        .addButton(button =>
-          button.setButtonText(t("ui.plain_templates_delete")).onClick(
-            () =>
-              void saveTemplates(
-                plugin,
-                list().filter((_, index) => index !== at),
-                redraw
-              )
-          )
-        );
-    }
-  }));
-  const actions: SettingDefinition = {
+  const editing = (): Editing => editingOf.get(plugin) ?? null;
+  const setEditing = (next: Editing): void => {
+    editingOf.set(plugin, next);
+    redraw();
+  };
+  const store = async (next: PlainTemplate[]): Promise<void> => {
+    plugin.settings.plainTemplates = next;
+    setEditing(null);
+    await reportSettingsSave(plugin, plugin.saveSettings());
+  };
+  const intro: SettingDefinition = {
     name: t("ui.plain_templates_intro"),
     render: setting => {
       setting.settingEl.addClass(PLAIN_TEMPLATES_CLASS);
-      setting
-        .setName(t("ui.plain_templates_intro"))
-        .setDesc(list().length ? "" : t("ui.plain_templates_empty"))
-        .addButton(button =>
-          button.setButtonText(t("ui.plain_templates_add")).onClick(async () => {
-            const answer = await ask(plugin, undefined, button.buttonEl);
-            if (answer) await saveTemplates(plugin, [...list(), answer], redraw);
-          })
-        )
-        .addButton(button =>
-          button.setButtonText(t("ui.plain_templates_restore")).onClick(async () => {
-            const next = restoreBuiltinPlainTemplates(list(), plugin.settings.language);
-            const added = next.length - list().length;
-            new Notice(added ? t("ui.plain_templates_restored_0", added) : t("ui.plain_templates_all_there"));
-            if (added) await saveTemplates(plugin, next, redraw);
-          })
-        );
+      // A grey sentence only, as a sub-page opens (renderSettingsIntro of the settings tab).
+      setting.setName("");
+      setting.setDesc(t("ui.plain_templates_intro"));
     }
   };
-  return { type: "group", heading: t("ui.settings_group_plain_templates"), items: [...rows, actions] };
-}
-
-/** Opens this plugin's settings and brings the 語氣範本 section into view (the tab dialog's "Manage templates…"). */
-export function openPlainTemplateSettings(plugin: Pick<VisualAgentMapPlugin, "app" | "openSettingsTab">): void {
-  plugin.openSettingsTab();
-  const setting = (plugin.app as unknown as { setting?: { activeTab?: { containerEl?: HTMLElement } } }).setting;
-  // The page is drawn when the tab opens; the section is looked up once it is there.
-  window.setTimeout(() => {
-    const row = setting?.activeTab?.containerEl?.querySelector(`.${PLAIN_TEMPLATES_CLASS}`);
-    row?.scrollIntoView({ block: "start" });
-  }, 50);
+  const rows: SettingDefinition[] = list().map((template, at) => ({
+    name: template.name,
+    render: setting => {
+      setting.settingEl.addClass(PLAIN_TEMPLATES_CLASS);
+      if (editing() === at)
+        return renderEditor(
+          setting,
+          template,
+          answer => void store(list().map((item, index) => (index === at ? answer : item))),
+          () => setEditing(null)
+        );
+      renderRow(
+        setting,
+        template,
+        () => setEditing(at),
+        () => void store(list().filter((_, index) => index !== at))
+      );
+    }
+  }));
+  const add: SettingDefinition = {
+    name: t("ui.plain_templates_add"),
+    render: setting => {
+      setting.settingEl.addClass(PLAIN_TEMPLATES_CLASS);
+      if (editing() === "new")
+        return renderEditor(
+          setting,
+          undefined,
+          answer => void store([...list(), answer]),
+          () => setEditing(null)
+        );
+      setting.setName("");
+      setting.setDesc("");
+      const link = setting.settingEl.createEl("button", {
+        text: `＋ ${t("ui.plain_templates_add")}`,
+        cls: "vam-plain-template-add"
+      });
+      link.addEventListener("click", () => setEditing("new"));
+    }
+  };
+  return { type: "group", heading: t("ui.settings_group_plain_templates"), items: [intro, ...rows, add] };
 }

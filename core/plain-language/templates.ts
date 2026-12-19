@@ -4,7 +4,7 @@ import { PLAIN_INSTRUCTION_MAX, PLAIN_NAME_MAX } from "./tabs";
 
 /**
  * A 語氣範本 of the tab dialog: a name and a tone it fills in, nothing more. The list is the user's own (the plugin settings),
- * seeded with the built-ins in the interface language; the settings page adds, edits, deletes and restores them.
+ * seeded with the built-ins in the interface language; the settings page adds, edits and deletes them.
  */
 export interface PlainTemplate {
   name: string;
@@ -12,7 +12,7 @@ export interface PlainTemplate {
 }
 
 /** The built-in templates, in the order they are offered. */
-export const BUILTIN_PLAIN_TEMPLATES = ["plain", "kid", "friend", "story", "example", "points", "doubter"] as const;
+export const BUILTIN_PLAIN_TEMPLATES = ["plain", "kid", "friend", "conclusion", "expert"] as const;
 
 export function builtinPlainTemplates(language: UiLanguage): PlainTemplate[] {
   return BUILTIN_PLAIN_TEMPLATES.map(id => ({
@@ -32,13 +32,4 @@ export function plainTemplateOf(name: unknown, tone: unknown): PlainTemplate | u
 export function normalizePlainTemplates(value: unknown): PlainTemplate[] | undefined {
   if (!Array.isArray(value)) return undefined;
   return value.flatMap(item => (isRecord(item) ? (plainTemplateOf(item.name, item.tone) ?? []) : []));
-}
-
-/** `list` with the built-ins it lacks added at the end: a user template is never removed or changed. */
-export function restoreBuiltinPlainTemplates(list: readonly PlainTemplate[], language: UiLanguage): PlainTemplate[] {
-  // A built-in whose name or tone is still in the list counts as there (it may have been edited).
-  const missing = builtinPlainTemplates(language).filter(
-    builtin => !list.some(item => item.name === builtin.name || item.tone === builtin.tone)
-  );
-  return [...list, ...missing];
 }

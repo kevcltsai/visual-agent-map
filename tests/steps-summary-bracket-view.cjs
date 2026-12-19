@@ -493,3 +493,33 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   h.view.onCanvasContextMenu(event());
   assert.deepEqual(h.menus.at(-1).items.map(i => i.title), ['Add summary bracket'], 'several topics: only the bracket');
 });
+
+test('a failed save gives the typed text back: a new bracket and a stored one open their editor again', async () => {
+  const h = await harness();
+  const write = h.view.mapWrite.mapChangeSnapshots;
+  const fail = async () => { h.view.render(); throw new Error('disk full'); };
+  h.view.selection.replaceMulti([h.ids.b, h.ids.c]);
+  h.view.summaries.addSummaryOver();
+  h.view.mapWrite.mapChangeSnapshots = fail;
+  h.area().value = 'Both too costly';
+  h.area().fire('keydown', { key: 'Enter', ctrlKey: true });
+  await h.settle();
+  assert.equal(h.area()?.value, 'Both too costly', 'the new bracket is still there with its text');
+  assert.deepEqual(await h.onDisk(), []);
+  h.view.mapWrite.mapChangeSnapshots = write;
+  h.area().fire('keydown', { key: 'Enter', ctrlKey: true });
+  await h.settle();
+  const [saved] = await h.onDisk();
+  assert.deepEqual([saved.text, saved.members], ['Both too costly', [h.ids.b, h.ids.c]]);
+  assert.equal(h.area(), undefined);
+  h.view.mapWrite.mapChangeSnapshots = fail;
+  h.view.summaries.startSummaryEdit(saved.id);
+  h.area().value = 'Reworded';
+  h.area().fire('keydown', { key: 'Enter', ctrlKey: true });
+  await assert.rejects(h.settle(), /disk full/);
+  assert.equal(h.area()?.value, 'Reworded');
+  h.view.mapWrite.mapChangeSnapshots = write;
+  h.area().fire('keydown', { key: 'Enter', ctrlKey: true });
+  await h.settle();
+  assert.equal((await h.onDisk())[0].text, 'Reworded');
+});

@@ -8,6 +8,8 @@ interface RelocationPorts {
   language(): UiLanguage;
   message(key: TranslationKey): string;
   markedNotes(): Promise<TFile[]>;
+  /** See {@link LinkIndex.linksOf}. */
+  indexedLinks(file: TFile): string[] | null;
   aroundHostMove?(origin: string, target: string, move: () => Promise<void>): Promise<void>;
 }
 
@@ -152,13 +154,14 @@ async function planLinkRewrites(
       candidates.set(linkerPath, linker);
     else foreign.add(linkerPath);
   }
-  // The cache can lag behind VAM's own recent writes, so VAM notes are also found by their current text.
+  // The cache can lag behind VAM's own recent writes, so VAM notes are also found by their current text. Only a note nobody
+  // touched since VAM started is looked up in the index instead: reading them all from the disk takes seconds on a large vault.
   // Moving a folder keeps every file name, so only full-path links (which contain the folder path) can change.
   const needles = item instanceof TFolder ? [`${item.path}/`] : [item.path.replace(/\.md$/i, ""), item.basename];
   for (const file of await ports.markedNotes()) {
     if (candidates.has(file.path) || foreign.has(file.path)) continue;
-    const text = await ports.app.vault.cachedRead(file);
-    if (needles.some(needle => text.includes(needle))) candidates.set(file.path, file);
+    const texts = ports.indexedLinks(file) ?? [await ports.app.vault.cachedRead(file)];
+    if (needles.some(needle => texts.some(text => text.includes(needle)))) candidates.set(file.path, file);
   }
   const edits: Array<{ path: string; before: string; after: string }> = [];
   for (const [path, file] of candidates) {

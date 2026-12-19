@@ -366,10 +366,14 @@ export class ChatResearchRun {
         if (result.kind === "settled" && conversation === this.chatTurn.chatConversation)
           this.chatTurn.rememberChatResearched(result.topics);
         if (result.kind === "settled" && request.imageSearch)
-          void this.chatNoImageLine(result.topics).then(line => {
-            if (line && chat && this.host.chat() === chat && !this.closed && chat.transcript().length === turns)
-              chat.appendLines([line]);
-          });
+          void this.chatNoImageLine(result.topics)
+            .then(line => {
+              if (line && chat && this.host.chat() === chat && !this.closed && chat.transcript().length === turns)
+                chat.appendLines([line]);
+            })
+            .catch((error: unknown) =>
+              this.plugin.logs.appendLog("warn", `Map chat image check: ${errorMessage(error)}`)
+            );
         watch?.settled(result);
         resolve(result);
       };

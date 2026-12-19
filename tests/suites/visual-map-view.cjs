@@ -790,9 +790,9 @@ integrationTest('Space on a card with subtopics folds or unfolds it on key-up (f
   view.canvasHold.spaceHeld = false; up(); assert.deepEqual(folded, [], 'dragging a card with Space held: no fold');
   // window blur clears the pending fold
   down('a'); view.canvasHold.onWindowBlur(); up(); assert.deepEqual(folded, [], 'blur then release: no fold'); assert.equal(view.canvasHold.spaceHeld, false);
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /"blur", \(\) => this\.canvasHold\.onWindowBlur\(\)/, 'the window blur listener runs onWindowBlur');
-  assert.match(source, /if \(event\.code === "Space"\) \{\s*this\.canvasHold\.spaceHeld = false;\s*this\.canvasHold\.onSpaceKeyUp\(\);/, 'the window key-up carries out the fold');
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/map-window.ts'), 'utf8');
+  assert.match(source, /"blur", \(\) => hold\.onWindowBlur\(\)/, 'the window blur listener runs onWindowBlur');
+  assert.match(source, /if \(event\.code === "Space"\) \{\s*hold\.spaceHeld = false;\s*hold\.onSpaceKeyUp\(\);/, 'the window key-up carries out the fold');
   // no subtopics: no fold and no preventDefault (the key keeps its normal meaning)
   const leaf = down('c'); assert.equal(leaf.prevented, false); up(); assert.deepEqual(folded, []);
   // composing, any modifier, target other than the card
@@ -905,7 +905,7 @@ integrationTest('a viewport-only write skips the note re-read, while a content w
   assert.equal(counts.readNote, 0, 'no note is read'); assert.equal(counts.readMap, 0, 'the map is not re-read either');
   // A content write: Obsidian reports the note it wrote while VAM is writing.
   await plugin.mutate(async () => { plugin.collectUnsynced(view.map.nodes[1].path); });
-  assert.equal(counts.readNote, 2, 'a content write re-reads every note'); assert.equal(counts.readMap, 1);
+  assert.equal(counts.readNote, 1, 'a content write re-reads the note it changed'); assert.equal(counts.readMap, 1);
 });
 integrationTest('write queue keeps order: a content write interleaved with viewport writes still synchronizes and none is lost', async () => {
   const { plugin, view, counts } = viewportFixture();
@@ -916,7 +916,7 @@ integrationTest('write queue keeps order: a content write interleaved with viewp
   const second = plugin.mutate(async () => { order.push('viewport 2'); }, { sync: false });
   await Promise.all([first, content, second]);
   assert.deepEqual(order, ['viewport 1', 'content', 'viewport 2']);
-  assert.equal(counts.readMap, 1, 'only the content write synchronized'); assert.equal(counts.readNote, 2);
+  assert.equal(counts.readMap, 1, 'only the content write synchronized'); assert.equal(counts.readNote, 1);
   await plugin.mutate(async () => { throw new Error('failed'); }, { sync: false }).catch(() => {});
   await plugin.mutate(async () => { order.push('after failure'); });
   assert.equal(order.at(-1), 'after failure', 'a failed viewport write does not block later writes');
@@ -2505,6 +2505,40 @@ integrationTest('hypothesis-evidence: fitKindShape sets the side padding from th
   for (const kind of ['topic', 'action']) { const plain = { offsetWidth: 280, clientHeight: 100, style: {} }; f.view.cardFit.fitKindShape(plain, kind); assert.deepEqual(plain.style, {}, `${kind} keeps the stylesheet padding`); }
   const hidden = { offsetWidth: 0, clientHeight: 0, style: {} }; f.view.cardFit.fitKindShape(hidden, 'atomic'); assert.deepEqual(hidden.style, {}, 'a card that is not laid out is not fitted');
 });
+integrationTest('a resize measures all the shaped cards together: the number of layouts does not grow with the map, and each card gets the padding it gets alone', () => {
+  const f = heFixture({});
+  // A card whose height follows its side padding and its own height, as the page would lay it out; counts a layout for each read after a write.
+  const page = { dirty: true, layouts: 0 };
+  const read = value => { if (page.dirty) { page.dirty = false; page.layouts++; } return value; };
+  const make = i => {
+    const style = {};
+    const write = name => ({ get: () => style[name] ?? '', set: value => { style[name] = value; page.dirty = true; } });
+    return {
+      style: Object.defineProperties({ removeProperty: name => { delete style[name]; page.dirty = true; } }, { padding: write('padding'), height: write('height') }),
+      dataset: { nodeId: `c${i}` }, toggleClass() {}, querySelector: () => null,
+      get offsetWidth() { return read(240 + i * 10); }, get offsetHeight() { return read(90); }, get scrollHeight() { return read(90); },
+      get clientHeight() { return read(style.height ? 1 : 60 + i * 7); }
+    };
+  };
+  const kinds = ['hypothesis', 'atomic', 'conclusion', 'topic', 'evidence'];
+  const run = (count, fit) => {
+    const cards = Array.from({ length: count }, (_, i) => [make(i), kinds[i % kinds.length]]);
+    cards.forEach(([card], i) => { if (i % 4 === 1) card.style.height = '150px'; });
+    page.dirty = true; page.layouts = 0;
+    fit(cards);
+    return { layouts: page.layouts, styles: cards.map(([card]) => [card.style.padding, card.style.height]) };
+  };
+  const together = cards => {
+    f.view.map = { ...f.view.map, nodes: cards.map(([card]) => ({ id: card.dataset.nodeId })) };
+    f.view.mapCanvas.stageEl = {}; f.view.mapCanvas.cardEls = new Map(cards.map(([card]) => [card.dataset.nodeId, card]));
+    f.view.cardContext.topicKindOf = id => cards.find(([card]) => card.dataset.nodeId === id)[1];
+    f.view.cardFit.fitKindShapes();
+  };
+  const few = run(5, together), many = run(60, together);
+  assert.equal(many.layouts, few.layouts, `${few.layouts} layouts for 5 cards, ${many.layouts} for 60`);
+  assert.deepEqual(many.styles, run(60, cards => cards.forEach(([card, kind]) => f.view.cardFit.fitKindShape(card, kind))).styles);
+  assert.ok(many.styles[1][0] && many.styles[1][1] === '150px', 'a set height is kept and did not feed the measure');
+});
 integrationTest('hypothesis-evidence: styles.css clamps an atomic title to two lines and gives each non-ordinary type its tint, its shape rules and a 3px action corner', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.match(css, /^\[data-topic-kind="atomic"\] \.vam-card-title \{[^}]*-webkit-line-clamp: 2;[^}]*overflow: hidden;/m);
@@ -3971,13 +4005,47 @@ integrationTest('N2: onOpen after a stale sample state opens the ordinary map, o
     const opened = [];
     const plugin = { ready: Promise.resolve(), repo: { workspaceExists: () => true, mapFiles: async () => files, readMap: async file => (file === 'AIM/Q/Map.md' ? { aim: {} } : {}) } };
     const view = new VisualAgentMapView({ app: {} }, plugin);
-    view.contentEl = { addClass() {} }; view.registerDomEvent = () => {}; view.render = () => {};
+    view.contentEl = { addClass() {} }; view.registerDomEvent = view.mapWindow.bind = () => {}; view.render = () => {};
     view.openMap = async file => { opened.push(file); };
     await view.setState({ sample: 'taiwan-travel' }, { history: false });
     await view.onOpen();
     assert.deepEqual(opened, files.length ? ['Agent Workspace/Mind Maps/A/Map.md'] : [], 'the AIM map is never picked by default');
     assert.equal(view.map ?? null, null);
   }
+});
+integrationTest('a map moved to another window follows Space, focus and presses there, and lets go of the old window; closing lets go of both', async () => {
+  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
+  const target = () => ({ live: [], addEventListener(name, run) { this.live.push([name, run]); },
+    removeEventListener(name, run) { this.live = this.live.filter(([n, r]) => n !== name || r !== run); },
+    fire(name, event = {}) { for (const [n, run] of this.live) if (n === name) run(event); } });
+  const makeWindow = () => { const win = target(), doc = target(); doc.defaultView = win; return { win, doc }; };
+  const first = makeWindow(), second = makeWindow();
+  const view = new VisualAgentMapView({ app: {} }, { ready: new Promise(() => {}), repo: {} });
+  let migrated;
+  view.contentEl = { addClass() {}, win: first.win, doc: first.doc, ownerDocument: first.doc, onWindowMigrated(run) { migrated = run; } };
+  // Listeners on the view's own element are not under test; Obsidian's helper is stood in for the windows.
+  view.registerDomEvent = (el, name, run) => el.addEventListener?.(name, run);
+  void view.onOpen();
+  const names = t => t.live.map(([name]) => name).sort();
+  const onWindow = names(first.win), onDocument = names(first.doc);
+  assert.deepEqual(onWindow, ['blur', 'focus', 'keydown', 'keyup']);
+  view.canvasHold.spaceHeld = true;
+  first.win.fire('keyup', { code: 'Space' });
+  assert.equal(view.canvasHold.spaceHeld, false);
+  Object.assign(view.contentEl, { win: second.win, doc: second.doc, ownerDocument: second.doc });
+  migrated();
+  assert.deepEqual([first.win.live.length, first.doc.live.length], [0, 0], 'nothing is left on the old window');
+  assert.deepEqual([names(second.win), names(second.doc)], [onWindow, onDocument], 'all of them are on the new window');
+  view.canvasHold.spaceHeld = true;
+  second.win.fire('blur');
+  assert.equal(view.canvasHold.spaceHeld, false);
+  second.doc.fire('pointerdown');
+  assert.equal(view.cardTextEdit.pointerHeld, true);
+  second.doc.fire('pointerup');
+  assert.equal(view.cardTextEdit.pointerHeld, false);
+  view.mapWindow.release();
+  assert.equal(second.win.live.length, 0);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8').split('async onClose()')[1].split('\n  }\n')[0], /this\.mapWindow\.release\(\)/);
 });
 test('N5: the empty state offers "Create a new mind map" and no "View sample" (source level: the real paint needs the Obsidian-only activeDocument global)', () => {
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');

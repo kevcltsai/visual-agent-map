@@ -987,3 +987,45 @@ for (const side of ['Left', 'Right']) {
     });
   }
 }
+
+test('a failed save opens the block editor again with the typed text; saving once more stores it', async () => {
+  const h = await harness(() => [txt({ text: 'hi' })]);
+  const area = () => find(h.textEl('t1'), i => i.tag === 'textarea');
+  const write = h.view.mapWrite.mapChangeSnapshots;
+  h.view.mapWrite.mapChangeSnapshots = async () => { h.view.render(); throw new Error('disk full'); };
+  h.view.textNodes.startTextEdit('t1');
+  area().value = 'a long thought';
+  area().fire('keydown', { key: 'Enter', ctrlKey: true });
+  await assert.rejects(h.settle(), /disk full/, 'the queue still reports the failure');
+  assert.equal(area()?.value, 'a long thought', 'the text is not lost');
+  assert.equal((await h.onDisk())[0].text, 'hi');
+  h.view.mapWrite.mapChangeSnapshots = write;
+  area().fire('keydown', { key: 'Enter', ctrlKey: true });
+  await h.settle();
+  assert.equal(area(), undefined);
+  assert.equal((await h.onDisk())[0].text, 'a long thought');
+});
+
+test('typing and resizing redraw the lines only when the block box changed', async () => {
+  const h = await harness(() => [txt({ text: 'hi', width: 180 })]);
+  let draws = 0;
+  h.view.edgeLayer.drawEdges = () => { draws++; };
+  h.view.textNodes.startTextEdit('t1');
+  const el = h.textEl('t1'), area = find(el, i => i.tag === 'textarea');
+  Object.assign(el, { offsetLeft: 0, offsetTop: 0, offsetHeight: 28 });
+  area.fire('input');
+  draws = 0;
+  for (let n = 0; n < 20; n++) area.fire('input');
+  assert.equal(draws, 0, 'the same box: no line moves');
+  el.offsetHeight = 46; area.fire('input');
+  assert.equal(draws, 1, 'a new text line makes it taller');
+  area.fire('keydown', { key: 'Escape' });
+  assert.equal(draws, 2, 'closing draws as before');
+  const handle = handleOf(h)('t1');
+  draws = 0;
+  pointer(handle, 'pointerdown', 0);
+  for (const x of [40, 40, 5000, 5010, 5020]) pointer(handle, 'pointermove', x);
+  assert.equal(draws, 2, 'once per width: 220, then the 560 limit');
+  assert.equal(el.style.width, '560px');
+  pointer(handle, 'pointercancel', 5020);
+});

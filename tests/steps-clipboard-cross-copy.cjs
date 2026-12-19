@@ -254,7 +254,7 @@ test('B27x: undo and redo of a paste into B, with the real rename events, leave 
   unchanged('redo');
 });
 
-test('B27x counter-example: a note renamed outside VAM still rebuilds every map, and VAM\'s own undo only map B', async () => {
+test('B27x counter-example: a note renamed outside VAM, like VAM\'s own undo, rebuilds only the map that holds it', async () => {
   const h = await harness({ renameEvents: true });
   const scopes = [];
   const rebuild = h.host.rebuildDerivedData.bind(h.host);
@@ -267,5 +267,5 @@ test('B27x counter-example: a note renamed outside VAM still rebuilds every map,
   scopes.length = 0;
   const anchor = h.app.vault.getAbstractFileByPath(h.viewB.map.nodes[0].path);
   await h.app.fileManager.renameFile(anchor, `${TOPICS}/map-b/Notes/Renamed.md`); await settle();
-  assert.deepEqual(scopes, [undefined], 'a rename in the file explorer rebuilds everything, as before');
+  assert.equal(JSON.stringify(scopes.map(scope => scope?.roots)), JSON.stringify([[`${TOPICS}/map-b`]]), 'a rename in the file explorer rebuilds map B only');
 });

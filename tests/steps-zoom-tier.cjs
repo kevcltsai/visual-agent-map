@@ -44,8 +44,11 @@ test('nextZoomTier: five round trips over each threshold switch exactly twice pe
   assert.equal(walk(1, [1.4, ...wobbleUp]), 1, 'inside 120–130% the tier holds');
 });
 
+const framesDue = [];
+const nextFrame = () => { for (const run of framesDue.splice(0)) run(); };
 function makeView(zoom = 1) {
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Component: class {}, MarkdownRenderChild: class {} } }, { window: { setTimeout, clearTimeout }, CSS: { escape: s => s } });
+  framesDue.length = 0;
+  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Component: class {}, MarkdownRenderChild: class {} } }, { window: { setTimeout, clearTimeout, requestAnimationFrame: run => framesDue.push(run) }, CSS: { escape: s => s } });
   const view = Object.create(VisualAgentMapView.prototype);
   const toggles = [];
   const classes = new Set();
@@ -262,6 +265,7 @@ test('a cover that arrives on a held card: it is held again at its height with t
   view.mapLayout.heightsSeen = new Map([['a', 119]]);
   view.cardFit.fitKindShape = () => {};
   view.cardCoverLayer.afterCoverSized(cards.a);
+  nextFrame();
   assert.equal(cards.a.style.height, '260px');
   assert.ok(!cards.a.classes.has('is-clipped'));
   assert.equal(view.mapLayout.heightsSeen.get('a'), 260);
@@ -279,7 +283,7 @@ test('a picture that grows a card while zoomed in makes room at once, the same w
   view.cardFit.settleCardHeights();
   assert.deepEqual(queued, [], 'no picture arrived: nothing is written');
   cards.a.natural = 260;
-  view.cardFit.settleCardHeights(cards.a);
+  view.cardFit.settleCardHeights([cards.a]);
   assert.deepEqual(queued, [[['a'], 119]]);
   assert.equal(view.mapLayout.heightsSeen.get('a'), 260, 'the layout sees the card with its picture');
 });

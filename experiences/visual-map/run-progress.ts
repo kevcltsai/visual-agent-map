@@ -55,11 +55,13 @@ export class RunProgress {
       checked: 0,
       "needs-review": 0
     };
-    for (const id of effectiveOrder(state)) counts[drive.stages.get(id) ?? "pending"]++;
+    const order = effectiveOrder(state);
+    const inBook = new Set(order);
+    for (const id of order) counts[drive.stages.get(id) ?? "pending"]++;
     const eta = this.etaOf(drive, active);
     const imagesDone = [...drive.imagesDone].filter(id => {
       const stage = drive.stages.get(id);
-      return effectiveOrder(state).includes(id) && stage !== "written" && stage !== "checked";
+      return inBook.has(id) && stage !== "written" && stage !== "checked";
     }).length;
     return {
       runId: state.runId,
@@ -71,7 +73,7 @@ export class RunProgress {
         : {}),
       ...(state.failureCode ? { failureCode: state.failureCode } : {}),
       active,
-      total: effectiveOrder(state).length,
+      total: order.length,
       counts,
       budget: { ...state.budget },
       startedAt: state.startedAt,
@@ -85,9 +87,8 @@ export class RunProgress {
         : {}),
       steps: stepCounts(counts, imagesDone, {
         settled: state.phase === "gate2" || state.phase === "done",
-        proofFailed: effectiveOrder(state).filter(
-          id => drive.stages.get(id) === "needs-review" && drive.reviewStep.get(id) === "proof"
-        ).length
+        proofFailed: order.filter(id => drive.stages.get(id) === "needs-review" && drive.reviewStep.get(id) === "proof")
+          .length
       })
     };
   }

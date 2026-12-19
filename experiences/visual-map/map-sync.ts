@@ -72,6 +72,13 @@ export class MapSync {
     this.host.render();
   }
   private refreshTimer: number | null = null;
+  /**
+   * The opening ({@link MapQueue.mapOpenEpoch}) and path whose Map.md changed and was not read yet: a card note that
+   * changes meanwhile restarts the timer but must not hide it.
+   */
+  private unreadMap: string | null = null;
+  /** The card notes of that opening that changed and were not read yet. */
+  private unreadNotes: { opening: string; paths: Map<string, true> } | null = null;
   cancelPendingRefresh(): void {
     if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
     this.refreshTimer = null;
@@ -81,6 +88,12 @@ export class MapSync {
     this.cancelPendingRefresh();
     const path = this.path,
       epoch = this.mapQueue.mapOpenEpoch;
+    const opening = `${epoch}:${path}`;
+    if (file.path === path) this.unreadMap = opening;
+    else {
+      if (this.unreadNotes?.opening !== opening) this.unreadNotes = { opening, paths: new Map() };
+      this.unreadNotes.paths.set(file.path, true);
+    }
     const isCurrent = () => !this.closed && this.path === path && this.mapQueue.mapOpenEpoch === epoch;
     const timer = window.setTimeout(() => {
       if (this.refreshTimer !== timer) return;
@@ -98,16 +111,29 @@ export class MapSync {
       }
       this.mapQueue.enqueue(async () => {
         if (!isCurrent()) return;
-        if (file.path === path) {
+        const notes = this.unreadNotes?.opening === opening ? this.unreadNotes.paths : undefined;
+        this.unreadNotes = null;
+        // Only card notes changed: the others are as this view has them, and equal notes need no new paint.
+        let only = notes;
+        if (this.unreadMap === opening) {
+          only = undefined;
           const map = await this.plugin.repo.readMap(path);
           if (!isCurrent()) return;
+          this.unreadMap = null;
+          const before = this.map;
           this.session.adopt(map);
           this.history.clear();
-          await this.plugin.rebuildDerivedData();
+          await this.plugin.rebuildDerivedData({
+            roots: [],
+            paths: before?.nodes.map(node => node.path),
+            mapIds: before ? [before.id, map.id] : [map.id]
+          });
         }
         if (!isCurrent()) return;
-        await this.mapWrite.hydrate(isCurrent);
-        if (isCurrent()) this.render();
+        const shown = (): string => JSON.stringify(Array.from(this.session.notes));
+        const before = only && shown();
+        await this.mapWrite.hydrate(isCurrent, undefined, undefined, only);
+        if (isCurrent() && (!only || before !== shown())) this.render();
       });
     }, 400);
     this.refreshTimer = timer;

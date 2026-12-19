@@ -100,12 +100,16 @@ export class CardDragLines {
     );
     const base = new Map<string, RelationBox>();
     for (const [id, el] of group) base.set(id, boxOf(el));
-    const boxFor = (id: string): RelationBox | undefined => {
-      const known = base.get(id);
-      if (known) return known;
+    /** The ends that stay: `update` measures them together before it writes, so no line forces a layout of its own. */
+    const far = new Map<string, RelationBox | undefined>();
+    const measureFar = (id: string): RelationBox | undefined => {
       const el = this.relationLines.lineEndEl(id);
-      return el ? boxOf(el) : undefined;
+      const box = el ? boxOf(el) : undefined;
+      far.set(id, box);
+      return box;
     };
+    const boxFor = (id: string): RelationBox | undefined =>
+      base.get(id) ?? (far.has(id) ? far.get(id) : measureFar(id));
     const shifted = (id: string, dx: number, dy: number): RelationBox | undefined => {
       const box = boxFor(id);
       return box && group.has(id) ? { ...box, x: box.x + dx, y: box.y + dy } : box;
@@ -150,6 +154,7 @@ export class CardDragLines {
     const zones = this.dragZones();
     return {
       update: (dx, dy, width) => {
+        for (const id of far.keys()) measureFar(id);
         live = resizing && width !== undefined ? { w: width, h: width * (resizing.h / resizing.w) } : null;
         zones(
           new Map([...base].map(([id, box]) => [id, { x: box.x + dx, y: box.y + dy, w: box.width, h: box.height }]))

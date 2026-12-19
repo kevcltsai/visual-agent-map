@@ -808,7 +808,7 @@ export class MergeFlow {
       if (this.app.vault.getAbstractFileByPath(created.path)) {
         const parked = await repo.moveUnique(created.path, parkFolder);
         await repo.setLifecycle(parked, mapId, "", "unassigned");
-        await this.plugin.rebuildDerivedData();
+        await this.plugin.rebuildDerivedData([parked]);
       }
     } catch (parkError) {
       const earlier: unknown[] = isTransactionError(error, "rollback-failed")

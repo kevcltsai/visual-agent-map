@@ -304,6 +304,8 @@ export class MapChatRecordWriter {
   ): Promise<void> {
     const configDir = this.deps.configDir;
     const vault = this.deps.app.vault;
+    // A record the index does not list, deleted meanwhile: appending would make it again without its header (see below).
+    if (!conv.file && conv.adapterPath && !(await vault.adapter.exists(conv.adapterPath))) conv.adapterPath = null;
     if (!conv.file && conv.adapterPath) {
       if (this.dead()) return;
       const count = conv.pending.length;

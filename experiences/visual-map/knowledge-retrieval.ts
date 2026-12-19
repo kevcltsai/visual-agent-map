@@ -2,9 +2,9 @@
  * Finding past cards for a chat message (V3.3 P4.1, exact step): the authorised cards are read once into memory (the same corpus
  * the cross-map search reads), kept until something that could change them happens (a vault event, a change of what is
  * authorised), and a message is matched against them by its words. Nothing is written, no background watcher runs and no
- * database is used: the index is rebuilt from the vault on the next message after it was dropped. Ranking by meaning is a separate step.
+ * database is used: the next message after a change reads the changed files again. Ranking by meaning is a separate step.
  */
-import { foldSearchText, loadAuthorizedCards, type CorpusCard } from "./cross-map-corpus";
+import { CorpusReads, foldSearchText, loadAuthorizedCards, type CorpusCard } from "./cross-map-corpus";
 import type { KnowledgeRefIO } from "./knowledge-refs";
 import { BudgetExhaustedError, type AdmissionContext } from "../../core/admission";
 import { MAX_CONDENSE_CALLS } from "../../core/source-gateway";
@@ -21,81 +21,100 @@ const STOP_WORDS = new Set(
   )
 );
 
-/** The in-memory index: built on first use, dropped by `invalidate`. A build that was dropped while it ran is never kept. */
+/** Loads one message may start: a file that changes while a load runs needs another (short) one. */
+const MAX_LOADS = 5;
+
+/**
+ * The in-memory index: built on first use. A change of a file it depends on drops the result, not what was read from the other files:
+ * the next use reads only the changed ones again and judges anew which maps and cards are authorised.
+ */
 export class KnowledgeIndex {
   private built: Promise<CorpusCard[]> | null = null;
   private controller: AbortController | null = null;
-  /** Map files, their folders and the notes of the cards that were read; null while the read is running. */
-  private known: { files: Set<string>; folders: string[] } | null = null;
+  private reads = new CorpusReads();
+  /** What changed while a load is running (looked at when it ends); null while none is. */
+  private during: { paths: Set<string>; isMap: boolean } | null = null;
 
   constructor(private readonly io: () => KnowledgeRefIO) {}
 
+  /** The cards as the vault has them now. Rejects when the vault cannot be read, or when it kept changing while it was read. */
   async get(): Promise<CorpusCard[]> {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let load = 0; load < MAX_LOADS; load++) {
       const built = this.built ?? this.start();
       const cards = await built;
       if (this.built === built) return cards;
     }
-    return [];
+    throw new Error(`The maps kept changing while they were read (${MAX_LOADS} times)`);
   }
 
-  /** Drops what was read (and stops a read in flight): a rename, a delete, a change of the map marker or of what a card says. */
+  /** The titles of every readable map (marked, no backup), in path order. */
+  async mapTitles(): Promise<string[]> {
+    await this.get();
+    return this.reads.titles;
+  }
+
+  /** Drops everything that was read (and stops a read in flight). */
   invalidate(): void {
     this.controller?.abort();
     this.controller = null;
     this.built = null;
-    this.known = null;
+    this.during = null;
+    this.reads = new CorpusReads();
   }
 
   /**
-   * A vault file was changed, created, deleted or renamed (`paths` holds the old and the new path). The index is dropped only when the
+   * A vault file was changed, created, deleted or renamed (`paths` holds the old and the new path). The result is dropped only when the
    * file is one a card comes from (a map file, a note in a map's folder, a card note) or a map file (`isMap`: a note that just got the
-   * marker); any other note cannot change what is in it. Says whether it was dropped.
+   * marker); any other note cannot change what is in it. Says whether it was dropped; a change during a load is judged when it ends.
    */
   changed(paths: readonly string[], isMap: boolean): boolean {
-    if (!this.built) return false;
-    const known = this.known;
-    if (
-      !isMap &&
-      known &&
-      !paths.some(path => known.files.has(path) || known.folders.some(folder => path.startsWith(folder)))
-    )
+    if (this.during) {
+      for (const path of paths) this.during.paths.add(path);
+      this.during.isMap ||= isMap;
       return false;
-    this.invalidate();
+    }
+    this.reads.forget(paths);
+    if (!this.built || (!isMap && !this.reads.touchedBy(paths))) return false;
+    this.built = null;
     return true;
   }
 
   private start(): Promise<CorpusCard[]> {
     const controller = new AbortController();
     this.controller = controller;
+    this.during = { paths: new Set(), isMap: false };
+    const ended = (): void => {
+      const { during } = this;
+      if (this.built !== built || !during) return;
+      this.during = null;
+      this.reads.forget(during.paths);
+      if (during.isMap || this.reads.touchedBy(during.paths)) this.built = null;
+    };
     const built: Promise<CorpusCard[]> = Promise.resolve()
-      .then(() => loadAuthorizedCards(this.io(), controller.signal))
-      .then(cards => {
-        if (this.built === built && !controller.signal.aborted) this.known = knownPaths(cards);
-        return cards;
-      })
-      .catch(() => {
-        if (this.built === built) this.built = null;
-        return [];
-      });
+      .then(() => loadAuthorizedCards(this.io(), controller.signal, this.reads))
+      .then(
+        cards => {
+          ended();
+          return cards;
+        },
+        (error: unknown) => {
+          ended();
+          if (this.built === built) this.built = null;
+          throw error;
+        }
+      );
     this.built = built;
     return built;
   }
 }
 
-function knownPaths(cards: readonly CorpusCard[]): { files: Set<string>; folders: string[] } {
-  const files = new Set<string>();
-  const folders = new Set<string>();
-  for (const card of cards) {
-    files.add(card.mapPath).add(card.notePath);
-    folders.add(`${card.mapPath.slice(0, Math.max(0, card.mapPath.lastIndexOf("/")))}/`);
-  }
-  return { files, folders: [...folders] };
-}
-
 /** Gives `promise`'s result, or `fallback` at once when `signal` aborts first. */
 export function raceAbort<T>(promise: Promise<T>, signal: AbortSignal, fallback: T): Promise<T> {
-  if (signal.aborted) return Promise.resolve(fallback);
+  if (signal.aborted) {
+    // Nobody waits for it any more: a later failure is not an unhandled one.
+    promise.catch(() => {});
+    return Promise.resolve(fallback);
+  }
   return new Promise<T>((resolve, reject) => {
     const stop = (): void => resolve(fallback);
     signal.addEventListener("abort", stop, { once: true });

@@ -29,7 +29,7 @@ test('first-use map view waits for async initialization before reading the works
     repo: { workspaceExists: () => { reads++; return false; }, mapFiles: async () => [] }
   };
   const view = new VisualAgentMapView({ app: {} }, plugin);
-  view.contentEl = { addClass() {} }; view.registerDomEvent = () => {};
+  view.contentEl = { addClass() {} }; view.registerDomEvent = view.mapWindow.bind = () => {};
   view.render = () => { renders++; };
   const opening = view.onOpen();
   await Promise.resolve();

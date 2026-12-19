@@ -500,6 +500,35 @@ test('a card the AI would not retell is not written and the end message names it
   assert.ok(notices.at(-1).includes(left.title) && /原版|Original/.test(notices.at(-1)), notices.at(-1));
 });
 
+test('the cards of one reply are one write for the open maps, and each note is read once before it is sent', async () => {
+  const h = await tree();
+  const { plugin } = h.view;
+  const mutate = plugin.mutate;
+  let writes = 0;
+  const process = h.app.vault.process.bind(h.app.vault), outside = [];
+  let inside = false;
+  plugin.mutate = work => { writes++; return mutate(async () => { inside = true; try { await work(); } finally { inside = false; } }); };
+  h.app.vault.process = (file, change) => { if (!inside) outside.push(file.path); return process(file, change); };
+  const reads = new Map(), read = h.app.vault.read.bind(h.app.vault);
+  h.app.vault.read = file => { reads.set(file.path, (reads.get(file.path) ?? 0) + 1); return read(file); };
+  let sent;
+  h.reply = request => { sent = new Map(reads); return all(request); };
+  await h.rewrite();
+  assert.equal(h.calls.length, 1);
+  assert.equal(writes, 1);
+  assert.deepEqual(outside, []);
+  for (const node of h.nodes) assert.equal(sent.get(node.path), 1, node.path);
+});
+
+test('a write that breaks ends its batch as failed and is told once', async () => {
+  const h = await tree();
+  h.app.vault.process = async () => { throw new Error('disk broke'); };
+  const at = notices.length;
+  await h.rewrite();
+  assert.equal(notices.slice(at).filter(text => /disk broke/.test(text)).length, 1);
+  assert.equal(h.steps.length, 0);
+});
+
 test('the step: a picture line of the preview comes back as the original line; one the AI wrote stays escaped', () => {
   const line = '![圖](https://a.example/p.png)';
   const cards = [{ id: 'a', title: 'A', summary: '摘要', preview: `前文\n\n${line}\n\n後文`, content: '' }];
@@ -612,7 +641,9 @@ test('the rewrite writes the top cards first: the rest wait and each written car
   seen.length = 0;
   h.gates[0].resolve();
   await until(() => h.gates.length === 13, 'the next group starts');
-  for (const count of [1, 2, 3, 4, 5]) assert.ok(seen.includes(count), JSON.stringify(seen));
+  // One write and one redraw for the cards of a call: they count together, and their tags go together.
+  await until(() => seen.includes(5), 'the group is drawn');
+  assert.equal(h.gates[0].ids.filter(id => h.levels.isWriting(id)).length, 0);
   let ended = false;
   run.then(() => (ended = true));
   for (let answered = 1; !ended; await settled()) if (answered < h.gates.length) h.gates[answered++].resolve();

@@ -1620,6 +1620,7 @@ export const en = {
     "Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.",
   "ui.map_chat_undo_label": "AI chat reply",
   "ui.map_chat_undo_files_changed": "Files have changed since; this cannot be undone.",
+  "ui.map_chat_undo_missing": "The changes of this AI reply were saved, but they cannot be undone with Undo.",
   "ui.map_chat_guard_exists": "a file already exists there",
   "ui.map_chat_guard_exists_not_own":
     "a file this chat did not write is already there; the user can drag it in to read or change it, else use a new file name",
@@ -3162,6 +3163,7 @@ export const en = {
   "ui.map_chat_resume_locate": "Locate",
   "ui.map_chat_resume_unlocatable": "Cannot locate (the card was deleted)",
   "ui.map_chat_resume_record_0_1_2": "Record {0} · round {1} · {2}",
+  "ui.map_chat_resume_failed": "The saved chats could not be read.",
   "ui.map_chat_impact_title_0": "Impact of “{0}” (read only)",
   "ui.map_chat_impact_close": "Close the impact analysis",
   "ui.map_chat_impact_note": "Worked out from this map only. It changes nothing and runs no AI.",
@@ -3219,6 +3221,8 @@ export const en = {
   "ui.map_chat_default_upgrade_decision_2_label": "State the confidence",
   "ui.map_chat_default_upgrade_decision_2_message":
     "State how confident the conclusion is, and which assumptions would change it if they turned out wrong.",
+  "ui.map_chat_rollup_no_sources_0":
+    "The map’s data sources could not be read, so the answer was written without them: {0}",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a topic.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced and troubleshooting",
@@ -3332,6 +3336,7 @@ export const en = {
   "ui.topic_chat_subtree_done_0_1_2":
     "Read {0} topics below ({1} not researched) and rewrote {2} notes, this one included.",
   "ui.topic_chat_subtree_stopped_0_1": "Stopped. Finished {0} of {1}.",
+  "ui.topic_chat_subtree_unfinished_0": "Not finished: {0}.",
   "ui.topic_chat_failed_subtree": "No subtopic could be integrated.",
   "ui.topic_chat_record_failed": "The topic chat record was not saved.",
   "ui.topic_chat_final_question_no_research":

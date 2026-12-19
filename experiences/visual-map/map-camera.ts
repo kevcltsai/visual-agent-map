@@ -409,9 +409,7 @@ export class MapCamera {
           x: n.x,
           y: n.y,
           w: n.width ?? CARD_WIDTH,
-          h:
-            this.mapCanvas.stageEl?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(n.id)}"]`)?.offsetHeight ??
-            180
+          h: this.mapCanvas.cardEls?.get(n.id)?.offsetHeight ?? 180
         }
     );
     // Show all takes in every image: a plain one the user placed must stay findable, and an annotated one gets its first anchor by right-clicking the picture.

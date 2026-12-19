@@ -197,42 +197,46 @@ export class ImageDrop {
     if (!this.map || !this.cardAcceptsImages(node)) return;
     const isCurrent = this.mapQueue.captureMapSession();
     let first = true;
-    for (const file of files) {
-      const read = await readImageFile(
-        file,
-        isCurrent,
-        (reason, label) => new Notice(t(IMAGE_REFUSAL_KEY[reason], label))
-      );
-      if (read === "stop") return;
-      if (!read) continue;
-      const { data, name } = read;
-      const setCover = first;
-      try {
-        // Last check before anything is written: from here the transaction owns the file and its rollback.
-        if (!isCurrent() || !this.map) return;
-        const viewport = clone(this.map.viewport);
-        const entry = await this.mapWrite
-          .beginMapTransaction()
-          .createAttachment("image", { name, data, sourcePath: node.path })
-          .rewriteNote(node.path, async (target, attachment, scoped) => {
-            const note = this.app.vault.getAbstractFileByPath(target);
-            if (!(note instanceof TFile)) throw new Error(target);
-            const link = attachment("image");
-            await scoped.app.vault.process(note, content => {
-              const withEmbed = appendImageEmbed(content, link);
-              return setCover ? withCover(withEmbed, link) : withEmbed;
-            });
-          })
-          .editMap(this.path, map => {
-            map.viewport = clone(viewport);
-          })
-          .commit({ deferRebuild: true, label: t("ui.topic_cover") });
-        this.history.push(entry);
-        first = false;
-        await this.mapWrite.refreshAfterSavedChange();
-      } catch (error) {
-        errorNotice(error);
+    try {
+      for (const file of files) {
+        const read = await readImageFile(
+          file,
+          isCurrent,
+          (reason, label) => new Notice(t(IMAGE_REFUSAL_KEY[reason], label))
+        );
+        if (read === "stop") return;
+        if (!read) continue;
+        const { data, name } = read;
+        const setCover = first;
+        try {
+          // Last check before anything is written: from here the transaction owns the file and its rollback.
+          if (!isCurrent() || !this.map) return;
+          const viewport = clone(this.map.viewport);
+          const entry = await this.mapWrite
+            .beginMapTransaction()
+            .createAttachment("image", { name, data, sourcePath: node.path })
+            .rewriteNote(node.path, async (target, attachment, scoped) => {
+              const note = this.app.vault.getAbstractFileByPath(target);
+              if (!(note instanceof TFile)) throw new Error(target);
+              const link = attachment("image");
+              await scoped.app.vault.process(note, content => {
+                const withEmbed = appendImageEmbed(content, link);
+                return setCover ? withCover(withEmbed, link) : withEmbed;
+              });
+            })
+            .editMap(this.path, map => {
+              map.viewport = clone(viewport);
+            })
+            .commit({ deferRebuild: true, label: t("ui.topic_cover") });
+          this.history.push(entry);
+          first = false;
+        } catch (error) {
+          errorNotice(error);
+        }
       }
+    } finally {
+      // Once for the whole drop: every picture is in the same note.
+      if (!first && isCurrent()) await this.mapWrite.refreshAfterSavedChange();
     }
   }
   /** The system file picker, images only; the chosen files take the same path as a drop. */

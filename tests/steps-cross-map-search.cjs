@@ -81,7 +81,9 @@ test('corpus: two real maps sharing an id are still both skipped', async () => {
 });
 
 test('corpus: aborting stops the reading at once and returns nothing', async () => {
-  const io = fakeIo(SPEC());
+  const spec = SPEC();
+  for (let i = 0; i < 40; i++) spec['Maps/B/Map.md'].nodes.push({ id: `more${i}`, title: `More ${i}` });
+  const io = fakeIo(spec);
   const ctl = new AbortController();
   const base = io.readNote;
   io.readNote = async p => { const r = await base(p); ctl.abort(); return r; };
@@ -90,7 +92,7 @@ test('corpus: aborting stops the reading at once and returns nothing', async () 
   const after = io.reads.length;
   await tick();
   assert.equal(io.reads.length, after, 'nothing is read after the abort');
-  assert.ok(io.reads.filter(r => r.startsWith('note:')).length <= 1, 'the one read in flight finished; no further note read');
+  assert.ok(io.reads.filter(r => r.startsWith('note:')).length <= 8, 'the reads in flight finished; no further note read');
   const pre = new AbortController(); pre.abort();
   const idle = fakeIo(SPEC());
   same(await corpus.loadAuthorizedCards(idle, pre.signal), []);

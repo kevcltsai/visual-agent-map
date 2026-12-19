@@ -263,7 +263,11 @@ const SAME_NEAR_WORDS = 2;
 export const NUMERIC_MAX_FINDINGS = 8;
 const QUOTE_MAX = 160;
 
-const shared = (x: Set<string>, y: Set<string>): number => [...x].filter(word => y.has(word)).length;
+const shared = (x: Set<string>, y: Set<string>): number => {
+  let count = 0;
+  for (const word of x) if (y.has(word)) count++;
+  return count;
+};
 const disjoint = (x: Quantity, y: Quantity): boolean => x.high < y.low || y.high < x.low;
 const normal = (value: string): string => value.toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
 
@@ -285,12 +289,22 @@ export function numericFindings(
     return sx.length > 0 && sy.length > 0 && !sx.some(name => sy.includes(name));
   };
   const best = new Map<string, { score: number; x: Sentence; y: Sentence; qx: Quantity; qy: Quantity }>();
+  // Only sentences that give an amount of the same unit are compared, in the text's order.
+  const byUnit = new Map<string, number[]>();
+  sentences.forEach((sentence, at) => {
+    for (const unit of sentence.units) {
+      const list = byUnit.get(unit);
+      if (list) list.push(at);
+      else byUnit.set(unit, [at]);
+    }
+  });
   for (let i = 0; i < sentences.length; i++) {
-    for (let j = i + 1; j < sentences.length; j++) {
-      const x = sentences[i];
+    const x = sentences[i];
+    const lists = [...x.units].map(unit => byUnit.get(unit) ?? []);
+    const others = lists.length === 1 ? lists[0] : [...new Set(lists.flat())].sort((p, q) => p - q);
+    for (const j of others) {
       const y = sentences[j];
-      if ((x.chapter === y.chapter && x.paragraph === y.paragraph) || ![...x.units].some(unit => y.units.has(unit)))
-        continue;
+      if (j <= i || (x.chapter === y.chapter && x.paragraph === y.paragraph)) continue;
       const score = shared(x.about, y.about);
       if (score < SAME_TOPIC_WORDS || otherThings(x, y)) continue;
       for (const { quantity: qx, near: nx, measure: mx } of x.quantities) {

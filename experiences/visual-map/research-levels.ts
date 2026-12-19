@@ -5,6 +5,7 @@ import type VisualAgentMapPlugin from "../../main";
 import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder, type Note } from "../../repository";
+import { ProgressRender } from "./progress-render";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { deepSummaryOf, summaryLead } from "../../core/deep-summary";
 import { followedPreview } from "../../core/repository-note-body";
@@ -224,6 +225,9 @@ export class ResearchLevels {
     briefResearch: card => void this.card(card.id),
     rewriteSummary: card => void this.rewriteSummary(card.id)
   };
+  private readonly progress = new ProgressRender(() => {
+    if (!this.host.closed()) this.host.render();
+  });
   /** The rewritten version of a tree (see plain-language-run.ts). */
   readonly plainRun: PlainLanguageRun;
   constructor(
@@ -310,10 +314,10 @@ export class ResearchLevels {
       signal: controller.signal,
       live: () => !this.host.closed() && this.session.path === path && this.session.map?.id === map.id
     };
-    this.plainRunning = !!plain;
-    this.plainRoots = new Set(plain ? trees.map(tree => tree.cards[0].id) : []);
-    this.host.render();
     try {
+      this.plainRunning = !!plain;
+      this.plainRoots = new Set(plain ? trees.map(tree => tree.cards[0].id) : []);
+      this.host.render();
       await (plain
         ? this.plainRun.run(trees, { ...run, progress: state => this.markPlain(path, state, plain.tabs) }, plain)
         : level === "outline"
@@ -327,7 +331,7 @@ export class ResearchLevels {
       this.plainRunning = false;
       this.plainRoots = new Set();
       this.host.researchAllRuns().end(key, controller);
-      if (!this.host.closed()) this.host.render();
+      this.progress.now();
     }
   }
   /** How many cards of this tree a rewrite of `tab` would write now; 0 also where the tree cannot be rewritten. */
@@ -341,7 +345,7 @@ export class ResearchLevels {
   }
   private markPlain(path: string, state: PlainProgress, tabs: ReadonlyMap<string, PlainTab>): void {
     this.writing = { ...state, path, tabs };
-    if (!this.host.closed()) this.host.render();
+    this.progress.soon();
   }
   /** 淺研究 of one card, beside whatever else runs on the map; it is stopped on the card like any research. */
   async card(id: string): Promise<void> {
@@ -382,8 +386,8 @@ export class ResearchLevels {
     const { model, reasoning } = this.host.runAvailability().runChoice();
     const live = (): boolean => !this.host.closed() && this.session.path === mapPath && this.session.map?.id === map.id;
     this.rewriting.add(path);
-    this.host.render();
     try {
+      this.host.render();
       const confirmed = await this.plugin.confirmAiUsage(model, async () => {
         const context = this.host.cardContext();
         const nodes = context.subtreePlanNodes();

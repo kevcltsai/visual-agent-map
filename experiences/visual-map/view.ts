@@ -78,6 +78,7 @@ import { PlanBlocks } from "./plan-blocks";
 import { OutlineImportRun } from "./outline-import-run";
 import { CrossMapPaste } from "./cross-map-paste";
 import { CanvasHold } from "./canvas-hold";
+import { MapWindow } from "./map-window";
 import { CardDragLines } from "./card-drag-lines";
 import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
@@ -695,6 +696,16 @@ export class VisualAgentMapView extends ItemView {
       cardKeyAction: (id, node, event) => this.keyboardNav.cardKeyAction(id, node, event)
     }));
   }
+  private mapWindowState?: MapWindow;
+  /** The window and document the map listens on (map-window.ts). */
+  private get mapWindow(): MapWindow {
+    return (this.mapWindowState ??= new MapWindow({
+      contentEl: () => this.contentEl,
+      canvasHold: () => this.canvasHold,
+      cardTextEdit: () => this.cardTextEdit,
+      onFocus: () => this.onMapWindowFocus()
+    }));
+  }
   private mapLayoutState?: MapLayout;
   /** Card sizes and arranging (map-layout.ts). */
   private get mapLayout(): MapLayout {
@@ -921,35 +932,20 @@ export class VisualAgentMapView extends ItemView {
     this.contentEl.addClass("vam-view");
     this.contentEl.tabIndex = 0;
     this.registerWorkspaceEvents();
-    // Space-drag pans while selecting topics; typing a space in a field never arms it.
-    this.registerDomEvent(this.contentEl.win ?? window, "keydown", event => {
-      if (
-        event.code === "Space" &&
-        !(
-          targetIs(event.target, HTMLElement) && event.target.closest("input, textarea, select, [contenteditable=true]")
-        )
-      )
-        this.canvasHold.spaceHeld = true;
-    });
-    this.registerDomEvent(this.contentEl.win ?? window, "keyup", event => {
-      if (event.code === "Space") {
-        this.canvasHold.spaceHeld = false;
-        this.canvasHold.onSpaceKeyUp();
-      }
-    });
-    this.registerDomEvent(this.contentEl.win ?? window, "blur", () => this.canvasHold.onWindowBlur());
-    this.registerDomEvent(this.contentEl.ownerDocument?.defaultView ?? window, "focus", () => this.onMapWindowFocus());
     // Copy and paste of branches: on the document, popout windows included (decision #29, evidence/clipboard-mime.md).
     this.mapClipboard.bindClipboard();
     // The listener belongs to the element (it goes away with it); a move to another window binds the new document.
-    this.contentEl.onWindowMigrated?.(() => this.mapClipboard.bindClipboard());
+    this.contentEl.onWindowMigrated?.(() => {
+      this.mapClipboard.bindClipboard();
+      this.mapWindow.bind();
+    });
     // Presentation keys are taken in the capture phase, before any card or tree key handler can see them.
     this.registerDomEvent(this.contentEl, "keydown", event => this.presentationSession.presentationKey(event), {
       capture: true
     });
     this.registerDomEvent(this.contentEl, "keydown", event => this.onMapKeydown(event));
     this.registerDomEvent(this.contentEl, "focusin", event => this.uiParts.trackMapFocus(event.target));
-    this.bindPressTracking(this.contentEl.ownerDocument ?? activeDocument);
+    this.mapWindow.bind();
     await this.plugin.ready;
     if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
     if (!this.path && !this.mapOpenPending()) {
@@ -1121,12 +1117,6 @@ export class VisualAgentMapView extends ItemView {
       errorNotice(error);
     }
   }
-  /** Follows the pointer button on the document (capture) so a repaint can wait for the click that a press makes. */
-  private bindPressTracking(pressDoc: Document): void {
-    this.registerDomEvent(pressDoc, "pointerdown", () => this.cardTextEdit.onPointerPress(true), { capture: true });
-    for (const name of ["pointerup", "pointercancel"] as const)
-      this.registerDomEvent(pressDoc, name, () => this.cardTextEdit.onPointerPress(false), { capture: true });
-  }
   async onClose(): Promise<void> {
     this.closed = true;
     this.bookStart.bookStartModal?.close();
@@ -1155,6 +1145,7 @@ export class VisualAgentMapView extends ItemView {
     this.cardCoverLayer.releaseCovers();
     this.mapClipboard.unbindClipboard?.();
     this.mapClipboard.unbindClipboard = null;
+    this.mapWindow.release();
     this.canvasChrome.statusBarObserver?.disconnect();
     this.canvasChrome.statusBarObserver = null;
     this.canvasChrome.toolPlacementObserver?.disconnect();
@@ -1305,7 +1296,8 @@ export class VisualAgentMapView extends ItemView {
       dragging: () => this.canvasHold.dragging,
       canvasNodes: () => this.keyboardNav.canvasNodes(),
       renderNode: (node, cut) => this.renderNode(node, cut),
-      drawEdges: () => this.edgeLayer.drawEdges()
+      drawEdges: () => this.edgeLayer.drawEdges(),
+      fitCards: cards => this.cardFit.fitCards(cards)
     }));
   }
   private branchFocusState?: BranchFocus;
@@ -2209,7 +2201,8 @@ export class VisualAgentMapView extends ItemView {
       enqueue: work => this.mapQueue.enqueue(work),
       fitKindShape: (card, kind) => this.cardFit.fitKindShape(card, kind),
       drawEdges: () => this.edgeLayer.drawEdges(),
-      settleCardHeights: (card, opening) => this.cardFit.settleCardHeights(card, opening)
+      mapCanvas: () => this.mapCanvas,
+      settleCardHeights: (sized, opened) => this.cardFit.settleCardHeights(sized, opened)
     }));
   }
   private textNodesState?: TextNodeLayer;
@@ -3491,8 +3484,7 @@ export class VisualAgentMapView extends ItemView {
     // During a paint every card is built first and measured afterwards: measuring each card as it is added would make the
     // browser lay out the whole stage once per card.
     const shapeKind = this.cardContext.topicKindOf(node.id);
-    if (this.cardPaintPass.pendingCardFits)
-      this.cardPaintPass.pendingCardFits.push(() => this.cardFit.fitKindShape(card, shapeKind));
+    if (this.cardPaintPass.pendingCardFits) this.cardPaintPass.pendingCardFits.push([card, shapeKind]);
     else this.cardFit.fitKindShape(card, shapeKind);
   }
   /** Removes the hover preview at once, so it does not sit over a handle drag. */

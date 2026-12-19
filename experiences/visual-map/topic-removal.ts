@@ -13,6 +13,7 @@ import {
   removeRelationsForTopics,
   retargetRelationsToTopic
 } from "../../map-model";
+import { childIndex, walkDescendants } from "../../map-graph";
 import { moveNotePath, rebaseMapNotePaths } from "../../repository";
 import type VisualAgentMapPlugin from "../../main";
 import { type CrossMapPaste } from "./cross-map-paste";
@@ -203,14 +204,16 @@ export class TopicRemoval {
   }
   selectedRoots(): MapNode[] {
     if (!this.map) return [];
-    return this.map.nodes.filter(
-      node =>
-        this.selection.state.multiSelected.has(node.id) &&
-        !this.map!.nodes.some(
-          parent =>
-            this.selection.state.multiSelected.has(parent.id) && descendants(this.map!.nodes, parent.id).has(node.id)
-        )
-    );
+    const index = childIndex(this.map.nodes);
+    const picked = this.map.nodes.filter(node => this.selection.state.multiSelected.has(node.id));
+    const below = new Set<string>();
+    for (const node of picked) {
+      // Walked on its own: one shared set would stop a walk at what another pick already reached.
+      const branch = new Set<string>();
+      walkDescendants(index, node.id, branch);
+      for (const id of branch) below.add(id);
+    }
+    return picked.filter(node => !below.has(node.id));
   }
   confirmRemoveSelected(): void {
     if (!this.runAvailability.mergeUnlocked(this.selectedRoots().flatMap(root => this.branchIds(root.id)))) return;
@@ -299,7 +302,9 @@ export class TopicRemoval {
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned"),
       viewport = clone(this.map.viewport);
     const tx = this.mapWrite.beginMapTransaction();
-    for (const node of removed) tx.park(node.path, parkFolder, before.id, "unassigned");
+    // A card whose note file is already gone is only taken off the map: there is nothing to park.
+    for (const node of removed)
+      if (this.app.vault.getAbstractFileByPath(node.path)) tx.park(node.path, parkFolder, before.id, "unassigned");
     let entry: TransactionEntry;
     try {
       entry = await tx

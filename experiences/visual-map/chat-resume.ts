@@ -36,7 +36,7 @@ export class ChatResume {
     try {
       summary = await summarize();
     } catch {
-      summary = { state: "empty", items: [] };
+      summary = { state: "failed", items: [] };
     }
     if (seq !== this.resumeSummarySeq || !this.host.built()) return;
     this.resumeSummaryShown = summary;
@@ -82,8 +82,9 @@ export class ChatResume {
     });
     setIcon(close, "x");
     close.addEventListener("click", () => this.closeResume());
-    if (summary.state === "empty" || !summary.items.length) {
-      box.createDiv({ cls: "vam-map-chat-resume-empty", text: t("ui.map_chat_resume_empty") });
+    if (summary.state !== "items" || !summary.items.length) {
+      const text = t(summary.state === "failed" ? "ui.map_chat_resume_failed" : "ui.map_chat_resume_empty");
+      box.createDiv({ cls: "vam-map-chat-resume-empty", text });
       return;
     }
     box.createDiv({ cls: "vam-map-chat-resume-note", text: t("ui.map_chat_resume_note") });

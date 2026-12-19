@@ -38,7 +38,8 @@ function rig(options = {}) {
     files: {
       exists: async p => (state.existsGate ? state.existsGate.then(() => state.fs.has(p) || [...state.fs.keys()].some(k => k.startsWith(`${p}/`))) : state.fs.has(p) || [...state.fs.keys()].some(k => k.startsWith(`${p}/`))),
       list: async d => ({ files: [...state.fs.keys()].filter(k => k.startsWith(`${d}/`)) }),
-      read: async p => state.fs.get(p)
+      read: async p => { state.read = [...(state.read ?? []), p]; return state.fs.get(p); },
+      modified: async p => state.modified?.(p) ?? null
     },
     configDir: '.obsidian'
   });
@@ -301,6 +302,26 @@ test('readLatest: folder missing gives null; sub-folder files and non-record fil
   const latest = await session.readLatest(ROOT);
   assert.equal(latest.id, ID);
   assert.equal(latest.path, `${DIR}/${ID}.jsonl`);
+});
+
+test('readLatest: reads the newest files first and stops at the ones last written before the latest line; unknown or odd times are read', async () => {
+  const line = at => `${JSON.stringify({ v: 1, type: 'event', turn: 1, at, kind: 'resend' })}\n`;
+  const day = n => `2026-11-${String(n).padStart(2, '0')}`;
+  const file = n => `${DIR}/202611${String(n).padStart(2, '0')}-100000-aaaaaa.jsonl`;
+  const { session, state } = rig();
+  for (let n = 1; n <= 20; n++) state.fs.set(file(n), line(`${day(n)}T10:00:00Z`));
+  const written = p => Date.parse(`${day(Number(p.slice(DIR.length + 7, DIR.length + 9)))}T10:00:01Z`);
+  state.modified = written;
+  assert.equal((await session.readLatest(ROOT)).path, file(20));
+  assert.deepEqual(state.read, [file(20), file(19)], 'not the eighteen older ones');
+  // A sync gave an old file the newest time: the conversation with the latest line still wins.
+  state.read = []; state.modified = p => (p === file(3) ? Date.parse('2026-12-01T00:00:00Z') : written(p));
+  assert.equal((await session.readLatest(ROOT)).path, file(20));
+  assert.equal(state.read.length, 3);
+  // Times that are not known: every file is read, as before.
+  state.read = []; state.modified = undefined;
+  assert.equal((await session.readLatest(ROOT)).path, file(20));
+  assert.equal(state.read.length, 20);
 });
 
 test('resume: writer resumes on the file, turns of the file are marked ended, numbering goes on from the highest', async () => {

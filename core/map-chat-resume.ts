@@ -40,8 +40,8 @@ export interface ResumeItem {
 }
 
 export interface ResumeSummary {
-  /** `empty`: no record to resume from. */
-  state: "empty" | "items";
+  /** `empty`: no record to resume from. `failed`: the records could not be read. */
+  state: "empty" | "failed" | "items";
   items: ResumeItem[];
 }
 

@@ -1,4 +1,4 @@
-import type { App, CachedMetadata, TFile } from "obsidian";
+import type { App, CachedMetadata, Plugin, TFile } from "obsidian";
 
 /**
  * The links of notes from Obsidian's metadata cache, only where the cache cannot be behind the file. The cache lags after
@@ -31,6 +31,10 @@ export class LinkIndex {
   private cacheOf(file: TFile): CachedMetadata | null {
     // A write VAM just made shows in the file's time before its event arrives; Sync and git keep the old time, but send the event.
     if (!this.ready || this.touched.has(file.path) || !(file.stat?.mtime < this.startedAt)) return null;
+    // Obsidian keeps the old entry when its own read of a changed note failed: the entry must be of the file as it is now.
+    const entry = (this.app.metadataCache as { fileCache?: Record<string, { mtime?: number; size?: number }> })
+      .fileCache?.[file.path];
+    if (entry?.mtime !== file.stat.mtime || entry.size !== file.stat.size) return null;
     return this.app.metadataCache.getFileCache(file);
   }
 
@@ -51,4 +55,29 @@ export class LinkIndex {
         texts.push(typeof value === "string" ? value : JSON.stringify(value));
     return texts;
   }
+}
+
+/** Keeps `index` told of what changes. Started when the layout is ready: while the vault loads, Obsidian reports every file as created. */
+export function watchLinkIndex(plugin: Plugin, index: LinkIndex): void {
+  const touch = (file: { path: string }): void => index.touch(file.path);
+  plugin.registerEvent(plugin.app.vault.on("create", touch));
+  plugin.registerEvent(plugin.app.vault.on("modify", touch));
+  plugin.registerEvent(plugin.app.vault.on("rename", (file, oldPath) => index.renamed(oldPath, file.path)));
+  // Notes changed while Obsidian was closed may still wait to be indexed, and its "resolved" event comes before they
+  // are done: the index counts as complete once no note was indexed for a few seconds and none is waiting.
+  const complete = (): void => {
+    const waiting = (plugin.app.metadataCache as { inProgressTaskCount?: number }).inProgressTaskCount;
+    if (waiting === 0) index.indexed();
+    else quiet = window.setTimeout(complete, 5000);
+  };
+  let quiet = window.setTimeout(complete, 5000);
+  plugin.register(() => window.clearTimeout(quiet));
+  plugin.registerEvent(
+    plugin.app.metadataCache.on("changed", file => {
+      touch(file);
+      if (index.ready) return;
+      window.clearTimeout(quiet);
+      quiet = window.setTimeout(complete, 5000);
+    })
+  );
 }

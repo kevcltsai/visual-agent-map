@@ -122,6 +122,26 @@ test('Map.md files deleted outside VAM: one rebuild for the burst, of the notes 
   instance.onunload();
 });
 
+test('each deletion waits its own half second: a map file that comes back late in a burst keeps its links', async () => {
+  const h = await setup(), instance = plugin(h);
+  let onDelete;
+  h.app.vault.on = (name, run) => { if (name === 'delete') onDelete = run; };
+  h.app.metadataCache.on ??= () => {};
+  instance.registerVaultEvents();
+  const { path } = h.maps.Alpha, file = h.files.get(path), text = h.contents.get(path), parked = h.contents.get(h.parked);
+  onDelete(Object.assign(Object.create(Object.getPrototypeOf(file)), file, { path: path.replace('Alpha', 'Other') }));
+  await new Promise(done => setTimeout(done, 400));
+  h.files.delete(path);
+  h.contents.delete(path);
+  onDelete(file);
+  await new Promise(done => setTimeout(done, 200));
+  h.files.set(path, file);
+  h.contents.set(path, text);
+  await waited(instance);
+  assert.equal(h.contents.get(h.parked), parked);
+  instance.onunload();
+});
+
 /** Deletes a Map.md outside VAM and runs the plugin's own handler for it. */
 async function deleteMapOutside(h, path) {
   const instance = plugin(h), file = h.files.get(path);

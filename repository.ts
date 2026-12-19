@@ -122,6 +122,8 @@ import { readOnce, type NoteReadContext } from "./core/note-read-context";
 import { aiWriteGate } from "./core/ai-write-gate";
 import type { VaultWriteRecovery } from "./core/vault-write-recovery";
 import { LinkIndex } from "./core/link-index";
+import type { RebuildScope } from "./core/rebuild-scope";
+import { citedPaths, notesLinkedToMaps, unreadableFrontmatterMaps } from "./core/repository-note-lookups";
 import { splitFrontmatter } from "./core/link-rewrite";
 import { rewriteCopiedLinks } from "./core/copy-links";
 import { keepFrontmatterFormatting } from "./core/rename-link-guard";
@@ -187,20 +189,7 @@ export {
   type Settings
 } from "./core/repository-settings";
 
-/**
- * Which notes a rebuild of derived data may rewrite. There is no default: "all" reads every VAM note of the vault (seconds
- * on a large one), so a change to one map names that map and "all" is for first setup and the owner's Refresh command.
- */
-export type RebuildScope =
-  | "all"
-  | {
-      /** Folders. A map's own folder stands for the whole map, as `mapIds` does. */
-      roots: string[];
-      paths?: Iterable<string>;
-      /** Maps by id: their cards, and the notes kept anywhere that belong to them (parked or archived elsewhere). */
-      mapIds?: Iterable<string>;
-      onWrite?: (path: string, before: string, after: string) => void;
-    };
+export type { RebuildScope };
 export interface TopicInfo {
   id: string;
   title: string;
@@ -1858,30 +1847,9 @@ export class Repository {
         failures.push({ path: file.path, error: error instanceof Error ? error.message : String(error) });
       }
     }
-    failures.push(...(await this.unreadableFrontmatterMaps()));
+    failures.push(...(await unreadableFrontmatterMaps(this.app)));
     if (failures.length) this.onUnreadableMaps?.(failures);
     return { readable, skippedRoots: failures.map(item => this.topicRoot(item.path)) };
-  }
-
-  /**
-   * Maps whose frontmatter does not parse. Obsidian keeps no `frontmatter` for such a note, so markedFiles never sees it,
-   * but it still reports where the block is: only those notes are read, and only the ones that name the marker.
-   */
-  private async unreadableFrontmatterMaps(): Promise<{ path: string; error: string }[]> {
-    const failures: { path: string; error: string }[] = [];
-    for (const file of this.app.vault.getMarkdownFiles()) {
-      const cache = this.app.metadataCache.getFileCache(file);
-      if (!cache?.frontmatterPosition || cache.frontmatter) continue;
-      const content = await this.app.vault.cachedRead(file);
-      const block = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1] ?? "";
-      if (!/^["']?visual-agent-map["']?\s*:/m.test(block)) continue;
-      try {
-        frontmatter(content);
-      } catch (error) {
-        failures.push({ path: file.path, error: error instanceof Error ? error.message : String(error) });
-      }
-    }
-    return failures;
   }
 
   /**
@@ -1892,23 +1860,7 @@ export class Repository {
     const own = this.app.metadataCache.getFileCache(file);
     if (!own || marker(own.frontmatter?.["agent-map-node"]) || marker(own.frontmatter?.["visual-agent-map"]))
       return true;
-    return this.citedPaths().has(oldPath);
-  }
-
-  /** Every path a VAM note cites, per the metadata cache. A folder rename asks once per file in one go, so it is kept while those events run. */
-  private cited: Set<string> | null = null;
-  private citedPaths(): Set<string> {
-    if (this.cited) return this.cited;
-    const cited = new Set<string>();
-    for (const note of this.app.vault.getMarkdownFiles()) {
-      const fm = this.app.metadataCache.getFileCache(note)?.frontmatter;
-      if (!fm || !marker(fm["agent-map-node"])) continue;
-      for (const list of [fm["source-notes"], fm["reference-materials"]] as unknown[])
-        if (Array.isArray(list)) for (const path of list) if (typeof path === "string") cited.add(path);
-    }
-    this.cited = cited;
-    void Promise.resolve().then(() => (this.cited = null));
-    return cited;
+    return citedPaths(this.app).has(oldPath);
   }
 
   /**
@@ -1937,21 +1889,7 @@ export class Repository {
 
   /** The VAM notes whose generated references link to one of the map files at `mapPaths`. */
   async notesLinkedToMaps(mapPaths: readonly string[]): Promise<string[]> {
-    const links = mapPaths.map(path => `[[${noteLink(path)}`),
-      found: string[] = [];
-    for (const file of await this.markedFiles("agent-map-node")) {
-      const fm = this.linkIndex.propertiesOf(file) ?? frontmatter(await this.app.vault.cachedRead(file));
-      const references = fm["agent-map-references"];
-      if (
-        Array.isArray(references) &&
-        references.some(
-          item =>
-            typeof item === "string" && links.some(link => item.includes(`${link}]]`) || item.includes(`${link}|`))
-        )
-      )
-        found.push(file.path);
-    }
-    return found;
+    return notesLinkedToMaps(this.app, this.linkIndex, await this.markedFiles("agent-map-node"), mapPaths);
   }
 
   /** Whether any map lists `path` as a node; only map files are read. */

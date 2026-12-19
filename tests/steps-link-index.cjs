@@ -5,8 +5,9 @@ const { load, obsidian, fixture } = require('./support.cjs');
 const { LinkIndex } = load('core/link-index.ts', { obsidian });
 
 const START = 1000;
-const note = (path, mtime = 1) => ({ path, stat: { mtime } });
-const indexOf = cache => new LinkIndex({ metadataCache: { getFileCache: file => cache[file.path] ?? null } }, START);
+const note = (path, mtime = 1, size = 5) => ({ path, stat: { mtime, size } });
+const entries = cache => Object.fromEntries(Object.keys(cache).map(path => [path, { mtime: 1, size: 5 }]));
+const indexOf = (cache, fileCache = entries(cache)) => new LinkIndex({ metadataCache: { fileCache, getFileCache: file => cache[file.path] ?? null } }, START);
 
 test('the index answers only for a note nobody touched, after the first indexing', () => {
   const index = indexOf({ 'a.md': { links: [{ link: 'X#h' }], embeds: [{ link: 'Y' }] } });
@@ -19,6 +20,15 @@ test('the index answers only for a note nobody touched, after the first indexing
   assert.equal(index.linksOf(note('a.md')), null, 'an event for it, with an old file time (Sync)');
   index.indexed();
   assert.equal(index.linksOf(note('a.md')), null, 'and it stays so');
+});
+
+test('an entry Obsidian could not refresh is not trusted', () => {
+  const cache = { 'a.md': { links: [] } };
+  const read = (file, fileCache) => { const index = indexOf(cache, fileCache); index.indexed(); return index.linksOf(file); };
+  assert.equal(read(note('a.md', 2), entries(cache)), null, 'the file was changed while Obsidian was closed');
+  assert.equal(read(note('a.md', 1, 6), entries(cache)), null, 'another size');
+  assert.equal(read(note('a.md'), undefined).length, 0, 'the entry of the file as it is');
+  assert.equal(read(note('a.md'), {}), null, 'no entry');
 });
 
 test('a touched note stays touched under its new name', () => {

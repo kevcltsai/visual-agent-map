@@ -111,7 +111,6 @@ import {
   quoteAll,
   hidePipelineLog,
   extractProofRecords,
-  addPictureSources,
   carryImageSection,
   dropPlaceholderSections,
   removeBookPlanCallout,
@@ -145,17 +144,7 @@ import {
   type LengthIgnored,
   type LengthReason
 } from "../../core/book-pipeline/settings";
-import {
-  coverDeclaredTarget,
-  coverLinkOf,
-  coverOwnership,
-  migrateLegacyCover,
-  placeCover,
-  putCoverBlock,
-  readCoverBlock,
-  stripCoverBlock,
-  trustedCoverBlock
-} from "../../core/book-pipeline/cover-block";
+import { putCoverBlock, stripCoverBlock, trustedCoverBlock } from "../../core/book-pipeline/cover-block";
 import { LOOKS_PER_CHAPTER, bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
 import {
   effectiveCeilings,
@@ -183,6 +172,7 @@ import {
   type RefindResult
 } from "./book-note-jobs";
 import { BookPipelineRunError, internalCode, type BookRunRefusal } from "./book-pipeline-run-error";
+import { CoverMigration } from "./book-cover-migration";
 import { bookReadingOrder } from "./presentation-order";
 import { bookParentOf, type StructureNode } from "../../core/book-pipeline/structure-edit";
 import type { StructureResult, StructureWork } from "./book-structure-port";
@@ -425,9 +415,6 @@ import { StructureUndo } from "./structure-undo";
 import { PlanEdit } from "./plan-edit";
 import { bookRunModels, keepRunModels, newBookConfig } from "../../core/book-pipeline/run-models";
 import { ProofStep } from "./proof-step";
-
-const DETAIL_START = "<!-- visual-agent-map:detail:start -->";
-const DETAIL_END = "<!-- visual-agent-map:detail:end -->";
 
 const STEP_OF = { card_plan: "plan", card_write: "write", card_proof: "proof" } as const;
 const ACTION_OF = { plan: "card_plan", write: "card_write", proof: "card_proof" } as const;
@@ -1341,66 +1328,13 @@ export class BookPipelineRuns {
     });
   }
 
-  /** Books (map and run) in which no card holds an old cover block: they are not read for one again in this session. */
-  private readonly coversMigrated = new Set<string>();
-  /**
-   * A map opens: each card of a book that is not running whose text still holds the program's own intact old cover block gets the
-   * `book-cover` key and a line in its Sources list instead (the block is taken out); an edited block stays as it is.
-   */
-  async migrateCovers(mapPath: string): Promise<void> {
-    if (this.disposed || this.drives.has(mapPath) || this.noteJobs.holds(mapPath) || this.ports.blocked(mapPath))
-      return;
-    const doc = await this.ports.readMap(mapPath);
-    const read = readBookPipeline(doc);
-    if (read.kind !== "usable") return;
-    const key = `${mapPath}\n${read.data.runId}`;
-    if (this.coversMigrated.has(key)) return;
-    let complete = true;
-    const language = read.data.language ?? this.ports.config(mapPath).language;
-    for (const id of effectiveOrder(read.data)) {
-      const path = doc.nodes.find(node => node.id === id)?.path;
-      if (!path) continue;
-      // A run that started meanwhile owns the cards from here on.
-      if (this.disposed || this.drives.has(mapPath) || this.noteJobs.holds(mapPath) || this.ports.blocked(mapPath))
-        return;
-      try {
-        const card = await this.ports.readCard(path);
-        if (readCoverBlock(card.raw)) complete = false;
-        const moved = migrateLegacyCover(card.raw, language, card.title);
-        if (!moved || coverOwnership(card.raw) !== "program") continue;
-        // A text-only change: the block goes, the record line and the one credit line come in, everything else stays as the owner wrote it.
-        const start = card.raw.indexOf(DETAIL_START);
-        const end = card.raw.indexOf(DETAIL_END);
-        if (moved.credit && (start < 0 || end < start)) continue;
-        await this.ports.updateNoteRawGuarded(
-          path,
-          content => {
-            let next = content;
-            if (moved.credit) {
-              const from = start + DETAIL_START.length;
-              const inner = content.slice(from, end);
-              const core = inner.trim();
-              const lead = inner.slice(0, inner.indexOf(core));
-              const stamped = programStamp(core, addPictureSources(core, [moved.credit], language));
-              next = `${content.slice(0, from)}${lead}${stamped}${inner.slice(lead.length + core.length)}${content.slice(end)}`;
-            }
-            const placed = placeCover(next, moved.record);
-            const link = "file" in moved.record ? coverLinkOf(moved.record.file) : undefined;
-            return link && coverDeclaredTarget(placed) === undefined && this.ports.setCoverLink
-              ? this.ports.setCoverLink(placed, link)
-              : placed;
-          },
-          {
-            expectedContent: card.raw,
-            authorize: () => !this.disposed && !this.drives.has(mapPath) && !this.noteJobs.holds(mapPath)
-          }
-        );
-      } catch {
-        // One card that cannot be read or written does not stop the others; it is tried again at the next open.
-        complete = false;
-      }
-    }
-    if (complete) this.coversMigrated.add(key);
+  private readonly coverMigration = new CoverMigration(
+    () => this.ports,
+    mapPath => this.disposed || this.drives.has(mapPath) || this.noteJobs.holds(mapPath) || this.ports.blocked(mapPath)
+  );
+  /** A map opens: its old cover blocks become the `book-cover` key (see {@link CoverMigration}). */
+  migrateCovers(mapPath: string): Promise<void> {
+    return this.coverMigration.run(mapPath);
   }
 
   /** The card's result as the rerun compares it (memory only); undefined when the card cannot be read. */

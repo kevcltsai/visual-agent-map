@@ -144,11 +144,12 @@ import {
 } from "./experiences/visual-map/ai-setup-guides";
 import { bookAiBlocked } from "./experiences/visual-map/book-ai-gate";
 import { type MapDocument } from "./map-model";
-import { chainRebase, touchedPaths, type RenamePair } from "./core/rename-batch";
+import { rebaseMaps } from "./experiences/visual-map/rebase-maps";
+import { watchLinkIndex } from "./core/link-index";
+import { touchedPaths, type RenamePair } from "./core/rename-batch";
 import {
   DEFAULT_SETTINGS,
   isManagedMapPath,
-  rebaseMapNotePaths,
   type Note,
   type RebuildScope,
   Repository,
@@ -852,6 +853,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   private readonly externalReconcilePaths = new Set<string>();
   /** Map files deleted outside VAM whose notes still link to them. */
   private readonly externalDeletedMaps = new Set<string>();
+  private deletedMapsTimer: number | null = null;
   private workspaceRecoveryCandidates: string[] = [];
   /** The blank map made on first install; finishStartup opens it. Null on every other start. */
   private firstInstallMapPath: string | null = null;
@@ -1458,31 +1460,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       void this.migrateNoteStyles().then(() => refreshNoteStyles(this));
     });
     this.registerVaultEvents();
-    // From here on: while the vault loads, Obsidian reports every file as created.
-    this.app.workspace.onLayoutReady(() => {
-      const index = this.repo.linkIndex;
-      const touch = (file: { path: string }): void => index.touch(file.path);
-      this.registerEvent(this.app.vault.on("create", touch));
-      this.registerEvent(this.app.vault.on("modify", touch));
-      this.registerEvent(this.app.vault.on("rename", (file, oldPath) => index.renamed(oldPath, file.path)));
-      // Notes changed while Obsidian was closed may still wait to be indexed, and its "resolved" event comes before they
-      // are done: the index counts as complete once no note was indexed for a few seconds and none is waiting.
-      const complete = (): void => {
-        const waiting = (this.app.metadataCache as { inProgressTaskCount?: number }).inProgressTaskCount;
-        if (waiting === 0) index.indexed();
-        else quiet = window.setTimeout(complete, 5000);
-      };
-      let quiet = window.setTimeout(complete, 5000);
-      this.register(() => window.clearTimeout(quiet));
-      this.registerEvent(
-        this.app.metadataCache.on("changed", file => {
-          touch(file);
-          if (index.ready) return;
-          window.clearTimeout(quiet);
-          quiet = window.setTimeout(complete, 5000);
-        })
-      );
-    });
+    this.app.workspace.onLayoutReady(() => watchLinkIndex(this, this.repo.linkIndex));
     this.registerAppExitStop();
   }
   /** Quitting Obsidian does not call onunload: stop running AI calls here too, so no provider process outlives the app. */
@@ -1682,67 +1660,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       }
     }
   }
-  /**
-   * Rebases every readable map through the moves. A map whose save failed is read and rebased once more after the others
-   * (its file was not written, so the moves still apply to it); a second failure is returned, after the other maps.
-   */
-  private async rebaseMaps(
-    pairs: readonly RenamePair[]
-  ): Promise<{ changed: boolean; error?: Error; nodePaths: Set<string>; scope: RebuildScope }> {
-    let changed = false;
-    const failed: string[] = [];
-    const nodePaths = new Set<string>();
-    const rebase = chainRebase(pairs);
-    // The maps a move touches: rebased, holding a moved note, or with a moved path in their folder; and the moved notes.
-    const moved = touchedPaths(pairs);
-    const scope = { roots: new Set<string>(), paths: new Set(pairs.map(([, to]) => to)), mapIds: new Set<string>() };
-    const touch = (mapPath: string, map: MapDocument, rebased: boolean): void => {
-      const root = this.repo.topicRoot(mapPath);
-      if (!rebased && !moved.some(path => path.startsWith(`${root}/`) || map.nodes.some(node => node.path === path)))
-        return;
-      scope.roots.add(root);
-      scope.mapIds.add(map.id);
-    };
-    // The scan identifies affected maps; it is not a write snapshot. Apply only the path change to the
-    // current Map.md inside vault.process, preserving concurrent structural and coordinate edits.
-    const save = async (path: string): Promise<void> => {
-      let rebased = false;
-      const current = await this.repo.updateMap(path, map => {
-        rebased = rebaseMapNotePaths(map, rebase);
-      });
-      changed ||= rebased;
-      touch(path, current, true);
-      for (const node of current.nodes) nodePaths.add(node.path);
-    };
-    for (const { file, map } of await this.repo.readableMaps()) {
-      const rebased = rebaseMapNotePaths(map, rebase);
-      if (!rebased) {
-        touch(file.path, map, false);
-        for (const node of map.nodes) nodePaths.add(node.path);
-        continue;
-      }
-      try {
-        await save(file.path);
-      } catch {
-        for (const node of map.nodes) nodePaths.add(node.path);
-        failed.push(file.path);
-      }
-    }
-    let error: Error | undefined;
-    for (const path of failed) {
-      try {
-        const map = await this.repo.readMap(path);
-        // The failed write may have landed after all: its notes are still rebuilt.
-        if (rebaseMapNotePaths(map, rebase)) await save(path);
-        else {
-          changed = true;
-          touch(path, map, true);
-        }
-      } catch (retryError) {
-        error ??= retryError instanceof Error ? retryError : new Error(String(retryError));
-      }
-    }
-    return { changed, error, nodePaths, scope: { ...scope, roots: [...scope.roots] } };
+  private rebaseMaps(pairs: readonly RenamePair[]): ReturnType<typeof rebaseMaps> {
+    return rebaseMaps(this.repo, pairs);
   }
   private readonly unreadableReported = new Map<string, number>();
   /** One Notice and log line per scan; the same map and error is not repeated within a few seconds (one rename = two scans). */
@@ -2476,9 +2395,10 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** A map file was deleted outside VAM: the notes that link to it are written again, once for all deletions that arrive together. */
   private mapDeletedOutside(path: string): void {
     this.externalDeletedMaps.add(path);
-    if (this.externalDeletedMaps.size > 1) return;
-    // After a wait: a file replaced by deleting and creating it (Sync, git) is there again by then and is left alone.
-    window.setTimeout(() => {
+    // After a wait, which starts again with each deletion: a file replaced by deleting and creating it (Sync, git) is there again by then and is left alone.
+    if (this.deletedMapsTimer !== null) window.clearTimeout(this.deletedMapsTimer);
+    this.deletedMapsTimer = window.setTimeout(() => {
+      this.deletedMapsTimer = null;
       if (this.unloaded) return;
       this.runMutation(async () => {
         const deleted = [...this.externalDeletedMaps].filter(item => !this.app.vault.getAbstractFileByPath(item));

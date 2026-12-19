@@ -594,7 +594,7 @@ export class CrossMapPaste {
     const plugin = this.plugin;
     return beginTransaction({
       repo: plugin.repo,
-      rebuildDerivedData: scoped => plugin.rebuildDerivedData(undefined, scoped),
+      rebuildDerivedData: (scoped, touched) => plugin.rebuildDerivedData(touched, scoped),
       refreshNotes: (paths, scoped) => plugin.rebuildDerivedData(paths, scoped),
       onApplied: () => {},
       checkConflict: async mapPath => {

@@ -416,9 +416,9 @@ test("the preview keeps a card's own text", async () => {
 test('the arrow menu lists the research levels first, and never the plain-language version (that starts from a tab); a book map only the notes', async () => {
   const h = await tree();
   const listed = () => [...h.view.researchBar.levelItems(dom.element('button')).map(item => item.title)];
-  assert.deepEqual(listed(), ['Deep summary', 'Light research', 'Deep research']);
+  assert.deepEqual(listed(), ['Detailed summary', 'Quick research', 'Full research']);
   h.view.map.aim = {};
-  assert.deepEqual(listed(), ['Deep research']);
+  assert.deepEqual(listed(), ['Full research']);
 });
 
 test('a large tree is written in calls of 12 at the same time that share one look-up', async () => {
@@ -972,7 +972,7 @@ test('the light report counts every card of the tree and names only what happene
   await h.sync();
   await h.view.treeProof.levels.start('preview');
   await settled();
-  assert.ok(notices.at(-1).startsWith('Light research finished, 6 cards: 3 done, 3 skipped, 0 failed. Skipped: already researched 2, AI locked 1.'), notices.at(-1));
+  assert.ok(notices.at(-1).startsWith('Quick research finished, 6 cards: 3 done, 3 skipped, 0 failed. Skipped: already researched 2, AI locked 1.'), notices.at(-1));
 });
 
 test('the light level with nothing left says why and what to choose', async () => {
@@ -981,7 +981,7 @@ test('the light level with nothing left says why and what to choose', async () =
   await h.sync();
   await h.view.treeProof.levels.start('preview');
   assert.equal(h.asks.length, 0);
-  assert.match(notices.at(-1), /^All 3 cards are researched already.*“Deep summary”.*“Re-research all”/);
+  assert.match(notices.at(-1), /^All 3 cards are researched already.*“Detailed summary”.*“Re-research all”/);
 });
 
 test('the deep research counts every card of the tree; a second one says why nothing starts', async () => {
@@ -991,7 +991,7 @@ test('the deep research counts every card of the tree; a second one says why not
   await h.sync();
   await RA(h);
   await ended(h);
-  assert.ok(notices.at(-1).startsWith('Deep research finished, 5 cards: 3 done, 2 skipped, 0 failed. Skipped: already researched 1, AI locked 1.'), notices.at(-1));
+  assert.ok(notices.at(-1).startsWith('Full research finished, 5 cards: 3 done, 2 skipped, 0 failed. Skipped: already researched 1, AI locked 1.'), notices.at(-1));
   await h.repo.writeAiLocked(h.kids[1].path, false);
   await make(h, h.kids[1]);
   await h.sync();
@@ -1150,7 +1150,7 @@ test('the light report does not name the image or video settings, and every part
   const h = await tree();
   await h.view.treeProof.levels.start('preview');
   await settled();
-  assert.ok(notices.at(-1).includes('A light research looks for neither.'), notices.at(-1));
+  assert.ok(notices.at(-1).includes('A quick research looks for neither.'), notices.at(-1));
   assert.ok(!/Find videos/.test(notices.at(-1)), notices.at(-1));
   const { researchWebText } = load('experiences/visual-map/chat-research-run.ts', { obsidian });
   assert.equal(researchWebText({ searches: 3, opened: 4, image: [{ added: true }, { added: true }], unsure: 1 }),
@@ -1224,9 +1224,9 @@ test('深摘要字數上限: under the switches of the arrow menu; the number ty
   let saved = 0;
   h.view.plugin.saveSettings = async () => { saved++; };
   const item = h.view.researchBar.summaryMaxItem();
-  assert.equal(item.title, 'Deep summary limit: 200 characters');
+  assert.equal(item.title, 'Detailed summary limit: 200 characters');
   h.view.plugin.settings.deepSummaryMax = 120;
-  assert.equal(h.view.researchBar.summaryMaxItem().title, 'Deep summary limit: 120 characters');
+  assert.equal(h.view.researchBar.summaryMaxItem().title, 'Detailed summary limit: 120 characters');
   assert.equal(saved, 0);
   await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
   assert.equal(h.calls.at(-1).summaryMax, 120);

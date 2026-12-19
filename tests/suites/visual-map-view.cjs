@@ -1256,7 +1256,7 @@ integrationTest('UI wording: short research (subtopic research), not shallow res
   const level = /^ui\.(card_menu_brief_research|research_all_preview(_pick_title)?|research_media_light)$/;
   assert.deepEqual(values.filter(([, key, text]) => /shallow research|檢查整合草稿/i.test(text) || (/淺研究/.test(text) && !level.test(key))).map(([, key]) => key), []);
   assert.equal(translate('zh-TW', 'ui.review_the_synthesis_draft'), '請檢閱整合草稿。');
-  assert.equal(translate('zh-TW', 'ui.shallow_research_counts', 1, 3), '子議題簡短研究：完成 1／3'); assert.equal(translate('en', 'ui.shallow_research_counts', 1, 3), 'Short research of the subtopics: 1 of 3 done');
+  assert.equal(translate('zh-TW', 'ui.shallow_research_counts', 1, 3), '子議題快速研究：完成 1／3'); assert.equal(translate('en', 'ui.shallow_research_counts', 1, 3), 'Quick research of the subtopics: 1 of 3 done');
 });
 test('applyCollapseLevel: collapse all, expand all and expand to level N set the collapsed flag on branches only', () => {
   const nodes = () => [node('root'), node('a', 'root'), node('b', 'root'), node('a1', 'a'), node('a2', 'a'), node('a11', 'a1')];

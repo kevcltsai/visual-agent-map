@@ -129,7 +129,7 @@ test('the sources a caller has just read are not read again by the batch; withou
   assert.equal(h.asks.length, 3, JSON.stringify(notices.slice(-2)));
   for (const ask of h.asks) assert.equal(ask.groups.filter(item => item.id === 'g').length, 1);
   assert.equal(reads, 1);
-  await h.view.multiResearch.batchSources([group], 1, { model: 'gpt-6-luna', reasoning: 'low' }, undefined);
+  await h.view.researchRun.batchSources([group], 1, { model: 'gpt-6-luna', reasoning: 'low' }, undefined);
   assert.equal(reads, 2);
 });
 

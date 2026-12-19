@@ -1,6 +1,11 @@
 import { Notice } from "obsidian";
 import { t, type ContentLanguage } from "../../i18n";
 import { type ReferenceGroup } from "../../ai/reference-materials";
+import { condenseRequest, sharedSourceFindings, withMapSources } from "../../core/source-gateway";
+import { planBatchTrees } from "../../core/research-plan";
+import { type ResearchSteer } from "../../ai/research-observer";
+import { type PlanBlocks } from "./plan-blocks";
+import { type TopicIntegration } from "./topic-integration";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
 import { rereadNote } from "./reread-note";
@@ -37,26 +42,47 @@ export interface ResearchRunHost {
   runAvailability(): RunAvailability;
   mapLayout(): MapLayout;
   anchorContextText(nodeId: string, language: ContentLanguage): string;
-  batchSources(
-    own: ReferenceGroup[],
-    childCount: number,
-    choice: RunOnceModel,
-    signal: AbortSignal | undefined
-  ): Promise<{ groups: ReferenceGroup[]; sharedCondense: ((signal: AbortSignal) => Promise<string>) | undefined }>;
+  planBlocks(): PlanBlocks;
+  topicIntegration(): TopicIntegration;
   render(): void;
   closed(): boolean;
 }
 
+/** A research plan's points for one card, made or read by the entry once for its batch. */
+export interface CardPlan {
+  brief: string;
+  figureNames: readonly string[];
+  userText?: string;
+  /** The plan was made with the user's requirements: the card does not get them again. */
+  carriesRequirements?: boolean;
+}
+
 /**
- * One card's research: the entry names the card and only where it differs. The language, the note style, the task and
- * the web, picture, video and chart switches are decided by {@link ResearchRun.researchCard}.
+ * One card's research: the entry names the card and only where it differs. The language, the note style, the task, the
+ * stored plan, the reference sources and the web, picture, video and chart switches are decided by
+ * {@link ResearchRun.researchCard}.
  */
 export interface CardResearch {
-  /** The run's settings and words. `choices.signal` is not used: `signal` stops the card. */
+  /**
+   * The run's switches and words; `choices.signal` is not used (`signal` stops the card). Without `outputLanguage` the
+   * card's language is decided here. Without `referenceGroups` the map's sources are read here; a batch hands in the
+   * ones it read once, and `[]` sends none.
+   */
   choices: TaskOptions;
   signal: AbortSignal;
   /** The AI accepted the request. */
   accepted?: () => void;
+  /** With the web off, pictures and videos are switched off too; "asAsked" leaves this run's words on them as given. */
+  offlineMedia?: "asAsked";
+  /**
+   * Failures are told here and the call resolves. Absent: it throws when the research did not start or failed, and
+   * {@link CardStopped} when only this card was stopped.
+   */
+  onFailed?: (message: string) => void;
+  /** The run was handed to the run module (also when it refused to start). */
+  onLaunched?: () => void;
+  /** Takes user additions while the main call runs (the topic chat window). */
+  steer?: ResearchSteer;
   /** False: this entry never asks for charts. Otherwise they follow the research depth. */
   charts?: boolean;
   /** The reply, once the note was written. */
@@ -69,8 +95,11 @@ export interface CardResearch {
   gate?: { shown: boolean };
   /** The map as it was when the batch started: it decides the language, not the map on screen now. */
   languageSource?: Pick<MapDocument, "title" | "outputLanguage">;
-  /** The research plan's text for this card and the figure names it owns. Absent: no plan is read or followed. */
-  plan?: { brief: string; figureNames: readonly string[]; userText?: string };
+  /**
+   * Absent: the card follows the plan stored in its notes (two plan blocks stop it; with 「先做企劃再查」 on and nothing
+   * stored, one planning call makes it). A batch hands in its plan; "none": no plan is read or followed.
+   */
+  plan?: CardPlan | "none";
   /** A card of the fast flow: its brief comes with its stages. */
   staged?: ResearchStart["staged"];
   /** A planned batch with a cross proofread: it hears the saved note and starts the charts. */
@@ -130,8 +159,112 @@ export class ResearchRun {
   private anchorContextText(...args: Parameters<ResearchRunHost["anchorContextText"]>) {
     return this.host.anchorContextText(...args);
   }
-  private batchSources(...args: Parameters<ResearchRunHost["batchSources"]>) {
-    return this.host.batchSources(...args);
+  /** The switches of one run: the current settings (or `base`), under what this run alone says. Never saved. */
+  switchesFor(
+    once: Partial<Pick<TaskOptions, "researchDepth" | "visualMode" | "videoMode">>,
+    base: TaskOptions = this.runAvailability.modeOptions()
+  ): TaskOptions {
+    return { ...base, ...once };
+  }
+  /** The language a card is written in: the run's own, else the card's as the map was when the run started. */
+  cardLanguage(
+    chosen: ContentLanguage | undefined,
+    languageSource: CardResearch["languageSource"],
+    note: Parameters<CardTaskContext["batchCardLanguage"]>[1]
+  ): ContentLanguage {
+    return chosen ?? this.cardContext.batchCardLanguage(languageSource, note);
+  }
+  /** The plans stored in the notes, for cards researched without a plan of the run; `pointByPoint` is 「先做企劃再查」. */
+  storedPlans(
+    nodes: readonly MapNode[],
+    languageOf: (node: MapNode) => Promise<ContentLanguage>,
+    signal: AbortSignal,
+    pointByPoint: boolean
+  ): ReturnType<TopicIntegration["storedBriefsFor"]> {
+    return this.host.topicIntegration().storedBriefsFor(nodes, languageOf, signal, pointByPoint ? "each" : "omit");
+  }
+  /**
+   * The sources a batch of research children shares: the map's own sources are read once. When they are too large for one request
+   * the condensing runs once for the whole batch (`sharedCondense`), not once per child.
+   */
+  async batchSources(
+    own: ReferenceGroup[],
+    childCount: number,
+    { model, reasoning }: RunOnceModel,
+    signal: AbortSignal | undefined,
+    /** `own` already holds the map's sources, read just now. */
+    read = false
+  ): Promise<{ groups: ReferenceGroup[]; sharedCondense: ((signal: AbortSignal) => Promise<string>) | undefined }> {
+    let mapGroups: ReferenceGroup[] = [];
+    try {
+      if (!read) mapGroups = await this.cardContext.readMapSourceGroups(signal ?? new AbortController().signal);
+    } catch (error) {
+      // A stop leaves the batch to its own signal (the coordinator starts nothing for an aborted one).
+      if ((error as { name?: string } | null)?.name !== "AbortError") throw error;
+    }
+    const groups = withMapSources(mapGroups, own);
+    return {
+      groups,
+      sharedCondense: sharedSourceFindings(childCount, condenseSignal =>
+        this.plugin.aiTasks.condenseReferences(
+          condenseRequest(this.session.map?.title ?? "", groups, this.cardContext.usageMapField()),
+          model,
+          reasoning,
+          condenseSignal
+        )
+      )
+    };
+  }
+  /**
+   * The plan of a card researched alone: from its notes or, with 「先做企劃再查」 on, from one planning call. `stop`: the
+   * research must not start (two plan blocks, a failed planning, or a declined usage notice, which has no message).
+   */
+  private async ownPlan(
+    node: MapNode,
+    language: ContentLanguage,
+    signal: AbortSignal,
+    choices: TaskOptions
+  ): Promise<{ plan?: CardPlan } | { stop: string | undefined }> {
+    const planBlocks = this.host.planBlocks();
+    const twoBlocks = await planBlocks.twoBlocksStop([node.id], signal);
+    if (twoBlocks)
+      return {
+        stop: t("ui.research_plan_two_blocks_0", this.cardContext.describeForReview(twoBlocks)?.title ?? twoBlocks)
+      };
+    const stored = async (pointByPoint: boolean): Promise<CardPlan | undefined> => {
+      const found = (await this.storedPlans([node], async () => language, signal, pointByPoint)).get(node.id);
+      return found && { brief: found.text, figureNames: found.figureNames };
+    };
+    if (!choices.switches?.plan) return { plan: await stored(false) };
+    try {
+      let plan = await stored(true);
+      if (plan) return { plan };
+      const { model, reasoning } = choices.runOnce ?? this.runAvailability.runChoice();
+      await this.plugin.confirmAiUsage(model, async () => {
+        const session = await planBatchTrees(
+          this.plugin.researchPlan,
+          {
+            nodes: this.cardContext.subtreePlanNodes(),
+            describe: id => this.cardContext.describeForReview(id),
+            modes: new Map([[node.id, "research" as const]]),
+            requirements: "",
+            userWords: [],
+            pointByPoint: true,
+            base: this.cardContext.planRequestBase(model, this.cardContext.batchLanguageSource(), reasoning),
+            blocks: planBlocks.planBlockPorts(signal)
+          },
+          signal
+        );
+        planBlocks.noticePlanUnsaved(session);
+        const titleOf = (id: string): string => this.cardContext.describeForReview(id)?.title ?? id;
+        plan = { brief: session.brief(node.id, titleOf, language), figureNames: session.figureNamesOf(node.id) };
+        session.end();
+      });
+      return plan ? { plan } : { stop: undefined };
+    } catch (error) {
+      planBlocks.noticePlanFailure(error, signal);
+      return { stop: this.plugin.recordFailure("research-plan", error) };
+    }
   }
   /**
    * Quick research grows the cards after they were placed with estimated heights. Once the batch ends, the cards the
@@ -223,6 +356,7 @@ export class ResearchRun {
             anyAccepted = true;
             accepted();
           },
+          plan: "none",
           gate,
           languageSource,
           onSaved: saved
@@ -261,13 +395,27 @@ export class ResearchRun {
     );
   }
   /**
-   * Researches one card and resolves when it has ended. "written": the note was written. Throws when it did not start or
-   * failed, and {@link CardStopped} when only this card was stopped.
+   * Researches one card and resolves when it has ended. "written": the note was written. How a failure comes back:
+   * see {@link CardResearch.onFailed}.
    */
   async researchCard(child: MapNode, research: CardResearch): Promise<"written" | undefined> {
-    const { choices, signal, accepted, charts = true, onResult, gate, languageSource, plan, book } = research;
+    const { choices, signal, accepted, charts = true, onResult, onFailed, gate, languageSource, book } = research;
     const note = await this.plugin.repo.readNote(child.path, this.session.map ?? undefined);
-    const outputLanguage = choices.outputLanguage ?? this.cardContext.batchCardLanguage(languageSource, note);
+    const outputLanguage = this.cardLanguage(choices.outputLanguage, languageSource, note);
+    const referenceGroups = choices.referenceGroups ?? (await this.cardContext.readMapSourceGroups(signal));
+    const handed = typeof research.plan === "object" ? research.plan : undefined;
+    let plan = handed;
+    if (research.plan === undefined) {
+      const own = await this.ownPlan(child, outputLanguage, signal, choices);
+      if ("stop" in own) {
+        if (own.stop === undefined) return undefined;
+        if (!onFailed) throw new Error(own.stop);
+        onFailed(own.stop);
+        return undefined;
+      }
+      plan = own.plan;
+    }
+    const clearMedia = choices.switches?.web === false && research.offlineMedia !== "asAsked";
     const runStyle = await this.cardContext.detailTemplateFor(
       child,
       choices.noteStyle,
@@ -287,11 +435,12 @@ export class ResearchRun {
       failed: (message, byUser) => {
         failure = message;
         stopped = !!byUser;
+        onFailed?.(message);
       },
       request: {
         runStyle,
         rules: "",
-        referenceGroups: choices.referenceGroups ?? [],
+        referenceGroups,
         referenceDelivery: "direct",
         ...(choices.preparedReferenceFindings !== undefined
           ? { preparedReferenceFindings: choices.preparedReferenceFindings }
@@ -301,9 +450,7 @@ export class ResearchRun {
         outputLanguage,
         // With the web switched off nothing is looked for, whatever a one-time word asked.
         ...researchContext(
-          choices.switches?.web === false
-            ? { ...choices, visualMode: "off", videoMode: choices.videoMode && "off" }
-            : choices,
+          clearMedia ? { ...choices, visualMode: "off", videoMode: choices.videoMode && "off" } : choices,
           charts
         ),
         // A whole rewrite the user asked for: this run replaces the note (backup first) instead of the style's update mode.
@@ -316,7 +463,10 @@ export class ResearchRun {
         ...(plan?.userText ? { planUserText: plan.userText } : {}),
         ...(plan?.figureNames.length ? { planFigureNames: [...plan.figureNames] } : {}),
         ...(book?.request ?? {}),
-        task: [note.prompt || researchTopicTask(outputLanguage, note.title), choices.requirements]
+        task: [
+          note.prompt || researchTopicTask(outputLanguage, note.title),
+          plan?.carriesRequirements ? "" : choices.requirements
+        ]
           .filter(Boolean)
           .join("\n\n")
       },
@@ -328,13 +478,17 @@ export class ResearchRun {
       pipeline: book?.pipeline,
       staged: research.staged,
       watch: research.watch,
-      sendAgain: !!plan,
+      steer: research.steer,
+      // A card of a batch that was handed its plan.
+      sendAgain: !!handed,
       chartOwner: research.chartOwner,
       onSaved: research.onSaved,
       onTextFinal: research.onTextFinal
     });
-    if (!started || !handle) throw new Error(failure ?? t("ui.shallow_research_did_not_start"));
-    await handle.finished;
+    research.onLaunched?.();
+    if (!onFailed && (!started || !handle)) throw new Error(failure ?? t("ui.shallow_research_did_not_start"));
+    if (handle) await handle.finished;
+    if (onFailed) return written ? "written" : undefined;
     // Stopped from the card itself while the batch goes on: neither written nor failed.
     if (stopped && !written && !signal.aborted) throw new CardStopped(failure);
     if (failure && !signal.aborted) throw new Error(failure);

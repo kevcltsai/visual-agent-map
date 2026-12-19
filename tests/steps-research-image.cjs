@@ -29,7 +29,7 @@ async function harness({ slots, proof = false, detail = `${SENTENCE}${proof ? ` 
   node.parentId = parent.id;
   mapDoc.nodes.push(node);
   await repo.saveMap(MAP, mapDoc);
-  const log = { order: [], search: [], probe: [], done: [], charts: [], stages: [], rawAtSearch: undefined, notices: [] };
+  const log = { order: [], asked: [], search: [], probe: [], done: [], charts: [], stages: [], rawAtSearch: undefined, notices: [] };
   const host = withExpansionCoordinator({
     repo, settings: { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', cliReasoning: 'low', aiTaskTimeoutMinutes: 1 }, running: new Set(),
     rebuildDerivedData: async () => {},
@@ -37,7 +37,7 @@ async function harness({ slots, proof = false, detail = `${SENTENCE}${proof ? ` 
     confirmAiUsage: async (_model, run) => { await run(); return true; },
     researchProgress: { begin: (_p, id) => log.stages.push(['begin', id]), newAttempt() {}, stage: (_p, id, stage) => log.stages.push(['stage', stage]), end: (_p, id) => log.stages.push(['end', id]), preview() {}, markSlow() {} },
     askModel: async (_context, _model, _reasoning, _signal, _exchange, accepted) => {
-      log.order.push('write'); accepted?.();
+      log.order.push('write'); log.asked.push(_context); accepted?.();
       return { summary: 'SUMMARYMARK from the model', detail, ...(slots ? { pictureSlots: slots } : {}), visualReferences: [], suggestions: [], sourceUrls: proof ? [READ] : [] };
     }
   });
@@ -527,4 +527,27 @@ test('with web research off no picture is searched for, also when the chat asked
     assert.equal(h.log.search.length, 0);
     assert.equal(h.log.done.length, 1, 'the note is still written');
   }
+});
+
+test('topic chat with the web switch off and 「要找圖／要找影片」: the request keeps the words, and nothing asks for or searches pictures or videos', async () => {
+  const { visualGuidance, mayReturnVisualReferences } = S.load('ai/visual-guidance.ts');
+  const { pictureSlotsWanted } = S.load('core/steps/task/prompt-policy.ts');
+  const chat = async web => {
+    const h = await harness();
+    h.view.plugin.settings.webResearch = web;
+    const run = await h.view.topicChatWork.runTopicChatResearch(h.node, 'en', 'go', new AbortController().signal, undefined, undefined, undefined, true, { visualMode: 'on', videoMode: 'on' });
+    assert.equal(run.failure, undefined);
+    return { h, run, context: h.log.asked[0] };
+  };
+  const off = await chat(false);
+  assert.deepEqual([off.context.visualMode, off.context.videoMode, off.context.researchMode, off.context.switches.web], ['on', 'on', 'local', false]);
+  // What the prompt says about pictures and videos is what it says with both switched off.
+  assert.deepEqual(visualGuidance(off.context, 'en'), visualGuidance({ ...off.context, visualMode: 'off', videoMode: 'off' }, 'en'));
+  assert.equal(mayReturnVisualReferences(off.context), false);
+  assert.equal(pictureSlotsWanted(off.context), false);
+  assert.deepEqual(off.h.log.search, []);
+  assert.equal(off.run.media, S.load('i18n.ts').t('ui.research_media_web_off'));
+  // The same words with the web on do search, so the checks above can tell the two apart.
+  const on = await chat(true);
+  assert.equal(on.h.log.search.length, 1);
 });

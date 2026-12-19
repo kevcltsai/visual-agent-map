@@ -195,6 +195,10 @@ export class CardMarks {
       if (named) this.labelCard(card, named);
     }
   }
+  /** The 深摘要 run: the research paint reads what waits and how far it is. */
+  get outlineLevels(): Pick<TreeProofControl["levels"], "isQueued" | "outlineProgress"> {
+    return this.treeProof.levels;
+  }
   /** "locked" for an AI-locked note; otherwise the reason the last 全部校對 on this map left the card as it is, or null. */
   private manualReasonOf(id: string): "locked" | ManualReason | null {
     if (this.notes.get(id)?.aiLocked) return "locked";

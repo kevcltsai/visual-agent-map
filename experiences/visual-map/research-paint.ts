@@ -1,4 +1,3 @@
-import { type ResearchLevels } from "./research-levels";
 import { cardSummary } from "../../core/deep-summary";
 import { type MapSession } from "./session/map-session";
 import { type MapCanvas } from "./map-canvas";
@@ -18,7 +17,6 @@ import { type ResearchProgress } from "./research-progress";
 import type VisualAgentMapPlugin from "../../main";
 
 export interface ResearchPaintHost {
-  outlineLevels(): Pick<ResearchLevels, "isQueued" | "outlineProgress">;
   session(): MapSession;
   closed(): boolean;
   mapCanvas(): MapCanvas;
@@ -287,7 +285,7 @@ export class ResearchPaint {
     if (running) progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.researching_0", running) });
     if (rewriting)
       progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.plain_writing_0", rewriting) });
-    const outline = this.host.outlineLevels().outlineProgress();
+    const outline = this.host.cardMarks().outlineLevels.outlineProgress();
     if (outline)
       progress.createSpan({
         cls: "vam-status vam-status-running",
@@ -302,7 +300,7 @@ export class ResearchPaint {
   isResearchQueued(node: MapNode): boolean {
     return (
       !this.plugin.topicRuns.isBusy(node.path) &&
-      (!!this.plugin.expansionCoordinator?.isQueued(node.path) || this.host.outlineLevels().isQueued(node.id))
+      (!!this.plugin.expansionCoordinator?.isQueued(node.path) || this.host.cardMarks().outlineLevels.isQueued(node.id))
     );
   }
 }

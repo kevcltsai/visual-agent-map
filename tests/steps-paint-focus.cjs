@@ -368,3 +368,58 @@ test('P1 observed: the card handoff is not gated by mapWindowIsActive (title but
   assert.ok(h.active() === h.doc.body, 'gated: the title button did not');
 });
 
+
+// Typing on the map while research ends (2026-12-20): the redraw waits, so the field and the composition in it stay.
+const nextTask = () => new Promise(resolve => setTimeout(resolve, 5));
+const runEnd = async h => { h.view.reloadAfterAiRun(); await new Promise(resolve => setTimeout(resolve, 60)); };
+test('a redraw waits for an input method composing in a field of the map, then happens once', async () => {
+  const h = await harness();
+  h.view.mapFind.mapSearch = { query: 'le', currentId: null, announceTimer: null };
+  h.view.render();
+  const input = h.view.mapFind.mapSearchBar.input; input.focus();
+  h.view.mapCanvas.composingStarts(input);
+  const before = h.view.paintCount;
+  h.view.render(); h.view.render(); await runEnd(h);
+  assert.equal(h.view.paintCount, before, 'no redraw during the composition');
+  assert.ok(h.active() === input, 'the same field');
+  h.view.mapCanvas.composingEnds(); await nextTask();
+  assert.equal(h.view.paintCount, before + 1, 'one redraw for all of them');
+  h.view.mapCanvas.composingStarts(h.active()); h.view.mapCanvas.composingEnds(); await nextTask();
+  assert.equal(h.view.paintCount, before + 1, 'a composition with no redraw waiting draws nothing');
+});
+
+test('a composition whose field lost focus holds no redraw back', async () => {
+  const h = await harness();
+  h.view.mapFind.mapSearch = { query: 'le', currentId: null, announceTimer: null };
+  h.view.render();
+  const input = h.view.mapFind.mapSearchBar.input; input.focus();
+  h.view.mapCanvas.composingStarts(input);
+  leafCard(h).focus();
+  const before = h.view.paintCount;
+  h.view.render();
+  assert.equal(h.view.paintCount, before + 1);
+});
+
+test('the end of a run keeps the name field being typed in, shows the cards and redraws after the typing', async () => {
+  const h = await harness();
+  h.view.render();
+  h.view.cardTextEdit.startMapTitleEdit();
+  const field = h.view.cardTextEdit.inlineNameInput; field.focus();
+  const cards = []; h.view.refreshCard = node => cards.push(node.id);
+  const before = h.view.paintCount;
+  await runEnd(h);
+  assert.equal(h.view.paintCount, before, 'not redrawn under the field');
+  assert.ok(h.active() === field && field.isConnected);
+  assert.deepEqual(cards.sort(), [h.ids.root, h.ids.leaf].sort(), 'the cards show the result at once');
+  h.view.cardTextEdit.inlineName = null; leafCard(h).focus();
+  await new Promise(resolve => setTimeout(resolve, 400));
+  assert.equal(h.view.paintCount, before + 1, 'the full redraw follows');
+});
+
+test('the end of a run redraws at once when nobody types', async () => {
+  const h = await harness();
+  h.view.render();
+  const before = h.view.paintCount;
+  await runEnd(h);
+  assert.equal(h.view.paintCount, before + 1);
+});

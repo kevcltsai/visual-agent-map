@@ -850,3 +850,17 @@ test('a title or summary whose save fails opens its field again with the typed t
   assert.equal(h.view.cardTextEdit.inlineName.id, h.ids.kid);
   assert.equal(h.view.cardTextEdit.inlineSummary, null);
 });
+
+test('a redraw while a title or summary is typed keeps the text and the caret where they were', async () => {
+  const h = await harness(); place(h, 'leaf'); await withSummary(h, 'leaf', 'A summary'); place(h, 'leaf');
+  const leaf = h.view.map.nodes.find(n => n.id === h.ids.leaf);
+  for (const [open, field] of [['startCardTitleEdit', titleField], ['startCardSummaryEdit', summaryField]]) {
+    h.view.cardTextEdit[open](leaf);
+    const old = field(h, 'leaf'); old.value = 'abcdef'; old.handlers.get('input')({}); old.setSelectionRange(3, 3);
+    h.view.render();
+    const now = field(h, 'leaf');
+    assert.ok(now !== old, open); assert.equal(now.value, 'abcdef', open);
+    assert.deepEqual([now.selectionStart, now.selectionEnd], [3, 3], open);
+    keys(now, 'Escape'); await tick();
+  }
+});

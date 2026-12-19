@@ -293,6 +293,25 @@ test('control: with an existing text node already in edit, a repaint keeps the e
   assert.equal(doc.activeElement, area());
 });
 
+test('a repaint while a text block is typed in puts the caret back and does not select the text (the next key would replace it)', async () => {
+  const h = await harness(({ root }) => [txt({ parentId: root.id })]);
+  h.textEl('t1').fire('dblclick', {});
+  const area = () => find(h.textEl('t1'), i => i.tag === 'textarea');
+  area().value = 'abcdef'; area().selectionStart = 3;
+  const calls = [], open = h.view.textNodes.startTextEdit;
+  h.view.textNodes.startTextEdit = function (id, ...rest) {
+    const el = h.view.mapCanvas.textEls.get(id), create = el.createEl;
+    el.createEl = function (tag, init) {
+      const made = create.call(this, tag, init);
+      if (tag === 'textarea') { made.select = () => calls.push('select all'); made.setSelectionRange = (a, b) => calls.push([a, b]); }
+      return made;
+    };
+    return open.call(this, id, ...rest);
+  };
+  h.view.render();
+  assert.equal(area().value, 'abcdef'); assert.deepEqual(calls, [[3, 3]]);
+});
+
 // ---- canvas-text-node P2: drag, keys, link mode, unlink, delete, layout ------------------------------------------------
 const free = (over = {}) => txt({ id: 'f1', text: 'Budget', x: 600, y: 40, ...over });
 const clickCard = (h, id) => h.view.mapCanvas.stageEl.fire('click', { target: h.view.mapCanvas.cardEls.get(id) });

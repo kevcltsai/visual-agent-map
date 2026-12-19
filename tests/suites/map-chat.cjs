@@ -4089,11 +4089,11 @@ integrationTest('B1 ui: stopping a turn and applying a plan each say one thing; 
 
 // ---- what must not change --------------------------------------------------------------------------------------------
 
-test('B1 ui: single sources stay single: one typingInField (4 mentions: the definition and its 3 callers; the AIM progress caller left with AIM), the same 7 renderChatMarkdown mentions in code (the topic chat window is a second user of the one renderer: import and call), one definition each of the focus capture and the detach', () => {
+test('B1 ui: single sources stay single: one typingInField (5 mentions: the definition and its 4 callers; the AIM progress caller left with AIM), the same 7 renderChatMarkdown mentions in code (the topic chat window is a second user of the one renderer: import and call), one definition each of the focus capture and the detach', () => {
   const files = repoFiles(root, { skipDirectories: ['node_modules', 'tests', 'samples', 'scripts'] }).filter(file => file.endsWith('.ts'));
   const sources = files.map(file => fs.readFileSync(path.join(root, file), 'utf8'));
   const total = pattern => sources.reduce((sum, text) => sum + (text.match(new RegExp(pattern, 'g')) ?? []).length, 0);
-  assert.equal(total('typingInField'), 4, 'typingInField'); assert.equal(total('active\\?\\.matches\\("input, textarea, select"\\)'), 1, 'the typing check is written once'); assert.equal(total('renderChatMarkdown'), 7, 'renderChatMarkdown');
+  assert.equal(total('typingInField'), 5, 'typingInField'); assert.equal(total('active\\?\\.matches\\("input, textarea, select"\\)'), 1, 'the typing check is written once'); assert.equal(total('renderChatMarkdown'), 7, 'renderChatMarkdown');
   assert.equal(total('captureFocus\\(\\): \\(\\) => void \\{'), 1, 'one capture'); assert.equal(total('detachMapChat\\(\\): \\(\\) => void \\{'), 1, 'one detach');
 });
 

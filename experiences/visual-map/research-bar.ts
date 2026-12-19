@@ -1,7 +1,5 @@
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
-import { DEEP_SUMMARY_MAX_RANGE } from "../../core/repository-settings";
-import { NameModal } from "../../ui/modals/name-modal";
 import { researchSwitchItems, type ResearchSwitchItem } from "./web-switch";
 import { Notice, setIcon } from "obsidian";
 import type { MapDocument } from "../../map-model";
@@ -203,48 +201,44 @@ export class ResearchBar {
   proofOffered(): boolean {
     return this.host.researchAll().zonesAllowed();
   }
-  /** The levels of 全部研究 (outline, preview, notes; a tab's rewrite is not one: it starts from a tab); the first two only where the trees get areas. */
-  levelItems(anchor: HTMLElement, roots?: readonly string[]): Array<{ title: string; icon: string; run: () => void }> {
+  /**
+   * The levels of 全部研究 (outline, preview, notes; a tab's rewrite is not one: it starts from a tab); the first two only where the trees get areas.
+   * `hint`: what the level gives, shown grey beside its name (快速研究 and 完整研究), with 「不上網」 while the web switch is off.
+   */
+  levelItems(
+    anchor: HTMLElement,
+    roots?: readonly string[]
+  ): Array<{ title: string; hint?: string; icon: string; run: () => void }> {
     const press = (onlyNew: boolean, level?: ResearchLevel) => (): void =>
       this.pressResearchAll(anchor, false, false, roots, onlyNew, level);
+    const web = this.host.plugin().settings.webResearch !== false;
     return [
       ...(this.proofOffered()
         ? [
             { title: t("ui.research_all_outline"), icon: "list-tree", run: press(false, "outline") },
-            { title: t("ui.research_all_preview"), icon: "scan-text", run: press(false, "preview") }
+            {
+              title: t("ui.research_all_preview"),
+              hint: t(web ? "ui.research_hint_quick" : "ui.research_hint_quick_offline"),
+              icon: "scan-text",
+              run: press(false, "preview")
+            }
           ]
         : []),
-      { title: t("ui.research_all_notes"), icon: "flask-conical", run: press(true) }
+      {
+        title: t("ui.research_all_notes"),
+        hint: t(web ? "ui.research_hint_full" : "ui.research_hint_full_offline"),
+        icon: "flask-conical",
+        run: press(true)
+      }
     ];
   }
+  /** The web switch for the map chat's ⚙: the one research setting, the same one as on the settings page. */
   switchItems(): ResearchSwitchItem[] {
     return researchSwitchItems(this.host.plugin());
   }
-  /** 深摘要字數上限, under the switches in both menus: the next 深摘要 uses it, nothing is rewritten now. */
-  summaryMaxItem(): { title: string; icon: string; run: () => void } {
-    const plugin = this.host.plugin();
-    const { min, max } = DEEP_SUMMARY_MAX_RANGE;
-    const chars = plugin.settings.deepSummaryMax;
-    return {
-      title: t("ui.research_summary_max_0", chars),
-      icon: "ruler",
-      run: () =>
-        new NameModal(
-          plugin.app,
-          t("ui.research_summary_max_title_0_1", min, max),
-          String(chars),
-          value => {
-            plugin.settings.deepSummaryMax = Number(value);
-            void plugin.saveSettings();
-          },
-          {
-            problem: value =>
-              /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max
-                ? ""
-                : t("ui.research_summary_max_problem_0_1", min, max)
-          }
-        ).open()
-    };
+  /** 「研究設定…」, last in both menus: opens this plugin's settings page, where 上網研究 and 詳細摘要字數 are. */
+  settingsItem(): { title: string; icon: string; run: () => void } {
+    return { title: t("ui.research_settings_open"), icon: "settings", run: () => this.host.plugin().openSettingsTab() };
   }
   /** The toolbar's 全部研究 button and ⋯ (a click on them is not "outside" the picker). */
   researchAllButtons(): HTMLElement[] {

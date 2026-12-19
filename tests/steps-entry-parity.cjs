@@ -288,15 +288,14 @@ test('chat one-time words: imagesOff, videos and videosOff become imagesOff, vid
   for (const key of ['imagesOff', 'videosRequired', 'videosOff']) assert.equal(key in none, false, key);
 });
 
-test('settings: findVideos defaults to on, an old saved file without it loads as on, an old mapChatFindImages false stays false', () => {
+test('settings: findVideos and mapChatFindImages are always on (they follow the research depth), whatever an old saved file says', () => {
   const { settingsFromSaved } = S.load('settings-from-saved.ts');
   const { DEFAULT_SETTINGS } = S.load('core/repository-settings.ts');
   assert.equal(DEFAULT_SETTINGS.findVideos, true);
   assert.equal(settingsFromSaved(null).findVideos, true);
   assert.equal(settingsFromSaved({ mapChatFindImages: true }).findVideos, true, 'an old file has no findVideos');
-  assert.equal(settingsFromSaved({ findVideos: false }).findVideos, false);
-  assert.equal(settingsFromSaved({ mapChatFindImages: false }).mapChatFindImages, false, 'the old chat switch stays off after load');
-  assert.equal(settingsFromSaved({ mapChatFindImages: false }).findVideos, true, 'and does not turn videos off');
+  assert.equal(settingsFromSaved({ findVideos: false }).findVideos, true);
+  assert.equal(settingsFromSaved({ mapChatFindImages: false }).mapChatFindImages, true);
   assert.equal(settingsFromSaved(null).mapChatFindImages, true);
 });
 

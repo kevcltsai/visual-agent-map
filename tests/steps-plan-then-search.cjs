@@ -12,25 +12,19 @@ const { DEFAULT_SETTINGS } = load('core/repository-settings.ts');
 const POINT = /要點：p|Point to cover:p/;
 const EACH = /look up each point|逐點上網查/i;
 
-test('the setting: off by default and for an old data.json; a saved on stays on; the web switch off turns it off for the run', () => {
+test('the setting: off, the system\'s call (a saved on is dropped, and said once); the web switch off turns it off for the run', () => {
   assert.equal(DEFAULT_SETTINGS.planThenSearch, false);
   assert.equal(settingsFromSaved(null).planThenSearch, false);
-  assert.equal(settingsFromSaved({ planThenSearch: true }).planThenSearch, true);
+  assert.equal(settingsFromSaved({ planThenSearch: true }).planThenSearch, false);
   assert.equal(aiModeOptions(true, true, 'normal', true, true, true).switches.plan, true);
   assert.ok(!aiModeOptions(true, true, 'normal', false, true, true).switches.plan);
   assert.ok(!aiModeOptions().switches.plan);
 });
 
-test('the fifth switch row: saved on press, greyed with the web off', () => {
+test('no plan switch: the map chat\'s ⚙ offers 上網研究 alone', () => {
   const { researchSwitchItems } = S.load('experiences/visual-map/web-switch.ts', { obsidian: S.obsidian });
   const plugin = { settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => {} };
-  const row = () => researchSwitchItems(plugin).find(item => item.key === 'plan');
-  assert.equal(row().key, 'plan');
-  assert.equal(row().checked, false);
-  row().toggle();
-  assert.equal(plugin.settings.planThenSearch, true);
-  plugin.settings.webResearch = false;
-  assert.equal(row().disabled, true);
+  assert.deepEqual(S.plain(researchSwitchItems(plugin).map(item => item.key)), ['web']);
 });
 
 test('off, several cards: one plan divides the work, no points in the brief', async () => {

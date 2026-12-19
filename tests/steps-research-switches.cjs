@@ -6,7 +6,7 @@ const { load } = require('./support-replay.cjs');
 const S = require('./support.cjs');
 
 const { AiTaskService } = load('core/ai-task-service.ts', {}, { window: { setTimeout, clearTimeout } });
-const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
+const { aiModeOptions, briefOptions, researchContext } = load('experiences/visual-map/ai-mode.ts');
 const { settingsFromSaved } = load('settings-from-saved.ts');
 const { DEFAULT_SETTINGS } = load('core/repository-settings.ts');
 
@@ -89,22 +89,29 @@ test('charts: the switch taken at the start decides; without one the live settin
   assert.equal(on.chartEligible({ ...input, switches: { web: true, charts: false } }), false);
 });
 
-test('the switch rows: one setting each, saved on press; images and videos greyed with the web off, their values kept', () => {
+test('the switch row: 上網研究 alone, saved on press; pictures, videos and charts follow the depth and a saved off is dropped (the next full research says so once)', () => {
   const { researchSwitchItems } = S.load('experiences/visual-map/web-switch.ts', { obsidian: S.obsidian });
+  const { researchSwitchesDropped } = load('settings-from-saved.ts');
   let saved = 0;
   const plugin = { settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => { saved++; } };
   const items = () => researchSwitchItems(plugin);
-  const KNOWN = ['plan', 'web', 'images', 'videos', 'charts'];
-  const row = key => items().find(item => item.key === key);
-  assert.deepEqual(S.plain(items().map(item => item.key).filter(key => KNOWN.includes(key))), KNOWN);
-  assert.ok(KNOWN.slice(1).every(key => row(key).checked && !row(key).disabled));
-  row('web').toggle();
+  assert.deepEqual(S.plain(items().map(item => item.key)), ['web']);
+  assert.ok(items()[0].checked && !items()[0].disabled);
+  items()[0].toggle();
   assert.equal(plugin.settings.webResearch, false);
   assert.equal(saved, 1);
-  assert.deepEqual(KNOWN.map(key => row(key).disabled), [true, false, true, true, false]);
-  assert.equal(plugin.settings.mapChatFindImages, true);
-  row('charts').toggle();
-  assert.equal(plugin.settings.addDiagramsAfterResearch, false);
+  assert.equal(items()[0].checked, false);
+  const old = { mapChatFindImages: false, findVideos: false, addDiagramsAfterResearch: false };
+  const now = settingsFromSaved(old);
+  assert.deepEqual([now.mapChatFindImages, now.findVideos, now.addDiagramsAfterResearch], [true, true, true]);
+  assert.equal(researchSwitchesDropped(old), true);
+  assert.equal(researchSwitchesDropped({ findVideos: false }), true);
+  assert.equal(researchSwitchesDropped({ webResearch: false }), false);
+  assert.equal(researchSwitchesDropped(null), false);
+  assert.equal(now.researchSwitchesDropped, true, 'the next full research says so');
+  assert.equal(settingsFromSaved({ ...now }).researchSwitchesDropped, true, 'kept until it is said');
+  assert.equal(researchSwitchesDropped({ ...now, researchSwitchesDropped: undefined }), false, 'saved again, not said twice');
+  assert.equal(settingsFromSaved({ webResearch: false }).researchSwitchesDropped, undefined);
 });
 
 test('features that need the web say so and do nothing with the switch off', () => {
@@ -117,4 +124,13 @@ test('switch off: a request with no research mode set gets no web tool either', 
   const { call } = await run(context({ researchDepth: 'normal', visualMode: 'auto' }), { webAllowed: () => false });
   assert.equal(call.controls.webSearch, false);
   assert.ok(!call.controls.webSearchOnly);
+});
+
+test('charts by depth: 快速研究 adds them (briefCharts), a new card\'s overview at the same depth does not, standard and deep do', () => {
+  const fast = aiModeOptions(true, true, 'fast', true, true);
+  assert.equal(researchContext(fast, true).addCharts, false, 'the overview of a newly expanded card');
+  assert.equal(researchContext(briefOptions(fast), true).addCharts, true, '快速研究');
+  assert.equal(researchContext(briefOptions(aiModeOptions(true, true, 'fast', false, true)), true).addCharts, true, 'without the web too');
+  assert.equal(researchContext(aiModeOptions(true, true, 'normal', true, true), true).addCharts, true);
+  assert.equal(researchContext(briefOptions(fast), false).addCharts, false, 'a caller with charts off');
 });

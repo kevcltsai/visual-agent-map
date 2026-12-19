@@ -191,7 +191,7 @@ export class MapChatRunSettings {
     this.renderSwitches();
   }
 
-  /** The four research switches, each a key that says its name and On or Off (on the opening screen and in a conversation). */
+  /** The research switch (上網研究), a key that says its name and On or Off (on the opening screen and in a conversation). */
   renderSwitches(): void {
     if (!this.ports.built()) return;
     const items = this.ports.host.researchSwitches?.() ?? [];

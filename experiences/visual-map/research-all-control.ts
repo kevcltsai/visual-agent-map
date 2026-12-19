@@ -1,6 +1,6 @@
 import { MultiResearch } from "./multi-research";
 import { StructureReviewControl } from "./structure-review-control";
-import { aiModeOptions } from "./ai-mode";
+import { aiModeOptions, briefOptions } from "./ai-mode";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
 import { MapWrite } from "./map-write";
@@ -208,6 +208,20 @@ export class ResearchAllControl {
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
     const run = async (): Promise<void> => {
       const reportProposals = this.reviewControl.treeProposalsReporter();
+      // What this run will do, said as it starts: the research switches are gone from the menu, so the notice names them.
+      // A switch the user had changed is gone: said once, with the first full research after the update.
+      const dropped = this.plugin.settings.researchSwitchesDropped === true;
+      new Notice(
+        [
+          t(settled.switches.web ? "ui.research_all_full_starting" : "ui.research_all_full_starting_offline"),
+          ...(dropped ? [t("ui.research_switches_dropped")] : [])
+        ].join(" "),
+        dropped ? 15000 : undefined
+      );
+      if (dropped) {
+        delete this.plugin.settings.researchSwitchesDropped;
+        void this.plugin.saveSettings();
+      }
       // The leaf batches' web tally, added up: research all posts the one notice, so the web lines belong in it.
       const web: ResearchWebTally = { searches: 0 };
       const addWeb = (settled: ResearchWebTally): void => addTally(web, settled);
@@ -534,7 +548,7 @@ export class ResearchAllControl {
   stopPlanning(): void {
     for (const planning of this.multiResearch.planningBatches) this.plugin.expansionCoordinator?.stop(planning);
   }
-  /** The batch of 淺研究: each card researched briefly once, from the outline of its tree; no plan, proofread, charts or videos. `key`: one card's own batch. */
+  /** The batch of 快速研究: each card researched briefly once, from the outline of its tree, then its charts; no plan, proofread or videos. `key`: one card's own batch. */
   runBriefs(
     ids: readonly string[],
     onWeb: (web: ResearchWebTally) => void,
@@ -546,7 +560,7 @@ export class ResearchAllControl {
       void this.multiResearch.startMultiResearch(
         {
           requirements: "",
-          settled: aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, false),
+          settled: briefOptions(aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true)),
           // A card that holds the user's own text keeps it.
           rewrite: false
         },

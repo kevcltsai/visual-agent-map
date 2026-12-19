@@ -102,7 +102,7 @@ export class HeaderLayout {
                     .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header)
               }
         );
-    // After it, what the arrow beside 全部研究 lists, in its order (tree-proof-menu.ts): the levels, 全部重新研究 and 全部校對, the switches.
+    // After it, what the arrow beside 全部研究 lists, in its order (tree-proof-menu.ts): the levels, 全部重新研究 and 全部校對, 研究設定….
     const anchor = header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header;
     const idle = runs && !this.host.researchBar().researchAllRunning();
     if (idle)
@@ -120,18 +120,9 @@ export class HeaderLayout {
         action: () => this.host.researchBar().pressResearchAll(anchor, true)
       });
     }
-    // The research switches, which a wide header has under the arrow beside 全部研究.
-    if (runs)
-      for (const entry of this.host.researchBar().switchItems())
-        items.push({
-          title: entry.title,
-          icon: entry.icon,
-          checked: entry.checked,
-          disabled: entry.disabled,
-          action: entry.toggle
-        });
+    // 「研究設定…」, last under the arrow beside 全部研究 too.
     if (runs) {
-      const { title, icon, run } = this.host.researchBar().summaryMaxItem();
+      const { title, icon, run } = this.host.researchBar().settingsItem();
       items.push({ title, icon, action: run });
     }
     const reader = header.querySelector<HTMLButtonElement>(".vam-reader-toggle");

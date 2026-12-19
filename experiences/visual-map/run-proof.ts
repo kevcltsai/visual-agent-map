@@ -104,8 +104,12 @@ export class RunProof {
    * The chapters with text in reading order, as the whole-book proofread reads them (prose only), with the program's own findings as hints.
    * A chapter with `ai-locked: true` is marked `locked`: it stays in the list (its text keeps the key), but the calls leave it out, and the
    * hints neither quote it nor count it (they number the chapters the call is sent).
+   * `withHints: false`: the texts alone (a key, or which chapters are locked), without the program's own checks over the whole book.
    */
-  async bookProofInput(drive: Drive): Promise<{
+  async bookProofInput(
+    drive: Drive,
+    withHints = true
+  ): Promise<{
     chapters: { id: string; title: string; text: string; raw: string; locked?: true; place?: AiBookChapter["place"] }[];
     hints: string[];
   }> {
@@ -142,6 +146,7 @@ export class RunProof {
       });
     }
     const chapters = ordered.filter(chapter => chapter.text);
+    if (!withHints) return { chapters, hints: [] };
     const sent = chapters.filter(chapter => !chapter.locked);
     const locked = new Set(chapters.filter(chapter => chapter.locked).map(chapter => chapter.id));
     const number = (id: string): string => {

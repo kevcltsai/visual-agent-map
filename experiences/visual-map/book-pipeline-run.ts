@@ -152,6 +152,7 @@ import {
   migrateLegacyCover,
   placeCover,
   putCoverBlock,
+  readCoverBlock,
   stripCoverBlock,
   trustedCoverBlock
 } from "../../core/book-pipeline/cover-block";
@@ -1169,28 +1170,30 @@ export class BookPipelineRuns {
       // Only the units that will really run are counted (the same key check the round makes: a hand-edited chapter is skipped), so the limit is raised for them alone.
       // A locked chapter (ai-flows AI lock) is not a unit; a round left with nothing but locked units is refused as locked, before any call.
       let lockedOut = false;
-      const chapterKey = async (id: string): Promise<string | undefined> => {
+      const chapterNow = async (id: string): Promise<{ key: string; aiLocked: boolean } | undefined> => {
         const info = drive.cards.get(id);
         const card = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
         return card
-          ? aiProofKey(cardRevision(drive.store.state, id), aiProofBody(chapterBody(card.detail)))
+          ? {
+              key: aiProofKey(cardRevision(drive.store.state, id), aiProofBody(chapterBody(card.detail))),
+              aiLocked: !!card.aiLocked
+            }
           : undefined;
       };
       const keyOf = (input: { chapters: readonly { text: string }[] }): string =>
         aiProofKey(0, input.chapters.map(chapter => chapter.text).join("\n\u0000\n"));
       const bookKey = async (): Promise<string | undefined> => {
-        const input = await this.proof.bookProofInput(drive).catch(() => undefined);
+        const input = await this.proof.bookProofInput(drive, false).catch(() => undefined);
         return input ? keyOf(input) : undefined;
       };
       const chapterIds: string[] = [];
       for (const id of effectiveOrder(data)) {
-        const key = await chapterKey(id);
-        if (key === undefined || !reopenAiRound(data, id, key).accepted) continue;
-        const info = drive.cards.get(id);
-        if (info && (await this.ports.readCard(info.path).catch(() => undefined))?.aiLocked) lockedOut = true;
+        const now = await chapterNow(id);
+        if (!now || !reopenAiRound(data, id, now.key).accepted) continue;
+        if (now.aiLocked) lockedOut = true;
         else chapterIds.push(id);
       }
-      const input = await this.proof.bookProofInput(drive).catch(() => undefined);
+      const input = await this.proof.bookProofInput(drive, false).catch(() => undefined);
       const reopened = input !== undefined ? reopenAiRound(data, undefined, keyOf(input)) : undefined;
       let withBook = !!reopened?.accepted;
       if (withBook && bookRoundAllLocked(reopened?.state.bookProof?.pending ?? [], input)) {
@@ -1234,7 +1237,7 @@ export class BookPipelineRuns {
           if (before !== undefined && drive.store.state.bookProof?.key === before) chaptersKey = before;
           for (const id of chapterIds) {
             if (!live()) break;
-            const key = await chapterKey(id);
+            const key = (await chapterNow(id))?.key;
             const opened =
               key !== undefined ? await drive.store.commit(state => reopenAiRound(state, id, key)) : undefined;
             if (!opened?.accepted) {
@@ -1338,6 +1341,8 @@ export class BookPipelineRuns {
     });
   }
 
+  /** Books (map and run) in which no card holds an old cover block: they are not read for one again in this session. */
+  private readonly coversMigrated = new Set<string>();
   /**
    * A map opens: each card of a book that is not running whose text still holds the program's own intact old cover block gets the
    * `book-cover` key and a line in its Sources list instead (the block is taken out); an edited block stays as it is.
@@ -1348,6 +1353,9 @@ export class BookPipelineRuns {
     const doc = await this.ports.readMap(mapPath);
     const read = readBookPipeline(doc);
     if (read.kind !== "usable") return;
+    const key = `${mapPath}\n${read.data.runId}`;
+    if (this.coversMigrated.has(key)) return;
+    let complete = true;
     const language = read.data.language ?? this.ports.config(mapPath).language;
     for (const id of effectiveOrder(read.data)) {
       const path = doc.nodes.find(node => node.id === id)?.path;
@@ -1357,6 +1365,7 @@ export class BookPipelineRuns {
         return;
       try {
         const card = await this.ports.readCard(path);
+        if (readCoverBlock(card.raw)) complete = false;
         const moved = migrateLegacyCover(card.raw, language, card.title);
         if (!moved || coverOwnership(card.raw) !== "program") continue;
         // A text-only change: the block goes, the record line and the one credit line come in, everything else stays as the owner wrote it.
@@ -1388,8 +1397,10 @@ export class BookPipelineRuns {
         );
       } catch {
         // One card that cannot be read or written does not stop the others; it is tried again at the next open.
+        complete = false;
       }
     }
+    if (complete) this.coversMigrated.add(key);
   }
 
   /** The card's result as the rerun compares it (memory only); undefined when the card cannot be read. */
@@ -1852,6 +1863,17 @@ export class BookPipelineRuns {
   // ---- the loop ----------------------------------------------------------------------------------------------------------------
   private async loop(drive: Drive): Promise<void> {
     const inflight = new Map<string, Promise<void>>();
+    try {
+      await this.rounds(drive, inflight);
+      await Promise.all(inflight.values());
+    } catch (error) {
+      // The run is over: what still works for it is stopped and waited for, so no call goes on without an owner or beside a resumed run.
+      drive.controller.abort();
+      await Promise.allSettled(inflight.values());
+      throw error;
+    }
+  }
+  private async rounds(drive: Drive, inflight: Map<string, Promise<void>>): Promise<void> {
     // Work in its post-write phase does not count against the write pool.
     const writing = (): number => [...inflight.keys()].filter(key => !drive.post.has(key)).length;
     const postDone = (key: string): void => {
@@ -2014,7 +2036,6 @@ export class BookPipelineRuns {
         woken = false;
       } else if (!started && !changed) break;
     }
-    await Promise.all(inflight.values());
   }
 
   /** The map's cards in reading order (every card, hidden ones too). */
@@ -2146,7 +2167,7 @@ export class BookPipelineRuns {
           return "dropped";
         }
         await outcome.after?.();
-        if (action.type === "card_plan") await this.neighbourPlans.refreshSkippedPlans(drive);
+        if (action.type === "card_plan") await this.neighbourPlans.refreshSkippedPlans(drive, nodeId);
         this.progress.recordDuration(drive, kind, nodeId, Date.parse(this.ports.now()), drive.store.state.phase);
         await report("ok");
         return "ok";
@@ -2514,7 +2535,8 @@ export class BookPipelineRuns {
     try {
       await this.ports.writePipelineFields(info.path, patch);
     } catch {
-      // the card is gone or unreadable: the in-memory stage still leads the run
+      // the card is gone or unreadable: the in-memory stage still leads the run (a restart reads the old one, so the log says it)
+      this.progress.log(drive, "fields_write", nodeId, "plan", "failed");
     }
   }
   /** The pipeline's role choice: true when written, false when the card's role is the owner's (or the card is gone). */

@@ -15,6 +15,9 @@ import { BookRefindSlot } from "./book-pipeline-refind-slot";
 import { showAppliedNotice } from "./book-applied-notice";
 import { rerenderReadingViews } from "./book-applied-highlight";
 import { effectiveOrder, readBookPipeline } from "../../core/book-pipeline/model";
+import { isNoteBackupPath } from "../../core/blocks/block-files";
+import { marker } from "../../core/repository-frontmatter";
+import { parseMap, type MapDocument } from "../../map-model";
 import { t } from "../../i18n";
 import { MarkdownView, Notice, TFile } from "obsidian";
 /** What the two chapter jobs (the reader's notes, "Find another picture") need from the plugin. */
@@ -140,15 +143,37 @@ export class BookChapterJobs {
   private applyBookNotes(path: string): void {
     this.bookNotesApply.press(path);
   }
-  /** Finds the chapter's map and card, then runs the runner's notes job (a refusal or failure is thrown to the controller). */
-  private async runBookNotes(path: string, signal: AbortSignal): Promise<NotesApplyResult> {
-    for (const { file, map } of await this.host.readableMaps()) {
+  /** The chapter's map and card: the map it was last seen in when that still has it, else the first map that does. */
+  private async findChapter(path: string): Promise<{ mapPath: string; nodeId: string }> {
+    const idIn = (map: MapDocument): string | undefined => {
       const node = map.nodes.find(item => item.path === path);
       const read = readBookPipeline(map);
-      if (node && read.kind === "usable" && effectiveOrder(read.data).includes(node.id))
-        return await this.host.applyNotes(file.path, node.id, { signal });
+      return node && read.kind === "usable" && effectiveOrder(read.data).includes(node.id) ? node.id : undefined;
+    };
+    const known = this.host.app().vault.getAbstractFileByPath(this.chapterMaps.get(path) ?? "");
+    if (known instanceof TFile) {
+      const map = await this.readMap(known);
+      const nodeId = map && idIn(map);
+      if (nodeId) return { mapPath: known.path, nodeId };
+    }
+    for (const { file, map } of await this.host.readableMaps()) {
+      const nodeId = idIn(map);
+      if (nodeId) return { mapPath: file.path, nodeId };
     }
     throw new BookPipelineRunError("missing");
+  }
+  /** One map file; undefined when it cannot be read as a map. */
+  private async readMap(file: TFile): Promise<MapDocument | undefined> {
+    try {
+      return parseMap(await this.host.app().vault.read(file));
+    } catch {
+      return undefined;
+    }
+  }
+  /** Finds the chapter's map and card, then runs the runner's notes job (a refusal or failure is thrown to the controller). */
+  private async runBookNotes(path: string, signal: AbortSignal): Promise<NotesApplyResult> {
+    const { mapPath, nodeId } = await this.findChapter(path);
+    return await this.host.applyNotes(mapPath, nodeId, { signal });
   }
   /** Finds the chapter's map and card, then runs the runner's picture job (a refusal or failure is thrown to the controller). */
   private async runBookRefind(
@@ -157,16 +182,8 @@ export class BookChapterJobs {
     signal: AbortSignal,
     direction?: RefindDirection
   ): Promise<RefindResult> {
-    for (const { file, map } of await this.host.readableMaps()) {
-      const node = map.nodes.find(item => item.path === path);
-      const read = readBookPipeline(map);
-      if (node && read.kind === "usable" && effectiveOrder(read.data).includes(node.id))
-        return await this.host.refindSlot(file.path, node.id, url, {
-          signal,
-          ...(direction ? { direction } : {})
-        });
-    }
-    throw new BookPipelineRunError("missing");
+    const { mapPath, nodeId } = await this.findChapter(path);
+    return await this.host.refindSlot(mapPath, nodeId, url, { signal, ...(direction ? { direction } : {}) });
   }
   /** Every markdown tab as the notes controller sees it. */
   private bookNoteLeaves(): NotesLeaf[] {
@@ -212,20 +229,52 @@ export class BookChapterJobs {
       })
     );
     if (!candidates.size) return found;
-    const maps = await this.host.readableMaps();
-    for (const { file, map } of maps) {
-      const read = readBookPipeline(map);
-      if (read.kind !== "usable") continue;
-      for (const node of map.nodes)
-        if (candidates.has(node.path) && effectiveOrder(read.data).includes(node.id)) {
-          found.add(node.path);
-          this.chapterMaps.set(node.path, file.path);
+    const maps = await this.bookChapters();
+    for (const [mapPath, chapters] of maps)
+      for (const path of candidates)
+        if (chapters.has(path)) {
+          found.add(path);
+          this.chapterMaps.set(path, mapPath);
         }
-    }
     // A closed, renamed or deleted map, or a chapter that left the book, no longer points anywhere.
-    const live = new Set(maps.map(({ file }) => file.path));
     for (const [chapter, mapPath] of this.chapterMaps)
-      if (!live.has(mapPath) || (candidates.has(chapter) && !found.has(chapter))) this.chapterMaps.delete(chapter);
+      if (!maps.has(mapPath) || (candidates.has(chapter) && !found.has(chapter))) this.chapterMaps.delete(chapter);
     return found;
   }
+  /** What {@link bookChapters} last read of each map file, and the state of the file it read it from. */
+  private readonly mapsRead = new Map<string, { mtime: number; size: number; chapters?: Set<string> }>();
+  /** The chapter notes of every readable map (none: no usable picture book), by map path. Only a map file that changed since the last look is read. */
+  private async bookChapters(): Promise<Map<string, Set<string>>> {
+    const { vault, metadataCache } = this.host.app();
+    const files = vault
+      .getMarkdownFiles()
+      .filter(
+        file =>
+          marker(metadataCache.getFileCache(file)?.frontmatter?.["visual-agent-map"]) && !isNoteBackupPath(file.path)
+      )
+      .sort((a, b) => a.path.localeCompare(b.path));
+    const out = new Map<string, Set<string>>();
+    for (const file of files) {
+      const { mtime, size } = file.stat;
+      const path = file.path;
+      let held = this.mapsRead.get(path);
+      if (held?.mtime !== mtime || held.size !== size) {
+        const map = await this.readMap(file);
+        held = { mtime, size, ...(map ? { chapters: chapterPathsOf(map) } : {}) };
+        this.mapsRead.set(path, held);
+      }
+      if (held.chapters) out.set(path, held.chapters);
+    }
+    const present = new Set(files.map(file => file.path));
+    for (const path of this.mapsRead.keys()) if (!present.has(path)) this.mapsRead.delete(path);
+    return out;
+  }
+}
+
+/** The notes of the map that are chapters of its picture book. */
+function chapterPathsOf(map: MapDocument): Set<string> {
+  const read = readBookPipeline(map);
+  if (read.kind !== "usable") return new Set();
+  const order = new Set(effectiveOrder(read.data));
+  return new Set(map.nodes.filter(node => order.has(node.id)).map(node => node.path));
 }

@@ -236,11 +236,13 @@ export class BookChapterRewrite {
   why(node: MapNode, gate2Only = false): string | undefined {
     const path = this.host.session.path;
     if (!this.host.session.map || !path || !this.host.hasBookPipeline()) return undefined;
+    const progress = this.host.plugin.getBookPipelineProgress(path);
+    // Asked for every card of a paint: a run known to be elsewhere needs no look at the saved book.
+    if (gate2Only && progress && progress.phase !== "gate2") return undefined;
     const read = readBookPipeline(this.host.session.map);
     if (read.kind !== "usable") return undefined;
     // A card the owner added later is not in the book's order; the rerun would only fail with "missing".
     if (!effectiveOrder(read.data).includes(node.id)) return undefined;
-    const progress = this.host.plugin.getBookPipelineProgress(path);
     const phase = progress?.phase ?? read.data.phase;
     // The card button is only for gate 2: once the owner accepted the book it goes away (the right-click item stays).
     // A book stopped in the writing phase (not a map pause) may also rerun one chapter.

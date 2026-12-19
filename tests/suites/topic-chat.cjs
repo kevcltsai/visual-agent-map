@@ -613,7 +613,7 @@ const finished = h => waitFor(() => h.plugin.running.size === 0 && h.plugin.acti
 const researched = async h => { const load0 = h.view.mapWrite.hydrate; h.view.mapWrite.hydrate = async () => { await load0(); for (const note of h.view.notes.values()) note.status = 'completed'; }; await h.view.mapWrite.hydrate(); };
 const stubResearch = h => {
   const calls = [];
-  h.view.researchRun.runAgent = async (node, done, failed, request, accepted) => {
+  h.view.researchRun.runAgent = async (node, { done, failed, request, accepted }) => {
     const call = { node, request, done, failed, gate: deferred() };
     calls.push(call); accepted?.();
     return { finished: call.gate.promise };
@@ -1979,7 +1979,7 @@ integrationTest('topic chat steer: an addition typed while the subtopics are res
 
 integrationTest('topic chat steer: research and expand hand the steer on; a synthesis without researching first passes the same one', async () => {
   const h = await harness(); const entry0 = () => h.entry('a'); const got = {};
-  h.view.researchRun.runAgent = async (node, done, failed, request, accepted, runOnce, steer) => { got.research = steer; accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
+  h.view.researchRun.runAgent = async (node, { done, accepted, steer }) => { got.research = steer; accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
   h.view.cardContext.detailTemplateFor = async () => undefined;
   h.plugin.outlineGeneration = { generate: async (_r, _s, steer) => { got.expand = steer; return outlineOf('# Body\n## Light'); } };
   await h.host('a').submit('research', 'x'); await finished(h);
@@ -2118,7 +2118,7 @@ const stubChain = (h, on = () => true) => {
     const key = nameOf(h, node.id); steps.push({ key, options, direction });
     accepted(); if ((await on(key, steps.at(-1))) !== false) observer.onWritten();
   };
-  h.view.researchRun.runAgent = async (node, done, failed, request, accepted) => { research.push({ key: nameOf(h, node.id), mode: request.researchMode, addCharts: request.addCharts }); accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
+  h.view.researchRun.runAgent = async (node, { done, request, accepted }) => { research.push({ key: nameOf(h, node.id), mode: request.researchMode, addCharts: request.addCharts }); accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
   h.view.cardContext.detailTemplateFor = async () => undefined;
   return { steps, research };
 };
@@ -2128,7 +2128,7 @@ const openOtherWay = async (h, depth, { text = 'all' } = {}) => {
   const host = h.host('root');
   const keep = { synth: h.view.synthesisDialog.startSynthesis, agent: h.view.researchRun.runAgent };
   h.view.synthesisDialog.startSynthesis = async (_n, _o, _d, _f, accepted, observer) => { accepted(); observer.onWritten(); };
-  h.view.researchRun.runAgent = async (_n, done, _f, _r, accepted) => { accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
+  h.view.researchRun.runAgent = async (_n, { done, accepted }) => { accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
   assert.equal(await host.submit('synthesize', text), true);
   await waitFor(() => !h.entry('root').session.running);
   h.view.synthesisDialog.startSynthesis = keep.synth;
@@ -2282,7 +2282,7 @@ integrationTest('topic chat batch research shows the proofread and picture lines
   // Plan steps of a research-first chain.
   const c = await harness(); await deepen(c); stubChain(c);
   const agent = c.view.researchRun.runAgent;
-  c.view.researchRun.runAgent = (node, done, ...rest) => agent(node, result => done({ ...result, proof: PROOF, image: { added: true } }), ...rest);
+  c.view.researchRun.runAgent = (node, run) => agent(node, { ...run, done: result => run.done({ ...result, proof: PROOF, image: { added: true } }) });
   const text = await startDeep(c, 'research-first');
   assert.ok(text.includes(t('ui.proof_prefix_0', t('ui.proof_clean'))) && text.includes(t('ui.image_prefix_0', t('ui.image_batch_added_0', 2))), `two researched leaves, as counts: ${text}`);
   // A research_standard action: the lines come with the answer.

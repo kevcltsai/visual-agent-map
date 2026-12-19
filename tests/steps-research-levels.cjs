@@ -978,7 +978,7 @@ test('a light research keeps the deep form of the summary and drops only charts 
 
 test('a card researched by itself (card menu, topic chat, new card) also looks up first, on the web look-up model', async () => {
   const run = async (h, extra = {}) => {
-    const handle = await h.view.researchRun.runAgent(h.kids[0], undefined, undefined, { task: 'find the rent', researchMode: 'research', researchDepth: 'normal', visualMode: 'off', planBrief: 'POINTS', ...extra });
+    const handle = await h.view.researchRun.runAgent(h.kids[0], { request: { task: 'find the rent', researchMode: 'research', researchDepth: 'normal', visualMode: 'off', planBrief: 'POINTS', ...extra } });
     await handle.finished;
     await settled();
   };
@@ -1203,8 +1203,8 @@ test('a deep summary whose call failed names the first three cards and how many 
 test('the light and the deep research name the card that failed', async () => {
   for (const start of [h => h.view.treeProof.levels.start('preview'), h => h.view.treeProof.levels.card(h.kids[1].id), async h => { await RA(h); await ended(h); }]) {
     const h = await tree();
-    const research = h.view.researchRun.researchChild.bind(h.view.researchRun);
-    h.view.researchRun.researchChild = (child, ...rest) => child.id === h.kids[1].id ? Promise.reject(new Error('no reply')) : research(child, ...rest);
+    const research = h.view.researchRun.researchCard.bind(h.view.researchRun);
+    h.view.researchRun.researchCard = (child, ...rest) => child.id === h.kids[1].id ? Promise.reject(new Error('no reply')) : research(child, ...rest);
     await start(h);
     await settled();
     assert.ok(notices.at(-1).includes('1 failed. Failed: Kid2.'), notices.at(-1));
@@ -1249,8 +1249,8 @@ test('a call that failed but whose card another call answered for shows no error
 
 test('a deep research names a card that was deleted after it failed, and the cards of a failed plan', async () => {
   const h = await tree();
-  const research = h.view.researchRun.researchChild.bind(h.view.researchRun);
-  h.view.researchRun.researchChild = (child, ...rest) => child.id === h.kids[1].id ? Promise.reject(new Error('no reply')) : research(child, ...rest);
+  const research = h.view.researchRun.researchCard.bind(h.view.researchRun);
+  h.view.researchRun.researchCard = (child, ...rest) => child.id === h.kids[1].id ? Promise.reject(new Error('no reply')) : research(child, ...rest);
   const describe = h.view.cardContext.describeForReview.bind(h.view.cardContext);
   h.view.cardContext.describeForReview = id => id === h.kids[1].id ? undefined : describe(id);
   await RA(h);

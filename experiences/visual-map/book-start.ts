@@ -340,18 +340,14 @@ export class BookStart {
     };
     this.bookBar.bookAuthoring.set(node.path, Date.now());
     try {
-      await this.researchRun.researchChild(
-        node,
-        input.signal,
-        () => undefined,
+      await this.researchRun.researchCard(node, {
         choices,
-        false,
-        () => {
+        signal: input.signal,
+        charts: false,
+        onResult: () => {
           written = true;
         },
-        undefined,
-        undefined,
-        {
+        book: {
           pipeline: {
             authorize: input.authorize,
             finalize: input.finalize,
@@ -374,7 +370,7 @@ export class BookStart {
           },
           template: "book-chapter"
         }
-      );
+      });
     } catch {
       // The outcome comes from the flags above and the signal; the error text is never inspected.
     } finally {

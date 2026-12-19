@@ -1147,7 +1147,7 @@ test('1-ii undo order: research writes the suggestion; apply, undo, redo and a m
   const original = h.raw(a), before = await h.repo.readNote(a.path);
   h.view.cardContext.mapStyle = async () => ({ style: undefined });
   h.reply.titleSuggestion = { title: SUGGESTED.title, reason: SUGGESTED.reason };
-  const handle = await h.view.researchRun.runAgent(a, undefined, undefined, { task: 'go', ...research });
+  const handle = await h.view.researchRun.runAgent(a, { request: { task: 'go', ...research } });
   await handle.finished;
   await h.view.mapWrite.hydrate();
   assert.equal(h.view.notes.get(a.id).titleSuggestion?.for, 'A', 'research stored the suggestion for the title it ran on');

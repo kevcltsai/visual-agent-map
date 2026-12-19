@@ -90,19 +90,24 @@ export function shapeInsets(shape: ViewerShape, content: { width: number; height
   return { top: vertical, right: side, bottom: vertical, left: side };
 }
 
-/** Sets the padding of a card whose shape is an SVG from the text's measured height (the map's `fitKindShapePadding`). */
-export function fitShapePadding(card: HTMLElement, shape: ViewerShape): void {
-  if (!hasSvgShape(shape)) return;
-  const width = card.offsetWidth;
-  if (!width) return;
-  const fixedHeight = card.style.height;
-  if (fixedHeight) card.style.removeProperty("height");
-  try {
+/**
+ * Sets the padding of the cards whose shape is an SVG from the text's measured height (the map's `fitKindShapePadding`).
+ * All cards are written, then all are read, so the browser lays the page out once and not once per card.
+ */
+export function fitShapePaddings(cards: readonly { card: HTMLElement; shape: ViewerShape }[]): void {
+  const fitted = cards
+    .filter(({ shape }) => hasSvgShape(shape))
+    .map(({ card, shape }) => ({ card, shape, width: card.offsetWidth, fixedHeight: card.style.height }))
+    .filter(({ width }) => width);
+  for (const { card, shape, width, fixedHeight } of fitted) {
+    if (fixedHeight) card.style.removeProperty("height");
     const sides = shapeInsets(shape, { width, height: 0 });
     card.style.padding = `0 ${sides.right}px 0 ${sides.left}px`;
-    const insets = shapeInsets(shape, { width, height: card.clientHeight });
-    card.style.padding = `${insets.top}px ${insets.right}px ${insets.bottom}px ${insets.left}px`;
-  } finally {
-    if (fixedHeight) card.style.height = fixedHeight;
   }
+  const heights = fitted.map(({ card }) => card.clientHeight);
+  fitted.forEach(({ card, shape, width, fixedHeight }, index) => {
+    const insets = shapeInsets(shape, { width, height: heights[index] });
+    card.style.padding = `${insets.top}px ${insets.right}px ${insets.bottom}px ${insets.left}px`;
+    if (fixedHeight) card.style.height = fixedHeight;
+  });
 }

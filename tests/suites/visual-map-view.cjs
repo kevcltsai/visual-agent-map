@@ -1679,7 +1679,7 @@ test('ai-mode helpers: the stored map value is still sanitized; the options foll
   assert.deepEqual(opts(), { researchMode: 'research', researchDepth: 'normal', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard', searchOptional: true, switches: on });
   assert.deepEqual(opts(true, true, 'normal', false, false), { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', videoMode: 'off', mapAiMode: 'quick', searchOptional: true, switches: { web: false, charts: false } });
   assert.equal(opts(false).visualMode, 'off', 'the find-images setting off'); assert.equal(opts(true, false).videoMode, 'off', 'the find-videos setting off');
-  assert.deepEqual(opts(true, true, 'fast'), { researchMode: 'research', researchDepth: 'fast', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard', searchOptional: true, switches: on });
+  assert.deepEqual(opts(true, true, 'fast'), { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', videoMode: 'off', mapAiMode: 'standard', searchOptional: true, switches: on });
   assert.equal(opts(true, true, 'deep').researchDepth, 'deep');
   for (const removed of ['noteAiMode', 'researchModeOf', 'hasKnowledgeGapMarker', 'DEFAULT_MAP_AI_MODE']) assert.equal(mode[removed], undefined, `${removed} is gone`);
 });

@@ -144,6 +144,7 @@ export class TreeProofControl {
           .catch(() => {});
         return taken;
       },
+      outdatedTabs: (path, tabIds) => this.levels.plainRun.outdatedTabs(path, host.session().map!, tabIds),
       mutate: work => host.plugin().mutate(work),
       opened: () => host.plainPorts().opened,
       shown: cards => {
@@ -161,6 +162,7 @@ export class TreeProofControl {
       app: () => host.plugin().app,
       plainView: () => this.plain,
       editable: () => !host.closed() && !host.plainPorts().presentation && !!host.session().map,
+      rewrite: rootId => void this.rewritePlain([rootId]),
       rewriteAgain: rootId => void this.rewritePlain([rootId], true),
       view: () => {
         const el = host.plainPorts().mapCamera.mapCanvas.viewportEl,

@@ -239,3 +239,16 @@ test('not a full-text request: a block the model forges under the VAM label is r
   const untouched = await service([], reply(odd), undefined).svc.askModel(plain, 'claude:sonnet', 'low');
   assert.equal(untouched.detail, odd);
 });
+
+test('Stop while a page is being fetched ends the task at once', async () => {
+  const controller = new AbortController();
+  let arrive, ended;
+  const { svc } = service([opened(BLOB)], reply(), () => new Promise(resolve => { arrive = resolve; }));
+  const task = svc.askModel(context(), 'claude:sonnet', 'low', controller.signal).catch(error => { ended = error.name; });
+  while (!arrive) await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  for (let i = 0; i < 20 && !ended; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ended, 'AbortError', 'it does not wait for the page');
+  arrive(textFile('late'));
+  await task;
+});

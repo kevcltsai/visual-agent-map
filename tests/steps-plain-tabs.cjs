@@ -599,10 +599,67 @@ test('⋯ has four entries at most and the dialog two fields; a template only fi
   const modal = read('experiences/visual-map/plain-tab-modal.ts');
   assert.equal(modal.match(/\.add(Text|TextArea|Toggle|Dropdown)\(/g).length, 2);
   for (const language of ['en', 'zh-TW', 'zh-CN'])
-    for (const id of ['plain', 'kid', 'friend']) {
+    for (const id of templates.BUILTIN_PLAIN_TEMPLATES) {
       assert.ok(translate(language, `ui.plain_template_${id}`).length <= tabs.PLAIN_NAME_MAX);
       assert.ok(translate(language, `ui.plain_template_${id}_tone`).length <= tabs.PLAIN_INSTRUCTION_MAX);
     }
+  for (const id of templates.BUILTIN_PLAIN_TEMPLATES) assert.ok(translate('zh-TW', `ui.plain_template_${id}`).length <= 6, `${id}: a short chip`);
+});
+
+// ---- 語氣範本: the user's list in the settings ----
+const templates = load('core/plain-language/templates.ts');
+/** A Setting stand-in of real stand-in elements: buttons, the two fields and the row's control element. */
+function fakeSetting(contentEl) {
+  const settingEl = contentEl.createDiv('setting-item');
+  const controlEl = settingEl.createDiv('setting-item-control');
+  const field = tag => {
+    const inputEl = controlEl.createEl(tag);
+    const component = { inputEl, setValue(v) { inputEl.value = v; return this; }, getValue: () => inputEl.value, setPlaceholder() { return this; } };
+    return component;
+  };
+  return {
+    settingEl, controlEl, nameEl: settingEl.createDiv('setting-item-name'),
+    setName(name) { this.nameEl.setText(name); return this; }, setDesc() { return this; }, setClass() { return this; },
+    addText(build) { build(field('input')); return this; }, addTextArea(build) { build(field('textarea')); return this; },
+    addButton(build) { const buttonEl = controlEl.createEl('button'); const component = { buttonEl, setButtonText(text) { buttonEl.setText(text); return this; }, setCta() { return this; }, onClick(fn) { buttonEl.addEventListener('click', fn); return this; } }; build(component); return this; }
+  };
+}
+const domSupport = require('./support-dom.cjs');
+const { PlainTabModal } = load('experiences/visual-map/plain-tab-modal.ts', { obsidian: { ...obsidian, Modal: domSupport.makeModal(), Setting: class { constructor(el) { return fakeSetting(el); } } } });
+function tabDialog(list) {
+  const result = { answer: undefined };
+  const modal = new PlainTabModal({}, undefined, list, answer => { result.answer = answer; });
+  modal.open();
+  result.modal = modal;
+  result.chips = list.length ? domSupport.findAll(modal.contentEl.children[0], item => item.tag === 'button').map(item => item.text) : [];
+  result.rows = modal.contentEl.children.length;
+  result.fields = domSupport.findAll(modal.contentEl, item => item.tag === 'input' || item.tag === 'textarea');
+  return result;
+}
+
+test('語氣範本: the built-ins are five, each a short name and a tone within the tab limits, in every language', () => {
+  assert.deepEqual([...templates.BUILTIN_PLAIN_TEMPLATES], ['plain', 'kid', 'friend', 'conclusion', 'expert']);
+  assert.deepEqual(plain(templates.builtinPlainTemplates('zh-TW').map(item => item.name)), ['白話', '十歲小孩', '像朋友聊天', '先講結論', '給內行人看']);
+});
+
+test('語氣範本: the tab dialog offers the saved list in order and a chip fills the two fields', () => {
+  const list = [{ name: '我的', tone: '我的語氣' }, { name: '白話', tone: '白話語氣' }];
+  const dialog = tabDialog(list);
+  assert.deepEqual(dialog.chips, ['我的', '白話']);
+  domSupport.button(dialog.modal.contentEl, '我的').click();
+  assert.deepEqual(dialog.fields.map(field => field.value), ['我的', '我的語氣']);
+});
+
+test('語氣範本: with no template the dialog has no 範本 row', () => {
+  assert.equal(tabDialog([]).rows, tabDialog([{ name: 'a', tone: 'b' }]).rows - 1);
+});
+
+test('語氣範本: a saved list is read as saved (an empty one stays empty), bad entries are dropped and the fields cut to the tab limits', () => {
+  assert.equal(templates.normalizePlainTemplates(undefined), undefined);
+  assert.deepEqual(plain(templates.normalizePlainTemplates([])), []);
+  const long = templates.normalizePlainTemplates([{ name: '  a   b ', tone: 'x'.repeat(400) }, { name: '', tone: 't' }, 'x', { name: 'n' }, { name: 'n'.repeat(30), tone: 't' }]);
+  assert.deepEqual(plain(long.map(item => item.name)), ['a b', 'n'.repeat(tabs.PLAIN_NAME_MAX)]);
+  assert.equal(long[0].tone.length, tabs.PLAIN_INSTRUCTION_MAX);
 });
 
 test('the cards are placed on a copy for the longer texts: only what a taller card covers moves, and the map itself is never changed', async () => {

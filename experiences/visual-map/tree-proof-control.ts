@@ -170,6 +170,7 @@ export class TreeProofControl {
     this.plainBar = new PlainTabBar({
       app: () => host.plugin().app,
       plainView: () => this.plain,
+      templates: () => host.plugin().settings.plainTemplates ?? [],
       editable: () => !host.closed() && !host.plainPorts().presentation && !!host.session().map,
       rewrite: (rootId, all) => void this.rewritePlain([rootId], all),
       pending: (rootId, tab) => this.levels.plainPending(rootId, tab),

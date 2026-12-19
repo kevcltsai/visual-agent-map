@@ -3107,6 +3107,7 @@ export const en = {
   "ui.settings_group_debug": "Debugging",
   "ui.settings_group_workspace": "Workspace",
   "ui.settings_group_book": "Models for picture books",
+  "ui.settings_group_plain_templates": "Tone templates",
   "ui.settings_language_desc": "Only changes VAM, not Obsidian's language.",
   "ui.settings_model_in_chat": "Set them in the chat box. Every mind map, chat and note uses them.",
   "ui.settings_ai_task_timeout_name": "AI task time limit",
@@ -4063,6 +4064,12 @@ export const en = {
   "ui.plain_template_friend": "Friendly chat",
   "ui.plain_template_friend_tone":
     "Like telling a friend over coffee: relaxed, spoken, talk to “you”, with a question now and then, never stiff.",
+  "ui.plain_template_conclusion": "Conclusion first",
+  "ui.plain_template_conclusion_tone":
+    "Open with the conclusion in the first sentence, then give two or three sentences on why. No warm-up, no background build-up.",
+  "ui.plain_template_expert": "For experts",
+  "ui.plain_template_expert_tone":
+    "Write for someone who already knows the field. Use the technical terms without explaining the basics; spend the words on details, limits and open debates.",
   "ui.plain_writing_0_1": "Rewriting {0}/{1}",
   "ui.plain_lacking_0": "Not enough to go on: {0}. Research these cards in Original first, then rewrite.",
   "ui.plain_outdated_0": "Original updated on {0} card(s)",
@@ -4073,7 +4080,10 @@ export const en = {
   "ui.plain_refused_other": "the reply was incomplete",
   "ui.plain_start_0": "Tab rewrite: rewriting {0} cards.",
   "ui.plain_start_all_0": "Tab rewrite: rewriting all {0} cards again.",
-  "ui.plain_start_rest_0": "Tab rewrite: writing only the {0} cards not written last time."
+  "ui.plain_start_rest_0": "Tab rewrite: writing only the {0} cards not written last time.",
+  "ui.plain_templates_intro": "Names and tones you can apply when adding a tab.",
+  "ui.plain_templates_add": "New template",
+  "ui.plain_templates_delete": "Delete"
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -1,6 +1,7 @@
 import { parseRecipeRef, STYLE_KINDS } from "./ai/note-style-recipe";
 import { normalizeTemplates } from "./ai/detail-templates";
 import { normalizePresets } from "./ai/prompt-presets";
+import { builtinPlainTemplates, normalizePlainTemplates } from "./core/plain-language/templates";
 import { normalizeReasoningLevel } from "./ai/task-policy";
 import {
   AI_TASK_TIMEOUT_CHOICES,
@@ -99,10 +100,12 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
   const bookModel = (key: "bookPlanModel" | "bookWriteModel" | "bookImageModel" | "bookProofModel", fallback: string) =>
     savedModel(saved?.[key], savedModel(backup?.[key], fallback));
   const bookWriteModel = bookModel("bookWriteModel", DEFAULT_SETTINGS.bookWriteModel);
+  const language = initialUiLanguage(saved?.language, appLocale);
   return {
     ...DEFAULT_SETTINGS,
     detailTemplates: normalizeTemplates(saved?.detailTemplates),
     promptPresets: normalizePresets(saved?.promptPresets),
+    plainTemplates: normalizePlainTemplates(saved?.plainTemplates) ?? builtinPlainTemplates(language),
     defaultDetailTemplateId:
       typeof saved?.defaultDetailTemplateId === "string" ? saved.defaultDetailTemplateId : undefined,
     ...(typeof saved?.defaultNoteStyleId === "string" && saved.defaultNoteStyleId
@@ -128,7 +131,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
           )
         }
       : {}),
-    language: initialUiLanguage(saved?.language, appLocale),
+    language,
     workspaceFolder: savedWorkspace,
     topicsFolder: saved?.topicsFolder || DEFAULT_SETTINGS.topicsFolder,
     ...resolveMapFolders(saved),

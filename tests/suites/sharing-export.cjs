@@ -907,6 +907,55 @@ test('share exporter covers: a cover and an annotated image on a picture a note 
   assert.equal(Object.keys(result.payload.assets).length, 2, 'two pictures, not four');
 });
 
+test('share exporter covers: naming the cover pictures looks each registered picture up once, not once per cover', async () => {
+  const count = 40;
+  const extraNodes = Array.from({ length: count }, (_, i) => ({ id: `n${i}`, path: `Folder/N${i}.md`, parentId: 'a', x: 0, y: 0, collapsed: false }));
+  const files = extraNodes.map((_, i) => `Pics/p${i}.png`);
+  const harness = matchMapHarness({ files: [...files, 'Pics/shared.png'], extraNodes, covers: Object.fromEntries(extraNodes.map((node, i) => [node.id, files[i]])), notes: { a: `Body\n\n${files.slice(0, 20).map(file => `![[${file.slice(5)}]]`).join('\n\n')}` } });
+  await harness.exporter.ensureRendered(ticket(), () => {});
+  const cache = harness.exporter.app.metadataCache;
+  const real = cache.getFirstLinkpathDest;
+  let lookups = 0;
+  cache.getFirstLinkpathDest = (...args) => { lookups++; return real(...args); };
+  const registered = harness.exporter.registry.entries();
+  harness.exporter.nameExtraImages();
+  assert.equal(harness.exporter.registry.entries().length, registered.length, 'every cover has a name already');
+  // Note a names p0.png first (image-1); the cover of n0 is the same file, so it takes that name and not its own later one.
+  assert.equal(harness.exporter.coverNames.get('n0'), 'image-1');
+  assert.equal(harness.exporter.coverNames.get('n39'), registered.find(item => item.ref === 'Pics/p39.png').name);
+  assert.ok(lookups <= registered.length, `one lookup per registered picture (${registered.length}), got ${lookups}`);
+});
+
+test('share exporter pictures: three are converted at a time, the file keeps their order, and a cancelled build stores nothing more', async () => {
+  const files = Array.from({ length: 8 }, (_, i) => `Pics/p${i}.png`);
+  const run = async (current, delay) => {
+    const harness = matchMapHarness({ files, notes: { a: files.map(file => `![[${file.slice(5)}]]`).join('\n\n') } });
+    await harness.exporter.ensureRendered(ticket(), () => {});
+    let open = 0, most = 0, reads = 0;
+    harness.exporter.app.vault.readBinary = async file => {
+      reads++; most = Math.max(most, ++open);
+      await new Promise(resolve => setTimeout(resolve, delay(Number(file.path.match(/\d/)[0]))));
+      open--; throw new Error('unreadable');
+    };
+    const progress = [];
+    const done = harness.exporter.ensureImages({ ...ticket(), isCurrent: current }, value => progress.push(value.done));
+    return { harness, done, progress, most: () => most, reads: () => reads };
+  };
+  const full = await run(() => true, i => (i % 3 === 0 ? 20 : 1));
+  await full.done;
+  assert.equal(full.most(), 3);
+  assert.deepEqual([...full.harness.exporter.images.keys()], files.map((_, i) => `image-${i + 1}`), 'in the order the notes show them');
+  assert.deepEqual(full.progress, [...full.progress].sort((a, b) => a - b), 'the count never goes back');
+  assert.equal(full.progress.at(-1), 8);
+  let live = true;
+  const cut = await run(() => live, () => 5);
+  live = false;
+  await assert.rejects(cut.done, { name: 'StaleBuildError' });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(cut.harness.exporter.images.size, 0);
+  assert.equal(cut.reads(), 3, 'no picture starts after the build was cancelled');
+});
+
 test('share exporter covers: without images or without notes there is no asset, no cover and a placeholder image; an unreadable picture counts as failed', async () => {
   const build = () => matchMapHarness({ canvasItems: [anchoredImage()], covers: { a: 'Pics/shared.png', b: 'Pics/cover-b.png' }, notes: { a: 'Body' }, unreadable: ['Pics/cover-b.png'] });
   for (const options of [{ includeDetail: true, includeImages: false }, { includeDetail: false, includeImages: true }, { includeDetail: false, includeImages: false }]) {

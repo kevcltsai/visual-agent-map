@@ -395,3 +395,21 @@ test('default attachment setting (vault root): a picture dropped on a card goes 
   assert.deepEqual(h.mediaFiles(), []);
   assert.equal(h.entries.length, 1, 'one undo step');
 });
+
+test('three pictures dropped at once are read back and drawn once, with one undo step each; also when the last one fails', async () => {
+  const h = await harness();
+  let refreshes = 0;
+  const refresh = h.view.mapWrite.refreshAfterSavedChange.bind(h.view.mapWrite);
+  h.view.mapWrite.refreshAfterSavedChange = () => { refreshes++; return refresh(); };
+  const drop = names => h.view.imageDrop.attachCardImages(h.node, names.map(name => file(png(400, name.charCodeAt(0)), { name })));
+  await drop(['a.png', 'b.png', 'c.png']);
+  assert.equal(refreshes, 1);
+  assert.equal(h.entries.length, 3, 'one undo step per picture');
+  assert.equal((h.note().match(/!\[\[Media\/[abc]\.png\]\]/g) ?? []).length, 3);
+  const process = h.app.vault.process;
+  h.app.vault.process = (target, change) => process.call(h.app.vault, target, content => { const next = change(content); if (next.includes('e.png')) throw new Error('injected write failure'); return next; });
+  await drop(['d.png', 'e.png']);
+  h.app.vault.process = process;
+  assert.equal(h.entries.length, 4);
+  assert.equal(refreshes, 2, 'the picture that was stored still shows');
+});

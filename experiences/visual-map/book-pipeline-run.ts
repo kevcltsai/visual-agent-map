@@ -2146,7 +2146,7 @@ export class BookPipelineRuns {
           return "dropped";
         }
         await outcome.after?.();
-        if (action.type === "card_plan") await this.neighbourPlans.refreshSkippedPlans(drive);
+        if (action.type === "card_plan") await this.neighbourPlans.refreshSkippedPlans(drive, nodeId);
         this.progress.recordDuration(drive, kind, nodeId, Date.parse(this.ports.now()), drive.store.state.phase);
         await report("ok");
         return "ok";

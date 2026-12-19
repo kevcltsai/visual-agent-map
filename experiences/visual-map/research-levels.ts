@@ -185,8 +185,10 @@ const researchedContent = (note: Note): string =>
 
 /** 全部研究深摘要 and 全部研究淺研究 on this map. They share 全部研究's run key, so its button shows them and stops them. */
 export class ResearchLevels {
-  /** True while the run is 全部改寫 of a tab, which the stop button and the tags name. */
+  /** True while the run is the rewrite of a tab, which the stop item and the tags name. */
   plainRunning = false;
+  /** The trees whose tab is being rewritten now: their bookmark's ⋯ offers the stop. */
+  plainRoots: ReadonlySet<string> = new Set();
   /** The cards whose outline is being written now (their tag says so). */
   private writing: { path: string; ids: Set<string>; tabs?: ReadonlyMap<string, PlainTab> } | null = null;
   /** The notes whose summary is being written anew, each by its own call. */
@@ -257,6 +259,7 @@ export class ResearchLevels {
       live: () => !this.host.closed() && this.session.path === path && this.session.map?.id === map.id
     };
     this.plainRunning = !!plain;
+    this.plainRoots = new Set(plain ? trees.map(tree => tree.cards[0].id) : []);
     this.host.render();
     try {
       await (plain
@@ -269,9 +272,19 @@ export class ResearchLevels {
     } finally {
       this.writing = null;
       this.plainRunning = false;
+      this.plainRoots = new Set();
       this.host.researchAllRuns().end(key, controller);
       if (!this.host.closed()) this.host.render();
     }
+  }
+  /** How many cards of this tree a rewrite of `tab` would write now; 0 also where the tree cannot be rewritten. */
+  async plainPending(rootId: string, tab: PlainTab): Promise<number> {
+    const map = this.session.map;
+    if (!map) return 0;
+    const trees = levelTrees(this.host.cardContext().subtreePlanNodes(), "plain", [rootId], id =>
+      this.host.cardContext().isFinalQuestionId(id)
+    );
+    return this.plainRun.pending(trees, map, tab);
   }
   private markWriting(path: string, ids: ReadonlySet<string>, tabs?: ReadonlyMap<string, PlainTab>): void {
     this.writing = { path, ids: new Set(ids), tabs };

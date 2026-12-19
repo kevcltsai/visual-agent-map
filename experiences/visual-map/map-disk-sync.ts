@@ -153,12 +153,10 @@ export class MapDiskSync {
     // Only notes changed (the map and the settings did not): the others are as this view has them.
     const only =
       scope && snapshot.full === null && !snapshot.paths.has(path) && !structureChanged ? snapshot.paths : undefined;
+    // A note this view lacks (its read failed, or it was gone) is read too, so it is compared as well.
+    const compared = only && map.nodes.filter(node => only.has(node.path) || !this.notes.has(node.id));
     const shown = (): string =>
-      JSON.stringify(
-        only
-          ? map.nodes.filter(node => only.has(node.path)).map(node => this.notes.get(node.id) ?? null)
-          : Array.from(this.notes)
-      );
+      JSON.stringify(compared ? compared.map(node => this.notes.get(node.id) ?? null) : Array.from(this.notes));
     const before = shown();
     const hydrationMap = this.map;
     const read = await this.mapWrite.hydrate(current, undefined, meta, only);

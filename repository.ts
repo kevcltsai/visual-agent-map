@@ -1895,7 +1895,7 @@ export class Repository {
     return this.citedPaths().has(oldPath);
   }
 
-  /** Every path a VAM note cites, per the metadata cache. A folder rename asks once per file in one go, so it is kept until the next tick. */
+  /** Every path a VAM note cites, per the metadata cache. A folder rename asks once per file in one go, so it is kept while those events run. */
   private cited: Set<string> | null = null;
   private citedPaths(): Set<string> {
     if (this.cited) return this.cited;
@@ -1907,7 +1907,7 @@ export class Repository {
         if (Array.isArray(list)) for (const path of list) if (typeof path === "string") cited.add(path);
     }
     this.cited = cited;
-    window.setTimeout(() => (this.cited = null), 0);
+    void Promise.resolve().then(() => (this.cited = null));
     return cited;
   }
 
@@ -1940,8 +1940,7 @@ export class Repository {
     const links = mapPaths.map(path => `[[${noteLink(path)}`),
       found: string[] = [];
     for (const file of await this.markedFiles("agent-map-node")) {
-      const fm =
-        this.app.metadataCache.getFileCache(file)?.frontmatter ?? frontmatter(await this.app.vault.cachedRead(file));
+      const fm = this.linkIndex.propertiesOf(file) ?? frontmatter(await this.app.vault.cachedRead(file));
       const references = fm["agent-map-references"] as unknown;
       if (
         Array.isArray(references) &&
@@ -2151,7 +2150,8 @@ export class Repository {
     const first = files[0] ? await this.readNote(files[0].path) : null,
       id = first?.topicId || crypto.randomUUID();
     // A card keeps the id its note carries, so a later repair that matches on it still finds the card; a copied note shares one.
-    const ids = files.map(file => text(this.app.metadataCache.getFileCache(file)?.frontmatter?.["node-id"]));
+    const ids: string[] = [];
+    for (const file of files) ids.push(text(frontmatter(await this.app.vault.cachedRead(file))["node-id"]));
     const nodes: MapNode[] = files.map((file, index) => ({
       id: ids[index] && ids.indexOf(ids[index]) === ids.lastIndexOf(ids[index]) ? ids[index] : crypto.randomUUID(),
       path: file.path,
@@ -2312,12 +2312,9 @@ export class Repository {
     if (mayUpdate) for (const pair of pairs) this.recentRenames.push({ pair, at: now });
     for (const file of await this.markedFiles("agent-map-node")) {
       try {
-        // Keep the indexed candidate filter. The actual rewrite uses the current file, not the earlier note snapshot.
-        const cached = this.app.metadataCache.getFileCache(file)?.frontmatter;
-        if (
-          cached &&
-          ![cached["source-notes"], cached["reference-materials"]].some(list => mentionsOldPath(list, pairs))
-        )
+        // The indexed candidate filter, where the index cannot be behind the file (a citation added a moment ago).
+        const cached = this.linkIndex.propertiesOf(file) ?? frontmatter(await this.app.vault.cachedRead(file));
+        if (![cached["source-notes"], cached["reference-materials"]].some(list => mentionsOldPath(list, pairs)))
           continue;
         const raw = await this.app.vault.read(file);
         const metadata = frontmatter(raw);
@@ -2374,8 +2371,8 @@ export class Repository {
     rebase: (path: string) => string,
     recordPrior: (before: string, after: string) => void
   ): Promise<void> {
-    // The indexed filter of replaceSourcePaths: a note that cites nothing under the moved folder is not opened.
-    const cached = this.app.metadataCache.getFileCache(file)?.frontmatter;
+    // A note that cites nothing under the moved folder is not opened, where the index cannot be behind the file.
+    const cached = this.linkIndex.propertiesOf(file);
     const moved = (list: unknown): boolean =>
       Array.isArray(list) && list.some(path => typeof path === "string" && rebase(path) !== path);
     if (cached && !moved(cached["source-notes"]) && !moved(cached["reference-materials"])) return;
@@ -2729,8 +2726,7 @@ export class Repository {
     if (!(folder instanceof TFolder)) return null;
     for (const child of folder.children) {
       if (!(child instanceof TFile) || child.extension !== "md") continue;
-      const fm =
-        this.app.metadataCache.getFileCache(child)?.frontmatter ?? frontmatter(await this.app.vault.cachedRead(child));
+      const fm = this.linkIndex.propertiesOf(child) ?? frontmatter(await this.app.vault.cachedRead(child));
       if (text(fm["node-id"]) === nodeId) return child.path;
     }
     return null;

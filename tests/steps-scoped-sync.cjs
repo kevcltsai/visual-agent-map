@@ -440,3 +440,56 @@ test('a write that fails half way: what it did write is shown without waiting fo
   assert.equal(noteOf(view, a.nodes[0]).summary, 'written before the failure');
   assert.equal(runs, 2, 'one read-back, no loop');
 });
+
+const restoreFile = (h, path, file, text) => { h.files.set(path, file); h.contents.set(path, text); };
+test('a missing note that comes back outside VAM is painted by the next write of another card', async () => {
+  const h = harness(); const a = await h.map('Alpha', ['One','Two','Three']);
+  const p = a.nodes[1].path, f = h.files.get(p), txt = h.contents.get(p);
+  h.files.delete(p); h.contents.delete(p);
+  const v = await h.open(a.mapPath);
+  assert.equal(noteOf(v, a.nodes[1]), undefined);
+  restoreFile(h, p, f, txt); h.emit('create', f);           // not writing: nothing collected
+  let renders = 0; v.render = () => { renders++; };
+  await h.plugin.mutate(() => h.repo.updateNote(a.nodes[0].path, {}));
+  assert.ok(renders > 0);
+});
+test('a note whose read failed is painted by the next write of another card', async () => {
+  const h = harness(); const a = await h.map('Alpha', ['One','Two','Three']);
+  const v = await h.open(a.mapPath);
+  h.setHook(file => file.path === a.nodes[1].path ? Promise.reject(new Error('EBUSY')) : null);
+  await v.mapWrite.hydrate(); h.setHook(null);
+  assert.equal(noteOf(v, a.nodes[1]), undefined);
+  const shown = []; v.render = () => { shown.push(v.notes.size); };
+  await h.plugin.mutate(async () => { h.emit('modify', h.files.get(a.nodes[0].path)); });
+  assert.deepEqual(shown, [3]);
+});
+test('a map that cannot be read back after a good write is reported once', async () => {
+  const h = harness(); const a = await h.map('Alpha'); const v = await h.open(a.mapPath);
+  let errs = 0; h.plugin.logs = { appendLog: (l) => { if (l === 'error') errs++; } };
+  const ce = console.error; console.error = () => {};
+  h.repo.readMapMeta = async () => { throw new Error('broken map'); };
+  await assert.rejects(h.plugin.mutate(() => h.repo.updateNote(a.nodes[0].path, { summary: 'x' })));
+  await settleQueue(h.plugin); await settleQueue(h.plugin); console.error = ce;
+  assert.equal(errs, 1);
+});
+test('Map.md replaced outside VAM by deleting and creating it: a parked note keeps its references', async () => {
+  const h = harness(); const a = await h.map('Alpha');
+  const doc = await h.repo.readMap(a.mapPath);
+  const parkedFrom = await h.repo.createNote('Parked', 'm', doc, a.mapPath, 'workspace');
+  const parked = await h.repo.moveUnique(parkedFrom.path, `${a.folder}/Unassigned`);
+  await h.repo.setLifecycle(parked, doc.id, '', 'unassigned');
+  await h.repo.rebuildDerivedData('all');
+  const before = h.contents.get(parked); assert.match(before, /Alpha\/Map/);
+  delete h.plugin.scheduleExternalReconciliation;
+  const f = h.files.get(a.mapPath), txt = h.contents.get(a.mapPath);
+  h.files.delete(a.mapPath); h.contents.delete(a.mapPath); h.emit('delete', f);
+  await new Promise(r => setTimeout(r, 30));
+  restoreFile(h, a.mapPath, f, txt); h.emit('create', f);
+  await new Promise(r => setTimeout(r, 700)); await settleQueue(h.plugin);
+  assert.equal(h.contents.get(parked), before);
+});
+function lagging(h) { // the cache answers with the text as it was when frozen, per file object
+  const real = h.app.metadataCache.getFileCache.bind(h.app.metadataCache), kept = new Map();
+  for (const f of h.files.values()) if (f.path.endsWith('.md')) kept.set(f, real(f));
+  h.app.metadataCache.getFileCache = f => kept.get(f) ?? null;
+}

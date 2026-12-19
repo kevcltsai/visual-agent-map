@@ -905,7 +905,7 @@ integrationTest('a viewport-only write skips the note re-read, while a content w
   assert.equal(counts.readNote, 0, 'no note is read'); assert.equal(counts.readMap, 0, 'the map is not re-read either');
   // A content write: Obsidian reports the note it wrote while VAM is writing.
   await plugin.mutate(async () => { plugin.collectUnsynced(view.map.nodes[1].path); });
-  assert.equal(counts.readNote, 2, 'a content write re-reads every note'); assert.equal(counts.readMap, 1);
+  assert.equal(counts.readNote, 1, 'a content write re-reads the note it changed'); assert.equal(counts.readMap, 1);
 });
 integrationTest('write queue keeps order: a content write interleaved with viewport writes still synchronizes and none is lost', async () => {
   const { plugin, view, counts } = viewportFixture();
@@ -916,7 +916,7 @@ integrationTest('write queue keeps order: a content write interleaved with viewp
   const second = plugin.mutate(async () => { order.push('viewport 2'); }, { sync: false });
   await Promise.all([first, content, second]);
   assert.deepEqual(order, ['viewport 1', 'content', 'viewport 2']);
-  assert.equal(counts.readMap, 1, 'only the content write synchronized'); assert.equal(counts.readNote, 2);
+  assert.equal(counts.readMap, 1, 'only the content write synchronized'); assert.equal(counts.readNote, 1);
   await plugin.mutate(async () => { throw new Error('failed'); }, { sync: false }).catch(() => {});
   await plugin.mutate(async () => { order.push('after failure'); });
   assert.equal(order.at(-1), 'after failure', 'a failed viewport write does not block later writes');

@@ -877,12 +877,14 @@ export default class VisualAgentMapPlugin extends Plugin {
       if (this.unloaded) throw new Error(t("error.unloaded_write_not_performed"));
       this.writing++;
       const start = this.syncSeq;
+      let worked = false;
       try {
         await work();
+        worked = true;
         if (!this.unloaded && options.sync !== false) await this.readBackViews(options.sync === "full");
       } catch (error) {
         // What was written before the failure is shown: one empty write reads it back (it writes nothing, so it ends there).
-        if (!this.unloaded && this.syncSeq !== start) this.runMutation(async () => {});
+        if (!worked && !this.unloaded && this.syncSeq !== start) this.runMutation(async () => {});
         throw error;
       } finally {
         this.writing--;
@@ -1464,15 +1466,20 @@ export default class VisualAgentMapPlugin extends Plugin {
       this.registerEvent(this.app.vault.on("modify", touch));
       this.registerEvent(this.app.vault.on("rename", (file, oldPath) => index.renamed(oldPath, file.path)));
       // Notes changed while Obsidian was closed may still wait to be indexed, and its "resolved" event comes before they
-      // are done: the index counts as complete once no note was indexed for a few seconds.
-      let quiet = window.setTimeout(() => index.indexed(), 5000);
+      // are done: the index counts as complete once no note was indexed for a few seconds and none is waiting.
+      const complete = (): void => {
+        const waiting = (this.app.metadataCache as { inProgressTaskCount?: number }).inProgressTaskCount;
+        if (waiting === 0) index.indexed();
+        else quiet = window.setTimeout(complete, 5000);
+      };
+      let quiet = window.setTimeout(complete, 5000);
       this.register(() => window.clearTimeout(quiet));
       this.registerEvent(
         this.app.metadataCache.on("changed", file => {
           touch(file);
           if (index.ready) return;
           window.clearTimeout(quiet);
-          quiet = window.setTimeout(() => index.indexed(), 5000);
+          quiet = window.setTimeout(complete, 5000);
         })
       );
     });
@@ -2470,12 +2477,16 @@ export default class VisualAgentMapPlugin extends Plugin {
   private mapDeletedOutside(path: string): void {
     this.externalDeletedMaps.add(path);
     if (this.externalDeletedMaps.size > 1) return;
-    this.runMutation(async () => {
-      const deleted = [...this.externalDeletedMaps];
-      this.externalDeletedMaps.clear();
-      const paths = await this.repo.notesLinkedToMaps(deleted);
-      if (paths.length) await this.rebuildDerivedData({ roots: [], paths });
-    });
+    // After a wait: a file replaced by deleting and creating it (Sync, git) is there again by then and is left alone.
+    window.setTimeout(() => {
+      if (this.unloaded) return;
+      this.runMutation(async () => {
+        const deleted = [...this.externalDeletedMaps].filter(item => !this.app.vault.getAbstractFileByPath(item));
+        this.externalDeletedMaps.clear();
+        const paths = deleted.length ? await this.repo.notesLinkedToMaps(deleted) : [];
+        if (paths.length) await this.rebuildDerivedData({ roots: [], paths });
+      });
+    }, 500);
   }
   /** The node-details sidebar counts as open only while its pane is actually visible. */
   detailsShown(): boolean {

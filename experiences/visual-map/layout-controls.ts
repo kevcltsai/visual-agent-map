@@ -7,7 +7,7 @@ import { type MapQueue } from "./map-queue";
 import { type NoteLoading } from "./note-loading";
 import { type UiParts } from "./ui-parts";
 import { type PresentationState } from "./presentation-mode";
-import { type MapDocument, type MapNode, descendants, clone, applyCollapseLevel } from "../../map-model";
+import { type MapDocument, type MapNode, descendants, clone } from "../../map-model";
 import { type History } from "../../map-history";
 import { computeTidy } from "./layout-preview";
 import { Notice, type Menu } from "obsidian";
@@ -157,7 +157,8 @@ export class LayoutControls {
         // A branch layout that points against the new direction would be dropped on the next parse; drop it now.
         cleanBranchLayouts(map.nodes, direction);
         // A new balanced map deals the topics out again instead of keeping the sides they stand on.
-        this.mapLayout.arrangeAll(map, { reset: direction === "balanced" && before.direction !== "balanced" });
+        const reset = direction === "balanced" && before.direction !== "balanced";
+        this.host.plain().asOriginal(() => this.mapLayout.arrangeAll(map, { reset }));
         // A balanced map decides each topic's side while arranging, so check once more with the new sides.
         if (direction === "balanced") cleanBranchLayouts(map.nodes, direction);
       }, false);
@@ -257,21 +258,20 @@ export class LayoutControls {
         );
     });
   }
-  /** Collapse or expand every branch in one undoable change, then fit the map. `shownLevels` as in applyCollapseLevel. */
+  /** Collapse or expand every branch in one undoable change, then fit the map. `shownLevels` as in applyCollapseLevel. A 白話 tab is folded on screen only. */
   private collapseTo(shownLevels: number | null): void {
     this.mapQueue.enqueue(async () => {
       if (!this.map) return;
-      const preview = clone(this.map.nodes);
-      applyCollapseLevel(preview, shownLevels);
-      const changed = preview.some((node, index) => !!node.collapsed !== !!this.map!.nodes[index]?.collapsed);
-      if (changed) {
+      const plain = this.host.plain();
+      if (plain.applyLevel(clone(this.map.nodes), shownLevels)) {
         await this.mapWrite.mapChange(map => {
-          applyCollapseLevel(map.nodes, shownLevels);
-          this.mapLayout.arrangeAll(map);
+          plain.applyLevel(map.nodes, shownLevels);
+          plain.asOriginal(() => this.mapLayout.arrangeAll(map));
         });
         if (this.history.undoEntry) this.history.undoEntry.label = t("ui.collapse_levels");
         this.updateHistoryButtons();
       }
+      await plain.repaint();
       this.fit();
     });
   }

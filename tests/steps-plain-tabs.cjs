@@ -296,6 +296,59 @@ test('folding a card on a tab is this view only: Map.md stays byte for byte, the
   assert.equal(h.pv.folded(h.view.map.nodes).find(node => node.id === h.kids[0].id).collapsed, original, 'back on the original the fold is gone, before any repaint');
 });
 
+// A tree whose cards are 100 high on the original; `onTab` shows a tab whose longer texts draw them 600 high.
+async function shortThenTall(onTab) {
+  const h = await tree();
+  const draw = height => { h.view.mapCanvas.cardEls = new Map(h.view.map.nodes.map(node => [node.id, { offsetHeight: height, offsetWidth: 320 }])); };
+  h.view.mapCanvas.zoomTier = 'normal';
+  h.view.fit = () => {};
+  draw(100);
+  if (onTab) {
+    await h.add();
+    draw(600);
+    await h.pv.afterPaint();
+    h.view.render = () => h.pv.display(h.view.map.nodes);
+  }
+  // The harness runs writes at once; here they queue, so that `settled` waits for them.
+  let queue = Promise.resolve();
+  h.view.plugin.mutate = work => { const result = queue.then(work); queue = result.catch(() => {}); return result; };
+  h.settled = () => h.view.plugin.mutate(async () => {});
+  h.places = () => h.view.map.nodes.map(node => [node.x, node.y]);
+  return h;
+}
+
+test('a direction or spacing chosen on a tab writes the very places it writes on the original', async () => {
+  for (const patch of [{ spacing: 'spacious' }, { direction: 'down' }, { direction: 'left' }]) {
+    const places = [];
+    for (const onTab of [false, true]) {
+      const h = await shortThenTall(onTab);
+      h.view.layoutControls.setLayout(patch);
+      await h.settled();
+      assert.equal(h.view.mapLayout.viewHeights, null);
+      assert.ok(h.view.map.layout, 'the choice was written');
+      places.push(h.places());
+    }
+    assert.deepEqual(plain(places[1]), plain(places[0]), JSON.stringify(patch));
+  }
+});
+
+test('收合全部 and 展開到第 N 層 on a tab fold the picture only: Map.md stays byte for byte', async () => {
+  const h = await shortThenTall(true);
+  const before = h.files();
+  const nodes = JSON.stringify(h.view.map.nodes);
+  const root = () => h.pv.folded(h.view.map.nodes).find(node => node.id === h.root.id);
+  for (const [levels, collapsed] of [[0, true], [1, false], [0, true], [null, false]]) {
+    h.view.layoutControls.collapseTo(levels);
+    await h.settled();
+    assert.equal(!!root().collapsed, collapsed, `level ${levels}`);
+  }
+  assert.equal(h.files(), before);
+  assert.equal(JSON.stringify(h.view.map.nodes), nodes);
+  const other = [{ id: 'o', collapsed: false }, { id: 'o-child', parentId: 'o' }];
+  assert.equal(h.pv.applyLevel(other, 0), true, 'a tree on its original is still written');
+  assert.equal(other[0].collapsed, true);
+});
+
 test('the wiring: a tab freezes cards (no drag, no handles, no settle write), and the zone bar and the tab texts are drawn', () => {
   const view = read('experiences/visual-map/view.ts');
   assert.match(view, /const pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.any\(\)/);

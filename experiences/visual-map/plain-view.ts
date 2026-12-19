@@ -1,6 +1,6 @@
 import { Notice, TFile, type Vault } from "obsidian";
 import { t } from "../../i18n";
-import { descendants, type MapDocument, type MapNode } from "../../map-model";
+import { applyCollapseLevel, clone, descendants, type MapDocument, type MapNode } from "../../map-model";
 import { visibleNodes } from "../../map-graph";
 import { isPlaceholder } from "../../repository";
 import { readPlain, type PlainStored } from "../../core/plain-language/note-store";
@@ -61,6 +61,8 @@ export class PlainView {
   /** A card of a tab can change height without a repaint (a late picture, a font, a status chip): it is placed again. */
   private sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => void this.afterPaint());
   private watched = new Set<Element>();
+  /** Card id → the height it had on the original, read as its tree left it: what a write to the map is laid out with. */
+  private originals = new Map<string, number>();
   constructor(private readonly host: PlainViewHost) {}
 
   private get map() {
@@ -113,6 +115,7 @@ export class PlainView {
     this.active.clear();
     this.cache.clear();
     this.folds.clear();
+    this.originals.clear();
   }
 
   /** The cards to draw: those of a tree that shows a tab are free in height and stand where the tab's layout puts them. */
@@ -126,6 +129,7 @@ export class PlainView {
     this.held.clear();
     if (!this.active.size) {
       this.folds.clear();
+      this.originals.clear();
       this.positions.clear();
       this.placedFor = "";
       this.tidied = false;
@@ -155,6 +159,40 @@ export class PlainView {
     this.placedFor = "";
     this.host.render();
     return true;
+  }
+  /**
+   * 收合全部／展開到第 N 層 on `nodes`: a tree that shows a tab is folded in this view only and keeps its stored folds. True when
+   * a stored fold changed (of a tree on its original).
+   */
+  applyLevel(nodes: MapNode[], shownLevels: number | null): boolean {
+    const next = clone(nodes);
+    applyCollapseLevel(next, shownLevels);
+    let changed = false;
+    nodes.forEach((node, i) => {
+      const to = next[i].collapsed;
+      if (to === undefined) return;
+      if (this.held.has(node.id)) return void this.folds.set(node.id, to);
+      changed ||= !!node.collapsed !== to;
+      node.collapsed = to;
+    });
+    return changed;
+  }
+  /** Draws again and waits until the cards of the tabs are placed. */
+  async repaint(): Promise<void> {
+    if (!this.any()) return;
+    this.placedFor = "";
+    this.host.render();
+    await this.afterPaint();
+  }
+  /** Runs a layout that is written to the map: cards of a tab count with the height they have on the original. */
+  asOriginal(layOut: () => void): void {
+    const layout = this.host.mapLayout();
+    layout.viewHeights = this.originals;
+    try {
+      layOut();
+    } finally {
+      layout.viewHeights = null;
+    }
   }
   private entry(id: string): Cached | undefined {
     const root = this.held.get(id);
@@ -345,6 +383,16 @@ export class PlainView {
     }
   }
 
+  private keepOriginalHeights(rootId: string): void {
+    const cards = this.host.mapCanvas().cardEls;
+    for (const [id, root] of this.rootsOf(this.map?.nodes ?? [])) {
+      if (root !== rootId) continue;
+      const height = cards.get(id)?.offsetHeight;
+      if (height) this.originals.set(id, height);
+      else this.originals.delete(id);
+    }
+  }
+
   /** Shows a tab of a tree, or the tree itself (`tabId` null). */
   async select(rootId: string, tabId: string | null): Promise<void> {
     if (this.host.closed()) return;
@@ -361,6 +409,7 @@ export class PlainView {
     if (this.active.get(rootId) === tabId || !this.tabsOf(rootId).some(tab => tab.id === tabId)) return;
     await this.load(rootId, tabId);
     if (this.host.closed()) return;
+    if (!this.active.has(rootId)) this.keepOriginalHeights(rootId);
     this.active.set(rootId, tabId);
     this.positions.clear();
     this.placedFor = "";

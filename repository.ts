@@ -1941,7 +1941,7 @@ export class Repository {
       found: string[] = [];
     for (const file of await this.markedFiles("agent-map-node")) {
       const fm = this.linkIndex.propertiesOf(file) ?? frontmatter(await this.app.vault.cachedRead(file));
-      const references = fm["agent-map-references"] as unknown;
+      const references = fm["agent-map-references"];
       if (
         Array.isArray(references) &&
         references.some(

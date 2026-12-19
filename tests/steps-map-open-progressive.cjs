@@ -161,6 +161,24 @@ test('map refresh: same-session note change hydrates and renders, even after the
   assert.deepEqual(f.calls, { hydrate: 1, render: 1, history: 0, rebuild: 0 });
 });
 
+test('map refresh: a card note that changes right after Map.md does not hide the map change; the rebuild names only this map', async () => {
+  const f = refreshFixture(), scopes = [];
+  f.view.map.id = 'old-id';
+  f.view.plugin.repo.readMap = async () => ({ id: 'new-id', nodes: [{ path: 'Note.md' }], title: 'Read' });
+  f.view.plugin.rebuildDerivedData = async scope => { scopes.push(scope); };
+  f.view.mapSync.changed({ path: MAP });
+  f.view.mapSync.changed({ path: 'Note.md' });
+  f.fire();
+  await f.queue[0]();
+  assert.equal(f.view.map.title, 'Read', 'the outside map change is taken over');
+  assert.equal(JSON.stringify(scopes), JSON.stringify([{ roots: [], paths: ['Note.md'], mapIds: ['old-id', 'new-id'] }]));
+  // The map was read: the next note change alone does not read it again.
+  f.view.mapSync.changed({ path: 'Note.md' });
+  f.fire();
+  await f.queue[1]();
+  assert.equal(scopes.length, 1);
+});
+
 test('map refresh: closed or replaced sessions drop pending timer and queued work', async () => {
   const f = refreshFixture();
   f.view.mapSync.changed({ path: 'Note.md' });

@@ -93,8 +93,8 @@ export interface ChatRun {
   ringAdded?: Map<string, { hadRing: boolean; topicIds: string[] }>;
   /** The message this reply answers, in the user's own words: the purpose kept on a picture's root topic. */
   message?: string;
-  /** A card was (or may have been) written without rebuilding the derived data; one rebuild at the end of the reply does it. */
-  ownershipDirty?: boolean;
+  /** The maps (ids) a card was, or may have been, written to without rebuilding the derived data; one rebuild at the end of the reply does it. */
+  ownershipDirty?: Set<string>;
   /** True for a held batch (five cards or more): its cards leave the derived data to the one rebuild at the end. */
   deferRebuild?: boolean;
   /** Cards whose note the reply wrote (or created): their files are part of the reply's undo check. */
@@ -370,7 +370,7 @@ export class ChatActionWriter {
         const before = new Set(this.map.nodes.map(item => item.id));
         // The derived data (every map is read for it) is rebuilt once, when the reply ends, not after each card; marked first so
         // a card that was written before the action failed is covered too.
-        if (run.deferRebuild) run.ownershipDirty = true;
+        if (run.deferRebuild) (run.ownershipDirty ??= new Set()).add(this.map.id);
         // The type is written when the note is created, like "+ Topic" of that type (the parser dropped it on an AIM map).
         // Its leaning and strength go in the same creation (initial values), not a write after it.
         await this.ports.addNode(

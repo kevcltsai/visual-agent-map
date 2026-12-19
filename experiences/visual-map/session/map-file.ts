@@ -1,7 +1,7 @@
 import { type App, Notice, TFile } from "obsidian";
 import { t } from "../../../i18n";
 import { clone, type MapDocument } from "../../../map-model";
-import { isManagedMapPath, type Repository } from "../../../repository";
+import { isManagedMapPath, type RebuildScope, type Repository } from "../../../repository";
 import type VisualAgentMapPlugin from "../../../main";
 import { ChoiceModal } from "../../../ui/modals/choice-modal";
 import type { Action, MapSession } from "./map-session";
@@ -14,6 +14,13 @@ export interface DeletedMap {
   deleted: boolean;
   deleteAction?: Action;
 }
+
+/** The notes a deleted or restored map is written in. By card path too: a deleted map no longer lists its cards. */
+const ofMap = (map: MapDocument): RebuildScope => ({
+  roots: [],
+  paths: map.nodes.map(node => node.path),
+  mapIds: [map.id]
+});
 
 /** What the map-file operations need from the view: the session, the vault, and the view's own reactions. */
 export interface MapFileHost {
@@ -66,7 +73,7 @@ export class MapFile {
       session.map = clone(map);
       // One branch shown alone is view-only: Map.md keeps the camera from before the focus.
       await repo.saveMap(session.path, host.savedForm(session.map));
-      await host.plugin.rebuildDerivedData(undefined, repo);
+      await host.plugin.rebuildDerivedData({ roots: [], mapIds: [map.id] }, repo);
       host.render();
     };
     session.history.push({
@@ -108,7 +115,7 @@ export class MapFile {
                 throw error;
               }
               host.dropOpenMap();
-              await host.plugin.rebuildDerivedData();
+              await host.plugin.rebuildDerivedData(ofMap(map));
               const deleteAction: Action = {
                 label: t("ui.delete_mind_map"),
                 undo: async () => {
@@ -135,7 +142,7 @@ export class MapFile {
     await host.app.vault.create(deleted.path, deleted.content);
     deleted.deleted = false;
     host.session.open(deleted.path, clone(deleted.map));
-    await host.plugin.rebuildDerivedData();
+    await host.plugin.rebuildDerivedData(ofMap(deleted.map));
     await host.hydrate();
     host.render();
     // The restore button that had focus is gone: the selected or first card (else the canvas) takes it.
@@ -152,7 +159,7 @@ export class MapFile {
     await host.app.fileManager.trashFile(file);
     deleted.deleted = true;
     host.dropOpenMap();
-    await host.plugin.rebuildDerivedData();
+    await host.plugin.rebuildDerivedData(ofMap(deleted.map));
     host.render();
     host.refocus(false);
   }

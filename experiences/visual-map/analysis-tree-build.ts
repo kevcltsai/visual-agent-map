@@ -154,7 +154,9 @@ export class AnalysisTreeBuild {
             }
           );
           // The commit wrote notes and Map.md directly; derive their Reference Links. Never after a partial write (that throws above).
-          await this.plugin.mutate(() => this.plugin.rebuildDerivedData()).catch(() => undefined);
+          await this.plugin
+            .mutate(() => this.plugin.rebuildDerivedData({ roots: [this.plugin.repo.topicRoot(result.mapPath)] }))
+            .catch(() => undefined);
           return result;
         },
         open: async (path, focusNodeId) => {

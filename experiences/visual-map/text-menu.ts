@@ -111,7 +111,7 @@ export class TextMenu {
           created.y = text.y;
         }
       }, false);
-      await this.host.plugin().rebuildDerivedData();
+      await this.host.plugin().rebuildDerivedData({ roots: [], mapIds: [this.map.id] });
       this.host.selection().setSelected(child.id);
       this.host.mapCanvas().announcer?.setText(t("ui.text_node_promoted"));
     } finally {

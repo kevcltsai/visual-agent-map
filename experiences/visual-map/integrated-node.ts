@@ -216,7 +216,7 @@ export class IntegratedNode {
           this.plugin.repo.topicFolder(this.path, "Unassigned")
         );
         await this.plugin.repo.setLifecycle(parked, disk.id, "", "unassigned");
-        await this.plugin.rebuildDerivedData();
+        await this.plugin.rebuildDerivedData([parked]);
       } else {
         this.plugin.topicRuns.synthesis.clearSelection(this.host.owner());
         this.session.adopt(disk);
@@ -226,7 +226,7 @@ export class IntegratedNode {
         );
         this.selection.afterSynthesis(integrated.id);
         try {
-          await this.plugin.rebuildDerivedData();
+          await this.plugin.rebuildDerivedData({ roots: [], mapIds: [disk.id] });
           await this.mapWrite.hydrate();
           this.host.render();
           this.host.focusNode(integrated);

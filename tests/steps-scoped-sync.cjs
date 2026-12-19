@@ -93,6 +93,50 @@ test('three open maps: a card change in A reads its map and that note, and nothi
   for (const view of h.views) assert.ok(view.mapDiskSync.unsynced.isEmpty());
 });
 
+test('a save of only the book\'s bookkeeping reads no note; one that also changed a note reads that note', async () => {
+  const h = harness(), a = await h.map('Alpha', ['One', 'Two', 'Three']);
+  await h.repo.updateMap(a.mapPath, map => { map.bookPipeline = { runId: 'r', status: 'running', attempts: 1, budget: { spent: 1 } }; });
+  const view = await h.open(a.mapPath);
+  let paints = 0; view.render = () => { paints++; };
+  const book = spent => h.repo.updateMap(a.mapPath, map => { map.bookPipeline = { ...map.bookPipeline, attempts: spent, budget: { spent } }; });
+  h.reads.clear();
+  await h.plugin.mutate(() => book(2));
+  assert.equal(view.map.bookPipeline.attempts, 2);
+  assert.deepEqual(a.nodes.map(node => h.reads.get(node.path) ?? 0), [0, 0, 0]);
+  assert.equal(paints, 0);
+  h.reads.clear();
+  await h.plugin.mutate(async () => { await book(3); await h.repo.updateNote(a.nodes[1].path, { summary: 'new' }); });
+  assert.deepEqual(a.nodes.map(node => h.reads.get(node.path) ?? 0), [0, 1, 0]);
+  assert.equal(noteOf(view, a.nodes[1]).summary, 'new');
+  assert.equal(paints, 1);
+  // a card moved to another parent in the same save: the whole map is read again
+  h.reads.clear();
+  await h.plugin.mutate(() => h.repo.updateMap(a.mapPath, map => { map.nodes[2].parentId = map.nodes[1].id; }));
+  assert.deepEqual(a.nodes.map(node => h.reads.get(node.path) ?? 0), [1, 1, 1]);
+});
+
+test('notes changed outside VAM: those notes are read, and the map is painted only when one shows something else', async () => {
+  const h = harness(), a = await h.map('Alpha', ['One', 'Two', 'Three']), view = await h.open(a.mapPath);
+  let paints = 0; view.render = () => { paints++; };
+  const settle = async () => { await new Promise(done => setTimeout(done, 450)); await view.mapQueue.queue; await settleQueue(h.plugin); };
+  h.reads.clear();
+  h.editOutside(a.nodes[0].path, 'outside one');
+  h.editOutside(a.nodes[2].path, 'outside three');
+  await settle();
+  assert.deepEqual(a.nodes.map(node => h.reads.get(node.path) ?? 0), [1, 0, 1]);
+  assert.deepEqual([0, 2].map(i => noteOf(view, a.nodes[i]).summary), ['outside one', 'outside three']);
+  assert.equal(paints, 1);
+  h.emit('modify', h.files.get(a.nodes[1].path));
+  await settle();
+  assert.equal(paints, 1, 'the same text: nothing to paint');
+  // a note that is gone shows as missing
+  h.files.delete(a.nodes[1].path); h.contents.delete(a.nodes[1].path);
+  view.mapSync.deleted({ path: a.nodes[1].path });
+  await settle();
+  assert.equal(noteOf(view, a.nodes[1]), undefined);
+  assert.equal(paints, 2);
+});
+
 test('an outside change to B while a write of A is paused is read back when the write ends', async () => {
   const h = harness();
   const a = await h.map('Alpha'), b = await h.map('Beta');

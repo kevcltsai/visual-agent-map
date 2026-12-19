@@ -150,9 +150,9 @@ export class MapDiskSync {
       map.bookPipeline = disk.bookPipeline;
       this.history.clear();
     }
-    // Only notes changed (the map and the settings did not): the others are as this view has them.
-    const only =
-      scope && snapshot.full === null && !snapshot.paths.has(path) && !structureChanged ? snapshot.paths : undefined;
+    // The cards and the settings are the same: the notes that did not change are as this view has them. (A book run saves
+    // its own bookkeeping in Map.md many times per chapter.)
+    const only = scope && snapshot.full === null && !structureChanged ? snapshot.paths : undefined;
     // A note this view lacks (its read failed, or it was gone) is read too, so it is compared as well.
     const compared = only && map.nodes.filter(node => only.has(node.path) || !this.notes.has(node.id));
     const shown = (): string =>

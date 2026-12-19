@@ -102,6 +102,22 @@ const proof = (note: NoteText): string => `${proofBody(note.summary)}\n${proofBo
 /** "see [[a card]]": the number is that card's. ("worked out from [[a card]]" is the card's own.) */
 const QUOTE = /(?:見|见|\bsee)\s*\[\[/i;
 
+/** `read` once per note object (a changed note is a new object): every edit of a reply asks the same cards again. */
+export function oncePerNote<T>(read: (note: NoteText) => T): (note: NoteText) => T {
+  const known = new WeakMap<NoteText, { value: T }>();
+  return note => {
+    let found = known.get(note);
+    if (!found) known.set(note, (found = { value: read(note) }));
+    return found.value;
+  };
+}
+const amountSentences = oncePerNote(note => sentences(proof(note)).map(text => ({ text, has: amounts(text) })));
+/** All the numbers of a card, and its own: not those of a sentence that says "see [[a card]]". */
+const shownAmounts = oncePerNote((note): readonly number[] => amounts(proof(note)));
+const ownAmounts = oncePerNote((note): readonly number[] =>
+  amountSentences(note).flatMap(part => (QUOTE.test(part.text) ? [] : part.has))
+);
+
 /**
  * The edit takes out a number the cited card has now as its own and puts in one it does not have. `trusted` are the cards the user
  * changed: a number of theirs (not one they cite) may replace an older one. What is worked out from the card's numbers of now is its too.
@@ -117,12 +133,12 @@ export function leavesCited(
   const came = without(after, before);
   if (!gone.length || !came.length) return false;
   const known = trusted.flatMap(note =>
-    sentences(proof(note)).flatMap(part => (part.includes("[[") ? [] : amounts(part)))
+    amountSentences(note).flatMap(part => (part.text.includes("[[") ? [] : part.has))
   );
   if (came.every(value => holds(known, value))) return false;
   return cited.some(card => {
-    const own = sentences(proof(card)).flatMap(part => (QUOTE.test(part) ? [] : amounts(part)));
-    const all = [...amounts(proof(card)), ...card.next.flatMap(amounts)];
+    const own = ownAmounts(card);
+    const all = [...shownAmounts(card), ...card.next.flatMap(amounts)];
     for (const calc of edit.calc ?? []) {
       const at = calc.lastIndexOf("=");
       const from = amounts(calc.slice(0, Math.max(at, 0))).filter(value => !CALC_CONSTANTS.includes(value));
@@ -150,21 +166,17 @@ export function takesOldQuote(
   const gone = without(amounts(edit.old), amounts(edit.new)).filter(telling);
   const came = without(amounts(edit.new), amounts(edit.old));
   if (!gone.length || !came.some(telling)) return false;
-  const parts = family.flatMap(note => sentences(proof(note))).map(text => ({ text, has: amounts(text) }));
+  const parts = family.flatMap(amountSentences);
   return [...came, ...amounts(edit.calc.join("\n"))].filter(telling).some(value => {
     const where = parts.filter(part => holds(part.has, value) || part.has.includes(value));
     if (!where.length || !where.every(part => part.text.includes("[["))) return false;
-    return where
-      .flatMap(part => cardsIn(part.text))
-      .some(card => {
-        const all = [...amounts(proof(card)), ...card.next.flatMap(amounts)];
-        const own = sentences(proof(card)).flatMap(part => (QUOTE.test(part) ? [] : amounts(part)));
-        return (
-          !holds(all, value) &&
-          gone.some(old => holds(own, old)) &&
-          came.some(next => telling(next) && !holds(all, next))
-        );
-      });
+    return [...new Set(where.flatMap(part => cardsIn(part.text)))].some(card => {
+      const all = [...shownAmounts(card), ...card.next.flatMap(amounts)];
+      const own = ownAmounts(card);
+      return (
+        !holds(all, value) && gone.some(old => holds(own, old)) && came.some(next => telling(next) && !holds(all, next))
+      );
+    });
   });
 }
 

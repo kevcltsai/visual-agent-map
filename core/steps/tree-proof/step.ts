@@ -17,7 +17,7 @@ import { textOnlyCall } from "../book-pipeline/run";
 import { applyCrossIssue, type CrossFigure } from "../research-proof/cross";
 import type { LookupFact } from "../research-lookup/step";
 import { proofBody, type NoteRun, type NoteText } from "../research-proof/step";
-import { withCardNotes } from "./guards";
+import { oncePerNote, withCardNotes } from "./guards";
 import { cellsOf, totalNumbers } from "./totals";
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
@@ -273,6 +273,10 @@ function addsSentences(before: string, edit: Pick<TreeEdit, "old" | "new">, afte
   );
 }
 
+const bodyAmounts = oncePerNote((note): readonly string[] => [
+  ...noteAmounts(`${proofBody(note.summary)}\n${proofBody(note.detail)}`)
+]);
+
 /**
  * One edit of a reply against the note as it is now, or the reason it is refused. Nothing is written here.
  * `others` are the texts of the other cards of the family (as the call read them), `found` what the look-up opened and found.
@@ -298,9 +302,7 @@ export function applyTreeEdit(
     ...(context.figures ?? []),
     ...foundTexts.map((value, index) => ({ card: "", name: "", value, note: found[index].title }))
   ];
-  const familyAmounts = context.others.flatMap(other => [
-    ...noteAmounts(`${proofBody(other.summary)}\n${proofBody(other.detail)}`)
-  ]);
+  const familyAmounts = context.others.flatMap(bodyAmounts);
   const held = [
     ...amountsIn(edit.old),
     // The card's own numbers too: a total is worked out again from the rows beside it.

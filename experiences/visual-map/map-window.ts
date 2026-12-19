@@ -57,6 +57,10 @@ export class MapWindow {
     ];
     this.followPresses(el.ownerDocument ?? activeDocument);
     this.followTyping(el.ownerDocument ?? activeDocument);
+    this.released.push(
+      listen(el, "compositionstart", event => this.host.mapCanvas().composingStarts(event.target)),
+      listen(el, "compositionend", () => this.host.mapCanvas().composingEnds())
+    );
   }
   /** Follows typing anywhere in the window, so a redraw nobody waits for can wait for a pause in it. */
   private followTyping(doc: Document): void {

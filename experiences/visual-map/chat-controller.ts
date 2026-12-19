@@ -121,6 +121,8 @@ export class ChatControl {
   private prewarmed: { model: string; reasoning: string; at: number } | null = null;
   /** A message is being typed: an idle Claude CLI starts now, so sending only has to write the prompt. Makes no AI call. */
   prewarmMapChat(): void {
+    // A message is matched with the cards of all maps: they are read while it is written, not once it is sent (seconds in a large vault).
+    void this.plugin.knowledgeIndex?.get().catch(() => {});
     try {
       const { model, reasoning } = this.plugin.currentModelChoice();
       // Finding the CLI blocks the window for some milliseconds, so this must not run on every key.

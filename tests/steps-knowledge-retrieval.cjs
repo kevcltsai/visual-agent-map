@@ -456,3 +456,12 @@ test('wiring: the new code stays out of map-search.ts and the files that must no
   assert.match(main, /knowledgeIndex\.changed\([\s\S]{0,80}this\.isMap\(file\)/);
   assert.equal(/MAP_CHAT_ACTION_KINDS/.test(source), false);
 });
+
+test('the cards of the other maps are read while the message is written', async () => {
+  const h = await harness();
+  let reads = 0;
+  const get = h.plugin.knowledgeIndex.get.bind(h.plugin.knowledgeIndex);
+  h.plugin.knowledgeIndex.get = () => { reads++; return get(); };
+  h.view.chatControl.prewarmMapChat();
+  assert.equal(reads, 1);
+});

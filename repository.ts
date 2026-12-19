@@ -123,8 +123,8 @@ import { aiWriteGate } from "./core/ai-write-gate";
 import type { VaultWriteRecovery } from "./core/vault-write-recovery";
 import { LinkIndex } from "./core/link-index";
 import type { RebuildScope } from "./core/rebuild-scope";
-import { mapPool, NOTE_READS } from "./core/map-pool";
-import { citedPaths, notesLinkedToMaps, unreadableFrontmatterMaps } from "./core/repository-note-lookups";
+import { NOTE_READS, writePool } from "./core/map-pool";
+import { citedPaths, notesLinkedToMaps, readMaps, unreadableFrontmatterMaps } from "./core/repository-note-lookups";
 import { splitFrontmatter } from "./core/link-rewrite";
 import { rewriteCopiedLinks } from "./core/copy-links";
 import { keepFrontmatterFormatting } from "./core/rename-link-guard";
@@ -1839,18 +1839,7 @@ export class Repository {
     readable: { file: TFile; map: MapDocument }[];
     skippedRoots: string[];
   }> {
-    const readable: { file: TFile; map: MapDocument }[] = [],
-      failures: { path: string; error: string }[] = [];
-    const files = await this.mapFiles();
-    const maps = await mapPool(files, NOTE_READS, file =>
-      this.readMap(file.path).catch((error: unknown) => ({ error }))
-    );
-    maps.forEach((map, index) => {
-      const file = files[index];
-      if (!("error" in map)) readable.push({ file, map });
-      else
-        failures.push({ path: file.path, error: map.error instanceof Error ? map.error.message : String(map.error) });
-    });
+    const { readable, failures } = await readMaps(await this.mapFiles(), path => this.readMap(path));
     failures.push(...(await unreadableFrontmatterMaps(this.app)));
     if (failures.length) this.onUnreadableMaps?.(failures);
     return { readable, skippedRoots: failures.map(item => this.topicRoot(item.path)) };
@@ -2467,31 +2456,23 @@ export class Repository {
       const fm = cache ? cache.frontmatter : frontmatter(await this.app.vault.cachedRead(file));
       return mapIds.has(text(fm?.["topic-id"])) || mapIds.has(text(fm?.["agent-map-id"]));
     };
-    // Each note is derived from its own text and the maps, so a few are written at a time. After a failure no further note is
-    // started, and the error is thrown only once the writes under way have ended: a caller that undoes them must not race with them.
-    let failure: { error: unknown } | null = null;
-    await mapPool([...nodeFiles.values()], NOTE_READS, async file => {
-      if (failure) return;
-      try {
-        if (!(await inScope(file))) return;
-        // Notes inside an unreadable map's folder are not judged without that map: leave them exactly as they are.
-        if (scan.skippedRoots.some(root => file.path.startsWith(`${root}/`) && !ownership.has(file.path))) return;
-        // Compare against the in-memory copy, then derive again from the file's current content inside the write,
-        // so an edit made after this read is not replaced by stale text.
-        const cached = await this.app.vault.cachedRead(file),
-          derived = this.derivedNoteContent(file, cached, ownership, topics);
-        if (derived === null || derived === cached) return;
-        await this.app.vault.process(file, content => {
-          const next = this.derivedNoteContent(file, content, ownership, topics) ?? content;
-          if (next !== content) this.watchRenameWrite(file.path, content, next);
-          if (next !== content) limits?.onWrite?.(file.path, content, next);
-          return next;
-        });
-      } catch (error) {
-        failure ??= { error };
-      }
+    // Each note is derived from its own text and the maps, so a few are written at a time.
+    await writePool([...nodeFiles.values()], NOTE_READS, async file => {
+      if (!(await inScope(file))) return;
+      // Notes inside an unreadable map's folder are not judged without that map: leave them exactly as they are.
+      if (scan.skippedRoots.some(root => file.path.startsWith(`${root}/`) && !ownership.has(file.path))) return;
+      // Compare against the in-memory copy, then derive again from the file's current content inside the write,
+      // so an edit made after this read is not replaced by stale text.
+      const cached = await this.app.vault.cachedRead(file),
+        derived = this.derivedNoteContent(file, cached, ownership, topics);
+      if (derived === null || derived === cached) return;
+      await this.app.vault.process(file, content => {
+        const next = this.derivedNoteContent(file, content, ownership, topics) ?? content;
+        if (next !== content) this.watchRenameWrite(file.path, content, next);
+        if (next !== content) limits?.onWrite?.(file.path, content, next);
+        return next;
+      });
     });
-    if (failure) throw (failure as { error: unknown }).error;
   }
 
   /** True when `path` is an existing Markdown file (a topic note a relation line can link to). */

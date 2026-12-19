@@ -4022,7 +4022,7 @@ integrationTest('a map moved to another window follows Space, focus and presses 
   const first = makeWindow(), second = makeWindow();
   const view = new VisualAgentMapView({ app: {} }, { ready: new Promise(() => {}), repo: {} });
   let migrated;
-  view.contentEl = { addClass() {}, win: first.win, doc: first.doc, ownerDocument: first.doc, onWindowMigrated(run) { migrated = run; } };
+  view.contentEl = { ...target(), addClass() {}, win: first.win, doc: first.doc, ownerDocument: first.doc, onWindowMigrated(run) { migrated = run; } };
   // Listeners on the view's own element are not under test; Obsidian's helper is stood in for the windows.
   view.registerDomEvent = (el, name, run) => el.addEventListener?.(name, run);
   void view.onOpen();

@@ -945,13 +945,7 @@ export class VisualAgentMapView extends ItemView {
       capture: true
     });
     this.registerDomEvent(this.contentEl, "keydown", event => this.onMapKeydown(event));
-    this.registerDomEvent(this.contentEl, "focusin", event => {
-      this.uiParts.trackMapFocus(event.target);
-      // A message is matched with the cards of all maps: they are read while it is written, not once it is sent (seconds in a large vault).
-      if (this.chat?.isInput(event.target)) void this.plugin.knowledgeIndex?.get().catch(() => {});
-    });
-    this.registerDomEvent(this.contentEl, "compositionstart", event => this.mapCanvas.composingStarts(event.target));
-    this.registerDomEvent(this.contentEl, "compositionend", () => this.mapCanvas.composingEnds());
+    this.registerDomEvent(this.contentEl, "focusin", event => this.uiParts.trackMapFocus(event.target));
     this.mapWindow.bind();
     await this.plugin.ready;
     if (this.closed || this.mapQueue.viewEpoch !== epoch) return;

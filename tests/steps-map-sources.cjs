@@ -230,6 +230,21 @@ test('external path check: links are judged by their real path (the folder itsel
   } finally { cleanup(w); }
 });
 
+test('external read: files are read a few at a time, the documents keep the order of the listing', async () => {
+  const w = world(); try {
+    const docs = mk(w.outside, 'docs');
+    const names = Array.from({ length: 20 }, (_, i) => `n${String(i).padStart(2, '0')}.md`);
+    for (const name of names) put(path.join(docs, name), name);
+    const { open } = fs.promises;
+    let now = 0, peak = 0;
+    fs.promises.open = async (...args) => { peak = Math.max(peak, ++now); await new Promise(resolve => setImmediate(resolve)); const handle = await open(...args); now--; return handle; };
+    let group;
+    try { group = await load('experiences/visual-map/external-sources.ts', { obsidian }).readExternalSource({ path: docs, label: 'docs' }, w.scope, signal()); } finally { fs.promises.open = open; }
+    assert.deepEqual(plain(group.documents.map(d => d.content)), names);
+    assert.ok(peak > 1 && peak <= 8, String(peak));
+  } finally { cleanup(w); }
+});
+
 test('external read: only .md, links never followed, dot folders skipped, names are label/relative path, text is scrubbed', async () => {
   const w = world(); try {
     const docs = mk(w.outside, 'docs');

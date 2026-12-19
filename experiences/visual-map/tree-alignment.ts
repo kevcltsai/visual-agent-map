@@ -17,6 +17,7 @@ import {
   topCards,
   treeCardsOf
 } from "./tree-changes";
+import { mapPool, NOTE_READS } from "../../core/map-pool";
 import { deepSummaryOf } from "../../core/deep-summary";
 import { type ResearchPlanSession } from "../../core/research-plan";
 import { supportLinesFor } from "./support-lines";
@@ -193,10 +194,14 @@ export class TreeAlignment {
     const followAll = (of: ReadonlyMap<string, readonly string[]>): Map<string, string[]> =>
       new Map([...of].map(([id, list]) => [id, follow(list)]));
     if (!moved.size) return;
-    for (const node of map.nodes) {
+    const behind = (list: readonly string[] | undefined): boolean => !!list?.some(item => moved.has(item));
+    const found = await mapPool(map.nodes, NOTE_READS, async node =>
+      behind((await repo.readNote(node.path, map).catch(() => undefined))?.alignedTo)
+    );
+    for (const node of map.nodes.filter((_node, index) => found[index])) {
       try {
         const { alignedTo } = await repo.readNote(node.path, map);
-        if (alignedTo?.some(item => moved.has(item)))
+        if (alignedTo && behind(alignedTo))
           await repo.writeAlignedTo(node.path, follow(alignedTo), { authorize: () => !this.host.writeHeld(node) });
       } catch {
         // A mark that could not be stored shows as it was.
@@ -268,21 +273,31 @@ export class TreeAlignment {
     if (!map || this.closed) return;
     try {
       let wrote = false;
+      // Writing a mark changes neither the tree nor who is researched, and no text: one look at each is enough for all the cards.
+      const nodes = this.host.subtreePlanNodes();
+      const relations = this.host.basisRelations();
+      const top = topCards(this.treeCardList());
+      const read = new Map<string, Promise<Note>>();
+      const noteAt = (path: string): Promise<Note> => {
+        const known = read.get(path) ?? this.plugin.repo.readNote(path, map);
+        read.set(path, known);
+        return known;
+      };
       for (const id of new Set(ids)) {
         const own = map.nodes.find(item => item.id === id);
         if (!own) continue;
-        const basis = basisIds(this.host.subtreePlanNodes(), this.host.basisRelations(), id);
+        const basis = basisIds(nodes, relations, id);
         if (!basis.length) continue;
         const seen: Array<{ id: string; summary: string; detail: string }> = [];
         for (const basisId of basis) {
           const node = map.nodes.find(item => item.id === basisId);
-          const note = node ? await this.plugin.repo.readNote(node.path, map) : undefined;
+          const note = node ? await noteAt(node.path) : undefined;
           if (note && note.status !== "idea" && note.status !== "error")
             seen.push({ id: basisId, ...this.textOfRun(ids, basisId, node!.path, note) });
         }
         const aligned = alignmentOf(seen);
-        if (seen.length && topCards(this.treeCardList()).has(id)) {
-          const note = await this.plugin.repo.readNote(own.path, map);
+        if (seen.length && top.has(id)) {
+          const note = await noteAt(own.path);
           aligned.push(...alignmentOf([{ id, ...this.textOfRun(ids, id, own.path, note) }]));
         }
         if ((await this.writeAlignedTo(id, aligned)) === "written") wrote = true;
@@ -304,8 +319,9 @@ export class TreeAlignment {
       const map = await repo.readMap(at.path);
       if (map.id !== at.id) return;
       const notes = new Map<string, Note>();
-      for (const node of map.nodes) {
-        const note = await repo.readNote(node.path, map).catch(() => undefined);
+      const read = await mapPool(map.nodes, NOTE_READS, node => repo.readNote(node.path, map).catch(() => undefined));
+      for (const [index, node] of map.nodes.entries()) {
+        const note = read[index];
         if (note) notes.set(node.id, { ...note, ...this.textOfRun(ids, node.id, node.path, note) });
       }
       const nodes = this.host.planNodesOf(map, notes);

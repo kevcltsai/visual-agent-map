@@ -161,6 +161,7 @@ test('in a short window the column ends above the zoom bar, and a tab keeps room
   const zoom = { left: 900, top: 360, right: 992, bottom: 392 };
   assert.deepEqual(plain(marks.roomAt(950, 42, 400, [zoom])), [8, 352]);
   assert.match(fs.readFileSync('styles.css', 'utf8'), /\.vam-plain-bar button \{[^}]*min-height: calc\(2\.4em \+ 16px\)/);
+  assert.match(fs.readFileSync('styles.css', 'utf8'), /button\.vam-plain-c0 \{ flex-shrink: 0; \}/);
 });
 
 test('two trees each have their own; at the window\'s edge only the tree in the middle of the screen, and none lie on each other', () => {

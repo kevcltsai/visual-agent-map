@@ -320,6 +320,49 @@ test('counter 2/D4 (data): saveRecipe does not write when the file differs from 
 });
 
 // ---- draftStyle (counter 13) ----
+test('saveRecipe: when the style file cannot be written, the structure file written for it is put back - a new one to the trash, a changed one to its old text - unless it changed again', async () => {
+  const recipeFile = `${dirOf('en', 'recipe')}/Mine.md`, structure = name => `${dirOf('en', 'template')}/${name}.md`;
+  const parts = { structure: 'builtin:hypothesis', voice: null, format: null, update: 'merge' };
+  const edit = { text: '## New\nn\n', base: '## A\nx\n' };
+  // a new style: its structure file is created, then the style file fails
+  const fresh = await makeStore({});
+  const create = fresh.v.port.create;
+  fresh.v.port.create = async (path, text) => { if (path === recipeFile) throw new Error('disk full'); return create(path, text); };
+  assert.deepEqual(plain(await fresh.store.saveRecipe({ name: 'Mine', ...parts, structureEdit: edit })), { ok: false, reason: 'write-failed' });
+  assert.deepEqual(Object.keys(fresh.v.files), []); assert.equal(fresh.v.trashes, 1);
+  fresh.v.port.create = create;
+  await fresh.store.saveRecipe({ name: 'Mine', ...parts, structureEdit: edit });
+  assert.ok(structure('Mine') in fresh.v.files, 'the retry keeps the plain name');
+  // a style edited in place: its structure is changed, then the style file fails
+  const text = '---\nstructure: Own\nupdate: merge\n---\n';
+  const run = async during => {
+    const own = await makeStore({ [recipeFile]: text, [structure('Own')]: edit.base });
+    const modify = own.v.port.modify;
+    own.v.port.modify = async (path, next) => { if (path !== recipeFile) return modify(path, next); during?.(own.v); throw new Error('disk full'); };
+    assert.equal((await own.store.saveRecipe({ name: 'Mine', ...parts, structure: 'file:Own', update: 'fresh', structureEdit: edit, original: { ref: 'file:Mine', text } })).ok, false);
+    assert.equal(own.v.files[recipeFile], text);
+    return own.v.files[structure('Own')];
+  };
+  assert.equal(await run(), edit.base);
+  assert.equal(await run(v => { v.files[structure('Own')] = 'edited elsewhere'; }), 'edited elsewhere');
+});
+
+test('refresh: new structures and new styles come into use together - while the files are still being read, the lists stay as they were', async () => {
+  const mine = `${dirOf('en', 'recipe')}/Mine.md`;
+  const { store, v } = await makeStore({ [mine]: '---\nstructure: Standard six\nupdate: merge\n---\n' });
+  const read = v.port.read;
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  v.port.read = async path => { if (path === mine) await held; return read(path); };
+  v.files[`${dirOf('en', 'template')}/New.md`] = '## A\nx\n';
+  const own = () => store.listParts('structure').some(part => part.ref === 'file:New');
+  const reading = store.refresh();
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(own(), false);
+  release(); await reading;
+  assert.equal(own(), true);
+});
+
 test('counter 13: draftStyle equals runStyle of the style file saveRecipe writes for the same parts (template, toneText, formatText, updateMode, contextFields, and the issues for a missing part), and it writes nothing', async () => {
   const files = {
     [`${dirOf('en', 'template')}/Mine.md`]: '## Alpha\nDescribe alpha.\n\n## Beta\nCount: 2\nDescribe beta.\n',

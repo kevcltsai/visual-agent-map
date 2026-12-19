@@ -262,6 +262,19 @@ test('share save: the system dialog is used first; a cancelled dialog writes not
   assert.equal(await save.saveShareFile('x', 'b.html', () => true, env), 'downloaded', 'no picker at all');
 });
 
+test('share save: a write that fails after the place was picked leaves no half-written file there, and the file is still downloaded', async () => {
+  for (const step of ['write', 'close']) {
+    const { env, log } = saveEnv({});
+    let aborted = 0;
+    const failing = { write: async () => {}, close: async () => {}, abort: async () => { aborted++; throw new Error('already closed'); } };
+    failing[step] = async () => { throw Object.assign(new Error('disk full'), { name: 'QuotaExceededError' }); };
+    env.showSaveFilePicker = async () => ({ createWritable: async () => failing });
+    assert.equal(await save.saveShareFile('x', 'a.html', () => true, env), 'downloaded', step);
+    assert.equal(aborted, 1, step);
+    assert.deepEqual(plain(log.downloads), [{ href: 'blob:test', name: 'a.html' }]);
+  }
+});
+
 test('share save: nothing is written when the dialog was closed while the system dialog was open', async () => {
   let { env, log } = saveEnv({});
   env.showSaveFilePicker = picker(log);

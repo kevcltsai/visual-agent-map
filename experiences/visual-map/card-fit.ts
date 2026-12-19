@@ -118,7 +118,9 @@ export class CardFit {
    */
   private measureClipped(card: HTMLElement): boolean {
     card.toggleClass("is-clipped", false);
+    card.toggleClass("is-measuring", true);
     const clipped = this.overflows(card);
+    card.toggleClass("is-measuring", false);
     card.toggleClass("is-clipped", clipped);
     return clipped;
   }
@@ -127,9 +129,15 @@ export class CardFit {
   }
   /** measureClipped over many cards without interleaving: all classes off, then all reads (one layout), then all classes on. */
   private measureClippedBatch(cards: HTMLElement[]): void {
-    for (const card of cards) card.toggleClass("is-clipped", false);
+    for (const card of cards) {
+      card.toggleClass("is-clipped", false);
+      card.toggleClass("is-measuring", true);
+    }
     const clipped = cards.map(card => this.overflows(card));
-    cards.forEach((card, i) => card.toggleClass("is-clipped", clipped[i]));
+    cards.forEach((card, i) => {
+      card.toggleClass("is-measuring", false);
+      card.toggleClass("is-clipped", clipped[i]);
+    });
   }
   markClipped(card: HTMLElement, fixed: boolean): void {
     if (fixed) this.measureClipped(card);
@@ -354,7 +362,12 @@ export class CardFit {
       // held lower than the original: the title needs that room, and the original's places leave it free.
       const onTab = !!card.classList?.contains("vam-plain-held");
       const least = (onTab && this.mapCanvas.zoomTier === "overview" && seen?.get(id)) || 0;
-      const height = live ? card.offsetHeight : onTab ? undefined : seen?.get(id);
+      // A picture's size arrives after the heights were seen: a card with one is measured, not held at what it was.
+      const height = live
+        ? card.offsetHeight
+        : onTab || card.querySelector(".vam-card-cover")
+          ? undefined
+          : seen?.get(id);
       if (height) held.push([card, Math.max(height, least)]);
       else if (!live) unknown.push([card, least]);
     }
@@ -390,6 +403,12 @@ export class CardFit {
     card.style.removeProperty("height");
     delete card.dataset.detailHold;
     card.toggleClass("is-clipped", false);
+  }
+  /** A cover picture arrived on a card held in a zoom tier: the hold is the height without it. Measure and hold it again. */
+  reholdAfterCover(card: HTMLElement): void {
+    if (!card.dataset?.detailHold) return;
+    this.releaseHold(card);
+    this.holdDetailHeights(false);
   }
   releaseDetailHeights(): void {
     const remeasure: HTMLElement[] = [];

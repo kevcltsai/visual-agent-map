@@ -31,7 +31,6 @@ import {
   type PlainLanguageRequest,
   type PlainLanguageText
 } from "../../core/steps/plain-language/step";
-import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import { errorNotice } from "./note-style-picker";
 import { runReport, type SkipReason } from "./research-report";
 import type { PlanNode } from "./subtree-plan";
@@ -47,9 +46,31 @@ interface PlainRunContext {
   path: string;
   signal: AbortSignal;
   live: () => boolean;
-  /** Marks the cards that wait for their text. */
-  writing: (ids: ReadonlySet<string>) => void;
+  /** How far the run is: the cards its calls write now, those that wait, and the count of the written ones. */
+  progress: (state: PlainProgress) => void;
 }
+export interface PlainProgress {
+  writing: ReadonlySet<string>;
+  queued: ReadonlySet<string>;
+  done: number;
+  total: number;
+}
+/** 深摘要 and 全部改寫 calls that run at the same time; the other groups wait. */
+export const GROUPS_AT_ONCE = 5;
+/** The order both write a tree in: the root and the cards right below it first, then branch after branch (as `cards` stand). */
+export function topFirst(cards: ReadonlyArray<{ id: string; parentId: string | null }>): {
+  order: string[];
+  top: Set<string>;
+} {
+  const root = cards[0].id;
+  const top = new Set(cards.filter(card => card.id === root || card.parentId === root).map(card => card.id));
+  return { order: [...top, ...cards.map(card => card.id).filter(id => !top.has(id))], top };
+}
+/**
+ * The cards an unfinished 全部改寫 (stopped, or with failed cards) has written, by tab and note, with the instruction of the tab:
+ * the next press writes only the others. Kept while Obsidian runs.
+ */
+const UNFINISHED = new WeakMap<VisualAgentMapPlugin, Map<string, string>>();
 const LACKING_NOTICE_MS = 30000;
 /** A card the check stopped, with each thing that stopped it (the step's reasons, said for the user). */
 const refusedCard = (title: string, why: string): string => {
@@ -112,6 +133,28 @@ export class PlainLanguageRun {
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
   }
+  private get unfinished(): Map<string, string> {
+    let cards = UNFINISHED.get(this.plugin);
+    if (!cards) UNFINISHED.set(this.plugin, (cards = new Map<string, string>()));
+    return cards;
+  }
+  /** Undone, the note no longer has that run's text. */
+  private forgetOnUndo(item: CardUndoItem, key: string): CardUndoItem {
+    const memory = this.unfinished;
+    let taken: string | undefined;
+    return {
+      name: item.name,
+      undo: async scope => {
+        await item.undo(scope);
+        taken = memory.get(key);
+        memory.delete(key);
+      },
+      redo: async scope => {
+        await item.redo(scope);
+        if (taken !== undefined) memory.set(key, taken);
+      }
+    };
+  }
 
   async run(trees: readonly PlainTree[], run: PlainRunContext, { tabs, redo }: PlainOrder): Promise<void> {
     const { model, reasoning } = this.host.runAvailability().runChoice();
@@ -119,87 +162,139 @@ export class PlainLanguageRun {
       const { map, signal } = run;
       const context = this.host.cardContext();
       const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
-      const reasons: SkipReason[] = trees.flatMap(tree => tree.leave);
       const failedTitles: string[] = [];
       const lackingTitles: string[] = [];
       const refused: string[] = [];
       const undo: CardUndoItem[] = [];
-      const waiting = new Set<string>();
-      // The calls of all trees share one limit.
-      const queue: Array<() => Promise<void>> = [];
       let done = 0;
       let failure: unknown;
-      for (const tree of trees) {
+      const memory = this.unfinished;
+      const pathOf = new Map(map.nodes.map(node => [node.id, node.path]));
+      const keyOf = (id: string, tab: PlainTab): string => `${tab.id}\n${pathOf.get(id)}`;
+      const written = (id: string, tab: PlainTab): boolean => memory.get(keyOf(id, tab)) === tab.instruction;
+      const chosen = trees.flatMap(tree => {
         const tab = tabs.get(tree.cards[0].id);
-        if (!tab) continue;
-        const cards: PlainCard[] = [];
-        for (const id of tree.write) {
-          const card = await this.readCard(id, map, tab, redo);
-          if (typeof card === "string") reasons.push(card);
-          else cards.push(card);
+        return tab ? [{ tree, tab }] : [];
+      });
+      const keys = chosen.flatMap(({ tree, tab }) => tree.write.map(id => keyOf(id, tab)));
+      const round = new Map<string, string>();
+      /** `skip`: a card the unfinished run wrote is left, also by 全部重新改寫, unless its original changed. */
+      const read = async (skip: boolean) => {
+        const reasons: SkipReason[] = trees.flatMap(tree => tree.leave);
+        const groups: Array<{ tree: PlainTree; tab: PlainTab; cards: PlainCard[] }> = [];
+        for (const { tree, tab } of chosen) {
+          const cards: PlainCard[] = [];
+          const { order } = topFirst(tree.cards);
+          for (const id of order.filter(id => tree.write.includes(id))) {
+            const card = await this.readCard(id, map, tab, redo && !(skip && written(id, tab)));
+            if (typeof card === "string") reasons.push(card);
+            else cards.push(card);
+          }
+          groups.push({ tree, tab, cards });
         }
-        for (const { id } of cards) waiting.add(id);
+        return { reasons, groups, total: groups.reduce((sum, group) => sum + group.cards.length, 0) };
+      };
+      let rest = chosen.some(({ tree, tab }) => tree.write.some(id => written(id, tab)));
+      let found = await read(rest);
+      // Nothing is left of it: all again.
+      if (rest && redo && !found.total) {
+        rest = false;
+        found = await read(false);
+      }
+      if (!rest) for (const key of keys) memory.delete(key);
+      const { reasons, groups, total } = found;
+      const queued = new Set(groups.flatMap(group => group.cards.map(card => card.id)));
+      const writing = new Set<string>();
+      const show = (): void => run.progress({ writing, queued, done, total });
+      // The calls of all trees share one limit.
+      const queue: Array<{ top: boolean; run: () => Promise<void> }> = [];
+      for (const { tree, tab, cards } of groups) {
+        const { top } = topFirst(tree.cards);
         for (const batch of plainLanguageBatches(cards))
-          queue.push(async () => {
-            const failed = new Set(batch);
-            try {
-              const reply = await this.call(
-                {
-                  ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
-                  language: base.contentLanguage ?? base.language,
-                  model: base.model,
-                  reasoning: base.reasoning,
-                  title: map.title,
-                  style: tab.instruction,
-                  outline: tree.cards.map(({ id, title, parentId }) => ({ id, title, parentId })),
-                  cards: batch,
-                  ...(map.nodes.find(node => node.id === tree.cards[0].id)?.treeKind === "analysis"
-                    ? { question: true }
-                    : {})
-                },
-                signal
-              );
-              // A reply that came back is written even when a stop was pressed meanwhile.
-              for (const card of batch) {
-                const text = reply.texts.get(card.id);
-                if (reply.lacking.has(card.id)) {
-                  failed.delete(card);
-                  reasons.push("lacking");
-                  lackingTitles.push(card.title);
-                  continue;
-                }
-                const why = reply.rejected.get(card.id);
-                if (!text || why)
-                  this.plugin.logs.appendLog("warn", `plain-language card not written whole: ${why ?? "no text"}`);
-                const wrote = text
-                  ? await this.writeCard(card, text, tab, undo, () => this.tabGone(map.id, tree.cards[0].id, tab.id))
-                  : "failed";
-                if (why) {
-                  failed.delete(card);
-                  refused.push(refusedCard(card.title, why));
-                  continue;
-                }
-                if (wrote === "failed") continue;
-                failed.delete(card);
-                if (wrote === "written") done++;
-                else reasons.push(wrote);
+          queue.push({
+            top: top.has(batch[0].id),
+            run: async () => {
+              const failed = new Set(batch);
+              for (const { id } of batch) {
+                queued.delete(id);
+                writing.add(id);
               }
-            } catch (error) {
-              // The cards of a call the stop button ended are the ones not written yet.
-              if (signal.aborted) return;
-              failure ??= error;
-            } finally {
-              for (const { id } of batch) waiting.delete(id);
-              run.writing(waiting);
-              if (!signal.aborted) failedTitles.push(...[...failed].map(card => card.title));
+              show();
+              try {
+                const reply = await this.call(
+                  {
+                    ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
+                    language: base.contentLanguage ?? base.language,
+                    model: base.model,
+                    reasoning: base.reasoning,
+                    title: map.title,
+                    style: tab.instruction,
+                    outline: tree.cards.map(({ id, title, parentId }) => ({ id, title, parentId })),
+                    cards: batch,
+                    ...(map.nodes.find(node => node.id === tree.cards[0].id)?.treeKind === "analysis"
+                      ? { question: true }
+                      : {})
+                  },
+                  signal
+                );
+                // A reply that came back is written even when a stop was pressed meanwhile.
+                for (const card of batch) {
+                  const text = reply.texts.get(card.id);
+                  if (reply.lacking.has(card.id)) {
+                    failed.delete(card);
+                    reasons.push("lacking");
+                    lackingTitles.push(card.title);
+                    continue;
+                  }
+                  const why = reply.rejected.get(card.id);
+                  if (!text || why)
+                    this.plugin.logs.appendLog("warn", `plain-language card not written whole: ${why ?? "no text"}`);
+                  const items: CardUndoItem[] = [];
+                  const wrote = text
+                    ? await this.writeCard(card, text, tab, items, () => this.tabGone(map.id, tree.cards[0].id, tab.id))
+                    : "failed";
+                  const key = keyOf(card.id, tab);
+                  undo.push(...items.map(item => this.forgetOnUndo(item, key)));
+                  if (why) {
+                    failed.delete(card);
+                    refused.push(refusedCard(card.title, why));
+                    continue;
+                  }
+                  if (wrote === "failed") continue;
+                  failed.delete(card);
+                  if (wrote === "written") {
+                    done++;
+                    round.set(key, tab.instruction);
+                    memory.delete(key);
+                  } else reasons.push(wrote);
+                  // The card shows its new text now, not when its whole call is written.
+                  writing.delete(card.id);
+                  show();
+                }
+              } catch (error) {
+                // The cards of a call the stop button ended are the ones not written yet.
+                if (signal.aborted) return;
+                failure ??= error;
+              } finally {
+                for (const { id } of batch) writing.delete(id);
+                show();
+                if (!signal.aborted) failedTitles.push(...[...failed].map(card => card.title));
+              }
             }
           });
       }
-      run.writing(waiting);
+      // Stable: within that, each tree keeps its branch after branch order.
+      queue.sort((a, b) => Number(b.top) - Number(a.top));
+      show();
+      if (total && !signal.aborted)
+        new Notice(t(rest ? "ui.plain_start_rest_0" : redo ? "ui.plain_start_all_0" : "ui.plain_start_0", total));
       const worker = async (): Promise<void> => {
-        for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) await next();
+        for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) await next.run();
       };
-      await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, worker));
+      await Promise.all(Array.from({ length: Math.min(GROUPS_AT_ONCE, queue.length) }, worker));
+      if (signal.aborted || failedTitles.length || refused.length)
+        for (const [key, instruction] of round) memory.set(key, instruction);
+      else for (const key of keys) memory.delete(key);
       if (failure !== undefined) errorNotice(failure);
       const name = t("ui.plain_rewrite_all");
       const report = runReport({

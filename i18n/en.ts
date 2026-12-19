@@ -4046,14 +4046,17 @@ export const en = {
   "ui.plain_template_friend": "Friendly chat",
   "ui.plain_template_friend_tone":
     "Like telling a friend over coffee: relaxed, spoken, talk to “you”, with a question now and then, never stiff.",
-  "ui.plain_writing_0": "Rewriting {0}",
+  "ui.plain_writing_0_1": "Rewriting {0}/{1}",
   "ui.plain_lacking_0": "Not enough to go on: {0}. Research these cards in Original first, then rewrite.",
   "ui.plain_outdated_0": "Original updated on {0} card(s)",
   "ui.plain_refused_0": "Not written: {0}.",
   "ui.plain_refused_card_0_1": "{0} ({1})",
   "ui.plain_refused_numbers_0": "a number the original does not have: {0}",
   "ui.plain_refused_links_0": "a link the original does not have: {0}",
-  "ui.plain_refused_other": "the reply was incomplete"
+  "ui.plain_refused_other": "the reply was incomplete",
+  "ui.plain_start_0": "Rewrite all: rewriting {0} cards.",
+  "ui.plain_start_all_0": "Rewrite all: rewriting all {0} cards again.",
+  "ui.plain_start_rest_0": "Rewrite all: writing only the {0} cards not written last time."
 } as const;
 
 export type TranslationKey = keyof typeof en;

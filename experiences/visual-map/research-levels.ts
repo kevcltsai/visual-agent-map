@@ -30,7 +30,7 @@ import { type MapSession } from "./session/map-session";
 import { type PlanNode } from "./subtree-plan";
 import { type TreeProofControlHost } from "./tree-proof-control";
 import type { PlainTab } from "../../core/plain-language/tabs";
-import { PlainLanguageRun, type PlainOrder } from "./plain-language-run";
+import { GROUPS_AT_ONCE, PlainLanguageRun, topFirst, type PlainOrder, type PlainProgress } from "./plain-language-run";
 
 /** The levels of 全部研究 between 展開 and 深研究: 深摘要 ("outline": a summary and a preview a card) and 淺研究 ("preview": a brief of each card). */
 export type ResearchLevel = "outline" | "preview" | "plain";
@@ -113,9 +113,6 @@ function treeOf(nodes: readonly PlanNode[], id: string): PlanNode[] {
   const root = rootOf(card);
   return [root, ...nodes.filter(node => node !== root && rootOf(node) === root)];
 }
-
-/** 深摘要 calls that run at the same time; the other groups wait, and each group shows as soon as it is written. */
-const OUTLINE_CALLS = 5;
 
 /**
  * The notes an unfinished 深摘要 (stopped, or with failed cards) has written, with the 字數上限 it used: the next press writes only
@@ -213,7 +210,7 @@ export class ResearchLevels {
   /** True while the run is 全部改寫 of a tab, which the stop button and the tags name. */
   plainRunning = false;
   /** The cards whose outline is being written now (their tag says so). */
-  private writing: { path: string; ids: Set<string>; tabs?: ReadonlyMap<string, PlainTab> } | null = null;
+  private writing: ({ path: string; tabs: ReadonlyMap<string, PlainTab> } & PlainProgress) | null = null;
   private outlineRun: OutlineRunState | null = null;
   /** The notes whose summary is being written anew, each by its own call. */
   private readonly rewriting = new Set<string>();
@@ -242,23 +239,27 @@ export class ResearchLevels {
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
   }
-  /** The cards of the open map 全部改寫 still has to write. */
-  plainLeft(): number {
-    return this.plainRunning && this.writing?.path === this.session.path ? this.writing.ids.size : 0;
+  private openPlain(): PlainProgress | null {
+    return this.writing?.path === this.session.path ? this.writing : null;
+  }
+  /** How far 全部改寫 of the open map is, for the progress line. */
+  plainProgress(): { done: number; total: number } | null {
+    const run = this.openPlain();
+    return run?.total ? { done: run.done, total: run.total } : null;
   }
   /** What the card shows is being written: 全部改寫 writes a tab, so only a card on that tab says so. */
   isWriting(id: string): boolean {
-    const { map, path } = this.session;
-    const { writing } = this;
-    if (writing?.path === path && writing.ids.has(id) && (!writing.tabs || this.shows(id, writing.tabs))) return true;
+    const { map } = this.session;
+    if (this.openPlain()?.writing.has(id) && this.shows(id, this.writing!.tabs)) return true;
     if (this.openOutline()?.writing.has(id)) return true;
     return !!this.rewriting.size && this.rewriting.has(map?.nodes.find(node => node.id === id)?.path ?? "");
   }
   private openOutline(): OutlineRunState | null {
     return this.outlineRun?.path === this.session.path ? this.outlineRun : null;
   }
-  /** A card of the 深摘要 run whose group has not started. */
+  /** A card of the 深摘要 or 全部改寫 run whose group has not started. */
   isQueued(id: string): boolean {
+    if (this.openPlain()?.queued.has(id) && this.shows(id, this.writing!.tabs)) return true;
     return !!this.openOutline()?.queued.has(id);
   }
   /** A card of the 深摘要 run, whose one undo step comes when the run ends: a move made for its growth waits for that step. */
@@ -308,7 +309,7 @@ export class ResearchLevels {
     this.host.render();
     try {
       await (plain
-        ? this.plainRun.run(trees, { ...run, writing: ids => this.markWriting(path, ids, plain.tabs) }, plain)
+        ? this.plainRun.run(trees, { ...run, progress: state => this.markPlain(path, state, plain.tabs) }, plain)
         : level === "outline"
           ? this.outline(trees, run)
           : this.preview(trees, run));
@@ -322,8 +323,8 @@ export class ResearchLevels {
       if (!this.host.closed()) this.host.render();
     }
   }
-  private markWriting(path: string, ids: ReadonlySet<string>, tabs?: ReadonlyMap<string, PlainTab>): void {
-    this.writing = { path, ids: new Set(ids), tabs };
+  private markPlain(path: string, state: PlainProgress, tabs: ReadonlyMap<string, PlainTab>): void {
+    this.writing = { ...state, path, tabs };
     if (!this.host.closed()) this.host.render();
   }
   /** 淺研究 of one card, beside whatever else runs on the map; it is stopped on the card like any research. */
@@ -603,7 +604,7 @@ export class ResearchLevels {
       const worker = async (): Promise<void> => {
         for (let next = queue.shift(); next && !run.signal.aborted; next = queue.shift()) await next.run();
       };
-      await Promise.all(Array.from({ length: Math.min(OUTLINE_CALLS, queue.length) }, worker));
+      await Promise.all(Array.from({ length: Math.min(GROUPS_AT_ONCE, queue.length) }, worker));
       for (const item of results) await item.finish();
       // A run that was stopped or that lost cards is not finished.
       if (run.signal.aborted || results.some(item => item.failed)) for (const path of round) stopped.set(path, max);
@@ -841,10 +842,7 @@ export class ResearchLevels {
         }
       }
     };
-    // The root and the cards right below it first, then branch after branch.
-    const root = tree.cards[0].id;
-    const top = new Set(tree.cards.filter(card => card.id === root || card.parentId === root).map(card => card.id));
-    const order = [...top, ...tree.cards.map(card => card.id).filter(id => !top.has(id))];
+    const { order, top } = topFirst(tree.cards);
     const calls: Array<{ write: string[]; online: boolean }> = [];
     const group = (of: readonly string[], size: number, online: boolean): void => {
       const cardsOf = order.filter(id => of.includes(id));

@@ -3779,12 +3779,15 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_template_kid_tone": "讲给十岁小孩听。用简单的字和短句，拿学校、游戏、家里的事来比喻，口气活泼。",
   "ui.plain_template_friend": "像朋友聊天",
   "ui.plain_template_friend_tone": "像跟朋友喝咖啡聊天。口语、轻松，用“你”来说，偶尔反问一句，不要像报告。",
-  "ui.plain_writing_0": "改写中 {0}",
+  "ui.plain_writing_0_1": "改写中 {0}／{1}",
   "ui.plain_lacking_0": "资料不足：{0}。请先在“原版”研究这些卡片，再改写。",
   "ui.plain_outdated_0": "原版已更新 {0} 张",
   "ui.plain_refused_0": "没写成的卡片：{0}。",
   "ui.plain_refused_card_0_1": "{0}（{1}）",
   "ui.plain_refused_numbers_0": "出现原版没有的数字 {0}",
   "ui.plain_refused_links_0": "出现原版没有的链接 {0}",
-  "ui.plain_refused_other": "回复不完整"
+  "ui.plain_refused_other": "回复不完整",
+  "ui.plain_start_0": "全部改写：改写 {0} 张。",
+  "ui.plain_start_all_0": "全部改写：全部重写，共 {0} 张。",
+  "ui.plain_start_rest_0": "全部改写：只补上次没写到的 {0} 张。"
 };

@@ -537,7 +537,7 @@ test('card actions: the edge "+ Topic card" (V3.3 A6) as paintCardEdgeEntries an
   const view = read('experiences/visual-map/view.ts');
   assert.match(view, /private paintCardEdgeEntries[\s\S]{0,200}!this\.cardTextEdit\.cardTextEditable\(\) \|\|\s*this\.runAvailability\.bookLock\(\)\.structure \|\|\s*!this\.plugin\.settings \|\|\s*!isManagedMapPath\(this\.plugin\.settings, this\.path\)/);
   assert.match(view, /if \(note\) this\.paintCardEdgeEntries\(card, node\);/);
-  assert.match(read('experiences/visual-map/topic-create.ts'), /\n  addTopicFromEdge\(node: MapNode\): void \{\s*if \(this\.edgeAddPending \|\| this\.cardTextEdit\.inlineName\?\.created\) return;\s*this\.whenEditing\(/);
+  assert.match(read('experiences/visual-map/topic-create.ts'), /\n  addTopicFromEdge\(node: MapNode\): void \{\s*if \(this\.edgeAddPending \|\| this\.cardTextEdit\.inlineName\?\.created\) return;\s*this\.host\.whenEditing\(/);
 });
 
 // Analysis trees (v3 M1-M4): the conclusion and its evidence leave out five entries; Top-down cards keep every one.
@@ -601,6 +601,11 @@ test('a 白話 tab greys every structure action with its own reason; notes still
   assert.equal(fold.available({ ...ctxFor('a', 'normal'), readOnly: 'plain' }).ok, true, 'folding is of the view');
   assert.equal(R.plainTab, 'ui.card_action_off_plain_tab');
   assert.notEqual(en[R.plainTab], en[R.readOnly]);
-  assert.match(zhTW[R.plainTab], /分頁只換語氣.*原版/);
-  assert.match(read('experiences/visual-map/view.ts'), /readOnly: this\.noteLoading\.notesLoading\(\) \|\| \(this\.treeProof\.plain\.any\(\) && "plain"\),/);
+  assert.match(zhTW[R.plainTab], /分頁只能看.*原版/);
+  // What only looks or marks is named here, so an action added later is refused on a tab until somebody decides it may run there.
+  eq(CARD_ACTIONS.filter(action => action.onTab).map(action => action.id), ['open-note', 'focus-branch', 'leave-focus', 'select-subtopics', 'knowledge-ref-copy', 'impact', 'toggle-collapse', 'zoom-fit', 'zoom-reset', 'search', 'shortcuts', 'ai-lock-selected', 'finish-selection']);
+  for (const action of CARD_ACTIONS.filter(item => !item.onTab)) {
+    const ctx = ctxFor(action.scope.includes('card') ? 'b' : null, 'normal', { readOnly: 'plain' });
+    eq(action.available(ctx), { ok: false, reasonKey: R.plainTab }, action.id);
+  }
 });

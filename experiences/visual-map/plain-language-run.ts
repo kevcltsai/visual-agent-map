@@ -207,9 +207,10 @@ export class PlainLanguageRun {
     const bodyEdited = plainDetailEdited(body);
     const faceFresh =
       !redo &&
-      face?.source === plainSourceHash(note.summary, preview) &&
-      (!summary || !!face.summary.trim()) &&
-      (!preview || !!face.preview);
+      face?.source === plainSourceHash(summary, preview) &&
+      // A tab has both, whichever of the two the original has.
+      !!face.summary.trim() &&
+      !!face.preview;
     const bodyFresh = !redo && body?.source === contentSource(content);
     const writeFace = !!(summary || preview) && !faceEdited && !faceFresh;
     const writeBody = !!content && !bodyEdited && !bodyFresh;

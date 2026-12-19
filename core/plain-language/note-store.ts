@@ -102,7 +102,7 @@ function withBlock(content: string, block: string): string {
 }
 
 /**
- * The note with the 白话版 of `tab` written (or removed when `stored` is undefined). `heading` is the visible title of the section
+ * The note with the rewritten version of `tab` written (or removed when `stored` is undefined). `heading` is the visible title of the section
  * (it ends with the tab's name). Only the three keys and the section change.
  */
 export function writePlain(content: string, tab: string, stored: PlainStored | undefined, heading: string): string {
@@ -133,7 +133,11 @@ export function removePlainTab(content: string, tab: string): string {
   let next = content;
   for (const part of PARTS) {
     const bounds = sectionBounds(next, tab, part);
-    if (bounds) next = next.slice(0, bounds.from).replace(/\n\n$/, "") + next.slice(bounds.to);
+    if (!bounds) continue;
+    const tail = next.slice(bounds.to);
+    // Text the user put right behind the section keeps its distance to what stood before it.
+    const alone = !tail.trim() || tail.startsWith("\n\n");
+    next = next.slice(0, bounds.from).replace(alone ? /\n\n$/ : /$^/, "") + tail;
   }
   const has = tabKeys(tab).some(key =>
     new RegExp(`^${key}\\s*:`, "m").test(/^---\r?\n[\s\S]*?\r?\n---/.exec(next)?.[0] ?? "")

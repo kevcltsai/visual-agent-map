@@ -24,6 +24,8 @@ async function tree({ children = 2 } = {}) {
   for (const node of [h.root, ...h.kids]) await h.repo.updateNote(node.path, { summary: `原文 ${node.id}`, autoPreview: `原文預覽 ${node.id}` });
   await h.sync();
   h.view.render = () => {};
+  h.opened = [];
+  h.view.plugin.openDetails = async (file, intent, tab) => void h.opened.push([file.path, intent, tab]);
   h.pv = h.view.treeProof.plain;
   h.files = () => JSON.stringify([...h.contents.entries()]);
   h.undos = [];
@@ -105,15 +107,56 @@ test('deleting a tab asks nothing and goes back to the original; its undo brings
   const h = await tree();
   const tab = await h.add();
   await h.view.treeProof.rewritePlain();
+  const before = h.files();
   await h.pv.deleteTab(h.root.id, tab.id);
   h.pv.display(h.view.map.nodes);
   assert.equal(h.pv.any(), false);
+  assert.ok(![h.root, ...h.kids].some(node => h.contents.get(node.path).includes(tab.id)), 'nothing of it stays in the notes');
   assert.equal(h.pv.tabsOf(h.root.id).length, 0);
   await h.undos.at(-1).undo();
   h.pv.display(h.view.map.nodes);
   await h.read();
   assert.equal(h.pv.activeTab(h.root.id), tab.id);
   assert.match(h.pv.summaryOf(h.kids[0].id), /^白話：/);
+  for (const node of [h.root, ...h.kids]) assert.equal(h.contents.get(node.path), new Map(JSON.parse(before)).get(node.path), 'byte for byte');
+});
+
+test('a tab whose notes cannot be backed up is not deleted, and says so', async () => {
+  const h = await tree();
+  const tab = await h.add();
+  await h.view.treeProof.rewritePlain();
+  const notes = () => JSON.stringify([h.root, ...h.kids].map(node => h.contents.get(node.path)));
+  const before = notes();
+  h.view.noteRecord.bookBackupNote = async () => ({ ok: false });
+  await h.pv.deleteTab(h.root.id, tab.id);
+  assert.deepEqual(plain(h.pv.tabsOf(h.root.id)), [{ id: tab.id, ...DRAFT }]);
+  assert.equal(h.pv.activeTab(h.root.id), tab.id);
+  assert.equal(notes(), before);
+  assert.equal(h.undos.length, 0);
+  assert.match(notices.at(-1), /沒有刪除|was not deleted/);
+});
+
+test('deleting one of two tabs leaves the other\'s texts; the undo also works in a note that was edited since, the user\'s own text of the tab too', async () => {
+  const h = await tree();
+  const first = await h.add();
+  await h.view.treeProof.rewritePlain();
+  const second = await h.add({ name: '寓言', instruction: '寫成寓言' });
+  await h.view.treeProof.rewritePlain();
+  await h.read();
+  await h.view.treeProof.tabSummary(h.kids[0]).save('我改的');
+  const path = h.kids[0].path;
+  await h.pv.deleteTab(h.root.id, second.id);
+  assert.ok(h.contents.get(path).includes(`plain-summary-${first.id}`));
+  assert.ok(!h.contents.get(path).includes(second.id));
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(path), raw => raw.replace(`原文 ${h.kids[0].id}`, '我後來改的原文'));
+  await h.undos.at(-1).undo();
+  h.pv.display(h.view.map.nodes);
+  await h.read();
+  assert.equal(h.pv.summaryOf(h.kids[0].id), '我改的');
+  assert.match(h.contents.get(path), /我後來改的原文/);
+  h.calls.length = 0;
+  await h.view.treeProof.rewritePlain([h.root.id], true);
+  assert.ok(!h.calls.flatMap(call => call.cards).some(card => card.id === h.kids[0].id && card.summary), 'it is still the user\'s');
 });
 
 test('a click on a summary of a tab edits the tab\'s summary, never the original\'s; titles are not typed in a tab', async () => {
@@ -351,7 +394,6 @@ test('收合全部 and 展開到第 N 層 on a tab fold the picture only: Map.md
 
 test('the wiring: a tab freezes cards (no drag, no handles, no settle write), and the zone bar and the tab texts are drawn', () => {
   const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /const pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.any\(\)/);
   assert.match(read('styles.css'), /\.vam-plain-held \.vam-card-resize, \.vam-plain-held \.vam-card-resize-y, \.vam-plain-held \.vam-card-resize-corner \{ display: none; \}/);
   assert.match(view, /plain: \(\) => this\.treeProof\.plain\b/);
   assert.match(read('experiences/visual-map/keyboard-nav.ts'), /this\.host\.plain\(\)\.display\(placed\)/);
@@ -375,25 +417,224 @@ test('share and export never read a tab: only the plain modules and the view kno
   assert.equal(offenders.length, 0, offenders.join());
 });
 
-test('the tree of a tab is read-only: every entry that changes the tree waits for the original tab (actions, keys, menus, clipboard, add entries, drag)', () => {
-  const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /private whenEditing[\s\S]{0,300}!this\.treeProof\.plain\.refuses\(\)\) action\(\);/, 'the add-topic entries and card tools');
-  assert.match(view, /readOnly: this\.noteLoading\.notesLoading\(\) \|\| \(this\.treeProof\.plain\.any\(\) && "plain"\),/, 'every card action (keys, ⋯, right click, palette: remove, add, rename, move...) reads it as read-only');
-  assert.match(view, /readOnly: \(\) => this\.clipboardReadOnly\(\) \|\| this\.treeProof\.plain\.any\(\),/, 'cut and paste');
-  assert.match(view, /pinned = \(!group && !rooted && !!barBox\) \|\| this\.treeProof\.plain\.any\(\)/, 'a card of a tab is pinned: it cannot be dragged');
-  assert.match(read('styles.css'), /\.vam-node\.is-selected:not\(\.vam-plain-held\) > \.vam-card-edge \{ opacity: 1; visibility: visible;/);
-  assert.match(read('experiences/visual-map/card-text-edit.ts'), /startCardTitleEdit[\s\S]{0,400}this\.host\.tabSummary\(node\)\) return;/, 'no title typing in place');
+test('an export of the picture is of the original: the tab is put away while the cards are read, then shown again as it was', async () => {
+  const h = await tree();
+  const tab = await h.add();
+  const at = new Map([['x', { x: 1, y: 2 }]]);
+  h.pv.positions = new Map(at);
+  h.pv.folds.set(h.kids[0].id, true);
+  h.view.render = () => h.pv.display(h.view.map.nodes);
+  const seen = await h.pv.onOriginal(async () => [h.pv.any(), h.pv.holds(h.kids[0].id), h.pv.folded(h.view.map.nodes) === h.view.map.nodes]);
+  assert.deepEqual(plain(seen), [false, false, true]);
+  assert.deepEqual([h.pv.activeTab(h.root.id), h.pv.folds.get(h.kids[0].id), h.pv.positions.get('x')?.x], [tab.id, true, 1]);
+  await assert.rejects(() => h.pv.onOriginal(async () => { throw new Error('no picture'); }), /no picture/);
+  assert.equal(h.pv.activeTab(h.root.id), tab.id, 'a failed export shows the tab again too');
+  const control = read('experiences/visual-map/map-export-control.ts');
+  assert.match(control, /format === "md" \? work\(\) : this\.host\.onOriginal\(work\)/);
 });
 
-test('a press that changes the tree says why it does nothing on a tab; folding a card still works there', async () => {
+test('the map search looks through what the tab shows, and through the original again on the original', async () => {
   const h = await tree();
-  assert.equal(h.pv.refuses(), false);
+  const tab = await h.add();
+  await h.view.treeProof.rewritePlain();
+  await h.read();
+  const version = h.pv.searchVersion();
+  assert.match(h.pv.searchText(h.kids[0].id), /白話：原文[\s\S]*白話預覽/);
+  await h.view.treeProof.tabSummary(h.kids[0]).save('我改的');
+  await h.read();
+  assert.match(h.pv.searchText(h.kids[0].id), /^我改的/);
+  assert.notEqual(h.pv.searchVersion(), version);
+  await h.pv.select(h.root.id, null);
+  h.pv.display(h.view.map.nodes);
+  assert.equal(h.pv.searchText(h.kids[0].id), undefined);
+  assert.equal(tab.name, DRAFT.name);
+});
+
+test('changing the tab takes the open note of the selected card to that tab', async () => {
+  const h = await tree();
+  h.view.render = () => h.pv.display(h.view.map.nodes);
+  h.view.selection.setSelected(h.kids[0].id);
+  const tab = await h.add();
+  await h.pv.select(h.root.id, null);
+  assert.deepEqual(h.opened.map(([path, intent, id]) => [path, intent, id]), [[h.kids[0].path, 'follow', tab.id], [h.kids[0].path, 'follow', '']]);
+});
+
+test('only the cards on the tab being written say so', async () => {
+  const h = await tree();
+  const first = await h.add();
+  const second = await h.add({ name: '寓言', instruction: '寫成寓言' });
+  const { levels } = h.view.treeProof;
+  const id = h.kids[0].id;
+  const marks = [];
+  h.view.treeProof.levels.plainRun.call = async request => {
+    marks.push(levels.isWriting(id));
+    await h.pv.select(h.root.id, first.id); h.pv.display(h.view.map.nodes);
+    marks.push(levels.isWriting(id));
+    await h.pv.select(h.root.id, null); h.pv.display(h.view.map.nodes);
+    marks.push(levels.isWriting(id));
+    await h.pv.select(h.root.id, second.id); h.pv.display(h.view.map.nodes);
+    marks.push(levels.isWriting(id));
+    return { texts: new Map(), rejected: new Map(), lacking: new Set(request.cards.map(card => card.id)) };
+  };
+  await h.view.treeProof.rewritePlain();
+  assert.deepEqual(marks, [true, false, false, true]);
+});
+
+const SOURCES = fs.readdirSync(path.join(root, 'experiences/visual-map')).filter(file => file.endsWith('.ts'));
+
+test('the same cards give every tab the same fields, actions and messages, whatever its tone', async () => {
+  const tones = [{ name: '朋友', instruction: '像跟朋友聊天' }, { name: '寓言', instruction: '寫成一則寓言' }, { name: '自訂', instruction: '用法庭辯論講' }];
+  const seen = [];
+  for (const draft of tones) {
+    const h = await tree({ children: 3 });
+    // Every material a card can have: both texts, only a summary, only a preview, and a content with a picture.
+    const material = [{ summary: '有', autoPreview: '預覽' }, { summary: '只有摘要', autoPreview: '' }, { summary: '尚未形成結論', autoPreview: '只有預覽' }, { summary: '有', autoPreview: '預覽', detail: '內容 3%\n\n![[a.png]]' }];
+    const cards = [h.root, ...h.kids];
+    for (const [at, node] of cards.entries()) await h.repo.updateNote(node.path, material[at]);
+    await h.sync();
+    const step = load('core/steps/plain-language/step.ts', { obsidian });
+    h.view.treeProof.levels.plainRun.call = async request => {
+      h.calls.push(request);
+      const mode = /寓言|辯論/.test(request.style) ? 'retell' : 'tone';
+      return step.plainLanguageStep.parse(JSON.stringify({ mode, cards: request.cards.map((card, at) => ({ card: `n${at + 1}`, summary: '短版', preview: '完整版', content: card.content, invented: [], insufficient: false })) }), request);
+    };
+    const tab = await h.add(draft);
+    const store = load('core/plain-language/note-store.ts', { obsidian });
+    const fields = () => cards.map(node => {
+      const raw = h.contents.get(node.path);
+      const { source: _a, hash: _b, ...face } = store.readPlain(raw, tab.id) ?? {};
+      return { face, body: store.readPlainDetail(raw, tab.id)?.text };
+    });
+    await h.view.treeProof.rewritePlain();
+    const written = fields();
+    const said = notices.at(-1);
+    const sent = h.calls.length;
+    await h.view.treeProof.rewritePlain();
+    await h.read();
+    const row = {
+      written, said, again: h.calls.length - sent, saidAgain: notices.at(-1),
+      shown: cards.map(node => [h.pv.summaryOf(node.id), h.pv.previewNote(node.id, { summary: '', preview: '' }).preview]),
+      refused: cards.map(node => h.pv.refuses([node.id])),
+      searched: cards.map(node => h.pv.searchText(node.id))
+    };
+    await h.pv.deleteTab(h.root.id, tab.id);
+    row.left = cards.map(node => h.contents.get(node.path).includes(tab.id));
+    seen.push(JSON.parse(JSON.stringify(row)));
+  }
+  assert.ok(seen[0].written.every(card => card.face.summary && card.face.preview), 'each card has a short and a full version');
+  assert.equal(seen[0].again, 0);
+  for (const row of seen.slice(1)) assert.deepEqual(row, seen[0]);
+});
+
+test('only the step knows that a tone can retell: no other code of the tabs asks which kind it is', () => {
+  const files = [...SOURCES.map(file => `experiences/visual-map/${file}`), ...fs.readdirSync(path.join(root, 'core/plain-language')).map(file => `core/plain-language/${file}`)];
+  assert.deepEqual(files.filter(file => /["']retell["']|\bretold\b/.test(read(file))), []);
+});
+
+/**
+ * Every method that writes the map, and why it cannot change a tree that stands on a tab. A new one fails the test below until it is
+ * added here: give it the check (`offTab`, `onTab`), or name the door in front of it that has it.
+ */
+const WRITERS = {
+  // It asks itself, before it writes.
+  checks: ['canvas-item-edits:changeCanvasItems', 'canvas-item-edits:moveCanvasItem', 'image-actions:makeImageRoot', 'image-anchors:commitAnchor', 'knowledge-ref-layer:addKnowledgeRef', 'knowledge-ref-layer:moveKnowledgeRefBy', 'knowledge-ref-layer:removeKnowledgeRefById', 'outline-import-run:importOutlineIntoMap', 'summaries:changeSummaryRange', 'text-menu:promoteTextNode', 'text-node-layer:addTextNodeUnder', 'topic-move:moveBranches', 'topic-properties:chooseTopicStyle', 'relation-editor:renderAnchorRelationEditor', 'relation-editor:renderRelationEditor'],
+  // It writes a canvas item with changeCanvasItems, which asks.
+  canvas: ['canvas-image-layer:resizeCanvasItem', 'canvas-item-edits:removeCanvasItem', 'image-actions:convertImageBack', 'image-actions:convertImageDialog', 'image-actions:editImageNote', 'image-actions:exploreImage', 'image-anchors:deleteAnchor', 'image-anchors:editAnchorDialog', 'image-anchors:enableAnchorDrag', 'relation-editor:openAnchorPick', 'relation-editor:renderAnchorRelationRow', 'summaries:removeSummaryItem', 'summaries:renameBoundary', 'text-menu:openUnlinkMenu', 'text-node-layer:enableTextDrag', 'text-node-layer:finishLinking', 'text-node-layer:removeTextItem', 'text-node-layer:renderTextNodes', 'text-node-layer:resizeText', 'text-node-layer:saveTextItem'],
+  // Its only doors ask: the card action table, whenEditing, the drop, the paste, the card settings window (opened by such an action).
+  door: ['ai-lock-control:setAiLock', 'card-cover-layer:changeTopicCover', 'card-cover-layer:changeTopicCoverFrame', 'card-drag-drop:drop', 'card-resize:resizeCard', 'cross-map-paste:crossCutOf', 'cross-map-paste:transferAndAdd', 'cross-map-paste:transferToTopic', 'cross-map-paste:writeNewBranches', 'image-drop:attachCardImages', 'layout-controls:changeBranchLayout', 'merge-flow:mergeIntoNew', 'merge-flow:mergeIntoParent', 'relation-lines:addRelation', 'relation-lines:removeRelation', 'summaries:addBoundary', 'summaries:saveSummaryItem', 'topic-create:createNode', 'topic-links:changeTopicLinks', 'topic-move:shiftSiblingByKey', 'topic-properties:changeHypothesisLeaning', 'topic-properties:changeHypothesisStrength', 'topic-properties:changeSelectionSize', 'topic-properties:changeTopicKind', 'topic-properties:changeTopicMarker', 'topic-properties:changeTopicStyle', 'topic-properties:recolorTopics', 'topic-removal:relinkMissingNode', 'topic-removal:removeSelected', 'topic-removal:removeToUnassignedEntry'],
+  // The map chat: chatTouchesTab asks before each action of a reply.
+  chat: ['chat-action-writer:chatChangeAnchor', 'chat-action-writer:chatChangeRelation', 'chat-action-writer:chatMoveAnchor', 'chat-action-writer:chatSetAppearance', 'chat-action-writer:chatSetTopicKind', 'chat-action-writer:write', 'chat-image-writes:coverWrite', 'chat-image-writes:writeCanvas', 'chat-reply-batch:flushChatMapBatch', 'chat-reply-layout:layOut', 'topic-move:chatMoveBefore', 'topic-move:moveTopic', 'view:chatImages', 'view:chatReorderChildren', 'view:chatReplyBatch', 'view:chatReplyLayout', 'view:chatWriter'],
+  // It changes no tree: folds and places of the whole map, the tabs themselves, a new free item or a new tree of its own.
+  noTree: ['image-drop:insertCanvasImages', 'layout-controls:collapseTo', 'layout-controls:runTidy', 'layout-controls:setLayout', 'layout-controls:toggleCollapsed', 'outline-import:now', 'plain-view:saveTabs', 'text-node-layer:addFreeText', 'topic-move:claimToCurrent', 'topic-removal:parkFile'],
+  // A run the user started on the original: it finishes, whatever is shown now.
+  running: ['book-structure-port:createBookStructurePort', 'card-task-context:outputLanguageMemory', 'integrated-node:saveIntegratedNode', 'tree-alignment:queueSupportLines'],
+  // The write itself, and the ports handed to the ones above.
+  plumbing: ['map-transaction:begin', 'map-transaction:editMap', 'map-write:followGrowth', 'map-write:mapChange', 'map-write:mapChangeSnapshots', 'map-write:persist', 'view:cardContext', 'view:mergeFlow', 'view:relationEditorPorts', 'view:treeAlignment']
+};
+function mapWriters() {
+  const found = new Map();
+  for (const file of SOURCES) {
+    let method = '';
+    for (const line of read(`experiences/visual-map/${file}`).split('\n')) {
+      const member = line.match(/^ {2}(?:(?:private|public|protected|readonly|static|async|get|set) )*(\w+)(?:<[^>]*>)?(?:\(| = )/);
+      const fn = line.match(/^(?:export )?(?:async )?function (\w+)/);
+      if (member && !/^ {2}(return|if|for)\b/.test(line)) method = member[1];
+      if (fn) method = fn[1];
+      const key = `${file.slice(0, -3)}:${method}`;
+      if (!/^\s*(\*|\/\/)/.test(line)) found.set(key, `${found.get(key) ?? ''}${line}\n`);
+    }
+  }
+  return new Map([...found].filter(([, body]) => body.split('\n').some(line => /\b(mapChange|mapChangeSnapshots|changeCanvasItems|beginMapTransaction|editMap|saveMap)\(/.test(line) && !/\): (Promise|Transaction)/.test(line))));
+}
+
+test('every method that writes the map is known, with what keeps it off a tree that stands on a tab', () => {
+  const writers = mapWriters();
+  const known = Object.values(WRITERS).flat();
+  assert.deepEqual([...writers.keys()].filter(key => !known.includes(key)), [], 'a new writer: give it the tab check and add it to WRITERS');
+  assert.deepEqual(known.filter(key => !writers.has(key)), [], 'gone: take it out of WRITERS');
+  const asks = /\b(offTab|onTab|refuses|summaryEntryCheck)\(/;
+  for (const key of WRITERS.checks) {
+    const file = read(`experiences/visual-map/${key.split(':')[0]}.ts`);
+    assert.ok(asks.test(writers.get(key)) || (key.startsWith('relation-editor') && file.match(/offTab\(/g).length >= 3), key);
+  }
+  for (const key of WRITERS.canvas) assert.match(writers.get(key), /changeCanvasItems\(/, key);
+  for (const key of WRITERS.canvas) assert.doesNotMatch(writers.get(key), /\b(mapChange|mapChangeSnapshots|beginMapTransaction)\(/, key);
+});
+
+test('on a tab every way to change the tree leaves the files alone and says why; the same tree on its original, and another tree, are not stopped', async () => {
+  const h = await tree();
+  const { view } = h;
+  const [a, b] = h.kids;
+  const target = { closest: () => null };
+  const key = (name, extra = {}) => ({ target, key: name, preventDefault() {}, stopPropagation() {}, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, isComposing: false, repeat: false, ...extra });
+  const doors = {
+    'a card tool': () => view.whenEditing(() => assert.fail('it ran'), [a.id]),
+    'drop on a card': () => view.topicMove.moveBranches([a], b),
+    'outline, one down': () => view.topicMove.outlineMove(a.id, { shift: 1 }),
+    'outline, into another': () => view.topicMove.outlineMove(a.id, { target: b.id, place: 'into' }),
+    'copy to': () => view.crossMapPaste.copyBranches([a], b, {}),
+    'title typing': () => view.cardTextEdit.startCardTitleEdit(a),
+    'note style': () => view.topicProperties.chooseTopicStyle(a),
+    'cut': () => view.mapClipboard.copyToClipboard({ preventDefault() {}, stopPropagation() {}, clipboardData: { setData() {} } }, 'cut'),
+    'delete key': () => view.keyboardNav.cardKeyAction('remove', a, key('Delete'))(),
+    'add key': () => view.keyboardNav.cardKeyAction('add-sibling', a, key('Enter', { shiftKey: true }))()
+  };
   await h.add();
-  const before = notices.length;
-  assert.equal(h.pv.refuses(), true);
-  assert.equal(notices.length, before + 1);
-  assert.match(translate('zh-TW', 'ui.card_action_off_plain_tab'), /分頁只換語氣/);
+  h.view.selection.setSelected(a.id);
+  for (const [name, open] of Object.entries(doors)) {
+    const before = h.files();
+    const said = notices.length;
+    await open();
+    assert.equal(h.files(), before, `${name} wrote`);
+    assert.equal(notices.length, said + 1, `${name} says why, once`);
+    assert.ok(['en', 'zh-TW'].some(language => translate(language, 'ui.card_action_off_plain_tab') === notices.at(-1)), name);
+  }
+  let ran = 0;
+  view.whenEditing(() => ran++, ['a-card-of-another-tree']);
+  await h.pv.select(h.root.id, null);
+  h.pv.display(view.map.nodes);
+  view.whenEditing(() => ran++, [a.id]);
+  assert.equal(ran, 2);
+});
+
+test('map chat: every kind of action that names a card of a tab is refused; looking and picking are not; another tree is not touched by it', () => {
+  const { chatTouchesTab } = load('experiences/visual-map/chat-action-writer.ts', { obsidian });
+  const { MAP_CHAT_SCHEMA } = load('core/steps/map-chat/step.ts', { obsidian });
+  const nodes = [{ id: 'on', path: 'Notes/on.md' }, { id: 'off', path: 'Notes/off.md' }];
+  const run = { onTab: new Set(['on']), refs: new Map([['fresh', 'on']]) };
+  const kinds = MAP_CHAT_SCHEMA.properties.actions.items.properties.kind.enum;
+  assert.ok(kinds.length > 20);
+  for (const kind of kinds) {
+    const looks = kind === 'focus_topic' || kind === 'select_topics';
+    for (const named of [{ nodeId: 'on' }, { parentId: 'on' }, { nodeIds: ['off', 'on'] }, { fromId: 'off', toId: 'on' }, { path: 'Notes/on.md' }, { parentId: 'new:fresh' }])
+      assert.equal(chatTouchesTab({ kind, ...named }, run, nodes), !looks, `${kind} ${JSON.stringify(named)}`);
+    assert.equal(chatTouchesTab({ kind, nodeId: 'off', title: 'on and off' }, run, nodes), false, kind);
+    assert.equal(chatTouchesTab({ kind, nodeId: 'on' }, { ...run, onTab: new Set() }, nodes), false, kind);
+  }
+  assert.match(read('experiences/visual-map/chat-write-gate.ts'), /chatTouchesTab\(/);
+});
+
+test('folding a card still works on a tab: it is of the view', () => {
   const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /if \(folding \|\| !this\.treeProof\.plain\.refuses\(\)\) action\(\);/);
-  assert.equal(view.match(/toggleCollapsed\(node\)(;\s*\})?, true\)/g)?.length, 2, 'the button and the key');
+  assert.equal(view.match(/toggleCollapsed\(node\)(;\s*\})?, \[\]\)/g)?.length, 2, 'the button and the key');
 });

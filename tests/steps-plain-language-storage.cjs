@@ -121,3 +121,34 @@ test('a summary the user typed is theirs; an emptied one is the AI\'s to write a
   assert.equal(store.plainEdited(emptied), false);
   assert.equal(emptied.source, '', 'it counts as not written');
 });
+
+test('deleting a tab takes out only what is its own: no-op without it, the same when done twice, and the way back is byte for byte', async () => {
+  const { contents, path } = await note();
+  const base = contents.get(path);
+  assert.equal(store.removePlainTab(base, 'kid'), base);
+  const user = `${base.trimEnd()}\n\n| a | b |\n|---|---|\n\n\n- [ ] 我的清單  \n`;
+  assert.equal(store.removePlainTab(user, 'kid'), user, 'a note that is not the tool\'s layout stays as it is');
+  const crlf = base.replace(/\n/g, '\r\n');
+  assert.equal(store.removePlainTab(crlf, 'kid'), crlf);
+  const add = (text, tab) => store.writePlainDetail(store.writePlain(text, tab, { summary: `短 ${tab}`, preview: `長 ${tab}\n\n第二段`, source: 'v1:a', hash: 'v1:b' }, `預覽 · ${tab}`), tab, { text: `內容 ${tab}`, source: 'v1:c', hash: 'v1:d' }, `內容 · ${tab}`);
+  for (const start of [base, user]) {
+    const one = add(start, 'plain');
+    const both = add(one, 'kid');
+    const gone = store.removePlainTab(both, 'kid');
+    assert.equal(gone, one, 'the other tab and the user\'s text stay');
+    assert.equal(store.removePlainTab(gone, 'kid'), gone);
+    assert.equal(store.putPlainTabBack(gone, both, 'kid'), both);
+    assert.equal(store.putPlainTabBack(both, both, 'kid'), both);
+    const first = store.removePlainTab(both, 'plain');
+    assert.deepEqual(plain(store.readPlain(first, 'kid')), plain(store.readPlain(both, 'kid')));
+    assert.equal(store.putPlainTabBack(first, both, 'plain'), both);
+    // Edited since: only the tab comes back, with the user's own text of it.
+    const edited = gone.replace('我自己寫的字', '我又改了');
+    const back = store.putPlainTabBack(edited, both, 'kid');
+    assert.ok(back.includes('我又改了'));
+    assert.deepEqual(plain([store.readPlain(back, 'kid'), store.readPlainDetail(back, 'kid')]), plain([store.readPlain(both, 'kid'), store.readPlainDetail(both, 'kid')]));
+    assert.equal(store.removePlainTab(back, 'kid'), edited);
+  }
+  const typed = add(base, 'kid').replace('<!-- /vam-plain-detail:kid -->', '<!-- /vam-plain-detail:kid -->\n緊接著寫的字');
+  assert.match(store.removePlainTab(typed, 'kid'), /\n\n\n緊接著寫的字/);
+});

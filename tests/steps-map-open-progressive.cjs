@@ -299,7 +299,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   assert.equal(view.canvasItemEdits.canEditCanvasItems(), false);
   assert.equal(view.presentationSession.canPresent(), false);
   let ran = 0;
-  view.whenEditing(() => { ran++; });
+  view.whenEditing(() => { ran++; }, []);
   assert.equal(ran, 0);
   const card = h.cards()[0];
   const key = (name, extra = {}) => card.handlers.get('keydown')({ target: card, key: name, preventDefault() {}, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, isComposing: false, ...extra });

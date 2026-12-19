@@ -28,6 +28,8 @@ export interface PlainViewHost {
   vault(): Vault;
   render(): void;
   closed(): boolean;
+  /** Pans the view (screen pixels); no card moves. */
+  moveView(dx: number, dy: number): void;
   /** Takes the texts of a deleted tab out of these cards' notes (see PlainLanguageRun.removeTab). */
   removeTexts(cards: readonly MapNode[], tabId: string): Promise<{ restore?: () => Promise<string[]>; left: string[] }>;
   /** Runs the work in the queue of the map's writes; an error is shown to the user. */
@@ -68,6 +70,8 @@ export class PlainView {
   private folds = new Map<string, boolean>();
   private mapId = "";
   private token = 0;
+  /** Cards and where they stood on screen before the tree changed tab, nearest the middle first. */
+  private kept: Array<{ id: string; x: number; y: number }> | null = null;
   /** Counts what was read of the notes: the map search knows by it that its last result is old. */
   private revision = 0;
   /** A card of a tab can change height without a repaint (a late picture, a font, a status chip): it is placed again. */
@@ -308,10 +312,48 @@ export class PlainView {
     if (changed) {
       this.placedFor = "";
       this.host.render();
+      this.keepPlace();
       return;
     }
-    if (this.place()) return void this.host.render();
+    if (this.place()) {
+      this.host.render();
+      return this.keepPlace();
+    }
+    this.keepPlace();
+    this.kept = null;
     this.watch();
+  }
+
+  /** Remembers where the cards of a tree stand on screen: the one being read is the one nearest the middle. */
+  private holdPlace(rootId: string): void {
+    const view = this.map?.viewport,
+      canvas = this.host.mapCanvas().viewportEl;
+    this.kept = null;
+    if (!view || !canvas) return;
+    const cards = this.host.mapCanvas().cardEls;
+    const spots = [...this.rootsOf(this.map?.nodes ?? [])].flatMap(([id, root]) => {
+      const card = root === rootId ? cards.get(id) : undefined;
+      if (!card) return [];
+      const x = view.x + card.offsetLeft * view.zoom,
+        y = view.y + card.offsetTop * view.zoom;
+      const far = Math.hypot(
+        Math.max(0, x - canvas.clientWidth / 2, canvas.clientWidth / 2 - x - card.offsetWidth * view.zoom),
+        Math.max(0, y - canvas.clientHeight / 2, canvas.clientHeight / 2 - y - card.offsetHeight * view.zoom)
+      );
+      return [{ id, x, y, far }];
+    });
+    if (spots.length) this.kept = spots.sort((a, b) => a.far - b.far);
+  }
+  /** After a repaint: pans so that card (or the nearest one still drawn) is where it was. */
+  private keepPlace(): void {
+    const view = this.map?.viewport;
+    const cards = this.host.mapCanvas().cardEls;
+    const spot = this.kept?.find(item => cards.get(item.id));
+    if (!view || !spot) return;
+    const card = cards.get(spot.id)!;
+    const dx = spot.x - (view.x + card.offsetLeft * view.zoom),
+      dy = spot.y - (view.y + card.offsetTop * view.zoom);
+    if (dx || dy) this.host.moveView(dx, dy);
   }
   /** Watches the cards drawn now; those a repaint replaced are let go. */
   private watch(): void {
@@ -448,12 +490,17 @@ export class PlainView {
     if (this.host.closed()) return;
     if (this.map) this.followMap(this.map.id);
     if (tabId === null) {
-      if (!this.active.delete(rootId)) return;
+      if (!this.active.has(rootId)) return;
+      this.holdPlace(rootId);
+      this.active.delete(rootId);
       for (const [id, root] of this.rootsOf(this.map?.nodes ?? [])) if (root === rootId) this.folds.delete(id);
       this.positions.clear();
       this.placedFor = "";
       this.tidied = false;
       this.host.render();
+      this.keepPlace();
+      // Another tree on a tab is placed again; this one's cards stand where they are stored.
+      this.kept = null;
       this.host.shown(this.cardsOf(rootId));
       return;
     }
@@ -461,11 +508,13 @@ export class PlainView {
     await this.load(rootId, tabId);
     if (this.host.closed()) return;
     if (!this.active.has(rootId)) this.keepOriginalHeights(rootId);
+    this.holdPlace(rootId);
     this.active.set(rootId, tabId);
     this.positions.clear();
     this.placedFor = "";
     this.tidied = false;
     this.host.render();
+    this.keepPlace();
     this.host.shown(this.cardsOf(rootId));
   }
   /** Runs `work` while every tree is drawn as its original (an export takes the picture of the map), then shows the tabs again. */
@@ -543,6 +592,7 @@ export class PlainView {
     if (at < 0) return;
     const gone = tabs[at];
     const shown = this.active.get(rootId) === tabId;
+    if (shown) this.holdPlace(rootId);
     const inTree = this.cardsOf(rootId);
     const cards = (): MapNode[] => (this.map?.nodes ?? []).filter(node => inTree.has(node.id));
     const { path: opened, history } = this.host.session();
@@ -604,6 +654,10 @@ export class PlainView {
     };
     history.pushSolo(step);
     this.host.render();
+    if (shown) {
+      this.keepPlace();
+      this.kept = null;
+    }
     this.offerUndo(t("ui.plain_tab_deleted_0", gone.name), async () => {
       const here = this.host.session().path === path();
       if (here && this.tabsOf(rootId).some(item => item.id === tabId)) return;

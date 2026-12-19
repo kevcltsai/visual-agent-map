@@ -320,29 +320,125 @@ test('a click on a summary of a tab edits the tab\'s summary, never the original
   assert.ok(!/createEl\("button"|vam-plain-(mark|state|card-button)/.test(body), 'a card of a tab has no button, mark or state of its own');
 });
 
-test('the name 知識樹 stays beside the tabs, outside them: no tab added, on the original and on another tab', async () => {
+const marks = load('experiences/visual-map/plain-tab-place.ts');
+const AREA = { width: 1000, height: 600 };
+const SIZE = { width: 42, height: 200 };
+
+test('a bookmark sits outside the tree\'s right edge, and inside the window\'s when that edge is off screen, in the middle of what shows', () => {
+  const place = (tree, obstacles = []) => marks.placeMarks([tree], [SIZE], AREA, obstacles)[0];
+  assert.deepEqual(plain(place({ left: 100, top: 100, right: 500, bottom: 500 })), { x: 500, y: 200, edge: false });
+  assert.deepEqual(plain(place({ left: -300, top: -900, right: 1500, bottom: 2000 })), { x: 958, y: 200, edge: true });
+  assert.equal(place({ left: 100, top: 100, right: 990, bottom: 500 }).edge, true, 'no room outside');
+  assert.equal(place({ left: 100, top: 560, right: 500, bottom: 900 }).y, 392, 'kept inside the window');
+  for (const gone of [
+    { left: 100, top: 700, right: 500, bottom: 900 },
+    { left: 100, top: -900, right: 500, bottom: -10 },
+    { left: -900, top: 100, right: -10, bottom: 500 },
+    { left: 1100, top: 100, right: 1400, bottom: 500 }
+  ])
+    assert.equal(place(gone), null, JSON.stringify(gone));
+});
+
+test('a bookmark stays clear of the floating controls it would cover', () => {
+  const zoom = { left: 700, top: 540, right: 988, bottom: 588 };
+  const at = marks.placeMarks([{ left: 0, top: 300, right: 1500, bottom: 900 }], [SIZE], AREA, [zoom])[0];
+  assert.ok(at.y + SIZE.height <= zoom.top - 8, String(at.y));
+});
+
+test('in a short window the column ends above the zoom bar, and a tab keeps room for its whole short name', () => {
+  const zoom = { left: 900, top: 360, right: 992, bottom: 392 };
+  assert.deepEqual(plain(marks.roomAt(950, 42, 400, [zoom])), [8, 352]);
+  assert.match(fs.readFileSync('styles.css', 'utf8'), /\.vam-plain-bar button \{[^}]*min-height: calc\(2\.4em \+ 16px\)/);
+  assert.match(fs.readFileSync('styles.css', 'utf8'), /button\.vam-plain-c0 \{ flex-shrink: 0; \}/);
+});
+
+test('where the buttons cannot fit between the controls the column goes compact, so none ends up under them', async () => {
   const h = await tree();
+  await h.add();
+  h.view.mapCanvas.viewportEl = { clientWidth: 900, clientHeight: 200, getBoundingClientRect: () => ({ left: 0, top: 0, right: 900, bottom: 200, width: 900, height: 200 }) };
   const stage = element('stage');
   h.view.treeProof.plainBar.mount(stage);
-  const rect = { x: 0, y: 0, w: 400, h: 200 };
-  const check = when => {
-    h.view.treeProof.plainBar.paint([{ rootId: h.root.id, kind: 'knowledge', rect }]);
-    const [name, ...rest] = stage.querySelector('.vam-plain-bar').children;
-    assert.equal(name.tag, 'span', `${when}: the name comes first and is not a tab`);
-    assert.ok(name.classes.includes('vam-plain-tree-name'), when);
-    assert.ok(['知識樹', '知识树', 'Knowledge tree'].includes(name.text), `${when}: ${name.text}`);
-    assert.equal(name.attrs.role, undefined, when);
-    assert.ok(rest.length && rest.every(item => item.tag === 'button'), when);
+  h.view.treeProof.plainBar.paint([{ rootId: h.root.id, kind: 'knowledge', rect: { x: 0, y: 0, w: 400, h: 200 } }]);
+  const bar = stage.querySelector('.vam-plain-bar');
+  const at = (scrollHeight, offsetHeight) => {
+    Object.assign(bar, { scrollHeight, offsetHeight });
+    h.view.treeProof.plainBar.place();
+    return bar.classes.includes('is-tight');
   };
-  check('no tab added');
+  assert.equal(at(260, 184), true);
+  assert.equal(at(150, 150), false);
+  assert.match(fs.readFileSync('styles.css', 'utf8'), /\.vam-plain-bar\.is-tight button \{ flex-shrink: 1; min-height: 22px; padding: 2px 0; \}/);
+});
+
+test('two trees each have their own; at the window\'s edge only the tree in the middle of the screen, and none lie on each other', () => {
+  const wide = (top, bottom) => ({ left: -100, top, right: 1500, bottom });
+  const atEdge = marks.placeMarks([wide(-500, 100), wide(150, 900)], [SIZE, SIZE], AREA, []);
+  assert.equal(atEdge[0], null);
+  assert.ok(atEdge[1]);
+  const apart = marks.placeMarks([{ left: 0, top: 0, right: 300, bottom: 260 }, { left: 0, top: 300, right: 300, bottom: 600 }], [SIZE, SIZE], AREA, []);
+  assert.ok(apart[0] && apart[1]);
+  const crowded = marks.placeMarks([{ left: 0, top: 200, right: 300, bottom: 300 }, { left: 0, top: 320, right: 300, bottom: 420 }], [SIZE, SIZE], AREA, []);
+  assert.equal(crowded.filter(Boolean).length, 1);
+  const strip = marks.placeMarks([{ left: 0, top: 0, right: 300, bottom: 320 }, { left: 0, top: 560, right: 600, bottom: 900 }], [SIZE, SIZE], AREA, []);
+  assert.ok(strip[0]);
+  assert.equal(strip[1], null, 'a tree that barely shows does not hang its column beside another');
+});
+
+test('a tree\'s tabs are a column: the original, each tab in its own colour, then ⋯; the names are on hover; arrows change the tab', async () => {
+  const h = await tree();
+  const bar = () => {
+    const stage = element('stage');
+    h.view.treeProof.plainBar.mount(stage);
+    h.view.treeProof.plainBar.paint([{ rootId: h.root.id, kind: 'knowledge', rect: { x: 0, y: 0, w: 400, h: 200 } }]);
+    return stage.querySelector('.vam-plain-bar');
+  };
+  await h.add({ name: 'A', instruction: 'a' });
+  const second = await h.add({ name: 'B', instruction: 'b' });
+  const shown = bar();
+  assert.equal(shown.attrs['aria-orientation'], 'vertical');
+  assert.ok(shown.children.every(item => item.tag === 'button'), 'the tree\'s name is not repeated here');
+  const [original, a, b, more] = shown.children;
+  assert.ok([original, a, b].every((item, i) => item.classes.includes(`vam-plain-c${i}`)));
+  assert.ok(more.classes.includes('vam-plain-more'));
+  assert.deepEqual([original, a, b].map(item => item.attrs['aria-selected']), ['false', 'false', 'true']);
+  assert.deepEqual([original, a, b].map(item => item.attrs.tabindex), ['-1', '-1', '0']);
+  assert.equal(a.attrs['aria-label'], 'A');
+  const press = async key => {
+    for (const fn of b.listeners.keydown) fn({ key, preventDefault() {}, stopPropagation() {} });
+    await new Promise(resolve => setTimeout(resolve, 20));
+  };
+  await press('ArrowDown');
+  assert.equal(h.pv.activeTab(h.root.id), undefined, 'after the last tab comes the original');
+  await press('ArrowUp');
+  assert.equal(h.pv.activeTab(h.root.id), h.pv.tabsOf(h.root.id)[0].id);
+  assert.ok(second);
+});
+
+test('switching keeps the card in the middle of the screen where it is, and only moves the view', async () => {
+  const h = await tree();
   const tab = await h.add();
-  check('on a tab');
   await h.pv.select(h.root.id, null);
-  check('back on the original');
+  const [first, middle] = [h.kids[0].id, h.kids[1].id];
+  const viewport = h.view.map.viewport;
+  Object.assign(viewport, { x: 10, y: -400, zoom: 1.5 });
+  const drawn = places => new Map(Object.entries(places).map(([id, [x, y]]) => [id, { offsetLeft: x, offsetTop: y, offsetWidth: 320, offsetHeight: 100 }]));
+  h.view.mapCanvas.viewportEl = { clientWidth: 1000, clientHeight: 600 };
+  h.view.mapCanvas.cardEls = drawn({ [first]: [300, 0], [middle]: [300, 400] });
+  h.view.render = () => { h.view.mapCanvas.cardEls = drawn({ [first]: [300, 0], [middle]: [340, 900] }); };
+  let moved = 0;
+  h.view.mapCamera.transform = () => moved++;
+  h.view.mapCamera.saveViewport = () => {};
+  const before = [viewport.x + 300 * 1.5, viewport.y + 400 * 1.5];
+  const nodes = JSON.stringify(h.view.map.nodes);
   await h.pv.select(h.root.id, tab.id);
-  check('on the tab again');
-  const rule = read('styles.css').match(/\.vam-plain-tree-name \{[^}]*\}/);
-  assert.ok(rule && !/display:\s*none|visibility:\s*hidden|opacity:\s*0/.test(rule[0]), 'the name has a style that shows it');
+  assert.deepEqual([viewport.x + 340 * 1.5, viewport.y + 900 * 1.5], before);
+  assert.equal(viewport.zoom, 1.5);
+  assert.ok(moved);
+  assert.equal(JSON.stringify(h.view.map.nodes), nodes);
+});
+
+test('the tree\'s name is the one drawn on its area, as on the other areas', () => {
+  assert.ok(!/is-knowledge text \{[^}]*visibility:\s*hidden/.test(read('styles.css')));
 });
 
 test('the toolbar has one button on a tab, 全部改寫, without the research menu; the narrow ⋯ menu the same', () => {

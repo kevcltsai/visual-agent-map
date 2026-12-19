@@ -3,7 +3,8 @@ import { t } from "../../i18n";
 import { PLAIN_TABS_MAX } from "../../core/plain-language/tabs";
 import { PlainTabModal } from "./plain-tab-modal";
 import type { PlainTabDraft, PlainView } from "./plain-view";
-import { ZONE_PAD, type Zone } from "./tree-zones";
+import { placeMarks, roomAt, type Box } from "./plain-tab-place";
+import type { Zone } from "./tree-zones";
 
 export interface PlainTabBarHost {
   app(): App;
@@ -12,20 +13,44 @@ export interface PlainTabBarHost {
   editable(): boolean;
   /** Writes every card of the tab a tree shows again (what the user edited stays). */
   rewriteAgain(rootId: string): void;
+  /** The canvas and where it looks; null when there is none. */
+  view(): { el: HTMLElement; x: number; y: number; zoom: number } | null;
 }
 
+/** The floating controls on the canvas a bookmark keeps clear of. */
+const CONTROLS = [
+  ".vam-map-tools",
+  ".vam-zoom-controls",
+  ".vam-exit-focus",
+  ".vam-branch-focus",
+  ".vam-chat-added-hint",
+  ".vam-selection-bar"
+];
+/** Below the zone's rounded corners, where the line in the shown tab's colour starts and ends. */
+const LINE_INSET = 18;
+
 /**
- * "Knowledge tree  Original | <tab> … ⋯" on the corner of each knowledge tree's area: the first tab is the tree as it is stored, the others are the
- * same tree in another tone; ⋯ adds a tab and, on a tab, changes, rewrites or deletes it.
+ * The bookmarks of each knowledge tree, a column beside it: the first is the tree as it is stored, the others are the same
+ * tree in another tone; ⋯ adds a tab and, on a tab, changes, rewrites or deletes it. They live on the stage (cards' tool
+ * rows and popovers stay above them) but keep their size at any zoom, and follow the screen so one is in reach anywhere.
  */
 export class PlainTabBar {
   private layer: HTMLElement | null = null;
+  private zones: readonly Zone[] = [];
   private readonly bars = new Map<string, HTMLElement>();
+  private readonly lines = new Map<string, HTMLElement>();
+  /** The canvas changes width when a panel opens beside it. */
+  private resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.place());
   constructor(private readonly host: PlainTabBarHost) {}
 
   mount(stage: HTMLElement): void {
     this.layer = stage.createDiv("vam-plain-tabs");
+    this.zones = [];
     this.bars.clear();
+    this.lines.clear();
+    this.resized?.disconnect();
+    const canvas = this.host.view()?.el;
+    if (canvas) this.resized?.observe(canvas);
   }
 
   paint(zones: readonly Zone[]): void {
@@ -33,23 +58,26 @@ export class PlainTabBar {
     if (!layer) return;
     const view = this.host.plainView();
     const knowledge = zones.filter(zone => zone.kind === "knowledge");
+    this.zones = knowledge;
     for (const [id, bar] of [...this.bars])
       if (!knowledge.some(zone => zone.rootId === id)) {
         bar.remove();
         this.bars.delete(id);
+        this.lines.get(id)?.remove();
+        this.lines.delete(id);
       }
     for (const zone of knowledge) {
       let bar = this.bars.get(zone.rootId);
       if (!bar) {
+        this.lines.set(zone.rootId, layer.createDiv("vam-plain-line"));
         bar = layer.createDiv("vam-plain-bar");
         bar.setAttr("role", "tablist");
+        bar.setAttr("aria-orientation", "vertical");
         bar.setAttr("aria-label", t("ui.plain_tabs_label"));
         for (const type of ["pointerdown", "mousedown", "dblclick"])
           bar.addEventListener(type, event => event.stopPropagation());
         this.bars.set(zone.rootId, bar);
       }
-      bar.style.left = `${zone.rect.x + ZONE_PAD}px`;
-      bar.style.top = `${zone.rect.y + 4}px`;
       const tabs = view.tabsOf(zone.rootId);
       const active = view.activeTab(zone.rootId) ?? "";
       const signature = JSON.stringify([tabs.map(tab => [tab.id, tab.name]), active, this.host.editable()]);
@@ -57,6 +85,73 @@ export class PlainTabBar {
       bar.dataset.signature = signature;
       this.fill(bar, zone.rootId, tabs, active);
     }
+    this.place();
+  }
+
+  /** Moves the bookmarks to where the screen now is: after a paint, a pan, a zoom or a resize. */
+  place(): void {
+    const view = this.host.view();
+    if (!view || !this.zones.length) return;
+    const { el, x, y, zoom } = view;
+    const canvas = el.getBoundingClientRect?.();
+    if (!canvas || !el.clientWidth) return;
+    const root = el.closest?.<HTMLElement>(".vam-view");
+    const boxOf = (selector: string): Box[] => {
+      const rect = root?.querySelector<HTMLElement>(selector)?.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return [];
+      return [
+        {
+          left: rect.left - canvas.left,
+          top: rect.top - canvas.top,
+          right: rect.right - canvas.left,
+          bottom: rect.bottom - canvas.top
+        }
+      ];
+    };
+    // On a narrow screen the card panel lies over the canvas: what is left of it is the canvas that can be seen.
+    const panel = boxOf(".vam-inspector")[0];
+    const width = panel && panel.left < el.clientWidth ? Math.max(0, panel.left) : el.clientWidth;
+    const controls = CONTROLS.flatMap(boxOf);
+    const trees = this.zones.map(zone => ({
+      left: x + zone.rect.x * zoom,
+      top: y + zone.rect.y * zoom,
+      right: x + (zone.rect.x + zone.rect.w) * zoom,
+      bottom: y + (zone.rect.y + zone.rect.h) * zoom
+    }));
+    const bars = this.zones.map(zone => this.bars.get(zone.rootId)!);
+    // A short window: the bookmarks shrink, their names cut.
+    const [top, bottom] = roomAt(width - 42, 42, el.clientHeight, controls);
+    for (const bar of bars) {
+      bar.style.maxHeight = `${Math.max(0, bottom - top)}px`;
+      // Still too tall with the names cut: the buttons give up their room for a name, so none ends up under a control.
+      bar.toggleClass("is-tight", false);
+      if (bar.scrollHeight > bar.offsetHeight + 1) bar.toggleClass("is-tight", true);
+    }
+    const sizes = bars.map(bar => ({ width: bar.offsetWidth || 42, height: bar.offsetHeight || 0 }));
+    const places = placeMarks(trees, sizes, { width, height: el.clientHeight }, controls);
+    this.zones.forEach((zone, i) => {
+      const bar = bars[i],
+        at = places[i];
+      bar.style.visibility = at ? "" : "hidden";
+      if (at) {
+        bar.toggleClass("is-edge", at.edge);
+        bar.style.left = `${(at.x - x) / zoom}px`;
+        bar.style.top = `${(at.y - y) / zoom}px`;
+        bar.style.transform = `scale(${1 / zoom})`;
+      }
+      const line = this.lines.get(zone.rootId)!;
+      const active = this.host.plainView().activeTab(zone.rootId);
+      const colour =
+        this.host
+          .plainView()
+          .tabsOf(zone.rootId)
+          .findIndex(tab => tab.id === active) + 1;
+      line.className = `vam-plain-line vam-plain-c${colour}`;
+      line.style.left = `${zone.rect.x + zone.rect.w - 5 / zoom}px`;
+      line.style.top = `${zone.rect.y + LINE_INSET}px`;
+      line.style.width = `${5 / zoom}px`;
+      line.style.height = `${Math.max(0, zone.rect.h - 2 * LINE_INSET)}px`;
+    });
   }
 
   private fill(
@@ -67,28 +162,42 @@ export class PlainTabBar {
   ): void {
     const view = this.host.plainView();
     bar.empty();
-    const tab = (label: string, id: string | null): void => {
+    const ids = [null, ...tabs.map(item => item.id)];
+    const tab = (label: string, id: string | null, colour: number): void => {
       const on = (id ?? "") === active;
       const button = bar.createEl("button", {
-        cls: `vam-plain-tab${on ? " is-active" : ""}`,
-        text: label,
-        attr: { role: "tab", "aria-selected": String(on), type: "button" }
+        cls: `vam-plain-tab vam-plain-c${colour}${on ? " is-active" : ""}`,
+        attr: {
+          role: "tab",
+          "aria-selected": String(on),
+          "aria-label": label,
+          tabindex: on ? "0" : "-1",
+          type: "button"
+        }
       });
+      button.createSpan({ cls: "vam-plain-label", text: label });
       button.addEventListener("click", event => {
         event.stopPropagation();
         void view.select(rootId, id);
       });
+      button.addEventListener("keydown", event => {
+        const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.key];
+        // The map's own keys (arrows between cards, Space to fold) are not for a bookmark.
+        if (step || event.key === "Enter" || event.key === " ") event.stopPropagation();
+        if (!step) return;
+        event.preventDefault();
+        const next = (colour + step + ids.length) % ids.length;
+        return void this.choose(rootId, ids[next], next);
+      });
     };
-    // The tree's name stays a label beside the tabs (the area's own text is hidden under the bar); it is not a tab.
-    bar.createSpan({ cls: "vam-plain-tree-name", text: t("ui.tree_kind_topdown") });
-    tab(t("ui.plain_tab_original"), null);
     const shown = tabs.find(item => item.id === active);
-    for (const item of tabs) tab(item.name, item.id);
+    tab(t("ui.plain_tab_original"), null, 0);
+    tabs.forEach((item, i) => tab(item.name, item.id, i + 1));
     if (!this.host.editable()) return;
     const more = bar.createEl("button", {
       cls: "vam-plain-more",
       text: "⋯",
-      attr: { "aria-label": t("ui.plain_more"), title: t("ui.plain_more"), type: "button" }
+      attr: { "aria-label": t("ui.plain_more"), type: "button" }
     });
     more.addEventListener("click", event => {
       event.stopPropagation();
@@ -103,6 +212,14 @@ export class PlainTabBar {
       }
       menu.showAtMouseEvent(event);
     });
+  }
+
+  /** A tab chosen with the arrows keeps the keyboard on its bookmark, which the repaint made anew. */
+  private async choose(rootId: string, tabId: string | null, at: number): Promise<void> {
+    await this.host.plainView().select(rootId, tabId);
+    await this.host.plainView().afterPaint();
+    const button = this.bars.get(rootId)?.querySelectorAll<HTMLElement>("button")[at];
+    button?.focus?.({ preventScroll: true });
   }
 
   private ask(rootId: string, tabId?: string): Promise<PlainTabDraft | null> {

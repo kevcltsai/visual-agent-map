@@ -1344,7 +1344,7 @@ async function drawn() {
   // A card under a folded one is not drawn: it has no height.
   const cards = () => {
     const nodes = h.pv.folded(h.view.map.nodes), shut = new Set(nodes.filter(node => node.collapsed).map(node => node.id));
-    return new Map(nodes.filter(node => !shut.has(node.parentId)).map(node => [node.id, { offsetHeight: 600, offsetWidth: 320 }]));
+    return new Map(nodes.filter(node => !shut.has(node.parentId)).map(node => [node.id, { offsetHeight: node.collapsed ? 640 : 600, offsetWidth: 320 }]));
   };
   let renders = 0;
   h.view.render = () => { renders++; h.pv.display(h.view.map.nodes); h.view.mapCanvas.cardEls = cards(); };
@@ -1364,6 +1364,7 @@ test('folding and unfolding a card on a tab paints once each', async () => {
   const h = await drawn();
   assert.equal(await h.paints(() => h.pv.toggleFold(h.root.id)), 1, 'fold');
   assert.equal(await h.paints(() => h.pv.toggleFold(h.root.id)), 1, 'unfold');
+  assert.equal(await h.paints(() => h.pv.toggleFold(h.root.id)), 1, 'fold again, with the folded height known');
 });
 
 test('a card with no text of the tab yet brings no paint of its own for that', async () => {

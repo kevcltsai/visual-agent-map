@@ -73,7 +73,7 @@ export class PlainView {
   private stale = new Map<string, { stamp: string; state: PlainCardState }>();
   private positions = new Map<string, { x: number; y: number }>();
   private placedFor = "";
-  /** Card id → the height it was last drawn with in its tab: a fold is placed by it before the paint. */
+  /** The height each card was last drawn with in its tab, open or folded: a fold is placed by it before the paint. */
   private heights = new Map<string, number>();
   /** 自動整理 was pressed in a tab: the whole arrangement is made again for the tab's heights, on screen only. */
   private tidied = false;
@@ -209,7 +209,7 @@ export class PlainView {
     this.folds.set(id, !(this.folds.get(id) ?? !!node.collapsed));
     this.placedFor = "";
     // Placed before the paint, so one paint is enough; a card never drawn in this tab is placed after it (afterPaint).
-    this.place(card => this.heights.get(card) ?? 0);
+    this.place(card => this.heights.get(this.heightKey(card)) ?? this.heights.get(card) ?? 0);
     this.host.render();
     return true;
   }
@@ -434,11 +434,15 @@ export class PlainView {
    * Works out on a copy of the map where the cards stand when the tab's longer texts are drawn: only what a taller card
    * covers is pushed, as when a card grows. True when the places changed (a paint is needed).
    */
+  /** A folded card is drawn with another height than an open one. */
+  private heightKey(id: string): string {
+    return (this.folds.get(id) ?? !!this.map?.nodes.find(node => node.id === id)?.collapsed) ? `${id} folded` : id;
+  }
   private place(heightOf = (id: string): number => this.host.mapCanvas().cardEls.get(id)?.offsetHeight ?? 0): boolean {
     const map = this.map;
     if (!map || !this.held.size) return false;
     const drawn = new Map([...this.held.keys()].map(id => [id, heightOf(id)]));
-    for (const [id, height] of drawn) if (height) this.heights.set(id, height);
+    for (const [id, height] of drawn) if (height) this.heights.set(this.heightKey(id), height);
     const heights = [...drawn.values()].join(",");
     const opened = this.host.opened();
     const key = `${mapSignature(map)}|${[...opened].join(",")}|${[...this.active].join(",")}|${[...this.folds].join(",")}|${heights}`;
@@ -466,7 +470,11 @@ export class PlainView {
     }
     const same =
       positions.size === this.positions.size &&
-      [...positions].every(([id, at]) => this.positions.get(id)?.x === at.x && this.positions.get(id)?.y === at.y);
+      [...positions].every(([id, at]) => {
+        const was = this.positions.get(id);
+        // The same layout worked out twice differs by rounding in the far decimals: not a move.
+        return !!was && Math.abs(was.x - at.x) < 0.5 && Math.abs(was.y - at.y) < 0.5;
+      });
     this.positions = positions;
     return !same;
   }

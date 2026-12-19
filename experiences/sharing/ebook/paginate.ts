@@ -264,3 +264,36 @@ export function pageAt(pages: EbookPage[], y: number): number {
   }
   return lo;
 }
+
+/**
+ * Calls `changed` when the observed flow has another size than when the pages were last cut. The browser also tells the size
+ * a flow starts with and the change a cut made itself: those pages are cut already.
+ */
+export function watchSize(
+  view: Window & typeof globalThis,
+  pagesHeight: () => number,
+  changed: () => void
+): { observe(next: HTMLElement): void; pagesCut(): void } {
+  let flow: HTMLElement | null = null;
+  let cutAt = "";
+  const size = (): string => {
+    const box = flow?.getBoundingClientRect();
+    return `${box?.width} ${box?.height} ${pagesHeight()}`;
+  };
+  const observer =
+    typeof view.ResizeObserver === "function"
+      ? new view.ResizeObserver(() => {
+          if (size() !== cutAt) changed();
+        })
+      : null;
+  return {
+    observe(next) {
+      flow = next;
+      observer?.disconnect();
+      observer?.observe(next);
+    },
+    pagesCut() {
+      cutAt = size();
+    }
+  };
+}

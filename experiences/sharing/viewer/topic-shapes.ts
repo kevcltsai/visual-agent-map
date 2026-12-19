@@ -94,9 +94,15 @@ export function shapeInsets(shape: ViewerShape, content: { width: number; height
  * Sets the padding of the cards whose shape is an SVG from the text's measured height (the map's `fitKindShapePadding`).
  * All cards are written, then all are read, so the browser lays the page out once and not once per card.
  */
-export function fitShapePaddings(cards: readonly { card: HTMLElement; shape: ViewerShape }[]): void {
-  const fitted = cards
-    .filter(({ shape }) => hasSvgShape(shape))
+export function fitShapePaddings(
+  cards: ReadonlyMap<string, HTMLElement>,
+  shapes: ReadonlyMap<string, ViewerShape>
+): void {
+  const fitted = [...shapes]
+    .flatMap(([id, shape]) => {
+      const card = cards.get(id);
+      return card && hasSvgShape(shape) ? [{ card, shape }] : [];
+    })
     .map(({ card, shape }) => ({ card, shape, width: card.offsetWidth, fixedHeight: card.style.height }))
     .filter(({ width }) => width);
   for (const { card, shape, width, fixedHeight } of fitted) {
@@ -110,4 +116,11 @@ export function fitShapePaddings(cards: readonly { card: HTMLElement; shape: Vie
     card.style.padding = `${insets.top}px ${insets.right}px ${insets.bottom}px ${insets.left}px`;
     if (fixedHeight) card.style.height = fixedHeight;
   });
+}
+
+/** Marks the cards whose content does not fit: all marks off, then all cards read, so the page is laid out once. */
+export function markClippedCards(cards: readonly HTMLElement[]): void {
+  for (const card of cards) card.classList.remove("is-clipped");
+  const clipped = cards.filter(card => card.scrollHeight > card.clientHeight + 1);
+  for (const card of clipped) card.classList.add("is-clipped");
 }

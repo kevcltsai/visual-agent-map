@@ -53,6 +53,7 @@ import { createScaleControl } from "./scale-control";
 import { arrowPolygons, readFrames, readRelations, type ViewerRelationKind } from "./relation-data";
 import {
   fitShapePaddings,
+  markClippedCards,
   readViewerKind,
   readViewerShape,
   renderShapeBackground,
@@ -792,22 +793,19 @@ export function startViewer(doc: Document): void {
       };
     });
   /**
-   * The height the layout assumes, in the map's order (view.ts cardHeightOf): a ring member keeps the height the map measured
+   * The heights one layout pass assumes, in the map's order (view.ts cardHeightOf): a ring member keeps the height the map measured
    * (its card here is shorter, with no header or footer rows), else the drawn card, else the height the user set, else the
-   * median of the drawn cards (a card not drawn yet, as in the map where a layout runs before the new cards are drawn).
-   * One reader serves one pass in which no card changes: the median is the same for every card not drawn.
+   * median of the drawn cards (a card not drawn yet, as when a layout runs before the new cards are drawn), taken once a pass.
    */
-  const cardHeightReader = (): ((id: string) => number | undefined) => {
-    let median: { value: number | undefined } | null = null;
+  const cardHeights = (): ((id: string) => number | undefined) => {
+    let median: number | undefined;
+    const drawnMedian = (): number | undefined =>
+      (median ??= medianHeight([...cards].map(([key, card]) => ringHeights.get(key) || card.offsetHeight)));
     return id =>
       ringHeights.get(id) ||
       (cards.get(id) ?? textEls.get(id))?.offsetHeight ||
       byId.get(id)?.height ||
-      (byId.has(id)
-        ? (median ??= {
-            value: medianHeight([...cards.entries()].map(([key, card]) => ringHeights.get(key) || card.offsetHeight))
-          }).value
-        : undefined);
+      (byId.has(id) ? drawnMedian() : undefined);
   };
   /** Draws each frame round the members that are drawn (cards, pictures, text blocks) with `boundaryBounds`, 16px out; a frame with no drawn member is skipped. */
   function drawFrames(): void {
@@ -844,9 +842,7 @@ export function startViewer(doc: Document): void {
     edges.replaceChildren();
     drawFrames();
     const mapDirection = mapLayout.direction;
-    const rings = images.length
-      ? ringOutwardDirections(nodes, imageItems(), cardHeightReader())
-      : new Map<string, string>();
+    const rings = images.length ? ringOutwardDirections(nodes, imageItems(), cardHeights()) : new Map<string, string>();
     const drawnTexts = new Map<string, string>();
     for (const text of texts) if (text.parentId && textEls.has(text.id)) drawnTexts.set(text.id, text.parentId);
     const directionOf = branchDirectionResolver(nodes, mapDirection, drawnTexts, rings);
@@ -1343,7 +1339,7 @@ export function startViewer(doc: Document): void {
   /** The map's one conditional second pass: a card over another card or the centre image needs one more arrangement, with the heights now drawn. */
   function needsSecondPass(): boolean {
     const drawn = new Set(cards.keys());
-    const cardHeightOf = cardHeightReader();
+    const cardHeightOf = cardHeights();
     return (
       cardsOverlapAny(nodes, drawn, cardHeightOf) ||
       ringImagesInTheWay(
@@ -1360,17 +1356,8 @@ export function startViewer(doc: Document): void {
   }
   /** Marks the fixed-height cards whose content does not fit, so the fade and the ellipsis show (read after layout, not at render). */
   function markClipped(): void {
-    fitShapePaddings(
-      [...cardShapes].flatMap(([id, shape]) => {
-        const card = cards.get(id);
-        return card ? [{ card, shape }] : [];
-      })
-    );
-    // All cards are written, then all are read, so the browser lays the page out once and not once per card.
-    const fixed = [...cards].filter(([id]) => byId.get(id)?.height && !rootImages.has(id)).map(([, card]) => card);
-    for (const card of fixed) card.classList.remove("is-clipped");
-    const clipped = fixed.filter(card => card.scrollHeight > card.clientHeight + 1);
-    for (const card of clipped) card.classList.add("is-clipped");
+    fitShapePaddings(cards, cardShapes);
+    markClippedCards([...cards].filter(([id]) => byId.get(id)?.height && !rootImages.has(id)).map(([, card]) => card));
   }
   // ---- annotated pictures
   const imageName = (image: ViewerImage): string => image.note || ui.imageOmitted;
@@ -1490,7 +1477,7 @@ export function startViewer(doc: Document): void {
   /** Arranges what is on screen the way the map does after a fold change or "Auto layout": the map's direction and spacing, branch layouts, and rings around pictures. */
   function layout(): void {
     const widthOf = (id: string): number | undefined => textEls.get(id)?.offsetWidth || undefined;
-    const cardHeightOf = cardHeightReader();
+    const cardHeightOf = cardHeights();
     // A text block that has topics after it takes part as a node (its drawn size), so those topics land after it and clear of it.
     // Under a topic that has such followers, its other text blocks take part too, or the followers could land on them.
     const followers = new Set(nodes.map(node => node.afterTextId));

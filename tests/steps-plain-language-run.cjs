@@ -268,7 +268,9 @@ test('no other AI flow reads the text of a tab: the note a flow reads has none o
   await h.rewrite();
   assert.ok(!JSON.stringify(plain(await h.note(h.root))).includes('白話'));
   const root = path.resolve(__dirname, '..');
-  const allowed = new Set(['core/plain-language/note-store.ts', 'experiences/visual-map/plain-language-run.ts', 'experiences/visual-map/plain-view.ts', 'experiences/visual-map/node-details-sidebar.ts', 'experiences/markdown-context/internal-markers.ts']);
+  const allowed = new Set(['core/plain-language/note-store.ts', 'core/plain-language/strip.ts', 'experiences/visual-map/plain-language-run.ts', 'experiences/visual-map/plain-view.ts', 'experiences/visual-map/node-details-sidebar.ts', 'experiences/markdown-context/internal-markers.ts',
+    // These two only take the texts of tabs out of what they read.
+    'core/legacy-ai-card.ts', 'ai/reference-materials.ts']);
   const walk = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(entry => {
     const rel = `${dir}/${entry.name}`;
     if (entry.isDirectory()) return entry.name === 'node_modules' || entry.name === 'tests' || entry.name === '.claude' ? [] : walk(rel);

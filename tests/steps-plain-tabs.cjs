@@ -1,10 +1,10 @@
-// The tabs of a knowledge tree: the same tree in another tone. What a tab shows, and what showing it may and may not touch.
+// The tabs of a knowledge tree or a question tree: the same tree in another tone. What a tab shows, and what showing it may and may not touch.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load, obsidian, plain } = require('./support.cjs');
-const { fast, raHarness, notices } = require('./support-research-plan.cjs');
+const { fast, raHarness, notices, MAP } = require('./support-research-plan.cjs');
 const { element } = require('./support-dom.cjs');
 const { translate } = load('i18n.ts');
 const tabs = load('core/plain-language/tabs.ts', { obsidian });
@@ -12,8 +12,10 @@ const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
 const DRAFT = { name: '十歲小孩', instruction: '講給十歲小孩聽' };
-async function tree({ children = 2 } = {}) {
-  const h = await fast({ make: raHarness, knowledge: true, children });
+const KINDS = [{ kind: 'knowledge tree', question: false }, { kind: 'question tree', question: true }];
+async function tree({ children = 2, question = false } = {}) {
+  const h = await fast({ make: raHarness, knowledge: !question, children });
+  if (question) await h.repo.saveMap(MAP, h.view.map); // the mark of a question tree is on disk too
   h.calls = [];
   h.view.treeProof.levels.plainRun.call = async request => {
     h.calls.push(request);
@@ -31,7 +33,7 @@ async function tree({ children = 2 } = {}) {
   h.undos = [];
   h.pv.offerUndo = (message, undo) => h.undos.push({ message, undo });
   h.add = async (draft = DRAFT) => { await h.pv.addTab(h.root.id, draft); h.pv.display(h.view.map.nodes); return h.pv.tabsOf(h.root.id).at(-1); };
-  h.read = async () => { h.pv.cache.clear(); await h.pv.afterPaint(); }; // the test vault's files keep one modification time
+  h.read = async () => { h.pv.cache.clear(); h.pv.stale.clear(); await h.pv.afterPaint(); }; // the test vault's files keep one modification time
   return h;
 }
 
@@ -640,11 +642,11 @@ test('only the cards on the tab being written say so', async () => {
 
 const SOURCES = fs.readdirSync(path.join(root, 'experiences/visual-map')).filter(file => file.endsWith('.ts'));
 
-test('the same cards give every tab the same fields, actions and messages, whatever its tone', async () => {
+for (const { kind, question } of KINDS) test(`${kind}: the same cards give every tab the same fields, actions and messages, whatever its tone`, async () => {
   const tones = [{ name: '朋友', instruction: '像跟朋友聊天' }, { name: '寓言', instruction: '寫成一則寓言' }, { name: '自訂', instruction: '用法庭辯論講' }];
   const seen = [];
   for (const draft of tones) {
-    const h = await tree({ children: 3 });
+    const h = await tree({ children: 3, question });
     // Every material a card can have: both texts, only a summary, only a preview, and a content with a picture.
     const material = [{ summary: '有', autoPreview: '預覽' }, { summary: '只有摘要', autoPreview: '' }, { summary: '尚未形成結論', autoPreview: '只有預覽' }, { summary: '有', autoPreview: '預覽', detail: '內容 3%\n\n![[a.png]]' }];
     const cards = [h.root, ...h.kids];
@@ -682,6 +684,53 @@ test('the same cards give every tab the same fields, actions and messages, whate
   assert.ok(seen[0].written.every(card => card.face.summary && card.face.preview), 'each card has a short and a full version');
   assert.equal(seen[0].again, 0);
   for (const row of seen.slice(1)) assert.deepEqual(row, seen[0]);
+});
+
+test('a rewrite writes the root too, and a question tree of its root alone; only a question tree is asked for no new figure', async () => {
+  for (const { question } of KINDS) {
+    const h = await tree({ question });
+    await h.add();
+    await h.view.treeProof.rewritePlain();
+    assert.equal(h.calls[0].question, question ? true : undefined);
+    assert.ok(h.calls.flatMap(call => call.cards.map(card => card.id)).includes(h.root.id), 'the root card is written');
+  }
+  const h = await tree({ children: 0, question: true });
+  await h.add();
+  await h.view.treeProof.rewritePlain();
+  assert.deepEqual(plain(h.calls.flatMap(call => call.cards.map(card => card.id))), [h.root.id]);
+});
+
+test('on a question tree a figure the AI lists as made up is refused; on a knowledge tree it is kept', () => {
+  const step = load('core/steps/plain-language/step.ts', { obsidian });
+  const request = { style: '寫成一則寓言', language: 'zh-TW', cards: [{ id: 'a', title: 'T', summary: '成功率 30%', preview: '', content: '' }] };
+  const reply = text => JSON.stringify({ mode: 'retell', cards: [{ card: 'n1', summary: text, preview: `${text}。`, content: '', invented: ['有個農夫種了 7 棵樹'], insufficient: false }] });
+  const read = (text, question) => step.plainLanguageStep.parse(reply(text), { ...request, question });
+  assert.equal(read('農夫種了 7 棵樹，三成活了下來', false).rejected.size, 0);
+  assert.equal(read('農夫種了 7 棵樹，三成活了下來', true).rejected.size, 1);
+  assert.equal(read('農夫種了樹，五年後三成活了下來', true).rejected.size, 1);
+  assert.equal(read('農夫種了樹，三成活了下來', true).rejected.size, 0);
+});
+
+for (const { kind, question } of KINDS) test(`${kind}: a tab counts the cards whose original changed after they were written, until they are written again`, async () => {
+  const h = await tree({ question });
+  const tab = await h.add();
+  await h.read();
+  assert.equal(h.pv.outdated(h.root.id, tab.id), 0, 'nothing is written yet');
+  await h.view.treeProof.rewritePlain();
+  await h.read();
+  assert.equal(h.pv.outdated(h.root.id, tab.id), 0);
+  await h.repo.updateNote(h.kids[0].path, { summary: '新的結論' });
+  await h.repo.updateNote(h.kids[1].path, { previewSection: '新的預覽' });
+  await h.sync();
+  await h.read();
+  assert.equal(h.pv.outdated(h.root.id, tab.id), 2);
+  await h.pv.select(h.root.id, null);
+  await h.read();
+  assert.equal(h.pv.outdated(h.root.id, tab.id), 2, 'counted on the original too');
+  await h.pv.select(h.root.id, tab.id);
+  await h.view.treeProof.rewritePlain();
+  await h.read();
+  assert.equal(h.pv.outdated(h.root.id, tab.id), 0);
 });
 
 test('only the step knows that a tone can retell: no other code of the tabs asks which kind it is', () => {
@@ -739,8 +788,8 @@ test('every method that writes the map is known, with what keeps it off a tree t
   for (const key of WRITERS.canvas) assert.doesNotMatch(writers.get(key), /\b(mapChange|mapChangeSnapshots|beginMapTransaction)\(/, key);
 });
 
-test('on a tab every way to change the tree leaves the files alone and says why; the same tree on its original, and another tree, are not stopped', async () => {
-  const h = await tree();
+for (const { kind, question } of KINDS) test(`${kind}: on a tab every way to change the tree leaves the files alone and says why; the same tree on its original, and another tree, are not stopped`, async () => {
+  const h = await tree({ question });
   const { view } = h;
   const [a, b] = h.kids;
   const target = { closest: () => null };

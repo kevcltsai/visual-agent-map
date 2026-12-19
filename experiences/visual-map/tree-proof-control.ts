@@ -136,6 +136,7 @@ export class TreeProofControl {
           .catch(() => {});
         return taken;
       },
+      outdatedTabs: (path, tabIds) => this.levels.plainRun.outdatedTabs(path, host.session().map!, tabIds),
       mutate: work => host.plugin().mutate(work),
       opened: () => host.plainPorts().opened,
       shown: cards => {

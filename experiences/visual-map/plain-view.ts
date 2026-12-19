@@ -30,6 +30,8 @@ export interface PlainViewHost {
   closed(): boolean;
   /** Takes the texts of a deleted tab out of these cards' notes (see PlainLanguageRun.removeTab). */
   removeTexts(cards: readonly MapNode[], tabId: string): Promise<{ restore?: () => Promise<string[]>; left: string[] }>;
+  /** The tabs whose texts of this card are older than its original (see PlainLanguageRun.outdatedTabs). */
+  outdatedTabs(path: string, tabIds: readonly string[]): Promise<string[]>;
   /** Runs the work in the queue of the map's writes; an error is shown to the user. */
   mutate(work: () => Promise<void>): Promise<void>;
   /** Folded cards the map search holds open now. */
@@ -60,6 +62,8 @@ export class PlainView {
   /** Card id → root id, of every card of a tree that shows a tab. */
   private held = new Map<string, string>();
   private cache = new Map<string, Cached>();
+  /** Card id → the tabs of its tree that are older than its original, as of the file read (see {@link outdated}). */
+  private stale = new Map<string, { stamp: string; tabs: string[] }>();
   private positions = new Map<string, { x: number; y: number }>();
   private placedFor = "";
   /** 自動整理 was pressed in a tab: the whole arrangement is made again for the tab's heights, on screen only. */
@@ -140,6 +144,7 @@ export class PlainView {
     this.mapId = id;
     this.active.clear();
     this.cache.clear();
+    this.stale.clear();
     this.folds.clear();
     this.originals.clear();
   }
@@ -298,11 +303,36 @@ export class PlainView {
     }
     return changed;
   }
+  /** 「原版已更新 N 張」: the cards of a tree whose text in this tab is older than their original, shown or not. */
+  outdated(rootId: string, tabId: string): number {
+    return [...this.cardsOf(rootId)].filter(id => this.stale.get(id)?.tabs.includes(tabId)).length;
+  }
+  /** Reads the notes that changed since the last look, of every tree that has tabs. True when a count differs. */
+  private async lookForOutdated(): Promise<boolean> {
+    const map = this.map;
+    if (!map?.plainTabs) return false;
+    const vault = this.host.vault();
+    const roots = this.rootsOf(map.nodes);
+    let changed = false;
+    for (const node of map.nodes) {
+      const tabs = this.tabsOf(roots.get(node.id) ?? "").map(tab => tab.id);
+      if (!tabs.length) continue;
+      const file = vault.getAbstractFileByPath(node.path);
+      const stat = file instanceof TFile ? file.stat : undefined;
+      const stamp = stat ? `${stat.mtime}:${stat.size}:${tabs.join()}` : "";
+      const old = this.stale.get(node.id);
+      if (stamp && old?.stamp === stamp) continue;
+      const now = await this.host.outdatedTabs(node.path, tabs);
+      changed ||= now.join() !== (old?.tabs.join() ?? "");
+      this.stale.set(node.id, { stamp, tabs: now });
+    }
+    return changed;
+  }
   /** After a paint: reads what changed in the notes and places the cards for the tab's texts; paints again when either changed. */
   async afterPaint(): Promise<void> {
-    if (!this.any() || this.host.closed()) return;
+    if (this.host.closed()) return;
     const token = ++this.token;
-    let changed = false;
+    let changed = await this.lookForOutdated();
     for (const [root, tab] of this.active) changed = (await this.load(root, tab)) || changed;
     if (token !== this.token || this.host.closed()) return;
     if (changed) {

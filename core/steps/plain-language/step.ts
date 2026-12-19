@@ -3,7 +3,7 @@ import { instructionLanguageOf } from "../../../i18n";
 import { singleLine } from "../../book-pipeline/text";
 import { longLinks, longPictures, newDestinations, shortLinks, shortPictures } from "../../plain-language/links";
 import { amountsIn } from "../../evidence-tokens";
-import { newNumbers } from "../../plain-language/numbers";
+import { newNumbers, newQuantities } from "../../plain-language/numbers";
 import { PLAIN_INSTRUCTION_MAX } from "../../plain-language/tabs";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import {
@@ -43,6 +43,8 @@ export interface PlainLanguageRequest extends BookStepBase {
   /** Every card of the tree, its root first and each branch together: only titles and structure. */
   outline: ReadonlyArray<{ id: string; title: string; parentId: string | null }>;
   cards: readonly PlainLanguageCard[];
+  /** The tree is a question tree: nothing may be made up, so no number is new, however it is written. */
+  question?: boolean;
 }
 /**
  * What came back, by card id. The summary and preview pass or fail together, the content by itself: `texts` holds what may be
@@ -98,6 +100,15 @@ export const PLAIN_LANGUAGE_SCHEMA = {
   required: ["mode", "cards"]
 };
 
+/** Added for a question tree: its cards are what the answer above them stands on. */
+const QUESTION_RULE_ZH = `
+這是一棵問題樹，下層卡片是上層答案的依據。下面兩條蓋過前面任何放寬：
+- 一個數字或數量都不能虛構，故事和例子裡也不行：只用原卡的數字（阿拉伯或中文寫法都算），\`invented\` 回空陣列。
+- 每個數字仍指原卡說的那件事；估算、假設、資料不足、「可能」的說法照樣是估算和假設，不能改成肯定句。`;
+const QUESTION_RULE_EN = `
+This is a question tree: a card below is what the answer above it stands on. These two rules override anything looser above:
+- Make up no number or quantity at all, not in a story or an example either: use only the original card's figures, and return \`invented\` empty.
+- Each figure still says what the card says it of; an estimate, an assumption, a lack of data or a "may" stays one and is never stated as fact.`;
 const zh = (request: PlainLanguageRequest): boolean => instructionLanguageOf(request.language) === "zh";
 /** No comment opener survives, so the text can never open or close a marker of the note. */
 const noComment = (text: string): string => text.replace(/<!--/g, "<\u200b!--");
@@ -143,9 +154,10 @@ const fullWidth = (text: string): string =>
 
 export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLanguageReply> = {
   id: "plain-language",
-  version: 5,
+  version: 6,
   render: request =>
     renderTemplate(zh(request) ? promptZh : promptEn, {
+      treeRule: request.question ? (zh(request) ? QUESTION_RULE_ZH : QUESTION_RULE_EN) : "",
       languageInstruction: languageInstruction(
         request.language,
         request.cards.map(card => `${card.title}\n${card.summary || card.content}`).join("\n")
@@ -182,13 +194,15 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
         continue;
       }
       // A retelling may hold numbers of its own story, and only those the reply names as made up.
-      const invented = new Set(retold && Array.isArray(row.invented) ? amountsIn(row.invented.join("\n")) : []);
+      const made = retold && !request.question && Array.isArray(row.invented) ? row.invented.join("\n") : "";
+      const invented = new Set(amountsIn(made));
+      const added = request.question ? newQuantities : newNumbers;
       /** Why this part may not be written: it is missing, or has a number, link or address the original does not have. */
       const problem = (from: readonly string[], to: readonly string[], wanted: readonly boolean[]): string => {
         if (wanted.some((want, index) => want && !to[index])) return "empty";
         const original = from.join("\n");
         const answer = to.join("\n");
-        const numbers = newNumbers(original, answer).filter(number => !invented.has(number));
+        const numbers = added(original, answer).filter(number => !invented.has(number));
         if (numbers.length) return `numbers ${numbers.join(" ")}`;
         const links = newDestinations(original, answer);
         return links.length ? `links ${links.join(" ")}` : "";

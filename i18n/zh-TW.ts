@@ -3764,6 +3764,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_menu_settings": "修改名稱與語氣",
   "ui.plain_menu_delete": "刪除分頁",
   "ui.plain_menu_rewrite_again": "全部重新改寫",
+  "ui.plain_menu_rewrite_outdated_0": "全部改寫（原版已更新 {0} 張）",
   "ui.plain_rewrite_all": "全部改寫",
   "ui.plain_rewrite_stop": "停止改寫",
   "ui.plain_not_started": "全部改寫沒有開始。",
@@ -3776,5 +3777,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_template_friend": "像朋友聊天",
   "ui.plain_template_friend_tone": "像跟朋友喝咖啡聊天。口語、輕鬆，用「你」來說，偶爾反問一句，不要像報告。",
   "ui.plain_writing_0": "改寫中 {0}",
-  "ui.plain_lacking_0": "資料不足：{0}。請先在「原版」研究這些卡片，再改寫。"
+  "ui.plain_lacking_0": "資料不足：{0}。請先在「原版」研究這些卡片，再改寫。",
+  "ui.plain_outdated_0": "原版已更新 {0} 張"
 };

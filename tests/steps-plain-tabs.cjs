@@ -453,7 +453,7 @@ test('the toolbar has one button on a tab, 全部改寫, without the research me
 
 test('⋯ has four entries at most and the dialog two fields; a template only fills them', () => {
   const bar = read('experiences/visual-map/plain-tab-bar.ts');
-  assert.equal(bar.match(/add\(t\("ui\.plain_menu_/g).length, 4);
+  assert.equal(bar.match(/\badd\(\s*(outdated \? )?t\("ui\.plain_menu_/g).length, 4);
   assert.equal(bar.match(/createEl\("button"/g).length, 2, 'the tabs and ⋯: no chip, no notice');
   const modal = read('experiences/visual-map/plain-tab-modal.ts');
   assert.equal(modal.match(/\.add(Text|TextArea|Toggle|Dropdown)\(/g).length, 2);
@@ -940,4 +940,22 @@ test('map chat: every kind of action that names a card of a tab is refused; look
 test('folding a card still works on a tab: it is of the view', () => {
   const view = read('experiences/visual-map/view.ts');
   assert.equal(view.match(/toggleCollapsed\(node\)(;\s*\})?, \[\]\)/g)?.length, 2, 'the button and the key');
+});
+
+for (const { kind, question } of KINDS) test(`${kind}: its bookmarks stand beside it; a tab with updated originals has a dot, and ⋯ rewrites just those`, async () => {
+  const h = await tree({ question });
+  const tab = await h.add();
+  await h.view.treeProof.rewritePlain();
+  const stage = element();
+  h.view.treeProof.plainBar.mount(stage);
+  const zones = [{ rootId: h.root.id, kind: question ? 'issue' : 'knowledge', rect: { x: 0, y: 0, w: 400, h: 200 } }];
+  const marked = async () => { await h.read(); h.view.treeProof.plainBar.paint(zones); return stage.querySelector('.vam-plain-bar').querySelectorAll('button').filter(button => button.classList.contains('is-outdated')); };
+  assert.equal((await marked()).length, 0);
+  await h.repo.updateNote(h.kids[0].path, { summary: '新的結論' });
+  await h.sync();
+  const [dot] = await marked();
+  assert.match(dot.getAttribute('aria-label'), /十歲小孩 · (Original updated on 1|原版已更新 1)/);
+  assert.equal(h.pv.activeTab(h.root.id), tab.id);
+  await h.view.treeProof.rewritePlain([h.root.id]);
+  assert.equal((await marked()).length, 0);
 });

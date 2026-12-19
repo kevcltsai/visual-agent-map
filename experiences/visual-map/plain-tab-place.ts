@@ -1,4 +1,4 @@
-// Where each knowledge tree's bookmarks stand (pure; the tab bar draws what this returns). Screen pixels of the map's canvas.
+// Where each tree's bookmarks stand (pure; the tab bar draws what this returns). Screen pixels of the map's canvas.
 
 export interface Box {
   left: number;

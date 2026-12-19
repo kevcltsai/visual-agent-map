@@ -11,6 +11,8 @@ export interface PlainTabBarHost {
   plainView(): PlainView;
   /** False while the map cannot be changed or while something runs on it. */
   editable(): boolean;
+  /** 全部改寫 of the tab a tree shows: the cards with no text yet, and those whose original changed. */
+  rewrite(rootId: string): void;
   /** Writes every card of the tab a tree shows again (what the user edited stays). */
   rewriteAgain(rootId: string): void;
   /** The canvas and where it looks; null when there is none. */
@@ -30,7 +32,7 @@ const CONTROLS = [
 const LINE_INSET = 18;
 
 /**
- * The bookmarks of each knowledge tree, a column beside it: the first is the tree as it is stored, the others are the same
+ * The bookmarks of each tree (question tree or knowledge tree), a column beside it: the first is the tree as it is stored, the others are the same
  * tree in another tone; ⋯ adds a tab and, on a tab, changes, rewrites or deletes it. They live on the stage (cards' tool
  * rows and popovers stay above them) but keep their size at any zoom, and follow the screen so one is in reach anywhere.
  */
@@ -57,16 +59,15 @@ export class PlainTabBar {
     const layer = this.layer;
     if (!layer) return;
     const view = this.host.plainView();
-    const knowledge = zones.filter(zone => zone.kind === "knowledge");
-    this.zones = knowledge;
+    this.zones = zones;
     for (const [id, bar] of [...this.bars])
-      if (!knowledge.some(zone => zone.rootId === id)) {
+      if (!zones.some(zone => zone.rootId === id)) {
         bar.remove();
         this.bars.delete(id);
         this.lines.get(id)?.remove();
         this.lines.delete(id);
       }
-    for (const zone of knowledge) {
+    for (const zone of zones) {
       let bar = this.bars.get(zone.rootId);
       if (!bar) {
         this.lines.set(zone.rootId, layer.createDiv("vam-plain-line"));
@@ -80,7 +81,8 @@ export class PlainTabBar {
       }
       const tabs = view.tabsOf(zone.rootId);
       const active = view.activeTab(zone.rootId) ?? "";
-      const signature = JSON.stringify([tabs.map(tab => [tab.id, tab.name]), active, this.host.editable()]);
+      const outdated = tabs.map(tab => view.outdated(zone.rootId, tab.id));
+      const signature = JSON.stringify([tabs.map(tab => [tab.id, tab.name]), outdated, active, this.host.editable()]);
       if (bar.dataset.signature === signature) continue;
       bar.dataset.signature = signature;
       this.fill(bar, zone.rootId, tabs, active);
@@ -165,12 +167,13 @@ export class PlainTabBar {
     const ids = [null, ...tabs.map(item => item.id)];
     const tab = (label: string, id: string | null, colour: number): void => {
       const on = (id ?? "") === active;
+      const outdated = id ? view.outdated(rootId, id) : 0;
       const button = bar.createEl("button", {
-        cls: `vam-plain-tab vam-plain-c${colour}${on ? " is-active" : ""}`,
+        cls: `vam-plain-tab vam-plain-c${colour}${on ? " is-active" : ""}${outdated ? " is-outdated" : ""}`,
         attr: {
           role: "tab",
           "aria-selected": String(on),
-          "aria-label": label,
+          "aria-label": outdated ? `${label} · ${t("ui.plain_outdated_0", outdated)}` : label,
           tabindex: on ? "0" : "-1",
           type: "button"
         }
@@ -207,7 +210,13 @@ export class PlainTabBar {
       add(t("ui.plain_menu_add"), "plus", () => void this.add(rootId));
       if (shown) {
         add(t("ui.plain_menu_settings"), "settings", () => void this.edit(rootId, shown.id));
-        add(t("ui.plain_menu_rewrite_again"), "refresh-cw", () => this.host.rewriteAgain(rootId));
+        // With cards behind their original, the entry writes just those (全部改寫) and says how many.
+        const outdated = view.outdated(rootId, shown.id);
+        add(
+          outdated ? t("ui.plain_menu_rewrite_outdated_0", outdated) : t("ui.plain_menu_rewrite_again"),
+          "refresh-cw",
+          () => (outdated ? this.host.rewrite(rootId) : this.host.rewriteAgain(rootId))
+        );
         add(t("ui.plain_menu_delete"), "trash", () => void view.deleteTab(rootId, shown.id));
       }
       menu.showAtMouseEvent(event);

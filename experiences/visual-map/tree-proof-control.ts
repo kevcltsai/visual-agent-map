@@ -162,6 +162,7 @@ export class TreeProofControl {
       app: () => host.plugin().app,
       plainView: () => this.plain,
       editable: () => !host.closed() && !host.plainPorts().presentation && !!host.session().map,
+      rewrite: rootId => void this.rewritePlain([rootId]),
       rewriteAgain: rootId => void this.rewritePlain([rootId], true),
       view: () => {
         const el = host.plainPorts().mapCamera.mapCanvas.viewportEl,

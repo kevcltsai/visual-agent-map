@@ -2670,6 +2670,7 @@ export class VisualAgentMapView extends ItemView {
       node,
       ids,
       nodes: this.map?.nodes ?? [],
+      folded: !!node && !!this.treeProof.plain.folded([node])[0].collapsed,
       presentation: !!this.presentationSession.presentation,
       readOnly: this.noteLoading.notesLoading() || (ids.some(id => this.treeProof.plain.holds(id)) && "plain"),
       multiSelect: this.selection.state.multiSelectMode,

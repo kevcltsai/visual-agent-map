@@ -147,6 +147,8 @@ export interface CardActionContext {
   /** The cards acted on: the card, or the selection (or the right-clicked cards). */
   ids: readonly string[];
   nodes: readonly MapNode[];
+  /** `node` is folded as it is drawn: a tab folds in its own view, the stored node does not say. */
+  folded: boolean;
   presentation: boolean;
   /** The notes are still being read (true), or a card acted on stands on a tab ("plain"): the tree is not changed from here (whenEditing, canEditSummary). */
   readOnly: boolean | "plain";
@@ -458,7 +460,7 @@ const ACTIONS: readonly CardAction[] = [
     surfaces: ["more"],
     order: 80,
     group: 3,
-    applies: ctx => hasChildren(ctx) && !ctx.node!.collapsed,
+    applies: ctx => hasChildren(ctx) && !ctx.folded,
     available: ctx => gate(ctx, [...CARD, "bookStructure"]),
     run: ctx => ctx.host.selectSubtopics(card(ctx))
   },
@@ -600,9 +602,9 @@ const ACTIONS: readonly CardAction[] = [
     id: "toggle-collapse",
     onTab: true,
     titleKey: "ui.card_menu_collapse",
-    titleFor: ctx => (ctx.node?.collapsed ? "ui.card_menu_expand" : "ui.card_menu_collapse"),
+    titleFor: ctx => (ctx.folded ? "ui.card_menu_expand" : "ui.card_menu_collapse"),
     icon: "chevrons-down-up",
-    iconFor: ctx => (ctx.node?.collapsed ? "chevrons-up-down" : "chevrons-down-up"),
+    iconFor: ctx => (ctx.folded ? "chevrons-up-down" : "chevrons-down-up"),
     shortcut: "ui.shortcut_toggle_collapse",
     scope: ["card"],
     surfaces: ["context", "command", "key"],

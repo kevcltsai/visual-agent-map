@@ -502,7 +502,8 @@ export class CardTextEdit {
           node,
           area,
           async () => {
-            if (tab) await tab.save(value);
+            // A tab's text is no map change: nothing else asks for the paint that takes the field away.
+            if (tab) await tab.save(value).then(() => this.renderAfterRelease());
             else await this.mapWrite.noteChange(node, { summary: value, summaryTextHash: value ? SUMMARY_MANUAL : "" });
           },
           () => !tab && this.notes.get(node.id)?.summary === value,

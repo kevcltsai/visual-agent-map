@@ -358,6 +358,12 @@ export class PlainView {
     }
     return differs;
   }
+  /** Reads the shown tabs' notes again ahead of a paint the caller makes, which then draws what they say. */
+  async reread(): Promise<void> {
+    for (const [root, tab] of this.active) await this.load(root, tab);
+    this.unpainted = false;
+    this.placedFor = "";
+  }
   /** After a paint: reads what changed in the notes and places the cards for the tab's texts; paints again when either changed. */
   async afterPaint(): Promise<void> {
     if (this.host.closed()) return;

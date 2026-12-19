@@ -199,7 +199,10 @@ export class TreeProofControl {
     const title = this.session.notes.get(node.id)?.title ?? node.path;
     return {
       text: this.plain.summaryOf(node.id) ?? "",
-      save: text => this.levels.plainRun.ownSummary({ path: node.path, title }, tab, text)
+      save: async text => {
+        await this.levels.plainRun.ownSummary({ path: node.path, title }, tab, text);
+        await this.plain.reread();
+      }
     };
   }
   private get session(): MapSession {

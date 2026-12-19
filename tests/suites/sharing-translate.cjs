@@ -681,6 +681,21 @@ test('share translate compact: a local link in the rebuilt note blocks the file;
   assert.deepEqual(plain(kept.pieces[0].piece), plain(legacy));
 });
 
+test('share translate compact: each note is read once when a translated file is put together', () => {
+  let parses = 0;
+  const dom = { parse: text => { parses++; return html.parse(text); }, serialize: html.serialize, createDiv: () => html.makeDom().createDiv() };
+  const original = '<p>Salt the water first.</p>';
+  const entry = { title: 'x', summary: 'y', detailSegments: ['T:Salt'], detailCheck: compact.detailCheckOf(segments.extractSegments(html.parse(original))) };
+  const run = (nodes, node) => build.rebuildTranslationsForPayload(nodes, [{ language: 'ja', piece: { top: { title: 'T' }, nodes: { a: node } } }], dom);
+  assert.equal(run([{ id: 'a', detailHtml: original }], entry).rebuilt.ja.a, '<p>T:Salt</p>');
+  assert.equal(parses, 1);
+  // Diagrams only: there is no text to check, so a wrong check does not drop them.
+  const diagrams = { title: 'x', summary: 'y', detailCheck: 'stale', detailDiagrams: [null] };
+  const kept = run([{ id: 'a', detailHtml: original }], diagrams);
+  assert.deepEqual(plain(kept.pieces[0].piece.nodes.a), plain(diagrams));
+  assert.equal(kept.rebuilt.ja.a, original);
+});
+
 test('share translate compact: when the sanitizer changes the rebuilt text the note keeps its original text and is counted', async () => {
   const detailHtml = '<p>Salt the water <strong>before</strong> it boils.</p><p>Second paragraph here.</p>';
   // The sanitizer removes an element: the translated text may not travel on.

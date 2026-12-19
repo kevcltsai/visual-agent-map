@@ -117,7 +117,8 @@ function treeOf(nodes: readonly PlanNode[], id: string): PlanNode[] {
 const OUTLINE_CALLS = 5;
 
 /**
- * The notes a stopped 深摘要 has written, with the 字數上限 it used: the next press writes only the others. Kept while Obsidian runs.
+ * The notes an unfinished 深摘要 (stopped, or with failed cards) has written, with the 字數上限 it used: the next press writes only
+ * the others. Kept while Obsidian runs.
  */
 const STOPPED = new WeakMap<VisualAgentMapPlugin, Map<string, number>>();
 
@@ -548,7 +549,7 @@ export class ResearchLevels {
         looking: 0
       };
       this.outlineRun = state;
-      // After a stop only what that run did not write is written, unless nothing is left or the limit has changed since.
+      // After an unfinished run only what it did not write is written, unless nothing is left or the limit has changed since.
       const max = this.plugin.settings.deepSummaryMax;
       const stopped = this.stopped;
       const pathOf = new Map(run.map.nodes.map(node => [node.id, node.path]));
@@ -603,7 +604,8 @@ export class ResearchLevels {
       };
       await Promise.all(Array.from({ length: Math.min(OUTLINE_CALLS, queue.length) }, worker));
       for (const item of results) await item.finish();
-      if (run.signal.aborted) for (const path of round) stopped.set(path, max);
+      // A run that was stopped or that lost cards is not finished.
+      if (run.signal.aborted || results.some(item => item.failed)) for (const path of round) stopped.set(path, max);
       else for (const path of paths) stopped.delete(path);
       const sum = (key: "done" | "failed" | "kept" | "unsure"): number =>
         results.reduce((total, item) => total + item[key], 0);

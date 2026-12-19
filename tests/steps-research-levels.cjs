@@ -1291,6 +1291,20 @@ test('the deep summary goes a few cards at a time: the rest wait, each written c
   for (const id of first) assert.notEqual(h.view.notes.get(id).summary, deep(id));
 });
 
+test('after a failed call the next deep summary writes only the failed cards, then all again', async () => {
+  let n = 0;
+  const h = await tree({ children: 7, outline: async request => { if (++n === 2) throw new Error('boom'); return replyTo(request); } });
+  await h.view.treeProof.levels.start('outline');
+  const failed = [...h.calls[1].write];
+  h.calls.length = 0;
+  await h.view.treeProof.levels.start('outline');
+  assert.ok(notices.some(line => line.includes('only the 4 cards not written last time')));
+  assert.deepEqual(h.calls.flatMap(call => [...call.write]), failed);
+  h.calls.length = 0;
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.calls.flatMap(call => [...call.write]).length, 8, 'everything was written: all again');
+});
+
 test('after a stop the next deep summary writes only the cards left; a finished one, an undo or a new limit writes all', async () => {
   const { h, gates, levels, all } = await gated(23);
   const steps = [];

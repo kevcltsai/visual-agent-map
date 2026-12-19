@@ -1,5 +1,6 @@
 import { cardSummary } from "../../../core/deep-summary";
 import {
+  analysisRoles,
   applyCollapseLevel,
   CARD_WIDTH,
   clampCardHeight,
@@ -51,7 +52,8 @@ import { readCover, readImages, type ViewerCover, type ViewerImage } from "./ima
 import { createScaleControl } from "./scale-control";
 import { arrowPolygons, readFrames, readRelations, type ViewerRelationKind } from "./relation-data";
 import {
-  fitShapePadding,
+  fitShapePaddings,
+  markClippedCards,
   readViewerKind,
   readViewerShape,
   renderShapeBackground,
@@ -791,17 +793,20 @@ export function startViewer(doc: Document): void {
       };
     });
   /**
-   * The height the layout assumes, in the map's order (view.ts cardHeightOf): a ring member keeps the height the map measured
+   * The heights one layout pass assumes, in the map's order (view.ts cardHeightOf): a ring member keeps the height the map measured
    * (its card here is shorter, with no header or footer rows), else the drawn card, else the height the user set, else the
-   * median of the drawn cards (a card not drawn yet, as in the map where a layout runs before the new cards are drawn).
+   * median of the drawn cards (a card not drawn yet, as when a layout runs before the new cards are drawn), taken once a pass.
    */
-  const cardHeightOf = (id: string): number | undefined =>
-    ringHeights.get(id) ||
-    (cards.get(id) ?? textEls.get(id))?.offsetHeight ||
-    byId.get(id)?.height ||
-    (byId.has(id)
-      ? medianHeight([...cards.entries()].map(([key, card]) => ringHeights.get(key) || card.offsetHeight))
-      : undefined);
+  const cardHeights = (): ((id: string) => number | undefined) => {
+    let median: number | undefined;
+    const drawnMedian = (): number | undefined =>
+      (median ??= medianHeight([...cards].map(([key, card]) => ringHeights.get(key) || card.offsetHeight)));
+    return id =>
+      ringHeights.get(id) ||
+      (cards.get(id) ?? textEls.get(id))?.offsetHeight ||
+      byId.get(id)?.height ||
+      (byId.has(id) ? drawnMedian() : undefined);
+  };
   /** Draws each frame round the members that are drawn (cards, pictures, text blocks) with `boundaryBounds`, 16px out; a frame with no drawn member is skipped. */
   function drawFrames(): void {
     frameRects = [];
@@ -837,11 +842,12 @@ export function startViewer(doc: Document): void {
     edges.replaceChildren();
     drawFrames();
     const mapDirection = mapLayout.direction;
-    const rings = images.length ? ringOutwardDirections(nodes, imageItems(), cardHeightOf) : new Map<string, string>();
+    const rings = images.length ? ringOutwardDirections(nodes, imageItems(), cardHeights()) : new Map<string, string>();
     const drawnTexts = new Map<string, string>();
     for (const text of texts) if (text.parentId && textEls.has(text.id)) drawnTexts.set(text.id, text.parentId);
     const directionOf = branchDirectionResolver(nodes, mapDirection, drawnTexts, rings);
     const edgeDepth = treeDepthResolver(nodes, byId);
+    const roles = analysisRoles(nodes);
     const boxFor = edgeBoxReader(boxOf);
     const lines: SVGPathElement[] = [];
     // Pictures with a root topic (as view.ts drawEdges): the root's lines start and end at the box of bar plus picture; a part with an
@@ -869,7 +875,7 @@ export function startViewer(doc: Document): void {
         (afterText ? textEls.get(afterText) : undefined) ?? (node.parentId ? cards.get(node.parentId) : undefined);
       const child = cards.get(node.id);
       if (!parent || !child || !node.parentId) continue;
-      const direction = lineKind(nodes, afterText ?? node.parentId, node.id, directionOf(node.parentId));
+      const direction = lineKind(nodes, afterText ?? node.parentId, node.id, directionOf(node.parentId), roles);
       const path = doc.createElementNS(SVG_NS, "path");
       const rootedParent = afterText ? undefined : rootImages.get(node.parentId);
       const part = rootedParent ? partOf.get(node.id) : undefined;
@@ -1333,6 +1339,7 @@ export function startViewer(doc: Document): void {
   /** The map's one conditional second pass: a card over another card or the centre image needs one more arrangement, with the heights now drawn. */
   function needsSecondPass(): boolean {
     const drawn = new Set(cards.keys());
+    const cardHeightOf = cardHeights();
     return (
       cardsOverlapAny(nodes, drawn, cardHeightOf) ||
       ringImagesInTheWay(
@@ -1349,15 +1356,8 @@ export function startViewer(doc: Document): void {
   }
   /** Marks the fixed-height cards whose content does not fit, so the fade and the ellipsis show (read after layout, not at render). */
   function markClipped(): void {
-    for (const [id, shape] of cardShapes) {
-      const card = cards.get(id);
-      if (card) fitShapePadding(card, shape);
-    }
-    for (const [id, card] of cards) {
-      if (!byId.get(id)?.height || rootImages.has(id)) continue;
-      card.classList.remove("is-clipped");
-      card.classList.toggle("is-clipped", card.scrollHeight > card.clientHeight + 1);
-    }
+    fitShapePaddings(cards, cardShapes);
+    markClippedCards([...cards].filter(([id]) => byId.get(id)?.height && !rootImages.has(id)).map(([, card]) => card));
   }
   // ---- annotated pictures
   const imageName = (image: ViewerImage): string => image.note || ui.imageOmitted;
@@ -1477,6 +1477,7 @@ export function startViewer(doc: Document): void {
   /** Arranges what is on screen the way the map does after a fold change or "Auto layout": the map's direction and spacing, branch layouts, and rings around pictures. */
   function layout(): void {
     const widthOf = (id: string): number | undefined => textEls.get(id)?.offsetWidth || undefined;
+    const cardHeightOf = cardHeights();
     // A text block that has topics after it takes part as a node (its drawn size), so those topics land after it and clear of it.
     // Under a topic that has such followers, its other text blocks take part too, or the followers could land on them.
     const followers = new Set(nodes.map(node => node.afterTextId));
@@ -2053,7 +2054,6 @@ export function startViewer(doc: Document): void {
       select(selected);
       inspector.scrollTop = scroll;
     }
-    scheduleEdges();
   }
   languageSelect.addEventListener("change", () => switchLanguage(languageSelect.value));
 

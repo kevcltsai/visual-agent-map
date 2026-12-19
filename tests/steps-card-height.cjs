@@ -55,13 +55,15 @@ test('A1 map-graph.ts still has no import and the viewer shares the height helpe
 });
 
 const viewerSource = () => fs.readFileSync(path.join(root, 'experiences', 'sharing', 'viewer', 'main.ts'), 'utf8');
+const shapesSource = () => fs.readFileSync(path.join(root, 'experiences', 'sharing', 'viewer', 'topic-shapes.ts'), 'utf8');
 const styles = () => fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 
 test('A4 the viewer cleans the height, applies it in place() and marks clipped cards after layout', () => {
   const source = viewerSource();
   assert.match(source, /clampCardHeight\(item\.height\)/);
   assert.match(source, /card\.style\.height = `\$\{node\.height\}px`/);
-  assert.match(source, /scrollHeight > card\.clientHeight/);
+  assert.match(source, /markClippedCards\(/);
+  assert.match(shapesSource(), /scrollHeight > card\.clientHeight/);
   assert.match(source, /vam-card-fade/);
   assert.match(source, /vam-card-more/);
 });
@@ -96,7 +98,7 @@ test('R1 the clipped state is measured with the clip class off, since the clippe
   const view = ['view', 'card-fit'].map(name => fs.readFileSync(path.join(root, 'experiences', 'visual-map', `${name}.ts`), 'utf8')).join('\n');
   assert.equal((view.match(/card\.scrollHeight > card\.clientHeight/g) || []).length, 1, 'one measuring helper in the view');
   assert.match(view, /private measureClipped\(card: HTMLElement\): boolean \{\s*card\.toggleClass\("is-clipped", false\);/);
-  assert.match(viewerSource(), /classList\.remove\("is-clipped"\);\s*card\.classList\.toggle\("is-clipped", card\.scrollHeight > card\.clientHeight \+ 1\)/);
+  assert.match(shapesSource(), /classList\.remove\("is-clipped"\);\s*const clipped = cards\.filter\(card => card\.scrollHeight > card\.clientHeight \+ 1\);\s*for \(const card of clipped\) card\.classList\.add\("is-clipped"\)/);
 });
 
 // ---- View: heights of cards not drawn yet (A3) ---------------------------------------------------------------------------

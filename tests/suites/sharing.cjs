@@ -308,6 +308,64 @@ test('sharing leak: scanPayloadForLeaks reports category and position only and c
   for (const hit of hits) assert.deepEqual(plain(Object.keys(hit).sort()), ['category', 'index']);
 });
 
+// Perf audit 6-1/6-2/6-3: each text is decoded once for all forbidden values.
+// The scan as it was before: one scanForLeaks call, with its own decoding, for every value of every text.
+const referenceScan = (payload, forbidden) => {
+  const hits = [];
+  const scanText = (text, codeFree) => { for (const item of forbidden) hits.push(...scan.scanForLeaks(item.category === 'wikilink' ? codeFree : text, [item])); };
+  const visit = (value, key) => {
+    if (typeof value === 'string') scanText(value, key === 'detailHtml' ? scan.stripHtmlCode(value) : value);
+    else if (Array.isArray(value)) for (const item of value) visit(item, key);
+    else if (value && typeof value === 'object') for (const [name, item] of Object.entries(value)) { scanText(name, name); visit(item, name); }
+  };
+  visit(payload, '');
+  return hits;
+};
+const seededRandom = seed => () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+
+test('sharing leak: one decoding per text finds exactly the hits of the old scan, over generated payloads', () => {
+  const forbidden = scan.forbiddenStringsFor(
+    { vaultPath: '/Users/a & b/Vault', mapFolder: 'R&D/Map', internalFolders: ['VAM', 'AI'], externalPaths: ['/Data/"Q"'] },
+    { nodes: [{ path: 'R&D/Map/One.md' }, { path: 'R&D/Map/[x].md' }] }, [{ model: 'claude:secret' }]
+  );
+  const pieces = ['plain ', '&', '&amp;', '&amp;amp;', '&#91;&#91;', '&#x5b;&#91x]]', '[[', '[[a]]', '[[[b]]]', '[[1,0],[0,1]]', ']]', '<pre>', '</pre>', '<code>', '</code>', '<p title="', '">', '\n',
+    'R&D/Map', 'R&amp;D/Map/One.md', 'R&#38;D/Map/&#91;x].md', '/Users/a &amp; b/Vault', 'VAM/', 'AI&#47;', 'V&#65;M/', 'claude:secret', 'claude&colon;secret', 'app:&sol;/', 'file://', 'obsidian://', 'source-notes', '/Data/&quot;Q&quot;', '中文',
+    '<img src="data:image/png;base64,VAM/AI/">'];
+  const random = seededRandom(7);
+  const text = () => Array.from({ length: Math.floor(random() * 9) }, () => pieces[Math.floor(random() * pieces.length)]).join('');
+  let withHits = 0;
+  for (let round = 0; round < 1500; round++) {
+    const payload = {
+      title: text(), [text()]: text(), translations: { ja: { title: text() } },
+      nodes: Array.from({ length: 3 }, () => ({ id: text(), summary: text(), detailHtml: text(), links: [text(), text()], translations: { ja: { detailHtml: text() } } })),
+      assets: { [text()]: text(), [`b${text()}`]: 'data:image/webp;base64,' + text(), c: 'data:image/webp;base64,UklGRVAM/AAAA' }
+    };
+    const expected = referenceScan(payload, forbidden);
+    assert.deepEqual(plain(scan.scanPayloadForLeaks(payload, forbidden)), plain(expected), JSON.stringify(payload));
+    if (expected.length) withHits++;
+  }
+  assert.ok(withHits > 500, `the generator makes leaks: ${withHits}`);
+});
+
+test('sharing leak: a payload text is decoded once, however many values are forbidden', () => {
+  const payload = { title: 'ok', nodes: [{ id: 'a', detailHtml: '<p>a &amp; b</p>' }, { id: 'b', detailHtml: '<p>c &amp; <code>d</code></p>' }] };
+  const forbidden = scan.forbiddenStringsFor({ mapFolder: 'Folder' }, { nodes: Array.from({ length: 300 }, (_, i) => ({ path: `Folder/${i}.md` })) });
+  // The module runs in its own realm: count the decoding passes there.
+  const StringProto = new scan.stripHtmlCode.constructor('return String.prototype')();
+  const replace = StringProto.replace;
+  let decodings = 0;
+  StringProto.replace = function (pattern, ...rest) { if (String(pattern).startsWith('/&(?:#')) decodings++; return replace.call(this, pattern, ...rest); };
+  try { assert.deepEqual(plain(scan.scanPayloadForLeaks(payload, forbidden)), []); } finally { StringProto.replace = replace; }
+  assert.ok(decodings >= 2 && decodings <= 3, `one decoding per text (and one more without its code), got ${decodings}`);
+});
+
+test('sharing leak: the bytes and the names of the assets are scanned like any other text', () => {
+  const forbidden = scan.forbiddenStringsFor({ mapFolder: 'Maps/Mine', internalFolders: ['VAM'] }, { nodes: [] });
+  const found = assets => plain(scan.scanPayloadForLeaks({ assets }, forbidden).map(hit => hit.category));
+  assert.deepEqual(found({ 'image-1': 'data:image/webp;base64,UklGRVAM/AAAA' }), ['vault-folder']);
+  assert.deepEqual(found({ 'VAM/x': 'data:image/webp;base64,UklGRAAA' }), ['vault-folder']);
+});
+
 // Review F-A, re-based on D-2026-10-110: the cleaner is the only user of the code heuristic, and any line with a backslash has no inline code.
 const cleanMd = md => clean.cleanShareMarkdown(md, { titleOf: () => undefined, assets: clean.createAssetRegistry() });
 const SECRET = 'Diary/secret';
@@ -1272,13 +1330,14 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
       const text = fs.readFileSync(out, 'utf8').replace(/<p>(?:Corresponding Source for (?:release|version) )[^\n]*<\/p>/, '<p>SOURCE</p>');
       return crypto.createHash('sha256').update(text).digest('hex');
     };
+    // Re-taken when the viewer began to measure all cards in one layout and to look up question trees once a paint (viewer script); the rest is the same.
     // Re-taken when a card stopped showing the marks of a short list (viewer script) and the change tag moved onto the card's edge (viewer style); the rest is the same.
     // Re-taken for the deep summary: a card shows its first sentence (viewer script) and a summary keeps its lines (viewer style).
     // Re-taken when card summaries stopped being cut at 2 or 3 lines (viewer style).
     // Re-taken when the cards' unused bottom line (links, type, sub-topics) left the stylesheet the viewer style is cut from.
     // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering); re-taken for the image root (A3): only the viewer script and style differ from the file built at 08e4e5a19; re-taken again for picture nesting in the viewer drag (same: only the viewer script and style differ); re-taken when a question tree follows the map direction (only the viewer script differs); re-taken for the side lines of a question tree laid out sideways (only the viewer script differs); re-taken when the argument map was removed (only its card styles left the viewer); re-taken when the change tag grew a reason line (only the card rules the viewer takes from styles.css differ).
-    assert.equal(hashOf([]), 'b9c25c6c8051efa84f0b255454f51867e3daabaf141ce225852acc97c14250a0');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '6923847e1cbed377cda8029c0d877400be17d1c3482b62bdad5f2815716f3350');
+    assert.equal(hashOf([]), 'da9a862b67deab282c2645278c1e32c919e92bfa4bacbd355ca0b1f199519547');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'a393db3dfa58641416b642dfc6266914b44296fdd3eb8b533748b23089dd48a6');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

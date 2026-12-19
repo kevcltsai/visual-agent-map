@@ -523,7 +523,10 @@ test("a tab's ⋯ starts with 改寫這頁 and the number of cards it would writ
   const running = await moreMenu(h);
   assert.equal(running.titles[0], en('ui.plain_rewrite_stop'));
   assert.equal(running.titles.length, 4);
-  running.press(en('ui.plain_rewrite_stop'));
+  await h.pv.select(h.root.id, null);
+  const onOriginal = await moreMenu(h);
+  assert.deepEqual(onOriginal.titles, [en('ui.plain_rewrite_stop'), en('ui.plain_menu_add')], 'the original offers the stop too');
+  onOriginal.press(en('ui.plain_rewrite_stop'));
   await until(() => !h.view.treeProof.levels.plainRunning, 'the stop ends it');
   assert.equal(h.calls.length, again);
   assert.match(notices.at(-1), new RegExp(`^${en('ui.plain_rewrite_all')} stopped`));

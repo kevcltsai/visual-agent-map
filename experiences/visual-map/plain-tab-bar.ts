@@ -217,7 +217,8 @@ export class PlainTabBar {
     const menu = new Menu();
     const add = (title: string, icon: string, run: () => void): void =>
       void menu.addItem(item => item.setTitle(title).setIcon(icon).onClick(run));
-    if (shown && this.host.rewriting(rootId)) add(t("ui.plain_rewrite_stop"), "square", () => this.host.stopRewrite());
+    // The stop is offered on every bookmark of the tree, the original too, so a run is never left without one.
+    if (this.host.rewriting(rootId)) add(t("ui.plain_rewrite_stop"), "square", () => this.host.stopRewrite());
     else if (shown) {
       const pending = await this.host.pending(rootId, shown).catch(() => 0);
       if (pending) add(t("ui.plain_menu_rewrite_0", pending), "pen-line", () => this.host.rewrite(rootId, false));

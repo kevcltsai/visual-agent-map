@@ -484,9 +484,13 @@ export class ResearchLevels {
     const web: ResearchWebTally = { searches: 0 };
     const own = await this.ownSummaries(ids, map);
     // The batch leaves these out before it starts.
-    const blocked = ids.flatMap(id => this.blockedBy(id, map) ?? []);
-    // What the cards' research writes is one undo step, named after the level, as 詳細摘要's is.
-    const paths = ids.flatMap(id => map.nodes.find(node => node.id === id)?.path ?? []);
+    const blockedIds = ids.filter(id => this.blockedBy(id, map));
+    const blocked = blockedIds.flatMap(id => this.blockedBy(id, map) ?? []);
+    // What the cards' research writes is one undo step, named after the level, as 詳細摘要's is. A card the batch leaves out
+    // (one researched on its own meanwhile) keeps its own steps.
+    const paths = ids
+      .filter(id => !blockedIds.includes(id))
+      .flatMap(id => map.nodes.find(node => node.id === id)?.path ?? []);
     const writes = this.host.noteRecord().collectWrites(paths);
     let outcome: ChatResearchOutcome;
     try {

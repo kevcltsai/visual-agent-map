@@ -403,6 +403,26 @@ test('the whole-tree quick research is one undo step, named after it, as the dee
   assert.equal(pushed.length > 0, true, 'one card researched by itself keeps its own step');
 });
 
+test('a card busy with its own research when the whole-tree quick research starts keeps its own undo step', async () => {
+  const h = await tree();
+  const { history } = h.view.session;
+  const pushed = [];
+  const push = history.push.bind(history);
+  history.push = step => { pushed.push(step.label); push(step); };
+  history.pushSolo = () => {};
+  const runs = h.view.treeProof.levels.host.cardRuns();
+  const holds = runs.holds.bind(runs);
+  runs.holds = (node, kind) => node.id === h.kids[0].id || holds(node, kind);
+  const record = h.view.treeProof.levels.host.noteRecord();
+  const collect = record.collectWrites.bind(record);
+  let collected;
+  record.collectWrites = paths => (collected = [...paths], collect(collected));
+  await h.view.treeProof.levels.start('preview');
+  await settled();
+  assert.ok(collected.length > 0);
+  assert.ok(!collected.includes(h.kids[0].path), 'the busy card is not collected');
+});
+
 test('the preview: each card one look-up and one brief with no plan or charts; then the notes take the same cards, a second preview none', async () => {
   for (const knowledge of [true, false]) {
     const h = await tree({ knowledge });

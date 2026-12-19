@@ -381,7 +381,7 @@ export class MapWrite {
   beginMapTransaction(scope?: { roots: string[]; paths?: string[] }): Transaction {
     return beginTransaction({
       repo: this.plugin.repo,
-      rebuildDerivedData: scoped => this.plugin.rebuildDerivedData(scope, scoped),
+      rebuildDerivedData: (scoped, touched) => this.plugin.rebuildDerivedData(scope ?? touched, scoped),
       refreshNotes: (paths, scoped) => this.plugin.rebuildDerivedData(paths, scoped),
       guardPath: path => this.session.assertWritable(path),
       onApplied: (mapPath, map) => {

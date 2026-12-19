@@ -243,7 +243,14 @@ export async function runLimits({ vault, sizes = [50, 100, 200], run, groups, on
   const cdp = await connectCdp(vault);
   try {
     await cdp.evaluate(limitProbe);
-    for (const cards of sizes) await limitsOfMap(cdp, vault, `Limits ${run} ${cards}`, cards, onResult, groups);
+    for (const cards of sizes) {
+      const topic = `Limits ${run} ${cards}`;
+      await limitsOfMap(cdp, vault, topic, cards, onResult, groups);
+      // Its maps go again: left behind, each size would be measured in a larger vault than the one before.
+      await cdp.evaluate(`(async()=>{for(const l of app.workspace.getLeavesOfType("visual-agent-map-view"))l.detach();
+        for(const f of app.vault.getAllFolders().filter(f=>f.name.startsWith(${JSON.stringify(topic + " ")}) || f.name===${JSON.stringify(topic)}))await app.vault.delete(f,true);
+        await new Promise(r=>setTimeout(r,3000));return true})()`);
+    }
     for (const error of cdp.errors()) onResult({ uncaught: error.slice(0, 300) });
     for (const line of cdp.console("error")) onResult({ console: line.text.slice(0, 300) });
   } finally { cdp.close(); }

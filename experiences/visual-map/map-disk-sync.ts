@@ -186,7 +186,12 @@ export class MapDiskSync {
         node => JSON.stringify(before.get(node.id)) !== JSON.stringify(this.notes.get(node.id))
       );
       if (this.mapCanvas.typingInField()) {
-        this.refreshCards(changed);
+        // A card whose result was read back while its run still held it keeps its running mark until the run is over: now.
+        const marked = (this.map?.nodes ?? []).filter(node => {
+          const drawn = this.mapCanvas.cardEls.get(node.id)?.dataset.status;
+          return !changed.includes(node) && drawn !== undefined && drawn !== this.notes.get(node.id)?.status;
+        });
+        this.refreshCards([...changed, ...marked]);
         later();
       } else if (!changed.length && this.mapCanvas.hiddenTab()) this.host.renderLater();
       else this.render();

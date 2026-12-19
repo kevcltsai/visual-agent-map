@@ -259,8 +259,13 @@ export class MapCanvas {
     else this.renderPreservingFocus();
   }
   private typingTimer: number | null = null;
-  /** Text was typed somewhere in the window. The map search is left out: the map answers to what is typed there. */
+  /**
+   * Text was typed somewhere in the window. The map search is left out: the map answers to what is typed there. So is a
+   * choice in a list, a tick or a slider: it reports an input too, but it is an action of its own.
+   */
   typedIn(field: EventTarget | null): void {
+    const { tagName, type } = (field ?? {}) as Partial<HTMLInputElement>;
+    if (tagName === "SELECT" || ["checkbox", "radio", "range", "color"].includes(type ?? "")) return;
     const search = (field as Partial<Element> | null)?.closest?.(".vam-map-search");
     typed = search ? null : { field, at: Date.now() };
   }

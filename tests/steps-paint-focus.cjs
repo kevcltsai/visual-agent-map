@@ -467,6 +467,25 @@ test('what the user did themselves is drawn at once: after a press or Enter, out
   const search = h.contentEl.add('div', { cls: 'vam-map-search' }).add('input');
   search.focus(); h.view.mapCanvas.typedIn(search);
   assert.equal(drawn(), 1, 'the map answers to its own search');
+  for (const own of [{ tagName: 'SELECT' }, { tagName: 'INPUT', type: 'checkbox' }]) {
+    const choice = Object.assign(h.contentEl.add('input', { cls: 'choice' }), own);
+    type(choice);
+    assert.equal(drawn(), 1, 'a choice is not typing');
+  }
+});
+
+test('the end of a run takes the running mark off a card whose result was already shown, while the user types', async () => {
+  const h = await harness();
+  h.view.render();
+  h.view.cardTextEdit.startMapTitleEdit();
+  h.view.cardTextEdit.inlineNameInput.focus();
+  await writeLeaf(h);
+  await h.view.mapWrite.hydrate(); // read back by the write itself, while the run still held the card
+  h.view.mapCanvas.cardEls.get(h.ids.leaf).dataset.status = 'running';
+  const cards = []; h.view.refreshCard = node => cards.push(node.id);
+  await runEnd(h);
+  assert.ok(cards.includes(h.ids.leaf));
+  h.view.cardTextEdit.inlineName = null; leafCard(h).focus(); // ends the wait for the typing
 });
 
 test('the end of a run redraws at once when nobody types', async () => {

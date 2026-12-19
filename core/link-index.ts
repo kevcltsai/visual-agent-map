@@ -141,6 +141,7 @@ export function watchLinkIndex(plugin: Plugin, index: LinkIndex): void {
   const touch = (file: { path: string }): void => index.touch(file.path);
   plugin.registerEvent(plugin.app.vault.on("create", touch));
   plugin.registerEvent(plugin.app.vault.on("modify", touch));
+  plugin.registerEvent(plugin.app.vault.on("delete", touch));
   plugin.registerEvent(plugin.app.vault.on("rename", (file, oldPath) => index.renamed(oldPath, file.path)));
   // Notes changed while Obsidian was closed may still wait to be indexed, and its "resolved" event comes before they
   // are done: the index counts as complete once no note was indexed for a few seconds and none is waiting.

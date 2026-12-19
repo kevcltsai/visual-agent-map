@@ -3707,6 +3707,7 @@ export class VisualAgentMapView extends ItemView {
       plainPorts: () => ({
         mapLayout: this.mapLayout,
         mapCanvas: this.mapCanvas,
+        mapCamera: this.mapCamera,
         presentation: !!this.presentationSession.presentation
       }),
       render: () => this.render(),

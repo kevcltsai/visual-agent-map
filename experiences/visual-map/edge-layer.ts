@@ -107,6 +107,10 @@ export class EdgeLayer {
     stage.appendChild(this.zonesEl);
     this.host.plainTabBar().mount(stage);
   }
+  /** The tone tabs' bookmarks follow the screen. */
+  placePlainTabs(): void {
+    this.host.plainTabBar().place();
+  }
   /** What the map shows: the true sets, empty while 全部研究 or a batch runs. */
   shownChanges(): { changed: Set<string>; affected: Set<string>; why: Map<string, ChangeWhy> } {
     return this.runAvailability.treeRunActive()

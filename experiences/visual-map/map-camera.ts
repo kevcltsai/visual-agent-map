@@ -147,6 +147,7 @@ export class MapCamera {
     // The detail tier gives summaries more lines, so card heights change: the lines between cards follow (no repaint, no tidy-up).
     if (this.mapCanvas.zoomTier !== tierBefore) this.edgeLayer.drawEdges();
     this.topicChatRequest.topicChatOpen?.win.reposition();
+    this.edgeLayer.placePlainTabs();
     const { zoom } = this.map.viewport;
     if (zoom !== this.toolsZoom) {
       this.toolsZoom = zoom;

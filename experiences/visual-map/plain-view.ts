@@ -1,6 +1,7 @@
 import { Notice, TFile, type Vault } from "obsidian";
 import { t } from "../../i18n";
-import type { MapNode } from "../../map-model";
+import { descendants, type MapDocument, type MapNode } from "../../map-model";
+import { visibleNodes } from "../../map-graph";
 import { isPlaceholder } from "../../repository";
 import { readPlain, type PlainStored } from "../../core/plain-language/note-store";
 import {
@@ -59,7 +60,7 @@ export class PlainView {
   private token = 0;
   /** A card of a tab can change height without a repaint (a late picture, a font, a status chip): it is placed again. */
   private sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => void this.afterPaint());
-  private watched = new WeakSet<Element>();
+  private watched = new Set<Element>();
   constructor(private readonly host: PlainViewHost) {}
 
   private get map() {
@@ -128,6 +129,8 @@ export class PlainView {
       this.positions.clear();
       this.placedFor = "";
       this.tidied = false;
+      this.sizes?.disconnect();
+      this.watched.clear();
       return nodes;
     }
     for (const [id, root] of this.rootsOf(map.nodes)) if (this.active.has(root)) this.held.set(id, root);
@@ -222,9 +225,20 @@ export class PlainView {
       return;
     }
     if (this.place()) return void this.host.render();
-    for (const id of this.held.keys()) {
-      const card = this.host.mapCanvas().cardEls.get(id);
-      if (!card || this.watched.has(card) || !this.sizes) continue;
+    this.watch();
+  }
+  /** Watches the cards drawn now; those a repaint replaced are let go. */
+  private watch(): void {
+    if (!this.sizes) return;
+    const cards = this.host.mapCanvas().cardEls;
+    const drawn = new Set<Element>([...this.held.keys()].flatMap(id => cards.get(id) ?? []));
+    for (const card of this.watched) {
+      if (drawn.has(card)) continue;
+      this.sizes.unobserve(card);
+      this.watched.delete(card);
+    }
+    for (const card of drawn) {
+      if (this.watched.has(card)) continue;
       this.watched.add(card);
       this.sizes.observe(card);
     }
@@ -255,8 +269,9 @@ export class PlainView {
           const fold = this.folds.get(node.id);
           if (fold !== undefined) node.collapsed = fold;
         }
-        if (this.tidied) layout.arrangeAll(copy);
-        else layout.tidyAfterResize(copy, grew);
+        if (!this.tidied) layout.tidyAfterResize(copy, grew);
+        else if (copy.nodes.every(node => grew.has(node.id))) layout.arrangeAll(copy);
+        else this.arrangeTabTrees(copy);
       }));
     } finally {
       layout.viewHeights = null;
@@ -300,6 +315,34 @@ export class PlainView {
       if (this.place()) this.host.render();
     });
     return true;
+  }
+
+  /**
+   * Tidying a map that also has a tree on its original: only the trees on a tab are arranged, around their roots, and one that
+   * then covers another tree is moved down past it (the other trees keep their places).
+   */
+  private arrangeTabTrees(copy: MapDocument): void {
+    const layout = this.host.mapLayout();
+    const shown = visibleNodes(copy.nodes);
+    for (const root of this.active.keys()) {
+      layout.arrangeBranch(copy, root, descendants(copy.nodes, root));
+      const mine = shown.filter(node => this.held.get(node.id) === root);
+      const others = shown.filter(node => this.held.get(node.id) !== root);
+      for (let guard = 0; guard <= others.length; guard++) {
+        let down = 0;
+        for (const card of mine.map(node => layout.topicBox(node, undefined, copy)))
+          for (const other of others.map(node => layout.topicBox(node, undefined, copy)))
+            if (
+              card.x < other.x + other.w &&
+              other.x < card.x + card.w &&
+              card.y < other.y + other.h &&
+              other.y < card.y + card.h
+            )
+              down = Math.max(down, other.y + other.h - card.y);
+        if (!down) break;
+        for (const node of copy.nodes) if (this.held.get(node.id) === root) node.y += Math.ceil(down) + 24;
+      }
+    }
   }
 
   /** Shows a tab of a tree, or the tree itself (`tabId` null). */

@@ -265,6 +265,21 @@ test('整理全圖 on a tab arranges the picture only, with Undo: Map.md stays b
   assert.equal(JSON.stringify(h.pv.display(h.view.map.nodes)), pushed);
 });
 
+test('整理全圖 with another tree on its original: the tree on the tab does not land on it, and that tree stays', async () => {
+  const h = await drawnTall('normal');
+  const other = { ...h.view.map.nodes.find(node => !node.parentId), id: 'other-root', x: 0, y: 500 };
+  h.view.map.nodes.push(other);
+  h.view.mapCanvas.cardEls.set(other.id, { offsetHeight: 600, offsetWidth: 320 });
+  h.pv.display(h.view.map.nodes);
+  await h.pv.afterPaint();
+  assert.equal(h.pv.tidy(), true);
+  const shown = h.pv.display(h.view.map.nodes);
+  const kept = shown.find(node => node.id === other.id);
+  assert.deepEqual([kept.x, kept.y], [0, 500]);
+  for (const node of shown.filter(node => node !== kept))
+    assert.ok(node.x >= kept.x + 320 || kept.x >= node.x + 320 || node.y >= kept.y + 600 || kept.y >= node.y + 600, `${node.id} at ${node.x},${node.y}`);
+});
+
 test('folding a card on a tab is this view only: Map.md stays byte for byte, the original tree still writes its folds, and going back drops them', async () => {
   const h = await tree();
   const stored = h.view.map.nodes.find(node => node.id === h.kids[0].id);

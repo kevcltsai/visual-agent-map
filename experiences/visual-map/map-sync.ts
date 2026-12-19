@@ -73,10 +73,10 @@ export class MapSync {
   }
   private refreshTimer: number | null = null;
   /**
-   * The opening ({@link MapQueue.mapOpenEpoch}) whose Map.md changed and was not read yet: a card note that changes
-   * meanwhile restarts the timer but must not hide it.
+   * The opening ({@link MapQueue.mapOpenEpoch}) and path whose Map.md changed and was not read yet: a card note that
+   * changes meanwhile restarts the timer but must not hide it.
    */
-  private unreadMapEpoch: number | null = null;
+  private unreadMap: string | null = null;
   cancelPendingRefresh(): void {
     if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
     this.refreshTimer = null;
@@ -86,7 +86,8 @@ export class MapSync {
     this.cancelPendingRefresh();
     const path = this.path,
       epoch = this.mapQueue.mapOpenEpoch;
-    if (file.path === path) this.unreadMapEpoch = epoch;
+    const opening = `${epoch}:${path}`;
+    if (file.path === path) this.unreadMap = opening;
     const isCurrent = () => !this.closed && this.path === path && this.mapQueue.mapOpenEpoch === epoch;
     const timer = window.setTimeout(() => {
       if (this.refreshTimer !== timer) return;
@@ -104,10 +105,10 @@ export class MapSync {
       }
       this.mapQueue.enqueue(async () => {
         if (!isCurrent()) return;
-        if (this.unreadMapEpoch === epoch) {
+        if (this.unreadMap === opening) {
           const map = await this.plugin.repo.readMap(path);
           if (!isCurrent()) return;
-          this.unreadMapEpoch = null;
+          this.unreadMap = null;
           const before = this.map;
           this.session.adopt(map);
           this.history.clear();

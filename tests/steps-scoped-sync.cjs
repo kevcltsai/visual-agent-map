@@ -78,7 +78,7 @@ const noteOf = (view, node) => view.notes.get(node.id);
 const gate = () => { let open; const promise = new Promise(resolve => { open = resolve; }); return { promise, open }; };
 const settleQueue = async plugin => { for (let i = 0; i < 5; i++) await plugin.queue; };
 
-test('three open maps: a card change in A reads A whole and nothing of B or C', async () => {
+test('three open maps: a card change in A reads its map and that note, and nothing of B or C', async () => {
   const h = harness();
   const a = await h.map('Alpha'), b = await h.map('Beta'), c = await h.map('Gamma');
   const [va] = [await h.open(a.mapPath), await h.open(b.mapPath), await h.open(c.mapPath)];
@@ -87,7 +87,8 @@ test('three open maps: a card change in A reads A whole and nothing of B or C', 
   assert.equal(h.readsUnder(b.folder), 0, 'B is not read');
   assert.equal(h.readsUnder(c.folder), 0, 'C is not read');
   assert.equal(h.reads.get(a.mapPath), 1, "A's Map.md is read once");
-  for (const node of a.nodes) assert.equal(h.reads.get(node.path), 1, 'every note of A is read');
+  assert.equal(h.reads.get(a.nodes[0].path), 1, 'the changed note is read');
+  assert.equal(h.reads.get(a.nodes[1].path), undefined, 'a note nobody changed is not');
   assert.equal(noteOf(va, a.nodes[0]).summary, 'changed in A');
   for (const view of h.views) assert.ok(view.mapDiskSync.unsynced.isEmpty());
 });

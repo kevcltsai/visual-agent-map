@@ -150,14 +150,23 @@ export class MapDiskSync {
       map.bookPipeline = disk.bookPipeline;
       this.history.clear();
     }
-    const before = JSON.stringify(Array.from(this.notes));
+    // Only notes changed (the map and the settings did not): the others are as this view has them.
+    const only =
+      scope && snapshot.full === null && !snapshot.paths.has(path) && !structureChanged ? snapshot.paths : undefined;
+    const shown = (): string =>
+      JSON.stringify(
+        only
+          ? map.nodes.filter(node => only.has(node.path)).map(node => this.notes.get(node.id) ?? null)
+          : Array.from(this.notes)
+      );
+    const before = shown();
     const hydrationMap = this.map;
-    const read = await this.mapWrite.hydrate(current, undefined, meta);
+    const read = await this.mapWrite.hydrate(current, undefined, meta, only);
     if (!current() || this.map !== hydrationMap) return;
     // A note or ancestor whose read threw stays collected and is read again at the end of the next write. (Tests that
     // replace hydrate return nothing: nothing failed.)
     this.unsynced.settle(snapshot, (read as typeof read | undefined)?.failedPaths ?? [], seq);
-    if (structureChanged || before !== JSON.stringify(Array.from(this.notes))) {
+    if (structureChanged || before !== shown()) {
       // The chat field is a text field too, but it is where the user waits for the map to change: only an IME
       // composition in it counts as editing (same rule as changed()).
       const editing = this.mapCanvas.typingInField();

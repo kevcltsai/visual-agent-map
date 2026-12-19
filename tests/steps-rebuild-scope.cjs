@@ -92,7 +92,7 @@ test('a card renamed outside VAM: its own map is rebuilt, the other map\'s cards
   await h.settled('outside rename');
 });
 
-test('Map.md files deleted outside VAM: one rebuild for the burst, of the notes that name a map nobody has', async () => {
+test('Map.md files deleted outside VAM: one rebuild for the burst, of the notes that link to it', async () => {
   const h = await setup(), instance = plugin(h), scopes = [];
   const rebuild = h.repo.rebuildDerivedData.bind(h.repo);
   h.repo.rebuildDerivedData = scope => { scopes.push(scope); return rebuild(scope); };
@@ -106,7 +106,6 @@ test('Map.md files deleted outside VAM: one rebuild for the burst, of the notes 
   h.contents.delete(gone);
   onDelete(file);
   onDelete(file);
-  await new Promise(resolve => setTimeout(resolve, 650));
   await instance.queue;
   assert.equal(scopes.length, 1);
   assert.notEqual(scopes[0], 'all');
@@ -117,8 +116,66 @@ test('Map.md files deleted outside VAM: one rebuild for the burst, of the notes 
   instance.onunload();
 });
 
-test('while a map cannot be read, no note is taken for one of a missing map', async () => {
+/** Deletes a Map.md outside VAM and runs the plugin's own handler for it. */
+async function deleteMapOutside(h, path) {
+  const instance = plugin(h), file = h.files.get(path);
+  let onDelete;
+  h.app.vault.on = (name, run) => { if (name === 'delete') onDelete = run; };
+  h.app.metadataCache.on ??= () => {};
+  instance.registerVaultEvents();
+  h.files.delete(path);
+  h.contents.delete(path);
+  onDelete(file);
+  await instance.queue;
+  instance.onunload();
+}
+
+test('a copy of a map with the same id is deleted outside VAM: the notes that linked to the copy link to the map again', async () => {
   const h = await setup();
-  h.contents.set(h.maps.Alpha.path, h.contents.get(h.maps.Alpha.path).replace(/```[\s\S]*$/, '```\n{ not json\n```\n'));
-  assert.equal((await h.repo.notesOfMissingMaps()).length, 0);
+  const { path, root } = h.maps.Alpha, copy = `${root}Old/Map.md`;
+  await h.app.vault.createFolder(`${root}Old`);
+  await h.app.vault.create(copy, h.contents.get(path));
+  for (const note of [...h.notesOf('Alpha'), h.parked]) h.contents.set(note, h.contents.get(note).replaceAll(`[[${root}/Map`, `[[${root}Old/Map`));
+  await deleteMapOutside(h, copy);
+  for (const note of [...h.notesOf('Alpha'), h.parked]) assert.ok(!h.contents.get(note).includes(`${root}Old/Map`), note);
+  await h.settled('copy deleted');
+});
+
+test('a map deleted outside VAM while another map cannot be read: its parked note still drops the link', async () => {
+  const h = await setup();
+  const broken = await h.repo.createMap('Gamma');
+  h.contents.set(broken, h.contents.get(broken).replace(/```[\s\S]*$/, '```\n{ not json\n```\n'));
+  await deleteMapOutside(h, h.maps.Alpha.path);
+  assert.ok(!h.contents.get(h.parked).includes('Alpha/Map'));
+});
+
+test('a parked note the metadata cache does not know yet is found too', async () => {
+  const h = await setup();
+  const cached = h.app.metadataCache.getFileCache.bind(h.app.metadataCache);
+  h.app.metadataCache.getFileCache = file => file.path === h.parked ? null : cached(file);
+  await deleteMapOutside(h, h.maps.Alpha.path);
+  assert.ok(!h.contents.get(h.parked).includes('Alpha/Map'));
+});
+
+test('a card renamed outside VAM whose map save lands but reports an error: the map\'s other cards follow', async () => {
+  const h = await setup();
+  const from = h.maps.Alpha.map.nodes[0].path, to = from.replace('One', 'Uno'), file = h.files.get(from);
+  await h.app.vault.rename(file, to);
+  const updateMap = h.repo.updateMap.bind(h.repo);
+  h.repo.updateMap = async (...args) => { await updateMap(...args); h.repo.updateMap = updateMap; throw new Error('EBUSY'); };
+  await plugin(h).applyRenames([{ pair: [from, to], file, external: true }]);
+  await h.settled('landed save');
+});
+
+test('a missing map made again: a card keeps the id its note carries, two notes with one id get their own', async () => {
+  const h = await setup();
+  const { path, root, map } = h.maps.Alpha, [one, two, three] = map.nodes;
+  h.files.delete(path);
+  h.contents.delete(path);
+  h.contents.set(three.path, h.contents.get(three.path).replace(three.id, two.id));
+  const made = await h.repo.readMap(await h.repo.rebuildMissingMap(root));
+  const idOf = note => made.nodes.find(node => node.path === note.path).id;
+  assert.equal(idOf(one), one.id);
+  assert.notEqual(idOf(two), two.id);
+  assert.equal(new Set(made.nodes.map(node => node.id)).size, 3);
 });

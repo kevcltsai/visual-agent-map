@@ -121,6 +121,7 @@ import { patchResearchMarks, readResearchMarks } from "./core/research-marks";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
 import { aiWriteGate } from "./core/ai-write-gate";
 import type { VaultWriteRecovery } from "./core/vault-write-recovery";
+import { LinkIndex } from "./core/link-index";
 import { splitFrontmatter } from "./core/link-rewrite";
 import { rewriteCopiedLinks } from "./core/copy-links";
 import { keepFrontmatterFormatting } from "./core/rename-link-guard";
@@ -500,6 +501,7 @@ export class Repository {
         }
       });
     this.app = this.guardedApp();
+    this.linkIndex = new LinkIndex(app);
   }
 
   /**
@@ -550,6 +552,9 @@ export class Repository {
   isDisposed(): boolean {
     return this.disposed;
   }
+
+  /** Which notes Obsidian's link index can be trusted for; the plugin tells it the vault and index events. */
+  readonly linkIndex: LinkIndex;
 
   /** Called once per vault-wide scan that skipped unreadable maps. */
   onUnreadableMaps?: (failures: { path: string; error: string }[]) => void;
@@ -1887,13 +1892,23 @@ export class Repository {
     const own = this.app.metadataCache.getFileCache(file);
     if (!own || marker(own.frontmatter?.["agent-map-node"]) || marker(own.frontmatter?.["visual-agent-map"]))
       return true;
+    return this.citedPaths().has(oldPath);
+  }
+
+  /** Every path a VAM note cites, per the metadata cache. A folder rename asks once per file in one go, so it is kept until the next tick. */
+  private cited: Set<string> | null = null;
+  private citedPaths(): Set<string> {
+    if (this.cited) return this.cited;
+    const cited = new Set<string>();
     for (const note of this.app.vault.getMarkdownFiles()) {
       const fm = this.app.metadataCache.getFileCache(note)?.frontmatter;
       if (!fm || !marker(fm["agent-map-node"])) continue;
-      if ([fm["source-notes"], fm["reference-materials"]].some(list => Array.isArray(list) && list.includes(oldPath)))
-        return true;
+      for (const list of [fm["source-notes"], fm["reference-materials"]] as unknown[])
+        if (Array.isArray(list)) for (const path of list) if (typeof path === "string") cited.add(path);
     }
-    return false;
+    this.cited = cited;
+    window.setTimeout(() => (this.cited = null), 0);
+    return cited;
   }
 
   /**
@@ -1920,21 +1935,24 @@ export class Repository {
     return result === "written";
   }
 
-  /**
-   * The VAM notes that name a map no file has (its Map.md was deleted). None while a map cannot be read: its notes would
-   * look the same.
-   */
-  async notesOfMissingMaps(): Promise<string[]> {
-    const { readable, skippedRoots } = await this.scanMaps();
-    if (skippedRoots.length) return [];
-    const ids = new Set(readable.map(({ map }) => map.id));
-    const missing = (id: string): boolean => Boolean(id) && !ids.has(id);
-    return (await this.markedFiles("agent-map-node"))
-      .filter(file => {
-        const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
-        return missing(text(fm?.["topic-id"])) || missing(text(fm?.["agent-map-id"]));
-      })
-      .map(file => file.path);
+  /** The VAM notes whose generated references link to one of the map files at `mapPaths`. */
+  async notesLinkedToMaps(mapPaths: readonly string[]): Promise<string[]> {
+    const links = mapPaths.map(path => `[[${noteLink(path)}`),
+      found: string[] = [];
+    for (const file of await this.markedFiles("agent-map-node")) {
+      const fm =
+        this.app.metadataCache.getFileCache(file)?.frontmatter ?? frontmatter(await this.app.vault.cachedRead(file));
+      const references = fm["agent-map-references"] as unknown;
+      if (
+        Array.isArray(references) &&
+        references.some(
+          item =>
+            typeof item === "string" && links.some(link => item.includes(`${link}]]`) || item.includes(`${link}|`))
+        )
+      )
+        found.push(file.path);
+    }
+    return found;
   }
 
   /** Whether any map lists `path` as a node; only map files are read. */
@@ -1978,18 +1996,18 @@ export class Repository {
       if (!repairs.length) continue;
       const before = repaired;
       await this.updateMap(file.path, current => {
-          // The scan and citation updates may have yielded to an external editor.
-          for (const { id, from, to } of repairs) {
-            if (
-              current.nodes.some(node => node.id === id && node.path === from) &&
-              !(this.app.vault.getAbstractFileByPath(from) instanceof TFile) &&
-              this.app.vault.getAbstractFileByPath(to) instanceof TFile
-            ) {
-              rebaseMapNotePaths(current, moveNotePath(from, to));
-              repaired++;
-            }
+        // The scan and citation updates may have yielded to an external editor.
+        for (const { id, from, to } of repairs) {
+          if (
+            current.nodes.some(node => node.id === id && node.path === from) &&
+            !(this.app.vault.getAbstractFileByPath(from) instanceof TFile) &&
+            this.app.vault.getAbstractFileByPath(to) instanceof TFile
+          ) {
+            rebaseMapNotePaths(current, moveNotePath(from, to));
+            repaired++;
           }
-        });
+        }
+      });
       if (repaired > before) onRepaired?.(map.id);
     }
     return repaired;
@@ -2132,8 +2150,10 @@ export class Repository {
       );
     const first = files[0] ? await this.readNote(files[0].path) : null,
       id = first?.topicId || crypto.randomUUID();
+    // A card keeps the id its note carries, so a later repair that matches on it still finds the card; a copied note shares one.
+    const ids = files.map(file => text(this.app.metadataCache.getFileCache(file)?.frontmatter?.["node-id"]));
     const nodes: MapNode[] = files.map((file, index) => ({
-      id: crypto.randomUUID(),
+      id: ids[index] && ids.indexOf(ids[index]) === ids.lastIndexOf(ids[index]) ? ids[index] : crypto.randomUUID(),
       path: file.path,
       parentId: null,
       x: 80 + Math.floor(index / 6) * 340,
@@ -2227,6 +2247,7 @@ export class Repository {
         language: () => this.settings.language,
         message: key => this.message(key),
         markedNotes: () => this.markedFiles("agent-map-node"),
+        indexedLinks: file => this.linkIndex.linksOf(file),
         aroundHostMove: this.noteScope?.aroundHostMove
       },
       item,
@@ -2353,6 +2374,11 @@ export class Repository {
     rebase: (path: string) => string,
     recordPrior: (before: string, after: string) => void
   ): Promise<void> {
+    // The indexed filter of replaceSourcePaths: a note that cites nothing under the moved folder is not opened.
+    const cached = this.app.metadataCache.getFileCache(file)?.frontmatter;
+    const moved = (list: unknown): boolean =>
+      Array.isArray(list) && list.some(path => typeof path === "string" && rebase(path) !== path);
+    if (cached && !moved(cached["source-notes"]) && !moved(cached["reference-materials"])) return;
     await this.app.vault.process(file, content => {
       const fm = frontmatter(content);
       if (!marker(fm["agent-map-node"])) return content;
@@ -2431,7 +2457,6 @@ export class Repository {
         moves.push([oldPath, newPath]);
         mapRenamed++;
         renamed++;
-        await this.replaceSourcePath(oldPath, newPath);
       }
       if (!moves.length) continue;
       scope.mapIds.push(map.id);
@@ -2458,7 +2483,6 @@ export class Repository {
         failedPaths.add(oldPath);
         continue;
       }
-      await this.replaceSourcePath(oldPath, newPath);
       scope.paths.push(newPath);
       renamed++;
     }
@@ -2705,7 +2729,9 @@ export class Repository {
     if (!(folder instanceof TFolder)) return null;
     for (const child of folder.children) {
       if (!(child instanceof TFile) || child.extension !== "md") continue;
-      if (text(frontmatter(await this.app.vault.cachedRead(child))["node-id"]) === nodeId) return child.path;
+      const fm =
+        this.app.metadataCache.getFileCache(child)?.frontmatter ?? frontmatter(await this.app.vault.cachedRead(child));
+      if (text(fm["node-id"]) === nodeId) return child.path;
     }
     return null;
   }
@@ -2764,6 +2790,8 @@ export class Repository {
   async duplicateMap(sourcePath: string, title: string): Promise<string> {
     const source = await this.readMap(sourcePath);
     if (source.aim) throw new Error(this.message("error.duplicate_map_unsupported"));
+    // A card without its note cannot be copied: said before anything is made, so no half a map is left behind.
+    for (const node of source.nodes) this.file(node.path);
     const nodes = new Set(source.nodes.map(node => node.id));
     const copies = new Map<string, MapNode>(),
       pairs: Array<{ from: string; to: string }> = [];

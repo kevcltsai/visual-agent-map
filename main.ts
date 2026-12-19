@@ -850,7 +850,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   private syncSeq = 0;
   private externalReconcileTimer: number | null = null;
   private readonly externalReconcilePaths = new Set<string>();
-  /** Map files deleted outside VAM since the last reconciliation. */
+  /** Map files deleted outside VAM whose notes still link to them. */
   private readonly externalDeletedMaps = new Set<string>();
   private workspaceRecoveryCandidates: string[] = [];
   /** The blank map made on first install; finishStartup opens it. Null on every other start. */
@@ -1451,6 +1451,16 @@ export default class VisualAgentMapPlugin extends Plugin {
       void this.migrateNoteStyles().then(() => refreshNoteStyles(this));
     });
     this.registerVaultEvents();
+    // From here on: while the vault loads, Obsidian reports every file as created.
+    this.app.workspace.onLayoutReady(() => {
+      const index = this.repo.linkIndex;
+      const touch = (file: { path: string }): void => index.touch(file.path);
+      this.registerEvent(this.app.vault.on("create", touch));
+      this.registerEvent(this.app.vault.on("modify", touch));
+      this.registerEvent(this.app.vault.on("rename", (file, oldPath) => index.renamed(oldPath, file.path)));
+      this.registerEvent(this.app.metadataCache.on("changed", touch));
+      this.registerEvent(this.app.metadataCache.on("resolved", () => index.indexed()));
+    });
     this.registerAppExitStop();
   }
   /** Quitting Obsidian does not call onunload: stop running AI calls here too, so no provider process outlives the app. */
@@ -1548,7 +1558,7 @@ export default class VisualAgentMapPlugin extends Plugin {
             file.path.startsWith(`${this.settings.mapsFolder}/`) ||
             (isManagedMapPath(this.settings, file.path) && file.name === "Map.md")
           )
-            this.externalDeletedMaps.add(file.path);
+            this.mapDeletedOutside(file.path);
         }
       })
     );
@@ -1700,8 +1710,12 @@ export default class VisualAgentMapPlugin extends Plugin {
     for (const path of failed) {
       try {
         const map = await this.repo.readMap(path);
-        if (!rebaseMapNotePaths(map, rebase)) continue;
-        await save(path);
+        // The failed write may have landed after all: its notes are still rebuilt.
+        if (rebaseMapNotePaths(map, rebase)) await save(path);
+        else {
+          changed = true;
+          touch(path, map, true);
+        }
       } catch (retryError) {
         error ??= retryError instanceof Error ? retryError : new Error(String(retryError));
       }
@@ -2429,17 +2443,24 @@ export default class VisualAgentMapPlugin extends Plugin {
       this.externalReconcileTimer = null;
       const deleted = [...this.externalReconcilePaths];
       this.externalReconcilePaths.clear();
-      const deletedMaps = [...this.externalDeletedMaps];
-      this.externalDeletedMaps.clear();
       void this.mutate(async () => {
         const mapIds: string[] = [];
         // Only a deleted map node can leave a dangling path; other deletions need no vault scan.
         if (await this.repo.anyMapNodePath(deleted)) await this.repo.reconcileMissingNodePaths(id => mapIds.push(id));
-        // The id of a deleted map is gone with its file: its notes are the ones that name a map nobody has.
-        const paths = deletedMaps.length ? await this.repo.notesOfMissingMaps() : [];
-        if (mapIds.length || paths.length) await this.rebuildDerivedData({ roots: [], paths, mapIds });
+        if (mapIds.length) await this.rebuildDerivedData({ roots: [], mapIds });
       }).catch(error => console.error("Visual Agent Map external rename reconciliation", error));
     }, 500);
+  }
+  /** A map file was deleted outside VAM: the notes that link to it are written again, once for all deletions that arrive together. */
+  private mapDeletedOutside(path: string): void {
+    this.externalDeletedMaps.add(path);
+    if (this.externalDeletedMaps.size > 1) return;
+    this.runMutation(async () => {
+      const deleted = [...this.externalDeletedMaps];
+      this.externalDeletedMaps.clear();
+      const paths = await this.repo.notesLinkedToMaps(deleted);
+      if (paths.length) await this.rebuildDerivedData({ roots: [], paths });
+    });
   }
   /** The node-details sidebar counts as open only while its pane is actually visible. */
   detailsShown(): boolean {

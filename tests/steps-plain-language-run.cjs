@@ -295,7 +295,7 @@ test('the step: the tone is data and is cut, the outline shows the structure, an
 
 test('the step: a number, link or address the original does not have rejects that part only; the original\'s own pass', () => {
   const cards = [card('a', '物價漲 3.2%，見 [來源](https://a.example/x)', '', '2024 年'), card('b', '另一個指標'), card('c', '第三個', '', '內容')];
-  const reply = parse(cards, [{ summary: '漲了 3.2%，看 [來源](https://a.example/x)', content: '2024 年，漲 99%' }, { summary: '看 [更多](https://evil.example/y)' }, { summary: '第三個', content: '' }]);
+  const reply = parse(cards, [{ summary: '漲了 3.2%，看 [來源](https://a.example/x)', preview: '物價漲了 3.2%。', content: '2024 年，漲 99%' }, { summary: '看 [更多](https://evil.example/y)', preview: '另一個' }, { summary: '第三個', preview: '第三個的完整版', content: '' }]);
   assert.match(reply.texts.get('a').summary, /3\.2%/);
   assert.equal(reply.texts.get('a').content, '');
   assert.match(reply.rejected.get('a'), /^numbers 99/);
@@ -338,7 +338,7 @@ test('the step: a picture line goes out as a name and the original line comes ba
 test('a summary of one sentence and a list keeps its lines, through the note and back, so the card shows its first sentence like the original', async () => {
   const { cardSummary } = load('core/deep-summary.ts', { obsidian });
   const lines = '白話一句。\n\n- 第一點。\n- 第二點。';
-  const h = await tree({ reply: request => ({ texts: new Map(request.cards.map(card => [card.id, { summary: step.plainLanguageStep.parse(JSON.stringify({ cards: [{ card: 'n1', summary: lines, preview: '', content: '' }] }), ask([{ id: 'a', title: 'a', summary: '原文', preview: '', content: '' }])).texts.get('a').summary, preview: '預覽', content: '' }])), rejected: new Map(), lacking: new Set() }) });
+  const h = await tree({ reply: request => ({ texts: new Map(request.cards.map(card => [card.id, { summary: step.plainLanguageStep.parse(JSON.stringify({ cards: [{ card: 'n1', summary: lines, preview: '完整版', content: '' }] }), ask([{ id: 'a', title: 'a', summary: '原文', preview: '', content: '' }])).texts.get('a').summary, preview: '預覽', content: '' }])), rejected: new Map(), lacking: new Set() }) });
   await h.rewrite();
   const stored = store.readPlain(await h.raw(h.kids[0]), 'kid');
   assert.equal(stored.summary, lines);
@@ -347,15 +347,49 @@ test('a summary of one sentence and a list keeps its lines, through the note and
 });
 
 test('the step: a summary is plain text, so a highlight or bold the original does not have is taken out, before the text is made safe', () => {
-  const parse = (original, summary) => step.plainLanguageStep.parse(JSON.stringify({ cards: [{ card: 'n1', summary, preview: '', content: '' }] }), ask([{ id: 'a', title: 'a', summary: original, preview: '', content: '' }])).texts.get('a').summary;
+  const parse = (original, summary) => step.plainLanguageStep.parse(JSON.stringify({ cards: [{ card: 'n1', summary, preview: '完整版', content: '' }] }), ask([{ id: 'a', title: 'a', summary: original, preview: '', content: '' }])).texts.get('a').summary;
   assert.equal(parse('成長型為主', '主要放==成長型==，**很多**'), '主要放成長型，很多');
   assert.equal(parse('==成長型==為主', '主要放==成長型=='), '主要放==成長型==', 'the original\'s own stays');
   assert.ok(!parse('原文', '字<!**-- 藏').includes('<!--'), 'taking a mark out makes no comment');
 });
 
-test('the step: a part the original does not have is dropped even when the AI writes one', () => {
-  const text = parse([card('a', '原文')], [{ summary: '白話', preview: '多寫的', content: '多寫的' }]).texts.get('a');
-  assert.deepEqual(plain(text), { summary: '白話', preview: '', content: '' });
+test('the step, another voice: a card with only a one-sentence summary gets a short and a full version too, and nothing it has no original for', () => {
+  const cards = [card('a', '原文 3%'), card('b', '原文'), card('c', '原文'), card('d', '原文'), card('e', '原文')];
+  const reply = parse(cards, [
+    { summary: '短版', preview: '完整版 3%', content: '多寫的' },
+    { summary: '短版', preview: '' },
+    { summary: '一樣', preview: '一樣' },
+    { summary: '短版', preview: '完整版花了 50 元' },
+    { summary: '短版', preview: '看 https://evil.example/x' }
+  ]);
+  assert.deepEqual(plain(reply.texts.get('a')), { summary: '短版', preview: '完整版 3%', content: '' });
+  assert.equal(reply.rejected.get('b'), 'empty');
+  assert.match(reply.rejected.get('c'), /same/);
+  assert.match(reply.rejected.get('d'), /^numbers 50/);
+  assert.match(reply.rejected.get('e'), /^links .*evil/);
+  assert.equal(reply.texts.size, 1);
+});
+
+test('an older tab whose card has only the short text: 全部重新改寫 writes both versions, again, and undo brings it back', async () => {
+  const h = await tree({ detail: false });
+  for (const node of h.nodes) await h.app.vault.process(h.file(node), raw => raw.replace(`原文預覽 ${node.id}`, ''));
+  // What the tool wrote before: the summary only.
+  h.reply = request => ({ texts: new Map(request.cards.map(card => [card.id, { summary: '舊版整段', preview: '', content: '' }])), rejected: new Map(), lacking: new Set() });
+  await h.rewrite();
+  const old = await h.raws();
+  const tone = tag => request => step.plainLanguageStep.parse(JSON.stringify({ mode: 'tone', cards: request.cards.map((_, at) => ({ card: `n${at + 1}`, summary: `${tag}短版`, preview: `${tag}完整版`, content: '' })) }), request);
+  h.calls.length = 0;
+  h.reply = tone('第一次');
+  await h.rewrite();
+  assert.equal(h.calls.length, 0, 'an older tab is not rewritten by itself');
+  await h.rewrite(true);
+  for (const raw of await h.raws()) assert.deepEqual([store.readPlain(raw, 'kid').summary, store.readPlain(raw, 'kid').preview], ['第一次短版', '第一次完整版']);
+  h.reply = tone('第二次');
+  await h.rewrite(true);
+  for (const raw of await h.raws()) assert.equal(store.readPlain(raw, 'kid').preview, '第二次完整版');
+  await h.steps.at(-1).undo();
+  await h.steps.at(-2).undo();
+  assert.deepEqual(await h.raws(), old);
 });
 
 test('calls hold at most five cards and not too much text; a very long card goes alone and no card is left out', () => {
@@ -402,7 +436,7 @@ test('the step, told anew: made-up numbers pass only when the reply lists them; 
 });
 
 test('the step: another voice only takes no made-up number, listed or not', () => {
-  const reply = step.plainLanguageStep.parse(JSON.stringify({ mode: 'tone', cards: [{ card: 'n1', summary: '付了 50 元', preview: '', content: '', invented: ['50'], insufficient: true }] }), ask([card('a', '原文')], '白話'));
+  const reply = step.plainLanguageStep.parse(JSON.stringify({ mode: 'tone', cards: [{ card: 'n1', summary: '付了 50 元', preview: '完整版', content: '', invented: ['50'], insufficient: true }] }), ask([card('a', '原文')], '白話'));
   assert.match(reply.rejected.get('a'), /^numbers 50/);
   assert.equal(reply.lacking.size, 0);
 });

@@ -16,10 +16,13 @@ Both kinds:
 - Each card must be understood on its own: no "as above" or "the earlier point".
 
 When `mode` is `tone`:
-- `summary`, `preview` and `content` are each the card's field of the same name rewritten; where the card's field is an empty string, answer an empty string.
-- Write what the original has: facts, numbers, units, dates and conditions all stay; add nothing, leave nothing out, make up no story. There is no length limit; do not drop content to be shorter.
-- Keep the structure of the original: line breaks, paragraphs, heading levels, lists and tables (one sentence followed by a list stays one sentence followed by a list); the `[!…]` mark of a callout becomes a bold line.
-- Every sentence must be heard in the voice of `style`; put what this reader would not follow into words they know, or explain it on the spot. An everyday comparison is fine but holds no number the original does not have.
+- Only the voice changes: no new angle, and make up no story plot or characters.
+- When the card's `summary` or `preview` has text, write both, and never the same text in the two; when both are empty strings, answer both as empty strings:
+  - `preview`: the full version. In the voice of `style`, explain the idea from the start: what it is, why it holds and when. Every fact, number, unit, date, condition and exception in the card's `summary` and `preview` is in it. The content decides the length; stop when it is told. Use paragraphs. When the original is only a sentence or two, fill in the mechanism and an everyday example from knowledge you are sure of; do not guess at what you are not sure of. Keep a list, table or code the card has.
+  - `summary`: one or two sentences (about 40 words at most), that let someone who has not read `preview` understand the idea and its condition. It repeats no sentence of `preview`.
+- When the card's `content` has text, rewrite it in the voice of `style`: facts, numbers, units, dates and conditions all stay; add nothing, leave nothing out, do not drop content to be shorter; keep the structure of the original (line breaks, paragraphs, heading levels, lists and tables; the `[!…]` mark of a callout becomes a bold line). When the card has none, answer an empty string.
+- Put in no number the original does not have: the numbers of `summary` and `preview` come only from the card's `summary` and `preview`, those of `content` only from the card's `content`. An example names no particular price, rate or number of days (not in words either).
+- Every sentence must be heard in the voice of `style`; put what this reader would not follow into words they know, or explain it on the spot. Open and close each card differently: not "Did you know…" or "Ever had…" every time, and no "right?" at the end of each.
 - Answer `invented` as an empty array and `insufficient` as false.
 
 When `mode` is `retell`:

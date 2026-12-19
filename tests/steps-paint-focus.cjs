@@ -482,9 +482,14 @@ test('the end of a run takes the running mark off a card whose result was alread
   await writeLeaf(h);
   await h.view.mapWrite.hydrate(); // read back by the write itself, while the run still held the card
   h.view.mapCanvas.cardEls.get(h.ids.leaf).dataset.status = 'running';
+  // Another card is still being researched: what its run draws on it stays.
+  const other = h.view.map.nodes.find(node => node.id !== h.ids.leaf && h.view.mapCanvas.cardEls.has(node.id));
+  h.view.mapCanvas.cardEls.get(other.id).dataset.status = 'running';
+  h.view.cardRuns.startingTasks.set(other.path, new AbortController());
   const cards = []; h.view.refreshCard = node => cards.push(node.id);
   await runEnd(h);
-  assert.ok(cards.includes(h.ids.leaf));
+  assert.deepEqual(cards, [h.ids.leaf]);
+  h.view.cardRuns.startingTasks.clear();
   h.view.cardTextEdit.inlineName = null; leafCard(h).focus(); // ends the wait for the typing
 });
 

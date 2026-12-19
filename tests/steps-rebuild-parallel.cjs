@@ -51,3 +51,19 @@ test('a failed write: no further note is started, and the error comes once the w
   await new Promise(resolve => setTimeout(resolve, 40));
   assert.equal(started, then);
 });
+
+test('the maps are read a few at a time, and come back in the order of the files with the unreadable ones apart', async () => {
+  const { readMaps } = load('core/repository-note-lookups.ts', { obsidian });
+  const files = Array.from({ length: 20 }, (_, i) => ({ path: `${i}.md` }));
+  let running = 0, most = 0;
+  const { readable, failures } = await readMaps(files, async path => {
+    most = Math.max(most, ++running);
+    await new Promise(resolve => setTimeout(resolve, path === '0.md' ? 15 : 1)); running--;
+    if (path === '3.md' || path === '7.md') throw new Error(`bad ${path}`);
+    return { id: path };
+  });
+  assert.ok(most > 1 && most <= 8, `${most} at a time`);
+  assert.deepEqual(readable.map(item => [item.file.path, item.map.id]).flat().join(), files.filter(f => !['3.md', '7.md'].includes(f.path)).map(f => `${f.path},${f.path}`).join());
+  assert.deepEqual(failures.map(item => item.path), ['3.md', '7.md']);
+  assert.match(failures[0].error, /bad 3\.md/);
+});

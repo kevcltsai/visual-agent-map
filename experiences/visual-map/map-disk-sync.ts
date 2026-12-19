@@ -27,6 +27,8 @@ export interface MapDiskSyncHost {
   edgeLayer(): EdgeLayer;
   render(): void;
   refreshCard(node: MapNode, redraw: boolean, measure: boolean): void;
+  /** A run holds the card, or it waits for one: what is drawn on it (its mark, the text coming in) is the run's. */
+  running(node: MapNode): boolean;
   /** A hidden tab is drawn when it is shown, not now. */
   renderLater(): void;
 }
@@ -189,7 +191,12 @@ export class MapDiskSync {
         // A card whose result was read back while its run still held it keeps its running mark until the run is over: now.
         const marked = (this.map?.nodes ?? []).filter(node => {
           const drawn = this.mapCanvas.cardEls.get(node.id)?.dataset.status;
-          return !changed.includes(node) && drawn !== undefined && drawn !== this.notes.get(node.id)?.status;
+          return (
+            !changed.includes(node) &&
+            drawn !== undefined &&
+            drawn !== this.notes.get(node.id)?.status &&
+            !this.host.running(node)
+          );
         });
         this.refreshCards([...changed, ...marked]);
         later();

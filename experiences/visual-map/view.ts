@@ -1622,6 +1622,7 @@ export class VisualAgentMapView extends ItemView {
       edgeLayer: () => this.edgeLayer,
       render: () => this.render(),
       refreshCard: (node, redraw, measure) => this.refreshCard(node, redraw, measure),
+      running: node => this.cardRuns.holds(node, "paint") || this.researchPaint.isResearchQueued(node),
       renderLater: () => (this.renderWhenShown = true)
     }));
   }
@@ -3547,12 +3548,7 @@ export class VisualAgentMapView extends ItemView {
     }
     const header = card.querySelector<HTMLElement>(".vam-node-header");
     const status = card.querySelector<HTMLElement>(".vam-node-header > .vam-status:not(.vam-aim-question-status)");
-    if (
-      !this.runAvailability.isMerging(node.id) &&
-      !this.plugin.topicRuns.isBusy(node.path) &&
-      !this.plugin.quickExpandPending?.has(node.path) &&
-      !this.researchPaint.isResearchQueued(node)
-    ) {
+    if (!this.cardRuns.holds(node, "paint") && !this.researchPaint.isResearchQueued(node)) {
       // A running card keeps its running frame and chip until the next full render.
       const label =
         note.status === "completed" ? t("ui.researched") : topicStatusLabel(note.status, this.plugin.settings.language);

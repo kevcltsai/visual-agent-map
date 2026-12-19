@@ -184,23 +184,7 @@ export function stripHtmlCode(html: string): string {
 }
 
 /**
- * Whether an `assets` value is nothing but the base64 bytes of a picture or a file, exactly as the exporter writes them. Such
- * bytes are not text: a short folder name turns up in them by chance. Anything else after the prefix makes it text again.
- */
-function isOpaqueAsset(value: unknown): boolean {
-  if (typeof value !== "string") return false;
-  const prefix = /^data:(?:image\/(?:webp|png)|application\/octet-stream);base64,/.exec(value)?.[0];
-  return prefix !== undefined && !/[^A-Za-z0-9+/=]/.test(value.slice(prefix.length));
-}
-
-/** The assets with the opaque bytes taken out: every name stays, and so does every value that is not plain base64 bytes. */
-export function scannableAssets(assets: Readonly<Record<string, string>>): Record<string, string> {
-  return Object.fromEntries(Object.entries(assets).map(([name, value]) => [name, isOpaqueAsset(value) ? "" : value]));
-}
-
-/**
- * Scans the payload field by field. The bytes in `payload.assets` are skipped (see {@link scannableAssets}; the names are
- * not), a picture written inside a note's HTML is scanned like any text. Only the wikilink category ignores code (`detailHtml` code and pre contents);
+ * Scans the payload field by field. Only the wikilink category ignores code (`detailHtml` code and pre contents);
  * every other category looks at the full text of every string field, code included. The payload carries no Markdown
  * (D-2026-10-110), so no Markdown code heuristic is involved here; the real link check is the DOM gate in the exporter.
  */
@@ -228,7 +212,7 @@ export function scanPayloadForLeaks(payload: SharePayload, forbidden: readonly F
         visit(item, name);
       }
   };
-  visit(payload.assets ? { ...payload, assets: scannableAssets(payload.assets) } : payload, "");
+  visit(payload, "");
   return hits;
 }
 

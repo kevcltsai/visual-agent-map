@@ -308,7 +308,7 @@ test('sharing leak: scanPayloadForLeaks reports category and position only and c
   for (const hit of hits) assert.deepEqual(plain(Object.keys(hit).sort()), ['category', 'index']);
 });
 
-// Perf audit 6-1/6-2/6-3: each text is decoded once for all forbidden values, and the opaque bytes in `assets` are not text.
+// Perf audit 6-1/6-2/6-3: each text is decoded once for all forbidden values.
 // The scan as it was before: one scanForLeaks call, with its own decoding, for every value of every text.
 const referenceScan = (payload, forbidden) => {
   const hits = [];
@@ -338,10 +338,8 @@ test('sharing leak: one decoding per text finds exactly the hits of the old scan
     const payload = {
       title: text(), [text()]: text(), translations: { ja: { title: text() } },
       nodes: Array.from({ length: 3 }, () => ({ id: text(), summary: text(), detailHtml: text(), links: [text(), text()], translations: { ja: { detailHtml: text() } } })),
-      // Names, and values that are not plain base64 bytes, stay under the scan.
-      assets: { [text()]: text(), [`b${text()}`]: 'data:image/webp;base64,' + text(), c: 'data:text/html;base64,VAM/' }
+      assets: { [text()]: text(), [`b${text()}`]: 'data:image/webp;base64,' + text(), c: 'data:image/webp;base64,UklGRVAM/AAAA' }
     };
-    if (Object.values(payload.assets).some(value => /^data:image\/webp;base64,[A-Za-z0-9+/=]*$/.test(value))) continue;
     const expected = referenceScan(payload, forbidden);
     assert.deepEqual(plain(scan.scanPayloadForLeaks(payload, forbidden)), plain(expected), JSON.stringify(payload));
     if (expected.length) withHits++;
@@ -361,16 +359,11 @@ test('sharing leak: a payload text is decoded once, however many values are forb
   assert.ok(decodings >= 2 && decodings <= 3, `one decoding per text (and one more without its code), got ${decodings}`);
 });
 
-test('sharing leak: a short folder name inside picture bytes is no leak; asset names, other values and pictures in a note still are', () => {
+test('sharing leak: the bytes and the names of the assets are scanned like any other text', () => {
   const forbidden = scan.forbiddenStringsFor({ mapFolder: 'Maps/Mine', internalFolders: ['VAM'] }, { nodes: [] });
-  const found = payload => [...new Set(scan.scanPayloadForLeaks(payload, forbidden).map(hit => hit.category))];
-  const bytes = 'UklGRVAM/Maps/Mine+x==';
-  for (const type of ['image/webp', 'image/png', 'application/octet-stream']) assert.deepEqual(found({ assets: { 'image-1': `data:${type};base64,${bytes}` } }), [], type);
-  assert.deepEqual(found({ assets: { 'VAM/x': `data:image/webp;base64,${bytes}` } }), ['vault-folder'], 'the name');
-  for (const value of ['VAM/', 'see data:image/webp;base64,VAM/', 'data:image/webp,VAM/', 'data:text/html;base64,VAM/', 'data:image/svg+xml;base64,VAM/', 'data:image/webp;base64,AA VAM/', 'data:image/webp;base64,AA"VAM/', 'data:image/webp;base64,AA\nVAM/', 'data:image/webp;x=VAM/;base64,AA', 'DATA:image/webp;base64,VAM/'])
-    assert.deepEqual(found({ assets: { a: value } }), ['vault-folder'], JSON.stringify(value));
-  assert.deepEqual(found({ nodes: [{ detailHtml: '<img src="data:image/webp;base64,VAM/">' }] }), ['vault-folder'], 'a picture written in the note');
-  assert.deepEqual(found({ nodes: [{ cover: 'data:image/webp;base64,VAM/', assets: { a: 'data:image/webp;base64,VAM/' } }] }), ['vault-folder'], 'only the payload\'s own assets');
+  const found = assets => scan.scanPayloadForLeaks({ assets }, forbidden).map(hit => hit.category);
+  assert.deepEqual(found({ 'image-1': 'data:image/webp;base64,UklGRVAM/AAAA' }), ['vault-folder']);
+  assert.deepEqual(found({ 'VAM/x': 'data:image/webp;base64,UklGRAAA' }), ['vault-folder']);
 });
 
 // Review F-A, re-based on D-2026-10-110: the cleaner is the only user of the code heuristic, and any line with a backslash has no inline code.

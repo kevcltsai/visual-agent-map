@@ -1518,27 +1518,6 @@ test('ebook export: the ebook layout assembles an ebook file, blocks a private p
   assert.equal(blocked.bytes, 0);
 });
 
-test('ebook export: a short folder name inside the bytes of a picture does not block the map or the book; the same name in an asset name or a note does', () => {
-  class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
-  const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });
-  const map = { id: 'map-1', title: 'Map', outputLanguage: 'en', viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', path: 'Folder/A.md', parentId: null, x: 5, y: 6, collapsed: false }] };
-  const bytes = 'data:image/webp;base64,UklGRVAM/AAAA';
-  const run = (layout, name = 'image-1', data = bytes, body = '') => {
-    const exporter = new module.ShareExporter({ vault: { adapter: new FileSystemAdapter(), getName: () => 'V' } }, { map, notes: new Map([['a', { title: 'T', summary: 'S', status: 'idea', model: '', bookRole: 'book', detail: 'x' }]]), mapPath: 'Folder/Map.md' }, { vamVersion: '1', language: 'en', internalFolders: ['VAM'] });
-    exporter.rendered.set('a', { html: `<p><img src="vam-asset:${name}">${body}</p>`, diagrams: [], diagramsUnsourced: 0, localRefs: 0, files: [], attachments: [name], mermaidUndrawn: 0, mermaidBlocked: 0 });
-    exporter.images.set(name, data);
-    return exporter.assemble({ includeDetail: true, includeImages: true, layout });
-  };
-  for (const layout of ['map', 'ebook']) {
-    const result = run(layout);
-    assert.deepEqual(plain(result.leakCategories), [], layout);
-    assert.ok(result.html.includes(bytes), `${layout}: the file still carries the picture`);
-    assert.deepEqual(plain(run(layout, 'VAM/1').leakCategories), ['vault-folder'], `${layout}: the name of the picture`);
-    assert.deepEqual(plain(run(layout, 'image-1', `${bytes} VAM/x`).leakCategories), ['vault-folder'], `${layout}: bytes with text after them`);
-    assert.deepEqual(plain(run(layout, 'image-1', bytes, `<img src="${bytes}">`).leakCategories), ['vault-folder'], `${layout}: a picture written in the note`);
-  }
-});
-
 // ---- the ebook holds only the cards in the book (book-length-first packet 5)
 function leftOutPayload() {
   const node = (id, parentId, title, extra = {}) => ({ id, parentId, x: 0, y: 0, collapsed: false, status: 'idea', title, summary: `S ${title}`, ...extra });

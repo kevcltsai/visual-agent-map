@@ -1283,3 +1283,60 @@ test('with another tree right beside, the bookmarks are a thin strip; with none,
   assert.equal(marks.placeMarks([left], [size], area, [])[0].narrow, undefined);
   assert.equal(marks.placeMarks([left, { ...right, left: 460 }], [size, size], area, [])[0].narrow, undefined);
 });
+
+// Counts, not times: what an everyday action reads and paints must not grow with the map or its tabs.
+test('adding a card reads the notes it is linked with, not every card of the map', async () => {
+  const h = await tree({ children: 6 });
+  h.view.plugin.rebuildDerivedData = scope => h.repo.rebuildDerivedData(scope);
+  await h.repo.rebuildDerivedData('all');
+  const opened = new Set();
+  for (const method of ['read', 'cachedRead']) {
+    const real = h.app.vault[method];
+    h.app.vault[method] = async file => { if (file.path.includes('/Notes/')) opened.add(file.path); return real.call(h.app.vault, file); };
+  }
+  await h.view.topicCreate.addNode(h.view.map.nodes.find(node => node.id === h.kids[0].id));
+  const added = h.view.map.nodes.at(-1);
+  assert.equal(added.parentId, h.kids[0].id);
+  assert.deepEqual([...opened].sort(), [h.kids[0].path, added.path].sort());
+  assert.match(await h.app.vault.read(h.app.vault.getAbstractFileByPath(h.kids[0].path)), new RegExp(added.path.split('/').pop().replace(/\.md$/, '')), 'its parent lists it');
+});
+
+// A tree on a tab whose cards are drawn; `paints` counts what `work` and the looks after it paint.
+async function drawn() {
+  const h = await tree();
+  await h.add();
+  await h.view.treeProof.rewritePlain();
+  h.view.mapCanvas.zoomTier = 'normal';
+  // A card under a folded one is not drawn: it has no height.
+  const cards = () => {
+    const nodes = h.pv.folded(h.view.map.nodes), shut = new Set(nodes.filter(node => node.collapsed).map(node => node.id));
+    return new Map(nodes.filter(node => !shut.has(node.parentId)).map(node => [node.id, { offsetHeight: 600, offsetWidth: 320 }]));
+  };
+  let renders = 0;
+  h.view.render = () => { renders++; h.pv.display(h.view.map.nodes); h.view.mapCanvas.cardEls = cards(); };
+  h.view.render();
+  await h.pv.afterPaint();
+  await h.pv.afterPaint();
+  h.paints = async work => {
+    renders = 0;
+    await work();
+    for (let seen = -1; seen !== renders; ) { seen = renders; await h.pv.afterPaint(); }
+    return renders;
+  };
+  return h;
+}
+
+test('folding and unfolding a card on a tab paints once each', async () => {
+  const h = await drawn();
+  assert.equal(await h.paints(() => h.pv.toggleFold(h.root.id)), 1, 'fold');
+  assert.equal(await h.paints(() => h.pv.toggleFold(h.root.id)), 1, 'unfold');
+});
+
+test('a card with no text of the tab yet brings no paint of its own for that', async () => {
+  const h = await drawn();
+  const node = await h.repo.createNote('新卡', 'model-a', h.view.map, h.view.path, 'workspace');
+  node.parentId = h.root.id;
+  h.view.map.nodes.push(node);
+  // One paint of the change, one for the places now that the card has a height.
+  assert.ok((await h.paints(() => h.view.render())) <= 2);
+});

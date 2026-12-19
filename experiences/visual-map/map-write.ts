@@ -8,6 +8,7 @@ import { Notice, type App } from "obsidian";
 import { type MapSource } from "./map-sources";
 import { MapSourcesControl } from "./map-sources-control";
 import { createNoteReadContext } from "../../core/note-read-context";
+import { changedNotePaths } from "../../core/rebuild-scope";
 import { type Action, MapSession } from "./session/map-session";
 import { type PendingCard } from "./session/staged-edit";
 import { clone, type MapDocument, type MapNode } from "../../map-model";
@@ -378,12 +379,12 @@ export class MapWrite {
     const ownership = (map: MapDocument): string =>
       JSON.stringify(map.nodes.map(node => [node.id, node.path, node.parentId]));
     try {
-      // Only this map's notes can change: its folder plus every card path before and after (a card kept elsewhere, a
-      // card taken off). Rebuilding the whole vault made each add or move wait on every note (500+ ms on a large vault).
+      // Only the notes whose references the change alters are read: reading every card of the map made an add on a
+      // large map wait on each of them.
       if (rebuildDerivedData && (ownership(before) !== ownership(after) || created.length > 0 || cards.length > 0))
         await this.plugin.rebuildDerivedData({
-          roots: [this.plugin.repo.topicRoot(mapPath)],
-          paths: [...new Set([...before.nodes, ...after.nodes].map(node => node.path).concat(created))]
+          roots: [],
+          paths: [...new Set(changedNotePaths(before, after).concat(created))]
         });
     } catch (error) {
       this.render();

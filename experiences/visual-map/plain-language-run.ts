@@ -274,7 +274,8 @@ export class PlainLanguageRun {
         if (next === raw) skipped = "edited";
         return next;
       },
-      tab.id
+      tab.id,
+      gone
     );
     if (item) undo.push(item);
     return item ? "written" : (skipped ?? "failed");
@@ -301,37 +302,43 @@ export class PlainLanguageRun {
   }
 
   /**
-   * Takes everything of a deleted tab out of these notes, each backed up first. Returns the way back of each changed note; a way
-   * back also works in a note that was edited since. Undefined: one could not be backed up or written, and all are as they were.
+   * Takes everything of a deleted tab out of these notes, each backed up first. `restore` puts it back, also in a note that was
+   * edited since, and names the cards it could not. Undefined `restore`: one note could not be backed up or written, so nothing is
+   * taken out; `left` names the cards whose text could not be put back after that.
    */
   async removeTab(
     cards: ReadonlyArray<{ path: string; title: string }>,
     tabId: string
-  ): Promise<CardUndoItem[] | undefined> {
+  ): Promise<{ restore?: () => Promise<string[]>; left: string[] }> {
     const vault = this.host.noteRecord().vault();
-    const items: CardUndoItem[] = [];
-    for (const { path, title } of cards) {
-      const file = vault.getAbstractFileByPath(path);
-      if (!(file instanceof TFile)) continue;
-      let before = await vault.read(file);
-      if (removePlainTab(before, tabId) === before) continue;
-      const build = (raw: string): string => removePlainTab((before = raw), tabId);
-      if (!(await this.change(path, title, build, tabId))) {
-        for (const item of items) await item.undo().catch(() => {});
-        return undefined;
+    const taken: Array<{ path: string; title: string; before: string }> = [];
+    const restore = async (): Promise<string[]> => {
+      const left: string[] = [];
+      for (const { path, title, before } of taken) {
+        try {
+          const file = vault.getAbstractFileByPath(path);
+          if (!(file instanceof TFile)) throw new Error(path);
+          await vault.process(file, raw => putPlainTabBack(raw, before, tabId));
+        } catch {
+          left.push(title);
+        }
       }
-      const rewrite = async (to: (raw: string) => string): Promise<void> => {
-        const now = vault.getAbstractFileByPath(path);
-        if (!(now instanceof TFile)) throw new Error(path);
-        await vault.process(now, to);
-      };
-      items.push({
-        name: title,
-        undo: () => rewrite(raw => putPlainTabBack(raw, before, tabId)),
-        redo: () => rewrite(raw => removePlainTab(raw, tabId))
-      });
+      return left;
+    };
+    try {
+      for (const { path, title } of cards) {
+        const file = vault.getAbstractFileByPath(path);
+        if (!(file instanceof TFile)) continue;
+        let before = await vault.read(file);
+        if (removePlainTab(before, tabId) === before) continue;
+        if (!(await this.change(path, title, raw => removePlainTab((before = raw), tabId), tabId)))
+          throw new Error(path);
+        taken.push({ path, title, before });
+      }
+    } catch {
+      return { left: await restore() };
     }
-    return items;
+    return { restore, left: [] };
   }
 
   private pushUndo(items: readonly CardUndoItem[], label: string): void {
@@ -348,7 +355,8 @@ export class PlainLanguageRun {
     path: string,
     name: string,
     build: (raw: string) => string,
-    tabId: string
+    tabId: string,
+    stop: () => boolean = () => false
   ): Promise<CardUndoItem | undefined> {
     const vault = this.host.noteRecord().vault();
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -358,7 +366,7 @@ export class PlainLanguageRun {
       const next = build(raw);
       if (next === raw) return undefined;
       if (removePlainTab(raw, tabId) !== raw && !(await this.backup(path, raw))) return undefined;
-      if (await this.swap(path, raw, next))
+      if (await this.swap(path, raw, next, stop))
         return {
           name,
           undo: async () => this.swapBack(path, next, raw),
@@ -367,14 +375,14 @@ export class PlainLanguageRun {
     }
     return undefined;
   }
-  /** Puts `to` in the note, only while it still holds `from`. */
-  private async swap(path: string, from: string, to: string): Promise<boolean> {
+  /** Puts `to` in the note, only while it still holds `from` and `stop` does not say otherwise at the write. */
+  private async swap(path: string, from: string, to: string, stop: () => boolean = () => false): Promise<boolean> {
     const vault = this.host.noteRecord().vault();
     const file = vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) return false;
     let swapped = false;
     await vault.process(file, current => {
-      if (current !== from) return current;
+      if (current !== from || stop()) return current;
       swapped = true;
       return to;
     });

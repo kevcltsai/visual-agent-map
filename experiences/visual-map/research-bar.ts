@@ -97,7 +97,7 @@ export class ResearchBar {
   }
   /** The selection moved to a tree that is run another way: the run button shows what it did for the last one. */
   runButtonStale(): boolean {
-    const button = this.host.contentEl().querySelector?.<HTMLElement>("button.vam-research-all");
+    const button = this.host.contentEl()?.querySelector?.<HTMLElement>("button.vam-research-all");
     return !!button && (button.dataset.rewrites === "true") !== this.rewrites();
   }
   /** The name of the run button: what it starts, or the run it stops. */

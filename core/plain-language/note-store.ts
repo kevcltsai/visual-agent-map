@@ -56,7 +56,7 @@ function sectionBounds(
   if (end < 0) return undefined;
   const bodyFrom = start + open(tab, part).length;
   const before = content.slice(0, start);
-  const heading = /(?:^|\n)(## [^\n]*\n+)$/.exec(before);
+  const heading = /(?:^|\n)(## [^\r\n]*(?:\r?\n)+)$/.exec(before);
   const from = heading ? start - heading[1].length : start;
   return { from, to: end + close(tab, part).length, body: content.slice(bodyFrom, end).trim() };
 }
@@ -81,8 +81,8 @@ export function readPlain(content: string, tab: string): PlainStored | undefined
 function withoutSection(content: string, tab: string, part: Part = "plain"): string {
   const bounds = sectionBounds(content, tab, part);
   if (!bounds) return content;
-  const head = content.slice(0, bounds.from).replace(/\n+$/, "");
-  const tail = content.slice(bounds.to).replace(/^\n+/, "");
+  const head = content.slice(0, bounds.from).replace(/(?:\r?\n)+$/, "");
+  const tail = content.slice(bounds.to).replace(/^(?:\r?\n)+/, "");
   return tail ? `${head}\n\n${tail}` : `${head}\n`;
 }
 
@@ -132,12 +132,13 @@ export function removePlainTab(content: string, tab: string): string {
   if (!isPlainTabId(tab)) throw new Error("Invalid plain tab id");
   let next = content;
   for (const part of PARTS) {
-    const bounds = sectionBounds(next, tab, part);
-    if (!bounds) continue;
-    const tail = next.slice(bounds.to);
-    // Text the user put right behind the section keeps its distance to what stood before it.
-    const alone = !tail.trim() || tail.startsWith("\n\n");
-    next = next.slice(0, bounds.from).replace(alone ? /\n\n$/ : /$^/, "") + tail;
+    // A merge of two versions of the note can leave a section twice.
+    for (let bounds = sectionBounds(next, tab, part); bounds; bounds = sectionBounds(next, tab, part)) {
+      const tail = next.slice(bounds.to);
+      // Text the user put right behind the section keeps its distance to what stood before it.
+      const alone = !tail.trim() || /^\r?\n\r?\n/.test(tail);
+      next = next.slice(0, bounds.from).replace(alone ? /\r?\n\r?\n$/ : /$^/, "") + tail;
+    }
   }
   const has = tabKeys(tab).some(key =>
     new RegExp(`^${key}\\s*:`, "m").test(/^---\r?\n[\s\S]*?\r?\n---/.exec(next)?.[0] ?? "")
@@ -157,8 +158,11 @@ export function putPlainTabBack(content: string, from: string, tab: string): str
     Object.fromEntries(tabKeys(tab).flatMap(key => (typeof old[key] === "string" ? [[key, old[key]]] : [])))
   );
   for (const part of PARTS) {
-    const bounds = sectionBounds(from, tab, part);
-    if (bounds) next = withBlock(next, from.slice(bounds.from, bounds.to));
+    let rest = from;
+    for (let bounds = sectionBounds(rest, tab, part); bounds; bounds = sectionBounds(rest, tab, part)) {
+      next = withBlock(next, rest.slice(bounds.from, bounds.to));
+      rest = rest.slice(bounds.to);
+    }
   }
   return next;
 }

@@ -30,6 +30,7 @@ export interface ChatWriteGateHost {
   writer: ChatActionWriter;
   map(): MapDocument | null;
   path(): string;
+  cardsOnTab(): ReadonlySet<string>;
   writebackHooks(): { backupNote?: (path: string, content: string) => Promise<{ ok: boolean }> };
 }
 
@@ -39,6 +40,10 @@ export interface ChatWriteGateHost {
  */
 export class ChatWriteGate {
   constructor(private readonly host: ChatWriteGateHost) {}
+  /** The cards that stand on a tab now: a reply changes none of them. */
+  cardsOnTab(): ReadonlySet<string> {
+    return this.host.cardsOnTab();
+  }
 
   /**
    * One write action. Runs inside `plugin.mutate`: it must not queue another one. The map's data sources are read-only for the

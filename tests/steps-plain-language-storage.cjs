@@ -149,6 +149,17 @@ test('deleting a tab takes out only what is its own: no-op without it, the same 
     assert.deepEqual(plain([store.readPlain(back, 'kid'), store.readPlainDetail(back, 'kid')]), plain([store.readPlain(both, 'kid'), store.readPlainDetail(both, 'kid')]));
     assert.equal(store.removePlainTab(back, 'kid'), edited);
   }
+  // A note an editor or git turned to CRLF, one with both endings, and one where a merge left the sections twice.
+  assert.equal(store.removePlainTab(add(base, 'kid').replace(/\n/g, '\r\n'), 'kid'), crlf);
+  const mixed = base.replace('我自己寫的字', 'code\r\n我自己寫的字');
+  assert.notEqual(mixed, base);
+  assert.equal(store.removePlainTab(add(mixed, 'kid'), 'kid'), mixed);
+  const one = add(base, 'kid');
+  const twice = `${one}\n${one.slice(one.indexOf('## 預覽 · kid'))}`;
+  const cleared = store.removePlainTab(twice, 'kid');
+  assert.ok(!cleared.includes('vam-plain'));
+  assert.equal(store.putPlainTabBack(cleared, twice, 'kid'), twice);
+  assert.equal(store.putPlainTabBack(cleared.replace('我自己寫的字', '改'), twice, 'kid').split('<!-- vam-plain:kid -->').length, 3);
   const typed = add(base, 'kid').replace('<!-- /vam-plain-detail:kid -->', '<!-- /vam-plain-detail:kid -->\n緊接著寫的字');
   assert.match(store.removePlainTab(typed, 'kid'), /\n\n\n緊接著寫的字/);
 });

@@ -44,8 +44,8 @@ export interface TreeProofControlHost {
     presentation: boolean;
     /** Folded cards the map search holds open. */
     opened: ReadonlySet<string>;
-    /** Takes an open note beside the map to the text the selected card shows now. */
-    followDetails(cards: ReadonlySet<string>): void;
+    /** The selected card. */
+    selected: string | null;
   };
   render(): void;
   closed(): boolean;
@@ -125,15 +125,29 @@ export class TreeProofControl {
       render: () => host.render(),
       closed: () => host.closed(),
       removeTexts: async (cards, tabId) => {
-        const items = await this.levels.plainRun.removeTab(
+        const taken = await this.levels.plainRun.removeTab(
           cards.map(({ id, path }) => ({ path, title: host.session().notes.get(id)?.title ?? path })),
           tabId
         );
-        if (items?.length) await host.mapWrite().hydrate();
-        return items;
+        // The notes are written: a reading of them that fails must not lose the way back.
+        await host
+          .mapWrite()
+          .hydrate()
+          .catch(() => {});
+        return taken;
       },
+      mutate: work => host.plugin().mutate(work),
       opened: () => host.plainPorts().opened,
-      shown: cards => host.plainPorts().followDetails(cards)
+      shown: cards => {
+        // The selected card's open note goes to the text of that tab (the original's: its top).
+        const id = host.plainPorts().selected;
+        const node = id && cards.has(id) ? host.session().map?.nodes.find(item => item.id === id) : undefined;
+        const plugin = host.plugin();
+        if (node)
+          void plugin
+            .openDetails(plugin.repo.file(node.path), "follow", this.plain.tabOf(node.id)?.id ?? "")
+            .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
+      }
     });
     this.plainBar = new PlainTabBar({
       app: () => host.plugin().app,

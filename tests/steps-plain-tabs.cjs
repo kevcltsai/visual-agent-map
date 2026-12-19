@@ -136,6 +136,123 @@ test('a tab whose notes cannot be backed up is not deleted, and says so', async 
   assert.match(notices.at(-1), /沒有刪除|was not deleted/);
 });
 
+const notesOf = h => [h.root, ...h.kids].map(node => h.contents.get(node.path));
+const written = async () => {
+  const h = await tree();
+  const tab = await h.add();
+  await h.view.treeProof.rewritePlain();
+  return { h, tab, history: h.view.session.history };
+};
+
+test('a note that cannot be written while a tab is deleted: every note is as it was, the tab is there, and it says so', async () => {
+  const { h, tab } = await written();
+  const before = notesOf(h);
+  const { process } = h.app.vault;
+  let writes = 0;
+  h.app.vault.process = function (file, change) {
+    if ([h.root, ...h.kids].some(node => node.path === file.path) && ++writes === 2) throw new Error('EACCES');
+    return process.call(this, file, change);
+  };
+  await h.pv.deleteTab(h.root.id, tab.id);
+  h.app.vault.process = process;
+  assert.deepEqual(notesOf(h), before);
+  assert.equal(h.pv.tabsOf(h.root.id).length, 1);
+  assert.equal(h.undos.length, 0);
+  assert.match(notices.at(-1), /沒有刪除|was not deleted/);
+});
+
+test('the notes are read again after a deletion: a reading that fails keeps the way back', async () => {
+  const { h, tab } = await written();
+  const before = notesOf(h);
+  h.view.mapWrite.hydrate = async () => { throw new Error('read'); };
+  await h.pv.deleteTab(h.root.id, tab.id);
+  await h.undos.at(-1).undo();
+  assert.deepEqual(notesOf(h), before);
+});
+
+test('redo of a deletion backs up what was typed since, and its undo brings that back', async () => {
+  const { h, tab, history } = await written();
+  await h.pv.deleteTab(h.root.id, tab.id);
+  assert.equal(history.undoEntry.label.length > 0, true);
+  await history.undo().undo();
+  const path = h.kids[0].path;
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(path), raw => raw.replace('白話預覽：', '使用者親手改：'));
+  const before = notesOf(h);
+  const backup = h.view.noteRecord.bookBackupNote;
+  const kept = [];
+  h.view.noteRecord.bookBackupNote = async (file, raw) => { kept.push(raw); return backup.call(h.view.noteRecord, file, raw); };
+  await history.redo().redo();
+  assert.ok(kept.some(raw => raw.includes('使用者親手改')));
+  assert.ok(!h.contents.get(path).includes(tab.id));
+  await history.undo().undo();
+  assert.deepEqual(notesOf(h), before);
+  h.view.noteRecord.bookBackupNote = async () => ({ ok: false });
+  await assert.rejects(history.redo().redo());
+  assert.deepEqual(notesOf(h), before, 'no backup, no deletion');
+  assert.equal(h.pv.tabsOf(h.root.id).length, 1);
+});
+
+test('the undo of a deletion pressed while another map is open puts the tab back in its own map', async () => {
+  const { h, tab } = await written();
+  const before = notesOf(h);
+  const own = h.view.session.path;
+  await h.pv.deleteTab(h.root.id, tab.id);
+  const other = await h.repo.createMap('Other');
+  h.view.session.open(other, await h.repo.readMap(other));
+  h.view.session.history.clear();
+  const untouched = h.contents.get(other);
+  await h.undos.at(-1).undo();
+  assert.equal(h.contents.get(other), untouched);
+  assert.equal(h.view.session.history.canUndo, false);
+  assert.equal(tabs.readPlainTabs((await h.repo.readMap(own)).plainTabs, h.root.id)[0].id, tab.id);
+  assert.deepEqual(notesOf(h), before);
+});
+
+test('another change made while a tab is being deleted stays a step of its own, also when the deletion fails', async () => {
+  for (const ok of [true, false]) {
+    const { h, tab, history } = await written();
+    let once = false;
+    h.view.noteRecord.bookBackupNote = async () => {
+      if (!once) { once = true; history.push({ label: 'another', undo: async () => {}, redo: async () => {} }); }
+      return { ok };
+    };
+    await h.pv.deleteTab(h.root.id, tab.id);
+    if (ok) history.undo();
+    assert.equal(history.undoEntry.label, 'another', `backup ok: ${ok}`);
+  }
+});
+
+test('an undo that cannot put a text back names the card and still brings the tab back', async () => {
+  for (const way of ['history', 'notice']) {
+    const { h, tab, history } = await written();
+    await h.pv.deleteTab(h.root.id, tab.id);
+    const find = h.app.vault.getAbstractFileByPath;
+    const gone = way === 'history' ? [h.kids[0].path] : [h.root, ...h.kids].map(node => node.path);
+    h.app.vault.getAbstractFileByPath = function (file) { return gone.includes(file) ? null : find.call(this, file); };
+    const entry = history.undoEntry;
+    const name = h.view.notes.get(h.kids[0].id).title;
+    if (way === 'history') { await history.undo().undo(); assert.deepEqual(plain(entry.skipped), [name]); }
+    else { await h.undos.at(-1).undo(); assert.ok(notices.some(text => text.includes(name) && /沒有救回來|not/.test(text))); }
+    assert.equal(h.pv.tabsOf(h.root.id).length, 1, way);
+  }
+});
+
+test('the joint title review does not rename a card that stands on a tab, nor does a relation change', async () => {
+  const h = await tree();
+  const [a, b] = h.kids;
+  const title = h.view.notes.get(a.id).title;
+  await h.repo.updateNote(a.path, { titleSuggestion: { title: '新標題', reason: 'r', for: title } });
+  await h.sync();
+  await h.add();
+  const before = h.files();
+  const wanted = { kind: 'rename', targetId: a.id, reason: 'r', title: '新標題', basis: { targetTitle: title, targetParentId: a.parentId } };
+  for (const to of ['新標題', null]) await assert.rejects(h.view.titleSuggest.resolveTitleSuggestion(wanted, to), /原版|original/i);
+  h.view.cardContext.relationsEnabled = () => true;
+  await h.view.relationLines.addRelation('a-card-of-another-tree', a.id, 'derives');
+  await h.view.relationLines.removeRelation({ kind: 'derives', from: b.id, to: 'a-card-of-another-tree' });
+  assert.equal(h.files(), before);
+});
+
 test('deleting one of two tabs leaves the other\'s texts; the undo also works in a note that was edited since, the user\'s own text of the tab too', async () => {
   const h = await tree();
   const first = await h.add();
@@ -550,19 +667,19 @@ test('only the step knows that a tone can retell: no other code of the tabs asks
  */
 const WRITERS = {
   // It asks itself, before it writes.
-  checks: ['canvas-item-edits:changeCanvasItems', 'canvas-item-edits:moveCanvasItem', 'image-actions:makeImageRoot', 'image-anchors:commitAnchor', 'knowledge-ref-layer:addKnowledgeRef', 'knowledge-ref-layer:moveKnowledgeRefBy', 'knowledge-ref-layer:removeKnowledgeRefById', 'outline-import-run:importOutlineIntoMap', 'summaries:changeSummaryRange', 'text-menu:promoteTextNode', 'text-node-layer:addTextNodeUnder', 'topic-move:moveBranches', 'topic-properties:chooseTopicStyle', 'relation-editor:renderAnchorRelationEditor', 'relation-editor:renderRelationEditor'],
+  checks: ['canvas-item-edits:changeCanvasItems', 'canvas-item-edits:moveCanvasItem', 'image-actions:makeImageRoot', 'image-anchors:commitAnchor', 'knowledge-ref-layer:addKnowledgeRef', 'knowledge-ref-layer:moveKnowledgeRefBy', 'knowledge-ref-layer:removeKnowledgeRefById', 'outline-import-run:importOutlineIntoMap', 'summaries:changeSummaryRange', 'text-menu:promoteTextNode', 'text-node-layer:addTextNodeUnder', 'relation-lines:addRelation', 'relation-lines:removeRelation', 'title-suggest:resolveTitleSuggestion', 'topic-move:moveBranches', 'topic-properties:chooseTopicStyle', 'relation-editor:renderAnchorRelationEditor', 'relation-editor:renderRelationEditor'],
   // It writes a canvas item with changeCanvasItems, which asks.
   canvas: ['canvas-image-layer:resizeCanvasItem', 'canvas-item-edits:removeCanvasItem', 'image-actions:convertImageBack', 'image-actions:convertImageDialog', 'image-actions:editImageNote', 'image-actions:exploreImage', 'image-anchors:deleteAnchor', 'image-anchors:editAnchorDialog', 'image-anchors:enableAnchorDrag', 'relation-editor:openAnchorPick', 'relation-editor:renderAnchorRelationRow', 'summaries:removeSummaryItem', 'summaries:renameBoundary', 'text-menu:openUnlinkMenu', 'text-node-layer:enableTextDrag', 'text-node-layer:finishLinking', 'text-node-layer:removeTextItem', 'text-node-layer:renderTextNodes', 'text-node-layer:resizeText', 'text-node-layer:saveTextItem'],
   // Its only doors ask: the card action table, whenEditing, the drop, the paste, the card settings window (opened by such an action).
-  door: ['ai-lock-control:setAiLock', 'card-cover-layer:changeTopicCover', 'card-cover-layer:changeTopicCoverFrame', 'card-drag-drop:drop', 'card-resize:resizeCard', 'cross-map-paste:crossCutOf', 'cross-map-paste:transferAndAdd', 'cross-map-paste:transferToTopic', 'cross-map-paste:writeNewBranches', 'image-drop:attachCardImages', 'layout-controls:changeBranchLayout', 'merge-flow:mergeIntoNew', 'merge-flow:mergeIntoParent', 'relation-lines:addRelation', 'relation-lines:removeRelation', 'summaries:addBoundary', 'summaries:saveSummaryItem', 'topic-create:createNode', 'topic-links:changeTopicLinks', 'topic-move:shiftSiblingByKey', 'topic-properties:changeHypothesisLeaning', 'topic-properties:changeHypothesisStrength', 'topic-properties:changeSelectionSize', 'topic-properties:changeTopicKind', 'topic-properties:changeTopicMarker', 'topic-properties:changeTopicStyle', 'topic-properties:recolorTopics', 'topic-removal:relinkMissingNode', 'topic-removal:removeSelected', 'topic-removal:removeToUnassignedEntry'],
+  door: ['ai-lock-control:setAiLock', 'card-cover-layer:changeTopicCover', 'card-cover-layer:changeTopicCoverFrame', 'card-drag-drop:drop', 'card-resize:resizeCard', 'card-text-edit:paintCardNameEdit', 'card-text-edit:paintCardSummaryEdit', 'cross-map-paste:crossCutOf', 'cross-map-paste:transferAndAdd', 'cross-map-paste:transferToTopic', 'cross-map-paste:writeNewBranches', 'image-drop:attachCardImages', 'layout-controls:changeBranchLayout', 'merge-flow:mergeIntoNew', 'merge-flow:mergeIntoParent', 'summaries:addBoundary', 'summaries:saveSummaryItem', 'topic-create:createNode', 'topic-links:changeTopicLinks', 'topic-move:shiftSiblingByKey', 'topic-properties:changeHypothesisLeaning', 'topic-properties:changeHypothesisStrength', 'topic-properties:changeSelectionSize', 'topic-properties:changeTopicKind', 'topic-properties:changeTopicMarker', 'topic-properties:changeTopicStyle', 'topic-properties:recolorTopics', 'topic-removal:relinkMissingNode', 'topic-removal:removeSelected', 'topic-removal:removeToUnassignedEntry'],
   // The map chat: chatTouchesTab asks before each action of a reply.
   chat: ['chat-action-writer:chatChangeAnchor', 'chat-action-writer:chatChangeRelation', 'chat-action-writer:chatMoveAnchor', 'chat-action-writer:chatSetAppearance', 'chat-action-writer:chatSetTopicKind', 'chat-action-writer:write', 'chat-image-writes:coverWrite', 'chat-image-writes:writeCanvas', 'chat-reply-batch:flushChatMapBatch', 'chat-reply-layout:layOut', 'topic-move:chatMoveBefore', 'topic-move:moveTopic', 'view:chatImages', 'view:chatReorderChildren', 'view:chatReplyBatch', 'view:chatReplyLayout', 'view:chatWriter'],
   // It changes no tree: folds and places of the whole map, the tabs themselves, a new free item or a new tree of its own.
-  noTree: ['image-drop:insertCanvasImages', 'layout-controls:collapseTo', 'layout-controls:runTidy', 'layout-controls:setLayout', 'layout-controls:toggleCollapsed', 'outline-import:now', 'plain-view:saveTabs', 'text-node-layer:addFreeText', 'topic-move:claimToCurrent', 'topic-removal:parkFile'],
+  noTree: ['image-drop:insertCanvasImages', 'layout-controls:collapseTo', 'layout-controls:runTidy', 'layout-controls:setLayout', 'layout-controls:toggleCollapsed', 'outline-import:now', 'plain-view:saveTabs', 'plain-view:takeTabOut', 'text-node-layer:addFreeText', 'topic-move:claimToCurrent', 'topic-removal:parkFile'],
   // A run the user started on the original: it finishes, whatever is shown now.
   running: ['book-structure-port:createBookStructurePort', 'card-task-context:outputLanguageMemory', 'integrated-node:saveIntegratedNode', 'tree-alignment:queueSupportLines'],
   // The write itself, and the ports handed to the ones above.
-  plumbing: ['map-transaction:begin', 'map-transaction:editMap', 'map-write:followGrowth', 'map-write:mapChange', 'map-write:mapChangeSnapshots', 'map-write:persist', 'view:cardContext', 'view:mergeFlow', 'view:relationEditorPorts', 'view:treeAlignment']
+  plumbing: ['map-transaction:begin', 'map-transaction:editMap', 'map-write:changeStored', 'map-write:followGrowth', 'map-write:mapChange', 'map-write:mapChangeSnapshots', 'map-write:noteChange', 'map-write:persist', 'view:cardContext', 'view:mergeFlow', 'view:relationEditorPorts', 'view:treeAlignment']
 };
 function mapWriters() {
   const found = new Map();
@@ -577,7 +694,7 @@ function mapWriters() {
       if (!/^\s*(\*|\/\/)/.test(line)) found.set(key, `${found.get(key) ?? ''}${line}\n`);
     }
   }
-  return new Map([...found].filter(([, body]) => body.split('\n').some(line => /\b(mapChange|mapChangeSnapshots|changeCanvasItems|beginMapTransaction|editMap|saveMap)\(/.test(line) && !/\): (Promise|Transaction)/.test(line))));
+  return new Map([...found].filter(([, body]) => body.split('\n').some(line => /\b(mapChange|mapChangeSnapshots|changeCanvasItems|beginMapTransaction|editMap|saveMap|noteChange|changeStored)\(/.test(line) && !/\): (Promise|Transaction)/.test(line))));
 }
 
 test('every method that writes the map is known, with what keeps it off a tree that stands on a tab', () => {
@@ -585,7 +702,7 @@ test('every method that writes the map is known, with what keeps it off a tree t
   const known = Object.values(WRITERS).flat();
   assert.deepEqual([...writers.keys()].filter(key => !known.includes(key)), [], 'a new writer: give it the tab check and add it to WRITERS');
   assert.deepEqual(known.filter(key => !writers.has(key)), [], 'gone: take it out of WRITERS');
-  const asks = /\b(offTab|onTab|refuses|summaryEntryCheck)\(/;
+  const asks = /\b(offTab|onTab|refuses|summaryEntryCheck|titleSuggestionStale)\(/;
   for (const key of WRITERS.checks) {
     const file = read(`experiences/visual-map/${key.split(':')[0]}.ts`);
     assert.ok(asks.test(writers.get(key)) || (key.startsWith('relation-editor') && file.match(/offTab\(/g).length >= 3), key);

@@ -2,8 +2,7 @@ import { Notice, TFile, type Vault } from "obsidian";
 import { t } from "../../i18n";
 import { applyCollapseLevel, clone, descendants, type MapDocument, type MapNode } from "../../map-model";
 import { visibleNodes } from "../../map-graph";
-import { isPlaceholder } from "../../repository";
-import { joinCardUndo, reverseCardUndo, type CardUndoItem } from "../../map-history";
+import { isPlaceholder, type Repository } from "../../repository";
 import { readPlain, readPlainDetail, type PlainStored } from "../../core/plain-language/note-store";
 import {
   PLAIN_TABS_MAX,
@@ -30,7 +29,9 @@ export interface PlainViewHost {
   render(): void;
   closed(): boolean;
   /** Takes the texts of a deleted tab out of these cards' notes (see PlainLanguageRun.removeTab). */
-  removeTexts(cards: readonly MapNode[], tabId: string): Promise<CardUndoItem[] | undefined>;
+  removeTexts(cards: readonly MapNode[], tabId: string): Promise<{ restore?: () => Promise<string[]>; left: string[] }>;
+  /** Runs the work in the queue of the map's writes; an error is shown to the user. */
+  mutate(work: () => Promise<void>): Promise<void>;
   /** Folded cards the map search holds open now. */
   opened(): ReadonlySet<string>;
   /** The tree shows another tab now: an open note beside the map goes to that tab's text. */
@@ -533,7 +534,10 @@ export class PlainView {
    * Deletes a tab with everything it has in the notes (each backed up first; one that cannot be leaves the tab as it was), as one
    * undo step. The Undo of the notice brings back the tab and its texts, the user's own ones too.
    */
-  async deleteTab(rootId: string, tabId: string): Promise<void> {
+  deleteTab(rootId: string, tabId: string): Promise<void> {
+    return this.host.mutate(() => this.takeTabOut(rootId, tabId));
+  }
+  private async takeTabOut(rootId: string, tabId: string): Promise<void> {
     const tabs = this.tabsOf(rootId);
     const at = tabs.findIndex(item => item.id === tabId);
     if (at < 0) return;
@@ -541,41 +545,82 @@ export class PlainView {
     const shown = this.active.get(rootId) === tabId;
     const inTree = this.cardsOf(rootId);
     const cards = (this.map?.nodes ?? []).filter(node => inTree.has(node.id));
-    const { history } = this.host.session();
-    const label = t("ui.plain_menu_delete");
-    const mark = history.mark();
+    const { path, history } = this.host.session();
+    const write = this.host.mapWrite();
+    const others = (list: PlainTab[]): PlainTab[] => list.filter(item => item.id !== tabId);
+    // Every later change names the map it was deleted in: another one may be open by then.
+    const change = (to: (list: PlainTab[]) => PlainTab[], scope?: Repository): Promise<void> =>
+      write.changeStored(
+        path,
+        map => {
+          map.plainTabs = withPlainTabs(map.plainTabs, rootId, to(readPlainTabs(map.plainTabs, rootId)));
+        },
+        scope
+      );
+    const putTab = (scope?: Repository): Promise<void> =>
+      change(list => [...others(list).slice(0, at), gone, ...others(list).slice(at)], scope);
+    const notDeleted = (left: string[]): string =>
+      left.length ? this.leftOut(left) : t("ui.plain_tab_not_deleted_0", gone.name);
+
     // First the tab, so that a run that still writes it leaves the notes alone.
-    await this.saveTabs(
-      rootId,
-      tabs.filter(item => item.id !== tabId)
-    );
-    const items = await this.host.removeTexts(cards, tabId);
-    if (!items) {
-      await this.saveTabs(rootId, tabs);
-      history.discardSince(mark);
+    const top = history.undoEntry;
+    await this.saveTabs(rootId, others(tabs));
+    const own = history.undoEntry;
+    if (own && own !== top) history.remove(own);
+    let taken = await this.host.removeTexts(cards, tabId);
+    if (!taken.restore) {
+      await putTab();
       if (shown) await this.select(rootId, tabId);
-      return void new Notice(t("ui.plain_tab_not_deleted_0", gone.name));
+      this.host.render();
+      return void new Notice(notDeleted(taken.left));
     }
-    if (items.length) history.push(joinCardUndo(items, label));
-    history.collapseSince(mark, label);
+    const erase = async (scope?: Repository): Promise<void> => {
+      await change(others, scope);
+      const again = await this.host.removeTexts(cards, tabId);
+      if (!again.restore) {
+        await putTab(scope);
+        throw new Error(notDeleted(again.left));
+      }
+      taken = again;
+    };
+    const bring = async (scope?: Repository): Promise<string[]> => {
+      await putTab(scope);
+      return (await taken.restore?.()) ?? [];
+    };
+    const step = {
+      label: t("ui.plain_menu_delete"),
+      skipped: [] as string[],
+      undo: async (scope?: Repository) => void (step.skipped = await bring(scope)),
+      redo: async (scope?: Repository) => {
+        step.skipped = [];
+        await erase(scope);
+      }
+    };
+    history.pushSolo(step);
     this.host.render();
     this.offerUndo(t("ui.plain_tab_deleted_0", gone.name), async () => {
-      const now = this.tabsOf(rootId);
-      if (now.some(item => item.id === gone.id)) return;
-      if (now.length >= PLAIN_TABS_MAX) return void new Notice(t("ui.plain_tab_limit"));
-      const back = history.mark();
-      if (items.length) {
-        const texts = joinCardUndo(items.map(reverseCardUndo), label);
-        await texts.redo();
-        if (texts.skipped.length)
-          new Notice(t("ui.plain_tab_texts_left_0", texts.skipped.join(t("ui.list_separator"))));
-        history.push(texts);
+      const here = this.host.session().path === path;
+      if (here) {
+        const now = this.tabsOf(rootId);
+        if (now.some(item => item.id === tabId)) return;
+        if (now.length >= PLAIN_TABS_MAX) return void new Notice(t("ui.plain_tab_limit"));
       }
-      await this.saveTabs(rootId, [...now.slice(0, at), gone, ...now.slice(at)]);
-      history.collapseSince(back, t("ui.undo"));
+      const left = await bring();
+      if (left.length) new Notice(this.leftOut(left));
+      if (!here) return;
+      const back = {
+        label: t("ui.undo"),
+        skipped: [] as string[],
+        undo: step.redo,
+        redo: async (scope?: Repository) => void (back.skipped = await bring(scope))
+      };
+      history.pushSolo(back);
       if (shown) await this.select(rootId, tabId);
-      else this.host.render();
+      this.host.render();
     });
+  }
+  private leftOut(names: readonly string[]): string {
+    return t("ui.plain_tab_texts_left_0", names.join(t("ui.list_separator")));
   }
 
   /**
@@ -591,7 +636,10 @@ export class PlainView {
     });
     button?.addEventListener("click", () => {
       button.disabled = true;
-      void undo().finally(() => notice.hide?.());
+      void this.host
+        .mutate(undo)
+        .catch(() => {})
+        .finally(() => notice.hide?.());
     });
   }
 }

@@ -36,7 +36,6 @@ import type VisualAgentMapPlugin from "../../main";
 
 export interface TopicMoveHost {
   session(): MapSession;
-  app(): App;
   plugin(): VisualAgentMapPlugin;
   runAvailability(): RunAvailability;
   mapWrite(): MapWrite;
@@ -70,7 +69,7 @@ export class TopicMove {
     return this.host.session().history;
   }
   private get app(): App {
-    return this.host.app();
+    return this.host.plugin().app;
   }
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();

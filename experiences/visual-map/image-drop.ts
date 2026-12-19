@@ -34,8 +34,6 @@ export interface ImageDropHost {
   mapWrite(): MapWrite;
   cardMenuWhileLoading(): boolean;
   onCanvasContextMenu(event: MouseEvent): void;
-  /** True when one of these cards stands on a tab (a tab changes no tree); it says so. */
-  offTab(ids: readonly string[]): boolean;
 }
 
 /** Pictures coming into the map: dropped, pasted or picked, onto the canvas or onto a card (tickets 30 and 32). */
@@ -186,7 +184,7 @@ export class ImageDrop {
       images = imageFilesFrom({ files: all });
     for (const other of all.filter(item => !images.includes(item)))
       new Notice(t("ui.canvas_image_refused", other.name || "?"));
-    if (images.length && !this.host.offTab([node.id]))
+    if (images.length && !this.host.canvasItemEdits().offTab([node.id]))
       this.mapQueue.enqueueMapSession(() => this.attachCardImages(node, images));
   }
   /**
@@ -266,7 +264,8 @@ export class ImageDrop {
     const target = this.map?.nodes.find(item => item.id === this.selection.state.selected);
     if (target && this.cardAcceptsImages(target) && !event.clipboardData?.getData("text/plain")) {
       event.preventDefault();
-      if (!this.host.offTab([target.id])) this.mapQueue.enqueueMapSession(() => this.attachCardImages(target, images));
+      if (!this.host.canvasItemEdits().offTab([target.id]))
+        this.mapQueue.enqueueMapSession(() => this.attachCardImages(target, images));
       return true;
     }
     if (this.selection.state.selected || this.selection.state.multiSelected.size) return false;

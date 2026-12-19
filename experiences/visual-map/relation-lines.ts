@@ -136,6 +136,7 @@ export class RelationLines {
     if (!this.map || !this.cardContext.relationsEnabled()) return;
     // A refused link never enters mapChange, so it leaves no empty undo step (the check below re-runs on the map being edited).
     if (!relationAllowed(this.map.topicRelations ?? [], { kind, from: fromId, to: toId })) return;
+    if (this.canvasItemEdits.offTab([fromId, toId])) return;
     await this.mapWrite.mapChange(map => {
       if (!relationAllowed(map.topicRelations ?? [], { kind, from: fromId, to: toId })) return;
       setTopicRelations(map, [...(map.topicRelations ?? []), { kind, from: fromId, to: toId }]);
@@ -143,7 +144,7 @@ export class RelationLines {
   }
   /** Removes one relation in one undoable Map.md change. */
   async removeRelation(link: TopicRelation): Promise<void> {
-    if (!this.map || !this.cardContext.relationsEnabled()) return;
+    if (!this.map || !this.cardContext.relationsEnabled() || this.canvasItemEdits.offTab([link.from, link.to])) return;
     await this.mapWrite.mapChange(map => {
       setTopicRelations(
         map,

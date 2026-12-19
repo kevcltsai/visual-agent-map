@@ -4,8 +4,8 @@ import { planBatchTrees } from "../../core/research-plan";
 import { type Note } from "../../repository";
 import { bottomUpOrder, quickOrder, subtreeStats, unresearchedLeaves, type IntegrationDepth } from "./subtree-plan";
 import type { ResearchSteer } from "../../ai/research-observer";
-import type { AiResult, TaskContext } from "../../ai/types";
-import type { RunStyle } from "../../ai/note-style-store";
+import type { AgentRun } from "./research-run";
+import type { AiResult } from "../../ai/types";
 import { researchTopicTask } from "./steps/fragments";
 import { researchContext } from "./ai-mode";
 import type { TopicChatSteers } from "./topic-chat-steer";
@@ -77,15 +77,7 @@ export interface TopicChatWorkHost {
     observer?: SynthesisObserver & { onWritten?: () => void }
   ): Promise<void>;
   hydrate(): Promise<unknown>;
-  runAgent(
-    node: MapNode,
-    done?: (result: AiResult) => void,
-    failed?: (message: string) => void,
-    request?: Partial<TaskContext> & { runStyle?: RunStyle },
-    onLaunchAccepted?: () => void,
-    runOnce?: RunOnceModel,
-    steer?: ResearchSteer
-  ): Promise<AgentTaskHandle | null>;
+  runAgent(node: MapNode, run?: AgentRun): Promise<AgentTaskHandle | null>;
 }
 
 /** The research run and the subtree steps a topic chat task of one view carries out. */
@@ -307,15 +299,14 @@ export class TopicChatWork {
     } else
       stored = (await this.topicIntegration.storedBriefsFor([node], async () => language, signal, "omit")).get(node.id);
     const runStyle = await this.cardContext.detailTemplateFor(node, undefined, undefined, language);
-    const handle = await this.runAgent(
-      node,
-      done => {
+    const handle = await this.runAgent(node, {
+      done: done => {
         result = done;
       },
-      message => {
+      failed: message => {
         failure = message;
       },
-      {
+      request: {
         runStyle,
         task: [note.prompt || researchTopicTask(language, note.title), text].filter(Boolean).join("\n\n"),
         referenceGroups,
@@ -329,9 +320,9 @@ export class TopicChatWork {
         ...(stored?.figureNames.length ? { planFigureNames: [...stored.figureNames] } : {})
       },
       accepted,
-      choice,
+      runOnce: choice,
       steer
-    );
+    });
     launched?.();
     if (handle) await handle.finished;
     return { result, failure, media };

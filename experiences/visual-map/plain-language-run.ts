@@ -110,7 +110,7 @@ const originalOf = (note: { summary: string; previewSection?: string; detail: st
   preview: (note.previewSection ?? "").trim(),
   content: originalContent(note.detail)
 });
-/** Which parts of a tab were not written from the original as it is now. The one rule of 全部改寫 and of 「原版已更新」. */
+/** Which parts of a tab were not written from the original as it is now. */
 const changedSince = (
   { summary, preview, content }: ReturnType<typeof originalOf>,
   face: ReturnType<typeof readPlain>,
@@ -119,6 +119,45 @@ const changedSince = (
   face: face?.source !== plainSourceHash(summary, preview),
   body: body?.source !== contentSource(content)
 });
+
+/** What a rewrite of `tab` writes of a card, from its note as it is now; or why nothing of it is written. */
+const partsToWrite = (
+  note: Parameters<typeof originalOf>[0] & { aiLocked?: boolean },
+  raw: string,
+  tab: string,
+  redo: boolean
+) => {
+  if (note.aiLocked) return "locked";
+  const original = originalOf(note);
+  const { summary, preview, content } = original;
+  if (!summary && !preview && !content) return "empty";
+  const face = readPlain(raw, tab);
+  const body = readPlainDetail(raw, tab);
+  const faceEdited = plainEdited(face);
+  const bodyEdited = plainDetailEdited(body);
+  const changed = changedSince(original, face, body);
+  const faceFresh =
+    !redo &&
+    !changed.face &&
+    // A tab has both, whichever of the two the original has.
+    !!face?.summary.trim() &&
+    !!face.preview;
+  const bodyFresh = !redo && !changed.body;
+  const writeFace = !!(summary || preview) && !faceEdited && !faceFresh;
+  const writeBody = !!content && !bodyEdited && !bodyFresh;
+  if (!writeFace && !writeBody) return faceEdited || bodyEdited ? "edited" : "same";
+  return { original, writeFace, writeBody };
+};
+
+/** What the tabs still need of one card: what {@link PlainLanguageRun.pending} counts, per tab id. */
+export interface PlainCardState {
+  /** A rewrite writes the card: no text yet, or its original changed. */
+  write: string[];
+  /** It also writes it when a run still owes it (see {@link PlainLanguageRun.owes}). */
+  redo: string[];
+  /** The note holds a text of the tab. */
+  written: string[];
+}
 
 /**
  * 全部改寫 of a tab: every text the cards of the tree already have (summary, preview, content) rewritten in the tone of the tab,
@@ -142,7 +181,11 @@ export class PlainLanguageRun {
     return `${tab.id}\n${map.nodes.find(node => node.id === id)?.path}`;
   }
   private owed(id: string, map: MapDocument, tab: PlainTab): boolean {
-    return this.unfinished.get(this.owedKey(id, map, tab)) === tab.instruction;
+    return this.owes(map.nodes.find(node => node.id === id)?.path ?? "", tab);
+  }
+  /** A 重新改寫 that was stopped or failed has this note still to write. */
+  owes(path: string, tab: PlainTab): boolean {
+    return this.unfinished.get(`${tab.id}\n${path}`) === tab.instruction;
   }
   /** Part of the run's undo step: undone or redone, the cards still to write are those of that moment again. */
   private owedStep(name: string, keys: readonly string[], before: ReadonlyMap<string, string>): CardUndoItem {
@@ -336,59 +379,32 @@ export class PlainLanguageRun {
     const read = await this.plugin.repo.readNoteSnapshot(path, map).catch(() => null);
     if (!read) return "left";
     const { note, content: raw } = read;
-    if (note.aiLocked) return "locked";
-    const original = originalOf(note);
-    const { summary, preview, content } = original;
-    if (!summary && !preview && !content) return "empty";
-    const face = readPlain(raw, tab.id);
-    const body = readPlainDetail(raw, tab.id);
-    const faceEdited = plainEdited(face);
-    const bodyEdited = plainDetailEdited(body);
-    const changed = changedSince(original, face, body);
-    const faceFresh =
-      !redo &&
-      !changed.face &&
-      // A tab has both, whichever of the two the original has.
-      !!face?.summary.trim() &&
-      !!face.preview;
-    const bodyFresh = !redo && !changed.body;
-    const writeFace = !!(summary || preview) && !faceEdited && !faceFresh;
-    const writeBody = !!content && !bodyEdited && !bodyFresh;
-    if (!writeFace && !writeBody) return faceEdited || bodyEdited ? "edited" : "same";
+    const parts = partsToWrite(note, raw, tab.id, redo);
+    if (typeof parts === "string") return parts;
+    const { summary, preview, content } = parts.original;
     return {
       id,
       path,
       title: note.title,
-      summary: writeFace ? summary : "",
-      preview: writeFace ? preview : "",
-      content: writeBody ? content : "",
+      summary: parts.writeFace ? summary : "",
+      preview: parts.writeFace ? preview : "",
+      content: parts.writeBody ? content : "",
       whole: [summary, preview, content].join("\n")
     };
   }
 
-  /**
-   * The tabs among `tabIds` whose texts of this card are older than its original: it changed after they were written, and
-   * 全部改寫 would write them again (not what the user edited, nor a card AI may not write).
-   */
-  async outdatedTabs(path: string, map: MapDocument, tabIds: readonly string[]): Promise<string[]> {
-    const vault = this.host.noteRecord().vault();
-    const file = vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) return [];
-    const raw = await vault.read(file);
-    const stored = tabIds.map(tab => ({ tab, face: readPlain(raw, tab), body: readPlainDetail(raw, tab) }));
-    if (!stored.some(({ face, body }) => face || body)) return [];
-    const note = await this.plugin.repo.readNote(path, map).catch(() => null);
-    if (!note || note.aiLocked) return [];
-    const original = originalOf(note);
-    return stored
-      .filter(({ face, body }) => {
-        const changed = changedSince(original, face, body);
-        return (
-          (!!face && !!(original.summary || original.preview) && !plainEdited(face) && changed.face) ||
-          (!!body && !!original.content && !plainDetailEdited(body) && changed.body)
-        );
-      })
-      .map(({ tab }) => tab);
+  /** What the tabs among `tabIds` still need of this card, from one reading of its note: the number on their bookmarks. */
+  async cardState(path: string, map: MapDocument, tabIds: readonly string[]): Promise<PlainCardState> {
+    const read = await this.plugin.repo.readNoteSnapshot(path, map).catch(() => null);
+    if (!read) return { write: [], redo: [], written: [] };
+    const { note, content: raw } = read;
+    const needs = (redo: boolean): string[] =>
+      tabIds.filter(tab => typeof partsToWrite(note, raw, tab, redo) !== "string");
+    return {
+      write: needs(false),
+      redo: needs(true),
+      written: tabIds.filter(tab => readPlain(raw, tab) || readPlainDetail(raw, tab))
+    };
   }
 
   /** The texts of one card into its note as it is now: only this tab's keys and sections change. */

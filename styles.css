@@ -2268,16 +2268,20 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-plain-bar.is-edge { align-items: flex-end; }
 .vam-plain-bar button { display: flex; flex: 0 1 auto; align-items: center; justify-content: center; box-sizing: border-box; min-height: calc(2.4em + 16px); width: 28px; height: auto; margin: 0; padding: 8px 0; border: 0; border-radius: 0 9px 9px 0; background: var(--vam-plain-color); box-shadow: var(--shadow-s); color: white; font-family: inherit; font-size: var(--font-ui-small); font-weight: 600; line-height: 1.2; writing-mode: vertical-rl; filter: brightness(0.82); cursor: pointer; pointer-events: auto; }
 .vam-plain-bar button.vam-plain-c0 { flex-shrink: 0; }
-/* 原版已更新: a small dot at the top of the bookmark. */
-.vam-plain-bar button.is-outdated { position: relative; }
-.vam-plain-bar button.is-outdated::after { content: ""; position: absolute; top: 3px; left: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: white; }
 .vam-plain-bar.is-tight button { flex-shrink: 1; min-height: 22px; padding: 2px 0; }
-/* The dot has its own room above the name (after .is-tight, whose padding it must win over). */
-.vam-plain-bar button.is-outdated { padding-top: 12px; }
 .vam-plain-bar.is-edge button { border-radius: 9px 0 0 9px; }
 .vam-plain-bar button:hover { background: var(--vam-plain-color); color: white; filter: none; }
 .vam-plain-bar button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
 .vam-plain-bar button.is-active { width: 42px; font-size: var(--font-ui-medium); filter: none; }
+/* 更新 N 張: the button on top of the name it belongs to; the number stands upright in the vertical label. */
+.vam-plain-bar button.vam-plain-update { flex: 0 0 auto; min-height: 0; margin-bottom: -4px; border-radius: 0 9px 0 0; background: var(--interactive-accent); color: var(--text-on-accent); text-orientation: mixed; filter: none; }
+.vam-plain-bar button.vam-plain-update:hover { background: var(--interactive-accent-hover); color: var(--text-on-accent); }
+.vam-plain-bar button.vam-plain-update + button { border-top-right-radius: 0; }
+.vam-plain-bar.is-edge button.vam-plain-update { border-radius: 9px 0 0 0; }
+.vam-plain-bar.is-edge button.vam-plain-update + button { border-top-left-radius: 0; }
+.vam-plain-num { text-combine-upright: all; margin-block: 2px; }
+.vam-plain-bar.is-tight button.vam-plain-update { flex-shrink: 0; min-height: 22px; }
+.vam-plain-bar.is-tight .vam-plain-word { display: none; }
 .vam-plain-label { min-height: 0; max-height: 9em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .vam-plain-bar .vam-plain-more, .vam-plain-bar .vam-plain-more:hover { min-height: 28px; padding: 4px 0; border: 1px solid var(--background-modifier-border); background: var(--background-primary); color: var(--text-normal); writing-mode: horizontal-tb; filter: none; }
 /* Another tree beside: a thin strip, so its cards stay readable; pointing at it or reaching it with the keyboard opens the bookmarks. */

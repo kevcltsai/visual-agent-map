@@ -11,6 +11,7 @@ import {
   withPlainTabs,
   type PlainTab
 } from "../../core/plain-language/tabs";
+import type { PlainCardState } from "./plain-language-run";
 import { computeTidy, mapSignature } from "./layout-preview";
 import type { MapCanvas } from "./map-canvas";
 import type { MapLayout } from "./map-layout";
@@ -32,8 +33,12 @@ export interface PlainViewHost {
   moveView(dx: number, dy: number): void;
   /** Takes the texts of a deleted tab out of these cards' notes (see PlainLanguageRun.removeTab). */
   removeTexts(cards: readonly MapNode[], tabId: string): Promise<{ restore?: () => Promise<string[]>; left: string[] }>;
-  /** The tabs whose texts of this card are older than its original (see PlainLanguageRun.outdatedTabs). */
-  outdatedTabs(path: string, tabIds: readonly string[]): Promise<string[]>;
+  /** What the tabs still need of this card (see PlainLanguageRun.cardState). */
+  cardState(path: string, tabIds: readonly string[]): Promise<PlainCardState>;
+  /** A rewrite that was stopped or failed still has this note to write. */
+  owes(path: string, tab: PlainTab): boolean;
+  /** Draws the bookmarks again: a number on them changed. */
+  recount(): void;
   /** Runs the work in the queue of the map's writes; an error is shown to the user. */
   mutate(work: () => Promise<void>): Promise<void>;
   /** Folded cards the map search holds open now. */
@@ -64,8 +69,8 @@ export class PlainView {
   /** Card id → root id, of every card of a tree that shows a tab. */
   private held = new Map<string, string>();
   private cache = new Map<string, Cached>();
-  /** Card id → the tabs of its tree that are older than its original, as of the file read (see {@link outdated}). */
-  private stale = new Map<string, { stamp: string; tabs: string[] }>();
+  /** Card id → what the tabs of its tree still need of it, as of the file read (see {@link outdated}). */
+  private stale = new Map<string, { stamp: string; state: PlainCardState }>();
   private positions = new Map<string, { x: number; y: number }>();
   private placedFor = "";
   /** 自動整理 was pressed in a tab: the whole arrangement is made again for the tab's heights, on screen only. */
@@ -307,16 +312,32 @@ export class PlainView {
       this.cache.set(node.id, { tab, stamp, text, ...(plain ? { plain } : {}) });
     }
   }
-  /** 「原版已更新 N 張」: the cards of a tree whose text in this tab is older than their original, shown or not. */
-  outdated(rootId: string, tabId: string): number {
-    return [...this.cardsOf(rootId)].filter(id => this.stale.get(id)?.tabs.includes(tabId)).length;
+  /**
+   * The cards of a tree a rewrite of `tab` would write now, shown or not: what its bookmark counts. `owed`: some are only
+   * there because a run left them; `first`: no card has a text of the tab yet.
+   */
+  outdated(rootId: string, tab: PlainTab): { cards: string[]; owed: boolean; first: boolean } {
+    const mine = this.cardsOf(rootId);
+    const result = { cards: [] as string[], owed: false, first: true };
+    for (const node of this.map?.nodes ?? []) {
+      const state = mine.has(node.id) ? this.stale.get(node.id)?.state : undefined;
+      if (!state) continue;
+      if (state.written.includes(tab.id)) result.first = false;
+      if (state.write.includes(tab.id)) result.cards.push(node.id);
+      else if (state.redo.includes(tab.id) && this.host.owes(node.path, tab)) {
+        result.cards.push(node.id);
+        result.owed = true;
+      }
+    }
+    return result;
   }
-  /** Reads the notes that changed since the last look, of every tree that has tabs, and marks a count that differs as not painted. */
-  private async lookForOutdated(): Promise<void> {
+  /** Reads the notes that changed since the last look, of every tree that has tabs; true when a tab needs something else of one. */
+  private async lookForOutdated(): Promise<boolean> {
     const map = this.map;
-    if (!map?.plainTabs) return;
+    if (!map?.plainTabs) return false;
     const vault = this.host.vault();
     const roots = this.rootsOf(map.nodes);
+    let differs = false;
     for (const node of map.nodes) {
       const tabs = this.tabsOf(roots.get(node.id) ?? "").map(tab => tab.id);
       if (!tabs.length) continue;
@@ -325,16 +346,18 @@ export class PlainView {
       const stamp = stat ? `${stat.mtime}:${stat.size}:${tabs.join()}` : "";
       const old = this.stale.get(node.id);
       if (stamp && old?.stamp === stamp) continue;
-      const now = await this.host.outdatedTabs(node.path, tabs);
-      this.unpainted ||= now.join() !== (old?.tabs.join() ?? "");
-      this.stale.set(node.id, { stamp, tabs: now });
+      const state = await this.host.cardState(node.path, tabs);
+      differs ||= JSON.stringify(state) !== JSON.stringify(old?.state);
+      this.stale.set(node.id, { stamp, state });
     }
+    return differs;
   }
   /** After a paint: reads what changed in the notes and places the cards for the tab's texts; paints again when either changed. */
   async afterPaint(): Promise<void> {
     if (this.host.closed()) return;
     const token = ++this.token;
-    await this.lookForOutdated();
+    // A number on a bookmark is drawn by the bookmarks alone, also when a newer paint overtakes this one.
+    if (await this.lookForOutdated()) this.host.recount();
     for (const [root, tab] of this.active) await this.load(root, tab);
     if (token !== this.token || this.host.closed()) return;
     if (this.unpainted) {

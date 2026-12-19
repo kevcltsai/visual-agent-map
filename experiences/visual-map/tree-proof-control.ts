@@ -154,7 +154,9 @@ export class TreeProofControl {
           .catch(() => {});
         return taken;
       },
-      outdatedTabs: (path, tabIds) => this.levels.plainRun.outdatedTabs(path, host.session().map!, tabIds),
+      cardState: (path, tabIds) => this.levels.plainRun.cardState(path, host.session().map!, tabIds),
+      owes: (path, tab) => this.levels.plainRun.owes(path, tab),
+      recount: () => this.plainBar.refresh(),
       mutate: work => host.plugin().mutate(work),
       opened: () => host.plainPorts().opened,
       shown: cards => {
@@ -175,6 +177,8 @@ export class TreeProofControl {
       editable: () => !host.closed() && !host.plainPorts().presentation && !!host.session().map,
       rewrite: (rootId, all) => void this.rewritePlain([rootId], all),
       pending: (rootId, tab) => this.levels.plainPending(rootId, tab),
+      running: () => this.levels.plainRunning,
+      title: id => host.session().notes.get(id)?.title ?? "",
       rewriting: rootId => this.levels.plainRunning && this.levels.plainRoots.has(rootId),
       stopRewrite: () => host.researchAll().stopResearchAll(),
       view: () => {

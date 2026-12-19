@@ -587,13 +587,11 @@ export class MultiResearch {
                     throw new Error(integrated.message || t("ui.research_plan_parent_not_written"));
                   outcome = "written";
                 } else
-                  outcome = await this.researchRun.researchChild(
-                    child,
-                    batchSignal,
-                    accepted,
+                  outcome = await this.researchRun.researchCard(child, {
                     choices,
-                    true,
-                    result => {
+                    signal: batchSignal,
+                    accepted,
+                    onResult: result => {
                       // Only reached once the note is written: a failed card reports nothing and its dependants see the gap.
                       if (planned) session!.report(child.id, result.figures);
                       if (result.proof) (web.proof ??= []).push(result.proof);
@@ -605,17 +603,16 @@ export class MultiResearch {
                     },
                     gate,
                     languageSource,
-                    undefined,
-                    planned
+                    plan: planned
                       ? { brief, figureNames: session!.figureNamesOf(child.id), userText: planUserText }
                       : singles.has(child.id)
                         ? { brief: singles.get(child.id)!.text, figureNames: singles.get(child.id)!.figureNames }
                         : undefined,
-                    inFlow ? flow!.research(child.id, outputLanguage, presentBrief) : undefined,
-                    (flow ?? checks)?.watch(child.id),
-                    plan?.chartOwner,
-                    saved,
-                    result => {
+                    staged: inFlow ? flow!.research(child.id, outputLanguage, presentBrief) : undefined,
+                    watch: (flow ?? checks)?.watch(child.id),
+                    chartOwner: plan?.chartOwner,
+                    onSaved: saved,
+                    onTextFinal: result => {
                       // Its dependants start now: they need its figures and its outcome.
                       if (planned) {
                         session!.report(child.id, result.figures);
@@ -623,7 +620,7 @@ export class MultiResearch {
                       }
                       ready();
                     }
-                  );
+                  });
               } catch (error) {
                 const status = batchSignal.aborted || isCardStopped(error) ? "stopped" : "failed";
                 session?.settle(child.id, status);

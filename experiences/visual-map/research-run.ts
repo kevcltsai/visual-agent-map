@@ -7,7 +7,6 @@ import { rereadNote } from "./reread-note";
 import { cardsOverlapAny } from "../../map-layout";
 import { type AiResult, type TaskContext } from "../../ai/types";
 import { type RunStyle } from "../../ai/note-style-store";
-import { type ResearchSteer } from "../../ai/research-observer";
 import { researchTopicTask } from "./steps/fragments";
 import { researchContext } from "./ai-mode";
 import { CardStopped } from "./expansion-batch";
@@ -46,6 +45,53 @@ export interface ResearchRunHost {
   ): Promise<{ groups: ReferenceGroup[]; sharedCondense: ((signal: AbortSignal) => Promise<string>) | undefined }>;
   render(): void;
   closed(): boolean;
+}
+
+/**
+ * One card's research: the entry names the card and only where it differs. The language, the note style, the task and
+ * the web, picture, video and chart switches are decided by {@link ResearchRun.researchCard}.
+ */
+export interface CardResearch {
+  /** The run's settings and words. `choices.signal` is not used: `signal` stops the card. */
+  choices: TaskOptions;
+  signal: AbortSignal;
+  /** The AI accepted the request. */
+  accepted?: () => void;
+  /** False: this entry never asks for charts. Otherwise they follow the research depth. */
+  charts?: boolean;
+  /** The reply, once the note was written. */
+  onResult?: (result: AiResult) => void;
+  /** The note is written; the card goes on with its proofread and picture. */
+  onSaved?: () => void;
+  /** The note is saved and proofread; only its picture search is left. */
+  onTextFinal?: (result: AiResult) => void;
+  /** Shared by the cards of a batch, so an unreadable template block is told once. */
+  gate?: { shown: boolean };
+  /** The map as it was when the batch started: it decides the language, not the map on screen now. */
+  languageSource?: Pick<MapDocument, "title" | "outputLanguage">;
+  /** The research plan's text for this card and the figure names it owns. Absent: no plan is read or followed. */
+  plan?: { brief: string; figureNames: readonly string[]; userText?: string };
+  /** A card of the fast flow: its brief comes with its stages. */
+  staged?: ResearchStart["staged"];
+  /** A planned batch with a cross proofread: it hears the saved note and starts the charts. */
+  watch?: CardWatch;
+  /** 全部研究: its Stop also stops the chart step of this card. */
+  chartOwner?: AbortSignal;
+  /** Passed in by the picture-book run: its guards, request fields and note template. */
+  book?: { pipeline: NonNullable<ResearchStart["pipeline"]>; request: Partial<TaskContext>; template?: string };
+}
+
+/** One start on the run module with a request that is already built (see {@link ResearchRun.runAgent}). */
+export interface AgentRun extends Pick<
+  ResearchStart,
+  "done" | "failed" | "runOnce" | "steer" | "pipeline" | "staged" | "sendAgain"
+> {
+  request?: Partial<TaskContext> & { runStyle?: RunStyle };
+  accepted?: () => void;
+  watch?: CardWatch;
+  chartOwner?: AbortSignal;
+  onSaved?: () => void;
+  onTextFinal?: (result: AiResult) => void;
 }
 
 /** Research on the map's topics: one topic's run, and the brief research of newly added subtopics. */
@@ -169,27 +215,18 @@ export class ResearchRun {
     return this.plugin.expansionCoordinator.start(
       key,
       children,
-      // Charts follow the research depth like every research entry (see researchChild): "fast" adds none.
       async (child, batchSignal, accepted, saved) =>
-        this.researchChild(
-          child,
-          batchSignal,
-          () => {
+        this.researchCard(child, {
+          choices: { ...pendingOptions, sharedReferenceCondense: sources.sharedCondense },
+          signal: batchSignal,
+          accepted: () => {
             anyAccepted = true;
             accepted();
           },
-          { ...pendingOptions, sharedReferenceCondense: sources.sharedCondense },
-          true,
-          undefined,
           gate,
           languageSource,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          saved
-        ),
+          onSaved: saved
+        }),
       () => {
         const state = this.plugin.expansionBatches.get(key);
         if (!self && state?.status === "running") this.plugin.quickExpandPending.add(parent.path);
@@ -223,29 +260,12 @@ export class ResearchRun {
       signal
     );
   }
-  async researchChild(
-    child: MapNode,
-    batchSignal: AbortSignal,
-    accepted: () => void,
-    choices: TaskOptions,
-    charts = true,
-    onResult?: (result: AiResult) => void,
-    gate?: { shown: boolean },
-    languageSource?: Pick<MapDocument, "title" | "outputLanguage">,
-    book?: { pipeline: NonNullable<ResearchStart["pipeline"]>; request: Partial<TaskContext>; template?: string },
-    /** The research plan's text for this card and the figure names it owns (a planned batch only). */
-    plan?: { brief: string; figureNames: readonly string[]; userText?: string },
-    /** A card of the fast flow: its brief comes with its stages. */
-    staged?: ResearchStart["staged"],
-    /** A planned batch with a cross proofread: it hears the saved note and starts the charts. */
-    watch?: CardWatch,
-    /** 全部研究: its Stop also stops the chart step of this card. */
-    chartOwner?: AbortSignal,
-    /** The note is written; the card goes on with its proofread and picture. */
-    onSaved?: () => void,
-    /** The note is saved and proofread; only its picture search is left. */
-    onTextFinal?: (result: AiResult) => void
-  ): Promise<"written" | undefined> {
+  /**
+   * Researches one card and resolves when it has ended. "written": the note was written. Throws when it did not start or
+   * failed, and {@link CardStopped} when only this card was stopped.
+   */
+  async researchCard(child: MapNode, research: CardResearch): Promise<"written" | undefined> {
+    const { choices, signal, accepted, charts = true, onResult, gate, languageSource, plan, book } = research;
     const note = await this.plugin.repo.readNote(child.path, this.session.map ?? undefined);
     const outputLanguage = choices.outputLanguage ?? this.cardContext.batchCardLanguage(languageSource, note);
     const runStyle = await this.cardContext.detailTemplateFor(
@@ -259,17 +279,16 @@ export class ResearchRun {
     let failure: string | undefined;
     let stopped = false;
     let written = false;
-    const handle = await this.runAgent(
-      child,
-      result => {
+    const handle = await this.runAgent(child, {
+      done: result => {
         written = true;
         onResult?.(result);
       },
-      (message, byUser) => {
+      failed: (message, byUser) => {
         failure = message;
         stopped = !!byUser;
       },
-      {
+      request: {
         runStyle,
         rules: "",
         referenceGroups: choices.referenceGroups ?? [],
@@ -278,7 +297,7 @@ export class ResearchRun {
           ? { preparedReferenceFindings: choices.preparedReferenceFindings }
           : {}),
         ...(choices.sharedReferenceCondense ? { sharedReferenceCondense: choices.sharedReferenceCondense } : {}),
-        signal: batchSignal,
+        signal,
         outputLanguage,
         // With the web switched off nothing is looked for, whatever a one-time word asked.
         ...researchContext(
@@ -301,25 +320,24 @@ export class ResearchRun {
           .filter(Boolean)
           .join("\n\n")
       },
-      () => {
+      accepted: () => {
         started = true;
-        accepted();
+        accepted?.();
       },
-      choices.runOnce,
-      undefined,
-      book?.pipeline,
-      staged,
-      watch,
-      !!plan,
-      chartOwner,
-      onSaved,
-      onTextFinal
-    );
+      runOnce: choices.runOnce,
+      pipeline: book?.pipeline,
+      staged: research.staged,
+      watch: research.watch,
+      sendAgain: !!plan,
+      chartOwner: research.chartOwner,
+      onSaved: research.onSaved,
+      onTextFinal: research.onTextFinal
+    });
     if (!started || !handle) throw new Error(failure ?? t("ui.shallow_research_did_not_start"));
     await handle.finished;
     // Stopped from the card itself while the batch goes on: neither written nor failed.
-    if (stopped && !written && !batchSignal.aborted) throw new CardStopped(failure);
-    if (failure && !batchSignal.aborted) throw new Error(failure);
+    if (stopped && !written && !signal.aborted) throw new CardStopped(failure);
+    if (failure && !signal.aborted) throw new Error(failure);
     // A card whose note was written counts as done even when Stop came during its proofread.
     return written ? "written" : undefined;
   }
@@ -328,22 +346,9 @@ export class ResearchRun {
    * check and the write; this supplies what only the view knows: the map, the ancestors, the style notices, the redraw
    * and the undo step.
    */
-  runAgent(
-    node: MapNode,
-    done?: (result: AiResult) => void,
-    failed?: (message: string, stopped?: boolean) => void,
-    request?: Partial<TaskContext> & { runStyle?: RunStyle },
-    onLaunchAccepted?: () => void,
-    runOnce?: RunOnceModel,
-    steer?: ResearchSteer,
-    pipeline?: ResearchStart["pipeline"],
-    staged?: ResearchStart["staged"],
-    watch?: CardWatch,
-    sendAgain = false,
-    chartOwner?: AbortSignal,
-    onSaved?: () => void,
-    onTextFinal?: (result: AiResult) => void
-  ): Promise<AgentTaskHandle | null> {
+  runAgent(node: MapNode, run: AgentRun = {}): Promise<AgentTaskHandle | null> {
+    const { request, runOnce, done, failed, steer, pipeline, staged, watch, sendAgain, chartOwner } = run;
+    const { accepted, onSaved, onTextFinal } = run;
     // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
     let shown: PlanNode[] = [];
     const startMapId = this.session.map?.id;
@@ -364,7 +369,7 @@ export class ResearchRun {
       done,
       failed,
       notify: message => new Notice(message),
-      accepted: onLaunchAccepted,
+      accepted,
       resolveStyle: language => this.cardContext.detailTemplateFor(node, undefined, undefined, language),
       ancestors: language =>
         this.cardContext.ancestorContext(node, language, (above = this.cardContext.ancestorNotes(node))),

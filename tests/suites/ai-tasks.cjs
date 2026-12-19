@@ -110,7 +110,7 @@ integrationTest('the "no conclusion yet" placeholder in a task prompt follows th
     const plugin = { repo, settings: { ...DEFAULT_SETTINGS, language: 'zh-TW' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(),
       askModel: async context => { seen = context; const error = new Error('stop'); error.name = 'AbortError'; throw error; }, mutate: async work => work(), views: () => [view] };
     view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
-    try { await view.researchRun.runAgent(n, undefined, undefined, { task: 'Research it', outputLanguage }); } catch { /* the model call is the stop point */ }
+    try { await view.researchRun.runAgent(n, { request: { task: 'Research it', outputLanguage } }); } catch { /* the model call is the stop point */ }
     assert.ok(seen, 'the model was asked');
     assert.match(seen.summary, expected); assert.doesNotMatch(seen.summary, absent);
     assert.match(seen.ancestors, expected); assert.doesNotMatch(seen.ancestors, absent);
@@ -146,11 +146,11 @@ integrationTest('a successful AI task immediately updates summary and MD detail'
     rebuildDerivedData: async () => {}, mutate: async work => work(), views: () => [view]
   };
   view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
-  const run = view.researchRun.runAgent(n, undefined, undefined, { task: 'One-time request' }, () => {
+  const run = view.researchRun.runAgent(n, { request: { task: 'One-time request' }, accepted: () => {
     acceptedLaunch = true;
     assert.ok(plugin.activeTasks.has(n.path)); assert.ok(plugin.running.has(n.path));
     assert.equal(acceptedSignal.aborted, false);
-  });
+  } });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(acceptedLaunch, true);
   finishAi();
@@ -193,11 +193,11 @@ integrationTest('research with an AI preview: the same reply writes summary, Det
     rebuildDerivedData: async () => {}, mutate: async work => work(), views: () => [view]
   };
   view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
-  const run = view.researchRun.runAgent(n, undefined, undefined, { task: 'One-time request' }, () => {
+  const run = view.researchRun.runAgent(n, { request: { task: 'One-time request' }, accepted: () => {
     acceptedLaunch = true;
     assert.ok(plugin.activeTasks.has(n.path)); assert.ok(plugin.running.has(n.path));
     assert.equal(acceptedSignal.aborted, false);
-  });
+  } });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(acceptedLaunch, true);
   finishAi();

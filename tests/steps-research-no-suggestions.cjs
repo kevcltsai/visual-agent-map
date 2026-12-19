@@ -32,7 +32,7 @@ async function harness() {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.notes = new Map([[node.id, { title: 'Swing plane' }]]);
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
-  await view.researchRun.runAgent(node, undefined, undefined, { task: 'go', ...research });
+  await view.researchRun.runAgent(node, { request: { task: 'go', ...research } });
   await until(() => asked === 1 && !host.running.has(node.path));
   await until(() => true);
   return { node, read: () => repo.readNote(node.path, mapDoc) };

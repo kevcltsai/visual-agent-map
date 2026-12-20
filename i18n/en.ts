@@ -2898,6 +2898,18 @@ export const en = {
   "share.translate_images_note": "Text inside images is not translated.",
   "share.translate_total_size_0": "Total size with these languages: {0}",
   "share.translate_languages_included_0": "Languages in the file: {0}",
+  "share.tree_step_title": "Which tree do you want to share?",
+  "share.tree_step_desc": "This map has more than one tree. The file will carry only the one you pick.",
+  "share.tree_option_knowledge_0": "Knowledge tree: {0}",
+  "share.tree_option_question_0": "Issue tree: {0}",
+  "share.tree_option_book_0_1": "Book tree: {0} · {1}",
+  "share.tree_option_book_unknown_0": "Book tree: {0} · kind unknown",
+  "share.tree_option_all": "The whole map (every tree)",
+  "share.tree_current_0": "Sharing: {0}",
+  "share.tree_change": "Pick another tree",
+  "share.tree_kind_unknown_0":
+    "Cannot tell which kind of book “{0}” is (illustrated book, figures book or atlas), so nothing was shared. Finish this book's setup first, or pick another tree.",
+  "share.tree_untitled": "Untitled",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "Could not copy the selection as a branch.",
   "ui.clipboard_paste_readonly": "This map is read-only here, so nothing was pasted.",

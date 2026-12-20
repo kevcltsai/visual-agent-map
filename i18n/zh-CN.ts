@@ -2730,6 +2730,18 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.translate_images_note": "图片里的文字不会翻译。",
   "share.translate_total_size_0": "加上这些语言后的文件大小：{0}",
   "share.translate_languages_included_0": "文件包含的语言：{0}",
+  "share.tree_step_title": "要分享哪一棵树？",
+  "share.tree_step_desc": "这张图上有不止一棵树。分享档只会放你选的那一棵。",
+  "share.tree_option_knowledge_0": "知识树：{0}",
+  "share.tree_option_question_0": "问题树：{0}",
+  "share.tree_option_book_0_1": "书树：{0}・{1}",
+  "share.tree_option_book_unknown_0": "书树：{0}・种类不明",
+  "share.tree_option_all": "整张图（所有的树）",
+  "share.tree_current_0": "分享的是：{0}",
+  "share.tree_change": "换一棵树",
+  "share.tree_kind_unknown_0":
+    "看不出「{0}」是哪一种书（插图书、图解书或图集），所以先不分享。请先完成这本书的设定，或改选别棵树。",
+  "share.tree_untitled": "未命名",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "无法把选择的内容复制成分支。",
   "ui.clipboard_paste_readonly": "这张图在这里是只读的，没有粘贴任何内容。",

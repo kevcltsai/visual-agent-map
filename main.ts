@@ -170,7 +170,9 @@ import { KfOperationStore } from "./core/kf-operation-store";
 import { withAtomicReplace } from "./store-fs-adapter";
 import { OutlineView, OUTLINE_VIEW_TYPE } from "./ui/outline-view";
 import { chooseAndImportExchange } from "./experiences/visual-map/outline-exchange-io";
+import { ShareTreePick, sourceForChoice, treeChoices } from "./experiences/sharing/share-tree-pick";
 import { ShareModal } from "./experiences/sharing/share-modal";
+import type { ShareSource } from "./experiences/sharing/share-exporter";
 import { releaseMermaidCapture } from "./experiences/sharing/share-exporter";
 import { ShareTranslationCache } from "./experiences/sharing/share-translate-plan";
 import { obsidianTranslateDom } from "./experiences/sharing/share-translate-dom";
@@ -1018,28 +1020,39 @@ export default class VisualAgentMapPlugin extends Plugin {
     const snapshot = view?.mapExport.shareSnapshot();
     if (!snapshot || snapshot === "none") return void new Notice(t("share.unavailable_no_map"));
     if (snapshot === "empty") return void new Notice(t("share.unavailable_empty"));
-    new ShareModal(this.app, {
-      source: snapshot,
-      vamVersion: this.manifest.version || "0.0.0",
-      language: this.settings.language,
-      internalFolders: [this.settings.workspaceFolder, this.settings.mindMapsFolder, this.noteStyles.folder()],
-      fetchWebImage: pictureFetch,
-      ...(saveOnly
-        ? { saveOnly: true, layout: "ebook" as const }
-        : {
-            layout: this.settings.shareOpenMapIds?.includes(snapshot.map.id) ? ("map" as const) : ("ebook" as const),
-            onLayoutChange: (value: "map" | "ebook") => void this.rememberShareLayout(snapshot.map.id, value)
-          }),
-      translation: {
-        service: this.shareTranslate,
-        cache: this.shareTranslationCache,
-        dom: obsidianTranslateDom(),
-        modelLabel: model => this.modelLabel(model),
-        currentModel: () => this.currentModelChoice().model,
-        reasoning: () => this.currentModelChoice().reasoning,
-        confirmAiUsage: (model, run) => this.confirmAiUsage(model, run)
-      }
-    }).open();
+    const open = (source: ShareSource, tree?: { label: string; change: () => void }): void =>
+      new ShareModal(this.app, {
+        source,
+        ...(tree ? { treeLabel: tree.label, onChangeTree: tree.change } : {}),
+        vamVersion: this.manifest.version || "0.0.0",
+        language: this.settings.language,
+        internalFolders: [this.settings.workspaceFolder, this.settings.mindMapsFolder, this.noteStyles.folder()],
+        fetchWebImage: pictureFetch,
+        ...(saveOnly
+          ? { saveOnly: true, layout: "ebook" as const }
+          : {
+              layout: this.settings.shareOpenMapIds?.includes(snapshot.map.id) ? ("map" as const) : ("ebook" as const),
+              onLayoutChange: (value: "map" | "ebook") => void this.rememberShareLayout(snapshot.map.id, value)
+            }),
+        translation: {
+          service: this.shareTranslate,
+          cache: this.shareTranslationCache,
+          dom: obsidianTranslateDom(),
+          modelLabel: model => this.modelLabel(model),
+          currentModel: () => this.currentModelChoice().model,
+          reasoning: () => this.currentModelChoice().reasoning,
+          confirmAiUsage: (model, run) => this.confirmAiUsage(model, run)
+        }
+      }).open();
+    const choices = treeChoices(snapshot);
+    const pick = (): void =>
+      void new ShareTreePick(this.app, choices, choice => {
+        const source = sourceForChoice(snapshot, choice);
+        if (source) open(source, { label: choice.shown, change: pick });
+        return source !== null;
+      }).open();
+    if (choices.length) pick();
+    else open(snapshot);
   }
   /** Remembers per book which layout its share uses; only the mind-map choice is stored (a name in the list means mind map, otherwise ebook). */
   private async rememberShareLayout(mapId: string, value: "map" | "ebook"): Promise<void> {

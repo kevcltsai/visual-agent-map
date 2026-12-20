@@ -7,7 +7,7 @@ import { Notice, TFile } from "obsidian";
 import { noteUndoStep } from "./note-undo";
 import { type MapDocument } from "../../map-model";
 import { History, type CardUndoItem } from "../../map-history";
-import { type Note } from "../../repository";
+import { type Note, type Repository } from "../../repository";
 import { canonicalDetail } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import type { DetailTemplate } from "../../ai/detail-templates";
@@ -162,7 +162,8 @@ export class NoteWriteRecord {
       reasoning: job.reasoning,
       owner: job.owner,
       apply: async charted => {
-        if (this.plugin.topicRuns.isBusy(path)) return false;
+        // A later undo may have parked the note (an undone AI card goes to Unassigned): the diagrams are stale, not an error.
+        if (this.plugin.topicRuns.isBusy(path) || !this.plugin.repo.hasNote(path)) return false;
         const { note: latest, content: expectedContent } = await this.plugin.repo.readNoteSnapshot(path, map);
         if (latest.aiLocked || this.chartSnapshot(latest) !== snapshot) return false;
         // A legacy AI card (a marked region kept after the flag was cleared, or its metadata) refuses this writer at
@@ -197,7 +198,15 @@ export class NoteWriteRecord {
   }
   recordNoteWrite(path: string, before: Note, after: Note, label: string, followsAligned = false): void {
     this.runTexts.set(path, { summary: after.summary, detail: after.detail });
-    const step = noteUndoStep({ repo: this.plugin.repo, path, before, after, label, followsAligned });
+    const written = noteUndoStep({ repo: this.plugin.repo, path, before, after, label, followsAligned });
+    // Undoing the write also stops the diagrams still being made for it: they could only land on text the user took back.
+    const step = {
+      ...written,
+      undo: async (scope?: Repository): Promise<void> => {
+        await written.undo(scope);
+        this.plugin.abortChartJobs(path);
+      }
+    };
     const run = this.collecting.find(item => item.paths.has(path));
     if (run)
       run.items.push({ name: after.title || path, undo: scope => step.undo(scope), redo: scope => step.redo(scope) });

@@ -294,6 +294,31 @@ test('Bug bash E #24: Show all says so when the 25% floor keeps cards off screen
   assert.equal(inset.fitViewport({ minX: 0, minY: 0, maxX: 9000, maxY: 9000 }, { width: 1000, height: 600 }, 0).zoom, 0.25);
 });
 
+// B6 (Leon's trial): a 34-card map made on an empty map was framed at the zoom floor and centred, so the top cards were
+// cut off. At the floor the frame starts at the top of the map (and on the central card's side horizontally).
+test('show all at the zoom floor starts at the top of a too-tall map instead of cutting both ends', () => {
+  const inset = load('experiences/visual-map/viewport-inset.ts');
+  const size = { width: 1200, height: 800 };
+  const box = { top: 58, right: 0, bottom: 68, left: 0 };
+  const tall = { minX: -200, minY: -1800, maxX: 1000, maxY: 1800 };
+  const vp = inset.fitViewport(tall, size, box);
+  assert.equal(vp.zoom, 0.25);
+  assert.equal(vp.y + tall.minY * vp.zoom, box.top + 40, 'the top card sits just below the toolbar');
+  assert.ok(vp.y + tall.maxY * vp.zoom > size.height, 'the cut falls on the far end');
+  // The width still fits: it stays centred.
+  assert.ok(Math.abs(vp.x + ((tall.minX + tall.maxX) / 2) * vp.zoom - size.width / 2) < 1e-6);
+  // Too wide: the side of the central card is shown.
+  const wide = { minX: 0, minY: 0, maxX: 8000, maxY: 400 };
+  const left = inset.fitViewport(wide, size, box, undefined, { x: 100, y: 200 });
+  assert.equal(left.x + wide.minX * left.zoom, 40, 'a root on the left: left end shown');
+  const right = inset.fitViewport(wide, size, box, undefined, { x: 7900, y: 200 });
+  assert.equal(right.x + wide.maxX * right.zoom, size.width - 40, 'a root on the right: right end shown');
+  // A map that fits is centred exactly as before.
+  const small = { minX: 0, minY: 0, maxX: 800, maxY: 400 };
+  const fit = inset.fitViewport(small, size, box);
+  assert.ok(Math.abs(fit.y + 200 * fit.zoom - (box.top + (size.height - box.top - box.bottom) / 2)) < 1e-6);
+});
+
 
 // Show all frames annotated images too, anchors or not: right-clicking the picture is the only way to place the first anchor.
 const annotatedImage = (id, x, y, w = 320, h = 237) => ({ kind: 'annotated-image', id, path: 'p.png', x, y, w, h, anchors: [], relations: [] });

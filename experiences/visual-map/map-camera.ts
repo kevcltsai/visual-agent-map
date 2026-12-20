@@ -463,7 +463,11 @@ export class MapCamera {
     const fitBounds = { minX, minY, maxX, maxY };
     const fitSize = { width: this.mapCanvas.viewportEl.clientWidth, height: this.mapCanvas.viewportEl.clientHeight };
     const fitInset = this.canvasInsets();
-    this.map.viewport = fitViewport(fitBounds, fitSize, fitInset);
+    // The central card: when the zoom floor cannot take in the whole width, the frame starts on its side.
+    const rootIndex = nodes.findIndex(n => !n.parentId);
+    const rootBox = rootIndex >= 0 ? boxes[rootIndex] : undefined;
+    const anchor = rootBox ? { x: rootBox.x + rootBox.w / 2, y: rootBox.y + rootBox.h / 2 } : undefined;
+    this.map.viewport = fitViewport(fitBounds, fitSize, fitInset, undefined, anchor);
     // transform() re-aligns the selected card's tool row, which may pan the canvas: not while the fitted viewport is being applied.
     this.canvasHold.framingViewport = true;
     try {

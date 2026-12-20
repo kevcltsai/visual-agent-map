@@ -12,12 +12,19 @@
  * The marker is a hash of the source's address key (`webUrlKey`) and the line. A line whose hash still matches is the program's: it is
  * never a claim of the note (no number check, no proofread, no address), is taken out before a model sees the note and goes back
  * under the source with the same address afterwards. A line the user changed no longer matches and is the user's text from then on.
+ *
+ * Where a sentence comes from: the writer of a standard or deep research hands in, when it cites a page, the sentence it rests on
+ * (`AiResult.sourceQuotes`); the proofreader copies one for a fact it found right. Neither is trusted: the program fetches every cited
+ * page it may (not only the proofreader's eight) and keeps a sentence only when it finds it there. A cited page with none gets a line
+ * that says so and why (「原文：沒有找到（…）」), so after a full research every cited page has a checked result.
  */
 import { fencedLines } from "../ai/markdown-blocks";
 import { translateNote, type ContentLanguage } from "../i18n";
 import { DEFINITION } from "./steps/research-proof/citations";
 import { hashText } from "./book-pipeline/text";
 import { webUrlKey, webUrlsIn } from "./web-sources";
+import { allowedUrl } from "./argument-map/source-proof";
+import type { ProofSource } from "./steps/research-proof/sources";
 
 /** At most this many quotes under one source, in the order of the note. */
 export const SOURCE_QUOTE_MAX = 3;
@@ -152,6 +159,38 @@ export function sourceQuoteLine(language: ContentLanguage, url: string, sentence
   return `    ${body} %%vam-q:${markOf(webUrlKey(url), body)}%%`;
 }
 
+/**
+ * Why a cited page has no sentence: it could not be read (not fetched, failed, not a web page); it was read and a sentence handed in for
+ * it was not found in it (`unmatched`); or nobody handed in a sentence for it, so none was compared (`none`: not a fault of the page).
+ */
+export type QuoteMissing = "unread" | "unmatched" | "none";
+
+/** The note line under the source with address `url` that says it has no page sentence, and why. */
+export function sourceQuoteMissingLine(language: ContentLanguage, url: string, why: QuoteMissing): string {
+  const body = translateNote(
+    language,
+    why === "unread"
+      ? "note.source_quote_unread"
+      : why === "none"
+        ? "note.source_quote_none"
+        : "note.source_quote_unmatched"
+  );
+  return `    ${body} %%vam-q:${markOf(webUrlKey(url), body)}%%`;
+}
+
+/** Whether a program line holds a page sentence (its first line carries the open link), not a 沒有找到 line. */
+const holdsSentence = (lines: readonly string[]): boolean => lines.some(line => /\]\(https?:\/\//.test(line));
+
+/**
+ * Where the program mark of a quote line is, so the editor can hide it: the mark with the spaces before it, or undefined when the
+ * line is no indented line ending in a mark.
+ */
+export function sourceQuoteMark(line: string): { from: number; to: number } | undefined {
+  if (!/^[ \t]+\S/.test(line)) return undefined;
+  const found = MARK.exec(line);
+  return found ? { from: found.index, to: line.length } : undefined;
+}
+
 interface Definition {
   /** Index of the `[^x]:` line, and one past its last continuation line. */
   start: number;
@@ -163,6 +202,8 @@ interface Definition {
 }
 
 const split = (text: string): string[] => text.split("\n");
+
+const isBlank = (line: string | undefined): boolean => line !== undefined && !line.trim();
 
 /** The footnote definitions of `lines` outside code, each with its continuation lines and which of them are the program's quotes. */
 function definitionsOf(lines: readonly string[]): Definition[] {
@@ -205,18 +246,29 @@ export function splitSourceQuotes(text: string): { text: string; quotes: Map<str
   if (!text.includes("%%vam-q:")) return { text, quotes };
   const lines = split(text);
   const drop = new Set<number>();
-  for (const definition of definitionsOf(lines))
+  for (const definition of definitionsOf(lines)) {
     for (const quote of definition.quotes) {
       drop.add(quote.at);
       quotes.set(quote.key, [...(quotes.get(quote.key) ?? []), lines[quote.at]]);
     }
+    // The blank line the program put after its block (see attachSourceQuotes) goes with it: one that the next definition follows.
+    const last = definition.quotes[definition.quotes.length - 1];
+    if (
+      last?.at === definition.end - 1 &&
+      isBlank(lines[definition.end]) &&
+      DEFINITION.test(lines[definition.end + 1] ?? "")
+    )
+      drop.add(definition.end);
+  }
   if (!drop.size) return { text, quotes };
   return { text: lines.filter((_, at) => !drop.has(at)).join("\n"), quotes };
 }
 
 /**
  * `text` with quote lines put back: the lines of each key go under the first footnote definition that cites that address and has
- * no quote of the program yet. A key whose source is gone from `text` is dropped with its lines.
+ * no quote of the program yet. A key whose source is gone from `text` is dropped with its lines. A block that the next definition
+ * follows at once gets a blank line after it: Obsidian reads an indented line that long (about 1,000 characters with the quotes)
+ * directly followed by `[^n]:` as part of the same definition, and the sources after it run into one.
  */
 export function attachSourceQuotes(text: string, quotes: ReadonlyMap<string, readonly string[]>): string {
   if (!quotes.size) return text;
@@ -235,7 +287,8 @@ export function attachSourceQuotes(text: string, quotes: ReadonlyMap<string, rea
   if (!inserts.size) return text;
   const out: string[] = [];
   lines.forEach((line, at) => {
-    out.push(...(inserts.get(at) ?? []));
+    const own = inserts.get(at);
+    if (own) out.push(...own, ...(isBlank(line) ? [] : [""]));
     out.push(line);
   });
   out.push(...(inserts.get(lines.length) ?? []));
@@ -244,21 +297,32 @@ export function attachSourceQuotes(text: string, quotes: ReadonlyMap<string, rea
 
 /**
  * `text` with this proofread's quotes: under each source in `fresh` (address → sentences, in order), the program's old lines are
- * replaced by the new ones; a source not in `fresh` keeps its lines. Only the first definition of an address holds quotes.
+ * replaced by the new ones; a source not in `fresh` keeps its lines. A source in `missing` (address → why) that has no sentence of an
+ * earlier check gets the line that says it has none (an earlier sentence was found in the page then, and stays). Only the first
+ * definition of an address holds quotes.
  */
 export function setSourceQuotes(
   text: string,
   fresh: ReadonlyMap<string, readonly string[]>,
-  language: ContentLanguage
+  language: ContentLanguage,
+  missing: ReadonlyMap<string, QuoteMissing> = new Map()
 ): string {
-  if (!fresh.size) return text;
+  if (!fresh.size && !missing.size) return text;
   const { text: bare, quotes } = splitSourceQuotes(text);
   const next = new Map(quotes);
+  const set = new Set<string>();
   for (const [url, sentences] of fresh) {
     const lines = sentences
       .slice(0, SOURCE_QUOTE_MAX)
       .map((sentence, at) => sourceQuoteLine(language, url, sentence, at === 0));
-    if (lines.length) next.set(webUrlKey(url), lines);
+    if (!lines.length) continue;
+    next.set(webUrlKey(url), lines);
+    set.add(webUrlKey(url));
+  }
+  for (const [url, why] of missing) {
+    const key = webUrlKey(url);
+    if (set.has(key) || holdsSentence(quotes.get(key) ?? [])) continue;
+    next.set(key, [sourceQuoteMissingLine(language, url, why)]);
   }
   return attachSourceQuotes(bare, next);
 }
@@ -307,6 +371,89 @@ export function chooseSourceQuotes(
     const list = out.get(url) ?? [];
     if (list.length < SOURCE_QUOTE_MAX && !list.includes(item.sentence)) list.push(item.sentence);
     out.set(url, list);
+  }
+  return out;
+}
+
+/** A page sentence the writer handed in when it cited `url`; not trusted until it is found in the page. */
+export interface WriterQuote {
+  url: string;
+  quote: string;
+}
+
+/**
+ * The writer's sentences that stand word for word in the page the program fetched for their address (`pageOf`; undefined: not
+ * fetched), by address, in the order given, at most {@link SOURCE_QUOTE_MAX} per address and each sentence once. As with the
+ * proofreader's, the page's own string is kept and no near sentence stands in.
+ */
+export function chooseWriterQuotes(
+  quotes: readonly WriterQuote[],
+  pageOf: (url: string) => string | undefined
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const urls = new Map<string, string>();
+  for (const item of quotes) {
+    const page = pageOf(item.url);
+    const sentence = page ? pageSentence(page, item.quote) : undefined;
+    if (!sentence) continue;
+    const key = webUrlKey(item.url);
+    const url = urls.get(key) ?? item.url;
+    urls.set(key, url);
+    const list = out.get(url) ?? [];
+    if (list.length < SOURCE_QUOTE_MAX && !list.includes(sentence)) list.push(sentence);
+    out.set(url, list);
+  }
+  return out;
+}
+
+/** The quotes of `first`, then those of `second` for the same address (each sentence once, at most {@link SOURCE_QUOTE_MAX}). */
+export function mergeSourceQuotes(
+  first: ReadonlyMap<string, readonly string[]>,
+  second: ReadonlyMap<string, readonly string[]>
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const byKey = new Map<string, string>();
+  for (const map of [first, second])
+    for (const [url, sentences] of map) {
+      const key = webUrlKey(url);
+      const at = byKey.get(key) ?? url;
+      byKey.set(key, at);
+      const list = out.get(at) ?? [];
+      for (const sentence of sentences)
+        if (list.length < SOURCE_QUOTE_MAX && !list.includes(sentence)) list.push(sentence);
+      out.set(at, list);
+    }
+  return out;
+}
+
+/**
+ * The cited web pages of this run that got no page sentence, and why: every address the writing run opened, searched or was given
+ * and the note cites. "unread": it may not be fetched (not https, a refused host) or no text came; "unmatched": its text came and no
+ * sentence handed in for it was found in it, "none": its text came and no sentence was handed in for it (`offered`: the
+ * candidates of the writer or the look-up, any of them for that address). An address the run did not use was not checked now and gets nothing; neither does one past the fetch limit.
+ */
+export function missingSourceQuotes(
+  sources: readonly ProofSource[],
+  fresh: ReadonlyMap<string, readonly string[]>,
+  allowed: readonly string[],
+  pageOf: (url: string) => string | undefined,
+  offered: readonly { url: string }[] = []
+): Map<string, QuoteMissing> {
+  const used = new Set(allowed.map(webUrlKey));
+  const handed = new Set(offered.map(item => webUrlKey(item.url)));
+  const found = new Set([...fresh].filter(([, sentences]) => sentences.length).map(([url]) => webUrlKey(url)));
+  const out = new Map<string, QuoteMissing>();
+  for (const source of sources) {
+    if (!source.url) continue;
+    const key = webUrlKey(source.url);
+    if (!used.has(key) || found.has(key)) continue;
+    if (!source.url.startsWith("https://") || !allowedUrl(source.url)) {
+      out.set(source.url, "unread");
+      continue;
+    }
+    const page = pageOf(source.url);
+    if (page === undefined) continue;
+    out.set(source.url, !page ? "unread" : handed.has(key) ? "unmatched" : "none");
   }
   return out;
 }

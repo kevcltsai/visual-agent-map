@@ -109,7 +109,15 @@ export interface TaskContext {
    * the pages it opened, so the source check still knows which addresses were opened. It never travels in `sourceContext` or
    * `referenceGroups`, where an address counts as known.
    */
-  lookup?: { text: string; webEvents: readonly WebSearchEvent[] };
+  lookup?: {
+    text: string;
+    webEvents: readonly WebSearchEvent[];
+    /**
+     * The page sentences the look-up handed in, each under an address its own web events show opened. Never sent to the writing call
+     * (it has no page text): the program adds them to `AiResult.sourceQuotes`, where the proofread checks them against the page.
+     */
+    quotes?: readonly { url: string; quote: string }[];
+  };
   /**
    * A planned card only: the lines of the user's original requirements that hold a link this card's ask copied (other links removed).
    * Never sent to the model; it only vouches for a pasted video, a known source and a full-text request, like the task text of an unplanned card.
@@ -231,6 +239,11 @@ export interface AiResult {
   retrievals?: number;
   /** How many of `retrievals` were searches; the others opened a page. */
   searches?: number;
+  /**
+   * Standard and deep web research only: the page sentences the writer said each cited page rests on, as sent (one line each,
+   * clipped). Never shown as written: the proofread keeps only a sentence it finds word for word in the page it fetched itself.
+   */
+  sourceQuotes?: { url: string; quote: string }[];
   /** Reader-facing task results: the web addresses this run opened, got from its search or was given (the proofread fetches only cited ones among them). */
   sourceUrls?: string[];
   /** Title-check runs only: a corrected claim-title with its reason, already cleaned; never an applied rename. Absent otherwise. */

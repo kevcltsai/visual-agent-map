@@ -75,6 +75,26 @@
         "additionalProperties": false
       }
     },
+    "sourceQuotes": {
+      "type": "array",
+      "maxItems": 60,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "quote"
+        ]
+      }
+    },
     "figures": {
       "type": "array",
       "maxItems": 1,

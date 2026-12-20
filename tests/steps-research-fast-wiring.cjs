@@ -928,3 +928,12 @@ test('web switch turned off while 全部研究 runs: the whole run keeps searchi
   assert.equal(h.asks.length, 5);
   assert.ok(h.asks.every(item => !!item.lookup), 'every card is still written from the look-ups');
 });
+
+test('the page sentences a look-up handed in travel with its material to the writing call, a parent gets those of the cards below it', async () => {
+  const quoted = title => ({ ...found(title), quotes: [{ url: `https://e.org/${title}`, quote: `Sentence of ${title}.` }] });
+  const h = await fast({ lookUp: entry => quoted(entry.title) });
+  await h.start(); await h.finished();
+  const [kid2, root] = ['Kid2', 'Root'].map(title => h.asks.find(item => item.title === title));
+  assert.deepEqual(JSON.parse(JSON.stringify(kid2.lookup.quotes)), [{ url: 'https://e.org/Kid2', quote: 'Sentence of Kid2.' }]);
+  assert.ok(['Kid1', 'Kid2'].every(title => root.lookup.quotes.some(item => item.quote === `Sentence of ${title}.`)), 'the cards below it are its material');
+});

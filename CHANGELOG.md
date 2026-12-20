@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - After a full research, a web source's footnote can carry the page's own sentence for the facts the proofread found right (「原文」, at most three, copied word for word from the fetched page and checked by the program), with an "Open page" link that asks the browser to scroll to it. No sentence is ever made up or swapped for a similar one; quick research, older notes, tone tabs and illustrated books stay as they are.
+- A full web research now writes down, when it cites a page, the sentence it rests on; the program opens every cited page itself (not only the eight the proofread reads) and shows a sentence only when it finds it there word for word. Every cited page of that research gets a result: the sentence, or "Original: not found" with the reason (the page could not be opened, or no sentence matches). No extra AI call; quick research is unchanged. In Live Preview the program mark at the end of these lines is hidden unless the cursor is on the line.
 
 ## [0.39.0] - 2026-12-20
 

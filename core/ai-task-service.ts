@@ -52,6 +52,7 @@ import {
 } from "./source-gateway";
 import { referenceTask } from "./steps/reference/step";
 import {
+  lookupQuotes,
   lookupText,
   researchLookupStep,
   type LookupReply,
@@ -141,6 +142,8 @@ interface AttemptSetup {
 export interface ResearchLookup {
   text: string;
   webEvents: CodexWebSearchEvent[];
+  /** The page sentences the look-up handed in (candidates; see `lookupQuotes`). Absent when it gave none. */
+  quotes?: { url: string; quote: string }[];
 }
 
 export interface AiTaskServiceOptions {
@@ -309,15 +312,12 @@ export class AiTaskService {
       ? await this.sendObserved(observer, signal, onRequestAccepted, sendLookup)
       : await sendLookup();
     if (signal?.aborted) throw cancelled();
+    const reply = JSON.parse(raw) as LookupReply;
+    const quotes = lookupQuotes(reply, events);
     return {
-      text: lookupText(
-        JSON.parse(raw) as LookupReply,
-        events,
-        request.contentLanguage ?? request.language,
-        false,
-        request.searchOnly
-      ),
-      webEvents: [...events]
+      text: lookupText(reply, events, request.contentLanguage ?? request.language, false, request.searchOnly),
+      webEvents: [...events],
+      ...(quotes.length ? { quotes } : {})
     };
   }
 
@@ -801,6 +801,9 @@ export class AiTaskService {
         // pages it "opened" (the model's own addresses) are left out.
         const sourceUrls = [...new Set([...(context.searchOnly ? [] : pagesOpened), ...searchedAll, ...givenUrls])];
         if (sourceUrls.length) result.sourceUrls = sourceUrls;
+        // The writer after a look-up has no web tool: the page sentences come from the look-up that opened the pages. Candidates only.
+        if (withLookup && context.lookup?.quotes?.length)
+          result.sourceQuotes = [...(result.sourceQuotes ?? []), ...context.lookup.quotes].slice(0, 120);
         const before = webUrlsIn(result.detail).length;
         if (sourceCheck === "open")
           // The book's "open the pages" check: a link this call did not open (and no input held) is removed, never marked.

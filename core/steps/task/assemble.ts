@@ -88,6 +88,7 @@ import {
   DEEP_SUMMARY_RULE,
   PLAN_BRIEF_RULES,
   PLAN_FIGURES,
+  SOURCE_QUOTES,
   RESEARCH_OUTLINE,
   SYNTHESIZE,
   SYNTHESIZE_FRESH,
@@ -106,6 +107,7 @@ import {
   quickGuidance,
   readerFacingDetail,
   previewCoversExistingNote,
+  sourceQuotesWanted,
   wantsNotePreview
 } from "./prompt-policy";
 import { renderTemplate } from "../../step-runner";
@@ -505,6 +507,7 @@ export function assembleTaskPrompt(
         "plan-figures"
       )
     );
+  if (sourceQuotesWanted(context)) add(fixed(inLanguage(SOURCE_QUOTES, language), "source-quotes"));
   if (wantsNotePreview(context))
     add(
       previewCoversExistingNote(context)

@@ -666,3 +666,81 @@ test('no cited source could be read: no proofread call, the note stays as writte
   assert.deepEqual(proofOf(down), { fixed: 0, unverified: 0, unreadable: 2, unchanged: 0, noSources: true });
   assert.equal((await down.note()).status, 'completed');
 });
+
+test('web research: the writer\'s sentence shows only when it stands word for word in the page the program fetched; every other cited page says why it has none', async () => {
+  const SC = 'https://e.org/c';
+  const detail = `### Background\n\n${SENTENCE}[^1]\n\n${OTHER}[^2] More[^3].\n\n### Sources\n\n[^1]: [Tower survey](${SA})\n[^2]: [Guild book](${SB})\n[^3]: [Town page](${SC})`;
+  const pages = { [SA]: 'Town history\nRecords show the tower was built in 1530 by the guild of masons. It still stands.', [SB]: 'The guild book lists members and dues for every year since 1600.' };
+  const h = await sourced({ detail, allowed: [SA, SB, SC], script: { proof: () => proofReply() } });
+  h.host.proofPorts.pageFetch = () => async request => {
+    h.asked.push(request.url);
+    if (!pages[request.url]) throw new Error('down');
+    return { status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: pages[request.url] };
+  };
+  h.host.askModel = async (_c, _m, _r, _s, _e, accepted) => {
+    h.log.writing++; h.log.order.push('write'); accepted?.();
+    return { summary: 'AI summary', detail, visualReferences: [], suggestions: [], sourceUrls: [SA, SB, SC], sourceQuotes: [
+      { url: SA, quote: 'the tower was built in 1530 by the guild of masons' },
+      { url: SB, quote: 'The guild met every spring in the old hall.' }
+    ] };
+  };
+  await h.run({ request: { researchMode: 'research' } });
+  const lines = (await h.note()).detail.split('\n');
+  const under = id => lines[lines.findIndex(line => line.startsWith(`[^${id}]:`)) + 1];
+  assert.match(under(1), /^ {4}Original: "Records show the tower was built in 1530 by the guild of masons\." \[Open page\]\(https:\/\/a\.example\.org\/tower#:~:text=[^)]+\) %%vam-q:[0-9a-f]{8}%%$/);
+  assert.match(under(2), /^ {4}Original: not found \(no sentence on the page matches word for word\) %%vam-q:/);
+  assert.match(under(3), /^ {4}Original: not found \(the page could not be opened, or is not a web page\) %%vam-q:/);
+  assert.equal(lines.filter(line => line.includes('%%vam-q:')).length, 3);
+});
+
+test('full research end to end (look-up, writer without web, proofread): the sentence the look-up handed in is checked word for word and written; each other page says why it has none', async () => {
+  const { AiTaskService } = S.load('core/ai-task-service.ts', {}, { window: { setTimeout, clearTimeout } });
+  const SC = 'https://e.org/c';
+  const SD = 'https://e.org/d';
+  const detail = `### Background\n\n${SENTENCE}[^1]\n\n${OTHER}[^2] More[^3] and more[^4].\n\n### Sources\n\n[^1]: [Tower survey](${SA})\n[^2]: [Guild book](${SB})\n[^3]: [Town page](${SC})\n[^4]: [Dead page](${SD})`;
+  const pages = { [SA]: 'Town history\nRecords show the tower was built in 1530 by the guild of masons. It still stands.', [SB]: 'The guild book lists members and dues for every year since 1600.', [SC]: 'The town page lists the market days.' };
+  const open = url => ({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'openPage', url } } } });
+  const calls = [];
+  const runtime = { runTask: async (prompt, _model, _effort, schema, controls) => {
+    calls.push({ prompt, schema });
+    if (calls.length === 1) {
+      for (const url of [SA, SB, SC, SD]) controls.onWebSearchEvent?.(open(url));
+      const fact = (url, quote) => ({ fact: url, value: 'v', date: '2026', url, title: 't', opened: true, quote });
+      return JSON.stringify({ facts: [
+        fact(SA, 'Records show the tower was built in 1530 by the guild of masons.'),
+        fact(SB, 'The guild met every spring in the old hall.'),
+        fact(SC, ''),
+        fact(SD, 'A sentence of a page that is down now.')
+      ], media: [], notFound: [] });
+    }
+    return JSON.stringify({ summary: 'AI summary', detail, suggestions: [], visualReferences: [] });
+  } };
+  const service = new AiTaskService({ pluginDirectory: () => '/plugin', language: () => 'en', defaultReasoning: () => 'low', exchangeLoggingEnabled: () => false, fetchPage: async () => ({ status: 404, headers: {}, text: '' }), codexRuntime: () => runtime, claudeRuntime: () => runtime });
+  const h = await sourced({ detail, allowed: [SA, SB, SC, SD], script: { proof: () => proofReply() } });
+  h.host.proofPorts.pageFetch = () => async request => {
+    if (!pages[request.url]) throw new Error('down');
+    return { status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: pages[request.url] };
+  };
+  // What the plugin's staged flow does: the look-up call opens the pages, then the writing call (no web) gets its material.
+  h.host.askModel = async (context, model, reasoning, _s, _e, accepted) => {
+    h.log.writing++; h.log.order.push('write'); accepted?.();
+    const lookup = await service.lookUp({ title: 'Tower', scope: 'tower', known: '', language: 'en' }, 'gpt-6-luna', 'low');
+    return service.askModel({ ...context, lookup }, 'gpt-6-luna', 'low');
+  };
+  await h.run({ request: { researchMode: 'research' } });
+  // The real calls: the look-up's format has `quote` and the writer's has none, which is why the sentences have to come from the look-up.
+  assert.ok('quote' in calls[0].schema.properties.facts.items.properties);
+  assert.ok(!('sourceQuotes' in calls[1].schema.properties));
+  const lines = (await h.note()).detail.split('\n');
+  const under = id => lines[lines.findIndex(line => line.startsWith(`[^${id}]:`)) + 1];
+  assert.match(under(1), /^ {4}Original: "Records show the tower was built in 1530 by the guild of masons\." \[Open page\]\(https:\/\/a\.example\.org\/tower#:~:text=[^)]+\) %%vam-q:[0-9a-f]{8}%%$/);
+  assert.match(under(2), /^ {4}Original: not found \(no sentence on the page matches word for word\) %%vam-q:/, 'a sentence was handed in, the page does not hold it');
+  assert.match(under(3), /^ {4}Original: none given, so this source was not checked word for word %%vam-q:/, 'nobody handed in a sentence: not said to be the page\'s fault');
+  assert.match(under(4), /^ {4}Original: not found \(the page could not be opened, or is not a web page\) %%vam-q:/);
+});
+
+test('local research: no writer sentences are asked for and no cited page gets a not-found line', async () => {
+  const h = await sourced({ detail: standard, script: { proof: () => proofReply() } });
+  await h.run();
+  assert.ok(!(await h.note()).detail.includes('%%vam-q:'));
+});

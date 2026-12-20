@@ -422,7 +422,10 @@ export class ResearchFlow {
         ? {
             lookup: {
               text: lookups.map(item => `${cleanPlanField(titleOf(item.id), 120)}\n${item.lookup.text}`).join("\n\n"),
-              webEvents: lookups.flatMap(item => item.lookup.webEvents)
+              webEvents: lookups.flatMap(item => item.lookup.webEvents),
+              ...(lookups.some(item => item.lookup.quotes?.length)
+                ? { quotes: lookups.flatMap(item => item.lookup.quotes ?? []) }
+                : {})
             }
           }
         : {}),

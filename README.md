@@ -2,7 +2,7 @@
 
 **English** · [繁體中文](README.zh-TW.md)
 
-### Research a question, write a picture book, or explore from one picture in Obsidian
+### Turn a fuzzy question into a map you can see, with AI that helps you think instead of thinking for you
 
 Start with a question, a topic or a picture. VAM's AI lays it out as a visual map, researches it with you, and keeps everything as editable Markdown in your vault.
 

@@ -1,0 +1,11 @@
+{
+  "tagline": {
+    "en": "Turn a fuzzy question into a map you can see, with AI that helps you think instead of thinking for you",
+    "zh-TW": "把一個還說不清楚的問題攤成一張地圖，AI 陪你看懂，而不是替你想"
+  },
+  "retired": ["AIM", "Coffee Tables", "Coffee Table", "咖啡桌"],
+  "byHand": [
+    { "where": "Obsidian community directory listing", "url": "https://community.obsidian.md/plugins/visual-agent-map", "uses": "manifest description" },
+    { "where": "Obsidian forum introduction post", "url": "https://forum.obsidian.md/t/visual-agent-map-turn-a-big-question-into-a-visual-research-map-with-ai-kept-as-markdown/119702", "uses": "tagline, the three ways to start, current license" }
+  ]
+}

@@ -158,16 +158,31 @@ test('Do not update: nothing waits, a Run Card commit right after the rename suc
   assert.match(h.contents.get(h.note.path), /Sources\/S1\.md/);
 });
 
-test('Always update: Obsidian wrote first, VAM rewrites on the fresh content and watches nothing', async () => {
+test('Always update: Obsidian wrote first, VAM rewrites on the fresh content; the watch it starts has nothing to repair', async () => {
   const h = await harness({ alwaysUpdate: true });
   const stale = obsidianUpdater(h, '[[Sources/Src0]]', '[[S1]]');
   const file = h.files.get('Sources/Src0.md');
   await h.app.vault.rename(file, 'Sources/S1.md');
   await stale();
   await h.plugin.applyRenames([{ pair: ['Sources/Src0.md', 'Sources/S1.md'], file, external: true }]);
-  assert.equal(h.repo.renameWatch.watching(h.note.path), false);
+  const written = h.contents.get(h.note.path);
+  await modified(h);
+  assert.equal(h.contents.get(h.note.path), written, 'nothing to repair');
   assertIntact(h.contents.get(h.note.path));
   assert.ok(!h.contents.get(h.note.path).includes('Src0'));
+});
+
+test('P31: "Always update" already on from the start: Obsidian\'s stale write after VAM\'s rewrite is still put right', async () => {
+  const h = await harness({ alwaysUpdate: true });
+  h.repo.obsidianMayUpdateLinks();
+  const stale = obsidianUpdater(h, '[[Sources/Src0]]', '[[S1]]');
+  await rename(h, 'Sources/Src0.md', 'Sources/S1.md');
+  const vam = h.contents.get(h.note.path);
+  await stale();
+  assert.equal(markersLost(vam, h.contents.get(h.note.path)), true, 'precondition: the stale write damaged the card');
+  await modified(h);
+  assert.equal(h.contents.get(h.note.path), vam);
+  assertIntact(h.contents.get(h.note.path));
 });
 
 test('after a repair the user\'s own links to the renamed note follow it too, markers intact', async () => {

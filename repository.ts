@@ -2223,9 +2223,9 @@ export class Repository {
     // too, so a rename right after one that was watched is watched as well (the "Always update" click comes once).
     const now = Date.now();
     this.recentRenames = this.recentRenames.filter(entry => now - entry.at <= RECENT_RENAME_MS);
-    const mayUpdate = this.obsidianMayUpdateLinks() || this.recentRenames.length > 0;
-    const watchedPairs = mayUpdate ? [...this.recentRenames.map(entry => entry.pair), ...pairs] : pairs;
-    if (mayUpdate) for (const pair of pairs) this.recentRenames.push({ pair, at: now });
+    // Always watched: with "Always update" already on, Obsidian still writes at stale offsets 1 ms after this rewrite (P31).
+    const watchedPairs = [...this.recentRenames.map(entry => entry.pair), ...pairs];
+    for (const pair of pairs) this.recentRenames.push({ pair, at: now });
     for (const { file, known } of await this.linkIndex.vamNotes(error => failures.push(error))) {
       if (!known.listsPaths) continue;
       try {
@@ -2264,8 +2264,7 @@ export class Repository {
                 )
               : content;
           const written = next;
-          if (written !== content && mayUpdate)
-            this.renameWatch.remember(file.path, written, watchedPairs, undefined, content);
+          if (written !== content) this.renameWatch.remember(file.path, written, watchedPairs, undefined, content);
           return written;
         });
       } catch (error) {

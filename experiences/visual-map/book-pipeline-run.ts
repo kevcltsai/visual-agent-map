@@ -228,7 +228,7 @@ export type {
   BookStepCounts
 };
 
-import { leafKindOf, structuralKindOf, ruleKindOf, structureOf, orderOf, summaryText } from "./run-place";
+import { leafKindOf, structuralKindOf, ruleKindOf, structureOf, orderOf, summaryText, bookRootId } from "./run-place";
 import { NeighbourPlans } from "./neighbour-plans";
 import { StructureWrite } from "./structure-write";
 /** Everything the runner touches. `mutate` is the plugin's serialized write queue; the others are repository/model/network seams. */
@@ -1740,8 +1740,7 @@ export class BookPipelineRuns {
     /** A run with a length plan (undefined: none): the roles its whole-book plan gave to cards left out; a card without a role of its own is `intro` only as the root. */
     lengthRoles?: Readonly<Record<string, BookRole>>
   ): Promise<void> {
-    drive.rootId = map.nodes.find(node => !node.parentId)?.id ?? "";
-    if (map.nodes.filter(node => !node.parentId).length !== 1) throw new BookPipelineRunError("root");
+    drive.rootId = bookRootId(map);
     drive.ownerRoles.clear();
     drive.missingRoles.clear();
     drive.parents = new Map(map.nodes.map(node => [node.id, node.parentId]));

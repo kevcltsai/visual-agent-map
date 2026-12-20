@@ -88,14 +88,15 @@ export class CardBookFace {
     // Once the owner accepted the book (phase done) the proof marks go away; same phase source as BookChapterRewrite.why.
     const bookDone =
       !!note &&
-      this.runAvailability.hasBookPipeline() &&
+      this.runAvailability.hasBookPipelineFor(node.id) &&
       (() => {
         const read = this.map ? readBookPipeline(this.map) : undefined;
         if (read?.kind !== "usable") return false;
         return (this.plugin.getBookPipelineProgress(this.path ?? "")?.phase ?? read.data.phase) === "done";
       })();
     const bookStale = (() => {
-      const read = note && this.map && this.runAvailability.hasBookPipeline() ? readBookPipeline(this.map) : undefined;
+      const read =
+        note && this.map && this.runAvailability.hasBookPipelineFor(node.id) ? readBookPipeline(this.map) : undefined;
       if (read?.kind !== "usable") return false;
       return proofIsStale(
         note ?? { prompt: "", detail: "" },
@@ -106,7 +107,7 @@ export class CardBookFace {
       );
     })();
     const bookPlace =
-      note && this.runAvailability.hasBookPipeline()
+      note && this.runAvailability.hasBookPipelineFor(node.id)
         ? (this.cardPaintPass.paintBookStructure
             ? this.cardPaintPass.paintBookStructure.value
             : this.bookStructurePanel.bookStructureNow()
@@ -115,7 +116,7 @@ export class CardBookFace {
     const bookRerunning =
       !!note &&
       !!this.path &&
-      this.runAvailability.hasBookPipeline() &&
+      this.runAvailability.hasBookPipelineFor(node.id) &&
       this.plugin.getBookPipelineProgress(this.path)?.rerun?.nodeId === node.id;
     const bookCard = bookCardView(
       note ?? {},
@@ -134,7 +135,7 @@ export class CardBookFace {
     bookCard: ReturnType<typeof bookCardView>
   ): void {
     // Picture-book labels: only on a map that has a usable `bookPipeline`; any other map draws nothing new.
-    if (note && this.runAvailability.hasBookPipeline()) {
+    if (note && this.runAvailability.hasBookPipelineFor(node.id)) {
       // The step this card is in right now (memory only): the label says it, the clock runs from when the step began.
       const working = this.bookBar.bookWorkingStep(node.id, node.path);
       const lights = this.bookStart.bookLightsOf(node.id);

@@ -153,6 +153,19 @@ export class RunAvailability {
     }
     return this.bookPipelineSeen.usable;
   }
+  /** True when the card is on the face of a run that owns this map: a usable `bookPipeline`, and the card is in the book tree (a research card beside it is not). */
+  hasBookPipelineFor(nodeId: string): boolean {
+    if (!this.hasBookPipeline()) return false;
+    if (this.bookTreeSeen?.map !== this.map) {
+      const read = this.map ? readBookPipeline(this.map) : undefined;
+      this.bookTreeSeen = {
+        map: this.map,
+        ids: this.map && read?.kind === "usable" ? bookTreeIds(this.map.nodes, read.data) : null
+      };
+    }
+    return !this.bookTreeSeen.ids || this.bookTreeSeen.ids.has(nodeId);
+  }
+  private bookTreeSeen?: { map: unknown; ids: Set<string> | null };
   /**
    * The one check every card AI and structure entry asks: what a picture-book run that owns this map takes away now (bookCardLock).
    * With `ids` (the cards the entry acts on) only the book tree is locked: when none of them is in it (a research tree on the same

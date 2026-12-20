@@ -140,7 +140,7 @@ export class CardBody {
       bars.setAttr("aria-hidden", "true");
       bars.createSpan({ cls: "vam-loading-bar" });
       bars.createSpan({ cls: "vam-loading-bar" });
-    } else if (note && bookCard.points && this.runAvailability.hasBookPipeline()) {
+    } else if (note && bookCard.points && this.runAvailability.hasBookPipelineFor(node.id)) {
       // A planned card shows its content headings instead of the summary (the note keeps both).
       const list = card.createEl("ul", { cls: "vam-card-summary vam-book-points" });
       for (const point of bookCard.points) list.createEl("li", { text: point });
@@ -154,14 +154,14 @@ export class CardBody {
       });
       if (textEditable) summaryText.addClass("is-inline-editable");
       // Screen-only prefix ("this chapter will cover" / "what it covers"); the note's summary is not changed.
-      if (note && bookCard.summaryPrefix && this.runAvailability.hasBookPipeline())
+      if (note && bookCard.summaryPrefix && this.runAvailability.hasBookPipelineFor(node.id))
         summaryText.insertBefore(
           summaryText.createSpan({ cls: "vam-book-summary-prefix", text: bookCard.summaryPrefix }),
           summaryText.firstChild
         );
     }
     if (held) card.addClass("vam-plain-held");
-    if (note && bookCard.issueText && this.runAvailability.hasBookPipeline())
+    if (note && bookCard.issueText && this.runAvailability.hasBookPipelineFor(node.id))
       card.createEl("p", { cls: "vam-card-book-issue", text: bookCard.issueText });
     // Shown (by the stylesheet) only while the card is selected.
     if (textEditable && !research?.preview?.summary && this.cardTextEdit.inlineSummary?.id !== node.id && noSummary)

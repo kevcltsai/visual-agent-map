@@ -722,7 +722,7 @@ export class MapChatConversation {
     const autoOrigin = again?.chain;
     if (!autoOrigin && !retryOf) this.ports.chain().interruptChain(this.ports.chain().current, "user_took_over");
     // The button's sentence sent while its offer stands: the program decides what runs, not the model (its words are kept).
-    const eachOffer = !autoOrigin && !retryOf ? chat.nextStep.take(message) : null;
+    const eachOffer = !autoOrigin && !retryOf ? (chat.nextStep?.take(message) ?? null) : null;
     // The turn has its own copy: follow-ups that go in are added to it, and a copy keeps the earlier turn's retry as it was.
     const imageId = this.ports.imageId();
     const origin: MapChatOrigin = again

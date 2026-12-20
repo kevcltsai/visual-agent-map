@@ -12,7 +12,7 @@
  */
 import { fencedLines } from "../ai/markdown-blocks";
 import { type ContentLanguage } from "../i18n";
-import { amountsIn } from "./evidence-tokens";
+import { amountsIn, amountsWithStep } from "./evidence-tokens";
 import { DEFINITION } from "./steps/research-proof/citations";
 import { webUrlKey, webUrlsIn } from "./web-sources";
 import {
@@ -73,15 +73,25 @@ const pageAmountsOf = (page: string): Set<string> => {
 
 const decimals = (amount: string): number => amount.split(".")[1]?.length ?? 0;
 
-/** Whether the amounts hold `amount`; one that has decimals also matches the same number rounded to fewer ("9.141" is "9.14"). */
-function holds(amounts: ReadonlySet<string>, amount: string): boolean {
-  if (amounts.has(amount)) return true;
-  const places = decimals(amount);
+/** A number of the note and how finely it is written (see `amountsWithStep`). */
+interface Written {
+  amount: string;
+  step: number;
+}
+
+/**
+ * Whether the page's amounts hold `note`: the same number, or a more exact one that rounds to it at the note's own step (page 168,496 is
+ * the note's 16.8萬; page 9.141 is the note's 9.14). A decimal of the note is never found in a page number
+ * that is less exact than it (page 10 is not the note's 10.46).
+ */
+function holds(amounts: ReadonlySet<string>, note: Written): boolean {
+  if (amounts.has(note.amount)) return true;
+  const target = Number(note.amount);
+  if (!Number.isFinite(target)) return false;
   for (const other of amounts) {
-    const there = decimals(other);
-    if (!places && !there) continue;
-    const fewer = Math.min(places, there);
-    if (Number(Number(amount).toFixed(fewer)) === Number(Number(other).toFixed(fewer))) return true;
+    const value = Number(other);
+    if (!Number.isFinite(value) || value === target) continue;
+    if (Math.abs(Math.round(value / note.step) * note.step - target) < note.step * 1e-6) return true;
   }
   return false;
 }
@@ -130,9 +140,9 @@ const keepCites = (text: string): string =>
 /** A sentence of the note that cites pages: the numbers it says per group of sources next to them, and all its numbers. */
 interface Citing {
   /** The numbers written next to (just before) a group of citations, with that group's pages. */
-  parts: { amounts: string[]; keys: string[] }[];
+  parts: { amounts: Written[]; keys: string[] }[];
   /** Every number of the sentence, the worked-out ones too: what a number may have been worked out from. */
-  pool: number[];
+  pool: Written[];
   keys: string[];
 }
 
@@ -181,7 +191,7 @@ function citingSentences(bare: string, byLabel: ReadonlyMap<string, string[]>): 
         if (!hasNumber(clause) && index > 0) skip[index - 1] = true;
       });
       const text = clauses.map((clause, index) => (skip[index] ? keepCites(clause) : clause)).join("");
-      const pool = amountsIn(clauses.join("").replace(CITE, " ")).map(Number);
+      const pool = amountsWithStep(clauses.join("").replace(CITE, " "));
       const pieces = text.split(CITE_RUN);
       const parts: Citing["parts"] = [];
       const groupKeys = (run: string): string[] => {
@@ -192,7 +202,7 @@ function citingSentences(bare: string, byLabel: ReadonlyMap<string, string[]>): 
       };
       let last: string[] = [];
       for (let piece = 0; piece < pieces.length; piece += 2) {
-        const amounts = amountsIn(pieces[piece]);
+        const amounts = amountsWithStep(pieces[piece]);
         // The numbers written before a group of citations belong to it; those after the last one, to the last.
         const keys = piece + 1 < pieces.length ? groupKeys(pieces[piece + 1]) : last;
         last = keys;
@@ -248,13 +258,14 @@ export function markNumberGaps(
   for (const { parts, pool, keys } of citingSentences(bare, byLabel)) {
     const pages = keys.map(pageAmounts).filter((amounts): amounts is Set<string> => !!amounts);
     if (!pages.length) continue;
-    const grounded = pool.filter(number => pages.some(amounts => holds(amounts, String(number))));
+    const grounded = pool.filter(item => pages.some(amounts => holds(amounts, item))).map(item => Number(item.amount));
     for (const part of parts) {
       const own = part.keys.filter(key => pageAmounts(key));
       if (!own.length) continue;
-      for (const amount of part.amounts) {
+      for (const written of part.amounts) {
+        const amount = written.amount;
         // On any page the sentence cites: not a gap (the number may stand next to another citation). Worked out of two others: not asked.
-        if (pages.some(amounts => holds(amounts, amount)) || workedOut(amount, grounded)) continue;
+        if (pages.some(amounts => holds(amounts, written)) || workedOut(amount, grounded)) continue;
         for (const key of own) {
           const list = gaps.get(key) ?? [];
           if (!list.includes(amount)) list.push(amount);

@@ -64,8 +64,13 @@ const PART = new RegExp(`(${NUMBER})\\s*(${UNIT})`, "g");
 /** The unit a table names once for its numbers: "(萬元)", "單位:萬元", "(NT$ million)". */
 const HEAD_UNIT = new RegExp(String.raw`[(:$幣]\s*(${UNIT})`, "g");
 
-/** The numbers of a text as plain digits, however they are written: "28萬800", "280,800" and "280{,}800" are one amount. */
-export function amountsIn(text: string): string[] {
+/**
+ * The amounts of a text as plain digits with how finely each is written: its `step` (16.8萬 is 168000 to the nearest 1,000; 10.46 to the
+ * nearest 0.01; a figure of 1,000 or more that ends in two zeros, 2,500, to the nearest 100, as a round figure is read). A rounded number
+ * stands for every figure that rounds to it.
+ */
+export function amountsWithStep(text: string): { amount: string; step: number }[] {
+  const steps = new Map<string, number>();
   const plain = text
     .normalize("NFKC")
     .replace(/\{,\}/g, ",")
@@ -73,15 +78,30 @@ export function amountsIn(text: string): string[] {
       valueOf(low) < valueOf(high) ? low + unit : low
     )
     .replace(WITH_UNIT, (_all, parts: string, end: string | undefined) => {
-      const sum = [...parts.matchAll(PART)].reduce(
+      const list = [...parts.matchAll(PART)];
+      const sum = list.reduce(
         (total, [, number, unit]) => total + valueOf(number) * scaleOf(unit),
         end ? valueOf(end) : 0
       );
+      const last = list[list.length - 1];
+      const step = end
+        ? 10 ** -(end.split(".")[1]?.length ?? 0)
+        : 10 ** -(last[1].split(".")[1]?.length ?? 0) * scaleOf(last[2]);
+      const amount = written(sum);
+      steps.set(amount, Math.min(steps.get(amount) ?? Infinity, step));
       // The space keeps it apart from a number that follows at once.
-      return `${written(sum)} `;
+      return `${amount} `;
     });
-  return numberTokens(plain).map(normalNumber);
+  return numberTokens(plain).map(token => {
+    const amount = normalNumber(token);
+    const places = token.split(".")[1]?.length ?? 0;
+    const round = !places && Number(token) >= 1000 && /00$/.test(token);
+    return { amount, step: steps.get(amount) ?? (places ? 10 ** -places : round ? 100 : 1) };
+  });
 }
+
+/** The numbers of a text as plain digits, however they are written: "28萬800", "280,800" and "280{,}800" are one amount. */
+export const amountsIn = (text: string): string[] => amountsWithStep(text).map(item => item.amount);
 
 /** The amounts a note holds; a table that names its unit once ("(萬元)") also holds its bare numbers in that unit. */
 export function noteAmounts(detail: string): Set<string> {

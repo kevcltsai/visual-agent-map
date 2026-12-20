@@ -2471,7 +2471,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "note.source_quote_unmatched": "原文：没有找到（网页上没有逐字相同的句子）",
   "note.source_quote_none": "原文：没有附原句，这个来源没有逐字核对",
   "note.source_quote_from": "原文（{1}）：“{0}”",
-  "note.source_quote_same": "原文：和 [{0}] 是同一个网页，原句见该笔底下",
+  "note.source_quote_same": "原文：和“{0}”是同一个网页，原句见该来源底下",
   "note.source_number_gap": "核对：正文的 {0} 在这个来源的网页上找不到",
   "note.source_number_gap_from": "核对（{1}）：正文的 {0} 在这个网页上找不到",
   "note.research_plan_title": "研究企划",

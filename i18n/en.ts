@@ -2628,7 +2628,7 @@ export const en = {
   "note.source_quote_unmatched": "Original: not found (no sentence on the page matches word for word)",
   "note.source_quote_none": "Original: none given, so this source was not checked word for word",
   "note.source_quote_from": 'Original ({1}): "{0}"',
-  "note.source_quote_same": "Original: the same page as [{0}]; see the lines under it",
+  "note.source_quote_same": 'Original: the same page as "{0}"; see the lines under that source',
   "note.source_number_gap": "Check: {0} in the note is not found on this source's page",
   "note.source_number_gap_from": "Check ({1}): {0} in the note is not found on this page",
   "note.research_plan_title": "Research plan",

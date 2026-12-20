@@ -200,12 +200,26 @@ export function sourceNumberGapLine(
   return `    ${body} %%vam-q:${markOf(webUrlKey(url), body)}%%`;
 }
 
+const NAME_MAX = 40;
+
+/** The name of the source a footnote definition line gives `url`: the text of its link, else its site. */
+function nameOf(line: string, url: string): string {
+  const key = webUrlKey(url);
+  for (const link of line.matchAll(/\[([^\]\n]+)\]\(\s*<?([^)\s>]+)/g)) {
+    const name = link[1].replace(/\s+/g, " ").trim();
+    if (name && webUrlsIn(link[2]).some(item => webUrlKey(item) === key))
+      return [...name].length > NAME_MAX ? `${[...name].slice(0, NAME_MAX).join("")}…` : name;
+  }
+  return siteOf(url);
+}
+
 /**
  * The note line under a later footnote that lists a page already listed (and quoted) under an earlier one: it says where the sentences
- * are. Its mark is of its own kind, so it is never carried as a page sentence.
+ * are, by the earlier source's name (its title, else its site), never by its footnote number: the reading view numbers the footnotes
+ * again, in the order they are cited. Its mark is of its own kind, so it is never carried as a page sentence.
  */
-export function sourceQuoteSameLine(language: ContentLanguage, url: string, label: string): string {
-  const body = translateNote(language, "note.source_quote_same", label);
+export function sourceQuoteSameLine(language: ContentLanguage, url: string, name: string): string {
+  const body = translateNote(language, "note.source_quote_same", name);
   return `    ${body} %%vam-q:${markOf(`same\n${webUrlKey(url)}`, body)}%%`;
 }
 
@@ -369,7 +383,7 @@ export function attachSourceQuotes(
         }
         return;
       }
-      placed.set(key, definition.label);
+      placed.set(key, nameOf(lines[definition.start], definition.urls[at]));
       inserts.set(definition.end, [...(inserts.get(definition.end) ?? []), ...own]);
     });
   }

@@ -480,8 +480,8 @@ test('number check: a year, a date, a month, a quarter and a Republic year are n
 });
 
 test('number check: another way of writing the same number is found (八公尺, 十二, 九萬, 三成, 9.141 and 9.14)', () => {
-  const note = noteWith('巷寬 8 公尺，共 12 家，月租 9 萬元，空置 30%，成長 9.141%[^1]。', {
-    [SRC_A]: '巷寬約八公尺，共有十二家店，月租九萬元，空置約三成，成長 9.14%。'
+  const note = noteWith('巷寬 8 公尺，共 12 家，月租 9 萬元，空置 30%，成長 9.14%[^1]。', {
+    [SRC_A]: '巷寬約八公尺，共有十二家店，月租九萬元，空置約三成，成長 9.141%。'
   });
   assert.equal(gapLines(markNumberGaps(note, 'zh-TW')).length, 0, gapLines(markNumberGaps(note, 'zh-TW')).join('\n'));
 });
@@ -519,6 +519,35 @@ test('number check: only the worked-out number of a sentence is left out, the ot
   assert.equal(gapLines(markNumberGaps(note, 'zh-TW')).length, 0, gapLines(markNumberGaps(note, 'zh-TW')).join('\n'));
 });
 
+test('number check: a decimal is found only at its own precision, never in a whole number of the page', () => {
+  const gaps = (text, page) => gapLines(markNumberGaps(noteWith(text, { [SRC_A]: page }), 'zh-TW'));
+  // The page has 10 (the count of shops) nearby: 市占率 10.46% is not on it.
+  assert.equal(gaps('市占率為 10.46%[^1]。', '共 10 間，市占率 12%。').length, 1);
+  assert.match(gaps('市占率為 10.46%[^1]。', '共 10 間。')[0], /10\.46/);
+  // The page is more exact than the note: 9.141 is the note's 9.14; the note more exact than the page is not found.
+  assert.equal(gaps('年增 9.14%[^1]。', '年增 9.141%。').length, 0);
+  assert.equal(gaps('年增 9.141%[^1]。', '年增 9.14%。').length, 1);
+  // A whole number of the note may be the page's decimal rounded.
+  assert.equal(gaps('年增 9%[^1]。', '年增 9.141%。').length, 0);
+});
+
+test('number check: a rounded number is found by the unit and the precision the note writes', () => {
+  const gaps = (text, page) => gapLines(markNumberGaps(noteWith(text, { [SRC_A]: page }), 'zh-TW'));
+  assert.equal(gaps('掛牌約 16.8 萬輛[^1]。', '累計全年掛牌量達 168,496 輛。').length, 0);
+  assert.equal(gaps('日均 145.5 萬人次[^1]。', '日均 1,455,124 人次。').length, 0);
+  assert.equal(gaps('月租 2,500–3,200 元[^1]。', '月租 2,529 至 3,193 元。').length, 0);
+  assert.equal(gaps('約 3 億人次[^1]。', '合計 2.6 億人次。').length, 0);
+  // Not rounded to what the note writes: still named.
+  assert.equal(gaps('掛牌約 17.8 萬輛[^1]。', '累計全年掛牌量達 168,496 輛。').length, 1);
+  assert.equal(gaps('月租 2,700 元[^1]。', '月租 2,529 元。').length, 1);
+  assert.equal(gaps('月租 9 萬元漲到 19 萬元[^1]。', '月租 9 萬元。').length, 1);
+});
+
+test('number check: a number on the page of another source the sentence cites is no gap', () => {
+  const note = noteWith('甲 500 元[^1]，乙 13,195 輛[^2]。', { [SRC_A]: '甲為 500 元。', [SRC_B]: '乙共 13,195 輛。' });
+  assert.equal(gapLines(markNumberGaps(note, 'zh-TW')).length, 0);
+});
+
 test('number check: a source whose page was not read is not checked, and up to ten numbers are named', () => {
   const note = noteWith('數字 111 與 222[^1]。', { [SRC_A]: '沒有數字。' });
   assert.equal(markGaps(note, 'zh-TW', () => undefined), note);
@@ -531,7 +560,8 @@ test('a page listed twice says where its sentences are; an earlier quote line wi
   let note = gapNote(['甲[^1]，乙[^2]。', '', '### 來源', '', `[^1]: [A](${SRC_A})`, `[^2]: [A 的另一筆](${SRC_A})`]);
   note = quotes.setSourceQuotes(note, new Map([[SRC_A, ['甲為 500 元。']]]), 'zh-TW');
   const lines = note.split('\n');
-  assert.match(lines[lines.findIndex(line => line.startsWith('[^2]:')) + 1], /^ +原文：和 \[1\] 是同一個網頁/);
+  assert.match(lines[lines.findIndex(line => line.startsWith('[^2]:')) + 1], /^ +原文：和「A」是同一個網頁/);
+  assert.doesNotMatch(lines[lines.findIndex(line => line.startsWith('[^2]:')) + 1], /\[1\]/, 'no footnote number: the reading view numbers them again');
   assert.equal([...quotes.splitSourceQuotes(note).quotes.values()].flat().length, 1, 'the pointer line is not a page sentence');
   assert.equal(quotes.setSourceQuotes(note, new Map([[SRC_A, ['甲為 500 元。']]]), 'zh-TW'), note, 'again: nothing changes');
   // The same source then lists two pages: the earlier line (no site) is written again with it.

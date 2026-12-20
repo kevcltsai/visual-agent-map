@@ -864,6 +864,7 @@ export class ShareModal extends Modal {
     const advice = sizeAdvice(result.bytes, this.includeImages && this.includeDetail, thresholds);
     if (advice.level !== "ok") add(t("share.size_warn_0", formatBytes(thresholds.warn)), "vam-share-warning");
     if (advice.suggestNoImages) add(t("share.size_large_0", formatBytes(thresholds.large)), "vam-share-warning");
+    if (result.bookKindUnreadable) add(t("share.book_kind_unreadable"), "vam-share-warning");
     if (result.failedImages) add(t("share.images_failed_0", result.failedImages), "vam-share-warning");
     this.renderImageCheck();
     if (result.mermaidBlocked) add(t("share.mermaid_blocked_warning_0", result.mermaidBlocked), "vam-share-warning");

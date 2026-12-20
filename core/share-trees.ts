@@ -47,20 +47,31 @@ export function treeCardIds(nodes: readonly TreeNode[], rootId: string): Set<str
   return ids;
 }
 
+/** What the root card's note says about its book's kind (`book-kind` on the root; see core/repository-note-types.ts). */
+export interface RootKindNote {
+  bookKind?: Exclude<BookKind, "illustrated">;
+  bookKindUnreadable?: true;
+}
+
 /**
- * The kind of the book a book tree holds, or "unknown" when nothing says. The run's saved kind counts when the run works on this tree
- * (one of its chapters hangs under this root); otherwise the root card's own `book-kind` (figures or atlas) counts. A tree no run
- * works on and whose root names no kind is unknown: the caller stops and tells the owner, it never falls back to a default.
+ * The kind of the book a book tree holds, or "unknown" when nothing reliable says. The kind lives on the tree's own root card: a
+ * `book-kind` of figures or atlas is that kind, no key is an illustrated book, and a key this version cannot read is unknown (never
+ * illustrated). Without the root's note, the run's saved kind counts when the run works on this tree; otherwise unknown. The caller
+ * stops and tells the owner on unknown; it never falls back to a default.
  */
 export function bookTreeKind(
   map: { bookPipeline?: unknown },
   ids: ReadonlySet<string>,
-  rootKind?: Exclude<BookKind, "illustrated">
+  rootNote?: RootKindNote
 ): BookKind | "unknown" {
+  if (rootNote) {
+    if (rootNote.bookKindUnreadable) return "unknown";
+    return isStoredBookKind(rootNote.bookKind) ? rootNote.bookKind : "illustrated";
+  }
   const read = readBookPipeline(map);
   if (read.kind === "usable" && read.data.order.some(id => ids.has(id)))
     return isStoredBookKind(read.data.kind) ? read.data.kind : "illustrated";
-  return rootKind ?? "unknown";
+  return "unknown";
 }
 
 interface Refs {

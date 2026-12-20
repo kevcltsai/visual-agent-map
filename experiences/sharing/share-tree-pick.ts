@@ -28,7 +28,7 @@ export function treeChoices(source: ShareSource): TreeChoice[] {
   const rows = trees.map((tree): TreeChoice => {
     if (tree.type === "book") {
       const ids = treeCardIds(source.map.nodes, tree.rootId);
-      const kind = bookTreeKind(source.map, ids, source.notes.get(tree.rootId)?.bookKind);
+      const kind = bookTreeKind(source.map, ids, source.notes.get(tree.rootId));
       return kind === "unknown"
         ? { tree, kind, label: t("share.tree_option_book_unknown_0", tree.title), shown: tree.title }
         : {

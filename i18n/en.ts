@@ -2910,6 +2910,7 @@ export const en = {
   "share.tree_kind_unknown_0":
     "Cannot tell which kind of book “{0}” is (illustrated book, figures book or atlas), so nothing was shared. Finish this book's setup first, or pick another tree.",
   "share.tree_untitled": "Untitled",
+  "share.book_kind_unreadable": "This book's kind could not be read, so the file is made as an illustrated book.",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "Could not copy the selection as a branch.",
   "ui.clipboard_paste_readonly": "This map is read-only here, so nothing was pasted.",
@@ -3419,6 +3420,7 @@ export const en = {
   "ui.book_kind_atlas": "Picture sequence",
   "ui.book_kind_atlas_desc": "One picture opens one idea, and leaves you with a question.",
   "ui.book_kind_preview_label": "Sample page (not your content)",
+  "ui.book_kind_unreadable": "Unreadable (shown as illustrated book)",
   "ui.book_start_fit_all_looking_chars_0_1":
     "The book has at most about {0} characters of text; the rest of the time is for looking. All {1} cards fit.",
   "ui.book_start_fit_all_looking_words_0_1":

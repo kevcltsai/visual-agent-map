@@ -44,6 +44,7 @@ for (const [name, kind, stored] of [['illustrated book', 'illustrated', undefine
   test(`${name}: sharing the book tree carries only its cards, in the book format, and sharing the research tree carries only research`, () => {
     const full = source({ bookPipeline: run(stored) });
     assert.equal(trees.bookTreeKind(full.map, trees.treeCardIds(full.map.nodes, 'b')), kind);
+    assert.equal(trees.bookTreeKind(full.map, trees.treeCardIds(full.map.nodes, 'b'), stored ? { bookKind: stored } : {}), kind);
     const book = trees.restrictSourceToTree(full, 'b');
     assert.deepEqual(S.plain(book.map.nodes.map(n => n.id)), ['b', 'b1', 'b2']);
     assert.deepEqual(ids(share(book, 'map')), ['b', 'b1', 'b2']);
@@ -76,12 +77,20 @@ test('links and canvas items that reach the other tree are left out; those insid
   assert.deepEqual(S.plain(book.map.canvasItems.map(i => i.id)), ['t1']);
 });
 
-test('a book tree no run works on and whose root names no kind is unknown; the root names it, or the run does', () => {
-  const none = source();
-  const rootIds = trees.treeCardIds(none.map.nodes, 'b');
-  assert.equal(trees.bookTreeKind(none.map, rootIds), 'unknown');
-  assert.equal(trees.bookTreeKind(none.map, rootIds, 'atlas'), 'atlas');
-  assert.equal(trees.bookTreeKind({ bookPipeline: { garbage: true } }, rootIds), 'unknown');
-  const otherTree = { bookPipeline: run('figures') };
-  assert.equal(trees.bookTreeKind(otherTree, trees.treeCardIds(none.map.nodes, 'k')), 'unknown', 'a run of the other tree says nothing about this one');
+test('the kind comes from the root card: figures or atlas as written, no key is illustrated, an unreadable key is unknown', () => {
+  const full = source();
+  const ids = trees.treeCardIds(full.map.nodes, 'b');
+  assert.equal(trees.bookTreeKind(full.map, ids, {}), 'illustrated');
+  assert.equal(trees.bookTreeKind(full.map, ids, { bookKind: 'atlas' }), 'atlas');
+  assert.equal(trees.bookTreeKind(full.map, ids, { bookKind: 'figures' }), 'figures');
+  assert.equal(trees.bookTreeKind(full.map, ids, { bookKindUnreadable: true }), 'unknown');
+});
+
+test('without the root note, the run counts only when it works on this tree; otherwise the kind is unknown', () => {
+  const full = source();
+  const ids = trees.treeCardIds(full.map.nodes, 'b');
+  assert.equal(trees.bookTreeKind(full.map, ids), 'unknown');
+  assert.equal(trees.bookTreeKind({ bookPipeline: { garbage: true } }, ids), 'unknown');
+  assert.equal(trees.bookTreeKind({ bookPipeline: run('figures') }, ids), 'figures');
+  assert.equal(trees.bookTreeKind({ bookPipeline: run('figures') }, trees.treeCardIds(full.map.nodes, 'k')), 'unknown', 'a run of the other tree says nothing about this one');
 });

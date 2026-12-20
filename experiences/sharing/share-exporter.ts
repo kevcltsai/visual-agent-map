@@ -57,6 +57,7 @@ import {
 } from "./share-format";
 import { renderEbookHtml, renderEbookShell, renderShareHtml, renderShareShell, serializeEbookJson } from "./share-html";
 import { isStoredBookKind, type StoredBookKind } from "../../core/book-pipeline/book-kind";
+import { bookRootOf } from "../../core/book-tree";
 import { readBookPipeline } from "../../core/book-pipeline/model";
 import { toEbookPayload } from "./share-ebook-format";
 import { ebookViewerUiFor } from "./share-ebook-text";
@@ -167,12 +168,29 @@ export function bookKindOfRun(map: Pick<MapDocument, "bookPipeline">): StoredBoo
   const read = readBookPipeline(map);
   return read.kind === "usable" && isStoredBookKind(read.data.kind) ? read.data.kind : undefined;
 }
+/**
+ * The kind of the book being shared, taken from the book tree's own root (`book-kind` on the book root; the only root of an older
+ * one-book map). A map with several books keeps each kind on its own tree, so the run's copy (the active book's) is only the answer
+ * when the root's note is not available. A `book-kind` this version cannot read is reported as `unreadable`, never as illustrated.
+ */
+export function bookKindOfSource(source: Pick<ShareSource, "map" | "notes">): {
+  kind: StoredBookKind | undefined;
+  unreadable: boolean;
+} {
+  const root = bookRootOf(source.map.nodes);
+  const note = root ? source.notes?.get(root.id) : undefined;
+  if (!note) return { kind: bookKindOfRun(source.map), unreadable: false };
+  if (note.bookKindUnreadable) return { kind: undefined, unreadable: true };
+  return { kind: isStoredBookKind(note.bookKind) ? note.bookKind : undefined, unreadable: false };
+}
 export type ShareProgress =
   | { phase: "render"; done: number; total: number }
   | { phase: "images"; done: number; total: number }
   | { phase: "assemble"; done: number; total: number };
 
 export interface ShareBuildResult {
+  /** The book's kind is on its root but this version cannot read it: the file is made as a plain illustrated book and the dialog says so. */
+  bookKindUnreadable?: true;
   payload: SharePayload;
   /** The finished file text; absent when the leak gate blocked it. */
   html?: string;
@@ -1384,7 +1402,7 @@ export class ShareExporter {
       options.layout === "ebook" && isIllustratedBook(this.source)
         ? {
             ui: ebookViewerUiFor(language),
-            payload: toEbookPayload(payload, bookLeftOutIds(this.source.map), bookKindOfRun(this.source.map))
+            payload: toEbookPayload(payload, bookLeftOutIds(this.source.map), bookKindOfSource(this.source).kind)
           }
         : null;
     if (ebook) {
@@ -1454,7 +1472,8 @@ export class ShareExporter {
       leakTopics,
       failedImages: scoped.failedImages,
       mermaidUndrawn: undrawn,
-      mermaidBlocked: blocked
+      mermaidBlocked: blocked,
+      ...(ebook && bookKindOfSource(this.source).unreadable ? { bookKindUnreadable: true as const } : {})
     };
     if (leakCategories.length) return { ...shared, bytes: 0 };
     const html = ebook ? renderEbookHtml(ebook.payload, ebook.ui) : renderShareHtml(payload, ui);

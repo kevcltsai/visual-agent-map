@@ -40,6 +40,17 @@ export function planBookTree(
   };
 }
 
+/**
+ * The root a book's own settings (its kind among them) live on: the root marked as a book tree; else, on a map with no marked root
+ * (an older one-book map), its only root. With several roots and none marked there is no answer, never "the first one".
+ */
+export function bookRootOf<T extends Pick<MapNode, "parentId" | "treeKind">>(nodes: readonly T[]): T | undefined {
+  const roots = nodes.filter(node => !node.parentId);
+  const marked = roots.filter(node => node.treeKind === "book");
+  if (marked.length === 1) return marked[0];
+  return marked.length === 0 && roots.length === 1 ? roots[0] : undefined;
+}
+
 /** The cards of the book tree, in note order (root first): the root carries the mark, every chapter hangs on the root. */
 export function bookTreeNodes(plan: BookTreePlan, notes: readonly MapNode[]): MapNode[] {
   return [plan.root, ...plan.chapters].map((card, index) => {
@@ -51,4 +62,24 @@ export function bookTreeNodes(plan: BookTreePlan, notes: readonly MapNode[]): Ma
 /** The links from the book back to the research: the book to the topic, each chapter to its branch. */
 export function bookTreeRelations(plan: BookTreePlan): TopicRelation[] {
   return [plan.root, ...plan.chapters].map(card => ({ kind: "derives_from", from: card.id, to: card.sourceId }));
+}
+
+/**
+ * The cards of the research side of a map: every card that is not in a book tree (a tree whose root is marked `treeKind: "book"`).
+ * Counting research progress over these keeps the empty book cards out of the total. Pure; a map with no book tree comes back whole.
+ */
+export function withoutBookTrees<T extends Pick<MapNode, "id" | "parentId" | "treeKind">>(nodes: readonly T[]): T[] {
+  if (!nodes.some(node => node.treeKind === "book")) return [...nodes];
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const inBook = (node: T): boolean => {
+    const seen = new Set<string>();
+    let cur: T | undefined = node;
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      if (!cur.parentId) return cur.treeKind === "book";
+      cur = byId.get(cur.parentId);
+    }
+    return false;
+  };
+  return nodes.filter(node => !inBook(node));
 }

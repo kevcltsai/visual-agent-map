@@ -1,3 +1,4 @@
+import { bookRootOf } from "../../core/book-tree";
 import { bookLanguage } from "../../core/book-pipeline/run-models";
 import { refusedWithoutWeb } from "./web-switch";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
@@ -35,6 +36,7 @@ import { Modal } from "obsidian";
 import { type ResearchRun } from "./research-run";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
+import { chapterReferenceSources } from "./chapter-ref-sources";
 
 /** What starting and running a picture book needs from the map view. */
 export interface BookStartHost {
@@ -119,7 +121,7 @@ export class BookStart {
   }
   /** The bar's "Book settings": the root topic's six settings as the run reads them (its own value, else the plan's decision), read-only. */
   async showBookSettings(): Promise<void> {
-    const root = this.map?.nodes.find(node => !node.parentId);
+    const root = this.map ? bookRootOf(this.map.nodes) : undefined;
     const run = this.map ? readBookPipeline(this.map) : undefined;
     try {
       if (!root) throw new Error("missing");
@@ -132,8 +134,12 @@ export class BookStart {
           card.tokenLimit ?? null,
           // The run's own reading time (an older run has none: nothing is shown, and the old hint stays).
           run?.kind === "usable" ? run.data.lengthPlan?.minutes : undefined,
-          // The run's own copy of the kind (an older run has none and reads as illustrated); no run, nothing shown.
-          run?.kind === "usable" ? bookKindOf(run.data.kind) : undefined
+          // The kind is the book tree's own (its root's `book-kind`); a value this version cannot read is said so, never shown as illustrated.
+          card.bookKindUnreadable
+            ? "unreadable"
+            : run?.kind === "usable" || card.bookKind
+              ? bookKindOf(card.bookKind ?? (run?.kind === "usable" ? run.data.kind : undefined))
+              : undefined
         )
       );
     } catch {
@@ -340,9 +346,17 @@ export class BookStart {
     };
     this.bookBar.bookAuthoring.set(node.path, Date.now());
     try {
+      // The research cards this chapter points at (cross-map references) are read now, from the originals: their latest text, nothing stored.
+      const linked = this.map
+        ? await chapterReferenceSources(this.map, node.id, this.plugin.repo.knowledgeRefIO(), "chapter-refs").catch(
+            () => ({ group: null, cut: 0 })
+          )
+        : { group: null, cut: 0 };
+      if (linked.cut)
+        this.plugin.logs.appendLog("warn", `Book chapter ${node.id}: ${linked.cut} linked cards not sent`);
       await this.researchRun.researchCard(node, {
-        // A chapter is written from its requirements alone: no map sources, no research plan.
-        choices: { ...choices, referenceGroups: [] },
+        // A chapter is written from its requirements and the research cards linked to it: no map sources, no research plan.
+        choices: { ...choices, referenceGroups: linked.group ? [linked.group] : [] },
         plan: "none",
         signal: input.signal,
         charts: false,

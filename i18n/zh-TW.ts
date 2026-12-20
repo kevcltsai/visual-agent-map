@@ -167,7 +167,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.shortcut_toggle_collapse": "收合或展開卡片",
   "ui.shortcut_remove": "把卡片從圖中移除",
   "ui.shortcut_card_tools": "移到卡片的工具",
-  "ui.shortcut_context_menu": "開啟卡片選單",
+  "ui.shortcut_context_menu": "開啟選取的卡片、圖片或錨點的選單",
   "ui.shortcut_search_map": "搜尋心智圖",
   "ui.shortcut_undo": "復原",
   "ui.shortcut_redo": "重做",
@@ -195,7 +195,7 @@ export const zhTW: Record<TranslationKey, string> = {
     "找不到 Claude Code CLI。請安裝並檢查設定的路徑。",
   "ui.claude_usage_notice": "送到 Claude 之前",
   "ui.vam_runs_ai_tasks_through_your_claude_code_account_and_uses":
-    "為了回答，VAM 會把你的訊息、目前心智圖中這項工作需要的內容（以及你附上的筆記）透過這台電腦上登入的 Claude Code 送到 Claude，並使用你的 Claude 帳號額度；可用多少依你的 Claude 方案而定。",
+    "為了回答，VAM 會把你的訊息、目前心智圖中這項工作需要的內容（以及你附上的筆記和圖片）透過這台電腦上登入的 Claude Code 送到 Claude，並使用你的 Claude 帳號額度；可用多少依你的 Claude 方案而定。",
   "ui.install_and_connect_claude_code": "安裝並連接 Claude Code",
   "ui.claude_code_is_only_needed_for_ai_tasks": "只有 AI 任務需要 Claude Code；你仍可建立及編輯心智圖。",
   "ui.install_claude_code_and_sign_in_with_your_claude_account": "安裝 Claude Code，並使用 Claude 帳號登入：",
@@ -372,7 +372,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_height_label": "卡片高度",
   "ui.codex_allowance_notice": "送到 Codex 之前",
   "ui.vam_runs_ai_tasks_through_your_signed_in_codex_account_and_u":
-    "為了回答，VAM 會把你的訊息、目前心智圖中這項工作需要的內容（以及你附上的筆記）透過你登入的 Codex 帳號送到 Codex，並使用該帳號的 Codex 額度；可用多少依你的 ChatGPT 方案而定。",
+    "為了回答，VAM 會把你的訊息、目前心智圖中這項工作需要的內容（以及你附上的筆記和圖片）透過你登入的 Codex 帳號送到 Codex，並使用該帳號的 Codex 額度；可用多少依你的 ChatGPT 方案而定。",
   "ui.understand_and_run": "同意並送出",
   "ui.install_and_connect_codex": "安裝並連接 Codex",
   "ui.open_the_official_codex_cli_installation_guide_and_complete": "開啟官方 Codex CLI 安裝指南並完成安裝：",

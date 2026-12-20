@@ -95,6 +95,24 @@ test('rename-batch: moves apply in event order; a chain follows and a rollback e
   assert.equal(rebaseMapNotePaths(map, batch.chainRebase([])), false);
 });
 
+test('rename-batch: canvas pictures follow a moved file or folder, other canvas items are left alone', () => {
+  const map = {
+    nodes: [{ path: 'M/Map.md' }],
+    canvasItems: [
+      { id: 'i1', kind: 'image', path: 'M/Attachments/a.png', x: 0, y: 0, w: 1, h: 1 },
+      { id: 'i2', kind: 'annotated-image', path: 'M/Attachments/b.png', x: 0, y: 0, w: 1, h: 1, anchors: [] },
+      { id: 't1', kind: 'text', text: 'M/Attachments/a.png', x: 0, y: 0 },
+      { id: 'u1', kind: 'future', path: 'M/Attachments/a.png' }
+    ]
+  };
+  const folder = path => (path.startsWith('M/') ? `N/${path.slice(2)}` : path);
+  assert.equal(rebaseMapNotePaths(map, folder), true);
+  assert.deepEqual(map.canvasItems.map(item => item.path ?? item.text), ['N/Attachments/a.png', 'N/Attachments/b.png', 'M/Attachments/a.png', 'M/Attachments/a.png']);
+  const onlyPicture = { nodes: [], canvasItems: [{ id: 'i1', kind: 'image', path: 'x.png', x: 0, y: 0, w: 1, h: 1 }] };
+  assert.equal(rebaseMapNotePaths(onlyPicture, batch.chainRebase([['x.png', 'y.png']])), true, 'a renamed picture alone is a change');
+  assert.equal(onlyPicture.canvasItems[0].path, 'y.png');
+});
+
 test('rename-batch: path lists change only where an old path is named', () => {
   assert.deepEqual(plain(batch.rebasePathList(['n/a.md', 'other.md'], [['n/a.md', 'm/a.md'], ['m/a.md', 'z/a.md']])), ['z/a.md', 'other.md']);
   assert.equal(batch.rebasePathList(['other.md'], [['n/a.md', 'm/a.md']]), null);

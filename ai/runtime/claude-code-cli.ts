@@ -528,6 +528,9 @@ export class ClaudeCodeCliRuntime {
             onStructuredJson: controls.onStructuredJson
           })
         : null;
+      // A streamed run without the observer (an image, or plain streamed text) still reports its call facts, above all
+      // the token usage of its result record: without them the usage panel never counted a chat about a picture.
+      const streamFacts = streaming && !observer ? new ClaudeTranscriptFacts() : null;
       const readStreamLine = (line: string): void => {
         // The CLI can print plain-text warnings between JSON records; only records carry task state.
         if (!line.trim().startsWith("{")) return;
@@ -542,6 +545,7 @@ export class ClaudeCodeCliRuntime {
         }
         activity.read(parsedLine);
         observer?.read(parsedLine);
+        streamFacts?.read(parsedLine);
         const record = parsedLine as {
           type?: string;
           parent_tool_use_id?: string | null;
@@ -599,6 +603,7 @@ export class ClaudeCodeCliRuntime {
         settled = true;
         cleanup();
         if (observer) reportMilestones(observer.milestones());
+        else if (streamFacts) reportMilestones(streamFacts.milestones());
         if (error) reject(error);
         else resolve(result ?? "");
       };

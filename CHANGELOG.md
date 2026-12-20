@@ -37,6 +37,14 @@
 
 ### Fixed
 
+- Renaming a map, or moving or renaming its folder or a picture in the file explorer, no longer leaves the pictures on its canvas blank: plain and annotated pictures follow the move, with their anchors and notes.
+- A picture in a note written as `![](path)` can now be replaced by its translated version, like one written as `![[path]]`.
+- While the current model is a Claude one, the picture translation buttons are off beside the "needs Codex" hint, instead of failing after a click.
+- An annotated picture with 200 anchors says so when you start placing one, before you type its note, instead of after.
+- The notice before the first send to Claude or Codex says pictures you include are sent too.
+- A map chat about a picture now counts in the usage panel (today and this map); its tokens were left out before.
+- Shift+F10 on a Mac opens the menu of the selected card, picture or anchor, as the keyboard help says; macOS never sent that menu.
+- Clicking an anchor linked to the central topic, or to the picture's own root, no longer hides the whole map and the picture's "Show all" button with it.
 - Typing on the map is no longer broken off when a research run ends: text being composed with an input method (Chinese, Japanese, Korean) stays, the cursor stays where it was in a card's title or summary, and the next key no longer replaces the whole text of a text block.
 - While a picture book is written, the open map no longer reads all its notes again after every step; a note changed outside VAM is read alone, and the map is drawn again only when something looks different.
 - Opening, dragging and typing on a map with many cards and pictures does less measuring and redrawing, and research on many cards reads each note once.

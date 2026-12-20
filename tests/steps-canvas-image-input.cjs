@@ -231,8 +231,9 @@ test('D11: topic selection mode registers only the right-click (greyed image men
   for (const [name, options] of [['integration', { integration: true }]]) {
     const h = await harness(options);
     h.view.imageDrop.setupCanvasImageInput();
-    // V3.3 G04-y: the image's own menu (greyed rows) is the one entry still bound; drop, drag and paste stay unregistered.
-    assert.deepEqual(Object.keys(h.view.mapCanvas.viewportEl.listeners), ['contextmenu'], name);
+    // V3.3 G04-y: the image's own menu (greyed rows) is the one entry still bound, with the Mac menu key that opens it;
+    // drop, drag and paste stay unregistered.
+    assert.deepEqual(Object.keys(h.view.mapCanvas.viewportEl.listeners).sort(), ['contextmenu', 'keydown'], name);
     const event = dropEvent([file(png())]);
     h.view.imageDrop.onCanvasDrop(event);
     await h.settle();
@@ -244,7 +245,7 @@ test('D11: topic selection mode registers only the right-click (greyed image men
   }
   const h = await harness();
   h.view.imageDrop.setupCanvasImageInput();
-  for (const name of ['dragover', 'drop', 'contextmenu']) assert.ok(h.view.mapCanvas.viewportEl.listeners[name]?.length, name);
+  for (const name of ['dragover', 'drop', 'contextmenu', 'keydown']) assert.ok(h.view.mapCanvas.viewportEl.listeners[name]?.length, name);
 });
 
 test('context menu on the empty canvas offers Insert image; on a card it does not', async () => {

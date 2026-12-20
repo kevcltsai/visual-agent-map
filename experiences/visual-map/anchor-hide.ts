@@ -36,15 +36,26 @@ export function anchorHiddenTopicIds(
   if (!stack.length) return out;
   const known = new Set(nodes.map(node => node.id));
   const kids = new Map<string, string[]>();
+  const parents = new Map<string, string>();
   for (const node of nodes) {
     if (!node.parentId) continue;
+    parents.set(node.id, node.parentId);
     const list = kids.get(node.parentId);
     if (list) list.push(node.id);
     else kids.set(node.parentId, [node.id]);
   }
+  // A picture's own root topic and the topics above it are never hidden by an anchor: hiding them took the root card,
+  // and with it the picture's "show all" button, so a click on an anchor linked to the central topic emptied the map
+  // with no way back but clicking that same anchor again. Their branches stay unless another linked topic reaches them.
+  const kept = new Set<string>();
+  for (const item of items) {
+    if (!isAnnotatedImage(item) || item.topicId === undefined) continue;
+    for (let id: string | undefined = item.topicId; id !== undefined && !kept.has(id); id = parents.get(id))
+      kept.add(id);
+  }
   while (stack.length) {
     const id = stack.pop()!;
-    if (out.has(id) || !known.has(id)) continue;
+    if (out.has(id) || !known.has(id) || kept.has(id)) continue;
     out.add(id);
     stack.push(...(kids.get(id) ?? []));
   }

@@ -1,7 +1,11 @@
 import type { MapDocument } from "../map-model";
 import { rebaseLegacyAimNotePaths } from "./legacy-aim-paths";
 
-/** Point node paths and retained legacy AIM references at moved notes. Returns whether anything changed. */
+/**
+ * Point node paths, retained legacy AIM references and the files of canvas pictures (plain and annotated) at moved
+ * files. A picture stores its vault path, so a map or folder rename that skipped it left the picture blank. Returns
+ * whether anything changed.
+ */
 export function rebaseMapNotePaths(map: MapDocument, rebase: (path: string) => string): boolean {
   let changed = false;
   const move = (path: string): string => {
@@ -10,6 +14,9 @@ export function rebaseMapNotePaths(map: MapDocument, rebase: (path: string) => s
     return next;
   };
   for (const node of map.nodes) node.path = move(node.path);
+  for (const item of map.canvasItems ?? [])
+    if ((item.kind === "image" || item.kind === "annotated-image") && "path" in item && typeof item.path === "string")
+      item.path = move(item.path);
   if (map.aim) rebaseLegacyAimNotePaths(map.aim, move);
   return changed;
 }

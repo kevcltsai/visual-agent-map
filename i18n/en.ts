@@ -178,7 +178,7 @@ export const en = {
   "ui.shortcut_toggle_collapse": "Collapse or expand the card",
   "ui.shortcut_remove": "Remove the card from the map",
   "ui.shortcut_card_tools": "Reach the card's tools",
-  "ui.shortcut_context_menu": "Open the card's menu",
+  "ui.shortcut_context_menu": "Open the menu of the selected card, picture or anchor",
   "ui.shortcut_search_map": "Search the map",
   "ui.shortcut_undo": "Undo",
   "ui.shortcut_redo": "Redo",
@@ -208,7 +208,7 @@ export const en = {
     "Claude Code CLI was not found. Install it and check the configured path.",
   "ui.claude_usage_notice": "Before sending to Claude",
   "ui.vam_runs_ai_tasks_through_your_claude_code_account_and_uses":
-    "To answer, VAM sends your message and what the task needs from the current map (and any notes you include) to Claude, through the Claude Code sign-in on this computer. It uses your Claude account's usage; how much you can use depends on your Claude plan.",
+    "To answer, VAM sends your message and what the task needs from the current map (and any notes and pictures you include) to Claude, through the Claude Code sign-in on this computer. It uses your Claude account's usage; how much you can use depends on your Claude plan.",
   "ui.install_and_connect_claude_code": "Install and connect Claude Code",
   "ui.claude_code_is_only_needed_for_ai_tasks":
     "Claude Code is only needed for AI tasks. You can create and edit mind maps without it.",
@@ -401,7 +401,7 @@ export const en = {
   "ui.card_height_label": "Card height",
   "ui.codex_allowance_notice": "Before sending to Codex",
   "ui.vam_runs_ai_tasks_through_your_signed_in_codex_account_and_u":
-    "To answer, VAM sends your message and what the task needs from the current map (and any notes you include) to Codex, through your signed-in Codex account. It uses that account's Codex allowance; how much you can use depends on your ChatGPT plan.",
+    "To answer, VAM sends your message and what the task needs from the current map (and any notes and pictures you include) to Codex, through your signed-in Codex account. It uses that account's Codex allowance; how much you can use depends on your ChatGPT plan.",
   "ui.understand_and_run": "Agree and send",
   "ui.install_and_connect_codex": "Install and connect Codex",
   "ui.open_the_official_codex_cli_installation_guide_and_complete":

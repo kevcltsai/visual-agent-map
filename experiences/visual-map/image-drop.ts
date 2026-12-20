@@ -1,3 +1,5 @@
+import { Platform } from "obsidian";
+import { openMenuFromKey } from "./menu-key";
 import { type ImageFileRefusal, imageFilesFrom, readImageFile, imageSize } from "./image-input";
 import { type TranslationKey, t } from "../../i18n";
 import { type MapSession, type Action } from "./session/map-session";
@@ -91,6 +93,8 @@ export class ImageDrop {
     // condition there must also set the image menu's `off` reason.
     // V3.3 G04-z: a card answers too while the notes load (its ⋯ list opens then, writing rows greyed); in topic selection
     // the card has no ⋯, so it gets no menu either.
+    // Shift+F10 on a Mac sends no contextmenu: send it to the focused card, picture or anchor (menu-key.ts).
+    viewport.addEventListener("keydown", event => openMenuFromKey(event, Platform.isMacOS));
     viewport.addEventListener("contextmenu", event => {
       const target = event.target as Element | null;
       if (

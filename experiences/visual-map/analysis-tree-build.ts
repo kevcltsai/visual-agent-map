@@ -3,7 +3,7 @@ import { TopicSelection } from "./topic-selection";
 import { t, type ContentLanguage } from "../../i18n";
 import { Notice } from "obsidian";
 import { plainFailure } from "../../ai/plain-error";
-import { clone, type MapDocument, type MapNode } from "../../map-model";
+import { clone, type MapDocument, type MapNode, type TopicRelation } from "../../map-model";
 import { layoutOf, type HeightOf } from "../../map-layout";
 import { allowsBranchLayout } from "../../layouts/compose";
 import { isManagedMapPath, type Note } from "../../repository";
@@ -33,6 +33,7 @@ import {
 } from "../../core/analysis-commit";
 import { addAnalysisTree, analysisTreeNode } from "../../core/analysis-commit-here";
 import { AnalysisDraftError } from "../../core/analysis-draft-service";
+import { BookTreeBuild } from "./book-tree-build";
 import type { App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -48,7 +49,11 @@ export interface AnalysisTreeHost {
   usageMapField(): { usageMapPath?: string };
   writeNewBranches(
     before: MapDocument,
-    create: (copies: MapNode[]) => Promise<void>,
+    create: (
+      copies: MapNode[],
+      pairs: Array<{ from: string; to: string }>,
+      relations: TopicRelation[]
+    ) => Promise<void>,
     placeTree: (nodes: MapNode[], copies: MapNode[], map: MapDocument) => MapNode[]
   ): Promise<MapNode[]>;
   contentLanguage(map: MapDocument, goal: string): ContentLanguage;
@@ -91,6 +96,10 @@ export class AnalysisTreeBuild {
       ? defaultScope(map, this.host.selection().state.selected)
       : { kind: "choose" as const };
     new AnalysisDraftModal(this.app, this.buildHost(picked.kind === "choose" ? null : picked.rootId)).open();
+  }
+  /** "Make a book tree": a book tree from the selected topic, on this same map (see book-tree-build.ts). */
+  makeBook(): void {
+    void new BookTreeBuild(this.host).make();
   }
   /** The Build window's inputs when it was closed without creating (this view's memory only; created or reloaded: empty). */
   private analysisBuildMemo: AnalysisBuildMemo | null = null;

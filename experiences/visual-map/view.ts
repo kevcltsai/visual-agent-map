@@ -1999,7 +1999,7 @@ export class VisualAgentMapView extends ItemView {
       captureSession: () => this.mapQueue.captureBackgroundSession(),
       usageMapField: () => this.cardContext.usageMapField(),
       writeNewBranches: (before, create, placeTree) =>
-        this.crossMapPaste.writeNewBranches(before, null, copies => create(copies), undefined, placeTree),
+        this.crossMapPaste.writeNewBranches(before, null, create, undefined, placeTree),
       contentLanguage: (map, goal) => outputLanguageForMap(map, this.plugin.settings.language, goal),
       cardHeightOf: () => this.mapLayout.cardHeightOf,
       openInNewTab: async path => (await this.plugin.openMapInNewTab(path))?.path === path,
@@ -2007,8 +2007,8 @@ export class VisualAgentMapView extends ItemView {
       focusNode: node => this.mapCamera.focusNode(node, false)
     }));
   }
-  openAnalysisBuild(): void {
-    this.analysisTree.open();
+  openAnalysisBuild(book = false): void {
+    void (book ? this.analysisTree.makeBook() : this.analysisTree.open());
   }
   /**
    * reorder_topics: the listed children of `parent` take the given order among their siblings, in one undoable Map.md change,

@@ -1,6 +1,9 @@
 // Pure rules for the tinted area behind each tree (question tree / knowledge tree). The view draws what this returns.
 import { boundaryBounds, type Rect } from "./canvas-items";
 
+/** The kinds of tree that get an area: a question tree, a knowledge tree and a book tree. */
+export type ZoneKind = "issue" | "knowledge" | "book";
+
 /** A card of the map, as far as the zones care. */
 export interface ZoneNode {
   id: string;
@@ -10,23 +13,30 @@ export interface ZoneNode {
 /** One tree that gets an area: its root, its kind and every card in it. */
 export interface ZoneTree {
   rootId: string;
-  kind: "issue" | "knowledge";
+  kind: ZoneKind;
   ids: string[];
 }
 /** The area behind a tree. */
 export interface Zone {
   rootId: string;
-  kind: "issue" | "knowledge";
+  kind: ZoneKind;
   rect: Rect;
 }
+
+/** The name each kind of tree shows on its area. */
+export const TREE_KIND_KEY = {
+  issue: "ui.tree_kind_analysis",
+  knowledge: "ui.tree_kind_topdown",
+  book: "ui.tree_kind_book"
+} as const;
 
 /** Space around the cards, and the extra space above them for the name. */
 export const ZONE_PAD = 16;
 export const ZONE_TITLE = 32;
 
 /**
- * Which trees get an area. A root marked `analysis` always does (a question tree, even alone); an unmarked root only when it
- * has cards below it (a knowledge tree). A root in `skipRoots` (a picture's topic) never does.
+ * Which trees get an area. A root marked `analysis` always does (a question tree, even alone), and so does one marked `book`
+ * (a book tree); an unmarked root only when it has cards below it (a knowledge tree). A root in `skipRoots` (a picture's topic) never does.
  */
 export function zoneTrees(nodes: readonly ZoneNode[], skipRoots: ReadonlySet<string> = new Set()): ZoneTree[] {
   const byId = new Map(nodes.map(node => [node.id, node]));
@@ -54,9 +64,10 @@ export function zoneTrees(nodes: readonly ZoneNode[], skipRoots: ReadonlySet<str
   const result: ZoneTree[] = [];
   for (const [rootId, ids] of trees) {
     if (skipRoots.has(rootId)) continue;
-    const issue = byId.get(rootId)?.treeKind === "analysis";
-    if (!issue && ids.length < 2) continue;
-    result.push({ rootId, kind: issue ? "issue" : "knowledge", ids });
+    const mark = byId.get(rootId)?.treeKind;
+    const kind: ZoneKind = mark === "analysis" ? "issue" : mark === "book" ? "book" : "knowledge";
+    if (kind === "knowledge" && ids.length < 2) continue;
+    result.push({ rootId, kind, ids });
   }
   return result;
 }

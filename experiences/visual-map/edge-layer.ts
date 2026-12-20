@@ -16,7 +16,7 @@ import { ringMembers } from "./image-ring";
 import { relationPairKey } from "./relation-editor";
 import { branchDirectionResolver, edgeBoxReader, lineKind, treeDepthResolver } from "./tree-edge-rules";
 import type { PlainTabBar } from "./plain-tab-bar";
-import { ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTree } from "./tree-zones";
+import { TREE_KIND_KEY, ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTree } from "./tree-zones";
 import {
   edgePathData,
   fishboneSpinePathData,
@@ -197,11 +197,11 @@ export class EdgeLayer {
       this.mapCanvas.zoneEls.clear();
       for (const zone of zones) {
         const group = createSvg("g");
-        group.addClass("vam-tree-zone", zone.kind === "issue" ? "is-issue" : "is-knowledge");
+        group.addClass("vam-tree-zone", `is-${zone.kind}`);
         const rect = createSvg("rect");
         rect.setAttribute("rx", "18");
         const label = createSvg("text");
-        label.textContent = t(zone.kind === "issue" ? "ui.tree_kind_analysis" : "ui.tree_kind_topdown");
+        label.textContent = t(TREE_KIND_KEY[zone.kind]);
         group.append(rect, label);
         zonesEl.appendChild(group);
         this.mapCanvas.zoneEls.set(zone.rootId, { rect, label });

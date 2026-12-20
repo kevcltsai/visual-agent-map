@@ -24,7 +24,8 @@ function panel(ready) {
 const reply = text => ({ role: 'assistant', text, lines: [{ status: 'done' }] });
 
 test('typed intent: a sent message naming a book sets the intent and the offer appears', () => {
-  for (const text of ['幫我做一本圖文書', '做繪本', '写一本书', '我想要一本书', '做图文书', '做绘本', 'Make a Picture Book about tea', '我想做一本關於咖啡的圖文書']) {
+  for (const text of ['幫我做一本圖文書', '做繪本', '写一本书', '我要一本书', '做图文书', '做绘本', 'Make a Picture Book about tea', '我想做一本關於咖啡的圖文書',
+    '我要一本圖文書', '給我一本繪本', '把這張圖整理成一本書', '轉成繪本', '出一本圖文書', 'Turn this map into a picture book']) {
     const p = panel('ok');
     p.noteSent(text);
     assert.equal(p.bookFlow.bookIntent, true, text);
@@ -35,11 +36,23 @@ test('typed intent: a sent message naming a book sets the intent and the offer a
 });
 
 test('typed intent: research about books or picture books is research, not a book to make (live 2026-12-20: 研究台灣繪本產業)', () => {
-  for (const text of ['研究台灣繪本產業', '研究圖文書市場', '推薦一本書', '圖文書是什麼？', 'Research the picture book market']) {
+  for (const text of ['研究台灣繪本產業', '研究圖文書市場', '推薦一本書', '圖文書是什麼？', 'Research the picture book market',
+    '幫我做台灣繪本產業的研究', '研究繪本產業並寫一份報告', '繪本編輯這個職業', 'Research the picture book market and write a summary']) {
     const p = panel('ok');
     p.noteSent(text);
     assert.equal(p.bookFlow.bookIntent, false, text);
     assert.equal(p.bookOutline, false, `${text}: research is not skipped`);
+  }
+});
+
+test('typed intent: the book example the chat offers, as sent in every language, still asks for a book', () => {
+  for (const lang of ['zh-TW', 'zh-CN', 'en']) {
+    const text = read(`i18n/${lang}.ts`).match(/"ui\.map_chat_example_book_prompt":\s*"([^"]+)"/)[1];
+    const p = panel('ok');
+    p.noteSent(text);
+    assert.equal(p.bookFlow.bookIntent, true, `${lang}: ${text}`);
+    p.noteSent(text.replace(/主題|主题|topic/, '台灣咖啡的歷史與產地'));
+    assert.equal(p.bookFlow.bookIntent, true, `${lang}: a long topic`);
   }
 });
 

@@ -9,12 +9,25 @@ import {
 import type { MapChatBookLength } from "../../core/map-chat-context";
 import { bookStartFit, renderReadingChoice } from "./book-pipeline-start-modal";
 
-/** Words in a sent message that ask for a picture book (zh-TW, zh-CN, en). */
-export const BOOK_WORDS = /圖文書|图文书|繪本|绘本|一本書|一本书|picture\s*book/i;
-/** The owner wants a book made ("做一本書"), not one recommended or explained ("推薦一本書"). */
-const MAKE_WORDS =
-  /做|寫|写|製|制作|編|编|變成|变成|產生|产生|生成|想要|\b(?:make|create|write|turn|build|want|generate)\b/i;
-export const asksForBook = (text: string): boolean => BOOK_WORDS.test(text) && MAKE_WORDS.test(text);
+/**
+ * A request to make a picture book (zh-TW, zh-CN, en): a make/give verb right before the book word, with at most a few characters
+ * between ("做一本圖文書", "我要一本书", "把這張圖整理成一本書", "做一本關於咖啡的圖文書", "make a picture book", "turn this into a
+ * picture book"), and the book word ending its phrase. A book named anywhere else is not one: "研究台灣繪本產業", "幫我做台灣繪本產業的研究"
+ * (the book word is part of what is studied), "推薦一本書", "繪本編輯這個職業", "Research the picture book market and write a summary".
+ */
+const ZH_STOP = "，。！？,.!?;；\n";
+const ZH_VERB =
+  "(?:做成|做|寫成|寫|写成|写|整理成|變成|变成|轉成|转成|改成|製作|制作|編成|编成|編|编|生成|產生|产生|想要|要|給我|给我|來|来|(?<![列找指提選选挑看說说])出)";
+/** Between the verb and the book: a few characters, or "一本關於…的" with a longer topic. */
+const ZH_GAP = `(?:[^${ZH_STOP}]{0,6}?|[^${ZH_STOP}]{0,4}?(?:關於|关于|有關|有关|講|讲|介紹|介绍)[^${ZH_STOP}]{1,24}?的)`;
+/** The book word: a picture-book word, or a plain 書/书 counted from an "一本"/"本" before it. */
+const ZH_BOOK = "(?:圖文書|图文书|繪本|绘本|圖解書|图解书|(?<=本[^，。！？,.!?\n]{0,26})[書书])";
+/** The book word ends its phrase: not "繪本產業" or "圖文書市場". */
+const ZH_END = "(?=$|[\\s，。！？,.!?;；:：、」』）)]|吧|嗎|吗|呢|了|給|给|關於|关于|講|讲|介紹|介绍|讓|让|來|来)";
+const ZH_ASK = new RegExp(`${ZH_VERB}${ZH_GAP}${ZH_BOOK}${ZH_END}`, "u");
+const EN_ASK =
+  /\b(?:make|create|write|build|generate|produce|draft|want|need|(?:turn|convert)\b[^.!?\n]{0,40}?\binto)\s+(?:(?:me|us)\s+)?(?:(?:a|an|my|one|the)\s+)?(?:[\w'-]+\s+){0,2}?(?:picture\s*books?|illustrated\s+books?)\b(?!\s+(?:market|industry|industries|publishing|editors?|sales|trends?|business|sector|field|research|reports?)\b)/i;
+export const asksForBook = (text: string): boolean => ZH_ASK.test(text) || EN_ASK.test(text);
 
 /** What the owner answered before the outline: who the book is for (may be empty) and how long they want to read. */
 export interface BookAnswer {

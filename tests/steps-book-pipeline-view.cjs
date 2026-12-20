@@ -249,6 +249,10 @@ test('issue text: neutral codes become Chinese reasons; unknown codes get the ge
   assert.equal(ui.bookIssueText('proof failed: no_open_page'), '校對時一個來源頁都打不開，無法核對。請按「重跑這張」，或打開卡片自己查證。');
   assert.equal(ui.bookIssueText('proof failed: no_body'), '這張卡還沒有正文，沒東西可校對。請按「重跑這張」重寫，或打開卡片自己補上內文。');
   assert.equal(ui.bookIssueText('write failed: no_body'), 'AI 這次沒寫出正文，卡片維持原樣。請按「重跑這張」再寫一次。');
+  // A fix round that brought no text back: the chapter keeps its text, the line says so and still names what is open.
+  const kept = ui.bookIssueText('write failed: fix_no_body + proof unmet: P1 images:off:1');
+  assert.ok(kept.startsWith('這次自動修正沒成功：AI 沒交回正文，所以沒有改動，原本的內容還在。'), kept);
+  assert.doesNotMatch(kept, /沒寫出正文|沒有正文/);
   for (const code of ['no_body', 'empty_list', 'unparsable', 'missing_item', 'duplicate_item', 'unknown_item', 'no_open_page', 'invalid_reply', 'failed']) { const text = ui.bookIssueText(`proof failed: ${code}`); assert.ok(!/校對失敗|地圖|[a-z]+_[a-z]+/.test(text), `${code}: ${text}`); assert.ok(text.includes('這張'), code); }
   assert.equal(ui.bookIssueText('proof unmet: C1 C3'), '校對未達成項目：C1 C3');
   const generic = '需要人工查看（原因代碼無法辨識）。';

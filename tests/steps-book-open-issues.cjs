@@ -216,6 +216,9 @@ test('too long is an advisory hint (owner decision 2026-12-04), and so is an old
   assert.deepEqual([...oi.advisoryReasonsOf('length unmet: length:under:79:100-200:字:v2')], ['too_short']);
   assert.equal(oi.needsReviewMustReasonOf('length unmet: length:under:79:100-200:字:v2'), undefined, 'an old under token no longer needs a person');
   assert.equal(oi.needsReviewMustReasonOf('write failed: no_text'), 'no_text');
+  assert.equal(oi.needsReviewMustReasonOf('write failed: no_body + proof unmet: P1'), 'no_text');
+  assert.equal(oi.needsReviewMustReasonOf('write failed: fix_no_body + proof unmet: P1 images:off:1'), 'fix_kept_text', 'a failed fix of a chapter that kept its text is not "no text"');
+  assert.equal(oi.reasonText({ source: 'chapter', reason: 'fix_kept_text' }, 'zh-TW'), '自動修正沒成功，原本的內容還在，問題還沒解決');
   assert.equal(oi.severityOf({ source: 'chapter', reason: 'too_long' }), 'advisory');
   assert.equal(oi.severityOf({ source: 'chapter', reason: 'too_short' }), 'advisory');
   assert.equal(oi.severityOf({ source: 'chapter', reason: 'no_text' }), 'must');

@@ -68,13 +68,16 @@ export function advisoryReasonsOf(issue: string): string[] {
  */
 export function needsReviewMustReasonOf(issue: string): string | undefined {
   if (issue.trim() === `images unmet: ${coverOffToken}`) return undefined;
-  const reason = /no_body|no_text/.test(issue)
-    ? "no_text"
-    : /hand_edited/.test(issue)
-      ? "hand_edited"
-      : /^(plan|write|proof) failed/.test(issue)
-        ? "step_failed"
-        : "";
+  // `fix_no_body`: a fix round brought no chapter text back and the chapter kept its own; it has text, the fix did not work.
+  const reason = /(?<!\w)fix_no_body(?!\w)/.test(issue)
+    ? "fix_kept_text"
+    : /(?<!\w)no_body|no_text/.test(issue)
+      ? "no_text"
+      : /hand_edited/.test(issue)
+        ? "hand_edited"
+        : /^(plan|write|proof) failed/.test(issue)
+          ? "step_failed"
+          : "";
   const found =
     reason ||
     (/fix interrupted/.test(issue)
@@ -117,6 +120,7 @@ const CHAPTER_REASONS = [
   "few_images",
   "step_failed",
   "no_text",
+  "fix_kept_text",
   "hand_edited",
   "fix_interrupted",
   "image_mismatch",

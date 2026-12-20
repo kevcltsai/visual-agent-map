@@ -3024,7 +3024,12 @@ export class BookPipelineRuns {
     if (done.outcome === "budget-exhausted") return { kind: "budget" };
     if (done.outcome === "cancelled") return { kind: "cancelled" };
     if (lostText) return { kind: "failed", reason: "fix_lost_text", forceReview: true };
-    if (emptyBody) return { kind: "failed", reason: "no_body" };
+    // A fix round that came back without chapter text left the chapter as it was: it still has its text, only the fix failed.
+    if (emptyBody)
+      return {
+        kind: "failed",
+        reason: oldBody.trim() && (expanding || autoFixesOf(drive.store.state, nodeId) > 0) ? "fix_no_body" : "no_body"
+      };
     if (done.outcome === "failed") return { kind: "failed", reason: done.reason };
     if (done.outcome === "discarded") return { kind: "failed", reason: "discarded" };
     drive.authorModels.set(nodeId, drive.config.authorModel);

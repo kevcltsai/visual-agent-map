@@ -2975,6 +2975,34 @@ test('W trial (live v6 〈土壤〉): the reasons a trial chapter had survive to
   assert.match(problems, /writing call failed/, problems); assert.match(problems, /WRONGDATE/, problems); assert.doesNotMatch(problems, /shorter than/, problems);
 });
 
+test('fix round without chapter text (live 2026-12-20 咖啡): the chapter keeps its text, the issue says the fix failed (fix_no_body), not that the chapter has no text, and keeps the open reasons', async () => {
+  const seen = [];
+  const r = await lenRig({ trial: true, planReview: true, script: { ...factCard, proof: async request => verdictOf(request, 'unmet', 'WRONGDATE') } });
+  const id = r.nodes[1].id;
+  const write = lengthAuthor(r, seen, 10, 10);
+  r.script.author = async input => {
+    if (input.nodeId === id && input.requirements !== undefined) {
+      seen.push([input.nodeId, input.instruction]);
+      await input.admission.reserve();
+      const out = await r.repo.updateNoteGuarded(input.path, { detail: '### 來源\n\n- [S](https://s.example/a)' }, { authorize: input.authorize, finalize: input.finalize });
+      return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
+    }
+    return write(input);
+  };
+  await r.runs.start(r.mapPath); await idle(r);
+  await r.runs.startTrial(r.mapPath); await idle(r);
+  await confirmDone(r.runs, r.mapPath);
+  const note = await r.note(1);
+  assert.ok(note.detail.trim().length > 0 && !note.detail.includes('s.example'), 'the old chapter text stays');
+  assert.match(note.pipelineIssue, /^write failed: fix_no_body \+ /);
+  assert.match(note.pipelineIssue, /P1/, 'the reasons the chapter still has are kept');
+  const { needsReviewMustReasonOf } = S.load('core/book-pipeline/open-issues.ts');
+  assert.notEqual(needsReviewMustReasonOf(note.pipelineIssue), 'no_text', 'the open-issues page does not say the chapter has no text');
+  const problems = (await boxReasons(r, 1)).map(p => p.text).join(' / ');
+  assert.doesNotMatch(problems, /didn't write|no body|沒寫出正文/i, problems);
+  assert.match(problems, /WRONGDATE/, problems);
+});
+
 // The expansion of a too-short chapter: the one redo sees the chapter and returns change blocks; the program puts them in.
 const DRAFT = ['## 開場', '', '開場段落。', '', '### 土壤', '', '土壤段落。', '', '### 小結', '', '結尾一句，帶到下一章。'].join('\n');
 const expandAuthor = (r, seen, answer) => async input => {

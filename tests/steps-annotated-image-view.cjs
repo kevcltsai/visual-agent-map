@@ -2285,7 +2285,7 @@ test('ask about this spot: a right-click on a picture offers it first; it writes
   const h = await harness([image()]);
   h.view.render();
   const drafts = [];
-  h.view.chat = { prefillDraft: text => drafts.push(text) };
+  h.view.chat = { setOpen: () => {}, restoreDraft: texts => drafts.push(...texts) };
   const open = (clientX, clientY) => {
     const el = h.imageEl(), before = h.menus.length;
     el.getBoundingClientRect = () => ({ left: 100, top: 50, width: 200, height: 100, bottom: 150 });

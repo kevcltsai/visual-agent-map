@@ -24,8 +24,6 @@ export interface ImageMenuHost {
   selection(): TopicSelection;
   noteLoading(): NoteLoading;
   canvasImageLayer(): CanvasImageLayer;
-  /** Starts a question about the spot `at` (0..1 of the image) of image `id`. */
-  askHere(id: string, at: { x: number; y: number }): void;
 }
 
 /** The right-click menus of a canvas image and of one anchor on an annotated image. */
@@ -92,7 +90,9 @@ export class ImageMenu {
         y: Math.min(1, Math.max(0, (event.clientY - box.top) / box.height))
       };
       menu.addItem(item =>
-        writes(item.setTitle(t("ui.ask_here")).setIcon("message-circle-question"), () => this.host.askHere(id, at))
+        writes(item.setTitle(t("ui.ask_here")).setIcon("message-circle-question"), () =>
+          this.host.imageAnchors().placeAskAnchor(id, at, () => this.host.imageActions().askedAbout(id))
+        )
       );
     }
     menu.addItem(item =>

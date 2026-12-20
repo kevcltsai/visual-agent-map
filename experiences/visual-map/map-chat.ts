@@ -1596,15 +1596,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   focusInput(): void {
     if (this.built) this.inputEl.focus();
   }
-  /** Opens the window and puts `text` at the start of the message field (kept: what was typed stays after it), cursor at the end of it. */
-  prefillDraft(text: string): void {
-    if (!this.shown) this.setOpen(true, false);
-    if (!this.built) return;
-    const typed = this.inputEl.value;
-    if (!typed.startsWith(text)) this.inputEl.value = typed.trim() ? `${text}${typed}` : text;
-    this.inputEl.focus();
-    this.inputEl.setSelectionRange(text.length, text.length);
-  }
   private openingMessage(text: string): MapChatMessage {
     return { role: "assistant", text, lines: [], modelLabel: t("ui.book_chief_editor") };
   }

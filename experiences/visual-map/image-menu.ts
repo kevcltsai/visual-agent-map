@@ -81,6 +81,20 @@ export class ImageMenu {
       this.host.uiParts().menuHint(item, off, "vam-menu-reason");
     };
     // One menu for every picture: a plain one becomes one with anchors or a note when the first of either is written.
+    // A real pointer position only: the Menu key and Shift+F10 send (0, 0) and keep the placing mode below.
+    const pointer = event.clientX !== 0 || event.clientY !== 0,
+      box = pointer ? el.getBoundingClientRect?.() : undefined;
+    if (box && box.width > 0 && box.height > 0) {
+      const at = {
+        x: Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)),
+        y: Math.min(1, Math.max(0, (event.clientY - box.top) / box.height))
+      };
+      menu.addItem(item =>
+        writes(item.setTitle(t("ui.ask_here")).setIcon("message-circle-question"), () =>
+          this.host.imageAnchors().placeAskAnchor(id, at, () => this.host.imageActions().askedAbout(id))
+        )
+      );
+    }
     menu.addItem(item =>
       writes(item.setTitle(t("ui.annotated_image_place_anchor")).setIcon("map-pin"), () =>
         this.host.imageAnchors().startPlacingAnchor(id)

@@ -366,6 +366,20 @@ export class ImageAnchors {
     this.bindPlacing(stage);
     this.mapCanvas.canvasImageEls.get(imageId)?.focus?.({ preventScroll: true });
   }
+  /**
+   * "Ask about this spot": one anchor at `at`, no dialog and no AI call, its note the fixed "📍這裡" so the chat can say which one is meant.
+   * `after` runs once it is written (or refused).
+   */
+  placeAskAnchor(imageId: string, at: { x: number; y: number }, after: () => void): void {
+    if (!this.canvasItemEdits.canEditCanvasItems() || !findAnchorableImage(this.map?.canvasItems ?? [], imageId))
+      return;
+    this.enqueue(async () => {
+      await this.commitAnchor(imageId, { x: unitStep(at.x), y: unitStep(at.y) }, t("ui.ask_here_note"), {
+        kind: "none"
+      });
+      after();
+    });
+  }
   /** Puts the place-mode listeners and marks on the current stage (a repaint makes a new one). */
   bindPlacing(stage: HTMLElement): void {
     this.endPlacingListeners?.();

@@ -3889,5 +3889,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_templates_done": "完成",
   "ui.unsourced_tag": "查不到來源",
   "ui.unsourced_no_sources": "引用的來源都打不開",
-  "ui.removal_undo_after_change": "這次移除之後圖又改過，無法從這裡復原。可按 Cmd／Ctrl+Z 一步步退回。"
+  "ui.removal_undo_after_change": "這次移除之後圖又改過，無法從這裡復原。可按 Cmd／Ctrl+Z 一步步退回。",
+  "ui.ask_here": "問這一塊",
+  "ui.ask_here_note": "📍這裡",
+  "ui.ask_here_draft": "📍這裡："
 };

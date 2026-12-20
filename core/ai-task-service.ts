@@ -89,6 +89,7 @@ import { chartStep, ChartRejected } from "./steps/chart/step";
 import { applyCharts, existingDiagrams, type ChartCode } from "./steps/chart/insert";
 import { localDate } from "./map-chat-transcript";
 import { readerFacingDetail, wantsNotePreview } from "./steps/task/render";
+import { attachSourceQuotes, splitSourceQuotes } from "./source-quotes";
 import { chartsWanted, selectionFromContext } from "./steps/task/assemble";
 import { renderTaskSteer } from "./steps/task-steer/steer";
 
@@ -381,6 +382,11 @@ export class AiTaskService {
       ? splitFullText(input.detail ?? "", input.outputLanguage ?? this.options.language())
       : { detail: input.detail, blocks: [], notices: 0 };
     if (priorFullText.detail !== input.detail) context = { ...context, detail: priorFullText.detail };
+    // The source quotes are program-owned too: taken out before the model reads the Detail, put back under their sources afterwards.
+    const priorQuotes = ownsFullText
+      ? splitSourceQuotes(context.detail ?? "")
+      : { text: context.detail, quotes: new Map<string, string[]>() };
+    if (priorQuotes.quotes.size) context = { ...context, detail: priorQuotes.text };
     let accepted = onRequestAccepted;
     let sourcesWhole = false;
     const referenceGroups = context.referenceGroups ?? [];
@@ -891,6 +897,9 @@ export class AiTaskService {
           requested,
           context.searchOnly
         );
+        // A quote line the model copied is never kept as the program's; the earlier ones go back under the sources the reply still
+        // cites (a top reply is only the new part: the old Detail keeps its own).
+        result.detail = attachSourceQuotes(splitSourceQuotes(result.detail).text, top ? new Map() : priorQuotes.quotes);
       }
       if (signal?.aborted) throw cancelled();
       console.debug("Visual Agent Map AI metrics", {

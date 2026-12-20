@@ -1,3 +1,5 @@
+import { withoutSourceQuotes } from "./source-quotes";
+
 /** Digits that belong to an identifier (A1, v2, C4, H2O, quadrant-1) are not quantities. */
 export function numberTokens(text: string): string[] {
   const s = text.normalize("NFKC"),
@@ -14,9 +16,10 @@ export function numberTokens(text: string): string[] {
   return out;
 }
 
-/** The note body without diagrams, link targets, URLs, footnote markers and comments. */
+/** The note body without diagrams, link targets, URLs, footnote markers, comments and the program's source quotes. */
 function noteProse(detail: string): string {
-  let t = detail.replace(/\r\n/g, "\n");
+  // The program's source quotes are the pages' sentences, not the note's: their numbers are no evidence of the note.
+  let t = withoutSourceQuotes(detail.replace(/\r\n/g, "\n"));
   t = t.replace(/^[ \t]*(`{3,}|~{3,})[ \t]*mermaid[^\n]*\n[\s\S]*?\n[ \t]*\1[ \t]*$/gm, "");
   return t
     .replace(/\]\([^)]*\)/g, "]")

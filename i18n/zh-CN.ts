@@ -2472,6 +2472,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "error.batch_copy_rollback_failed": "批量复制失败，且无法完整恢复",
   "note.copy_suffix": "副本",
   "note.source_topic_label": "来源议题：",
+  "note.source_quote": "原文：「{0}」",
+  "note.source_quote_open": "打开网页",
   "note.research_plan_title": "研究企划",
   "note.research_plan_assumed": "假设",
   "note.research_plan_shared": "共用假设",

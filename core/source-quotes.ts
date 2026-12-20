@@ -1,0 +1,308 @@
+/**
+ * The original sentence of a web source, under its footnote (「原文」). After a full research the proofreader copies, for a fact it
+ * found right in exactly one page the program fetched, the page's sentence that says it (`source_quote`). The program keeps it only
+ * when it stands character for character in that page's text (spaces aside) and writes the page's own string, never the model's:
+ * no near sentence ever stands in for one that is not there.
+ *
+ * In the note a quote is an indented continuation line of the source's first footnote definition, ending in a program marker:
+ *
+ *     [^1]: [Title](https://example.org/a)
+ *         原文：「…」 [打開網頁](https://example.org/a#:~:text=…) %%vam-q:1a2b3c4d%%
+ *
+ * The marker is a hash of the source's address key (`webUrlKey`) and the line. A line whose hash still matches is the program's: it is
+ * never a claim of the note (no number check, no proofread, no address), is taken out before a model sees the note and goes back
+ * under the source with the same address afterwards. A line the user changed no longer matches and is the user's text from then on.
+ */
+import { fencedLines } from "../ai/markdown-blocks";
+import { translateNote, type ContentLanguage } from "../i18n";
+import { DEFINITION } from "./steps/research-proof/citations";
+import { hashText } from "./book-pipeline/text";
+import { webUrlKey, webUrlsIn } from "./web-sources";
+
+/** At most this many quotes under one source, in the order of the note. */
+export const SOURCE_QUOTE_MAX = 3;
+/** A quote shorter than this (spaces aside) says too little to be a sentence of the page. */
+export const SOURCE_QUOTE_MIN = 8;
+/** The longest sentence shown whole; a longer one is shown as the part the proofreader copied. */
+export const SOURCE_QUOTE_SENTENCE_MAX = 160;
+/** A sentence up to this long is the whole text fragment of the link; a longer one is its start and end. */
+const FRAGMENT_WHOLE_MAX = 80;
+
+const MARK = /[ \t]*%%vam-q:([0-9a-f]{8})%%[ \t]*\r?$/;
+/** Characters a quote may not hold: they would make Markdown, a comment, a table cell or HTML of it. */
+const UNSAFE = /[[\]`<>|]|%%|\$\$/;
+
+/** One character as compared: compatibility form, lower case; white space is no character. */
+const normalChar = (char: string): string => (/\s/.test(char) ? "" : char.normalize("NFKC").toLocaleLowerCase());
+
+/** The comparable form of `text`, and for each of its characters the index in `text` it came from. */
+function comparable(text: string): { text: string; from: number[] } {
+  let out = "";
+  const from: number[] = [];
+  let at = 0;
+  for (const char of text) {
+    const normal = normalChar(char);
+    for (let i = 0; i < normal.length; i++) from.push(at);
+    out += normal;
+    at += char.length;
+  }
+  return { text: out, from };
+}
+
+const TERMINAL = /[。！？!?；]/;
+const CLOSERS = /[」』”’"'）)\]】》]/;
+
+/** Whether `line[at]` ends a sentence: 。！？!?；, or a full stop followed by a space or the end of the line (not a decimal point). */
+function endsSentence(line: string, at: number): boolean {
+  const char = line[at];
+  if (TERMINAL.test(char)) return true;
+  return char === "." && !/\d/.test(line[at - 1] ?? "") ? at + 1 >= line.length || /\s/.test(line[at + 1]) : false;
+}
+
+/**
+ * The page's own sentence that `quote` copies, or undefined. The two are compared character for character, spaces aside (a page's
+ * layout and a model's copy differ there); punctuation counts, so 1.6 never matches 16. The match is the page's string, never
+ * the model's; one that runs over a line break (another paragraph, heading or list item) is refused. It grows to the whole sentence
+ * of its paragraph when that is at most {@link SOURCE_QUOTE_SENTENCE_MAX} characters; otherwise the copied part is shown.
+ */
+export function pageSentence(page: string, quote: string): string | undefined {
+  const wanted = comparable(quote).text;
+  if (wanted.length < SOURCE_QUOTE_MIN) return undefined;
+  const source = comparable(page);
+  const found = source.text.indexOf(wanted);
+  if (found < 0) return undefined;
+  const start = source.from[found];
+  const lastFrom = source.from[found + wanted.length - 1];
+  const end = lastFrom + (page.codePointAt(lastFrom)! > 0xffff ? 2 : 1);
+  const copied = page.slice(start, end);
+  if (/[\r\n]/.test(copied)) return undefined;
+  const lineStart = page.lastIndexOf("\n", start - 1) + 1;
+  const lineEndAt = page.indexOf("\n", end);
+  const line = page.slice(lineStart, lineEndAt < 0 ? page.length : lineEndAt).replace(/\r$/, "");
+  let from = start - lineStart;
+  while (from > 0 && !endsSentence(line, from - 1)) from--;
+  while (from < line.length && CLOSERS.test(line[from])) from++;
+  let to = end - lineStart;
+  // The copy may end on the sentence's own full stop: then the sentence ends there.
+  if (!(to > 0 && endsSentence(line, to - 1))) {
+    while (to < line.length && !endsSentence(line, to)) to++;
+    if (to < line.length) to++;
+  }
+  while (to < line.length && CLOSERS.test(line[to])) to++;
+  const sentence = line.slice(from, to).trim();
+  const shown = [...sentence].length <= SOURCE_QUOTE_SENTENCE_MAX ? sentence : copied.trim();
+  if ([...shown].length > SOURCE_QUOTE_SENTENCE_MAX || UNSAFE.test(shown)) return undefined;
+  return shown;
+}
+
+/** A text fragment term: percent-encoded, with the fragment syntax (`-`, `,`, `&`) and Markdown's parentheses encoded too. */
+const term = (text: string): string =>
+  encodeURIComponent(text).replace(/[-!'()*~]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+
+/** The start and end of a long sentence for a text fragment: five words of a spaced language; else up to the nearest comma, or 12 characters. */
+function startAndEnd(sentence: string): [string, string] {
+  const words = sentence.split(/\s+/).filter(Boolean);
+  if (words.length >= 12) return [words.slice(0, 5).join(" "), words.slice(-5).join(" ")];
+  const chars = [...sentence];
+  const comma = /[，、,；;：:]/;
+  let head = chars.findIndex((char, at) => at >= 6 && at <= 20 && comma.test(char));
+  if (head < 0) head = 12;
+  let tail = -1;
+  for (let at = chars.length - 7; at >= chars.length - 21 && at >= 0; at--)
+    if (comma.test(chars[at])) {
+      tail = at + 1;
+      break;
+    }
+  if (tail < 0) tail = chars.length - 12;
+  return [chars.slice(0, head).join("").trim(), chars.slice(tail).join("").trim()];
+}
+
+/**
+ * The page's address with a text fragment (`#:~:text=`) that asks the browser to scroll to `sentence`: the whole sentence when it is
+ * short, else its start and end. A browser that cannot find it, or has no text fragments, opens the page at the top. The address's
+ * own fragment is dropped; its parentheses are encoded so the Markdown link holds.
+ */
+export function textFragmentUrl(url: string, sentence: string): string {
+  let base: string;
+  try {
+    const parsed = new URL(url);
+    parsed.hash = "";
+    base = parsed.href;
+  } catch {
+    base = url.split("#")[0];
+  }
+  base = base.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/ /g, "%20");
+  const text = sentence.trim();
+  const fragment = [...text].length <= FRAGMENT_WHOLE_MAX ? term(text) : startAndEnd(text).map(term).join(",");
+  return `${base}#:~:text=${fragment}`;
+}
+
+const markOf = (key: string, line: string): string => hashText(`${key}\n${line.trim()}`).slice(0, 8);
+
+/** The note line of a quote under the source with address `url`: the label, the sentence and, for the first, the link that opens the page there. */
+export function sourceQuoteLine(language: ContentLanguage, url: string, sentence: string, first: boolean): string {
+  const open = first
+    ? ` [${translateNote(language, "note.source_quote_open")}](${textFragmentUrl(url, sentence)})`
+    : "";
+  const body = `${translateNote(language, "note.source_quote", sentence)}${open}`;
+  return `    ${body} %%vam-q:${markOf(webUrlKey(url), body)}%%`;
+}
+
+interface Definition {
+  /** Index of the `[^x]:` line, and one past its last continuation line. */
+  start: number;
+  end: number;
+  /** The address keys of the definition's own text (the quote lines aside). */
+  keys: string[];
+  /** The continuation lines that are the program's quotes, with the key their mark matches. */
+  quotes: { at: number; key: string }[];
+}
+
+const split = (text: string): string[] => text.split("\n");
+
+/** The footnote definitions of `lines` outside code, each with its continuation lines and which of them are the program's quotes. */
+function definitionsOf(lines: readonly string[]): Definition[] {
+  const code = fencedLines([...lines]);
+  const out: Definition[] = [];
+  for (let at = 0; at < lines.length; at++) {
+    const match = code[at] ? null : DEFINITION.exec(lines[at]);
+    if (!match || match[1] !== "^") continue;
+    let end = at + 1;
+    while (end < lines.length && !code[end] && /^[ \t]+\S/.test(lines[end]) && !DEFINITION.test(lines[end])) end++;
+    const marked: number[] = [];
+    const own: string[] = [match[3]];
+    for (let next = at + 1; next < end; next++) {
+      if (MARK.test(lines[next])) marked.push(next);
+      else own.push(lines[next]);
+    }
+    const keys = [...new Set(webUrlsIn(own.join("\n")).map(webUrlKey))];
+    const quotes = marked.flatMap(index => {
+      const line = lines[index];
+      const found = MARK.exec(line)!;
+      const body = line.slice(0, found.index);
+      const key = keys.find(item => markOf(item, body) === found[1]);
+      return key ? [{ at: index, key }] : [];
+    });
+    out.push({ start: at, end, keys, quotes });
+    at = end - 1;
+  }
+  return out;
+}
+
+/** `text` without the program's quote lines (a line the user changed stays). */
+export function withoutSourceQuotes(text: string): string {
+  if (!text.includes("%%vam-q:")) return text;
+  return splitSourceQuotes(text).text;
+}
+
+/** `text` without the program's quote lines, and those lines by the address key of their source, in order. */
+export function splitSourceQuotes(text: string): { text: string; quotes: Map<string, string[]> } {
+  const quotes = new Map<string, string[]>();
+  if (!text.includes("%%vam-q:")) return { text, quotes };
+  const lines = split(text);
+  const drop = new Set<number>();
+  for (const definition of definitionsOf(lines))
+    for (const quote of definition.quotes) {
+      drop.add(quote.at);
+      quotes.set(quote.key, [...(quotes.get(quote.key) ?? []), lines[quote.at]]);
+    }
+  if (!drop.size) return { text, quotes };
+  return { text: lines.filter((_, at) => !drop.has(at)).join("\n"), quotes };
+}
+
+/**
+ * `text` with quote lines put back: the lines of each key go under the first footnote definition that cites that address and has
+ * no quote of the program yet. A key whose source is gone from `text` is dropped with its lines.
+ */
+export function attachSourceQuotes(text: string, quotes: ReadonlyMap<string, readonly string[]>): string {
+  if (!quotes.size) return text;
+  const lines = split(text);
+  const inserts = new Map<number, string[]>();
+  const placed = new Set<string>();
+  for (const definition of definitionsOf(lines)) {
+    if (definition.quotes.length) continue;
+    for (const key of definition.keys) {
+      const own = quotes.get(key);
+      if (!own?.length || placed.has(key)) continue;
+      placed.add(key);
+      inserts.set(definition.end, [...(inserts.get(definition.end) ?? []), ...own]);
+    }
+  }
+  if (!inserts.size) return text;
+  const out: string[] = [];
+  lines.forEach((line, at) => {
+    out.push(...(inserts.get(at) ?? []));
+    out.push(line);
+  });
+  out.push(...(inserts.get(lines.length) ?? []));
+  return out.join("\n");
+}
+
+/**
+ * `text` with this proofread's quotes: under each source in `fresh` (address → sentences, in order), the program's old lines are
+ * replaced by the new ones; a source not in `fresh` keeps its lines. Only the first definition of an address holds quotes.
+ */
+export function setSourceQuotes(
+  text: string,
+  fresh: ReadonlyMap<string, readonly string[]>,
+  language: ContentLanguage
+): string {
+  if (!fresh.size) return text;
+  const { text: bare, quotes } = splitSourceQuotes(text);
+  const next = new Map(quotes);
+  for (const [url, sentences] of fresh) {
+    const lines = sentences
+      .slice(0, SOURCE_QUOTE_MAX)
+      .map((sentence, at) => sourceQuoteLine(language, url, sentence, at === 0));
+    if (lines.length) next.set(webUrlKey(url), lines);
+  }
+  return attachSourceQuotes(bare, next);
+}
+
+/** One fact the proofreader found right, with the page sentence it copied. */
+export interface QuoteCandidate {
+  /** 1 = summary, 2 = detail; where the note's sentence is. */
+  chapter: number;
+  /** The note's sentence (the check's quote). */
+  claim: string;
+  /** The page's address the fact rests on, and the text the program fetched from it. */
+  url: string;
+  page: string;
+  /** What the proofreader copied from the page. */
+  copied: string;
+}
+
+const ESTIMATED = /推算|估算|推估|换算|換算|estimated|estimate|calculated|computed/i;
+const HAS_NUMBER = /[0-9０-９〇零一二兩两三四五六七八九十百千萬万億亿]/;
+
+/**
+ * The quotes to write, by address, in the order of the note (summary first, then detail, each by where its sentence stands), at most
+ * {@link SOURCE_QUOTE_MAX} per address and each sentence once. A candidate is kept only when its sentence is on the page
+ * (`pageSentence`); a sentence the note marks as worked out has none, and a claim with a number needs a quote with one.
+ */
+export function chooseSourceQuotes(
+  candidates: readonly QuoteCandidate[],
+  parts: readonly string[]
+): Map<string, string[]> {
+  const placed = candidates
+    .filter(item => !ESTIMATED.test(item.claim))
+    .flatMap(item => {
+      const sentence = pageSentence(item.page, item.copied);
+      if (!sentence) return [];
+      if (HAS_NUMBER.test(item.claim.replace(/\[\^[^\]]*\]/g, "")) && !HAS_NUMBER.test(sentence)) return [];
+      const where = (parts[item.chapter - 1] ?? "").indexOf(item.claim);
+      return [{ url: item.url, sentence, order: item.chapter * 1e9 + Math.max(where, 0) }];
+    })
+    .sort((a, b) => a.order - b.order);
+  const out = new Map<string, string[]>();
+  const urls = new Map<string, string>();
+  for (const item of placed) {
+    const key = webUrlKey(item.url);
+    const url = urls.get(key) ?? item.url;
+    urls.set(key, url);
+    const list = out.get(url) ?? [];
+    if (list.length < SOURCE_QUOTE_MAX && !list.includes(item.sentence)) list.push(item.sentence);
+    out.set(url, list);
+  }
+  return out;
+}

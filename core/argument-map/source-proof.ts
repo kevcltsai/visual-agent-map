@@ -118,13 +118,24 @@ export function header(headers: Record<string, string>, name: string): string {
   return "";
 }
 
-/** Visible text of an HTML string through DOMParser, which builds an inert document: nothing in it runs or loads. */
+const BLOCK_ELEMENTS =
+  "p,div,li,ul,ol,dl,dt,dd,h1,h2,h3,h4,h5,h6,tr,td,th,table,caption,section,article,header,footer,nav,aside,main,blockquote,pre,figure,figcaption,details,summary,hr,br";
+
+/** Visible text of an HTML string through DOMParser, which builds an inert document: nothing in it runs or loads. Blocks are on lines of their own. */
 export function inertHtmlText(html: string): string {
   const parser = (window as unknown as { DOMParser?: new () => { parseFromString(s: string, t: string): Document } })
     .DOMParser;
   if (!parser) return "";
   const doc = new parser().parseFromString(html, "text/html");
   for (const el of Array.from(doc.querySelectorAll("script,style,noscript,template"))) el.remove();
+  // A line break between blocks (paragraphs, headings, list items, cells): a sentence quoted from the text never runs into the next block.
+  for (const el of Array.from(doc.querySelectorAll(BLOCK_ELEMENTS))) {
+    if (el.tagName === "BR") el.replaceWith("\n");
+    else {
+      el.before("\n");
+      el.after("\n");
+    }
+  }
   return doc.documentElement.textContent ?? "";
 }
 

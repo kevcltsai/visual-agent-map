@@ -2630,6 +2630,8 @@ export const en = {
   "error.batch_copy_rollback_failed": "Batch copy failed and could not be fully undone",
   "note.copy_suffix": "copy",
   "note.source_topic_label": "Source topic: ",
+  "note.source_quote": 'Original: "{0}"',
+  "note.source_quote_open": "Open page",
   "note.research_plan_title": "Research plan",
   "note.research_plan_assumed": "assumption",
   "note.research_plan_shared": "Shared assumptions",

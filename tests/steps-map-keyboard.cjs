@@ -349,13 +349,13 @@ const typeAndSave = (modal, text) => { const input = findAll(modal.contentEl, i 
 const cardOf = (h, id) => h.stage.children.find(c => c.dataset.nodeId === id);
 const noteCount = h => [...h.contents.keys()].filter(p => p.endsWith('.md') && !p.endsWith('Map.md')).length;
 
-// Ticket 21: a new card needs no name first. It appears at once as "New topic" (1, 2, ...) with its title open for typing.
+// Ticket 21: a new card needs no name first. It appears at once as "New card" (1, 2, ...) with its title open for typing.
 const nameField = (h, id) => findAll(cardOf(h, id), i => i.classes.has('vam-card-title-input'))[0];
 const press = (field, key, init = {}) => field.handlers.get('keydown')({ key, isComposing: false, stopPropagation() {}, preventDefault() {}, ...init });
 const freshCard = h => h.map().nodes.find(n => !Object.values(h.ids).includes(n.id));
 const modCtrlEnter = h => h.view.scope.keys.find(k => k.key === 'Enter' && k.modifiers.includes('Mod')).func({ key: 'Enter', isComposing: false, defaultPrevented: false }, {});
 
-test('21: Mod+Enter makes a card named "New topic" at once (no dialog); its title field is focused with the name selected, and one undo step removes the card (redo restores it)', async () => {
+test('21: Mod+Enter makes a card named "New card" at once (no dialog); its title field is focused with the name selected, and one undo step removes the card (redo restores it)', async () => {
   const h = await harness(); realAdd(h);
   const notesBefore = noteCount(h), past = h.view.history.past.length;
   h.view.contentEl.ownerDocument = { activeElement: h.card('leaf') };
@@ -364,10 +364,10 @@ test('21: Mod+Enter makes a card named "New topic" at once (no dialog); its titl
   assert.equal(h.modals.filter(m => m.constructor.name === 'NameModal').length, 0, 'no name dialog');
   const fresh = freshCard(h);
   assert.equal(fresh.parentId, h.ids.leaf, 'a child of the focused card');
-  assert.equal(h.view.notes.get(fresh.id).title, 'New topic');
+  assert.equal(h.view.notes.get(fresh.id).title, 'New card');
   assert.equal(h.view.history.past.length, past + 1, 'one history entry');
   const field = nameField(h, fresh.id);
-  assert.ok(field, 'the card shows a title field'); assert.equal(field.value, 'New topic');
+  assert.ok(field, 'the card shows a title field'); assert.equal(field.value, 'New card');
   assert.equal(make.last, field, 'DOM focus is on the title field'); assert.equal(h.view.cardTextEdit.inlineName.fresh, true, 'the name stays selected until the user types');
   await h.view.historyTravel.travel(false); await tick();
   assert.equal(h.map().nodes.some(n => n.id === fresh.id), false, 'one undo removes the whole card');
@@ -431,7 +431,7 @@ test('21: Esc in the name field of a new topic takes the add back: no card, no M
 });
 
 // V3.3 B29: the name field only appears after the note and Map.md are written, so keys typed right after the pick
-// ("+ Add the first topic" → Topic) used to be lost and the card kept "New topic". They are held and handed to the field.
+// ("+ Add the first topic" → Topic) used to be lost and the card kept "New card". They are held and handed to the field.
 const earlyWindow = h => {
   const win = { listeners: [], addEventListener(name, fn, capture) { this.listeners.push({ name, fn, capture }); }, removeEventListener(name, fn) { this.listeners = this.listeners.filter(l => l.fn !== fn); } };
   h.view.contentEl.win = win;
@@ -481,16 +481,16 @@ test('21: Enter while an input method is composing does not end the edit', async
   await h.view.topicCreate.addNode(null);
   const fresh = freshCard(h), field = nameField(h, fresh.id); field.value = 'ㄕㄡˇ';
   press(field, 'Enter', { isComposing: true }); await tick(); await tick();
-  assert.ok(h.view.cardTextEdit.inlineName, 'still editing'); assert.equal(h.view.notes.get(fresh.id).title, 'New topic'); assert.equal(h.view.history.past.length > 0, true);
+  assert.ok(h.view.cardTextEdit.inlineName, 'still editing'); assert.equal(h.view.notes.get(fresh.id).title, 'New card'); assert.equal(h.view.history.past.length > 0, true);
   assert.equal(nameField(h, fresh.id), field, 'the same field stays');
 });
 
-test('21: new cards of one map are "New topic", "New topic 1", "New topic 2" in order', async () => {
+test('21: new cards of one map are "New card", "New card 1", "New card 2" in order', async () => {
   const h = await harness(); realAdd(h);
   const leaf = h.map().nodes.find(n => n.id === h.ids.leaf);
   for (let n = 0; n < 3; n++) { h.view.cardTextEdit.inlineName = null; await h.view.topicCreate.addNode(leaf); }
   const titles = h.map().nodes.filter(n => !Object.values(h.ids).includes(n.id)).map(n => h.view.notes.get(n.id).title);
-  assert.equal(JSON.stringify(titles), JSON.stringify(['New topic', 'New topic 1', 'New topic 2']));
+  assert.equal(JSON.stringify(titles), JSON.stringify(['New card', 'New card 1', 'New card 2']));
 });
 
 test('21: the card "+" and the toolbar "+ Topic" open a type list (six types and a text block) instead of a name dialog; a pick adds with that type', async () => {
@@ -510,7 +510,7 @@ test('21: the card "+" and the toolbar "+ Topic" open a type list (six types and
   assert.equal(h.map().nodes.length, 4, 'nothing is made before a pick');
   menu.items[0].run(); await until(() => h.map().nodes.length === 5); await tick();
   const fresh = freshCard(h);
-  assert.equal(fresh.parentId, h.ids.leaf); assert.equal(h.view.notes.get(fresh.id).title, 'New topic'); assert.ok(h.view.cardTextEdit.inlineName, 'the title is open for typing');
+  assert.equal(fresh.parentId, h.ids.leaf); assert.equal(h.view.notes.get(fresh.id).title, 'New card'); assert.ok(h.view.cardTextEdit.inlineName, 'the title is open for typing');
   menu.items.at(-1).run(); await tick();
   assert.equal(JSON.stringify(textUnder), JSON.stringify([h.ids.leaf]), 'the text block goes under the card');
 });
@@ -523,13 +523,13 @@ test('21: the undo key in a pristine new-card field removes the card in one step
   field.closest = selector => (selector.includes('vam-card-title-input') || selector.includes('input') ? field : null);
   h.view.cardTextEdit.inlineName.draft = 'typed';
   assert.equal(undo.func({ key: 'z', isComposing: false, target: field }, {}), true, 'typed text: native undo');
-  h.view.cardTextEdit.inlineName.draft = 'New topic';
+  h.view.cardTextEdit.inlineName.draft = 'New card';
   assert.equal(undo.func({ key: 'z', isComposing: false, target: field }, {}), false, 'pristine: handled');
   await until(() => !h.map().nodes.some(n => n.id === fresh.id)); await tick();
   assert.equal(h.map().nodes.length, 4); assert.equal(h.view.cardTextEdit.inlineName, null);
 });
 
-test('21: Shift+Enter on a root adds a new root named "New topic" and its field has the focus', async () => {
+test('21: Shift+Enter on a root adds a new root named "New card" and its field has the focus', async () => {
   const h = await harness(); realAdd(h);
   const roots = h.map().nodes.filter(n => !n.parentId).length;
   h.view.contentEl.ownerDocument = { activeElement: h.card('root') };
@@ -537,7 +537,7 @@ test('21: Shift+Enter on a root adds a new root named "New topic" and its field 
   await until(() => h.map().nodes.length === 5); await tick(); await tick();
   const fresh = freshCard(h);
   assert.equal(fresh.parentId ?? null, null); assert.equal(h.map().nodes.filter(n => !n.parentId).length, roots + 1);
-  assert.equal(make.last, nameField(h, fresh.id)); assert.equal(h.view.notes.get(fresh.id).title, 'New topic');
+  assert.equal(make.last, nameField(h, fresh.id)); assert.equal(h.view.notes.get(fresh.id).title, 'New card');
   assert.equal(h.modals.filter(m => m.constructor.name === 'NameModal').length, 0);
 });
 
@@ -545,8 +545,8 @@ test('21: Shift+Enter on a root adds a new root named "New topic" and its field 
 const assertAllSelected = (h, label) => {
   const field = nameField(h, freshCard(h).id);
   assert.equal(make.last, field, `${label}: the title field has the focus`);
-  assert.equal(field.value, 'New topic');
-  assert.deepEqual([field.selectionStart, field.selectionEnd], [0, 'New topic'.length], `${label}: the whole default name is selected, so typing replaces it`);
+  assert.equal(field.value, 'New card');
+  assert.deepEqual([field.selectionStart, field.selectionEnd], [0, 'New card'.length], `${label}: the whole default name is selected, so typing replaces it`);
 };
 
 test('F21: Mod+Enter, Shift+Enter, the type list and the card "+" all leave the new card\'s whole name selected after the repaints settle', async () => {
@@ -567,7 +567,7 @@ test('F21: Mod+Enter, Shift+Enter, the type list and the card "+" all leave the 
     assertAllSelected(h, entry + ' after a second focus');
     // Once the user types, a re-focus keeps the caret at the end instead of selecting again.
     const field = nameField(h, freshCard(h).id);
-    field.value = 'New topic!'; field.handlers.get('input')({});
+    field.value = 'New card!'; field.handlers.get('input')({});
     h.view.cardTextEdit.focusInlineName(); await tick();
     const typed = nameField(h, freshCard(h).id);
     assert.deepEqual([typed.selectionStart, typed.selectionEnd], [10, 10], entry + ': after typing the caret stays at the end');
@@ -647,14 +647,14 @@ test('B10: every map key runs the same card action id, through the same host cal
   const leaf = h.ids.leaf, branch = h.ids.branch;
   const rows = [
     // [key on the card, init, card, action id, host call, the same action from a menu or the palette]
-    ['Enter', { ctrlKey: true }, 'leaf', 'add-child', [['addChild', leaf]], () => viaMenu('Add subtopic', 'leaf')],
+    ['Enter', { ctrlKey: true }, 'leaf', 'add-child', [['addChild', leaf]], () => viaMenu('Add subcard', 'leaf')],
     ['Enter', { metaKey: true }, 'leaf', 'add-child', [['addChild', leaf]], () => viaCommand('add-subtopic', 'leaf')],
     ['Enter', { shiftKey: true }, 'leaf', 'add-sibling', [['addSibling', leaf]], () => viaCommand('add-sibling', 'leaf')],
     ['Enter', {}, 'leaf', 'rename', [['rename', leaf]], () => viaCommand('rename', 'leaf')],
     ['F2', {}, 'leaf', 'rename', [['rename', leaf]], () => viaCommand('rename', 'leaf')],
     ['Delete', {}, 'leaf', 'remove', [['remove', leaf]], () => viaMenu('Remove from map', 'leaf')],
     ['Backspace', {}, 'leaf', 'remove', [['remove', leaf]], () => viaMenu('Remove from map', 'leaf')],
-    [' ', { code: 'Space' }, 'branch', 'toggle-collapse', [['toggleCollapse', branch]], () => viaMenu('Collapse subtopics', 'branch')],
+    [' ', { code: 'Space' }, 'branch', 'toggle-collapse', [['toggleCollapse', branch]], () => viaMenu('Collapse subcards', 'branch')],
     ['ArrowDown', { altKey: true }, 'leaf', 'reorder-sibling', [['reorderSibling', leaf]], null]
   ];
   for (const [key, init, cardKey, id, calls, other] of rows) {

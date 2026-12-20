@@ -24,7 +24,7 @@ const KEEP_BOTH = { en: 'keep both statements', 'zh-TW': '兩種說法都保留'
 const LOG_LINE = { en: 'Disagrees with an earlier conclusion', 'zh-TW': '與先前結論不一致' };
 const THIS_RUN = { en: "this run's value", 'zh-TW': '這次的值' };
 const LABEL_OLD_ANC = { en: 'Ancestor topic context', 'zh-TW': '祖先議題背景' };
-const LABEL_NEW_ANC = { en: 'Where this topic sits in the map', 'zh-TW': '這篇筆記在地圖中的位置' };
+const LABEL_NEW_ANC = { en: 'Where this card sits in the map', 'zh-TW': '這篇筆記在地圖中的位置' };
 
 const cases = [];
 for (const mode of ['merge', 'top', 'fresh']) {

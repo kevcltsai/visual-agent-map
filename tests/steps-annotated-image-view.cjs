@@ -318,13 +318,13 @@ test('anchors: 2D anchors are buttons at their percentages in DOM order after th
   assert.equal(list[0].style.top, '75%');
   assert.ok(list[0].hasClass('is-linked'));
   assert.ok(!list[1].hasClass('is-linked'));
-  assert.equal(list[0].attrs['aria-label'], 'Anchor: cow back. Linked to 1 topic(s)');
-  assert.equal(list[1].attrs['aria-label'], 'Anchor (no note). Not linked to any topic');
+  assert.equal(list[0].attrs['aria-label'], 'Anchor: cow back. Linked to 1 card(s)');
+  assert.equal(list[1].attrs['aria-label'], 'Anchor (no note). Not linked to any card');
   const tip = find(list[0], i => i.hasClass('vam-anchor-tip'));
   assert.equal(list[0].attrs['aria-describedby'], tip.attrs.id);
   assert.equal(tip.attrs.role, 'tooltip');
-  assert.deepEqual(findAll(tip, i => i.tag === 'span' && i.text).map(i => i.text), ['cow back', 'Linked to 1 topic(s) · click to hide them']);
-  assert.deepEqual(findAll(find(list[1], i => i.hasClass('vam-anchor-tip')), i => i.text).map(i => i.text), ['Not linked to any topic']);
+  assert.deepEqual(findAll(tip, i => i.tag === 'span' && i.text).map(i => i.text), ['cow back', 'Linked to 1 card(s) · click to hide them']);
+  assert.deepEqual(findAll(find(list[1], i => i.hasClass('vam-anchor-tip')), i => i.text).map(i => i.text), ['Not linked to any card']);
   assert.equal(findAll(h.view.mapCanvas.stageEl, i => i.hasClass('vam-anchor')).length, 2, 'exported scene never sees them: they live only in the item element');
 });
 
@@ -335,7 +335,7 @@ test('counter-example (security): hostile anchor notes are plain text in the lab
     const [a] = anchorsOf(h.imageEl());
     const note = h.view.map.canvasItems[0].anchors[0].note;
     assert.ok(note.length <= 200 && !note.includes('\n'), hostile);
-    assert.equal(a.attrs['aria-label'], `Anchor: ${note}. Not linked to any topic`);
+    assert.equal(a.attrs['aria-label'], `Anchor: ${note}. Not linked to any card`);
     assert.equal(find(a, i => i.hasClass('vam-anchor-tip-note')).text, note);
     assert.equal(findAll(a, i => i.tag === 'img').length, 0);
     assert.match(a.style.left + ' ' + a.style.top, /^\d+(\.\d+)?% \d+(\.\d+)?%$/);
@@ -461,7 +461,7 @@ test('dialog: new topic is the default; Done writes one anchor, one topic, one r
   assert.equal(radios.length, 3);
   assert.equal(radios.filter(r => r.checked).length, 1);
   assert.ok(radios[0].checked, 'the first choice (new topic) is preselected');
-  assert.deepEqual(findAll(modal.modalEl, i => i.tag === 'span' && i.text).map(i => i.text).slice(0, 3), ['Add a new topic (relation: related)', 'Pick an existing topic…', 'Do not link yet']);
+  assert.deepEqual(findAll(modal.modalEl, i => i.tag === 'span' && i.text).map(i => i.text).slice(0, 3), ['Add a new card (relation: related)', 'Pick an existing card…', 'Do not link yet']);
   const input = find(modal.modalEl, i => i.tag === 'input' && i.type === 'text');
   assert.equal(input.attrs.maxlength, '200');
   input.value = 'Cow back';
@@ -495,7 +495,7 @@ test('dialog: a blank note gives the default new-topic title; "do not link yet" 
   await h.settle();
   const disk = await h.repo.readMap(MAP);
   assert.equal(disk.nodes.length, 2);
-  assert.equal((await h.repo.readNote(disk.nodes.at(-1).path, disk)).title, 'New topic');
+  assert.equal((await h.repo.readNote(disk.nodes.at(-1).path, disk)).title, 'New card');
   assert.equal('note' in plain(disk.canvasItems)[0].anchors[0], false);
 
   const g = await harness([annotated({ note: 'n' })]);
@@ -1464,7 +1464,7 @@ test('counter-example (stale menu): a row clicked after the map turned read-only
 // V3.3 G04-x (decision #35): while the notes load or topics are picked the image menu still opens; every row that writes or
 // asks the AI is greyed with the reason on the next line and a click does nothing. Open original file (read-only) stays.
 const reasonOf = item => find(item.dom, i => i.hasClass('vam-menu-reason'))?.text;
-for (const [mode, reason] of [['loading', 'Notes are still loading'], ['selection', 'Not available while selecting several topics']])
+for (const [mode, reason] of [['loading', 'Notes are still loading'], ['selection', 'Not available while selecting several cards']])
   test(`G04-x: ${mode}: the image menu opens, its writing rows greyed with "${reason}"; a click writes nothing and sets no chat picture`, async () => {
     for (const [items, titles] of [
       [[image()], ['Place anchor', 'Edit note…', 'Open original file', 'Delete image']],
@@ -1550,7 +1550,7 @@ for (const [kind, items, titles] of G04Y_ITEMS) {
     const h = await harness(items);
     h.view.selection.toggleMultiSelect();
     h.view.render();
-    assertGreyed(h, boundRightClick(h), titles, 'Not available while selecting several topics', 'multi-select');
+    assertGreyed(h, boundRightClick(h), titles, 'Not available while selecting several cards', 'multi-select');
   });
   test(`G04-y: ${kind} image, re-render while the notes load: the real binding opens the menu, writing rows greyed`, async () => {
     const h = await harness(items);
@@ -2113,7 +2113,7 @@ const nodeOf = nodeIn;
 
 const rootOf = (map, id = 'img1') => imageOnDisk(map, id).topicId;
 const partsAt = (map, ids) => plain(ids.map(id => { const n = nodeIn(map, id); return [n.x, n.y]; }));
-const MAKE = 'Make this picture the root topic';
+const MAKE = 'Make this picture the top-level card';
 
 test('A2b 2 (c): 11 parts under one parent: no new card, the parent becomes the root, the relations become ring relations', async () => {
   const h = await convHarness('c', { w: 200 });

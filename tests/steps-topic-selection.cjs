@@ -357,8 +357,8 @@ test('exitMultiSelect backgroundRun keeps the AI highlight when no selection mod
   assert.equal(s.exitMultiSelect('backgroundRun').touched.length, 0);
   assert.deepEqual(st(s), { selected: null, multi: ['b', 'c'], mode: false, relation: null, stop: null });
 });
-test('enter rows: selectSubtopics 17015-17017 replaces the set, drops selected, turns the mode on', () => {
-  for (const op of ['selectSubtopics']) {
+test('enter rows: selectsubcards 17015-17017 replaces the set, drops selected, turns the mode on', () => {
+  for (const op of ['selectsubcards']) {
     const s = seeded({ selected: 'a', multi: ['x'] });
     assert.deepEqual(ch(s[op](['b', 'c'])), { touched: ['a', 'x', 'b', 'c'], mode: true, relation: false }, op);
     assert.deepEqual(st(s), { selected: null, multi: ['b', 'c'], mode: true, relation: null, stop: null }, op);

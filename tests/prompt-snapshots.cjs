@@ -179,7 +179,7 @@ test('collect snapshots: topics whose language is read from the text (D-2026-10-
 test('collect snapshots: Visual Map expansion and synthesis tasks', async () => {
   const { VisualAgentMapView } = support.load('main.ts', { obsidian: support.obsidian });
   for (const [language, tag] of LANGUAGES) {
-    const { repo, app } = support.fixture(language), parent = await support.topicNote(repo, 'Parent topic', 'model-a');
+    const { repo, app } = support.fixture(language), parent = await support.topicNote(repo, 'parent card', 'model-a');
     await repo.updateNote(parent.path, { summary: 'Parent summary', detail: 'Parent detail' });
     const mapPath = 'Agent Workspace/Topics/map-a/Map.md', mapDoc = support.map([parent]); mapDoc.id = 'map-a';
     await app.vault.create(mapPath, support.core.serializeMap(mapDoc));

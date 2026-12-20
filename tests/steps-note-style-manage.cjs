@@ -600,7 +600,7 @@ test('P3: each row names the item (built-ins marked), says "Used in: ..." or tha
   assert.match(rowTexts(weekly)[2], /^⚠ Line 3: /);
   const general = rowFor(root, 'General research');
   assert.equal(rowTexts(general)[0], 'Used in: Topic');
-  assert.equal(rowTexts(rowFor(root, 'Textbook'))[0], 'No topic type uses it now');
+  assert.equal(rowTexts(rowFor(root, 'Textbook'))[0], 'No card type uses it now');
 });
 
 test('counter 5: Edit on a built-in part saves "My <name>" (a new file) and opens it, the list shows it and the focus is on its row; an existing "My ..." file is never overwritten', async () => {
@@ -1361,7 +1361,7 @@ test('P5a Restore the built-in default removes the keys of the topic types that 
   assert.equal(setup.v.files[`${RECIPES}/Weekly.md`], WEEKLY);
   assert.equal(setup.topics['Maps/a.md'], topicText('file:Weekly'));
   assert.ok(rowFor(root, 'Weekly'));
-  assert.match(rowTexts(rowFor(root, 'Weekly'))[0], /No topic type uses it now/);
+  assert.match(rowTexts(rowFor(root, 'Weekly'))[0], /No card type uses it now/);
   // the last key goes: the whole object goes
   await pickMenu(rowFor(root, 'Other'), 'Restore the built-in default');
   assert.equal('noteStyleByKind' in setup.settings, false);
@@ -1412,7 +1412,7 @@ test('P5a Delete and Restore the default: when the settings cannot be saved a No
   notices.length = 0;
   await pickMenu(rowFor(root, 'Other'), 'Restore the built-in default');
   assert.equal(notices.length, 1); assert.match(notices[0], /could not be saved/);
-  assert.match(rowTexts(rowFor(root, 'Other'))[0], /No topic type uses it now/);
+  assert.match(rowTexts(rowFor(root, 'Other'))[0], /No card type uses it now/);
   await pickMenu(rowFor(root, 'Weekly'), 'Delete (move to trash)');
   dom.button(windows.at(-1).modalEl, 'Move to trash').click();
   await settle();

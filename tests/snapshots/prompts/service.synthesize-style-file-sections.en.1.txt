@@ -50,7 +50,7 @@ Rules:
 9. Use math only for real formulas: inline math as `$…$` with no spaces just inside the dollars, display math with `$$` on its own lines; never use `\(`, `\)`, `\[` or `\]`.
 10. A chart with numbers (pie, xychart-beta, sankey-beta, radar-beta and similar) uses only numbers found in the sources and names its source on a line below the chart, cited the same way as the text; with no source data, draw no data chart. A conceptual quadrantChart says "Illustrative" in its title.
 
-Normal research: provide the main evidence, limitations, and open questions needed to support the conclusion. Use only the provided topic and source context. Do not search the web or read other files. If the available evidence cannot support an answer, explicitly write "Insufficient information" and identify what is missing; do not present model memory or invented sources as verified facts.
+Normal research: provide the main evidence, limitations, and open questions needed to support the conclusion. Use only the provided card and source context. Do not search the web or read other files. If the available evidence cannot support an answer, explicitly write "Insufficient information" and identify what is missing; do not present model memory or invented sources as verified facts.
 
 Do not search for new images; synthesis may reuse a relevant image already included in the provided source context.
 

@@ -629,7 +629,7 @@ integrationTest('a move that Obsidian reports as done but that did not happen on
 });
 
 // ---- Label language: no write path relabels a note ---------------------------------------------------------------
-const EN_SCAFFOLD = /^- (Topic|Mind map|Parent topic|Child topics|Source topic|Status): |^## Preview$/m;
+const EN_SCAFFOLD = /^- (Topic|Mind map|parent card|Child topics|Source topic|Status): |^## Preview$/m;
 const ZH_SCAFFOLD = /^- (所屬主題|所屬心智圖|母議題|子議題|來源議題|狀態)：|^## 預覽$/m;
 const withoutUpdated = text => text.replace(/^updated:.*\n/m, '');
 const substitute = (text, pairs) => pairs.reduce((out, [from, to]) => out.split(from).join(to), text);

@@ -829,7 +829,7 @@ test('sharing viewer outline: the tree mirrors the map, folds on its own, jumps 
       await click(`${row('water')} .vam-outline-title`);
       result.jumpWithPanel = { panelHidden: await panelHidden(), heading: await evaluate('document.querySelector(".vam-inspector h3")?.textContent'), current: await current() };
       await evaluate(`Array.from(document.querySelectorAll('.vam-subtopics button')).find(b => b.textContent === 'Evaporation').click()`);
-      result.afterSubtopic = await current();
+      result.aftersubcard = await current();
       await key('Escape');
       result.afterEscape = { panelHidden: await panelHidden(), current: await current() };
       // Keyboard (roving tabindex).
@@ -904,7 +904,7 @@ test('sharing viewer outline: the tree mirrors the map, folds on its own, jumps 
     assert.deepEqual(report.jumpCurrent, ['deep']);
     assert.deepEqual(report.afterCardClick, { panelHidden: false, current: ['root'] });
     assert.deepEqual(report.jumpWithPanel, { panelHidden: false, heading: 'Water in food', current: ['water'] });
-    assert.deepEqual(report.afterSubtopic, ['a2']);
+    assert.deepEqual(report.aftersubcard, ['a2']);
     assert.deepEqual(report.afterEscape, { panelHidden: true, current: [] });
     assert.deepEqual(report.walk, ['heat', 'maillard', 'amino', 'deep', 'amino', 'false', 'maillard', 'false', 'caramel', 'maillard', 's1', 'root']);
     assert.equal(report.roving.length, 1, 'one tab stop');

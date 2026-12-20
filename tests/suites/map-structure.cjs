@@ -143,7 +143,7 @@ test('outline import: the note style chosen when AI starts is kept in the draft 
   const reopened = importHarness({ prefill: { inputs: h.startedInputs[0], markdown: '# Sleep\n## Stages' } });
   assert.equal(byLabel(reopened.modal.contentEl, 'Note style for this run').value, 'file:Template one');
   assert.equal(button(reopened.modal.contentEl, 'Go back to the original style').attrs['aria-expanded'], 'true', 'the choice comes back opened');
-  // A style that is gone is not selected: the line falls back to "Follow the topic type".
+  // A style that is gone is not selected: the line falls back to "Follow the card type".
   const gone = importHarness({ prefill: { inputs: { ...h.startedInputs[0], noteStyle: 'file:Gone' }, markdown: '# Sleep\n## Stages' } });
   assert.equal(byLabel(gone.modal.contentEl, 'Note style for this run').value, '');
   // Nothing chosen: the draft inputs carry no style.
@@ -681,7 +681,7 @@ integrationTest('tree proposals: merge opens the merge window; cancelling change
   w.click(0, 'Apply'); await settle();
   const merge = h.opened.at(-1);
   assert.notEqual(merge, w.modal, 'the existing merge window opened');
-  assert.equal(merge.titleEl.text, 'Name of the merged topic');
+  assert.equal(merge.titleEl.text, 'Name of the merged card');
   merge.close(); await settle();
   assert.equal(await h.mapText(), mapBefore, 'cancelled: nothing changed');
   assert.equal(h.store.get('map-a').length, 2, 'the proposal stays');

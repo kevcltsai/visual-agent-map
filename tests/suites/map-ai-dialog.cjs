@@ -38,7 +38,7 @@ integrationTest('multi-select research dialog: the line says each topic keeps it
   assert.equal(find(modal.contentEl, i => hasCls(i, 'vam-modal-intro')).text, 'Research 2 selected topics in the background, up to 12 at a time. This uses AI quota: at most 8 AI calls (automatic resends after a failure and condensing very long reference documents are extra).', 'the intro says the most AI calls the batch makes');
   // The separate "Writing tone" select is gone: the tone comes with the chosen note style.
   assert.equal(byLabel(modal.contentEl, 'Writing tone'), undefined);
-  assert.equal(styleLine(modal.contentEl), "Note style: Each topic's own setting");
+  assert.equal(styleLine(modal.contentEl), "Note style: Each card's own setting");
   button(modal.modalEl, 'Start research (2)').click();
   noStyleKeys(submitted[0]);
   const second = new MultiResearchModal({}, ['A', 'B'], 8, request => submitted.push(request));
@@ -322,11 +322,11 @@ integrationTest('synthesis: two requests for the same topic start one run', asyn
 });
 
 // Fields that belong to the run itself: both dialogs must show exactly these (the name is the selection's own extra).
-const fieldLabels = modal => findAll(modal.contentEl, i => ['select', 'textarea', 'input'].includes(i.tag) && i.type !== 'file' && i.type !== 'radio').map(i => i['aria-label'] ?? i.type ?? i.tag).filter(label => label !== 'New topic name' && label !== 'Model' && label !== 'Reasoning level' && label !== 'Apply to');
+const fieldLabels = modal => findAll(modal.contentEl, i => ['select', 'textarea', 'input'].includes(i.tag) && i.type !== 'file' && i.type !== 'radio').map(i => i['aria-label'] ?? i.type ?? i.tag).filter(label => label !== 'New card name' && label !== 'Model' && label !== 'Reasoning level' && label !== 'Apply to');
 integrationTest('multi-select synthesis: pressing hides the dialog; directions, draft and review return by Notice, then the new topic is created', async () => {
   const h = await synthesisHarness();
   const modal = await h.openSelection();
-  const name = byLabel(modal.contentEl, 'New topic name'); name.value = 'Cooking water'; name.input();
+  const name = byLabel(modal.contentEl, 'New card name'); name.value = 'Cooking water'; name.input();
   visibleBar(modal, 'Get synthesis suggestions first').click();
   await until(() => h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection?.state === 'directions');
   assert.equal(h.calls.length, 1); assert.equal(h.calls[0].directions, true);
@@ -370,7 +370,7 @@ integrationTest('multi-select synthesis: the chosen style reaches the draft and 
   h.plugin.noteStyles = new NoteStyleStore({ settings: () => h.plugin.settings, port, save: async () => {} });
   await h.plugin.noteStyles.refresh();
   const modal = await h.openSelection();
-  const name = byLabel(modal.contentEl, 'New topic name'); name.value = 'Cooking water'; name.input();
+  const name = byLabel(modal.contentEl, 'New card name'); name.value = 'Cooking water'; name.input();
   // A style file is chosen in the one-line choice itself (was: a template block in the Note style select).
   pick(openStyle(modal.contentEl), 'file:Brief');
   visibleBar(modal, 'Skip suggestions and synthesize now').click();
@@ -438,7 +438,7 @@ integrationTest('multi-select synthesis: Stop before the provider accepts sends 
 integrationTest('multi-select synthesis: a request needs a name and two requests do not both start', async () => {
   const h = await synthesisHarness();
   const modal = await h.openSelection();
-  const name = byLabel(modal.contentEl, 'New topic name'); name.value = ' '; name.input();
+  const name = byLabel(modal.contentEl, 'New card name'); name.value = ' '; name.input();
   assert.equal(visibleBar(modal, 'Get synthesis suggestions first').disabled, true);
   assert.equal(h.calls.length, 0);
   const options = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [], synthesisTitle: 'T' };
@@ -521,11 +521,11 @@ integrationTest('multi-select research dialog: one style line "Each topic\'s own
   const modal = new MultiResearchModal({}, ['A', 'B'], 8, request => submitted.push(request));
   modal.open();
   assert.equal(findAll(modal.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Note style for this run').length, 1);
-  assert.equal(styleSelect(modal.contentEl).children[0].text, "Keep (Each topic's own setting)");
+  assert.equal(styleSelect(modal.contentEl).children[0].text, "Keep (Each card's own setting)");
   pick(openStyle(modal.contentEl), 'builtin:textbook'); button(modal.modalEl, 'Start research (2)').click();
   assert.equal(submitted[0].noteStyle, 'builtin:textbook'); assert.equal('detailTemplateId' in submitted[0], false); assert.equal('toneId' in submitted[0], false);
 });
-integrationTest('outline import dialog: the line says "Follow the topic type"; the style is sent only with quick research and is restored on reopen (was: "Follow default (Standard)" and detailTemplateId/toneId; Q18, #44)', async () => {
+integrationTest('outline import dialog: the line says "Follow the card type"; the style is sent only with quick research and is restored on reopen (was: "Follow default (Standard)" and detailTemplateId/toneId; Q18, #44)', async () => {
   const Modal = dom.makeModal();
   const { OutlineImportModal } = load('experiences/visual-map/outline-import-modal.ts', { obsidian: { ...obsidian, Modal } });
   const requests = [];
@@ -541,7 +541,7 @@ integrationTest('outline import dialog: the line says "Follow the topic type"; t
   const first = open(false, 'builtin:textbook'); await tick();
   assert.equal(styleLine(first.modal.contentEl), 'Note style: Textbook');
   noStyleKeys(requests[0]);
-  assert.equal(styleSelect(open(false).modal.contentEl).children[0].text, 'Keep (Follow the topic type)');
+  assert.equal(styleSelect(open(false).modal.contentEl).children[0].text, 'Keep (Follow the card type)');
   open(true, 'builtin:textbook'); await tick();
   assert.equal(requests.at(-1).noteStyle, 'builtin:textbook'); assert.equal('toneId' in requests.at(-1), false); assert.equal('detailTemplateId' in requests.at(-1), false);
   open(true, 'builtin:evidence'); await tick();

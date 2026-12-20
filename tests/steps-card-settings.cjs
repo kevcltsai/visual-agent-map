@@ -49,7 +49,7 @@ async function harness(spec) {
   return { repo, app, contents, view, node, open, closed: () => closed };
 }
 
-const parentField = content => dom.findAll(content, i => i.tag === 'input' && i.attrs['aria-label'] === 'Parent topic')[0];
+const parentField = content => dom.findAll(content, i => i.tag === 'input' && i.attrs['aria-label'] === 'parent card')[0];
 const pickParent = async (content, row) => {
   const field = parentField(content);
   const suggest = suggests.find(item => item.inputEl === field);
@@ -171,7 +171,7 @@ test('B11: card settings is one flat list in the P1.8 order; relations fold away
   assert.equal(dom.findAll(body, i => (i.cls ?? '').includes('vam-relation-row')).length, 1);
   const cover = panel.children.find(c => label(c) === 'cover');
   assert.deepEqual(dom.findAll(cover, i => i.tag === 'button').map(b => b.text), ['Turn card cover off'], 'the cover switch only: no "Crop and size…"');
-  assert.equal(dom.findAll(panel, i => i.tag === 'button' && i.text === 'Add subtopic…').length, 0, 'no Add subtopic in card settings');
+  assert.equal(dom.findAll(panel, i => i.tag === 'button' && i.text === 'Add subcard…').length, 0, 'no Add subcard in card settings');
   for (const cls of ['vam-color-section', 'vam-style-section', 'vam-branch-toggle'])
     assert.equal(has(panel, cls), false, `no ${cls} in card settings`);
 });

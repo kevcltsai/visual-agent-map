@@ -19,8 +19,8 @@ test('requestedLevels: a named number of levels, the whole branch, or nothing na
   assert.equal(requestedLevels('9 層'), 'full', 'more than five levels reads as the whole branch');
   assert.equal(requestedLevels('「財務」每支再長一層'), 1);
   // The expand tab's default sentence names no depth.
-  assert.equal(requestedLevels('把這個議題拆成子議題往下探索，每個子議題要能各自研究。'), undefined);
-  assert.equal(requestedLevels('Break this topic into subtopics to explore further; each subtopic should be researchable on its own.'), undefined);
+  assert.equal(requestedLevels('把這張卡片拆成子卡片往下探索，每個子卡片要能各自研究。'), undefined);
+  assert.equal(requestedLevels('Break this card into subcards to explore further; each subcard should be researchable on its own.'), undefined);
   assert.equal(requestedLevels('再多一點'), undefined);
   assert.equal(requestedLevels(''), undefined);
 });

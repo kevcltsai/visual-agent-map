@@ -484,7 +484,7 @@ test('P4b: the topic panel offers the cover toggle, aria-pressed while the cover
   assert.equal(toggle(on.panel).attrs['aria-pressed'], 'false', 'cover shown: not pressed');
   toggle(on.panel).click();
   await dom.tick();
-  assert.deepEqual(on.calls, ['m'], 'a click runs changeTopicCover for this topic');
+  assert.deepEqual(on.calls, ['m'], 'a click runs changeTopicCover for this card');
   assert.equal(toggle(on.panel).attrs['aria-pressed'], 'true', 'the section repaints without closing the panel');
   const off = await panelOf('---\ntype: topic\ntitle: M\ntopic-cover: "none"\n---\n\nBody\n');
   assert.equal(toggle(off.panel).attrs['aria-pressed'], 'true', 'cover off: pressed');

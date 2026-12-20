@@ -1,4 +1,4 @@
-// Merge topics, Phase 1 selection gestures: the pointer-intent table for the empty canvas.
+// Merge cards, Phase 1 selection gestures: the pointer-intent table for the empty canvas.
 const assert = require('node:assert/strict');
 const { test, integrationTest, load, fixture, DEFAULT_SETTINGS, normalizeReasoningLevel } = require('../support.cjs');
 
@@ -30,7 +30,7 @@ test('canvas pointer intent: the middle button always pans and other buttons do 
   }
 });
 
-// Merge topics, Phase 2 (structure merge): eligibility, Detail concatenation, reading order.
+// Merge cards, Phase 2 (structure merge): eligibility, Detail concatenation, reading order.
 const { mergeEligibility, mergedDetail, bookMergeStampRaw, mergedStatus, readingOrder } = load('experiences/visual-map/merge-topics.ts', { obsidian: require('../support.cjs').obsidian });
 const { node: mnode, plain } = require('../support.cjs');
 const family = () => {
@@ -150,7 +150,7 @@ test('merged status: completed when any content, idea when empty', () => {
   assert.equal(mergedStatus('  \n'), 'idea');
 });
 
-// Merge topics, Phase 2 (AI merge): the content test, model resolution, the task text and the dialog's AI option.
+// Merge cards, Phase 2 (AI merge): the content test, model resolution, the task text and the dialog's AI option.
 const dom = require('../support-dom.cjs');
 const phase2 = load('experiences/visual-map/merge-topics.ts', { obsidian: { ...require('../support.cjs').obsidian, Modal: dom.makeModal() } });
 const { translate } = load('i18n.ts');

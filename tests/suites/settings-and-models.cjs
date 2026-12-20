@@ -234,10 +234,10 @@ test('AI connection entry: shows how many CLIs are connected and warns only when
   assert.equal(statusOf(page), null);
 });
 
-test('Note style page: a "Topic types" group of six rows in kind order (no AIM row since AIM was removed), then "My styles" with one row, then "More" with only File location; no Structure, Voice or By topic type row', () => {
+test('Note style page: a "Card types" group of six rows in kind order (no AIM row since AIM was removed), then "My styles" with one row, then "More" with only File location; no Structure, Voice or By topic type row', () => {
   const note = pageNamed(groupedTab().tab, 'Note style');
   const groups = note.items.filter(item => item.type === 'group');
-  assert.deepEqual(plain(groups.map(group => group.heading)), ['Topic types', 'My styles', 'More']);
+  assert.deepEqual(plain(groups.map(group => group.heading)), ['Card types', 'My styles', 'More']);
   assert.deepEqual(plain(groups[0].items.map(row => row.name)), ['Topic', 'Atomic knowledge', 'Hypothesis', 'Evidence', 'Conclusion', 'Action']);
   assert.deepEqual(plain(groups[1].items.map(row => row.name)), ['My styles']);
   assert.deepEqual(plain(groups[2].items.map(row => row.name)), ['File location']);

@@ -426,7 +426,7 @@ test('kind level: the i18n Notice text exists in three languages and names the t
   const kindName = { 'zh-TW': '假設', en: 'Hypothesis', 'zh-CN': '假设' };
   const text = language => M.translate(language, 'ui.note_style_kind_missing_0_1', kindName[language], 'Nope');
   assert.equal(text('zh-TW'), '為「假設」議題類型指定的筆記結構「Nope」找不到，這個議題改用下一順位的結構。');
-  assert.equal(text('en'), 'The structure set for Hypothesis topics, "Nope", was not found; this topic uses the next one in line.');
+  assert.equal(text('en'), 'The structure set for Hypothesis topics, "Nope", was not found; this card uses the next one in line.');
   assert.equal(text('zh-CN'), '为“假设”议题类型指定的笔记结构“Nope”找不到，这个议题改用下一顺位的结构。');
 });
 
@@ -529,11 +529,11 @@ test('counterexample 1 (view half): the map\'s detailTemplateId / toneId change 
 test('progress label (was: "(<source>)" with map / default brackets; grilling Q5/Q10/Q12): only the topic-type source names a bracket, in three languages; run and topic add none', () => {
   const label = source => ({ templateName: 'Standard', toneName: 'Plain', templateSource: source });
   const text = (source, lang = 'en') => M.runStyleLabelText(label(source), lang);
-  assert.equal(text('kind'), 'Note style: Standard · Plain (structure from topic type)');
+  assert.equal(text('kind'), 'Note style: Standard · Plain (structure from card type)');
   assert.equal(text('run'), 'Note style: Standard · Plain');
   assert.equal(text('topic'), 'Note style: Standard · Plain');
-  assert.equal(M.runStyleLabelText({ templateName: '假設結構', toneName: '學術嚴謹', templateSource: 'kind' }, 'zh-TW'), '筆記風格：假設結構 · 學術嚴謹（結構來自議題類型）');
-  assert.equal(text('kind', 'zh-CN'), '笔记风格：Standard · Plain（结构来自议题类型）');
+  assert.equal(M.runStyleLabelText({ templateName: '假設結構', toneName: '學術嚴謹', templateSource: 'kind' }, 'zh-TW'), '筆記風格：假設結構 · 學術嚴謹（結構來自卡片類型）');
+  assert.equal(text('kind', 'zh-CN'), '笔记风格：Standard · Plain（结构来自卡片类型）');
   for (const retired of ['workspace', 'standard', 'map']) assert.equal(text(retired), 'Note style: Standard · Plain', `${retired} is no source any more`);
 });
 

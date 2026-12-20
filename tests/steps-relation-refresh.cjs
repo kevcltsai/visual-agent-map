@@ -49,7 +49,7 @@ async function harness() {
     return block ? block[1].split('\n').map(line => line.replace(/^- /, '')) : [];
   };
   const link = key => `[[${paths[key].replace(/\.md$/, '')}]]`;
-  const relationLines = key => refs(key).filter(line => !/^(Topic|Mind map|Parent topic|Child topics|Source topic|Status):/.test(line));
+  const relationLines = key => refs(key).filter(line => !/^(Topic|Mind map|parent card|Child topics|Source topic|Status):/.test(line));
   const reset = () => { rebuilds.length = 0; writes.length = 0; };
   const snapshot = () => new Map(contents);
   return { repo, app, contents, mapPath, view, ids, paths, refs, link, relationLines, rebuilds, writes, reset, snapshot };

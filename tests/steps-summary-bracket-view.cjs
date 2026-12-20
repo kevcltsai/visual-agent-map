@@ -210,10 +210,10 @@ test('A3 refusals: not adjacent, across parents, the root, a balanced run over b
     assert.equal(h.notices[0], text);
     assert.equal(h.view.mapCanvas.announcer.text, text, 'the live region says it too');
   };
-  await refuse([h.ids.a, h.ids.c], 'Select topics that sit next to each other, with none left out in between.');
-  await refuse([h.ids.b1, h.ids.c], 'Select topics under the same parent topic.');
-  await refuse([h.ids.root], 'The root topic cannot be bracketed; select its subtopics.');
-  await refuse([], 'Select the topics to bracket first.');
+  await refuse([h.ids.a, h.ids.c], 'Select cards that sit next to each other, with none left out in between.');
+  await refuse([h.ids.b1, h.ids.c], 'Select cards under the same parent card.');
+  await refuse([h.ids.root], 'The top-level card cannot be bracketed; select its subcards.');
+  await refuse([], 'Select the cards to bracket first.');
   h.view.map.layout = { direction: 'radial' };
   await refuse([h.ids.b], 'This arrangement does not support summary brackets yet.');
   const moved = await harness({ direction: 'balanced' });
@@ -222,7 +222,7 @@ test('A3 refusals: not adjacent, across parents, the root, a balanced run over b
   moved.view.selection.replaceMulti([moved.ids.b, moved.ids.c]);
   moved.view.summaries.addSummaryOver();
   assert.equal(moved.view.summaries.pendingSummary, null);
-  assert.equal(moved.notices[0], 'Select topics on one side only; a bracket cannot span both halves of a balanced map.');
+  assert.equal(moved.notices[0], 'Select cards on one side only; a bracket cannot span both halves of a balanced map.');
   moved.view.selection.replaceMulti([moved.ids.c, moved.ids.d]);
   moved.view.summaries.addSummaryOver();
   assert.ok(moved.view.summaries.pendingSummary, 'one half is fine');
@@ -267,7 +267,7 @@ test('A3 range: the menu replaces the range with the selected topics in one step
   const label = find(h.el('s1'), i => dom.hasCls(i, 'vam-summary-text'));
   label.fire('contextmenu', { clientX: 1, clientY: 1 });
   const titles = h.menus.at(-1).items.map(i => i.title);
-  assert.deepEqual(titles, ['Edit summary…', 'Use the selected topics as the range', 'Remove summary bracket']);
+  assert.deepEqual(titles, ['Edit summary…', 'Use the selected cards as the range', 'Remove summary bracket']);
   const past = h.view.history.past.length;
   h.view.selection.replaceMulti([h.ids.a, h.ids.c]);
   h.menus.at(-1).items[1].click();
@@ -456,7 +456,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the �
   h.view.topicCreate.addNode = async parent => { calls.push(['add', parent?.id ?? null]); };
   h.view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id]);
   h.view.openNodePanel = node => calls.push(['panel', node.id]);
-  h.view.chatMapLinks.selectSubtopics = node => calls.push(['select', node.id]);
+  h.view.chatMapLinks.selectsubcards = node => calls.push(['select', node.id]);
   h.view.layoutControls.toggleCollapsed = node => calls.push(['fold', node.id]);
   h.view.textNodes.addTextNodeUnder = node => calls.push(['text', node.id]);
   h.view.openDetails = node => calls.push(['details', node.id]);
@@ -471,10 +471,10 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the �
   h.view.onCanvasContextMenu(event());
   const menu = h.menus.at(-1);
   const titles = menu.items.map(i => i.title);
-  // B08 (mockup stage-b §4): the toolbar part is AI explore, Style, Open note; Add subtopic and Add summary left the toolbar,
+  // B08 (mockup stage-b §4): the toolbar part is AI explore, Style, Open note; Add subcard and Add summary left the toolbar,
   // so they sit at their ⋯ place.
   // Rows and separators in order; a row added later is not this test's subject.
-  const rows = ['AI explore', 'Style…', 'Open note', '—', 'Card settings…', 'Focus on this branch', 'Add summary', 'Select subtopics', 'Add summary bracket', 'Tidy this branch', 'Note style…', '—', 'Add subtopic', 'Add sibling topic', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Collapse subtopics', 'Remove from map'];
+  const rows = ['AI explore', 'Style…', 'Open note', '—', 'Card settings…', 'Focus on this branch', 'Add summary', 'Select subcards', 'Add summary bracket', 'Tidy this branch', 'Note style…', '—', 'Add subcard', 'Add sibling card', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Collapse subcards', 'Remove from map'];
   const grouped = titles.flatMap((title, index) => (menu.separators.includes(index) ? ['—', title] : [title]));
   assert.deepEqual(grouped.filter(title => rows.includes(title)), rows, 'a separator after the toolbar part and between the ⋯ groups');
   assert.ok(!titles.includes('Add text'), 'Add text lives only in the Add-another-type list');

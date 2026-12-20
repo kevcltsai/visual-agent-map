@@ -184,7 +184,7 @@ test('FG20-07: This card > choosing a parent re-lays out the moved subtree at on
   h.view.runAvailability.mergeUnlocked = () => true;
   h.view.mapQueue.enqueue = fn => fn();
   h.view.renderInspector(panel, h.node('L4'));
-  const field = dom.findAll(panel, i => i.tag === 'input' && i.attrs['aria-label'] === 'Parent topic')[0];
+  const field = dom.findAll(panel, i => i.tag === 'input' && i.attrs['aria-label'] === 'parent card')[0];
   const suggest = suggests.find(item => item.inputEl === field);
   field.value = 'R2'; field.fire('input');
   const row = suggest.getSuggestions('R2').find(item => item.id === h.node('R2').id);
@@ -208,7 +208,7 @@ test('FG20-07: choosing no parent makes the branch a new tree below everything a
   h.view.runAvailability.mergeUnlocked = () => true;
   h.view.mapQueue.enqueue = fn => fn();
   h.view.renderInspector(panel, h.node('A'));
-  const field = dom.findAll(panel, i => i.tag === 'input' && i.attrs['aria-label'] === 'Parent topic')[0];
+  const field = dom.findAll(panel, i => i.tag === 'input' && i.attrs['aria-label'] === 'parent card')[0];
   const suggest = suggests.find(item => item.inputEl === field);
   field.value = 'A'; field.fire('input');
   suggest.selectSuggestion(suggest.getSuggestions('A').at(-1), {});

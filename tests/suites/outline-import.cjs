@@ -255,7 +255,7 @@ test('outline modal: the one-line style choice sits in the research options and 
     modal.open();
     const options = h.find(modal.contentEl, item => /vam-outline-research-options/.test(item.cls));
     assert.ok(h.find(options, item => /vam-style-choice-text/.test(item.cls)), 'the line sits inside the research options');
-    assert.equal(h.all(options, item => item.tag === 'strong').at(-1).text, 'Follow the topic type');
+    assert.equal(h.all(options, item => item.tag === 'strong').at(-1).text, 'Follow the card type');
     h.find(options, item => item.tag === 'button' && item.text === 'Use another style this time').listeners.click({ preventDefault() {} });
     const select = h.find(options, item => item.tag === 'select' && item['aria-label'] === 'Note style for this run');
     assert.ok(select, 'inside the research options');
@@ -333,7 +333,7 @@ integrationTest('importOutline writes Reference Links (parent, children, map) in
   const byTitle = new Map(); for (const node of map.nodes) byTitle.set((await repo.readNote(node.path)).title, node);
   const a = await app.vault.read(app.vault.getAbstractFileByPath(byTitle.get('A').path));
   assert.match(a, /## Reference Links/);
-  assert.ok(a.includes(`Parent topic: [[${byTitle.get('R').path.replace(/\.md$/, '')}]]`), a);
+  assert.ok(a.includes(`parent card: [[${byTitle.get('R').path.replace(/\.md$/, '')}]]`), a);
   assert.ok(a.includes(`Child topics: [[${byTitle.get('B').path.replace(/\.md$/, '')}]]`), a);
 });
 
@@ -509,7 +509,7 @@ test('outline modal: "Put it in" offers only places in the open map, a new tree 
   const m = placementModal({ map: 'editable' });
   assert.ok(m.h.find(m.modal.contentEl, item => item.text === 'Put it in'));
   assert.deepEqual(plain(m.radios.map(radio => [radio.value, radio.checked])), [['tree', true], ['under', false]], 'no new-map option');
-  assert.equal(m.text('tree'), 'This mind map, as a new tree'); assert.equal(m.text('under'), 'Under the selected topic');
+  assert.equal(m.text('tree'), 'This mind map, as a new tree'); assert.equal(m.text('under'), 'Under the selected card');
   const order = []; const walk = item => { order.push(item); item.children.forEach(walk); }; walk(m.modal.contentEl);
   assert.ok(order.indexOf(m.radios[0]) < order.findIndex(item => item.tag === 'input' && item.type === 'checkbox'), 'before the shallow-research checkbox');
   assert.deepEqual(plain((await m.submit()).placement), { kind: 'tree' });
@@ -521,7 +521,7 @@ test('outline modal: "Put it in" offers only places in the open map, a new tree 
 test('outline modal: an editable map allows a new tree; under needs a selected topic', async () => {
   const m = placementModal({ map: 'editable' });
   assert.deepEqual(plain(m.radios.map(radio => radio.disabled)), [false, true]);
-  assert.deepEqual(m.hints(), ['Select a topic on the map first.']);
+  assert.deepEqual(m.hints(), ['Select a card on the map first.']);
   m.choose('tree');
   assert.deepEqual(plain((await m.submit()).placement), { kind: 'tree' });
 });
@@ -529,7 +529,7 @@ test('outline modal: an editable map allows a new tree; under needs a selected t
 test('outline modal: under the selected topic shows its title and sends its id', async () => {
   const m = placementModal({ map: 'editable', selected: { id: 'n1', title: 'Food' } });
   assert.deepEqual(plain(m.radios.map(radio => radio.disabled)), [false, false]);
-  assert.equal(m.text('under'), 'Under the selected topic (Food)');
+  assert.equal(m.text('under'), 'Under the selected card (Food)');
   assert.deepEqual(m.hints(), []);
   m.choose('under');
   assert.deepEqual(plain((await m.submit()).placement), { kind: 'under', parentId: 'n1' });
@@ -540,11 +540,11 @@ test('outline modal: placement labels in Traditional Chinese', () => {
   assert.equal(translate('zh-TW', 'ui.outline_import_placement'), '放到哪裡');
   assert.equal(translate('zh-TW', 'ui.outline_import_add'), '加入心智圖');
   assert.equal(translate('zh-TW', 'ui.outline_import_placement_tree'), '目前心智圖（新增一棵樹）');
-  assert.equal(translate('zh-TW', 'ui.outline_import_placement_under'), '選取的議題底下');
-  assert.equal(translate('zh-TW', 'ui.outline_import_placement_under_named', 'X'), '選取的議題底下（X）');
+  assert.equal(translate('zh-TW', 'ui.outline_import_placement_under'), '選取的卡片底下');
+  assert.equal(translate('zh-TW', 'ui.outline_import_placement_under_named', 'X'), '選取的卡片底下（X）');
   assert.equal(translate('zh-TW', 'ui.outline_import_placement_no_map'), '目前沒有開啟可加入的心智圖。');
-  assert.equal(translate('zh-TW', 'ui.outline_import_placement_no_selection'), '先在心智圖上選一個議題。');
-  assert.equal(translate('zh-TW', 'ui.outline_import_selected_missing'), '選取的議題已不在心智圖上。');
+  assert.equal(translate('zh-TW', 'ui.outline_import_placement_no_selection'), '先在心智圖上選一張卡片。');
+  assert.equal(translate('zh-TW', 'ui.outline_import_selected_missing'), '選取的卡片已不在心智圖上。');
 });
 
 async function placementHarness(settingsOverrides = {}, obsidianOverrides = {}, globals = {}) {
@@ -610,7 +610,7 @@ integrationTest('importOutline as a new tree: a new top-level topic in the open 
   assert.match(topNote.detail, /Imported from an outline \(\d{4}-\d\d-\d\d\): \[\[Inbox\/o\.md\]\]/);
   for (const item of fresh) assert.equal((await h.repo.readNote(item.path)).model, 'gpt-6-luna', 'tree uses the workspace model');
   const a = await h.app.vault.read(h.app.vault.getAbstractFileByPath(byTitle.get('A').path));
-  assert.ok(a.includes(`Parent topic: [[${top.path.replace(/\.md$/, '')}]]`), a);
+  assert.ok(a.includes(`parent card: [[${top.path.replace(/\.md$/, '')}]]`), a);
   assert.ok(a.includes(`Child topics: [[${byTitle.get('A1').path.replace(/\.md$/, '')}]]`), a);
   assert.equal(saved.title, 'Existing'); assert.equal(saved.detailTemplateId, undefined);
   assert.equal(h.researched.length, 0); assert.equal(h.notices.length, 1, 'only the done notice'); assert.match(h.notices[0], /^Added \d+ topics to /);

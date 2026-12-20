@@ -11,6 +11,8 @@ const INLINE_WEB_LINK =
  * would take the words after it into the address, and every rewrite of those words would be a "new link".
  */
 const ADDRESS = "[^\\s\"'`<>\\u0080-\\uffff]+";
+/** A web address: its host may be internationalized (any letters up to the first `/`, `?` or `#`), its path stops like {@link ADDRESS}. */
+const WEB_ADDRESS = "[^\\s\"'`<>/?#]+(?:[/?#][^\\s\"'`<>\\u0080-\\uffff]*)?";
 
 /** A line that is one picture and nothing else. */
 const PICTURE_LINE = /^[ \t]*(?:!\[[^\]\n]*\]\([^)\n]*\)|!\[\[[^\]\n]*\]\])[ \t]*$/gm;
@@ -75,7 +77,7 @@ export function newDestinations(original: string, text: string): string[] {
     );
   };
   const strictParts = (source: string): string[] => [
-    ...(source.match(new RegExp(`[a-z][a-z0-9+.-]*:\\/\\/${ADDRESS}`, "gi")) ?? []),
+    ...(source.match(new RegExp(`[a-z][a-z0-9+.-]*:\\/\\/${WEB_ADDRESS}`, "gi")) ?? []),
     ...(source.match(new RegExp(`\\b(?:mailto|obsidian|file|javascript|data|tel|vbscript):${ADDRESS}`, "gi")) ?? []),
     ...[...source.matchAll(/\]\(\s*(?:<([^>\n]*)>?|(\S*))/g)].map(match => match[1] ?? match[2] ?? "(empty)"),
     ...[...source.matchAll(/\]:\s*(?:<([^>\n]*)>?|(\S*))/g)].map(match => match[1] ?? match[2] ?? "(empty)"),

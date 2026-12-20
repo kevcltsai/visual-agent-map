@@ -387,6 +387,9 @@ test('the step: a research link tag goes out as a Markdown link, and the words a
     assert.match(parse(cards, [{ content: bad }]).rejected.get('a') ?? '', /^links /, bad);
   }
   const links = load('core/plain-language/links.ts', { obsidian });
+  assert.deepEqual(plain(links.newDestinations('No links', 'See https://例子.测试/')), ['https://例子.测试/'], 'an internationalized host is still an address');
+  assert.deepEqual(plain(links.newDestinations('No links', '見https://例子.测试說明')), ['https://例子.测试說明'], 'a host with no slash after it keeps the strict reading');
+  assert.deepEqual(plain(links.newDestinations('見 https://例子.测试/a中文', '看 https://例子.测试/a白話')), [], 'the words after its path are not part of it');
   assert.deepEqual(plain(links.linkSites('<a href="https://Evil.example/a">中文</a> https://user@b.example:8080/x javascript:alert(1)')), ['evil.example', 'b.example']);
 });
 

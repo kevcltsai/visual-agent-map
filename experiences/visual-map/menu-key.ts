@@ -10,6 +10,7 @@ export function menuKeyTarget(event: KeyboardEvent, isMacOS: boolean): Element |
   if (!isMacOS || event.key !== "F10" || !event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return null;
   if (event.defaultPrevented || event.repeat) return null;
   const target = event.target as Element | null;
+  if (target?.closest?.("input, textarea, select, [contenteditable=true]")) return null;
   return target?.closest?.(MENU_TARGETS) ?? null;
 }
 

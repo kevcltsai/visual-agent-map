@@ -118,7 +118,6 @@ export { formatIssuesPatch };
 import { type CoverFrame, type CoverLook } from "./card-cover";
 import { paintCardEdge, type CardEdgeEntry, type CardEdgeSide } from "./card-edge-entry";
 import { cardIndex } from "./card-index";
-import { openMenuFromKey } from "./menu-key";
 export { COVER_MAX_HEIGHT_RATIO, coverFrameRatio } from "./cover-layout";
 import { TOPIC_KIND_SHAPES, renderShapeBackground, showsToResearch } from "./topic-kind-shape";
 import type VisualAgentMapPlugin from "../../main";
@@ -130,7 +129,6 @@ import {
   Modal,
   MarkdownView,
   Notice,
-  Platform,
   Scope,
   TFile,
   WorkspaceLeaf,
@@ -982,7 +980,6 @@ export class VisualAgentMapView extends ItemView {
     // Escape inside the chat window folds the window (the panel handles it); it never clears the map's selection.
     const target = event.target as HTMLElement | null;
     if (target?.closest("input, textarea, select, [contenteditable=true], .vam-map-chat")) return;
-    if (openMenuFromKey(event, Platform.isMacOS)) return;
     if (this.selectTools.onMapLetterKey(event)) return;
     // Something that already took this Esc (a menu, a dialog), or a menu still open, closes alone; only a bare Esc clears the selection.
     // A menu that this very key just closed is already gone from the page, so its hide is remembered for the rest of the key event.

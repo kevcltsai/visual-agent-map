@@ -2012,7 +2012,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   openAnalysisBuild(book = false): void {
-    this.analysisTree[book ? "makeBook" : "open"]();
+    void (book ? this.analysisTree.makeBook() : this.analysisTree.open());
   }
   /**
    * reorder_topics: the listed children of `parent` take the given order among their siblings, in one undoable Map.md change,

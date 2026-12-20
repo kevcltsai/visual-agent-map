@@ -534,8 +534,10 @@ export function prepareSessionCandidate({
   let green = canReuse ? findProof() : null;
   const buildReused = !!green;
   let beforeBuild;
-  if (!green) {
-    if (canReuse) try { beforeBuild = readArtifacts(); } catch { /* missing artifacts */ }
+  // The owner install always builds: a green CI run proves the source, not the main.js left in this checkout, which can be
+  // an older version's build (0.39.0 was first installed with 0.38.0's main.js this way).
+  if (!green || mode === "owner") {
+    if (canReuse && !green) try { beforeBuild = readArtifacts(); } catch { /* missing artifacts */ }
     execute("npm", ["run", "build"]);
   }
   const built = readArtifacts();
@@ -693,6 +695,15 @@ export function greenInstallRun(directory = root, lookup = (dir, sha) => execFil
   } catch { return null; }
 }
 
+// The main.js banner names the version it was built from; an install refuses a main.js built for another manifest version.
+export function assertBuildMatchesManifest(directory = root, read = file => readFileSync(join(directory, file), "utf8")) {
+  const { version } = JSON.parse(read("manifest.json"));
+  const head = read("main.js").slice(0, 400);
+  if (!new RegExp(`(?:Visual Agent Map release|UNRELEASED CANDIDATE) ${version.replace(/\./g, "\\.")} `).test(head)) {
+    throw new Error(`Refusing to install: main.js was not built from manifest version ${version}. Run npm run build, then rerun.`);
+  }
+}
+
 function run(command, args, env = process.env) {
   const result = spawnSync(command, args, { cwd: root, stdio: "inherit", env });
   if (result.error || result.status !== 0) throw new Error(`Failed: ${command} ${args.join(" ")}`, { cause: result.error });
@@ -776,6 +787,7 @@ export function main(args = process.argv.slice(2)) {
     source.diffHash = gitDiffHash(root, ["diff", "HEAD", "--binary"]);
     assertSourceUnchanged(fingerprint);
     if (JSON.stringify(buildHashes(root)) !== JSON.stringify(artifacts)) throw new Error("Build artifacts changed before owner installation.");
+    assertBuildMatchesManifest(root);
     const record = timedSync("install", () => updateCurrentTestVault({ source, ownerIdleConfirmed }));
     const appProfile = join(canonicalVault, ".vam-app");
     if (!existsSync(join(appProfile, "obsidian.json")) || !readdirSync(appProfile).some(name => name.endsWith(".asar"))) prepareObsidianProfile(canonicalVault, runtime);

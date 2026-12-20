@@ -42,6 +42,8 @@ export interface TopicRemovalHost {
   closed(): boolean;
   render(): void;
   travel(redo: boolean): Promise<void>;
+  /** AI is writing the card's note now (research, its charts, a task). */
+  aiWriting?(card: MapNode): boolean;
 }
 
 /** Taking cards off the map (remove, park, relink): the confirmations, the writes and the Undo notice. */
@@ -238,8 +240,15 @@ export class TopicRemoval {
     this.mapQueue.enqueue(async () => {
       const previous = this.history.undoEntry,
         picked = this.selectedRoots();
+      // The menu offered the removal before this ran: AI work that started since (or queued ahead) holds it back again.
+      const branchIds = new Set(picked.flatMap(root => this.branchIds(root.id)));
+      const busy = this.map?.nodes.find(node => branchIds.has(node.id) && this.host.aiWriting?.(node));
+      if (busy) {
+        new Notice(t("ui.remove_selected_ai_writing_0", this.notes.get(busy.id)?.title ?? busy.path));
+        return;
+      }
       const titles = picked.map(root => this.notes.get(root.id)?.title ?? root.path),
-        cards = new Set(picked.flatMap(root => this.branchIds(root.id))).size;
+        cards = branchIds.size;
       await this.removeSelected();
       // No new history step (refused, or nothing left to remove): no notice.
       this.removalNotice(titles, cards, previous);

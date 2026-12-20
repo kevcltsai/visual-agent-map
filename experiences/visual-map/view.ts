@@ -5045,7 +5045,8 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       closed: () => this.closed,
       render: () => this.render(),
-      travel: forward => this.historyTravel.travel(forward)
+      travel: forward => this.historyTravel.travel(forward),
+      aiWriting: card => this.cardRuns.holds(card, "write")
     }));
   }
   private integratedNodeState?: IntegratedNode;

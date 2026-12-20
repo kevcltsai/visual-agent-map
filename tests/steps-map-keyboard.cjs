@@ -802,3 +802,16 @@ test('Undo on a removal notice after the map changed says why and undoes nothing
   assert.equal(h.Notice.all.length, count + 1);
   assert.equal(String(h.Notice.all.at(-1).message), "The map changed after this removal, so it can't be undone from here. Press Cmd/Ctrl+Z to step back.");
 });
+
+test('Remove selected rechecks AI writing when it runs: a card that started research since the menu opened is not removed', async () => {
+  const h = await harness();
+  // Research on Kid (under the picked Branch) starts after the menu offered the removal.
+  h.view.topicRemoval.host.aiWriting = card => card.id === h.ids.kid;
+  const steps = h.view.history.past.length;
+  setSelection(h.view, true, [h.ids.branch]);
+  h.view.topicRemoval.removeSelectedNow();
+  for (let i = 0; i < 6; i++) await tick();
+  assert.equal(h.map().nodes.some(n => n.id === h.ids.kid), true, 'nothing left the map');
+  assert.equal(h.view.history.past.length, steps, 'no step');
+  assert.equal(String(h.Notice.all.at(-1).message), '"Kid" is being researched; remove it when that finishes');
+});

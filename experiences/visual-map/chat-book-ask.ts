@@ -1,6 +1,5 @@
 import { t } from "../../i18n";
 import {
-  BOOK_WORDS,
   asksForBook,
   askMinutes,
   askPrefill,
@@ -110,10 +109,13 @@ export class ChatBookAsk {
     if (ready.ok) message.bookOffer = true;
     else message.text = `${message.text}\n\n${t(BOOK_REFUSAL_KEY[ready.reason])}`;
   }
-  /** A sent (not typed) message that names a picture book is the owner asking for one: the same intent as the book example; any other sent message ends it. */
+  /**
+   * A sent (not typed) message that asks for a picture book to be made is the owner asking for one: the same intent as the book example;
+   * any other sent message ends it. Naming a book is not enough ("研究台灣繪本產業" is research): the message must ask to make one.
+   */
   noteSent(text: string): void {
     // Each manual send decides the intent again from its own text: it lasts until the next manual send.
-    this.bookIntent = BOOK_WORDS.test(text);
+    this.bookIntent = asksForBook(text);
     // A reading time the message states reaches the start card even when no question was asked (a map with chapters already).
     this.bookStated = this.bookIntent ? statedMinutes(text) : undefined;
     this.bookOfferPending = null;

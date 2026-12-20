@@ -81,7 +81,8 @@ test('setSourceQuotes writes up to three quotes under the first definition of th
   assert.match(lines[at + 1], /^ {4}原文：「大安區一樓店面平均月租為每坪 3,200 元，較上季微升 1\.6%。」 \[打開網頁\]\(https:\/\/rent\.example\.tw\/2026-q2#:~:text=[^)\s]+\) %%vam-q:[0-9a-f]{8}%%$/);
   assert.match(lines[at + 2], /^ {4}原文：「其中巷弄店面租金約為主要幹道的六至七成。」 %%vam-q:[0-9a-f]{8}%%$/);
   assert.match(lines[at + 3], /^ {4}原文：「A」/);
-  assert.ok(lines[at + 4].startsWith('[^2]:'), 'at most three');
+  assert.equal(lines[at + 4], '', 'a blank line closes the block');
+  assert.ok(lines[at + 5].startsWith('[^2]:'), 'at most three');
   // A second run replaces the program's lines of that address and leaves the others.
   const again = quotes.setSourceQuotes(out, new Map([[URL_A, ['只有一句新的原句在這裡。']]]), 'zh-TW');
   assert.equal(again.split('\n').filter(line => line.includes('%%vam-q:')).length, 1);
@@ -296,4 +297,58 @@ test('a standard or deep web research asks for the sentences when it cites; quic
     }
   }
   assert.equal(taskResponseShape(ctx({}), 'en').schema.required.includes('sourceQuotes'), false, 'optional: a reply without it is still a reply');
+});
+
+// Long sources, as in a live run: a footnote of about 1,000 characters with its quote lines, the next `[^n]:` straight under it, is read by
+// Obsidian as one definition. The program's block is followed by a blank line, and it takes that line with it.
+const LONG = 'https://long.example.tw/a?' + 'q=1&'.repeat(120);
+const LONG_NOTE = () => ['甲[^1]乙[^2]丙[^3]。', '', '### 來源', '', `[^1]: [長來源](${LONG})`, `[^2]: [調查](${URL_B})`, `[^3]: [租金季報](${URL_A})`, '', '### 其他', 'x'].join('\n');
+const SENTENCE = '大安區一樓店面平均月租為每坪 3,200 元，較上季微升 1.6%。其中巷弄店面租金約為主要幹道的六至七成，空置率約 4.8%。';
+const LONG_FRESH = () => new Map([[LONG, [SENTENCE, SENTENCE + '甲', SENTENCE + '乙']], [URL_B, [SENTENCE]], [URL_A, [SENTENCE]]]);
+const definitionStarts = text => text.split('\n').flatMap((line, at) => (/^\[\^\d+\]:/.test(line) ? [at] : []));
+
+test('every definition after a quote block starts after a blank line, for sentences and for the no-sentence lines', () => {
+  const out = quotes.setSourceQuotes(LONG_NOTE(), LONG_FRESH(), 'zh-TW');
+  const lines = out.split('\n');
+  const first = lines.slice(definitionStarts(out)[0], definitionStarts(out)[1]).join('\n');
+  assert.ok(first.length > 1000, 'as long as the live sources');
+  for (const at of definitionStarts(out).slice(1)) assert.equal(lines[at - 1], '', lines[at]);
+  const none = quotes.setSourceQuotes(TWO(), new Map(), 'zh-TW', new Map([[URL_A, 'none'], [URL_B, 'unread']]));
+  const noneLines = none.split('\n');
+  for (const at of definitionStarts(none).slice(1)) assert.equal(noneLines[at - 1], '', noneLines[at]);
+  // The last definition, with nothing under it, gets no blank line of its own.
+  const tail = quotes.setSourceQuotes('甲[^1]。\n\n[^1]: [租金季報](' + URL_A + ')', new Map([[URL_A, [SENTENCE]]]), 'zh-TW');
+  assert.ok(!tail.endsWith('\n'));
+});
+
+test('writing again changes nothing more, and taking the quotes out gives the note back without the program\'s blank lines', () => {
+  const out = quotes.setSourceQuotes(LONG_NOTE(), LONG_FRESH(), 'zh-TW');
+  assert.equal(quotes.setSourceQuotes(out, LONG_FRESH(), 'zh-TW'), out);
+  assert.equal(quotes.setSourceQuotes(quotes.setSourceQuotes(out, LONG_FRESH(), 'zh-TW'), new Map(), 'zh-TW', new Map([[LONG, 'none']])), out);
+  assert.equal(quotes.splitSourceQuotes(out).text, LONG_NOTE());
+  assert.equal(quotes.withoutSourceQuotes(out), LONG_NOTE());
+  const back = quotes.attachSourceQuotes(quotes.splitSourceQuotes(out).text, quotes.splitSourceQuotes(out).quotes);
+  assert.equal(back, out);
+  // A blank line the user had there is not doubled.
+  const spaced = LONG_NOTE().replace('\n[^2]:', '\n\n[^2]:');
+  const spacedOut = quotes.setSourceQuotes(spaced, LONG_FRESH(), 'zh-TW');
+  assert.ok(!spacedOut.includes('\n\n\n'));
+  assert.equal(quotes.setSourceQuotes(spacedOut, LONG_FRESH(), 'zh-TW'), spacedOut);
+});
+
+test('the quote blocks and the blank lines leave the numbers, the proofread text and the book clean', () => {
+  const out = quotes.setSourceQuotes(LONG_NOTE(), LONG_FRESH(), 'zh-TW');
+  assert.equal(step.proofBody(out), step.proofBody(LONG_NOTE()));
+  assert.deepEqual([...noteNumbers(out)], [...noteNumbers(LONG_NOTE())]);
+  assert.equal(step.noteSourceText(out), step.noteSourceText(LONG_NOTE()));
+  assert.equal(cleanBookForReader(out), cleanBookForReader(LONG_NOTE()));
+});
+
+test('a note written before the blank line (no blank under the quote blocks) is mended by the next write', () => {
+  const out = quotes.setSourceQuotes(LONG_NOTE(), LONG_FRESH(), 'zh-TW');
+  const old = out.split('\n').filter((line, at, all) => !(line === '' && /^\[\^\d+\]:/.test(all[at + 1] ?? '') && /%%vam-q:/.test(all[at - 1] ?? ''))).join('\n');
+  assert.notEqual(old, out);
+  assert.equal(quotes.splitSourceQuotes(old).text, LONG_NOTE());
+  assert.equal(quotes.setSourceQuotes(old, LONG_FRESH(), 'zh-TW'), out);
+  assert.equal(quotes.setSourceQuotes(old, new Map(), 'zh-TW', new Map([[URL_A, 'none']])), out);
 });

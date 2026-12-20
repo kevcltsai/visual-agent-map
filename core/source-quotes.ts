@@ -203,6 +203,8 @@ interface Definition {
 
 const split = (text: string): string[] => text.split("\n");
 
+const isBlank = (line: string | undefined): boolean => line !== undefined && !line.trim();
+
 /** The footnote definitions of `lines` outside code, each with its continuation lines and which of them are the program's quotes. */
 function definitionsOf(lines: readonly string[]): Definition[] {
   const code = fencedLines([...lines]);
@@ -244,18 +246,29 @@ export function splitSourceQuotes(text: string): { text: string; quotes: Map<str
   if (!text.includes("%%vam-q:")) return { text, quotes };
   const lines = split(text);
   const drop = new Set<number>();
-  for (const definition of definitionsOf(lines))
+  for (const definition of definitionsOf(lines)) {
     for (const quote of definition.quotes) {
       drop.add(quote.at);
       quotes.set(quote.key, [...(quotes.get(quote.key) ?? []), lines[quote.at]]);
     }
+    // The blank line the program put after its block (see attachSourceQuotes) goes with it: one that the next definition follows.
+    const last = definition.quotes[definition.quotes.length - 1];
+    if (
+      last?.at === definition.end - 1 &&
+      isBlank(lines[definition.end]) &&
+      DEFINITION.test(lines[definition.end + 1] ?? "")
+    )
+      drop.add(definition.end);
+  }
   if (!drop.size) return { text, quotes };
   return { text: lines.filter((_, at) => !drop.has(at)).join("\n"), quotes };
 }
 
 /**
  * `text` with quote lines put back: the lines of each key go under the first footnote definition that cites that address and has
- * no quote of the program yet. A key whose source is gone from `text` is dropped with its lines.
+ * no quote of the program yet. A key whose source is gone from `text` is dropped with its lines. A block that the next definition
+ * follows at once gets a blank line after it: Obsidian reads an indented line that long (about 1,000 characters with the quotes)
+ * directly followed by `[^n]:` as part of the same definition, and the sources after it run into one.
  */
 export function attachSourceQuotes(text: string, quotes: ReadonlyMap<string, readonly string[]>): string {
   if (!quotes.size) return text;
@@ -274,7 +287,8 @@ export function attachSourceQuotes(text: string, quotes: ReadonlyMap<string, rea
   if (!inserts.size) return text;
   const out: string[] = [];
   lines.forEach((line, at) => {
-    out.push(...(inserts.get(at) ?? []));
+    const own = inserts.get(at);
+    if (own) out.push(...own, ...(isBlank(line) ? [] : [""]));
     out.push(line);
   });
   out.push(...(inserts.get(lines.length) ?? []));

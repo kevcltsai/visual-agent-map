@@ -6,8 +6,12 @@ import { amountsIn } from "../evidence-tokens";
  */
 export function newNumbers(original: string, plain: string): string[] {
   const known = new Set(amountsIn(original));
-  return [...new Set(amountsIn(plain))].filter(number => !known.has(number));
+  return [...new Set(amountsIn(withoutListMarkers(plain)))].filter(number => !known.has(number));
 }
+
+/** The "1." that numbers a list item is layout, not a figure: a retelling may turn steps into a list the original did not have. */
+const LIST_MARKER = /^([ \t]*(?:[-*+][ \t]+)?)\d{1,2}[.)、][ \t]+/gm;
+const withoutListMarkers = (text: string): string => text.replace(LIST_MARKER, "$1");
 
 /**
  * {@link newNumbers} for a question tree, which also counts a quantity written in Chinese (三成, 五年, 兩萬元) as the number it
@@ -16,7 +20,7 @@ export function newNumbers(original: string, plain: string): string[] {
  */
 export function newQuantities(original: string, plain: string): string[] {
   const known = new Set([...amountsIn(original), ...amountsIn(inDigits(original, false))]);
-  return [...new Set(amountsIn(inDigits(plain, true)))].filter(number => !known.has(number));
+  return [...new Set(amountsIn(inDigits(withoutListMarkers(plain), true)))].filter(number => !known.has(number));
 }
 
 const DIGITS: Record<string, number> = {

@@ -378,3 +378,39 @@ test('the clipboard session remembers the card to reference by identity only, an
   session.clear();
   assert.equal(session.getReference(), null);
 });
+
+// ---- the writing AI reads the research cards a chapter points at ----------------------------------------------------------
+
+const chapterRefs = load('experiences/visual-map/chapter-ref-sources.ts', { obsidian });
+
+test('chapter refs: the author gets the linked card\'s latest text; the map file stores none of it', async () => {
+  const w = await world();
+  const a = await w.repo.readMap(w.aPath);
+  kr.appendKnowledgeRef(a, { ...w.target, id: 'ref-1', parentId: w.anchor.id, x: 10, y: 0 });
+  await w.repo.saveMap(w.aPath, a);
+  const hostBytes = w.contents.get(w.aPath);
+  assert.equal(hostBytes.includes('Original detail'), false, 'the book map holds no research text');
+  let found = await chapterRefs.chapterReferenceSources(await w.repo.readMap(w.aPath), w.anchor.id, w.io, 'Linked');
+  assert.equal(found.group.documents.length, 1);
+  assert.ok(found.group.documents[0].content.includes('Original detail'));
+  assert.equal(found.group.documents[0].path, w.orig.path);
+  await w.repo.updateNote(w.orig.path, { detail: 'Edited later' });
+  found = await chapterRefs.chapterReferenceSources(await w.repo.readMap(w.aPath), w.anchor.id, w.io, 'Linked');
+  assert.ok(found.group.documents[0].content.includes('Edited later'), 'the newest text, read at write time');
+  assert.equal(w.contents.get(w.aPath), hostBytes, 'reading wrote nothing');
+  const other = await chapterRefs.chapterReferenceSources(await w.repo.readMap(w.aPath), 'no-such-card', w.io, 'Linked');
+  assert.equal(other.group, null, 'a chapter with no link gets no group');
+});
+
+test('chapter refs: a gone card or a card locked for the AI is left out', async () => {
+  const w = await world();
+  const a = await w.repo.readMap(w.aPath);
+  kr.appendKnowledgeRef(a, { ...w.target, id: 'ref-1', parentId: w.anchor.id, x: 10, y: 0 });
+  kr.appendKnowledgeRef(a, { ...w.target, id: 'ref-2', nodeId: 'gone', parentId: w.anchor.id, x: 20, y: 0 });
+  await w.repo.saveMap(w.aPath, a);
+  const found = await chapterRefs.chapterReferenceSources(await w.repo.readMap(w.aPath), w.anchor.id, w.io, 'Linked');
+  assert.equal(found.group.documents.length, 1, 'the missing card is skipped');
+  const locked = { ...w.io, noteFrontmatter: async () => ({ 'ai-locked': true }) };
+  const none = await chapterRefs.chapterReferenceSources(await w.repo.readMap(w.aPath), w.anchor.id, locked, 'Linked');
+  assert.equal(none.group, null, 'a locked card never reaches the AI');
+});

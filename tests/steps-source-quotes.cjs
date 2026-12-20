@@ -83,9 +83,14 @@ test('setSourceQuotes writes up to three quotes under the first definition of th
   assert.match(lines[at + 3], /^ {4}原文：「A」/);
   assert.equal(lines[at + 4], '', 'a blank line closes the block');
   assert.ok(lines[at + 5].startsWith('[^2]:'), 'at most three');
-  // A second run replaces the program's lines of that address and leaves the others.
+  // A second run puts its sentence first and keeps the sentences of the earlier run (the note's text may still rest on them).
   const again = quotes.setSourceQuotes(out, new Map([[URL_A, ['只有一句新的原句在這裡。']]]), 'zh-TW');
-  assert.equal(again.split('\n').filter(line => line.includes('%%vam-q:')).length, 1);
+  assert.equal(again.split('\n').filter(line => line.includes('%%vam-q:')).length, 4);
+  assert.ok(again.indexOf('只有一句新的原句在這裡') < again.indexOf('其中巷弄店面租金'));
+  // The same sentence found again is not written twice.
+  const same = quotes.setSourceQuotes(out, new Map([[URL_A, [sentences[1]]]]), 'zh-TW');
+  assert.equal(same.split('\n').filter(line => line.includes('其中巷弄店面租金')).length, 1);
+  assert.equal(same.split('\n').filter(line => line.includes('%%vam-q:')).length, 3);
   assert.equal(quotes.setSourceQuotes(again, new Map(), 'zh-TW'), again);
 });
 
@@ -351,4 +356,77 @@ test('a note written before the blank line (no blank under the quote blocks) is 
   assert.equal(quotes.splitSourceQuotes(old).text, LONG_NOTE());
   assert.equal(quotes.setSourceQuotes(old, LONG_FRESH(), 'zh-TW'), out);
   assert.equal(quotes.setSourceQuotes(old, new Map(), 'zh-TW', new Map([[URL_A, 'none']])), out);
+});
+
+const gapNote = lines => lines.join('\n');
+const SRC_A = 'https://rent.example.tw/2026-q2';
+const SRC_B = 'https://news.example.tw/rent';
+const withQuote = (note, url, sentences) => quotes.setSourceQuotes(note, new Map([[url, sentences]]), 'zh-TW');
+const { markNumberGaps } = load('core/source-number-check.ts');
+const gapLines = text => text.split('\n').filter(line => /^ +核對/.test(line));
+
+test('number check: a number the cited page sentences lack is named under that source; one they hold is not', () => {
+  let note = gapNote(['大安區店面平均月租每坪 3,200 元[^1]。空置率約 4.8%，租金為 8,000 元[^1]。', '', '### 來源', '', `[^1]: [季報](${SRC_A})`]);
+  note = withQuote(note, SRC_A, ['大安區一樓店面平均月租為每坪 3,200 元，空置率約 4.8%。']);
+  const out = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(out).length, 1);
+  assert.match(gapLines(out)[0], /^ {4}核對：正文的 8,000 沒有出現在這個來源的原句裡 %%vam-q:[0-9a-f]{8}%%$/);
+  // The note itself is untouched, and the line goes out with the other program lines.
+  assert.equal(quotes.splitSourceQuotes(out).text, quotes.splitSourceQuotes(note).text);
+  assert.ok(!noteNumbers(out).has('4.8') || noteNumbers(note).has('4.8'));
+  // Again: nothing more changes. After the number is gone from the note, the line goes.
+  assert.equal(markNumberGaps(out, 'zh-TW'), out);
+  const fixed = out.replace('，租金為 8,000 元', '');
+  assert.equal(gapLines(markNumberGaps(fixed, 'zh-TW')).length, 0);
+});
+
+test('number check: units and spellings are one amount (3.2千, 三成, 28萬, ％), a worked-out number and a source without sentences are left alone', () => {
+  let note = gapNote(['月租 3,200 元，空置約三成，總額 28 萬元[^1]。', '合計 99 元，為推算值[^1]。', '另有 7,777 元[^2]。', '', '### 來源', '', `[^1]: [A](${SRC_A})`, `[^2]: [B](${SRC_B})`]);
+  note = withQuote(note, SRC_A, ['平均月租 3.2 千元，空置率 30％，總額為 280,000 元。']);
+  note = quotes.setSourceQuotes(note, new Map(), 'zh-TW', new Map([[SRC_B, 'unmatched']]));
+  const out = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(out).length, 0, gapLines(out).join('\n'));
+});
+
+test('number check: a sentence citing two sources is fine when either holds the number; a citation after the full stop belongs to its sentence', () => {
+  let note = gapNote(['甲為 500 元，乙為 600 元。[^1][^2] 丙為 700 元。[^2]', '', '### 來源', '', `[^1]: [A](${SRC_A})`, `[^2]: [B](${SRC_B})`]);
+  note = withQuote(note, SRC_A, ['甲為 500 元。']);
+  note = withQuote(note, SRC_B, ['乙為 600 元，丁為 700 元。']);
+  assert.equal(gapLines(markNumberGaps(note, 'zh-TW')).length, 0);
+  const missing = note.replace('丙為 700 元', '丙為 701 元');
+  const out = markNumberGaps(missing, 'zh-TW');
+  assert.match(gapLines(out).join('\n'), /701/);
+  assert.equal(gapLines(out).length, 1);
+});
+
+test('number check: a source that lists two pages names the site on its lines', () => {
+  let note = gapNote(['甲 111 元[^1]。', '', '### 來源', '', `[^1]: [A](${SRC_A}) 與 [B](${SRC_B})`]);
+  note = withQuote(note, SRC_B, ['乙為 222 元，丙為 333 元。']);
+  note = withQuote(note, SRC_A, ['甲為 444 元，其餘不詳。']);
+  assert.ok(note.includes('原文（news.example.tw）：「乙為'), note);
+  assert.ok(note.includes('原文（rent.example.tw）：「甲為'));
+  const out = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(out).length, 2);
+  assert.ok(gapLines(out).every(line => /核對（(?:rent|news)\.example\.tw）/.test(line)));
+});
+
+test('number check: a long note as written by a real run keeps every source and line, and the check lines hide with the other marks', () => {
+  const body = [];
+  const defs = [];
+  let note;
+  for (let i = 1; i <= 12; i++) {
+    body.push(`- 第 ${i} 項：月租中位數約 ${1000 + i} 元，另有 ${i + 50}% 的店面空置[^${i}]。`);
+    defs.push(`[^${i}]: [來源 ${i}](https://s${i}.example.tw/page) ${'補充說明'.repeat(60)}`, `[^${i}b]: unused`);
+  }
+  note = [body.join('\n'), '', '### 來源', '', ...defs.filter((_, at) => at % 2 === 0)].join('\n');
+  for (let i = 1; i <= 12; i++) note = withQuote(note, `https://s${i}.example.tw/page`, [`月租中位數約 ${1000 + i} 元。`, `店面空置率不詳。`]);
+  const out = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(out).length, 12);
+  assert.equal(out.split('\n').filter(l => /^\[\^\d+\]:/.test(l)).length, 12);
+  for (const line of gapLines(out)) assert.ok(quotes.sourceQuoteMark(line));
+  assert.equal(quotes.splitSourceQuotes(out).text, quotes.splitSourceQuotes(note).text);
+  // The update puts the earlier sentences back in too and the check is worked out again.
+  const again = quotes.setSourceQuotes(out, new Map([['https://s1.example.tw/page', ['新的一句 51 元。']]]), 'zh-TW');
+  assert.equal(gapLines(again).length, 0, 'the check lines of an earlier run are not carried over');
+  assert.equal(gapLines(markNumberGaps(again, 'zh-TW')).length, 12);
 });

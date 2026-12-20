@@ -28,6 +28,8 @@ import type { ProofSource } from "./steps/research-proof/sources";
 
 /** At most this many quotes under one source, in the order of the note. */
 export const SOURCE_QUOTE_MAX = 3;
+/** Under one source an update keeps the lines of earlier runs next to the new ones, up to this many in all. */
+export const SOURCE_QUOTE_KEEP = 6;
 /** A quote shorter than this (spaces aside) says too little to be a sentence of the page. */
 export const SOURCE_QUOTE_MIN = 8;
 /** The longest sentence shown whole; a longer one is shown as the part the proofreader copied. */
@@ -149,15 +151,57 @@ export function textFragmentUrl(url: string, sentence: string): string {
 
 const markOf = (key: string, line: string): string => hashText(`${key}\n${line.trim()}`).slice(0, 8);
 
-/** The note line of a quote under the source with address `url`: the label, the sentence and, for the first, the link that opens the page there. */
-export function sourceQuoteLine(language: ContentLanguage, url: string, sentence: string, first: boolean): string {
+/** The site of an address, as the reader knows it (no `www.`): which page a line under a source that lists several pages is about. */
+export function siteOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * The note line of a quote under the source with address `url`: the label, the sentence and, for the first, the link that opens the
+ * page there. `site`: the source lists more than one page, so the line names the site it is from.
+ */
+export function sourceQuoteLine(
+  language: ContentLanguage,
+  url: string,
+  sentence: string,
+  first: boolean,
+  site = false
+): string {
   const open = first
     ? ` [${translateNote(language, "note.source_quote_open")}](${textFragmentUrl(url, sentence)})`
     : "";
   // A dollar sign is shown as itself, never as the start of inline math.
-  const body = `${translateNote(language, "note.source_quote", sentence.replace(/\$/g, "\\$"))}${open}`;
+  const shown = sentence.replace(/\$/g, "\\$");
+  const label = site
+    ? translateNote(language, "note.source_quote_from", shown, siteOf(url))
+    : translateNote(language, "note.source_quote", shown);
+  const body = `${label}${open}`;
   return `    ${body} %%vam-q:${markOf(webUrlKey(url), body)}%%`;
 }
+
+/**
+ * The note line under the source with address `url` that names the numbers of the note's sentences that cite it and are in none of
+ * its page sentences (see core/source-number-check.ts). `site`: as for {@link sourceQuoteLine}.
+ */
+export function sourceNumberGapLine(
+  language: ContentLanguage,
+  url: string,
+  numbers: readonly string[],
+  site = false
+): string {
+  const list = numbers.join(", ");
+  const body = site
+    ? translateNote(language, "note.source_number_gap_from", list, siteOf(url))
+    : translateNote(language, "note.source_number_gap", list);
+  return `    ${body} %%vam-q:${markOf(webUrlKey(url), body)}%%`;
+}
+
+/** Whether a program line is a number check line (it starts with 核對 / 核对 / Check), not a page sentence or a 沒有找到 line. */
+export const isNumberGapLine = (line: string): boolean => /^[ \t]+(?:核對|核对|Check)[:：(（]/.test(line);
 
 /**
  * Why a cited page has no sentence: it could not be read (not fetched, failed, not a web page); it was read and a sentence handed in for
@@ -197,6 +241,9 @@ interface Definition {
   end: number;
   /** The address keys of the definition's own text (the quote lines aside). */
   keys: string[];
+  /** The footnote's label as written, and the addresses of its own text, one per key. */
+  label: string;
+  urls: string[];
   /** The continuation lines that are the program's quotes, with the key their mark matches. */
   quotes: { at: number; key: string }[];
 }
@@ -220,7 +267,10 @@ function definitionsOf(lines: readonly string[]): Definition[] {
       if (MARK.test(lines[next])) marked.push(next);
       else own.push(lines[next]);
     }
-    const keys = [...new Set(webUrlsIn(own.join("\n")).map(webUrlKey))];
+    const urls: string[] = [];
+    for (const url of webUrlsIn(own.join("\n")))
+      if (!urls.some(item => webUrlKey(item) === webUrlKey(url))) urls.push(url);
+    const keys = urls.map(webUrlKey);
     const quotes = marked.flatMap(index => {
       const line = lines[index];
       const found = MARK.exec(line)!;
@@ -228,10 +278,20 @@ function definitionsOf(lines: readonly string[]): Definition[] {
       const key = keys.find(item => markOf(item, body) === found[1]);
       return key ? [{ at: index, key }] : [];
     });
-    out.push({ start: at, end, keys, quotes });
+    out.push({ start: at, end, keys, label: match[2], urls, quotes });
     at = end - 1;
   }
   return out;
+}
+
+/** The footnote definitions of `text` outside code: label as written, the pages each lists (one per address, in order). */
+export function footnoteSources(text: string): { label: string; urls: string[] }[] {
+  return definitionsOf(split(text)).map(({ label, urls }) => ({ label, urls }));
+}
+
+/** The addresses (keys) that share a footnote with another page: a line about them must say which page it is. */
+function sharedKeys(lines: readonly string[]): Set<string> {
+  return new Set(definitionsOf(lines).flatMap(definition => (definition.keys.length > 1 ? definition.keys : [])));
 }
 
 /** `text` without the program's quote lines (a line the user changed stays). */
@@ -309,19 +369,31 @@ export function setSourceQuotes(
 ): string {
   if (!fresh.size && !missing.size) return text;
   const { text: bare, quotes } = splitSourceQuotes(text);
-  const next = new Map(quotes);
+  // The number check lines are worked out again after every write (core/source-number-check.ts), never carried over.
+  const earlier = new Map([...quotes].map(([key, lines]) => [key, lines.filter(line => !isNumberGapLine(line))]));
+  const next = new Map(earlier);
+  const shared = sharedKeys(split(bare));
   const set = new Set<string>();
   for (const [url, sentences] of fresh) {
+    const key = webUrlKey(url);
     const lines = sentences
       .slice(0, SOURCE_QUOTE_MAX)
-      .map((sentence, at) => sourceQuoteLine(language, url, sentence, at === 0));
+      .map((sentence, at) => sourceQuoteLine(language, url, sentence, at === 0, shared.has(key)));
     if (!lines.length) continue;
-    next.set(webUrlKey(url), lines);
-    set.add(webUrlKey(url));
+    // A sentence of an earlier run that this run did not find again still stands under the source: the note's text it was found
+    // for may be as it was. It was checked against the page then and its line is the program's; only a repeat of a new one goes.
+    const old = holdsSentence(earlier.get(key) ?? [])
+      ? (earlier.get(key) ?? []).filter(line => {
+          const shown = (sentence: string): string => sentence.replace(/\$/g, "\\$");
+          return !sentences.some(sentence => line.includes(`${shown(sentence)}`));
+        })
+      : [];
+    next.set(key, [...lines, ...old].slice(0, SOURCE_QUOTE_KEEP));
+    set.add(key);
   }
   for (const [url, why] of missing) {
     const key = webUrlKey(url);
-    if (set.has(key) || holdsSentence(quotes.get(key) ?? [])) continue;
+    if (set.has(key) || holdsSentence(earlier.get(key) ?? [])) continue;
     next.set(key, [sourceQuoteMissingLine(language, url, why)]);
   }
   return attachSourceQuotes(bare, next);
@@ -340,7 +412,7 @@ export interface QuoteCandidate {
   copied: string;
 }
 
-const ESTIMATED = /推算|估算|推估|换算|換算|estimated|estimate|calculated|computed/i;
+export const ESTIMATED = /推算|估算|推估|换算|換算|estimated|estimate|calculated|computed/i;
 const HAS_NUMBER = /[0-9０-９〇零一二兩两三四五六七八九十百千萬万億亿]/;
 
 /**

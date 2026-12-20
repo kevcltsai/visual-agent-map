@@ -39,6 +39,15 @@ test('a quote never runs over a paragraph or heading boundary, and grows to its 
   assert.equal(quotes.pageSentence(english, 'rose 3.5% in 2026'), 'Rents rose 3.5% in 2026 across the city.');
 });
 
+test('a page sentence that could run as math is refused; a dollar sign is written as itself', () => {
+  const page = 'Prices. The average rent is $\\style{background:url(https://x.example)}{3,200} per month in 2026.\nA shop costs $3,200 to $3,500 a month in 2026.';
+  assert.equal(quotes.pageSentence(page, 'The average rent is'), undefined);
+  const sentence = quotes.pageSentence(page, 'A shop costs $3,200 to $3,500');
+  assert.equal(sentence, 'A shop costs $3,200 to $3,500 a month in 2026.');
+  const line = quotes.sourceQuoteLine('en', 'https://rent.example.com/a', sentence, false);
+  assert.match(line, /A shop costs \\\$3,200 to \\\$3,500/);
+});
+
 test('the text fragment link: a short sentence whole, a long one by start and end, syntax characters encoded', () => {
   const short = quotes.textFragmentUrl(`${URL_A}#top`, 'Rents rose 3.5% - a lot, really & more (east).');
   assert.ok(short.startsWith(`${URL_A}#:~:text=`));

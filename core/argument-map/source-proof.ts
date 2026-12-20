@@ -128,6 +128,10 @@ export function inertHtmlText(html: string): string {
   if (!parser) return "";
   const doc = new parser().parseFromString(html, "text/html");
   for (const el of Array.from(doc.querySelectorAll("script,style,noscript,template"))) el.remove();
+  // The source's own line breaks inside a text are layout, not blocks: one space, so only a real block boundary below is a line break.
+  const texts = doc.createTreeWalker(doc.documentElement, 4 /* NodeFilter.SHOW_TEXT */);
+  for (let node = texts.nextNode(); node; node = texts.nextNode())
+    if (!node.parentElement?.closest("pre")) node.textContent = (node.textContent ?? "").replace(/\s+/g, " ");
   // A line break between blocks (paragraphs, headings, list items, cells): a sentence quoted from the text never runs into the next block.
   for (const el of Array.from(doc.querySelectorAll(BLOCK_ELEMENTS))) {
     if (el.tagName === "BR") el.replaceWith("\n");

@@ -29,8 +29,11 @@ export const SOURCE_QUOTE_SENTENCE_MAX = 160;
 const FRAGMENT_WHOLE_MAX = 80;
 
 const MARK = /[ \t]*%%vam-q:([0-9a-f]{8})%%[ \t]*\r?$/;
-/** Characters a quote may not hold: they would make Markdown, a comment, a table cell or HTML of it. */
-const UNSAFE = /[[\]`<>|]|%%|\$\$/;
+/**
+ * Characters a quote may not hold: they would make Markdown, a comment, a table cell, HTML or a math command of it (a backslash
+ * starts every command, including those that load an address, such as \style; see core/title-safety.ts).
+ */
+const UNSAFE = /[[\]`<>|\\]|%%|\$\$/;
 
 /** One character as compared: compatibility form, lower case; white space is no character. */
 const normalChar = (char: string): string => (/\s/.test(char) ? "" : char.normalize("NFKC").toLocaleLowerCase());
@@ -144,7 +147,8 @@ export function sourceQuoteLine(language: ContentLanguage, url: string, sentence
   const open = first
     ? ` [${translateNote(language, "note.source_quote_open")}](${textFragmentUrl(url, sentence)})`
     : "";
-  const body = `${translateNote(language, "note.source_quote", sentence)}${open}`;
+  // A dollar sign is shown as itself, never as the start of inline math.
+  const body = `${translateNote(language, "note.source_quote", sentence.replace(/\$/g, "\\$"))}${open}`;
   return `    ${body} %%vam-q:${markOf(webUrlKey(url), body)}%%`;
 }
 

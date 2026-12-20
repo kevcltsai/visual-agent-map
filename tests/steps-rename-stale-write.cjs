@@ -363,3 +363,18 @@ test('P31: frontmatter wikilinks follow a rename unless the new path would need 
   const quoted = followRenamedLinks(note, [['Sources/pic.png', "O'Brien/pic.png"]]);
   assert.match(quoted, /^topic-cover: '\[\[Sources\/pic\.png\]\]'$/m, 'an apostrophe would end the quoted scalar');
 });
+
+test('P31: a folder renamed and renamed back within the watch keeps links already at the original place', () => {
+  const pairs = [
+    ['W/Map.md', 'W2/Map.md'],
+    ['W/pic.png', 'W2/pic.png'],
+    ['W2/Map.md', 'W/Map.md'],
+    ['W2/pic.png', 'W/pic.png']
+  ];
+  const note = '---\nagent-map-references:\n  - "所屬心智圖：[[W/Map]]"\ntopic-cover: "[[W/pic.png]]"\n---\nbody [[W/Map|W]] ![[W2/pic.png]]\n';
+  const followed = followRenamedLinks(note, pairs);
+  assert.match(followed, /所屬心智圖：\[\[W\/Map\]\]/, 'a frontmatter link VAM already wrote back stays');
+  assert.match(followed, /^topic-cover: "\[\[W\/pic\.png\]\]"$/m);
+  assert.match(followed, /body \[\[W\/Map\|W\]\]/, 'a body link at the original place stays');
+  assert.match(followed, /!\[\[W\/pic\.png\]\]/, 'a link left at the middle name ends at the final one');
+});

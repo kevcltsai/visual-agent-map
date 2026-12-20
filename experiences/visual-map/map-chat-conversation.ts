@@ -58,6 +58,7 @@ export type ChatTurnPanel = ChatPlanPanel &
   Pick<
     MapChatPanel,
     | "draft"
+    | "nextStep"
     | "transcript"
     | "clearDraft"
     | "attachments"
@@ -720,6 +721,8 @@ export class MapChatConversation {
     // The user speaking ends the continuation that is running, waiting for work or waiting for a plan: the text is a new message.
     const autoOrigin = again?.chain;
     if (!autoOrigin && !retryOf) this.ports.chain().interruptChain(this.ports.chain().current, "user_took_over");
+    // The button's sentence sent while its offer stands: the program decides what runs, not the model (its words are kept).
+    const eachOffer = !autoOrigin && !retryOf ? (chat.nextStep?.take(message) ?? null) : null;
     // The turn has its own copy: follow-ups that go in are added to it, and a copy keeps the earlier turn's retry as it was.
     const imageId = this.ports.imageId();
     const origin: MapChatOrigin = again
@@ -980,6 +983,23 @@ export class MapChatConversation {
                     ...outcome,
                     actions: keepPastedVideoUrls(images.actions, userWords)
                   };
+            if (eachOffer) {
+              result.actions = [
+                {
+                  kind: "run_map_action",
+                  action: "expand",
+                  nodeIds: [eachOffer.parentId],
+                  title: "",
+                  direction: "",
+                  mode: "",
+                  images: false,
+                  levels: 1,
+                  each: true
+                }
+              ];
+              result.remaining = "";
+              result.upgrades = [];
+            }
             // A final-question card made without a brief gets the user's own typed message (never an automatic round's text).
             const typedBrief = autoOrigin ? "" : (this.ports.briefFallback?.(request) ?? "");
             if (typedBrief)

@@ -270,7 +270,8 @@ export class OutlineImportRun {
               after = clone(next);
             })
             .commit();
-          this.history.push(entry);
+          if (request.pushEntry) request.pushEntry(entry);
+          else this.history.push(entry);
           // A conflict window replaces this.map: the viewport on screen wins over the one in the file version.
           if (this.map && (this.map !== opened || JSON.stringify(after.viewport) !== JSON.stringify(viewport)))
             this.map.viewport = clone(after.viewport);

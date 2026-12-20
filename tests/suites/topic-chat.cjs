@@ -40,7 +40,8 @@ function fixture({ anchor, submit, steer, stoppable, sources } = {}) {
     stop: () => { calls.stop++; },
     close: () => { calls.close++; },
     cancelChoice: () => { calls.cancelChoice = (calls.cancelChoice ?? 0) + 1; session.choice = null; watchers.slice().forEach(fn => fn()); },
-    showOtherWays: () => { calls.otherWays = (calls.otherWays ?? 0) + 1; }
+    showOtherWays: () => { calls.otherWays = (calls.otherWays ?? 0) + 1; },
+    runNextStep: () => { calls.nextStep = (calls.nextStep ?? 0) + 1; }
   };
   const opener = { focus: () => { calls.opener++; } };
   const win = new TopicChatWindow(host, opener, root);
@@ -2578,4 +2579,43 @@ test('pass-2: the task tabs repaint on any state change and keep the focus on th
   assert.equal(f.doc.activeElement, f.input, 'the focused stop button gives the focus to the input'); assert.equal(notes().length, 0);
   f.session.running = true; f.refresh();
   assert.equal(button().attrs['aria-expanded'], 'false', 'the next run starts collapsed');
+});
+
+test('topic chat next-step button: shown under the log after a card grew one level, with no other controls; hidden while running or while a depth card shows; a click calls the host', () => {
+  const f = fixture();
+  const next = () => find(f.win.el, i => hasClass(i, 'vam-topic-chat-next-step'));
+  assert.equal(next(), undefined);
+  f.session.nextStep = { label: 'Grow each branch of "Body" one more level' }; f.refresh();
+  assert.equal(next().text, 'Grow each branch of "Body" one more level');
+  next().click();
+  assert.equal(f.calls.nextStep, 1);
+  f.session.running = true; f.refresh();
+  assert.equal(next(), undefined, 'hidden while running');
+});
+
+integrationTest('topic chat grow each: a card with a parent grows one level and the window offers "Grow each branch"; pressing it adds the user line, grows every branch end one level as ONE undo step, and the offer goes', async () => {
+  const h = await harness(); const requests = [];
+  h.plugin.outlineGeneration = { generate: async request => { requests.push(request); return outlineOf(`# ${request.topic}\n## ${request.topic} one\n### ${request.topic} deeper`); } };
+  assert.equal(await h.host('a').submit('expand', 'split by cause'), true); await finished(h);
+  assert.deepEqual(requests.map(r => [r.topic, r.levels]), [['Body', 1]]);
+  assert.deepEqual((await h.saved()).filter(n => n.parentId === h.ids.a).length, 2, 'only the first level, beside the earlier child');
+  const label = 'Grow each branch of "Body" one more level';
+  assert.equal(h.entry('a').session.nextStep.label, label);
+  const win = h.win(); const next = () => find(win.el, i => hasClass(i, 'vam-topic-chat-next-step'));
+  assert.equal(next().text, label);
+  const before = await h.saved(); const steps = h.view.history.past.length;
+  next().click(); await tick(); await finished(h);
+  assert.equal(h.entry('a').session.turns.some(x => x.role === 'user' && x.text === label), true, 'the sentence is the user\'s own line');
+  assert.deepEqual(requests.slice(1).map(r => r.levels), [1, 1]);
+  const after = await h.saved(); assert.equal(after.length - before.length, 2);
+  assert.equal(h.view.history.past.length, steps + 1, 'all of it is one undo step');
+  assert.equal(h.entry('a').session.turns.at(-1).text, t('ui.expand_each_done_0_1', 'Body', 2));
+  assert.equal(h.entry('a').session.nextStep ?? null, null, 'one press, no next offer');
+  assert.equal(next(), undefined);
+  await h.plugin.mutate(() => h.view.historyTravel.travel(false));
+  assert.equal((await h.saved()).length, before.length, 'one undo takes all of it back');
+  // A named depth gets no offer.
+  const g = await harness(); g.plugin.outlineGeneration = { generate: async request => outlineOf(`# ${request.topic}\n## X`) };
+  await g.host('a').submit('expand', '展開兩層'); await finished(g);
+  assert.equal(g.entry('a').session.nextStep ?? null, null);
 });

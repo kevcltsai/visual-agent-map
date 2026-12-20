@@ -59,7 +59,10 @@ export type ChatResearchOutcome =
   | { kind: "settled"; succeeded: number; failed: number; stopped: number; topics: ChatWorkTopic[] };
 /** How one expansion the chat started came out. */
 export type ChatExpandOutcome =
-  { status: "succeeded"; titles: string[] } | { status: "failed"; reason: string } | { status: "stopped" };
+  /** `layerComplete`: nothing new, because the one level a card with a parent grows is already on the map. */
+  | { status: "succeeded"; titles: string[]; layerComplete?: true }
+  | { status: "failed"; reason: string }
+  | { status: "stopped" };
 /** The work one reply started that a continuation may wait for, and the handle that stops it. */
 export interface ChatRoundWork {
   /** Aborted by Stop: work not started yet is not started, and a running expansion stops. */

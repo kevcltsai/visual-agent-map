@@ -701,6 +701,21 @@
       "language": "zh-CN",
       "schema": false
     },
+    "outline-generate-one-level.en": {
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (expand of a card with a parent: one complete level, by content)",
+      "language": "en",
+      "schema": false
+    },
+    "outline-generate-one-level.zh": {
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (expand of a card with a parent: one complete level, by content)",
+      "language": "zh-TW",
+      "schema": false
+    },
+    "outline-generate-one-level.zh-CN": {
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (expand of a card with a parent: one complete level, by content)",
+      "language": "zh-CN",
+      "schema": false
+    },
     "outline-generate-place.en": {
       "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (where the topic sits: path, siblings, final question, with an injection attempt)",
       "language": "en",

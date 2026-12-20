@@ -9,7 +9,6 @@
  * author runs; Stop aborts every call (a provider that ignores abort cannot hang it); after dispose nothing is written, not even
  * the map file. Only ids, counts and codes are logged.
  */
-import { NOTE_READS, mapPool } from "../../core/map-pool";
 import {
   aiProofBody,
   aiProofKey,
@@ -183,7 +182,6 @@ import {
   integrityFpRaw,
   isKept,
   mayRewriteRaw,
-  programChapterRaw,
   programStamp,
   programStampRaw,
   stampRaw
@@ -196,9 +194,11 @@ import {
   bookRoundAllLocked,
   failedChapterIds,
   fixAgainCalls,
-  fixAgainSteps,
+  fixAgainStepsOf,
   redoFailedChapters
 } from "./book-fix-again-retry";
+import { noBodyReason } from "./book-no-body";
+import { authorChapters, proofChapters } from "./book-chapter-lines";
 
 import {
   stepCounts,
@@ -426,11 +426,6 @@ import { ProofStep } from "./proof-step";
 
 const STEP_OF = { card_plan: "plan", card_write: "write", card_proof: "proof" } as const;
 const ACTION_OF = { plan: "card_plan", write: "card_write", proof: "card_proof" } as const;
-/** How many characters of one chapter's covers line the proofread gets (15 chapters stay a few thousand characters). */
-const PROOF_COVERS_MAX = 160;
-const singleLineText = (value: string, max: number): string =>
-  Array.from(value.replace(/\s+/g, " ").trim()).slice(0, max).join("");
-
 const isHttps = (url: string): boolean => /^https:\/\//i.test(url);
 
 export { LOOKS_PER_CHAPTER, PROBE_PARALLEL, PROBE_PER_CHAPTER };
@@ -577,7 +572,7 @@ export class BookPipelineRuns {
       authorize: (drive, token) => this.authorize(drive, token),
       lengthOf: (drive, nodeId, body) => this.lengthOf(drive, nodeId, body),
       plannedSlots: (prompt, always) => this.plannedSlots(prompt, always),
-      proofChapters: (drive, nodeId, card) => this.proofChapters(drive, nodeId, card),
+      proofChapters: (drive, nodeId, card) => proofChapters(drive, nodeId, card, path => this.ports.readCard(path)),
       stillOnMap: (drive, nodeId) => this.stillOnMap(drive, nodeId),
       setStage: (...args) => this.writes.setStage(...args),
       ensureBackup: (...args) => this.writes.ensureBackup(...args),
@@ -1266,12 +1261,7 @@ export class BookPipelineRuns {
             }
           }
           await redoFailedChapters(retryIds, drive, () => Date.parse(this.ports.now()), live, {
-            // The chapter's plan stays (the owner may have changed it through the chief editor): only its text is redone.
-            run: async id => {
-              const path = drive.cards.get(id)?.path;
-              const card = path ? await this.ports.readCard(path).catch(() => undefined) : undefined;
-              await this.runCardJob(drive, id, fixAgainSteps(card));
-            },
+            run: async id => this.runCardJob(drive, id, await fixAgainStepsOf(drive, id, p => this.ports.readCard(p))),
             proof: id => this.proofAfterRerun(drive, id),
             finished
           });
@@ -2788,7 +2778,9 @@ export class BookPipelineRuns {
     const composedLength = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page);
     const settings = { ...ownerSettings, ...(lengthSetting ? { length: lengthSetting } : {}) } as BookSettings;
     // A first write sees the whole plan (every chapter is planned before any is written); an in-place expansion does not.
-    const chapters = expanding ? undefined : await this.authorChapters(drive, nodeId, card);
+    const chapters = expanding
+      ? undefined
+      : await authorChapters(drive, nodeId, card, path => this.ports.readCard(path));
     const oldBody = chapterBody(card.detail);
     // A chapter over its ceiling is asked to be shorter in this redo (the ceiling itself holds, not the 1.2x of the first verdict); a short one never is.
     const now = expanding ? lengthReason(settings.length, lengthBody(oldBody, leafKind), undefined, true) : undefined;
@@ -3036,16 +3028,7 @@ export class BookPipelineRuns {
     if (done.outcome === "budget-exhausted") return { kind: "budget" };
     if (done.outcome === "cancelled") return { kind: "cancelled" };
     if (lostText) return { kind: "failed", reason: "fix_lost_text", forceReview: true };
-    // A write that came back without chapter text left the card as it was. A chapter the program had written keeps that text: an
-    // automatic fix round says the fix failed, the owner's rerun or "fix again" says the rewrite got no text. Anything else (research or
-    // notes from before the book, an empty card) is still a chapter without text.
-    if (emptyBody) {
-      const stage = drive.stages.get(nodeId);
-      const hadChapter =
-        !!oldBody.trim() && (programChapterRaw(card.raw) || stage === "written" || stage === "checked");
-      const autoFix = expanding || (autoFixesOf(drive.store.state, nodeId) > 0 && drive.rerun?.nodeId !== nodeId);
-      return { kind: "failed", reason: hadChapter ? (autoFix ? "fix_no_body" : "rewrite_no_body") : "no_body" };
-    }
+    if (emptyBody) return { kind: "failed", reason: noBodyReason(drive, nodeId, card.raw, oldBody, expanding) };
     if (done.outcome === "failed") return { kind: "failed", reason: done.reason };
     if (done.outcome === "discarded") return { kind: "failed", reason: "discarded" };
     drive.authorModels.set(nodeId, drive.config.authorModel);
@@ -3200,44 +3183,6 @@ export class BookPipelineRuns {
   /** The independent exit check of an author result (a method so a test can force it to fail). */
   private exitCheck(cleaned: string, allowed: ReadonlySet<string>): boolean {
     return unsafeBody(cleaned, allowed);
-  }
-
-  /** The book's chapters for the author: the proofread's list with this chapter marked (the whole plan, so links and ownership are known). */
-  private async authorChapters(
-    drive: Drive,
-    nodeId: string,
-    card: { title: string; prompt: string }
-  ): Promise<{ title: string; covers: string; entry?: string; current?: boolean }[]> {
-    const ids = effectiveOrder(drive.store.state).filter(id => drive.cards.has(id));
-    const chapters: { title: string; covers: string; entry?: string }[] = await this.proofChapters(
-      drive,
-      nodeId,
-      card,
-      true
-    );
-    return chapters.map((chapter, at) => (ids[at] === nodeId ? { ...chapter, current: true } : chapter));
-  }
-
-  /** The book's chapters in reading order for the proofread: each title and its Prompt's covers line (an unreadable card keeps its title only). */
-  private async proofChapters(
-    drive: Drive,
-    nodeId: string,
-    card: { title: string; prompt: string },
-    withEntry = false
-  ): Promise<{ title: string; covers: string; entry?: string }[]> {
-    const own = drive.cards.get(nodeId);
-    const shown = effectiveOrder(drive.store.state).flatMap(id => drive.cards.get(id) ?? []);
-    return mapPool(shown, NOTE_READS, async info => {
-      const other = info === own ? card : await this.ports.readCard(info.path).catch(() => undefined);
-      const covers = other ? (parseCardPrompt(other.prompt).covers ?? "") : "";
-      const entry =
-        withEntry && other ? singleLineText(parseCardPrompt(other.prompt).entry ?? "", PROOF_COVERS_MAX) : "";
-      return {
-        title: other?.title ?? info.title,
-        covers: singleLineText(covers, PROOF_COVERS_MAX),
-        ...(entry ? { entry } : {})
-      };
-    });
   }
 
   /** The chapter's length reason against the effective `length` setting (read now, so a changed setting counts at once); a setting that cannot be read as one range is logged and not checked. */

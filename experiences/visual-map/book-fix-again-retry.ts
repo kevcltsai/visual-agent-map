@@ -35,6 +35,15 @@ export function fixAgainSteps(card: Pick<PipelineCard, "prompt" | "fields"> | un
     ? ["write", "proof"]
     : ["plan", "write", "proof"];
 }
+/** The steps "fix again" runs for the chapter `id`, from its card as it is now (a card that cannot be read is planned first). */
+export async function fixAgainStepsOf(
+  drive: Pick<Drive, "cards">,
+  id: string,
+  readCard: (path: string) => Promise<PipelineCard>
+): Promise<PipelineStep[]> {
+  const path = drive.cards.get(id)?.path;
+  return fixAgainSteps(path ? await readCard(path).catch(() => undefined) : undefined);
+}
 /** A chapter whose last planning failed is planned again by "fix again" (the confirmation card counts these from the issue alone). */
 export const fixAgainReplans = (issue: string): boolean => /^plan failed/.test(issue.trim());
 /** The Prompt holds a chapter plan: what it covers, its content headings or its checklist. */

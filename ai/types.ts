@@ -244,6 +244,8 @@ export interface AiResult {
    * clipped). Never shown as written: the proofread keeps only a sentence it finds word for word in the page it fetched itself.
    */
   sourceQuotes?: { url: string; quote: string }[];
+  /** Full web research: the statements of the note the writer tagged with their page or inputs; the proofread checks each against the page it fetched. */
+  claims?: { text: string; url: string; basis: "source" | "estimate"; from: string[] }[];
   /** Reader-facing task results: the web addresses this run opened, got from its search or was given (the proofread fetches only cited ones among them). */
   sourceUrls?: string[];
   /** Title-check runs only: a corrected claim-title with its reason, already cleaned; never an applied rename. Absent otherwise. */

@@ -93,3 +93,15 @@ export function sourceQuotesWanted(context: TaskContext): boolean {
     !context.intermediateDetail
   );
 }
+
+/** A full web research (standard or deep, a look-up-based writer too) asks for `claims`: each checkable statement tagged as quoted from a page or worked out of page numbers; the program checks them against the pages it fetched. */
+export function claimsWanted(context: TaskContext): boolean {
+  return (
+    context.researchMode === "research" &&
+    context.researchDepth !== "fast" &&
+    (context.mode ?? "task") === "task" &&
+    !context.searchOnly &&
+    !context.countRepair &&
+    !context.intermediateDetail
+  );
+}

@@ -10,7 +10,7 @@ import {
   type CrossProofRequest
 } from "../../core/steps/research-proof/cross";
 import { runTreeProof, type TreeProofReply, type TreeProofRequest } from "../../core/steps/tree-proof/step";
-import { fetchProofSources, fetchQuotePages } from "../../core/steps/research-proof/sources";
+import { fetchProofSources, fetchQuotePages, readPage } from "../../core/steps/research-proof/sources";
 import {
   applyNoteProof,
   noteSourceText,
@@ -36,6 +36,8 @@ import {
   type QuoteMissing
 } from "../../core/source-quotes";
 import { markNumberGaps, NUMBER_CHECK_ENABLED } from "../../core/source-number-check";
+import { CLAIM_CHECK_ENABLED, checkClaims, removeClaims } from "../../core/claim-check";
+import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
 import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
@@ -371,13 +373,52 @@ export class ResearchProof {
         : new Map<string, QuoteMissing>();
       // The quotes go with the fix in one write; without a fix they are a write of their own (one undo step either way).
       let detail = applied?.detail ?? saved.detail;
+      // Full research: every tagged statement is held against the page the program fetched; one the page does not hold is looked at
+      // once more on a fresh fetch, and one that still does not match is taken out of the note (summary and detail).
+      let summaryOut = applied?.summary ?? saved.summary;
+      let claimsRemoved = 0;
+      if (everyPage && CLAIM_CHECK_ENABLED && result.claims?.length && !summaryLeftByProof(saved)) {
+        const reread = new Map<string, string>();
+        const claimPage = (url: string): string | undefined => reread.get(webUrlKey(url)) ?? pageOf(url);
+        let verdicts = checkClaims(result.claims, claimPage);
+        const retry = [
+          ...new Set(verdicts.filter(item => !item.ok && item.claim.url).map(item => item.claim.url))
+        ].filter(
+          url =>
+            url.startsWith("https://") &&
+            !!allowedUrl(url) &&
+            pageInput.allowed.some(known => webUrlKey(known) === webUrlKey(url))
+        );
+        if (retry.length && !own.signal.aborted) {
+          await Promise.all(
+            retry.slice(0, 20).map(async url => {
+              try {
+                const text = await readPage(url, pageInput);
+                if (text) reread.set(webUrlKey(url), text);
+              } catch {
+                // The page stays as it was.
+              }
+            })
+          );
+          verdicts = checkClaims(result.claims, claimPage);
+        }
+        const failed = verdicts.filter(item => !item.ok).map(item => item.claim);
+        const inDetail = removeClaims(detail, failed);
+        const inSummary = removeClaims(summaryOut, failed);
+        claimsRemoved = Math.max(inDetail.removed, inSummary.removed);
+        if (inDetail.removed) detail = inDetail.text;
+        if (inSummary.removed) summaryOut = inSummary.text;
+        outcome.claimsRemoved = claimsRemoved;
+        outcome.claimsChecked = verdicts.length;
+      }
       // (Switched off, see NUMBER_CHECK_ENABLED.) The numbers of the note's sentences that stand in none of the page sentences of the sources they cite are named under those sources.
       const quoted =
         everyPage && NUMBER_CHECK_ENABLED
           ? markNumberGaps(setSourceQuotes(detail, fresh, input.language, missing), input.language, pageOf)
           : setSourceQuotes(detail, fresh, input.language, missing);
       if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
-      if (!applied && detail === saved.detail) return outcome;
+      const summaryCut = summaryOut !== (applied?.summary ?? saved.summary);
+      if (!applied && !summaryCut && detail === saved.detail) return outcome;
       // A run that held private documents: a fix may not bring back a picture or tag the writing guard wrote as text (removing the
       // backslash of `\![x](url)`). The saved note is `old` and nothing is newly given, so what was live there stays.
       const guard = (text: string, old: string): string =>
@@ -387,19 +428,22 @@ export class ResearchProof {
         saved,
         applied
           ? {
-              summary: neutralizeText(guard(applied.summary, saved.summary)),
+              summary: neutralizeText(guard(summaryOut, saved.summary)),
               detail: neutralizeText(guard(detail, saved.detail)),
               // The AI's longer preview stays when no fact changed and the summary is as the run wrote it. The proofreader did not read
               // it, so after a fact fix it could still say the old fact, and after a reworded summary it would put the old wording back
               // as a second paragraph: the corrected summary takes its place.
               ...(result.preview &&
-              applied.summary === saved.summary &&
+              summaryOut === saved.summary &&
               edits.every(edit => proof?.wording.includes(edit.id))
                 ? { autoPreview: neutralizeText(result.preview) }
                 : {})
             }
-          : // Only the quotes: the summary and its preview stay as they are.
-            { detail: neutralizeText(guard(detail, saved.detail)) },
+          : // Only the quotes (and a statement taken out of the summary): its preview stays as it is.
+            {
+              detail: neutralizeText(guard(detail, saved.detail)),
+              ...(summaryCut ? { summary: neutralizeText(guard(summaryOut, saved.summary)) } : {})
+            },
         input,
         own.signal,
         why,

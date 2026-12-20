@@ -90,6 +90,8 @@ import PlanFiguresZH from "./plan-figures.zh.md";
 import PlanFiguresEN from "./plan-figures.en.md";
 import SourceQuotesZH from "./source-quotes.zh.md";
 import SourceQuotesEN from "./source-quotes.en.md";
+import ClaimsZH from "./claims.zh.md";
+import ClaimsEN from "./claims.en.md";
 import LabelDetailTopZH from "./label-detail-top.zh.md";
 import LabelDetailTopEN from "./label-detail-top.en.md";
 import JsonZH from "./json.zh.md";
@@ -221,6 +223,8 @@ export const PLAN_BRIEF_RULES: FragmentPair = pair(PlanBriefRulesZH, PlanBriefRu
 export const PLAN_FIGURES: FragmentPair = pair(PlanFiguresZH, PlanFiguresEN);
 /** Standard and deep web research: the page sentence each cited page rests on, in the optional `sourceQuotes` array. */
 export const SOURCE_QUOTES: FragmentPair = pair(SourceQuotesZH, SourceQuotesEN);
+/** Full web research: every checkable statement tagged as quoted from a page ("source") or worked out of page numbers ("estimate"), in the `claims` array. */
+export const CLAIMS: FragmentPair = pair(ClaimsZH, ClaimsEN);
 export const LABEL_DETAIL_TOP: FragmentPair = pair(LabelDetailTopZH, LabelDetailTopEN);
 /** A template, not text: {@link jsonContractFor} (assemble.ts) fills `{{shape}}` and `{{notes}}`. */
 export const JSON_CONTRACT: FragmentPair = { zh: JsonZH, en: JsonEN };

@@ -98,6 +98,42 @@
         ]
       }
     },
+    "claims": {
+      "type": "array",
+      "maxItems": 120,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "source",
+              "estimate"
+            ]
+          },
+          "from": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "url",
+          "basis",
+          "from"
+        ]
+      }
+    },
     "treeProposals": {
       "type": "array",
       "maxItems": 3,

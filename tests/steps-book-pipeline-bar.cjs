@@ -548,7 +548,7 @@ test('P8c bar: the plan review has two buttons (go and stop) and one hint line; 
   const hint = one(bar, 'vam-book-plan-hint');
   assert.equal(hint.children.length, 1);
   assert.equal(hint.children[0].tag, 'b');
-  assert.equal(hint.children[0].text, '想改就直接跟左邊的總編輯說。');
+  assert.equal(hint.children[0].text, '想改就直接在 AI 對話裡跟總編輯說。');
   assert.equal(texts(bar).filter(x => x.includes('都企劃好了')).length, 0, 'no counts sentence');
   // The approved mockup keeps the track at the plan review: only plan lights are lit, so it has the plan colour only.
   const planTrack = one(bar, 'vam-book-track');
@@ -1299,4 +1299,32 @@ test('length block: the archive wording only for a run whose structureEdit.archi
   assert.equal(text(remove(undefined)).includes('封存'), false, 'a run without archived: stays on the map');
   assert.equal(text(remove({ other: 'Archive/Other.md' })).includes('移到封存'), false, 'archived holds another card only');
   assert.ok(text(remove(undefined)).includes('留在心智圖上'));
+});
+
+test('book words say what the program does (Sophia trial 2026-12-20): no promise the behaviour breaks, in all three languages', () => {
+  const read = (lang, key, ...args) => { setUiLanguage(lang); return bundle.t(key, ...args); };
+  for (const lang of ['zh-TW', 'zh-CN', 'en']) {
+    // An empty whole-book field is decided by the plan, not filled from the grey example.
+    assert.doesNotMatch(read(lang, 'ui.book_start_settings'), /不填就用它|leave a field empty to use it/, lang);
+    // The per-chapter ceiling sits in the whole-book settings: there is no "Advanced settings" block.
+    assert.doesNotMatch(read(lang, 'ui.book_start_length_smaller'), /進階設定|高级设置|Advanced settings/, lang);
+    // Inside words and the retired engine: plain words.
+    assert.doesNotMatch(read(lang, 'ui.book_kind_illustrated_desc'), /跟現在一樣|跟现在一样|Same as before/, lang);
+    assert.doesNotMatch(read(lang, 'ui.book_v2_notice'), /新版|newer engine/, lang);
+    // The plan title does not name a button the bar may not have.
+    assert.doesNotMatch(read(lang, 'ui.book_plan_title_book'), /方向對|方向对|Direction is right/, lang);
+    // The chat may be folded away: the hint does not say where it is.
+    assert.doesNotMatch(read(lang, 'ui.book_bar_plan_hint'), /左邊|左边|on the left/, lang);
+    // The must list is drawn above the sentence.
+    assert.doesNotMatch(read(lang, 'ui.book_say_unfinished_sub'), /下面|下方|below/, lang);
+    // The percentage counts steps: "100%" beside "not finished yet" must not read as a finished book.
+    assert.match(read(lang, 'ui.book_foot_0', 100), /流程|steps/, lang);
+    // Removing the book keeps the book's text on the cards, not the research they had; other book sections stay.
+    for (const key of ['ui.book_remove_body', 'ui.book_abandon_body', 'ui.book_abandoned'])
+      assert.doesNotMatch(read(lang, key), /全部保留|只拿掉了圖文書的提示框|只去掉了图文书的提示框|only the picture-book hint boxes were removed/, `${lang} ${key}`);
+    assert.match(read(lang, 'ui.book_remove_body'), /備份|备份|backups/, lang);
+    // One name for the rerun button.
+    assert.equal(read(lang, 'ui.book_panel_rerun_card'), read(lang, 'ui.book_note_attention_rerun'), lang);
+  }
+  setUiLanguage('zh-TW');
 });

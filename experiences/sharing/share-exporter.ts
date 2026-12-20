@@ -112,6 +112,14 @@ export function illustratedBookTitle(source: Pick<ShareSource, "map" | "notes">)
   return plainWikilinks(note?.title ?? "").trim();
 }
 
+/** The distinct web pictures (`<img src="https://…">`) the cards' notes link to: the file does not carry them, a reader needs a connection. */
+function webImageCount(nodes: readonly { detailHtml?: string }[]): { webImages?: number } {
+  const urls = new Set<string>();
+  for (const node of nodes)
+    for (const match of node.detailHtml?.matchAll(/<img\b[^>]*\ssrc="(https:\/\/[^"]+)"/g) ?? []) urls.add(match[1]);
+  return urls.size ? { webImages: urls.size } : {};
+}
+
 /** The name the share file is suggested under: an illustrated book's title, else (or when untitled) the map's name. */
 export function shareTitleOf(source: Pick<ShareSource, "map" | "notes">): string {
   return (isIllustratedBook(source) ? illustratedBookTitle(source) : "") || source.map.title;
@@ -151,7 +159,8 @@ export interface ShareBuildResult {
   /** The finished file text; absent when the leak gate blocked it. */
   html?: string;
   bytes: number;
-  counts: { topics: number; notesWithContent: number; images: number };
+  /** `images`: the pictures the file carries; `webImages`: the distinct web pictures it only links to (absent when none). */
+  counts: { topics: number; notesWithContent: number; images: number; webImages?: number };
   /** Categories only, never the matched text. Empty means the gate passed. */
   leakCategories: LeakCategory[];
   /** The topics whose own text set off the gate, with the text around the hit, so the user knows what to fix. Shown in the dialog only. */
@@ -1312,7 +1321,8 @@ export class ShareExporter {
     const counts = {
       topics: carried.nodes.length,
       notesWithContent: scoped.notesWithContent,
-      images: Object.values(carried.assets).filter(data => data.startsWith("data:image/")).length
+      images: Object.values(carried.assets).filter(data => data.startsWith("data:image/")).length,
+      ...webImageCount(carried.nodes)
     };
     const shared = {
       payload,

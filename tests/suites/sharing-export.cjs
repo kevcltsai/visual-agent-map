@@ -350,6 +350,19 @@ test('share dialog: builds a preview with counts and exact size, defaults to ful
   assert.ok(h.button('Close'), 'the Cancel button becomes Close after saving');
 });
 
+test('share dialog: web pictures the file only links to get their own line (they need a connection to show)', async () => {
+  const exporter = fakeExporter({ results: [okResult({ counts: { topics: 2, notesWithContent: 1, images: 1, webImages: 7 } })] });
+  const h = modalHarness({ exporter });
+  h.modal.open();
+  await tick(); await tick();
+  assert.match(h.text(), /2 topics · 1 with note content · 1 images saved in the file/);
+  assert.match(h.text(), /7 more pictures are links to the web: they show only with an internet connection\./);
+  const none = modalHarness({ exporter: fakeExporter() });
+  none.modal.open();
+  await tick(); await tick();
+  assert.doesNotMatch(none.text(), /links to the web/);
+});
+
 test('share dialog: flipping a switch starts a new build and the older build never shows its result', async () => {
   let release;
   const gate = () => new Promise(resolve => { release = resolve; });
@@ -763,7 +776,7 @@ test('share exporter covers: a topic-cover picture is collected, counted and emb
     ['a', note('A', 'Body of A')],
     ['b', note('B')],
     ['c', note('C', '![[Pics/own.png]]\n\nBody of C')],
-    ['d', note('D', 'Body of D')]
+    ['d', note('D', 'Body of D\n\n![w1](https://example.org/p.png) ![w1 again](https://example.org/p.png) ![w2](https://example.org/q.png)')]
   ]);
   const covers = new Map([['a', 'Pics/cover-a.png'], ['b', 'Pics/cover-b.png'], ['c', 'Pics/own.png']]);
   const exporter = new module.ShareExporter({ vault: { adapter: new FileSystemAdapter(), getName: () => 'V' } }, { map, notes, covers, mapPath: 'Folder/Map.md' }, { vamVersion: '1', language: 'en' });
@@ -772,7 +785,7 @@ test('share exporter covers: a topic-cover picture is collected, counted and emb
   exporter.renderOne = async markdown => {
     seen.push(markdown);
     const cleaned = clean.cleanShareMarkdown(markdown, { titleOf: () => undefined, assets: exporter.registry });
-    const html = cleaned.markdown.replace(/!\[[^\]]*\]\((vam-asset:[^)]+)\)/g, '<img src="$1">');
+    const html = cleaned.markdown.replace(/!\[[^\]]*\]\(((?:vam-asset:|https:\/\/)[^)]+)\)/g, '<img src="$1">');
     return { html, diagrams: [], diagramsUnsourced: 0, localRefs: 0, attachments: cleaned.attachments.map(item => item.name), mermaidUndrawn: 0, mermaidBlocked: 0 };
   };
   const ticket = { generation: 0, signal: new AbortController().signal, isCurrent: () => true };
@@ -784,8 +797,9 @@ test('share exporter covers: a topic-cover picture is collected, counted and emb
   assert.match(html('a'), /<img src="vam-asset:image-\d">/, 'a card with detail shows its cover');
   assert.match(html('b'), /<img src="vam-asset:image-\d">/, 'a cover-only card still gets its picture');
   assert.equal((html('c').match(/<img /g) ?? []).length, 1, 'a cover the detail already embeds is not doubled');
-  assert.equal(result.payload.nodes.find(item => item.id === 'd').detailHtml.includes('<img'), false, 'a card without a cover gets no picture');
+  assert.equal(result.payload.nodes.find(item => item.id === 'd').detailHtml.includes('<img src="vam-asset:'), false, 'a card without a cover gets no picture');
   assert.equal(result.counts.images, 3, 'the cover pictures are counted');
+  assert.equal(result.counts.webImages, 2, 'the web pictures the file only links to are counted apart (each address once)');
   assert.equal(Object.keys(result.payload.assets).length, 3);
   assert.ok(result.html.includes('data:image/webp;base64,image-1'), 'the finished file carries the cover picture data');
   assert.ok(seen.some(markdown => markdown.startsWith('![[Pics/cover-b.png]]')));

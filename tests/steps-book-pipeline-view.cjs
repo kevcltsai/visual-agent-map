@@ -81,7 +81,7 @@ test('bar: running writing phase shows the phase, one plain sentence with the pr
   // Only lit lights fill the track: plan 4 cards + whole-book plan + chief editor = 6, writing 3 (a, b, c), proofread 0 (a is in
   // its proofread, b needs a look); the denominator is 4 cards x 3 + 3 whole-book jobs.
   assert.deepEqual([t.attrs['aria-valuemin'], t.attrs['aria-valuemax'], t.attrs['aria-valuenow']], ['0', '15', '9']);
-  assert.equal(t.attrs['aria-valuetext'], '完成 60%');
+  assert.equal(t.attrs['aria-valuetext'], '流程完成 60%');
   assert.deepEqual(buttonsOf(d.bar).map(b => b.text), ['停止']);
   const segs = dom.findAll(t, i => i.cls.includes('vam-book-seg'));
   assert.deepEqual(segs.map(seg => seg.cls), ['vam-book-seg is-plan', 'vam-book-seg is-write'], 'no proofread segment while nothing is proofread');
@@ -165,12 +165,12 @@ test('bar: a bar with nothing finished still has valid aria values (total 0 does
   const t = track(d.bar);
   // No cards: the denominator is the 3 whole-book jobs only (never 0, so nothing divides by zero); lit = whole-book plan + chief.
   assert.deepEqual([t.attrs['aria-valuemax'], t.attrs['aria-valuenow']], ['3', '2']);
-  assert.equal(t.attrs['aria-valuetext'], '完成 67%');
+  assert.equal(t.attrs['aria-valuetext'], '流程完成 67%');
   const segs = dom.findAll(t, i => i.cls.includes('vam-book-seg'));
   assert.deepEqual(segs.map(seg => seg.cls), ['vam-book-seg is-plan']);
   assert.ok(segs.every(seg => Number.isFinite(parseFloat(seg.style.width))), 'every segment width is a number');
   const none = ui.bookProgressOf(bookData({ order: [], globalPlanned: false, phase: 'planning' }), undefined, noStage);
-  assert.equal(ui.bookFootText({ ...none, denominator: 0, lit: 0 }), '完成 0%', 'a zero denominator reads 0%, not NaN');
+  assert.equal(ui.bookFootText({ ...none, denominator: 0, lit: 0 }), '流程完成 0%', 'a zero denominator reads 0%, not NaN');
 });
 
 test('gate press cancelled while waiting: the sentence is about the gate button, not about notes', () => {
@@ -246,14 +246,14 @@ test('issue text: neutral codes become Chinese reasons; unknown codes get the ge
   lang('zh-TW');
   assert.equal(ui.bookIssueText('write failed: invalid_reply'), '寫作失敗：AI 回覆格式不符');
   assert.equal(ui.bookIssueText('plan failed: failed'), '企劃失敗：執行失敗');
-  assert.equal(ui.bookIssueText('proof failed: no_open_page'), '校對時一個來源頁都打不開，無法核對。請按「重跑這張」，或打開卡片自己查證。');
-  assert.equal(ui.bookIssueText('proof failed: no_body'), '這張卡還沒有正文，沒東西可校對。請按「重跑這張」重寫，或打開卡片自己補上內文。');
-  assert.equal(ui.bookIssueText('write failed: no_body'), 'AI 這次沒寫出正文，卡片維持原樣。請按「重跑這張」再寫一次。');
+  assert.equal(ui.bookIssueText('proof failed: no_open_page'), '校對時一個來源頁都打不開，無法核對。請按「重跑這一章」，或打開卡片自己查證。');
+  assert.equal(ui.bookIssueText('proof failed: no_body'), '這張卡還沒有正文，沒東西可校對。請按「重跑這一章」重寫，或打開卡片自己補上內文。');
+  assert.equal(ui.bookIssueText('write failed: no_body'), 'AI 這次沒寫出正文，卡片維持原樣。請按「重跑這一章」再寫一次。');
   // A fix round that brought no text back: the chapter keeps its text, the line says so and still names what is open.
   const kept = ui.bookIssueText('write failed: fix_no_body + proof unmet: P1 images:off:1');
   assert.ok(kept.startsWith('這次自動修正沒成功：AI 沒交回正文，所以沒有改動，原本的內容還在。'), kept);
   assert.doesNotMatch(kept, /沒寫出正文|沒有正文/);
-  for (const code of ['no_body', 'empty_list', 'unparsable', 'missing_item', 'duplicate_item', 'unknown_item', 'no_open_page', 'invalid_reply', 'failed']) { const text = ui.bookIssueText(`proof failed: ${code}`); assert.ok(!/校對失敗|地圖|[a-z]+_[a-z]+/.test(text), `${code}: ${text}`); assert.ok(text.includes('這張'), code); }
+  for (const code of ['no_body', 'empty_list', 'unparsable', 'missing_item', 'duplicate_item', 'unknown_item', 'no_open_page', 'invalid_reply', 'failed']) { const text = ui.bookIssueText(`proof failed: ${code}`); assert.ok(!/校對失敗|地圖|[a-z]+_[a-z]+/.test(text), `${code}: ${text}`); assert.ok(/這張|這一章/.test(text), code); }
   assert.equal(ui.bookIssueText('proof unmet: C1 C3'), '校對未達成項目：C1 C3');
   const generic = '需要人工查看（原因代碼無法辨識）。';
   for (const unknown of ['write failed: brand_new_code', 'something else', '', 'write failed: __proto__', 'proof failed: constructor']) assert.equal(ui.bookIssueText(unknown), generic, unknown);
@@ -452,7 +452,7 @@ test('view: a card the author step is writing shows "writing" and a ticking cloc
   assert.match(view_ts, /finally \{ this\.bookBar\.bookAuthoring\.delete\(node\.path\);/);
 });
 
-test('T3 card button: gate 2 and done book cards carry "重跑這張" in the tool row; it runs the rerun, is disabled with the reason while another card, the whole book or a chat is busy; none at gate 1, while writing, or on a plain map', async () => {
+test('T3 card button: gate 2 and done book cards carry "重跑這一章" in the tool row; it runs the rerun, is disabled with the reason while another card, the whole book or a chat is busy; none at gate 1, while writing, or on a plain map', async () => {
   const h = await harness({ book: true, stages: { a: 'checked', b: 'needs-review' }, issue: 'write failed: invalid_reply' });
   const calls2 = [];
   h.plugin.rerunBookCard = async (p, id) => { calls2.push([p, id]); return {}; };
@@ -463,7 +463,7 @@ test('T3 card button: gate 2 and done book cards carry "重跑這張" in the too
   const stage = h.paint();
   const buttons = rerunButtons(stage);
   assert.equal(buttons.length, 3, 'every book card');
-  assert.ok(buttons.every(b => /重跑這張/.test(texts(b).join('')) && !b.disabled));
+  assert.ok(buttons.every(b => /重跑這一章/.test(texts(b).join('')) && !b.disabled));
   assert.ok(buttons.every(b => dom.findAll(stage, i => i.cls.includes('vam-node-header')).some(t => t.children.includes(b))), 'in the card header, which always shows (not the hover-only tool row)');
   assert.ok(buttons.every(b => !dom.findAll(stage, i => i.cls.includes('vam-node-tools')).some(t => t.children.includes(b))));
   buttons[1].click();
@@ -1328,12 +1328,14 @@ test('abandon: stopped, budget pause and done show the entry (放棄這本 / 改
       // A finished book is not "given up": no 放棄 anywhere, it says the book is kept, and the confirm is not a warning.
       assert.ok(!texts(card).join('').includes('放棄'), 'done: no 放棄 wording');
       assert.ok(texts(card).includes('改回一般心智圖？'));
-      assert.ok(texts(card).some(x => x.includes('這本書已經完成，章節正文和圖片全部保留')));
+      // It says what really happens: the cards keep the book's text (the earlier text is in the backups) and other book sections stay.
+      assert.ok(texts(card).some(x => x.includes('章節卡片會保留書的正文和圖片（寫書前卡片原本的內容在備份裡）') && x.includes('會留著')));
+      assert.ok(!texts(card).some(x => x.includes('全部保留')));
       const confirm = dom.find(card, i => i.cls.includes('vam-book-abandon-confirm'));
       assert.equal(confirm.text, '改回一般心智圖');
       assert.ok(!confirm.cls.includes('mod-warning'));
     } else {
-      assert.ok(texts(card).some(x => x.includes('已寫好的章節正文會保留，只會拿掉圖文書放進筆記的提示框')));
+      assert.ok(texts(card).some(x => x.includes('已寫好的章節會保留書的正文（寫書前卡片原本的內容在備份裡）')));
       assert.ok(texts(card).includes('放棄這本圖文書？'));
     }
     assert.ok(!/地圖/.test(texts(card).join('')));
@@ -1436,7 +1438,7 @@ test('toolbar plan review: the title and one hint; the buttons are try a few, "d
   const bar = g.drawBar();
   assert.ok(texts(bar).includes('圖文書：' + tr('ui.book_phase_plan_review')), JSON.stringify(texts(bar)));
   assert.ok(!texts(bar).some(x => x.includes('都企劃好了')), 'the counts sentence is gone');
-  assert.ok(texts(bar).includes('想改就直接跟左邊的總編輯說。'), JSON.stringify(texts(bar)));
+  assert.ok(texts(bar).includes('想改就直接在 AI 對話裡跟總編輯說。'), JSON.stringify(texts(bar)));
   assert.equal(dom.find(bar, i => (i.cls ?? '').includes('vam-book-plan-hint')).children[0].tag, 'b', 'the hint is one bold line');
   // The approved mockup: with a trial, try a few cards first or write them all; no back-to-plan button at the plan review.
   assert.deepEqual(g.labels(bar), ['先試寫 3 張', '方向對，全部開始寫', '書本設定', '停止']);
@@ -1597,7 +1599,7 @@ test('toolbar done: 看仍有問題 opens the marked "仍有問題" page of the 
 });
 
 test('toolbar words: the plan review and done sentences and buttons read in English and Simplified Chinese; zh-TW never says 地圖', () => {
-  for (const [language, want] of [['en', ['To change anything, just tell the chief editor on the left.', 'Direction is right, start writing', 'AI fixing 1 · still open 2', '3 chapters · AI fixed 5 places · 2 still open', 'See what is still open']], ['zh-CN', ['想改就直接跟左边的总编辑说。', '方向对，开始写', 'AI 修正中 1・仍有问题 2', '3 章・AI 修了 5 处・仍有问题 2 项', '看仍有问题']]]) {
+  for (const [language, want] of [['en', ['To change anything, just tell the chief editor in the AI chat.', 'Direction is right, start writing', 'AI fixing 1 · still open 2', '3 chapters · AI fixed 5 places · 2 still open', 'See what is still open']], ['zh-CN', ['想改就直接在 AI 对话里跟总编辑说。', '方向对，开始写', 'AI 修正中 1・仍有问题 2', '3 章・AI 修了 5 处・仍有问题 2 项', '看仍有问题']]]) {
     lang(language);
     assert.equal(tr('ui.book_bar_plan_hint'), want[0]);
     assert.equal(tr('ui.book_bar_plan_go'), want[1]);
@@ -2028,7 +2030,7 @@ test('P4 gate words: the plan review counts, buttons and progress use the new st
   const a = drawStruct(gateData(), progress({ phase: 'gate1', active: false, total: 5 }), st);
   assert.ok(!a.texts.some(x => x.includes('都企劃好了')), 'the counts sentence is gone: ' + a.texts.join('|'));
   assert.deepEqual(a.buttons, ['方向對，開始寫', '停止']);
-  assert.ok(a.texts.includes('想改就直接跟左邊的總編輯說。'), a.texts.join('|'));
+  assert.ok(a.texts.includes('想改就直接在 AI 對話裡跟總編輯說。'), a.texts.join('|'));
   assert.equal(a.hasTrack, true, 'plan review: the track shows its lit plan lights (approved mockup)');
   const noSections = structOf(['r', 'a', 'b']);
   const b = drawStruct(gateData({ order: ['r', 'a', 'b'], trial: ['a'] }), progress({ phase: 'gate1', active: false, total: 3 }), noSections);

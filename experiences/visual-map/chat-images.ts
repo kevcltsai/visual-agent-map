@@ -139,8 +139,9 @@ export class ChatImages {
   buildChoices(row: HTMLElement, choices: MapChatChoices): void {
     const box = row.createDiv({ cls: "vam-map-chat-choices" });
     box.setAttr("role", "group");
-    box.setAttr("aria-label", choices.prompt);
-    box.createDiv({ cls: "vam-map-chat-choices-prompt", text: choices.prompt });
+    box.setAttr("aria-label", choices.prompt || choices.options.map(option => option.label).join(" "));
+    // A lone next step has no heading: the button says it all.
+    if (choices.prompt) box.createDiv({ cls: "vam-map-chat-choices-prompt", text: choices.prompt });
     if (choices.stale) {
       box.addClass("is-stale");
       box.createDiv({ cls: "vam-map-chat-stale-note", text: t("ui.map_chat_record_stale") });

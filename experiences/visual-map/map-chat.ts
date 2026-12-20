@@ -2135,6 +2135,16 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.offerUpgrades(last, heldResearch);
     this.renderLog();
   }
+  /** One next-step button under the last answer, no heading; a click sends `message` as the user's own words (like an upgrade offer). */
+  offerNextStep(message: string): void {
+    const host = this.host;
+    if (!host.sendUpgrade) return;
+    this.showChoices({
+      prompt: "",
+      options: [{ label: message, pick: () => host.sendUpgrade?.(message) }],
+      picked: false
+    });
+  }
   /** Turns the waiting upgrade offers of `message` into buttons; a click sends that offer's message. Nothing runs before the click. */
   private offerUpgrades(message: MapChatMessage, heldResearch = false): void {
     const upgrades = message.upgrades;

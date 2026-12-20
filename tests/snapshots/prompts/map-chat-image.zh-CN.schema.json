@@ -109,6 +109,9 @@
           "direction": {
             "type": "string"
           },
+          "levels": {
+            "type": "number"
+          },
           "mode": {
             "type": "string",
             "enum": [

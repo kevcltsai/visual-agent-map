@@ -1,0 +1,1 @@
+Now write the outline: the root and every heading of the one level directly under it, and nothing deeper. That one level must be complete: every part a reader needs to understand this topic gets its own heading.

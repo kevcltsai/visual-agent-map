@@ -21,6 +21,9 @@ import type { RunAvailability } from "./run-availability";
 import type { CardTaskContext } from "./card-task-context";
 import type { ChatHighlight } from "./chat-highlight";
 import type { OutlineAiDraft } from "./outline-ai-draft";
+import type { Action } from "./session/map-session";
+import { History } from "../../map-history";
+import { expandDepth, levelsFromAction, withinLevels, type ExpandLevels } from "../../core/expand-levels";
 
 /** A chat expand that produced this many headings (root included) or more tells the user it came close to the ceiling (OUTLINE_NODE_LIMIT). */
 const EXPAND_NEAR_LIMIT = 90;
@@ -37,6 +40,20 @@ export interface ChatExpanderHost {
   chat(): MapChatPanel | null;
   closed(): boolean;
   render(): void;
+  updateHistoryButtons(): void;
+}
+
+/** "Grow each branch of X one more level" is offered only for this many branch ends or fewer (no number is shown). */
+export const EXPAND_EACH_LIMIT = 12;
+
+/** What one "Grow each branch of X one more level" did. */
+export interface ExpandEachResult {
+  /** Branch ends it worked on. */
+  targets: number;
+  /** New cards in all. */
+  added: number;
+  failed: { title: string; reason: string }[];
+  stopped: boolean;
 }
 
 /** Adds subtopics to a card for the map chat, the topic chat and a new card, and starts a chat task behind the usage notice. */
@@ -83,7 +100,13 @@ export class ChatExpander {
     /** What the map chat's turn attached; they join the map's sources in the outline request (the topic chat sends none). */
     turnGroups: ReferenceGroup[] = [],
     /** The model and level of the message that asked for it. */
-    runOnce?: RunOnceModel
+    runOnce?: RunOnceModel,
+    /**
+     * `levels`: what the asker named (the map chat's field, the button); absent: the words of `direction`, else the program's
+     * default (see {@link expandDepth}). `pushEntry`: takes the write's undo step (several expands made one step). `emptyIsDone`:
+     * nothing to add is a quiet success (one branch end of several), not a failure with its own Notice.
+     */
+    options: { levels?: ExpandLevels; pushEntry?: (entry: Action) => void; emptyIsDone?: true } = {}
   ): Promise<ChatExpandOutcome> {
     // A batch that is still reading its sources has marked the parent but not registered yet.
     if (this.plugin.expansionCoordinator.isRunning(parent.path) || this.plugin.quickExpandPending.has(parent.path)) {
@@ -112,6 +135,13 @@ export class ChatExpander {
         return { status: "failed", reason: t("ui.ai_locked_notice") };
       }
       const outline = this.outlineAi.quickOutline(parent);
+      // The first build of a tree (a root card) stays whole; a card with a parent grows one complete level (Kevin 2026-12-20).
+      const depth = expandDepth({
+        ...(options.levels !== undefined ? { asked: options.levels } : {}),
+        direction,
+        isRoot: parent.parentId === null,
+        inBook: this.map?.bookPipeline !== undefined
+      });
       const generated = await outline.generate(
         {
           presetId: DEFAULT_OUTLINE_PRESET_ID,
@@ -124,6 +154,7 @@ export class ChatExpander {
             this.map?.title
           ),
           byContent: true,
+          ...(depth === 1 ? { levels: 1 as const } : {}),
           ...(runOnce ? { runOnce } : {}),
           ...(turnGroups.length ? { chatSources: turnGroups } : {})
         },
@@ -131,14 +162,22 @@ export class ChatExpander {
         steer
       );
       if (controller.signal.aborted || this.closed) return { status: "stopped" };
-      const items = outlineProposals(generated);
+      // The model may still write deeper levels: only the asked ones are written.
+      const items = withinLevels(outlineProposals(generated), depth);
+      const hasChildren = !!this.map?.nodes.some(node => node.parentId === parent.id);
+      if (!items.length && depth !== "full" && hasChildren) {
+        // One level at a time: a card whose level is already on the map is complete, not "not worth splitting".
+        new Notice(t("ui.expand_layer_complete_0", note.title));
+        return { status: "succeeded", titles: [], layerComplete: true };
+      }
+      if (!items.length && options.emptyIsDone) return { status: "succeeded", titles: [] };
       if (!items.length) {
         new Notice(t("ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to"));
         return { status: "failed", reason: t("ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to") };
       }
       if (generated.length >= EXPAND_NEAR_LIMIT) new Notice(t("ui.expand_near_limit", OUTLINE_NODE_LIMIT));
       // The parent may have been removed while the AI worked; the writer then refuses and says so.
-      await outline.create(proposalOutline(items));
+      await outline.create(proposalOutline(items), options.pushEntry);
       return { status: "succeeded", titles: items.map(item => item.title) };
     } catch (error) {
       if (controller.signal.aborted) return { status: "stopped" };
@@ -151,6 +190,160 @@ export class ChatExpander {
       run.release();
       if (!this.closed) this.host.render();
     }
+  }
+  /**
+   * The branch ends under `parentId` that "Grow each branch one more level" grows: the cards of its branch without subtopics,
+   * leaving out the ones the AI may not write and the ones with a run going. Empty when the card has no subtopics.
+   */
+  expandEachTargets(parentId: string): MapNode[] {
+    const nodes = this.map?.nodes ?? [];
+    const childrenOf = (id: string): MapNode[] => nodes.filter(node => node.parentId === id);
+    const ends: MapNode[] = [];
+    const walk = (id: string): void => {
+      for (const child of childrenOf(id)) {
+        if (childrenOf(child.id).length) walk(child.id);
+        else ends.push(child);
+      }
+    };
+    walk(parentId);
+    return ends.filter(
+      node =>
+        !this.runAvailability.aiLockReason("addChild", [node.id]) &&
+        !this.plugin.topicRuns.isBusy(node.path) &&
+        !this.plugin.quickExpandPending.has(node.path)
+    );
+  }
+  /**
+   * The next step offered right after a card with a parent grew its one level: "Grow each branch of X one more level", or null
+   * (a root card, a picture book's map, no branch end, or more ends than {@link EXPAND_EACH_LIMIT}).
+   */
+  expandEachOffer(parent: MapNode): { label: string; parentId: string } | null {
+    const map = this.map;
+    if (!map || map.bookPipeline !== undefined || parent.parentId === null) return null;
+    if (!map.nodes.some(node => node.id === parent.id)) return null;
+    const count = this.expandEachTargets(parent.id).length;
+    if (!count || count > EXPAND_EACH_LIMIT) return null;
+    const title = this.host.session().notes.get(parent.id)?.title ?? "";
+    if (!title) return null;
+    return { label: t("ui.expand_each_label_0", title), parentId: parent.id };
+  }
+  /**
+   * "Grow each branch of X one more level": every branch end under `parent` grows one level, all at once. Everything it wrote
+   * is one undo step of its own (also when some fail or it is stopped): one undo takes it all back, one redo brings it back, and
+   * the user's own edits meanwhile stay steps of their own. Not into another map's history (a map switch or a cleared history).
+   */
+  async expandEach(
+    parent: MapNode,
+    signal?: AbortSignal,
+    runOnce?: RunOnceModel,
+    turnGroups: ReferenceGroup[] = [],
+    steer?: ResearchSteer
+  ): Promise<ExpandEachResult> {
+    const session = this.host.session();
+    const mapId = this.map?.id;
+    const title = session.notes.get(parent.id)?.title ?? "";
+    const targets = this.expandEachTargets(parent.id);
+    const collected = new History<Action>();
+    const start = collected.mark();
+    const historyMark = session.history.mark();
+    const outcomes = await Promise.all(
+      targets.map(async target => ({
+        title: session.notes.get(target.id)?.title ?? "",
+        outcome: await this.chatExpand(target, "", signal, steer, turnGroups, runOnce, {
+          levels: 1,
+          pushEntry: entry => collected.push(entry),
+          emptyIsDone: true
+        })
+      }))
+    );
+    collected.collapseSince(start, t("ui.expand_each_label_0", title));
+    const entry = collected.undoEntry;
+    if (
+      entry &&
+      !this.closed &&
+      this.host.session() === session &&
+      this.map?.id === mapId &&
+      session.history.mark().epoch === historyMark.epoch
+    ) {
+      session.history.pushSolo(entry);
+      this.host.updateHistoryButtons();
+    }
+    return {
+      targets: targets.length,
+      added: outcomes.reduce(
+        (sum, { outcome }) => sum + (outcome.status === "succeeded" ? outcome.titles.length : 0),
+        0
+      ),
+      failed: outcomes.flatMap(({ title: name, outcome }) =>
+        outcome.status === "failed" ? [{ title: name, reason: outcome.reason }] : []
+      ),
+      stopped: !!signal?.aborted || outcomes.some(({ outcome }) => outcome.status === "stopped")
+    };
+  }
+  /** The map chat's "Grow each branch of X one more level" (the button's sentence sent): one undo step, one result line. */
+  private expandEachFromChat(
+    action: Extract<MapChatAction, { kind: "run_map_action" }>,
+    work: ChatRoundWork | undefined
+  ): Promise<ChatOutcome> | ChatOutcome {
+    const parent = this.map?.nodes.find(node => node.id === action.nodeIds[0]);
+    if (!parent || !this.expandEachTargets(parent.id).length) return skipped("ui.map_chat_skip_unavailable");
+    const title = this.host.session().notes.get(parent.id)?.title ?? "";
+    const choice = this.runAvailability.chatChoice();
+    const expandChat = this.chat;
+    const expandTurns = expandChat?.transcript().length ?? 0;
+    const expandRecord = this.chatTurn.chatLastRecord;
+    const groups = this.chatTurn.chatTurnReferences;
+    const done = new Promise<ChatExpandOutcome>(resolve => {
+      Promise.resolve(
+        this.plugin.confirmAiUsage(choice.model, async () => {
+          if (work?.controller.signal.aborted) {
+            resolve({ status: "stopped" });
+            return;
+          }
+          const result = await this.expandEach(parent, work?.controller.signal, choice, groups);
+          if (
+            expandChat &&
+            this.chat === expandChat &&
+            !this.closed &&
+            expandChat.transcript().length === expandTurns
+          ) {
+            expandChat.appendLines([
+              {
+                status: result.added || !result.failed.length ? "done" : "failed",
+                text: ChatExpander.expandEachLine(title, result)
+              },
+              ...result.failed.map(failure => expandFailureLine(failure.title, failure.reason))
+            ]);
+            expandRecord?.relines();
+          }
+          resolve(
+            result.stopped && !result.added
+              ? { status: "stopped" }
+              : result.failed.length && !result.added && result.failed.length === result.targets
+                ? { status: "failed", reason: result.failed[0]?.reason ?? "" }
+                : { status: "succeeded", titles: [] }
+          );
+        })
+      ).then(
+        went => {
+          if (!went) resolve({ status: "failed", reason: t("ui.map_chat_skip_not_started") });
+        },
+        error => {
+          errorNotice(error);
+          resolve({ status: "failed", reason: chatFailureReason(error) });
+        }
+      );
+    });
+    work?.expand.push({ id: parent.id, title, path: parent.path, done });
+    return { status: "done" };
+  }
+  /** The one line that tells what {@link expandEach} did. */
+  static expandEachLine(title: string, result: ExpandEachResult): string {
+    return result.added
+      ? t("ui.expand_each_done_0_1", title, result.added)
+      : result.stopped
+        ? t("ui.topic_chat_stopped")
+        : t("ui.expand_each_none_0", title);
   }
   /**
    * Starts a task for the chat after its model's usage notice. The outcome is "done" once the provider accepted the request, and
@@ -191,6 +384,7 @@ export class ChatExpander {
     selection: { ids: string[] },
     work: ChatRoundWork | undefined
   ): Promise<ChatOutcome> {
+    if (action.each) return this.expandEachFromChat(action, work);
     const known = (ids: string[]): string[] => ids.filter(id => this.map?.nodes.some(node => node.id === id));
     const ids = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
     const parents = known(ids)
@@ -235,7 +429,8 @@ export class ChatExpander {
               work?.controller.signal,
               undefined,
               expandGroups,
-              choice
+              choice,
+              { ...(levelsFromAction(action.levels) !== undefined ? { levels: levelsFromAction(action.levels) } : {}) }
             )) ?? {
               status: "succeeded" as const,
               titles: []
@@ -272,6 +467,22 @@ export class ChatExpander {
           else expandChat.appendLines([expandFailureLine(note.title, outcome.reason)]);
           // The record keeps the turn's lines as they are on screen now (a restore shows the same).
           expandRecord?.relines();
+        }
+        // One card with a parent grew its one level: the reply offers the next step, "Grow each branch of X one more level".
+        if (
+          outcome.status === "succeeded" &&
+          infos.length === 1 &&
+          (work?.expand.length ?? 1) === 1 &&
+          expandChat &&
+          this.chat === expandChat &&
+          !this.closed &&
+          expandChat.transcript().length === expandTurns
+        ) {
+          const offer = this.expandEachOffer(parent);
+          if (offer) {
+            this.chatTurn.expandEachOffer = { message: offer.label, parentId: offer.parentId };
+            expandChat.offerNextStep(offer.label);
+          }
         }
         return outcome;
       });

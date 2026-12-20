@@ -1385,22 +1385,32 @@ integrationTest('final question: research aimed at it is taken out of the batch;
   eq(empty.map(l => l.status), lines.map(l => l.status), 'the same outcome as an unknown card');
 });
 
-integrationTest('map chat: expand splits by content (no 15-topic or 2-level cut: all 30 headings over 3 levels are created and byContent is sent), every topic is added without a review window, the new topics are Quick (research-mode local), and a nested mutate inside it does not deadlock', async () => {
+integrationTest('map chat: expand of a root card (the first build of a tree) splits by content with no level cut: all 30 headings over 3 levels are created, byContent is sent and no one-level request', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate();
+  const outline = ['# Root', ...Array.from({ length: 10 }, (_, i) => `## Part ${i}\n### Detail ${i}\n#### Too deep ${i}`)].join('\n');
+  const requests = [];
+  h.plugin.outlineGeneration = { generate: async request => { requests.push(request); return { markdown: outline, nodes: outlineApi.parseOutline(outline).nodes }; } };
+  const before = (await h.saved()).length;
+  await withTimeout(apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.root], title: '', goal: '', direction: '' }]));
+  await withTimeout(until(() => h.plugin.running.size === 0 && requests.length === 1 && h.plugin.activeTasks.size === 0), 4000);
+  eq([requests[0].byContent, 'levels' in requests[0]], [true, false]);
+  assert.equal((await h.saved()).length - before, 30, 'a root card grows its whole tree');
+});
+integrationTest('map chat: expand of a card with a parent asks for one level and writes only that level (the model\'s deeper levels are dropped), every topic is added without a review window, the new topics are Quick (research-mode local), and a nested mutate inside it does not deadlock', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   const outline = ['# Body', ...Array.from({ length: 10 }, (_, i) => `## Part ${i}\n### Detail ${i}\n#### Too deep ${i}`)].join('\n');
   const requests = [];
   const modalsBefore = (h.control.modals ?? []).length;
   h.plugin.outlineGeneration = { generate: async (request, signal) => { requests.push({ request, aborted: signal.aborted }); await h.plugin.mutate(async () => {}); return { markdown: outline, nodes: outlineApi.parseOutline(outline).nodes }; } };
-  const before = (await h.saved()).length;
+  const before = await h.saved();
   const lines = await withTimeout(apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: 'sleep hygiene' }]));
   eq(lines.map(l => l.status), ['done']);
   await withTimeout(until(() => h.plugin.running.size === 0 && requests.length === 1 && h.plugin.activeTasks.size === 0), 4000);
-  eq(requests.map(r => [r.request.byContent, r.request.topic, r.request.presetText.endsWith('\n\nsleep hygiene'), r.aborted]), [[true, 'Body', true, false]]);
-  const created = (await h.saved()).filter(n => ![h.ids.root, h.ids.a, h.ids.b, h.ids.c].includes(n.id));
-  assert.equal(before + created.length, (await h.saved()).length);
-  assert.equal(created.length, 30, 'the outline has 30 headings below the root over 3 levels: all are created');
+  eq(requests.map(r => [r.request.byContent, r.request.levels, r.request.topic, r.request.presetText.endsWith('\n\nsleep hygiene'), r.aborted]), [[true, 1, 'Body', true, false]]);
+  const created = (await h.saved()).filter(n => !before.some(b => b.id === n.id));
+  assert.equal(created.length, 10, 'the reply has 30 headings over 3 levels: only the first level is created');
   const titles = await Promise.all(created.map(async n => (await h.repo.readNote(n.path)).title));
-  assert.ok(titles.some(t => t.startsWith('Too deep')), 'the third level is kept');
+  assert.equal(titles.some(t => t.startsWith('Detail') || t.startsWith('Too deep')), false, 'no deeper level is written');
   assert.equal(h.notices.some(n => /close to the limit/.test(n)), false, 'far from the ceiling: no near-limit notice');
   assert.equal(created.filter(n => n.parentId === h.ids.a).length, 10, 'the first level sits under the card');
   for (const node of created) assert.equal((await h.repo.readNote(node.path)).researchMode, 'research', 'new topics start in web mode');
@@ -1453,7 +1463,14 @@ integrationTest('map chat: expand with an outline that has nothing below the roo
   const h = await harness(); await h.view.mapWrite.hydrate();
   h.plugin.outlineGeneration = { generate: async () => ({ markdown: '# Body', nodes: outlineApi.parseOutline('# Body').nodes }) };
   const before = (await h.saved()).length;
+  // A card with subtopics already: its one level is on the map (not "not worth splitting").
   await apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '' }]);
+  await withTimeout(until(() => h.plugin.running.size === 0 && h.notices.length > 0), 4000);
+  assert.equal((await h.saved()).length, before); assert.match(h.notices.at(-1), /Every part of this level of "Body" is already on the map/);
+  // A card with no subtopics: the AI does not recommend splitting it.
+  const leaf = h.view.map.nodes.find(n => n.parentId && !h.view.map.nodes.some(c => c.parentId === n.id));
+  h.notices.length = 0;
+  await apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [leaf.id], title: '', goal: '', direction: '' }]);
   await withTimeout(until(() => h.plugin.running.size === 0 && h.notices.length > 0), 4000);
   assert.equal((await h.saved()).length, before); assert.match(h.notices.at(-1), /does not recommend splitting this topic further/i);
   const gate = deferred(); let signal;
@@ -7626,7 +7643,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 50 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 51 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');
@@ -12245,4 +12262,78 @@ integrationTest('G2 shared claims, chat batch: a card that did not run is named 
 integrationTest('G2 shared claims, chat batch: nothing for the parent to read: no AI call for it, nothing written, a failure', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
   parentClaims.assertParentNotMiswritten(await chatClaimRun(h, { language: 'en', mapLanguage: 'ja', failAll: true }));
+});
+
+// Kevin 2026-12-20, option A: a card with a parent grows one level; the reply then offers "Grow each branch of X one more level".
+const settled = async h => { await tick(); await withTimeout(until(() => !h.view.chat.isBusy && h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0), 4000); await tick(); };
+const growOutline = h => {
+  const requests = [];
+  h.plugin.outlineGeneration = { generate: async request => {
+    requests.push(request);
+    const md = `# ${request.topic}\n## ${request.topic} one\n### ${request.topic} deeper`;
+    return { markdown: md, nodes: outlineApi.parseOutline(md).nodes };
+  } };
+  return requests;
+};
+const expandBody = h => ({ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false });
+integrationTest('grow each: after a card with a parent grew one level the reply offers one "Grow each branch" button (no heading); pressing it sends the sentence and every branch end grows one level whatever the model replied, as ONE undo step that redo brings back', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const spy = chainSpy(chat);
+  const requests = growOutline(h);
+  chainReplies(h, say('Expanding Body.', [expandBody(h)], ''));
+  h.type('expand body'); await h.view.chatControl.sendMapChat(); await settled(h);
+  await withTimeout(until(() => h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0 && chat.transcript().at(-1).choices), 4000);
+  eq(requests.map(r => [r.topic, r.levels]), [['Body', 1]]);
+  const choices = chat.transcript().at(-1).choices;
+  eq([choices.prompt, choices.options.map(o => o.label), choices.picked], ['', ['Grow each branch of "Body" one more level'], false]);
+  const before = await h.saved();
+  const ends = before.filter(n => n.parentId === h.ids.a).map(n => n.id).sort();
+  eq(ends.length, 2, 'REM and the new "Body one" are the branch ends');
+  h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
+  // The model answers with something else entirely: the program runs the button's work anyway.
+  chainReplies(h, say('Sure, growing them.', [{ kind: 'add_child', parentId: h.ids.b, title: 'Stray', summary: 'x' }], 'more'));
+  choices.options[0].pick();
+  await withTimeout(until(() => requests.length === 3 && h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0 ), 4000);
+  const users = chat.transcript().filter(m => m.role === 'user'); eq(users.at(-1).text, 'Grow each branch of "Body" one more level');
+  eq(requests.slice(1).map(r => r.levels), [1, 1]);
+  const after = await h.saved();
+  const added = after.filter(n => !before.some(b => b.id === n.id));
+  eq(added.length, 2, 'one card under each branch end, the deeper level dropped');
+  assert.ok(added.every(n => ends.includes(n.parentId)));
+  assert.equal(after.some(n => n.parentId === h.ids.b && !before.some(b => b.id === n.id)), false, 'the model\'s own action is not applied');
+  await until(() => chat.transcript().at(-1).lines?.some(l => /Added 2 cards under "Body"/.test(l.text)));
+  // One undo takes all of it back; one redo brings it back.
+  const step = h.view.history.undo(); await step.undo(); await h.view.mapWrite.hydrate();
+  eq((await h.saved()).length, before.length); assert.equal(h.view.history.undoEntry.label, 'earlier');
+  h.view.history.redo(); await step.redo(); await h.view.mapWrite.hydrate();
+  eq((await h.saved()).length, after.length);
+});
+integrationTest('grow each: no offer after a root card, after several cards, after a failure, or with more branch ends than the limit; a new message ends the offer', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const spy = chainSpy(chat);
+  growOutline(h);
+  const act = ids => ({ ...expandBody(h), nodeIds: ids });
+  chainReplies(h, say('Expanding.', [act([h.ids.root])], ''));
+  h.type('expand root'); await h.view.chatControl.sendMapChat(); await settled(h);
+  await withTimeout(until(() => h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0), 4000);
+  assert.equal(chat.transcript().at(-1).choices, undefined, 'root card');
+  chainReplies(h, say('Expanding.', [act([h.ids.a, h.ids.b])], ''));
+  h.type('expand both'); await h.view.chatControl.sendMapChat(); await settled(h);
+  await withTimeout(until(() => h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0), 4000);
+  assert.equal(chat.transcript().at(-1).choices, undefined, 'several cards');
+  h.view.chatExpander.chatExpand = async () => ({ status: 'failed', reason: 'boom' });
+  chainReplies(h, say('Expanding.', [act([h.ids.a])], ''));
+  h.type('expand body'); await h.view.chatControl.sendMapChat(); await settled(h);
+  await withTimeout(until(() => h.plugin.running.size === 0), 4000);
+  assert.equal(chat.transcript().at(-1).choices, undefined, 'a failure');
+  const { EXPAND_EACH_LIMIT } = load('experiences/visual-map/chat-expand.ts', { obsidian });
+  assert.equal(EXPAND_EACH_LIMIT, 12);
+  const many = Array.from({ length: EXPAND_EACH_LIMIT + 1 }, (_, i) => ({ ...h.node('c'), id: `x${i}`, parentId: h.ids.a, path: `p${i}` }));
+  const real = h.view.map.nodes; h.view.map.nodes = [...real, ...many];
+  assert.equal(h.view.chatExpander.expandEachOffer(h.node('a')), null, 'more branch ends than the limit');
+  h.view.map.nodes = real;
+  assert.ok(h.view.chatExpander.expandEachOffer(h.node('a')), 'within the limit');
+  // An offer stands only until the next message: a typed message clears it, so the sentence later goes to the model as written.
+  h.view.chatTurn.expandEachOffer = { message: 'Grow each branch of "Body" one more level', parentId: h.ids.a };
+  chainReplies(h, say('Just a question.', [], '', false));
+  h.type('what is this?'); await h.view.chatControl.sendMapChat(); await settled(h);
+  assert.equal(h.view.chatTurn.expandEachOffer, null);
 });

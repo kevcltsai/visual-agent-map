@@ -26,6 +26,7 @@ import {
 } from "../../repository";
 import type { ReasoningLevel, ResearchSwitches, Suggestion } from "../../ai/types";
 import { type OutlineNode } from "./outline-import";
+import type { Action } from "./session/map-session";
 import { styleChoiceField } from "./research-fields";
 import { errorNotice, stylePickerFor } from "./note-style-picker";
 import { type MapAiMode } from "./ai-mode";
@@ -135,6 +136,8 @@ export interface QuickOutline {
       language: ContentLanguage;
       /** The content decides how far to split (no cap of its own; the outline ceiling still holds). */
       byContent?: true;
+      /** Only the one level directly under the topic, listed in full (see OutlineGenerateRequest.levels). */
+      levels?: 1;
       /** The dialog's one-run model; absent: the current model. */
       runOnce?: RunOnceModel;
       /** Sent beside the map's sources (what a map chat turn attached); absent: the map's sources only. */
@@ -144,8 +147,8 @@ export interface QuickOutline {
     /** Takes user additions while the outline is generated (the topic chat window); absent: none. */
     steer?: ResearchSteer
   ) => Promise<OutlineNode[]>;
-  /** Adds the outline under this topic. */
-  create: (nodes: OutlineNode[]) => Promise<void>;
+  /** Adds the outline under this topic; `pushEntry` takes its undo step instead of the map's history (several writes made one step). */
+  create: (nodes: OutlineNode[], pushEntry?: (entry: Action) => void) => Promise<void>;
 }
 /** An outline's headings below its root as keyed proposals, so repeated titles stay in their own branch. */
 export function outlineProposals(nodes: OutlineNode[]): ProposalItem[] {

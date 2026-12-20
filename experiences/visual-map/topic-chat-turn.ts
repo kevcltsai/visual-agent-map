@@ -4,7 +4,9 @@ import { defaultOutputLanguage, existingNoteLanguage } from "../../core/content-
 import type { CardTaskContext } from "./card-task-context";
 import { chatSynthesisOptions } from "./topic-integration";
 import { researchMediaLine, type TopicChatWork, type SubtreeChainOutcome } from "./topic-chat-work";
-import type { ChatExpander } from "./chat-expand";
+import { ChatExpander } from "./chat-expand";
+import { expandFailureLine } from "./map-chat";
+import { requestedLevels } from "../../core/expand-levels";
 import { researchWebText, tallyResearch, type ResearchWebTally } from "./chat-research-run";
 import type { TopicChatRequest } from "./topic-chat-request";
 import type { MapWrite } from "./map-write";
@@ -177,17 +179,39 @@ export class TopicChatTurns {
         return;
       }
       if (kind === "expand") {
+        const eachOf = entry.eachOf;
+        entry.eachOf = null;
+        if (eachOf === node.id) {
+          // "Grow each branch of X one more level": every branch end grows one level, as one undo step.
+          const result = await this.chatExpander.expandEach(node, controller.signal, entry.runModel);
+          const line = ChatExpander.expandEachLine(note.title, result);
+          const failures = result.failed.map(failure => expandFailureLine(failure.title, failure.reason).text);
+          if (result.stopped && !result.added)
+            this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
+          else if (!result.added && result.failed.length && result.failed.length === result.targets)
+            this.settleTopicChat(entry, failures.join("\n"), live, false, "failed");
+          else this.settleTopicChat(entry, [line, ...failures].join("\n"), live, true, "done");
+          return;
+        }
         const outcome = await this.chatExpander.chatExpand(node, text, controller.signal, steers, [], entry.runModel);
         // A failure was already told by chatExpand's own Notice; a success with the window closed is told here.
-        if (outcome.status === "succeeded")
+        if (outcome.status === "succeeded") {
           this.settleTopicChat(
             entry,
-            t("ui.topic_chat_expand_done_0_1", outcome.titles.length, outcome.titles.join(t("ui.list_separator"))),
+            outcome.layerComplete
+              ? t("ui.expand_layer_complete_0", note.title)
+              : t("ui.topic_chat_expand_done_0_1", outcome.titles.length, outcome.titles.join(t("ui.list_separator"))),
             live,
             true,
             "done"
           );
-        else if (outcome.status === "stopped")
+          // A card with a parent grew its one level: the next step waits under the reply (not after a named depth or a whole branch).
+          const offer = live() && requestedLevels(text) === undefined ? this.chatExpander.expandEachOffer(node) : null;
+          if (offer) {
+            entry.session.nextStep = offer;
+            this.topicChatRequest.notifyTopicChat(entry);
+          }
+        } else if (outcome.status === "stopped")
           this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
         else this.settleTopicChat(entry, t("ui.topic_chat_failed_0", outcome.reason), live, false, "failed");
         return;

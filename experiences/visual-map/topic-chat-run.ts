@@ -31,8 +31,12 @@ export interface TopicChatEntry {
     choice?: (TopicChatChoice & { text: string; turn: TopicChatTurn }) | null;
     /** After a deeper integration ran its quick option: the depth card's numbers, shown again on "Other ways to integrate". */
     otherWays?: (TopicChatChoice & { text: string }) | null;
+    /** "Grow each branch of X one more level", offered right after a card with a parent grew its one level; cleared by the next send. */
+    nextStep?: { label: string; parentId: string } | null;
     progress?: string;
   };
+  /** The card whose branch ends the expand being sent grows ("Grow each branch one more level"); read once by the run. */
+  eachOf?: string | null;
   watchers: Set<() => void>;
   /** The model and level the current task started with. */
   runModel?: Required<RunOnceModel>;

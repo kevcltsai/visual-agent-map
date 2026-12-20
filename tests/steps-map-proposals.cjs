@@ -144,7 +144,7 @@ test('outline service: provider path sends the prompt with no schema, logs the s
   // requirement change 2026-12-17: an outline never goes online.
   assert.equal(schema, undefined); assert.equal(controls.textOnly, true); assert.ok(!controls.webSearch && !controls.webSearchOnly && !controls.webFetch); assert.equal(controls.searchBudget, 0);
   const [entry] = fx.log.getEntries();
-  assert.equal(entry.step, 'outline-generate@9'); assert.equal(entry.status, 'completed');
+  assert.equal(entry.step, 'outline-generate@10'); assert.equal(entry.status, 'completed');
 });
 
 test('outline service: invalid reply rejects with the typed error and nothing is returned; empty topic never reaches the provider', async () => {
@@ -285,13 +285,22 @@ test('outline service: other bad replies are not retried; a stop during the firs
   assert.equal(stopped.calls.length, 1);
 });
 
+test('outline prompt: levels 1 (expand of a card with a parent) asks for one complete level instead of the whole outline; without it the prompt is as before', () => {
+  const full = outline.buildOutlineGeneratePrompt(outlineRequest({ byContent: true }));
+  const one = outline.buildOutlineGeneratePrompt(outlineRequest({ byContent: true, levels: 1 }));
+  assert.match(full, /Now write the complete outline/); assert.match(full, /content decides how far to split/);
+  assert.doesNotMatch(one, /complete outline/); assert.doesNotMatch(one, /content decides how far to split/);
+  assert.match(one, /the one level directly under it, and nothing deeper/); assert.match(one, /write only the one level directly under the root heading/);
+  const zh = outline.buildOutlineGeneratePrompt(outlineRequest({ byContent: true, levels: 1, language: 'zh-TW' }));
+  assert.match(zh, /這次只寫根標題底下的一層/); assert.doesNotMatch(zh, /張|個標題以內/);
+});
 test('outline prompt: the summary contract comes after the preset and overrides a "headings only" preset', () => {
   const prompt = outline.buildOutlineGeneratePrompt(outlineRequest({ presetText: '只輸出 Markdown 標題，不使用任何補充說明。{填入研究主題}' }));
   assert.ok(prompt.indexOf('Output contract') > prompt.indexOf('只輸出 Markdown 標題'));
   assert.match(prompt, /overrides any output-format wording in the preset/);
   assert.match(prompt, /EVERY heading line, including the root/);
   assert.match(prompt, /A reply that stops at the root or at the main branches is incomplete\.\s*$/, 'the request ends by asking for the whole outline');
-  assert.equal(outlineGenerateStep.version, 9);
+  assert.equal(outlineGenerateStep.version, 10);
 });
 
 test('outline summaries: the bank finds each summary again by heading path; edited or typed headings stay empty', () => {

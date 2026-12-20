@@ -20,6 +20,7 @@ import {
   type PromptPreset
 } from "../../ai/prompt-presets";
 import { errorMessage } from "../../core/error-message";
+import type { Action } from "./session/map-session";
 
 interface PromptPresetsHost {
   settings: Settings;
@@ -44,6 +45,8 @@ export interface OutlineImportRequest {
   /** Runs inside the write queue just before the topics are added; throwing refuses the import (a tree proposal's locks and staleness). */
   guard?: () => void;
   shallowResearch: boolean;
+  /** Takes the import's undo step instead of the map's history (a caller that makes several writes one step). Absent: the map's history. */
+  pushEntry?: (entry: Action) => void;
   /**
    * A note style (`builtin:<id>` or `file:<name>`) for this import only: it shapes the imported root note and the shallow
    * research. It is never written to the map or to a created topic. Undefined: each topic follows its type.

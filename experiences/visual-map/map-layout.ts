@@ -77,7 +77,10 @@ export function pushHintsFor(
   cardEls: Map<string, HTMLElement> | undefined,
   summaryEls: Map<string, HTMLElement> | undefined
 ): PushHints {
-  const zoom = map.viewport?.zoom || 1;
+  const storedZoom = map.viewport?.zoom || 1;
+  // The zoom the card is really drawn at: the stored one is behind while the zoom is still moving (a wheel, a step back from a zoom tier).
+  const zoomOf = (el: HTMLElement, width: number): number =>
+    el.offsetWidth > 0 && width > 0 ? width / el.offsetWidth : storedZoom;
   // A view built without its drawn cards (tests, a view not painted yet) measures nothing: the layout's own sizes apply.
   const cards: Map<string, HTMLElement> = cardEls ?? new Map<string, HTMLElement>();
   const brackets: Map<string, HTMLElement> = summaryEls ?? new Map<string, HTMLElement>();
@@ -92,6 +95,7 @@ export function pushHintsFor(
     if (!card?.isConnected) return undefined;
     const own = card.getBoundingClientRect();
     if (!own.width || !own.height) return undefined;
+    const zoom = zoomOf(card, own.width);
     let left = own.left,
       top = own.top,
       right = own.right,
@@ -134,6 +138,8 @@ export function pushHintsFor(
       r: Math.max(...list.map(rect => rect.right)),
       b: Math.max(...list.map(rect => rect.bottom))
     });
+    const sample = [...members].map(id => cards.get(id)).find(el => el?.isConnected && el.offsetWidth > 0);
+    const zoom = sample ? zoomOf(sample, sample.getBoundingClientRect().width) : storedZoom;
     const cardsBox = union(rects),
       drawn = union(parts);
     decorations.push({

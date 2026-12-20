@@ -569,6 +569,13 @@ test('a card that grew while zoomed out (a research ended) pushes the next card 
   for (let i = 0; i < 12; i++) { await h.settled(); await new Promise(resolve => setTimeout(resolve, 2)); }
   assert.equal(h.named('b').y >= 180, true, 'b is below the grown a after the zoom came back');
 });
+test('push hints measure a card at the zoom it is drawn at, not the stored zoom that is still behind while zooming', () => {
+  const layout = support.load('experiences/visual-map/map-layout.ts');
+  // Drawn at 100% (400 x 200 on screen for a 400 x 200 card) while the map still says 0.3.
+  const card = { isConnected: true, offsetWidth: 400, getBoundingClientRect: () => ({ left: 10, top: 20, right: 410, bottom: 220, width: 400, height: 200 }), querySelectorAll: () => [] };
+  const hints = layout.pushHintsFor({ viewport: { x: 0, y: 0, zoom: 0.3 }, nodes: [], canvasItems: [] }, new Map([['a', card]]), new Map());
+  assert.deepEqual({ ...hints.boxOf('a') }, { dx: 0, dy: 0, w: 400, h: 200 });
+});
 test('cardsOverlapAny measures each shown card at most once and answers as it did with a measure per pair', () => {
   const layout = support.load('map-layout.ts'), graph = support.load('map-graph.ts');
   // The answer as it was computed before: both boxes measured for every pair.

@@ -94,7 +94,8 @@ test('noteNumbers and the proofread text leave the program quotes out; a quote t
   assert.ok(!step.proofBody(out).includes('原文'));
   assert.ok(!step.noteSourceText(out).includes('原文'));
   const edited = out.replace('微升 1.6%', '微升 1.7%');
-  assert.ok(noteNumbers(edited).has('1.7'), 'a hand-edited line counts as the note');
+  // Still a marked line in the sources: its numbers are a page's, not the note's claims (evidence-tokens.ts matches the mark alone).
+  assert.ok(!noteNumbers(edited).has('1.7'));
   assert.equal(quotes.splitSourceQuotes(edited).quotes.size, 0);
   assert.equal(quotes.withoutSourceQuotes(edited), edited);
   // The same line under another source is not the program's either: the hash binds it to its address.

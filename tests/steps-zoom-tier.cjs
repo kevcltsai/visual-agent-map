@@ -138,7 +138,7 @@ test('a tier change redraws the edges once but a height change it causes is neve
     v.map.id = 'm';
     v.mapCanvas.zoomTier = tier;
     v.mapLayout.cardHeightOf = id => heights[id];
-    v.mapCanvas.cardEls = new Map(Object.keys(heights).map(id => [id, { get offsetHeight() { return heights[id]; }, dataset: {}, style: { height: '' }, querySelector: () => null, createSpan() {}, toggleClass() {} }]));
+    v.mapCanvas.cardEls = new Map(Object.keys(heights).map(id => [id, { get offsetHeight() { return heights[id]; }, dataset: {}, style: { height: '', setProperty(k, v) { this[k] = v; } }, querySelector: () => null, createSpan() {}, toggleClass() {} }]));
     v.mapCanvas.hiddenTab = () => false; v.noteLoading.noteLoad = null; v.renderHold = 0; v.history = {}; v.canvasHold.dragging = false;
     v.mapLayout.ringTidyNeeded = () => false;
     v.mapLayout.heightsSeen = new Map(); v.mapLayout.heightsSeenMap = null; v.cardFit.settling = false;
@@ -226,7 +226,7 @@ test('B12 share: ringHeights in detail equal the normal ones, and none are writt
 // ---- B12-x: the detail tier keeps each card's own frame ----
 function fakeCard(height) {
   const card = {
-    natural: height, tall: false, style: { height: '', removeProperty(k) { this[k] = ''; } }, dataset: {}, classes: new Set(),
+    natural: height, tall: false, style: { height: '', setProperty(k, v) { this[k] = v; }, removeProperty(k) { this[k] = ''; } }, dataset: {}, classes: new Set(),
     get offsetHeight() { return this.style.height !== '' ? parseFloat(this.style.height) : (this.tall ? this.natural * 2 : this.natural); },
     get scrollHeight() { return this.tall ? this.natural * 2 : this.natural; },
     get clientHeight() { return this.offsetHeight; },
@@ -307,9 +307,11 @@ test('overview: the title laid over the card no longer gives it height, so each 
   view.map.viewport.zoom = 0.4; view.mapCamera.transform();
   assert.equal(view.mapCanvas.zoomTier, 'overview');
   assert.deepEqual([cards.a.offsetHeight, cards.b.offsetHeight], [99, 250], 'frames are the normal heights');
+  assert.deepEqual([cards.a.style['--vam-held-height'], cards.b.style['--vam-held-height']], ['99px', '250px'], 'B11: the title is told the held height');
   view.map.viewport.zoom = 1; view.mapCamera.transform();
   assert.equal(view.mapCanvas.zoomTier, 'normal');
   assert.deepEqual([cards.a.style.height, cards.b.style.height], ['', ''], 'normal zoom: the hold is gone');
+  assert.deepEqual([cards.a.style['--vam-held-height'], cards.b.style['--vam-held-height']], ['', ''], 'and so is the held height');
   assert.deepEqual([cards.a.offsetHeight, cards.b.offsetHeight], [99, 250]);
 });
 
@@ -412,4 +414,14 @@ test('a wheel step restyles the cards only where the counter-scale changes, and 
   view.mapCanvas.stageEl = { ...view.mapCanvas.stageEl, style: { setProperty: (name, value) => log.push(`new ${name}=${value}`) } };
   setZoom(0.5);
   assert.equal(log.at(-1), 'new --vam-zoom=0.5');
+});
+
+test('B11 stylesheet: on a held card the overview title shows whole lines only (at least one, two at most), never a line cut through', () => {
+  const css = read('styles.css');
+  const rule = css.split('\n').find(line => line.startsWith('.vam-view .vam-viewport.is-zoom-overview .vam-node[data-detail-hold] > .vam-card-title {'));
+  assert.ok(rule, 'a rule for the held card title');
+  assert.match(rule, /var\(--vam-held-height, [^)]*\)/, 'reads the height card-fit.ts sets');
+  assert.match(rule, /bottom: auto;/, 'the box is as tall as its lines, not as the room');
+  assert.match(rule, /min-height: 1lh;/);
+  assert.match(rule, /max-height: clamp\(1lh, round\(down, [^;]*, 1lh\), 2lh\);/, 'rounded down to whole lines');
 });

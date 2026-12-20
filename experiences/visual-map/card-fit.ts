@@ -485,6 +485,8 @@ export class CardFit {
     }
     for (const [card, height] of held) {
       card.style.height = `${height}px`;
+      // The overview title shows as many whole lines as this height has room for (styles.css), never a line cut in half.
+      card.style.setProperty("--vam-held-height", `${height}px`);
       card.dataset.detailHold = "1";
       this.ensureClipParts(card);
     }
@@ -501,6 +503,7 @@ export class CardFit {
   }
   private releaseHold(card: HTMLElement): void {
     card.style.removeProperty("height");
+    card.style.removeProperty("--vam-held-height");
     delete card.dataset.detailHold;
     card.toggleClass("is-clipped", false);
   }

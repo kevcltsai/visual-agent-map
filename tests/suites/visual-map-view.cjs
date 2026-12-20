@@ -4994,7 +4994,7 @@ function batchProbe() {
   const log = [];
   const makeCard = id => {
     const card = { dataset: {}, classes: new Set(), heightValue: '', scroll: 300, client: 100,
-      style: { removeProperty() { card.heightValue = ''; log.push(`${id}:w`); } },
+      style: { removeProperty(name) { if (name === 'height') card.heightValue = ''; log.push(`${id}:w`); }, setProperty() { log.push(`${id}:w`); } },
       toggleClass(name, on) { on ? card.classes.add(name) : card.classes.delete(name); log.push(`${id}:w`); },
       createSpan() { log.push(`${id}:w`); }, querySelector: () => null };
     Object.defineProperty(card.style, 'height', { get: () => card.heightValue, set: v => { card.heightValue = v; log.push(`${id}:w`); } });

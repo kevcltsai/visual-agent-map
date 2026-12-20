@@ -373,7 +373,7 @@ export class ResearchProof {
       let detail = applied?.detail ?? saved.detail;
       // The numbers of the note's sentences that stand in none of the page sentences of the sources they cite are named under those sources.
       const quoted = everyPage
-        ? markNumberGaps(setSourceQuotes(detail, fresh, input.language, missing), input.language)
+        ? markNumberGaps(setSourceQuotes(detail, fresh, input.language, missing), input.language, pageOf)
         : setSourceQuotes(detail, fresh, input.language, missing);
       if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
       if (!applied && detail === saved.detail) return outcome;

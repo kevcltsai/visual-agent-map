@@ -902,7 +902,11 @@ export class AiTaskService {
         );
         // A quote line the model copied is never kept as the program's; the earlier ones go back under the sources the reply still
         // cites (a top reply is only the new part: the old Detail keeps its own).
-        result.detail = attachSourceQuotes(splitSourceQuotes(result.detail).text, top ? new Map() : priorQuotes.quotes);
+        result.detail = attachSourceQuotes(
+          splitSourceQuotes(result.detail).text,
+          top ? new Map() : priorQuotes.quotes,
+          outputLanguage
+        );
       }
       if (signal?.aborted) throw cancelled();
       console.debug("Visual Agent Map AI metrics", {

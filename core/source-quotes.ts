@@ -200,6 +200,15 @@ export function sourceNumberGapLine(
   return `    ${body} %%vam-q:${markOf(webUrlKey(url), body)}%%`;
 }
 
+/**
+ * The note line under a later footnote that lists a page already listed (and quoted) under an earlier one: it says where the sentences
+ * are. Its mark is of its own kind, so it is never carried as a page sentence.
+ */
+export function sourceQuoteSameLine(language: ContentLanguage, url: string, label: string): string {
+  const body = translateNote(language, "note.source_quote_same", label);
+  return `    ${body} %%vam-q:${markOf(`same\n${webUrlKey(url)}`, body)}%%`;
+}
+
 /** Whether a program line is a number check line (it starts with 核對 / 核对 / Check), not a page sentence or a 沒有找到 line. */
 export const isNumberGapLine = (line: string): boolean => /^[ \t]+(?:核對|核对|Check)[:：(（]/.test(line);
 
@@ -245,7 +254,7 @@ interface Definition {
   label: string;
   urls: string[];
   /** The continuation lines that are the program's quotes, with the key their mark matches. */
-  quotes: { at: number; key: string }[];
+  quotes: { at: number; key: string; same?: boolean }[];
 }
 
 const split = (text: string): string[] => text.split("\n");
@@ -276,7 +285,9 @@ function definitionsOf(lines: readonly string[]): Definition[] {
       const found = MARK.exec(line)!;
       const body = line.slice(0, found.index);
       const key = keys.find(item => markOf(item, body) === found[1]);
-      return key ? [{ at: index, key }] : [];
+      if (key) return [{ at: index, key }];
+      const same = keys.find(item => markOf(`same\n${item}`, body) === found[1]);
+      return same ? [{ at: index, key: same, same: true }] : [];
     });
     out.push({ start: at, end, keys, label: match[2], urls, quotes });
     at = end - 1;
@@ -309,6 +320,8 @@ export function splitSourceQuotes(text: string): { text: string; quotes: Map<str
   for (const definition of definitionsOf(lines)) {
     for (const quote of definition.quotes) {
       drop.add(quote.at);
+      // A "same page as [n]" line is worked out again at every attach: never carried.
+      if (quote.same) continue;
       quotes.set(quote.key, [...(quotes.get(quote.key) ?? []), lines[quote.at]]);
     }
     // The blank line the program put after its block (see attachSourceQuotes) goes with it: one that the next definition follows.
@@ -330,19 +343,35 @@ export function splitSourceQuotes(text: string): { text: string; quotes: Map<str
  * follows at once gets a blank line after it: Obsidian reads an indented line that long (about 1,000 characters with the quotes)
  * directly followed by `[^n]:` as part of the same definition, and the sources after it run into one.
  */
-export function attachSourceQuotes(text: string, quotes: ReadonlyMap<string, readonly string[]>): string {
+export function attachSourceQuotes(
+  text: string,
+  quotes: ReadonlyMap<string, readonly string[]>,
+  language?: ContentLanguage
+): string {
   if (!quotes.size) return text;
   const lines = split(text);
   const inserts = new Map<number, string[]>();
-  const placed = new Set<string>();
+  const placed = new Map<string, string>();
   for (const definition of definitionsOf(lines)) {
     if (definition.quotes.length) continue;
-    for (const key of definition.keys) {
+    let pointed = false;
+    definition.keys.forEach((key, at) => {
       const own = quotes.get(key);
-      if (!own?.length || placed.has(key)) continue;
-      placed.add(key);
+      if (!own?.length) return;
+      if (placed.has(key)) {
+        // The same page listed again: its sentences stand under the first, and this one says so (once).
+        if (language && !pointed) {
+          pointed = true;
+          inserts.set(definition.end, [
+            ...(inserts.get(definition.end) ?? []),
+            sourceQuoteSameLine(language, definition.urls[at], placed.get(key)!)
+          ]);
+        }
+        return;
+      }
+      placed.set(key, definition.label);
       inserts.set(definition.end, [...(inserts.get(definition.end) ?? []), ...own]);
-    }
+    });
   }
   if (!inserts.size) return text;
   const out: string[] = [];
@@ -396,7 +425,31 @@ export function setSourceQuotes(
     if (set.has(key) || holdsSentence(earlier.get(key) ?? [])) continue;
     next.set(key, [sourceQuoteMissingLine(language, url, why)]);
   }
-  return attachSourceQuotes(bare, next);
+  // A source that lists several pages names the site on each of its lines, also on a line an earlier check wrote before it did.
+  const urls = new Map(
+    definitionsOf(split(bare)).flatMap(definition => definition.urls.map(url => [webUrlKey(url), url]))
+  );
+  for (const key of shared) {
+    const url = urls.get(key);
+    if (url)
+      next.set(
+        key,
+        (next.get(key) ?? []).map(line => withSite(language, url, line))
+      );
+  }
+  return attachSourceQuotes(bare, next, language);
+}
+
+/** The page sentence a plain (no site) quote line holds, in any of the note's languages. */
+const PLAIN_QUOTE =
+  /^[ \t]+(?:原文：[「“]|Original: ")(.*?)[」”"](?: \[[^\]]*\]\(https?:[^)]*\))?[ \t]*%%vam-q:[0-9a-f]{8}%%[ \t]*$/;
+
+/** `line`, a plain quote line, written again with the site of its page (the open link stays when it has one); any other line as it is. */
+function withSite(language: ContentLanguage, url: string, line: string): string {
+  const found = PLAIN_QUOTE.exec(line);
+  if (!found) return line;
+  const sentence = found[1].replace(/\\\$/g, "$");
+  return sourceQuoteLine(language, url, sentence, /\]\(https?:\/\//.test(line), true);
 }
 
 /** One fact the proofreader found right, with the page sentence it copied. */

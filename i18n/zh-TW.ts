@@ -1611,9 +1611,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_skip_book_thread_none": "企劃裡找不到全書主線，沒有改",
   "ui.map_chat_line_book_thread": "；全書主線已更新（各章企劃不會自動跟著改）",
   "ui.map_chat_line_book_struct_0_1":
-    "；已改好結構，正在重新企劃 {0} 張卡（約 {1} 次 AI 呼叫），好了我會再跟你說。要還原，上方結構清單可以逐項還原",
+    "；已改好結構，正在重新企劃 {0} 張卡（約 {1} 次 AI 呼叫），好了我會再跟你說。要還原，可以在上方的圖文書進度列逐項還原",
   "ui.map_chat_line_book_struct_none":
-    "；已改好結構，不用 AI 重新企劃，只更新前後章的銜接句。要還原，上方結構清單可以逐項還原",
+    "；已改好結構，不用 AI 重新企劃，只更新前後章的銜接句。要還原，可以在上方的圖文書進度列逐項還原",
   "ui.map_chat_line_book_struct_left_0": "（沒改：{0}）",
   "ui.map_chat_opening_book_struct_0": "改好了：{0} 張卡照新結構重新企劃完，前後章的銜接也更新了。還有哪裡想調整？",
   "ui.map_chat_opening_book_struct_none": "改好了，前後章的銜接也更新了。還有哪裡想調整？",
@@ -3307,6 +3307,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_struct_label": "總編輯的結構調整",
   "ui.book_struct_head_0": "{0} 處結構調整 ·",
   "ui.book_struct_head_all_undone": "結構調整都已還原 ·",
+  "ui.book_struct_head_rest_undone": "這裡列的調整都已還原 ·",
   "ui.book_struct_kind_add": "新增",
   "ui.book_struct_kind_remove": "刪除",
   "ui.book_struct_kind_merge": "合併",
@@ -3346,6 +3347,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_struct_refused_stale": "心智圖剛被改過，沒有還原；請再按一次。",
   "ui.book_struct_busy": "還原中，請稍候…",
   "ui.book_struct_failed": "還原沒有成功，心智圖已回到還原前的樣子。",
+  "ui.book_struct_elsewhere_0":
+    "另有 {0} 處合併或沒放進書的調整還在，列在上方「這本書的長度」，按「看明細 ▸」可以逐項還原。",
   "ui.book_len_label": "這本書的長度",
   "ui.book_len_line_0_1_2_3": "保留 {0}・合併 {1}・沒放進 {2}・最多約 {3} 分鐘",
   "ui.book_len_show": "看明細 ▸",

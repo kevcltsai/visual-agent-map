@@ -1711,9 +1711,9 @@ export const en = {
   "ui.map_chat_skip_book_thread_none": "the book's main line was not found in the plan, so nothing was changed",
   "ui.map_chat_line_book_thread": "; the book's main line is updated (the chapters' plans do not follow by themselves)",
   "ui.map_chat_line_book_struct_0_1":
-    "; structure changed, planning {0} cards again (about {1} AI calls), I will tell you when it is done. To change it back, undo items in the structure list above",
+    "; structure changed, planning {0} cards again (about {1} AI calls), I will tell you when it is done. To change it back, undo the changes one by one in the book bar above",
   "ui.map_chat_line_book_struct_none":
-    "; structure changed, no AI planning needed, only the links between chapters are updated. To change it back, undo items in the structure list above",
+    "; structure changed, no AI planning needed, only the links between chapters are updated. To change it back, undo the changes one by one in the book bar above",
   "ui.map_chat_line_book_struct_left_0": " (left as they are: {0})",
   "ui.map_chat_opening_book_struct_0":
     "Done: {0} cards are planned again to the new structure, and the links between chapters are updated too. What else would you like to change?",
@@ -3540,6 +3540,7 @@ export const en = {
   "ui.book_struct_label": "Editor's structure changes",
   "ui.book_struct_head_0": "{0} structure changes ·",
   "ui.book_struct_head_all_undone": "All structure changes are undone ·",
+  "ui.book_struct_head_rest_undone": "The changes listed here are undone ·",
   "ui.book_struct_kind_add": "Added",
   "ui.book_struct_kind_remove": "Removed",
   "ui.book_struct_kind_merge": "Merged",
@@ -3580,6 +3581,8 @@ export const en = {
   "ui.book_struct_refused_stale": "The map was just changed, so nothing was undone. Press undo again.",
   "ui.book_struct_busy": "Undoing, please wait…",
   "ui.book_struct_failed": "The undo did not finish; the map is back as it was before.",
+  "ui.book_struct_elsewhere_0":
+    "{0} more changes (merged or left-out chapters) still stand. They are listed under “Length of this book” above; open “Details ▸” to undo them one by one.",
   "ui.book_len_label": "Length of this book",
   "ui.book_len_line_0_1_2_3": "Kept {0} · merged {1} · left out {2} · up to about {3} min",
   "ui.book_len_show": "Details ▸",

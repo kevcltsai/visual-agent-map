@@ -128,6 +128,8 @@ export interface BookStructureEditView {
   items: BookStructureItem[];
   /** Changes that stand (not undone). */
   active: number;
+  /** Merges and removals that stand but are listed in the length block instead (a run with a length plan); absent when none. */
+  elsewhere?: number;
   /** Proposals not applied: over the cap, or counted by why. */
   notApplied?: { overCap: boolean; locked: number; other: number };
 }
@@ -425,8 +427,12 @@ function structureEditField(
     );
   // An undone change is not in the tree any more: a later change is shown against the tree without it, and an undone one against the changes up to it.
   const afterActive = placeAfter(edit.applied.filter(a => !undone.has(a.id)));
+  let elsewhere = 0;
   const items: BookStructureItem[] = edit.applied.flatMap((a, index) => {
-    if (withoutLeftOut && (a.op.kind === "remove" || a.op.kind === "merge")) return [];
+    if (withoutLeftOut && (a.op.kind === "remove" || a.op.kind === "merge")) {
+      if (!undone.has(a.id)) elsewhere++;
+      return [];
+    }
     const { op } = a;
     const after = undone.has(a.id)
       ? placeAfter(edit.applied.slice(0, index + 1).filter(x => x.id === a.id || !undone.has(x.id)))
@@ -463,6 +469,7 @@ function structureEditField(
       key: [edit.runId, ...edit.applied.map(a => a.id), ...rejected.map(r => r.id)].join("|"),
       items,
       active: active.length,
+      ...(elsewhere ? { elsewhere } : {}),
       ...(notApplied ? { notApplied } : {})
     }
   };
@@ -1038,7 +1045,11 @@ function renderStructureEdit(bar: HTMLElement, view: BookStructureEditView, acti
     const head = box.createDiv("vam-book-structure-head");
     head.createSpan({
       cls: "vam-book-structure-sum",
-      text: view.active ? t("ui.book_struct_head_0", view.active) : t("ui.book_struct_head_all_undone")
+      text: view.active
+        ? t("ui.book_struct_head_0", view.active)
+        : view.elsewhere
+          ? t("ui.book_struct_head_rest_undone")
+          : t("ui.book_struct_head_all_undone")
     });
     if (fold) {
       const toggle = makeButton(
@@ -1051,6 +1062,9 @@ function renderStructureEdit(bar: HTMLElement, view: BookStructureEditView, acti
       toggle.setAttr("aria-controls", "vam-book-structure-list");
     }
   }
+  // A merge or removal stands in the length block: the list says so, folded or not, so "all undone" is never read as the whole story.
+  if (view.items.length && view.elsewhere)
+    box.createDiv({ cls: "vam-book-structure-elsewhere", text: t("ui.book_struct_elsewhere_0", view.elsewhere) });
   if (!expanded) return;
   const list = box.createDiv("vam-book-structure-list");
   list.id = "vam-book-structure-list";

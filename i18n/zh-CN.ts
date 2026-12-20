@@ -1610,9 +1610,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_skip_book_thread_none": "企划里找不到全书主线，没有改",
   "ui.map_chat_line_book_thread": "；全书主线已更新（各章企划不会自动跟着改）",
   "ui.map_chat_line_book_struct_0_1":
-    "；已改好结构，正在重新企划 {0} 张卡（约 {1} 次 AI 调用），好了我会再跟你说。要还原，上方结构清单可以逐项还原",
+    "；已改好结构，正在重新规划 {0} 张卡（约 {1} 次 AI 调用），好了我会再告诉你。要还原，可以在上方的图文书进度栏逐项还原",
   "ui.map_chat_line_book_struct_none":
-    "；已改好结构，不用 AI 重新企划，只更新前后章的衔接句。要还原，上方结构清单可以逐项还原",
+    "；已改好结构，不用 AI 重新规划，只更新前后章的衔接句。要还原，可以在上方的图文书进度栏逐项还原",
   "ui.map_chat_line_book_struct_left_0": "（没改：{0}）",
   "ui.map_chat_opening_book_struct_0": "改好了：{0} 张卡照新结构重新企划完，前后章的衔接也更新了。还有哪里想调整？",
   "ui.map_chat_opening_book_struct_none": "改好了，前后章的衔接也更新了。还有哪里想调整？",
@@ -3305,6 +3305,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_struct_label": "总编辑的结构调整",
   "ui.book_struct_head_0": "{0} 处结构调整 ·",
   "ui.book_struct_head_all_undone": "结构调整都已还原 ·",
+  "ui.book_struct_head_rest_undone": "这里列出的调整都已还原 ·",
   "ui.book_struct_kind_add": "新增",
   "ui.book_struct_kind_remove": "删除",
   "ui.book_struct_kind_merge": "合并",
@@ -3344,6 +3345,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_struct_refused_stale": "心智图刚被改过，没有还原；请再按一次。",
   "ui.book_struct_busy": "还原中，请稍候…",
   "ui.book_struct_failed": "还原没有成功，心智图已回到还原前的样子。",
+  "ui.book_struct_elsewhere_0":
+    "另有 {0} 处合并或没放进书的调整还在，列在上方“这本书的长度”里，点“看明细 ▸”可以逐项还原。",
   "ui.book_len_label": "这本书的长度",
   "ui.book_len_line_0_1_2_3": "保留 {0}・合并 {1}・没放进 {2}・最多约 {3} 分钟",
   "ui.book_len_show": "看明细 ▸",

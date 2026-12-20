@@ -16,7 +16,7 @@ export * from "./experiences/visual-map/book-pipeline-ui";
 export { BookReviewMemory, runTrackedRerun } from "./experiences/visual-map/book-pipeline-review";
 export { BookPipelineRuns, BookPipelineRunError } from "./experiences/visual-map/book-pipeline-run";
 export { VisualAgentMapView } from "./experiences/visual-map/view";
-export { setUiLanguage } from "./i18n";
+export { setUiLanguage, t } from "./i18n";
 export { shortHash } from "./core/book-pipeline/image-slots";
 export { bookStructure } from "./core/book-pipeline/structure";
 export { BookStructurePanel } from "./experiences/visual-map/book-structure-panel";
@@ -974,7 +974,7 @@ const settingsBundle = loadSource(`
 export { BookSettingsViewModal } from "./experiences/visual-map/book-pipeline-start-modal";
 export { effectiveSettings } from "./core/book-pipeline/settings";
 export { parseBookPlanDecisions } from "./core/book-pipeline/plan-text";
-export { setUiLanguage } from "./i18n";
+export { setUiLanguage, t } from "./i18n";
 `, { obsidian: { ...S.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment });
 const settingsData = (over = {}) => ({ v: 1, runId: 'r', phase: 'writing', status: 'running', order: ['a', 'b', 'c'], budget: { used: 1, limit: 300 }, revision: 1, startedAt: 'x', phaseStartedAt: 'x', ...over });
 const drawSettings = (state, actions) => { const bar = dom.element('div'); bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, ...actions }); return bar; };
@@ -1197,6 +1197,37 @@ test('length block: the line carries the numbers of lengthSummary, the preface i
   setUiLanguage('en');
   assert.equal(one(draw(state(d), { length: control() }), 'vam-book-length-line').text, `Kept 2 · merged 1 · left out 1 · up to about ${sum.expectedMinutes} min`);
   setUiLanguage('zh-TW');
+});
+
+test('structure list beside the length block: undoing the rename of a merge does not say every change is undone while the merge stands; the list points to the length block', () => {
+  setUiLanguage('zh-TW');
+  const { data, state, control, draw } = lengthCase();
+  const d = data();
+  const rename = { id: 'o4', op: { id: 'o4', kind: 'rename', card: 'a', title: 'Alpha and Delta', reason: 'merged' }, before: { parent: 'r', title: 'Alpha' } };
+  d.structureEdit = { ...d.structureEdit, applied: [...d.structureEdit.applied, rename], undone: ['o3', 'o4'] };
+  const st = state(d);
+  assert.equal(st.structureEdit.active, 0, 'the rename is undone');
+  assert.equal(st.structureEdit.elsewhere, 2, 'the remove and the merge still stand, listed in the length block');
+  const bar = draw(st, { length: control(), undoStructure() {}, structureFold: { expanded: false, toggle() {} } });
+  const head = one(bar, 'vam-book-structure-sum').text;
+  assert.notEqual(head, '結構調整都已還原 ·');
+  assert.equal(head, '這裡列的調整都已還原 ·');
+  assert.equal(one(bar, 'vam-book-structure-elsewhere').text, '另有 2 處合併或沒放進書的調整還在，列在上方「這本書的長度」，按「看明細 ▸」可以逐項還原。');
+  // with nothing left elsewhere the head says all is undone, and no pointer line
+  const back = data();
+  back.structureEdit = { ...back.structureEdit, applied: [...back.structureEdit.applied, rename], undone: ['o1', 'o2', 'o3', 'o4'] };
+  const bar2 = draw(state(back), { length: control(), undoStructure() {} });
+  assert.equal(one(bar2, 'vam-book-structure-sum').text, '結構調整都已還原 ·');
+  assert.equal(all(bar2, 'vam-book-structure-elsewhere').length, 0);
+  setUiLanguage('en');
+  assert.equal(one(draw(state(d), { length: control() }), 'vam-book-structure-elsewhere').text, '2 more changes (merged or left-out chapters) still stand. They are listed under “Length of this book” above; open “Details ▸” to undo them one by one.');
+  setUiLanguage('zh-TW');
+});
+
+test('chat line after a structure change does not send the owner to a list that may not hold the change', () => {
+  setUiLanguage('zh-TW');
+  assert.ok(!bundle.t('ui.map_chat_line_book_struct_none').includes('結構清單'));
+  assert.ok(!bundle.t('ui.map_chat_line_book_struct_0_1').includes('結構清單'));
 });
 
 test('length block: put back calls the undo with that op id; a chapter says how many sections come back; busy and refused states', () => {

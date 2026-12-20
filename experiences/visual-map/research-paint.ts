@@ -134,8 +134,8 @@ export class ResearchPaint {
    */
   private paintCardStage(path: string, progress: ResearchProgress | undefined, drawn: string, sig: string): boolean {
     if (!progress || !drawn || !sig) return false;
-    // The query may hold "|": take the stage from the front and slow/resend from the back.
-    const flags = (value: string): string => value.split("|").slice(-2).join("|");
+    // Everything after the stage and the query: slow, resend, model and step; a change there redraws the card.
+    const flags = (value: string): string => value.split("|").slice(2).join("|");
     const stageOf = (value: string): string => value.split("|")[0];
     if (flags(drawn) !== flags(sig) || stageOf(drawn) === "charts" || stageOf(sig) === "charts") return false;
     const node = this.map?.nodes.find(item => item.path === path);

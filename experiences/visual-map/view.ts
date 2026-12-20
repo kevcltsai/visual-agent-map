@@ -2648,9 +2648,7 @@ export class VisualAgentMapView extends ItemView {
       pasteKnowledgeRef: card => this.knowledgeRefLayer.pasteKnowledgeRef(card.id),
       impactAnalysis: card => void this.chatMapLinks.showCardImpact(card.id),
       zoomFit: () => this.mapCamera.fit(),
-      zoomReset: () => {
-        if (this.map) this.mapCamera.zoomBy(1 / this.map.viewport.zoom);
-      },
+      zoomReset: () => void (this.map && this.mapCamera.zoomBy(1 / this.map.viewport.zoom)),
       search: () => this.mapFind.openMapSearch(),
       shortcuts: () => this.openKeyboardShortcuts(),
       openBatchColor: opener => this.selectionBar.openBatchColor(opener),
@@ -2661,7 +2659,7 @@ export class VisualAgentMapView extends ItemView {
       synthesize: () => this.selectionSynthesis.integrateSelected(),
       addFrame: () => this.chatMapLinks.openAddBoundary(),
       setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.aiLockControl.setAiLock(nodes, locked)),
-      removeSelected: () => this.topicRemoval.confirmRemoveSelected(),
+      removeSelected: () => this.topicRemoval.removeSelectedNow(),
       finishSelection: () => this.selectionState.applySelectionChange(this.selection.toggleMultiSelect()),
       exploreImage: id => this.imageActions.exploreImage(id)
     };
@@ -2689,6 +2687,7 @@ export class VisualAgentMapView extends ItemView {
       analysisRole: id => analysisRoles(this.map?.nodes ?? []).get(id) ?? null,
       note: id => this.notes.get(id),
       isMerging: id => this.runAvailability.isMerging(id),
+      aiWriting: id => this.topicRemoval.aiWriting(id),
       titles: ids => ids.map(id => this.notes.get(id)?.title ?? id).join(t("ui.list_separator")),
       stylesEditable: !!node && this.topicProperties.markersEditable(node),
       aimMap: !!this.map?.aim,
@@ -5041,7 +5040,8 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       closed: () => this.closed,
       render: () => this.render(),
-      travel: forward => this.historyTravel.travel(forward)
+      travel: forward => this.historyTravel.travel(forward),
+      aiWriting: card => this.cardRuns.holds(card, "write")
     }));
   }
   private integratedNodeState?: IntegratedNode;

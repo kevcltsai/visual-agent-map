@@ -159,7 +159,7 @@ const TABLE = [
   ['add-frame', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['summary-add-selected', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['ai-lock-selected', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
-  ['remove-selected', 'more', ['a', 'd'], 'ok ok mg ok ok ok ok bk'], // confirmRemoveSelected refuses merging branches
+  ['remove-selected', 'more', ['a', 'd'], 'ok ok mg ok ok ok ok bk'], // removeSelectedNow refuses merging branches
   // Right-click on a selection (the !single branch): canEditSummary.
   ['summary-add-selected', 'context', ['a', 'd'], 'ok ro ok ok pr ok ok ok'],
   ['note-style', 'context', ['a'], 'ok ro ok ok pr ok ok ok'], // one topic in selection mode
@@ -611,4 +611,17 @@ test('a 白話 tab greys every structure action with its own reason; notes still
     const ctx = ctxFor(action.scope.includes('card') ? 'b' : null, 'normal', { readOnly: 'plain' });
     eq(action.available(ctx), { ok: false, reasonKey: R.plainTab }, action.id);
   }
+});
+
+test('remove-selected: a card the AI is writing in a picked branch (folded below or picked) holds it back and is named', () => {
+  // b sits under a: picking a reaches it even when a is folded.
+  const writing = new Set(['b']);
+  const ctx = ctxFor(['a', 'd'], 'normal', { aiWriting: id => writing.has(id) });
+  eq(availability('remove-selected', 'more', ctx), { ok: false, reasonKey: 'ui.remove_selected_ai_writing_0', reasonArgs: ['B'] });
+  writing.clear();
+  eq(availability('remove-selected', 'more', ctx), { ok: true });
+  // Merging is told first, as before.
+  writing.add('a');
+  eq(availability('remove-selected', 'more', ctxFor(['a'], 'merging', { aiWriting: id => writing.has(id) })), { ok: false, reasonKey: R.merging });
+  assert.equal(S.load('i18n.ts').translate('zh-TW', 'ui.remove_selected_ai_writing_0', '市場'), '「市場」正在研究，完成後才能刪');
 });

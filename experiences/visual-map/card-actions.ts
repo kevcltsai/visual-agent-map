@@ -168,6 +168,8 @@ export interface CardActionContext {
   analysisRole?(id: string): "root" | "member" | null;
   note(id: string): PromptNoteRef | undefined;
   isMerging(id: string): boolean;
+  /** AI is writing the card's note now (research, its charts, a task): taking the card off the map would pull the note from under it. */
+  aiWriting?(id: string): boolean;
   /** The cards' titles as one list, joined with the language's list separator. */
   titles(ids: readonly string[]): string;
   /** Add summary (an empty summary the card face does not draw). */
@@ -241,6 +243,11 @@ const then = (first: CardAvailability, next: () => CardAvailability): CardAvaila
 const merging = (ctx: CardActionContext, ids: Iterable<string | null>): CardAvailability => {
   for (const id of ids) if (id && ctx.isMerging(id)) return off(CARD_ACTION_REASONS.merging);
   return OK;
+};
+/** A card the AI is writing (in a picked branch, folded or not) holds the removal back; the reason names the first one. */
+const writing = (ctx: CardActionContext, ids: readonly string[]): CardAvailability => {
+  const busy = ids.find(id => ctx.aiWriting?.(id));
+  return busy ? { ok: false, reasonKey: "ui.remove_selected_ai_writing_0", reasonArgs: [ctx.titles([busy])] } : OK;
 };
 /**
  * P1.9: a selection holding an AI-locked or merging card refuses its batch actions (colour, size, position, merge) as a
@@ -841,7 +848,10 @@ const ACTIONS: readonly CardAction[] = [
     surfaces: ["more"],
     order: 390,
     group: 2,
-    available: ctx => then(gate(ctx, ["bookStructure"]), () => merging(ctx, selectionBranches(ctx))),
+    available: ctx =>
+      then(gate(ctx, ["bookStructure"]), () =>
+        then(merging(ctx, selectionBranches(ctx)), () => writing(ctx, selectionBranches(ctx)))
+      ),
     run: ctx => ctx.host.removeSelected()
   },
   {

@@ -2213,7 +2213,7 @@ integrationTest('AI merge lock at the door: Delete, Remove selected, Move to, Co
   await seen('Delete (card)', () => h.view.topicRemoval.confirmRemoveNode(alpha));
   await seen('Delete (a branch containing merging cards)', () => h.view.topicRemoval.confirmRemoveNode(h.parent));
   h.view.selection.replaceMulti([beta.id]);
-  await seen('Remove selected', () => h.view.topicRemoval.confirmRemoveSelected());
+  await seen('Remove selected', () => h.view.topicRemoval.removeSelectedNow());
   await seen('Move to', () => h.view.topicMove.chooseSelectedParent(false));
   await seen('Copy to', () => h.view.topicMove.chooseSelectedParent(true));
   await seen('Merge again', () => { h.view.selection.replaceMulti(h.sources.map(n => n.id)); h.view.mergeFlow.openMerge(); });

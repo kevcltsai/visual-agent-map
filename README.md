@@ -6,6 +6,12 @@
 
 Start with a question, a topic or a picture. VAM's AI lays it out as a visual map, researches it with you, and keeps everything as editable Markdown in your vault.
 
+- **Your notes stay yours.** Everything VAM makes is plain Markdown in your vault.
+- **VAM collects no data.** No telemetry, no stored API keys; AI runs on your own Codex or Claude Code account.
+- **It asks before spending.** VAM asks you to confirm AI usage first, and big jobs say how many AI calls they may take.
+
+Details: [Data and permissions](INSTALL.md#data-and-permissions)
+
 [**Get started**](#get-started) · [Latest release](https://github.com/kevcltsai/visual-agent-map/releases/latest) · [Installation guide](INSTALL.md)
 
 <div hidden style="display:none">
@@ -22,7 +28,7 @@ https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
 
 ![A Visual Agent Map mind map in Obsidian with one question split into connected topic cards](assets/screenshots/map-overview.png)
 
-Type one question and VAM splits it into topics on a map. Research any branch (the AI decides whether to search the web; pictures and videos follow Settings → Quality, time and usage), expand it further, or just tell the map chat what to change. A research sees the whole map, so a card leaves to another card what that card covers. Standard and In-depth research have a separate AI call proofread the note against its sources and fix only the problem sentences; the note is kept if the proofread cannot run. Drawing the tree and the map chat can use their own, faster model. Estimates say "at most N AI calls". To work from a goal, run **Build issue tree**, review and create the tree, then press **Research all** (use existing data only, or search the web to fill gaps). You can also build a map by hand with no AI.
+VAM turns one question into a map of the topics you need to look into, so you see the whole picture before you dig in. Ask "How do I open a small coffee shop?", for example, and you get topics such as location, equipment, costs and permits, each one ready to research or expand. You can also just tell the map what to change.
 
 ## Picture book: from one topic to a whole book
 
@@ -36,7 +42,7 @@ Name a topic and collect pictures for it: a chief editor plans the preface, chap
 
 Put one picture at the centre and pin anchors on its parts. Ask for "back stretches", for example: VAM finds a picture of the back muscles, puts an anchor on each sore muscle, and links each one to a topic with matching stretch pictures and videos.
 
-Also: save any map as one HTML file that opens in any browser.
+Also: start from a goal with **Build issue tree** and research the whole tree at once with **Research all**, draw a map by hand with no AI, or save any map as one HTML file that opens in any browser.
 
 ## Get started
 
@@ -44,6 +50,13 @@ Also: save any map as one HTML file that opens in any browser.
 2. For AI features, install and sign in to [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview), then check the CLI in VAM settings.
 
 The interface is in English, Traditional Chinese and Simplified Chinese; AI answers follow the language you write in. Setup details, troubleshooting and known limitations are in [INSTALL.md](INSTALL.md).
+
+## How VAM keeps results trustworthy
+
+- **The AI checks before it writes.** Research looks at the whole map, so a card leaves to another card what that card covers. The AI decides on its own whether to search the web; pictures and videos follow Settings → Quality, time and usage.
+- **A second AI call proofreads.** Standard and In-depth research have a separate AI call proofread the note against its sources and fix only the problem sentences. If the proofread cannot run, the note is kept.
+- **You choose the models.** Drawing the tree and the map chat can use their own, faster model.
+- **You see the cost up front.** Estimates say "at most N AI calls" before a large job starts. **Research all** can use existing data only, or search the web to fill gaps.
 
 ## Privacy
 

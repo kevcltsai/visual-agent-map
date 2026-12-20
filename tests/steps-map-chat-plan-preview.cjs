@@ -511,3 +511,13 @@ test('E3-z disabled Apply looks disabled: the rule exists in styles.css (no !imp
   assert.match(rule, /cursor:\s*not-allowed/);
   assert.doesNotMatch(rule, /!important|:has\(/);
 });
+
+test('B7: while dashed cards are drawn the stage says so, and the empty canvas\'s "the map will appear here" line steps aside instead of sitting on them', async () => {
+  const o = await planned();
+  assert.ok(o.h.view.mapCanvas.stageEl.hasClass('has-plan-ghosts'), 'drawn: the stage is marked');
+  o.card.cancel();
+  assert.ok(!o.h.view.mapCanvas.stageEl.hasClass('has-plan-ghosts'), 'cancelled: the mark goes with the dashed cards');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  // The line is the viewport's .vam-empty, painted after the stage: a sibling rule (no :has) hides it.
+  assert.match(css, /\.vam-stage\.has-plan-ghosts ~ \.vam-empty\.is-waiting \{ display: none; \}/);
+});

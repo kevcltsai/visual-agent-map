@@ -771,7 +771,7 @@ test('zoomed in, the card of a tab is not held at a fixed height (its longer tex
   const card = () => {
     const classes = new Set(['vam-plain-held']);
     return {
-      offsetHeight: 600, scrollHeight: 600, clientHeight: 600, dataset: {}, style: { height: '', removeProperty() { this.height = ''; } },
+      offsetHeight: 600, scrollHeight: 600, clientHeight: 600, dataset: {}, style: { height: '', setProperty() {}, removeProperty(name) { if (name === 'height') this.height = ''; } },
       classList: { contains: name => classes.has(name) },
       toggleClass: (name, on) => classes[on ? 'add' : 'delete'](name),
       querySelector: () => ({})
